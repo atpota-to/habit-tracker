@@ -28,7 +28,7 @@ PNG.
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
 | `fixture.mjs` | `buildFixture(did, now, { theme, variant })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces` (its words in `variant`): your private space, the groups and the group host. Deterministic: same `did`, `now` and `variant` give identical output. |
-| `spaces.mjs` | `--spaces`: the October 29 alpha's space methods on the account's PDS, `/spaces/read`, `/groups/host` and a fake Open Social group host, over `buildSpaceFixture`; it calls the backend's own pure functions (the proxy's allow-list, the read request's check, the session's capabilities, the whole group host client) rather than copying them. `makeSpacesWorld`, `sessionCapabilities`, `spacesDeviceStorage`, `parseSpacesArg`, `parseGroups`. |
+| `spaces.mjs` | `--spaces`: the October 29 alpha's space methods on the account's PDS, `/spaces/read`, `/groups/host` and a fake Open Social group host, over `buildSpaceFixture`; it calls the backend's own pure functions (the proxy's allow-list, the read request's check, the session's capabilities, the whole group host client) rather than copying them. `makeSpacesWorld`, `sessionCapabilities`, `spacesDeviceStorage`, `returningDeviceCache`, `returningDeviceRecords`, `spacesSnapshot`, `parseSpacesArg`, `parseGroups`, `groupsDelayMs`, `readsHostedGroup`, `readsOthersGroup`. |
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture; under `--pds` that PDS fails or holds its reads. |
@@ -129,11 +129,19 @@ real Gabarito and Rethink Sans with no font cache to fetch.
 5. **Readiness.** For each target: wait for `<html data-app>` to reach the
    phase the scenario expects (`ready`; `signed-out` with `--logged-out`;
    `onboarding` for the `first-run` variant; `booting` with `--booting`;
-   `booting` or `ready` with `--first-load hold` on a cold device),
-   then for `main#main[data-screen]` to be the route's screen rather than the
-   lazy-load fallback (`data-screen="loading"`) or the boot screen, then for
-   the fake BFF to go quiet (no request in flight for 350 ms), so the store's
-   load against the fake PDS has landed. With `--social` the fake AppView and
+   `booting` or `ready` with `--first-load hold` on a cold device; up to 60 s,
+   since the first page of a context on a loaded machine can take half a
+   minute to boot), then for `main#main[data-screen]` to be the route's
+   screen rather than the lazy-load fallback (`data-screen="loading"`) or the
+   boot screen (up to 45 s), then for the fake BFF to go quiet (no request in
+   flight for 350 ms), so the store's load against the fake PDS has landed.
+   If the dev server reloaded the page meanwhile (a source file changed under
+   a shared tree: Vite's full reload), all of that is waited for again on the
+   new page, and the run notes it. If the screen is still the lazy-load
+   fallback then (a route that hands on to a lazy screen, `/log`, on a busy
+   machine), it is let settle as a step's screen is (below) before the
+   checks; one still moving after 15 s is a note, and the checks then fail
+   it as they would. With `--social` the fake AppView and
    the other hosts count as well (a read `--appview hold` holds does not), and
    `/notifications` gets another second (and quiet again), because it marks
    itself read 800 ms after its read; the reads `--first-load hold` holds
@@ -168,7 +176,9 @@ A run exits 1, listing every problem with its size, theme and path, when:
   (`data-screen="error"`) rendered; there is not exactly one `h1` on the
   page, inside `main`; `html[data-theme]` is not the theme asked for; the
   sign-in page shows while signed in;
-- the page scrolls sideways (`scrollWidth` wider than the viewport);
+- the page scrolls sideways (`scrollWidth` wider than the viewport, or, on a
+  phone, the layout viewport wider than the screen: there an overflow widens
+  the layout viewport itself, so `innerWidth` grows with it);
 - neither web font loaded (the page fell back to the system sans);
 - with `--expect <key>` or under `--all`: the target did not land on
   `main[data-screen="<key>"]`, or a redirect ended at the wrong address;
@@ -296,11 +306,14 @@ accessibility tree).
 --booting            the boot screen (below)
 --spaces [words]     serve atproto Spaces as the October 29 alpha (below); optional
                      comma-separated words, read ahead as --clock is: invitee | refused |
-                     lookup-off, and at most one gate: not-granted | signin-refused |
-                     wildcard | pds-off | scope
+                     lookup-off | partial | unheard | clock | empty | returning |
+                     unreachable | unreachable-entries | capped | unconfirmed | queued, and
+                     at most one gate: not-granted | signin-refused | wildcard | pds-off |
+                     scope
 --groups <mode>      the group host misbehaving, with --spaces (below): error (it answers
                      503 to everything) | hold (no /groups/host answer before the shot) |
-                     truncated (more of your groups than the backend reads)
+                     truncated (more of your groups than the backend reads) | slow (every
+                     answer 1.5 s late); comma-separate to combine (error,slow), hold alone
 --social             light the AppView up with the social fixture (below)
 --appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
 --pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):
@@ -653,7 +666,8 @@ group host, as the backend and the data layer call them:
   added), which the alpha takes locally and its authority drops.
 - **`/spaces/read`** (the backend's credentialed read), in the as-built shape:
   `{ space, records: [{ uri, did, collection, rkey, cid, value }], writers,
-  partial, truncated, failures }`, or a 200 `{ space, refused }`. The request
+  partial, truncated, writersTruncated, failures: [{ did, code, collections
+  }] }`, or a 200 `{ space, refused }`. The request
   is checked by `backend/lib/spaces.js#validateReadRequest` (a refusal there
   is a 400 and fails the run). In the backend's order: a hosted group's
   roster from its host first (with `--groups error`, 502 `host-unreachable`,
@@ -668,8 +682,9 @@ group host, as the backend and the data layer call them:
   (the owner and the members with write; a hosted group's roster); `dids`
   narrows them, and an app-made group's owner is read when named even if it
   never wrote. With `partial`, Rowan's and Dara's own servers don't answer:
-  their records are left out, each is in `failures` (`unreachable`), and the
-  read says `partial: true`.
+  their records are left out, each is in `failures` (`unreachable`, with the
+  collections asked for), and the read says `partial: true`; with `unheard`,
+  Imani's too.
 - **`/groups/host`** runs the backend's own client
   (`backend/lib/groupHost.js#createGroupHostClient`) against a fake
   `opensocial.fyi`: `getActorGroups` (the groups you're a member of, by DID),
@@ -686,7 +701,12 @@ group host, as the backend and the data layer call them:
   group (the backend asks its host for the roster first), until the shot; `--groups truncated` has `getActorGroups` say
   `truncated: true` (with the cursor the backend gives then, which reads one
   more, empty, page), as when you're in more groups than the backend's page
-  cap reads (Groups and Private spaces say so).
+  cap reads (Groups and Private spaces say so). `--groups slow` answers each
+  of those 1.5 s late (`spaces.mjs#groupsDelayMs`, `GROUPS_SLOW_MS`), counted
+  as in flight, so the load still waits for them; with `error` too
+  (`--groups error,slow`) each answer is late and then fails, so the busy
+  state of a Try again can be shot as a `--motion` frame mid-step. The modes
+  combine with a comma, except `hold`, which goes alone.
 - **Profiles.** `app.bsky.actor.getProfiles` answers for the account and
   everyone in the groups, so a member list reads as people, not DIDs, and
   `app.bsky.actor.searchActorsTypeahead` finds them by handle or a word of
@@ -697,13 +717,41 @@ group host, as the backend and the data layer call them:
   account (`tracker-hosted-lookup-<did>`; off with `lookup-off`), and the
   spaces cache (`tracker-spaces-<did>`) holds what a returning device that
   last saw everything answer holds: the spaces its PDS lists, what the group
-  host said of its groups, the groups' names, and that adding the app to
-  Quarry climbers didn't finish. `spaces.mjs#returningDeviceCache` gets it by
+  host said of its groups, the groups' names, the last refusal of each group
+  closed to you (`refusedBySpace`: with `refused`, a launch knows them before
+  any read, `spaceStore#isSpaceClosed`), and that adding the app to Quarry
+  climbers didn't finish. `spaces.mjs#returningDeviceCache` gets it by
   running the app's own `spaceStore` once in Node against a world of its own
-  over the same fixture, so it is exactly what the store writes. So with
-  `--groups hold` or `error` a returning device shows the groups it knew;
-  with `--cold` (a new device, no cache) the hosted part shows its loading or
-  failed state instead.
+  (it boots, asks the group host, reads each group's name and confirms each
+  group someone else runs), so it is exactly what the store writes. The
+  world it runs over is the fixture less the words for what this launch's
+  reads meet (`unreachable`, `unreachable-entries`, `capped`, `unconfirmed`)
+  and less a gate that shuts spaces (`fixture.mjs#seedWords`): the device
+  last saw everything answer. So with `--groups hold` or `error` a returning
+  device shows the groups it knew; with `--cold` (a new device, no cache) the
+  hosted part shows its loading or failed state instead. Under a gate that
+  shuts spaces there is no cache (they never worked here), unless the device
+  is a returning one (`returning` and the words that need it, below).
+- **The store snapshot**, for a returning device (`returning`, `clock`,
+  `unreachable`, `unreachable-entries`, `capped`, `queued`:
+  `fixture.mjs#SPACES_RETURNING`): `tracker-cache-v2-<did>` also holds your
+  records in every space your PDS lists (trackers, entries, folders,
+  challenges, joins), read by the app's own `spaceService#loadSpaceBundle`
+  against that same gate-free world (`spaces.mjs#returningDeviceRecords`) and
+  folded in as the store's merge folds them (`spaces.mjs#spacesSnapshot`:
+  trackers newest first). With `clock`, its `runningTimer` is the clock this
+  device has running on a space tracker (`{ trackerUri, startedAt, category,
+  note }`, as `trackerStore#isLocalClock` keeps one; it replaces
+  `legacy-extra`'s Reading clock: there is one clock). `--cold` seeds none.
+- **The outbox**, with `queued`: before the app runs, the init script puts
+  the ops this device still has queued (`device.outbox`, each `{ key, id,
+  did, type, collection, rkey, record, space, ts }`, keyed as
+  `state/outbox.js#opKey` keys an op into a space) into the outbox's own
+  IndexedDB (`tracker-outbox-v2`, version 1, store `ops`, key path `key`).
+  Its write transaction is made in that open's success, which IndexedDB
+  answers before the app's own open of the same database, so the store's
+  first read of the outbox waits on it. Seeded at every page load, as the
+  other device keys are.
 
 With `--verbose`, every space call and what it got is printed
 (`[spaces] /groups/host getGroup did:plc:… -> 200 rainshadow-riders.opensocial.fyi member=true spaces=1`),
@@ -741,7 +789,7 @@ and a group's board is assembled from its members' repos through
 `/spaces/read`, which is why it works without the consumer.
 
 The words (`--spaces <words>`, comma-separated, in any order; a bare
-`--spaces` is the fixture above):
+`--spaces` is the fixture above; the file names list them in this order):
 
 - `invitee`: adds Sunday swim.
 - `refused`: adds the five groups closed to you that still hold a tracker of
@@ -754,6 +802,53 @@ The words (`--spaces <words>`, comma-separated, in any order; a bare
 - `lookup-off`: this device doesn't look your groups up on the host: only
   the group you hold data in (Rainshadow riders) is asked about, and Groups
   offers Look them up (`--click "Look them up"` turns it on and lists the rest).
+- `unheard`: as `partial`, and Imani's server doesn't answer either, and you
+  hold no track in **Crew 400 km** (no tracker, join or days of yours there):
+  nobody in it is heard from. Its board, on the challenge and on Morning run
+  crew's page, must say it is partial, never that nobody joined.
+- `clock`: a clock running on this device, 42 minutes in, on a time tracker
+  in a space (a clock on a space tracker never writes the public timer
+  singleton, so it lives in the snapshot): **Stretching** (Hips, Shoulders;
+  two earlier sessions) in your private space, `space:Stretching`; with
+  `refused`, **Lap clock** (Laps, Drills) in Track club, the group Rowan
+  deleted, `space:"Lap clock"`, where the page's lock line sits beside a Stop
+  that still commits the session. The running clock shows on every page (but
+  its tracker's).
+- `empty` (with `refused`): Track club also holds **Relay splits**, a number
+  tracker with nothing logged, so its settings offer From another app
+  (`space:"Relay splits" --click "Edit Relay splits" --click "Connect it"`).
+- `returning`: this device's snapshot holds your records in your spaces (see
+  "The store snapshot" above), and its spaces cache is kept under a gate too:
+  a device that had spaces working before this sign-in, or this server, said
+  no. With a gate (`returning,not-granted`, `returning,pds-off`) the records
+  paint and stay, each held with the gate's code, and Trackers and Private
+  spaces say they show as this device last had them.
+- `unreachable`: your PDS answers 503 (`UpstreamFailure`, as the BFF relays a
+  server that didn't answer) to every read of your own records in your
+  private space (`com.atproto.space.listRecords`), so the store keeps
+  Resting pulse and its days as the snapshot has them, held `unreachable`
+  (a failure for now, never a deletion: interface I2). Your groups read as
+  usual.
+- `unreachable-entries`: the same for its entry collection only: Resting
+  pulse reads, its days are kept.
+- `capped`: your private space's entry listing never ends: every answer,
+  past the records too (empty pages), hands back a fresh cursor, so the app
+  reads to its own page cap (`spaceService#SPACE_LIST_MAX_PAGES`, 250 pages:
+  a real listing would need 250,000 records to reach it) and says the read
+  was cut short (`truncated`). The store keeps what it held there. It costs
+  250 reads of the fake PDS at each load.
+- `unconfirmed`: no `/spaces/read` of a group someone else runs (an Open
+  Social group, or an app-made group whose owner isn't you:
+  `spaces.mjs#readsOthersGroup`) is answered before the shot, neither the
+  read that confirms whether it is open to you (`spaceStore#confirmSpace`)
+  nor a board's. So a launch shows only what this device last knew: the cold
+  window. With `refused`, each closed group's refusal is in the cache, so
+  `space:"Hill repeats"` shows whether its page locks at once.
+- `queued` (with `refused`): this device's outbox still holds two entries
+  for **Hill repeats**, yesterday's 7 and today's 5, logged 40 and 25
+  minutes ago before it knew Imani took you off (see "The outbox" above).
+  They are held while the group is closed (writing one would be a failure of
+  the run), and Hill repeats' page offers Delete what I wrote over them.
 
 And at most one gate, what the sign-in or the PDS says (the Private spaces
 setting's reasons; with a gate that shuts spaces, no spaces cache is seeded):
@@ -783,6 +878,16 @@ node scripts/preview/shoot.mjs --spaces --groups error /friends/groups
 node scripts/preview/shoot.mjs --spaces --groups truncated /friends/groups /settings/spaces
 node scripts/preview/shoot.mjs --spaces wildcard /settings/spaces
 node scripts/preview/shoot.mjs --spaces pds-off /settings/spaces /friends/groups
+node scripts/preview/shoot.mjs --spaces unheard "group:Morning run crew" "space:Crew 400 km"
+node scripts/preview/shoot.mjs --spaces clock "space:Stretching" /trackers
+node scripts/preview/shoot.mjs --spaces refused,clock "space:Lap clock"
+node scripts/preview/shoot.mjs --spaces refused,empty "space:Relay splits" --click "Edit Relay splits"
+node scripts/preview/shoot.mjs --spaces returning,not-granted /trackers /settings/spaces
+node scripts/preview/shoot.mjs --spaces unreachable "space:Resting pulse" /trackers
+node scripts/preview/shoot.mjs --spaces capped "space:Resting pulse"
+node scripts/preview/shoot.mjs --spaces refused,unconfirmed "space:Hill repeats" "group:Hill repeats"
+node scripts/preview/shoot.mjs --spaces refused,queued "group:Hill repeats" --click "Delete what I wrote" --click Delete --tag cleared
+node scripts/preview/shoot.mjs --spaces --groups error,slow --cold "group:Rainshadow riders" --click "Try again" --motion 300 --tag retry
 ```
 
 ## `--social` (the AppView lit up)
@@ -1497,10 +1602,11 @@ states the artboards draw; comma-separate to combine.
 | `no-trackers` | onboarded (`onboardedAt` set, so first run doesn't open) with nothing to track: no trackers, entries, folders, boards, challenges, joins, occurrences or clock. Deleting a tracker takes it out of every check-in, so the check-ins record stays with Morning, Evening and Mood each naming none (the check-in route reads "Nothing to ask in this check-in", Check-ins "No trackers"), and this device keeps its times. Follows, blocks, the profile and the singletons stay; with `connected`, so do the other apps' records | P6.18: Home's "Nothing to track yet", the log sheet's empty picker, Trackers' "No trackers yet" list and board |
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
+| `uncounted` | plus **Artists heard**, a number tracker connected 12 days ago to `fm.teal.alpha.feed.play`, counting the distinct `artistName`s, with nothing logged, and 4,100 teal.fm plays (ten a day over 410 days, twelve artists). A distinct count reads the whole collection, and a sync reads 40 pages of 100 (`connectionService#listForeignRecords`), so it stops with records left: the store can't tell which artists are new, writes nothing and notes `uncounted` (`useConnectionNote`). Reach it with `--variant uncounted "detail:Artists heard"` and `"settings:Artists heard/connection"`. It costs 41 reads of the fake PDS at each load | U8: the Counts row's "New ones aren't being counted", and its settings saying why |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
-`legacy-extra`, `depth`, `double-stop`, `journal` and `dashboards` (which add
-or answer trackers); `all-archived` refuses `first-run`, `no-trackers` and
+`legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards` and
+`uncounted` (which add or answer trackers); `all-archived` refuses `first-run`, `no-trackers` and
 `evening:*`. Everything else combines (`no-trackers,no-checkins`,
 `all-archived,depth`, `reminders-off,evening:2`).
 

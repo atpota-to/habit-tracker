@@ -35,7 +35,7 @@
 
 const config = require('./config');
 const { SPACE_TYPES } = config;
-const { safeFetch, OutboundError, rawXrpc, isDid, delegationRefusal, defaultLookup } = require('./spaces');
+const { safeFetch, OutboundError, rawXrpc, isDid, delegationRefusal, defaultLookup, OUTBOUND_TIMEOUT_MS } = require('./spaces');
 
 const NS = 'fyi.opensocial';
 const GROUP_SPACE_TYPE = SPACE_TYPES.hostedGroup;
@@ -228,6 +228,19 @@ class GroupHostError extends Error {
   }
 }
 
+/** A request to a host that didn't complete (an OutboundError), as a code (pure). */
+function outboundCode(err) {
+  if (err?.code === 'timeout' || err?.code === 'unreachable') return 'host-unreachable';
+  return 'host-error';
+}
+
+/** The host's /.well-known/did.json that couldn't be read, as a code (pure). */
+function hostDidCode(err) {
+  if (err?.code === 'timeout' || err?.code === 'unreachable') return 'host-unreachable';
+  if (err?.code === 'budget') return 'host-error';
+  return 'host-misconfigured'; // a blocked address, an answer too large, not JSON
+}
+
 /** A host's error answer as a code (pure). */
 function hostErrorCode(res) {
   const err = typeof res?.json?.error === 'string' ? res.json.error : '';
@@ -264,7 +277,7 @@ function createGroupHostClient(deps = {}) {
   const hostDids = new Map(); // origin -> { did, at }
   const groups = new Map(); // `${userDid} ${groupDid}` -> { value, at }
 
-  const outbound = () => ({ fetch: fetchImpl, lookup, allowInsecure, budget: { left: CALL_BUDGET } });
+  const outbound = (signal = null) => ({ fetch: fetchImpl, lookup, allowInsecure, budget: { left: CALL_BUDGET }, signal });
 
   const hostname = (origin) => new URL(origin).hostname;
 
@@ -278,10 +291,15 @@ function createGroupHostClient(deps = {}) {
     return expected;
   }
 
-  async function serviceAuth(session, aud, lxm) {
+  async function serviceAuth(session, aud, lxm, signal = null) {
     let data;
     try {
-      ({ data } = await rawXrpc(session, 'com.atproto.server.getServiceAuth', { method: 'GET', params: { aud, lxm } }));
+      ({ data } = await rawXrpc(session, 'com.atproto.server.getServiceAuth', {
+        method: 'GET',
+        params: { aud, lxm },
+        signal,
+        timeoutMs: OUTBOUND_TIMEOUT_MS,
+      }));
     } catch (err) {
       if (delegationRefusal(err) === 'scope') throw new GroupHostError('scope', 403);
       if (err?.status === 401) throw Object.assign(new GroupHostError('session', 401), { cause: err });
@@ -291,11 +309,21 @@ function createGroupHostClient(deps = {}) {
     return data.token;
   }
 
-  /** One host method, with a fresh service-auth token for it. Resolves the safeFetch result. */
+  /**
+   * One host method, with a fresh service-auth token for it. Resolves the
+   * safeFetch result. Any failure to reach the host, its did.json included,
+   * is a GroupHostError, so the next configured host is still asked.
+   */
   async function call(session, origin, method, { params, body } = {}, out = outbound()) {
     const lxm = `${NS}.${method}`;
-    const did = await hostDid(origin, out);
-    const token = await serviceAuth(session, `${did}#opensocial`, lxm);
+    let did;
+    try {
+      did = await hostDid(origin, out);
+    } catch (err) {
+      if (err instanceof OutboundError) throw new GroupHostError(hostDidCode(err));
+      throw err;
+    }
+    const token = await serviceAuth(session, `${did}#opensocial`, lxm, out.signal);
     const url = new URL(`/xrpc/${lxm}`, origin);
     for (const [k, v] of Object.entries(params || {})) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
     const headers = { authorization: `Bearer ${token}`, accept: 'application/json' };
@@ -303,9 +331,7 @@ function createGroupHostClient(deps = {}) {
     try {
       return await safeFetch(url.href, init, out);
     } catch (err) {
-      if (err instanceof OutboundError) {
-        throw new GroupHostError(err.code === 'timeout' || err.code === 'unreachable' ? 'host-unreachable' : 'host-error');
-      }
+      if (err instanceof OutboundError) throw new GroupHostError(outboundCode(err));
       throw err;
     }
   }
@@ -365,9 +391,10 @@ function createGroupHostClient(deps = {}) {
    * One group as the user may see it, from whichever configured host has it:
    * `{ origin, view }`, or `{ refused: 'unknown-host' }` when every host
    * answered that it hasn't the group. A host that failed makes it an error,
-   * not "unknown". Kept a minute per (user, group).
+   * not "unknown". Kept a minute per (user, group). `signal` stops it (a
+   * /spaces/read whose deadline came).
    */
-  async function findGroup(session, userDid, groupDid, { fresh = false } = {}) {
+  async function findGroup(session, userDid, groupDid, { fresh = false, signal = null } = {}) {
     const key = `${userDid} ${groupDid}`;
     const hit = groups.get(key);
     if (!fresh && hit && now() - hit.at < GROUP_TTL_MS) return hit.value;
@@ -376,7 +403,7 @@ function createGroupHostClient(deps = {}) {
     for (const origin of hosts) {
       let res;
       try {
-        res = await call(session, origin, 'getGroup', { params: { group: groupDid } });
+        res = await call(session, origin, 'getGroup', { params: { group: groupDid } }, outbound(signal));
       } catch (err) {
         if (!(err instanceof GroupHostError) || err.code === 'session' || err.code === 'scope') throw err;
         failure = failure || err;
@@ -442,10 +469,11 @@ function createGroupHostClient(deps = {}) {
   /**
    * A hosted group's current roster, for /spaces/read: `{ roster: Set }`
    * (members' DIDs), or `{ refused }` (unknown-host, deactivated, not-member).
-   * Throws when the host couldn't be asked: never read as "everyone".
+   * Throws when the host couldn't be asked: never read as "everyone". `signal`
+   * bounds it (the read's deadline).
    */
-  async function rosterFor(session, userDid, groupDid) {
-    const found = await findGroup(session, userDid, groupDid);
+  async function rosterFor(session, userDid, groupDid, { signal = null } = {}) {
+    const found = await findGroup(session, userDid, groupDid, { signal });
     if (found.refused) return { refused: found.refused };
     const { group, members } = found.view;
     if (group.deactivated) return { refused: 'deactivated' };
@@ -482,6 +510,7 @@ module.exports = {
   groupDetailed,
   listsAppSpace,
   hostErrorCode,
+  hostDidCode,
   GroupHostError,
   createGroupHostClient,
   dispatch: defaultClient.dispatch,

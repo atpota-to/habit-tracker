@@ -646,6 +646,10 @@ check('figures: a rank, your own reading, a streak, nothing yet', () => {
   eq(G.challengeFigure({ challenge: { value: { substrate: 'time' } } }, { type: 'reach', current: 3960, unit: '' }), { big: '1h 06m', small: '' })
   eq(G.challengeFigure({}, null), null)
   eq(G.challengeFigure({}, { indeterminate: true, current: 2 }), null)
+  // Nothing logged in its window yet (goals.js: `current: null`, "no logs yet") is no reading, never "0 of 70 kg" (F4-n1).
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'number' } } }, { type: 'reach', current: null, target: 70, unit: 'kg', label: 'no logs yet' }), null, 'no reading yet')
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'number' } } }, { type: 'reach', current: '', unit: 'kg' }), null, 'an empty reading')
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'number' } } }, { type: 'reach', current: 0, target: 70, unit: 'kg' }), { big: '0', small: 'of 70 kg' }, 'a real 0 still reads')
   eq(G.figureText({ big: '3rd', small: 'of 6' }), '3rd of 6')
 })
 

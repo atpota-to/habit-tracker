@@ -1,14 +1,21 @@
 // A supabase-js lookalike over in-memory tables, for the consumer's tests:
-// the calls db.js makes (upsert, delete().in(), select().in(), update().eq()
-// .neq(), rpc), PostgREST's answers ({ data, error, status }), and the
-// database's rules the consumer has to live with: `indexed_at` and `id` are
-// set on insert only, a column type refuses a bad value (22P02, and the whole
-// statement fails), and failNext(n) makes the next n calls fail the way an
-// outage does.
+// the calls db.js makes (upsert, delete().in() and .eq(), select().in(),
+// update().eq().neq(), rpc), PostgREST's answers ({ data, error, status }),
+// and the database's rules the consumer has to live with: `indexed_at` and
+// `id` are set on insert only unless a row names `indexed_at`; a batch upsert
+// names the union of its rows' columns and writes NULL where a row leaves one
+// out (supabase-js and PostgREST do), and `indexed_at` is NOT NULL (23502); a
+// column type refuses a bad value (22P02, and the whole statement fails);
+// failNext(n) makes the next n calls fail the way an outage does. The purge
+// RPC does what sql/025's trackerapp_purge_accounts does.
 
 const INTEGER = new Set(['value', 'target_value', 'claimed_level', 'scale']);
 const DATE = new Set(['entry_date']);
-const TIMESTAMP = new Set(['created_at', 'updated_at', 'start_date', 'target_date', 'end_date', 'archived_at', 'started_at', 'ended_at']);
+const TIMESTAMP = new Set(['created_at', 'updated_at', 'start_date', 'target_date', 'end_date', 'archived_at', 'started_at', 'ended_at', 'indexed_at', 'purged_at']);
+const NOTIFICATIONS = 'trackerapp_notifications';
+const INACTIVE = 'trackerapp_inactive_accounts';
+// The backend's private tables (sql/024), keyed by did; not record tables.
+const PUSH = ['trackerapp_push_subscriptions', 'trackerapp_push_schedules'];
 
 function refuse(row) {
   for (const [k, v] of Object.entries(row)) {
@@ -33,8 +40,12 @@ export function fakeSupabase({ tables = [], missing = [] } = {}) {
     if (!db.has(t)) db.set(t, []);
     return db.get(t);
   };
+  const refused = []; // the SQLSTATE of every statement refused
   const answer = (data = null) => Promise.resolve({ data, error: null, status: 200 });
-  const fail = (error, status = 400) => Promise.resolve({ data: null, error, status });
+  const fail = (error, status = 400) => {
+    if (error.code) refused.push(error.code);
+    return Promise.resolve({ data: null, error, status });
+  };
   const outage = () => {
     if (failing > 0) {
       failing--;
@@ -46,10 +57,16 @@ export function fakeSupabase({ tables = [], missing = [] } = {}) {
 
   function from(table) {
     return {
-      upsert(list, { onConflict = 'uri' } = {}) {
-        calls.push({ table, op: 'upsert', n: list.length });
+      upsert(given, { onConflict = 'uri' } = {}) {
+        calls.push({ table, op: 'upsert', n: given.length });
         const o = outage() || absent(table);
         if (o) return o;
+        // The batch names the union of its rows' columns; a row without one writes NULL.
+        const cols = [...new Set(given.flatMap((r) => Object.keys(r)))];
+        const list = given.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] === undefined ? null : r[c]])));
+        if (list.some((r) => 'indexed_at' in r && r.indexed_at == null)) {
+          return fail({ code: '23502', message: 'null value in column "indexed_at" violates not-null constraint' });
+        }
         for (const r of list) {
           const why = refuse(r);
           if (why) return fail({ code: '22P02', message: why });
@@ -66,16 +83,28 @@ export function fakeSupabase({ tables = [], missing = [] } = {}) {
         return answer();
       },
       delete() {
-        return {
+        const filters = [];
+        const run = () => {
+          calls.push({ table, op: 'delete', col: filters.map((f) => f.col).join(','), n: filters[0]?.n ?? 0 });
+          const o = outage() || absent(table);
+          if (o) return o;
+          db.set(table, rows(table).filter((r) => !filters.every((f) => f.test(r))));
+          return answer();
+        };
+        const q = {
           in(col, vals) {
-            calls.push({ table, op: 'delete', col, n: vals.length });
-            const o = outage() || absent(table);
-            if (o) return o;
-            const t = rows(table);
-            db.set(table, t.filter((r) => !vals.includes(r[col])));
-            return answer();
+            filters.push({ col, n: vals.length, test: (r) => vals.includes(r[col]) });
+            return q;
+          },
+          eq(col, v) {
+            filters.push({ col, n: 1, test: (r) => r[col] === v });
+            return q;
+          },
+          then(resolve, reject) {
+            return run().then(resolve, reject);
           },
         };
+        return q;
       },
       select(cols) {
         return {
@@ -106,20 +135,38 @@ export function fakeSupabase({ tables = [], missing = [] } = {}) {
     };
   }
 
+  // sql/025's trackerapp_purge_accounts(p_dids, p_statuses, p_remember).
   function rpc(name, args) {
-    calls.push({ op: 'rpc', name, n: args?.p_dids?.length });
+    calls.push({ op: 'rpc', name, n: args?.p_dids?.length, args });
     const o = outage();
     if (o) return o;
     if (name !== 'trackerapp_purge_accounts' || gone.has(name)) return fail({ code: 'PGRST202', message: `Could not find the function trackerapp.${name}` }, 404);
-    const dids = new Set(args.p_dids);
-    let hit = 0;
+    // One status per DID (the last given wins); remembered if any copy asks.
+    const last = new Map();
+    (args.p_dids || []).forEach((d, i) => {
+      if (!d) return;
+      const prev = last.get(d);
+      last.set(d, { status: args.p_statuses?.[i] ?? null, remember: !!args.p_remember?.[i] || !!prev?.remember });
+    });
+    const hit = new Set();
     for (const [t, list] of db) {
-      const col = t === 'trackerapp_notifications' ? 'actor_did' : 'did';
-      const keep = list.filter((r) => !dids.has(r[col]));
-      if (keep.length !== list.length) hit++;
-      db.set(t, keep);
+      if (t === INACTIVE || PUSH.includes(t)) continue;
+      const col = t === NOTIFICATIONS ? 'actor_did' : 'did';
+      db.set(t, list.filter((r) => !(last.has(r[col]) && hit.add(r[col]))));
     }
-    return answer(hit);
+    const deleted = new Set([...last].filter(([, x]) => x.status === 'deleted').map(([d]) => d));
+    db.set(NOTIFICATIONS, rows(NOTIFICATIONS).filter((r) => !deleted.has(r.recipient_did)));
+    for (const t of PUSH) if (db.has(t)) db.set(t, rows(t).filter((r) => !deleted.has(r.did)));
+    const inactive = rows(INACTIVE).filter((r) => !deleted.has(r.did));
+    for (const [did, x] of last) {
+      if (x.status === 'deleted' || !(hit.has(did) || x.remember)) continue;
+      const row = { did, status: x.status, purged_at: new Date((clock += 1000)).toISOString() };
+      const i = inactive.findIndex((r) => r.did === did);
+      if (i >= 0) inactive[i] = row;
+      else inactive.push(row);
+    }
+    db.set(INACTIVE, inactive);
+    return answer(hit.size);
   }
 
   return {
@@ -127,6 +174,7 @@ export function fakeSupabase({ tables = [], missing = [] } = {}) {
     rpc,
     db,
     calls,
+    refused,
     rows,
     failNext(n) {
       failing = n;

@@ -5,10 +5,10 @@
 import { useEffect, useId, useRef } from 'react'
 import { Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, PrivacyNote, Select } from '../../../ui'
 import { SPACE_COPY } from '../../../constants/spaces.js'
-import { loadSpaceLabel, useSpaces } from '../../../state/spaceStore.js'
+import { groupRowFor, loadSpaceLabel, useSpaces } from '../../../state/spaceStore.js'
 import { effectiveEngagement, engagementOptions } from '../../../utils/engagement.js'
 import { groupKindOf } from '../../../utils/spaceUri.js'
-import { groupPrivacyLead, spaceChoiceLead } from '../../../utils/spacesView.js'
+import { groupPrivacyLead, spaceChoiceLead, trackerVisibility } from '../../../utils/spacesView.js'
 import { VISIBILITY, checkinTitle, checkinWhen } from '../../../utils/trackerForm.js'
 import s from './Form.module.css'
 
@@ -130,12 +130,14 @@ export function VisibilityChoice({ value, onChange, fallback = 'unlisted', space
 export function SpaceVisibility({ label, space = null }) {
   const sp = useSpaces()
   const kind = groupKindOf(space)
-  const row = kind ? (sp.groups || []).find((g) => g.uri === space) || { kind } : null
+  const row = kind ? groupRowFor(space, sp) || { kind } : null
+  // A group host's group its admins opened to anyone isn't private (spacesView#trackerVisibility).
+  const word = trackerVisibility({ kind: 'space', word: 'A private space' }, row).word
   return (
     <div className={s.tight}>
       <div className={s.readRow}>
         <span className={s.readTitle}>Who can see it</span>
-        <span className={s.readValue}>{label ? `A private space: ${label}` : 'A private space'}</span>
+        <span className={s.readValue}>{label ? `${word}: ${label}` : word}</span>
       </div>
       <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
         {/* Your own space, or one the caller didn't name: who can ask is the not-encrypted sentence's first words. */}

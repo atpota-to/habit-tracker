@@ -9,7 +9,7 @@
 process.env.TZ = 'Europe/London'
 
 import * as C from '../src/utils/connectionForm.js'
-import { cleanConnection, countsRecords, deriveEntries, partialReadFloor, startOfLocalDay, tidTime, unitFor, usualDateField } from '../src/utils/connection.js'
+import { cleanConnection, countsRecords, datedByKey, deriveEntries, partialReadFloor, startOfLocalDay, tidTime, unitFor, usualDateField } from '../src/utils/connection.js'
 import { listForeignRecords } from '../src/services/connectionService.js'
 import { createBlocker, kindOf, pickKind } from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT } from '../src/utils/trackerDraft.js'
@@ -384,7 +384,7 @@ group('U8: a distinct count that couldn’t tell what’s new says so, and what 
   const posts = { collection: 'app.bsky.feed.post', metric: 'distinct', field: 'langs' }
   const w = connectionNoteWords('uncounted', posts)
   ok(w && w.row === 'New ones aren’t being counted', `the page's Counts row says it (${w?.row})`)
-  ok(w && w.settings === 'There are too many posts to tell which ones are new, so nothing new is counted. Change it to count how many posts there are instead.', `settings say why and what would work (${w?.settings})`)
+  ok(w && w.settings === 'There are too many posts to tell which values are new, so nothing new is counted. Counting how many posts there are would work, but it counts every post, not just new values.', `settings say why and what would work (${w?.settings})`)
   ok(/too many records/.test(connectionNoteWords('uncounted', { collection: 'com.example.thing', metric: 'distinct' })?.settings || ''), 'an unknown source names records')
   ok(connectionNoteWords(null, posts) === null && connectionNoteWords('other', posts) === null, 'nothing to say without the note')
   ok(!EM_DASH.test(`${w?.row} ${w?.settings}`) && !/\b(PDS|repo|scope|credential)\b/i.test(`${w?.row} ${w?.settings}`), 'plain words')
@@ -399,9 +399,16 @@ group('conn-1: a read the page cap cut short is never taken for whole', () => {
   const conn = { collection: 'app.bsky.feed.post', metric: 'count' }
   ok(partialReadFloor({ at, value: { createdAt: new Date(at).toISOString() } }, conn) === '2026-06-19', 'the last record read: its day may be partial')
   ok(partialReadFloor({ at, value: { createdAt: '2026-06-25T09:00:00.000Z' } }, conn) === '2026-06-25', 'the later of its key\'s day and its own date')
-  ok(partialReadFloor({ at: Date.UTC(2026, 9, 1), value: { playedTime: '2020-03-01T09:00:00.000Z' } }, { ...conn, dateField: 'playedTime' }) === '2026-10-01', 'an imported old date doesn\'t pull the cut back')
+  ok(partialReadFloor({ at: Date.UTC(2026, 9, 1), value: { playedTime: '2020-03-01T09:00:00.000Z' } }, { collection: 'fm.teal.alpha.feed.play', metric: 'count', dateField: 'playedTime' }) === '2026-10-01', 'an imported old date doesn\'t pull the cut back')
   ok(partialReadFloor({ at: null, value: { createdAt: '2026-06-25T09:00:00.000Z' } }, conn) === '9999-12-31', 'keys that aren\'t TIDs say nothing of time: no day is whole')
   ok(partialReadFloor(null, conn) === null, 'nothing read: no cut')
+  // F1-1: a "Day from" another field (an event's own start) can put a record
+  // not read on any day, so a cut read leaves no day whole.
+  const events = { collection: 'community.lexicon.calendar.event', metric: 'count', dateField: 'startsAt' }
+  ok(partialReadFloor({ at, value: { startsAt: '2026-06-25T18:00:00.000Z', createdAt: new Date(at).toISOString() } }, events) === '9999-12-31', 'a day from another field: no day is whole')
+  ok(partialReadFloor({ at, value: { playedTime: new Date(at).toISOString() } }, { collection: 'app.bsky.feed.post', metric: 'count', dateField: 'playedTime' }) === '9999-12-31', 'nor a field that is not the source\'s usual date')
+  ok(datedByKey({ collection: 'app.bsky.feed.post' }) && datedByKey({ collection: 'fm.teal.alpha.feed.play', dateField: 'playedTime' }) && datedByKey({ collection: 'com.example.thing', dateField: 'createdAt' }), 'the usual date is dated by key')
+  ok(!datedByKey(events) && !datedByKey({ collection: 'app.bsky.feed.post', dateField: 'indexedAt' }), 'another field is not')
 })
 
 await (async () => {

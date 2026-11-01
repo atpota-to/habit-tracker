@@ -23,9 +23,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, ChoiceCard, ChoiceGroup, PrivacyNote, ResponsiveSheet } from '../../ui'
 import { joinChallenge, joinChallengeByClone, spaceOf, toggleCheckinTracker, updateTracker, useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useSpaces } from '../../state/spaceStore.js'
+import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { checkinWords, joinModel, joinSentence, ruleLine } from '../../utils/groups.js'
+import { checkinWords, joinModel, ruleLine } from '../../utils/groups.js'
+import { joinPrivacy } from '../../utils/spacesView.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Challenge.module.css'
@@ -35,9 +36,11 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
   const config = useCheckinConfig()
   const v = challenge?.value || {}
   const inSpace = !!spaceOf(challenge)
-  // A group host's group its admins opened to anyone: the sentence says anyone reads it.
+  // The group it is in, as spaceStore has it (your list, or one opened from a
+  // link): a group host's says what joining hands its host, or that anyone
+  // reads it once its admins opened it (spacesView.js#joinPrivacy).
   const sp = useSpaces()
-  const openGroup = inSpace && !!(sp.groups || []).find((g) => g.uri === spaceOf(challenge))?.open
+  const privacy = joinPrivacy(challenge, inSpace ? groupRowFor(spaceOf(challenge), sp) : null)
   const model = joinModel(challenge, trackers, { spaceOf, checkins: config?.value?.checkins || [] })
   const [choice, setChoice] = useState(model.defaultValue)
   const [ask, setAsk] = useState(true)
@@ -120,15 +123,9 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
             )}
           </ChoiceCard>
         </ChoiceGroup>
-        {inSpace ? (
-          <PrivacyNote kind="space" size="md" tone="ink" notEncrypted={SPACE_COPY.notEncrypted}>
-            {joinSentence(challenge, { open: openGroup })}
-          </PrivacyNote>
-        ) : (
-          <PrivacyNote kind="public" size="md" tone="ink">
-            {joinSentence(challenge)}
-          </PrivacyNote>
-        )}
+        <PrivacyNote kind={privacy.kind} size="md" tone="ink" notEncrypted={privacy.kind === 'space' ? SPACE_COPY.notEncrypted : undefined}>
+          {privacy.text}
+        </PrivacyNote>
       </div>
     </ResponsiveSheet>
   )

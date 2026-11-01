@@ -45,7 +45,7 @@ import { substrateOf } from '../../constants/kinds.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
 import { challengeLifecycle } from '../../utils/challenge.js'
-import { rankedBoard } from '../../utils/groups.js'
+import { rankedBoard, readingOf } from '../../utils/groups.js'
 import { readingText, valueFormatter } from '../../utils/challengeView.js'
 import {
   answerReading,
@@ -438,7 +438,8 @@ const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, 
 function challengeLine(challenge, part, st, rank = null) {
   const status = challengeSelfProgress(challenge)
   const tracker = st.trackers.find((t) => t.uri === part?.value?.tracker)
-  const reading = status ? readingText(status, valueFormatter(challenge.value?.substrate, status)) : ''
+  // Nothing logged in its window yet (`current` null) is no reading: no line, never "0 of 70 kg".
+  const reading = status && readingOf(status.current) != null ? readingText(status, valueFormatter(challenge.value?.substrate, status)) : ''
   return {
     title: <span className={s.raceTitle}>{raceTitle(challenge.value?.name, rank)}</span>,
     subtitle: reading ? `${reading} ${challengePeriodWords(challenge.value?.startDate, challenge.value?.endDate)}` : undefined,

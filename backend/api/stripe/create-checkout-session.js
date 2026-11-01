@@ -13,7 +13,8 @@
  *
  * One account, one paying subscription: an account whose row tracks an
  * active Stripe subscription is refused a second one (the app may not know it
- * pays: its status read can fail, or the webhook land late), and a checkout
+ * pays: its status read can fail, or the webhook land late) unless Stripe
+ * says that subscription has ended (a row left stale), and a checkout
  * for an account Stripe already knows reuses that customer, so Manage reaches
  * every subscription it has. A row that can't be read refuses checkout too.
  *
@@ -28,6 +29,7 @@ const {
   getStripe,
   getSupporter,
   priceIdForPlan,
+  subscriptionStillPaying,
   supportResponder,
   PLAN_ENV,
   SUPPORTER_READ_FAILED,
@@ -99,8 +101,14 @@ module.exports = async (req, res) => {
       }
       throw error;
     }
+    // The row's word, checked with Stripe: a row left active on a
+    // subscription Stripe has ended must not refuse checkout for good. When
+    // Stripe can't be asked, the row is trusted.
     if (row && row.status === 'active' && row.stripe_subscription) {
-      return answer.already('This account already has an active supporter subscription.');
+      if ((await subscriptionStillPaying(stripe, row.stripe_subscription)) !== false) {
+        return answer.already('This account already has an active supporter subscription.');
+      }
+      console.warn(`⚠️ ${validation.userDid}'s row tracks ${row.stripe_subscription}, which Stripe says has ended; checkout goes on.`);
     }
 
     // Metadata rides on both the session and the subscription so the webhook can

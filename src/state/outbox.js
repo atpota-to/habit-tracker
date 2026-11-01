@@ -190,6 +190,38 @@ export async function deleteOpIf(key, op) {
   } catch {}
 }
 
+/**
+ * Drop every queued op of `did` into one space (`op.space === space`),
+ * queued at or before `before` (ms; every one by default): what is left of
+ * your writes there once your records in it were cleared (trackerStore
+ * #forgetSpaceRecords, after spaceStore#deleteMyData), so no drain puts one
+ * back. One readwrite transaction; ops kept in memory go too. Resolves how
+ * many were dropped.
+ */
+export async function discardSpace(did, space, { before = Infinity } = {}) {
+  if (!did || !space) return 0
+  const hit = (o) => !!o && o.did === did && o.space === space && (Number(o.ts) || 0) <= before
+  const gone = new Set()
+  for (const [key, o] of _mem) {
+    if (!hit(o)) continue
+    _mem.delete(key)
+    gone.add(key)
+  }
+  try {
+    await withStore('readwrite', (s) => {
+      const req = s.getAll(rangeFor(did))
+      req.onsuccess = () => {
+        for (const o of req.result || []) {
+          if (!hit(o)) continue
+          s.delete(o.key)
+          gone.add(o.key)
+        }
+      }
+    })
+  } catch {}
+  return gone.size
+}
+
 export async function getOps(did) {
   let stored = null
   try {

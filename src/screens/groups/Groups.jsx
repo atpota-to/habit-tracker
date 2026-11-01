@@ -66,7 +66,7 @@ import {
   togetherWords,
   whenWords,
 } from '../../utils/groups.js'
-import { groupListLine, groupsListState, groupsNoteLead, hostedLookUpTitle, hostedLookUpWords, hostedReadWords } from '../../utils/spacesView.js'
+import { groupListLine, groupsListState, groupsNoteLead, hostedLookUpTitle, hostedLookUpWords, hostedReadWords, shownMemberCount } from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
 import GroupPage from './GroupPage.jsx'
@@ -173,8 +173,12 @@ function GroupRow({ group, myDid, now, hostDown }) {
   const running = v ? (phaseOf(v, now) === 'ended' ? '' : v.name) : ''
   // "Nothing running yet" only once its challenges were read: a read that
   // failed isn't none (architecture rule 9).
-  const idle = !v && group.challengesState === 'ready'
-  const line = groupListLine(group, { members: group.members, together, running, idle, hostDown })
+  // A read that came back in part (`challengesPartial`) isn't none either.
+  const idle = !v && group.challengesState === 'ready' && !group.challengesPartial
+  // A member count from a read that came back in part isn't the group's: none then.
+  const sp = useSpaces()
+  const members = shownMemberCount(group.members, { partial: !!sp.membersPartialBySpace?.[group.uri] })
+  const line = groupListLine(group, { members, together, running, idle, hostDown })
   const hosted = group.kind === 'hosted'
   return (
     <ListRow
@@ -197,6 +201,7 @@ function HostedPart({ hosted, lookup, host, hasRows, online }) {
   const words = hostedReadWords(host)
   const [busy, setBusy] = useState(false)
   const netId = useId()
+  const wordsId = useId()
   if (hosted.status === 'off') return null
   if (!lookup) {
     const offline = online === false
@@ -215,10 +220,19 @@ function HostedPart({ hosted, lookup, host, hasRows, online }) {
     }
     return (
       <>
-        <ListRow as="div" title={hostedLookUpTitle(host)} subtitle={hostedLookUpWords(host)} leading={<RowIcon tone="neutral" icon={<Icons.search size={18} />} />} />
-        {/* Offline it stays in reach and the line beside it says why (architecture rule 8). */}
+        <ListRow as="div" title={hostedLookUpTitle(host)} subtitle={<span id={wordsId}>{hostedLookUpWords(host)}</span>} leading={<RowIcon tone="neutral" icon={<Icons.search size={18} />} />} />
+        {/* Offline it stays in reach and the line beside it says why (architecture rule 8). Its
+            description is what it asks which host (the row above), so tabbing to it says so. */}
         <div className={s.blockAction}>
-          <Button variant="secondary" size="sm" onClick={look} busy={busy} busyLabel="Looking" aria-disabled={offline || undefined} aria-describedby={offline ? netId : undefined}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={look}
+            busy={busy}
+            busyLabel="Looking"
+            aria-disabled={offline || undefined}
+            aria-describedby={offline ? `${wordsId} ${netId}` : wordsId}
+          >
             Look them up
           </Button>
           <p id={netId} className={s.line} role="status">

@@ -4,9 +4,10 @@ import { useTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, buildAtUri } from '../services/trackerService.js'
-import { readAcrossMembers } from '../services/spaceService.js'
+import { readAcrossMembers, readCutShort } from '../services/spaceService.js'
+import { confirmSpaceLink, spaceLinkState, useSpaces } from '../state/spaceStore.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
-import { isSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
+import { isSpaceUri, parseSpaceUri, spaceOfUri } from '../utils/spaceUri.js'
 import { GONE_REFUSALS } from '../constants/spaces.js'
 import { myFeedItems, feedItemFromRecords } from '../utils/feedItem.js'
 import { remoteReadFailure } from '../utils/trackerPage.js'
@@ -27,13 +28,26 @@ const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
  *   public repo: it and its tracker are read across the group through the
  *   backend (spaceService#readAcrossMembers, that one member's repo only).
  *   A refusal that the group is gone for you reads as gone; any other
- *   refusal, as no answer (`refused` carries its code).
+ *   refusal, as no answer (`refused` carries its code). The backend has no
+ *   read of one record yet (the alpha's com.atproto.space.getRecord needs
+ *   a MAC exchange it doesn't make), so this lists that member's entries in
+ *   the group to find it. When that listing stopped short of their records
+ *   for good (they hold more there than one read brings back,
+ *   spaceService#readCutShort), `cut` is set beside `failed`: reading again
+ *   gets the same, so a page says so rather than only Try again.
+ * - A group that isn't one of yours, opened from a link, is read only once
+ *   the person says to (spaceStore#spaceLinkState): reading it tells
+ *   whoever runs the group who they are. Until then `confirm` is set (with
+ *   `failed`, so a page that doesn't ask yet says it didn't load, never that
+ *   it is gone), nothing is read, and `retry()` reads nothing; `open()` says
+ *   to (spaceStore#confirmSpaceLink), then reads.
  *
  * `totalOf` is passed through to `myFeedItems` for your own item's running
- * total. Returns `{ uri, item, loading, failed, refused, busy, retry }`: `uri` is the
- * entry's at-uri (the thread loads by it either way) and `item` stays null
- * until something lands. A cold read that came back without it is one of
- * two answers (utils/trackerPage.js#remoteReadFailure, as useRemoteRecord):
+ * total. Returns `{ uri, item, loading, failed, refused, cut, confirm, busy,
+ * retry, open }`: `uri` is the entry's at-uri (the thread loads by it either
+ * way) and `item` stays null until something lands. A cold read that came
+ * back without it is one of two answers (utils/trackerPage.js
+ * #remoteReadFailure, as useRemoteRecord):
  * no such record or account (`failed` false: it is gone), or no answer at
  * all, a network or server error (`failed`), which `retry()` reads again
  * (`busy` while it does, the failed state kept so its Try again keeps
@@ -47,8 +61,9 @@ async function readSpaceEntry(oauthClient, uri) {
   const records = (out?.records || []).filter((r) => r?.did === p.did && r.value)
   const entry = records.find((r) => r.collection === TRACKER_COLLECTIONS.entry && r.rkey === p.rkey) || null
   if (!entry) {
-    // A writer's server that didn't answer isn't an absence.
-    if (out?.partial || out?.truncated) throw Object.assign(new Error('A member’s server didn’t answer'), { status: 502 })
+    // A writer's server that didn't answer isn't an absence; nor is a
+    // listing cut short before it (`cut`: the same again next time).
+    if (out?.partial || out?.truncated) throw Object.assign(new Error('A member’s server didn’t answer'), { status: 502, cut: readCutShort(out, p.did, TRACKER_COLLECTIONS.entry) })
     throw Object.assign(new Error('RecordNotFound'), { status: 400, error: 'RecordNotFound' })
   }
   const tracker = records.find((r) => r.uri === entry.value?.tracker) || null
@@ -58,6 +73,7 @@ async function readSpaceEntry(oauthClient, uri) {
 export function useActivityItem(did, rkey, { given = null, uri: givenUri = null, totalOf = null } = {}) {
   const { session, oauthClient } = useAuth()
   const { trackers, entriesByTracker } = useTrackers()
+  const sp = useSpaces()
   const uri = givenUri || (did && rkey ? buildAtUri(did, TRACKER_COLLECTIONS.entry, rkey) : null)
 
   const mineItem = useMemo(() => {
@@ -79,10 +95,16 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
   // The cold read, tagged with the entry it was made for, so a page reused
   // for another entry never shows the last one's; until it answers for this
   // entry the page is loading (never a moment of "gone" before the read).
-  const reads = !given && !mineItem && !!did && !!rkey
+  const wanted = !given && !mineItem && !!did && !!rkey
   const key = `${isSpaceUri(givenUri) ? givenUri : ''}|${did || ''}|${rkey || ''}`
   const inSpace = isSpaceUri(givenUri)
-  const [cold, setCold] = useState({ key: '', item: null, failed: false, refused: null })
+  // A group's record waits until the space store knows your groups, then
+  // asks first when the group isn't one of yours (signed out it is read,
+  // and fails, as before: no session holds what the read needs).
+  const link = inSpace && session?.did ? spaceLinkState(spaceOfUri(givenUri), sp) : 'open'
+  const confirm = wanted && link === 'confirm'
+  const reads = wanted && link === 'open'
+  const [cold, setCold] = useState({ key: '', item: null, failed: false, refused: null, cut: false })
   const [inFlight, setInFlight] = useState(false)
   const [nonce, setNonce] = useState(0)
   useEffect(() => {
@@ -91,6 +113,8 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
     setInFlight(true)
     ;(async () => {
       try {
+        // Their profile beside the records, not after them.
+        const profilesP = getProfiles([did]).catch(() => new Map())
         let entry
         let track
         if (inSpace) {
@@ -100,16 +124,16 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
           const m = PUBLIC_URI.exec(entry?.value?.tracker || '')
           track = m ? await getRecordFromPds(m[1], m[2], m[3]).catch(() => null) : null
         }
-        const profiles = await getProfiles([did]).catch(() => new Map())
+        const profiles = await profilesP
         if (!alive) return
-        setCold({ key, item: feedItemFromRecords(entry, track, profiles.get(did) || null, { did, rkey }), failed: false, refused: null })
+        setCold({ key, item: feedItemFromRecords(entry, track, profiles.get(did) || null, { did, rkey }), failed: false, refused: null, cut: false })
       } catch (e) {
         // The head stays plain; the thread still loads by uri. An answer of
         // no is gone; no answer is a retry. A space read's refusal is gone
         // only when the group is gone for you.
         const refused = e?.code === 'SpaceRefused' ? e.refused || null : null
         const failed = refused ? !GONE_REFUSALS.has(refused) : remoteReadFailure(e) === 'failed'
-        if (alive) setCold((c) => (c.key === key && c.item ? c : { key, item: null, failed, refused }))
+        if (alive) setCold((c) => (c.key === key && c.item ? c : { key, item: null, failed, refused, cut: failed && !!e?.cut }))
       } finally {
         if (alive) setInFlight(false)
       }
@@ -121,10 +145,13 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reads, key, nonce])
   const retry = useCallback(() => setNonce((n) => n + 1), [])
+  const open = useCallback(() => {
+    if (inSpace) confirmSpaceLink(spaceOfUri(givenUri))
+  }, [inSpace, givenUri])
 
   const answered = cold.key === key
   const fetched = answered ? cold.item : null
-  const failed = reads && answered && !fetched && cold.failed
+  const failed = confirm || (reads && answered && !fetched && cold.failed)
   // Back online after a read that didn't answer: read it again.
   const { online } = useSync()
   useEffect(() => {
@@ -133,5 +160,16 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online])
 
-  return { uri, item: given || mineItem || fetched, loading: reads && !answered, failed, refused: answered ? cold.refused : null, busy: failed && inFlight, retry }
+  return {
+    uri,
+    item: given || mineItem || fetched,
+    loading: (wanted && link === 'wait') || (reads && !answered),
+    failed,
+    refused: answered && !confirm ? cold.refused : null,
+    cut: reads && answered && !fetched && !!cold.cut,
+    confirm,
+    busy: failed && !confirm && inFlight,
+    retry,
+    open,
+  }
 }

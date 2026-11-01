@@ -146,6 +146,60 @@ function compareNewestFirst(a, b) {
 
 /** A follow list is read this many DIDs at a time (each goes in the URL). */
 export const FOLLOW_CHUNK = 100
+/** A page's rows are read whole this many URIs at a time (each goes in the URL). */
+export const URI_CHUNK = 50
+
+const inParts = (list, size) => {
+  const parts = []
+  for (let i = 0; i < list.length; i += size) parts.push(list.slice(i, i + size))
+  return parts
+}
+
+// The rows of one Following page: the newest `limit` entries of `targets`
+// before `before`, newest first, or `{ error }`. Up to FOLLOW_CHUNK accounts
+// are one read. A longer list goes in the URL in parts, so each part first
+// answers only the keys (uri, indexed_at) of its newest `limit`, the keys are
+// merged, and then only the page's own rows are read whole. A whole row
+// carries its record, so reading every part's newest `limit` whole would
+// fetch up to parts × limit rows to show `limit`.
+async function followingRows(targets, limit, before) {
+  if (targets.length <= FOLLOW_CHUNK) {
+    const { data, error } = await newestFirst(supabase.from(FEED_VIEW).select('*').eq('backfill', false).in('did', targets).limit(limit), before)
+    return error ? { error } : { rows: data || [] }
+  }
+  const answers = await Promise.all(
+    inParts(targets, FOLLOW_CHUNK).map((part) =>
+      newestFirst(supabase.from(FEED_VIEW).select('uri,indexed_at').eq('backfill', false).in('did', part).limit(limit), before),
+    ),
+  )
+  const failed = answers.find((a) => a.error)
+  if (failed) return { error: failed.error }
+  const keys = answers.flatMap((a) => a.data || []).sort(compareNewestFirst)
+  // A part that answered `limit` keys may hold older ones it didn't send, so
+  // the merged order is whole only down to the newest of those parts' last
+  // keys. The first `limit` always are; past them only those keys may fill
+  // in for a row that left the feed between the two reads (deleted, or its
+  // tracker taken off the profile), or the next page would skip what lies
+  // between.
+  let whole = keys.length
+  for (const a of answers) {
+    const got = a.data || []
+    if (got.length < limit) continue
+    const last = got.reduce((x, y) => (compareNewestFirst(x, y) > 0 ? x : y))
+    whole = Math.min(whole, keys.filter((k) => compareNewestFirst(k, last) <= 0).length)
+  }
+  const rows = []
+  let next = 0
+  for (let pass = 0; pass < 2 && rows.length < limit && next < whole; pass++) {
+    const want = keys.slice(next, Math.min(whole, next + limit - rows.length)).map((k) => k.uri)
+    next += want.length
+    const got = await Promise.all(inParts(want, URI_CHUNK).map((uris) => supabase.from(FEED_VIEW).select('*').eq('backfill', false).in('uri', uris)))
+    const bad = got.find((a) => a.error)
+    if (bad) return { error: bad.error }
+    for (const a of got) rows.push(...(a.data || []))
+  }
+  return { rows: rows.sort(compareNewestFirst).slice(0, limit) }
+}
 
 // ---- feeds ----------------------------------------------------------------
 
@@ -188,52 +242,41 @@ export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], local
 // counts immediately, instead of waiting for the follow record to be indexed;
 // falls back to the AppView graph. Returns { items, followingCount } so the
 // caller can tell "you follow nobody" from "your follows haven't logged yet".
-// `onError` as for loadGlobalFeed.
+// `followingCount` is null when it can't say: no local follows and the
+// AppView's follow list (or the block read before it) didn't come back,
+// which is a failed read, never "nobody" (architecture rule 9).
+// `onError` as for loadGlobalFeed. The feed's entries are read in parts for
+// a long follow list (followingRows).
 export async function loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing = false, limit = 40, before = null, onError = null } = {}) {
-  if (!supabase) return { items: [], followingCount: (followees || []).filter(Boolean).length }
+  const local = [...new Set((followees || []).filter(Boolean))]
+  if (!supabase) return { items: [], followingCount: local.length }
+  // What the count is when a read fails: the local list's, else unknown.
+  const known = local.length ? local.length : null
   try {
     let blockFailed = null
     const exclude = await loadBlockExclusion(did, blockedDids, { localOutgoing, onError: (e) => (blockFailed = e) })
     if (blockFailed) {
       onError?.(blockFailed)
-      return { items: [], followingCount: (followees || []).filter(Boolean).length }
+      return { items: [], followingCount: known }
     }
-    const targets = (
-      followees && followees.length
-        ? [...new Set(followees.filter(Boolean))]
-        : await loadFollowingDids(did)
-    ).filter((d) => !exclude.has(d)) // never surface a blocked account, even if followed
+    let listFailed = null
+    const list = local.length ? local : await loadFollowingDids(did, { onError: (e) => (listFailed = e || new Error('read failed')) })
+    if (listFailed) {
+      onError?.(listFailed)
+      return { items: [], followingCount: null }
+    }
+    const targets = list.filter((d) => !exclude.has(d)) // never surface a blocked account, even if followed
     if (!targets.length) return { items: [], followingCount: targets.length }
-    // Every followed DID goes in the URL, so a long list is read in parts of
-    // FOLLOW_CHUNK, each its own newest `limit`, and merged: the newest
-    // `limit` of all of them are among those.
-    const parts = []
-    for (let i = 0; i < targets.length; i += FOLLOW_CHUNK) parts.push(targets.slice(i, i + FOLLOW_CHUNK))
-    const answers = await Promise.all(
-      parts.map((part) =>
-        newestFirst(
-          supabase
-            .from(FEED_VIEW)
-            .select('*')
-            .eq('backfill', false) // keep imported history out of the feed
-            .in('did', part)
-            .limit(limit),
-          before,
-        ),
-      ),
-    )
-    const failed = answers.find((a) => a.error)
-    if (failed) {
-      onError?.(failed.error)
+    const { rows, error } = await followingRows(targets, limit, before)
+    if (error) {
+      onError?.(error)
       return { items: [], followingCount: targets.length }
     }
-    const rows = answers.flatMap((a) => a.data || [])
-    if (parts.length > 1) rows.sort(compareNewestFirst)
-    const items = await enrichEntries(rows.slice(0, limit), did, exclude)
+    const items = await enrichEntries(rows, did, exclude)
     return { items, followingCount: targets.length }
   } catch (e) {
     onError?.(e)
-    return { items: [], followingCount: 0 }
+    return { items: [], followingCount: known }
   }
 }
 

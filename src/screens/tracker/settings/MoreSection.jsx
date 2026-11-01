@@ -69,7 +69,9 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
     }
   }
   const archive = async () => {
-    await toggleArchive(tracker)
+    const res = await toggleArchive(tracker)
+    // Refused (its group closed to you): the store's own toast says so.
+    if (res?.ok === false) return
     pushToast(archived ? `${name} is back in your trackers.` : `${name} is archived. Its history stays.`)
   }
   const remove = () => {

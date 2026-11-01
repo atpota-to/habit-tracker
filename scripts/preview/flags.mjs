@@ -428,7 +428,7 @@ export function flagSuffix(sc = {}) {
     sc.referral && 'referral',
     sc.referrals && `referrals-${sc.referrals}`,
     sc.stripe && `stripe-${sc.stripe}`,
-    sc.groups && `groups-${sc.groups}`,
+    sc.groups && `groups-${words(sc.groups)}`,
     sc.bskyProfile && 'bsky-profile',
     sc.offline && 'offline',
     load,
@@ -816,6 +816,20 @@ export function watchScripts(page, origin) {
     page.off('requestfailed', onSettled)
   }
   return w
+}
+
+/**
+ * Does the page run off the side? `{ scrollWidth, width, screenWidth }` as
+ * shoot.mjs#pageFacts reads them (html.scrollWidth, innerWidth,
+ * screen.width): the words of the problem, or null. A page wider than its
+ * viewport scrolls sideways; on a phone (isMobile) an overflow widens the
+ * layout viewport itself, so innerWidth grows with it and only the screen's
+ * width shows it.
+ */
+export function overflowProblem({ scrollWidth, width, screenWidth } = {}) {
+  if (scrollWidth > width) return `the page is ${scrollWidth}px wide, wider than the ${width}px viewport (horizontal scroll)`
+  if (screenWidth && width > screenWidth) return `the page lays out ${width}px wide on a ${screenWidth}px screen: something runs off the side, so a phone scrolls sideways (and a sheet opens off to one side)`
+  return null
 }
 
 /**

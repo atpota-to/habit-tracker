@@ -23,12 +23,12 @@ import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
-import { useSpaces } from '../../state/spaceStore.js'
+import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
 import { challengeLifecycle } from '../../utils/challenge.js'
 import { groupKindOf } from '../../utils/spaceUri.js'
 import { hostedStandingsLead } from '../../utils/spacesView.js'
 import { challengeWindow, valueFormatter, whenText } from '../../utils/challengeView.js'
-import { challengeColor, fmtFor, rankOrder, rankedBoard } from '../../utils/groups.js'
+import { challengeColor, fmtFor, rankOrder, rankedBoard, readingOf } from '../../utils/groups.js'
 import { daysFmt, rankLine, whenAsked } from '../../utils/homeModel.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
@@ -82,13 +82,14 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const space = spaceOf(challenge)
   // The group it is in, as your list has it (a group host's says whether its admins opened it).
   const sp = useSpaces()
-  const groupRow = space ? (sp.groups || []).find((g) => g.uri === space) || null : null
+  const groupRow = space ? groupRowFor(space, sp) : null
   const { session } = useAuth()
   const appView = useFriendsAppView()
   const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, tracker, now })
   const when = whenText(challengeLifecycle(v, now), challengeWindow(v, now))
   const meta = [space ? 'Group challenge' : v.visibility === 'public' ? 'Public challenge' : 'Challenge', when].filter(Boolean).join(' · ')
-  const mine = status && Number.isFinite(Number(status.current)) ? Number(status.current) : null
+  // Nothing logged yet is no reading (`current` null), never "0 kg".
+  const mine = readingOf(status?.current)
 
   // The standings, ranked as the challenge's page ranks them (ties share a
   // rank); a group board some members' servers didn't answer for ranks
@@ -102,23 +103,27 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   // A board of days reads its word after each figure, one or many ("1 day").
   const boardUnit = boardDays ? undefined : unit
   const asc = rankOrder(v) === 'asc'
-  const vals = ranked.map((r) => Number(r.current)).filter((n) => Number.isFinite(n))
+  const vals = ranked.map((r) => readingOf(r.current)).filter((n) => n != null)
   const best = vals.length ? (asc ? Math.min(...vals) : Math.max(...vals)) : 0
   const rows = top.map((r) => {
-    const cur = Number(r.current) || 0
+    // A member with nothing logged yet has no figure and no bar (rankRows puts them last).
+    const cur = readingOf(r.current)
     return {
       id: r.id || r.did,
       rank: r.rank,
       name: r.you ? 'You' : r.name || 'A member',
-      value: boardDays ? (
-        <>
-          {boardFmt(cur)}
-          <span className="sr">{Math.round(cur) === 1 ? ' day' : ' days'}</span>
-        </>
-      ) : (
-        boardFmt(cur)
-      ),
-      fraction: asc ? (cur > 0 ? best / cur : 1) : best > 0 ? cur / best : 0,
+      value:
+        cur == null ? (
+          ''
+        ) : boardDays ? (
+          <>
+            {boardFmt(cur)}
+            <span className="sr">{Math.round(cur) === 1 ? ' day' : ' days'}</span>
+          </>
+        ) : (
+          boardFmt(cur)
+        ),
+      fraction: cur == null ? 0 : asc ? (cur > 0 ? best / cur : 1) : best > 0 ? cur / best : 0,
       you: r.you,
     }
   })

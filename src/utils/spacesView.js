@@ -48,7 +48,7 @@
 
 import { APP_NAME } from '../constants/app.js'
 import { CLOSED_SPACE_CODES, GROUP_HOST_DEFAULT, SPACE_COPY } from '../constants/spaces.js'
-import { boardNote, fmtFor, ordinal, rankOrder, togetherWords } from './groups.js'
+import { boardNote, fmtFor, joinSentence, ordinal, rankOrder, togetherWords } from './groups.js'
 import { groupKindOf, parseSpaceUri, spaceOfUri } from './spaceUri.js'
 import { clampText } from './trackerDraft.js'
 
@@ -513,6 +513,38 @@ export function groupsNoteLead(groups = [], { standings = false } = {}) {
   return standings ? 'Private groups and their standings are in a private space.' : 'Only members can open a group.'
 }
 
+/**
+ * A tracker's "Who can see it" reading (utils/trackerPage.js#visibilityOf's
+ * `{ kind, word }`), told the group it is in: a group host's group whose
+ * admins opened it to anyone (`group.open`) isn't private, so it reads
+ * "Open to anyone" with the public icon; everything else as visibilityOf
+ * says. The privacy note under it keeps the group's lead (hostedOpen).
+ */
+export function trackerVisibility(vis, group = null) {
+  if (vis?.kind === 'space' && group?.kind === 'hosted' && group.open) return { kind: 'public', word: 'Open to anyone' }
+  return vis
+}
+
+/**
+ * The join sheet's one privacy note, `{ kind: 'public' | 'space', text }`
+ * (the screen adds SPACE_COPY.notEncrypted to a space's): a public challenge
+ * is public; one in a group this app made shows you to its members; one in
+ * a group host's group leads with what joining hands that host
+ * (SPACE_COPY.hostedLead: it keeps a copy, its admins decide who reads it),
+ * since joining by copy makes a tracker there, unless its admins opened it
+ * to anyone (`group.open`), when anyone sees you. A group host's group whose
+ * row isn't known (`group` null) reads as the lead says: its admins decide.
+ */
+export function joinPrivacy(challenge, group = null) {
+  const space = spaceOfUri(challenge?.uri)
+  if (!space) return { kind: 'public', text: joinSentence(challenge) }
+  if (groupKindOf(space) === 'hosted') {
+    if (group?.open) return { kind: 'space', text: joinSentence(challenge, { open: true }) }
+    return { kind: 'space', text: `${SPACE_COPY.hostedLead} ${joinSentence(challenge, { hosted: true })}` }
+  }
+  return { kind: 'space', text: joinSentence(challenge) }
+}
+
 /** A challenge's standings in a group of a group host: its kind's lead (an app-made group's surfaces keep their own words). */
 export function hostedStandingsLead(row = null) {
   return groupPrivacyLead({ kind: 'hosted', open: !!row?.open })
@@ -527,8 +559,10 @@ export function wildcardWords() {
  * Why adding this app to a group host's group didn't go through, by the
  * host's refusal (spaceStore#addAppToGroup's `refused`, `stuck`, `offline`):
  * 'forbidden' (you may not after all), 'deactivated', 'unknown-host',
- * 'stuck' (the host made it, the group doesn't list it), 'offline', or any
- * other failure.
+ * 'not-member' (it no longer lists you), 'stuck' (the host made it, the
+ * group doesn't list it), 'offline', 'error'
+ * (no answer, or one that wasn't a refusal: worth trying again), or any
+ * other refusal the host gave, a definite no, so nothing says to try again.
  */
 export function addAppRefusedWords(code) {
   switch (code) {
@@ -537,13 +571,19 @@ export function addAppRefusedWords(code) {
     case 'deactivated':
       return 'This group is switched off.'
     case 'unknown-host':
-      return groupRefusedWords('unknown-host')
+    case 'not-member':
+      return groupRefusedWords(code)
     case 'stuck':
       return hostedStateWords({ kind: 'hosted', stuck: true }).line
     case 'offline':
       return 'Adding it needs a connection.'
-    default:
+    case 'error':
+    case null:
+    case undefined:
+    case '':
       return 'Couldn’t add it to the group. Try again.'
+    default:
+      return 'Couldn’t add it to the group.'
   }
 }
 
@@ -806,6 +846,33 @@ export function partialBoardWords() {
 }
 
 /**
+ * The line under a group's members when their read came back in part
+ * (spaceStore's `membersPartialBySpace`: a member's server, or the owner's
+ * list of who joined, didn't answer): the list is who was found, and
+ * someone may be missing. Try again sits beside it.
+ */
+export function partialMembersWords() {
+  return 'Some servers didn’t answer, so someone may be missing.'
+}
+
+/**
+ * A group's challenges list when its read came back in part with none in it
+ * (a member's server didn't answer): never "Nothing running yet".
+ */
+export function partialChallengesWords() {
+  return 'Some members’ servers didn’t answer, so a challenge may be missing.'
+}
+
+/**
+ * A group's member count where a row or a page head shows one: none from a
+ * read that came back in part (`partial`), since a count of who was found
+ * isn't the group's (architecture rule 9).
+ */
+export function shownMemberCount(count, { partial = false } = {}) {
+  return partial ? null : count
+}
+
+/**
  * A group board some members' servers didn't answer for, as plain rows: the
  * members heard from and their figures, with no rank and no bar against a
  * leader (either would claim a place over everyone). Yours first, then the
@@ -866,11 +933,13 @@ export function heldKind(code) {
  * The one line on a tracker's page (and in the log sheet) when its group is
  * closed to you, by the code, which also stands beside the controls that
  * would write ("The group it’s in is switched off, so you can’t log to it or
- * change it."). `group` false: a record in your own private space.
+ * edit it."). Deleting it still works (it tidies your own copy), and so does
+ * Stop on a clock already running (the foot says so beside it:
+ * CLOSED_STOP_WORDS), so the line names only what is held. Only a group is
+ * ever closed (spaceStore#isSpaceClosed): your own private space never is.
  */
-export function closedTrackerWords(code, { group = true } = {}) {
-  const tail = 'so you can’t log to it or change it.'
-  if (!group) return `Its private space can’t be opened here, ${tail}`
+export function closedTrackerWords(code) {
+  const tail = 'so you can’t log to it or edit it.'
   switch (code) {
     case 'not-member':
       return `The group it’s in isn’t open to you any more, ${tail}`
@@ -885,16 +954,18 @@ export function closedTrackerWords(code, { group = true } = {}) {
   }
 }
 
+/** Beside a live Stop on a clock that was running when its group closed (the lock line says the rest). */
+export const CLOSED_STOP_WORDS = 'Stop still works, and keeps the session on this device.'
+
 /**
  * A held record's few words in a list row (Trackers): its group closed to
  * you ("Its group was deleted"), or 'May be out of date'; '' when it isn't
- * held. `group` false: your own private space.
+ * held.
  */
-export function heldRowWords(code, { group = true } = {}) {
+export function heldRowWords(code) {
   const kind = heldKind(code)
   if (kind === 'stale') return 'May be out of date'
   if (kind !== 'closed') return ''
-  if (!group) return 'Its private space can’t be opened here'
   if (code === 'not-member' || code === 'closed-to-members') return 'Its group isn’t open to you'
   if (code === 'deleted') return 'Its group was deleted'
   if (code === 'deactivated') return 'Its group is switched off'
@@ -904,20 +975,26 @@ export function heldRowWords(code, { group = true } = {}) {
 // The space a record is in (as trackerStore#spaceOf has it, without the store).
 const spaceOfRecord = (r) => r?.space || spaceOfUri(r?.uri) || null
 
+// Only a group is ever closed to you (spaceStore#closedCodeOf reads groups
+// alone, as the store's refusal does): a closed code on anything else is
+// read as nothing, so a screen never locks what the store would still write.
+const closedHere = (tracker) => heldKind(tracker?.held || null) === 'closed' && !!groupKindOf(spaceOfRecord(tracker))
+
 /**
  * A tracker of yours whose group is closed to you, for the screens that
  * would write to it: `{ code, line }` (the one line, closedTrackerWords), or
  * null when it can be written (not held, or held only until it can sync).
  */
 export function closedLockOf(tracker) {
-  const code = tracker?.held || null
-  if (heldKind(code) !== 'closed') return null
-  return { code, line: closedTrackerWords(code, { group: !!groupKindOf(spaceOfRecord(tracker)) }) }
+  if (!closedHere(tracker)) return null
+  return { code: tracker.held, line: closedTrackerWords(tracker.held) }
 }
 
-/** A held tracker's few words in a list row (heldRowWords, for its kind of space); '' when it isn't held. */
+/** A held tracker's few words in a list row (heldRowWords); '' when it isn't held, or carries a closed code outside a group. */
 export function heldRowOf(tracker) {
-  return heldRowWords(tracker?.held || null, { group: !!groupKindOf(spaceOfRecord(tracker)) })
+  const code = tracker?.held || null
+  if (heldKind(code) === 'closed' && !closedHere(tracker)) return ''
+  return heldRowWords(code)
 }
 
 /**

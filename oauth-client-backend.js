@@ -202,6 +202,11 @@ const isTransientStatus = (status) => status >= 500 || status === 408 || status 
 export const PROXY_TIMEOUT_MS = 30 * 1000
 export const SPACE_READ_TIMEOUT_MS = 45 * 1000
 export const UPLOAD_TIMEOUT_MS = 120 * 1000
+// Deleting everything of yours in a space (com.atproto.space.clearRecords,
+// Delete what I wrote) is one call that can run long on a big repo, and the
+// host carries on with it whether or not anyone is still waiting: given up
+// on early, the screen would say it failed while it went through.
+export const CLEAR_RECORDS_TIMEOUT_MS = 120 * 1000
 // fetch, then the JSON body (`{}` when it isn't JSON), both within `ms`:
 // a response whose headers came but whose body stalls holds nothing either.
 // Resolves `{ res, data }`.
@@ -301,6 +306,10 @@ export class BackendOAuthClient {
     const err = new Error(data?.error || fallback)
     err.code = code
     err.status = res.status
+    // Nothing of the backend's own came back (no JSON answer): the platform
+    // in front of it answered instead (a response over its size limit, a
+    // function that ran out of time).
+    if (!data || typeof data !== 'object' || (data.success === undefined && data.error === undefined && data.code === undefined)) err.bodyless = true
     return err
   }
   // A call went through, so the backend is reachable and the session works:
@@ -603,7 +612,7 @@ export class BackendOAuthClient {
    * @param {string} xrpcMethod        the NSID (X-XRPC-Method)
    * @param {object} params            query params (GET)
    * @param {object} body             request body (POST)
-   * @param {object} [opts]            { atprotoProxy }
+   * @param {object} [opts]            { atprotoProxy, timeoutMs }
    */
   async proxyCall(httpMethod, xrpcMethod, params = {}, body = null, opts = {}) {
     if (!this.sessionToken) throw new Error('Not authenticated')
@@ -625,7 +634,7 @@ export class BackendOAuthClient {
       init.body = JSON.stringify(body || {})
     }
 
-    const { res, data } = await fetchJson(url, init, PROXY_TIMEOUT_MS)
+    const { res, data } = await fetchJson(url, init, opts.timeoutMs || PROXY_TIMEOUT_MS)
     if (!res.ok || data.success === false) throw this._failure(res, data, `Proxy call failed (${res.status})`)
     this._noteSuccess()
     return data.data
@@ -743,7 +752,7 @@ export class BackendOAuthClient {
             deleteRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.deleteRecord', {}, params)),
             getRecord: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.getRecord', params)),
             listRecords: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.listRecords', params)),
-            clearRecords: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.clearRecords', {}, params)),
+            clearRecords: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.clearRecords', {}, params, { timeoutMs: CLEAR_RECORDS_TIMEOUT_MS })),
             listSpaces: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.listSpaces', params)),
             createSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.createSpace', {}, params)),
             updateSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.updateSpace', {}, params)),

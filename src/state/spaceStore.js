@@ -99,6 +99,11 @@ let state = {
   groups: [], // group rows (see above), both kinds
   membersBySpace: {}, // uri -> [{ did, joined, owner?, handle?, name?, roles? }]
   membersStateBySpace: {}, // uri -> 'loading' | 'ready' | 'error'
+  // uri -> true when the last read of who is in it came back in part (a
+  // member's server didn't answer, or the owner's list of who has joined
+  // couldn't be read): `membersBySpace` then holds who was found, and
+  // someone may be missing. Absent when that read was whole, or none was.
+  membersPartialBySpace: {},
   labelsBySpace: {}, // uri -> the group's human name (found names only)
   // uri -> the code the last read of that space was refused with
   // (constants/spaces.js#REFUSAL_CODES); a read that came back clears it.
@@ -125,6 +130,13 @@ let state = {
   // Bumped when your own records in a space were deleted here, so the
   // tracker store reads that space again (deleteMyData).
   dataEpoch: 0,
+  // uri -> when (ms) your own records in that space were deleted here this
+  // session (deleteMyData's clear came back): the tracker store drops what
+  // it still holds or has queued for that space (interface item 3).
+  cleared: {},
+  // uri -> true for each group link you said to open this session (useGroup's
+  // confirm, or a record's link in a group: confirmSpaceLink).
+  opened: {},
   busy: false,
   error: null,
   // The HTTP status of the last failed probe or listing, when it had one: a
@@ -342,19 +354,20 @@ export function groupRowFor(uri, s = state) {
 const CLOSED_CODES = CLOSED_SPACE_CODES
 
 // Why a group is closed to you, as useGroup words it (hooks/useGroups.js):
-// the last read's refusal, else the group host's refusal of it; a hosted
-// group whose host no longer lists you is 'not-member', one whose host lists
-// you but refused the read 'closed-to-members', one switched off
-// 'deactivated'. `fresh`: only what was learnt this session (spaceReads, the
-// host's answers this session), never the cache.
-function closedCodeOf(uri, s = state, fresh = false) {
+// the last read's refusal (this session's, else the one this device cached),
+// else the group host's refusal of it; a hosted group whose host no longer
+// lists you is 'not-member', one whose host lists you but refused the read
+// 'closed-to-members', one switched off 'deactivated'. A read this session
+// that came back open clears a cached refusal (noteSpaceRead), and outweighs
+// what the cache last had from the host, though not what the host said this
+// session.
+function closedCodeOf(uri, s = state) {
   const kind = groupKindOf(uri)
   if (!kind) return null
-  let code = (fresh ? s.spaceReads?.[uri] : s.refusedBySpace?.[uri]) || null
-  if (code === 'open') code = null
+  let code = s.refusedBySpace?.[uri] || null
   if (kind === 'hosted') {
     const groupDid = parseSpaceUri(uri)?.authority
-    const h = !fresh || hostedNow.has(groupDid) ? hostedByDid[groupDid] || null : null
+    const h = hostedNow.has(groupDid) || s.spaceReads?.[uri] !== 'open' ? hostedByDid[groupDid] || null : null
     if (h) {
       code = code || h.refused || null
       if (!code && h.vouched === false) code = 'not-member'
@@ -374,7 +387,7 @@ function closedCodeOf(uri, s = state, fresh = false) {
  * The tracker store writes nothing new into such a group.
  */
 export function isSpaceClosed(uri) {
-  return closedCodeOf(uri, state, false)
+  return closedCodeOf(uri, state)
 }
 
 /** isSpaceClosed as a yes or no (the older name). */
@@ -383,14 +396,18 @@ export function isGroupClosed(uri) {
 }
 
 /**
- * What a record of yours in this space carries as `held` (interface item 1):
- * the closing refusal's code, or 'scope' / 'unsupported' when this session's
- * read of it was refused for the sign-in or the host, learnt THIS session
- * only; null for a space not read yet this session, or one that read open.
- * (The tracker store adds the capability codes itself.)
+ * What a record of yours in this space carries as `held` (interface items 1
+ * and 4): the code isSpaceClosed gives (a read this session, the refusal
+ * this device cached, the group host's word), so a cold launch marks a
+ * closed group's records at once, as writes there are refused at once; or
+ * 'scope' / 'unsupported' when this session's read of it was refused for the
+ * sign-in or the host (those are never taken from the cache: a new sign-in
+ * may well cover it); null for a space that isn't closed. A read this
+ * session that comes back open clears it. (The tracker store adds the
+ * capability codes itself.)
  */
 export function spaceHeldCode(uri) {
-  const closed = closedCodeOf(uri, state, true)
+  const closed = closedCodeOf(uri, state)
   if (closed) return closed
   const read = state.spaceReads[uri]
   return read === 'scope' || read === 'unsupported' ? read : null
@@ -462,7 +479,8 @@ export function confirmSpace(uri) {
 const CONFIRM_CONCURRENCY = 2
 const othersGroup = (u) => !!groupKindOf(u) && !(groupKindOf(u) === 'own' && parseSpaceUri(u)?.authority === did)
 function confirmListedGroups() {
-  const queue = allSpaceUris().filter((u) => othersGroup(u) && state.spaceReads[u] === undefined)
+  // Not a type this sign-in doesn't cover: the read would be refused for it.
+  const queue = allSpaceUris().filter((u) => othersGroup(u) && state.spaceReads[u] === undefined && spaceTypeCovered(parseSpaceUri(u)?.type))
   if (!queue.length) return
   const run = async () => {
     while (queue.length) await confirmSpace(queue.shift())
@@ -482,7 +500,7 @@ function confirmListedGroups() {
 export function writableGroups(s = state) {
   if (!s.supported) return []
   return (s.groups || []).filter((g) => {
-    if (!g || closedCodeOf(g.uri, s, false)) return false
+    if (!g || closedCodeOf(g.uri, s)) return false
     if (g.kind === 'own') return (g.mine || g.joined) && spaceTypeCovered(SPACE_TYPES.group)
     if (g.kind === 'hosted') return g.added && g.private && !g.deactivated && g.vouched !== false && spaceTypeCovered(SPACE_TYPES.hostedGroup)
     return false
@@ -594,6 +612,7 @@ export function resetSpaces({ forgetCache = false } = {}) {
     groups: [],
     membersBySpace: {},
     membersStateBySpace: {},
+    membersPartialBySpace: {},
     labelsBySpace: {},
     refusedBySpace: {},
     spaceReads: {},
@@ -601,6 +620,8 @@ export function resetSpaces({ forgetCache = false } = {}) {
     hosted: { status: 'off', truncated: false },
     lookup: false,
     visits: {},
+    cleared: {},
+    opened: {},
     busy: false,
     error: null,
     errorStatus: null,
@@ -656,8 +677,11 @@ export async function refreshSpaces({ force = false } = {}) {
 
   const results = await Promise.all(
     LISTINGS.map(async ([key, spaceType, byMe]) => {
-      // A type the sign-in doesn't cover is refused: nothing to list.
-      if (!spaceTypeCovered(spaceType)) return { key, ok: true, uris: [] }
+      // A type the sign-in doesn't cover would be refused: there is nothing
+      // this sign-in can list, which says nothing about what is there, so
+      // the spaces last listed for it stay (your records in them are out of
+      // reach for now, not gone; the tracker store marks them held).
+      if (!spaceTypeCovered(spaceType)) return { key, ok: true, uncovered: true }
       try {
         return { key, ok: true, uris: await spaces.listSpaces(agent, { spaceType, did: byMe ? me : null }) }
       } catch (error) {
@@ -674,6 +698,7 @@ export async function refreshSpaces({ force = false } = {}) {
       failure = failure || r.error
       continue
     }
+    if (r.uncovered) continue
     const type = LISTINGS.find(([k]) => k === r.key)[1]
     // A listing only names spaces of its own type; the personal one is yours.
     const fresh = r.uris.filter((u) => parseSpaceUri(u)?.type === type && (r.key !== 'personal' || parseSpaceUri(u).authority === me))
@@ -728,6 +753,7 @@ export function refreshHosted({ force = false } = {}) {
       const next = {}
       const members = { ...state.membersBySpace }
       const memberStates = { ...state.membersStateBySpace }
+      let partials = state.membersPartialBySpace
       const labels = { ...state.labelsBySpace }
       for (const r of rows) {
         if (!r?.did) continue
@@ -742,6 +768,7 @@ export function refreshHosted({ force = false } = {}) {
         if (r.detail === 'ready') {
           members[r.uri] = roster
           memberStates[r.uri] = 'ready'
+          partials = partialMembers(r.uri, false, partials)
           if (part.name) labels[r.uri] = part.name
         }
       }
@@ -753,7 +780,7 @@ export function refreshHosted({ force = false } = {}) {
         if (partial || truncated || confirmed.has(hostedSpaceUri(d))) next[d] = prev
       }
       hostedByDid = next
-      setGroups({ hosted: { status: 'ready', truncated }, membersBySpace: members, membersStateBySpace: memberStates, labelsBySpace: labels })
+      setGroups({ hosted: { status: 'ready', truncated }, membersBySpace: members, membersStateBySpace: memberStates, membersPartialBySpace: partials, labelsBySpace: labels })
       writeCache()
     } catch {
       if (g === gen) set({ hosted: { ...state.hosted, status: 'error' } })
@@ -789,6 +816,7 @@ function mergeHostedView(groupDid, r) {
   setGroups({
     membersBySpace: { ...state.membersBySpace, [uri]: roster },
     membersStateBySpace: { ...state.membersStateBySpace, [uri]: 'ready' },
+    membersPartialBySpace: partialMembers(uri, false),
     labelsBySpace: part.name ? { ...state.labelsBySpace, [uri]: part.name } : state.labelsBySpace,
   })
   writeCache()
@@ -982,7 +1010,7 @@ export async function createGroupSteps({ name, description, members = [] } = {},
   if (r.uri && groupKindOf(r.uri) === 'own') listed.group = uniq([r.uri, ...listed.group])
   const labels = r.uri && r.named && name ? { ...state.labelsBySpace, [r.uri]: String(name).trim() } : state.labelsBySpace
   const members2 = r.uri ? { ...state.membersBySpace, [r.uri]: groupMembersAfter(me, members, r.pending) } : state.membersBySpace
-  set({ labelsBySpace: labels, membersBySpace: members2, busy: false, error: r.error ? r.error.message || null : null })
+  set({ labelsBySpace: labels, membersBySpace: members2, membersPartialBySpace: r.uri ? partialMembers(r.uri, false) : state.membersPartialBySpace, busy: false, error: r.error ? r.error.message || null : null })
   setGroups()
   writeCache()
   return r
@@ -1058,12 +1086,22 @@ export async function loadSpaceLabel(space) {
   }
 }
 
+// membersPartialBySpace with one group's entry set (a read in part) or gone.
+function partialMembers(space, partial, from = state.membersPartialBySpace) {
+  const { [space]: _was, ...rest } = from || {}
+  return partial ? { ...rest, [space]: true } : rest
+}
+
 /**
  * Who is in a group, into `membersBySpace`: an app-made group's authority
  * first, then its members (services/spaceService.js#loadGroupMembers: the
  * owner sees who was added and hasn't joined; anyone else only who joined);
  * a group host's roster. A failed read keeps what was known
- * (`membersStateBySpace` says 'error'), never an empty list.
+ * (`membersStateBySpace` says 'error'), never an empty list. A read that
+ * came back in part (`partial`: a member's server didn't answer, or the
+ * owner's list of who has joined couldn't be read) is 'ready' with
+ * `membersPartialBySpace[space]` true: who was found, and someone may be
+ * missing.
  */
 export async function loadMembers(space) {
   if (!agent || !space) return state.membersBySpace[space] || []
@@ -1074,8 +1112,11 @@ export async function loadMembers(space) {
   try {
     if (!(await sessionAnswered()) || g !== gen) throw new Error('Signed out')
     let members
+    let partial = false
     if (kind === 'own') {
-      members = (await spaces.loadGroupMembers(oauthClient, space, { me: did })).members
+      const read = await spaces.loadGroupMembers(oauthClient, space, { me: did })
+      members = read.members
+      partial = !!read.partial
     } else {
       // A group host is asked only when this device looks groups up there,
       // or you hold data in it (the lookup's own rule).
@@ -1084,7 +1125,7 @@ export async function loadMembers(space) {
       members = await spaces.loadHostedRoster(oauthClient, groupDid)
     }
     if (g !== gen) return []
-    set({ membersBySpace: { ...state.membersBySpace, [space]: members }, membersStateBySpace: { ...state.membersStateBySpace, [space]: 'ready' } })
+    set({ membersBySpace: { ...state.membersBySpace, [space]: members }, membersStateBySpace: { ...state.membersStateBySpace, [space]: 'ready' }, membersPartialBySpace: partialMembers(space, partial) })
     return members
   } catch {
     if (g !== gen) return []
@@ -1144,7 +1185,7 @@ export async function deleteGroup(space) {
     await spaces.deleteSpace(agent, space)
     listed.group = listed.group.filter((u) => u !== space)
     const { [space]: _drop, ...members } = state.membersBySpace
-    setGroups({ membersBySpace: members, busy: false })
+    setGroups({ membersBySpace: members, membersPartialBySpace: partialMembers(space, false), busy: false })
     writeCache()
     return true
   } catch (e) {
@@ -1157,9 +1198,12 @@ export async function deleteGroup(space) {
 /**
  * Delete everything of yours in a group that's no longer open to you (your
  * own repo there: com.atproto.space.clearRecords). NET. The caller says how
- * much goes first, from the tracker store's own records there; the tracker
- * store reads the space again after (`dataEpoch`). Your PDS still lists the
- * group afterwards (it lists a space you've written to for good).
+ * much goes first, from the tracker store's own records there. Once the
+ * clear comes back, `cleared[space]` says when (interface item 3: the
+ * tracker store drops what it holds and has queued for that space, so no
+ * queued write puts a deleted record back) and the space is read again
+ * (`dataEpoch`). Your PDS still lists the group afterwards (it lists a
+ * space you've written to for good).
  */
 export async function deleteMyData(space) {
   if (!agent || !did || !space || !groupKindOf(space)) return false
@@ -1167,12 +1211,14 @@ export async function deleteMyData(space) {
     pushToast('Deleting it needs a connection.', 'error')
     return false
   }
+  const g = gen
   try {
     await spaces.clearMySpaceRecords(agent, space, did)
-    set({ dataEpoch: state.dataEpoch + 1 })
+    if (g !== gen) return false
+    set({ cleared: { ...state.cleared, [space]: Date.now() }, dataEpoch: state.dataEpoch + 1 })
     return true
   } catch {
-    pushToast('Couldn’t delete it. Try again.', 'error')
+    if (g === gen) pushToast('Couldn’t delete it. Try again.', 'error')
     return false
   }
 }
@@ -1212,6 +1258,62 @@ export function groupConfirmed(uri) {
 }
 
 /**
+ * May a record in this space be read now (a tracker, an entry or a challenge
+ * opened from a link)? Reading a group tells whoever runs it who you are, so
+ * a group that isn't one of yours asks first, as its page does (useGroup's
+ * 'confirm', SPACE_COPY.openUnknown):
+ *   'open'     read it: not a group (a private space is read, or not, by
+ *              its own rule), one you made, one your PDS lists or the group
+ *              host lists you in, or one you said to open this session
+ *   'confirm'  a group that is none of those: nothing is read until the
+ *              person says to (confirmSpaceLink)
+ *   'wait'     this store doesn't know the account's groups yet (before the
+ *              first listing, or its cache, lands): ask again when it does
+ *              (whenSpacesKnown)
+ */
+export function spaceLinkState(uri, s = state) {
+  const kind = groupKindOf(uri)
+  if (!kind) return 'open'
+  if (!did || (s.status !== 'ready' && s.status !== 'unsupported')) return 'wait'
+  if (kind === 'own' && parseSpaceUri(uri)?.authority === did) return 'open'
+  if (confirmed.has(uri) || allSpaceUris().includes(uri)) return 'open'
+  return (s.groups || []).some((g) => g.uri === uri) ? 'open' : 'confirm'
+}
+
+/**
+ * The person said to open a record's link in this group (spaceLinkState's
+ * 'confirm'): reads of it go ahead this session, and its page won't ask
+ * again. Reads nothing itself.
+ */
+export function confirmSpaceLink(uri) {
+  if (!groupKindOf(uri) || !did || confirmed.has(uri)) return
+  confirmed.add(uri)
+  set({ opened: { ...state.opened, [uri]: true } })
+}
+
+/**
+ * Resolves once this store knows the account's groups (spaceLinkState
+ * isn't 'wait'), or after `ms` whatever it knows: true when it does.
+ */
+export function whenSpacesKnown(ms = 10000) {
+  const known = () => !!did && (state.status === 'ready' || state.status === 'unsupported')
+  if (known()) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    let stop = () => {}
+    const timer = setTimeout(() => {
+      stop()
+      resolve(known())
+    }, ms)
+    stop = subscribe(() => {
+      if (!known()) return
+      clearTimeout(timer)
+      stop()
+      resolve(true)
+    })
+  })
+}
+
+/**
  * Open a group link that isn't in your list, once the person said to
  * (opening it tells whoever runs the group who you are). An app-made group:
  * its name is read through the backend; if that works, you can read it and
@@ -1223,6 +1325,7 @@ export async function openGroup(uri) {
   const kind = groupKindOf(uri)
   if (!kind || !agent || !did) return null
   confirmed.add(uri)
+  if (!state.opened[uri]) state = { ...state, opened: { ...state.opened, [uri]: true } }
   const g = gen
   const visit = (v) => {
     visits = { ...visits, [uri]: v }

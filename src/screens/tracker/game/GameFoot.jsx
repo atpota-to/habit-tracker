@@ -15,7 +15,7 @@ import { SPACE_COPY } from '../../../constants/spaces.js'
 import { isTouchDevice } from '../../../utils/device.js'
 import { derivedResult, endButton, resultModeOf } from '../../../utils/game.js'
 import { RESULTS, isVersus, matchTotals, oppName, recentOpponents } from '../../../utils/gameScorecard.js'
-import { privacyFor } from '../../../utils/trackerPageLog.js'
+import { useEntryPrivacy } from '../../shared/useEntryPrivacy.js'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import g from './Game.module.css'
 
@@ -45,7 +45,7 @@ export function WhoSheet({ open, onClose, tracker, entries, onSave, busy, title 
   const pickedId = useId()
   const privacyId = useId()
   const recent = recentOpponents(entries, 4)
-  const pv = privacyFor(tracker, 'match')
+  const pv = useEntryPrivacy(tracker, 'match')
   useEffect(() => {
     if (open) setWho(initial || '')
     // eslint-disable-next-line react-hooks/exhaustive-deps

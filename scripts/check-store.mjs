@@ -49,6 +49,19 @@
  *   - a cut snapshot covers a space tracker it kept no entries of, and a
  *     sweep a later launch inherits waits for a whole read of its space
  *     (trim-2, trim-3)
+ *   - wave 5b: a capped read whose day comes from another field writes
+ *     nothing (conn-4); a space host failing for now never drops your
+ *     records, which are marked 'unreachable' (spacefail-1); a listing cut
+ *     at its cap is a read in part and cuts its days, and a refusal for
+ *     good still empties after three loads (spacecut-1); Delete what I
+ *     wrote leaves nothing queued or shown (clear-1); a cold launch marks a
+ *     closed group's records as the spaces store does (coldmark-1); a clock
+ *     on a tracker not loaded yet is committed once it loads, an archived
+ *     one too (clock-3); a category change never puts back a clock stopped
+ *     elsewhere (clock-4); a set change left to a load thrown away still
+ *     lands (space-ahead-1); an unmoved head pages no connected source
+ *     (load-2); held changes worded by why (held-3); the lanes' retry
+ *     waits apart (retry-2)
  *
  *   node scripts/check-store.mjs     → exits 0, prints a line per group
  */
@@ -195,8 +208,8 @@ export function useMemo(f) { return f() }
 export function useCallback(f) { return f }
 export default { useSyncExternalStore, useEffect, useState, useRef, useMemo, useCallback }
 `
-async function bundle(entry, resolveDir) {
-  const custom = { [path.join(ROOT, 'src/state/toastStore.js')]: TOAST_STUB }
+async function bundle(entry, resolveDir, extra = {}) {
+  const custom = { [path.join(ROOT, 'src/state/toastStore.js')]: TOAST_STUB, ...extra }
   const out = await esbuild.build({
     stdin: { contents: entry, loader: 'js', resolveDir, sourcefile: 'check-store-entry.js' },
     bundle: true,
@@ -210,6 +223,8 @@ async function bundle(entry, resolveDir) {
         name: 'check-store-stubs',
         setup(build) {
           build.onResolve({ filter: /^react$/ }, () => ({ path: 'react', namespace: 'stub' }))
+          // A stub's way to the module it wraps (`real:<absolute path>`).
+          build.onResolve({ filter: /^real:/ }, (args) => ({ path: args.path.slice(5) }))
           build.onLoad({ filter: /^react$/, namespace: 'stub' }, () => ({ contents: REACT_STUB, loader: 'js' }))
           build.onResolve({ filter: /^\./ }, async (args) => {
             if (args.pluginData?.skip) return undefined
@@ -225,7 +240,21 @@ async function bundle(entry, resolveDir) {
 }
 const STORE_CODE = await bundle("export * from './trackerStore.js'; export * as spaces from './spaceStore.js'; export * as outbox from './outbox.js'; export * as sync from './syncStore.js'", path.join(ROOT, 'src/state'))
 const AUTH_CODE = await bundle("export * from './useAuth.js'; export * as store from '../state/trackerStore.js'; export * as spaces from '../state/spaceStore.js'", path.join(ROOT, 'src/hooks'))
+// The same store with each space bundle passed through
+// globalThis.__bundleHook(bundle) when set: what a host's answer would make
+// of it (a listing cut at its cap, a refusal), whatever the fake PDS holds.
+const SPACE_SERVICE = path.join(ROOT, 'src/services/spaceService.js')
+const BUNDLE_HOOK = `
+import * as real from 'real:${SPACE_SERVICE}'
+export * from 'real:${SPACE_SERVICE}'
+export async function loadSpaceBundle(...a) {
+  const b = await real.loadSpaceBundle(...a)
+  return globalThis.__bundleHook ? globalThis.__bundleHook(b, ...a) : b
+}
+`
+const STORE_HOOKED = await bundle("export * from './trackerStore.js'; export * as spaces from './spaceStore.js'; export * as outbox from './outbox.js'; export * as sync from './syncStore.js'", path.join(ROOT, 'src/state'), { [SPACE_SERVICE]: BUNDLE_HOOK })
 let runs = 0
+const hookedStore = () => import(`data:text/javascript;base64,${Buffer.from(`${STORE_HOOKED}\n//${++runs}`).toString('base64')}`)
 // A fresh instance of the store (a tab, or a relaunch), with its own outbox
 // module over the one IndexedDB.
 const freshStore = () => import(`data:text/javascript;base64,${Buffer.from(`${STORE_CODE}\n//${++runs}`).toString('base64')}`)
@@ -305,6 +334,7 @@ function freshDevice() {
   navigator.onLine = true
   idbBlocked = false
   globalThis.__toasts = []
+  globalThis.__bundleHook = null
   network = async () => {
     throw new TypeError('no network in this check')
   }
@@ -320,7 +350,10 @@ function ok(cond, what) {
     console.error(`  ✗ ${what}`)
   }
 }
+// CHECK_STORE_ONLY=<regex>: run only the groups whose name matches.
+const ONLY = process.env.CHECK_STORE_ONLY ? new RegExp(process.env.CHECK_STORE_ONLY) : null
 async function group(name, fn) {
+  if (ONLY && !ONLY.test(name)) return
   const before = failed
   freshDevice()
   try {
@@ -1520,6 +1553,515 @@ await group('trim-3: a sweep the next launch inherits waits for a whole read of 
   ok(!left.length, `the load that reads it deletes the entries the snapshot left out (${left.join(', ')})`)
   B.resetTrackers()
   B.spaces.resetSpaces()
+})
+
+// ---- wave 5b: the store's review fixes -------------------------------------
+
+// conn-4 (F1-1): a "Day from" another field over more records than one read
+// takes. The 50 oldest-written events fall on 26 October and the next 50 on
+// the 25th; the 4000 the read reaches are mostly in June, with 10 on the 25th.
+async function undatedWorld() {
+  const S = await freshStore()
+  const pds = makePds()
+  const NSID = 'community.lexicon.calendar.event'
+  const uri = `at://${DID}/${C.number}/3lbtrk000001a`
+  pds.col(C.number).set('3lbtrk000001a', { $type: C.number, name: 'Events', inputMethod: 'counter', visibility: 'unlisted', connection: { collection: NSID, metric: 'count', dateField: 'startsAt', connectedAt: '2026-10-15T12:00:00.000Z' }, createdAt: T0, updatedAt: T0 })
+  const base = Date.parse('2025-01-01T00:00:00Z')
+  for (let i = 0; i < 4100; i++) {
+    const t = base + i * 3600000
+    const startsAt = i < 50 ? '2026-10-26T18:00:00.000Z' : i < 100 || i % 400 === 0 ? '2026-10-25T18:00:00.000Z' : '2026-06-01T18:00:00.000Z'
+    pds.col(NSID).set(tidAt(t, i % 1024), { name: `e${i}`, startsAt, createdAt: new Date(t).toISOString() })
+  }
+  for (const [date, value] of [['2026-10-25', 110], ['2026-10-26', 50]]) {
+    pds.col(C.entry).set(await deterministicEntryRkey(uri, date), { $type: C.entry, tracker: uri, trackerKind: 'number', date, value, visibility: 'unlisted', auto: true, createdAt: `${date}T12:00:00.000Z` })
+  }
+  S.initTrackers(pds.agent, DID, 'me.test')
+  await sleep(2500)
+  await S.flush()
+  await sleep(300)
+  const day = async (date) => pds.col(C.entry).get(await deterministicEntryRkey(uri, date))?.value
+  return { S, pds, uri, day }
+}
+await group('conn-4: a capped read whose day comes from another field rewrites and deletes nothing, forward or back (F1-1)', async () => {
+  {
+    const { S, pds, uri, day } = await undatedWorld()
+    const writes = pds.log.filter((x) => x[1] === C.entry)
+    ok(writes.length === 0, `forward: no day rewritten or deleted (${JSON.stringify(writes.map((w) => [w[0], w[3]?.date, w[3]?.value]))})`)
+    ok((await day('2026-10-25')) === 110 && (await day('2026-10-26')) === 50, 'both whole counts stay on the PDS')
+    ok(S.useConnectionNote(uri) === 'undated', `and the tracker says nothing was counted (${S.useConnectionNote(uri)})`)
+    S.resetTrackers()
+  }
+  {
+    freshDevice()
+    const { S, pds, uri, day } = await undatedWorld()
+    pds.log.length = 0
+    const res = await S.backfillConnectedTracker(S.trackerByUri(uri))
+    await S.flush()
+    await sleep(300)
+    const writes = pds.log.filter((x) => x[1] === C.entry || x[1] === C.number)
+    ok(res?.ok && res.uncounted && res.undated, `history: nothing counted (${JSON.stringify(res)})`)
+    ok(writes.length === 0 && (await day('2026-10-25')) === 110 && (await day('2026-10-26')) === 50, `history: nothing rewritten, deleted or stamped (${JSON.stringify(writes.map((w) => [w[0], w[1], w[3]?.date]))})`)
+    globalThis.__toasts.length = 0
+    await S.backfillWithFeedback(S.trackerByUri(uri))
+    ok(said().includes('There are too many records to read them all, so nothing was brought in.'), `and says so (${said().join(' | ')})`)
+    S.resetTrackers()
+  }
+})
+
+// spacefail-1 (F1-2, F2-3, I2): a host outage over more loads than the old
+// limit; the records stay, held 'unreachable', and the load stays partial.
+const PERSONAL_HOME = `at://${DID}/space/${SPACE_TYPES.personal}/self`
+function personalHost(pds, { trackers = {}, entries = {} } = {}) {
+  const sp = spacePds(pds, [])
+  pds.agent.com.atproto.space.listSpaces = async ({ spaceType }) => ({ data: { spaces: spaceType === SPACE_TYPES.personal ? [{ uri: PERSONAL_HOME }] : [] } })
+  for (const [rk, v] of Object.entries(trackers)) sp.col(PERSONAL_HOME, C.number).set(rk, v)
+  for (const [rk, v] of Object.entries(entries)) sp.col(PERSONAL_HOME, C.entry).set(rk, v)
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  return { sp, client: { agent: pds.agent, session: { did: DID }, capabilities: GROUP_CAPS, readSpace: async () => ({ records: [] }) } }
+}
+await group('spacefail-1: a space host that keeps failing for now never drops your private records (F1-2, F2-3)', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  pds.col(C.number).set('3lbtrk000001a', { $type: C.number, name: 'Run', inputMethod: 'value', createdAt: T0, updatedAt: T0 })
+  const privUri = buildSpaceRecordUri(PERSONAL_HOME, DID, C.number, '3lbpriv00001a')
+  const { sp, client } = personalHost(pds, {
+    trackers: { '3lbpriv00001a': { $type: C.number, name: 'Pulse', inputMethod: 'counter', visibility: 'unlisted', createdAt: T0, updatedAt: T0 } },
+    entries: { '3lbprive0001a': { $type: C.entry, tracker: privUri, trackerKind: 'number', date: today, value: 62, visibility: 'unlisted', createdAt: T0 } },
+  })
+  let down = false
+  const list = pds.agent.com.atproto.space.listRecords
+  pds.agent.com.atproto.space.listRecords = async (a) => (down ? Promise.reject(Object.assign(new Error('Upstream unavailable'), { status: 502, code: 'UpstreamFailure' })) : list(a))
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(1200)
+  const has = () => ({ tracker: S.trackerByUri(privUri), entries: (S.getTrackerState().entriesByTracker[privUri] || []).length })
+  ok(!!has().tracker && has().entries === 1 && !has().tracker.held, 'read whole first: no mark')
+  const loadedAt = S.getTrackerState().loadedAt
+  down = true
+  for (let i = 1; i <= 4; i++) {
+    await S.refresh()
+    await sleep(80)
+  }
+  await sleep(600)
+  const snap = JSON.parse(localStorage.getItem(`tracker-cache-v2-${DID}`) || '{}')
+  ok(!!has().tracker && has().entries === 1, `four failed reads in a row: the tracker and its entry stay (${!!has().tracker}, ${has().entries})`)
+  ok(has().tracker?.held === 'unreachable', `marked as this device last had it (${has().tracker?.held})`)
+  ok(S.getTrackerState().loadedAt === loadedAt, 'the loads stay partial: loadedAt doesn’t move')
+  ok((snap.trackers || []).some((t) => t.uri === privUri), 'and the snapshot keeps it')
+  // A write still goes: only the reads fail.
+  await S.stepCounter(has().tracker, 1)
+  await S.flush()
+  await sleep(300)
+  ok(sp.writes.some((w) => w[0] === 'put' && w[1] === PERSONAL_HOME && w[2] === C.entry), 'a tap on it still saves')
+  down = false
+  await S.refresh()
+  await sleep(300)
+  ok(!has().tracker?.held && S.getTrackerState().loadedAt > loadedAt, `a read that comes back whole takes the mark off (${has().tracker?.held}) and moves loadedAt`)
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+
+// spacecut-1 (I2): a listing cut at its page cap is a read in part, and a
+// refusal for good still counts as empty after three loads, as before.
+await group('spacecut-1: a cut listing keeps what the store held, cuts its days, and a refusal for good still empties after three (I2)', async () => {
+  const S = await hookedStore()
+  const pds = makePds()
+  const rk = '3lbcut000001a'
+  const uri = buildSpaceRecordUri(PERSONAL_HOME, DID, C.number, rk)
+  const d1 = dayAgo(1)
+  const d2 = dayAgo(2)
+  const d3 = dayAgo(3)
+  const e = async (date, value) => [await deterministicEntryRkey(uri, date), { $type: C.entry, tracker: uri, trackerKind: 'number', date, value, visibility: 'unlisted', createdAt: `${date}T08:00:00.000Z` }]
+  const { sp, client } = personalHost(pds, {
+    trackers: { [rk]: { $type: C.number, name: 'Sit-ups', inputMethod: 'counter', visibility: 'unlisted', createdAt: T0, updatedAt: T0 } },
+    entries: Object.fromEntries([await e(d1, 5), await e(d2, 7)]),
+  })
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(1000)
+  ok((S.entriesFor(uri) || []).length === 2, 'read whole first')
+  const loadedAt = S.getTrackerState().loadedAt
+  // The entries' listing stops at its cap, having read d1's only.
+  globalThis.__bundleHook = (b) => (b.space === PERSONAL_HOME ? { ...b, entriesByTracker: { [uri]: (b.entriesByTracker[uri] || []).filter((x) => x.value.date === d1) }, truncated: [C.entry] } : b)
+  await S.refresh()
+  await sleep(300)
+  const days = (S.entriesFor(uri) || []).map((x) => x.value.date).sort()
+  ok(days.join() === [d2, d1].sort().join(), `the entry it didn't reach is kept (${days.join(', ')})`)
+  ok(S.trackerByUri(uri)?.held === 'unreachable' && S.getTrackerState().loadedAt === loadedAt, `marked, and the load partial (${S.trackerByUri(uri)?.held})`)
+  const snap = JSON.parse(localStorage.getItem(`tracker-cache-v2-${DID}`) || '{}')
+  await sleep(500)
+  const snap2 = JSON.parse(localStorage.getItem(`tracker-cache-v2-${DID}`) || '{}')
+  ok((snap.cutScopes || snap2.cutScopes || []).includes(PERSONAL_HOME), 'the snapshot says the space is cut')
+  globalThis.__toasts.length = 0
+  const blind = await S.stepCounter(S.trackerByUri(uri), 1, { date: d3 })
+  ok(blind?.ok === false && blind.refused === 'not-loaded', `a step on a day the store holds nothing for is refused (${JSON.stringify(blind)})`)
+  const known = await S.stepCounter(S.trackerByUri(uri), 1, { date: d2 })
+  await S.flush()
+  await sleep(300)
+  const d2rk = (await e(d2, 0))[0]
+  ok(known?.ok === true && sp.col(PERSONAL_HOME, C.entry).get(d2rk)?.value === 8, `one on a day it holds builds on it (${sp.col(PERSONAL_HOME, C.entry).get(d2rk)?.value})`)
+  // Read whole again: the cut goes.
+  globalThis.__bundleHook = null
+  await S.refresh()
+  await sleep(300)
+  const after = await S.stepCounter(S.trackerByUri(uri), 1, { date: d3 })
+  ok(after?.ok === true && !S.trackerByUri(uri)?.held, `a whole read lifts the cut and the mark (${JSON.stringify(after)})`)
+  // A refusal for good (the space isn't there): kept for two loads, then
+  // taken as it read.
+  globalThis.__bundleHook = (b) => (b.space === PERSONAL_HOME ? { ...b, trackers: [], failed: [C.number], failedWhy: { [C.number]: 'definite' } } : b)
+  const seen = []
+  for (let i = 0; i < 3; i++) {
+    await S.refresh()
+    await sleep(100)
+    seen.push(!!S.trackerByUri(uri))
+  }
+  ok(seen.join() === 'true,true,false', `a refusal for good empties it on the third load (${seen.join()})`)
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+
+// clear-1 (I3): Delete what I wrote leaves nothing queued or shown.
+await group('clear-1: after Delete what I wrote, nothing queued for that group goes out, and its records leave the store (I3)', async () => {
+  {
+    // outbox.discardSpace on its own.
+    const O = await import(`data:text/javascript;base64,${Buffer.from(`${await bundle("export * from './outbox.js'", path.join(ROOT, 'src/state'))}\n//${++runs}`).toString('base64')}`)
+    const G = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kclr`
+    const H = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kother`
+    const op = (rkey, space, ts) => ({ key: O.opKey(DID, C.entry, rkey, space), id: rkey, did: DID, type: 'put', collection: C.entry, rkey, record: { v: 1 }, space, ts })
+    await O.addOps([op('a', G, 100), op('b', G, 300), op('c', H, 100), op('d', null, 100)])
+    const first = await O.discardSpace(DID, G, { before: 200 })
+    const second = await O.discardSpace(DID, G)
+    const left = (await O.getOps(DID)).map((o) => o.rkey).sort()
+    ok(first === 1 && second === 1 && left.join() === 'c,d', `only that space's ops go, up to \`before\` (${first}, ${second}, left ${left.join()})`)
+  }
+  freshDevice()
+  const S = await freshStore()
+  const pds = makePds()
+  const G = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kclr`
+  const sp = spacePds(pds, [G])
+  pds.agent.com.atproto.space.clearRecords = async ({ space }) => {
+    for (const k of [...sp.col(space, C.number).keys()]) sp.col(space, C.number).delete(k)
+    for (const k of [...sp.col(space, C.entry).keys()]) sp.col(space, C.entry).delete(k)
+    return { data: {} }
+  }
+  const uri = counterIn(sp, G, '3lbclr00001a', 'Laps')
+  let answer = null
+  const client = { agent: pds.agent, session: { did: DID }, capabilities: GROUP_CAPS, readSpace: async () => (answer ? Promise.reject(Object.assign(new Error('Space read refused'), { code: 'SpaceRefused', refused: answer, status: 200 })) : { records: [] }) }
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(900)
+  await S.spaces.confirmSpace(G)
+  // A tap while the group's host fails for now: queued.
+  const put = pds.agent.com.atproto.space.putRecord
+  pds.agent.com.atproto.space.putRecord = async () => Promise.reject(Object.assign(new Error('Unavailable'), { status: 503 }))
+  await S.stepCounter(S.trackerByUri(uri), 1)
+  await S.flush()
+  await sleep(200)
+  ok((await S.outbox.getOps(DID)).some((o) => o.space === G), 'a change into the group waits in the outbox')
+  // The group closes to you, and you delete what you wrote there.
+  answer = 'not-member'
+  await S.spaces.confirmSpace(G)
+  const cleared = await S.spaces.deleteMyData(G)
+  if (!S.spaces.getSpaceState().cleared?.[G]) await S.forgetSpaceRecords(G)
+  await sleep(600)
+  pds.agent.com.atproto.space.putRecord = put
+  answer = null
+  await S.spaces.confirmSpace(G)
+  await S.flush()
+  await sleep(400)
+  const snap = JSON.parse(localStorage.getItem(`tracker-cache-v2-${DID}`) || '{}')
+  ok(cleared === true && typeof S.forgetSpaceRecords === 'function', `the clear went (${cleared})`)
+  ok(!(await S.outbox.getOps(DID)).some((o) => o.space === G), 'nothing queued for the group is left')
+  ok(!sp.writes.some((w) => w[0] === 'put' && w[1] === G), `and nothing is put back into it once it opens again (${JSON.stringify(sp.writes)})`)
+  ok(!S.trackerByUri(uri) && !(snap.trackers || []).some((t) => t.uri === uri) && !Object.keys(S.getTrackerState().entriesByTracker).some((k) => k.startsWith(G)), 'its records are gone from the store and the snapshot')
+  ok(S.sync.getSync().held === 0 && S.sync.heldWords(S.sync.getSync().held) === '', 'and the sync line says nothing of it')
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+
+// coldmark-1 (I4): a cold launch marks a closed group's records at once.
+await group('coldmark-1: a cold launch keeps a closed group’s mark, drops this-session-only marks, and agrees with the spaces store (I4)', async () => {
+  const pds = makePds()
+  const G = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kshut`
+  spacePds(pds, [G])
+  const gUri = buildSpaceRecordUri(G, DID, C.number, '3lbshut0001a')
+  const pUri = buildSpaceRecordUri(PERSONAL_HOME, DID, C.number, '3lbpers0001a')
+  const v = (name) => ({ $type: C.number, name, inputMethod: 'counter', visibility: 'unlisted', createdAt: T0, updatedAt: T0 })
+  localStorage.setItem(
+    `tracker-cache-v2-${DID}`,
+    JSON.stringify({ trackers: [{ uri: gUri, cid: 'c', rkey: '3lbshut0001a', substrate: 'number', space: G, value: v('Laps'), held: 'deleted' }, { uri: pUri, cid: 'c', rkey: '3lbpers0001a', substrate: 'number', space: PERSONAL_HOME, value: v('Sit-ups'), held: 'unreachable' }], entriesByTracker: {}, folders: [], challenges: [], participations: [], known: [] }),
+  )
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  localStorage.setItem(`tracker-spaces-${DID}`, JSON.stringify({ v: 2, supported: true, personal: PERSONAL_HOME, listed: { personal: [PERSONAL_HOME], group: [G], hostedGroup: [] }, refusedBySpace: { [G]: 'deleted' } }))
+  navigator.onLine = false
+  const S = await freshStore()
+  S.initTrackers(pds.agent, DID, 'me.test')
+  const atPaint = { g: S.trackerByUri(gUri)?.held || null, p: S.trackerByUri(pUri)?.held || null }
+  ok(atPaint.g === 'deleted' && atPaint.p === null, `painted before the spaces store: the closed mark stands, the session's own goes (${JSON.stringify(atPaint)})`)
+  S.spaces.initSpaces({ agent: pds.agent, session: { did: DID }, capabilities: GROUP_CAPS, readSpace: async () => Promise.reject(Object.assign(new Error('Space read refused'), { code: 'SpaceRefused', refused: 'deleted', status: 200 })) }, DID)
+  const painted = S.trackerByUri(gUri)?.held || null
+  ok(painted === 'deleted' && painted === (S.spaces.isSpaceClosed(G) || null), `as the spaces store paints its cache, the mark agrees with isSpaceClosed (${painted}, ${S.spaces.isSpaceClosed(G)})`)
+  await sleep(150)
+  const g = S.trackerByUri(gUri)?.held || null
+  ok(g === (S.spaces.spaceHeldCode(G) || null) && g === (S.spaces.isSpaceClosed(G) || null), `and stays the spaces store's word (${g}, ${S.spaces.spaceHeldCode(G)}, ${S.spaces.isSpaceClosed(G)})`)
+  ok(!S.trackerByUri(pUri)?.held, 'nothing marks the space not read yet this session')
+  navigator.onLine = true
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+
+// clock-3 (F1-3): a clock on a tracker made elsewhere since this device's
+// last load is committed, not lost.
+const P = `at://${DID}/${C.time}/3lbtimezzzzz9`
+await group('clock-3: a clock this device replaces on a tracker it hasn’t loaded yet is committed once it loads (F1-3)', async () => {
+  {
+    const S = await freshStore()
+    const pds = clockPds()
+    S.initTrackers(pds.agent, DID, 'me')
+    await sleep(500)
+    // Another device makes Piano (public) and starts its clock.
+    pds.col(C.time).set('3lbtimezzzzz9', { $type: C.time, name: 'Piano', inputMethod: 'clock', visibility: 'public', createdAt: ago(1900), updatedAt: ago(1900) })
+    const pStart = ago(1800)
+    pds.col(C.timer).set('self', { $type: C.timer, tracker: P, startedAt: pStart, createdAt: pStart })
+    // This device starts Reading before its next load.
+    await S.startClock(S.trackerByUri(X))
+    const rStart = S.getTrackerState().runningTimer.startedAt
+    await sleep(800)
+    await S.flush()
+    await sleep(300)
+    await S.refresh()
+    await sleep(700)
+    await S.flush()
+    await sleep(400)
+    const ps = [...pds.col(C.entry).values()].filter((e) => e.tracker === P)
+    ok(ps.length === 1 && ps[0].startedAt === pStart && ps[0].endedAt === rStart, `Piano's clock is committed, ending where Reading began (${ps.length})`)
+    ok(ps[0]?.visibility === 'public', `on its own tracker's terms (${ps[0]?.visibility})`)
+    ok(pds.col(C.timer).get('self')?.tracker === X && S.getTrackerState().runningTimer?.trackerUri === X, 'and Reading runs')
+    S.resetTrackers()
+  }
+  {
+    // An archived tracker still takes the session of a clock replaced on it.
+    freshDevice()
+    const S = await freshStore()
+    const pds = clockPds()
+    pds.col(C.time).set('3lbtimeaaaaa2', { $type: C.time, name: 'Work', inputMethod: 'clock', archivedAt: T0, createdAt: T0, updatedAt: T0 })
+    S.initTrackers(pds.agent, DID, 'me')
+    await sleep(400)
+    const yStart = ago(600)
+    pds.col(C.timer).set('self', { $type: C.timer, tracker: Y, startedAt: yStart, createdAt: yStart })
+    await S.startClock(S.trackerByUri(X))
+    await sleep(900)
+    await S.flush()
+    await sleep(300)
+    ok(sessions(pds, S, Y).length === 1, `a clock on an archived tracker is committed when replaced (${sessions(pds, S, Y).length})`)
+    S.resetTrackers()
+  }
+  {
+    // A tracker that isn't there after a whole load: nothing committed for it,
+    // and the new clock still goes up.
+    freshDevice()
+    const S = await freshStore()
+    const pds = clockPds()
+    S.initTrackers(pds.agent, DID, 'me')
+    await sleep(400)
+    const gStart = ago(900)
+    pds.col(C.timer).set('self', { $type: C.timer, tracker: P, startedAt: gStart, createdAt: gStart })
+    await S.startClock(S.trackerByUri(X))
+    await sleep(900)
+    await S.flush()
+    await sleep(900)
+    await S.flush()
+    await sleep(300)
+    ok(pds.col(C.timer).get('self')?.tracker === X && ![...pds.col(C.entry).values()].some((e) => e.tracker === P), 'gone everywhere: the new clock goes up, and nothing is written for the old')
+    S.resetTrackers()
+  }
+})
+
+// clock-4 (F1-4): a category change never puts back a clock stopped elsewhere.
+await group('clock-4: changing a running clock’s category doesn’t put back a clock another device stopped (F1-4)', async () => {
+  {
+    const S = await freshStore()
+    const pds = clockPds()
+    pds.col(C.time).set('3lbtimeaaaaa1', { $type: C.time, name: 'Reading', inputMethod: 'clock', categories: [{ id: 'focus', label: 'Focus' }], createdAt: T0, updatedAt: T0 })
+    S.initTrackers(pds.agent, DID, 'me')
+    await sleep(400)
+    await S.startClock(S.trackerByUri(X))
+    await sleep(800)
+    await S.refresh()
+    await sleep(300)
+    const xStart = pds.col(C.timer).get('self').startedAt
+    pds.col(C.entry).set('3lbsessbbbbb1', { $type: C.entry, tracker: X, trackerKind: 'time', date: today, value: 60, startedAt: xStart, endedAt: new Date().toISOString(), createdAt: new Date().toISOString() })
+    pds.col(C.timer).delete('self')
+    globalThis.__toasts.length = 0
+    S.setClockCategory('focus')
+    await sleep(800)
+    await S.flush()
+    await sleep(300)
+    ok(!pds.col(C.timer).get('self'), `a clock another device stopped stays stopped (${JSON.stringify(pds.col(C.timer).get('self') || null)})`)
+    ok(!S.getTrackerState().runningTimer, 'it shows stopped here too')
+    ok(said().includes('This clock was stopped on another device.'), `and says why (${said().join(' | ')})`)
+    S.resetTrackers()
+  }
+  {
+    // Started offline here, then given a category: it still goes up.
+    freshDevice()
+    const S = await freshStore()
+    const pds = clockPds()
+    S.initTrackers(pds.agent, DID, 'me')
+    await sleep(400)
+    navigator.onLine = false
+    await S.startClock(S.trackerByUri(X))
+    S.setClockCategory('focus')
+    await sleep(300)
+    navigator.onLine = true
+    await S.flush()
+    await sleep(400)
+    ok(pds.col(C.timer).get('self')?.tracker === X && pds.col(C.timer).get('self')?.category === 'focus', 'a clock never up yet goes up with its category')
+    S.resetTrackers()
+  }
+})
+
+// space-ahead-1 (F1-5): a set change left to a load that is then thrown away.
+await group('space-ahead-1: a group the space set gains while a load ahead is thrown away still reaches the store (F1-5)', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  pds.col(C.number).set('3lbtrk000001a', { $type: C.number, name: 'Run', inputMethod: 'value', createdAt: T0, updatedAt: T0 })
+  const GROUP = `at://did:plc:owner/space/${SPACE_TYPES.group}/3lbgroup0001a`
+  const gUri = buildSpaceRecordUri(GROUP, DID, C.number, '3lbgtrk00001a')
+  const { sp, client } = personalHost(pds)
+  sp.col(GROUP, C.number).set('3lbgtrk00001a', { $type: C.number, name: 'Group pushups', inputMethod: 'value', createdAt: T0, updatedAt: T0 })
+  let slowNext = 0
+  pds.setHooks({
+    listRecords: async (c) => {
+      if (slowNext > 0 && c === C.entry) {
+        slowNext--
+        await sleep(1500)
+      }
+    },
+  })
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(1500)
+  slowNext = 1
+  const l1 = S.refresh()
+  await sleep(100)
+  await S.load()
+  S.spaces.noteSpaceWrite(GROUP)
+  await l1
+  await sleep(900)
+  ok(S.spaces.allSpaceUris().includes(GROUP) && !!S.trackerByUri(gUri), `the newly listed group's tracker is in the store (${!!S.trackerByUri(gUri)})`)
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+
+// load-2 (F1-6): an unchanged head skips the connected sources too.
+await group('load-2: a resync with the head unmoved pages no connected source; one after a write does (F1-6)', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  pds.col(C.number).set('3lbtrk000001a', { $type: C.number, name: 'Artists', inputMethod: 'counter', visibility: 'unlisted', connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artist', connectedAt: '2026-10-01T12:00:00.000Z' }, createdAt: T0, updatedAt: T0 })
+  pds.col(C.number).set('3lbtrk000002a', { $type: C.number, name: 'Run', inputMethod: 'value', createdAt: T0, updatedAt: T0 })
+  for (let i = 0; i < 2500; i++) {
+    const t = Date.parse('2026-01-01T00:00:00Z') + i * 3600000
+    pds.col('fm.teal.alpha.feed.play').set(tidAt(t, i % 1024), { artist: `a${i % 40}`, playedTime: new Date(t).toISOString(), createdAt: new Date(t).toISOString() })
+  }
+  let rev = 1
+  let foreign = 0
+  let own = 0
+  pds.setHooks({ listRecords: async (c) => (c === 'fm.teal.alpha.feed.play' ? foreign++ : own++), putRecord: async () => rev++, deleteRecord: async () => rev++ })
+  pds.agent.com.atproto.repo.describeRepo = async () => ({ data: { did: DID, didDoc: { id: DID, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.test' }] }, collections: [] } })
+  network = async (url) => {
+    if (String(url).startsWith('https://pds.test/xrpc/com.atproto.sync.getLatestCommit')) return { ok: true, json: async () => ({ cid: 'bafy', rev: `rev${rev}` }) }
+    throw new TypeError('no network')
+  }
+  S.initTrackers(pds.agent, DID, 'me')
+  await sleep(1500)
+  await S.refresh()
+  await sleep(800)
+  await S.refresh()
+  await sleep(800)
+  foreign = 0
+  own = 0
+  await S.refresh()
+  await sleep(1200)
+  ok(own === 0 && foreign === 0, `a resync with nothing moved reads nothing at all (${own} reads, ${foreign} source pages)`)
+  await S.logNumber(S.trackerByUri(`at://${DID}/${C.number}/3lbtrk000002a`), 4)
+  await S.flush()
+  await sleep(200)
+  foreign = 0
+  await S.refresh()
+  await sleep(1200)
+  ok(foreign > 0, `once the head moved, the source is read again (${foreign} pages)`)
+  S.resetTrackers()
+})
+
+// held-3 (F1-7, I6): held changes worded by why they're held.
+await group('held-3: held private changes say to sign in again only when a new sign-in can help (F1-7)', async () => {
+  const heldOne = async (caps, putErr) => {
+    freshDevice()
+    const S = await freshStore()
+    const pds = makePds()
+    const { client } = personalHost(pds)
+    client.capabilities = caps
+    if (putErr) pds.agent.com.atproto.space.putRecord = async () => Promise.reject(putErr)
+    S.initTrackers(pds.agent, DID, 'me.test')
+    S.spaces.initSpaces(client, DID)
+    await sleep(700)
+    await S.outbox.addOp({ key: S.outbox.opKey(DID, C.entry, '3lbheld00001a', PERSONAL_HOME), id: 'held-1', did: DID, type: 'put', collection: C.entry, rkey: '3lbheld00001a', record: { $type: C.entry, tracker: `${PERSONAL_HOME}/${DID}/${C.number}/3lbx`, trackerKind: 'number', date: today, value: 1, createdAt: T0 }, space: PERSONAL_HOME, ts: Date.now() })
+    await S.flush()
+    await sleep(300)
+    const sync = S.sync.getSync()
+    const out = { held: sync.held, why: sync.heldWhy, words: S.sync.heldWords(sync.held, sync.heldWhy), byDefault: S.sync.heldWords(sync.held) }
+    S.resetTrackers()
+    S.spaces.resetSpaces()
+    return out
+  }
+  const off = await heldOne({ spaces: false, spacesEnv: false, spaceTypes: { personal: false, group: false, hostedGroup: false } })
+  ok(off.held === 1 && off.why?.['env-off'] === 1, `this app's server has spaces off: held as such (${JSON.stringify(off.why)})`)
+  ok(off.words === '1 private change is waiting: this app’s server hasn’t turned private spaces on.' && off.byDefault === off.words, `and not told to sign in (${off.words})`)
+  const pdsNo = await heldOne(GROUP_CAPS, Object.assign(new Error('Not supported'), { status: 404, code: 'XRPCNotSupported' }))
+  ok(pdsNo.why?.pds === 1 && pdsNo.words === '1 private change is waiting: your account’s server doesn’t offer private spaces yet.', `the host doesn't serve spaces (${pdsNo.words})`)
+  const scope = await heldOne(GROUP_CAPS, Object.assign(new Error('Missing required scope'), { status: 403, code: 'ScopeMissingError' }))
+  ok(scope.why?.scope === 1 && scope.words === '1 private change is waiting. Sign in again to save it.', `the sign-in doesn't cover it: sign in again (${scope.words})`)
+  const S_words = (await freshStore()).sync.heldWords
+  ok(S_words(2, { refused: 1, closed: 1 }) === '1 private change is waiting: your account’s sign-in server doesn’t allow private spaces yet. 1 change can’t be saved: its group isn’t open to you.', 'the sign-in server: waiting, never sign in')
+  ok(S_words(3, { unsupported: 2, 'not-granted': 1 }) === '1 private change is waiting. Sign in again to save it. 2 private changes are waiting: the server they’re kept on can’t take them yet.', 'each said apart')
+  ok(S_words(1, { unreachable: 1 }) === '1 private change is waiting: its server isn’t answering.' && S_words(2, { 'brand-new': 2 }) === '2 private changes are waiting to be saved.', 'and a reason this build doesn’t know never says sign in')
+})
+
+// retry-2 (wave 4a's verify_data): the space lane's long wait isn't the public lane's.
+await group('retry-2: a public write that fails for now is tried again on its own wait, not a space read’s grown one', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  const G = `at://did:plc:rowan/space/${SPACE_TYPES.group}/3kslow`
+  const sp = spacePds(pds, [G])
+  const gUri = counterIn(sp, G, '3lbslw00001a')
+  pds.col(C.number).set('3lbtrk000002a', { $type: C.number, name: 'Run', inputMethod: 'value', createdAt: T0, updatedAt: T0 })
+  const client = { agent: pds.agent, session: { did: DID }, capabilities: GROUP_CAPS, readSpace: async () => Promise.reject(Object.assign(new Error('Space read failed (503)'), { status: 503 })) }
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(800)
+  await S.stepCounter(S.trackerByUri(gUri), 1)
+  const real = globalThis.setTimeout
+  // The store's waits of a second or more run 50 times faster (5 s is 100 ms).
+  globalThis.setTimeout = (fn, ms, ...a) => real(fn, ms >= 1000 ? ms / 50 : ms, ...a)
+  try {
+    // Let the space read's wait grow for a while.
+    await S.flush()
+    await new Promise((r) => real(r, 3500))
+    // Now a public write fails once for now.
+    let fails = 1
+    pds.setHooks({ putRecord: async (c) => c === C.entry && fails-- > 0 && Promise.reject(Object.assign(new Error('Unavailable'), { status: 503 })) })
+    await S.logNumber(S.trackerByUri(`at://${DID}/${C.number}/3lbtrk000002a`), 3)
+    await new Promise((r) => real(r, 400))
+    ok(pds.log.some((x) => x[0] === 'put' && x[1] === C.entry && x[3]?.tracker === `at://${DID}/${C.number}/3lbtrk000002a`), 'the public write goes on the public lane’s short wait (a scaled 5 s), not the space’s grown one')
+  } finally {
+    globalThis.setTimeout = real
+  }
+  ok(!sp.writes.length, 'the group write still waits for its read')
+  S.resetTrackers()
+  S.spaces.resetSpaces()
 })
 
 await group('copy: no em dash in anything the store said', async () => {

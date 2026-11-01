@@ -22,20 +22,30 @@ import {
  * - A read that fails (supporterService#fetchSupportInfo `ok: false`) changes
  *   nothing this account already knew: a known supporter stays one until the
  *   backend answers otherwise.
+ * - `known` is true once the backend has answered for this account. Until
+ *   then `supporter: null` means unknown, not "not a supporter" (a cold load
+ *   whose first read failed), and the offer waits: `support(plan)` asks
+ *   again first, and opens checkout only once an answered read says this
+ *   account isn't paying (checkoutGate, beginCheckout). `retry()` asks again.
  * - `support(plan)` ('monthly' | 'yearly') starts checkout, a full-page
- *   redirect; signed out it toasts instead. `manage()` opens the billing
- *   portal. Both toast an error rather than throw. Coming back to the page
- *   from the browser's cache (Back from Stripe) clears `starting`.
+ *   redirect; signed out it toasts instead, and so does an account that
+ *   already pays or whose status still can't be read. `manage()` opens the
+ *   billing portal. Both toast an error rather than throw. Coming back to the
+ *   page from the browser's cache (Back from Stripe) clears `starting`.
  * - `recheckSupportAfterCheckout()` (exported, for hooks/useSupportReturn)
  *   reads the status again a few times after a successful checkout, until it
  *   says active, since the webhook may land after the first read.
  *
- * Returns `{ supporter, isSupporter, stripeConfigured, showStripe,
- * patreonUrl, starting, support, manage }`. `supporter` is `{ active, tier,
- * source }` or null.
+ * Returns `{ supporter, isSupporter, known, stripeConfigured, showStripe,
+ * patreonUrl, starting, support, manage, retry }`. `supporter` is `{ active,
+ * tier, source }` or null.
  */
 
-let shared = { did: null, supporter: null, stripeConfigured: null }
+// The words for checkout refused to an account that already pays, here and
+// on the way back from the backend (hooks/useSupportReturn).
+export const ALREADY_SUPPORTER = 'You’re already a supporter, so nothing was charged.'
+
+let shared = { did: null, supporter: null, stripeConfigured: null, known: false }
 let inflight = null
 let lastRead = 0
 let client = null
@@ -70,11 +80,13 @@ function readStatus(oauthClient, { force = false } = {}) {
       // A failed read (offline, a 503, a thrown fetch: `ok` false) is unknown,
       // not "not a supporter": it keeps what was known for this account, so a
       // supporter is never offered checkout again on a flaky connection. Only
-      // a status the backend answered may set `supporter` to null.
+      // a status the backend answered may set `supporter` to null, and only
+      // such a status makes it `known`.
       emit({
         did,
         supporter: info.ok ? info.supporter : same ? shared.supporter : null,
         stripeConfigured: info.stripeConfigured != null ? info.stripeConfigured : same ? shared.stripeConfigured : null,
+        known: info.ok ? true : same ? shared.known : false,
       })
       return shared
     })
@@ -87,6 +99,48 @@ function readStatus(oauthClient, { force = false } = {}) {
 
 export const readSupportStatus = readStatus
 export const getSupportSnapshot = snapshot
+
+/**
+ * Pure: may checkout open for `did`, from a reading? 'open' (an answered read
+ * for this account says it isn't paying), 'already' (it says it is), or
+ * 'unknown' (nothing answered for this account yet).
+ */
+export function checkoutGate(state, did) {
+  if (!did || !state || !state.known || state.did !== did) return 'unknown'
+  return state.supporter?.active ? 'already' : 'open'
+}
+
+/**
+ * Start checkout for `plan` once this account's status is known: a status
+ * not yet answered is asked for first, and checkout opens only when the
+ * answer says this account isn't paying, so a supporter whose first read
+ * failed is never sold a second subscription (the backend refuses one too).
+ * Toasts rather than throws. Returns 'started', 'already', 'unknown' or
+ * 'error'. Exported for hooks/useSupportReturn's Try again.
+ */
+export async function beginCheckout(oauthClient, plan) {
+  const did = oauthClient?.session?.did || null
+  let gate = checkoutGate(shared, did)
+  if (gate === 'unknown' && oauthClient) gate = checkoutGate(await readStatus(oauthClient, { force: true }), did)
+  if (gate === 'unknown') {
+    pushToast('Couldn’t check whether you already support the app, so checkout didn’t open.', 'error', 6000, {
+      label: 'Try again',
+      onAction: () => beginCheckout(oauthClient, plan),
+    })
+    return 'unknown'
+  }
+  if (gate === 'already') {
+    pushToast(ALREADY_SUPPORTER, 'info', 5000)
+    return 'already'
+  }
+  try {
+    startCheckout(oauthClient, plan)
+    return 'started'
+  } catch (e) {
+    pushToast(e?.message || 'Couldn’t start checkout. Try again.', 'error')
+    return 'error'
+  }
+}
 
 /** After a successful checkout: read again at 3, 8 and 15 s, stopping once active. */
 export function recheckSupportAfterCheckout(delays = [3000, 8000, 15000]) {
@@ -116,7 +170,7 @@ export function useSupportInfo() {
 
   useEffect(() => {
     if (!isAuthenticated) {
-      if (shared.supporter) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured })
+      if (shared.supporter || shared.known) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured, known: false })
       return undefined
     }
     readStatus(oauthClient)
@@ -135,21 +189,19 @@ export function useSupportInfo() {
   }, [])
 
   const support = useCallback(
-    (plan = 'monthly') => {
+    async (plan = 'monthly') => {
       if (!isAuthenticated) {
         pushToast('Sign in first to become a supporter.', 'info', 3000)
         return
       }
-      try {
-        setStarting(true)
-        startCheckout(oauthClient, plan)
-      } catch (e) {
-        setStarting(false)
-        pushToast(e?.message || 'Couldn’t start checkout. Try again.', 'error')
-      }
+      setStarting(true)
+      // Started, the page is leaving for Stripe and stays busy until it does.
+      if ((await beginCheckout(oauthClient, plan)) !== 'started') setStarting(false)
     },
     [isAuthenticated, oauthClient],
   )
+
+  const retry = useCallback(() => readStatus(oauthClient, { force: true }), [oauthClient])
 
   const manage = useCallback(() => {
     try {
@@ -166,11 +218,13 @@ export function useSupportInfo() {
   return {
     supporter,
     isSupporter: !!supporter?.active,
+    known: mine && !!state.known && state.did === did,
     stripeConfigured,
     showStripe: stripeEnabled && stripeConfigured !== false,
     patreonUrl: PATREON_URL,
     starting,
     support,
     manage,
+    retry,
   }
 }

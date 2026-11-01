@@ -23,6 +23,7 @@ import { formatElapsed } from '../../../ui'
 import { editEntry } from '../History.jsx'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import ReconcileCard from './ReconcileCard.jsx'
+import { closedLockOf } from '../../../utils/spacesView.js'
 import t from './Time.module.css'
 import s from '../Tracker.module.css'
 
@@ -47,6 +48,7 @@ export function focusTimeFoot() {
 
 function RunningHere({ tracker, clock, running, headingLevel, compact }) {
   const [busy, setBusy] = useState(false)
+  const locked = !!closedLockOf(tracker)
   // A clock on a tracker kept in a space stays on this device (it never syncs; the store's leak rule).
   const local = isLocalClock(running)
   const discard = async () => {
@@ -77,7 +79,9 @@ function RunningHere({ tracker, clock, running, headingLevel, compact }) {
             {[clock.category || 'No category', compact && clock.since ? `since ${clock.since}` : null, local ? 'only on this device' : null].filter(Boolean).join(' · ')}
           </span>
         </span>
-        {!compact && (
+        {/* Its group closed to you: Stop in the foot still ends it (the session stays on this
+            device), but nothing here throws it away, and its Undo couldn't put it back. */}
+        {!compact && !locked && (
           <Button variant="text" size="sm" icon={<Icons.close size={16} />} onClick={discard} busy={busy} busyLabel="Discarding" aria-label={`Discard the running ${clock.name} session`}>
             Discard
           </Button>
@@ -193,7 +197,8 @@ export default function TimeParts({ tracker, entries, now, headingLevel = 2, com
                   subtitle={x.subtitle}
                   value={x.value}
                   trailing={
-                    tracker.value?.archivedAt ? undefined : (
+                    // Archived, or its group closed to you: today's sessions only read, as History's do.
+                    tracker.value?.archivedAt || closedLockOf(tracker) ? undefined : (
                       <Menu
                         label={`Change ${x.label}`}
                         items={[

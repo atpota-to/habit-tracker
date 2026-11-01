@@ -50,7 +50,9 @@ const shareOf = (t) => {
  *   removed         { columns, totals }: stored parts Save would remove
  *   goalKey         changes when a load replaces the goal under the goal
  *                   form (it keeps its own figures), so the form starts over
- *   dirty, saving, save(), reset()
+ *   dirty, saving, save(), reset()   save() resolves false when nothing was
+ *                   written (blocked, or the tracker's own write refused:
+ *                   the store's toast says why and the edit stays), else true
  *   clearConnection()  forget the connection in the draft and its baseline
  *                      (after Disconnect wrote it), keeping other edits
  *   adoptConnection(c) the same for a connection just written (Connect)
@@ -183,16 +185,26 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
       if (changes.engChanged) p.engagement = engagementToSave(draft.engagement)
       if (changes.shareChanged) p.share = share.enabled ? share : { ...share, enabled: false }
       if (changes.stepsChanged) p.milestones = mergeMilestones(cur.value?.milestones, draft.config?.milestones)
-      if (Object.keys(p).length) await updateTracker(cur, p)
-      for (const id of changes.toggles) await toggleCheckinTracker(id, uri)
+      if (Object.keys(p).length) {
+        const res = await updateTracker(cur, p)
+        // Refused (its group closed to you, …): the store said why in its
+        // own toast, nothing was written, and the edit stays in the form.
+        if (res?.ok === false) return false
+      }
+      // The rest are separate writes; one refused (a check-in that can't
+      // ask for it, a folder that can't take it) isn't a whole save.
+      let partly = false
+      for (const id of changes.toggles) if ((await toggleCheckinTracker(id, uri)) == null) partly = true
       for (const f of changes.folderToggles) {
         const folder = folders.find((x) => x.uri === f)
-        if (folder) await toggleFolderMember(folder, uri)
+        if (folder && (await toggleFolderMember(folder, uri))?.ok === false) partly = true
       }
-      if (newFolderName) await createFolder({ name: newFolderName, members: [uri] })
+      if (newFolderName && !(await createFolder({ name: newFolderName, members: [uri] }))) partly = true
       const fresh = trackerByUri(uri)
       if (fresh) load(fresh)
-      pushToast('Saved')
+      // The form now reads what is stored, so what didn't go through shows as it was.
+      // Nothing is left unsaved in it either way, so a Save on the way out still leaves.
+      pushToast(partly ? 'Saved, but some changes didn’t go through.' : 'Saved', partly ? 'error' : undefined)
       return true
     } finally {
       setSaving(false)

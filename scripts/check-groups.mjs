@@ -934,6 +934,11 @@ check('group kinds: every way adding this app to a group can be refused', () => 
   eq(V.addAppRefusedWords('stuck'), V.hostedStateWords({ kind: 'hosted', stuck: true }).line)
   eq(V.addAppRefusedWords('offline'), 'Adding it needs a connection.')
   eq(V.addAppRefusedWords(null), 'Couldn’t add it to the group. Try again.')
+  eq(V.addAppRefusedWords('error'), 'Couldn’t add it to the group. Try again.', 'no answer: worth another go')
+  // A definite no never says to try again (wave 4 still open).
+  eq(V.addAppRefusedWords('not-member'), 'This group isn’t open to you.', 'it no longer lists you')
+  eq(V.addAppRefusedWords('version'), 'Couldn’t add it to the group.', 'a refusal it has no words for')
+  for (const c of ['forbidden', 'deactivated', 'unknown-host', 'not-member', 'stuck', 'version']) ok(!/Try again/.test(V.addAppRefusedWords(c)), `${c}: no Try again`)
   for (const c of ['forbidden', 'deactivated', 'unknown-host', 'stuck', 'offline', null]) plainWords(V.addAppRefusedWords(c), `addAppRefusedWords(${c})`)
 })
 
@@ -992,12 +997,16 @@ check('a tracker in a group closed to you: one line, and it locks its writes (U6
     eq(V.heldKind(code), 'closed', code)
     const lock = V.closedLockOf(inGroup(code))
     ok(lock && lock.code === code, `${code} locks`)
-    ok(/so you can’t log to it or change it\.$/.test(lock.line), `${code}: says what it means`)
+    // "edit", not "change": Delete (More) and Stop on a running clock still work beside it.
+    ok(/so you can’t log to it or edit it\.$/.test(lock.line), `${code}: says what it means`)
     plainWords(lock.line, `closedTrackerWords(${code})`)
   }
-  eq(V.closedLockOf(inGroup('deleted')).line, 'The group it was in was deleted, so you can’t log to it or change it.')
-  eq(V.closedLockOf(inGroup('closed-to-members')).line, `${APP_NAME} isn’t open to its group’s members right now, so you can’t log to it or change it.`)
-  eq(V.closedLockOf(inPersonal('not-member')).line, 'Its private space can’t be opened here, so you can’t log to it or change it.', 'your own space is never a group')
+  eq(V.closedLockOf(inGroup('deleted')).line, 'The group it was in was deleted, so you can’t log to it or edit it.')
+  eq(V.closedLockOf(inGroup('closed-to-members')).line, `${APP_NAME} isn’t open to its group’s members right now, so you can’t log to it or edit it.`)
+  // Only a group is ever closed (spaceStore reads groups alone): a closed code
+  // on your own space locks nothing, so a screen never holds what the store writes.
+  eq(V.closedLockOf(inPersonal('not-member')), null, 'your own space is never closed')
+  eq(V.heldRowOf(inPersonal('deleted')), '', 'and its row says nothing of a group')
   for (const code of [null, undefined, 'env-off', 'not-granted', 'refused', 'pds', 'scope', 'unsupported']) eq(V.closedLockOf(inGroup(code)), null, `${code} doesn't lock: its writes wait in the outbox`)
 })
 
@@ -1016,7 +1025,12 @@ check('a tracker held under a definite no says it may be out of date (U7)', () =
   eq(V.heldSpacesLine({ personal: 1 }), 'Your tracker in your private space shows as this device last had it.')
   eq(V.heldSpacesLine({ groups: 2 }), 'Your 2 trackers in groups show as this device last had them.')
   eq(V.heldSpacesLine({ personal: 1, groups: 2 }), 'Your 3 trackers in your private space and in groups show as this device last had them.')
-  for (const w of [V.heldSpacesLine({ personal: 1, groups: 2 }), V.heldRowOf(inGroup('scope')), V.heldRowOf(inPersonal('deleted'))]) plainWords(w, 'held words')
+  for (const w of [V.heldSpacesLine({ personal: 1, groups: 2 }), V.heldRowOf(inGroup('scope'))]) plainWords(w, 'held words')
+  // I2: a space the read couldn't reach (5xx, a timeout, the page cap) holds its records as 'unreachable'.
+  eq(V.heldKind('unreachable'), 'stale', 'unreachable is stale, never closed')
+  eq(V.heldRowOf(inGroup('unreachable')), 'May be out of date', 'its row says so')
+  eq(V.heldRowOf(inPersonal('unreachable')), 'May be out of date', 'in your own space too')
+  eq(V.closedLockOf(inGroup('unreachable')), null, 'and nothing locks: its writes wait')
 })
 
 check('people are looked up by DID, never by place (U11)', () => {
@@ -1057,6 +1071,87 @@ check('a partial board with nobody heard from never says nobody joined (wave 4 v
   ok(/const partial = !!board\.partial && \(rows\.length > 0 \|\| !board\.error\)/.test(ch), 'Challenge: an empty partial board goes to the partial line')
   const hf = readFileSync(new URL('../src/screens/groups/HeardFrom.jsx', import.meta.url), 'utf8')
   ok(/rows\.length > 0 && \(/.test(hf), 'HeardFrom: no empty list')
+})
+
+check('joining a challenge in a group host’s group says what the host keeps (F3-3)', () => {
+  const hostedC = { uri: 'at://did:plc:group/space/to.atpota.tracker.hostedGroup/self/did:plc:wren/to.atpota.tracker.challenge/3ridge', value: november.value }
+  const ownC = { uri: 'at://did:plc:me/space/to.atpota.tracker.group/3kgroup/did:plc:me/to.atpota.tracker.challenge/3crew', value: november.value }
+  const priv = V.joinPrivacy(hostedC, { kind: 'hosted', open: false })
+  eq(priv.kind, 'space')
+  ok(priv.text.startsWith(SPACE_COPY.hostedLead), 'it leads with the host keeping a copy and its admins deciding')
+  eq(priv.text, `${SPACE_COPY.hostedLead} Joining shows your name and November km to everyone who can read the group. Leave any time; what you log stays yours.`)
+  eq(V.joinPrivacy(hostedC, null).text, priv.text, 'its row not known: the lead, which says its admins can open it')
+  eq(V.joinPrivacy(hostedC, { kind: 'hosted', open: true }).text, G.joinSentence(hostedC, { open: true }), 'opened to anyone: anyone sees it')
+  eq(V.joinPrivacy(ownC, { kind: 'own' }).text, 'Joining shows your name and November km to the group’s members. Leave any time; what you log stays yours.', 'a group this app made')
+  eq(V.joinPrivacy(november), { kind: 'public', text: G.joinSentence(november) }, 'a public challenge')
+  plainWords(priv.text, 'joinPrivacy hosted')
+})
+
+check('starting a challenge in an existing group queues offline; only making one or adding people needs a connection (F3-5)', () => {
+  const me = 'did:plc:me'
+  const mine = 'at://did:plc:me/space/to.atpota.tracker.group/3kmine'
+  const theirs = 'at://did:plc:imani/space/to.atpota.tracker.group/3ktheirs'
+  const hosted = 'at://did:plc:group/space/to.atpota.tracker.hostedGroup/self'
+  const people = [{ did: 'did:plc:rowan' }]
+  eq(G.createNeedsNet({ where: 'public', invitees: people }, me), null, 'a public challenge')
+  eq(G.createNeedsNet({ where: 'group', group: null }, me), 'group', 'a new group is made now')
+  eq(G.createNeedsNet({ where: 'group', group: mine, invitees: people }, me), 'people', 'adding people to yours')
+  eq(G.createNeedsNet({ where: 'group', group: mine, invitees: [] }, me), null, 'yours, nobody to add')
+  eq(G.createNeedsNet({ where: 'group', group: theirs, invitees: people }, me), null, 'someone else’s group: nobody is added from here')
+  eq(G.createNeedsNet({ where: 'group', group: hosted }, me), null, 'a group host’s group')
+  eq(G.createNetWords('group'), 'You’re offline. Making a group needs a connection.')
+  eq(G.createNetWords('people'), 'You’re offline. Adding people to the group needs a connection.')
+  eq(G.createNetWords(null), '')
+  const src = readFileSync(new URL('../src/screens/groups/NewChallenge.jsx', import.meta.url), 'utf8')
+  ok(/if \(!online && netNeed\) \{/.test(src) && !/if \(!online\) \{\s*\n\s*pushToast\('Making a private group needs a connection\.'/.test(src), 'Create refuses offline only for what needs the network')
+  ok(/const netLine = last && !online \? createNetWords\(netNeed\) : ''/.test(src) && /aria-describedby=\{describedBy\}/.test(src), 'and says so beside Create before it is pressed')
+})
+
+check('Look them up says what it asks which host (F3-7)', () => {
+  const src = readFileSync(new URL('../src/screens/groups/Groups.jsx', import.meta.url), 'utf8')
+  ok(/subtitle=\{<span id=\{wordsId\}>\{hostedLookUpWords\(host\)\}<\/span>\}/.test(src), 'the line has an id')
+  ok(/aria-describedby=\{offline \? `\$\{wordsId\} \$\{netId\}` : wordsId\}/.test(src), 'the button is described by it, online and off')
+})
+
+check('a group’s members read in part says someone may be missing, with no count (wave 4 still open)', () => {
+  eq(V.partialMembersWords(), 'Some servers didn’t answer, so someone may be missing.')
+  eq(V.partialChallengesWords(), 'Some members’ servers didn’t answer, so a challenge may be missing.')
+  eq(V.shownMemberCount(3, { partial: true }), null, 'no count from a read in part')
+  eq(V.shownMemberCount(3), 3)
+  for (const w of [V.partialMembersWords(), V.partialChallengesWords()]) plainWords(w, 'partial words')
+  const gp = readFileSync(new URL('../src/screens/groups/GroupPage.jsx', import.meta.url), 'utf8')
+  ok(/const partial = !!sp\.membersPartialBySpace\?\.\[group\.uri\]/.test(gp) && /\{partialMembersWords\(\)\}/.test(gp), 'the members block reads membersPartialBySpace')
+  ok(/kicker=\{groupKicker\(group, shownMemberCount\(group\.members, \{ partial: !!sp\.membersPartialBySpace\?\.\[uri\] \}\)\)\}/.test(gp), 'the head drops the count')
+  ok(/group\.challengesPartial \? \(/.test(gp), 'an empty challenges read in part is never "Nothing running yet"')
+  const gr = readFileSync(new URL('../src/screens/groups/Groups.jsx', import.meta.url), 'utf8')
+  ok(/group\.challengesState === 'ready' && !group\.challengesPartial/.test(gr) && /shownMemberCount\(group\.members/.test(gr), 'Groups’ row the same')
+})
+
+check('Add again keeps focus only while its button is there (wave 4 still open)', () => {
+  const gp = readFileSync(new URL('../src/screens/groups/GroupPage.jsx', import.meta.url), 'utf8')
+  ok(/ref=\{againRef\}/.test(gp) && /if \(!againRef\.current\?\.isConnected\) document\.getElementById\('main'\)\?\.focus/.test(gp), 'a refusal that takes it away moves focus to the page')
+})
+
+check('Delete what I wrote isn’t offered again once it went through (I3)', () => {
+  const gp = readFileSync(new URL('../src/screens/groups/GroupPage.jsx', import.meta.url), 'utf8')
+  ok(/const holds = isClosedCode\(code\) && !sp\.cleared\?\.\[uri\] && /.test(gp), 'spaceStore’s cleared stops the offer while the store drops the records')
+})
+
+check('a standing with nothing logged reads nothing, never 0 (F4-n1)', () => {
+  eq(G.readingOf(null), null, 'null is no reading')
+  eq(G.readingOf(undefined), null)
+  eq(G.readingOf(''), null)
+  eq(G.readingOf(0), 0, 'a real 0 stays')
+  eq(G.readingOf('71.4'), 71.4)
+  const home = readFileSync(new URL('../src/screens/home/HomeChallenge.jsx', import.meta.url), 'utf8')
+  ok(/const mine = readingOf\(status\?\.current\)/.test(home) && !/Number\(r\.current\) \|\| 0/.test(home), 'Home’s card: no "You 0 kg", no 0 for a member with nothing')
+  const done = readFileSync(new URL('../src/screens/checkin/CheckinDone.jsx', import.meta.url), 'utf8')
+  ok(/status && readingOf\(status\.current\) != null \? readingText\(/.test(done), 'a check-in’s summary: no "0 of 70 kg"')
+})
+
+check('the sync line passes why changes are held, explicitly (I6)', () => {
+  const src = readFileSync(new URL('../src/app/SyncStatus.jsx', import.meta.url), 'utf8')
+  ok(/heldWords\(sync\.held, sync\.heldWhy \|\| \{\}\)/.test(src), 'SyncStatus hands heldWords the counts by reason, never its default')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

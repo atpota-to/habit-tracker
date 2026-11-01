@@ -19,11 +19,27 @@
 // A read of a whole repo (listRecords) has no per-record revision. It writes
 // with the repo's revision at the start of the read when it has one (`rev`),
 // else only records this process hasn't seen a commit for.
+//
+// Accounts. While the last account event applied for the DID says it is
+// inactive (accountState.js), a create or update is a late copy of a commit
+// from before the purge, and is not written: the check runs before and after
+// the handle wait, so a create that was waiting when the account was deleted
+// or taken down doesn't land after the purge. The account is remembered for a
+// read-back instead (db.rememberPurge), since its repo has records this app
+// indexes. A read-back (accounts.js) passes `since`, the purge mark when the
+// account came back, and stops writing once the account is purged again.
+//
+// A read-back restores rows the purge deleted, so it stamps `indexed_at` (the
+// feeds' and notifications' order) itself: the record's createdAt, never later
+// than now, else the moment the account was purged. Old activity then sorts
+// at its own time, and a recipient who had seen a like or a follow before
+// doesn't see it again as new.
 
 import { config } from './config.js';
 import { logger } from './logger.js';
-import { buildRow, makeUri, cleanNotification } from './mapper.js';
-import { enqueueUpsert, enqueueDelete, enqueuePrune } from './db.js';
+import { buildRow, makeUri, cleanNotification, toTimestamp } from './mapper.js';
+import { enqueueUpsert, enqueueDelete, enqueuePrune, purgedSince, rememberPurge } from './db.js';
+import { inactiveStatus, markRemembered } from './accountState.js';
 import { resolveHandle } from './resolver.js';
 
 const NOTIFICATIONS = 'trackerapp_notifications';
@@ -66,12 +82,33 @@ export function _resetRevs() {
 }
 
 /**
+ * When a restored row happened: the record's createdAt (no later than now),
+ * else when the account was purged, else now.
+ */
+export function restoredAt(createdAt, purgedAt, now = Date.now()) {
+  const c = toTimestamp(createdAt);
+  if (c) return Date.parse(c) <= now ? c : new Date(now).toISOString();
+  return toTimestamp(purgedAt) || new Date(now).toISOString();
+}
+
+/** Is this create or update for an account purged now (or since `since`)? Remembers the account if so. */
+function lostToPurge(did, since) {
+  const status = inactiveStatus(did);
+  if (status) {
+    if (status !== 'deleted' && markRemembered(did)) rememberPurge(did, status);
+    return true;
+  }
+  return since != null && purgedSince(did, since);
+}
+
+/**
  * Apply one commit. `commit` is Jetstream's { operation, collection, rkey,
  * record, cid, rev }; `t` the event's time_us (held against the cursor until
- * its rows are written). Returns what happened: 'upsert' | 'delete' |
- * 'stale' | 'filtered'.
+ * its rows are written). A read-back passes `fromRepoRead`, `since` (its
+ * purge mark), `restore` ({ purgedAt }) and `tally` (db.newTally). Returns
+ * what happened: 'upsert' | 'delete' | 'stale' | 'filtered'.
  */
-export async function ingestCommit(def, did, commit, { t = null, fromRepoRead = false } = {}) {
+export async function ingestCommit(def, did, commit, { t = null, fromRepoRead = false, since = null, restore = null, tally = null } = {}) {
   const { operation, rkey, record, rev } = commit;
   const uri = makeUri(did, def.nsid, rkey);
 
@@ -87,22 +124,30 @@ export async function ingestCommit(def, did, commit, { t = null, fromRepoRead = 
 
   // create / update: resolve the handle before saving so the row lands correct.
   if (def.filter && !def.filter(record)) return 'filtered';
+  if (lostToPurge(did, since)) return 'stale';
   const handle = await resolveHandle(did, def.table);
-  // After the await: a newer commit (a delete that didn't wait) may have won.
+  // After the await: the account may have been purged, or a newer commit (a
+  // delete that didn't wait) may have won.
+  if (lostToPurge(did, since)) return 'stale';
   if (!claimRev(uri, rev, { fromRepoRead })) return 'stale';
-  enqueueUpsert({ ...buildRow(def, { did, commit }, handle), t });
+  const built = buildRow(def, { did, commit }, handle);
+  if (restore) built.row.indexed_at = restoredAt(record?.createdAt, restore.purgedAt);
+  enqueueUpsert({ ...built, t, tally });
 
   // Derived notifications (challenge invites/joins, replies, likes, follows,
   // referrals), keyed by a synthetic `key`; never to the author themselves.
   if (def.notify) {
     const rows = [];
     for (const n of def.notify({ record, did, handle, uri })) {
-      if (n && n.recipient_did && n.recipient_did !== did) rows.push(cleanNotification(n));
+      if (!n || !n.recipient_did || n.recipient_did === did) continue;
+      const row = cleanNotification(n);
+      if (restore) row.indexed_at = restoredAt(n.created_at, restore.purgedAt);
+      rows.push(row);
     }
     // An edit replaces the record's notifications: the ones it no longer
     // derives (an invite taken off the list, a reply made unlisted) go.
     if (operation === 'update') enqueuePrune({ reasonUri: uri, keep: rows.map((n) => n.key), t });
-    for (const n of rows) enqueueUpsert({ table: NOTIFICATIONS, conflictKey: 'key', key: n.key, row: n, t });
+    for (const n of rows) enqueueUpsert({ table: NOTIFICATIONS, conflictKey: 'key', key: n.key, row: n, t, tally });
   }
   logger.debug('Upsert queued', { collection: def.nsid, op: operation, did, handle });
   return 'upsert';

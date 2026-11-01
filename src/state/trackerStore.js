@@ -9,7 +9,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
 import * as connSvc from '../services/connectionService.js'
-import { hasConnection, deriveEntries, localDateOf, partialReadFloor, startOfLocalDay, usualDateField } from '../utils/connection.js'
+import { hasConnection, datedByKey, deriveEntries, localDateOf, partialReadFloor, startOfLocalDay } from '../utils/connection.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
@@ -37,7 +37,7 @@ import { challengeProgressFor } from '../utils/challenge.js'
 import * as spaceSvc from '../services/spaceService.js'
 import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, isSpaceClosed, spaceHeldCode, spaceWriteState, confirmSpace, spaceTypeCovered, holdSpacesUntil } from './spaceStore.js'
 import { groupRefusedWords } from '../utils/spacesView.js'
-import { spaceAcceptsCollection } from '../constants/spaces.js'
+import { CLOSED_SPACE_CODES, spaceAcceptsCollection } from '../constants/spaces.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveHandleToDid, extractPdsEndpoint } from '../utils/didResolver.js'
 import { setSync, getSync } from './syncStore.js'
@@ -160,6 +160,18 @@ let _snapHorizon = null // the days the last snapshot kept (null: all)
 // entries in); each goes as a load reads its entries, and it is null once
 // none is left. See refuseTrimmedDay and the orphan sweep (deleteTracker).
 let _trimmed = null // { before: 'YYYY-MM-DD', scopes: Set<'public' | space uri> }
+// A space whose entries the last load that read them listed only in part
+// (the listing stopped at its page cap, spaceService#loadSpaceBundle's
+// `truncated`) is cut the same way, on any day: the read's entries are
+// merged with what the store held, and a day the store holds no entry for
+// may have one it never saw. A write that builds on such a day is refused
+// there (trimmedDay) until a load lists the space's entries whole. Kept in
+// the snapshot (`cutScopes`), so a launch from it knows too.
+let _truncatedScopes = new Set()
+// Is a scope's copy of its entries not whole here (a cut snapshot's, or a
+// listing cut at its cap)? A connected sync, a sweep and a tracker's delete
+// wait on it.
+const scopeCut = (scope) => !!_trimmed?.scopes.has(scope) || _truncatedScopes.has(scope)
 function persist() {
   if (!did || _persistTimer) return
   _persistTimer = setTimeout(() => {
@@ -183,8 +195,11 @@ function persistNow() {
 // since a cut snapshot painted it (see `_trimmed`): refused, with a toast,
 // until a load reads that tracker's entries. → true when refused.
 function trimmedDay(tracker, date) {
-  if (!_trimmed || !date || date >= _trimmed.before) return false
-  return _trimmed.scopes.has(spaceOf(tracker) || 'public')
+  if (!date) return false
+  const scope = spaceOf(tracker) || 'public'
+  if (_truncatedScopes.has(scope) && !(state.entriesByTracker[tracker?.uri] || []).some((e) => e.value?.date === date)) return true
+  if (!_trimmed || date >= _trimmed.before) return false
+  return _trimmed.scopes.has(scope)
 }
 function refuseTrimmedDay(tracker, date) {
   if (!trimmedDay(tracker, date)) return false
@@ -194,6 +209,7 @@ function refuseTrimmedDay(tracker, date) {
 // A load read these scopes' entries whole: the snapshot's cut no longer
 // stands for them.
 function entriesReadFor(scopes) {
+  for (const sc of scopes) _truncatedScopes.delete(sc)
   if (!_trimmed) return
   for (const sc of scopes) _trimmed.scopes.delete(sc)
   if (!_trimmed.scopes.size) _trimmed = null
@@ -237,7 +253,7 @@ function sweepOrphans(read = []) {
   let entriesByTracker = null
   for (const o of _orphans) {
     const scope = o.space || 'public'
-    if (_trimmed?.scopes.has(scope) || !read.includes(scope)) {
+    if (scopeCut(scope) || !read.includes(scope)) {
       left.push(o)
       continue
     }
@@ -294,7 +310,7 @@ function writeSnapshot() {
     // A store still painted from a cut snapshot is no whole copy either:
     // the later of the two days is what this one holds from.
     const before = [cut, _trimmed?.before].filter(Boolean).sort().pop() || null
-    const json = JSON.stringify({ ...base, entriesByTracker, checkinRecords: cut ? recentOnly(state.checkinRecords, cut) : state.checkinRecords, ...(before ? { trimmedBefore: before } : {}) })
+    const json = JSON.stringify({ ...base, entriesByTracker, checkinRecords: cut ? recentOnly(state.checkinRecords, cut) : state.checkinRecords, ...(before ? { trimmedBefore: before } : {}), ...(_truncatedScopes.size ? { cutScopes: [..._truncatedScopes] } : {}) })
     if (json.length <= SNAPSHOT_BUDGET) {
       try {
         localStorage.setItem(key, json)
@@ -330,8 +346,10 @@ export function initTrackers(agentArg, didArg, handleArg) {
 
   const cached = readCache(did)
   _trimmed = null
+  _truncatedScopes = new Set()
   _orphans = readOrphans(did)
   if (cached && cached.trackers) {
+    if (Array.isArray(cached.cutScopes)) _truncatedScopes = new Set(cached.cutScopes.filter((sp) => typeof sp === 'string' && isSpaceUri(sp)))
     known = new Set(Array.isArray(cached.known) ? cached.known.filter((k) => SINGLETON_LOADERS[k]) : [])
     if (typeof cached.trimmedBefore === 'string' && cached.trimmedBefore) {
       const scopes = new Set(['public'])
@@ -347,15 +365,19 @@ export function initTrackers(agentArg, didArg, handleArg) {
       }
       _trimmed = { before: cached.trimmedBefore, scopes }
     }
-    // `held` marks are this session's word (withHeldMarks): a snapshot's
-    // from another launch don't paint.
+    // `held` marks follow what the spaces store knows (withHeldMarks): a
+    // group closed to you by its cached refusal is marked at once
+    // (spaceStore#spaceHeldCode), and a mark only this session's reads can
+    // give ('unreachable', a read refused for the sign-in) waits for one.
+    // Painted before the spaces store has its cache (it paints next, in
+    // the same boot effect), a snapshot's closed marks stand till then.
     set({
       status: 'ready',
-      trackers: markHeld(cached.trackers),
+      trackers: markHeld(cached.trackers, 'trackers'),
       entriesByTracker: cached.entriesByTracker || {},
-      folders: markHeld(cached.folders || []),
-      challenges: markHeld(cached.challenges || []),
-      participations: markHeld(cached.participations || []),
+      folders: markHeld(cached.folders || [], 'folders'),
+      challenges: markHeld(cached.challenges || [], 'challenges'),
+      participations: markHeld(cached.participations || [], 'participations'),
       follows: cached.follows || [],
       likes: cached.likes || [],
       blocks: cached.blocks || [],
@@ -423,6 +445,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   } else flushPersist()
   _snapHorizon = null
   _trimmed = null
+  _truncatedScopes = new Set()
   _orphans = []
   if (forgetSnapshot && did) {
     try {
@@ -440,9 +463,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   if (_flushTimer) clearTimeout(_flushTimer)
   _flushTimer = null
   _flushP = null
-  if (_retryTimer) clearTimeout(_retryTimer)
-  _retryTimer = null
-  _retryDelay = 0
+  clearRetries()
   _counterState.clear()
   _syncing.clear()
   journal.clear()
@@ -459,7 +480,16 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _sendingShares = null
   _spaceTrackerReads = new Map()
   _spaceFailStreak = new Map()
+  _spaceUnread = new Map()
   _spaceMergeAhead = 0
+  _pendingSpaceKey = null
+  _appliedSpaceKey = null
+  _clearedSeen.clear()
+  _clearedAt.clear()
+  _connSyncedAt.clear()
+  _timerWaits.clear()
+  _timerWantsLoad = false
+  _lastLoadPartial = false
   _heldSpaceOps.clear()
   _waitingSpaces.clear()
   _lastSpaceCaps = null
@@ -470,7 +500,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   retries = 0
   initCheckinDevice(null)
   set({ ...INITIAL_STATE })
-  setSync({ pending: 0, held: 0, heldClosed: 0, syncing: false })
+  setSync({ pending: 0, held: 0, heldClosed: 0, heldWhy: {}, syncing: false })
 }
 
 // Back online, a signed-in account flushes and reloads. syncStore flips the
@@ -509,6 +539,7 @@ async function resync() {
     await load({ ahead })
   } finally {
     ahead.release()
+    loadPendingSpaces()
   }
 }
 
@@ -806,6 +837,7 @@ export async function load({ ahead = null } = {}) {
   } else if (state.status !== 'ready') set({ status: 'loading', error: null })
   const gen = sessionGen
   const seq = ++loadSeq
+  const startedAt = Date.now()
   const token = beginLoad()
   // This load merges the space set as it is when its public reads land
   // (spaces, space-1): until then a change in the set needs no load of its
@@ -926,12 +958,22 @@ export async function load({ ahead = null } = {}) {
     const spaceReads = new Map()
     // From here the merge reads the space state as it is now.
     spaceHold.release()
-    const { partial: spacePartial, entriesRead: spaceEntriesRead, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads, earlyBundles)
+    const { partial: spacePartial, entriesRead: spaceEntriesRead, entriesCut: spaceEntriesCut, unread: spaceUnread, spaceKey: mergedSpaceKey, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads, earlyBundles, startedAt)
     if (spacePartial) partial = true
     const queuedOps = await outbox.getOps(did).catch(() => [])
     // Checked after the last await, so nothing local can slip in before set().
     if (gen !== sessionGen || seq < appliedLoadSeq) return
     appliedLoadSeq = seq
+    _appliedSpaceKey = mergedSpaceKey
+    _lastLoadPartial = partial
+    // What this load couldn't read in each space marks the records kept
+    // for it (markHeld), and a space whose entries it listed only in part
+    // is cut (trimmedDay). Before the marks below are worked out.
+    if (spaceUnread) _spaceUnread = spaceUnread
+    for (const sp of spaceEntriesCut || []) _truncatedScopes.add(sp)
+    // A space no longer yours has nothing left to cut (once the spaces
+    // store knows the set: a cold launch's first load may not).
+    if (getSpaceState().status === 'ready') for (const sp of [..._truncatedScopes]) if (!allSpaceUris().includes(sp)) _truncatedScopes.delete(sp)
     const local = localWritesFor(token, queuedOps)
     if (occurrencesRead) noteOccurrencesSeen(checkinRecords, local)
     const held = (slice, v) => (confirmed.has(slice) ? v : state[slice] || null)
@@ -970,9 +1012,11 @@ export async function load({ ahead = null } = {}) {
     // source collection and materialize real …entry records for any days since it
     // was connected that we don't already have (fills gaps from time away). Writes
     // go through the offline-first outbox; failures just wait for the next resync.
-    syncAllConnections(slices.trackers).catch(() => {})
+    syncAllConnections(slices.trackers, { head, unchanged }).catch(() => {})
     // Accountability posts that couldn't go out before.
     sendPendingShares().catch(() => {})
+    // A timer op waiting for a tracker to load (timerPlan) is planned again.
+    if (_timerWaits.size) scheduleFlush()
   } catch (e) {
     if (gen !== sessionGen) return
     if (state.status !== 'ready') set({ status: 'error', error: e.message, settledAt: Date.now() })
@@ -984,6 +1028,7 @@ export async function load({ ahead = null } = {}) {
       retries = Math.max(0, retries - 1)
       if (!retries && state.retrying) set({ retrying: false })
     }
+    if (gen === sessionGen) loadPendingSpaces()
   }
 }
 
@@ -1035,14 +1080,46 @@ function settleClock({ handoff, dropSingleton } = {}) {
   if (handoff) commitClockAt(handoff.running, handoff.endedAt).catch(() => {})
 }
 // Commit a clock that another one replaced as a session ending at `endedAt`.
-// Nothing to commit for a tracker that's gone or archived, under a second, or
-// a clock already committed (a session from the same start is on the tracker).
-async function commitClockAt(running, endedAt) {
+// Nothing to commit under a second, or for a clock already committed (a
+// session from the same start is on the tracker). An archived tracker takes
+// it too: the time was spent, and no clock is left running to unarchive
+// and stop. A tracker this store doesn't hold gets none, unless
+// `fromFields` (the drain waited for a load and still can't see it, and
+// that load wasn't whole): then the session is written from the clock's own
+// fields (commitClockFromFields), so it isn't lost.
+async function commitClockAt(running, endedAt, { fromFields = false } = {}) {
+  if (!(Date.parse(endedAt) - Date.parse(running?.startedAt) >= 1000)) return
   const tracker = currentTracker(running?.trackerUri)
-  if (!tracker || tracker.value?.archivedAt) return
-  if (!(Date.parse(endedAt) - Date.parse(running.startedAt) >= 1000)) return
+  if (!tracker) {
+    if (fromFields && !_deletedTrackers.has(running.trackerUri)) await commitClockFromFields(running, endedAt)
+    return
+  }
   if ((state.entriesByTracker[tracker.uri] || []).some((e) => e.value?.startedAt === running.startedAt)) return
-  await addTimeEntry(tracker, { startedAt: running.startedAt, endedAt, category: running.category, note: running.note }, { evenIfClosed: true })
+  await addTimeEntry(tracker, { startedAt: running.startedAt, endedAt, category: running.category, note: running.note }, { evenIfClosed: true, evenIfArchived: true })
+}
+// A session for a clock whose tracker this store can't see, from what the
+// singleton said of it. Its tracker's visibility isn't known here, so it is
+// written off your profile ('unlisted'), the narrower of the two.
+async function commitClockFromFields(running, endedAt) {
+  if (!did || !running?.trackerUri) return
+  const startDate = new Date(running.startedAt)
+  const endDate = new Date(endedAt)
+  if (Number.isNaN(startDate.getTime()) || !(endDate - startDate >= 1000)) return
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const record = {
+    $type: collection,
+    tracker: running.trackerUri,
+    trackerKind: 'time',
+    date: svc.todayLocalDate(startDate),
+    value: Math.round((endDate - startDate) / 1000),
+    startedAt: startDate.toISOString(),
+    endedAt: endDate.toISOString(),
+    visibility: 'unlisted',
+    createdAt: nowIso(),
+  }
+  if (running.category) record.choice = running.category
+  if (running.note) record.note = running.note
+  await enqueuePut(collection, generateRkey(), record, null, { evenIfClosed: true })
 }
 
 /**
@@ -1063,21 +1140,48 @@ async function commitClockAt(running, endedAt) {
 // changes — which also covers creating a private space or joining a group
 // mid-session, without every one of those call sites remembering to refresh.
 let _lastSpaceKey = null
+// The space set as a load's merge reads it, and as subscribeSpaces compares
+// it: whether spaces work, `dataEpoch` (your own records in a space were
+// deleted here), and every space URI.
+function spaceKey(st = getSpaceState()) {
+  return `${st.supported}:${st.dataEpoch || 0}:${allSpaceUris().join('|')}`
+}
+// F1-5: a change in the space set that subscribeSpaces left to a load
+// already on its way to its merge (`_pendingSpaceKey`), and the set the
+// last applied load merged (`_appliedSpaceKey`). That load may be thrown
+// away as stale (a newer one applied first), so once none is still on its
+// way, a set no applied load merged gets a load of its own.
+let _pendingSpaceKey = null
+let _appliedSpaceKey = null
+function loadPendingSpaces() {
+  if (_pendingSpaceKey == null || _spaceMergeAhead > 0 || !agent || !did) return
+  const want = _pendingSpaceKey
+  _pendingSpaceKey = null
+  if (want !== _appliedSpaceKey) load()
+}
 // Per space, the tracker collections the last applied load read successfully
 // (space URI -> Set of NSIDs), so a missing space tracker can be told apart
 // from one whose space, or whose collection, just didn't read (stopClock).
 let _spaceTrackerReads = new Map()
-// Per space, how many loads in a row failed to read one of its collections.
-// After SPACE_FAIL_LIMIT of them the load is accepted for that space: it no
-// longer marks the load partial, so `loadedAt` moves (the first-run gate and
-// a cold launch with no snapshot need it), and it no longer holds the store's
-// old records for the failed collections, so a space that went away for good
-// (a host that dropped spaces, a group still listed after it was deleted)
-// cannot hold stale records forever. Any load that reads the space whole
-// resets its count. A failed read still never counts as an absence for the
-// running clock (`_spaceTrackerReads` only names collections that read).
+// Per space, how many loads in a row had a collection's read refused for
+// good ('definite' in the bundle's `failedWhy`: the space isn't there, a
+// refusal code). After SPACE_FAIL_LIMIT of them the load takes the space as
+// it read: it no longer marks the load partial, and no longer holds the
+// store's old records for those collections, so a space that went away for
+// good cannot hold stale records forever. A failure for now (a 5xx, a
+// timeout, the network: 'transient') never counts toward it and never
+// drops anything: those collections are held, the load stays partial, and
+// the records kept carry held 'unreachable', however long it lasts
+// (design.md goal 6, rule 9). A load with no failure in the space resets
+// its count. A failed read never counts as an absence for the running clock
+// (`_spaceTrackerReads` only names collections that read).
 const SPACE_FAIL_LIMIT = 3
 let _spaceFailStreak = new Map()
+// Per space, the collections the last applied load didn't read whole (a
+// failure for now, a listing cut at its page cap, a refusal not yet taken
+// as final): the records the store kept for them carry held 'unreachable'
+// (markHeld), and so do the trackers whose entries those were.
+let _spaceUnread = new Map() // space uri -> Set of NSIDs
 
 // space-1: how many loads (a resync's included, from before its flush) have
 // yet to reach their space merge. While one has, a change in the space set
@@ -1105,12 +1209,78 @@ function startSpaceBundles() {
   return new Map(allSpaceUris().map((uri) => [uri, spaceSvc.loadSpaceBundle(agent, did, uri)]))
 }
 
+// ---- Delete what I wrote (interface item 3) ----
+// spaceStore#deleteMyData cleared your own records in a space
+// (com.atproto.space.clearRecords) and says so in `cleared` ({ uri: when }).
+// What this device still holds for that space goes too: every op queued
+// into it before then (outbox.discardSpace), so no drain puts a record
+// back, and your records there in the store and the snapshot. A load that
+// began before the clear and merges after it takes that space as empty.
+const _clearedSeen = new Map() // uri -> the `cleared` time already handled
+const _clearedAt = new Map() // uri -> when it was cleared (this session)
+/**
+ * Forget everything of yours in a space this device holds: the ops queued
+ * into it up to `before` (ms; every one by default) and your records there
+ * in the store and the snapshot. The store does it itself once spaceStore
+ * says it cleared the space (`cleared`); exported for the checks.
+ * Resolves how many queued ops were dropped.
+ */
+export async function forgetSpaceRecords(space, before = Date.now()) {
+  if (!did || !space) return 0
+  const gen = sessionGen
+  _clearedAt.set(space, Math.max(_clearedAt.get(space) || 0, before))
+  const out = (r) => spaceOf(r) !== space
+  const entriesByTracker = Object.fromEntries(Object.entries(state.entriesByTracker).filter(([uri]) => spaceOfUri(uri) !== space))
+  const patch = {
+    trackers: state.trackers.filter(out),
+    folders: state.folders.filter(out),
+    challenges: state.challenges.filter(out),
+    participations: state.participations.filter(out),
+    entriesByTracker,
+    timerConflicts: conflictsOf(entriesByTracker),
+  }
+  if (spaceOfUri(state.runningTimer?.trackerUri) === space) {
+    bumpTimerEpoch()
+    patch.runningTimer = null
+  }
+  set(patch)
+  persistNow()
+  // Nothing of it is laid over a load still on its way, held, or waited on.
+  for (const [key, j] of journal) if (j.op.space === space && (j.op.ts || 0) <= before) journal.delete(key)
+  for (const [key, h] of _heldSpaceOps) if (h.space === space) _heldSpaceOps.delete(key)
+  _waitingSpaces.delete(space)
+  for (const key of [..._counterState.keys()]) if (spaceOfUri(key.split('::')[0]) === space) _counterState.delete(key)
+  _spaceUnread.delete(space)
+  _truncatedScopes.delete(space)
+  _trimmed?.scopes.delete(space)
+  if (_trimmed && !_trimmed.scopes.size) _trimmed = null
+  if (_orphans.some((o) => o.space === space)) {
+    _orphans = _orphans.filter((o) => o.space !== space)
+    writeOrphans()
+  }
+  let n = 0
+  try {
+    n = await outbox.discardSpace(did, space, { before })
+  } catch {}
+  if (gen !== sessionGen) return n
+  setSync(heldSync())
+  await bumpPending()
+  return n
+}
+
 // What the session's sign-in covers, as the held space ops last saw it: a
 // change (a new sign-in's capabilities) lets them try again.
 let _lastSpaceCaps = null
 subscribeSpaces(() => {
   if (!agent || !did) return
   const st = getSpaceState()
+  // Your records in a space were cleared here: what this device holds of
+  // them goes (forgetSpaceRecords).
+  for (const [space, at] of Object.entries(st.cleared || {})) {
+    if (_clearedSeen.get(space) === at) continue
+    _clearedSeen.set(space, at)
+    forgetSpaceRecords(space, Number(at) || Date.now()).catch(() => {})
+  }
   const caps = JSON.stringify(st.capabilities?.spaceTypes || null)
   if (_lastSpaceCaps !== null && caps !== _lastSpaceCaps && _heldSpaceOps.size) {
     // A new sign-in: everything held for what the sign-in covered is tried
@@ -1128,35 +1298,51 @@ subscribeSpaces(() => {
   }
   refreshHeldMarks()
   if (st.status === 'checking') return
-  // `dataEpoch` moves when your own records in a space were deleted here
-  // (spaceStore#deleteMyData): that space is read again.
-  const key = `${st.supported}:${st.dataEpoch || 0}:${allSpaceUris().join('|')}`
+  const key = spaceKey(st)
   if (key === _lastSpaceKey) return
   const first = _lastSpaceKey === null
   _lastSpaceKey = key
   // Nothing to fold in on the first settle if there are no spaces: the load
   // already running covers it.
   if (first && !allSpaceUris().length) return
-  // A load still on its way to its merge folds the new set in.
-  if (_spaceMergeAhead > 0) return
+  // A load still on its way to its merge folds the new set in; if it is
+  // thrown away as stale, loadPendingSpaces loads again.
+  if (_spaceMergeAhead > 0) {
+    _pendingSpaceKey = key
+    return
+  }
   load()
 })
 
 // `read` collects, per space, the tracker collections this load read (for
-// stopClock). A collection whose read failed keeps the records the store
-// already holds for it in that space, and a failed tracker or folder read
-// marks the result `partial` (the first-run gate must not see an account
-// whose space trackers didn't read as empty), until the space has failed
-// SPACE_FAIL_LIMIT loads in a row (see `_spaceFailStreak`).
+// stopClock). A collection that wasn't read whole keeps the records the
+// store already holds for it in that space (with any the read did bring
+// laid over them), and marks the result `partial` (the first-run gate must
+// not see an account whose space trackers didn't read as empty). How a
+// collection failed says how long: a failure for now ('transient', or no
+// word on it) for as long as it lasts; a refusal ('definite') until the
+// space has had SPACE_FAIL_LIMIT such loads in a row (`_spaceFailStreak`).
+// A listing cut at its page cap (`truncated`) counts as not read, and cuts
+// its space's entries (trimmedDay). `startedAt`: when the load began, so a
+// space cleared since (forgetSpaceRecords) reads as empty.
 const SPACE_TRACKER_COLLECTIONS = svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s])
-async function mergeSpaceData(base, read = null, early = new Map()) {
+const SPACE_COLLECTIONS_READ = [...SPACE_TRACKER_COLLECTIONS, svc.TRACKER_COLLECTIONS.entry, svc.TRACKER_COLLECTIONS.folder, svc.TRACKER_COLLECTIONS.challenge, svc.TRACKER_COLLECTIONS.challengeParticipant]
+// A tracker's entries, the store's with the read's laid over them by rkey.
+function mergeEntriesByRkey(kept = [], read = []) {
+  const byRkey = new Map()
+  for (const e of kept) byRkey.set(e.rkey || e.uri, e)
+  for (const e of read) byRkey.set(e.rkey || e.uri, e)
+  return [...byRkey.values()].sort(byEntryTime)
+}
+async function mergeSpaceData(base, read = null, early = new Map(), startedAt = 0) {
   const spaceState = getSpaceState()
+  const mergedKey = spaceKey(spaceState)
   // Not known yet whether spaces work (the probe is still out, or got no
   // answer): keep the space records the store already holds. Dropping them
   // would empty every space tracker from the screen and the snapshot until
   // the probe settles and reloads.
   const unknown = spaceState.status === 'idle' || spaceState.status === 'checking' || (!spaceState.supported && spaceState.reason == null)
-  if (unknown) return { ...withHeldSpaceRecords(base), entriesRead: [] }
+  if (unknown) return { ...withHeldSpaceRecords(base), entriesRead: [], unread: null, spaceKey: mergedKey }
   // A definite no (this sign-in doesn't cover spaces, the sign-in server or
   // the account's host refused them, this app's server has them off) says
   // nothing about the records themselves: they weren't read, not found
@@ -1164,19 +1350,17 @@ async function mergeSpaceData(base, read = null, early = new Map()) {
   // into a space it can't reach, and marks each one `held` (the reason) so
   // no screen takes it for a fresh read. A sign-in that covers spaces reads
   // them afresh and the mark goes.
-  if (!spaceState.supported) return { ...withHeldSpaceRecords(base), entriesRead: [] }
+  if (!spaceState.supported) return { ...withHeldSpaceRecords(base), entriesRead: [], unread: new Map(), spaceKey: mergedKey }
   const uris = allSpaceUris()
-  if (!uris.length) return { ...base, entriesRead: [] }
+  if (!uris.length) return { ...base, entriesRead: [], unread: new Map(), spaceKey: mergedKey }
 
   let bundles = []
   try {
     bundles = await Promise.all(uris.map((uri) => early.get(uri) || spaceSvc.loadSpaceBundle(agent, did, uri)))
-    _spaceFailStreak.delete('*')
   } catch {
-    const streak = (_spaceFailStreak.get('*') || 0) + 1
-    _spaceFailStreak.set('*', streak)
-    if (streak >= SPACE_FAIL_LIMIT) return { ...base, partial: false, entriesRead: [] }
-    return { ...withHeldSpaceRecords(base), partial: true, entriesRead: [] }
+    // loadSpaceBundle never throws; if it did, nothing was read: every
+    // space keeps what the store holds, for as long as it lasts.
+    return { ...withHeldSpaceRecords(base), partial: true, entriesRead: [], unread: new Map(uris.map((uri) => [uri, new Set(SPACE_COLLECTIONS_READ)])), spaceKey: mergedKey }
   }
 
   const trackers = [...base.trackers]
@@ -1186,36 +1370,59 @@ async function mergeSpaceData(base, read = null, early = new Map()) {
   const entriesByTracker = { ...base.entriesByTracker }
   const C = svc.TRACKER_COLLECTIONS
   let partial = false
-  // The spaces whose entries this load read (the trimmed snapshot's cut).
+  // The spaces whose entries this load read whole (the trimmed snapshot's
+  // cut), and those it listed only in part.
   const entriesRead = []
+  const entriesCut = []
+  const unread = new Map()
   for (const b of bundles) {
+    // Cleared here after this load began: its read predates the clear.
+    const clearedAt = _clearedAt.get(b.space)
+    if (clearedAt && clearedAt > startedAt) continue
     const failed = new Set(b.failed || [])
-    const streak = failed.size ? (_spaceFailStreak.get(b.space) || 0) + 1 : 0
+    const why = b.failedWhy || {}
+    const cut = new Set(b.truncated || [])
+    const definite = [...failed].filter((c) => why[c] === 'definite')
+    let streak = _spaceFailStreak.get(b.space) || 0
+    if (definite.length) streak += 1
+    else if (!failed.size) streak = 0
     if (streak) _spaceFailStreak.set(b.space, streak)
     else _spaceFailStreak.delete(b.space)
-    // Failing for SPACE_FAIL_LIMIT loads in a row: take the space as it read.
+    // Refused for SPACE_FAIL_LIMIT loads in a row: take those as they read.
     const accepted = streak >= SPACE_FAIL_LIMIT
-    const holding = accepted ? new Set() : failed
-    // What the store holds in this space for a collection whose read failed.
-    const held = (list, collectionOf) => (list || []).filter((r) => spaceOf(r) === b.space && holding.has(collectionOf(r)))
-    read?.set(b.space, new Set(SPACE_TRACKER_COLLECTIONS.filter((c) => !failed.has(c))))
-    if (!accepted && (failed.has(C.folder) || SPACE_TRACKER_COLLECTIONS.some((c) => failed.has(c)))) partial = true
-    trackers.push(...b.trackers, ...held(state.trackers, (t) => C[t.substrate]))
-    folders.push(...b.folders, ...held(state.folders, () => C.folder))
-    challenges.push(...b.challenges, ...held(state.challenges, () => C.challenge))
-    participations.push(...b.participations, ...held(state.participations, () => C.challengeParticipant))
+    // Not read whole: kept as the store holds them.
+    const holding = new Set([...cut, ...[...failed].filter((c) => why[c] !== 'definite' || !accepted)])
+    // What the store holds in this space for a collection not read whole,
+    // less what the read brought (a cut listing's records are fresh).
+    const held = (list, collectionOf, readList) => {
+      const fresh = new Set((readList || []).map((r) => r.uri))
+      return (list || []).filter((r) => spaceOf(r) === b.space && holding.has(collectionOf(r)) && !fresh.has(r.uri))
+    }
+    read?.set(b.space, new Set(SPACE_TRACKER_COLLECTIONS.filter((c) => !failed.has(c) && !cut.has(c))))
+    if (holding.size) {
+      partial = true
+      unread.set(b.space, holding)
+    }
+    trackers.push(...b.trackers, ...held(state.trackers, (t) => C[t.substrate], b.trackers))
+    folders.push(...b.folders, ...held(state.folders, () => C.folder, b.folders))
+    challenges.push(...b.challenges, ...held(state.challenges, () => C.challenge, b.challenges))
+    participations.push(...b.participations, ...held(state.participations, () => C.challengeParticipant, b.participations))
     if (holding.has(C.entry)) {
       for (const [uri, entries] of Object.entries(state.entriesByTracker)) {
         if (spaceOfUri(uri) === b.space) entriesByTracker[uri] = entries
       }
-    } else if (!failed.has(C.entry)) entriesRead.push(b.space)
-    for (const [uri, entries] of Object.entries(b.entriesByTracker)) {
+      for (const [uri, entries] of Object.entries(b.entriesByTracker || {})) entriesByTracker[uri] = mergeEntriesByRkey(entriesByTracker[uri], entries)
+      if (cut.has(C.entry)) entriesCut.push(b.space)
+      continue
+    }
+    if (!failed.has(C.entry)) entriesRead.push(b.space)
+    for (const [uri, entries] of Object.entries(b.entriesByTracker || {})) {
       entriesByTracker[uri] = entries
     }
   }
   // Same ordering rule as loadAllTrackers, applied to the union.
   trackers.sort(byNewest)
-  return { trackers, entriesByTracker, folders, challenges, participations, partial, entriesRead }
+  return { trackers, entriesByTracker, folders, challenges, participations, partial, entriesRead, entriesCut, unread, spaceKey: mergedKey }
 }
 
 // A public-repo load plus the space records already in the store (see
@@ -1242,14 +1449,20 @@ function withHeldSpaceRecords(base) {
 //     probe's reason ('env-off' | 'not-granted' | 'refused' | 'pds' |
 //     'scope'), and 'not-granted' for a space type this sign-in doesn't
 //     cover;
-//   - per space, what a read THIS session found (spaceStore#spaceHeldCode):
-//     'not-member' | 'closed-to-members' | 'deleted' | 'deactivated' |
-//     'unknown-host' | 'app-refused' | 'version' (closed to you), or
-//     'scope' | 'unsupported' (the read was refused for the sign-in or the
-//     host).
-// A space nothing has read yet this session carries none. Trackers,
-// folders, challenges and participations are marked; entries go by their
-// tracker's.
+//   - per space, what spaceStore#spaceHeldCode says: a group closed to you
+//     ('not-member' | 'closed-to-members' | 'deleted' | 'deactivated' |
+//     'unknown-host' | 'app-refused' | 'version'), from a read this session
+//     or the refusal this device cached (so a cold launch marks it at
+//     once), or 'scope' | 'unsupported' (this session's read was refused
+//     for the sign-in or the host);
+//   - 'unreachable', for a record this store kept because the last load
+//     couldn't read its collection in that space whole (a failure for now,
+//     a listing cut at its cap: `_spaceUnread`); a tracker also takes it
+//     when its entries weren't read. It shows as this device last had it,
+//     and what you change still goes (utils/spacesView.js#heldKind 'stale').
+// A space nothing has read yet this session carries no other mark.
+// Trackers, folders, challenges and participations are marked; entries go
+// by their tracker's.
 function heldCodeFor(space) {
   if (!space) return null
   const st = getSpaceState()
@@ -1258,15 +1471,34 @@ function heldCodeFor(space) {
   if (!spaceTypeCovered(parseSpaceUri(space)?.type)) return 'not-granted'
   return spaceHeldCode(space)
 }
-function markHeld(list) {
+// The collections a record of each slice was read from (a tracker's own
+// collection, and its entries').
+const C_HELD = svc.TRACKER_COLLECTIONS
+const HELD_COLLECTIONS = {
+  trackers: (r) => [C_HELD[r.substrate], C_HELD.entry],
+  folders: () => [C_HELD.folder],
+  challenges: () => [C_HELD.challenge],
+  participations: () => [C_HELD.challengeParticipant],
+}
+function markHeld(list, slice) {
   if (!Array.isArray(list)) return list
+  // The spaces store hasn't painted its cache yet (the boot effect paints it
+  // next): a closed group's mark stands meanwhile, nothing else is known.
+  const idle = getSpaceState().status === 'idle'
+  const collectionsOf = HELD_COLLECTIONS[slice] || (() => [])
   const codes = new Map()
   let changed = false
   const out = list.map((r) => {
     const sp = spaceOf(r)
     if (!sp) return r
-    if (!codes.has(sp)) codes.set(sp, heldCodeFor(sp))
-    const code = codes.get(sp)
+    let code
+    if (idle) code = CLOSED_SPACE_CODES.has(r.held) ? r.held : null
+    else {
+      if (!codes.has(sp)) codes.set(sp, heldCodeFor(sp))
+      code = codes.get(sp)
+      const unread = _spaceUnread.get(sp)
+      if (!code && unread && collectionsOf(r).some((c) => unread.has(c))) code = 'unreachable'
+    }
     if ((r.held || null) === code) return r
     changed = true
     if (code) return { ...r, held: code }
@@ -1277,7 +1509,7 @@ function markHeld(list) {
 }
 const HELD_SLICES = ['trackers', 'folders', 'challenges', 'participations']
 function withHeldMarks(slices) {
-  for (const k of HELD_SLICES) if (slices[k]) slices[k] = markHeld(slices[k])
+  for (const k of HELD_SLICES) if (slices[k]) slices[k] = markHeld(slices[k], k)
   return slices
 }
 // The spaces store learnt something (a read, a host's answer, a new
@@ -1285,7 +1517,7 @@ function withHeldMarks(slices) {
 function refreshHeldMarks() {
   const patch = {}
   for (const k of HELD_SLICES) {
-    const next = markHeld(state[k])
+    const next = markHeld(state[k], k)
     if (next !== state[k]) patch[k] = next
   }
   if (Object.keys(patch).length) {
@@ -1319,7 +1551,9 @@ function noteConnection(uri, note) {
  * The note on a connected tracker's last forward sync, for its page and its
  * settings: 'uncounted' when it counts distinct values over more records
  * than one read takes, so it couldn't tell which are new and counted
- * nothing; null otherwise. Kept for this launch only.
+ * nothing; 'undated' when its day comes from another field ("Day from") and
+ * there are more records than one read takes, so no day's count is known
+ * whole and nothing was counted; null otherwise. Kept for this launch only.
  */
 export function useConnectionNote(trackerUri) {
   return useSyncExternalStore(subscribe, () => (trackerUri && state.connectionNotes[trackerUri]) || null)
@@ -1346,7 +1580,7 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
   if (!conn?.collection || _syncing.has(cur.uri)) return { ok: false }
   // Its entries are still a cut snapshot's: a manual log on a day the store
   // can't see would look like a day to fill. The load that reads them syncs.
-  if (_trimmed?.scopes.has(spaceOf(cur) || 'public')) return { ok: false }
+  if (scopeCut(spaceOf(cur) || 'public')) return { ok: false }
   _syncing.add(cur.uri)
   try {
     const scale = cur.value?.scale || 0
@@ -1358,8 +1592,7 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     // A day from another field ("Day from": an event's own date, say) can
     // fall after connecting on a record written long before: read them all.
     const distinct = conn.metric === 'distinct'
-    const dateField = conn.dateField || 'createdAt'
-    const keyDated = dateField === 'createdAt' || dateField === usualDateField(conn.collection)
+    const keyDated = datedByKey(conn)
     const stopBefore = history || distinct || !keyDated ? null : startOfLocalDay(connectedDate) - FORWARD_READ_MARGIN_MS
     const { records, capped, oldest } = await connSvc.listForeignRecords(agent, did, conn.collection, { stopBefore })
     // The tracker may have been deleted while we were reading the source — its
@@ -1372,6 +1605,13 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     if (capped && distinct) {
       if (!history) noteConnection(cur.uri, 'uncounted')
       return { ok: true, capped, changed: 0, uncounted: true }
+    }
+    // Nor can any day's count be when a record's day comes from another
+    // field: a record the read didn't reach (an older key) can fall on any
+    // day (F1-1). Nothing is rewritten or deleted, nor any day put up.
+    if (capped && !keyDated) {
+      if (!history) noteConnection(cur.uri, 'undated')
+      return { ok: true, capped, changed: 0, uncounted: true, undated: true }
     }
     // It counted: a note from an earlier sync no longer stands.
     noteConnection(cur.uri, null)
@@ -1461,11 +1701,29 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
 }
 
 // Forward-sync every connected tracker (called after each load), a few at a time.
+//
+// F1-6: a source is a collection of your own public repo (listForeignRecords
+// reads `repo: did`; nothing reads another account's or a space's), so the
+// repo head covers it. A load that found the head where its last whole read
+// left it (`unchanged`) skips the sync of each tracker whose last forward
+// sync finished ok at that head, with the connection as it is now
+// (`_connSyncedAt`); any other sync runs, a failed one included (it is
+// tried again on the next resync). A tracker in a space keeps syncing every
+// time: its entries live in the space, which the head doesn't cover.
 const SYNC_CONCURRENCY = 3
-async function syncAllConnections(trackers) {
-  const queue = (trackers || []).filter(hasConnection)
+const _connSyncedAt = new Map() // tracker uri -> `${rev}|${connection}`
+const connStamp = (rev, tracker) => `${rev}|${JSON.stringify(tracker?.value?.connection || null)}`
+async function syncAllConnections(trackers, { head = null, unchanged = false } = {}) {
+  const queue = (trackers || []).filter(hasConnection).filter((t) => !(unchanged && head && !spaceOf(t) && _connSyncedAt.get(t.uri) === connStamp(head, t)))
+  const gen = sessionGen
   const worker = async () => {
-    while (queue.length) await syncConnectedTracker(queue.shift(), { history: false })
+    while (queue.length) {
+      const t = queue.shift()
+      const res = await syncConnectedTracker(t, { history: false })
+      if (gen !== sessionGen) return
+      if (head && res?.ok) _connSyncedAt.set(t.uri, connStamp(head, t))
+      else _connSyncedAt.delete(t.uri)
+    }
   }
   await Promise.all(Array.from({ length: Math.min(SYNC_CONCURRENCY, queue.length) }, worker))
 }
@@ -1501,7 +1759,7 @@ export async function backfillWithFeedback(tracker) {
     return res
   }
   if (res.uncounted) {
-    pushToast('There are too many records to tell which ones are new, so nothing was brought in.', 'info')
+    pushToast(res.undated ? 'There are too many records to read them all, so nothing was brought in.' : 'There are too many records to tell which ones are new, so nothing was brought in.', 'info')
     return res
   }
   pushToast(
@@ -1696,24 +1954,35 @@ export function flush() {
 // drain it while the app stays open and online (no 'online' event comes,
 // and the foreground resync needs a visibility change), so a retry is
 // scheduled: 5 seconds, doubling to 5 minutes, and back to 5 seconds after
-// a pass that stops on nothing.
+// a pass that stops on nothing. Each lane keeps its own wait and timer
+// ('public', 'space'): a space read that keeps getting no answer grows the
+// space lane's wait, never the public lane's, so a public write that fails
+// for now is tried again on its own clock, not when the space's long wait
+// runs out. Whichever fires drains both lanes.
 const RETRY_MIN_MS = 5 * 1000
 const RETRY_MAX_MS = 5 * 60 * 1000
 const LOCKED_RETRY_MS = 3 * 1000
-let _retryDelay = 0
-let _retryTimer = null
-function scheduleRetry(ms = null) {
-  if (_retryTimer || !agent || !did) return
-  const delay = ms ?? (_retryDelay = Math.min(RETRY_MAX_MS, _retryDelay ? _retryDelay * 2 : RETRY_MIN_MS))
-  _retryTimer = setTimeout(() => {
-    _retryTimer = null
+const _retry = { public: { delay: 0, timer: null }, space: { delay: 0, timer: null } }
+function scheduleRetry(ms = null, lane = 'public') {
+  const r = _retry[lane] || _retry.public
+  if (r.timer || !agent || !did) return
+  const delay = ms ?? (r.delay = Math.min(RETRY_MAX_MS, r.delay ? r.delay * 2 : RETRY_MIN_MS))
+  r.timer = setTimeout(() => {
+    r.timer = null
     if (isOnline()) flush().catch(() => {})
   }, delay)
 }
-// Signed in again (a lapsed session), the network back, or nothing stopped:
-// the next failure starts from the shortest wait.
-function resetRetry() {
-  _retryDelay = 0
+// Signed in again (a lapsed session), the network back, or nothing stopped
+// in that lane: its next failure starts from the shortest wait.
+function resetRetry(lane) {
+  if (_retry[lane]) _retry[lane].delay = 0
+}
+function clearRetries() {
+  for (const r of Object.values(_retry)) {
+    if (r.timer) clearTimeout(r.timer)
+    r.timer = null
+    r.delay = 0
+  }
 }
 
 // ---- the space lane (atproto Spaces) ----
@@ -1735,7 +2004,7 @@ function resetRetry() {
 // (unsent, still counted as to sync) while spaceStore#confirmSpace reads it:
 // a cold device never writes into a group it hasn't confirmed. A deletion
 // into a closed group still goes (it tidies your own copy there).
-const _heldSpaceOps = new Map() // op key -> { id, why: 'caps' | 'closed' | 'read', space }
+const _heldSpaceOps = new Map() // op key -> { id, why: 'caps' | 'closed' | 'read', space, code }
 // The spaces with ops waiting on their first read this session.
 const _waitingSpaces = new Set()
 // A sign-in that doesn't cover the write, or a host (or this app's server)
@@ -1746,6 +2015,24 @@ function holdsSpaceOp(e) {
   if (!e) return false
   return HELD_SPACE_CODES.has(e.code) || e.status === 501 || (e.status === 403 && /missing required scope/i.test(String(e.message || '')))
 }
+// I6: why each held op waits, as syncStore#heldWords words it (`code`):
+// 'not-granted' or 'scope' (a new sign-in can cover it), 'closed' (its
+// group is closed to you), 'env-off' (this app's server has spaces off),
+// 'refused' (the sign-in server doesn't allow them), 'pds' (the account's
+// host doesn't serve them), 'unsupported' (the host refused this space's
+// read). A space type this sign-in doesn't cover: the spaces check's own
+// reason when it has one, else what the sign-in's capabilities say.
+function capsHoldCode() {
+  const st = getSpaceState()
+  if (!st.supported && st.reason) return st.reason
+  const caps = st.capabilities || {}
+  if (caps.spacesEnv === false) return 'env-off'
+  if (caps.spacesRefused) return 'refused'
+  return 'not-granted'
+}
+// A write the host answered it can't take: the sign-in doesn't cover it
+// ('scope'), or the host doesn't serve spaces ('pds').
+const errorHoldCode = (e) => (e?.code === 'ScopeMissingError' || e?.code === 'InsufficientScope' || e?.status === 403 ? 'scope' : 'pds')
 const isHeld = (op) => _heldSpaceOps.get(op.key)?.id === op.id
 // A hold whose reason a later read took away: 'closed' once the group isn't
 // closed to you, 'read' (this session's read of the space was refused for
@@ -1758,8 +2045,13 @@ const pendingCount = (n) => Math.max(0, (Number(n) || 0) - _heldSpaceOps.size)
 // signing in again won't save.
 function heldSync() {
   let closed = 0
-  for (const h of _heldSpaceOps.values()) if (h.why === 'closed') closed++
-  return { held: _heldSpaceOps.size, heldClosed: closed }
+  const heldWhy = {}
+  for (const h of _heldSpaceOps.values()) {
+    const code = h.why === 'closed' ? 'closed' : h.code || 'not-granted'
+    if (code === 'closed') closed++
+    heldWhy[code] = (heldWhy[code] || 0) + 1
+  }
+  return { held: _heldSpaceOps.size, heldClosed: closed, heldWhy }
 }
 // Let held ops go (those `which` picks) and drain again.
 function releaseHeld(which) {
@@ -1808,8 +2100,8 @@ async function _drainOutbox() {
   let spaceStopped = false
   // Ops into a space nothing has read yet this session, skipped this pass.
   let waiting = 0
-  const hold = (op, why = 'caps') => {
-    _heldSpaceOps.set(op.key, { id: op.id, why, space: op.space })
+  const hold = (op, why, code) => {
+    _heldSpaceOps.set(op.key, { id: op.id, why, space: op.space, code })
     setSync(heldSync())
   }
   for (const op of ops) {
@@ -1824,7 +2116,7 @@ async function _drainOutbox() {
     if (!fresh || fresh.id !== op.id) continue
     // A space type this session's sign-in doesn't cover: held unsent.
     if (op.space && !spaceTypeCovered(parseSpaceUri(op.space)?.type)) {
-      hold(op)
+      hold(op, 'caps', capsHoldCode())
       continue
     }
     // Would the group take it? Closed to you: a put is held (a deletion
@@ -1833,11 +2125,11 @@ async function _drainOutbox() {
     if (op.space) {
       const ws = spaceWriteState(op.space)
       if (ws === 'closed' && op.type === 'put') {
-        hold(op, 'closed')
+        hold(op, 'closed', 'closed')
         continue
       }
       if (ws === 'held') {
-        hold(op, 'read')
+        hold(op, 'read', spaceHeldCode(op.space) === 'scope' ? 'scope' : 'unsupported')
         continue
       }
       if (ws === 'unread') {
@@ -1896,7 +2188,7 @@ async function _drainOutbox() {
     } catch (e) {
       if (gen !== sessionGen) return
       if (op.space && holdsSpaceOp(e)) {
-        hold(op)
+        hold(op, 'caps', errorHoldCode(e))
         continue
       }
       if (retryable(e)) {
@@ -1937,21 +2229,31 @@ async function _drainOutbox() {
       (r) => {
         if (gen !== sessionGen) return
         if (r) scheduleFlush()
-        else scheduleRetry()
+        else scheduleRetry(null, 'space')
       },
       () => {},
     )
   }
-  // A lane that stopped on a failure for now is tried again (scheduleRetry),
-  // or sooner by the next trigger (reconnect, the next write, a resync).
-  if (publicStopped || spaceStopped) {
-    scheduleRetry()
-    return
+  // A timer op waits for a tracker this store hasn't loaded (timerPlan):
+  // load now, unless a load is starting anyway (a resync loads after its
+  // flush), and the drain goes again once it lands.
+  if (_timerWantsLoad) {
+    _timerWantsLoad = false
+    setTimeout(() => {
+      if (gen === sessionGen && !activeLoads.size) load()
+    }, 0)
   }
+  // A lane that stopped on a failure for now is tried again (scheduleRetry,
+  // on its own wait), or sooner by the next trigger (reconnect, the next
+  // write, a resync). A lane that didn't stop starts from the shortest wait.
+  if (publicStopped) scheduleRetry(null, 'public')
+  else resetRetry('public')
+  if (spaceStopped) scheduleRetry(null, 'space')
+  if (publicStopped || spaceStopped) return
   // While ops wait on a space's read, the wait before it is asked again
   // grows (scheduleRetry above): a read that keeps getting no answer is not
   // asked every few seconds for as long as it fails.
-  if (!waiting) resetRetry()
+  if (!waiting) resetRetry('space')
   // Every op this pass read was written, dropped or held, so what's left
   // beyond the held ones was queued (or replaced, deleteOpIf) while it ran.
   // The flush its enqueue scheduled may have fired mid-drain and only joined
@@ -2672,12 +2974,12 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
 // the `…timer/self` singleton (startClock/stopClock below) — a session only
 // becomes a record on stop / manual add, flowing through the same optimistic
 // set + outbox as list entries.
-export async function addTimeEntry(tracker, { startedAt, endedAt, category, note, durationSeconds } = {}, { evenIfClosed = false } = {}) {
+export async function addTimeEntry(tracker, { startedAt, endedAt, category, note, durationSeconds } = {}, { evenIfClosed = false, evenIfArchived = false } = {}) {
   if (noAccount()) return { ok: false }
   if (substrateOf(tracker) !== 'time') return { ok: false }
   const shut = evenIfClosed ? null : closedRefusal(tracker)
   if (shut) return shut
-  if (refuseArchived(tracker)) return { ok: false }
+  if (!evenIfArchived && refuseArchived(tracker)) return { ok: false }
   const startDate = new Date(startedAt)
   const endDate = new Date(endedAt)
   if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return { ok: false }
@@ -2872,8 +3174,9 @@ const isTimerOp = (op) => !op.space && op.collection === svc.TRACKER_COLLECTIONS
 
 // What a timer op does once the singleton is read: `write` it or not,
 // `seen` (what the singleton holds after), a `commit` of the clock that
-// lost, and `other`, another device's clock this device should now show.
-// A read that fails for now leaves the op queued; one refused for good
+// lost, `other`, another device's clock this device should now show, and
+// `stopped`, this device's clock that another device stopped meanwhile. A
+// read that fails for now leaves the op queued; one refused for good
 // writes as before.
 async function timerPlan(op) {
   let cur
@@ -2886,9 +3189,46 @@ async function timerPlan(op) {
   const known = !cur || op.clocks.some((r) => refIs(r, cur))
   if (op.type === 'delete') return known ? { write: !!cur, seen: null } : { write: false, seen: cur, other: cur }
   const mine = clockFrom(op.record)
+  // F1-4: the clock was up when this put was queued (a category or note
+  // change, `seenUp`). Not up as it was now: another device stopped it, or
+  // put a clock over it, and whoever did saw it and settled it. It doesn't
+  // go back up, and nothing is committed here.
+  if (op.seenUp && !sameClock(cur, mine)) return cur ? { write: false, seen: cur, other: cur } : { write: false, seen: null, stopped: mine }
   if (known || sameClock(cur, mine)) return { write: true, seen: mine }
-  if (Date.parse(cur.startedAt) > Date.parse(mine.startedAt)) return { write: false, seen: cur, other: cur, commit: { running: mine, endedAt: cur.startedAt } }
-  return { write: true, seen: mine, commit: { running: cur, endedAt: mine.startedAt } }
+  if (Date.parse(cur.startedAt) > Date.parse(mine.startedAt)) return timerCommitReady(op, { write: false, seen: cur, other: cur, commit: { running: mine, endedAt: cur.startedAt } })
+  return timerCommitReady(op, { write: true, seen: mine, commit: { running: cur, endedAt: mine.startedAt } })
+}
+
+// F1-3: the clock a timer op commits may be on a tracker this store hasn't
+// loaded (another device made it after this one last loaded, and started
+// its clock). Committed now, its session would be lost: commitClockAt has
+// no tracker to put it on. So the op waits (a failure for now: its lane
+// stops and is tried again) while a load runs, and is planned again once
+// one that began after the wait has landed. Still not there then: none,
+// when that load read every tracker (the tracker is gone); otherwise, or
+// once TIMER_WAIT_MS has passed with no load landing, the session is
+// written from the clock's own fields (commitClockFromFields).
+const TIMER_WAIT_MS = 60 * 1000
+const _timerWaits = new Map() // op id -> { seq: loadSeq at the wait, at: ms }
+let _timerWantsLoad = false
+// Whether the last applied load came back partial (a read that failed).
+let _lastLoadPartial = false
+const timerWait = () => Object.assign(new Error('The clock’s tracker hasn’t loaded here yet.'), { status: 503, code: 'TIMER_TRACKER_UNLOADED' })
+function timerCommitReady(op, plan) {
+  const uri = plan.commit?.running?.trackerUri
+  if (!uri || currentTracker(uri)) {
+    _timerWaits.delete(op.id)
+    return plan
+  }
+  const w = _timerWaits.get(op.id)
+  if (!w || (appliedLoadSeq <= w.seq && Date.now() - w.at < TIMER_WAIT_MS)) {
+    if (!w) _timerWaits.set(op.id, { seq: loadSeq, at: Date.now() })
+    _timerWantsLoad = true
+    throw timerWait()
+  }
+  _timerWaits.delete(op.id)
+  const loaded = appliedLoadSeq > w.seq
+  return { ...plan, commit: { ...plan.commit, fromFields: !loaded || _lastLoadPartial } }
 }
 // After a timer op: note what the singleton holds, commit the clock that
 // lost, and show another device's clock here, unless this device has moved
@@ -2898,12 +3238,21 @@ async function timerPlan(op) {
 // must not take it for one it knowingly replaces.
 function timerFlushed(op, plan, own = true) {
   if ('seen' in plan && own) _timerSeen = clockRef(plan.seen)
-  if (plan.commit) commitClockAt(plan.commit.running, plan.commit.endedAt).catch(() => {})
-  if (!plan.other) return
+  if (plan.commit) commitClockAt(plan.commit.running, plan.commit.endedAt, { fromFields: !!plan.commit.fromFields }).catch(() => {})
+  if (!plan.other && !plan.stopped) return
   const j = journal.get(op.key)
   if (j && j.op.id !== op.id) return
   const running = state.runningTimer
   if (running && !(op.type === 'put' && sameClock(running, clockFrom(op.record)))) return
+  if (plan.stopped) {
+    // Stopped on another device: it shows stopped here too.
+    if (!running) return
+    bumpTimerEpoch()
+    set({ runningTimer: null })
+    persist()
+    pushToast('This clock was stopped on another device.', 'info', 4000)
+    return
+  }
   bumpTimerEpoch()
   set({ runningTimer: plan.other })
   persist()
@@ -2942,7 +3291,11 @@ async function putRunningTimer(running, replaces = null) {
     await commitClockAt(theirs, running.startedAt)
   }
   const clocks = await timerClocks(replaces)
-  await enqueue({ key: timerOpKey(), did, type: 'put', collection, rkey: 'self', record, space: null, ts: Date.now(), clocks })
+  // F1-4: this very clock is up on the PDS as this device last saw it (a
+  // category or note change to a running clock): if it isn't by the time
+  // the put is written, another device stopped it (timerPlan).
+  const seenUp = refIs(_timerSeen, running)
+  await enqueue({ key: timerOpKey(), did, type: 'put', collection, rkey: 'self', record, space: null, ts: Date.now(), clocks, ...(seenUp ? { seenUp: true } : {}) })
 }
 
 // Clear the running clock locally + delete the PDS singleton. (Put→delete on the
@@ -3925,9 +4278,10 @@ export async function deleteTracker(tracker) {
   const collection = svc.TRACKER_COLLECTIONS[substrateOf(tracker)]
   const space = spaceOf(tracker)
   const entries = state.entriesByTracker[tracker.uri] || []
-  // Its entries on the days a cut snapshot left out aren't known here yet:
-  // the next load that reads them deletes them (sweepOrphans).
-  if (_trimmed?.scopes.has(space || 'public') && !_orphans.some((o) => o.uri === tracker.uri)) {
+  // Its entries on the days a cut snapshot (or a listing cut at its cap)
+  // left out aren't known here yet: the next load that reads them whole
+  // deletes them (sweepOrphans).
+  if (scopeCut(space || 'public') && !_orphans.some((o) => o.uri === tracker.uri)) {
     _orphans = [..._orphans, { uri: tracker.uri, space }]
     writeOrphans()
   }

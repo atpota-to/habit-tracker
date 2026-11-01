@@ -337,7 +337,15 @@ export function rankOrder(v) {
   return 'desc'
 }
 
-const num = (x) => (Number.isFinite(Number(x)) && x !== null && x !== '' ? Number(x) : null)
+const num = (x) => (Number.isFinite(Number(x)) && x !== null && x !== undefined && x !== '' ? Number(x) : null)
+
+/**
+ * A standing's figure as a number, or null when there is none: nothing
+ * logged yet (goals.js gives `current: null`), '' or not a number. Never 0
+ * for a missing reading (`Number(null)` is 0), so a reach goal with nothing
+ * logged reads nothing, not "0 kg".
+ */
+export const readingOf = num
 
 /**
  * The rows of a board that can be ranked out loud (useChallengeBoard's or
@@ -686,6 +694,27 @@ export function inviteMode(space, myDid = null) {
   return null
 }
 
+/**
+ * What Start something together's Create needs a connection for, in a
+ * group: 'group' (a new group is made now, on the server that hosts your
+ * account, not queued), 'people' (the people picked are added to a group
+ * you made, now), or null (an existing group and nobody to add: the
+ * challenge, and your joining it, queue like any other write). A public
+ * challenge needs none.
+ */
+export function createNeedsNet(draft = {}, myDid = null) {
+  if (draft?.where !== 'group') return null
+  if (!draft.group) return 'group'
+  return inviteMode(draft.group, myDid) === 'add' && (draft.invitees || []).length > 0 ? 'people' : null
+}
+
+/** The line beside Create offline, by what needs the connection (createNeedsNet), or ''. */
+export function createNetWords(need) {
+  if (need === 'group') return 'You’re offline. Making a group needs a connection.'
+  if (need === 'people') return 'You’re offline. Adding people to the group needs a connection.'
+  return ''
+}
+
 /* ==========================================================================
    Joining (decision D-3)
    ========================================================================== */
@@ -755,14 +784,16 @@ function boardScope(v) {
  * The one privacy sentence of the join sheet: "Joining is public: your name
  * and November km show on the board. Leave any time; what you log stays
  * yours." In a group: the members see it (the screen adds the not-encrypted
- * sentence); in a group host's group whose admins opened it to anyone
- * (`open`), anyone does.
+ * sentence); in a group host's group (`hosted`), whoever its admins let read
+ * it (spacesView.js#joinPrivacy leads with SPACE_COPY.hostedLead); in one
+ * whose admins opened it to anyone (`open`), anyone does.
  */
-export function joinSentence(challenge, { open = false } = {}) {
+export function joinSentence(challenge, { open = false, hosted = false } = {}) {
   const v = challenge?.value || {}
   const scope = boardScope(v)
   if (spaceOfUri(challenge?.uri)) {
     if (open) return `Anyone can read this group, so your name and ${scope} show to anyone who opens it. Leave any time; what you log stays yours.`
+    if (hosted) return `Joining shows your name and ${scope} to everyone who can read the group. Leave any time; what you log stays yours.`
     return `Joining shows your name and ${scope} to the group’s members. Leave any time; what you log stays yours.`
   }
   return `Joining is public: your name and ${scope} show on the board. Leave any time; what you log stays yours.`

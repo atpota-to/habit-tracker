@@ -321,6 +321,27 @@ await check('accountabilityPost: a streak names its cadence', () => {
   eq([day.message, params(day.link).get('unit')], ['30-day streak on Stretch.', 'days'], 'no unit given: days')
 })
 
+await check('shareLog: a weekly or monthly streak goal posts its own unit, never "N-day" (F4-1)', () => {
+  // Gym: a yes or no, one a week, logged in each of the last three weeks.
+  const e = (date) => ({ value: { date, value: 1 } })
+  const gym = { uri: 'at://did:me/to.atpota.tracker.number/gym', substrate: 'number', value: { name: 'Gym', inputMethod: 'toggle', goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 1 } } } }
+  const f = L.logShareFigure(gym, ['2026-09-29', '2026-10-06', '2026-10-13'].map(e), { now })
+  ok(f.streak >= 2, `the weeks count (${f.streak})`)
+  eq(f.streakUnit, 'week', 'the figure carries the cadence')
+  const post = T.accountabilityPost({ name: 'Gym', substrate: 'number', event: 'streak', figure: f })
+  eq(post.message, `${f.streak}-week streak on Gym.`, 'the post')
+  eq(post.embed.external.title, `${f.streak}-week streak: Gym`, 'the card')
+  eq(params(post.link).get('unit'), 'weeks', 'the OG image')
+  eq(T.accountabilityPost({ name: 'Gym', substrate: 'number', figure: f }).message, `Logged Gym · ${f.streak}-week streak`, 'a log carrying it')
+  const monthly = { ...gym, value: { ...gym.value, goal: { type: 'streak', cadence: { frequency: 'monthly', timesPerPeriod: 1 } } } }
+  eq(L.logShareFigure(monthly, ['2026-08-03', '2026-09-03', '2026-10-03'].map(e), { now }).streakUnit, 'month', 'a monthly one')
+  // A time tracker's streak counts sessions per day, in the goal's cadence too.
+  const reading = { uri: 'at://did:me/to.atpota.tracker.time/r', substrate: 'time', value: { name: 'Reading', goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 1 } } } }
+  const sessions = ['2026-10-06', '2026-10-13'].map((date) => ({ value: { date, value: 600 } }))
+  eq(L.logShareFigure(reading, sessions, { now }).streakUnit, 'week', 'a time streak')
+  eq(L.logShareFigure(stretch, st.entriesByTracker[stretch.uri] || [], { now }).streakUnit, 'day', 'a daily one stays days')
+})
+
 await check('accountabilityPost: "Include the figure" off leaves every figure out', () => {
   const nameOnly = { includeStreak: false }
   const cases = [

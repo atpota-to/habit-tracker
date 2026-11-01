@@ -32,25 +32,126 @@ export function pngHasMetadata(bytes) {
   return true
 }
 
-// May a small file go up as it is? Blobs are public, so only a format that
-// carries no metadata does: a GIF, or a PNG with no metadata chunk (`bytes`,
-// its contents). A JPEG, HEIC or WebP can carry EXIF (a GPS location, the
-// device, the time) and is always redrawn, which keeps the pixels only.
+// A GIF's blocks (GIF89a). Only these go up: the frames, each frame's
+// graphic control block (its delay, disposal and transparent colour) and
+// the loop count. A comment block, a plain-text block and every other
+// application block can hold anything: XMP (which can carry the photo's
+// location, the author and the software that wrote it), a colour profile
+// naming the device, free text.
+const GIF_TRAILER = 0x3b
+const GIF_IMAGE = 0x2c
+const GIF_EXTENSION = 0x21
+const GIF_GRAPHIC_CONTROL = 0xf9
+const GIF_PLAIN_TEXT = 0x01
+const GIF_APPLICATION = 0xff
+const GIF_LOOP_APPS = new Set(['NETSCAPE2.0', 'ANIMEXTS1.0'])
+
+const ascii = (b, from, to) => String.fromCharCode(...b.subarray(from, to))
+const colourTable = (packed) => (packed & 0x80 ? 3 * (1 << ((packed & 7) + 1)) : 0)
+
+// The index past a run of sub-blocks starting at `at` (past the zero-length
+// one that ends them), or -1 when the bytes run out first.
+function pastSubBlocks(b, at) {
+  for (let i = at; i < b.length; i += 1 + b[i]) if (b[i] === 0) return i + 1
+  return -1
+}
+
+// A GIF's bytes with every block but the pixels, the timing and the loop
+// count cut out, byte for byte otherwise, so an animation keeps its frames:
+// the same `bytes` when there is nothing to cut, a new array when there was,
+// and null for anything that does not read as a whole GIF (a missing
+// trailer, a block that is not a GIF block), which is redrawn instead. A
+// loop block keeps only its count; a plain-text block goes with the graphic
+// control block that was for it; bytes after the trailer go.
+export function gifWithoutMetadata(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || [])
+  if (b.length < 13 || !/^GIF8[79]a$/.test(ascii(b, 0, 6))) return null
+  const head = 13 + colourTable(b[10])
+  if (head > b.length) return null
+  const out = [b.subarray(0, head)]
+  let cut = false
+  let control = null // a graphic control block, until the image it is for
+  for (let at = head; at < b.length; ) {
+    const tag = b[at]
+    if (tag === GIF_TRAILER) {
+      if (control || at + 1 < b.length) cut = true
+      if (!cut) return b
+      out.push(b.subarray(at, at + 1))
+      const all = new Uint8Array(out.reduce((n, p) => n + p.length, 0))
+      let i = 0
+      for (const p of out) {
+        all.set(p, i)
+        i += p.length
+      }
+      return all
+    }
+    if (tag === GIF_IMAGE) {
+      const data = at + 10 + colourTable(b[at + 9]) + 1 // the descriptor, its colour table, the LZW code size
+      const end = data <= b.length ? pastSubBlocks(b, data) : -1
+      if (end < 0) return null
+      if (control) out.push(control)
+      control = null
+      out.push(b.subarray(at, end))
+      at = end
+      continue
+    }
+    if (tag !== GIF_EXTENSION || at + 2 > b.length) return null
+    const label = b[at + 1]
+    const end = pastSubBlocks(b, at + 2)
+    if (end < 0) return null
+    if (label === GIF_GRAPHIC_CONTROL) {
+      // Four bytes, one sub-block; anything more is kept out.
+      if (control) cut = true
+      if (b[at + 2] >= 4 && at + 7 <= b.length) {
+        control = end === at + 8 && b[at + 2] === 4 ? b.subarray(at, end) : Uint8Array.of(GIF_EXTENSION, GIF_GRAPHIC_CONTROL, 4, ...b.subarray(at + 3, at + 7), 0)
+        if (control.length !== end - at) cut = true
+      } else {
+        control = null
+        cut = true
+      }
+    } else if (label === GIF_APPLICATION && b[at + 2] === 11 && GIF_LOOP_APPS.has(ascii(b, at + 3, at + 14)) && b[at + 14] === 3 && b[at + 15] === 1) {
+      // The loop count (one sub-block: 1, then the count) and nothing after it.
+      if (end === at + 19) out.push(b.subarray(at, end))
+      else {
+        out.push(Uint8Array.of(...b.subarray(at, at + 18), 0))
+        cut = true
+      }
+    } else {
+      if (label === GIF_PLAIN_TEXT) control = null
+      cut = true
+    }
+    at = end
+  }
+  return null
+}
+
+// May a small file keep its format? Blobs are public, so it goes up only
+// without its metadata: a PNG with no metadata chunk (`bytes`, its
+// contents) as it is, and a GIF as gifWithoutMetadata cuts it, which keeps
+// its frames (one whose bytes don't read as a GIF is redrawn). A JPEG, HEIC
+// or WebP can carry EXIF (a GPS location, the device, the time) and is
+// always redrawn, which keeps the pixels only.
 export function keepsOriginal(type, bytes) {
-  if (type === 'image/gif') return true
+  if (type === 'image/gif') return bytes == null || gifWithoutMetadata(bytes) !== null
   if (type === 'image/png') return !pngHasMetadata(bytes)
   return false
 }
 
 // Downscale/re-encode a picked file so it fits the blob cap and carries no
 // metadata. Photos become JPEG (long edge ≤2048px, quality stepped down
-// until it fits); a PNG or a WebP is first tried as a PNG, so one with
-// transparency keeps it when it still fits; a small GIF, or a small PNG
-// with no metadata, passes through untouched (keepsOriginal).
+// until it fits); a PNG, a WebP or a GIF is first tried as a PNG, so one
+// with transparency keeps it when it still fits (a redrawn GIF is its first
+// frame); a small PNG with no metadata passes through untouched, and a
+// small GIF goes up without its metadata blocks, every frame kept
+// (keepsOriginal).
 export async function prepareImage(file) {
-  if (file.size <= MAX_BYTES) {
-    const bytes = file.type === 'image/png' ? new Uint8Array(await file.arrayBuffer()) : null
-    if (keepsOriginal(file.type, bytes)) return file
+  if (file.size <= MAX_BYTES && (file.type === 'image/png' || file.type === 'image/gif')) {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (file.type === 'image/gif') {
+      const clean = gifWithoutMetadata(bytes)
+      if (clean === bytes) return file
+      if (clean) return new Blob([clean], { type: 'image/gif' })
+    } else if (keepsOriginal(file.type, bytes)) return file
   }
   // imageOrientation honors EXIF rotation so re-encoded photos don't flip.
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
@@ -63,7 +164,7 @@ export async function prepareImage(file) {
   canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h)
   bitmap.close?.()
   const encode = (type, q) => new Promise((resolve) => canvas.toBlob(resolve, type, q))
-  if (file.type === 'image/png' || file.type === 'image/webp') {
+  if (file.type === 'image/png' || file.type === 'image/webp' || file.type === 'image/gif') {
     const png = await encode('image/png')
     if (png && png.size <= MAX_BYTES) return png
   }

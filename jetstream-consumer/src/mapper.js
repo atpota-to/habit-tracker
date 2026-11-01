@@ -14,7 +14,9 @@
 // `indexed_at` is left out: the column's DEFAULT stamps it when the row is
 // first inserted and an upsert of an edit or a replay leaves it alone, so an
 // edited entry, a reconnect or a backfill re-run doesn't move old activity to
-// the top of the feeds.
+// the top of the feeds. The one exception is a read-back of an account that
+// was purged and came back: its rows are inserted again, so ingest.js sets
+// their `indexed_at` to when the record happened.
 
 /** Build the at:// URI for a record. */
 export function makeUri(did, collection, rkey) {

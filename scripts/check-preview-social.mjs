@@ -519,7 +519,16 @@ await check('Following reads a long follow list in parts of 100 (every URL under
   const long = await withAppView(av, async () => {
     const r = await feed.loadFollowingFeed({ did: PREVIEW_DID, followees, blockedDids: BLOCKED_DIDS, limit: 40 })
     const reads = appViewUrls.filter((u) => u.includes('/trackerapp_feed_entries?'))
-    eq(reads.length, Math.ceil(r.followingCount / feed.FOLLOW_CHUNK), 'reads')
+    const parts = Math.ceil(r.followingCount / feed.FOLLOW_CHUNK)
+    if (feed.URI_CHUNK) {
+      // Each part answers its newest keys only; then the page's own rows
+      // are read whole by URI (feedService#followingRows: two passes at most).
+      const keyReads = reads.filter((u) => /select=uri%2Cindexed_at|select=uri,indexed_at/.test(u))
+      const rowReads = reads.filter((u) => /[?&]uri=in\./.test(u))
+      eq(keyReads.length, parts, 'one key read per part')
+      ok(rowReads.length >= Math.ceil(40 / feed.URI_CHUNK) && rowReads.length <= 2 * Math.ceil(40 / feed.URI_CHUNK), `the page's rows read whole by URI: ${rowReads.length}`)
+      eq(keyReads.length + rowReads.length, reads.length, 'nothing else')
+    } else eq(reads.length, parts, 'reads')
     ok(reads.every((u) => u.length < 8192), `longest ${Math.max(...reads.map((u) => u.length))}`)
     return r
   })
@@ -1937,7 +1946,7 @@ await check('the fakes as the alpha and the backend answer: the grants a session
     [part.group('rainshadow').uri, dara.did],
   ]) {
     const d = JSON.parse(part.world.read(JSON.stringify({ space, collections: [`${NS}.entry`] })).body).data
-    eq([d.partial, d.truncated, d.failures], [true, false, [{ did: gone, code: 'unreachable' }]], space)
+    eq([d.partial, d.truncated, d.writersTruncated, d.failures], [true, false, false, [{ did: gone, code: 'unreachable', collections: [`${NS}.entry`] }]], space)
     ok(d.writers.includes(gone) && !d.records.some((r) => r.did === gone), 'still a writer, none of their records')
   }
   eq(JSON.parse(part.world.read(JSON.stringify({ space: part.sf.personalUri, collections: [`${NS}.entry`] })).body).data.partial, false, 'your own space reads whole')
@@ -2016,6 +2025,241 @@ await check('what the app must never do on the wire, each a problem of the run: 
   // Clearing what you wrote there is always fine.
   w.world.proxy('com.atproto.space.clearRecords', { http: 'POST', body: { space: w.group('hill').uri, repo: PREVIEW_DID } })
   eq(problems(), [])
+})
+
+// ------------------------------------------------- the wave 5 --spaces words
+//
+// The states wave 4 could prove only on patched scratch copies, and the ones
+// wave 5's store reads (interface I1 to I3), each served by the fakes:
+// unheard, clock, empty, returning, unreachable, unreachable-entries, capped,
+// unconfirmed, queued; --groups slow; --variant uncounted.
+const { opKey } = await import('../src/state/outbox.js')
+const { deterministicEntryRkey: appEntryRkey } = await import('../src/utils/tid.js')
+const { isSpaceUri, parseSpaceUri: parseAppSpaceUri } = await import('../src/utils/spaceUri.js')
+
+await check('the wave 5 words: read ahead and named, the ones that need refused, the seeds made without what this launch meets, --groups slow', () => {
+  eq(SP.parseSpacesArg('queued,refused,clock,empty'), { value: 'refused,clock,empty,queued', take: true }, 'in the fixture’s order')
+  for (const [bad, says] of [
+    ['empty', 'add refused'],
+    ['queued', 'add refused'],
+  ]) {
+    let msg = ''
+    try {
+      PF.spacesWords(bad)
+    } catch (e) {
+      msg = e.message
+    }
+    ok(msg.includes(says), `--spaces ${bad} alone is refused: ${msg}`)
+  }
+  eq(PF.seedWords('refused,unconfirmed,capped,unreachable,pds-off,queued'), ['refused', 'queued'], 'a seed is what the device last saw: no read word, no gate that shuts spaces')
+  eq(PF.seedWords('wildcard,clock'), ['clock', 'wildcard'], 'the development grant still works, so it stays')
+  eq(PF.SPACES_RETURNING.every((w) => PF.buildSpaceFixture(PREVIEW_DID, now, { variant: w === 'queued' ? 'refused,queued' : w }).device.returning), true, 'each returning word makes a returning device')
+  eq(PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'refused,unheard,unconfirmed' }).device.returning, false)
+  eq(SP.parseGroups('slow,error'), 'error,slow', 'in GROUPS_MODES order')
+  for (const bad of ['hold,slow', 'late', '']) {
+    let threw = false
+    try {
+      SP.parseGroups(bad)
+    } catch {
+      threw = true
+    }
+    ok(threw, `--groups ${bad || '(nothing)'} is refused`)
+  }
+  eq(F.flagSuffix({ groups: 'error,slow' }), '-groups-error-slow')
+  const rain = JSON.stringify({ space: PF.hostedUriOf('did:plc:preview7group7rainshadow'), collections: [] })
+  const crew = JSON.stringify({ space: PF.buildSpaceFixture(PREVIEW_DID, now).groupUri, collections: [] })
+  eq([SP.groupsDelayMs('error,slow', '/groups/host', '{}'), SP.groupsDelayMs('slow', '/spaces/read', rain), SP.groupsDelayMs('slow', '/spaces/read', crew), SP.groupsDelayMs('error', '/groups/host', '{}'), SP.groupsDelayMs(null, '/groups/host', '{}')], [SP.GROUPS_SLOW_MS, SP.GROUPS_SLOW_MS, 0, 0, 0], 'late: the host, and a hosted group’s read (it asks the host first); never your own group')
+  eq(listNames('--spaces', 'clock', 'space:Stretching').names, ['space-tracker-stretching-clock'])
+  eq(listNames('--spaces', 'refused,clock,empty', 'space:Lap clock', 'space:Relay splits').names, ['space-tracker-lap-clock-refused-clock-empty', 'space-tracker-relay-splits-refused-clock-empty'])
+  eq(listNames('--spaces', '--groups', 'error,slow', '/friends/groups').names, ['friends-groups-with-spaces-groups-error-slow'])
+  const lone = listNames('--spaces', 'queued', '/friends/groups')
+  ok(lone.status === 1 && lone.stderr.includes('add refused'), lone.stderr.trim())
+})
+
+await check('clock, empty, unheard: a clock running here on a space tracker (open or closed), an empty tracker in a closed group, a group board nobody in it is heard from', async () => {
+  const NS = PF.NS
+  // In your private space: Stretching, two sessions, the clock 42 minutes in.
+  const w = spacesWorld('clock')
+  const c = w.sf.device.clock
+  ok(isSpaceUri(c.trackerUri) && parseAppSpaceUri(c.trackerUri).spaceUri === w.sf.personalUri, 'the clock is on a tracker in your private space (trackerStore#isLocalClock: it stays on this device)')
+  eq([c.category, c.note, Date.parse(now) - Date.parse(c.startedAt)], ['Hips', null, 42 * 60_000])
+  const time = w.world.inspect.rows(w.sf.personalUri, PREVIEW_DID, `${NS}.time`)
+  eq(time.map((r) => [r.value.name, r.value.inputMethod, r.value.categories.join()]), [['Stretching', 'clock', 'Hips,Shoulders']])
+  eq(`${w.sf.personalUri}/${PREVIEW_DID}/${NS}.time/${time[0].rkey}`, c.trackerUri)
+  const sessions = w.world.inspect.rows(w.sf.personalUri, PREVIEW_DID, `${NS}.entry`).filter((r) => r.value.tracker === c.trackerUri)
+  eq(sessions.map((r) => [r.value.trackerKind, r.value.value, r.value.choice]), [['time', 1080, 'Hips'], ['time', 1440, 'Shoulders']])
+  ok(sessions.every((r) => Date.parse(r.value.endedAt) - Date.parse(r.value.startedAt) === r.value.value * 1000), 'each session’s value is its length in seconds')
+  // The snapshot carries it as the store keeps a clock (the one clock: it replaces the fixture’s).
+  eq(SP.spacesSnapshot({ trackers: [], runningTimer: { trackerUri: 'at://x/y/z', startedAt: 'a' } }, w.sf).runningTimer, c)
+  const plain = { trackers: [] }
+  eq(SP.spacesSnapshot(plain, spacesWorld('').sf), plain, 'nothing to add: the snapshot as it was')
+  // With refused: Lap clock in Track club, which Rowan deleted; and Relay splits, nothing logged.
+  const r = spacesWorld('refused,clock,empty')
+  const track = r.group('track').uri
+  const rc = r.sf.device.clock
+  eq([parseAppSpaceUri(rc.trackerUri).spaceUri, rc.category], [track, 'Laps'])
+  eq(r.world.inspect.rows(track, PREVIEW_DID, `${NS}.time`).map((x) => x.value.name), ['Lap clock'])
+  const numbers = r.world.inspect.rows(track, PREVIEW_DID, `${NS}.number`)
+  eq(numbers.map((x) => x.value.name).sort(), ['Relay splits', 'Track laps'])
+  const relay = `${track}/${PREVIEW_DID}/${NS}.number/${numbers.find((x) => x.value.name === 'Relay splits').rkey}`
+  eq(r.world.inspect.rows(track, PREVIEW_DID, `${NS}.entry`).filter((x) => x.value.tracker === relay).length, 0, 'nothing logged on Relay splits')
+  eq((await withFetch(r, () => caught(svc.readAcrossMembers(r.client, track, [`${NS}.folder`]))))?.refused, 'deleted', 'and its group is closed to you')
+  eq(r.problems, [])
+  // unheard: Rowan's, Dara's and Imani's servers don't answer, and you hold no track in Crew 400 km.
+  const u = spacesWorld('unheard')
+  const [rowan, imani] = PF.SPACE_MEMBERS
+  eq(u.world.inspect.rows(u.sf.groupUri, PREVIEW_DID, `${NS}.challengeParticipant`).length, 0, 'you never joined your own league')
+  await withFetch(u, async () => {
+    const field = await svc.loadSpaceChallengeField(u.client, u.sf.groupUri, 'number')
+    eq([field.participants.length, field.trackers.length, field.partial], [0, 0, true], 'nobody heard from, and it says it is partial')
+    ok([rowan.did, imani.did].every((d) => field.writers.includes(d)), 'Rowan and Imani are still writers there: they joined, their servers are down')
+    const out = await svc.readAcrossMembers(u.client, u.sf.groupUri, [`${NS}.challengeParticipant`])
+    eq(out.failures.map((f) => [f.did, f.code, f.collections]).sort(), [[imani.did, 'unreachable', [`${NS}.challengeParticipant`]], [rowan.did, 'unreachable', [`${NS}.challengeParticipant`]]], 'each named, in the backend’s shape')
+    eq(out.writersTruncated, false)
+  })
+  eq(u.problems, [])
+})
+
+await check('returning: the snapshot holds your space records as the app reads them, and the spaces cache stays under a gate; the cache keeps each closed group’s refusal', async () => {
+  const NS = PF.NS
+  const sf = PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'returning,not-granted' })
+  const cache = await SP.returningDeviceCache(sf, SELF)
+  const records = await SP.returningDeviceRecords(sf, SELF)
+  ok(records && records.trackers.every((t) => isSpaceUri(t.uri) && t.space && ['number', 'time', 'list', 'dataset', 'game', 'project'].includes(t.substrate)), 'every tracker is a space record, as spaceService#loadSpaceBundle returns it')
+  eq(records.trackers.map((t) => t.value.name).sort(), ['Crew km', 'Cycling', 'Resting pulse'])
+  const pulse = records.trackers.find((t) => t.value.name === 'Resting pulse')
+  eq((records.entriesByTracker[pulse.uri] || []).map((e) => e.value.value), [58, 57, 59, 56], 'its four days')
+  eq([records.folders.length, records.challenges.length, records.participations.length], [1, 1, 2], 'the group’s descriptor, your league, your two joins')
+  const set = SP.spacesDeviceStorage(sf, { cache }).set[`tracker-spaces-${PREVIEW_DID}`]
+  ok(!!set, 'the spaces cache is kept under the gate: this device had spaces working')
+  eq(JSON.parse(set).supported, true)
+  eq(SP.spacesDeviceStorage(PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'not-granted' })).remove, [`tracker-spaces-${PREVIEW_DID}`], 'without returning, none (they never worked here)')
+  // Folded into a snapshot: newest first, as the store's merge sorts them.
+  const fx = buildFixture(PREVIEW_DID, now)
+  const snap = SP.spacesSnapshot(fx.snapshot, sf, records)
+  eq(snap.trackers.length, fx.snapshot.trackers.length + 3)
+  const stamps = snap.trackers.map((t) => t.value.updatedAt || t.value.createdAt)
+  eq(stamps, [...stamps].sort().reverse(), 'newest first')
+  eq(Object.keys(snap.entriesByTracker).filter(isSpaceUri).length, 3)
+  eq(fx.snapshot.trackers.length, buildFixture(PREVIEW_DID, now).snapshot.trackers.length, 'the fixture’s own snapshot is left as it was')
+  eq(await SP.returningDeviceRecords(PF.buildSpaceFixture(PREVIEW_DID, now), SELF), null, 'not a returning device: nothing')
+  // A device that last saw the groups closed to you kept each refusal (spaceStore#cachedRefusals).
+  const rf = PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'refused' })
+  const refused = JSON.parse(SP.spacesDeviceStorage(rf, { cache: await SP.returningDeviceCache(rf, SELF) }).set[`tracker-spaces-${PREVIEW_DID}`]).refusedBySpace
+  const g = (key) => rf.groups.find((x) => x.key === key).uri
+  eq([refused[g('hill')], refused[g('track')], refused[g('harbour')], refused[g('dune')], refused[g('orchard')]], ['not-member', 'deleted', 'not-member', 'deactivated', 'not-member'])
+  eq(Object.keys(refused).length, 5, 'only the closed ones')
+  // A seed is made without what this launch meets: the same cache with or without unconfirmed.
+  const cold = PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'refused,unconfirmed' })
+  eq((await SP.returningDeviceCache(cold, SELF)).refusedBySpace, (await SP.returningDeviceCache(rf, SELF)).refusedBySpace)
+  void NS
+})
+
+await check('unreachable, unreachable-entries, capped: your own reads of your private space fail for now (a 503), for one collection or all, or never end', async () => {
+  const NS = PF.NS
+  const list = (w, space, collection, cursor) => w.world.proxy('com.atproto.space.listRecords', { http: 'GET', params: { space, repo: PREVIEW_DID, collection, limit: '1000', ...(cursor ? { cursor } : {}) } })
+  const all = spacesWorld('unreachable')
+  for (const c of [`${NS}.number`, `${NS}.entry`, `${NS}.folder`]) {
+    const r = list(all, all.sf.personalUri, c)
+    eq([r.status, JSON.parse(r.body).code], [503, 'UpstreamFailure'], `unreachable: ${c}`)
+  }
+  eq(list(all, all.sf.groupUri, `${NS}.number`).status, 200, 'your groups still read')
+  await withFetch(all, async () => {
+    const b = await svc.loadSpaceBundle(all.client.agent, PREVIEW_DID, all.sf.personalUri)
+    ok(b.failed.includes(`${NS}.entry`) && b.failed.includes(`${NS}.number`) && b.failed.includes(`${NS}.folder`), `every collection failed: ${b.failed.join(' ')}`)
+    if (b.failedWhy) eq([...new Set(Object.values(b.failedWhy))], ['transient'], 'and each for now (I1: a 5xx is transient)')
+    eq(b.trackers.length, 0)
+  })
+  const ent = spacesWorld('unreachable-entries')
+  eq([list(ent, ent.sf.personalUri, `${NS}.entry`).status, list(ent, ent.sf.personalUri, `${NS}.number`).status], [503, 200])
+  await withFetch(ent, async () => {
+    const b = await svc.loadSpaceBundle(ent.client.agent, PREVIEW_DID, ent.sf.personalUri)
+    eq([b.failed, b.trackers.map((t) => t.value.name)], [[`${NS}.entry`], ['Resting pulse']], 'only the entries')
+    if (b.failedWhy) eq(b.failedWhy, { [`${NS}.entry`]: 'transient' })
+  })
+  eq([all.problems, ent.problems], [[], []], 'a PDS that doesn’t answer is no failure of the app')
+  // capped: every page hands back a fresh cursor, past the records too.
+  const cap = spacesWorld('capped')
+  const first = JSON.parse(list(cap, cap.sf.personalUri, `${NS}.entry`).body).data
+  const past = JSON.parse(list(cap, cap.sf.personalUri, `${NS}.entry`, first.cursor).body).data
+  eq([first.records.length, typeof first.cursor, past.records.length, Number(past.cursor) > Number(first.cursor)], [4, 'string', 0, true])
+  eq(JSON.parse(list(cap, cap.sf.personalUri, `${NS}.number`).body).data.cursor, undefined, 'only the entry listing')
+  await withFetch(cap, async () => {
+    const rows = await svc.listSpaceRecords(cap.client.agent, cap.sf.personalUri, PREVIEW_DID, `${NS}.entry`)
+    eq(rows.length, 4, 'what it holds is what was read')
+    if ('SPACE_LIST_MAX_PAGES' in svc) {
+      eq([rows.truncated, cap.world.inspect.endlessPages(`${NS}.entry`)], [true, svc.SPACE_LIST_MAX_PAGES + 2], 'it stopped at its page cap and says so (I1), after the two pages above')
+      const b = await svc.loadSpaceBundle(cap.client.agent, PREVIEW_DID, cap.sf.personalUri)
+      eq([b.truncated, b.failed], [[`${NS}.entry`], []], 'the bundle names the collection it cut short')
+    }
+  })
+  eq(cap.problems, [])
+})
+
+await check('unconfirmed and queued: the reads that confirm a group someone else runs (held until the shot), and the two Hill repeats entries this device still has queued', async () => {
+  const NS = PF.NS
+  const w = spacesWorld('refused,queued')
+  const body = (space) => JSON.stringify({ space, collections: [`${NS}.folder`], dids: [PREVIEW_DID] })
+  eq(
+    [w.group('hill').uri, w.group('track').uri, w.group('rainshadow').uri, w.group('dune').uri, w.sf.groupUri, w.sf.personalUri].map((u) => SP.readsOthersGroup(body(u), PREVIEW_DID)).concat(SP.readsOthersGroup('not json', PREVIEW_DID)),
+    [true, true, true, true, false, false, false],
+    'Imani’s, Rowan’s and the Open Social groups; never yours, never your private space',
+  )
+  eq(PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'unconfirmed' }).holdOthersReads, true)
+  const hill = w.group('hill').uri
+  const ops = w.sf.device.outbox
+  const reps = w.world.inspect.rows(hill, PREVIEW_DID, `${NS}.number`)[0]
+  const repsUri = `${hill}/${PREVIEW_DID}/${NS}.number/${reps.rkey}`
+  eq(ops.map((o) => [o.type, o.collection, o.space, o.record.tracker, o.record.value]), [
+    ['put', `${NS}.entry`, hill, repsUri, 7],
+    ['put', `${NS}.entry`, hill, repsUri, 5],
+  ])
+  for (const o of ops) {
+    eq(o.key, opKey(PREVIEW_DID, o.collection, o.rkey, o.space), 'keyed as outbox.js keys an op into a space')
+    eq(o.rkey, await appEntryRkey(repsUri, o.record.date), 'the day’s own rkey (utils/tid.js)')
+    ok(o.ts <= now.getTime() && o.id && o.did === PREVIEW_DID, 'queued before now, with an id, for the account')
+  }
+  eq(ops.map((o) => o.record.date), [PF.dateKey(PF.dayOf(now, 1)), PF.dateKey(PF.dayOf(now, 0))], 'yesterday and today')
+  // They must stay held: draining one into the group that closed is a problem of the run.
+  const o = ops[0]
+  w.world.proxy('com.atproto.space.putRecord', { http: 'POST', body: { space: o.space, repo: PREVIEW_DID, collection: o.collection, rkey: o.rkey, record: o.record } })
+  ok(w.problems.length === 1 && w.problems[0].includes('drops the write and nobody sees it'), w.problems.join(' | '))
+  eq(spacesWorld('refused').sf.device.outbox, [], 'refused alone queues nothing')
+})
+
+await check('a page that runs off the side fails the shot, on a phone too, where the overflow widens the layout viewport (innerWidth) with it', () => {
+  eq(F.overflowProblem({ scrollWidth: 390, width: 390, screenWidth: 390 }), null)
+  eq(F.overflowProblem({ scrollWidth: 1280, width: 1280, screenWidth: 1280 }), null)
+  ok(/wider than the 390px viewport/.test(F.overflowProblem({ scrollWidth: 420, width: 390, screenWidth: 390 }) || ''), 'scrollWidth past the viewport')
+  ok(/587px wide on a 390px screen/.test(F.overflowProblem({ scrollWidth: 587, width: 587, screenWidth: 390 }) || ''), 'a phone whose layout viewport grew to fit the overflow')
+  eq(F.overflowProblem({ scrollWidth: 390, width: 390, screenWidth: null }), null, 'no screen width read: only the old test')
+})
+
+await check('--variant uncounted: a distinct connection over more records than one sync reads, so the sync can’t count it', async () => {
+  const f = buildFixture(PREVIEW_DID, now, { variant: 'uncounted' })
+  const plays = f.records['fm.teal.alpha.feed.play']
+  eq(plays.length, 4100)
+  ok(plays.every((r) => Date.parse(r.value.createdAt) < now.getTime()), 'every play before now')
+  const t = f.snapshot.trackers.find((x) => x.value.name === 'Artists heard')
+  eq([t.substrate, t.value.connection.metric, t.value.connection.field, t.value.connection.collection], ['number', 'distinct', 'artistName', 'fm.teal.alpha.feed.play'])
+  eq((f.snapshot.entriesByTracker[t.uri] || []).length, 0, 'nothing logged')
+  // The app's own reader, paged as the fake PDS pages (100 a page at most).
+  const { listForeignRecords } = await import('../src/services/connectionService.js')
+  const agent = { com: { atproto: { repo: { listRecords: async ({ collection, limit, cursor }) => {
+    const rows = f.records[collection] || []
+    const n = Math.max(1, Math.min(100, Number(limit) || 50))
+    const start = cursor ? Number(cursor) || 0 : 0
+    return { data: { records: rows.slice(start, start + n), cursor: start + n < rows.length ? String(start + n) : undefined } }
+  } } } } }
+  const read = await listForeignRecords(agent, PREVIEW_DID, 'fm.teal.alpha.feed.play')
+  eq([read.capped, read.records.length], [true, 4000], 'the page cap stops it with more left: trackerStore#syncConnectedTracker notes uncounted')
+  let clash = ''
+  try {
+    buildFixture(PREVIEW_DID, now, { variant: 'no-trackers,uncounted' })
+  } catch (e) {
+    clash = e.message
+  }
+  ok(clash.includes("doesn't go with"), clash)
 })
 
 await check('the account’s own host answers its repo head, and the head moves with every write (D11: the store’s head gate runs in a shoot)', async () => {

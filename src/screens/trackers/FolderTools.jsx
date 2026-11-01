@@ -91,11 +91,13 @@ export function FolderSheet({ open, onClose, folder = null, onSaved }) {
     try {
       const members = folderMembersToSave(folder?.value?.members || [], chosen, listed)
       let saved = folder
+      // Refused (a folder in a group closed to you): the store's toast says why, and the sheet keeps the edit.
       if (folder) {
-        await updateFolder(folder, { name: trimmed, members })
+        if ((await updateFolder(folder, { name: trimmed, members }))?.ok === false) return
         pushToast(`Saved the ${trimmed} folder`, 'success', 2500)
       } else {
         saved = await createFolder({ name: trimmed, members })
+        if (!saved) return
         pushToast(`Made the ${trimmed} folder`, 'success', 2500)
       }
       onClose()

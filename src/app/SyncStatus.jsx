@@ -16,10 +16,13 @@
 //                           backend didn't answer at launch)
 //   a flush in flight       "Syncing" / "Syncing 3 changes"
 //   queued, online          "3 changes to sync"
-//   private changes held    "2 private changes are waiting. Sign in again
-//                           to save them." (syncStore#heldWords: writes
-//                           into a space this session's sign-in can't save;
-//                           a lasting state, so drawn at once, online)
+//   private changes held    syncStore#heldWords, by why they are held
+//                           (`heldWhy`, passed explicitly): "2 private
+//                           changes are waiting. Sign in again to save
+//                           them." only where a new sign-in can release
+//                           them; a closed group says its group isn't open
+//                           to you; anything else that they are waiting and
+//                           why (a lasting state, so drawn at once, online)
 //
 // The words are not a live region (a write would announce "Syncing" every
 // time); one hidden polite line speaks only when the connection changes
@@ -62,9 +65,11 @@ export default function SyncStatus({ layout = 'sidebar', surface, className }) {
   const { offline: unreachable } = useAuth()
   const state = { ...sync, unreachable: !!unreachable }
   const connection = connectionOf(state)
-  // Held private changes last until a new sign-in, so they are said at once;
-  // offline (or the server out of reach) says that first.
-  const held = connection === 'online' && !sync.syncing && !(Number(sync.pending) > 0) ? heldWords(sync.held) : ''
+  // Held private changes last (until a new sign-in, a group opening again,
+  // a server answering), so they are said at once; offline (or the server
+  // out of reach) says that first. The counts by why they are held go in
+  // explicitly, so the words never fall back to a default (I6).
+  const held = connection === 'online' && !sync.syncing && !(Number(sync.pending) > 0) ? heldWords(sync.held, sync.heldWhy || {}) : ''
   const words = held || syncWords(state)
   const notice = useConnectivityNotice(connection)
   const signedOut = useSignedOut()
@@ -81,6 +86,8 @@ export default function SyncStatus({ layout = 'sidebar', surface, className }) {
             .filter(Boolean)
             .join(' ')}
           data-offline={connection !== 'online' || undefined}
+          // Held words last and can be two sentences: marked so the pill can let them wrap.
+          data-held={held ? '' : undefined}
           data-sync=""
         >
           {connection !== 'online' ? <Icons.offline size={16} /> : <span className={s.dot} aria-hidden="true" />}

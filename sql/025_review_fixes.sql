@@ -38,12 +38,14 @@
 --      trackerapp_purge_accounts(). The consumer purges an account's rows
 --      when Jetstream says it was deleted, taken down, suspended or
 --      deactivated, remembers the ones that can come back, and re-reads that
---      repo from its PDS when the account is active again.
+--      repo from its PDS when the account is active again. A deleted account
+--      also loses its check-in reminders (024's push tables).
 --
 -- DEPLOY ORDER: apply this BEFORE shipping the frontend that reads
 -- trackerapp_feed_entries and orders standings by `score`, and before
--- redeploying the consumer (it calls trackerapp_purge_accounts and reads
--- trackerapp_inactive_accounts). Refresh the leaderboard once after it:
+-- redeploying the consumer (it calls trackerapp_purge_accounts with three
+-- arguments and reads and clears trackerapp_inactive_accounts by did and
+-- purged_at). Refresh the leaderboard once after it:
 --   REFRESH MATERIALIZED VIEW trackerapp.trackerapp_challenge_leaderboard;
 --
 -- Idempotent: safe to re-run. Run after 001-024.
@@ -311,8 +313,9 @@ CREATE INDEX IF NOT EXISTS idx_trackerapp_notifications_actor
 -- An account that stops being active emits no per-record deletes, so the
 -- consumer purges its rows itself. trackerapp_inactive_accounts remembers the
 -- purged accounts that can come back (every status but deleted); when one is
--- active again the consumer re-reads its repo and drops the row. Service role
--- only, like the reports table.
+-- active again the consumer re-reads its repo and drops the row, only as it
+-- read it (matching purged_at, so a purge written meanwhile keeps its own).
+-- Service role only, like the reports table.
 CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_inactive_accounts (
   did        TEXT PRIMARY KEY,
   status     TEXT,
@@ -322,10 +325,20 @@ ALTER TABLE trackerapp.trackerapp_inactive_accounts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON trackerapp.trackerapp_inactive_accounts FROM anon, authenticated;
 
 -- Purge every row each account wrote, and the notifications it caused. A
--- deleted account also loses the notifications it received and its
--- inactive row (it can't come back). Returns how many of the accounts had
--- rows. p_dids and p_statuses are parallel arrays.
-CREATE OR REPLACE FUNCTION trackerapp.trackerapp_purge_accounts(p_dids TEXT[], p_statuses TEXT[])
+-- deleted account also loses the notifications it received, its check-in
+-- reminders (024's push subscriptions and schedules: an account that can't
+-- sign in again has no device to remind, and its check-in times leave the
+-- server) and its inactive row (it can't come back). Every other account is
+-- remembered when the purge deleted rows of it, or when the consumer says so
+-- (p_remember: its records were seen but were still waiting in the
+-- consumer's buffer, so the purge found nothing to delete). Returns how many
+-- of the accounts had rows. p_dids, p_statuses and p_remember are parallel
+-- arrays (p_remember may be NULL or shorter: false).
+--
+-- The two-argument version an earlier draft of this file made goes first, so
+-- PostgREST never has two functions of this name to choose between.
+DROP FUNCTION IF EXISTS trackerapp.trackerapp_purge_accounts(TEXT[], TEXT[]);
+CREATE OR REPLACE FUNCTION trackerapp.trackerapp_purge_accounts(p_dids TEXT[], p_statuses TEXT[], p_remember BOOLEAN[] DEFAULT NULL)
 RETURNS INTEGER
 LANGUAGE plpgsql
 SET search_path = trackerapp, pg_temp
@@ -334,19 +347,22 @@ DECLARE
   hit TEXT[] := '{}';
   gone TEXT[];
   dids TEXT[];
+  statuses TEXT[];
+  remember BOOLEAN[];
   deleted TEXT[];
 BEGIN
-  -- One status per DID (the last one given wins).
-  SELECT array_agg(x.did), array_agg(x.did) FILTER (WHERE x.status = 'deleted')
-    INTO dids, deleted
+  -- One status per DID (the last one given wins); remembered if any copy asks.
+  SELECT array_agg(x.did ORDER BY x.did), array_agg(x.status ORDER BY x.did), array_agg(x.remember ORDER BY x.did)
+    INTO dids, statuses, remember
   FROM (
-    SELECT DISTINCT ON (u.did) u.did, u.status
-    FROM unnest(p_dids, p_statuses) WITH ORDINALITY AS u(did, status, n)
+    SELECT DISTINCT ON (u.did) u.did, u.status,
+           bool_or(COALESCE(u.remember, FALSE)) OVER (PARTITION BY u.did) AS remember
+    FROM unnest(p_dids, p_statuses, COALESCE(p_remember, '{}'::BOOLEAN[])) WITH ORDINALITY AS u(did, status, remember, n)
     WHERE u.did IS NOT NULL
     ORDER BY u.did, u.n DESC
   ) x;
   IF dids IS NULL THEN RETURN 0; END IF;
-  deleted := COALESCE(deleted, '{}');
+  deleted := ARRAY(SELECT y.did FROM unnest(dids, statuses) AS y(did, status) WHERE y.status = 'deleted');
 
   WITH g AS (DELETE FROM trackerapp_tracker_records WHERE did = ANY(dids) RETURNING did) SELECT array_agg(DISTINCT did) INTO gone FROM g; hit := hit || COALESCE(gone, '{}');
   WITH g AS (DELETE FROM trackerapp_entry_records WHERE did = ANY(dids) RETURNING did) SELECT array_agg(DISTINCT did) INTO gone FROM g; hit := hit || COALESCE(gone, '{}');
@@ -360,18 +376,24 @@ BEGIN
   WITH g AS (DELETE FROM trackerapp_progress_records WHERE did = ANY(dids) RETURNING did) SELECT array_agg(DISTINCT did) INTO gone FROM g; hit := hit || COALESCE(gone, '{}');
   WITH g AS (DELETE FROM trackerapp_referral_records WHERE did = ANY(dids) RETURNING did) SELECT array_agg(DISTINCT did) INTO gone FROM g; hit := hit || COALESCE(gone, '{}');
   WITH g AS (DELETE FROM trackerapp_notifications WHERE actor_did = ANY(dids) RETURNING actor_did) SELECT array_agg(DISTINCT actor_did) INTO gone FROM g; hit := hit || COALESCE(gone, '{}');
-  DELETE FROM trackerapp_notifications WHERE recipient_did = ANY(deleted);
 
-  DELETE FROM trackerapp_inactive_accounts WHERE did = ANY(deleted);
+  IF cardinality(deleted) > 0 THEN
+    DELETE FROM trackerapp_notifications WHERE recipient_did = ANY(deleted);
+    -- 024's tables, when 024 is applied (a schedule also goes with its
+    -- subscription, ON DELETE CASCADE; both are keyed by the owner's did).
+    IF to_regclass('trackerapp.trackerapp_push_schedules') IS NOT NULL THEN
+      EXECUTE 'DELETE FROM trackerapp.trackerapp_push_schedules WHERE did = ANY($1)' USING deleted;
+    END IF;
+    IF to_regclass('trackerapp.trackerapp_push_subscriptions') IS NOT NULL THEN
+      EXECUTE 'DELETE FROM trackerapp.trackerapp_push_subscriptions WHERE did = ANY($1)' USING deleted;
+    END IF;
+    DELETE FROM trackerapp_inactive_accounts WHERE did = ANY(deleted);
+  END IF;
+
   INSERT INTO trackerapp_inactive_accounts (did, status)
-  SELECT x.did, x.status
-  FROM (
-    SELECT DISTINCT ON (u.did) u.did, u.status
-    FROM unnest(p_dids, p_statuses) WITH ORDINALITY AS u(did, status, n)
-    WHERE u.did IS NOT NULL
-    ORDER BY u.did, u.n DESC
-  ) x
-  WHERE x.status IS DISTINCT FROM 'deleted' AND x.did = ANY(hit)
+  SELECT y.did, y.status
+  FROM unnest(dids, statuses, remember) AS y(did, status, remember)
+  WHERE y.status IS DISTINCT FROM 'deleted' AND (y.did = ANY(hit) OR y.remember)
   ON CONFLICT (did) DO UPDATE SET status = EXCLUDED.status, purged_at = NOW();
 
   RETURN (SELECT COUNT(DISTINCT d) FROM unnest(hit) AS d);
@@ -379,12 +401,12 @@ END
 $$;
 
 -- Only the consumer (service role) may call it.
-REVOKE ALL ON FUNCTION trackerapp.trackerapp_purge_accounts(TEXT[], TEXT[]) FROM PUBLIC;
-REVOKE ALL ON FUNCTION trackerapp.trackerapp_purge_accounts(TEXT[], TEXT[]) FROM anon, authenticated;
+REVOKE ALL ON FUNCTION trackerapp.trackerapp_purge_accounts(TEXT[], TEXT[], BOOLEAN[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION trackerapp.trackerapp_purge_accounts(TEXT[], TEXT[], BOOLEAN[]) FROM anon, authenticated;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
-    GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_purge_accounts(TEXT[], TEXT[]) TO service_role;
+    GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_purge_accounts(TEXT[], TEXT[], BOOLEAN[]) TO service_role;
     GRANT SELECT, INSERT, UPDATE, DELETE ON trackerapp.trackerapp_inactive_accounts TO service_role;
   END IF;
 END

@@ -15,7 +15,7 @@
 // may assume support: call `probeSupport` first and degrade to the public
 // network. Read docs/SPACES.md.
 
-import { SPACE_TYPES, PERSONAL_SKEY, POLICY, MEMBER_COLLECTION, isAppSpaceType } from '../constants/spaces.js'
+import { SPACE_TYPES, PERSONAL_SKEY, POLICY, MEMBER_COLLECTION, CLOSED_SPACE_CODES, isAppSpaceType } from '../constants/spaces.js'
 import { buildSpaceUri, groupKindOf, hostedSpaceUri, parseSpaceUri, recordKeyToDid } from '../utils/spaceUri.js'
 import { generateTid } from '../utils/tid.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime, entryForStore } from './trackerService.js'
@@ -409,17 +409,57 @@ export async function deleteSpaceRecord(agent, space, did, collection, rkey) {
   await agent.com.atproto.space.deleteRecord({ space, repo: did, collection, rkey })
 }
 
+// listRecords' largest page (the alpha's lexicon allows 1 to 1000; its PDS
+// sends a cursor only with a full page), and the smallest a page is cut to
+// when one was too large for the backend to pass back (a page of long notes
+// over its response limit).
+export const SPACE_LIST_LIMIT = 1000
+const SPACE_LIST_MIN = 100
+// A safety stop far past any real account (250 pages of up to 1000). A read
+// that reaches it says so (`truncated`): it never passes for the whole.
+export const SPACE_LIST_MAX_PAGES = 250
+
+// A page the backend couldn't hand back whole: a 413, or a server error that
+// isn't the backend's own answer (no JSON body: the platform's response cap).
+function pageTooLarge(err) {
+  if (!err) return false
+  if (err.status === 413) return true
+  return err.status >= 500 && err.status <= 504 && !err.code && err.bodyless === true
+}
+
 /**
  * One collection from one repo in a space, as { uri, cid, rkey, value }: the
  * same shape loadTrackersOfKind returns for the public repo, so callers can
  * treat the two interchangeably. Your own repo only (by OAuth); another
  * member's needs a credential (readAcrossMembers).
+ *
+ * Pages until the host's cursor runs out, as the public loaders do. If it
+ * stops before that (SPACE_LIST_MAX_PAGES, or a host handing back the cursor
+ * it was given), the array it returns carries `truncated: true`: what it
+ * holds is what was read, not all there is. A failed page throws.
  */
 export async function listSpaceRecords(agent, space, did, collection) {
   const out = []
   let cursor
-  for (let page = 0; page < 50; page++) {
-    const res = await agent.com.atproto.space.listRecords({ space, repo: did, collection, limit: 100, ...(cursor ? { cursor } : {}) })
+  let limit = SPACE_LIST_LIMIT
+  let pages = 0
+  for (;;) {
+    if (pages >= SPACE_LIST_MAX_PAGES) {
+      out.truncated = true
+      break
+    }
+    let res
+    try {
+      res = await agent.com.atproto.space.listRecords({ space, repo: did, collection, limit, ...(cursor ? { cursor } : {}) })
+    } catch (e) {
+      // The same page again, half as long.
+      if (pageTooLarge(e) && limit > SPACE_LIST_MIN) {
+        limit = Math.max(SPACE_LIST_MIN, Math.floor(limit / 2))
+        continue
+      }
+      throw e
+    }
+    pages++
     for (const r of res?.data?.records || []) {
       out.push({
         uri: `${space}/${did}/${r.collection || collection}/${r.rkey}`,
@@ -432,10 +472,32 @@ export async function listSpaceRecords(agent, space, did, collection) {
       })
     }
     const next = res?.data?.cursor
-    if (!next || next === cursor) break
+    if (!next) break
+    if (next === cursor) {
+      out.truncated = true
+      break
+    }
     cursor = next
   }
   return out
+}
+
+/**
+ * How sure a failed read of your own records in a space is (loadSpaceBundle's
+ * `failedWhy`): 'definite' when the space itself said no for good, a refusal
+ * that closes it to you (constants/spaces.js#CLOSED_SPACE_CODES) or the
+ * alpha's SpaceNotFound; 'transient' for everything else (a 5xx, a 408 or
+ * 429, no network, a timeout, a sign-in that doesn't cover it, a host that
+ * doesn't serve spaces right now, a refusal code this build doesn't know).
+ * A 'transient' failure says nothing about what is there.
+ */
+export function spaceReadFailureKind(err) {
+  if (!err) return 'transient'
+  const code = err.code === 'SpaceRefused' ? err.refused : err.refused || err.code
+  if (code && CLOSED_SPACE_CODES.has(code)) return 'definite'
+  if (err.code === 'SpaceNotFound' || err.error === 'SpaceNotFound') return 'definite'
+  if (err.status === 404 && /space not found/i.test(String(err.message || ''))) return 'definite'
+  return 'transient'
 }
 
 // ---- reads across members ----
@@ -464,6 +526,12 @@ function noteRead(space, code) {
  * couldn't be read, and the caller must surface that rather than present a
  * short list as the whole group. A refusal throws (`code: 'SpaceRefused'`,
  * `refused`), as does anything that isn't one of this app's space types.
+ *
+ * `failures` ([{ did, code, collections? }]) say why a writer's records are
+ * missing or cut short. Whatever their codes (a newer backend may send codes
+ * this build doesn't know, 'refused' among them: a writer's own host
+ * refusing), a failure there is a partial read, never a refusal of the
+ * space: `partial` is set whenever any is named, or `truncated` is.
  */
 export async function readAcrossMembers(oauthClient, space, collections, opts = {}) {
   if (!oauthClient?.readSpace) throw new Error('Space reads are not available')
@@ -471,13 +539,32 @@ export async function readAcrossMembers(oauthClient, space, collections, opts = 
     throw Object.assign(new Error('Not one of this app’s spaces'), { code: 'SpaceRefused', refused: 'app-refused', status: 200 })
   }
   try {
-    const out = await oauthClient.readSpace(space, collections, opts)
+    const out = readAnswer(await oauthClient.readSpace(space, collections, opts))
     noteRead(space, null)
     return out
   } catch (e) {
     if (e?.code === 'SpaceRefused') noteRead(space, e.refused || null)
     throw e
   }
+}
+
+// The backend's answer with `partial` made to agree with what it names.
+function readAnswer(out) {
+  const failures = Array.isArray(out?.failures) ? out.failures.filter((f) => f && typeof f === 'object') : []
+  const truncated = !!out?.truncated
+  return { ...out, failures, truncated, partial: !!out?.partial || truncated || failures.length > 0 }
+}
+
+/**
+ * Did this read stop short of `did`'s records of `collection` for a reason
+ * reading again won't change (the backend's 'truncated': that writer holds
+ * more than one read brings back)? False for a failure that may pass (a
+ * timeout, an unreachable host, the call budget, a code this build doesn't
+ * know).
+ */
+export function readCutShort(out, did, collection) {
+  const failures = Array.isArray(out?.failures) ? out.failures : []
+  return failures.some((f) => f?.did === did && f.code === 'truncated' && (!Array.isArray(f.collections) || f.collections.includes(collection)))
 }
 
 /** Convenience: is this URI a group this app made, and is this account its owner? */
@@ -629,6 +716,21 @@ export async function addAppToGroup(oauthClient, groupDid) {
 // same sort), so the store can concatenate the two and every downstream screen
 // stays oblivious to where a tracker actually lives.
 
+// listSpaceRecords' rows as the store holds them.
+const trackersOf = (rows, substrate, space) => rows.map((r) => ({ substrate, uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
+const plainOf = (rows, space) => rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
+function entriesOf(rows, space) {
+  const byTracker = {}
+  for (const r of rows) {
+    // As the public loader reads it (trackerService#entryForStore).
+    const got = entryForStore({ uri: r.uri, cid: r.cid, rkey: r.rkey, value: r.value }, { space })
+    if (!got) continue
+    ;(byTracker[got.tracker] ||= []).push(got.entry)
+  }
+  for (const t of Object.keys(byTracker)) byTracker[t].sort(byEntryTime)
+  return byTracker
+}
+
 /**
  * Every tracker the user holds in one space, across all six substrates. A
  * substrate whose read fails reads as empty, unless `onError(substrate, error)`
@@ -643,7 +745,7 @@ export async function loadSpaceTrackers(agent, did, space, { onError } = {}) {
       } catch (e) {
         return onError ? onError(substrate, e) : []
       }
-      return rows.map((r) => ({ substrate, uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
+      return trackersOf(rows, substrate, space)
     }),
   )
   return lists.flat()
@@ -651,28 +753,12 @@ export async function loadSpaceTrackers(agent, did, space, { onError } = {}) {
 
 /** The user's entries in one space, grouped by tracker URI (space-form). Throws on a failed read. */
 export async function loadSpaceEntriesByTracker(agent, did, space) {
-  const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.entry)
-  const byTracker = {}
-  for (const r of rows) {
-    // As the public loader reads it (trackerService#entryForStore).
-    const got = entryForStore({ uri: r.uri, cid: r.cid, rkey: r.rkey, value: r.value }, { space })
-    if (!got) continue
-    ;(byTracker[got.tracker] ||= []).push(got.entry)
-  }
-  for (const t of Object.keys(byTracker)) byTracker[t].sort(byEntryTime)
-  return byTracker
+  return entriesOf(await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.entry), space)
 }
 
 /** The user's folders in one space. Throws on a failed read. */
 export async function loadSpaceFolders(agent, did, space) {
-  const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.folder)
-  return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
-}
-
-/** One simple collection out of the user's own repo in a space. Throws on a failed read. */
-async function loadOwnSpaceCollection(agent, did, space, collection) {
-  const rows = await listSpaceRecords(agent, space, did, collection)
-  return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
+  return plainOf(await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.folder), space)
 }
 
 /**
@@ -681,36 +767,50 @@ async function loadOwnSpaceCollection(agent, did, space, collection) {
  * A failed read degrades to empty, so a space that's gone, or a PDS that
  * dropped support mid-session, can't take the public-repo load down with it.
  * But empty is not the same as absent: every collection whose read failed is
- * named in `failed` (NSIDs), so the caller can keep what it already holds for
- * it and never read a blip as "this record was deleted". A personal space
- * holds no challenges or participants (its type doesn't declare them), so
- * those aren't read there.
+ * named in `failed` (NSIDs), with how sure that failure is in `failedWhy`
+ * ({ [collection]: 'definite' | 'transient' }, spaceReadFailureKind), so the
+ * caller can keep what it already holds for it and never read a blip as
+ * "this record was deleted". A collection whose listing stopped before its
+ * end (listSpaceRecords' `truncated`) is named in `truncated`: its records
+ * here are what was read, not all there are. A personal space holds no
+ * challenges or participants (its type doesn't declare them), so those
+ * aren't read there.
  */
 export async function loadSpaceBundle(agent, did, space) {
-  const failed = []
-  const read = (collection, p, empty) =>
-    p.catch(() => {
-      failed.push(collection)
-      return empty
-    })
+  const C = TRACKER_COLLECTIONS
   const group = !!groupKindOf(space)
-  const none = Promise.resolve([])
-  const [trackers, entriesByTracker, folders, challenges, participations] = await Promise.all([
-    loadSpaceTrackers(agent, did, space, {
-      onError: (substrate) => {
-        failed.push(TRACKER_COLLECTIONS[substrate])
-        return []
-      },
-    }).catch(() => {
-      failed.push(...TRACKER_SUBSTRATES.map((s) => TRACKER_COLLECTIONS[s]))
+  const asked = [...TRACKER_SUBSTRATES.map((s) => C[s]), C.entry, C.folder, ...(group ? [C.challenge, C.challengeParticipant] : [])]
+  const why = {}
+  const cut = new Set()
+  const rowsOf = async (collection) => {
+    try {
+      const rows = await listSpaceRecords(agent, space, did, collection)
+      if (rows.truncated) cut.add(collection)
+      return rows
+    } catch (e) {
+      why[collection] = spaceReadFailureKind(e)
       return []
-    }),
-    read(TRACKER_COLLECTIONS.entry, loadSpaceEntriesByTracker(agent, did, space), {}),
-    read(TRACKER_COLLECTIONS.folder, loadSpaceFolders(agent, did, space), []),
-    group ? read(TRACKER_COLLECTIONS.challenge, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challenge), []) : none,
-    group ? read(TRACKER_COLLECTIONS.challengeParticipant, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challengeParticipant), []) : none,
+    }
+  }
+  const [trackerLists, entryRows, folderRows, challengeRows, participantRows] = await Promise.all([
+    Promise.all(TRACKER_SUBSTRATES.map(async (substrate) => trackersOf(await rowsOf(C[substrate]), substrate, space))),
+    rowsOf(C.entry),
+    rowsOf(C.folder),
+    group ? rowsOf(C.challenge) : [],
+    group ? rowsOf(C.challengeParticipant) : [],
   ])
-  return { space, trackers, entriesByTracker, folders, challenges, participations, failed: [...new Set(failed)] }
+  const failed = asked.filter((c) => why[c])
+  return {
+    space,
+    trackers: trackerLists.flat(),
+    entriesByTracker: entriesOf(entryRows, space),
+    folders: plainOf(folderRows, space),
+    challenges: plainOf(challengeRows, space),
+    participations: plainOf(participantRows, space),
+    failed,
+    failedWhy: Object.fromEntries(failed.map((c) => [c, why[c]])),
+    truncated: asked.filter((c) => cut.has(c)),
+  }
 }
 
 /**

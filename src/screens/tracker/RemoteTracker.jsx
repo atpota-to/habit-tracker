@@ -50,7 +50,7 @@ import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
 import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../../state/trackerStore.js'
-import { loadSpaceLabel, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
+import { groupRowFor, loadSpaceLabel, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
 import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
@@ -90,7 +90,7 @@ export default function RemoteTracker({ uri }) {
   const space = p?.space ? spaceOfUri(uri) : null
   const sp = useSpaces()
   // In one of your groups (either kind), the way back is the group, by its name.
-  const group = space ? (sp.groups || []).find((g) => g.uri === space) || null : null
+  const group = space ? groupRowFor(space, sp) : null
   const groupName = group ? sp.labelsBySpace?.[space] || group.name || group.handle || '' : ''
   // Where a copy could go: a group you can put data in (spaceStore#writableGroups).
   const writable = useWritableGroups()

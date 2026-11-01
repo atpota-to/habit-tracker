@@ -26,6 +26,15 @@
 //     missingTableRecheckMs, so applying the migration needs no restart.
 // Each entry holds its event's time_us against the saved cursor (cursor.js)
 // until it is written or dropped, so a restart replays whatever was waiting.
+// A caller that must know its rows are written (a read-back, accounts.js)
+// passes a tally (newTally) with each write and waits on whenWritten.
+//
+// Purges. A purge also notes, per DID, the order it was enqueued in
+// (purgeMark/purgedSince), so a read-back can tell the account was purged
+// again while it read. The database remembers a purged account that can come
+// back when the purge deleted rows of it, and also when the purge dropped
+// rows of it that were only waiting here (`remember`): either way its repo
+// has records this app indexes.
 
 import { createClient } from '@supabase/supabase-js';
 import WebSocket from 'ws';
@@ -57,6 +66,16 @@ function client() {
 export function _setClient(fake) {
   supabase = fake;
 }
+/** For tests: forget everything waiting, the backoff and the tables seen missing. */
+export function _resetWriter() {
+  buffers.clear();
+  prunes.clear();
+  purges.clear();
+  lastPurge.clear();
+  missing.clear();
+  retryAt = 0;
+  retryDelay = 0;
+}
 
 const NOTIFICATIONS = 'trackerapp_notifications';
 const PURGE_RPC = 'trackerapp_purge_accounts';
@@ -65,8 +84,10 @@ const PURGE_RPC = 'trackerapp_purge_accounts';
 const buffers = new Map();
 // reason_uri -> { keep: Set(key), t, seq }
 const prunes = new Map();
-// did -> { status, t, seq }
+// did -> { status, t, seq, remember }
 const purges = new Map();
+// did -> the seq of the last purge enqueued for it (bounded, oldest first)
+const lastPurge = new Map();
 // The order things were enqueued in. A failed flush puts its purges, prunes
 // and rows back together, and only a purge or prune enqueued after a row may
 // drop it (one enqueued before it already had its chance, and the row is newer).
@@ -123,31 +144,53 @@ export function hasPendingPurge(did) {
 }
 const inFlightPurges = new Set();
 
+/** Where the enqueue order stands now: pass it to purgedSince later. */
+export function purgeMark() {
+  return seq;
+}
+
+/** Has a purge of `did` been enqueued since `mark` (a purgeMark())? */
+export function purgedSince(did, mark) {
+  return (lastPurge.get(did) ?? -1) > mark;
+}
+
+/** A count of one caller's writes still waiting, and of any lost (not written, and not refused for its data). */
+export function newTally() {
+  return { waiting: 0, lost: 0 };
+}
+
 function put(table, key, entry) {
   const b = bufferFor(table);
   const had = b.get(key);
-  if (had) finish([had]);
+  if (had) finish([had]); // replaced by a newer write of the same row
   b.set(key, entry);
 }
 
-export function enqueueUpsert({ table, conflictKey, key, row, t = null }) {
-  if (isMissing(table)) {
-    stats.skipped++;
-    return;
+function skip(tally) {
+  stats.skipped++;
+  if (tally) tally.lost++;
+}
+
+function counted(entry, tally) {
+  if (tally) {
+    entry.tally = tally;
+    tally.waiting++;
   }
+  return entry;
+}
+
+export function enqueueUpsert({ table, conflictKey, key, row, t = null, tally = null }) {
+  if (isMissing(table)) return skip(tally);
   holdCursor(t);
-  put(table, key, { op: 'upsert', conflictKey, row, uri: row.uri, t, seq: ++seq });
+  put(table, key, counted({ op: 'upsert', conflictKey, row, uri: row.uri, t, seq: ++seq }, tally));
   maybeFlush();
 }
 
-export function enqueueDelete({ table, uri, key = uri, t = null }) {
-  if (isMissing(table)) {
-    stats.skipped++;
-    return;
-  }
+export function enqueueDelete({ table, uri, key = uri, t = null, tally = null }) {
+  if (isMissing(table)) return skip(tally);
   holdCursor(t);
   // Keyed like the upsert of the same record, so the later of the two wins.
-  put(table, key, { op: 'delete', uri, t, seq: ++seq });
+  put(table, key, counted({ op: 'delete', uri, t, seq: ++seq }, tally));
   maybeFlush();
 }
 
@@ -180,20 +223,30 @@ export function enqueuePrune({ reasonUri, keep = [], t = null }) {
 const byAccount = (did) => (table, e) =>
   table === NOTIFICATIONS ? e.row?.actor_did === did : e.row?.did === did || (e.op === 'delete' && String(e.uri).startsWith(`at://${did}/`));
 
-/** Purge every row `did` wrote (its account is gone or inactive). */
-export function enqueuePurge({ did, status, t = null }) {
+/**
+ * Purge every row `did` wrote (its account is gone or inactive). `remember`:
+ * keep the account on the list to read back even if no row of it is in the
+ * database (its records were seen but not written yet).
+ */
+export function enqueuePurge({ did, status, t = null, remember = false }) {
   if (!did) return;
   holdCursor(t);
   const had = purges.get(did);
   if (had) finish([had]);
-  purges.set(did, { status: status || null, t, seq: ++seq });
-  // Its buffered writes are older than the purge: drop them.
+  const purge = { status: status || null, t, seq: ++seq, remember: !!remember || !!had?.remember };
+  purges.set(did, purge);
+  lastPurge.delete(did);
+  lastPurge.set(did, purge.seq);
+  if (lastPurge.size > config.accountStateMax) lastPurge.delete(lastPurge.keys().next().value);
+  // Its buffered writes are older than the purge: drop them, and remember the
+  // account (its repo has records this app indexes).
   const theirs = byAccount(did);
   for (const [table, b] of buffers) {
     for (const [k, e] of b) {
       if (theirs(table, e)) {
         b.delete(k);
-        finish([e]);
+        finish([e], { lost: true });
+        if (e.op === 'upsert') purge.remember = true;
       }
     }
   }
@@ -204,6 +257,18 @@ export function enqueuePurge({ did, status, t = null }) {
     }
   }
   maybeFlush();
+}
+
+/**
+ * Make sure a purged account is remembered (a create of it arrived, or was
+ * waiting on its handle, when the purge came). Rides the waiting purge when
+ * there is one; else a purge again, which finds no rows (the account is
+ * inactive, so nothing of it was written since) and records it.
+ */
+export function rememberPurge(did, status) {
+  const p = purges.get(did);
+  if (p) p.remember = true;
+  else enqueuePurge({ did, status, remember: true });
 }
 
 function maybeFlush() {
@@ -299,12 +364,21 @@ async function run() {
   }
 }
 
-/** Written or dropped for good: let go of its cursor hold (once). */
-function finish(items) {
+/**
+ * Written or dropped for good: let go of its cursor hold (once). `lost`: it
+ * was dropped without being written (a purge after it, the buffer cap, a
+ * missing table), as against written, replaced by a newer write of the same
+ * row, or refused for its data.
+ */
+function finish(items, { lost = false } = {}) {
   for (const e of items) {
     if (!e || e.done) continue;
     e.done = true;
     releaseCursor(e.t);
+    if (e.tally) {
+      e.tally.waiting--;
+      if (lost) e.tally.lost++;
+    }
   }
 }
 
@@ -312,8 +386,11 @@ function finish(items) {
 function mergeBack(snap) {
   for (const [did, p] of snap.purges) {
     if (p.done) continue;
-    if (purges.has(did)) finish([p]);
-    else purges.set(did, p);
+    const newer = purges.get(did);
+    if (newer) {
+      if (p.remember) newer.remember = true;
+      finish([p]);
+    } else purges.set(did, p);
   }
   for (const [r, p] of snap.prunes) {
     if (p.done) continue;
@@ -334,7 +411,10 @@ function mergeBack(snap) {
       const prune = table === NOTIFICATIONS && e.op === 'upsert' ? prunes.get(e.row?.reason_uri) : null;
       const purged = !!purge && purge.seq > e.seq;
       const pruned = !!prune && prune.seq > e.seq && !prune.keep.has(k);
-      if (fresh.has(k) || purged || pruned) finish([e]);
+      if (purged) {
+        purge.remember = true; // it never reached the database: remember the account
+        finish([e], { lost: true });
+      } else if (fresh.has(k) || pruned) finish([e]);
       else b.set(k, e);
     }
     for (const [k, e] of fresh) b.set(k, e);
@@ -349,7 +429,7 @@ function mergeBack(snap) {
       for (const [k, e] of b) {
         if (over <= 0) break;
         b.delete(k);
-        finish([e]);
+        finish([e], { lost: true });
         over--;
       }
     }
@@ -370,7 +450,11 @@ async function writePurges(list) {
     return finish(todo.map((x) => x.p));
   }
   for (const part of chunk(todo, PURGE_CHUNK)) {
-    const { data, error } = await client().rpc(PURGE_RPC, { p_dids: part.map((x) => x.did), p_statuses: part.map((x) => x.p.status) });
+    const { data, error } = await client().rpc(PURGE_RPC, {
+      p_dids: part.map((x) => x.did),
+      p_statuses: part.map((x) => x.p.status),
+      p_remember: part.map((x) => !!x.p.remember),
+    });
     if (error && isMissingFunction(error)) {
       markMissing(PURGE_RPC, 'Function (apply sql/025)');
       stats.skipped += todo.filter((x) => !x.p.done).length;
@@ -456,19 +540,24 @@ async function writeTable(table, entries) {
 
   const gone = () => {
     stats.skipped += entries.filter((e) => !e.done).length;
-    finish(entries);
+    finish(entries, { lost: true });
   };
   // Deletes, chunked (the uris go in the URL).
   const del = (part) => client().from(table).delete().in('uri', part.map((e) => e.uri));
   if (!(await sendSplitting(table, chunk(deletes, DELETE_CHUNK), del, 'delete'))) return gone();
 
-  // Upserts, grouped by conflict key (normally one group per table).
+  // Upserts, grouped by conflict key and by the columns the rows name
+  // (normally one group per table). supabase-js names the union of a batch's
+  // columns, and PostgREST writes NULL for a column a row leaves out, so a row
+  // that sets `indexed_at` (a read-back, ingest.js) in the batch of rows that
+  // leave it to the DEFAULT would null theirs.
   const groups = new Map();
   for (const e of upserts) {
-    if (!groups.has(e.conflictKey)) groups.set(e.conflictKey, []);
-    groups.get(e.conflictKey).push(e);
+    const g = `${e.conflictKey}|${Object.keys(e.row).sort().join(',')}`;
+    if (!groups.has(g)) groups.set(g, { conflictKey: e.conflictKey, rows: [] });
+    groups.get(g).rows.push(e);
   }
-  for (const [conflictKey, rows] of groups) {
+  for (const { conflictKey, rows } of groups.values()) {
     const up = (part) => client().from(table).upsert(part.map((e) => e.row), { onConflict: conflictKey, ignoreDuplicates: false });
     if (!(await sendSplitting(table, chunk(rows, UPSERT_CHUNK), up, 'upsert'))) return gone();
   }
@@ -506,10 +595,32 @@ export async function selectIn(table, column, values, columns = column) {
   return res;
 }
 
-/** Delete rows by one column (accounts.js clears a re-read account). */
+/** Delete rows by one column. */
 export async function deleteIn(table, column, values) {
   if (!values.length || config.dryRun) return { error: null };
   return client().from(table).delete().in(column, values);
+}
+
+/** Delete the rows equal to every column of `match` (accounts.js clears a re-read account's row only as it read it). */
+export async function deleteMatch(table, match) {
+  if (config.dryRun) return { error: null };
+  let q = client().from(table).delete();
+  for (const [column, value] of Object.entries(match)) q = q.eq(column, value);
+  return q;
+}
+
+/**
+ * Wait until every write counted in `tally` is written, replaced or refused
+ * (flushing as the backoff allows). True when all were, none lost; false when
+ * one was lost or `timeoutMs` ran out first.
+ */
+export async function whenWritten(tally, { timeoutMs = config.readBackWriteWaitMs } = {}) {
+  const until = Date.now() + timeoutMs;
+  while (tally.waiting > 0 && Date.now() < until) {
+    await flush();
+    if (tally.waiting > 0) await new Promise((r) => setTimeout(r, Math.max(1, Math.min(config.batchFlushMs, until - Date.now()))));
+  }
+  return tally.waiting === 0 && tally.lost === 0;
 }
 
 // ---- lifecycle ----------------------------------------------------------------

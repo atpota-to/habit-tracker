@@ -134,14 +134,19 @@ export const CHECKIN_DEVICE_KEYS = {
 //   all-archived  every tracker archived a few minutes before `now`: P6.18
 //   reminders-off this device's check-in settings say remind: false for
 //                 every check-in, so no "This device will remind you": P6.18
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off']
+//   uncounted     "Artists heard", counting the distinct artists in 4,100
+//                 teal.fm plays since it was connected 12 days ago: more
+//                 records than a sync reads (connectionService's 40 pages of
+//                 100), so it can't tell which are new and counts nothing
+//                 (the store's connection note 'uncounted')
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'uncounted']
 
 // The variants no-trackers and all-archived can't go with: ones that add or
 // answer trackers (no-trackers would strip them again), and each other.
 // evening:<k> and evening:done clash with both (tonight's answers need live
 // trackers). Everything else combines.
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'uncounted', 'evening'],
   'all-archived': ['first-run', 'no-trackers', 'evening'],
 }
 
@@ -231,7 +236,7 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off'].includes(f)) {
+    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'uncounted'].includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
@@ -1057,6 +1062,36 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     }
   }
 
+  // ====================================================== uncounted only
+  // U8: a distinct count over more records than one sync reads. 4,100
+  // teal.fm plays, ten a day back over 410 days. A distinct count reads the
+  // whole collection, so the forward sync's 40 pages of 100 end with a
+  // cursor still set (connectionService#listForeignRecords: capped), and it
+  // can't be worked out at all: trackerStore#syncConnectedTracker notes
+  // 'uncounted' and writes nothing. Its tracker has nothing logged.
+  if (has('uncounted')) {
+    const PLAYS = 4100
+    const ARTISTS = ['Nick Drake', 'Bon Iver', 'Gerry Rafferty', 'Neil Young', 'Massive Attack', 'Boards of Canada', 'Joni Mitchell', 'Sufjan Stevens', 'Low', 'Cocteau Twins', 'Talk Talk', 'Grouper']
+    const plays = (records['fm.teal.alpha.feed.play'] ||= [])
+    for (let i = 0; i < PLAYS; i++) {
+      // Ten a day back from an hour ago, minutes apart.
+      const played = new Date(nowMs - 3_600_000 - Math.floor(i / 10) * 86_400_000 - (i % 10) * 47 * 60_000)
+      const artistName = ARTISTS[(i * 7) % ARTISTS.length]
+      const rkey = tidAt(played.getTime(), 950)
+      plays.push({ uri: uriOf('fm.teal.alpha.feed.play', rkey), cid: fakeCid(`play/${i}`), value: { $type: 'fm.teal.alpha.feed.play', trackName: `Track ${(i % 23) + 1}`, artistName, artists: [{ artistName }], duration: 180 + (i % 120), playedTime: iso(played), createdAt: iso(played) } })
+    }
+    tracker('number', 12, {
+      name: 'Artists heard',
+      description: 'Every artist I play on teal.fm.',
+      inputMethod: 'value',
+      unit: 'artists',
+      scale: 0,
+      color: 'brick',
+      connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName', connectedAt: iso(at(now, 12, 9, 30)) },
+      visibility: 'unlisted',
+    })
+  }
+
   // ======================================================== journal only
   // P6.7: Garden log entries with a title and photos (blob refs with alt
   // text; the harness serves no image bytes, so the app shows the words),
@@ -1489,8 +1524,41 @@ export const SPACE_POLICY = {
 }
 // --spaces <words> (comma-separated): the fixture's other states, and the
 // gates (spaces.mjs: what the sign-in or the PDS says; at most one).
-export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off', 'partial']
+//   invitee, refused, lookup-off, partial   (the header above)
+//   unheard     as partial, and Imani's server doesn't answer either, and you
+//               hold no track in Crew 400 km: nobody in it is heard from
+//   clock       a clock running on this device on a time tracker in a space:
+//               Stretching in your private space, or with refused, Lap clock
+//               in Track club (a group closed to you)
+//   empty       (with refused) Track club also holds Relay splits, a number
+//               tracker with nothing logged
+//   returning   this device's snapshot holds your records in your spaces, as
+//               a load that last read them all wrote it, and its spaces cache
+//               is kept under a gate too (a device that had spaces working)
+//   unreachable / unreachable-entries   your PDS answers 503 to every read of
+//               your private space's records, or to its entries only
+//   capped      your private space's entry listing never ends (every page
+//               hands back a cursor), so a read stops at the app's page cap
+//   unconfirmed no read of a group someone else runs is answered before the
+//               shot: the cold window, before a group's confirm read lands
+//   queued      (with refused) this device's outbox still holds two entries
+//               for Hill repeats, logged before it knew she took you off
+export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off', 'partial', 'unheard', 'clock', 'empty', 'returning', 'unreachable', 'unreachable-entries', 'capped', 'unconfirmed', 'queued']
 export const SPACES_GATES = ['not-granted', 'signin-refused', 'wildcard', 'pds-off', 'scope']
+// The words that say what this launch's reads meet, never what the device
+// last saw: a returning device's seeds (spaces.mjs#returningDeviceCache,
+// returningDeviceRecords) are made without them, and without a gate that
+// shuts spaces.
+export const SPACES_READ_WORDS = ['unreachable', 'unreachable-entries', 'capped', 'unconfirmed']
+// The gates that shut spaces (all but the development grant).
+export const SPACES_SHUT_GATES = SPACES_GATES.filter((w) => w !== 'wildcard')
+// The words whose device last read your spaces, so its snapshot holds what
+// it read there (`returning`, and each word whose state needs it: a clock
+// runs on a tracker the device had loaded, a read that fails or stops short
+// keeps what the device held, changes were queued on records it held).
+export const SPACES_RETURNING = ['returning', 'clock', 'unreachable', 'unreachable-entries', 'capped', 'queued']
+// Words that only mean something beside another.
+const SPACES_NEEDS = { empty: 'refused', queued: 'refused' }
 
 // Two other members of the group. Not real DIDs: nothing resolves them, and
 // the harness answers getProfiles for them itself.
@@ -1532,7 +1600,15 @@ export function spacesWords(variant) {
   for (const w of words) if (!known.includes(w)) throw new Error(`Unknown --spaces word "${w}". Have: ${known.join(', ')}`)
   const gates = SPACES_GATES.filter((w) => words.includes(w))
   if (gates.length > 1) throw new Error(`--spaces takes one gate at most, not ${gates.join(' and ')}`)
+  for (const [w, needs] of Object.entries(SPACES_NEEDS)) {
+    if (words.includes(w) && !words.includes(needs)) throw new Error(`--spaces ${w} is about a group closed to you: add ${needs} (--spaces ${needs},${w})`)
+  }
   return known.filter((w) => words.includes(w))
+}
+
+/** The words a returning device's seeds are made with: the --spaces words less SPACES_READ_WORDS and a gate that shuts spaces. */
+export function seedWords(variant) {
+  return spacesWords(variant).filter((w) => !SPACES_READ_WORDS.includes(w) && !SPACES_SHUT_GATES.includes(w))
 }
 
 export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant = '' } = {}) {
@@ -1730,6 +1806,9 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     { repo: imani.did, name: imani.displayName, off: 0.2, days: [[7, 64], [4, 52], [2, 47]] },
   ]
   for (const m of CREW) {
+    // --spaces unheard: you never took a track in it, so nobody in it is
+    // heard from once the others' servers don't answer.
+    if (has('unheard') && m.repo === did) continue
     const trackUri = crewTrack(m.repo, m.off)
     put(groupUri, m.repo, C.challengeParticipant, tidAt(at(now, 28, 10 + m.off).getTime()), {
       $type: C.challengeParticipant,
@@ -1751,6 +1830,10 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
   //      host (createSpace says SpaceAlreadyExists); `spaces`: the group's
   //      index (getGroup.spaces), which is what "added" reads.
   const hosted = []
+  // Set under `refused`: Track club's space (`clock` puts its tracker there),
+  // and the ops `queued` leaves in this device's outbox.
+  let closedTrackClub = null
+  const queuedOps = []
   const hostGroup = (key, g) => {
     const uri = hostedUriOf(g.did)
     hosted.push({ key, uri, made: false, spaces: [], ...g })
@@ -1909,6 +1992,22 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     })
     logDays(uri, did, reps, [[38, 6], [31, 8], [24, 9]])
     groups.push({ key: 'hill', name: 'Hill repeats', kind: 'own', uri, authority: imani.did, state: 'removed', note: 'Imani took you off; your tracker and 3 days are still there' })
+    // --spaces queued: yesterday and today logged on Hill repeats 40 and 25
+    // minutes ago, before this device knew Imani took you off, still in its
+    // outbox (state/outbox.js's ops, keyed as outbox.js#opKey keys an op
+    // into a space).
+    if (has('queued')) {
+      for (const [off, value, mins] of [
+        [1, 7, 40],
+        [0, 5, 25],
+      ]) {
+        const date = dateKey(dayOf(now, off))
+        const rkey = deterministicEntryRkey(reps, date)
+        const when = iso(now.getTime() - mins * 60_000)
+        const record = { $type: C.entry, tracker: reps, trackerKind: 'number', date, value, createdAt: when, updatedAt: when }
+        queuedOps.push({ key: `${did}::${uri}::${C.entry}::${rkey}`, id: `preview-queued-${off}`, did, type: 'put', collection: C.entry, rkey, record, space: uri, ts: Date.parse(when) })
+      }
+    }
 
     // An Open Social group you left on its site: the host no longer lists
     // you, so the backend refuses its read (not-member).
@@ -1938,6 +2037,10 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     const laps = numberTrack(trackUri, did, at(now, 50, 18), { name: 'Track laps', inputMethod: 'counter', unit: 'laps', scale: 0, color: 'mustard' })
     logDays(trackUri, did, laps, [[50, 12], [43, 14]])
     groups.push({ key: 'track', name: 'Track club', kind: 'own', uri: trackUri, authority: rowan.did, state: 'deleted', note: 'Rowan deleted it; your tracker and 2 days are still there' })
+    closedTrackClub = trackUri
+    // --spaces empty: a tracker there with nothing logged (From another app
+    // is offered for one: it has no entries).
+    if (has('empty')) numberTrack(trackUri, did, at(now, 48, 18), { name: 'Relay splits', color: 'mustard' })
 
     // An Open Social group that's switched off: the host leaves it out of
     // your groups and answers getGroup with `deactivated` alone.
@@ -1982,8 +2085,57 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     logDays(orchardUri, did, walks, [[36, 63], [29, 58]])
   }
 
+  // ---- --spaces clock: a clock running on this device, 42 minutes in, on a
+  //      time tracker in a space (a clock on a space tracker never writes the
+  //      public timer singleton: trackerStore#isLocalClock, so it lives in
+  //      the snapshot's runningTimer). In your private space, or with
+  //      `refused` in Track club, the group Rowan deleted, where the page's
+  //      lock line sits beside a Stop that still works. Two earlier sessions
+  //      each, so the week by category has something in it.
+  let clock = null
+  if (has('clock')) {
+    const closed = !!closedTrackClub
+    const space = closed ? closedTrackClub : personalUri
+    const cats = closed ? ['Laps', 'Drills'] : ['Hips', 'Shoulders']
+    const made = at(now, closed ? 49 : 20, 18)
+    const timeUri = put(space, did, C.time, tidAt(made.getTime()), {
+      $type: C.time,
+      name: closed ? 'Lap clock' : 'Stretching',
+      inputMethod: 'clock',
+      categories: cats,
+      color: closed ? 'mustard' : 'slate',
+      visibility: 'unlisted',
+      createdAt: iso(made),
+      updatedAt: iso(made),
+    })
+    for (const [off, h, min, cat] of [
+      [3, 7.25, 18, cats[0]],
+      [1, 7.5, 24, cats[1]],
+    ]) {
+      const start = at(now, off, h)
+      const end = new Date(start.getTime() + min * 60_000)
+      put(space, did, C.entry, tidAt(start.getTime()), {
+        $type: C.entry,
+        tracker: timeUri,
+        trackerKind: 'time',
+        date: dateKey(start),
+        value: min * 60,
+        startedAt: iso(start),
+        endedAt: iso(end),
+        choice: cat,
+        createdAt: iso(end),
+      })
+    }
+    clock = { trackerUri: timeUri, startedAt: iso(now.getTime() - 42 * 60_000), category: cats[0], note: null }
+  }
+
+  // Whose own servers don't answer a group read: Rowan's and Dara's with
+  // `partial`, and Imani's too with `unheard`.
+  const down = has('partial') || has('unheard') ? [rowan.did, dara.did, ...(has('unheard') ? [imani.did] : [])] : []
+
   return {
     did,
+    now: iso(now),
     variant: words,
     personalUri,
     groupUri,
@@ -2001,10 +2153,27 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     groups,
     // This device: the group host lookup is on unless `lookup-off`, and it
     // remembers that adding the app to Quarry climbers didn't finish.
-    device: { lookup: !has('lookup-off'), stuck: [quarryUri] },
+    // `returning`: its snapshot holds your records in your spaces (and each
+    // word in SPACES_RETURNING says so too); `clock`: the clock it has
+    // running, as the store keeps it ({ trackerUri, startedAt, category,
+    // note }); `outbox`: the ops still queued in it (`queued`).
+    device: { lookup: !has('lookup-off'), stuck: [quarryUri], returning: SPACES_RETURNING.some(has), clock, outbox: queuedOps },
     people: SPACE_PEOPLE,
-    // `partial`: the people whose own servers don't answer a group read
-    // (/spaces/read leaves their records out and names them in `failures`).
-    pdsDown: has('partial') ? [rowan.did, dara.did] : [],
+    // `partial` (and `unheard`): the people whose own servers don't answer a
+    // group read (/spaces/read leaves their records out and names them in
+    // `failures`).
+    pdsDown: down,
+    // What your PDS answers a read of your own records in your private space
+    // (com.atproto.space.listRecords): `unreachable`, a 503 for every
+    // collection; `unreachable-entries`, for the entry collection; `capped`,
+    // an entry listing that never ends. spaces.mjs#makeSpacesWorld.
+    ownReads: {
+      space: personalUri,
+      failing: has('unreachable') ? 'all' : has('unreachable-entries') ? [C.entry] : [],
+      endless: has('capped') ? [C.entry] : [],
+    },
+    // `unconfirmed`: no read of a group someone else runs is answered
+    // before the shot (shoot.mjs holds them; spaces.mjs#readsOthersGroup).
+    holdOthersReads: has('unconfirmed'),
   }
 }

@@ -32,6 +32,7 @@ import { valuesByDate } from './metrics.js'
 import { hasConnection } from './connection.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { goalScopeOf, heroModel, sourceName, visibilityOf } from './trackerPage.js'
+import { groupKindOf, spaceOfUri } from './spaceUri.js'
 
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
 const round = (n, d = 6) => Math.round(n * 10 ** d) / 10 ** d
@@ -282,15 +283,28 @@ export function sheetHeading(tracker, entries = [], { now = new Date(), edit = f
 
 /**
  * The sheet's one privacy sentence (spec §7): `{ kind: 'public' |
- * 'off-profile' | 'space', text }`. `what` names what is written ("entry and
- * its note", "match").
+ * 'off-profile' | 'space', text, open? }`. `what` names what is written
+ * ("entry and its note", "match"). In a space it says who can ask by where
+ * the tracker is: your own private space (only you), a group this app made
+ * (its members), a group on a group host (whoever its admins let in), or,
+ * once that group's admins opened it to anyone (`group`: spaceStore's row
+ * for the tracker's space, `open` from the host's readableBy), anyone
+ * (`open: true`; the screen still adds the not-encrypted sentence, as on the
+ * group's page). A group is never called a space (design §7).
  */
-export function privacyFor(tracker, what = 'entry and its note') {
+export function privacyFor(tracker, what = 'entry and its note', { group = null } = {}) {
   const name = tracker?.value?.name || 'This tracker'
   const vis = visibilityOf(tracker)
+  const first = what.split(' ')[0]
   if (vis.kind === 'public') return { kind: 'public', text: `${name} is public, so this ${what} will be too.` }
-  if (vis.kind === 'space') return { kind: 'space', text: `${name} is in a private space, so only its members can ask for this ${what.split(' ')[0]}.` }
-  return { kind: 'off-profile', text: `${name} is off your profile, so this ${what.split(' ')[0]} is too. It can still be looked up.` }
+  if (vis.kind === 'space') {
+    const kind = groupKindOf(tracker?.space || spaceOfUri(tracker?.uri)) || null
+    if (kind === 'hosted' && group?.open) return { kind: 'space', open: true, text: `${name}’s group is open to anyone, so anyone can read this ${what}.` }
+    if (kind === 'hosted') return { kind: 'space', text: `${name} is in a group, so only the people its admins let in can ask for this ${first}.` }
+    if (kind === 'own') return { kind: 'space', text: `${name} is in a private group, so only its members can ask for this ${first}.` }
+    return { kind: 'space', text: `${name} is in your private space, so only you can ask for this ${first}.` }
+  }
+  return { kind: 'off-profile', text: `${name} is off your profile, so this ${first} is too. It can still be looked up.` }
 }
 
 /**

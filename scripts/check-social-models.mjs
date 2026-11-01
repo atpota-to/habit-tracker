@@ -18,6 +18,14 @@
  *     dashes) and the named fixes;
  *   - the import rules (data-map §7): the pure modules reach only src/utils
  *     and src/constants, and nothing salvaged reaches src/ui or src/app;
+ *   - the AppView reads and what hangs on them: services/supabase (one
+ *     attempt per read, and a deadline that covers the body), feedService's
+ *     Following feed (a follow list that didn't come back is unknown, never
+ *     nobody; a long list reads whole only the page's own rows),
+ *     hooks/useLeveling#levelShown and sharedLevelRead (an AppView total
+ *     behind your writes never lowers the level), hooks/usePeopleStreak
+ *     #loadPeopleStreak (only answers are kept) and utils/images
+ *     #gifWithoutMetadata (a GIF goes up without its metadata blocks);
  *   - a server render of every salvaged hook against a stubbed store, which
  *     pins what each one returns for the stubbed state (the build only proves
  *     they bundle), and of useThread with no viewer (signed out: nothing
@@ -112,6 +120,8 @@ import { pluralize } from '../src/utils/format.js'
 import { formatDuration, formatDurationPadded } from '../src/utils/duration.js'
 import { formatNum } from '../src/utils/format.js'
 import { ownRecordsState } from '../src/utils/ownRecords.js'
+import * as IMG from '../src/utils/images.js'
+import { cumulativeXpForLevel, levelingFromXp } from '../src/utils/leveling.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -838,6 +848,427 @@ if (reportService) {
     ok(typeof reportService.submitReport === 'function' && Array.isArray(reportService.REPORT_REASONS), 'the kept exports are still there')
   })
 } else skip('reportService · SUBJECT_LABEL', 'esbuild is not installed')
+
+/* ==========================================================================
+   AppView reads, the level, someone's streak and a GIF's metadata (wave 5b)
+   ========================================================================== */
+
+// Bundle `rel` for Node: the module itself, src/utils, src/constants,
+// node_modules and `real` load for real; `fakes` (repo path → source) stand
+// in for those modules; everything else is the stub. `env` is import.meta.env.
+async function loadWith(rel, { real = [], fakes = {}, env = {} } = {}) {
+  if (!esbuild) return null
+  const realAbs = new Set([rel, ...real].map((r) => path.join(ROOT, r)))
+  const fakeAbs = Object.fromEntries(Object.entries(fakes).map(([k, v]) => [path.join(ROOT, k), v]))
+  const keepDirs = ['src/utils', 'src/constants'].map((d) => path.join(ROOT, d) + path.sep)
+  const nm = `${path.sep}node_modules${path.sep}`
+  const out = await esbuild.build({
+    entryPoints: [path.join(ROOT, rel)],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    jsx: 'automatic',
+    logLevel: 'silent',
+    define: { 'import.meta.env': JSON.stringify(env), 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'fakes',
+        setup(build) {
+          build.onResolve({ filter: /.*/ }, async (args) => {
+            if (args.pluginData?.skip || args.kind === 'entry-point') return undefined
+            if (!args.path.startsWith('.') && !args.path.startsWith('/')) return undefined
+            const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+            if (r.errors.length) return { path: args.path, namespace: 'stub' }
+            if (fakeAbs[r.path] != null) return { path: r.path, namespace: 'fake' }
+            if (r.path.includes(nm) || realAbs.has(r.path) || keepDirs.some((d) => r.path.startsWith(d))) return { path: r.path }
+            return { path: r.path, namespace: 'stub' }
+          })
+          build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: STUB, loader: 'js' }))
+          build.onLoad({ filter: /.*/, namespace: 'fake' }, (a) => ({ contents: fakeAbs[a.path], loader: 'js' }))
+        },
+      },
+    ],
+  })
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+}
+async function loadedWith(rel, opts) {
+  try {
+    return await loadWith(rel, opts)
+  } catch (e) {
+    ok(false, `${rel} loads (${String(e?.message || e).replace(/data:text\S+/g, '<bundle>').slice(0, 200)})`)
+    return null
+  }
+}
+
+const AV_ENV = { VITE_SUPABASE_URL: 'https://appview.test', VITE_SUPABASE_ANON_KEY: 'anon' }
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+// The answer `p` gives, or 'waiting' if none comes within `ms`.
+const within = (p, ms) => Promise.race([p.then((v) => ({ v }), (e) => ({ e })), new Promise((r) => setTimeout(() => r('waiting'), ms))])
+const realFetch = globalThis.fetch
+const realSetTimeout = globalThis.setTimeout
+// Every fetch in this part goes through `avAnswer` (set per check). It is
+// in place before the bundles load, since a client may keep the fetch it
+// found then; it is put back at the end of the part.
+let avAnswer = null
+globalThis.fetch = (u, init) => (avAnswer ? avAnswer(u, init) : realFetch(u, init))
+
+// ---- F4-3: one attempt per AppView read, with a deadline -------------------
+
+const SB = await loadedWith('src/services/supabase.js', { env: AV_ENV })
+if (SB?.supabase) {
+  await group('supabase · one attempt per AppView read, and a deadline (F4-3)', async () => {
+    let calls = 0
+    try {
+      avAnswer = async () => {
+        calls++
+        throw new TypeError('Failed to fetch')
+      }
+      let t0 = Date.now()
+      let r = await SB.supabase.from('trackerapp_levels').select('did')
+      ok(!!r.error && r.data == null, 'a read that cannot reach the AppView answers an error')
+      ok(calls === 1 && Date.now() - t0 < 900, `and is asked once and says so at once (${calls} fetches in ${Date.now() - t0} ms; was 4 over about 7 s)`)
+
+      calls = 0
+      avAnswer = async () => {
+        calls++
+        return json({ code: 'PGRST002', message: 'schema cache' }, 503)
+      }
+      t0 = Date.now()
+      r = await SB.supabase.from('trackerapp_levels').select('did')
+      ok(r.status === 503 && !!r.error && calls === 1 && Date.now() - t0 < 900, `a 503 is one fetch too (${calls} in ${Date.now() - t0} ms)`)
+
+      // A connection that never answers, and one that stalls after the
+      // headers: the deadline (APPVIEW_TIMEOUT_MS, shrunk here) ends both.
+      ok(SB.APPVIEW_TIMEOUT_MS >= 5000 && SB.APPVIEW_TIMEOUT_MS <= 30000, `a deadline of 5 to 30 s (${SB.APPVIEW_TIMEOUT_MS})`)
+      globalThis.setTimeout = (fn, ms, ...a) => realSetTimeout(fn, ms === SB.APPVIEW_TIMEOUT_MS && ms ? 20 : ms, ...a)
+      const aborted = () => new DOMException('The operation was aborted.', 'AbortError')
+      avAnswer = (u, init = {}) => new Promise((_, no) => init.signal?.addEventListener('abort', () => no(aborted())))
+      let got = await within(SB.supabase.from('trackerapp_levels').select('did'), 1500)
+      ok(got !== 'waiting' && !!got.v?.error, `a fetch that never answers ends in an error (${got === 'waiting' ? 'still waiting after 1.5 s' : show(got.v?.error?.message)})`)
+      // The deadline doesn't lean on the fetch hearing its signal.
+      avAnswer = () => new Promise(() => {})
+      got = await within(SB.supabase.from('trackerapp_levels').select('did'), 1500)
+      ok(got !== 'waiting' && /AbortError/.test(got.v?.error?.message || ''), `a fetch that never answers and ignores its signal ends in an error too (${got === 'waiting' ? 'still waiting after 1.5 s' : show(got.v?.error?.message)})`)
+      avAnswer = async () => ({ status: 200, statusText: 'OK', headers: new Headers(), arrayBuffer: () => new Promise(() => {}) })
+      got = await within(SB.supabase.from('trackerapp_levels').select('did'), 1500)
+      ok(got !== 'waiting' && !!got.v?.error, `and so does a body that never ends and ignores it (${got === 'waiting' ? 'still waiting after 1.5 s' : show(got.v?.error?.message)})`)
+      avAnswer = async (u, init = {}) =>
+        new Response(
+          new ReadableStream({
+            start(c) {
+              c.enqueue(new TextEncoder().encode('[{"did":'))
+              init.signal?.addEventListener('abort', () => c.error(aborted()))
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      got = await within(SB.supabase.from('trackerapp_levels').select('did'), 1500)
+      ok(got !== 'waiting' && !!got.v?.error, `a body that stalls after the headers ends in an error too (${got === 'waiting' ? 'still waiting after 1.5 s' : show(got.v?.error?.message)})`)
+    } finally {
+      avAnswer = null
+      globalThis.setTimeout = realSetTimeout
+    }
+    // timeoutFetch hands an answer on whole, and a caller's signal still stops it.
+    const tf = SB.timeoutFetch
+    ok(typeof tf === 'function', 'timeoutFetch is exported')
+    if (typeof tf === 'function') {
+      const a = await tf(async () => new Response('{"a":1}', { status: 201, statusText: 'Created', headers: { 'content-range': '0-0/1' } }), 1000)('https://x.test/')
+      ok(a.status === 201 && a.statusText === 'Created' && a.headers.get('content-range') === '0-0/1' && (await a.text()) === '{"a":1}', 'an answer passes through: status, headers and body')
+      const empty = await tf(async () => new Response(null, { status: 204 }), 1000)('https://x.test/')
+      ok(empty.status === 204, 'a 204 with no body')
+      const ac = new AbortController()
+      const p = tf((u, init) => new Promise((_, no) => init.signal.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError')))), 60_000)('https://x.test/', { signal: ac.signal })
+      ac.abort()
+      const said = await within(p, 500)
+      ok(said !== 'waiting' && said.e?.name === 'AbortError', `the caller's own signal still stops it (${said === 'waiting' ? 'waiting' : said.e?.name})`)
+    }
+  })
+} else skip('supabase · one attempt per AppView read', esbuild ? 'supabase.js did not load' : 'esbuild is not installed')
+
+// ---- F4-4, F4-6: the Following feed -----------------------------------------
+
+const { runQuery } = await import('./preview/appview.mjs')
+const FEED_FAKES = {
+  'src/services/bskyService.js': 'export const getProfiles = async () => new Map()',
+  'src/services/levelingService.js': 'export const loadLevels = async () => new Map(); export const loadLevel = async () => null',
+  'src/hooks/useUserLevel.js': 'export const primeUserLevels = () => {}',
+  'src/services/trackerService.js': `export const TRACKER_COLLECTIONS = { entry: '${NS}.entry' }`,
+}
+const FEED = await loadedWith('src/services/feedService.js', { real: ['src/services/supabase.js'], fakes: FEED_FAKES, env: AV_ENV })
+
+// A small AppView: `tables` by name, answered through the harness's own
+// PostgREST (scripts/preview/appview.mjs#runQuery); `fail` names a table
+// that answers `status`; `seen` keeps each read of the feed view.
+function fakeAppView(tables, { fail = {}, before = null } = {}) {
+  const seen = []
+  avAnswer = async (u) => {
+    const url = new URL(String(u))
+    const name = decodeURIComponent(url.pathname.split('/').pop())
+    if (fail[name]) return json({ code: 'XX000', message: 'upstream' }, fail[name])
+    before?.(name, url, seen)
+    const { rows } = runQuery(tables[name] || [], url.searchParams)
+    if (name === 'trackerapp_feed_entries') seen.push({ url: String(u), select: url.searchParams.get('select'), rows: rows.length })
+    return json(rows)
+  }
+  return seen
+}
+
+if (FEED) {
+  await group('feedService · a failed follow-list read is not following nobody (F4-4)', async () => {
+    try {
+      let heard = null
+      fakeAppView({}, { fail: { trackerapp_follow_records: 503 } })
+      let r = await FEED.loadFollowingFeed({ did: DID, followees: [], onError: (e) => (heard = e) })
+      ok(heard != null, 'onError hears the follow list that did not come back')
+      ok(r.followingCount === null && same(r.items, []), `and the count is unknown, not 0 (${show(r)})`)
+
+      heard = null
+      fakeAppView({}, { fail: { trackerapp_block_records: 500 } })
+      r = await FEED.loadFollowingFeed({ did: DID, followees: [], onError: (e) => (heard = e) })
+      ok(heard != null && r.followingCount === null, `a failed block read with no local follows: unknown too (${show(r.followingCount)})`)
+      r = await FEED.loadFollowingFeed({ did: DID, followees: [MIRA], onError: () => {} })
+      ok(r.followingCount === 1, 'with local follows the count is still theirs')
+
+      heard = null
+      fakeAppView({ trackerapp_follow_records: [] })
+      r = await FEED.loadFollowingFeed({ did: DID, followees: [], onError: (e) => (heard = e) })
+      ok(heard == null && r.followingCount === 0, 'a follow list that came back empty is nobody (an answer)')
+      fakeAppView({ trackerapp_follow_records: [{ did: DID, subject_did: MIRA }] })
+      r = await FEED.loadFollowingFeed({ did: DID, followees: [], onError: (e) => (heard = e) })
+      ok(heard == null && r.followingCount === 1, 'and one that came back with Mira is one')
+    } finally {
+      avAnswer = null
+    }
+  })
+
+  await group('feedService · Following reads whole only the rows its page shows (F4-6)', async () => {
+    const pad = 'x'.repeat(1500) // a record's weight
+    const row = (did, n, t) => ({
+      uri: `at://${did}/${NS}.entry/${String(n).padStart(4, '0')}`,
+      did,
+      tracker_uri: `at://${did}/${NS}.number/run`,
+      tracker_kind: 'number',
+      entry_date: '2026-10-18',
+      value: n,
+      backfill: false,
+      indexed_at: new Date(Date.UTC(2026, 9, 18, 0, 0, 0) + t * 1000).toISOString(),
+      created_at: new Date(Date.UTC(2026, 9, 18, 0, 0, 0) + t * 1000).toISOString(),
+      record: { note: pad },
+    })
+    const follow = Array.from({ length: 250 }, (_, i) => `did:plc:f${String(i).padStart(3, '0')}`)
+    // Two entries each, interleaved in time, with ties on indexed_at.
+    const rows = follow.flatMap((d, i) => [row(d, i * 2, Math.floor((i * 7) % 500)), row(d, i * 2 + 1, Math.floor((i * 13 + 3) % 500))])
+    const byNewest = (a, b) => (a.indexed_at === b.indexed_at ? (a.uri < b.uri ? 1 : a.uri > b.uri ? -1 : 0) : a.indexed_at < b.indexed_at ? 1 : -1)
+    const want = [...rows].sort(byNewest).map((r) => r.uri)
+    try {
+      let seen = fakeAppView({ trackerapp_feed_entries: rows })
+      const page = await FEED.loadFollowingFeed({ did: DID, followees: follow, limit: 40, onError: () => ok(false, 'no read fails') })
+      ok(same(page.items.map((i) => i.id), want.slice(0, 40)), 'the newest 40 of all 250 accounts, newest first, ties by uri')
+      const whole = seen.filter((s) => s.select !== 'uri,indexed_at')
+      const keys = seen.filter((s) => s.select === 'uri,indexed_at')
+      const wholeRows = whole.reduce((n, s) => n + s.rows, 0)
+      ok(wholeRows === 40, `40 rows read whole, not every part's 40 (${wholeRows} in ${whole.length} reads; was 120)`)
+      ok(keys.length === Math.ceil(follow.length / FEED.FOLLOW_CHUNK), `one read of keys per part of ${FEED.FOLLOW_CHUNK} (${keys.length})`)
+      ok(seen.every((s) => s.url.length < 8192), `every URL under 8 KB (longest ${Math.max(...seen.map((s) => s.url.length))})`)
+      ok(page.followingCount === 250, 'the count is the list read')
+
+      seen = fakeAppView({ trackerapp_feed_entries: rows })
+      const next = page.items.length ? await FEED.loadFollowingFeed({ did: DID, followees: follow, limit: 40, before: page.items.at(-1).cursor }) : { items: [] }
+      ok(same(next.items.map((i) => i.id), want.slice(40, 80)), 'page two carries on from the cursor')
+
+      // A short list is one read, as it was.
+      seen = fakeAppView({ trackerapp_feed_entries: rows })
+      const few = await FEED.loadFollowingFeed({ did: DID, followees: follow.slice(0, 30), limit: 10 })
+      const wantFew = rows.filter((r) => follow.slice(0, 30).includes(r.did)).sort(byNewest).slice(0, 10).map((r) => r.uri)
+      ok(seen.length === 1 && seen[0].select === '*' && same(few.items.map((i) => i.id), wantFew), `30 accounts: one read of whole rows (${seen.length})`)
+
+      // A row that leaves the feed between the two reads (deleted, its
+      // tracker taken off the profile): the page fills from keys the merge
+      // vouches for.
+      const gone = want[4]
+      const left = rows.filter((r) => r.uri !== gone)
+      seen = fakeAppView({ trackerapp_feed_entries: rows }, { before: (name, url) => name === 'trackerapp_feed_entries' && url.searchParams.get('select') === '*' && rows.length !== left.length && rows.splice(0, rows.length, ...left) })
+      const filled = await FEED.loadFollowingFeed({ did: DID, followees: follow, limit: 40 })
+      ok(same(filled.items.map((i) => i.id), want.filter((u) => u !== gone).slice(0, 40)), 'a row gone between the reads: the page is still the newest 40 there are')
+
+      // …but never from past what a part that was cut off may still hold:
+      // part one's accounts logged lately, part two's long ago.
+      const recent = follow.slice(0, 100).map((d, i) => row(d, 9000 + i, 1000 + i))
+      const old = follow.slice(100, 130).map((d, i) => row(d, 8000 + i, i))
+      const both = [...recent, ...old]
+      const order = [...both].sort(byNewest).map((r) => r.uri)
+      const lost = order[4]
+      const kept = both.filter((r) => r.uri !== lost)
+      seen = fakeAppView({ trackerapp_feed_entries: both }, { before: (name, url) => name === 'trackerapp_feed_entries' && url.searchParams.get('select') === '*' && both.length !== kept.length && both.splice(0, both.length, ...kept) })
+      const short = await FEED.loadFollowingFeed({ did: DID, followees: follow.slice(0, 130), limit: 40 })
+      const keptOrder = order.filter((u) => u !== lost)
+      const n = short.items.length
+      ok(n >= 39 && same(short.items.map((i) => i.id), keptOrder.slice(0, n)), `the page is the newest there are, never a row from past the cut (${n} items${short.items.some((i) => old.some((o) => o.uri === i.id)) ? ', one of them from part two' : ''})`)
+      const after = n ? await FEED.loadFollowingFeed({ did: DID, followees: follow.slice(0, 130), limit: 40, before: short.items.at(-1).cursor }) : { items: [] }
+      ok(after.items[0]?.id === keptOrder[n], 'and the next page starts where it stopped, skipping nothing')
+    } finally {
+      avAnswer = null
+    }
+  })
+} else skip('feedService · the Following feed', esbuild ? 'feedService.js did not load' : 'esbuild is not installed')
+
+// ---- F4-2: the level shown --------------------------------------------------
+
+const LV = await loadedWith('src/hooks/useLeveling.js', {
+  fakes: { 'src/services/levelingService.js': 'export const loadLevel = (...a) => globalThis.__loadLevel(...a)' },
+})
+if (LV) {
+  await group('useLeveling · an AppView answer behind your writes never lowers your level (F4-2)', async () => {
+    const shown = LV.levelShown
+    ok(typeof shown === 'function', 'levelShown is exported')
+    if (typeof shown !== 'function') return
+    const eight = cumulativeXpForLevel(8)
+    const local = levelingFromXp(eight + 5) // a write just crossed into level 8
+    let s = shown(local, eight - 10) // the AppView has not indexed it yet
+    ok(s.level === 8 && s.xp === eight + 5 && s.source === 'local', `a read made at the write: level 8 from this device (${show({ level: s.level, xp: s.xp, source: s.source })})`)
+    s = shown(local, eight + 40)
+    ok(s.level === 8 && s.xp === eight + 40 && s.source === 'appview', 'a higher total (a referral this device cannot see) wins')
+    s = shown(local, eight + 5)
+    ok(s.xp === eight + 5 && s.source === 'appview', 'the same total: the AppView')
+    s = shown(local, null)
+    ok(s.xp === eight + 5 && s.source === 'local', 'no answer yet: this device')
+    ok(shown(local, 'nope').source === 'local', 'a total that is not a number: this device')
+    ok(same(Object.keys(shown(local, null)).sort(), ['level', 'progress', 'source', 'title', 'xp']), 'the fields it sets')
+
+    // Every mounted useLeveling asks once per change, together.
+    const share = LV.sharedLevelRead
+    ok(typeof share === 'function', 'sharedLevelRead is exported')
+    if (typeof share !== 'function') return
+    const asked = []
+    let answer = null
+    globalThis.__loadLevel = (did) => {
+      asked.push(did)
+      return new Promise((r) => (answer = r))
+    }
+    const a = share(DID, 100)
+    const b = share(DID, 100)
+    ok(asked.length === 1, `two screens at one change: one read (${asked.length})`)
+    answer({ did: DID, xp: 90 })
+    ok((await a) === 90 && (await b) === 90, 'both hear its answer')
+    share(DID, 100)
+    ok(asked.length === 2, 'a later read asks again (only a read in flight is shared)')
+    answer(null)
+    share(DID, 120)
+    share(MIRA, 120)
+    ok(asked.length === 4, 'a new count, or another account, is its own read')
+    globalThis.__loadLevel = () => Promise.reject(new Error('offline'))
+    ok((await share('did:plc:x', 1)) === null, 'a read that throws is no answer')
+  })
+} else skip('useLeveling · the level shown', esbuild ? 'useLeveling.js did not load' : 'esbuild is not installed')
+
+// ---- F4-8: someone's streak, cached only when it is an answer -------------
+
+const PS = await loadedWith('src/hooks/usePeopleStreak.js', {
+  fakes: {
+    'src/utils/didResolver.js': `
+export const getRecordFromPds = (...a) => globalThis.__pds.get(...a)
+export const listRecordsFromPds = async () => ({ records: [] })
+export const resolvePdsEndpoint = async (did) => ({ did, pdsEndpoint: 'https://pds.test' })`,
+    'src/services/trackerService.js': `export const TRACKER_COLLECTIONS = { preferences: '${NS}.preferences', checkins: '${NS}.checkins', checkin: '${NS}.checkin' }`,
+  },
+})
+if (PS) {
+  await group('usePeopleStreak · a failed read is asked again, an answer is kept (F4-8)', async () => {
+    const load = PS.loadPeopleStreak
+    ok(typeof load === 'function', 'loadPeopleStreak is exported')
+    if (typeof load !== 'function') return
+    const fail = (status) => Object.assign(new Error(`getRecord ${status}`), { status })
+    const asked = []
+    let checkins = () => Promise.reject(fail(503))
+    let prefs = () => Promise.resolve({ value: { showStreak: true } })
+    globalThis.__pds = {
+      get: (did, coll) => {
+        asked.push(`${did} ${coll.split('.').pop()}`)
+        return coll.endsWith('.checkins') ? checkins() : prefs()
+      },
+    }
+    const said = await within(load('did:plc:blip'), 500)
+    ok(said !== 'waiting' && said.e?.status === 503, `a 503 on their check-ins is a failed read, not no streak (${said === 'waiting' ? 'waiting' : said.e ? `rejected ${said.e.status}` : `answered ${show(said.v)}`})`)
+    checkins = () => Promise.resolve({ value: { checkins: [] } })
+    asked.length = 0
+    const again = await within(load('did:plc:blip'), 500)
+    ok(again !== 'waiting' && !again.e && asked.includes('did:plc:blip checkins'), `and the next visit asks again (${show(asked)})`)
+    asked.length = 0
+    await load('did:plc:blip')
+    ok(asked.length === 0, 'the answer it got is kept for the session')
+
+    checkins = () => Promise.reject(fail(400))
+    ok((await load('did:plc:none')) === null, 'no check-ins record (400 RecordNotFound) is an answer: no streak')
+    asked.length = 0
+    ok((await load('did:plc:none')) === null && asked.length === 0, 'and is kept')
+    prefs = () => Promise.reject(fail(404))
+    ok((await load('did:plc:noprefs')) === null, 'no preferences record (404) is an answer: no streak')
+    prefs = () => Promise.reject(fail(502))
+    const p = await within(load('did:plc:prefsdown'), 500)
+    ok(p !== 'waiting' && p.e?.status === 502, 'a 502 on their preferences is a failed read')
+    prefs = () => Promise.resolve({ value: { showStreak: false } })
+    ok((await load('did:plc:prefsdown')) === null, 'asked again, they keep it to themselves')
+  })
+} else skip('usePeopleStreak · the cache', esbuild ? 'usePeopleStreak.js did not load' : 'esbuild is not installed')
+
+// ---- F4-7: a GIF goes up without its metadata blocks ------------------------
+
+{
+  const bytes = (...parts) => Uint8Array.from(parts.flatMap((p) => (typeof p === 'string' ? [...p].map((c) => c.charCodeAt(0)) : p)))
+  const ascii = (b) => String.fromCharCode(...b)
+  // The 43-byte GIF89a: a 2-colour table, a graphic control block, one
+  // 1×1 image and the trailer.
+  const HEAD = bytes('GIF89a', [1, 0, 1, 0, 0x80, 0, 0], [0, 0, 0, 255, 255, 255])
+  const GCE = bytes([0x21, 0xf9, 4, 1, 0, 0, 0, 0])
+  const IMAGE = bytes([0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0], [2, 2, 0x44, 1, 0])
+  const END = bytes([0x3b])
+  const LOOP = bytes([0x21, 0xff, 11], 'NETSCAPE2.0', [3, 1, 0, 0, 0])
+  const sub = (s) => [s.length, ...[...s].map((c) => c.charCodeAt(0))]
+  const COMMENT = bytes([0x21, 0xfe], sub('Shot at 51.5072N 0.1276W by Alex'), [0])
+  const XMP = bytes([0x21, 0xff, 11], 'XMP DataXMP', sub('<x:xmpmeta><exif:GPSLatitude>51,30.43N</exif:GPSLatitude></x:xmpmeta>'), [0])
+  const ICC = bytes([0x21, 0xff, 11], 'ICCRGBG1012', sub('Apple Display P3 Alex MacBook'), [0])
+  const TEXT = bytes([0x21, 0x01, 12, 0, 0, 0, 0, 1, 0, 1, 0, 8, 8, 0, 1], sub('hidden words'), [0])
+  const LOOP_STUFFED = bytes([0x21, 0xff, 11], 'NETSCAPE2.0', [3, 1, 5, 0], sub('serial 0042'), [0])
+  const cat = (...p) => {
+    const out = new Uint8Array(p.reduce((n, x) => n + x.length, 0))
+    let i = 0
+    for (const x of p) {
+      out.set(x, i)
+      i += x.length
+    }
+    return out
+  }
+  const plain = cat(HEAD, GCE, IMAGE, END)
+  const tagged = cat(HEAD, COMMENT, LOOP, XMP, ICC, GCE, IMAGE, END, bytes('junk after the trailer'))
+  group('images · a GIF keeps its frames and loses its metadata (F4-7)', () => {
+    const cut = IMG.gifWithoutMetadata
+    ok(typeof cut === 'function', 'gifWithoutMetadata is exported')
+    if (typeof cut !== 'function') return
+    ok(cut(plain) === plain, 'a GIF with nothing to cut is the same bytes')
+    const clean = cut(tagged)
+    ok(clean && same([...clean], [...cat(HEAD, LOOP, GCE, IMAGE, END)]), 'the comment, XMP, colour profile and bytes after the trailer are cut; the loop, timing and image kept byte for byte')
+    ok(clean && !/GPS|Alex|XMP|ICC|junk/.test(ascii(clean)), 'nothing of them is left')
+    ok(same([...(cut(cat(HEAD, LOOP_STUFFED, GCE, IMAGE, END)) || [])], [...cat(HEAD, bytes([0x21, 0xff, 11], 'NETSCAPE2.0', [3, 1, 5, 0, 0]), GCE, IMAGE, END)]), 'a loop block keeps its count and nothing tucked in after it')
+    ok(same([...(cut(cat(HEAD, GCE, TEXT, GCE, IMAGE, END)) || [])], [...plain]), 'a plain-text block goes with the timing block that was for it')
+    ok(cut(cat(HEAD, GCE, IMAGE)) === null, 'a GIF cut off before its trailer is not vouched for')
+    ok(cut(cat(HEAD, bytes([0x99]), IMAGE, END)) === null, 'nor one with a block that is not a GIF block')
+    ok(cut(bytes('GIF89a')) === null && cut(bytes([0x89, 0x50, 0x4e, 0x47])) === null && cut(null) === null, 'nor bytes that are not a GIF')
+    ok(IMG.keepsOriginal('image/gif', null) === true && IMG.keepsOriginal('image/gif', plain) === true, 'a GIF keeps its format')
+    ok(IMG.keepsOriginal('image/gif', bytes('GIF89a')) === false, 'one that does not read as a GIF is redrawn')
+  })
+  await group('images · prepareImage sends the cut GIF (F4-7)', async () => {
+    const file = new File([tagged], 'loop.gif', { type: 'image/gif' })
+    const up = await IMG.prepareImage(file)
+    const sent = new Uint8Array(await up.arrayBuffer())
+    ok(up.type === 'image/gif' && !/GPS|XMP|Alex/.test(ascii(sent)), `a small GIF with a comment and XMP goes up without them (${up === file ? 'the original file' : `${sent.length} bytes`})`)
+    ok(same([...sent], [...cat(HEAD, LOOP, GCE, IMAGE, END)]), 'as the cut bytes')
+    const tidy = new File([plain], 'dot.gif', { type: 'image/gif' })
+    ok((await IMG.prepareImage(tidy)) === tidy, 'one with nothing to cut goes up as it is')
+  })
+}
+
+globalThis.fetch = realFetch
 
 /* ==========================================================================
    Import rules

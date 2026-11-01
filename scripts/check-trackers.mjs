@@ -502,5 +502,78 @@ await group('a tracker whose group closed: what the store still lets through sta
   ok(/onClick=\{\(\) => setConfirm\(true\)\}>\s*\n\s*Delete \{name\}/.test(more) && !/locked\(\(\) => setConfirm\(true\)\)/.test(more), 'V2: More’s Delete is never held for a closed group (the store deletes there)')
 })
 
+await group('the log sheet’s privacy sentence names where the tracker is (F2-4)', async () => {
+  const at = (type, skey = 'self', authority = 'did:plc:me') => `at://${authority}/space/to.atpota.tracker.${type}/${skey}/did:plc:me/to.atpota.tracker.number/3rides`
+  const rides = (type, skey, authority) => ({ uri: at(type, skey, authority), substrate: 'number', value: { name: 'Rides' } })
+  const hosted = rides('hostedGroup', 'self', 'did:plc:group')
+  // A group host's group its admins opened to anyone (readableBy public, spaceStore's row `open`).
+  const open = lg.privacyFor(hosted, 'entry and its note', { group: { kind: 'hosted', open: true } })
+  eq(open.text, 'Rides’s group is open to anyone, so anyone can read this entry and its note.', 'opened to anyone: anyone reads it')
+  ok(open.open === true && open.kind === 'space', 'still a space (the not-encrypted sentence follows)')
+  eq(lg.privacyFor(hosted, 'match', { group: { kind: 'hosted', open: false } }).text, 'Rides is in a group, so only the people its admins let in can ask for this match.', 'a group host’s private group')
+  eq(lg.privacyFor(hosted).text, 'Rides is in a group, so only the people its admins let in can ask for this entry.', 'its row not known: its admins decide')
+  eq(lg.privacyFor(rides('group', '3kgroup', 'did:plc:me')).text, 'Rides is in a private group, so only its members can ask for this entry.', 'a group this app made')
+  eq(lg.privacyFor(rides('personal')).text, 'Rides is in your private space, so only you can ask for this entry.', 'your own space: only you')
+  for (const p of [open, lg.privacyFor(hosted), lg.privacyFor(rides('group', '3kgroup')), lg.privacyFor(rides('personal'))]) ok(!/—/.test(p.text), `plain: ${p.text}`)
+  ok(!/space/.test(lg.privacyFor(rides('group', '3kgroup')).text) && !/space/.test(lg.privacyFor(hosted).text), 'a group is never called a space')
+  // The page's "Who can see it" row, told the same row (spacesView#trackerVisibility).
+  const V = await import('../src/utils/spacesView.js')
+  eq(V.trackerVisibility(tp.visibilityOf(hosted), { kind: 'hosted', open: true }).word, 'Open to anyone', 'the row says who can')
+  eq(V.trackerVisibility(tp.visibilityOf(hosted), { kind: 'hosted', open: false }).word, 'A private space', 'a private one keeps its word')
+  eq(V.trackerVisibility(tp.visibilityOf(T('Run')), { kind: 'hosted', open: true }).word, 'Public', 'a public tracker is as it was')
+  // The sheets read the group's row from spaceStore (LogSheet, the match sheets).
+  const { readFileSync } = await import('node:fs')
+  const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  ok(/privacyFor\(tracker, kind === 'match'[^\n]*, \{ group \}\)\n/.test(src('src/screens/log/LogSheet.jsx')), 'the log sheet passes the group')
+  for (const f of ['src/screens/tracker/game/MatchSheet.jsx', 'src/screens/tracker/game/GameFoot.jsx']) ok(/useEntryPrivacy\(tracker, 'match'\)/.test(src(f)) && !/privacyFor\(/.test(src(f)), `${f}: through useEntryPrivacy`)
+  ok(/trackerVisibility\(visibilityOf\(tracker\), group\)/.test(src('src/screens/tracker/TrackerBody.jsx')) && /groupRowFor\(space, sp\)/.test(src('src/screens/tracker/TrackerBody.jsx')), 'the page’s row reads the group’s row (visits too)')
+  ok(/trackerVisibility\(\{ kind: 'space', word: 'A private space' \}, row\)\.word/.test(src('src/screens/tracker/settings/WhoFields.jsx')), 'and so does Sharing in its settings')
+})
+
+await group('a refused save never says Saved (I4)', async () => {
+  // useTrackerSettings#save, More's Archive, the foot's repeat, the session
+  // edit, a challenge's edit and a folder's: each checks the store's answer
+  // before its success words ({ ok: false } is CLOSED_REFUSAL and the rest).
+  const { readFileSync } = await import('node:fs')
+  const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  const hook = src('src/hooks/useTrackerSettings.js')
+  const save = hook.slice(hook.indexOf('const save = useCallback('), hook.indexOf('const reset = useCallback('))
+  ok(/const res = await updateTracker\(cur, p\)\s*\n[^\n]*\n[^\n]*\n\s*if \(res\?\.ok === false\) return false/.test(save), 'settings: a refused tracker write returns before Saved, the edit kept')
+  ok(save.indexOf('res?.ok === false') < save.indexOf("pushToast(partly ?"), 'and the check comes before the toast')
+  ok(/toggleCheckinTracker\(id, uri\)\) == null\) partly = true/.test(save) && /toggleFolderMember\(folder, uri\)\)\?\.ok === false\) partly = true/.test(save), 'a refused check-in or folder change is not a whole save')
+  ok(/const res = await toggleArchive\(tracker\)\s*\n[^\n]*\n\s*if \(res\?\.ok === false\) return/.test(src('src/screens/tracker/settings/MoreSection.jsx')), 'More: Archive checks before "is archived"')
+  ok(/const res = await addRow\(tracker, \{ fields: row\.value\.fields \}\)[\s\S]{0,160}if \(res\?\.ok === false\) break/.test(src('src/screens/tracker/TrackerFoot.jsx')), 'the foot: the repeat counts only rows that went')
+  ok(/const res = await editTimeEntry\(tracker, entry, patch\)\s*\n\s*if \(res\?\.ok\) done\('Saved the session'\)/.test(src('src/screens/log/LogSheet.jsx')), 'the log sheet: a session edit checks first')
+  ok(/const put = await updateChallenge\(challenge, res\.fields\)[\s\S]{0,140}if \(put\?\.ok === false\) return/.test(src('src/screens/challenge/Challenge.jsx')), 'a challenge’s edit checks first')
+  ok(/\(await updateFolder\(folder, \{ name: trimmed, members \}\)\)\?\.ok === false\) return/.test(src('src/screens/trackers/FolderTools.jsx')), 'a folder’s edit checks first')
+})
+
+await group('a closed group: the match in play and the running clock only read (wave 4 still open)', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  const game = src('src/screens/tracker/game/GameParts.jsx')
+  const top = game.slice(game.indexOf('export function GameTop('), game.indexOf('export default function GameParts('))
+  ok(/const readOnly = !!tracker\.value\?\.archivedAt \|\| !!closedLockOf\(tracker\)/.test(top), 'GameTop reads the lock')
+  ok(/editable=\{!readOnly\}/.test(top) && /readOnly \? undefined : \(/.test(top) && !/editable=\{!archived\}/.test(top), 'no scoring, Change or Discard there')
+  const time = src('src/screens/tracker/time/TimeParts.jsx')
+  const here = time.slice(time.indexOf('function RunningHere('), time.indexOf('function useTrackerConflicts('))
+  ok(/const locked = !!closedLockOf\(tracker\)/.test(here) && /\{!compact && !locked && \(/.test(here), 'the running clock’s Discard goes (Stop in the foot still ends it)')
+  ok(/tracker\.value\?\.archivedAt \|\| closedLockOf\(tracker\) \? undefined/.test(time), 'today’s sessions only read')
+  const V = await import('../src/utils/spacesView.js')
+  const foot = src('src/screens/tracker/TrackerFoot.jsx')
+  ok(/\{stops \? `\$\{lock\.line\} \$\{CLOSED_STOP_WORDS\}` : lock\.line\}/.test(foot), 'beside a live Stop, the line says Stop still works')
+  eq(V.CLOSED_STOP_WORDS, 'Stop still works, and keeps the session on this device.', 'its words')
+})
+
+await group('an uncounted distinct connection names the values, not the records (wave 4 still open)', async () => {
+  const { connectionNoteWords } = await import('../src/screens/tracker/settings/connectionNote.js')
+  const plays = connectionNoteWords('uncounted', { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName' })
+  ok(plays && !/which ones are new/.test(plays.settings), 'never "which ones": the plays aren’t what is new')
+  ok(/which values are new/.test(plays.settings), `the values in its field are (${plays?.settings})`)
+  ok(/but it counts every /.test(plays.settings), 'and a count of the records says it counts something else')
+  eq(connectionNoteWords('uncounted', { collection: 'app.bsky.feed.post', metric: 'distinct', field: 'langs' }).settings, 'There are too many posts to tell which values are new, so nothing new is counted. Counting how many posts there are would work, but it counts every post, not just new values.', 'the words')
+  ok(!/—/.test(plays.settings), 'no em dash')
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 process.exit(failures ? 1 : 0)

@@ -112,7 +112,7 @@ import {
 import { openBskyCompose } from '../../state/uiStore.js'
 import { dismissToast, pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
-import { useSpaces } from '../../state/spaceStore.js'
+import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -482,7 +482,9 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
     }
     setBusy(true)
     try {
-      await updateChallenge(challenge, res.fields)
+      const put = await updateChallenge(challenge, res.fields)
+      // Refused (its group closed to you): the store's toast says why, and the sheet keeps the edit.
+      if (put?.ok === false) return
       // Your copy made for it aims where everyone does.
       if (res.fields.goal && copy) await updateTracker(copy, { goal: res.fields.goal })
       pushToast(`${res.fields.name} is saved.`)
@@ -574,7 +576,7 @@ function Page({ challenge }) {
   const space = spaceOf(challenge)
   // The group it is in, as your list has it (a group host's says who can read it).
   const sp = useSpaces()
-  const groupRow = space ? (sp.groups || []).find((g) => g.uri === space) || null : null
+  const groupRow = space ? groupRowFor(space, sp) : null
   const participation = (participations || []).find((p) => p.value?.challenge === challenge.uri) || null
   const joined = !!participation
   // No place of yours in the store proves you aren't in it only once the

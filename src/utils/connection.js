@@ -118,18 +118,32 @@ export function startOfLocalDay(date) {
 }
 
 /**
+ * Is a connection's day the day its records were written (the source's
+ * usual date: createdAt, or teal.fm's playedTime), so a record's day falls
+ * at or before its key's time? A "Day from" another field (an event's own
+ * start, say) can fall on any day, after its key's time too.
+ */
+export function datedByKey(connection) {
+  const dateField = connection?.dateField || 'createdAt'
+  return dateField === 'createdAt' || dateField === usualDateField(connection?.collection)
+}
+
+/**
  * The last day a read that stopped at its page cap may have seen only part
  * of (YYYY-MM-DD), so a sync leaves it and every day before it as they are.
  * listRecords pages newest first by record key; when the last record read
  * has a TID key, every record made after it was read, so the cut is that
  * record's day, by its key's time or its own date, whichever is later.
- * When its key isn't a TID the order says nothing about time, and no day
- * counts as whole ('9999-12-31'). `oldest` is { at, value } from
- * connectionService.listForeignRecords; null (nothing read) is no cut.
+ * That holds only while a record's day falls at or before its key's time
+ * (datedByKey): with a "Day from" another field, a record not read can
+ * fall on any day, so no day counts as whole ('9999-12-31'). Nor does any
+ * when the last key isn't a TID (the order says nothing about time).
+ * `oldest` is { at, value } from connectionService.listForeignRecords;
+ * null (nothing read) is no cut.
  */
 export function partialReadFloor(oldest, connection) {
   if (!oldest) return null
-  if (oldest.at == null) return '9999-12-31'
+  if (oldest.at == null || !datedByKey(connection)) return '9999-12-31'
   const byKey = localDateOf(new Date(oldest.at).toISOString())
   const byDate = recordLocalDate(oldest.value, connection?.dateField || 'createdAt')
   return byDate && byDate > byKey ? byDate : byKey

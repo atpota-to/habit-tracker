@@ -15,7 +15,11 @@ export const PATREON_URL = import.meta.env.VITE_PATREON_URL || ''
 export const stripeEnabled = !!BACKEND_URL
 
 // Submit a hidden form so the browser follows Stripe's 303 redirect. `fields`
-// values are strings.
+// values are strings. The whole window navigates, so the backend answers a
+// form POST only with a 303: to Stripe, or back to /settings with
+// `?support=error&reason=…` or `?support=already` when it can't go on
+// (backend lib/stripe#supportReturnUrl), which hooks/useSupportReturn says in
+// a toast. A JSON answer would leave the app on a raw page.
 function postForm(action, fields) {
   const form = document.createElement('form')
   form.method = 'POST'

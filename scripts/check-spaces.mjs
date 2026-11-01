@@ -846,8 +846,9 @@ await store.refreshSpaces({ force: true })
 agent.com.atproto.space.listSpaces = listSpaces
 S.writtenKept = store.allSpaceUris().includes(WRITTEN)
 // The last refusal is kept in this device's cache: a cold launch knows the
-// group is closed before any read (writes refused), though its records carry
-// no held code until a read this session says so.
+// group is closed before any read (writes refused), and its records carry
+// the code at once (interface item 4); a read this session that comes back
+// open clears both.
 readSpaceAnswer = refusedWith('deleted')
 await readNow()
 store.resetSpaces()
@@ -857,6 +858,8 @@ await relaunch
 await settle()
 S.coldAfterRead = sayOf(THEIRS)
 readSpaceAnswer = async () => ({ records: [], writers: [], partial: false })
+await readNow()
+S.coldThenOpen = sayOf(THEIRS)
 // ownListing: 'error' while your own groups haven't been listed whole this
 // session (an empty list isn't none), 'ready' once they have, and it stays.
 store.resetSpaces()
@@ -970,9 +973,10 @@ group('the store against a fake agent and group host', () => {
     eq(S.switchedOff, ['Group a', 'grpa.opensocial.fyi', 'deactivated', false])
     eq([S.cachedNames?.name, S.cachedNames?.handle], ['Group a', 'grpa.opensocial.fyi'], 'kept in this device’s cache too')
   })
-  check('a cold launch takes the last refusal from the cache: closed, though nothing is held until a read', () => {
-    eq(S.coldSays, ['deleted', null, 'closed'])
+  check('a cold launch takes the last refusal from the cache: closed, and its records held at once (I4)', () => {
+    eq(S.coldSays, ['deleted', 'deleted', 'closed'])
     eq(S.coldAfterRead, ['deleted', 'deleted', 'closed'], 'the listing’s read this session says it again')
+    eq(S.coldThenOpen, [null, null, 'open'], 'a read this session that came back open clears it')
   })
   check('ownListing: ready once your own groups listed whole this session, else error; idle signed out (D7)', () => {
     eq(S.ownListingAfterInit, 'ready')
@@ -1011,6 +1015,274 @@ group('who is in a group (loadGroupMembers)', () => {
     eq(M.owner.members.map((m) => [m.did, m.joined]), [['did:plc:owner', true], ['did:plc:joined', true], ['did:plc:added', false]]))
 })
 
+// ---- your own records read whole, why a read failed, links into a group ----
+//
+// critic-1 / B2-1 (I1): listSpaceRecords pages to the end at the alpha's
+// largest page, says when it stopped short, and loadSpaceBundle names how
+// sure each failed collection is (failedWhy) and which were cut (truncated).
+// A /spaces/read answer naming failures is partial whatever their codes.
+// F2-2: a sign-in that doesn't cover a type keeps that type's last listing.
+// F2-1 (I3): Delete what I wrote says what it cleared. The loadMembers note:
+// a partial read of who is in a group is kept as partial. F2-5: a record's
+// link into a group that isn't yours reads nothing until you say to.
+
+const W = {}
+// An export these checks name, or a stand-in that says it is missing (so a
+// tree without it fails the check rather than the run).
+const exp = (mod, name) => (typeof mod?.[name] === 'function' ? mod[name] : () => `no ${name}`)
+{
+  const ENTRY = TRACKER_COLLECTIONS.entry
+  const NUMBER = TRACKER_COLLECTIONS.number
+  // A host with the alpha's com.atproto.space.listRecords: newest key first,
+  // 1 to 1000 a page, a cursor only with a full page.
+  const alphaHost = (n, { failAbove = null, endless = false, loop = false } = {}) => {
+    const rows = Array.from({ length: n }, (_, i) => ({
+      collection: ENTRY,
+      rkey: `e${String(i).padStart(6, '0')}`,
+      cid: `c${i}`,
+      value: { $type: ENTRY, tracker: `${PERSONAL}/${ME}/${NUMBER}/t${i % 10}`, trackerKind: 'number', date: '2026-10-01', value: 1 },
+    })).sort((a, b) => (a.rkey < b.rkey ? 1 : -1))
+    const asked = []
+    let served = 0
+    const listRecords = async (p) => {
+      const limit = Number(p.limit ?? 50)
+      asked.push(limit)
+      if (!(limit >= 1 && limit <= 1000)) throw xrpcError(400, 'InvalidRequest', 'limit must be 1 to 1000')
+      // The backend couldn't hand a page this long back (no JSON answer).
+      if (failAbove && limit > failAbove) throw Object.assign(new Error('Proxy call failed (500)'), { status: 500, bodyless: true })
+      if (p.collection !== ENTRY) return { data: { records: [] } }
+      // A broken host: always one more page (endless), or the same cursor again (loop).
+      if (endless) return { data: { records: [{ ...rows[0], rkey: `x${served}` }], cursor: `k${served++}` } }
+      if (loop) return { data: { records: [{ ...rows[0], rkey: `y${served++}` }], cursor: 'same' } }
+      const from = p.cursor ? rows.findIndex((r) => r.rkey < p.cursor) : 0
+      const page = from < 0 ? [] : rows.slice(from, from + limit)
+      return { data: { records: page, ...(page.length === limit ? { cursor: page.at(-1).rkey } : {}) } }
+    }
+    return { asked, agent: { com: { atproto: { space: { listRecords } } } } }
+  }
+  const whole = alphaHost(6200)
+  const rows = await svc.listSpaceRecords(whole.agent, PERSONAL, ME, ENTRY)
+  W.whole = [rows.length, rows.truncated === true, new Set(rows.map((r) => r.rkey)).size, whole.asked]
+  const bundleHost = alphaHost(6200)
+  const bundle = await svc.loadSpaceBundle(bundleHost.agent, ME, PERSONAL)
+  W.bundle = [Object.values(bundle.entriesByTracker).reduce((n, l) => n + l.length, 0), bundle.failed, bundle.truncated, bundle.failedWhy]
+  const halving = alphaHost(600, { failAbove: 250 })
+  const halved = await svc.listSpaceRecords(halving.agent, PERSONAL, ME, ENTRY)
+  W.halved = [halved.length, halving.asked]
+  const smallest = alphaHost(600, { failAbove: 50 })
+  W.tooLarge = await svc.listSpaceRecords(smallest.agent, PERSONAL, ME, ENTRY).then(
+    () => 'read',
+    (e) => [e.status, smallest.asked],
+  )
+  const endless = alphaHost(1, { endless: true })
+  const cut = await svc.listSpaceRecords(endless.agent, PERSONAL, ME, ENTRY)
+  W.endless = [cut.length, cut.truncated === true, endless.asked.length]
+  const endlessBundle = await svc.loadSpaceBundle(alphaHost(1, { endless: true }).agent, ME, PERSONAL)
+  W.endlessBundle = [endlessBundle.truncated, endlessBundle.failed, Object.values(endlessBundle.entriesByTracker).reduce((n, l) => n + l.length, 0)]
+  const looping = alphaHost(1, { loop: true })
+  const looped = await svc.listSpaceRecords(looping.agent, PERSONAL, ME, ENTRY)
+  W.loop = [looped.length, looped.truncated === true]
+
+  // How sure each failed collection's failure is, in a group space (its
+  // challenges and participants are read too).
+  const C = TRACKER_COLLECTIONS
+  const refusedAs = (code) => Object.assign(new Error('Space read refused'), { code: 'SpaceRefused', refused: code, status: 200 })
+  const failures = {
+    [C.entry]: xrpcError(503, 'Unavailable'),
+    [C.folder]: xrpcError(400, 'SpaceNotFound', 'Space not found'),
+    [C.number]: xrpcError(403, 'ScopeMissingError', 'Missing required scope'),
+    [C.time]: refusedAs('deleted'),
+    [C.list]: Object.assign(new Error('The server didn’t answer in time.'), { code: 'TIMEOUT', name: 'TimeoutError' }),
+    [C.dataset]: refusedAs('scope'),
+    [C.game]: xrpcError(429, 'RateLimitExceeded'),
+    [C.challenge]: refusedAs('a-code-from-a-newer-backend'),
+    [C.challengeParticipant]: xrpcError(404, 'XRPCNotSupported'),
+  }
+  const whyAgent = {
+    com: {
+      atproto: {
+        space: {
+          listRecords: async (p) => {
+            if (failures[p.collection]) throw failures[p.collection]
+            return { data: { records: [] } }
+          },
+        },
+      },
+    },
+  }
+  const why = await svc.loadSpaceBundle(whyAgent, ME, THEIRS)
+  W.why = [why.failed, why.failedWhy, why.truncated]
+
+  // A /spaces/read answer that names failures is a partial read, whatever
+  // the codes; never a refusal.
+  W.readCalls = []
+  let answer = null
+  const readClient = { readSpace: async (...a) => (W.readCalls.push(a), answer) }
+  const failuresRead = async (failuresList, extra = {}) => {
+    answer = { space: THEIRS, records: [], writers: [], partial: false, truncated: false, failures: failuresList, ...extra }
+    return svc.readAcrossMembers(readClient, THEIRS, [C.folder]).then(
+      (out) => [out.partial, out.truncated, out.failures.length],
+      (e) => ['threw', e.code, e.refused],
+    )
+  }
+  W.failureCodes = [
+    await failuresRead([{ did: 'did:plc:a', code: 'budget', collections: [C.folder] }]),
+    await failuresRead([{ did: 'did:plc:a', code: 'refused' }]),
+    await failuresRead([{ did: 'did:plc:a', code: 'a-code-from-a-newer-backend' }, 'junk', null]),
+    await failuresRead([], { truncated: true }),
+    await failuresRead([]),
+  ]
+  const cutOut = { failures: [{ did: 'did:plc:a', code: 'truncated', collections: [C.entry] }, { did: 'did:plc:b', code: 'timeout', collections: [C.entry] }, { did: 'did:plc:c', code: 'truncated' }] }
+  const cutShort = exp(svc, 'readCutShort')
+  W.cutShort = [cutShort(cutOut, 'did:plc:a', C.entry), cutShort(cutOut, 'did:plc:a', C.number), cutShort(cutOut, 'did:plc:b', C.entry), cutShort(cutOut, 'did:plc:c', C.entry), cutShort({}, 'did:plc:a', C.entry)]
+
+  // The store: a sign-in whose grant doesn't cover hosted groups keeps the
+  // hosted group last listed (F2-2), and reads nothing from it.
+  store.resetSpaces()
+  localStorage.setItem(`tracker-spaces-${ME}`, JSON.stringify({ v: 2, supported: true, personal: PERSONAL, listed: { personal: [PERSONAL], group: [THEIRS], hostedGroup: [HOSTED_A] } }))
+  localStorage.setItem(`tracker-spaces-support-${ME}`, JSON.stringify({ v: true }))
+  svc.resetSupportCache()
+  localStorage.setItem(`tracker-spaces-support-${ME}`, JSON.stringify({ v: true }))
+  const cleared = []
+  let failClear = false
+  let membersAnswer = async () => ({ records: [], writers: [], partial: false })
+  W.storeReads = []
+  const agent2 = {
+    com: {
+      atproto: {
+        space: {
+          ...agent.com.atproto.space,
+          clearRecords: async (p) => {
+            if (failClear) throw xrpcError(503, 'Unavailable')
+            cleared.push(p)
+            return { data: {} }
+          },
+        },
+        memberspace: agent.com.atproto.memberspace,
+      },
+    },
+  }
+  const noHosted = {
+    agent: agent2,
+    session: { did: ME },
+    capabilities: { spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: false }, spacesEnv: true, groups: false },
+    readSpace: async (space, collections, opts) => {
+      W.storeReads.push([space, collections])
+      if (collections.includes(MEMBER_COLLECTION)) return membersAnswer(space, collections, opts)
+      return { space, records: [], writers: [], partial: false }
+    },
+  }
+  const linkState = exp(store, 'spaceLinkState')
+  W.waitBefore = linkState(THEIRS)
+  // A challenge link read before this store knows the account waits for it.
+  const { loadGroupChallenges } = await import('../src/hooks/useGroupsChallenges.js')
+  const early = loadGroupChallenges(noHosted, THEIRS, { force: true })
+  await store.initSpaces(noHosted, ME)
+  await settle(40)
+  W.earlyRead = (await early)?.status
+  W.uncovered = [store.allSpaceUris().includes(HOSTED_A), JSON.parse(localStorage.getItem(`tracker-spaces-${ME}`) || '{}').listed?.hostedGroup, store.getSpaceState().ownListing, store.spaceTypeCovered(SPACE_TYPES.hostedGroup)]
+  W.uncoveredRead = W.storeReads.filter(([sp]) => sp === HOSTED_A).length
+
+  // Delete what I wrote: `cleared` says when, only once the clear came back (I3).
+  const epoch = store.getSpaceState().dataEpoch
+  W.clearOk = await store.deleteMyData(THEIRS)
+  W.cleared = [typeof store.getSpaceState().cleared?.[THEIRS], store.getSpaceState().dataEpoch - epoch, cleared.map((p) => [p.space, p.repo])]
+  failClear = true
+  const OTHER = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kother`
+  W.clearFail = [await store.deleteMyData(OTHER), store.getSpaceState().cleared?.[OTHER] === undefined]
+  failClear = false
+
+  // Who is in a group, read in part: kept as partial (the loadMembers note).
+  const memberRec = (rkey) => ({ uri: `${THEIRS}/did:plc:owner/${MEMBER_COLLECTION}/${rkey}`, did: 'did:plc:owner', collection: MEMBER_COLLECTION, rkey, value: {} })
+  membersAnswer = async () => ({ records: [memberRec('did:plc:joined')], writers: ['did:plc:owner', 'did:plc:joined'], partial: false, failures: [{ did: 'did:plc:owner', code: 'timeout' }] })
+  await store.loadMembers(THEIRS)
+  W.membersPartial = [store.getSpaceState().membersStateBySpace[THEIRS], store.getSpaceState().membersPartialBySpace?.[THEIRS], store.getSpaceState().membersBySpace[THEIRS].map((m) => m.did)]
+  membersAnswer = async () => ({ records: [memberRec('did:plc:joined')], writers: ['did:plc:owner', 'did:plc:joined'], partial: false })
+  await store.loadMembers(THEIRS)
+  W.membersWhole = [store.getSpaceState().membersStateBySpace[THEIRS], THEIRS in (store.getSpaceState().membersPartialBySpace || {})]
+
+  // A record's link into a group (F2-5): read at once only where the group is yours.
+  const STRANGER = `at://did:plc:stranger/space/${SPACE_TYPES.group}/3kstranger`
+  const NEW_HOSTED = U.hostedSpaceUri('did:plc:grpq')
+  W.links = [PERSONAL, THEIRS, GROUP('3kmine'), STRANGER, NEW_HOSTED].map((u) => linkState(u))
+  const readsBefore = W.storeReads.length
+  W.strangerChallenges = (await loadGroupChallenges(noHosted, STRANGER))?.status
+  W.strangerRead = W.storeReads.length - readsBefore
+  exp(store, 'confirmSpaceLink')(STRANGER)
+  W.strangerOpened = [linkState(STRANGER), store.getSpaceState().opened?.[STRANGER] === true, store.groupConfirmed(STRANGER)]
+  W.strangerThen = (await loadGroupChallenges(noHosted, STRANGER))?.status
+  W.strangerReadThen = W.storeReads.length - readsBefore
+  store.resetSpaces()
+  W.linkReset = [linkState(STRANGER), Object.keys(store.getSpaceState().opened || {}).length, Object.keys(store.getSpaceState().cleared || {}).length]
+}
+
+group('your own records in a space, read whole; why a read failed (I1)', () => {
+  check('6200 entries: every one, at the largest page the alpha allows, not 5000 (critic-1, B2-1)', () => {
+    eq(W.whole, [6200, false, 6200, [1000, 1000, 1000, 1000, 1000, 1000, 1000]])
+    eq(W.bundle, [6200, [], [], {}], 'the bundle holds them all, nothing failed or cut')
+  })
+  check('a page too long for the backend to hand back is asked again shorter, and only so far', () => {
+    eq(W.halved, [600, [1000, 500, 250, 250, 250]], 'then on at the shorter page: 250, 250, 100')
+    eq(W.tooLarge, [500, [1000, 500, 250, 125, 100]], 'at the floor it fails as a failed read')
+  })
+  check('a listing that stops before its end says so (truncated), never passes for the whole', () => {
+    eq(W.endless, [svc.SPACE_LIST_MAX_PAGES, true, svc.SPACE_LIST_MAX_PAGES])
+    eq(W.endlessBundle, [[TRACKER_COLLECTIONS.entry], [], svc.SPACE_LIST_MAX_PAGES], 'the bundle names it, with what it read')
+    eq(W.loop, [2, true], 'a host handing back the same cursor')
+  })
+  check('failedWhy: definite only where the space itself said no for good', () => {
+    const C = TRACKER_COLLECTIONS
+    eq(W.why[0], [C.number, C.time, C.list, C.dataset, C.game, C.entry, C.folder, C.challenge, C.challengeParticipant])
+    eq(W.why[1], {
+      [C.number]: 'transient',
+      [C.time]: 'definite',
+      [C.list]: 'transient',
+      [C.dataset]: 'transient',
+      [C.game]: 'transient',
+      [C.entry]: 'transient',
+      [C.folder]: 'definite',
+      [C.challenge]: 'transient',
+      [C.challengeParticipant]: 'transient',
+    })
+    eq(W.why[2], [])
+  })
+  check('a /spaces/read answer naming failures is partial, whatever their codes, never a refusal', () => {
+    eq(W.failureCodes, [
+      [true, false, 1],
+      [true, false, 1],
+      [true, false, 1],
+      [true, true, 0],
+      [false, false, 0],
+    ])
+  })
+  check('readCutShort: only the backend’s truncated, for that member and collection', () => eq(W.cutShort, [true, false, false, true, false]))
+})
+
+group('the space store: uncovered types, Delete what I wrote, members read in part, links into a group', () => {
+  check('a sign-in that doesn’t cover hosted groups keeps the one last listed, and reads nothing from it (F2-2)', () => {
+    eq(W.uncovered, [true, [HOSTED_A], 'ready', false])
+    eq(W.uncoveredRead, 0)
+  })
+  check('Delete what I wrote: cleared[space] once the clear came back, never on a failure (I3, F2-1)', () => {
+    eq(W.clearOk, true)
+    eq(W.cleared, ['number', 1, [[THEIRS, ME]]])
+    eq(W.clearFail, [false, true])
+  })
+  check('who is in a group, read in part: ready, partial kept, who was found (loadMembers)', () => {
+    eq(W.membersPartial, ['ready', true, ['did:plc:owner', 'did:plc:joined']])
+    eq(W.membersWhole, ['ready', false], 'a whole read clears it')
+  })
+  check('a link into a group: open where it is yours, confirm where it isn’t, wait before the store knows (F2-5)', () => {
+    eq(W.waitBefore, 'wait')
+    eq(W.earlyRead, 'ready', 'a read asked before the store knew waits, then goes for a listed group')
+    eq(W.links, ['open', 'open', 'open', 'confirm', 'confirm'])
+    eq([W.strangerChallenges, W.strangerRead], ['confirm', 0], 'a challenge link reads nothing before the confirm')
+    eq(W.strangerOpened, ['open', true, true])
+    eq([W.strangerThen, W.strangerReadThen], ['ready', 1], 'then it reads')
+    eq(W.linkReset, ['wait', 0, 0], 'signed out: forgotten')
+  })
+})
+
 // ---- the BFF client: refusals throw, capabilities read defensively --------
 
 const O = {}
@@ -1038,8 +1310,28 @@ const O = {}
     O.stuck = await oauth.BackendOAuthClient.prototype.groupHost.call(self, 'createSpace', { group: 'did:plc:g' }).catch((e) => [e.code, e.refused])
     put('fetch', answer({ success: false, code: 'host_unreachable', error: 'x' }, 502))
     O.hostFail = await oauth.BackendOAuthClient.prototype.groupHost.call(self, 'getGroup', { group: 'did:plc:g' }).catch((e) => [e.code, e.status])
+    // A failure that isn't the backend's own answer (no JSON body) says so,
+    // for listSpaceRecords' shorter page.
+    put('fetch', async () => ({ ok: false, status: 500, json: async () => Promise.reject(new SyntaxError('not JSON')) }))
+    O.bodyless = await oauth.BackendOAuthClient.prototype.proxyCall.call(self, 'GET', 'com.atproto.space.listRecords', { limit: 1000 }).catch((e) => [e.status, e.code ?? null, e.bodyless === true])
+    put('fetch', answer({ success: false, error: 'Upstream failed', code: 'UpstreamFailure' }, 502))
+    O.withBody = await oauth.BackendOAuthClient.prototype.proxyCall.call(self, 'GET', 'com.atproto.space.listRecords', { limit: 1000 }).catch((e) => [e.status, e.code, e.bodyless === true])
+    // A call's own wait (proxyCall's timeoutMs) is the one it gets.
+    put('fetch', (url, init) => new Promise((resolve, reject) => init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))))
+    O.ownWait = await Promise.race([
+      oauth.BackendOAuthClient.prototype.proxyCall.call(self, 'POST', 'com.atproto.space.clearRecords', {}, {}, { timeoutMs: 30 }).catch((e) => e.code),
+      settle(1500).then(() => 'still waiting'),
+    ])
   } finally {
     put('fetch', saved)
+  }
+  // Delete what I wrote waits longer than an ordinary call (verify_data.still_open).
+  {
+    const asked = []
+    const built = oauth.BackendOAuthClient.prototype._buildAgent.call({ proxyCall: (...a) => (asked.push(a), Promise.resolve({})) })
+    await built.com.atproto.space.clearRecords({ space: THEIRS, repo: ME })
+    await built.com.atproto.space.listRecords({ space: THEIRS, repo: ME })
+    O.clearWait = [asked[0][1], asked[0][4]?.timeoutMs ?? null, asked[1][4]?.timeoutMs ?? null]
   }
   O.capsOld = oauth.normalizeCapabilities({ spaces: true })
   O.capsNone = oauth.normalizeCapabilities(null)
@@ -1056,6 +1348,15 @@ group('the BFF client', () => {
   check('the group host’s refusals and failures throw with their codes', () => {
     eq(O.stuck, ['GroupRefused', 'stuck'])
     eq(O.hostFail, ['host_unreachable', 502])
+  })
+  check('a failure with no answer of the backend’s own is marked bodyless; one with an answer isn’t', () => {
+    eq(O.bodyless, [500, null, true])
+    eq(O.withBody, [502, 'UpstreamFailure', false])
+  })
+  check('clearRecords waits CLEAR_RECORDS_TIMEOUT_MS, not the 30 s every other call gets; a call’s own wait holds', () => {
+    eq(O.clearWait, ['com.atproto.space.clearRecords', oauth.CLEAR_RECORDS_TIMEOUT_MS, null])
+    ok(oauth.CLEAR_RECORDS_TIMEOUT_MS > oauth.PROXY_TIMEOUT_MS, 'longer than an ordinary call')
+    eq(O.ownWait, 'TIMEOUT')
   })
   check('capabilities: an older backend’s `spaces` covers personal and group, never hosted', () => {
     eq(O.capsOld.spaceTypes, { personal: true, group: true, hostedGroup: false })
@@ -1132,6 +1433,208 @@ async function bundleStores() {
   })
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
 }
+
+// ---- the page hooks over a record's link into a group (F2-5, F4-5) --------
+//
+// useSpaceRecord and useActivityItem, run in a small stand-in for React (one
+// mounted hook at a time, effects after each render, a state change renders
+// again) against the real space store and service, with the session,
+// profiles and public reads stubbed.
+
+const REACT_STUB = `
+let slots = []
+let at = 0
+let effects = []
+let queued = false
+let renderFn = null
+const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]))
+function schedule() {
+  if (queued || !renderFn) return
+  queued = true
+  queueMicrotask(() => {
+    queued = false
+    if (renderFn) renderFn()
+  })
+}
+export function useState(init) {
+  const k = at++
+  if (!(k in slots)) slots[k] = { v: typeof init === 'function' ? init() : init }
+  const h = slots[k]
+  return [h.v, (n) => { const v = typeof n === 'function' ? n(h.v) : n; if (!Object.is(v, h.v)) { h.v = v; schedule() } }]
+}
+export function useRef(v) { const k = at++; if (!(k in slots)) slots[k] = { current: v }; return slots[k] }
+export function useMemo(fn, deps) { const k = at++; const h = slots[k]; if (h && same(h.deps, deps)) return h.v; const v = fn(); slots[k] = { v, deps }; return v }
+export function useCallback(fn, deps) { return useMemo(() => fn, deps) }
+export function useEffect(fn, deps) {
+  const k = at++
+  const h = slots[k]
+  if (h && deps && same(h.deps, deps)) return
+  const prev = h && h.cleanup
+  slots[k] = { deps, cleanup: null }
+  effects.push(() => { if (prev) prev(); const c = fn(); slots[k].cleanup = typeof c === 'function' ? c : null })
+}
+export const useLayoutEffect = useEffect
+export function useSyncExternalStore(sub, get) { const k = at++; if (!(k in slots)) slots[k] = { un: sub(schedule) }; return get() }
+export function useId() { return ':r' + at++ + ':' }
+export function __mount(hook) {
+  __unmount()
+  const box = { value: undefined }
+  renderFn = () => { at = 0; effects = []; box.value = hook(); const run = effects; effects = []; for (const e of run) e() }
+  renderFn()
+  return box
+}
+export function __unmount() {
+  for (const s of slots) { if (s && s.cleanup) s.cleanup(); if (s && typeof s.un === 'function') s.un() }
+  slots = []
+  renderFn = null
+}
+export default { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect, useSyncExternalStore, useId }
+`
+const HOOK_STUBS = {
+  'src/hooks/useAuth.js': 'export function useAuth() { return globalThis.__hookAuth } export function hadSession() { return true } export default useAuth',
+  'src/hooks/useSignedOut.js': 'export function useSignedOut() { return false } export default useSignedOut',
+  'src/state/trackerStore.js': 'export function useTrackers() { return { trackers: [], entriesByTracker: {} } } export function spaceOf() { return null }',
+  'src/services/bskyService.js': 'export async function getProfiles(dids) { (globalThis.__hookEvents ||= []).push("profiles"); return new Map() }',
+  'src/utils/didResolver.js': 'export async function getRecordFromPds() { throw Object.assign(new Error("RecordNotFound"), { status: 400 }) }',
+  'src/state/toastStore.js': 'export function pushToast() { return 1 } export function dismissToast() {} export function toastShowing() { return false } export const useToasts = () => []',
+}
+async function bundleHooks() {
+  const customAbs = Object.fromEntries(Object.entries(HOOK_STUBS).map(([k, v]) => [path.join(ROOT, k), v]))
+  const out = await esbuild.build({
+    stdin: {
+      contents: "export * from './useSpaceRecord.js'; export * from './useActivityItem.js'; export * as spaces from '../state/spaceStore.js'; export * as sync from '../state/syncStore.js'; export { __mount, __unmount } from 'react'",
+      loader: 'js',
+      resolveDir: path.join(ROOT, 'src/hooks'),
+      sourcefile: 'check-spaces-hooks.js',
+    },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'hook-stubs',
+        setup(build) {
+          build.onResolve({ filter: /^react$/ }, () => ({ path: 'react', namespace: 'custom-react' }))
+          build.onLoad({ filter: /.*/, namespace: 'custom-react' }, () => ({ contents: REACT_STUB, loader: 'js' }))
+          build.onResolve({ filter: /^\./ }, async (args) => {
+            if (args.pluginData?.skip) return undefined
+            const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+            return customAbs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+          })
+          build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js' }))
+        },
+      },
+    ],
+  })
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+}
+
+const H = { skipped: !esbuild }
+if (esbuild) {
+  const HB = await bundleHooks()
+  const ENTRY = TRACKER_COLLECTIONS.entry
+  const NUMBER = TRACKER_COLLECTIONS.number
+  const MEMBER = 'did:plc:mem'
+  const STRANGER = `at://did:plc:stranger/space/${SPACE_TYPES.group}/3kstranger`
+  const LISTED = THEIRS
+  const trackerIn = (sp) => `${sp}/${MEMBER}/${NUMBER}/3ktrack`
+  const entryIn = (sp, rkey = '3kentry') => `${sp}/${MEMBER}/${ENTRY}/${rkey}`
+  const recordsIn = (sp) => [
+    { uri: trackerIn(sp), did: MEMBER, collection: NUMBER, rkey: '3ktrack', value: { $type: NUMBER, name: 'Laps', inputMethod: 'counter' } },
+    { uri: entryIn(sp), did: MEMBER, collection: ENTRY, rkey: '3kentry', value: { $type: ENTRY, tracker: trackerIn(sp), trackerKind: 'number', date: '2026-10-30', value: 3 } },
+  ]
+  const events = (globalThis.__hookEvents = [])
+  const reads = []
+  let answerFor = (sp) => ({ space: sp, records: recordsIn(sp), writers: [MEMBER], partial: false })
+  const hookClient = {
+    agent: { com: { atproto: { space: { listSpaces: async (p) => ({ data: { spaces: (p.spaceType === SPACE_TYPES.group ? [LISTED] : p.spaceType === SPACE_TYPES.personal ? [PERSONAL] : []).map((uri) => ({ uri })) } }) } } } },
+    session: { did: ME },
+    capabilities: { spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: false }, spacesEnv: true },
+    readSpace: async (space, collections, opts) => {
+      reads.push(space)
+      events.push('read')
+      await settle(15)
+      events.push('read-done')
+      return answerFor(space)
+    },
+  }
+  globalThis.__hookAuth = { oauthClient: hookClient, session: { did: ME, handle: 'me.test' } }
+  localStorage.removeItem(`tracker-spaces-${ME}`)
+  localStorage.setItem(`tracker-spaces-support-${ME}`, JSON.stringify({ v: true }))
+  HB.sync.setSync({ online: true })
+  await HB.spaces.initSpaces(hookClient, ME)
+  await settle(60)
+  reads.length = 0
+
+  // A tracker's link into a group that isn't yours: nothing read, then Open.
+  let box = HB.__mount(() => HB.useSpaceRecord(trackerIn(STRANGER)))
+  await settle(60)
+  H.trackerAsk = [box.value.status, box.value.reason, reads.length]
+  box.value.retry()
+  await settle(60)
+  H.trackerRetry = [box.value.status, reads.length]
+  ;(box.value.open || (() => {}))()
+  await settle(80)
+  H.trackerOpened = [box.value.status, box.value.record?.rkey || null, reads.filter((sp) => sp === STRANGER).length]
+  // One in a group of yours reads at once.
+  reads.length = 0
+  box = HB.__mount(() => HB.useSpaceRecord(trackerIn(LISTED)))
+  await settle(80)
+  H.trackerListed = [box.value.status, reads.length]
+
+  // An entry's link into a group that isn't yours: the same, and its owner's
+  // profile is asked beside the records, not after them.
+  const STRANGER2 = `at://did:plc:stranger/space/${SPACE_TYPES.group}/3kstranger2`
+  reads.length = 0
+  box = HB.__mount(() => HB.useActivityItem(MEMBER, '3kentry', { uri: entryIn(STRANGER2) }))
+  await settle(60)
+  H.entryAsk = [box.value.confirm, box.value.failed, box.value.loading, !!box.value.item, reads.length]
+  box.value.retry()
+  await settle(60)
+  H.entryRetry = reads.length
+  events.length = 0
+  ;(box.value.open || (() => {}))()
+  await settle(100)
+  H.entryOpened = [box.value.confirm, box.value.failed, box.value.item?.name || null, reads.length]
+  H.entryOrder = [...events]
+  // A listing cut short before the entry, for good: `cut`; a timeout isn't.
+  answerFor = (sp) => ({ space: sp, records: [], writers: [MEMBER], partial: true, truncated: true, failures: [{ did: MEMBER, code: 'truncated', collections: [ENTRY] }] })
+  box = HB.__mount(() => HB.useActivityItem(MEMBER, '3kcut', { uri: entryIn(LISTED, '3kcut') }))
+  await settle(100)
+  H.entryCut = [box.value.failed, box.value.cut, box.value.confirm]
+  answerFor = (sp) => ({ space: sp, records: [], writers: [MEMBER], partial: true, truncated: false, failures: [{ did: MEMBER, code: 'timeout', collections: [ENTRY] }] })
+  box = HB.__mount(() => HB.useActivityItem(MEMBER, '3kslow', { uri: entryIn(LISTED, '3kslow') }))
+  await settle(100)
+  H.entrySlow = [box.value.failed, box.value.cut]
+  HB.__unmount()
+  HB.spaces.resetSpaces()
+}
+
+group('a record’s link into a group: asked first, then read (F2-5); one entry’s read (F4-5)', () => {
+  if (H.skipped) {
+    console.log('  (skipped: esbuild is not installed)')
+    return
+  }
+  check('a tracker in a group that isn’t yours: confirm, nothing read; Try again reads nothing', () => {
+    eq(H.trackerAsk, ['confirm', 'confirm', 0])
+    eq(H.trackerRetry, ['confirm', 0])
+  })
+  check('open() says to, then it reads that group once', () => eq(H.trackerOpened, ['ready', '3ktrack', 1]))
+  check('a tracker in a group of yours reads at once', () => eq(H.trackerListed, ['ready', 1]))
+  check('an entry in a group that isn’t yours: confirm (with failed, never gone), nothing read until open()', () => {
+    eq(H.entryAsk, [true, true, false, false, 0])
+    eq(H.entryRetry, 0)
+    eq(H.entryOpened, [false, false, 'Laps', 1])
+  })
+  check('its owner’s profile is asked beside the records, not after them', () => ok(H.entryOrder.indexOf('profiles') >= 0 && H.entryOrder.indexOf('profiles') < H.entryOrder.indexOf('read-done'), H.entryOrder.join(' ')))
+  check('a listing cut short before the entry for good says cut; a timeout is only a failed read', () => {
+    eq(H.entryCut, [true, true, false])
+    eq(H.entrySlow, [true, false])
+  })
+})
 
 const T = { skipped: !esbuild }
 if (esbuild) {

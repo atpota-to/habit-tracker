@@ -80,7 +80,7 @@ import {
 } from './fixture.mjs'
 // --spaces: the permissioned side (the alpha PDS's space methods,
 // /spaces/read, /groups/host and the group host), and --groups.
-import { GROUPS_MODES, makeSpacesWorld, parseGroups, parseSpacesArg, readsHostedGroup, returningDeviceCache, sessionCapabilities, spacesDeviceStorage } from './spaces.mjs'
+import { GROUPS_MODES, groupsDelayMs, makeSpacesWorld, parseGroups, parseSpacesArg, readsHostedGroup, readsOthersGroup, returningDeviceCache, returningDeviceRecords, sessionCapabilities, spacesDeviceStorage, spacesSnapshot } from './spaces.mjs'
 // Framework-free and importable from Node (check-tokens.mjs does the same):
 // the harness seeds exactly the key the app reads.
 import { THEME_KEY } from '../../src/app/theme.js'
@@ -120,6 +120,7 @@ import {
   preloadModules,
   serverEnv,
   serverEnvProblems,
+  overflowProblem,
   settleScreen,
   signedOutName,
   signedOutRefusal,
@@ -272,14 +273,23 @@ Flags
                        lists you and you haven't joined), refused (five groups closed to you that hold
                        records of yours: taken off, deleted, left, switched off, closed to members),
                        lookup-off (this device doesn't look your groups up), partial (Rowan's and
-                       Dara's servers don't answer a group read);
+                       Dara's servers don't answer a group read), unheard (Imani's neither, and you
+                       hold nothing in Crew 400 km), clock (a clock running here on a space tracker:
+                       Stretching, or with refused Track club's Lap clock), empty (with refused:
+                       Relay splits, nothing logged, in Track club), returning (the snapshot holds
+                       your space records; the spaces cache stays under a gate), unreachable |
+                       unreachable-entries (your PDS answers 503 to your private space's reads, or
+                       its entries'), capped (its entry listing never ends), unconfirmed (no read of
+                       a group someone else runs answers before the shot), queued (with refused:
+                       two entries for Hill repeats still in the outbox);
                        and at most one gate: not-granted, signin-refused, wildcard (the space:*
                        grant), pds-off (the PDS doesn't serve spaces), scope (the PDS says the
                        grant doesn't cover it)
   --groups <mode>      the group host misbehaving (with --spaces): error (it answers 503, so a hosted
                        group's read fails too) | hold (no /groups/host answer, nor a hosted group's
                        read, before the shot) | truncated (more of your groups than the backend
-                       reads: getActorGroups says truncated)
+                       reads: getActorGroups says truncated) | slow (every answer 1.5 s late);
+                       comma-separate to combine (error,slow); hold goes alone
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
@@ -1486,8 +1496,17 @@ async function main() {
     // This device: the group host lookup and the spaces cache, as a device
     // that last saw everything answer has it (the app's own store, run once
     // per --spaces value; --cold, none).
-    const seedCache = spaceFixture && !opts.cold ? await returningDeviceCache(spaceFixture, { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }) : null
+    const seedSelf = { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }
+    const seedCache = spaceFixture && !opts.cold ? await returningDeviceCache(spaceFixture, seedSelf) : null
     const spaceDevice = spacesDeviceStorage(spaceFixture, { cold: opts.cold, cache: seedCache })
+    // --spaces returning (and the words that need it): the store snapshot
+    // holds your records in your spaces, as a load that last read them all
+    // wrote it; --spaces clock: the clock running here on a space tracker.
+    // --cold: a new device, none of it.
+    const seedRecords = spaceFixture && !opts.cold ? await returningDeviceRecords(spaceFixture, seedSelf) : null
+    // --spaces queued: the ops this device's outbox still holds
+    // (state/outbox.js's IndexedDB, seeded before the app opens it).
+    const outboxOps = spaceFixture && !opts.cold && !scenario.loggedOut ? spaceFixture.device.outbox : []
     const repo = makeRepo(fixture)
     // --bsky-profile: the account's own Bluesky profile record (first run's Use Bluesky).
     if (opts.bskyProfile) repo.put('app.bsky.actor.profile', 'self', bskyProfileRecord(fixture))
@@ -1517,7 +1536,9 @@ async function main() {
         : null
     // What holds a read on purpose until the shot (--appview hold, --pds
     // hold): a region still busy then is the state being shot.
-    const holding = opts.appview === 'hold' || pds?.mode === 'hold' || opts.groups === 'hold'
+    // --spaces unconfirmed holds every read of a group someone else runs.
+    const holdOthers = !!spaceFixture?.holdOthersReads
+    const holding = opts.appview === 'hold' || pds?.mode === 'hold' || opts.groups === 'hold' || holdOthers
     const bffState = { blobs: 0 }
     // The sign-in round trip of the target under way: what the fake
     // /oauth/login was asked (null until a step signs in), and the problems
@@ -1551,7 +1572,30 @@ async function main() {
     // it. Signed out, only the device keys a stranger's browser could hold
     // land: the theme choice and the shortcuts setting.
     await context.addInitScript(
-      ({ did, token, snapshot, storage, spaceSet, spaceRemove, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always }) => {
+      ({ did, token, snapshot, storage, spaceSet, spaceRemove, outboxOps, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always }) => {
+        // --spaces queued: the ops this device's outbox still holds, put
+        // into state/outbox.js's IndexedDB (its name, version, store and
+        // key path) before the app opens it. The write's transaction is made
+        // in this open's success, which IndexedDB answers before the app's
+        // own open of the same database, so the app's first read waits on it.
+        if (signedIn && outboxOps && outboxOps.length) {
+          try {
+            const req = indexedDB.open('tracker-outbox-v2', 1)
+            req.onupgradeneeded = () => {
+              if (!req.result.objectStoreNames.contains('ops')) req.result.createObjectStore('ops', { keyPath: 'key' })
+            }
+            req.onsuccess = () => {
+              const db = req.result
+              try {
+                const tx = db.transaction('ops', 'readwrite')
+                for (const op of outboxOps) tx.objectStore('ops').put(op)
+                tx.oncomplete = tx.onabort = tx.onerror = () => db.close()
+              } catch {
+                db.close()
+              }
+            }
+          } catch {}
+        }
         try {
           const q = new URLSearchParams(location.search)
           // Device keys any browser could hold (--referral's pending invite).
@@ -1592,10 +1636,11 @@ async function main() {
       {
         did: fixture.did,
         token: SESSION_TOKEN,
-        snapshot: opts.cold ? null : JSON.stringify(social ? social.snapshot : fixture.snapshot),
+        snapshot: opts.cold ? null : JSON.stringify(spacesSnapshot(social ? social.snapshot : fixture.snapshot, spaceFixture, seedRecords)),
         storage: fixture.storage,
         spaceSet: spaceDevice.set,
         spaceRemove: spaceDevice.remove,
+        outboxOps,
         themeKey: THEME_KEY,
         theme,
         signedIn: !scenario.loggedOut,
@@ -1634,6 +1679,10 @@ async function main() {
         // --groups hold: the group host's every answer, the roster a hosted
         // group's read asks for first among them.
         (opts.groups === 'hold' && (url.pathname === `${BFF_PATH}/groups/host` || (url.pathname === `${BFF_PATH}/spaces/read` && readsHostedGroup(req.postData())))) ||
+        // --spaces unconfirmed: every read of a group someone else runs
+        // (spaceStore#confirmSpace's, a board's), so a launch shows only
+        // what this device last knew of them.
+        (holdOthers && url.pathname === `${BFF_PATH}/spaces/read` && readsOthersGroup(req.postData(), fixture.did)) ||
         firstLoad === 'hold'
           ? hold
           : null
@@ -1643,6 +1692,11 @@ async function main() {
         if (held) await held.promise
         if (firstLoad === 'fail' && opts.verbose) console.log(`    ${label} ${currentPath} --first-load fail: ${url.searchParams.get('collection')} answered 503`)
         const bffRoute = url.pathname.slice(BFF_PATH.length)
+        // --groups slow: the group host's answers (and a hosted group's
+        // read, which asks it first) come late; counted as in flight, so the
+        // load still waits for them (a step's busy state is a --motion frame).
+        const late = held ? 0 : groupsDelayMs(opts.groups, bffRoute, req.postData())
+        if (late) await sleep(late)
         const bearer = bearerOf(req.headers())
         // The sign-in round trip: the fake /oauth/login sends the browser
         // straight back to the page it was asked to, with the session (the
@@ -1788,11 +1842,36 @@ async function main() {
         try {
           if (opts.offline) await context.setOffline(false)
           await page.goto(origin + job.path, { waitUntil: 'domcontentloaded' })
+          const loaded = documents
           // A public page signed out reads other hosts: give what is busy
           // longer to settle (not what --appview or --pds hold holds on
           // purpose).
           const busyMs = scenario.loggedOut && isPublicPath(job.path) && !holding ? 6000 : 3000
-          await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs })
+          try {
+            await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs })
+          } catch (e) {
+            // Timed out, but the dev server reloaded the page meanwhile: the
+            // new page gets its own wait (below). Otherwise it is a failure.
+            if (documents === loaded) throw e
+          }
+          // The dev server reloaded the page while it loaded (a file changed
+          // under a shared tree: Vite's full reload): the app is waited for
+          // again on the new page, and the run says so. The page it lands
+          // on is checked as any other.
+          for (let seen = loaded, n = 0; documents !== seen && n < 3; n++) {
+            seen = documents
+            // The old document's script requests never settle: forget them.
+            scripts.pending.clear()
+            notes.push(tag('the dev server reloaded the page while it loaded (a source file changed); waited for the app again'))
+            await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs })
+          }
+          // A route that hands on to a lazy screen (a redirect, /log) can
+          // still be loading its chunk here on a busy machine: let it settle
+          // as a step's screen does, before anything reads the page.
+          if (!scenario.booting && (await page.evaluate(() => document.querySelector('main#main')?.getAttribute('data-screen')).catch(() => null)) === 'loading') {
+            const settled = await settleScreen(page, scripts)
+            if (!settled.settled) notes.push(tag(`the screen was still moving at ${settled.at} (${settled.screen}) 15 s after the app was ready`))
+          }
           // --social on Notifications: it marks what it read as read 800 ms
           // after the read, so let that land before the shot.
           if (opts.social && job.path.startsWith('/notifications')) {
@@ -2003,8 +2082,11 @@ async function waitForApp(page, phase, activity, { quiet = true, busyMs = 3_000 
     const app = document.documentElement.getAttribute('data-app')
     return Array.isArray(p) ? p.includes(app) : app === p
   }
+  // 60 s, not less: the first page of a context on a loaded machine (other
+  // runs, a dev server transforming every module afresh) can take half a
+  // minute to boot. A gate that never settles still fails, a little later.
   try {
-    await page.waitForFunction(isPhase, phase, { timeout: 30_000 })
+    await page.waitForFunction(isPhase, phase, { timeout: 60_000 })
   } catch {
     const f = await pageFacts(page).catch(() => ({}))
     if (phase !== 'signed-out' && f.signin) throw new Error('the sign-in page rendered: the fake /oauth/session was not accepted')
@@ -2013,7 +2095,7 @@ async function waitForApp(page, phase, activity, { quiet = true, busyMs = 3_000 
   const settledFor = (p) => (p === 'booting' ? '[data-screen="booting"]' : ':not([data-screen="loading"]):not([data-screen="booting"])')
   const settledNow = async () => settledFor(Array.isArray(phase) ? await page.evaluate(() => document.documentElement.getAttribute('data-app')) : phase)
   try {
-    await page.waitForSelector(`main#main[data-screen]${await settledNow()}`, { state: 'attached', timeout: 30_000 })
+    await page.waitForSelector(`main#main[data-screen]${await settledNow()}`, { state: 'attached', timeout: 45_000 })
   } catch {
     const f = await pageFacts(page).catch(() => ({}))
     throw new Error(`no settled main#main[data-screen] (saw "${f.screen}", data-app "${f.app}")`)
@@ -2058,6 +2140,10 @@ async function pageFacts(page) {
       })(),
       scrollWidth: html.scrollWidth,
       width: window.innerWidth,
+      // The screen the page is drawn on. On a phone (isMobile) a page laid
+      // out wider than it widens the layout viewport itself, so innerWidth
+      // grows with the overflow and scrollWidth alone never shows it.
+      screenWidth: window.screen?.width || null,
       path: location.pathname + location.search,
       overlay: document.querySelector('vite-error-overlay') ? (document.querySelector('vite-error-overlay').shadowRoot?.textContent || '(overlay)').slice(0, 400) : null,
       rootEmpty: !document.getElementById('root')?.firstElementChild,
@@ -2109,7 +2195,8 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
   if (screen && f.screen !== screen) out.push(`landed on data-screen="${f.screen}", wanted "${screen}"${steps ? ' (after the steps)' : ''}`)
   if (f.h1 !== 1 || f.h1InMain !== 1) out.push(`${f.h1} h1 on the page (${f.h1InMain} inside main), wanted exactly 1`)
   if (f.theme !== theme) out.push(`html[data-theme] is "${f.theme}", wanted "${theme}"`)
-  if (f.scrollWidth > f.width) out.push(`the page is ${f.scrollWidth}px wide, wider than the ${f.width}px viewport (horizontal scroll)`)
+  const sideways = overflowProblem(f)
+  if (sideways) out.push(sideways)
   const address = addressProblem(f.path, { want, roundTrip })
   if (address) out.push(address)
   // The type is self-hosted (src/ui/fonts.css); a page in the fallback sans

@@ -51,6 +51,28 @@ const PLAN_ENV = {
   yearly: 'STRIPE_PRICE_YEARLY',
 };
 
+// A subscription is "supporting" while Stripe still considers it paying: the
+// webhook turns a badge on for these, and checkout refuses a second one.
+const PAYING_STATUSES = new Set(['active', 'trialing', 'past_due']);
+
+/**
+ * Is the subscription a supporter row tracks still paying, by Stripe's own
+ * view? true or false, or null when Stripe couldn't be asked. A row can say
+ * active for a subscription Stripe has ended (an event that never landed, a
+ * row written under test keys before the switch to live ones), and such a row
+ * must not refuse checkout for good. One Stripe doesn't have is not paying.
+ */
+async function subscriptionStillPaying(stripe, subscriptionId) {
+  try {
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+    return PAYING_STATUSES.has(subscription && subscription.status);
+  } catch (error) {
+    if (error && error.code === 'resource_missing') return false;
+    console.warn(`⚠️ Could not ask Stripe about subscription ${subscriptionId}: ${error && error.message}`);
+    return null;
+  }
+}
+
 /** Resolve a plan name (e.g. "monthly") to its configured Stripe price id. */
 function priceIdForPlan(plan) {
   const envVar = PLAN_ENV[plan];
@@ -329,6 +351,7 @@ module.exports = {
   previousPrices,
   supportReturnUrl,
   supportResponder,
+  subscriptionStillPaying,
   upsertSupporter,
   endSupporterSubscription,
   keepTrackedSubscription,
@@ -337,4 +360,5 @@ module.exports = {
   SUPPORTER_WRITE_FAILED,
   resolveUserDid,
   PLAN_ENV,
+  PAYING_STATUSES,
 };

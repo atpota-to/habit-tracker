@@ -11,8 +11,10 @@
 // starts at its check-in's newest day instead (utils/friendsOccurrences.js,
 // as the Friends cards read them). The streak is worked out exactly as yours
 // is (utils/checkin.js#streak through utils/friendsProfile.js).
-// Cached per DID for the session; a failed read (offline, an unknown host)
-// is simply no streak, and is asked again on the next visit.
+// Cached per DID for the session, answers only: a singleton that isn't
+// there (a 400 or 404, RecordNotFound) is an answer, no streak; a read that
+// failed (offline, a 5xx, a timeout, an unknown host) shows no streak this
+// time and is asked again on the next visit (loadPeopleStreak).
 import { useEffect, useState } from 'react'
 import { getRecordFromPds, listRecordsFromPds, resolvePdsEndpoint } from '../utils/didResolver.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
@@ -46,11 +48,18 @@ export async function readOccurrences(listPage, ids, latest, { pages = MAX_PAGES
   return (await Promise.all(ids.map(one))).flat()
 }
 
+// A record that isn't there is an answer (null); any other failure throws on.
+const orNone = (read) =>
+  read.catch((e) => {
+    if (e?.status === 400 || e?.status === 404) return null
+    throw e
+  })
+
 async function read(did) {
-  const pref = await getRecordFromPds(did, TRACKER_COLLECTIONS.preferences, 'self')
+  const pref = await orNone(getRecordFromPds(did, TRACKER_COLLECTIONS.preferences, 'self'))
   if (pref?.value?.showStreak !== true) return null
   const [config, { pdsEndpoint }] = await Promise.all([
-    getRecordFromPds(did, TRACKER_COLLECTIONS.checkins, 'self').catch(() => null),
+    orNone(getRecordFromPds(did, TRACKER_COLLECTIONS.checkins, 'self')),
     resolvePdsEndpoint(did),
   ])
   if (!config?.value) return null
@@ -60,6 +69,20 @@ async function read(did) {
   const listPage = (cursor) => listRecordsFromPds(pdsEndpoint, did, TRACKER_COLLECTIONS.checkin, { cursor, limit: 100 })
   const records = await readOccurrences(listPage, checkinIds(config), latest)
   return bestStreak(true, config.value, records, now)
+}
+
+/**
+ * Someone's streak (`{ length, unit }`), or null when they don't show one:
+ * the session's kept answer, else a read of their PDS, kept once it answers.
+ * Rejects when the read failed, and keeps nothing, so the next visit asks
+ * again.
+ */
+export function loadPeopleStreak(did) {
+  if (cache.has(did)) return Promise.resolve(cache.get(did))
+  return read(did).then((s) => {
+    cache.set(did, s)
+    return s
+  })
 }
 
 export function usePeopleStreak(did, { active = true } = {}) {
@@ -75,9 +98,8 @@ export function usePeopleStreak(did, { active = true } = {}) {
     }
     let alive = true
     setStreak(null)
-    read(did)
+    loadPeopleStreak(did)
       .then((s) => {
-        cache.set(did, s)
         if (alive) setStreak(s)
       })
       .catch(() => {})

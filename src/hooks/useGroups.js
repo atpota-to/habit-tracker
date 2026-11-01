@@ -8,6 +8,9 @@
 //              canAdd, added, stuck, private, open, access, deactivated,
 //              vouched, hostRefused),
 //              members: number | null, memberList: [{ did, joined, … }] | null,
+//              membersPartial: the last read of who is in it came back in
+//              part (spaceStore#membersPartialBySpace): `members` and
+//              `memberList` are who was found, and someone may be missing,
 //              refused: code | null,
 //              challenge: { uri, value } | null, challenges: [{ uri, value }],
 //              challengesState: 'loading' | 'ready' | 'error' | 'refused' }]
@@ -76,6 +79,7 @@ function fullRow(g, ctx) {
     mine: !!g.mine,
     members: count,
     memberList: Array.isArray(members) && members.length ? members : null,
+    membersPartial: !!spaces.membersPartialBySpace?.[g.uri],
     refused,
     challenge,
     challenges: inside,

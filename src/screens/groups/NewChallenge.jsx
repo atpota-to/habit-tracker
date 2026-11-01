@@ -80,6 +80,8 @@ import {
   challengeColor,
   challengeFields,
   colorTrackerFor,
+  createNeedsNet,
+  createNetWords,
   draftProblem,
   draftRule,
   emptyDraft,
@@ -404,6 +406,8 @@ export default function NewChallenge() {
   }, [step])
 
   const metric = metricOf(draft, trackers)
+  // What Create needs the network for in a group ('group' | 'people' | null).
+  const netNeed = createNeedsNet(draft, session?.did || null)
   const tracker = draft.source === 'tracker' ? trackers.find((t) => t.uri === draft.trackerUri) || null : null
   // The groups a challenge can be put in (spaceStore#writableGroups): both kinds.
   const writable = useWritableGroups()
@@ -456,8 +460,10 @@ export default function NewChallenge() {
       let space = null
       const people = draft.invitees || []
       if (draft.where === 'group') {
-        if (!online) {
-          pushToast('Making a private group needs a connection.', 'error')
+        // Only making a group, or adding people to yours, needs the network
+        // now; a challenge in an existing group queues like any write.
+        if (!online && netNeed) {
+          pushToast(createNetWords(netNeed), 'error')
           return
         }
         if (draft.group && !pickable) {
@@ -578,7 +584,10 @@ export default function NewChallenge() {
               </h1>
               <p className={s.lede}>
                 {group
-                  ? 'The group’s members can open it now.'
+                  ? // Made offline it waits in the outbox: nobody else sees it until it syncs.
+                    online
+                    ? 'The group’s members can open it now.'
+                    : 'The group’s members can open it once it syncs.'
                   : people.length
                     ? 'Post the invite so they hear about it. It mentions them on Bluesky.'
                     : 'Share it to Bluesky so people can find it.'}
@@ -629,6 +638,9 @@ export default function NewChallenge() {
   }
 
   const last = step === 'who'
+  // Offline, Create stays in reach and the line above it says why, before it is pressed (architecture rule 8).
+  const netLine = last && !online ? createNetWords(netNeed) : ''
+  const describedBy = [tried && blocker ? `${titleId}-why` : '', netLine ? `${titleId}-net` : ''].filter(Boolean).join(' ') || undefined
   return (
     <FocusScreen
       name="new-challenge"
@@ -658,13 +670,26 @@ export default function NewChallenge() {
                 {blocker}
               </p>
             )}
+            {netLine && (
+              <p id={`${titleId}-net`} className={s.footNote} role="status">
+                {netLine}
+              </p>
+            )}
             <div className={s.footRow}>
               {index > 0 && (
                 <Button variant={phone ? 'secondary' : 'outline'} onClick={() => moveTo(STEPS[index - 1].id)}>
                   Back
                 </Button>
               )}
-              <Button type="submit" full busy={busy} busyLabel="Creating" kbd={phone ? undefined : 'Enter'} aria-describedby={tried && blocker ? `${titleId}-why` : undefined}>
+              <Button
+                type="submit"
+                full
+                busy={busy}
+                busyLabel="Creating"
+                kbd={phone ? undefined : 'Enter'}
+                aria-disabled={netLine ? true : undefined}
+                aria-describedby={describedBy}
+              >
                 {last ? (name ? `Create ${name}` : 'Create it') : NEXT[step]}
               </Button>
             </div>

@@ -1,8 +1,15 @@
 // useSpaceRecord(uri): someone else's record in a space, for a page that
 // shows it read only (RemoteTracker's space case, plan P6.10).
 //
-//   const { status, reason, record, busy, retry } = useSpaceRecord(uri)
-//   status: 'idle' | 'loading' | 'ready' | 'unavailable'
+//   const { status, reason, record, busy, retry, open } = useSpaceRecord(uri)
+//   status: 'idle' | 'loading' | 'ready' | 'unavailable' | 'confirm'
+//   'confirm' (reason 'confirm'): a record in a group that isn't one of yours
+//          and that you haven't said to open this session
+//          (spaceStore#spaceLinkState). Nothing has been read: reading it
+//          tells whoever runs the group who you are, so the page asks first,
+//          as the group's own page does (SPACE_COPY.openUnknown), and
+//          `open()` says to (spaceStore#confirmSpaceLink), then reads.
+//          `retry()` doesn't read while it asks.
 //   reason (when unavailable): 'unsupported' | 'personal' | 'offline' |
 //          'refused' | 'signin' | 'signedout' | 'missing' | 'partial' |
 //          'error', or a refusal's own code ('not-member', 'deleted',
@@ -32,7 +39,7 @@
 // so the Try again that asked keeps focus.
 import { useCallback, useEffect, useState } from 'react'
 import { readAcrossMembers } from '../services/spaceService.js'
-import { useSpaces } from '../state/spaceStore.js'
+import { confirmSpaceLink, spaceLinkState, useSpaces } from '../state/spaceStore.js'
 import { useSync } from '../state/syncStore.js'
 import { SPACE_TYPES, isAppSpaceType } from '../constants/spaces.js'
 import { parseSpaceUri } from '../utils/spaceUri.js'
@@ -61,6 +68,7 @@ export function useSpaceRecord(uri) {
   // Another app's kind of space: the backend reads only this app's three.
   else if (!isAppSpaceType(p.type)) skip = 'app-refused'
   else if (p.type === SPACE_TYPES.personal && p.authority !== myDid) skip = 'personal'
+  else if (spaceLinkState(space, sp) === 'confirm') skip = 'confirm'
   else if (!online) skip = 'offline'
 
   const [state, setState] = useState(IDLE)
@@ -77,7 +85,7 @@ export function useSpaceRecord(uri) {
       return undefined
     }
     if (skip) {
-      setState({ status: 'unavailable', reason: skip, record: null, forUri: uri })
+      setState({ status: skip === 'confirm' ? 'confirm' : 'unavailable', reason: skip, record: null, forUri: uri })
       return undefined
     }
     let alive = true
@@ -105,10 +113,14 @@ export function useSpaceRecord(uri) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, oauthClient, nonce])
   const retry = useCallback(() => setNonce((n) => n + 1), [])
+  // Said to open it: this session, its group's records are read.
+  const open = useCallback(() => {
+    if (space) confirmSpaceLink(space)
+  }, [space])
 
   // A record held for another uri (the page was reused) is never shown.
   const current = state.forUri === uri || state.status === 'idle' ? state : IDLE
-  return { ...current, busy: !!current.busy, retry }
+  return { ...current, busy: !!current.busy, retry, open }
 }
 
 export default useSpaceRecord

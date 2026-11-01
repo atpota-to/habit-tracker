@@ -108,7 +108,8 @@ Jetstream ws ──▶ router (index.js) ──▶ ingest (ingest.js) ──▶ 
   value is fitted to its column (integers, dates, timestamps, text) and NUL
   characters and unpaired surrogates are stripped, in jsonb too. `indexed_at` is
   the column's default, set once on insert: an edit, a replay or a backfill
-  re-run doesn't move old activity to the top of the feeds.
+  re-run doesn't move old activity to the top of the feeds. The one exception
+  is a read-back (below), which sets it to when the record happened.
 - **Verified handles** (`src/resolver.js`): a handle is stored only when the DID
   document claims it and it resolves back to that DID (DNS TXT, then
   `/.well-known/atproto-did`, then the Bluesky AppView); anything else is stored
@@ -122,9 +123,26 @@ Jetstream ws ──▶ router (index.js) ──▶ ingest (ingest.js) ──▶ 
 - **Notifications follow their record**: deleting a like, follow, reply or
   referral deletes its notification; an edited challenge drops the invites it
   no longer sends (needs `sql/025`'s `reason_uri` index).
-- **Account events** (`src/accounts.js`): an account deleted, taken down,
-  suspended or deactivated is purged (`sql/025`'s `trackerapp_purge_accounts`);
-  one that comes back is read back from its PDS.
+- **Account events** (`src/accounts.js`, `src/accountState.js`): an account
+  deleted, taken down, suspended or deactivated is purged (`sql/025`'s
+  `trackerapp_purge_accounts`; a deleted account also loses its check-in
+  reminders, `sql/024`'s push tables). Every status but deleted is remembered
+  in `trackerapp_inactive_accounts` when the purge deleted rows of it or
+  dropped rows of it still waiting in the buffer. One that comes back is read
+  back from its PDS:
+  - account events apply in the order their host sent them (their `time`), so
+    a late copy of an older deactivation from the second host is ignored, and
+    while an account is inactive a create or update for it (a late copy, or
+    one that was waiting on its handle) is not written;
+  - the read-back needs the repo's revision (`getLatestCommit`), stops when
+    the account is purged again, and clears the inactive row only once its rows
+    are written (`READBACK_WRITE_WAIT_MS`), and only as it read it (its
+    `purged_at`); a failed attempt waits `READBACK_RETRY_MS` times its number;
+  - restored rows and their notifications get `indexed_at` = the record's
+    `createdAt` (never later than now, else the purge time), so they sort at
+    their own time and a recipient doesn't see an old like or follow as new;
+  - the event that brought the account back holds the cursor until then, so a
+    restart reads it back again.
 - **Cursor persistence** (`src/cursor.js`): resumes from `tracker-cursor.txt`
   (5 s rewind). The saved position stays at the oldest event whose rows aren't
   written yet, so an outage, a crash or a restart replays them.
@@ -157,8 +175,10 @@ its **own** directory `/root/tracker-jetstream-consumer` (anisota's lives in
 tracker dir + `.env`).
 
 Apply the SQL through `sql/025_review_fixes.sql` first: this consumer calls its
-`trackerapp_purge_accounts`, reads `trackerapp_inactive_accounts` and prunes
-notifications by `reason_uri`.
+`trackerapp_purge_accounts(p_dids, p_statuses, p_remember)`, reads and clears
+`trackerapp_inactive_accounts` and prunes notifications by `reason_uri`.
+Without it the purge is skipped with a warning (`apply sql/025`) and asked
+about again every `MISSING_TABLE_RECHECK_MS`.
 
 ```bash
 # from repo root — note the DISTINCT target dir (not anisota's)
@@ -184,10 +204,13 @@ ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jets
 ```bash
 npm install
 npm test        # node --test: ordering, bad values, outages, notifications, accounts, handles
+DATABASE_URL=postgres://… npm run test:sql   # sql/025's purge against a real Postgres
 ```
 
-No network: Supabase is `test/fakeSupabase.js` and the PLC directory, handle
-hosts and DNS are stubbed.
+No network: Supabase is `test/fakeSupabase.js` (its purge does what `sql/025`'s
+does) and the PLC directory, a PDS, handle hosts and DNS are stubbed.
+`test/purge-accounts.sql` needs a scratch database with `sql/001` to `025`
+applied; it runs in a transaction it rolls back.
 
 ## Configuration
 
@@ -196,3 +219,8 @@ See [`.env.template`](.env.template). The only required vars are `SUPABASE_URL`
 and `SUPABASE_KEY` (service-role key). `DELETE_DEDUP_WINDOW_MS` and
 `DELETE_CACHE_MAX` are gone (deletes are ordered by revision instead:
 `REV_CACHE_TTL_MS`, `REV_CACHE_MAX`).
+Account events: `REACTIVATION_CHECK_MS` (how often accounts active again are
+checked), `ACCOUNT_STATE_TTL_MS` and `ACCOUNT_STATE_MAX` (how long, and for how
+many DIDs, the last account event is kept to order the next), and
+`READBACK_RETRY_MS` and `READBACK_WRITE_WAIT_MS` (a read-back's wait between
+attempts, and for its rows to be written).

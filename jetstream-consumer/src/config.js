@@ -86,6 +86,15 @@ export const config = {
   // Account events: purged accounts that come back are re-read from their PDS
   // in a batch this often.
   reactivationCheckMs: int('REACTIVATION_CHECK_MS', 5000),
+  // The last account event per DID (accountState.js), so a late copy of an
+  // older one is ignored: kept this long, at most this many.
+  accountStateTtlMs: int('ACCOUNT_STATE_TTL_MS', 60 * 60 * 1000),
+  accountStateMax: int('ACCOUNT_STATE_MAX', 100000),
+  // A read-back (accounts.js) that fails waits this long times its attempt
+  // number before the next try, and waits at most this long for its rows to
+  // be written before it counts as failed.
+  readBackRetryMs: int('READBACK_RETRY_MS', 30000),
+  readBackWriteWaitMs: int('READBACK_WRITE_WAIT_MS', 5 * 60 * 1000),
 
   // Reconnect backoff for the websocket.
   reconnectBaseMs: int('RECONNECT_BASE_MS', 1000),

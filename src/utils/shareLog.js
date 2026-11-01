@@ -1,14 +1,15 @@
 // The figure an accountability post carries (plan P6.14, data-map §2.19):
 // what trackerStore's auto-share and "Preview a post" put after the tracker's
 // name. PURE: (tracker, entries, options) → { valueText, period, total,
-// streak }, worded by utils/shareText.js#accountabilityPost.
+// streak, streakUnit? }, worded by utils/shareText.js#accountabilityPost.
 //
 // A figure is never worded as if it were one log when it is a total: a
 // summed reach goal reads through the goal engine (utils/goals.js
 // #deriveGoalStatus), which honours the goal's window, so a "20 km a week"
 // tracker posts "Run this week: 14.1 of 20 km", not every kilometre ever run.
 //
-//   number, streak goal     the streak (the post says "· 6-day streak")
+//   number, streak goal     the streak, in the goal's cadence (the post says
+//                           "· 6-day streak", or "· 4-week streak")
 //   number, reach, sum      "14.1 of 20 km" with `period` ("this week",
 //                           from the goal's scope) or `total` (no window:
 //                           "Run so far: …")
@@ -22,7 +23,7 @@
 
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from './goals.js'
-import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
+import { habitStreak, habitPeriod, habitTarget, PERIOD_LABEL } from './metrics.js'
 import { dailyDurationTotals, dailyItemCounts } from './analytics.js'
 import { formatDuration } from './duration.js'
 import { fromStored } from './scale.js'
@@ -45,8 +46,14 @@ export function goalPeriodWords(goal) {
 
 const withUnit = (n, unit) => `${formatNum(n)}${unit ? ` ${unit}` : ''}`
 
+// What one step of a streak is, from the goal's cadence: 'day' | 'week' |
+// 'month' | 'year' (a weekly streak of 4 is "4-week", never "4-day").
+const streakUnitOf = (tracker) => PERIOD_LABEL[habitPeriod(tracker)] || 'day'
+
 /**
- * The figure for a tracker's post: `{ valueText, period, total, streak }`.
+ * The figure for a tracker's post: `{ valueText, period, total, streak,
+ * streakUnit }` (`streakUnit` with a streak goal: its cadence's 'day',
+ * 'week', 'month' or 'year').
  * `valueScaled` (a stored value) overrides the derived figure (a record's
  * value). `now` pins the clock.
  */
@@ -65,6 +72,7 @@ export function logShareFigure(tracker, entries = [], { valueScaled = null, now 
     }
     if (goal?.type === 'streak') {
       out.streak = habitStreak(list, habitPeriod(tracker), habitTarget(tracker), now)
+      out.streakUnit = streakUnitOf(tracker)
       return out
     }
     const s = deriveGoalStatus(tracker, list, { now })
@@ -88,7 +96,10 @@ export function logShareFigure(tracker, entries = [], { valueScaled = null, now 
     return out
   }
   if (substrate === 'time') {
-    if (goal?.type === 'streak') out.streak = habitStreak(dailyItemCounts(list), habitPeriod(tracker), habitTarget(tracker), now)
+    if (goal?.type === 'streak') {
+      out.streak = habitStreak(dailyItemCounts(list), habitPeriod(tracker), habitTarget(tracker), now)
+      out.streakUnit = streakUnitOf(tracker)
+    }
     if (valueScaled != null) {
       out.valueText = formatDuration(valueScaled)
       return out

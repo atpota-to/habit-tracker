@@ -19,6 +19,7 @@ import { lastSession } from '../../utils/dataset.js'
 import { toStored } from '../../utils/scale.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { CLOSED_STOP_WORDS } from '../../utils/spacesView.js'
 import TimeFoot from './time/TimeFoot.jsx'
 import GameFoot from './game/GameFoot.jsx'
 import s from './Tracker.module.css'
@@ -36,12 +37,12 @@ function LockedFoot({ tracker, main, quick, lock, size, className }) {
   const color = colorIdOf(tracker)
   // A clock that was running when its group closed still stops: the store
   // keeps its session on this device rather than lose it, so Stop is never
-  // held (Discard beside the clock would be the only way out).
+  // held, and the line says so (it is the one write the lock lets through).
   const stops = main?.kind === 'stop'
   return (
     <div className={[s.lockedFoot, className].filter(Boolean).join(' ')} data-label={color}>
       <p id={id} className={s.footReason}>
-        {lock.line}
+        {stops ? `${lock.line} ${CLOSED_STOP_WORDS}` : lock.line}
       </p>
       {(main || quick) && (
         <div className={s.foot}>
@@ -95,8 +96,14 @@ export default function TrackerFoot({ tracker, size = 'lg', className, lock = nu
     else if (quick.kind === 'toggle') await tapToggle(tracker, entries)
     else if (quick.kind === 'repeat') {
       const last = lastSession(entries)
-      for (const row of last.rows) await addRow(tracker, { fields: row.value.fields })
-      if (last.rows.length) pushToast(`Logged the same ${last.rows.length === 1 ? 'row' : `${last.rows.length} rows`} again`, 'success', 2500)
+      let logged = 0
+      for (const row of last.rows) {
+        const res = await addRow(tracker, { fields: row.value.fields })
+        // Refused (its group closed to you, …): the store's toast says why; the rest would be too.
+        if (res?.ok === false) break
+        logged += 1
+      }
+      if (logged) pushToast(`Logged the same ${logged === 1 ? 'row' : `${logged} rows`} again`, 'success', 2500)
     } else if (quick.kind === 'sheet') openLogSheet(tracker.uri)
   }
 

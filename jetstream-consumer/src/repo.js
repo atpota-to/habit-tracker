@@ -7,6 +7,7 @@
 import { logger } from './logger.js';
 import { BY_NSID, WANTED_COLLECTIONS } from './collections.js';
 import { ingestCommit } from './ingest.js';
+import { purgedSince } from './db.js';
 
 const HTTP_TIMEOUT_MS = 15000;
 const PLC = 'https://plc.directory'; // matches resolver.js (ops code, not app code)
@@ -92,20 +93,31 @@ const rkeyOf = (uri) => uri.split('/').pop();
 /**
  * Ingest every record of `did` in the registry's collections. `onCollection`
  * (optional) hears each collection's count as it goes (and at its end) and may flush. Returns
- * { listed, failed }: `failed` names collections whose read broke off.
+ * { listed, failed, purged }: `failed` names collections whose read broke off.
+ *
+ * A read-back (accounts.js) passes `requireRev` (without the repo's revision
+ * the records this process saw commits for recently would be skipped, so it
+ * throws to be tried again), `since` (its purge mark: the read stops, with
+ * `purged: true`, once the account is purged again), `restore` and `tally`,
+ * passed on to ingestCommit.
  */
-export async function syncRepo(did, { onCollection = null } = {}) {
+export async function syncRepo(did, { onCollection = null, requireRev = false, since = null, restore = null, tally = null } = {}) {
   const pds = await resolvePds(did);
   const rev = await latestRev(pds, did);
+  if (!rev && requireRev) throw new Error('no repo revision (com.atproto.sync.getLatestCommit)');
+  const opts = { fromRepoRead: true, since, restore, tally };
+  const stopped = () => since != null && purgedSince(did, since);
   let listed = 0;
   const failed = [];
   for (const collection of WANTED_COLLECTIONS) {
+    if (stopped()) break;
     const def = BY_NSID.get(collection);
     let n = 0;
     try {
       for await (const rec of listRecords(pds, did, collection)) {
+        if (stopped()) break;
         const commit = { operation: 'create', collection, rkey: rkeyOf(rec.uri), record: rec.value, cid: rec.cid, rev };
-        if ((await ingestCommit(def, did, commit, { fromRepoRead: true })) === 'upsert') n++;
+        if ((await ingestCommit(def, did, commit, opts)) === 'upsert') n++;
         if (onCollection && n && n % 200 === 0) await onCollection(collection, n, false);
       }
     } catch (err) {
@@ -115,5 +127,5 @@ export async function syncRepo(did, { onCollection = null } = {}) {
     if (onCollection) await onCollection(collection, n, true);
     listed += n;
   }
-  return { pds, listed, failed };
+  return { pds, listed, failed, purged: stopped() };
 }

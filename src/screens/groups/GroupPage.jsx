@@ -89,6 +89,9 @@ import {
   groupBoardRows,
   groupDoneWords,
   groupKicker,
+  partialChallengesWords,
+  partialMembersWords,
+  shownMemberCount,
   groupPlace,
   groupPrivacyLead,
   groupRefusedPage,
@@ -237,21 +240,34 @@ function ChallengesBlock({ group, now, canStart, desk, myDid, onRetry }) {
       </Loading>
     )
   } else if (!list.length) {
+    // A read that came back in part (`challengesPartial`: a member's server
+    // didn't answer) with nothing in it isn't none either (rule 9).
     body =
       group.challengesState === 'error' ? (
         <ReadFailed onRetry={onRetry} offline="Its challenges need a connection." className={s.line}>
           Couldn’t load its challenges.
+        </ReadFailed>
+      ) : group.challengesPartial ? (
+        <ReadFailed onRetry={onRetry} offline="Its challenges need a connection." className={s.line}>
+          {partialChallengesWords()}
         </ReadFailed>
       ) : (
         <p className={s.line}>Nothing running yet.</p>
       )
   } else {
     body = (
-      <ul className={g.challenges} role="list" aria-label="The group’s challenges">
-        {list.map((c) => (
-          <GroupChallenge key={c.uri} challenge={c} myDid={myDid} now={now} trackers={trackers} participations={participations} />
-        ))}
-      </ul>
+      <>
+        <ul className={g.challenges} role="list" aria-label="The group’s challenges">
+          {list.map((c) => (
+            <GroupChallenge key={c.uri} challenge={c} myDid={myDid} now={now} trackers={trackers} participations={participations} />
+          ))}
+        </ul>
+        {group.challengesPartial && (
+          <ReadFailed onRetry={onRetry} offline="Its challenges need a connection." className={s.line}>
+            {partialChallengesWords()}
+          </ReadFailed>
+        )}
+      </>
     )
   }
   return (
@@ -276,6 +292,7 @@ function ChallengesBlock({ group, now, canStart, desk, myDid, onRetry }) {
 function HostedBlock({ group, part, desk, online }) {
   const netId = useId()
   const againId = useId()
+  const againRef = useRef(null)
   const [busy, setBusy] = useState(false)
   // Try again on a host that didn't answer: busy while it's asked again.
   const [asking, setAsking] = useState(false)
@@ -299,8 +316,16 @@ function HostedBlock({ group, part, desk, online }) {
     try {
       const r = await addAppToGroup(group.did)
       if (r?.ok) pushToast(groupDoneWords('app', { name: group.name || group.handle }), 'success')
-      // Add again that comes back stuck or refused says so beside it, and keeps its focus.
-      if (again && !r?.ok) setTried(r?.stuck ? 'stuck' : r?.offline ? 'offline' : r?.refused || 'error')
+      // Add again that comes back stuck or refused says so beside it, and keeps its focus
+      // while it is still there: a refusal that changes the group ('forbidden' turns
+      // canAdd off, 'deactivated' or 'unknown-host' closes the page) takes the button
+      // away, and then focus waits on the page rather than on nothing.
+      if (again && !r?.ok) {
+        setTried(r?.stuck ? 'stuck' : r?.offline ? 'offline' : r?.refused || 'error')
+        requestAnimationFrame(() => {
+          if (!againRef.current?.isConnected) document.getElementById('main')?.focus({ preventScroll: true })
+        })
+      }
       // Added, stuck or refused, the button goes with what it offered: focus waits on the page.
       else if (r?.ok || r?.stuck || r?.refused) document.getElementById('main')?.focus({ preventScroll: true })
     } finally {
@@ -339,6 +364,7 @@ function HostedBlock({ group, part, desk, online }) {
         {group.canAdd && (
           <div className={s.blockAction}>
             <Button
+              ref={againRef}
               variant="secondary"
               size="sm"
               onClick={() => add({ again: true })}
@@ -427,6 +453,10 @@ function MemberRow({ m, p, you, authority, removable, offline, netId, onRemove }
 
 function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, onRemove, onRetry, desk }) {
   const hosted = group.kind === 'hosted'
+  // Who was found when the read came back in part: the list, then that someone may be missing (rule 9).
+  const sp = useSpaces()
+  const partial = !!sp.membersPartialBySpace?.[group.uri]
+  const reading = sp.membersStateBySpace?.[group.uri] === 'loading'
   const { joined, pending } = splitMembers(group.memberList || [], hosted ? null : authority)
   // A group host's roster carries names; anyone else's come from Bluesky.
   const dids = (group.memberList || []).filter((m) => !m.name || !hosted).map((m) => m.did)
@@ -464,6 +494,11 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
     body = (
       <>
         <List label="Members">{joined.map(row)}</List>
+        {partial && (
+          <ReadFailed onRetry={onRetry} busy={reading} offline="Someone may be missing. Loading the rest needs a connection." className={s.line}>
+            {partialMembersWords()}
+          </ReadFailed>
+        )}
         {owner && pending.length > 0 && (
           <>
             <h3 className={g.subhead}>{ADDED_NOT_JOINED}</h3>
@@ -750,7 +785,10 @@ function RefusedPage({ uri, code, group, back }) {
   }
   const name = group?.name || group?.handle || ''
   const mine = myRecordsIn(uri, store, spaceOf)
-  const holds = isClosedCode(code) && mine.trackers + mine.entries + mine.other > 0
+  // Cleared this session (spaceStore's `cleared`): the tracker store drops
+  // those records as it hears of it; until then the page never offers to
+  // delete again what is already gone (nothing new goes into a closed group).
+  const holds = isClosedCode(code) && !sp.cleared?.[uri] && mine.trackers + mine.entries + mine.other > 0
   const clearing = deleteMyDataWords(mine)
   const site = group?.kind === 'hosted' && code === 'closed-to-members' && group.url
   const clear = async () => {
@@ -1024,7 +1062,7 @@ function GroupBody({ uri, group, state, back, myDid, now }) {
             </Button>
           ) : undefined
         }
-        kicker={groupKicker(group, group.members)}
+        kicker={groupKicker(group, shownMemberCount(group.members, { partial: !!sp.membersPartialBySpace?.[uri] }))}
         title={name}
         titleId={titleId}
       />

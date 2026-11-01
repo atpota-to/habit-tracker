@@ -2,7 +2,8 @@
 //
 //   GameTop    under the head: the match in play, its scorecard (rounds,
 //              the next round's form or the cricket grid), with Discard;
-//              the screen stays awake while it is up (useWakeLock).
+//              the screen stays awake while it is up (useWakeLock). Read
+//              only when archived or its group is closed to you.
 //   GameParts  after the rows: the record over finished matches (played,
 //              won-lost-drew, the share won, the best) and head to head.
 //
@@ -14,6 +15,7 @@ import { useWakeLock } from '../../../hooks/useWakeLock.js'
 import { hhmm } from '../../../utils/dates.js'
 import { headToHeadRows, matchHead, matchTotals, recordRows } from '../../../utils/gameScorecard.js'
 import { isVersus } from '../../../utils/gameScorecard.js'
+import { closedLockOf } from '../../../utils/spacesView.js'
 import Scorecard from './Scorecard.jsx'
 import { WhoSheet, focusGameFoot } from './GameFoot.jsx'
 import g from './Game.module.css'
@@ -21,10 +23,13 @@ import g from './Game.module.css'
 export function GameTop({ tracker, headingLevel = 2, compact = false }) {
   const match = useGameMatch(tracker)
   const live = match.live
-  const archived = !!tracker.value?.archivedAt
+  // Archived, or its group closed to you (the foot's line says why): the
+  // match only reads, as History does there. Nothing is scored, changed or
+  // discarded from here.
+  const readOnly = !!tracker.value?.archivedAt || !!closedLockOf(tracker)
   const [who, setWho] = useState(false)
   // Keep the screen on while a match is being scored (the scorecard, data-map §6.6).
-  useWakeLock(!!live && !compact && !archived)
+  useWakeLock(!!live && !compact && !readOnly)
   if (!live) return null
   const head = matchHead(tracker, live)
   const since = hhmm(live.value?.startedAt)
@@ -42,7 +47,7 @@ export function GameTop({ tracker, headingLevel = 2, compact = false }) {
       meta={[head, since ? `since ${since}` : ''].filter(Boolean).join(' · ')}
       headingLevel={headingLevel}
       action={
-        archived ? undefined : (
+        readOnly ? undefined : (
           <span className={g.headActions}>
             {isVersus(tracker) && (
               <Button variant="text" size="sm" onClick={() => setWho(true)} aria-label="Change who you are playing">
@@ -66,8 +71,8 @@ export function GameTop({ tracker, headingLevel = 2, compact = false }) {
         )
       }
     >
-      <Scorecard tracker={tracker} session={live} match={match} editable={!archived} />
-      {isVersus(tracker) && !archived && (
+      <Scorecard tracker={tracker} session={live} match={match} editable={!readOnly} />
+      {isVersus(tracker) && !readOnly && (
         <WhoSheet
           open={who}
           onClose={() => setWho(false)}

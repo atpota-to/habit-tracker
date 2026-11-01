@@ -148,13 +148,16 @@ export function featuredKicker(entry, locale) {
  *   target { big: '17', small: 'of 18 days' };
  * - a streak: { big: '2', small: 'days in a row', compact: 'in a row' }
  *   (`compact` is for a row whose title already names the challenge);
- * - nothing to read yet (not joined, no entries): null.
+ * - nothing to read yet (not joined, no entries, nothing logged in its
+ *   window: `current` null): null.
  * `status` is your standing (`challengeSelfProgress`), `rank` `{ at, of }`
  * when a group's standings are known.
  */
 export function challengeFigure(entry, status, rank = null) {
   if (rank && rank.at > 0 && rank.of > 0) return { big: ordinal(rank.at), small: `of ${rank.of}` }
   if (!status || status.indeterminate) return null
+  // Nothing logged yet is no reading (goals.js gives `current: null`), never 0.
+  if (status.current == null || status.current === '') return null
   const cur = Number(status.current)
   if (!Number.isFinite(cur)) return null
   const substrate = entry?.challenge?.value?.substrate

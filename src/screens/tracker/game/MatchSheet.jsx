@@ -13,7 +13,8 @@ import { Button, ChipRadioGroup, Field, PrivacyNote, ResponsiveSheet } from '../
 import { useGameMatch } from '../../../hooks/useGameMatch.js'
 import { SPACE_COPY } from '../../../constants/spaces.js'
 import { resultModeOf } from '../../../utils/game.js'
-import { longDay, privacyFor } from '../../../utils/trackerPageLog.js'
+import { longDay } from '../../../utils/trackerPageLog.js'
+import { useEntryPrivacy } from '../../shared/useEntryPrivacy.js'
 import { RESULTS, isVersus, matchHead } from '../../../utils/gameScorecard.js'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import Scorecard from './Scorecard.jsx'
@@ -39,7 +40,7 @@ export default function MatchSheet({ tracker, rkey, onClose }) {
   const pickResult = finished && canPick
   const resultChanged = pickResult && !!result && result !== stored
   const whoChanged = versus && who.trim() !== storedWho
-  const pv = privacyFor(tracker, 'match')
+  const pv = useEntryPrivacy(tracker, 'match')
 
   // Re-read the stored result and name whenever the sheet opens on a match.
   useEffect(() => {

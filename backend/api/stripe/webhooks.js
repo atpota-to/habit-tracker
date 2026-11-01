@@ -28,6 +28,7 @@ const {
   endSupporterSubscription,
   keepTrackedSubscription,
   resolveUserDid,
+  PAYING_STATUSES,
 } = require('../../lib/stripe');
 
 // Vercel: hand us the raw body so signature verification sees exact bytes.
@@ -43,8 +44,9 @@ async function getRawBody(req) {
   return Buffer.concat(chunks);
 }
 
-// A subscription is "supporting" while Stripe still considers it paying.
-const ACTIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
+// A subscription is "supporting" while Stripe still considers it paying
+// (lib/stripe#PAYING_STATUSES, which checkout's one-subscription check reads too).
+const ACTIVE_STATUSES = PAYING_STATUSES;
 
 const SUBSCRIPTION_EVENTS = new Set([
   'customer.subscription.created',

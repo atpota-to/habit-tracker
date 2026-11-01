@@ -18,14 +18,14 @@ import {
 } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { spaceOf, useCheckinConfig, useConnectionNote, useTrackers } from '../../state/trackerStore.js'
-import { useSpaces } from '../../state/spaceStore.js'
+import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
 import { groupKindOf } from '../../utils/spaceUri.js'
-import { groupPrivacyLead } from '../../utils/spacesView.js'
+import { groupPrivacyLead, trackerVisibility } from '../../utils/spacesView.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useLiveSeconds, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { substrateOf } from '../../constants/kinds.js'
-import { askedIn, goalRowWords, heroModel, monthModel, rowWords, shiftMonth, visibilityOf, weekStats } from '../../utils/trackerPage.js'
+import { askedIn, goalRowWords, heroModel, inSpace, monthModel, rowWords, shiftMonth, visibilityOf, weekStats } from '../../utils/trackerPage.js'
 import { dayKey, shortDate } from '../../utils/dates.js'
 import { bestByName, bestPerField, lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
@@ -114,12 +114,13 @@ function AboutRows({ tracker, editable }) {
   // The group it is in, as your list has it (a group host's says whether its admins opened it).
   const sp = useSpaces()
   const space = spaceOf(tracker)
-  const group = groupKindOf(space) ? (sp.groups || []).find((g) => g.uri === space) || { kind: groupKindOf(space) } : null
+  const group = groupKindOf(space) ? groupRowFor(space, sp) || { kind: groupKindOf(space) } : null
   // Its last catch-up couldn't count (useConnectionNote): said on the Counts row; settings say why.
   const noted = connectionNoteWords(useConnectionNote(tracker.uri), tracker.value?.connection)
   const asked = askedIn(tracker, config?.value?.checkins || [])
   const goal = goalRowWords(tracker)
-  const vis = visibilityOf(tracker)
+  // A group host's group its admins opened to anyone isn't private: the row says who can (the note keeps its lead).
+  const vis = trackerVisibility(visibilityOf(tracker), group)
   const VisIcon = VIS_ICON[vis.kind]
   const link = (href) => (editable ? { href, linkAs: Link } : {})
   // A project's finish-by date, set or not, opens the settings where it is set.
@@ -161,7 +162,7 @@ function AboutRows({ tracker, editable }) {
           {...link(trackerSettingsPath(tracker.uri, 'sharing'))}
         />
       </List>
-      {vis.kind === 'space' && (
+      {inSpace(tracker) && (
         // "A private space" always comes with the not-encrypted sentence (spec §7, D-8),
         // led by who can ask: you alone in your own space, else its group's kind (a group is never a "space").
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>

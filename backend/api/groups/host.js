@@ -18,18 +18,30 @@
  *     -> { uri } | { refused: 'unknown-host' | 'deactivated' | 'forbidden' | 'stuck' }
  *
  * Responses: 200 { success: true, data }, or { success: false, code } with
- *   400 bad-request · 401 (no session) · 403 scope · 404 not_configured (spaces
- *   off, or no GROUP_HOSTS) · 429 rate_limited (60 calls a minute) · 502
- *   host-unreachable, host-error, host-auth, host-misconfigured, bad-response,
- *   service-auth · 503 VALIDATION_TRANSIENT_ERROR. Never a host's text.
+ *   400 bad-request · 401 (no session; the OAuth session is tried three times,
+ *   as /oauth/proxy does, before it is called missing) · 403 scope · 404
+ *   not_configured (spaces off, or no GROUP_HOSTS) · 429 rate_limited (60 calls
+ *   a minute) · 502 host-unreachable, host-error, host-auth, host-misconfigured,
+ *   bad-response, service-auth · 503 VALIDATION_TRANSIENT_ERROR (the session
+ *   couldn't be checked or restored just now: try again, never a sign-out).
+ *   Never a host's text.
  */
 
 const config = require('../../lib/config');
-const { createRateLimiter } = require('../../lib/spaces');
+const { createRateLimiter, restoreWithRetry } = require('../../lib/spaces');
 const groupHost = require('../../lib/groupHost');
 
 const CALLS_PER_MINUTE = 60;
 const limiter = createRateLimiter({ max: CALLS_PER_MINUTE, windowMs: 60_000 });
+
+// What the check script replaces: the waits between restore tries.
+const deps = { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
+
+const TRANSIENT = Object.freeze({
+  success: false,
+  code: 'VALIDATION_TRANSIENT_ERROR',
+  error: 'Your session could not be checked just now. Try again.',
+});
 
 async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -72,8 +84,12 @@ async function handler(req, res) {
     const request = groupHost.validateGroupHostRequest(req.body);
     if (!request.ok) return res.status(400).json({ success: false, code: 'bad-request', error: request.error });
 
-    let session = await oauthClient.restoreSession(userDid);
-    if (!session) {
+    // A concurrent refresh can leave one restore with nothing for a moment:
+    // tried three times, 800 ms and 1600 ms apart (lib/spaces.js#restoreWithRetry).
+    const restore = (opts) => oauthClient.restoreSession(userDid, opts);
+    const restored = await restoreWithRetry(restore, { sleep: deps.sleep });
+    if (restored.transient) return res.status(503).json(TRANSIENT);
+    if (!restored.session) {
       return res.status(401).json({
         success: false,
         error: 'OAuth session missing. Automatic re-authentication required.',
@@ -83,13 +99,14 @@ async function handler(req, res) {
 
     let data;
     try {
-      data = await groupHost.dispatch(session, userDid, request.method, request.params);
+      data = await groupHost.dispatch(restored.session, userDid, request.method, request.params);
     } catch (err) {
       // A token rotated under us: read the winner's and try once more.
       if (!(err instanceof groupHost.GroupHostError) || err.code !== 'session') throw err;
-      session = await oauthClient.restoreSession(userDid, { fresh: true });
-      if (!session) throw err;
-      data = await groupHost.dispatch(session, userDid, request.method, request.params);
+      const again = await restoreWithRetry(restore, { fresh: true, sleep: deps.sleep });
+      if (again.transient) return res.status(503).json(TRANSIENT);
+      if (!again.session) throw err;
+      data = await groupHost.dispatch(again.session, userDid, request.method, request.params);
     }
     return res.json({ success: true, data });
   } catch (error) {
@@ -106,3 +123,4 @@ async function handler(req, res) {
 
 module.exports = handler;
 module.exports.CALLS_PER_MINUTE = CALLS_PER_MINUTE;
+module.exports.deps = deps;

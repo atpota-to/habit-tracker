@@ -10,9 +10,17 @@
  *   - the RFC 9421 signature base, the four headers, and a signature verified
  *     with WebCrypto and with @atproto/crypto the way the PDS verifies it
  *   - the audience per method, the credential cache's 60 s margin, the single
- *     re-mint on a 401, the InvalidDelegationToken retry, the refusal codes,
- *     RepoNotFound as empty, where paging stops, the call budget, `dids`,
- *     the roster filter
+ *     re-mint on the authority's 401 (never on a writer's), the
+ *     InvalidDelegationToken retry, the refusal codes, RepoNotFound as empty,
+ *     where paging stops, the call budget, `dids`, the roster filter
+ *   - the read's deadline (hanging writers, a hanging token or lookup, rawXrpc's
+ *     own timeout), collection= per collection on an alpha-like repo, a page
+ *     too large asked again smaller, fair shares of the budget and the caps,
+ *     and every writer cut short named (review B1-1, B1-2, B1-n1, B2-2..B2-4,
+ *     B2-n1)
+ *   - a group host whose did.json fails (B1-3), the session restore tried
+ *     three times in /spaces/read and /groups/host, and the second run skipped
+ *     near the deadline (critic-1)
  *   - lib/config.js's SPACE_COLLECTIONS copy against lexicons/*.json
  *   - the outbound host rules (URLs, addresses, DID documents, GROUP_HOSTS)
  *   - the proxy's allow-list and its refusals (review finding proxy-1)
@@ -535,13 +543,15 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 
 function fakeWorld(opts = {}) {
   const clock = { now: 1_800_000_000_000 };
-  const st = { tokens: 0, exchanges: [], listRepos: 0, listRecords: {}, credentialed: [], badRequests: [], creds: new Map(), unauthorized: 0 };
+  const st = { tokens: 0, exchanges: [], listRepos: 0, listRecords: {}, asked: [], credentialed: [], badRequests: [], creds: new Map(), unauthorized: 0 };
   const writers = opts.writers || [ME, W2, W3];
+  const pdsOf = { ...PDS_OF, ...(opts.pds || {}) };
   const session = {
     did: ME,
-    async fetchHandler(path) {
+    async fetchHandler(path, init = {}) {
       const url = new URL(path, 'https://pds-me.test');
       if (url.pathname === '/xrpc/com.atproto.space.getDelegationToken') {
+        if (opts.delegationHang) return new Promise(() => {});
         if (opts.delegation) {
           const o = opts.delegation(st.tokens);
           if (o) return json({ error: o.error, message: 'the PDS says something private' }, o.status);
@@ -572,8 +582,8 @@ function fakeWorld(opts = {}) {
     const url = new URL(href);
     if (url.origin === 'https://plc.test') {
       const did = url.pathname.slice(1);
-      if (!PDS_OF[did]) return json({ message: 'not found' }, 404);
-      return json({ id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: PDS_OF[did] }] });
+      if (!pdsOf[did]) return json({ message: 'not found' }, 404);
+      return json({ id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: pdsOf[did] }] });
     }
     const nsid = url.pathname.replace('/xrpc/', '');
     if (nsid === 'com.atproto.space.getSpaceCredential') {
@@ -612,14 +622,18 @@ function fakeWorld(opts = {}) {
     if (nsid === 'com.atproto.space.listRecords') {
       const repo = url.searchParams.get('repo');
       st.listRecords[repo] = (st.listRecords[repo] || 0) + 1;
-      if (url.origin !== PDS_OF[repo]) return json({ error: 'RepoNotFound' }, 400);
+      if (url.origin !== pdsOf[repo]) return json({ error: 'RepoNotFound' }, 400);
       const why = await verify(init, repo);
       st.credentialed.push({ nsid, audience: (init.headers || {})['atproto-space-audience'], why, repo });
       if (why) return json({ error: 'AuthRequired', message: why }, 401);
-      if (url.searchParams.get('collection')) st.badRequests.push('listRecords was sent a collection');
+      const collection = url.searchParams.get('collection');
+      st.asked.push({ repo, collection, limit: url.searchParams.get('limit') });
       if (url.searchParams.get('limit') !== '1000') st.badRequests.push('listRecords limit is not 1000');
       const o = opts.records?.[repo];
-      if (typeof o === 'function') return json(...[].concat(o(st.listRecords[repo], url.searchParams)));
+      if (typeof o === 'function') {
+        const v = await o(st.listRecords[repo], url.searchParams, init);
+        return v instanceof Response ? v : json(...[].concat(v));
+      }
       if (o && o.status) return json({ error: o.error, message: 'the writer\'s PDS says something private' }, o.status);
       const recs = o || [
         { collection: C('entry'), rkey: `e-${repo.slice(-4)}`, cid: 'bafy1', value: { $type: C('entry'), value: 1 } },
@@ -627,13 +641,39 @@ function fakeWorld(opts = {}) {
         { collection: 'fyi.opensocial.access', rkey: 'self', cid: 'bafy3', value: {} },
         { collection: C('entry'), rkey: '../bad', cid: 'bafy4', value: {} },
       ];
-      return json({ records: recs });
+      // As the alpha PDS: `collection` filters (a host that ignores it is a fake option).
+      return json({ records: collection && !opts.ignoreCollection ? recs.filter((r) => r.collection === collection) : recs });
     }
     return json({ error: 'MethodNotImplemented' }, 501);
   }
-  const client = S.createSpaceClient({ fetch, lookup: null, now: () => clock.now, plcUrl: 'https://plc.test', allowInsecure: false, budget: opts.budget });
+  const client = S.createSpaceClient({ fetch, lookup: opts.lookup || null, now: () => clock.now, plcUrl: 'https://plc.test', allowInsecure: false, budget: opts.budget });
   return { clock, st, session, client };
 }
+
+// A request that never answers: it fails only when its signal aborts, as fetch does.
+const hang = (init) =>
+  new Promise((_, reject) => {
+    if (init?.signal?.aborted) reject(init.signal.reason);
+    init?.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+  });
+const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+// A promise, or 'hung' when it takes longer than `ms` (so a check can fail without hanging the script).
+const within = (ms, p) => Promise.race([p, delay(ms).then(() => 'hung')]);
+// A repo as the alpha PDS lists it (actor-store/space/reader.js#listRecords):
+// `collection` filters, uri descending, the cursor the last uri of a full page.
+function alphaRepo(list, onPage = null) {
+  const rows = list.map((r) => ({ cid: 'bafy', ...r, key: `${r.collection}/${r.rkey}` })).sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0));
+  return (n, params) => {
+    const collection = params.get('collection');
+    const limit = Math.min(1000, Math.max(1, Number(params.get('limit') || 50)));
+    const cursor = params.get('cursor');
+    if (onPage) onPage({ n, collection, limit, cursor });
+    const page = rows.filter((r) => (!collection || r.collection === collection) && (!cursor || r.key < cursor)).slice(0, limit);
+    return { records: page.map(({ key, ...r }) => r), ...(page.length < limit ? {} : { cursor: page.at(-1).key }) };
+  };
+}
+// DIDs that sort in order: did:plc:<prefix…><a…>.
+const didsOf = (prefix, n) => Array.from({ length: n }, (_, i) => `did:plc:${prefix.padEnd(22, prefix.slice(-1))}${'abcdefghijklmnopqrstuvwxyz'[Math.floor(i / 26)]}${'abcdefghijklmnopqrstuvwxyz'[i % 26]}`);
 
 await group('the credential flow and the read', async () => {
   const w = fakeWorld();
@@ -649,7 +689,8 @@ await group('the credential flow and the read', async () => {
   ok(w.st.credentialed.every((c) => c.why === null), `every credentialed request verified (${w.st.credentialed.map((c) => c.why).filter(Boolean)})`);
   ok(w.st.credentialed.filter((c) => c.nsid.endsWith('listRepos')).every((c) => c.audience === AUTH), 'listRepos addressed to the authority');
   ok(w.st.credentialed.filter((c) => c.nsid.endsWith('listRecords')).every((c) => c.audience === c.repo), 'listRecords addressed to each writer');
-  eq(w.st.badRequests, [], 'listRecords: once per writer, no collection, limit 1000');
+  eq(w.st.badRequests, [], 'listRecords: limit 1000');
+  eq(w.st.asked.map((a) => a.collection), [C('entry'), C('entry'), C('entry')], 'listRecords: collection= the one asked for (B1-n1, B2-2)');
   eq(Object.entries(w.st.listRecords).sort(), [[ME, 1], [W2, 1], [W3, 1]].sort(), 'one listRecords per writer');
 
   // The cache: reused until a minute before exp.
@@ -663,9 +704,15 @@ await group('the credential flow and the read', async () => {
   await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry')] });
   eq(w.st.tokens, 3, 'evicted at sign-out: minted again');
 
+  const before = { ...w.st.listRecords };
   const mixed = await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry'), C('challenge')] });
-  eq(mixed.records.length, 6, 'two collections from one listRecords per writer');
+  eq(mixed.records.length, 6, 'two collections');
+  eq([ME, W2, W3].map((d) => w.st.listRecords[d] - before[d]), [2, 2, 2], 'each listed by itself: two listRecords per writer');
   ok(!mixed.records.some((r) => r.collection === 'fyi.opensocial.access' || r.rkey === '../bad'), 'other collections and bad rkeys are dropped');
+  const deaf = fakeWorld({ ignoreCollection: true });
+  const dm = await deaf.client.readSpace(deaf.session, ME, GROUP_SPACE, { collections: [C('entry'), C('challenge')] });
+  eq(dm.records.map((r) => r.uri).length, new Set(dm.records.map((r) => r.uri)).size, 'a host that ignores collection= gives no record twice');
+  eq(dm.records.length, 6, 'and nothing else');
 });
 
 await group('a 401, once and for good', async () => {
@@ -721,7 +768,7 @@ await group('writers: missing, failing, narrowed, filtered', async () => {
   const w = fakeWorld({ records: { [W2]: { status: 400, error: 'RepoNotFound' }, [W3]: { status: 500, error: 'InternalServerError' } } });
   const out = await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry')] });
   eq(out.records.map((r) => r.did), [ME], 'RepoNotFound reads as no records');
-  eq(out.failures, [{ did: W3, code: 'unreachable' }], 'a failing writer is a failure, by code');
+  eq(out.failures, [{ did: W3, code: 'unreachable', collections: [C('entry')] }], 'a failing writer is a failure, by code, with the collections it misses');
   ok(out.partial === true && out.truncated === false, 'partial, not truncated');
   ok(!JSON.stringify(out).includes('private'), 'no writer text in the answer');
 
@@ -791,6 +838,168 @@ await group('where paging stops, and the caps', async () => {
   ok(Buffer.byteLength(JSON.stringify({ success: true, data: hv })) < 4_500_000, 'the whole answer is under 4.5 MB');
 });
 
+await group('the read\'s deadline (B1-1, B2-3)', async () => {
+  // Ten writers whose PDS takes the connection and never answers, and one that answers.
+  const stuck = didsOf('stuck', 10);
+  const w = fakeWorld({
+    writers: [...stuck, ME],
+    pds: Object.fromEntries(stuck.map((d, i) => [d, `https://pds-stuck${i}.test`])),
+    records: Object.fromEntries(stuck.map((d) => [d, (n, p, init) => hang(init)])),
+  });
+  let t = Date.now();
+  const out = await within(4000, w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry')], deadline: w.clock.now + 300 }));
+  const ms = Date.now() - t;
+  ok(out !== 'hung' && ms < 2000, `hanging writers: the read answers by its deadline (${ms} ms)`);
+  if (out !== 'hung') {
+    eq(out.records.map((r) => r.did), [ME], 'with the writer that answered');
+    eq(out.failures.map((f) => [f.did, f.code]), stuck.map((d) => [d, 'timeout']), 'every unfinished writer named timeout, in DID order, in flight or never begun');
+    ok(out.partial === true, 'partial');
+  }
+
+  // One writer answering full pages slowly, with a cursor every time.
+  const slow = fakeWorld({
+    writers: [W2, W3],
+    records: {
+      [W2]: async (n) => {
+        await delay(120);
+        return { records: Array.from({ length: 1000 }, (_, i) => ({ collection: C('entry'), rkey: `p${n}-${i}`, value: {} })), cursor: `c${n}` };
+      },
+    },
+  });
+  t = Date.now();
+  const so = await within(4000, slow.client.readSpace(slow.session, ME, GROUP_SPACE, { collections: [C('entry')], deadline: slow.clock.now + 500 }));
+  ok(so !== 'hung' && Date.now() - t < 2000, `a slow writer: stopped at the deadline (${Date.now() - t} ms)`);
+  if (so !== 'hung') {
+    eq(so.failures, [{ did: W2, code: 'timeout', collections: [C('entry')] }], 'named timeout');
+    ok(so.records.filter((r) => r.did === W2).length >= 1000 && so.records.some((r) => r.did === W3), 'what was read before it comes back');
+  }
+
+  // The user's own PDS, and a DNS lookup, that never answer.
+  const tok = fakeWorld({ delegationHang: true });
+  t = Date.now();
+  let err = await within(4000, tok.client.readSpace(tok.session, ME, GROUP_SPACE, { collections: [C('entry')], deadline: tok.clock.now + 300 }).catch((e) => e));
+  ok(err instanceof S.OutboundError && err.code === 'timeout' && Date.now() - t < 2000, `a delegation token that never comes: a timeout by the deadline (${err?.code || err})`);
+  const dnsHang = fakeWorld({ lookup: (h) => (h === 'pds-w2.test' ? new Promise(() => {}) : Promise.resolve(['93.184.216.34'])) });
+  t = Date.now();
+  const dn = await within(4000, dnsHang.client.readSpace(dnsHang.session, ME, GROUP_SPACE, { collections: [C('entry')], deadline: dnsHang.clock.now + 300 }));
+  ok(dn !== 'hung' && Date.now() - t < 2000, `a lookup that never answers: bounded (${Date.now() - t} ms)`);
+  if (dn !== 'hung') eq(dn.failures.map((f) => [f.did, f.code]), [[W2, 'timeout']], 'and that writer named timeout');
+
+  // rawXrpc, to the user's own PDS: a timeout of its own.
+  const never = { async fetchHandler() { return new Promise(() => {}); } };
+  t = Date.now();
+  err = await within(3000, S.rawXrpc(never, 'com.atproto.space.getDelegationToken', { params: { space: GROUP_SPACE }, timeoutMs: 100 }).catch((e) => e));
+  ok(err instanceof S.OutboundError && err.code === 'timeout' && err.status === 504 && err.error === 'UpstreamTimeout', `rawXrpc gives up at its timeout, as a 504 (${err?.code || err}, ${Date.now() - t} ms)`);
+  ok(S.RAW_XRPC_TIMEOUT_MS > 0 && S.RAW_XRPC_TIMEOUT_MS < 30_000, 'rawXrpc\'s default timeout is under a function\'s 30 s');
+  ok(S.READ_DEADLINE_MS > 0 && S.READ_DEADLINE_MS <= 20_000, 'a read\'s deadline leaves room under 30 s');
+});
+
+await group('collection= per collection, and pages too large (B1-n1, B2-2, B2-n1)', async () => {
+  // A writer with 3000 entries and one challenge, listed as the alpha does
+  // (uri descending, so the challenge sorts after every entry).
+  const entries = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ collection: C('entry'), rkey: `3k${String(i).padStart(6, '0')}`, value: { $type: C('entry'), value: 1, ...extra } }));
+  const w = fakeWorld({ writers: [W2], records: { [W2]: alphaRepo([...entries(3000), { collection: C('challenge'), rkey: 'c1', value: { $type: C('challenge') } }]) } });
+  const out = await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('challenge')] });
+  eq(out.records.map((r) => r.rkey), ['c1'], 'the challenge, under 3000 entries');
+  eq(w.st.listRecords[W2], 1, 'in one listRecords, not a page of entries at a time');
+  ok(out.partial === false, 'complete');
+
+  // The owner holds 10,500 records and the published members.
+  const members = [ME, W2].map((d, i) => ({ collection: 'com.atproto.memberspace.member', rkey: `m${i}`, value: { did: d } }));
+  const o = fakeWorld({ writers: [W2], records: { [AUTH]: alphaRepo([...entries(10_500), ...members]) } });
+  const mo = await o.client.readSpace(o.session, ME, GROUP_SPACE, { collections: ['com.atproto.memberspace.member'], dids: [AUTH], alsoRead: [AUTH] });
+  ok(mo.records.length === 2 && mo.partial === false, `the members past 10,500 entries: both, complete (${mo.records.length})`);
+
+  // A page of long journal entries over the 5 MB request cap.
+  const long = 'é'.repeat(3000); // 6 KB a record
+  const asked = [];
+  const big = fakeWorld({ writers: [W2], records: { [W2]: alphaRepo([...entries(1000, { note: long }), { collection: C('challenge'), rkey: 'c1', value: {} }], (p) => asked.push(p.limit)) } });
+  const nb = await big.client.readSpace(big.session, ME, GROUP_SPACE, { collections: [C('challenge')] });
+  ok(nb.records.length === 1 && nb.failures.length === 0, 'a narrow read beside long entries: complete');
+  const eb = await big.client.readSpace(big.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  ok(eb.records.length > 0, `long entries still come back (${eb.records.length})`);
+  ok(!eb.failures.some((f) => f.code === 'unreachable'), `a page too large is never "unreachable" (${JSON.stringify(eb.failures.map((f) => f.code))})`);
+  eq(asked.slice(1, 3), [1000, 500], 'asked again at half the size');
+  eq(eb.failures.map((f) => f.code), ['truncated'], 'past the byte cap: named truncated');
+});
+
+await group('fair shares, named (B1-2)', async () => {
+  // A heavy writer that answers at once, and two light ones that answer late.
+  const note = 'x'.repeat(1200);
+  const heavyRecs = Array.from({ length: 4000 }, (_, i) => ({ collection: C('entry'), rkey: `h${String(i).padStart(5, '0')}`, value: { note } }));
+  const light = (d) => async () => {
+    await delay(150);
+    return { records: [1, 2, 3].map((i) => ({ collection: C('entry'), rkey: `l${i}`, value: { $type: C('entry') } })) };
+  };
+  const world = () => fakeWorld({ writers: [W2, ME, W3], records: { [W2]: alphaRepo(heavyRecs), [ME]: light(ME), [W3]: light(W3) } });
+  const a = world();
+  const out = await a.client.readSpace(a.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  const count = (d) => out.records.filter((r) => r.did === d).length;
+  eq([count(ME), count(W3)], [3, 3], 'the light writers come back whole though the heavy one answered first');
+  ok(count(W2) > 1000, `the heavy writer gets what the others left (${count(W2)})`);
+  eq(out.failures, [{ did: W2, code: 'truncated', collections: [C('entry')] }], 'and is named truncated');
+  ok(Buffer.byteLength(JSON.stringify(out.records)) <= S.MAX_RECORD_BYTES + 10_000, 'within the byte cap');
+  const b = world();
+  const again = await b.client.readSpace(b.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  eq(again.records.map((r) => r.uri), out.records.map((r) => r.uri), 'the same space reads the same way twice');
+
+  // More writers than the call budget can reach.
+  const many = didsOf('budget', 20);
+  const shuffled = [...many].reverse();
+  const bw = fakeWorld({ budget: 30, writers: shuffled, pds: Object.fromEntries(many.map((d, i) => [d, `https://pds-b${i}.test`])), records: Object.fromEntries(many.map((d) => [d, [{ collection: C('entry'), rkey: 'e1', value: {} }]])) });
+  const bo = await bw.client.readSpace(bw.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  const got = new Set(bo.records.map((r) => r.did));
+  const named = new Map(bo.failures.map((f) => [f.did, f.code]));
+  ok(many.every((d) => got.has(d) || named.has(d)), `every writer is read or named (${got.size} read, ${named.size} named)`);
+  ok(got.size > 0 && [...named.values()].every((c) => c === 'budget'), 'the ones the budget can\'t reach: budget');
+  eq([...named.keys()], many.slice(many.length - named.size), 'and they are the last in DID order');
+  ok(bo.truncated === true && bo.partial === true, 'truncated and partial');
+  eq(bo.failures[0]?.collections, [C('entry')], 'with the collections they miss');
+
+  // The old caps test: two writers of two 1 MB records each.
+  const bigRec = (i) => ({ collection: C('entry'), rkey: `big${i}`, value: { note: 'x'.repeat(1_000_000) } });
+  const heavy = fakeWorld({ writers: [W2, W3], records: { [W2]: [bigRec(1), bigRec(2)], [W3]: [bigRec(3), bigRec(4)] } });
+  const hv = await heavy.client.readSpace(heavy.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  eq(hv.records.map((r) => r.rkey), ['big1', 'big2', 'big3'], 'equal shares first, then what is left in DID order');
+  eq(hv.failures.map((f) => [f.did, f.code]), [[W3, 'truncated']], 'the writer cut short is named');
+});
+
+await group('a writer\'s 401 is that writer\'s (B2-4)', async () => {
+  const w = fakeWorld({ records: { [W3]: { status: 401, error: 'BadSpaceSignature' } } });
+  for (let i = 0; i < 3; i++) {
+    const out = await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+    if (i === 0) eq(out.failures.map((f) => [f.did, f.code]), [[W3, 'refused']], 'named refused');
+  }
+  eq([w.st.tokens, w.st.exchanges.length], [1, 1], 'three reads, one credential: a writer\'s 401 neither re-mints nor evicts');
+  const f = fakeWorld({ records: { [W2]: { status: 403, error: 'Forbidden' } } });
+  await f.client.readSpace(f.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  await f.client.readSpace(f.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  eq(f.st.tokens, 1, 'nor does a writer\'s 403');
+});
+
+await group('session restore, retried (critic-1)', async () => {
+  const R = S.restoreWithRetry;
+  const sleeps = [];
+  const sleep = async (ms) => sleeps.push(ms);
+  const seq = (...xs) => async () => {
+    const x = xs.shift();
+    if (x instanceof Error) throw x;
+    return x;
+  };
+  eq(await R(seq(null, { s: 1 }), { sleep }), { session: { s: 1 } }, 'null once, then the session');
+  eq(sleeps, [800], 'after one pause of 800 ms');
+  sleeps.length = 0;
+  eq(await R(seq(null, null, null), { sleep }), { missing: true }, 'missing after three tries');
+  eq(sleeps, [800, 1600], 'paused 800 ms, then 1600 ms');
+  eq(await R(seq(new Error('db'), new Error('db'), null), { sleep }), { transient: true }, 'a try that threw: transient, not missing');
+  sleeps.length = 0;
+  eq(await R(seq(null, null), { sleep, deadline: 1_000, now: () => 0 }), { transient: true }, 'no time for the next try: transient');
+  eq(sleeps, [], 'without waiting');
+  const asked = [];
+  await R(async (o) => (asked.push(o), { s: 1 }), { fresh: true, sleep });
+  eq(asked, [{ fresh: true }], 'fresh passes through');
+});
+
 // ─── the group host ─────────────────────────────────────────────────────────
 
 await group('group host requests', async () => {
@@ -833,7 +1042,11 @@ function fakeHosts(opts = {}) {
   async function fetch(href, init = {}) {
     const url = new URL(href);
     const host = url.origin;
-    if (url.pathname === '/.well-known/did.json') return json({ id: opts.didOf?.[host] || G.didWebFor(host) });
+    if (url.pathname === '/.well-known/did.json') {
+      if (opts.didFail?.[host]) throw new TypeError('fetch failed');
+      if (opts.didHang?.[host]) return hang(init);
+      return json({ id: opts.didOf?.[host] || G.didWebFor(host) });
+    }
     const method = url.pathname.replace('/xrpc/fyi.opensocial.', '');
     const call = { host, method, auth: (init.headers || {}).authorization, params: Object.fromEntries(url.searchParams), body: init.body ? JSON.parse(init.body) : null };
     st.calls.push(call);
@@ -977,6 +1190,32 @@ await group('adding the app to a group', async () => {
     err = e;
   }
   ok(err?.code === 'roster-unavailable', 'a roster the host didn\'t give is an error, never "everyone"');
+});
+
+await group('a host whose did.json fails (B1-3)', async () => {
+  const two = {
+    hosts: ['https://h1.example', 'https://h2.example'],
+    didFail: { 'https://h1.example': true },
+    'https://h1.example': { getActorGroups: () => ({ groups: [] }), getGroup: () => groupView(AUTH) },
+    'https://h2.example': { getActorGroups: () => ({ groups: [{ did: AUTH, handle: 'g.h2.example' }] }), getGroup: () => groupView(AUTH) },
+  };
+  const a = fakeHosts(two);
+  const listed = await a.client.getActorGroups(a.session, ME, {}).catch((e) => e);
+  eq(listed?.groups?.map((g) => g.did), [AUTH], 'getActorGroups: the other host still answers');
+  eq(listed?.failures, [{ host: 'h1.example', code: 'host-unreachable' }], 'the one whose did.json failed is named host-unreachable');
+  ok(listed?.partial === true, 'partial');
+  const b = fakeHosts(two);
+  const g = await b.client.getGroup(b.session, ME, { group: AUTH }).catch((e) => e);
+  ok(g?.host === 'h2.example', `getGroup moves on to the next host (${g?.host || g?.name})`);
+  const one = fakeHosts({ hosts: ['https://h1.example'], didFail: { 'https://h1.example': true } });
+  const e1 = await one.client.getGroup(one.session, ME, { group: AUTH }).catch((e) => e);
+  ok(e1 instanceof G.GroupHostError && e1.code === 'host-unreachable', `the only host: host-unreachable, not "internal" (${e1?.code || e1?.name})`);
+  // A did.json that never answers, under the read's signal.
+  const slow = fakeHosts({ hosts: ['https://h1.example'], didHang: { 'https://h1.example': true } });
+  const t = Date.now();
+  const e2 = await within(4000, slow.client.rosterFor(slow.session, ME, AUTH, { signal: AbortSignal.timeout(150) }).catch((e) => e));
+  ok(e2 instanceof G.GroupHostError && e2.code === 'host-unreachable' && Date.now() - t < 2000, `rosterFor stops with the read's signal (${e2?.code || e2}, ${Date.now() - t} ms)`);
+  eq(['timeout', 'unreachable', 'budget', 'blocked-host', 'too-large'].map((c) => G.hostDidCode(new S.OutboundError(c))), ['host-unreachable', 'host-unreachable', 'host-error', 'host-misconfigured', 'host-misconfigured'], 'did.json failures as codes');
 });
 
 // ─── sign-in: the fallback's decisions ──────────────────────────────────────
@@ -1161,8 +1400,13 @@ await group('the callback (cb-1, cb-2)', async () => {
 
   // /spaces/read and /groups/host: their early answers.
   put('lib/oauth-storage.js', { frontendSessionStore: { async validateWithDetails() { return { userDid: ME }; } } });
-  put('lib/oauth-client.js', { async restoreSession() { return null; } });
+  let restores = 0;
+  put('lib/oauth-client.js', { async restoreSession() { restores += 1; return null; } });
   const hostApi = quiet(() => require('../api/groups/host.js'));
+  // The pauses between restore tries, recorded rather than waited.
+  const slept = [];
+  if (readApi.deps) readApi.deps.sleep = async (ms) => slept.push(ms);
+  if (hostApi.deps) hostApi.deps.sleep = async (ms) => slept.push(ms);
   const post = async (h, body) => {
     const r = res();
     let sent = null;
@@ -1177,6 +1421,7 @@ await group('the callback (cb-1, cb-2)', async () => {
   eq([rr.status, rr.body.code], [400, 'bad-request'], '/spaces/read: a collection the type doesn\'t declare');
   rr = await post(readApi, { space: GROUP_SPACE, collections: [C('entry')] });
   eq([rr.status, rr.body.code], [401, 'OAUTH_SESSION_MISSING'], '/spaces/read: no OAuth session');
+  eq([restores, slept], [3, [800, 1600]], '/spaces/read: missing only after three tries, 800 ms and 1600 ms apart (critic-1)');
   rr = await post(hostApi, { method: 'leaveGroup', params: { group: AUTH } });
   eq([rr.status, rr.body.code], [400, 'bad-request'], '/groups/host: a method it doesn\'t offer');
   let last = null;
@@ -1185,6 +1430,81 @@ await group('the callback (cb-1, cb-2)', async () => {
 
   delete require.cache[join(BACKEND, 'lib/oauth-client.js')];
   delete require.cache[join(BACKEND, 'lib/oauth-storage.js')];
+});
+
+await group('/spaces/read and /groups/host: restore and deadline (critic-1, B1-1)', async () => {
+  const file = (rel) => join(BACKEND, rel);
+  const saved = Object.fromEntries(['lib/oauth-client.js', 'lib/oauth-storage.js', 'lib/groupHost.js', 'api/groups/host.js'].map((rel) => [rel, require.cache[file(rel)]]));
+  const put = (rel, exports) => {
+    const m = new Module(file(rel));
+    m.filename = file(rel);
+    m.loaded = true;
+    m.exports = exports;
+    require.cache[file(rel)] = m;
+  };
+  const post = async (h, body) => {
+    const r = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; }, setHeader() {}, end() { return this; } };
+    await quietAsync(() => h({ method: 'POST', headers: { authorization: 'Bearer t' }, body }, r));
+    return { status: r.statusCode, body: r.body };
+  };
+  put('lib/oauth-storage.js', { frontendSessionStore: { async validateWithDetails() { return { userDid: W3 }; } } });
+  let script = [];
+  put('lib/oauth-client.js', {
+    async restoreSession() {
+      const x = script.shift();
+      if (x instanceof Error) throw x;
+      return x ?? null;
+    },
+  });
+  const rosterCalls = [];
+  let rosterImpl = async () => ({ refused: 'not-member' });
+  put('lib/groupHost.js', { ...G, rosterFor: (...a) => (rosterCalls.push(a), rosterImpl(...a)), dispatch: async () => ({ ok: true }) });
+  delete require.cache[file('api/groups/host.js')];
+  const hostApi = quiet(() => require('../api/groups/host.js'));
+  if (readApi.deps) readApi.deps.sleep = async () => {};
+  if (hostApi.deps) hostApi.deps.sleep = async () => {};
+  const session = { did: W3, async fetchHandler() { return json({ error: 'MethodNotImplemented' }, 501); } };
+  const hosted = { space: HOSTED_SPACE, collections: [C('entry')] };
+  const getGroup = { method: 'getGroup', params: { group: AUTH } };
+
+  script = [null, session];
+  let r = await post(readApi, hosted);
+  eq([r.status, r.body?.data?.refused], [200, 'not-member'], '/spaces/read: one empty restore is tried again, not a sign-out');
+  script = [null, session];
+  r = await post(hostApi, getGroup);
+  eq([r.status, r.body?.data?.ok], [200, true], '/groups/host: one empty restore is tried again, not a sign-out');
+  script = [new Error('db'), new Error('db'), new Error('db')];
+  r = await post(readApi, hosted);
+  eq([r.status, r.body?.code], [503, 'VALIDATION_TRANSIENT_ERROR'], '/spaces/read: a restore that keeps failing: 503 to try again');
+  script = [new Error('db'), new Error('db'), new Error('db')];
+  r = await post(hostApi, getGroup);
+  eq([r.status, r.body?.code], [503, 'VALIDATION_TRANSIENT_ERROR'], '/groups/host: a restore that keeps failing: 503 to try again');
+  script = [null, null, null];
+  r = await post(hostApi, getGroup);
+  eq([r.status, r.body?.code], [401, 'OAUTH_SESSION_MISSING'], '/groups/host: missing after three tries: sign in again');
+
+  // A token rotated under the read: read again with time left, not without.
+  rosterImpl = async () => {
+    if (rosterCalls.length === 1) throw new G.GroupHostError('session', 401);
+    return { refused: 'not-member' };
+  };
+  rosterCalls.length = 0;
+  script = [session, session];
+  r = await post(readApi, hosted);
+  eq([r.status, rosterCalls.length], [200, 2], '/spaces/read: a token problem with time left: read again');
+  ok(rosterCalls[0]?.[3]?.signal instanceof AbortSignal, '/spaces/read: the roster call carries the read\'s deadline');
+  rosterCalls.length = 0;
+  script = [session, session];
+  const keep = readApi.deps?.readDeadlineMs;
+  if (readApi.deps) readApi.deps.readDeadlineMs = 5_000;
+  r = await post(readApi, hosted);
+  if (readApi.deps) readApi.deps.readDeadlineMs = keep;
+  eq([r.status, r.body?.code, rosterCalls.length], [503, 'VALIDATION_TRANSIENT_ERROR', 1], '/spaces/read: too little time left: 503, no second run');
+
+  for (const [rel, m] of Object.entries(saved)) {
+    if (m) require.cache[file(rel)] = m;
+    else delete require.cache[file(rel)];
+  }
 });
 
 console.log(`\n${checks - failures}/${checks} checks passed`);

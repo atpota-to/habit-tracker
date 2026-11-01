@@ -32,6 +32,7 @@ import {
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
+import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
 import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath } from '../../app/nav.js'
 import { useImageDrafts } from '../../hooks/useImageDrafts.js'
 import { useJournalPhotos } from '../../hooks/useJournalPhotos.js'
@@ -232,6 +233,9 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // goes to the public repo's blobs and is shown by a public URL.
   const listKind = ['note', 'composer', 'choice'].includes(kind)
   const inSpace = !!spaceOf(tracker)
+  // The group it is in, as spaceStore has it: one its admins opened to anyone changes the privacy sentence.
+  const sp = useSpaces()
+  const group = inSpace ? groupRowFor(spaceOf(tracker), sp) : null
   const images = useImageDrafts({ noun: kind === 'form' ? 'a row' : 'an entry', disabled: edit || listKind || inSpace })
   const photos = useJournalPhotos({ entry: listKind ? entry : null, disabled: !listKind || inSpace })
   useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && (touched || images.drafts.length > 0 || photos.changed))
@@ -408,8 +412,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           const patch = timeLocked(true, session.touched)
             ? { category: session.category, note }
             : { startedAt: times.startedAt, endedAt: times.endedAt, category: session.category, note }
-          await editTimeEntry(tracker, entry, patch)
-          done('Saved the session')
+          const res = await editTimeEntry(tracker, entry, patch)
+          if (res?.ok) done('Saved the session')
         } else {
           const res = await addTimeEntry(tracker, { ...times, category: session.category || undefined, note: note || undefined })
           if (res?.ok) done(`Logged ${label.replace(/^Log /, '')} of ${name}`)
@@ -525,7 +529,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
         </Button>
       )
     } else {
-      const pv = privacyFor(tracker, kind === 'match' ? 'match' : listKind ? (photos.total ? 'entry and its photos' : 'entry') : 'entry and its note')
+      const pv = privacyFor(tracker, kind === 'match' ? 'match' : listKind ? (photos.total ? 'entry and its photos' : 'entry') : 'entry and its note', { group })
       // A journal's words are its own text area (JournalBody), never a second Note field.
       const showNote = kind !== 'match' && !listKind
       // An amount asks how it went; a rating, a yes/no or a count just leaves room.

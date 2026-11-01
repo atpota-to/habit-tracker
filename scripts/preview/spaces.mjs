@@ -33,10 +33,12 @@
 //                   proxy does.
 //   /spaces/read    who may read a space and whose records come back, in the
 //                   as-built shape: { space, records, writers, partial,
-//                   truncated, failures }, or a 200 { space, refused }.
+//                   truncated, writersTruncated, failures: [{ did, code,
+//                   collections }] }, or a 200 { space, refused }.
 //   /groups/host    getActorGroups, getGroup, createSpace, through the real
 //                   group host client against the fake host (--groups error
-//                   makes the host answer 503; hold is shoot.mjs's).
+//                   makes the host answer 503; hold and slow are shoot.mjs's,
+//                   through groupsDelayMs).
 //
 // And what the app itself must never do on the wire, each a failure of the
 // run (they are the rules the screens and the store keep, checked where the
@@ -59,7 +61,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { APP_NAME } from '../../src/constants/app.js'
-import { GROUP_HOST, HOST_ROLE_ACTIONS, MEMBER_NSID, SPACES_GATES, SPACES_VARIANTS, SPACE_NS, spacesWords } from './fixture.mjs'
+import { GROUP_HOST, HOST_ROLE_ACTIONS, MEMBER_NSID, SPACES_GATES, SPACES_SHUT_GATES, SPACES_VARIANTS, SPACE_NS, buildSpaceFixture, seedWords, spacesWords } from './fixture.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -93,7 +95,7 @@ export function parseSpacesArg(next) {
   return { value: words.length ? words.join(',') : 'on', take: true }
 }
 
-// --groups <mode>: the group host read misbehaving (with --spaces).
+// --groups <mode>[,<mode>]: the group host read misbehaving (with --spaces).
 //   error  the host answers 503 to every method (the backend says
 //          host-unreachable: the hosted part of Groups fails, Try again;
 //          a hosted group's read fails too, its roster unread)
@@ -102,7 +104,16 @@ export function parseSpacesArg(next) {
 //   truncated  the backend reads its page cap of your groups: getActorGroups
 //          answers truncated: true (the groups it read, and that there are
 //          more than it shows)
-export const GROUPS_MODES = ['error', 'hold', 'truncated']
+//   slow   every /groups/host answer, and a hosted group's read, comes
+//          GROUPS_SLOW_MS late (with error: late, then failed), so a Try
+//          again's busy state can be shot mid-step (--motion)
+// `hold` goes alone (nothing answers, so nothing is late or fails); the
+// others combine (error,slow).
+export const GROUPS_MODES = ['error', 'hold', 'truncated', 'slow']
+export const GROUPS_SLOW_MS = 1500
+/** The --groups modes in a value ('error,slow' or a list), as a list. */
+export const groupsModes = (groups) => (Array.isArray(groups) ? groups : String(groups || '').split(',')).map((m) => m.trim()).filter(Boolean)
+const groupsHas = (groups, mode) => groupsModes(groups).includes(mode)
 /** Is this /spaces/read body a read of a hosted group's space (one the backend asks the group host about first)? */
 export function readsHostedGroup(postData) {
   try {
@@ -112,9 +123,41 @@ export function readsHostedGroup(postData) {
   }
 }
 export function parseGroups(spec) {
-  const v = String(spec || '').trim()
-  if (!GROUPS_MODES.includes(v)) throw new Error(`--groups ${spec}: want ${GROUPS_MODES.join(' | ')}`)
-  return v
+  const modes = groupsModes(spec)
+  if (!modes.length || modes.some((m) => !GROUPS_MODES.includes(m))) throw new Error(`--groups ${spec}: want ${GROUPS_MODES.join(' | ')}, or a comma-separated few (error,slow)`)
+  if (modes.includes('hold') && modes.length > 1) throw new Error(`--groups ${spec}: hold goes alone (nothing answers, so nothing is late or fails)`)
+  // In the order GROUPS_MODES lists them, once each, so the file names agree.
+  return GROUPS_MODES.filter((m) => modes.includes(m)).join(',')
+}
+
+/**
+ * How long shoot.mjs holds this BFF request back before answering it, in ms:
+ * GROUPS_SLOW_MS for a /groups/host call and a read of a hosted group (the
+ * backend asks its host for the roster first) under --groups slow, else 0.
+ * `route` is the BFF path ('/groups/host', '/spaces/read'), `postData` the
+ * request body.
+ */
+export function groupsDelayMs(groups, route, postData) {
+  if (!groupsHas(groups, 'slow')) return 0
+  return route === '/groups/host' || (route === '/spaces/read' && readsHostedGroup(postData)) ? GROUPS_SLOW_MS : 0
+}
+
+/**
+ * Is this /spaces/read body a read of a group someone else runs (an Open
+ * Social group, or an app-made group whose authority isn't `did`)? Those are
+ * the reads that tell the app whether a group is open to you
+ * (spaceStore#confirmSpace), which --spaces unconfirmed holds until the shot.
+ */
+export function readsOthersGroup(postData, did) {
+  let space = ''
+  try {
+    space = String(JSON.parse(postData || 'null')?.space || '')
+  } catch {
+    return false
+  }
+  const p = parseUri(space)
+  if (!p) return false
+  return p.type === SPACE_NS.hostedGroup || (p.type === SPACE_NS.group && p.authority !== did)
 }
 
 // ------------------------------------------------------- the real backend
@@ -241,9 +284,13 @@ const typeOf = (uri) => String(uri).slice(5).split('/')[2] || null
  * remove: [key] }`. The group host lookup is on (`lookup-off`: not set), and
  * the spaces cache (spaceStore's `tracker-spaces-<did>`) is what a returning
  * device holds: the spaces its PDS lists, what the group host last said of
- * its groups and the groups' names (`cache`, from returningDeviceCache; left
- * out, none of that is known yet), and that adding the app to Quarry
- * climbers didn't finish. `cold`: a new device, no cache.
+ * its groups and the groups' names, the last refusal of each group closed to
+ * you (`refusedBySpace`: a launch knows it before any read), from `cache`
+ * (returningDeviceCache; left out, none of that is known yet), and that
+ * adding the app to Quarry climbers didn't finish. `cold`: a new device, no
+ * cache. Under a gate that shuts spaces, none either (they never worked
+ * here), unless the device is a returning one (`returning`): it kept what it
+ * knew from before.
  */
 export function spacesDeviceStorage(sf, { cold = false, cache = null } = {}) {
   const set = {}
@@ -251,9 +298,8 @@ export function spacesDeviceStorage(sf, { cold = false, cache = null } = {}) {
   if (!sf) return { set, remove }
   if (sf.device.lookup) set[LOOKUP_KEY(sf.did)] = 'on'
   else remove.push(LOOKUP_KEY(sf.did))
-  // A gate that shuts spaces: a device that never had them working.
-  const gate = sf.variant.find((w) => SPACES_GATES.includes(w))
-  if (cold || (gate && gate !== 'wildcard')) remove.push(CACHE_KEY(sf.did))
+  const gate = sf.variant.find((w) => SPACES_SHUT_GATES.includes(w))
+  if (cold || (gate && !sf.device.returning)) remove.push(CACHE_KEY(sf.did))
   else {
     const held = heldSpaces(sf)
     set[CACHE_KEY(sf.did)] = JSON.stringify({
@@ -268,37 +314,101 @@ export function spacesDeviceStorage(sf, { cold = false, cache = null } = {}) {
       hostedByDid: cache?.hostedByDid || {},
       stuck: [...new Set([...(cache?.stuck || []), ...sf.device.stuck])],
       labelsBySpace: cache?.labelsBySpace || {},
+      refusedBySpace: cache?.refusedBySpace || {},
     })
   }
   return { set, remove }
+}
+
+/**
+ * The fixture a returning device's seeds are made over: this one less the
+ * words for what this launch's reads meet and a gate that shuts spaces
+ * (fixture.mjs#seedWords). The device last saw everything answer.
+ */
+function seedFixtureOf(sf) {
+  const words = seedWords(sf.variant.join(','))
+  if (words.join(',') === sf.variant.join(',')) return sf
+  return buildSpaceFixture(sf.did, sf.now ? new Date(sf.now) : new Date(), { variant: words.join(',') })
 }
 
 // One seed at a time: it borrows the process's fetch and localStorage and
 // the app's spaceStore, a module singleton.
 let seeding = Promise.resolve()
 const seeds = new Map()
-
-/**
- * What a device that last saw everything answer has cached (the store's own
- * `tracker-spaces-<did>`, parsed): the app's own spaceStore, run once in
- * this process against a world of its own over the same fixture, boots and
- * asks the group host, as a visit before this one did. Kept per --spaces
- * value. Null when the store wrote nothing.
- */
-export function returningDeviceCache(sf, self) {
-  const key = sf.variant.join(',')
+function seedOnce(key, run) {
   if (!seeds.has(key)) {
-    const p = seeding.then(() => seedCache(sf, self))
+    const p = seeding.then(run)
     seeding = p.catch(() => {})
     seeds.set(key, p)
   }
   return seeds.get(key)
 }
 
-async function seedCache(sf, self) {
-  const [{ BackendOAuthClient, normalizeCapabilities }, store] = await Promise.all([
+/**
+ * What a device that last saw everything answer has cached (the store's own
+ * `tracker-spaces-<did>`, parsed): the app's own spaceStore, run once in
+ * this process against a world of its own over the seed fixture, boots and
+ * asks the group host, as a visit before this one did. Kept per seed
+ * fixture. Null when the store wrote nothing.
+ */
+export function returningDeviceCache(sf, self) {
+  const seed = seedFixtureOf(sf)
+  return seedOnce(`cache:${seed.variant.join(',')}`, () => seedCache(seed, self))
+}
+
+/**
+ * What a returning device's store snapshot holds of your records in your
+ * spaces (`returning`, and each word in fixture.mjs#SPACES_RETURNING):
+ * `{ trackers, entriesByTracker, folders, challenges, participations }`,
+ * every space your PDS lists read with the app's own
+ * spaceService#loadSpaceBundle against a world of its own over the seed
+ * fixture, as the store's merge folds them in (trackerStore#mergeSpaceData).
+ * Null for a device that isn't a returning one, or when nothing was read.
+ */
+export function returningDeviceRecords(sf, self) {
+  if (!sf?.device?.returning) return Promise.resolve(null)
+  const seed = seedFixtureOf(sf)
+  return seedOnce(`records:${seed.variant.join(',')}`, () => seedRecords(seed, self))
+}
+
+/**
+ * The store snapshot (`tracker-cache-v2-<did>`, before JSON) with this
+ * device's space side laid in: the clock it has running on a space tracker
+ * (`clock`: the snapshot's runningTimer, as trackerStore#isLocalClock keeps
+ * it, the one clock), and `records` (returningDeviceRecords) folded in, the
+ * trackers newest first as the store sorts them. The snapshot as it was
+ * when there is nothing to add.
+ */
+export function spacesSnapshot(snapshot, sf, records = null) {
+  if (!snapshot || !sf) return snapshot
+  const clock = sf.device?.clock || null
+  if (!clock && !records) return snapshot
+  const out = { ...snapshot }
+  if (clock) out.runningTimer = { ...clock }
+  if (records) {
+    out.trackers = [...(snapshot.trackers || []), ...records.trackers].sort(byNewest)
+    out.entriesByTracker = { ...(snapshot.entriesByTracker || {}), ...records.entriesByTracker }
+    out.folders = [...(snapshot.folders || []), ...records.folders]
+    out.challenges = [...(snapshot.challenges || []), ...records.challenges]
+    out.participations = [...(snapshot.participations || []), ...records.participations]
+  }
+  return out
+}
+// trackerStore#byNewest.
+const byNewest = (a, b) => String(b.value?.updatedAt || b.value?.createdAt || '').localeCompare(String(a.value?.updatedAt || a.value?.createdAt || ''))
+
+/**
+ * Run `fn({ client, store, svc, mem })` with the process's fetch answered by
+ * a world over `sf` (as the browser reaches the fake BFF) and its
+ * localStorage an in-memory map, then give both back. `client` is the app's
+ * BackendOAuthClient for the account, `store` its spaceStore (reset before
+ * and after), `svc` its spaceService.
+ */
+async function withSeedWorld(sf, self, fn) {
+  const [{ BackendOAuthClient, normalizeCapabilities }, store, svc] = await Promise.all([
     import(pathToFileURL(join(ROOT, 'oauth-client-backend.js')).href),
     import(pathToFileURL(join(ROOT, 'src', 'state', 'spaceStore.js')).href),
+    import(pathToFileURL(join(ROOT, 'src', 'services', 'spaceService.js')).href),
   ])
   const did = sf.did
   const world = makeSpacesWorld(sf, { self })
@@ -340,12 +450,7 @@ async function seedCache(sf, self) {
     })
     client.agent = client._buildAgent()
     store.resetSpaces()
-    await store.initSpaces(client, did)
-    await store.refreshHosted()
-    // The groups' names, read from inside them as Groups would.
-    await Promise.all(store.getSpaceState().groups.filter((g) => g.kind === 'own').map((g) => store.loadSpaceLabel(g.uri).catch(() => null)))
-    const raw = mem.get(CACHE_KEY(did))
-    return raw ? JSON.parse(raw) : null
+    return await fn({ client, store, svc, mem })
   } catch {
     return null
   } finally {
@@ -354,6 +459,37 @@ async function seedCache(sf, self) {
     if (saved.storage) Object.defineProperty(globalThis, 'localStorage', saved.storage)
     else delete globalThis.localStorage
   }
+}
+
+function seedCache(sf, self) {
+  return withSeedWorld(sf, self, async ({ client, store, mem }) => {
+    await store.initSpaces(client, sf.did)
+    await store.refreshHosted()
+    // The groups' names, read from inside them as Groups would.
+    await Promise.all(store.getSpaceState().groups.filter((g) => g.kind === 'own').map((g) => store.loadSpaceLabel(g.uri).catch(() => null)))
+    // Each group someone else runs that you hold records in was read once
+    // (spaceStore#confirmSpace), as a visit before this one did: a closed
+    // one's refusal is in the cache.
+    await Promise.all(store.allSpaceUris().map((uri) => store.confirmSpace(uri).catch(() => null)))
+    const raw = mem.get(CACHE_KEY(sf.did))
+    return raw ? JSON.parse(raw) : null
+  })
+}
+
+function seedRecords(sf, self) {
+  return withSeedWorld(sf, self, async ({ client, svc }) => {
+    const out = { trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [] }
+    for (const uri of heldSpaces(sf)) {
+      const b = await svc.loadSpaceBundle(client.agent, sf.did, uri)
+      out.trackers.push(...b.trackers)
+      Object.assign(out.entriesByTracker, b.entriesByTracker)
+      out.folders.push(...b.folders)
+      out.challenges.push(...b.challenges)
+      out.participations.push(...b.participations)
+    }
+    out.trackers.sort(byNewest)
+    return out.trackers.length || out.folders.length ? out : null
+  })
 }
 const BFF_ROUTE = '/__bff'
 
@@ -451,6 +587,17 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
   // --spaces partial: whose own server doesn't answer a group read.
   const down = new Set(sf?.pdsDown || [])
   let seq = 0
+  // --spaces unreachable, unreachable-entries, capped: what your PDS answers
+  // a read of your own records in your private space (fixture ownReads).
+  const own = sf?.ownReads || null
+  const ownReadFails = (space, collection) => {
+    if (!own || space !== own.space) return null
+    if (own.failing === 'all') return 'unreachable'
+    return Array.isArray(own.failing) && own.failing.includes(collection) ? 'unreachable-entries' : null
+  }
+  const ownReadEndless = (space, collection) => !!own && space === own.space && Array.isArray(own.endless) && own.endless.includes(collection)
+  // How many pages of an endless listing were asked for, per collection.
+  const endlessPages = new Map()
 
   // space → repo → collection → Map(rkey → row); `repos` says who holds a
   // repo in a space (one stays after clearRecords, as a PDS keeps listing it).
@@ -691,11 +838,22 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
         if (a.repo !== did) return xerr(400, 'RepoNotFound', `Could not find repo for DID: ${a.repo}`)
         const refusal = scopeRefusal(nsid, { ...ref, action: 'read_self' })
         if (refusal) return refusal
+        // --spaces unreachable, unreachable-entries: your PDS doesn't answer
+        // a read of your records in your private space (a 503, as the BFF
+        // relays one: transient, so the store keeps what it held).
+        const failing = ownReadFails(a.space, a.collection)
+        if (failing) return xerr(503, 'UpstreamFailure', `preview --spaces ${failing}: the PDS didn't answer`)
         // The alpha's answer carries no `uri`: the caller builds it.
         const rows = rowsOf(a.space, did, a.collection || null)
         if (a.reverse === 'true' || a.reverse === true) rows.reverse()
         const { items, cursor } = page(rows, a, 1000, 50)
-        return ok({ records: items.map((r) => ({ collection: r.collection, rkey: r.rkey, cid: r.cid, value: r.value })), ...(cursor ? { cursor } : {}) })
+        // --spaces capped: the listing never ends. Each answer hands back a
+        // fresh cursor, past the records too (empty pages), so a reader
+        // stops only at its own page cap (spaceService#SPACE_LIST_MAX_PAGES).
+        const endless = ownReadEndless(a.space, a.collection)
+        const next = endless ? String((Number(a.cursor) || 0) + Math.max(1, Math.min(1000, Number(a.limit) || 50))) : cursor
+        if (endless) endlessPages.set(a.collection, (endlessPages.get(a.collection) || 0) + 1)
+        return ok({ records: items.map((r) => ({ collection: r.collection, rkey: r.rkey, cid: r.cid, value: r.value })), ...(next ? { cursor: next } : {}) })
       }
       case 'com.atproto.memberspace.putMember':
       case 'com.atproto.memberspace.removeMember':
@@ -785,7 +943,7 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
       // The group's roster from its host first (lib/groupHost.js#rosterFor),
       // before any token goes out: never "everyone" when it can't be read,
       // and a host that fails is an error, not "unknown".
-      if (groups === 'error') return json({ success: false, code: 'host-unreachable' }, 502)
+      if (groupsHas(groups, 'error')) return json({ success: false, code: 'host-unreachable' }, 502)
       const g = host.byDid.get(req.authority)
       if (!g) return refused(req.space, 'unknown-host')
       if (g.deactivated) return refused(req.space, 'deactivated')
@@ -822,14 +980,14 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
     for (const d of readDids) {
       // --spaces partial: that writer's own server doesn't answer.
       if (down.has(d)) {
-        failures.push({ did: d, code: 'unreachable' })
+        failures.push({ did: d, code: 'unreachable', collections: [...req.collections] })
         continue
       }
       for (const c of req.collections) {
         for (const r of rowsOf(req.space, d, c)) records.push({ uri: `${req.space}/${d}/${c}/${r.rkey}`, did: d, collection: c, rkey: r.rkey, cid: r.cid, value: r.value })
       }
     }
-    return ok({ space: req.space, records, writers, partial: failures.length > 0, truncated: false, failures })
+    return ok({ space: req.space, records, writers, partial: failures.length > 0, truncated: false, writersTruncated: false, failures })
   }
 
   // ---- /groups/host (backend/api/groups/host.js) ----
@@ -849,7 +1007,7 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
       // --groups truncated: as if the host listed more groups than the
       // backend's page cap reads (with the cursor it gives then: one more
       // page from there would be empty).
-      if (groups === 'truncated' && request.method === 'getActorGroups' && answer && typeof answer === 'object' && !request.params.cursor) {
+      if (groupsHas(groups, 'truncated') && request.method === 'getActorGroups' && answer && typeof answer === 'object' && !request.params.cursor) {
         const last = answer.groups?.at(-1)?.did
         return ok({ ...answer, truncated: true, ...(last ? { cursor: B.encodeCursor({ [GROUP_HOST.origin]: last }) } : {}) })
       }
@@ -882,6 +1040,8 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
       members: (space) => (members.get(space) || []).map((m) => ({ ...m })),
       space: (uri) => (registry.get(uri) ? { ...registry.get(uri) } : null),
       hostGroup: (groupDid) => (host.byDid.get(groupDid) ? JSON.parse(JSON.stringify(host.byDid.get(groupDid))) : null),
+      // --spaces capped: the pages of the endless listing asked for, per collection.
+      endlessPages: (collection) => endlessPages.get(collection) || 0,
     },
   }
 }
@@ -925,7 +1085,7 @@ export function makeGroupHost(sf, { self, groups = null } = {}) {
     if (!u.pathname.startsWith('/xrpc/')) return res(404, { error: 'NotFound' })
     const headers = init.headers || {}
     if (!/^Bearer \S+$/.test(String(headers.authorization || headers.Authorization || ''))) return res(401, { error: 'AuthMissing', message: 'Authentication required' })
-    if (groups === 'error') return res(503, { error: 'InternalServerError', message: 'preview --groups error' })
+    if (groupsHas(groups, 'error')) return res(503, { error: 'InternalServerError', message: 'preview --groups error' })
     const method = u.pathname.slice('/xrpc/'.length)
     const q = u.searchParams
     if (method === 'fyi.opensocial.getActorGroups') {

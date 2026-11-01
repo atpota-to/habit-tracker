@@ -21,7 +21,12 @@
  *   - the row follows Stripe's current view of the subscription it tracks: an
  *     older subscription's end, a retried or stale event, or a price that is
  *     not ours never turns the badge on or off wrongly;
- *   - a write that fails answers 500, so Stripe retries the event.
+ *   - a write that fails answers 500, so Stripe retries the event;
+ *   - the app's side (src/hooks/useSupportInfo.js, useSupportReturn.js,
+ *     bundled with the app's own esbuild): a status read that failed is
+ *     unknown, not "not a supporter", checkout opens only once an answered
+ *     read says the account isn't paying, and each way back from the backend
+ *     is said in a toast.
  * No network, no Supabase, no Stripe account.
  *
  *   node scripts/check-stripe.mjs     (or: npm run check)  → exits 0 when all pass
@@ -29,7 +34,8 @@
 
 import { createRequire, Module } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Readable } from 'node:stream';
 
 const require = createRequire(import.meta.url);
@@ -545,6 +551,31 @@ group('6. a second checkout (B3-1)');
   stripeApi.createFails = null;
   ok(r.status === 303 && /^https:\/\/checkout\.stripe\.test\//.test(r.location || '') && !('customer' in stripeApi.checkouts.at(-1)), `a customer Stripe no longer has: a new one (got ${r.status} ${r.location})`);
 
+  // A row left active on a subscription Stripe has ended (an event that never
+  // landed, or a row written under test keys before the switch to live ones)
+  // doesn't refuse checkout for good; one still paying (past_due) does, and so
+  // does the row's word when Stripe can't be asked.
+  const S = 'did:plc:benchstalerowaaaaaaaaaa';
+  rows('trackerapp_frontend_sessions').set('tok-stale', { token: 'tok-stale', user_did: S, expires_at: new Date(Date.now() + 86400e3).toISOString() });
+  const staleRow = (sub) => rows('trackerapp_supporters').set(S, { did: S, status: 'active', source: 'stripe', tier: 'monthly', stripe_customer: 'cus_stale', stripe_subscription: sub });
+  const priced = { object: 'list', data: [{ id: 'si_stale', price: { id: 'price_monthly' } }] };
+  staleRow('sub_stale');
+  stripeApi.subs.set('sub_stale', { id: 'sub_stale', object: 'subscription', status: 'canceled', customer: 'cus_stale', items: priced, metadata: { user_did: S } });
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-stale' });
+  ok(r.status === 303 && /^https:\/\/checkout\.stripe\.test\//.test(r.location || '') && stripeApi.checkouts.at(-1)?.customer === 'cus_stale', `a row left active on a subscription Stripe ended doesn't refuse checkout (got ${r.status} ${r.location})`);
+  staleRow('sub_never_seen');
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-stale' });
+  ok(r.status === 303 && /^https:\/\/checkout\.stripe\.test\//.test(r.location || ''), `... nor one on a subscription Stripe doesn't have (got ${r.status} ${r.location})`);
+  staleRow('sub_stale');
+  stripeApi.subs.set('sub_stale', { ...stripeApi.subs.get('sub_stale'), status: 'past_due' });
+  const beforeStale = stripeApi.checkouts.length;
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-stale' });
+  ok(backInApp(r)?.support === 'already' && stripeApi.checkouts.length === beforeStale, `a subscription still paying (past_due) is refused a second (got ${r.status} ${r.location})`);
+  stripeApi.retrieveFails = true;
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-stale' });
+  stripeApi.retrieveFails = false;
+  ok(backInApp(r)?.support === 'already' && stripeApi.checkouts.length === beforeStale, `Stripe not answering: the row's word stands (got ${r.status} ${r.location})`);
+
   // A row nobody's subscription tracks (comped, Patreon) never blocks Stripe.
   const C = 'did:plc:benchcompedtwoaaaaaaaaa';
   rows('trackerapp_supporters').set(C, { did: C, status: 'active', source: 'manual', tier: 'monthly' });
@@ -634,6 +665,106 @@ group('8. every form answer is a 303 (B3-n2)');
 
   const lib = require('../lib/stripe.js');
   ok(lib.supportReturnUrl('https://app.example/', { reason: '<script>', from: 'x', plan: 'constructor' }) === 'https://app.example/settings?support=error&reason=failed', 'the return address takes only known codes, plans and steps');
+}
+
+/* ==========================================================================
+   9. The app's side: unknown is not "no", and every way back is said (B3-n1, B3-n2)
+   ========================================================================== */
+group('9. the app: useSupportInfo and useSupportReturn (B3-n1, B3-n2)');
+{
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  let esbuild = null;
+  try {
+    // The app's own esbuild (the repo root's npm install), not the backend's.
+    esbuild = await import(pathToFileURL(createRequire(join(ROOT, 'package.json')).resolve('esbuild')).href);
+  } catch {}
+  ok(!!esbuild, 'esbuild loads from the repo root (run npm install there)');
+  if (esbuild) {
+    const stubs = {
+      'services/supporterService.js': `export const PATREON_URL = ''; export const stripeEnabled = true;
+        export function startCheckout(c, plan) { globalThis.__ui.checkouts.push(plan) }
+        export function openBillingPortal() { globalThis.__ui.portals++ }
+        export async function fetchSupportInfo() { return globalThis.__ui.answer() }`,
+      'useAuth.js': 'export function useAuth() { return {} }',
+      'state/toastStore.js': 'export function pushToast(message, type, ttl, action) { globalThis.__ui.toasts.push({ message, type, action }) }',
+    };
+    const build = await esbuild.build({
+      stdin: {
+        contents: "export * from './useSupportInfo.js'; export { supportReturnNote } from './useSupportReturn.js'",
+        resolveDir: join(ROOT, 'src/hooks'),
+        loader: 'js',
+      },
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+      logLevel: 'silent',
+      define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+      plugins: [
+        {
+          name: 'stubs',
+          setup(b) {
+            b.onResolve({ filter: /.*/ }, (args) => {
+              const hit = Object.keys(stubs).find((k) => args.path.endsWith(k));
+              return hit ? { path: hit, namespace: 'stub' } : undefined;
+            });
+            b.onLoad({ filter: /.*/, namespace: 'stub' }, (args) => ({ contents: stubs[args.path], loader: 'js' }));
+          },
+        },
+      ],
+    });
+    const H = await import(`data:text/javascript;base64,${Buffer.from(build.outputFiles[0].text).toString('base64')}`);
+    const ui = (globalThis.__ui = { checkouts: [], portals: 0, toasts: [], answer: () => ({ ok: false, supporter: null, stripeConfigured: null }) });
+    const client = { session: { did: 'did:plc:alex' } };
+    const failed = () => ({ ok: false, supporter: null, stripeConfigured: null });
+    const paying = () => ({ ok: true, supporter: { active: true, tier: 'monthly', source: 'stripe' }, stripeConfigured: true });
+    const notPaying = () => ({ ok: true, supporter: null, stripeConfigured: true });
+
+    // A cold load whose first read fails: unknown, and checkout waits.
+    ui.answer = failed;
+    await H.readSupportStatus(client, { force: true });
+    const cold = H.getSupportSnapshot();
+    ok(cold.known === false && cold.supporter === null, `a cold failed read is unknown (got ${JSON.stringify(cold)})`);
+    ok(H.checkoutGate(cold, 'did:plc:alex') === 'unknown', 'and the gate says unknown, not open');
+    ok((await H.beginCheckout(client, 'monthly')) === 'unknown' && ui.checkouts.length === 0, 'checkout asks again, and still unanswered it does not open');
+    const told = ui.toasts.at(-1);
+    ok(told?.type === 'error' && told?.action?.label === 'Try again', `it says so, with Try again (got ${JSON.stringify(told)})`);
+
+    // Asked again, the answer says this account pays: no second subscription.
+    ui.answer = paying;
+    await told.action.onAction();
+    ok(ui.checkouts.length === 0 && ui.toasts.at(-1)?.message === H.ALREADY_SUPPORTER, `a supporter whose status comes back is not sent to checkout (got ${ui.checkouts.join(',')} ${ui.toasts.at(-1)?.message})`);
+    ok(H.getSupportSnapshot().known === true, 'an answered read is known');
+
+    // Known and paying, a later failed read keeps it (as before).
+    ui.answer = failed;
+    await H.readSupportStatus(client, { force: true });
+    ok(H.getSupportSnapshot().known === true && H.getSupportSnapshot().supporter?.active, 'a failed read after an answer keeps what was known');
+    ok((await H.beginCheckout(client, 'yearly')) === 'already', 'and checkout stays shut');
+
+    // Answered and not paying: checkout opens with the plan.
+    ui.answer = notPaying;
+    await H.readSupportStatus(client, { force: true });
+    ok((await H.beginCheckout(client, 'yearly')) === 'started' && ui.checkouts.join(',') === 'yearly', `an answered "not a supporter" opens checkout (got ${ui.checkouts.join(',')})`);
+
+    // Another account never inherits a known answer.
+    ok(H.checkoutGate(H.getSupportSnapshot(), 'did:plc:other') === 'unknown', "another account's reading is not this one's");
+
+    // The ways back from the backend and Stripe.
+    const note = (q) => H.supportReturnNote(new URLSearchParams(q));
+    ok(note('') === null && note('tab=x') === null, 'no support param: nothing to say');
+    ok(note('support=already')?.message === H.ALREADY_SUPPORTER && !note('support=already').again, 'already a supporter');
+    const ck = note('support=error&reason=unavailable&from=checkout&plan=yearly');
+    ok(ck?.type === 'error' && ck.message === 'Couldn’t start checkout. Nothing was charged.' && ck.again?.from === 'checkout' && ck.again?.plan === 'yearly', `checkout that couldn't start, with Try again for the plan (got ${JSON.stringify(ck)})`);
+    ok(note('support=error&reason=failed&from=checkout&plan=constructor')?.again === null, 'no plan of ours, no Try again');
+    ok(note('support=error&reason=signed_out&from=checkout&plan=monthly')?.again === null, 'signed out: sign in, not Try again');
+    const mg = note('support=error&reason=not_found&from=manage');
+    ok(mg?.message === 'This account has no Stripe billing to manage.' && mg.again === null, `no billing to manage (got ${JSON.stringify(mg)})`);
+    ok(note('support=error&reason=unavailable&from=manage')?.again?.from === 'manage', 'billing that could not open, with Try again');
+    ok(note('support=success')?.recheck === true && note('support=cancelled')?.message === 'Checkout cancelled. Nothing was charged.', 'success and cancel still read as before');
+    const said = ['already', 'error&reason=unavailable&from=checkout&plan=monthly', 'error&reason=signed_out&from=checkout', 'error&reason=failed&from=manage', 'error&reason=signed_out&from=manage', 'error&reason=not_found&from=manage'].map((q) => note(`support=${q}`).message);
+    ok(said.every((m) => typeof m === 'string' && !/[—–!]/.test(m)), `the words: no dashes, no exclamation marks (${said.join(' | ')})`);
+  }
 }
 
 console.log('');
