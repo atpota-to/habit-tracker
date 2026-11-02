@@ -36,15 +36,15 @@ Status key: `open` · `decided` · `deferred`.
 | D-23 | What referral rewards promise | P6.15 | decided |
 | D-24 | Measurement system: km or miles, kg or lb | P8.1 | decided |
 | D-25 | Whose units a shared figure is shown in | P8.1 | decided |
-| D-26 | Many figures on one tracker, and showing some but not others | P8.2, P8.3 | open |
-| D-27 | Systems: a folder with a page of its own | P8.4 | decided (name open) |
-| D-28 | Workouts: runs, rides and swims with routes and a map | P8.5 to P8.7 | open |
+| D-26 | Many figures on one tracker, and showing some but not others | P8.2, P8.3 | decided |
+| D-27 | Areas: a folder with a page of its own | P8.4 | decided |
+| D-28 | Workouts: runs, rides and swims with routes | P8.5 to P8.7 | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
-to its recommendation). On 2026-11-02 the owner decided D-24, D-25 and D-27
-(D-27's name is still open) and asked for D-26 and D-28 to be written up for a
-decision; D-27 supersedes part of D-13.
+to its recommendation). On 2026-11-02 the owner decided D-24 to D-28: D-24,
+D-25 and D-26 to their recommendations, D-27 named Areas, and D-28 with the
+four answers recorded there; D-27 supersedes part of D-13.
 
 ---
 
@@ -561,11 +561,11 @@ to.atpota.tracker.entryPart   in the personal space, rkey = the entry's rkey
 
 The personal space's declaration gains the new collection (additive).
 
-**Decision.** _(open: the owner prefers one tracker and asked how one figure
-could be public and another not; this recommendation is the answer to
-confirm)_
+**Decision (2026-11-02, decided by the owner).** (c), the recommendation: one
+tracker, a visibility per field, and private fields in a private part of the
+entry in the personal space.
 
-## D-27 · Systems: a folder with a page of its own
+## D-27 · Areas: a folder with a page of its own
 
 **Question.** Running is more than one tracker: the runs, a resting heart
 rate, a VO2 max, a race plan and the challenges you're in. Where do they come
@@ -599,61 +599,58 @@ folder screen of its own".
 - Signed out, a folder still shows the sign-in (D-22). Whether someone else's
   public system becomes a public page is a later question.
 
-**Still open: the name.** "Folder" undersells it. "Groups" and "Spaces" are
-taken (private groups and private spaces), and "Sets" collides with sets and
-reps. Candidates: Areas, Practices, Pursuits. The code keeps `folder`.
+**The name (2026-11-02, decided by the owner): Areas.** "Groups" and "Spaces"
+were taken (private groups and private spaces) and "Sets" collides with sets
+and reps. The UI says Area and Areas; the record and the code keep `folder`.
+Below, "system" is the working word this decision was written with.
 
-## D-28 · Workouts: runs, rides and swims with routes and a map
+## D-28 · Workouts: runs, rides and swims with routes
 
 **Question.** Runs, rides, swims, walks and hikes have a distance, a time, a
 heart rate, an elevation and often a route, and watches record all of it.
 Today Running is one km figure a day (two runs on one day are added by hand),
 there is no cycling template, and nothing in the data model holds a place.
 
-**Recommendation.**
+**Options put to the owner.** A seventh kind (`to.atpota.tracker.workout`,
+distance as its `value`, so public standings and XP sum it) or a mode of the
+form kind; routes private by default, public and trimmed, or off unless turned
+on; map tiles from OpenFreeMap, self-hosted Protomaps, or no basemap; and
+whether a native companion app (HealthKit, Health Connect) is part of it.
 
-- A seventh kind, the **workout** (`to.atpota.tracker.workout`; not
-  `…activity`, which reads like `/activity/:did/:rkey`, an entry's page).
-  Sessions as time has them: many a day (TID rkeys), `startedAt`/`endedAt`,
-  and `value` the distance in metres (D-24), so goals, challenges, the
-  leaderboard and XP (per active day) work as they do for time. A tracker
-  names its `sport` (run, ride, swim, walk, hike, row).
-- Fixed optional fields, each with D-26's visibility: moving time, elevation
-  gain, average and maximum heart rate, cadence, power, calories and the route.
-  Its first metrics: this week's distance, pace or speed, the longest, the
-  count.
-- The route: a simplified line in the entry (an encoded polyline of a few
-  hundred points, a few KB) for cards, tiles and the OG card, and the full
-  track as a blob later. A space has no blobs yet, so a private route is the
-  simplified line only. Its default is A private space where spaces work, and
-  off elsewhere; public only by choice, with the start and end trimmed before
-  it is written, since once written it is on the firehose for good.
-- The map: everywhere, the route as an SVG line in the tracker's colour (like
-  the charts: no dependency, works offline, no streets named); on one
-  workout's page, a full map drawn with MapLibre, loaded only there and styled
-  from the tokens in both themes. Tiles from Protomaps hosted by the app (no
-  third party sees where people look) or from OpenFreeMap.
-- Where workouts come from: GPX and FIT import in the browser first (almost
-  every watch exports them). Later, HealthKit (iPhone) and Health Connect
-  (Android) through a native companion app, since a web app can reach
-  neither. An import keys each workout by the source's own id (a
-  deterministic rkey), so a second sync never duplicates it, and imported
-  workouts are marked as connected entries are (`auto`), so manual logs stay
-  apart. Not Strava: its API terms since late 2024 let an app show a user's
-  Strava data only to that user, which rules out the social side (reported,
-  not read from Strava's own text: check before relying on it).
-- Templates: Running, Cycling, Swimming, Walking and Hiking, and Running and
-  Cycling systems (D-27).
+**Decision (2026-11-02, decided by the owner).**
 
-**Questions for the owner.**
-1. A new kind (recommended), or a mode of the form kind as Cricket is of
-   games? A form needs no new collection, but forms have no public leaderboard
-   (their entries omit `value`) and no route.
-2. Routes private by default where spaces work and off elsewhere, with the
-   start and end trimmed when public (recommended)?
-3. Map tiles hosted by the app with Protomaps (recommended: no third party), or
-   OpenFreeMap (free, nothing to host)?
-4. Is a native companion app (HealthKit, Health Connect) planned? It decides
-   how imported workouts are keyed and owned.
+1. **A mode of the form kind**, as Cricket is a mode of games. A workout
+   tracker is a `to.atpota.tracker.dataset` with `entryMode: "workout"` and a
+   `sport` (run, ride, swim, walk, hike, row): its columns are the known
+   workout fields (distance, moving time, elevation gain, average and maximum
+   heart rate, cadence, calories), each optional, distance and elevation with
+   D-24's dimensions. No new collection, no SQL migration, no consumer change.
+   The cost the owner accepted: a form's entries omit `value`, so a workout
+   has no public challenge standings (challenges on it are on-device
+   self-progress, as for every form) and earns XP per active day, as forms do.
+   Its figures, goals and summaries come from D-26's metrics (this week's
+   distance, pace or speed, the longest, the count).
+2. **Routes are off unless turned on.** A workout tracker keeps no route until
+   its owner turns routes on in its settings, and then picks where they go:
+   Public, with the start and end trimmed before the route is written (once
+   written, it is on the firehose for good), or A private space (D-26's private
+   part), offered only where spaces work. The route is a simplified line in the
+   entry (an encoded polyline of a few hundred points, a few KB). The full
+   track is never stored.
+3. **No basemap.** The route is drawn as a line in the tracker's colour, an SVG
+   like the charts, on cards, tiles, a workout's page and the OG card. No map
+   tiles, no map library, nothing fetched from a third party, and no street
+   names under the line.
+4. **A native companion app is planned for later**, not built now. Workouts
+   come in through GPX and FIT import in the browser (almost every watch
+   exports them). An import keys each workout by the source's own id (a
+   deterministic rkey), so importing the same file twice, or the companion app
+   later, never duplicates a workout; imported entries are marked as
+   connected entries are (`auto`), so manual logs stay apart. The companion
+   app's design (how it signs in, which records it writes, how it keys them) is
+   written down in `docs/design/companion-app.md`. Not Strava: its API terms
+   since late 2024 let an app show a user's Strava data only to that user,
+   which rules out the social side (reported, not read from Strava's own text).
 
-**Decision.** _(open)_
+Templates: Running, Cycling, Swimming, Walking and Hiking workouts, and
+Running and Cycling areas (D-27).

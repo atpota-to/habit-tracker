@@ -31,7 +31,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-28; all are decided
-  except D-14 (the app name, deferred), D-26 and D-28 (open) and D-27's name.
+  except D-14 (the app name), which is deferred.
   Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -359,8 +359,8 @@ sentence every surface offering a space must show.
 Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
-Phase 8 (units, metrics on a tracker, systems, and a workout kind with routes
-and a map; D-24 to D-28) is planned, not built.
+Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
+to D-28) is being built.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;

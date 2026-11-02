@@ -10,10 +10,9 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 ## Next session: start here
 
 Where the build stands (2026-11-02). Phases 1 to 7 are done. **Phase 8**
-(units, metrics on a tracker, systems and workouts; D-24 to D-28) is next:
-start with **P8.1**, units, which needs no open decision. P8.2 and P8.3 wait
-on D-26, P8.4 on D-27's name, and P8.5 to P8.7 on D-28. Besides Phase 8, what
-is left is not code the plan can schedule:
+(units, metrics on a tracker, Areas and workouts; D-24 to D-28, all decided)
+is being built in order, P8.1 first. Besides Phase 8, what is left is not code
+the plan can schedule:
 
 1. **D-14, the app name.** Naming the app is one edit to
    `src/constants/app.js` (the manifest, `index.html` through the Vite
@@ -321,7 +320,7 @@ straight from the primitives if it's just rows. Note which in the PR.
   around it, and How your data works the one section of words left
   (spec §10, "Landing").
 
-## Phase 8 · Units, metrics, systems and workouts (D-24 to D-28)
+## Phase 8 · Units, metrics, Areas and workouts (D-24 to D-28)
 
 From the owner's question (2026-11-02) about templates for runs and rides with
 a map. Each item writes its record changes into the lexicons first (additive
@@ -347,23 +346,25 @@ only), then `spec.md`'s screens and words, then builds;
   New tracker, the private part in the personal space (the lexicon, the
   space's declaration, the outbox, the owner's joins, delete), and the words
   beside a private field. Needs: D-26, P8.2.
-- [ ] **P8.4** Systems (D-27): a folder's page at its permalink, the members'
-  figures and metrics, editing members there, system templates from the
-  personas, first run making a system, and the private part for members in a
-  space. Needs: D-27's name, P8.2.
-- [ ] **P8.5** The workout kind (D-28): the lexicon, `sql/025` (tracker and
-  entry columns, the challenge leaderboard, the levels view), the consumer's
-  registry, `TRACKER_COLLECTIONS` and its literal copies, the store's actions,
-  its page, the log sheet, the check-in card, New tracker's kind, XP per
-  active day, the MCP server. Needs: D-28, P8.1, P8.2.
-- [ ] **P8.6** Routes and maps (D-28): GPX and FIT import, the route line on
-  cards, tiles and the OG card, the map on a workout's page, trimming the
-  start and end. Needs: P8.3, P8.5, D-28's tile host.
+- [ ] **P8.4** Areas (D-27): a folder's page at its permalink, the members'
+  figures and metrics, editing members there, the word Area wherever the UI
+  said folder, area templates from the personas, first run making an area,
+  and the private part for members in a space. Needs: P8.2.
+- [ ] **P8.5** Workouts (D-28): the form kind's `entryMode: "workout"` and
+  `sport`, the workout fields with their dimensions, the workout's log body,
+  check-in card and page (this week's distance, pace or speed, the longest,
+  from P8.2's metrics), and New tracker's Workout choice. No new collection or
+  SQL. Needs: P8.1, P8.2.
+- [ ] **P8.6** Routes (D-28): routes off until turned on in a workout's
+  settings, then Public (the start and end trimmed before writing) or A
+  private space (P8.3); the simplified line in the entry; the route drawn as
+  an SVG line on cards, tiles, a workout's page and the OG card, no basemap;
+  GPX and FIT import keyed by the source's id; `docs/design/companion-app.md`
+  for the native app planned later. Needs: P8.3, P8.5.
 - [ ] **P8.7** Templates: Running, Cycling, Swimming, Walking and Hiking
-  workouts, and the Running and Cycling systems. Needs: P8.4, P8.5.
+  workouts, and Running and Cycling areas. Needs: P8.4, P8.5.
 
-Not scheduled: a native companion app for HealthKit and Health Connect (D-28,
-question 4).
+Not scheduled: the native companion app itself (D-28, decision 4).
 
 ---
 
