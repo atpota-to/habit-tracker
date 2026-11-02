@@ -20,21 +20,29 @@
 // well be the sign-in next, and the landing, the sign-in and Create an
 // account while their code loads).
 //
+// While the launch update gate holds the boot screen for a new build and the
+// hold has lasted (utils/updateGate.js#isUpdateAnnounced), the label a screen
+// reader hears is "Updating the app", the words SyncStatus shows where the
+// sync words go; the neutral page, which has no header, shows them centred.
+//
 // `offline`: signed in with nothing on this device to show yet (no
 // snapshot) and the device is offline, so the first load can't run. Rather
 // than skeletons that never resolve, it says so; the reconnect resync loads
 // the account and the app opens on its own. The title already says offline,
 // so the sync status shows only for changes still to sync.
-import { useCallback } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, Loading, Skeleton, SkeletonRow } from '../ui'
 import { useSync } from '../state/syncStore.js'
 import { isPeopleTab, profileTab } from '../utils/friendsProfile.js'
+import { isUpdateAnnounced, subscribeUpdateGate } from '../utils/updateGate.js'
 import { BOARD_PATH, FRIENDS_PATH, GROUPS_PATH, HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, YOU_PATH, flowOf, publicPageOf, useGoBack } from './nav.js'
 import { FocusScreen } from './FocusLayout.jsx'
 import { useShortcuts } from './keyboard.js'
 import { Screen, ScreenHeader } from './Screen.jsx'
 import { BoardBoot, FriendsBoot, HomeBoot, ProfileBoot, RecordBoot, SubBoot, TrackersBoot, YouBoot } from './BootPlaces.jsx'
+import SyncStatus from './SyncStatus.jsx'
+import { UPDATING_WORDS } from './syncWords.js'
 import s from './BootScreen.module.css'
 
 const OFFLINE = {
@@ -70,7 +78,9 @@ const SHAPES = { ...PLACES, profile: ProfileBoot, record: RecordBoot, sub: SubBo
 // First run's first step: its suggestions, as chips.
 const CHIP_WIDTHS = [82, 68, 62, 80, 62, 106, 92, 64, 74, 74, 92]
 
-export default function BootScreen({ name = 'booting', label = 'Loading your trackers', offline = false, shape: shapeProp }) {
+export default function BootScreen({ name = 'booting', label: loadingLabel = 'Loading your trackers', offline = false, shape: shapeProp }) {
+  const updating = useSyncExternalStore(subscribeUpdateGate, isUpdateAnnounced, isUpdateAnnounced)
+  const label = updating ? UPDATING_WORDS : loadingLabel
   const { pending } = useSync()
   const { pathname } = useLocation()
   const shape = shapeProp || shapeOf(pathname)
@@ -89,6 +99,11 @@ export default function BootScreen({ name = 'booting', label = 'Loading your tra
       <Screen name={name} label={label}>
         <h1 className="sr">{label}</h1>
         <Loading label={label} />
+        {updating && (
+          <div className={s.neutralStatus}>
+            <SyncStatus layout="phone" />
+          </div>
+        )}
       </Screen>
     )
   }

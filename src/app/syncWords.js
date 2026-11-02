@@ -1,4 +1,7 @@
 // The sync status words (spec §10.5), pure: app/SyncStatus.jsx draws them.
+//   a new build installing  "Updating the app" (the launch update gate's hold,
+//                           once it has lasted: utils/updateGate.js
+//                           #isUpdateAnnounced; the page reloads after it)
 //   offline                 "Offline" / "Offline · 3 changes to sync"
 //   the server unreachable  "Can’t reach the server" / "… · 3 changes to sync"
 //                           (online, but the backend didn't answer at launch:
@@ -8,10 +11,13 @@
 //   queued, online          "3 changes to sync"
 //   synced                  '' (nothing is drawn)
 
+export const UPDATING_WORDS = 'Updating the app'
+
 const changes = (n) => `${n} ${n === 1 ? 'change' : 'changes'}`
 
-/** The words for a sync state ({ online, pending, syncing, unreachable }), or '' when synced. */
-export function syncWords({ online = true, pending = 0, syncing = false, unreachable = false } = {}) {
+/** The words for a sync state ({ online, pending, syncing, unreachable, updating }), or '' when synced. */
+export function syncWords({ online = true, pending = 0, syncing = false, unreachable = false, updating = false } = {}) {
+  if (updating) return UPDATING_WORDS
   const n = Number(pending) || 0
   if (!online) return n > 0 ? `Offline · ${changes(n)} to sync` : 'Offline'
   if (unreachable) return n > 0 ? `Can’t reach the server · ${changes(n)} to sync` : 'Can’t reach the server'
@@ -26,10 +32,11 @@ export function syncWords({ online = true, pending = 0, syncing = false, unreach
  * under it, so only what lasts is drawn at once: offline and the server
  * unreachable. The online words ("Syncing", "3 changes to sync") wait until
  * changes have waited a few seconds (syncStore's `waited`), so a write that
- * lands in a moment draws nothing.
+ * lands in a moment draws nothing. Updating has waited already (it is only
+ * set once the hold has lasted).
  */
-export function syncShown({ online = true, unreachable = false, waited = false } = {}) {
-  return !online || !!unreachable || !!waited
+export function syncShown({ online = true, unreachable = false, waited = false, updating = false } = {}) {
+  return !!updating || !online || !!unreachable || !!waited
 }
 
 /** Which connection state the words describe: 'online' | 'offline' | 'unreachable'. */

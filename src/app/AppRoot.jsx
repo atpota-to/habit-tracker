@@ -69,6 +69,11 @@ const Landing = lazy(() => import('../screens/landing/Landing.jsx'))
 function Gate({ phase, auth, store, sync }) {
   const { pathname } = useLocation()
   if (phase === 'booting') {
+    // Signed out and still booting: only the launch update gate holds that
+    // (gatePhase reads signed-out at once), and the address's own shape
+    // would be the signed-in app's, so the page is plain, as the signed-out
+    // screens' own loading is.
+    if (auth.isReady && !auth.isAuthenticated) return <BootScreen shape="neutral" />
     // The shell's chrome while a returning user's session resolves, and
     // signed in once the account is known to be set up (its preferences
     // say so, which the load publishes first: gate.js#bootChrome). Before

@@ -1143,7 +1143,7 @@ hidden rather than claim nobody you follow is here. Through
 | `utils/feed.js` | `buildFeed(trackers, entriesByTracker)` → `[{ date, items }]` | excludes backfill but not unlisted |
 | `utils/haptics.js` (`haptic(kind)`, `setHapticsEnabled`, `isHapticsSupported`), `utils/geom.js` (`prefersReducedMotion`; `haptics.js` imports it), `utils/device.js` (`isTouchDevice`, `isWakeLockSupported`), `utils/mobileAutofocus.js` (`initMobileAutofocusGuard`, `autoFocusedField(node, active)`, `opensKeyboard(el)`) | | haptics exist only where the Vibration API does (not iOS). The guard (`main.jsx`, touch devices only) blurs a field that arrives on the page already focused and would open the on-screen keyboard (a text input, a textarea, a contenteditable), so the keyboard opens only on a tap. It leaves alone a field a tap brought into being, which carries `data-tap-focus` or sits in a wrapper that does (AmountInput's typing field, the check-in's note sheet, the log sheet's journal field, New board and Rename, Find people's search, a condition Add a condition just made), and an input that opens no keyboard (radio, checkbox, button-like, range, colour, file, hidden) or a picker (time, date, datetime-local, month, week). The decision is pure over fake elements, asserted by check-shell |
 | `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `hasPendingReload`, `reloadForUpdate`, `applyPendingReload`, `deferNextUpdate` | busy flag: §5.5 |
-| `utils/updateGate.js` | `startUpdateGate`, `isUpdateHeld`, `updateGateState`, `subscribeUpdateGate`, `sealUpdateGate`, `UPDATE_GATE_TIMINGS` | the launch update gate: §5.5 |
+| `utils/updateGate.js` | `startUpdateGate`, `isUpdateHeld`, `isUpdateAnnounced`, `updateGateState`, `subscribeUpdateGate`, `sealUpdateGate`, `UPDATE_GATE_TIMINGS` | the launch update gate: §5.5 |
 | `utils/agentInstructions.js` | `loggableTrackers`, `spaceTrackersLeftOut`, `buildAgentInstructions`, `buildSkillFile` | excludes game, archived and connected trackers, and any in a space (the leak rule: an agent writes public entries) |
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
 | `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
@@ -1409,7 +1409,15 @@ with the legacy CSS.
   the old build and `deferNextUpdate()` makes that update wait like a busy
   one. Workbox precaches one file at a time and a deploy changes about 100 of
   the 175 entries (every chunk imports the entry chunk by its hashed name), so
-  the hold is about a round trip per file.
+  the hold is about a round trip per file. The hold starts when the new
+  worker appears (`updatefound`), not when `update()` answers: the browser's
+  own check on navigation is often running already, and `update()` queues
+  behind it until that install is done. Once a hold has lasted 1.5s
+  (`ANNOUNCE_MS`, through the reload too, which waits about a second on the
+  worker activating) `isUpdateAnnounced()` is true: the sync words read
+  "Updating the app" (`app/syncWords.js`, `SyncStatus`, signed out too) and
+  BootScreen's status label says it. Signed out, a held boot is the neutral
+  page (AppRoot's Gate), with the words centred. Harness: `--updating`.
 - `versionService` reloads on a new worker unless busy. Busy
   (`hooks/useAppUpdater.js`): auth not ready, a flow path
   (`utils/permalinks.js#isFlowPath`: New tracker, a check-in and its summary,

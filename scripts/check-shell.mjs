@@ -660,6 +660,9 @@ await group('keyboard · layers', () => {
 })
 
 await group('syncWords', () => {
+  ok(syncWords({ updating: true }) === 'Updating the app', 'a new build installing behind the boot screen')
+  ok(syncWords({ updating: true, online: false, pending: 3, syncing: true }) === 'Updating the app', 'updating wins: the page reloads after it')
+  ok(syncShown({ updating: true }), 'updating is drawn at once (it is only set once the hold has lasted)')
   ok(syncWords({ online: true, pending: 0, syncing: false }) === '', 'synced says nothing')
   ok(syncWords({ online: false, pending: 0 }) === 'Offline', 'offline')
   ok(syncWords({ online: false, pending: 3 }) === 'Offline · 3 changes to sync', 'offline with a queue')
@@ -1460,7 +1463,7 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
   }
   const T = updateGate.UPDATE_GATE_TIMINGS
   const real = { ...T }
-  Object.assign(T, { CHECK_MS: 40, FOUND_GRACE_MS: 10, INSTALL_MS: 120, FINISH_MS: 60 })
+  Object.assign(T, { CHECK_MS: 40, FOUND_GRACE_MS: 10, INSTALL_MS: 120, FINISH_MS: 60, ANNOUNCE_MS: 40 })
   const wait = (ms) => new Promise((r) => setTimeout(r, ms))
   const memory = () => {
     const m = new Map()
@@ -1547,6 +1550,77 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
     sw.emit('controllerchange')
     ok(r.reloads === 1, 'once')
     ok(sw.count('controllerchange') === 0 && sw.reg.count('updatefound') === 0 && worker.count('statechange') === 0, 'its listeners are gone')
+  })
+
+  await group('updateGate · the words, once a hold has lasted', async () => {
+    const said = () => updateGate.isUpdateAnnounced()
+    let sw = new Container()
+    sw.reg.onUpdate = () => new Promise(() => {})
+    const check = T.CHECK_MS
+    T.CHECK_MS = T.ANNOUNCE_MS * 4
+    begin({ sw })
+    await wait(T.ANNOUNCE_MS + 20)
+    ok(updateGate.isUpdateHeld() && !said(), 'never while it only asks')
+    await wait(T.CHECK_MS)
+    T.CHECK_MS = check
+
+    sw = new Container()
+    let w = null
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    let r = begin({ sw })
+    await wait(5)
+    ok(st() === 'holding' && !said(), 'a hold starts without words (a quick update says nothing)')
+    const before = r.changes
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(said() && r.changes > before, 'after ANNOUNCE_MS it says so, and subscribers hear it')
+    w.to('activated')
+    sw.emit('controllerchange')
+    ok(said() && r.reloads === 1, 'it keeps saying so through the reload')
+
+    sw = new Container()
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    r = begin({ sw })
+    await wait(5)
+    w.to('installed')
+    w.to('activated')
+    sw.emit('controllerchange')
+    ok(r.reloads === 1 && !said(), 'a quick reload has no words yet')
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(said(), 'but one still on its way when the clock runs out says so (the reload waits on the worker activating)')
+
+    sw = new Container()
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    r = begin({ sw })
+    await wait(5)
+    w.to('redundant')
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(r.reloads === 0 && !said(), 'a hold that gives up first never says it')
+
+    sw = new Container()
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    r = begin({ sw })
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(said(), 'saying so')
+    w.to('redundant')
+    ok(!said() && st() === 'clear', 'a hold that gives up (the old build is drawn) stops saying so')
+  })
+
+  await group('updateGate · its update() queued behind the browser’s own check', async () => {
+    // update() resolves only once the browser's install has finished; the
+    // hold (and its words' clock) starts when the worker arrives.
+    const sw = new Container()
+    const check = T.CHECK_MS
+    T.CHECK_MS = 400
+    sw.reg.onUpdate = () => new Promise((r) => setTimeout(r, 300))
+    begin({ sw })
+    setTimeout(() => sw.reg.arrive(), 10)
+    await wait(40)
+    ok(st() === 'holding', `holding as soon as the worker arrives, not when update() answers (${st()})`)
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(updateGate.isUpdateAnnounced(), 'and its words come ANNOUNCE_MS after that')
+    T.CHECK_MS = check
+    updateGate.__resetUpdateGate()
+    await wait(300)
   })
 
   await group('updateGate · a worker the browser was already installing', async () => {

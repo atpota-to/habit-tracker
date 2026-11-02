@@ -139,7 +139,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`, …),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle and
-  Enter as steps make the round trip), `--booting`, `--spaces`, `--social` (a
+  Enter as steps make the round trip), `--booting`, `--updating` (a new build
+  installing behind the boot screen), `--spaces`, `--social` (a
   fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
   `--pds error|hold[:<who>]` (someone's PDS failing), `--referral`, `--share`,
   `--stripe`, `--report`, `--offline` (implies `--preload`), `--cold`,
@@ -334,7 +335,8 @@ sentence every surface offering a space must show.
   launch the update gate (`utils/updateGate.js`, anisota's splash update gate)
   asks for a new build beside the session check and, when one is installing,
   holds the boot screen and reloads behind it, so a stale cache never draws the
-  old build first; it fails open (offline, a first visit, the OAuth return, a
+  old build first (a hold past 1.5s reads "Updating the app" where the sync
+  words go); it fails open (offline, a first visit, the OAuth return, a
   budget run out) and is sealed once the app is drawn. After that a new
   version waits while a flow or an editor (a check-in's setup, Edit profile, a
   tracker's settings), first run or an overlay holding a draft is open

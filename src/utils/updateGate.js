@@ -21,6 +21,10 @@
 // update waits for a page change or the app being put away or reopened
 // (versionService#deferNextUpdate) rather than reloading the screen in use.
 //
+// A hold that lasts says so: after ANNOUNCE_MS the sync words read "Updating
+// the app" (isUpdateAnnounced, app/syncWords.js), and a quick one says
+// nothing, as the sync words wait before they move a page.
+//
 // Sealed once the app is drawn (AppRoot, the first phase past booting): a
 // worker that turns up after that never brings the boot screen back over the
 // page. Until then a late one (the browser's own check on navigation can
@@ -43,6 +47,8 @@ export const UPDATE_GATE_TIMINGS = {
   FINISH_MS: 5000,
   // No gate within this long of a reload it made (a loop guard).
   LOOP_MS: 60000,
+  // A hold this long gets its words.
+  ANNOUNCE_MS: 1500,
 }
 
 const RELOAD_KEY = 'tracker-update-reload'
@@ -51,12 +57,20 @@ let state = 'idle'
 let sealed = false
 let lateDetach = null
 let stopHold = null
+let announced = false
+let announceTimer = null
 let env = null
 const listeners = new Set()
 
 function setState(next) {
   if (state === next) return
   state = next
+  // Cleared, the old build is drawn: it isn't updating any more.
+  if (next === 'clear') announced = false
+  emit()
+}
+
+function emit() {
   listeners.forEach((cb) => {
     try {
       cb()
@@ -73,6 +87,11 @@ export function isUpdateHeld() {
 
 export function updateGateState() {
   return state
+}
+
+/** A new build has been installing for ANNOUNCE_MS: the boot screen says it is updating. */
+export function isUpdateAnnounced() {
+  return announced
 }
 
 /** For useSyncExternalStore. Returns the unsubscribe. */
@@ -101,19 +120,26 @@ function writeMark(on) {
   }
 }
 
-// Force a check; resolve whether a new worker is on its way.
+// Force a check; resolve whether a new worker is on its way, as soon as one
+// is: the browser's own check on navigation can be running already, and then
+// update() queues behind it and resolves only once that install has finished.
 async function detectUpdate(reg) {
   if (reg.installing || reg.waiting) return true
   let found = false
-  const onFound = () => {
-    found = true
-  }
+  let onFound
+  const foundNow = new Promise((resolve) => {
+    onFound = () => {
+      found = true
+      resolve()
+    }
+  })
   reg.addEventListener('updatefound', onFound)
   try {
     await Promise.race([
       Promise.resolve()
         .then(() => reg.update())
         .catch(() => {}),
+      foundNow,
       sleep(UPDATE_GATE_TIMINGS.CHECK_MS),
     ])
     if (!found && !reg.installing && !reg.waiting) await sleep(UPDATE_GATE_TIMINGS.FOUND_GRACE_MS)
@@ -128,6 +154,14 @@ async function detectUpdate(reg) {
 function hold(sw, reg) {
   if (state === 'holding' || state === 'reloading') return Promise.resolve()
   setState('holding')
+  clearTimeout(announceTimer)
+  // The clock runs on through 'reloading': the reload waits on the new
+  // worker activating (clearing the old caches), a second or so on screen.
+  announceTimer = setTimeout(() => {
+    if ((state !== 'holding' && state !== 'reloading') || announced) return
+    announced = true
+    emit()
+  }, UPDATE_GATE_TIMINGS.ANNOUNCE_MS)
   // Stamped before the reload, which versionService may make first; taken
   // back if none happens, so the next launch can gate this update.
   writeMark(true)
@@ -160,6 +194,7 @@ function hold(sw, reg) {
         setState('reloading')
         env.reload()
       } else {
+        clearTimeout(announceTimer)
         writeMark(false)
         if (late) env.defer()
         setState('clear')
@@ -266,8 +301,10 @@ export function sealUpdateGate() {
 export function __resetUpdateGate() {
   if (stopHold) stopHold()
   if (lateDetach) lateDetach()
+  clearTimeout(announceTimer)
   state = 'idle'
   sealed = false
+  announced = false
   lateDetach = null
   env = null
   listeners.clear()
