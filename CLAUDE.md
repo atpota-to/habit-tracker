@@ -124,7 +124,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   boards), `check-connection`, `check-glyphs`; people `check-friends`,
   `check-groups`, `check-spaces`, `check-moderation`, `check-sharing`,
   `check-referrals` (and supporters), `check-you` (You, settings, achievements),
-  `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard),
+  `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard, the update gate),
   `check-welcome` (landing, first run); the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
@@ -330,7 +330,12 @@ sentence every surface offering a space must show.
   `src/constants/app.js`, its theme and background the check-in ink `#17161D`, icons
   in `public/`; a Workbox SW with `navigateFallback` for offline launch, importing
   `public/sw-push.js`; `/s` and `/api/` never fall back to the shell). The app shell
-  is precached; data comes from the IndexedDB/localStorage caches offline. A new
+  is precached; data comes from the IndexedDB/localStorage caches offline. At
+  launch the update gate (`utils/updateGate.js`, anisota's splash update gate)
+  asks for a new build beside the session check and, when one is installing,
+  holds the boot screen and reloads behind it, so a stale cache never draws the
+  old build first; it fails open (offline, a first visit, the OAuth return, a
+  budget run out) and is sealed once the app is drawn. After that a new
   version waits while a flow or an editor (a check-in's setup, Edit profile, a
   tracker's settings), first run or an overlay holding a draft is open
   (`hooks/useAppUpdater.js`, `utils/permalinks.js#isFlowPath`). On an

@@ -1,0 +1,274 @@
+// The launch update gate (anisota's splash update gate, for the boot screen).
+//
+// On a cold open the service worker answers with the build this device last
+// saw. When a newer one is deployed the browser installs it in the background
+// and versionService reloads once it takes control: by then the old build has
+// been drawn and is in use, so the reload lands under the user, or on a slow
+// connection only after minutes on the old build. This checks at launch
+// instead. While it asks, and while a new build it found installs, AppRoot
+// keeps the boot screen up (html[data-app="booting"]); when the new worker
+// takes control it reloads behind it, so the first build drawn is the new one.
+//
+//   idle → checking → clear
+//                   → holding → reloading | clear
+//
+// It fails open, leaving the update to versionService as before (deferred
+// while busy): no service worker, an uncontrolled page (a first visit or a
+// hard reload is already the newest build), offline, the OAuth trip's way back
+// (a reload there would spend the sign-in's nonce), a reload this gate made
+// under a minute ago, an error, or a budget run out. When a budget runs out
+// the download is still going and the old build is about to be used, so that
+// update waits for a page change or the app being put away or reopened
+// (versionService#deferNextUpdate) rather than reloading the screen in use.
+//
+// Sealed once the app is drawn (AppRoot, the first phase past booting): a
+// worker that turns up after that never brings the boot screen back over the
+// page. Until then a late one (the browser's own check on navigation can
+// outlast ours) still engages the hold.
+import { readCallbackQuery } from '../../oauth-client-backend.js'
+import { deferNextUpdate, reloadForUpdate } from './versionService.js'
+
+export const UPDATE_GATE_TIMINGS = {
+  // The forced check (fetching sw.js). It runs beside the session check,
+  // which holds the boot screen for its own round trip (8s at most).
+  CHECK_MS: 4000,
+  // update() can resolve a beat before `updatefound` fires.
+  FOUND_GRACE_MS: 300,
+  // The new worker precaching the build. Workbox fetches the changed files
+  // one at a time, and a deploy changes most of them (every chunk names the
+  // entry chunk's hash), so this is about a round trip per file; past it the
+  // old build is drawn and the update applies later.
+  INSTALL_MS: 10000,
+  // Activating and claiming the page, once installed.
+  FINISH_MS: 5000,
+  // No gate within this long of a reload it made (a loop guard).
+  LOOP_MS: 60000,
+}
+
+const RELOAD_KEY = 'tracker-update-reload'
+
+let state = 'idle'
+let sealed = false
+let lateDetach = null
+let stopHold = null
+let env = null
+const listeners = new Set()
+
+function setState(next) {
+  if (state === next) return
+  state = next
+  listeners.forEach((cb) => {
+    try {
+      cb()
+    } catch {
+      /* a bad subscriber must not stall the gate */
+    }
+  })
+}
+
+/** Whether the boot screen should stay up: the check is running or an update is installing. */
+export function isUpdateHeld() {
+  return state === 'checking' || state === 'holding' || state === 'reloading'
+}
+
+export function updateGateState() {
+  return state
+}
+
+/** For useSyncExternalStore. Returns the unsubscribe. */
+export function subscribeUpdateGate(cb) {
+  listeners.add(cb)
+  return () => listeners.delete(cb)
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function readMark() {
+  try {
+    const t = Number(env.storage?.getItem(RELOAD_KEY))
+    return Number.isFinite(t) && t > 0 && env.now() - t < UPDATE_GATE_TIMINGS.LOOP_MS
+  } catch {
+    return false
+  }
+}
+
+function writeMark(on) {
+  try {
+    if (on) env.storage?.setItem(RELOAD_KEY, String(env.now()))
+    else env.storage?.removeItem(RELOAD_KEY)
+  } catch {
+    /* sessionStorage can throw in a private window */
+  }
+}
+
+// Force a check; resolve whether a new worker is on its way.
+async function detectUpdate(reg) {
+  if (reg.installing || reg.waiting) return true
+  let found = false
+  const onFound = () => {
+    found = true
+  }
+  reg.addEventListener('updatefound', onFound)
+  try {
+    await Promise.race([
+      Promise.resolve()
+        .then(() => reg.update())
+        .catch(() => {}),
+      sleep(UPDATE_GATE_TIMINGS.CHECK_MS),
+    ])
+    if (!found && !reg.installing && !reg.waiting) await sleep(UPDATE_GATE_TIMINGS.FOUND_GRACE_MS)
+    return found || !!(reg.installing || reg.waiting)
+  } finally {
+    reg.removeEventListener('updatefound', onFound)
+  }
+}
+
+// Hold until the new worker takes control (reload), dies or a budget runs out
+// (clear). Two budgets: INSTALL_MS while it downloads, then FINISH_MS.
+function hold(sw, reg) {
+  if (state === 'holding' || state === 'reloading') return Promise.resolve()
+  setState('holding')
+  // Stamped before the reload, which versionService may make first; taken
+  // back if none happens, so the next launch can gate this update.
+  writeMark(true)
+  return new Promise((resolve) => {
+    let done = false
+    let tracked = null
+    let finishing = false
+    let timer = null
+    const arm = (ms, fire) => {
+      clearTimeout(timer)
+      timer = setTimeout(fire, ms)
+    }
+    // Ends the hold's listeners and timer; false when it had already ended.
+    const stop = () => {
+      if (done) return false
+      done = true
+      stopHold = null
+      clearTimeout(timer)
+      sw.removeEventListener('controllerchange', onControl)
+      reg.removeEventListener('updatefound', track)
+      if (tracked) tracked.removeEventListener('statechange', onState)
+      resolve()
+      return true
+    }
+    stopHold = stop
+    // `late`: a budget ran out with the worker still on its way.
+    const finish = (reload, late = false) => {
+      if (!stop()) return
+      if (reload) {
+        setState('reloading')
+        env.reload()
+      } else {
+        writeMark(false)
+        if (late) env.defer()
+        setState('clear')
+      }
+    }
+    const onControl = () => finish(true)
+    const onState = () => {
+      if (!tracked) return
+      if (tracked.state === 'redundant') return finish(false)
+      if (tracked.state !== 'installing' && !finishing) {
+        finishing = true
+        // Activated without claiming this page: a fresh load is served by it.
+        arm(UPDATE_GATE_TIMINGS.FINISH_MS, () => finish(tracked.state === 'activated', true))
+      }
+    }
+    // The incoming worker, including one that appears after the hold starts.
+    function track() {
+      const w = reg.installing || reg.waiting || null
+      if (!w || w === tracked) return
+      if (tracked) tracked.removeEventListener('statechange', onState)
+      tracked = w
+      tracked.addEventListener('statechange', onState)
+      onState()
+    }
+    sw.addEventListener('controllerchange', onControl)
+    reg.addEventListener('updatefound', track)
+    arm(UPDATE_GATE_TIMINGS.INSTALL_MS, () => finish(false, true))
+    track()
+  })
+}
+
+function watchLate(sw, reg) {
+  if (sealed) return
+  const detach = () => {
+    reg.removeEventListener('updatefound', engage)
+    if (lateDetach === detach) lateDetach = null
+  }
+  function engage() {
+    detach()
+    if (!sealed) hold(sw, reg).catch(() => setState('clear'))
+  }
+  // One may have slipped in between the check and this watcher.
+  if (reg.installing || reg.waiting) return engage()
+  reg.addEventListener('updatefound', engage)
+  lateDetach = detach
+}
+
+async function run(sw) {
+  try {
+    const reg = await sw.getRegistration()
+    if (!reg) return
+    if (await detectUpdate(reg)) await hold(sw, reg)
+    else watchLate(sw, reg)
+  } catch {
+    if (state === 'holding') setState('clear')
+  } finally {
+    if (state === 'checking') setState('clear')
+  }
+}
+
+/**
+ * Start the gate; idempotent. main.jsx calls it at module scope, so the check
+ * overlaps the session check. `opts` are for the check script: `sw` (a
+ * ServiceWorkerContainer, null for none), `search` (location.search),
+ * `online`, `storage` (sessionStorage), `reload`, `defer`, `now`.
+ */
+export function startUpdateGate(opts = {}) {
+  if (state !== 'idle') return
+  const nav = typeof navigator !== 'undefined' ? navigator : null
+  const win = typeof window !== 'undefined' ? window : null
+  let storage = null
+  try {
+    storage = 'storage' in opts ? opts.storage : win?.sessionStorage || null
+  } catch {
+    storage = null
+  }
+  env = {
+    storage,
+    reload: opts.reload || reloadForUpdate,
+    defer: opts.defer || deferNextUpdate,
+    now: opts.now || (() => Date.now()),
+  }
+  const sw = 'sw' in opts ? opts.sw : nav && 'serviceWorker' in nav ? nav.serviceWorker : null
+  const search = 'search' in opts ? opts.search : win?.location?.search || ''
+  const online = 'online' in opts ? opts.online : nav?.onLine !== false
+  // Every reason to stand down is known now, so the boot screen never waits
+  // on any of them.
+  if (!sw || !sw.controller || !online || readCallbackQuery(search).found || readMark()) {
+    setState('clear')
+    return
+  }
+  setState('checking')
+  run(sw)
+}
+
+/** The app is drawn: nothing here holds the page from now on. Idempotent. */
+export function sealUpdateGate() {
+  if (sealed) return
+  sealed = true
+  if (lateDetach) lateDetach()
+}
+
+/** For the check script: back to a fresh module. */
+export function __resetUpdateGate() {
+  if (stopHold) stopHold()
+  if (lateDetach) lateDetach()
+  state = 'idle'
+  sealed = false
+  lateDetach = null
+  env = null
+  listeners.clear()
+}

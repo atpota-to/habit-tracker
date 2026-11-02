@@ -5,7 +5,9 @@
 //   2. The theme: the cached System, Light or Dark choice (index.html's
 //      pre-paint script already set data-theme; this attaches the System
 //      listener). preferences.theme takes over once it loads.
-//   3. The device guards and the update check.
+//   3. The device guards, the update check and the launch update gate
+//      (utils/updateGate.js: a new build found now installs behind the
+//      boot screen and reloads before the old one is drawn).
 //   4. The data router over app/routes.jsx, under StrictMode, with page
 //      transitions (app/viewTransitions.js).
 import React from 'react'
@@ -15,6 +17,7 @@ import { captureRefFromUrl } from './services/referralService.js'
 import { initTheme } from './app/theme.js'
 import { initMobileAutofocusGuard } from './utils/mobileAutofocus.js'
 import { init as initUpdates } from './utils/versionService.js'
+import { startUpdateGate } from './utils/updateGate.js'
 import './ui/fonts.css'
 import './ui/tokens.css'
 import './ui/base.css'
@@ -29,6 +32,9 @@ initMobileAutofocusGuard()
 // Detect new deployments and refresh to apply them (deferred while busy:
 // hooks/useAppUpdater.js).
 initUpdates()
+// Ask for a new build now, beside the session check, so AppRoot can hold the
+// boot screen while one installs.
+startUpdateGate()
 
 const router = withPageTransitions(() =>
   createBrowserRouter(routes, {
