@@ -414,7 +414,7 @@ The dimensions (P8.1 finalises the list and each stored scale):
 | distance | metres | km | mi |
 | short distance (pool, track) | metres | m | yd |
 | elevation | metres | m | ft |
-| body length (height, waist) | millimetres | cm | in |
+| length (height, waist, rainfall) | metres at scale 4 | cm, mm | in |
 | mass | grams | kg | lb |
 | volume | millilitres | ml, L | fl oz |
 | temperature | hundredths of a °C | °C | °F |

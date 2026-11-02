@@ -49,6 +49,7 @@ export const UNITS = {
   km: { id: 'km', family: 'm', system: 'metric', decimals: 2, step: 0.1, words: 'kilometres', ...lin(1000) },
   m: { id: 'm', family: 'm', system: 'metric', decimals: 0, step: 1, words: 'metres', ...lin(1) },
   cm: { id: 'cm', family: 'm', system: 'metric', decimals: 1, step: 0.5, words: 'centimetres', ...lin(0.01) },
+  mm: { id: 'mm', family: 'm', system: 'metric', decimals: 1, step: 0.5, words: 'millimetres', ...lin(0.001) },
   mi: { id: 'mi', family: 'm', system: 'imperial', decimals: 2, step: 0.1, words: 'miles', ...lin(1609.344) },
   yd: { id: 'yd', family: 'm', system: 'imperial', decimals: 0, step: 1, words: 'yards', ...lin(0.9144) },
   ft: { id: 'ft', family: 'm', system: 'imperial', decimals: 0, step: 1, words: 'feet', ...lin(0.3048) },
@@ -107,11 +108,11 @@ export const DIMENSIONS = {
     id: 'length',
     label: 'Length',
     base: 'm',
-    scale: 3,
+    scale: 4,
     metric: 'cm',
     imperial: 'in',
-    units: ['cm', 'in', 'm', 'ft'],
-    counterpart: { cm: 'in', in: 'cm', m: 'ft', ft: 'm' },
+    units: ['cm', 'in', 'mm', 'm', 'ft'],
+    counterpart: { cm: 'in', in: 'cm', mm: 'in', m: 'ft', ft: 'm' },
   },
   mass: {
     id: 'mass',
@@ -233,6 +234,11 @@ export function resolveSystem(pref, locale) {
   return SYSTEMS.includes(pref) ? pref : defaultSystem(locale)
 }
 
+/** The system to read in on this device: the account's choice, else the device's region. */
+export function systemFromPreference(pref) {
+  return resolveSystem(pref, deviceLocale())
+}
+
 // ---- a measure -----------------------------------------------------------------
 
 function didOfUri(uri) {
@@ -263,6 +269,14 @@ export function measureOf(tracker, fieldKey = null) {
     holder = (value.rollups || []).find((r) => r && r.key === fieldKey.rollup) || null
   } else if (fieldKey) {
     holder = (value.fields || []).find((f) => f && f.key === fieldKey) || null
+    // Only a number column measures; a duration, a rating or a toggle never does.
+    if (holder && holder.type && holder.type !== 'number') return null
+  } else {
+    // A tracker measures only as an amount (input `value`), and never while it
+    // counts another app's records: a connection's figures are in the source's
+    // own units, which the app can't know.
+    if (value.inputMethod && value.inputMethod !== 'value') return null
+    if (value.connection) return null
   }
   return measureOfSpec(holder, ownerDid)
 }
@@ -468,6 +482,7 @@ const UNIT_WORDS = {
   yd: ['yd', 'yds', 'yard', 'yards'],
   ft: ['ft', 'foot', 'feet'],
   cm: ['cm', 'cms', 'centimeter', 'centimeters', 'centimetre', 'centimetres'],
+  mm: ['mm', 'millimeter', 'millimeters', 'millimetre', 'millimetres'],
   in: ['in', 'inch', 'inches'],
   kg: ['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms'],
   g: ['g', 'gram', 'grams', 'gramme', 'grammes'],
@@ -489,7 +504,7 @@ const WORD_TO_UNIT = (() => {
 })()
 
 // A typed unit's dimension when its family has one obvious dimension.
-const FAMILY_DIMENSION = { km: 'distance', mi: 'distance', yd: 'distance', m: 'distance', ft: 'elevation', cm: 'length', in: 'length' }
+const FAMILY_DIMENSION = { km: 'distance', mi: 'distance', yd: 'distance', m: 'distance', ft: 'elevation', cm: 'length', mm: 'length', in: 'length' }
 
 /**
  * A typed unit as `{ dimension, unit }`, or null when it isn't one the app

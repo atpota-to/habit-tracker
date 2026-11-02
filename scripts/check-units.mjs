@@ -9,6 +9,7 @@
 process.env.TZ = 'Europe/London'
 
 import * as U from '../src/utils/units.js'
+import * as F from '../src/utils/figures.js'
 
 let failures = 0
 let checks = 0
@@ -196,6 +197,47 @@ group('recognising a typed unit: offered, never applied', () => {
   ok(r('m')?.dimension === 'distance' && r('m', 'elevation')?.dimension === 'elevation', 'm is distance unless hinted')
   ok(r('ft')?.dimension === 'elevation' && r('in')?.dimension === 'length', 'feet and inches')
   for (const t of ['glasses', '$', 'pages', 'min', 'hrs', 'steps', 'bpm', 'k', 'c', '']) ok(r(t) === null, `"${t}" is not converted`)
+})
+
+
+group('measureOf: only an amount or a number column measures, never a connection', () => {
+  ok(U.measureOf({ value: { inputMethod: 'counter', dimension: 'distance' } }) === null, 'a counter never measures')
+  ok(U.measureOf({ value: { inputMethod: 'rating', dimension: 'mass' } }) === null, 'a rating never measures')
+  ok(U.measureOf({ value: { inputMethod: 'value', dimension: 'distance', connection: { collection: 'x.y.z' } } }) === null, 'a connected tracker keeps its source units')
+  ok(!!U.measureOf({ value: { dimension: 'distance' } }), 'no input method (a draft or a spec) still measures')
+  const t = { value: { fields: [{ key: 'd', type: 'duration', dimension: 'distance' }, { key: 'w', type: 'number', dimension: 'mass' }] } }
+  ok(U.measureOf(t, 'd') === null && !!U.measureOf(t, 'w'), 'a duration column never measures; a number column does')
+})
+
+group('figures: the one adapter; free text untouched, measured converts', () => {
+  U.setUnitsViewer({ system: 'imperial', did: ME })
+  const water = { uri: `at://${ME}/to.atpota.tracker.number/3kw`, value: { inputMethod: 'counter', unit: 'glasses', scale: 0 } }
+  const sleep = { uri: `at://${ME}/to.atpota.tracker.number/3ks`, value: { inputMethod: 'value', unit: 'hrs', scale: 1 } }
+  ok(!F.isMeasured(water) && !F.isMeasured(sleep), 'free-text trackers are not measured')
+  ok(F.figureUnit(sleep) === 'hrs' && F.recordScale(sleep) === 1 && F.figureDecimals(sleep) === 1, 'free text keeps its unit and scale')
+  ok(F.recordToDisplay(sleep, 7.5) === 7.5 && F.displayToRecord(sleep, 7.5) === 7.5, 'free text: display is the record number')
+  ok(F.displayToStoredNumber(sleep, 7.5) === 75 && F.storedToDisplayNumber(sleep, 75) === 7.5, 'free text: stored at its scale')
+  ok(F.measuredFigure(sleep, 7.5) === null, 'free text: no measured figure (the caller keeps its own)')
+  ok(F.figureStep(sleep) === 0.1, 'free text: a step of one place')
+
+  const r = run(ME)
+  ok(F.isMeasured(r) && F.recordScale(r) === 3, 'a measured tracker stores at its dimension’s scale')
+  ok(F.figureUnit(r) === 'mi' && F.figureDecimals(r) === 2 && F.figureStep(r) === 0.1, 'imperial reads miles at two places, a tenth a nudge')
+  const stored = F.displayToStoredNumber(r, 3.1)
+  ok(stored === Math.round(3.1 * 1609.344 * 1000), '3.1 mi typed stores metres at scale 3')
+  ok(F.storedToDisplayNumber(r, stored).toFixed(2) === '3.10', 'and reads back 3.10 mi')
+  ok(F.measuredFigureStored(r, stored) === '3.10 mi', 'printed with its unit')
+  ok(F.measuredFigure(r, 5000, { system: 'metric' }) === '5.00 km', 'a record number of 5000 m is 5.00 km on metric')
+  ok(F.measuredFigure(r, 5000, { system: 'metric', trim: true }) === '5 km', 'trimmed for a target')
+  ok(F.displayNumberText(r, 3.1) === '3.10' && F.displayNumberText(sleep, 7.5) === '7.5', 'bare display text at the reader’s places')
+  ok(F.figureUnit(r, { system: 'metric' }) === 'km', 'an explicit system wins over the registry')
+
+  const lift = { uri: `at://${THEM}/to.atpota.tracker.dataset/3kl`, value: { fields: [{ key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }, { key: 'reps', type: 'number', unit: 'reps', scale: 0 }] } }
+  U.setUnitsViewer({ system: 'metric', did: ME })
+  ok(F.figureUnit(lift, { field: 'weight' }) === 'kg', "someone else's pounds read as kg on metric")
+  ok(F.figureUnit(lift, { field: 'reps' }) === 'reps', 'a free-text column keeps its unit')
+  ok(F.displayToStoredNumber(lift, 100, { field: 'weight' }) === 1000000, '100 kg typed stores 100,000 g at scale 1')
+  U.setUnitsViewer({ system: null, did: null })
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

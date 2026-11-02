@@ -22,6 +22,7 @@ import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
+import { setUnitsViewer, systemFromPreference } from '../utils/units.js'
 import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
 import * as shareStore from './shareStore.js'
@@ -95,7 +96,19 @@ const listeners = new Set()
 
 function set(patch) {
   state = { ...state, ...patch }
+  syncUnitsViewer()
   listeners.forEach((l) => l())
+}
+// Who reads the figures, and in which system (D-24, D-25): kept current
+// BEFORE listeners run, so every screen re-rendering on a change of the
+// Units setting already reads the new system (utils/units.js#setUnitsViewer).
+let unitsViewerSig = null
+function syncUnitsViewer() {
+  const pref = state.preferences?.value?.units
+  const sig = `${pref || ''}|${did || ''}`
+  if (sig === unitsViewerSig) return
+  unitsViewerSig = sig
+  setUnitsViewer({ system: systemFromPreference(pref), did: did || null })
 }
 // No account bound: signed out (initTrackers never ran, or sign-out reset
 // it). Every mutation a page can reach asks this BEFORE its optimistic set():
@@ -161,6 +174,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
   if (loadedFor && loadedFor !== didArg) resetTrackers()
   agent = agentArg
   did = didArg
+  syncUnitsViewer()
   if (handleArg) myHandle = handleArg
   if (loadedFor === did) return
   loadedFor = did
@@ -221,6 +235,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   sessionGen++
   agent = null
   did = null
+  syncUnitsViewer()
   myHandle = null
   loadedFor = null
   stopping = null
