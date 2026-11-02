@@ -249,6 +249,11 @@ Flags
                        repos answer; the AppView stays dark unless --social. Signing in from a
                        step comes straight back signed in (the fake /oauth/login)
   --booting            hold /oauth/session open and shoot the boot screen in the shell
+  --updating           a new build installing at launch: a fake service worker controls the page
+                       and its update never finishes, so the launch update gate
+                       (src/utils/updateGate.js) holds the boot screen; the shot waits until it
+                       says "Updating the app". Signed in the shell's shape, with --logged-out the
+                       plain page
   --spaces             serve atproto Spaces (the space: grant, two spaces, /spaces/read)
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,
@@ -386,6 +391,7 @@ function parseArgs(argv) {
     firstLoad: null,
     loggedOut: false,
     booting: false,
+    updating: false,
     shortcuts: true,
     axe: null, // --axe: { notes }
     aria: false,
@@ -479,6 +485,7 @@ function parseArgs(argv) {
     else if (a === '--first-load') o.firstLoad = parseFirstLoad(val())
     else if (a === '--logged-out') o.loggedOut = true
     else if (a === '--booting') o.booting = true
+    else if (a === '--updating') o.updating = true
     else if (a === '--no-shortcuts') o.shortcuts = false
     else if (a === '--axe' || a === '--focus-walk') {
       const { value, next } = parseA11yFlag(argv, i)
@@ -513,6 +520,7 @@ function parseArgs(argv) {
       o.variant && '--variant',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
+      o.updating && '--updating',
       o.spaces && '--spaces',
       o.expect && '--expect',
       o.expectPath && '--expect-path',
@@ -1183,6 +1191,8 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
 // What the gate must settle on for a scenario (src/app/gate.js): a phase, or
 // the phases it may settle on.
 function phaseFor(sc) {
+  // The update gate holds booting whoever is signed in (signed out too).
+  if (sc.updating) return 'booting'
   if (sc.loggedOut) return 'signed-out'
   if (sc.booting) return 'booting'
   if (String(sc.variant || '').split(',').includes('first-run')) return 'onboarding'
@@ -1374,7 +1384,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share }
+  const runFlags = { social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --preload: the lazy screens' module URLs, read off the route table.
@@ -1590,6 +1600,60 @@ async function main() {
       },
     )
 
+    // --updating: a service worker that controls the page and whose update
+    // starts installing and never finishes, so the real launch update gate
+    // holds the boot screen (its 10s install budget is the window for the
+    // shot). Its loop guard is cleared per document, or the next target in
+    // this tab would skip the hold. Push stays unsubscribed.
+    if (opts.updating) {
+      await context.addInitScript(() => {
+        try {
+          sessionStorage.removeItem('tracker-update-reload')
+        } catch {}
+        const target = () => {
+          const l = {}
+          return {
+            addEventListener(t, f) {
+              ;(l[t] ||= new Set()).add(f)
+            },
+            removeEventListener(t, f) {
+              l[t]?.delete(f)
+            },
+            dispatch(t) {
+              for (const f of [...(l[t] || [])]) f({ type: t })
+            },
+          }
+        }
+        const url = location.origin + '/sw.js'
+        const worker = Object.assign(target(), { state: 'installing', scriptURL: url, postMessage() {} })
+        const reg = Object.assign(target(), {
+          scope: location.origin + '/',
+          installing: null,
+          waiting: null,
+          active: { state: 'activated', scriptURL: url, postMessage() {} },
+          pushManager: { getSubscription: async () => null, permissionState: async () => 'prompt' },
+          update() {
+            if (!this.installing) {
+              this.installing = worker
+              this.dispatch('updatefound')
+            }
+            return Promise.resolve(this)
+          },
+          unregister: async () => true,
+          getNotifications: async () => [],
+        })
+        const container = Object.assign(target(), {
+          controller: reg.active,
+          ready: Promise.resolve(reg),
+          getRegistration: async () => reg,
+          getRegistrations: async () => [reg],
+          register: async () => reg,
+          startMessages() {},
+        })
+        Object.defineProperty(Navigator.prototype, 'serviceWorker', { get: () => container, configurable: true })
+      })
+    }
+
     // The fake BFF, with a count of requests in flight so a shot waits for
     // the store's load to finish. --booting holds /oauth/session open until
     // the shot is taken, and --report hold a report's POST.
@@ -1755,6 +1819,13 @@ async function main() {
           // purpose).
           const busyMs = scenario.loggedOut && isPublicPath(job.path) && !holding ? 6000 : 3000
           await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs })
+          // --updating: the words come once the hold has lasted (ANNOUNCE_MS).
+          if (opts.updating) {
+            await page.waitForFunction(() => [...document.querySelectorAll('[role="status"]')].some((e) => e.textContent.includes('Updating the app')), null, {
+              timeout: 7000,
+            })
+            await page.waitForTimeout(150)
+          }
           // --social on Notifications: it marks what it read as read 800 ms
           // after the read, so let that land before the shot.
           if (opts.social && job.path.startsWith('/notifications')) {

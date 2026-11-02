@@ -17,6 +17,11 @@
 // settles — or silently while the app is backgrounded, so the user comes back to
 // the new version with no interruption. Pending offline writes survive the reload:
 // they live in the durable IndexedDB outbox.
+//
+// At launch utils/updateGate.js gets in first: it asks for a new build while
+// the boot screen is up and, when one is installing, keeps the boot screen up
+// and reloads behind it, so this only applies updates found once the app is
+// drawn (and one the gate gave up waiting for: deferNextUpdate).
 
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0'
 const COMMIT_SHORT = typeof __COMMIT_SHORT__ !== 'undefined' ? __COMMIT_SHORT__ : 'dev'
@@ -30,6 +35,7 @@ let _registration = null
 let _pendingReload = false
 let _reloading = false
 let _busy = false
+let _deferNext = false
 const _subs = new Set()
 
 function emit(event) {
@@ -92,10 +98,20 @@ export function setBusy(busy) {
   if (was && !_busy) applyPendingReload()
 }
 
+// The launch gate gave up waiting on a slow download (utils/updateGate.js), so
+// the old build is drawn and in use: when that update takes control it waits
+// like a busy one, for a page change or the app being put away or reopened,
+// rather than reloading the screen in front of the user.
+export function deferNextUpdate() {
+  _deferNext = true
+}
+
 function onNewWorkerActive() {
   // A newly-deployed service worker took control → apply it.
   emit('update-available')
-  if (_busy) {
+  const defer = _busy || _deferNext
+  _deferNext = false
+  if (defer) {
     _pendingReload = true
     emit('update-deferred')
   } else {

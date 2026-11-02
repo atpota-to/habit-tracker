@@ -32,6 +32,7 @@ import { useMinute } from '../hooks/useMinute.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
 import { dateLine, greetingFor, partOfDay } from '../utils/homeModel.js'
 import { Screen, ScreenBody, ScreenHeader } from './Screen.jsx'
+import SyncStatus from './SyncStatus.jsx'
 import s from './BootPlaces.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -474,6 +475,13 @@ export function YouBoot({ name, label }) {
           <Pill width={64} />
           <Skeleton width={150} height={14} className={s.youCounts} />
         </span>
+        {/* The sync words where You draws them on a phone ("Updating the
+            app" while a new build installs). */}
+        {!desktop && (
+          <div className={s.youSync}>
+            <SyncStatus layout="phone" />
+          </div>
+        )}
         <Loading label={label} className={s.youLayout}>
           {desktop ? [settings, progress] : [progress, settings]}
         </Loading>
@@ -491,7 +499,10 @@ export function ProfileBoot({ name, label }) {
       <div className={s.profilePage}>
         <span className={s.profileBack}>
           <Skeleton width={96} height={20} />
-          <Skeleton width={28} height={8} radius={4} />
+          <span className={s.profileTools}>
+            {!desktop && <SyncStatus layout="phone" />}
+            <Skeleton width={28} height={8} radius={4} />
+          </span>
         </span>
         <Loading label={label} className={s.profileHead}>
           <Dot size={76} />
@@ -530,12 +541,14 @@ export function ProfileBoot({ name, label }) {
 
 export function RecordBoot({ name, label }) {
   const titleId = useId()
+  const desktop = !useIsMobile()
   return (
     <Screen name={name} labelledBy={titleId}>
       <SolidHero
         className={s.recordHero}
         color="grey"
         back={<Skeleton width={96} height={20} className={s.recordBack} />}
+        backActions={desktop ? undefined : <SyncStatus layout="phone" surface="solid" />}
         icon={<span />}
         title={
           <>
