@@ -9,8 +9,11 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Next session: start here
 
-Where the build stopped (2026-10-21, after PR #159: P6.19 and Phase 7). Every item in
-this plan is done. What is left is not code the plan can schedule:
+Where the build stands (2026-11-02). Phases 1 to 7 are done. **Phase 8**
+(units, metrics on a tracker, systems and workouts; D-24 to D-28) is next:
+start with **P8.1**, units, which needs no open decision. P8.2 and P8.3 wait
+on D-26, P8.4 on D-27's name, and P8.5 to P8.7 on D-28. Besides Phase 8, what
+is left is not code the plan can schedule:
 
 1. **D-14, the app name.** Naming the app is one edit to
    `src/constants/app.js` (the manifest, `index.html` through the Vite
@@ -318,6 +321,50 @@ straight from the primitives if it's just rows. Note which in the PR.
   around it, and How your data works the one section of words left
   (spec §10, "Landing").
 
+## Phase 8 · Units, metrics, systems and workouts (D-24 to D-28)
+
+From the owner's question (2026-11-02) about templates for runs and rides with
+a map. Each item writes its record changes into the lexicons first (additive
+only), then `spec.md`'s screens and words, then builds;
+`docs/tracker-framework-build-spec.md` follows any change to the tracker model.
+
+- [ ] **P8.1** Units (D-24, D-25). `utils/units.js`: the dimensions, base
+  units, conversion, parsing, formatting and the default system from the
+  device's region, asserted by a new `scripts/check-units.mjs`. Lexicons:
+  `preferences.units`; `dimension` and `unitOverride` on number trackers and
+  on the dataset's `#field`. A Units row in settings. Every printed figure
+  through the units module (the log sheet and `ui/AmountInput`, history, tiles
+  and charts, feed cards, profiles, challenges and standings, check-in cards,
+  share text, the OG card, exports) and every typed one converted on the way
+  in. Challenge matching by dimension (`utils/challenge.js#compatibleTrackers`),
+  the consumer promoting `dimension`, dimensions on the presets that measure
+  something, and a unit for the MCP `log` tool and the Agent access
+  instructions. Needs: nothing.
+- [ ] **P8.2** Metrics on a tracker (D-26): `metrics[]` on forms first, the
+  metric editor in a tracker's settings, the metric rows and tiles on its
+  page, a goal per metric; then number and time. Needs: D-26.
+- [ ] **P8.3** Private fields (D-26): a visibility per field in settings and
+  New tracker, the private part in the personal space (the lexicon, the
+  space's declaration, the outbox, the owner's joins, delete), and the words
+  beside a private field. Needs: D-26, P8.2.
+- [ ] **P8.4** Systems (D-27): a folder's page at its permalink, the members'
+  figures and metrics, editing members there, system templates from the
+  personas, first run making a system, and the private part for members in a
+  space. Needs: D-27's name, P8.2.
+- [ ] **P8.5** The workout kind (D-28): the lexicon, `sql/025` (tracker and
+  entry columns, the challenge leaderboard, the levels view), the consumer's
+  registry, `TRACKER_COLLECTIONS` and its literal copies, the store's actions,
+  its page, the log sheet, the check-in card, New tracker's kind, XP per
+  active day, the MCP server. Needs: D-28, P8.1, P8.2.
+- [ ] **P8.6** Routes and maps (D-28): GPX and FIT import, the route line on
+  cards, tiles and the OG card, the map on a workout's page, trimming the
+  start and end. Needs: P8.3, P8.5, D-28's tile host.
+- [ ] **P8.7** Templates: Running, Cycling, Swimming, Walking and Hiking
+  workouts, and the Running and Cycling systems. Needs: P8.4, P8.5.
+
+Not scheduled: a native companion app for HealthKit and Health Connect (D-28,
+question 4).
+
 ---
 
 ## Session log
@@ -327,6 +374,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-11-02 | claude/vigilant-volta-dyvqc9 | D-24 to D-28, Phase 8 | Docs only. The owner asked what tracker templates exist and for runs and rides with a map. Today there are 70 presets in 15 personas (42 number, 10 project, 9 form, 5 time, 3 notes, 1 game), first run's 15 ideas and the game scorecards; fitness is a daily km figure, there is no cycling, and nothing holds a place. Decided: D-24 (physical quantities stored in base units, Metric or Imperial per account, a unit pinned per tracker), D-25 (each viewer's units) and D-27 (every folder a system with a page; its name open). Written up for the owner: D-26 (one tracker with many figures; a visibility per field, private fields in a private part in the personal space) and D-28 (a workout kind with routes and a map; four questions). D-13 superseded in part. Phase 8 schedules them; P8.1 needs no open decision. |
 | 2026-10-30 | #162, claude/gifted-heisenberg-2qxdd5 | P7.5 | The landing recut as a board (owner's pick of five directions drawn on a design canvas): the headline is a tile on the check-in ink with the way in, then Run, Water, Stretch, Mood, Reading, Kitchen reno, Weight and Garden log as the real tiles (`LANDING_TILES`) and the Autumn kilometres standings two by two; a phone shows six tiles and the challenge. The check-in hero, the Mood card, the week ledger and the three sections of words are gone, and `landingModel` is now `{ moment, sample, tiles, challenge }`. How your data works stays under the board (the honest visibility words and `notEncrypted`). Shot at phone, 1024, 1280 and 1440 in both themes; axe and a focus walk clean. Checks: check-welcome 455, check-shell 647, check-tokens 520; the build passes. Open: nothing on the page now shows a check-in itself, only the headline names it. |
 | 2026-10-29 | #161, claude/optimistic-planck-61fo1n | boot screen | The loading screen after a sign-in (owner: slow, and a generic skeleton that didn't fit the app) is now each page's own shape at both sizes (`app/BootPlaces.jsx`): Home's real date, greeting and head buttons over the ink hero and today's rows, on desktop the wide hero, the week's ledger card and the rail; Trackers and its board; Friends; You; someone's profile; a tracker's or a challenge's page; any other page in the 680px column. Signed in with no snapshot, the store publishes the preferences record as soon as its one read lands (`trackerStore.load`), and the gate draws the shell around the loading screen once `onboardedAt` says first run won't open (`gate.js#bootChrome`); before that, and for an account that looks new, it stays bare as before. Signed out, the landing, the sign-in and Create an account load on a plain page (the address's shape would be the signed-in app's). Checks: check-shell 655 (+10, `bootChrome`), check-tokens 520, check-tracker-models 892, check-social-models 355, check-checkin 501, check-welcome 525, check-home 46; `--all` both sizes lands every route; `--axe` on the boot shapes (32 shots, both themes) finds nothing. Open: the first load itself is unchanged (about 17 reads through the BFF, all entries paged, painted only when every read lands); an account that looks new still boots on Home's shape before first run replaces it. |
 | 2026-10-21 | #160, claude/motion-ios-viewport | P7.4 | **The floating tab bar** (owner's screenshots, an installed app on iOS 26): with `viewport-fit=cover` and the translucent status bar, iOS sizes the viewport short by the status bar's height while the page is shorter than the screen, so `position: fixed; bottom: 0` sat 62px up until a scroll. `ui/base.css` keeps `html` at least the screen's height in `display-mode: standalone` (`min(100lvh, calc(100% + env(safe-area-inset-top)))`, the fix frappe-ui shipped for the same bug); not reproducible headless, so it waits on a device check. **Motion** (spec §3.5): route changes are view transitions through React Router's `viewTransition`, asked for by `app/viewTransitions.js#withPageTransitions` (it wraps `router.navigate` and hears popstate first) with the kind from the pure `app/pageTransition.js#transitionFor` (`check-shell` +38): on a phone an iOS push and pop, a flow rising and falling, a crossfade between places, New tracker's steps sliding; desktop shifts and crossfades; the same screen never moves. The tab bar, sidebar (its paint moved to the sticky inner column), clock strip and toasts hold still. A screen whose code isn't in would be captured as its loading frame (and the transition then skipped when the tab bar disappears), so such a navigation changes at once, every screen loads once idle after boot (`screens.jsx#preloadScreens`), and a loaded screen's `lazy()` draws in the same render. First run and Start something together step through `stepTransition` (`[data-step]`, a fade-through). Sheets rise solid on `--ease-settle` (420ms in, 280ms out), and one opened as another goes takes its scrim over (`data-handoff`). Harness: `--motion <ms,...>` and `--motion-rate` shoot frames mid-transition (README). Checks: check-shell 647, check-welcome 525, check-controls 268 (the responsive sheet is measured once risen), check-tokens 520, lexicons 25; before/after shots of eight screens in both sizes and themes are pixel-identical but the desktop sidebar (anti-aliasing, at most 3/255). Open: the iOS fix and Safari's view transitions need a device check; drag-to-dismiss on sheets isn't built. |
