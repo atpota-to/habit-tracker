@@ -22,6 +22,11 @@
             "default": "system",
             "description": "Light/dark appearance: 'system' follows the device (prefers-color-scheme) and is the default when absent; 'light'/'dark' pin it (decision D-5). Older clients read 'system' as 'unpinned, by the local clock'; the enum is unchanged."
           },
+          "units": {
+            "type": "string",
+            "knownValues": ["metric", "imperial"],
+            "description": "Measurement system the account reads measured figures in: km or miles, kg or lb (decision D-24). Absent: the device's region decides (imperial for the US, Liberia and Myanmar). Applies to every viewer's own reading of everyone's trackers (D-25); never changes what is stored."
+          },
           "scheme": {
             "type": "string",
             "enum": ["sky", "indigo", "violet", "ocean", "emerald", "rose", "amber", "slate", "sunset", "nebula", "aurora", "gold"],

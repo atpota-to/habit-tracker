@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+/**
+ * check-units — the units model's test bench (src/utils/units.js, D-24 and
+ * D-25: base units on the way in and out, each viewer's own system, the
+ * owner's pin, pace and speed, the device default, the record fields).
+ *
+ *   node scripts/check-units.mjs     → exits 0, prints a line per group
+ */
+process.env.TZ = 'Europe/London'
+
+import * as U from '../src/utils/units.js'
+
+let failures = 0
+let checks = 0
+function ok(cond, what) {
+  checks++
+  if (!cond) {
+    failures++
+    console.error(`  ✗ ${what}`)
+  }
+}
+function group(name, fn) {
+  const before = failures
+  try {
+    fn()
+  } catch (e) {
+    failures++
+    console.error(`  ✗ ${name} threw: ${e.stack || e}`)
+  }
+  console.log(`${failures === before ? '✓' : '✗'} ${name}`)
+}
+const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps
+
+const ME = 'did:plc:me'
+const THEM = 'did:plc:them'
+const run = (did, extra = {}) => ({
+  uri: `at://${did}/to.atpota.tracker.number/3krun`,
+  value: { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, ...extra },
+})
+
+group('every dimension: base, scale, both systems, pins and counterparts are units of it', () => {
+  for (const id of U.DIMENSION_ORDER) {
+    const d = U.DIMENSIONS[id]
+    ok(d && d.id === id, `${id} is listed`)
+    ok(Number.isInteger(d.scale) && d.scale >= 0 && d.scale <= 6, `${id} scale fits the lexicon (0..6)`)
+    ok(d.units.includes(d.metric) && d.units.includes(d.imperial), `${id} offers both systems' units`)
+    ok(U.UNITS[d.metric].system === 'metric' && U.UNITS[d.imperial].system === 'imperial', `${id} defaults sit in their systems`)
+    for (const u of d.units) {
+      ok(!!U.UNITS[u], `${id}: ${u} is a unit`)
+      const c = d.counterpart[u]
+      ok(c && d.units.includes(c), `${id}: ${u} has a counterpart in the dimension`)
+      ok(U.UNITS[c].system !== U.UNITS[u].system, `${id}: ${u}'s counterpart ${c} is in the other system`)
+      ok(U.UNITS[u].family === U.UNITS[c].family, `${id}: ${u} and ${c} are one family`)
+    }
+    ok(!/—/.test(d.label), `${id} label has no em dash`)
+  }
+  ok(Object.keys(U.DIMENSIONS).length === U.DIMENSION_ORDER.length, 'the order lists every dimension')
+})
+
+group('conversions round-trip and match the definitions', () => {
+  ok(near(U.toBase(1, 'mi'), 1609.344), '1 mi = 1609.344 m')
+  ok(near(U.toBase(1, 'lb'), 453.59237), '1 lb = 453.59237 g')
+  ok(near(U.toDisplay(100, '°C'), 100), '°C is the base')
+  ok(near(U.toDisplay(100, '°F'), 212), '100 °C = 212 °F')
+  ok(near(U.toBase(32, '°F'), 0), '32 °F = 0 °C')
+  ok(near(U.toDisplay(10, 'km/h'), 36, 1e-9), '10 m/s = 36 km/h')
+  for (const id of Object.keys(U.UNITS)) {
+    for (const x of [0, 1, 3.1, 26.2, 1650, -40]) {
+      ok(near(U.toDisplay(U.toBase(x, id), id), x, 1e-9), `${id}: ${x} round-trips`)
+    }
+  }
+  ok(U.toDisplay(5, 'furlong') === null && U.toBase('x', 'km') === null, 'an unknown unit or a non-number is null')
+})
+
+group('stored integers: typed in the reader’s unit, read back the same at its places', () => {
+  const m = U.measureOf(run(ME))
+  ok(m && m.dimension === 'distance' && m.base === 'm' && m.scale === 3, 'a distance measure stores metres at scale 3')
+  // A typed figure in each unit of each dimension reads back unchanged at the unit's places.
+  for (const id of U.DIMENSION_ORDER) {
+    const meas = U.measureOfSpec({ dimension: id })
+    for (const unit of U.DIMENSIONS[id].units) {
+      const d = U.decimalsFor(unit)
+      // Figures someone can type at the unit's places.
+      for (const typed of [0.5, 3.1, 25, 26.2, 98.6, 1650, 180.4].map((x) => Number(x.toFixed(d)))) {
+        const stored = U.displayToStored(typed, meas, { unit })
+        ok(Number.isInteger(stored), `${id}/${unit}: ${typed} stores as an integer`)
+        const back = U.storedToDisplay(stored, meas, { unit })
+        ok(back.toFixed(d) === typed.toFixed(d), `${id}/${unit}: ${typed} reads back as ${typed.toFixed(d)} (got ${back})`)
+      }
+    }
+  }
+  ok(U.displayToStored(5.23, m, { unit: 'km' }) === 5230000, '5.23 km is 5,230,000 mm at scale 3')
+  ok(U.formatStoredMeasure(5230000, m, { unit: 'km' }) === '5.23 km', 'and prints as 5.23 km')
+  ok(U.formatStoredMeasure(5230000, m, { unit: 'mi' }) === '3.25 mi', 'or 3.25 mi')
+})
+
+group('whose units (D-25): the viewer’s system; the owner’s pin for the owner only', () => {
+  U.setUnitsViewer({ system: 'imperial', did: ME })
+  const mine = U.measureOf(run(ME))
+  const theirs = U.measureOf(run(THEM))
+  ok(U.displayUnit(mine) === 'mi' && U.displayUnit(theirs) === 'mi', 'imperial reads miles, mine or theirs')
+  U.setUnitsViewer({ system: 'metric' })
+  ok(U.displayUnit(mine) === 'km', 'metric reads km')
+  // A swimmer's pin.
+  const pool = U.measureOf(run(THEM, { unitOverride: 'yd' }))
+  ok(U.displayUnit(pool) === 'm', "someone else's yards read as metres on metric")
+  ok(U.displayUnit(pool, { system: 'imperial' }) === 'yd', '…and as yards on imperial')
+  ok(U.displayUnit(pool, { owner: true }) === 'yd', 'the owner reads their own pin whatever their system')
+  const myPool = U.measureOf(run(ME, { unitOverride: 'yd' }))
+  ok(U.displayUnit(myPool) === 'yd', 'ownership comes from the uri’s DID by default')
+  const bogus = U.measureOf(run(ME, { unitOverride: 'kg' }))
+  ok(bogus.override === null && U.displayUnit(bogus) === 'km', 'a pin from another dimension is ignored')
+  ok(U.measureOf({ value: { name: 'Water', unit: 'glasses', scale: 0 } }) === null, 'a free-text unit has no measure')
+  ok(U.measureOf({ value: { dimension: 'parsecs', unit: 'pc' } }) === null, 'an unknown dimension has no measure')
+  U.setUnitsViewer({ system: null, did: null })
+})
+
+group('form columns and rollups carry their own measure', () => {
+  const t = {
+    uri: `at://${ME}/to.atpota.tracker.dataset/3kx`,
+    value: {
+      fields: [
+        { key: 'exercise', type: 'text' },
+        { key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' },
+        { key: 'reps', type: 'number', unit: 'reps', scale: 0 },
+      ],
+      rollups: [{ key: 'volume', expr: 'reps * weight', dimension: 'mass' }],
+    },
+  }
+  const w = U.measureOf(t, 'weight')
+  ok(w && w.dimension === 'mass' && w.override === 'lb' && w.ownerDid === ME, 'a column’s measure and its pin')
+  ok(U.measureOf(t, 'reps') === null, 'a free-text column has none')
+  ok(U.measureOf(t, 'nope') === null, 'a missing column has none')
+  const v = U.measureOf(t, { rollup: 'volume' })
+  ok(v && v.dimension === 'mass', 'a rollup can carry a dimension')
+})
+
+group('printing: places, grouping, trimming, bare', () => {
+  const m = U.measureOfSpec({ dimension: 'distance' })
+  ok(U.formatMeasure(42195, m, { unit: 'km' }) === '42.20 km', 'a marathon in km')
+  ok(U.formatMeasure(42195, m, { unit: 'mi' }) === '26.22 mi', 'and in miles')
+  ok(U.formatMeasure(100000, m, { unit: 'km', trim: true }) === '100 km', 'a target trims its zeros')
+  ok(U.formatMeasure(1508.76, m, { unit: 'yd' }) === '1,650 yd', 'yards group thousands')
+  ok(U.formatMeasure(5000, m, { unit: 'km', bare: true }) === '5.00', 'bare drops the unit')
+  ok(U.formatMeasure(null, m) === '' && U.formatMeasure(NaN, m) === '', 'nothing prints nothing')
+  ok(U.formatMeasure(-0.0001, U.measureOfSpec({ dimension: 'temperature' }), { unit: '°C' }) === '0.0 °C', 'no negative zero')
+  const kg = U.measureOfSpec({ dimension: 'mass' })
+  ok(U.formatMeasure(82400, kg, { unit: 'kg' }) === '82.4 kg', 'body weight in kg')
+  ok(U.formatMeasure(82400, kg, { unit: 'lb' }) === '181.7 lb', 'and in lb')
+})
+
+group('pace and speed are worked out, per km or per mile', () => {
+  ok(U.formatPace(1650, 5000, { system: 'metric' }) === '5:30 /km', '27:30 for 5 km is 5:30 /km')
+  ok(U.formatPace(1650, 5000, { system: 'imperial' }) === '8:51 /mi', '…and 8:51 /mi')
+  ok(U.formatPace(3 * 3600 + 30, 42195, { system: 'metric', bare: true }) === '4:17', 'bare drops the per')
+  ok(U.formatPace(7200, 1000, { system: 'metric' }) === '2:00:00 /km', 'an hour-plus pace shows hours')
+  ok(U.formatPace(0, 5000) === '' && U.formatPace(100, 0) === '', 'no time or no distance, no pace')
+  ok(U.formatSpeed(3600, 30000, { system: 'metric' }) === '30.0 km/h', 'a 30 km hour is 30.0 km/h')
+  ok(U.formatSpeed(3600, 30000, { system: 'imperial' }) === '18.6 mph', '…and 18.6 mph')
+})
+
+group('the device default and the account choice', () => {
+  ok(U.defaultSystem('en-US') === 'imperial', 'en-US is imperial')
+  ok(U.defaultSystem('en-GB') === 'metric', 'en-GB is metric')
+  ok(U.defaultSystem('fr-FR') === 'metric', 'fr-FR is metric')
+  ok(U.defaultSystem('es-US') === 'imperial', 'es-US is imperial')
+  ok(U.defaultSystem('my-MM') === 'imperial', 'Myanmar is imperial')
+  ok(U.defaultSystem('') === 'metric' && U.defaultSystem('nonsense!!') === 'metric', 'an unreadable locale is metric')
+  ok(U.resolveSystem('metric', 'en-US') === 'metric', 'the account’s choice wins')
+  ok(U.resolveSystem(undefined, 'en-US') === 'imperial', 'absent, the locale decides')
+  ok(U.resolveSystem('furlongs', 'en-GB') === 'metric', 'a bad choice falls back to the locale')
+  U.setUnitsViewer({ system: 'imperial' })
+  ok(U.viewerSystem() === 'imperial', 'the viewer’s system is the one set')
+  U.setUnitsViewer({ system: null })
+  ok(U.SYSTEMS.includes(U.viewerSystem()), 'unset, it is the device’s')
+})
+
+group('record fields: base unit and scale, a pin only when it differs from the owner’s system', () => {
+  const metric = U.measureFields('distance', 'km', 'metric')
+  ok(metric.dimension === 'distance' && metric.unit === 'm' && metric.scale === 3 && !('unitOverride' in metric), 'km on metric needs no pin')
+  ok(U.measureFields('distance', 'mi', 'metric').unitOverride === 'mi', 'mi on metric is pinned')
+  ok(U.measureFields('distance', 'mi', 'imperial').unitOverride === undefined, 'mi on imperial is not')
+  ok(U.measureFields('distance', 'yd', 'imperial').unitOverride === 'yd', 'yards are always a pin')
+  ok(U.measureFields('distance', 'kg', 'metric').unitOverride === undefined, 'a pin from another dimension is dropped')
+  ok(U.measureFields('nope') === null, 'an unknown dimension writes nothing')
+  ok(U.pickedUnit({ dimension: 'distance' }, 'imperial') === 'mi', 'unpinned, the owner sees their system’s unit picked')
+  ok(U.pickedUnit({ dimension: 'distance', unitOverride: 'yd' }, 'metric') === 'yd', 'pinned, the pin')
+  ok(U.unitsForDimension('mass').join() === 'kg,lb,g,oz', 'mass pins in picker order')
+})
+
+group('recognising a typed unit: offered, never applied', () => {
+  const r = (t, h) => U.recogniseUnit(t, h)
+  ok(r('km')?.dimension === 'distance' && r('Kilometres')?.unit === 'km', 'km and its words')
+  ok(r('miles')?.unit === 'mi' && r('lbs')?.unit === 'lb' && r('kg')?.dimension === 'mass', 'miles, lbs, kg')
+  ok(r('L')?.unit === 'L' && r('fl oz')?.unit === 'fl oz' && r('ml')?.dimension === 'volume', 'volumes')
+  ok(r('m')?.dimension === 'distance' && r('m', 'elevation')?.dimension === 'elevation', 'm is distance unless hinted')
+  ok(r('ft')?.dimension === 'elevation' && r('in')?.dimension === 'length', 'feet and inches')
+  for (const t of ['glasses', '$', 'pages', 'min', 'hrs', 'steps', 'bpm', 'k', 'c', '']) ok(r(t) === null, `"${t}" is not converted`)
+})
+
+console.log(`\n${checks - failures}/${checks} checks passed`)
+if (failures) process.exit(1)
