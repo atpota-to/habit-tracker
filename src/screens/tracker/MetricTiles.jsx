@@ -31,6 +31,10 @@ const HOLD_WORDS = {
   offline: 'These figures load once you’re back online.',
 }
 
+// A note's last word stays with the figure before it ("at least 25 km/h"
+// never leaves "km/h" alone on a line at phone width).
+const keepUnit = (text) => (text ? String(text).replace(/ (\S+)$/, '\u00a0$1') : text)
+
 function Pending({ size = 'md' }) {
   return <Skeleton width={88} height={PENDING_HEIGHT[size] || PENDING_HEIGHT.md} className={s.pending} />
 }
@@ -78,7 +82,7 @@ export default function MetricTiles({ tiles, tracker, compact = false, hold = nu
             size={t.subNote ? 'auto' : 'sm'}
             title={t.label}
             value={loading || t.pending ? <Skeleton width={56} height={14} className={s.pendingRow} /> : t.reading}
-            subtitle={t.subNote || undefined}
+            subtitle={keepUnit(t.subNote) || undefined}
           />
         ))}
       </List>
@@ -102,7 +106,7 @@ export default function MetricTiles({ tiles, tracker, compact = false, hold = nu
             value={wait ? <Pending size={t.valueSize} /> : t.figure || undefined}
             unit={wait ? undefined : t.unit || undefined}
             valueSize={t.valueSize}
-            note={t.note || undefined}
+            note={keepUnit(t.note) || undefined}
           >
             {!wait && t.bar ? <ProgressBar tone="tint" value={t.bar.value} max={t.bar.max} /> : null}
           </Tile>

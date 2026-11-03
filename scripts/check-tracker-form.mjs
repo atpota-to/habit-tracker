@@ -1185,10 +1185,13 @@ group('metrics: the editor model (metricForm)', () => {
 
     // Its row's line.
     const month = TM.deriveMetric(run, RUN_ENTRIES, plainMonth, { now: NOW_M, owner: true, system: 'metric' })
-    ok(MF.metricRowMeta(run, RUN_ENTRIES, plainMonth, { now: NOW_M, system: 'metric' }) === `${month.text} this month` && /^47\.6/.test(month.text), `"${month.text} this month"`)
+    ok(MF.metricRowMeta(run, RUN_ENTRIES, plainMonth, { now: NOW_M, system: 'metric' }) === month.text && /^47\.6\d* km$/.test(month.text), `"This month" reads "${month.text}", its name already says the period`)
+    const unnamed = { ...plainMonth, label: 'Distance' }
+    ok(MF.metricRowMeta(run, RUN_ENTRIES, unnamed, { now: NOW_M, system: 'metric' }) === `${month.text} this month`, `a name without the period: "${month.text} this month"`)
+    ok(MF.metricRowMeta(run, [], unnamed, { now: NOW_M }) === 'Nothing this month', 'a name without the period: Nothing this month')
     ok(/^12\.4\d* km all time$/.test(MF.metricRowMeta(run, RUN_ENTRIES, longest, { now: NOW_M, system: 'metric' })), `the longest (${MF.metricRowMeta(run, RUN_ENTRIES, longest, { now: NOW_M, system: 'metric' })})`)
     ok(/ mi all time$/.test(MF.metricRowMeta(run, RUN_ENTRIES, longest, { now: NOW_M, system: 'imperial' })), 'in the owner’s units')
-    ok(MF.metricRowMeta(run, [], longest, { now: NOW_M }) === 'Nothing yet' && MF.metricRowMeta(run, [], plainMonth, { now: NOW_M }) === 'Nothing this month', 'Nothing yet, Nothing this month')
+    ok(MF.metricRowMeta(run, [], longest, { now: NOW_M }) === 'Nothing yet' && MF.metricRowMeta(run, [], plainMonth, { now: NOW_M }) === 'Nothing yet', 'Nothing yet, for all time and for "This month"')
     ok(MF.metricRowMeta(run, null, longest, { now: NOW_M }) === '', 'loading: nothing')
     const ds = metricStrength()
     const problems = [

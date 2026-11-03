@@ -305,7 +305,9 @@ export function metricProblemWords(problem) {
  * The line under a metric's row: what is wrong with it when it is broken,
  * else its figure now ("47.6 km this month", "12.1 km all time"), or
  * "Nothing this week" ("Nothing yet" for all time); '' while the entries
- * load (`entries` null).
+ * load (`entries` null). The period is left out when the row's name already
+ * says it ("This month" reads "47.6 km", "This week’s volume" with nothing
+ * "Nothing yet"), as on the tracker's page (trackerPage.js#metricTiles).
  */
 export function metricRowMeta(spec, entries, metric, { now = new Date(), system } = {}) {
   const problem = metricProblem(spec, metric)
@@ -313,7 +315,8 @@ export function metricRowMeta(spec, entries, metric, { now = new Date(), system 
   if (entries == null) return ''
   const d = deriveMetric(spec, entries, metric, { now, ...viewer(system) })
   if (d.broken) return metricProblemWords(d.problem)
-  const words = d.periodWords || PERIOD_WORDS[metric?.period] || ''
+  const period = d.periodWords || PERIOD_WORDS[metric?.period] || ''
+  const words = period && !String(d.label || '').toLowerCase().includes(period) ? period : ''
   if (d.value == null || !d.text) return metric?.period === 'all' || !words ? 'Nothing yet' : `Nothing ${words}`
   return words ? `${d.text} ${words}` : d.text
 }

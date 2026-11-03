@@ -6,9 +6,9 @@
 // where it went (StepsEditor, CategoryEditor), Remove with Undo, the amount
 // as the Goal section's steppers draw it (GoalFields).
 //
-// Each metric is a Disclosure, its name and its reading now ("47.6 km this
-// month", "Nothing this week", or what is wrong with it: "Its column is
-// gone"). Open, it edits Name, What it counts, Category (a time tracker's),
+// Each metric is a Disclosure, its name and its reading now ("12.1 km all
+// time", the period left out when the name says it, "Nothing this week", or
+// what is wrong with it: "Its column is gone"). Open, it edits Name, What it counts, Category (a time tracker's),
 // How, Over, and a Target (At least or At most, typed in the viewer's
 // units: utils/metricForm.js, over the frozen core in utils/trackerMetrics.js,
 // converts every figure). A name that follows its choices changes with them.

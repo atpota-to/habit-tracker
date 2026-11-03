@@ -667,7 +667,8 @@ Just you).
   - **The page.** One tile per metric under the head, before the month
     (after a time tracker's running clock): its name, the figure in your
     units, the period ("This week"; left out when the name says it) and its
-    target ("at least 10 km"), so a note reads "All time · at least 10 km".
+    target ("at least 10 km"), so a note reads "All time · at least 10 km"
+    (its last word never wraps alone: "25 km/h" stays on one line).
     An at-least target draws a bar under the note, decorative since both
     figures are printed; an at-most target draws none (a full bar would
     read as met). Two across on a phone, a grid on desktop; in the board's
@@ -704,8 +705,10 @@ Just you).
   - **Settings.** Metrics comes after Goal, for amounts, counts, time and
     forms; not for yes or no, ratings, journals, games or projects (at
     `/edit/metrics` on those: "Metrics are for amounts, counts, time and
-    forms."). Each metric is a row that opens, its name over its reading now
-    ("47.6 km this month"), with Move up and Move down beside it. Open, it
+    forms."). Each metric is a row that opens, its name beside its reading
+    now ("12.1 km all time"; the period left out when the name says it, as
+    on the page, so "This month" reads "47.6 km"), with Move up and Move
+    down beside it. Open, it
     sets Name; What it counts (an amount or a count: The amount, Days
     logged; time: Time, Sessions, each with a Category or Any category; a
     form: each number column, each total, Rows, and Pace and Speed when it
