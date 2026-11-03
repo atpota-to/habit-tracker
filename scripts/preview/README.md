@@ -27,7 +27,7 @@ PNG.
 | File | What it is |
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
-| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units, spaces, spacesMode })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed (`spaces: false` is `--spaces off`: the `private-fields` snapshot without its parts; `spacesMode` is the run's `--spaces` word, `'on'` or `'off'`, absent without the flag: with the `areas` variant either puts Body's part in the snapshot). `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units, metric targets with them), shared with the social and space fixtures. `variantFlags(variant)` is what a variant turns on, with what it brings (`private-fields` brings `metrics`); `rideUri` and `rideParts` are Ride's URI and its private parts, and `pulseUri` and `areaParts` Resting pulse's space URI and Body's area part (`areas`), shared by the two builders so the public records and their parts never drift. Deterministic: same `did`, `now` and `variant` give identical output. |
+| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units, spaces, spacesMode })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed (`spaces: false` is `--spaces off`: the `private-fields` snapshot without its parts; `spacesMode` is the run's `--spaces` word, `'on'` or `'off'`, absent without the flag: with the `areas` variant either puts Body's part in the snapshot). `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units, metric targets with them), shared with the social and space fixtures. `variantFlags(variant)` is what a variant turns on, with what it brings (`private-fields` brings `metrics`); `rideUri` and `rideParts` are Ride's URI and its private parts, and `pulseUri` and `areaParts` Resting pulse's space URI and Body's area part (`areas`), shared by the two builders so the public records and their parts never drift. Its one app import is `src/utils/workout.js` (pure): the `workouts` variant's columns and metrics are the sport's own, as New tracker writes them. Deterministic: same `did`, `now` and `variant` give identical output. |
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. |
@@ -252,7 +252,10 @@ accessibility tree).
                      sel:<css> clicks a selector, nth:<n>:<text> the n-th match (0-based),
                      choose:<label>=<option> picks an option (its text, else its value) in
                      the native <select> with that label. A control marked aria-disabled
-                     (the report sheet's Send offline) is pressed anyway, as a person can
+                     (the report sheet's Send offline) is pressed anyway, as a person can.
+                     A choice card's radio (New tracker's kinds and sports, New area's
+                     templates) is hidden under its label, so a press by the card's own name
+                     ("A workout", "Run") waits out the 4 seconds and then presses the label
 --type <text>        type into the focused element
 --press <key>        press a key (Enter, Escape, Space, n, /)
 --absent <text>      a step: fail if a control (a button, link, tab, … as --click finds them,
@@ -415,14 +418,19 @@ space:Rowan/"Crew km"        a group member's own record in the group space (wit
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
 challenge:"Easy rides"       the challenge Ride stopped counting for (with --variant private-fields:
                              challenge-easy-rides-private-fields-with-spaces)
+detail:Running  "detail:Pool swims"  log:Running  settings:Running/input
+                             the workouts (with --variant workouts: tracker-running-workouts …)
 ```
 
 These look names up in the fixture the targets are shot against, so
 `--variant journal detail:Sky` and `--variant connected settings:Posts` work
 (a record only a variant has keeps its rkey in the file name, as before:
 `list-<rkey>-journal`; a tracker the metrics variant adds is named like any
-other: `tracker-ride-metrics`, and so is the challenge private-fields adds:
-`challenge-easy-rides-…`).
+other: `tracker-ride-metrics`, and so are the challenge private-fields adds,
+`challenge-easy-rides-…`, and the workouts variant's three,
+`tracker-running-workouts`, `tracker-cycling-workouts` and
+`tracker-pool-swims-workouts`). A name is found whole, so `detail:Run` is
+always Run, never Running.
 With `--social` or `--logged-out` (the people's repos are served under
 both), a shortcut can name someone else:
 
@@ -503,6 +511,16 @@ targets, steps (`--goto` too), `--first-load` (its rows couldn't land), `--expec
 `--expect-path` and the scenario flags (`--logged-out` among them: its signed-out rows
 are its own), which it sets per row itself. When a screen lands, add its route here if
 it has a new address. `--all --list` prints the rows without shooting them.
+
+`--all --variant <v>` shoots every row with the variant too: with a row's
+own (the areas row is then `areas,<v>`), the `first-run` row as it is (a
+new account, nothing to add to), and the file names say it as any target's
+do (`home-workouts`, `tracker-run-workouts`; the signed-out rows keep their
+`public-…` and `sign-in-…` names). It refuses a variant that takes away
+what the rows open (`first-run`, `no-trackers`, `no-checkins`), and
+`private-fields`, which needs `--spaces` (a scenario flag). So
+`--variant workouts --all` checks that every route still lands with three
+workouts in the account.
 
 ## `--logged-out` (a visitor: the landing, the public pages, the sign-in)
 
@@ -985,13 +1003,15 @@ node scripts/preview/shoot.mjs --variant measured --social --units imperial /fri
 node scripts/preview/shoot.mjs --logged-out --units imperial --variant measured person:me  # a visitor on an en-US device
 node scripts/preview/shoot.mjs /trackers/new --click "Km run, kg, money" --click Next --click Unit --type km   # the "Measure as distance" offer
 node scripts/preview/shoot.mjs /trackers/new --click "Km run, kg, money" --click Next --click "choose:Measures=Distance"  # measured: the Unit select, no precision
-node scripts/preview/shoot.mjs /trackers/new --click "Workouts, meals" --click Next          # a form's columns, each with Measures
+node scripts/preview/shoot.mjs /trackers/new --click "Lifts, meals" --click Next             # a form's columns, each with Measures
+node scripts/preview/shoot.mjs /trackers/new --click "A workout" --click Run --click Next     # a workout's columns: the run's on, the rest offered
 ```
 
-New tracker's amount kind is reached by its description ("Km run, kg,
-money"); `--click "An amount"` times out on the radio's own name. After a
-`--type` the harness waits two frames, so what the typing shows (the offer)
-is in the shot.
+New tracker's amount kind is reached quickest by its description ("Km run,
+kg, money"): `--click "An amount"` finds the card's hidden radio, waits out
+its 4 seconds and then presses the card's label, as `--click "A workout"`
+and `--click Run` do. After a `--type` the harness waits two frames, so what
+the typing shows (the offer) is in the shot.
 
 ## `--stripe <off|configured|supporter>`
 
@@ -1506,16 +1526,20 @@ states the artboards draw; comma-separate to combine.
 | `areas` | Body, an area (P8.4, D-27), also holds **Resting pulse**, the personal space's tracker, after Weight. The public folder can't name it (the leak rule), so Body's whole order is its **private part**, a `to.atpota.tracker.folderPart` with Body's rkey in the personal space (`fixture.mjs#areaParts`; see `--spaces`). No public record changes. With `--spaces` the part is served and the snapshot holds it (`folderParts`, the owner's cold paint); with `--spaces off` only the snapshot holds it (read on an earlier session) and no space is served, so the area page shows Body's public members and says its private trackers aren't available here; with neither the variant changes nothing. A no-op where there is no Body (`first-run`, `no-trackers`). Reach it with `--spaces --variant areas area:Body` (`folder-body-areas-with-spaces`). Combines with the rest (`areas,private-fields`) | P8.4 |
 | `private-fields` | brings `metrics` (P8.3, D-26), and needs `--spaces` (or `--spaces off`). **Ride** gains **Heart rate** (number, bpm, `visibility: 'private'`: its values never in a public entry, each row's private part a `…entryPart` in the personal space with the entry's rkey; see `--spaces`) and **Calories** (number, kcal, `'unlisted'`: in the entries, off the broadcast surfaces), and two metrics after its four: "Average heart rate" (Heart rate, the mean, this week: reads a private column) and "Calories this week" (Calories, total, this week: reads an off-your-profile one). Nothing is logged on Ride today, and it joins the **evening** check-in last (seven to ask; `evening:6` leaves its workout card to do, `evening:done` answers it at 21:14: 18.40 km, 47 min, Heart rate 136 in its part, Calories 410). **Strength** gains **RPE** (number, `'unlisted'`) with a value on every row (Squat 8, Bench 7, Row 7, Deadlift 9, Press 8, Chin-up 8). **Easy rides** (`challenge:"Easy rides"`), a public challenge of Alex's that Ride joined, reads Heart rate (`goal`: reach, `basis` field `hr`, the mean at most 140; its template Ride's columns without their visibility), so Ride has stopped counting there. The snapshot holds the parts (`entryParts`) and Ride's rows joined with them in the store's shape; `--spaces off` holds none. With `--social` Mira has **Swim** (see `--social`) | P8.3 |
 | `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
+| `workouts` | three workouts (P8.5, D-28), each a public dataset with `entryMode: 'workout'` and a `sport`, its columns and metrics the sport's defaults straight from `src/utils/workout.js` (`workoutColumns`, `defaultMetrics`: distance in metres at scale 3, moving time in whole seconds, elevation gain in metres at scale 3, heart rate and cadence whole numbers), with no `unitOverride` and no `prompt` (so the sport's question asks), in no folder, board or challenge. Each row is a form row (`fields[]`, no `value`, no `startedAt` or `endedAt`: a manual log) keyed and dated when the workout ended. **Running** (`run`, `brick`, 🏃: Distance, Moving time, Elevation gain, Average heart rate): twelve runs over the last month, 5 to 21.1 km at 4:45 to 6:10 /km, 20 to 250 m up, 141 to 168 bpm, two on Thursday, none today: this week "27.5 km" and "4 runs", Pace this month 5:30 /km, Longest run 21.1 km, a row "10.2 km · 52:10 · 5:07 /km". **Cycling** (`ride`, `mustard`, 🚴, Cadence in rpm too): eight rides of 20 to 80 km at 22 to 30 km/h: 83.6 km and 2 rides this week, Speed this month 26.3 km/h, Longest ride 80.2 km. **Pool swims** (`swim`, `slate`, 🏊: Distance and Moving time): six swims of 1,000 to 2,500 m at 1:45 to 2:10 /100 m: 2,200 m and 1 swim this week, Pace this month 1:54 /100 m, Longest swim 2,500 m. Running joins the **evening** check-in last (after Ride with `private-fields`; seven to ask, "Did you run today?" with "No run today"): `evening:6` leaves its card to do, `evening:done` answers it with today's only run at 21:14 (5 km in 26:15). Reach them with `detail:Running`, `detail:Cycling`, `"detail:Pool swims"`, `log:Running`, `history:Running` and `settings:Running/<section>` (named `tracker-running-workouts`, `tracker-pool-swims-workouts`…; `detail:Run` is still Run). With `--units imperial` Running reads mi and /mi (17.09 mi, 8:52 /mi), Pool swims yd and /100 yd (2,406 yd, 1:44 /100 yd) and Cycling mph (16.4 mph). New area's Running template finds Running ("You have Running: it joins the area.") and its Cycling template Cycling. XP 4520, Level 10 Dedicated (the three add 360: 20 each, and 12 for each day with rows: 11, 8 and 6) | P8.5, P8.7 |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
-`legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards`, `metrics`
-and `private-fields` (which add or answer trackers); `all-archived` refuses
-`first-run`, `no-trackers`, `metrics`, `private-fields` and `evening:*`.
-Everything else combines (`no-trackers,no-checkins`, `all-archived,depth`,
-`reminders-off,evening:2`, `metrics,measured`, `metrics,legacy-extra`,
-`metrics,private-fields`, which is `private-fields`,
-`private-fields,evening:done` and `areas,private-fields`; `areas` with
-`first-run` or `no-trackers` changes nothing, there being no Body).
+`legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards`, `metrics`,
+`private-fields` and `workouts` (which add or answer trackers);
+`all-archived` refuses `first-run`, `no-trackers`, `metrics`,
+`private-fields`, `workouts` and `evening:*`. Everything else combines
+(`no-trackers,no-checkins`, `all-archived,depth`, `reminders-off,evening:2`,
+`metrics,measured`, `metrics,legacy-extra`, `metrics,private-fields`, which
+is `private-fields`, `private-fields,evening:done`, `areas,private-fields`,
+`workouts,evening:done`, `workouts,measured`, which measures nothing more,
+the workouts being in base units already, and `workouts,private-fields`,
+the evening asking Ride, then Running; `areas` with `first-run` or
+`no-trackers` changes nothing, there being no Body).
 
 "This device will remind you" also needs reminders live on the device (web
 push supported, the server set up, notifications allowed:
@@ -1545,7 +1569,18 @@ node scripts/preview/shoot.mjs --spaces --variant private-fields,evening:done do
 node scripts/preview/shoot.mjs --spaces --variant private-fields "challenge:Easy rides" detail:Strength settings:Strength/input
 node scripts/preview/shoot.mjs --spaces off --variant private-fields detail:Ride log:Ride settings:Ride/input   # spaces off: locked, no parts
 node scripts/preview/shoot.mjs --logged-out --spaces --variant private-fields detail:Ride                      # a visitor: no heart rate
+node scripts/preview/shoot.mjs --variant workouts detail:Running detail:Cycling "detail:Pool swims" / /trackers --size both --theme both
+node scripts/preview/shoot.mjs --variant workouts --units imperial detail:Running "detail:Pool swims" detail:Cycling   # mi and /mi, yd and /100 yd, mph
+node scripts/preview/shoot.mjs --variant workouts log:Running history:Running settings:Running/input settings:Running/metrics
+node scripts/preview/shoot.mjs --variant workouts,evening:6 checkin:evening                                  # Running's card: "Did you run today?"
+node scripts/preview/shoot.mjs --variant workouts,evening:done done:evening --now 2026-10-18T21:14
+node scripts/preview/shoot.mjs --variant workouts "/trackers?group=folder" --click "New area" --click "Distance, recovery and race day" --click Next   # "You have Running: it joins the area."
 ```
+
+New area's templates (P8.4, P8.7) are a scrolling list in a sheet: its
+persona templates first, then Running and Cycling. Press a template by its
+blurb ("Distance, recovery and race day", "Rides, recovery and bike
+upkeep"): the tracker list behind the sheet names Running too.
 
 The `color` values (`brick` / `slate` / `mustard` / `moss` / `plum` / `kraft`)
 are the label ids every tracker's `color` field stores, resolved through

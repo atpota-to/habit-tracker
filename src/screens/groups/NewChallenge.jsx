@@ -78,6 +78,7 @@ import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
 import { DIMENSIONS, recogniseUnit } from '../../utils/units.js'
 import { MEASURE_OPTIONS, measureOfferWords } from '../tracker/settings/FieldsEditor.jsx'
 import { figureUnit, isMeasured } from '../../utils/figures.js'
+import { isWorkout } from '../../utils/workout.js'
 import {
   SCRATCH_KINDS,
   bindsAsIs,
@@ -127,12 +128,16 @@ const TITLES = { what: 'What will it count?', rules: 'How does it work?', who: '
 const NEXT = { what: 'Next: the rules', rules: 'Next: who it’s for' }
 
 // What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km", "… · A private space".
+// A workout (D-28) is its own kind, in its distance's unit ("A workout · km", a swim's "m").
 function sourceWords(t) {
-  const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t) }))
+  const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t), config: { entryMode: t.value?.entryMode } }))
   // A measured one in the unit you read it in ("mi"), never its stored base.
-  const unit = isMeasured(t) ? figureUnit(t) : String(t.value?.unit || '').trim()
+  const unit = isMeasured(t) ? figureUnit(t) : isWorkout(t) ? workoutUnit(t) : String(t.value?.unit || '').trim()
   return [kind?.title, unit, spaceOf(t) ? 'A private space' : ''].filter(Boolean).join(' · ') || undefined
 }
+
+// A workout's distance in the unit you read it in, or '' when it has no distance column.
+const workoutUnit = (t) => (isMeasured(t, { field: 'distance' }) ? figureUnit(t, { field: 'distance' }) : '')
 
 /** DD4's "How precise": 5 · 5.2 · 5.25, a radio Segmented (fixed for everyone once it is made). */
 function Precision({ value, onChange }) {

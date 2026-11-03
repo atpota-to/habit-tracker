@@ -26,8 +26,15 @@
 //
 // Everything is deterministic: same `did` + same `now` (+ same `variant`) ⇒
 // byte-identical output.
+//
+// Plain Node with one app import: the workouts variant takes its columns and
+// metrics from src/utils/workout.js itself (pure, no browser API), so its
+// records are exactly what New tracker writes for a sport. Everything else
+// the app defines (the device keys, the units table) is a copy, checked by
+// check-preview-social.mjs.
 
 import { createHash } from 'node:crypto'
+import { defaultMetrics, workoutColumns } from '../../src/utils/workout.js'
 
 export const NS = 'to.atpota.tracker'
 export const C = {
@@ -180,7 +187,18 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 (read on an earlier session) and no space is served; with
 //                 neither the variant changes nothing. A no-op where there
 //                 is no Body (first-run, no-trackers): P8.4
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas']
+//   workouts      three workouts (D-28), each a public dataset with
+//                 entryMode 'workout' and a sport, its columns and metrics
+//                 the sport's defaults from src/utils/workout.js (in base
+//                 units, no pin, no prompt, in no folder, board or
+//                 challenge): Running (run, brick; twelve runs over the
+//                 last month, two on Thursday, none today, 27.5 km over four
+//                 this week), Cycling (ride, mustard, with cadence; eight
+//                 rides) and Pool swims (swim, slate; six swims). Running
+//                 joins the evening check-in last (after Ride with
+//                 private-fields); evening:6 leaves its card to do,
+//                 evening:done answers it with today's run at 21:14: P8.5
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts']
 
 // A variant that brings another with it: private-fields's columns are Ride's,
 // and Ride is the metrics variant's.
@@ -192,8 +210,8 @@ const VARIANT_IMPLIES = { 'private-fields': ['metrics'] }
 // trackers). Everything else combines (areas with no-trackers too: with no
 // Body it has nothing to change).
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'evening'],
-  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'evening'],
+  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'evening'],
 }
 
 // ---------------------------------------------------------------- rkeys / cids
@@ -282,7 +300,7 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas'].includes(f)) {
+    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts'].includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
@@ -655,6 +673,82 @@ function joinedRow(row, part, columns) {
   const pos = (fv) => (order.has(fv?.key) ? order.get(fv.key) : order.size)
   const fields = merged.map((fv, i) => [fv, i]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[1] - b[1]).map(([fv]) => fv)
   return { ...row, value: { ...row.value, fields }, part: { ...part, entryFields: own } }
+}
+
+// -------------------------------------------------------------------- workouts
+// The workouts variant (D-28, P8.5): three public workouts, each a dataset
+// with entryMode 'workout' and a sport, written as New tracker writes one:
+// the sport's default columns (utils/workout.js#workoutColumns: distance in
+// metres at scale 3, moving time in whole seconds, elevation in metres at
+// scale 3, heart rate and cadence as whole numbers) and its default metrics
+// (#defaultMetrics), no pin, no prompt (so the sport's question asks), in no
+// folder, board or challenge. Each row is a form row (fields[], no value,
+// no startedAt or endedAt: a manual log), keyed and dated when it was
+// logged, as the store's addRow writes one: at the end of the workout.
+
+/**
+ * The three, in the order they were made: [name, sport, colour, icon, made
+ * (days back, 09:00), entry lane (LANE.dataset + this: apart from Strength's
+ * and Ride's), rows]. A row is [days back, start hour, start minute, km,
+ * moving seconds, then its other columns in column order: elevation m, heart
+ * rate, cadence]. Running: twelve runs over the last month at 4:45 to 6:10
+ * /km, two on Thursday (off 3), none today, 27.5 km over four this week, the
+ * longest 21.1 km; Cycling: eight rides at 22 to 30 km/h; Pool swims: six of
+ * 1000 to 2500 m at 1:45 to 2:10 /100 m.
+ */
+const WORKOUTS = [
+  [
+    'Running', 'run', 'brick', '🏃', 38, 100,
+    [
+      [29, 7, 10, 8.0, 2720, 60, 148],
+      [24, 8, 0, 12.4, 4092, 140, 152],
+      [22, 7, 15, 5.0, 1550, 20, 158],
+      [20, 9, 30, 16.0, 5520, 210, 150],
+      [17, 7, 5, 7.3, 2336, 55, 155],
+      [15, 18, 45, 5.5, 1595, 25, 166],
+      [13, 9, 10, 21.1, 7700, 250, 147],
+      [8, 7, 0, 6.0, 1890, 40, 156],
+      [5, 7, 10, 10.2, 3130, 110, 157],
+      [3, 6, 50, 5.2, 1482, 30, 168],
+      [3, 18, 20, 6.0, 2220, 45, 141],
+      [1, 9, 0, 6.1, 1907, 35, 151],
+    ],
+  ],
+  [
+    'Cycling', 'ride', 'mustard', '🚴', 33, 120,
+    [
+      [30, 9, 30, 42.0, 6000, 380, 138, 84],
+      [26, 7, 40, 22.5, 3375, 120, 135, 86],
+      [23, 10, 0, 64.0, 8828, 720, 142, 82],
+      [16, 9, 15, 35.4, 4584, 260, 145, 88],
+      [12, 7, 45, 20.8, 3313, 90, 132, 80],
+      [9, 10, 30, 80.2, 11367, 950, 140, 83],
+      [6, 7, 35, 28.0, 3417, 150, 148, 91],
+      [2, 9, 0, 55.6, 7413, 610, 143, 87],
+    ],
+  ],
+  [
+    'Pool swims', 'swim', 'slate', '🏊', 28, 140,
+    [
+      [25, 7, 0, 1.5, 1800],
+      [18, 7, 0, 2.0, 2300],
+      [14, 12, 30, 1.0, 1300],
+      [11, 7, 0, 2.5, 2950],
+      [7, 7, 15, 1.8, 1980],
+      [4, 7, 0, 2.2, 2310],
+    ],
+  ],
+]
+
+/** evening:done's answer for Running: today's run, logged at 21:14 [km, moving seconds, elevation m, heart rate]. */
+const RUN_TONIGHT = [5.0, 1575, 25, 149]
+
+// A row's #fieldValue[] in its tracker's column order: distance (metres at
+// scale 3), moving time (whole seconds), then the rest, whole numbers but
+// elevation (metres at scale 3).
+function workoutFields(columns, [km, moving, ...rest]) {
+  const raw = { distance: Math.round(km * 1e6), moving, elevation: rest[0] == null ? null : Math.round(rest[0] * 1000), hr: rest[1], cadence: rest[2] }
+  return columns.filter((c) => raw[c.key] != null).map((c) => ({ key: c.key, value: raw[c.key] }))
 }
 
 // ----------------------------------------------------------------------- areas
@@ -1653,6 +1747,48 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     }
   }
 
+  // ======================================================= workouts only
+  // P8.5 (D-28): Running, Cycling and Pool swims (WORKOUTS above), public
+  // and in base units. Running joins the evening check-in last (below);
+  // nothing is logged on it today, and evening:done answers it with a run
+  // at 21:14, inside the occurrence.
+  let running = null
+  if (has('workouts')) {
+    for (const [name, sport, color, icon, createdOff, lane, rows] of WORKOUTS) {
+      const t = tracker('dataset', createdOff, {
+        name,
+        inputMethod: 'form',
+        entryMode: 'workout',
+        sport,
+        fields: workoutColumns(sport),
+        metrics: defaultMetrics(sport),
+        color,
+        icon,
+        visibility: 'public',
+      })
+      if (sport === 'run') running = t
+      const row = (when, figures) =>
+        entry(t.uri, tidAt(when.getTime(), LANE.dataset + lane), {
+          trackerKind: 'dataset',
+          date: dateKey(when),
+          fields: workoutFields(t.value.fields, figures),
+          visibility: t.value.visibility,
+          createdAt: iso(when),
+        })
+      // Logged as each one ended (its start plus its moving time, rounded to the minute).
+      for (const [off, h, m, ...figures] of rows) row(plusMin(at(now, off, h, m), Math.round(figures[1] / 60)), figures)
+      // Tonight's answer is written at its artboard time whatever `now` says, as Ride's is.
+      if (t === running && variant.evening === 'done') {
+        const e = row(at(now, 0, 21, 14), RUN_TONIGHT)
+        const occ = occurrences.find((o) => o.value.checkin === 'evening' && o.value.date === today)
+        if (occ) {
+          occ.value.answered = [...(occ.value.answered || []), t.uri]
+          occ.value.entries = [...(occ.value.entries || []), e.uri]
+        }
+      }
+    }
+  }
+
   // ===================================================== dashboards only
   // P6.8 (D-4): custom boards beside "Your trackers", each an ordered list of
   // widget records that backlink to the board and the tracker they chart.
@@ -1722,8 +1858,9 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const setupCreated = at(now, HISTORY + 1, 21)
   const checkinList = [
     { id: 'morning', name: 'Morning', trackers: MORNING.map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
-    // private-fields: Ride asked last, added this evening before it asks.
-    { id: 'evening', name: 'Evening', trackers: [...EVENING, ...(has('private-fields') && ride ? [ride] : [])].map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
+    // private-fields: Ride asked last, added this evening before it asks;
+    // workouts: Running after it, added then too.
+    { id: 'evening', name: 'Evening', trackers: [...EVENING, ...(has('private-fields') && ride ? [ride] : []), ...(running ? [running] : [])].map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
     // Paused: live, it would ask for Mood by day and contradict D4's "Not
     // rated yet". Mood stays in the evening too.
     {
@@ -1743,7 +1880,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     $type: C.checkins,
     checkins: checkinList,
     createdAt: iso(setupCreated),
-    updatedAt: iso(has('private-fields') && ride ? at(now, 0, 18) : has('count') ? at(now, 6, 9) : setupCreated),
+    updatedAt: iso((has('private-fields') && ride) || running ? at(now, 0, 18) : has('count') ? at(now, 6, 9) : setupCreated),
   }
   const checkinsRow = push(C.checkins, 'self', checkinsValue)
 

@@ -110,7 +110,10 @@ src/
                         what each audience reads, P8.3) are frozen cores
                         (rules 11 and 12), and so is areas.js (an area's
                         join, its private part and its words, P8.4, rule
-                        13); metricForm.js is the Metrics
+                        13), and workout.js (a form's workout mode: the
+                        sports, the known columns, moving time, a row's
+                        figure and the default metrics, P8.5, rule 14);
+                        metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and
                         rowLocks.js applies a row's locked inputs (the
@@ -269,6 +272,25 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     screen reads which folders are areas, the join and the words from
     `utils/areas.js`, frozen with the rule 11 cores (`check-areas`); a
     group's descriptor folder is never an area.
+14. **A workout is a form, read through `utils/workout.js`.** A workout
+    tracker is a dataset with `entryMode: 'workout'` and a `sport` (D-28,
+    P8.5): no new collection, and its entries are form rows, so every form
+    path (`addRow`, P8.3's split, metrics, challenges, XP) is its path too.
+    Ask `isWorkout` (never the preset it came from, nor a column's name),
+    take its words from `sportOf` (a sport the app doesn't know reads as a
+    workout), its columns from `workoutColumns` and `orderedColumns`, and
+    its row's line from `rowFigure`, which answers null for anything else so
+    the caller keeps its own line and a plain form draws exactly as before.
+    Moving time is typed and printed as a clock only through
+    `isMovingField` (in `utils/dataset.js`); a swim's or a row's distance
+    reads in m or yd through `units.js`, never a pin. `entryMode` is fixed
+    at create; the sport is editable and never changes a stored figure.
+    `workout.js` imports only `scale.js`, `format.js`, `duration.js`,
+    `figures.js` and `units.js`; the models above it (`trackerMetrics.js`,
+    `dataset.js`, `trackerForm.js`, `constants/onboardingPresets.js` and the
+    screens' models) import it, never the reverse, and `units.js` keeps its
+    own copy of the sports' distance units (`SPORT_DISTANCE_UNITS`) rather
+    than import it. It is frozen with the rule 11 cores (`check-workouts`).
 
 ## Theme
 

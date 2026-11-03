@@ -219,7 +219,7 @@ challenge's clone draws through `draftAsTracker(draft)` and
 | `number` | `toggle` (yes or no), `counter` (a count), `value` (an amount), `rating` (a rating); `timer` only in old records, never offer it | `unit?`, `scale` 0..6, `dimension?`, `unitOverride?` (an amount only, below), `rating?: { min, max, labels? }`, `presets?: [{ id, label, value, op: 'set'\|'add', note? }]` (max 12), `entry?: { min?, max?, step?, method?: 'manual'\|'slider'\|'dropdown'\|'cycle', options?: [{ label?, value }] }` (min/max are the guardrails, step the counter step; `method` and `options` (max 24) are declared but read by no code), `connection?` (§2.13) |
 | `time` | `clock` (a timer) | `categories: string[]` (max 64, 40 graphemes each) |
 | `list` | `note` (a line), `composer` (a page with a title and photos), `choice` (pick a word) | `vocabulary?: string[]` |
-| `dataset` | `form` (rows of fields, e.g. a workout) | `fields: [{ key, label, type: 'number'\|'text'\|'choice'\|'rating'\|'duration'\|'toggle', unit?, scale?, dimension?, unitOverride?, min?, max?, labels?, vocabulary?, required?, visibility? }]` (1 to 32; `dimension` and `unitOverride` on a number column only; `visibility` below), `rollups?: [{ key, label, expr, unit?, scale?, dimension? }]` (max 16) |
+| `dataset` | `form` (rows of fields, e.g. lifts; a workout is a form too, below) | `entryMode?: 'generic'\|'workout'` and `sport?` (a workout's, below), `fields: [{ key, label, type: 'number'\|'text'\|'choice'\|'rating'\|'duration'\|'toggle', unit?, scale?, dimension?, unitOverride?, min?, max?, labels?, vocabulary?, required?, visibility? }]` (1 to 32; `dimension` and `unitOverride` on a number column only; `visibility` below), `rollups?: [{ key, label, expr, unit?, scale?, dimension? }]` (max 16) |
 | `game` | `scorecard` (a game or match) | `format: 'solo'\|'versus'`, `entryMode?: 'generic'\|'cricket'`, `roundFields: #field[]`, `scoring?: { key, aggregation: 'sum'\|'last'\|'count'\|'mean', direction: 'high'\|'low' }`, `resultMode?: 'derived'\|'manual'\|'none'`, `rollups?` |
 | `project` | none (steps) | `milestones: [{ id, title, done?, doneAt?, trackerUri?, weight?, dueDate?, order }]` (a linked row never carries `done`), `startDate?`, `targetDate?`; no goal, no entries |
 
@@ -266,6 +266,24 @@ store's backstop `cleanFieldPrivacy(substrate, value, { inSpace })` runs on
 every create and update and only deletes keys. No other substrate, and no
 challenge or game `#field`, carries it.
 
+**Workouts** (D-28, P8.5 and P8.7; being built, not yet verified). A
+workout is a dataset with `entryMode: 'workout'` (knownValues `generic`,
+`workout`; absent is generic, as a game's `entryMode` is its own) and a
+`sport` (knownValues `run`, `ride`, `swim`, `walk`, `hike`, `row`; another
+client's value rides through a save). `entryMode` is fixed at create
+(`trackerForm.js#locksFor`, and `updateTracker` keeps the stored one); the
+sport is editable and never changes a stored figure. Its columns are the
+known workout fields with fixed keys, types and units, each optional
+(`utils/workout.js#WORKOUT_FIELDS`, §4.9): `distance` (number, `dimension`
+distance, `m` at scale 3), `moving` (duration, `s` at scale 0: whole
+seconds), `elevation` (number, `dimension` elevation, `m` at scale 3),
+`hr` and `hrMax` (number, `bpm`, scale 0), `cadence` (number, the sport's
+`spm` or a ride's `rpm`; none for a swim) and `calories` (number, `kcal`).
+No `rollups`. A new one carries its sport's `defaultMetrics` (four). Its
+entries are form rows (§1.5); P8.3's `visibility` applies per column.
+Nothing server side reads the mode: the consumer, SQL and AppView see a
+dataset.
+
 `goal` (the shared `#goal`; numbers are scaled ints):
 
 ```js
@@ -301,7 +319,7 @@ written**), `createdAt`.
 | `number` | `deterministicEntryRkey(trackerUri, date)`: one per day, a re-log upserts | `value` scaled int (toggle: 1 kept, 0 a recorded miss), `note?`, `auto?` (connection-derived), `backfill?` (imported history) |
 | `time` | TID | `value` = whole seconds, `startedAt`, `endedAt`, `date` = local day of `startedAt`, `choice?` = category, `note?` |
 | `list` | TID | `value: 1`, `note?`, `title?`, `choice?`, `images?: [{ image: blobRef, alt }]` (max 4) |
-| `dataset` | TID | **no `value`**, `fields: [{ key, value? \| text? \| choice? }]`, `note?`, `images?` |
+| `dataset` | TID | **no `value`**, `fields: [{ key, value? \| text? \| choice? }]`, `note?`, `images?`; a workout's row is the same (its `moving` whole seconds, its `distance` metres at scale 3), and carries no `startedAt` or `endedAt` from a manual log (the lexicon's, kept for P8.6's imports) |
 | `game` | TID, edited live | `rounds: [{ index, fields, oppFields? }]`, `startedAt`, `endedAt?` (absent = in progress), `opponent?`, `result?: 'win'\|'loss'\|'draw'`, `value?` (my total) |
 
 A "No X today" is never an entry (D-2); it lives on the check-in occurrence (§2.7).
@@ -717,6 +735,21 @@ splits:
   would have made private space data public wasn’t saved."), and the flush
   drops a queued part bound anywhere else with the same words.
 
+**Workouts** (D-28, P8.5; §1.4, §4.9). A workout's row goes through the same
+`addRow`, `editRow` and `deleteRow`, unchanged: a manual log asks no start
+time, so it writes no `startedAt` or `endedAt`. Its moving time is typed and
+read as a clock only in `utils/dataset.js`, gated on
+`workout.js#isMovingField`: `rowToDraft` gives the clock text
+(`movingText`, "52:10"), `draftToFields` writes whole seconds
+(`parseMoving`), and `movingError(fields, draft, { tracker })` is the one
+refusal ("Moving time needs h:mm:ss, mm:ss or minutes.", `MOVING_ERROR`),
+which the log sheet and the check-in's card check before anything is
+written. Its distance is typed in the reader's unit through the figures
+adapter, as any measured column (a swim's or a row's metres or yards).
+`updateTracker` keeps the stored `entryMode` whatever a patch says (a
+workout stays one, a plain form never becomes one); the sport goes through
+like any field.
+
 ### 2.11 Games
 
 `startGameSession(t, { opponent?, date? })` → `{ ok, rkey }`;
@@ -794,10 +827,10 @@ why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlock
 
 | Call | Does |
 |---|---|
-| `createChallenge(fields, { space? })` async | default public (unlisted in a space); `fields.template` from `utils/challenge.js#templateFromTracker` (New challenge builds the whole record with `utils/groups.js#challengeFields`) |
+| `createChallenge(fields, { space? })` async | default public (unlisted in a space); `fields.template` from `utils/challenge.js#templateFromTracker` (New challenge builds the whole record with `utils/groups.js#challengeFields`); a workout's template carries `entryMode` and `sport` after `inputMethod`, as the lexicon's `#template` declares them, and never a column's `visibility` |
 | `updateChallenge(c, fields)`, `deleteChallenge(c)` async | substrate and template are fixed after create |
 | `joinChallenge({ challengeUri, trackerUri, substrate, joinedVia?, displayName? })` async → participation \| null | bind your tracker; deterministic rkey (rejoining upserts); written into the challenge's space if it has one; a tracker kept anywhere but where the challenge is is refused (null, toast, §2.23) |
-| `joinChallengeByClone(challenge, displayName?)` async → tracker \| null | copy the template (`inputMethod`, `unit`, `scale`, `dimension` (a measured amount then stores the dimension's base unit and scale), `rating`, `vocabulary`, `categories`, `fields`, `rollups`, never a `unitOverride`; a project's milestones reset with `startDate` now) plus the challenge goal into a new public (or in-space, unlisted) tracker named after the challenge, back-link it with `source: { uri: challenge }`, and join with `joinedVia: 'clone'`. `null` when the challenge has no `substrate` |
+| `joinChallengeByClone(challenge, displayName?)` async → tracker \| null | copy the template (`inputMethod`, `unit`, `scale`, `dimension` (a measured amount then stores the dimension's base unit and scale), `rating`, `vocabulary`, `categories`, `fields`, `rollups`, never a `unitOverride`; a project's milestones reset with `startDate` now; a workout's `entryMode` and a known `sport`, no `rollups`, and the sport's `defaultMetrics`, D-28) plus the challenge goal into a new public (or in-space, unlisted) tracker named after the challenge, back-link it with `source: { uri: challenge }`, and join with `joinedVia: 'clone'`. `null` when the challenge has no `substrate` |
 | `leaveChallenge(challengeUri)` async | keeps the tracker |
 | `participationForChallenge(uri)` → record \| null | |
 | `challengeSelfProgress(challenge)` → status \| null | your standing, windowed to the challenge dates (project: manual milestones only) |
@@ -1455,11 +1488,11 @@ through a hook of the same area.
 |---|---|
 | Home, one tap | `homeModel.js` (through `hooks/useHomeModel.js`: `homeCheckins`, `todayTrackers`, `soFarToday`, `newWeekReadings`, `weekLedger` over `kept.js#ledgerRows`; `friendsToday` for `useHomeFriends`), `homeLetGo.js`, `oneTap.js`, `kept.js` (`ledgerRows`, `weekSummary`, `keptOnDate`), `readings.js` (`trackerReading`) |
 | The check-in, its summary, setup | `checkin.js`, `checkinFlow.js` (`hooks/useCheckinFlow.js`), `checkinFlowMerge.js`, `checkinSetup.js` (`hooks/useCheckinSetup.js`), `reminders.js` |
-| A tracker's page, History, the log sheet | `trackerPage.js` (`heroModel`, `mainAction`, `missingState`, `askedIn`, `weekStats`, `monthModel` (`withoutTotal`), `rowWords`, `goalRowWords`, `historyItems`, `foreignCopy`; P8.2's `figureSpec`, `repeatsFigure`, `metricTiles`, `metricNothingWords`, `metricYields`), `trackerPageLog.js` (`amountPlan`, `numberWrite`, `presetWrite`, `refusalFor`, `logKindOf`), `entryActions.js` |
-| New tracker and its settings | `trackerForm.js` (`createBlocker`, `settingsBlocker`, `stepForPath`, `keepRowIds`, `draftFromTracker`, `settingsPatch`, `removedParts`), `trackerDraft.js` (`buildFields`, `draftFromPreset`, `NOTE_PRESET`), `trackerSettings.js` (`lockNote`, `goalEquals`, `goalPeriods`), `goalForm.js`, `goalText.js`, `connectionForm.js`, `metricForm.js` (the Metrics editor: `metricsSectionOffered`, `addMetric`, `moveMetric`, `removeMetric`, `restoreMetric`, `labelFollows`, `editMetric`, `targetOf`, `setMetricTarget`, `startTarget`, `metricProblemWords`, `metricRowMeta`, `metricsOnInputSwitch`) |
-| Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups` by area, `filterGroups`, and the old folder sheet's `folderPickList`, `folderMembersToSave` and `moveMember`, which only `check-trackers` calls since the area page took the editing; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `boardWeek`, `metricLines`), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
+| A tracker's page, History, the log sheet | `trackerPage.js` (`heroModel`, `mainAction`, `missingState`, `askedIn`, `weekStats`, `monthModel` (`withoutTotal`), `rowWords`, `goalRowWords`, `historyItems`, `foreignCopy`; P8.2's `figureSpec`, `repeatsFigure`, `metricTiles`, `metricNothingWords`, `metricYields`; P8.5's `workoutWeek`, `workoutBestRows`), `trackerPageLog.js` (`amountPlan`, `numberWrite`, `presetWrite`, `refusalFor`, `logKindOf`), `entryActions.js` |
+| New tracker and its settings | `trackerForm.js` (`createBlocker`, `settingsBlocker`, `stepForPath`, `keepRowIds`, `draftFromTracker`, `settingsPatch`, `removedParts`), `trackerDraft.js` (`buildFields`, `draftFromPreset`, `NOTE_PRESET`), `trackerSettings.js` (`lockNote`, `goalEquals`, `goalPeriods`), `goalForm.js`, `goalText.js`, `connectionForm.js`, `metricForm.js` (the Metrics editor: `metricsSectionOffered`, `addMetric`, `moveMetric`, `removeMetric`, `restoreMetric`, `labelFollows`, `editMetric`, `targetOf`, `setMetricTarget`, `startTarget`, `metricProblemWords`, `metricRowMeta`, `metricsOnInputSwitch`); a workout's (P8.5) `trackerForm.js#pickSport`, `setSport`, `workoutColumnChoices`, `setWorkoutColumn` |
+| Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups` by area, `filterGroups`, and the old folder sheet's `folderPickList`, `folderMembersToSave` and `moveMember`, which only `check-trackers` calls since the area page took the editing; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `boardWeek`, `metricLines`, `workoutRowWords`), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
 | A tracker's metrics (P8.2, D-26) | `trackerMetrics.js`, frozen with `units.js` and `figures.js` (`scripts/check-metrics.mjs`): `metricsOf`, `offersMetrics`, `deriveMetric`, `deriveMetrics`, `metricProblem`, `isBrokenMetric`, `metricKind`, `metricWindow`, the targets (`metricTargetScale`, `metricTargetSpec`, `metricTargetToDisplay`, `metricTargetToStored`, `metricTargetText`, `parsePace`), the editor's vocabulary (`metricOptions`, `metricCategories`, `withMetricOption`, `suggestedLabel`, `newMetric`, `PERIOD_OPTIONS`, `AGGREGATION_OPTIONS`, `MAX_METRICS`) and `cleanMetrics` (what a save writes) |
-| The substrates | `journal.js` (list), `dataset.js`, `game.js` and `gameScorecard.js`, `project.js` and `projectSteps.js`, `timeTracking.js` and `timeEntry.js` (time) |
+| The substrates | `journal.js` (list), `dataset.js` (a workout's moving time too: `movingError`), `workout.js` (a form's workout mode, §4.9), `game.js` and `gameScorecard.js`, `project.js` and `projectSteps.js`, `timeTracking.js` and `timeEntry.js` (time) |
 | Friends and profiles | `friendsFeed.js` (the cards), `friendsOccurrences.js`, `friendsProfile.js`, `friendsGroups.js` (the strip and the featured card, `featuredFromDiscovery`), `friendsBluesky.js`, `feedItem.js` (`myFeedItems`, `feedItemFromRecords`) |
 | Groups, challenges, spaces | `groups.js` (`gapWords`, `challengeColor`, `challengeFields`), `groupsNotes.js`, `challengeEdit.js`, `challengeView.js`, `challenge.js`, `spacesView.js`, `spacesCreate.js` |
 | You, settings, social | `youSettings.js` (`levelCardProps`, `badgeGallery`, `agentSpaceWords`), `youNotifications.js`, `notifications.js`, `levelText.js`, `referrals.js`, `moderation.js` (`reportSubject`, `reportFailure`, `personWords`, `blockWords`), `shareCompose.js`, `shareBoard.js`, `shareLog.js`, `shareTriggers.js` |
@@ -1577,6 +1610,58 @@ area); `screens/trackers/NewArea.jsx`; `app/nav.js#openArea` over
 `canJoinArea` with `areaSpaceKind` and `AREA_CHOICE_NOTES` (a tracker's
 settings, New tracker), `hooks/useTrackerSettings.js` over `areasWith`;
 `utils/firstRun.js#areaWrites` and `screens/onboarding/FirstRun.jsx`.
+
+### 4.9 Workouts: a form's workout mode (P8.5 and P8.7, D-28; being built)
+
+`utils/workout.js` holds the sports and every workout rule (pure; it imports
+only `scale.js`, `format.js`, `duration.js`, `figures.js` and `units.js`;
+`scripts/check-workouts.mjs`). It is frozen for screens and models with
+`units.js`, `figures.js`, `trackerMetrics.js`, `fieldPrivacy.js` and
+`areas.js`, and with the templates. A form that isn't a workout gets what it
+always had: every function answers null (or its input) for one.
+
+| Group | Exports | Notes |
+|---|---|---|
+| The vocabulary | `ENTRY_MODES`, `SPORTS`, `SPORT_IDS`, `WORKOUT_FALLBACK`, `isSport`, `getSport`, `countWords(n, sport)` | each sport's `id`, `label` (Run), `name` (Running), `noun`, `plural`, `past` (Ran), `question`, `none`, `figure` (`pace` or `speed`), `paceDistance`, `distanceDisplay`, `cadenceUnit`, `defaultColumns`, `weekly`; `WORKOUT_FALLBACK` (`known: false`) for a sport the app doesn't know; "3 runs", "2 workouts" |
+| Which trackers | `isWorkout(t)`, `sportOf(t)`, `storedSportOf(t)` | `t` is a store record, a record value, a draft (`config.entryMode`) or a feed item's holder; any substrate but `dataset` is never one; `sportOf` is null for a tracker that isn't a workout |
+| The columns | `WORKOUT_KEYS`, `WORKOUT_FIELDS`, `isWorkoutKey`, `columnsOffered(sport)`, `workoutField(key, sport)`, `workoutColumns(sport, keys?)`, `orderedColumns(t)` | fresh `#field` defs in `serializeFields`' key order (cadence takes the sport's unit; a swim offers none); `orderedColumns` the known ones in `WORKOUT_KEYS` order, then any other |
+| Moving time | `isMovingField(t, field)`, `parseMoving(text)`, `movingText(seconds)`, `MAX_MOVING` | the one gate the form's typing and printing take; reads "52", "52.5", "5:30", "05:30", "52:10", "1:02:05", "1h 05m", "52 min", "45s"; refuses nothing, 0, a negative, ":60" and past 99:59:59 |
+| Pace and speed | `paceDistanceFor(t, system)`, `paceUnitText(t, system)`, `paceOf(seconds, metres, { sport, system, bare })`, `speedOf(seconds, metres, { system, bare, trim })` | on record numbers; "5:07 /km", "8:14 /mi", "1:52 /100 m", "2:05 /500 m", "24.3 km/h", "15.1 mph" |
+| A row | `rowReading(t, row, { system, owner })`, `rowFigure(t, row, opts)`, `workoutBests(t, entries, opts)` | `row` an entry, its value or a `fields` array; `rowFigure` "10.2 km · 52:10 · 5:07 /km", '' for an empty row, null for a tracker that isn't a workout (the caller keeps its own line); only what the row given holds is read, so a broadcast row without a private value prints no pace from it |
+| Metrics and the goal | `defaultMetrics(sport)`, `metricsForSport(metrics, from, to)`, `weeklyDistanceGoal(sport, system)` | four metrics in `cleanMetrics` form (`this-weeks-distance`, `pace-this-month` or a ride's `speed-this-month`, `longest-<noun>`, `<plural>-this-week`); `metricsForSport` re-words only untouched defaults, keeping their keys (a pace becoming a speed loses its target); the goal a weekly distance reach stored in metres at scale 3 |
+
+Hooks the core added to the other frozen modules: `units.js`
+(`SPORT_DISTANCE_UNITS`, the same table as `distanceDisplay`, which it keeps
+rather than import `workout.js`; `measureOf` reads a swim's or a row's
+distance in m or yd and trims it, `displayUnit` honours that read with the
+owner's pin still first for the owner, `formatMeasure` trims, `formatPace`
+takes a `count`), `figures.js#displayNumberText` (trim), `duration.js`
+(`clockText`, `parseClock`), `trackerMetrics.js` (a pace per
+`paceDistanceFor` in the printer and the targets, `parsePace` reading "/100
+m" and "per 500 m", `suggestedLabel`'s workout words: "Longest run", "Runs
+this week"), `figureHelpers.js#itemTracker` (carries `entryMode` and `sport`
+for a workout's item) and `trackerDraft.js` (`buildFields` writes
+`entryMode` and `sport` after `inputMethod`, only for a workout;
+`draftFromPreset` puts them in `config` with the preset's metrics).
+Templates: `constants/onboardingPresets.js` (`workout-run`, `workout-ride`,
+`workout-swim`, `workout-walk`, `workout-hike`, `workout-row`, each with its
+sport's default columns and metrics and no goal; `cycling-maintenance`, a
+journal named Bike maintenance) and `constants/areaTemplates.js` (`running`
+and `cycling`, after the persona templates, `persona: null`).
+
+Who reads them, one line per area:
+
+| Area | Through |
+|---|---|
+| New tracker and a workout's settings | `trackerForm.js` (`KINDS`' `workout`, `kindOf` by the mode, `pickSport`, `setSport`, `workoutColumnChoices`, `setWorkoutColumn`, `locksFor`'s `entryMode`, `defaultGoal`, `previewModel`, `questionFor`), `goalForm.js`; `screens/create/Steps.jsx#SportGrid`, `OnePage.jsx`, `NewTracker.jsx`; `settings/WorkoutEditor.jsx` (over `FieldsEditor.jsx#ColumnWho`), `DetailsFields.jsx#SportField`, `GoalFields.jsx#startGoal`, `InputFields.jsx#KindConfig`; `hooks/useTrackerSettings.js` (`storedFields`) |
+| The page, History, someone else's | `trackerPage.js` (`heroModel`'s workout branch, `figureSpec`, `workoutWeek`, `monthModel`'s heading, `workoutBestRows`, `historyItems` over `rowFigure`, `mainAction`'s "Log a run"), `screens/tracker/WorkoutParts.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`, `History.jsx`, `RemoteTracker.jsx` |
+| The log sheet, the check-in's card | `dataset.js` (`rowToDraft`, `draftToFields`, `movingError`, `fieldDisplay`), `trackerPageLog.js#logLabel`, `screens/log/LogBodies.jsx#WorkoutBody`, `LogSheet.jsx`; `checkinFlow.js` (`questionFor`, `noLabelFor`, `footHintFor`, `sessionRows`, `cardMeta`, `answerReading`; `isLiftForm` keeps a form of lifts its own words), `screens/checkin/WorkoutForm.jsx`, `CardInput.jsx` |
+| Trackers, the board, Home | `boardTiles.js` (`workoutRowWords`, `tileModel`'s workout branch, both over `trackerPage.js#workoutWeek`), `homeModel.js`, `kept.js` (`weekSummary`, the ledger's cells) |
+| Friends, Activity, profiles | `feedService.enrichEntries` (carries `entryMode` and `sport`), `feedItem.js`, `friendsFeed.js`, `friendsProfile.js` (a profile's tile), over `figureHelpers.js#itemTracker` and `fieldPrivacy.js#broadcastFields` |
+| Posts | `shareText.js#datasetShareLine` (a workout's line from public columns and each row's `broadcastValue`: "Ran 10.2 km in 52:10"); `shareLog.js` posts no workout figure |
+| Challenges and copies | `challenge.js#templateFromTracker` (`entryMode` and `sport` after `inputMethod`), `trackerStore#joinChallengeByClone` (the sport's `defaultMetrics`, no `rollups`), `screens/groups/NewChallenge.jsx` ("A workout · km"); `copyTracker` and `trackerPage.js#foreignCopy` keep both |
+| Exports, Agent access, MCP | `exportData.js#trackerCsv` ("moving (seconds)"), `agentInstructions.js` (a workout's sport, `moving` in whole seconds), `mcp/src/server.js` and `atproto.js` (`list_trackers`' `entryMode` and `sport`, `moving` as `unit: s`; `log_row`'s whole seconds) |
+| The glyph | `trackerGlyph.js#SPORT_GLYPH` (the run glyph for every sport), `draftAsTracker` and `challengeAsTracker` carry `entryMode` and `sport` |
 
 ---
 
@@ -2150,6 +2235,28 @@ call is §2.6's.
 | Your tracker missing from the store: gone, didn't load, offline, or refused | `missingState(store, online)`; `wasRefused(uri)` (§1.2); `screens/shared/MissingRecord.jsx`, whose `useRefusedCard(uri, active)` claims the refusal (`useClaimRefused`) and dismisses the made toast that New tracker, Duplicate or Track this too passed as navigation state (`madeState(toastId)`) | OFF |
 | Keep awake on a live match | `useWakeLock` (`game/GameParts.jsx`); focus mode dropped | |
 
+### 6.6a A workout (P8.5 and P8.7, D-28; being built)
+
+A form with `entryMode: 'workout'` and a `sport` (§1.4); every call is a
+form's, through the §4.9 models. Spec §6 "Workouts" has the words.
+
+| Capability | Calls | Mode |
+|---|---|---|
+| New tracker's tenth kind, A workout ("Runs, rides, swims"), then Sport in step 1 (the six; Next waits: "Pick a sport to continue"), seeding the sport's template (name, default columns, default metrics); the one page the same | `trackerForm.js#KINDS`, `kindOf`, `pickKind`, `pickSport`, `stepBlocker` over `constants/onboardingPresets.js` (`workout-<sport>`) and `trackerDraft.js#draftFromPreset`; `create/Steps.jsx#SportGrid`, `OnePage.jsx` | |
+| Columns: the known ones the sport offers, on and off, fixed words, a unit beside each, each one's Who can see it; no totals, no columns of its own; turning one off in New tracker takes the default metrics it breaks | `trackerForm.js#workoutColumnChoices`, `setWorkoutColumn`; `settings/WorkoutEditor.jsx` (`FieldsEditor.jsx#ColumnWho`) | |
+| Goal: none by default; Reach starts on a weekly distance; a count in the sport's nouns | `trackerForm.js#defaultGoal`, `workout.js#weeklyDistanceGoal`; `GoalFields.jsx#startGoal` | |
+| Settings: Sport in Details (re-words untouched default metrics and a cadence not yet logged), "How it's logged" "A workout" (the mode fixed at create), the columns with the form's removal confirm | `trackerForm.js#setSport` (`workout.js#metricsForSport`), `locksFor`, `settingsPatch`; `DetailsFields.jsx#SportField`; `TrackerSettings.jsx`'s confirm over `removedParts`; `updateTracker` | OFF |
+| The page: the week's distance and count in the head, the default tiles less those the head says, the month heading's distance and count, Best (Fastest; Longest when no tile shows it), History's one-line rows, "Log a run" and Same again | `trackerPage.js#heroModel`, `figureSpec`, `workoutWeek`, `metricTiles`, `monthModel`, `workoutBestRows`, `historyItems`, `mainAction`; `WorkoutParts.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`, `History.jsx` | OFF |
+| Someone else's workout and the public page: "What it tracks" in the sport's plural, all its metrics as tiles | `RemoteTracker.jsx` over `hooks/useRemoteEntries.js` | PDS |
+| The log sheet ("Log a run" over "This week: 27.5 km"): the day, Distance, Moving time (h:mm:ss, mm:ss or minutes, with its error), the other columns, photos, the note; "Log the run" | `LogBodies.jsx#WorkoutBody`, `LogSheet.jsx`; `dataset.js#rowToDraft`, `draftToFields`, `movingError`; `trackerPageLog.js#logLabel`, `sheetHeading`; `addRow`, `editRow` (§2.10) | OFF |
+| The check-in's card: the sport's question and no, the rows as one line each, Same again, Change it first, "Add another run", "Log 2 runs" | `checkinFlow.js` (`questionFor`, `noLabelFor`, `sessionRows`, `footHintFor`, `cardMeta`, `answerReading`), `WorkoutForm.jsx`, `CardInput.jsx`; `addRow` | OFF |
+| Trackers' row, the board tile, Home's rows and So far today, the week ledger | `boardTiles.js#workoutRowWords`, `tileModel`; `homeModel.js`; `kept.js#weekSummary` | OFF |
+| The Friends card, Activity and a profile's tile, from public columns only | `feedService.enrichEntries`; `feedItem.js`, `friendsFeed.js`, `friendsProfile.js` over `broadcastFields` | AV |
+| The check-in summary's post line ("Ran 10.2 km in 52:10") | `shareText.js#datasetShareLine` | NET |
+| A challenge from a workout clones a workout; Duplicate and Track this too keep the mode and sport | `challenge.js#templateFromTracker`, `joinChallengeByClone`; `copyTracker`, `trackerPage.js#foreignCopy` | OFF |
+| Export CSV ("moving (seconds)"), Agent access (the sport), the MCP server (`list_trackers`' `entryMode` and `sport`, `log_row`'s moving seconds) | `exportData.js#trackerCsv`, `agentInstructions.js`, `mcp/src/server.js` | |
+| New area's Running and Cycling templates, after the persona ones ("You have Running: it joins the area.") | `constants/areaTemplates.js`, `areas.js#templateDraft`, `existingForPreset`; `NewArea.jsx` | OFF |
+
 ### 6.7 Tracker settings (P4.5; the one-page create reuses the rows)
 
 | Capability | Calls | Mode |
@@ -2184,7 +2291,7 @@ call is §2.6's.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Pick what it tracks (count, amount, yes or no, rating, timer, notes, pick a word, rows, scores, steps, from another app) | `utils/trackerForm.js` (`KINDS`, `kindOf`, `pickKind`, `searchIdeas`, `draftFromIdea`) over `PRESET_CATALOG` and `trackerDraft.js#NOTE_PRESET` | |
+| Pick what it tracks (count, amount, yes or no, rating, timer, notes, pick a word, rows, a workout and its sport (§6.6a), scores, steps, from another app) | `utils/trackerForm.js` (`KINDS`, `kindOf`, `pickKind`, `searchIdeas`, `draftFromIdea`) over `PRESET_CATALOG` and `trackerDraft.js#NOTE_PRESET` | |
 | Name with a placeholder per kind | `trackerDraft.js#namePlaceholder` (`connectionForm.js#namePlaceholderFor` for another app) | |
 | Build or break a habit (seeds the default goal) | `trackerForm.js#setPolarity`, `trackerDraft.js#withDefaultGoal` | |
 | Per-kind setup (the §6.7 rows), game templates (darts, racket, cards, golf; cricket mode) | `constants/gamePresets.js#GAME_TEMPLATES` | |
@@ -3003,7 +3110,7 @@ answered and skipped sets matching the entries; no forgiven rest day inside
 either run; generate them from the entries. Device state (the §2.7 keys):
 morning 07:00, evening 20:30, mood window 10:00 to 20:00, Later empty.
 
-Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`, `measured`, `metrics`, `private-fields`, `areas`):
+Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`, `measured`, `metrics`, `private-fields`, `areas`, `workouts`):
 
 | Variant | Records | Shoots |
 |---|---|---|
@@ -3018,6 +3125,7 @@ Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest
 | `metrics` | metrics on Run ("This month"; "Longest day", at least 10 km), Strength ("This week’s volume", "Heaviest") and Reading ("Fiction this week"), plus Ride, a dataset (a distance column in metres, a moving time in minutes, five weeks of rows) with four: "This week’s distance" (at least 60 km), "Longest ride", "Speed" (all time, at least 25 km/h) and "Pace" (this month, at most 2:30 /km). With `--social` Mira's Run carries two, with `--spaces` Crew km. Combines with `measured` (the targets convert with their tracker) and `legacy-extra` (the running clock) | P8.2: a tracker's tiles (`detail:Ride`), the list's lines, the inspector, someone else's and the public page, settings' Metrics (`settings:Run/metrics`) |
 | `areas` | with `--spaces`, Body (an area) also holds Resting pulse, the personal space's tracker, after Weight: the public folder can't name it, so Body's whole order is its private part, a `to.atpota.tracker.folderPart` with Body's rkey in the personal space, served and in the snapshot; with `--spaces off` only the snapshot holds it (no space served: "1 private tracker isn’t available here."); with neither the variant changes nothing. No public record changes. `area:Body` opens the page; combines with the rest (`areas,private-fields`) | P8.4: the area page with a private member and its lock line, Trackers grouped by area with Resting pulse under Body, Resting pulse's settings with Body ticked |
 | `private-fields` | brings `metrics`, and needs `--spaces` (or `--spaces off`). Ride gains a private Heart rate column (bpm; its values only in each row's part, a `to.atpota.tracker.entryPart` with the entry's rkey in the personal space) and an off-your-profile Calories column, with "Average heart rate" and "Calories this week"; Ride joins the evening check-in last. Strength gains an off-your-profile RPE column. "Easy rides", a public challenge Ride joined, reads Heart rate, so Ride has stopped counting there (`challenge:Easy rides`). The snapshot holds the parts and the joined rows, none under `--spaces off`. With `--social` Mira has a form, Swim (`detail:Mira/Swim`): a private Heart rate (no part served: it would be in her space) and an off-her-profile Calories | P8.3: settings' Who can see it (`settings:Ride/input`), the locked input (`--spaces off`), the metric's reading line, the tracker's page, a friend's view and the Friends feed with no private or off-your-profile value on a broadcast surface, the summary's share and the stopped challenge |
+| `workouts` | three public workouts (D-28), each a dataset with `entryMode: 'workout'`, a `sport` and the sport's default columns and metrics from `utils/workout.js`, in base units with no pin and no prompt: Running (`run`; twelve runs over the last month, two on one day, none today), Cycling (`ride`, with cadence) and Pool swims (`swim`). Running joins the evening check-in last (`evening:6` leaves its card to do, `evening:done` answers it). `detail:Running`, `detail:Cycling`, `"detail:Pool swims"`; New area's Running template finds Running | P8.5, P8.7: a workout's page, its log sheet and card, its settings, Trackers and Home, metric and imperial (`--units imperial`) |
 
 The fixture keeps `preferences.autoShareEnabled: false` and
 `progress.claimedLevel: 99` (keeps the level-up toast off shots), and carries
@@ -3082,7 +3190,11 @@ entry and its part, edits, the owner's join, what each audience reads, a
 metric's and a total's most private input, and the lexicons' `entryPart`),
 `check-areas.mjs` (P8.4: `utils/areas.js` and `constants/areaTemplates.js`:
 which folders are areas, the part, the join, the split and the gate, the
-words, the templates and first run's areas),
+words, the templates and first run's areas), `check-workouts.mjs` (P8.5 and
+P8.7: `utils/workout.js`, the sports and their words, the columns, moving
+time, a pace per sport, a row's figure, the default metrics, the lexicons'
+`entryMode` and `sport`, the workout presets and the Running and Cycling
+areas, a plain form untouched),
 and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
 themes, no hex outside `tokens.css`, the pre-paint script in step) and

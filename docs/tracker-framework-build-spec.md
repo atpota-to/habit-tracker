@@ -26,7 +26,7 @@ Single source of truth for downstream implementation agents. Supersedes all draf
 > (`docs/design/architecture.md`; what each reads and calls:
 > `docs/design/data-map.md`). Units (P8.1, D-24, D-25), Metrics (P8.2,
 > D-26) and Private fields (P8.3, D-26) came later and are §7 to §9 at the
-> end.
+> end; Workouts (P8.5 and P8.7, D-28, being built) are §10.
 
 ## 0. Contradictions resolved (read first)
 
@@ -876,3 +876,95 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
 - **Nothing server side.** The consumer, SQL and the AppView are unchanged:
   a part is in a permissioned repo and never on the firehose, so they only
   ever see the entry.
+
+## 10. Workouts (P8.5 and P8.7, D-28; being built, not yet verified)
+
+Added after Private fields; `docs/design/decisions.md` D-28 is the decision
+(a mode of the form kind, as Cricket is a mode of games), `src/utils/workout.js`
+the model (pure; it imports only `scale.js`, `format.js`, `duration.js`,
+`figures.js` and `units.js`, and is frozen with them, `trackerMetrics.js`,
+`fieldPrivacy.js` and `areas.js`) and `scripts/check-workouts.mjs` the
+asserted contract. Routes and GPX or FIT import (P8.6) are not part of it.
+
+- **The record.** A workout tracker is a `to.atpota.tracker.dataset` with
+  two optional properties after `inputMethod`: `entryMode` (`knownValues`
+  `generic`, `workout`; default `generic`, absent = generic, as the game
+  lexicon's `entryMode` is its own enum, `generic` and `cricket`) and
+  `sport` (`knownValues` `run`, `ride`, `swim`, `walk`, `hike`, `row`).
+  Both are open sets (no enum), and `validate-lexicons.js` asserts that,
+  the dataset's default, the template's matching values and that no other
+  tracker lexicon carries a `sport`. No new collection, no SQL, no consumer
+  change.
+- **`entryMode` is fixed at create** (`trackerForm.js#locksFor`, and the
+  store's `updateTracker` keeps the stored value whatever a patch says, so a
+  workout stays one and a plain form never becomes one). **The sport is
+  editable**: it changes words, whether a row reads a pace or a speed, what
+  a pace is per and what a cadence not yet logged counts, never a stored
+  figure. `trackerDraft.js#buildFields` writes both, right after
+  `inputMethod`, only when `config.entryMode` is `workout`; a sport matching
+  `/^[a-z][a-z0-9-]{0,31}$/` rides through a save, so another client's
+  value survives. `isWorkout(t)` is the one test (a store record, a value,
+  a draft's `config.entryMode`, a feed item's holder; any substrate but
+  `dataset` is never one), `sportOf(t)` the sport's words
+  (`WORKOUT_FALLBACK` for one this app doesn't know).
+- **The columns** are the known workout fields (`WORKOUT_FIELDS`, in
+  `WORKOUT_KEYS` order), each optional, with fixed keys, types and units so
+  metrics, imports and a companion app can find them: `distance` (number,
+  `dimension` distance, `m` at scale 3), `moving` (duration, `s` at scale 0:
+  whole seconds), `elevation` (number, `dimension` elevation, `m` at scale
+  3), `hr` ("Average heart rate") and `hrMax` ("Maximum heart rate")
+  (number, `bpm`, scale 0), `cadence` (number, the sport's `cadenceUnit`:
+  `spm` for a run, a walk, a hike and a row, `rpm` for a ride, none offered
+  for a swim) and `calories` (number, `kcal`). Each sport has its defaults
+  (`defaultColumns`: a run distance, moving, elevation, hr; a ride those
+  and cadence; a swim and a walk distance and moving; a hike distance,
+  moving, elevation; a row distance, moving, hr). A workout's columns are
+  turned on and off, never renamed or retyped, and take no custom columns
+  and **no `rollups`** (its figures are P8.2 metrics). P8.3's `visibility`
+  applies per column, heart rate included (absent = public).
+- **Metrics and the goal.** A new workout carries `defaultMetrics(sport)`:
+  this week's distance (`field` `distance`, sum, week), the sport's pace
+  this month (or a ride's speed: `ratio` of `distance` and `moving`, month),
+  the longest (`distance`, max, all time) and this week's count. The goal
+  is none by default; New tracker's Reach starts on
+  `weeklyDistanceGoal(sport, system)` (a reach on `distance`, sum, this
+  week, stored in metres at scale 3). `metricsForSport` re-words only
+  untouched defaults when the sport changes, keeping their keys.
+- **Entries are form rows**: `fields[]`, no `value`, a TID rkey, many a day
+  (`addRow` unchanged). The entry lexicon's `startedAt` and `endedAt`
+  (already there for time sessions and game matches) are reserved for
+  P8.6's imports; a manual log carries neither. `moving` is typed and read
+  as a clock only in `utils/dataset.js`, gated on `isMovingField`.
+- **Units.** A workout's distance column reads by its sport: a swim's and a
+  row's in m or yd for every viewer by their system, the rest km or mi
+  (`units.js#SPORT_DISTANCE_UNITS`, the same table as
+  `SPORTS[*].distanceDisplay`); an owner's `unitOverride` still pins only
+  the owner's view (D-25). A pace is per `paceDistanceFor` (km or mi; a
+  swim's 100 m or 100 yd; a row's 500 m in both systems).
+- **The challenge template.** The challenge lexicon's `#template` gains the
+  same `entryMode` and `sport` after `inputMethod` (no default; its
+  `fields` still never carry a column's `visibility`, as §9 has it). `challenge.js#templateFromTracker` writes them only for a
+  workout, so a challenge made from a workout clones a workout:
+  `joinChallengeByClone` writes the mode and a known sport, no `rollups`,
+  and the sport's `defaultMetrics` (the template never carries metrics).
+  Challenges on a workout are on-device self-progress, as on every form;
+  XP per active day.
+- **Copies.** Duplicate (`copyTracker`) and Track this too
+  (`trackerPage.js#foreignCopy`) keep `entryMode` and `sport`. A workout is
+  never connected (a form isn't connectable).
+- **MCP** (`mcp/src/server.js`, `atproto.js`). `list_trackers` reports a
+  dataset's `entryMode` and a workout's `sport`, and its `moving` column as
+  `unit: s`; `log_row` takes `distance` and `elevation` with a `unit` and
+  `moving` in whole seconds, never converted.
+- **Templates (P8.7).** `constants/onboardingPresets.js` gains
+  `workout-run`, `workout-ride`, `workout-swim`, `workout-walk`,
+  `workout-hike` and `workout-row` (substrate `dataset`, `entryMode`
+  workout, the sport, its template name Running to Rowing, its default
+  columns in preset shape and its default metrics, no goal; `buildPresetFields`
+  makes them) and `cycling-maintenance` (a list composer, Bike maintenance);
+  `constants/areaTemplates.js` gains `running` (`workout-run`,
+  `athlete-rhr`, `gen-sleep`, `athlete-race`) and `cycling` (`workout-ride`,
+  `athlete-rhr`, `gen-sleep`, `cycling-maintenance`) after the persona
+  templates, `persona: null`, so first run never makes them.
+- **Nothing server side.** The consumer, SQL and the AppView index a
+  workout as the dataset it is; nothing reads the mode or the sport there.

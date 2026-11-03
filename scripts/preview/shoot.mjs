@@ -205,7 +205,9 @@ Flags
                        redirects, not-found, landing, sign-in, create account, the public pages
                        signed out, first run, booting),
                        each checked against the screen key it must land on; both sizes and
-                       both themes unless --size / --theme say otherwise
+                       both themes unless --size / --theme say otherwise; with --variant,
+                       every row with the variant too (one that adds: not first-run,
+                       no-trackers or no-checkins)
   --size <s>           phone (390x844 @2x, touch) | desktop (1280x800 @1x) |
                        wide or 1440 (1440x960 @1x, full page) | both | all | a width <w>
                        or <w>x<h> (1x, no touch; 800 tall by default: 1000,1100,1180);
@@ -228,7 +230,9 @@ Flags
                        challenge:Easy rides, where Ride stopped counting; with --social
                        detail:Mira/Swim, her form with a private and an off-your-profile column),
                        areas (with --spaces Body’s private part lists Resting pulse; with --spaces
-                       off it is only in the snapshot);
+                       off it is only in the snapshot), workouts (three workouts in base units:
+                       detail:Running, detail:Cycling, "detail:Pool swims"; Running asked last in
+                       the evening check-in, evening:done answering it at 21:14);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
@@ -241,7 +245,8 @@ Flags
                        steps started
   --click <text>       after load, click the button/link/tab/radio/checkbox/switch/option/
                        menuitem with that accessible name (else the first visible text
-                       match); repeatable, in order. sel:<css> clicks a selector,
+                       match; a choice card's hidden radio through its label, after 4s);
+                       repeatable, in order. sel:<css> clicks a selector,
                        nth:<n>:<text> the n-th match (0-based), choose:<label>=<option>
                        picks an option in the native <select> with that label
   --type <text>        type into the focused element
@@ -564,10 +569,14 @@ function parseArgs(argv) {
   const pfProblem = privateFieldsProblem({ variant: o.variant, spaces: o.spaces, spacesOff: o.spacesOff, variantFlags: fixtureVariantFlags })
   if (pfProblem) throw new Error(pfProblem)
   if (o.all) {
+    // --all --variant <v>: every row shot with the variant too (allJobs'
+    // withVariant). One that takes away what the rows open (the account's
+    // trackers, challenges, areas or check-ins) can't be.
+    const away = o.variant ? [...fixtureVariantFlags(o.variant)].filter((f) => ALL_TAKES_AWAY.includes(f)) : []
+    if (away.length) throw new Error(`--all --variant ${o.variant}: ${away.join(', ')} takes away what the route table opens (Run, Autumn kilometres, Body, the check-ins); shoot the routes you want instead`)
     const clash = [
       o.targets.length && 'targets',
       o.steps.length && '--click/--type/--press/--goto/--absent',
-      o.variant && '--variant',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
       o.updating && '--updating',
@@ -1295,6 +1304,18 @@ function phaseFor(sc) {
 const phaseOk = (app, phase) => (Array.isArray(phase) ? phase.includes(app) : app === phase)
 const phaseWords = (phase) => (Array.isArray(phase) ? phase.join('" or "') : phase)
 
+// --all --variant: the variants that take away what the route table opens.
+const ALL_TAKES_AWAY = ['first-run', 'no-trackers', 'no-checkins']
+// A row's own variant with the run's --variant: the two together (the
+// areas row's areas, then the run's), the run's alone on a plain row, and
+// first-run's row as it is (a new account: nothing for a variant to add to).
+function withVariant(own, extra) {
+  if (!extra) return own
+  if (own === 'first-run') return own
+  if (!own || own === 'artboard') return extra
+  return [...new Set([...own.split(','), ...extra.split(',')])].join(',')
+}
+
 const scenarioKey = (sc) => JSON.stringify([!!sc.loggedOut, !!sc.booting, sc.variant || 'artboard', !!sc.spaces, !!sc.spacesOff])
 
 // A target's file name under a scenario, so shots of the same path in
@@ -1488,11 +1509,12 @@ async function main() {
   const targetFixture = opts.variant ? buildFixture(PREVIEW_DID, now, { variant: opts.variant }) : baseFixture
   // A tracker the metrics variant adds (Ride) is named too, so its shots
   // read tracker-ride-…, not dataset-<rkey>-…, and so is the challenge
-  // private-fields adds (Easy rides: challenge-easy-rides-…). Only those: a
+  // private-fields adds (Easy rides: challenge-easy-rides-…), and the
+  // workouts variant's three (tracker-running-workouts-…). Only those: a
   // tracker an older variant adds (journal's Sky, connected's Posts) keeps
   // its <collection>-<rkey> name, as before P8.2, so shots pair across it.
   // private-fields brings metrics (fixture.mjs#variantFlags).
-  const NAMED_VARIANTS = ['metrics', 'private-fields']
+  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
     const rest = variantFlags.filter((f) => !NAMED_VARIANTS.includes(f)).join(',') || 'artboard'
@@ -1527,6 +1549,8 @@ async function main() {
   const jobs = opts.all
     ? allJobs(baseFixture, baseSpaces, baseSocial)
     : opts.targets.map((raw) => ({ path: resolvePath(raw, targetFixture, opts.spaces ? baseSpaces : null, baseSocial), screen: opts.expect, expectPath, scenario: cliScenario }))
+  // --all --variant: every row with the variant too.
+  if (opts.all && opts.variant) for (const j of jobs) j.scenario = { ...j.scenario, variant: withVariant(j.scenario.variant, opts.variant) }
   for (const j of jobs) {
     j.scenario = { loggedOut: false, booting: false, variant: 'artboard', spaces: false, ...j.scenario, ...runFlags }
     j.name = scenarioName(j.name || nameForPath(j.path, names), j.path, j.scenario, !!j.name) + (opts.tag ? `-${opts.tag}` : '')
@@ -2370,7 +2394,17 @@ async function runStep(page, step, log = null) {
     // and says why it can't act, like the report sheet's Send offline), but
     // Playwright waits for it to be enabled: press it as a person would.
     const marked = await loc.evaluate((el) => !!el.closest('[aria-disabled="true"]'), null, { timeout: 4000 })
-    await loc.click({ timeout: 4000, force: marked })
+    try {
+      await loc.click({ timeout: 4000, force: marked })
+    } catch (e) {
+      // A choice drawn as a card (ui/ChoiceCard: New tracker's kinds and
+      // sports, New area's templates) hides its radio under its label, which
+      // takes every press, so the radio's own name never clicks: press the
+      // label, as a person would. Anything else fails as it did.
+      const label = await loc.evaluate((el) => (el.matches?.('input[type="radio"], input[type="checkbox"]') && el.labels?.length ? true : false), null, { timeout: 1000 }).catch(() => false)
+      if (!label) throw e
+      await loc.locator('xpath=ancestor::label[1]').or(page.locator(`label[for="${await loc.getAttribute('id')}"]`)).first().click({ timeout: 4000 })
+    }
   }
   await page.waitForTimeout(350)
 }

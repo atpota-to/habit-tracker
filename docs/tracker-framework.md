@@ -17,6 +17,14 @@ a migration. Since it was written:
 - the running clock is not device-local: it is a PDS singleton,
   `to.atpota.tracker.timer` (rkey `self`), so a clock started on one device
   can be stopped on another.
+- a form may be a workout (D-28, P8.5; being built): a `dataset` with
+  `entryMode: "workout"` and a `sport` (run, ride, swim, walk, hike, row),
+  its columns the known workout fields with fixed keys (distance, moving,
+  elevation, hr, hrMax, cadence, calories), a mode of Structured as Cricket
+  is a mode of Game, never a substrate of its own. The "workout" examples
+  below predate it (a Choice of run, bike, swim or rest; a form of
+  exercise, sets, reps and weight): both are still made that way
+  (`docs/tracker-framework-build-spec.md` §10).
 
 ---
 

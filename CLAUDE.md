@@ -98,7 +98,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `loggable: false` (an off-your-profile one `visibility: unlisted`), `log_row`
   refuses a private column before writing anything, and `get_entries` returns
   only the public entry and names private columns in `privateFields`,
-  `src/privacy.js`).
+  `src/privacy.js`; `list_trackers` reports a dataset's `entryMode` and a
+  workout's `sport` (D-28), and `log_row` takes a workout's `moving` time in
+  whole seconds, its `distance` and `elevation` with a `unit`).
 - `sql/`: Supabase migrations `001` to `025`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units) and the
@@ -166,7 +168,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
-  Resting pulse; `--spaces off`, only the snapshot holds it), …),
+  Resting pulse; `--spaces off`, only the snapshot holds it), `workouts`
+  (Running, Cycling and Pool swims, three workouts; the evening check-in
+  asks Running last; `detail:Running`), …),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
   alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
@@ -239,7 +243,9 @@ tracker/entry/goal code.
   optionally linked to other trackers).
 - **Input method**: a UX affordance *over* a substrate, never a separate type:
   number = toggle/counter/value/rating; time = clock; list = note/composer/choice;
-  dataset = form; game = scorecard; project has none (milestones only).
+  dataset = form (a workout is a mode of the form, `entryMode: 'workout'` and a
+  `sport`, as cricket is a game's; D-28, Status "Workouts"); game = scorecard;
+  project has none (milestones only).
   Count-vs-measure is just an input method. `src/constants/kinds.js` (filename kept
   by design) exports `SUBSTRATE_META`/`SUBSTRATE_ORDER`/`INPUT_METHODS`/
   `GOALS_FOR_INPUT` and the predicates (`substrateOf`/`inputMethodOf`/`goalOf`/
@@ -422,8 +428,9 @@ Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is being built in order: units (P8.1), metrics on a tracker (P8.2),
-private fields (P8.3) and Areas (P8.4) are built, workouts (P8.5) are
-next.
+private fields (P8.3) and Areas (P8.4) are built, and workouts with their
+templates (P8.5 and P8.7) are being built, not yet verified; routes (P8.6)
+come after them.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -510,7 +517,7 @@ entries exist (changing them would re-read stored values;
 `utils/trackerForm.js#locksFor`). More holds Duplicate (`copyTracker`), Archive or Unarchive,
 Export CSV/JSON (`utils/exportData.js`) and Delete, which also deletes the
 tracker's entries from the PDS and says how many. New tracker is a flow at
-`/trackers/new` (`screens/create/`): What kind (nine kinds plus From another app,
+`/trackers/new` (`screens/create/`): What kind (ten kinds, the tenth A workout, plus From another app,
 `utils/trackerForm.js#KINDS`) · Details · Goal · When and who, or every setting on
 one page at `/trackers/new/all`. **Folders** (`…folder`, embedded member AT-URIs)
 are **Areas** in the UI and have a page of their own (see Areas): New area is
@@ -621,7 +628,8 @@ Undo for an entry with photos), and the composer in the log sheet
 (`utils/journal.js#SPACE_PHOTOS`).
 
 **Dataset** (`to.atpota.tracker.dataset`): a typed multi-field tracker, each entry
-a row of defined columns (a workout: exercise/sets/reps/weight). The record holds
+a row of defined columns (lifts: exercise/sets/reps/weight; a run or a ride is a
+workout, a form mode: Workouts, below). The record holds
 an ordered `fields[]` (`#field`: `key`/`label`/`type` ∈ number|text|choice|rating|
 duration|toggle, + unit/scale/vocabulary) and optional computed `rollups[]`
 (`#rollup` `{key,label,expr}`, e.g. `reps * weight`, evaluated by a whitelisted
@@ -815,7 +823,12 @@ sweeps parts whose folder is gone, and enqueue refuses a folder naming a space U
 personal space. XP counts folders, never a part. Nothing server side: the
 consumer, SQL, AppView and MCP only ever see the folder. Templates:
 `constants/areaTemplates.js` (`AREA_TEMPLATES`, one per first-run persona but
-Essentials, named for what it holds, Training to Games; `getAreaTemplate`).
+Essentials, named for what it holds, Training to Games, then its `EXTRA`
+list, `persona: null`, so first run never makes them: Running, the Running
+workout with Resting heart rate, Sleep and Race training plan, and Cycling,
+the Cycling workout with Resting heart rate, Sleep and Bike maintenance, a
+new journal preset, `cycling-maintenance`; P8.7, being built;
+`getAreaTemplate`).
 UI: the area page at your own folder's permalink (`screens/area/Area.jsx`,
 `AreaSheets.jsx`, `hooks/useArea.js`; through `app/RecordRoute.jsx`, a page
 further in from Trackers grouped by area, `app/nav.js#openArea`): the head
@@ -836,6 +849,75 @@ first run makes one area per template two of its picks come from
 (`utils/firstRun.js#areaWrites`, one line on its setup step). `docs/SPACES.md`
 "Areas" has the rest. Preview: `--variant areas` with `--spaces` (Body holds
 Resting pulse through its part; `area:Body`).
+
+**Workouts** (P8.5 and P8.7, D-28; in progress, not yet verified). A
+workout is a FORM, not a kind of its own: a `to.atpota.tracker.dataset` with
+`entryMode: 'workout'` (knownValues `generic`, `workout`; absent = generic)
+and a `sport` (knownValues `run`, `ride`, `swim`, `walk`, `hike`, `row`), as
+Cricket is a mode of games; the challenge's `#template` carries both. No new
+collection, no SQL, no consumer change. `entryMode` is fixed at create
+(`trackerForm.js#locksFor`; the store's `updateTracker` keeps the stored
+one); the sport is editable and never changes a stored figure. Its columns
+are the known workout fields, each optional, with FIXED keys, types and
+units: `distance` (distance, metres at 3), `moving` (duration, whole
+seconds), `elevation` (elevation, metres at 3), `hr` and `hrMax` (bpm),
+`cadence` (the sport's spm, or a ride's rpm; none for a swim), `calories`
+(kcal); turned on and off, never renamed or retyped, no columns of its own
+and no totals (its figures are metrics). Its entries are form rows (no
+`value`; `startedAt`/`endedAt` stay for P8.6's imports, a manual log
+carries neither), so challenges are on-device self-progress, XP is per
+active day and P8.3's column visibility applies (heart rate starts Public,
+an open question in spec §10.30). `utils/workout.js` holds the model (pure;
+it imports only `scale.js`, `format.js`, `duration.js`, `figures.js` and
+`units.js`; frozen with `units.js`, `figures.js`, `trackerMetrics.js`,
+`fieldPrivacy.js` and `areas.js`; `check-workouts`): `SPORTS` (each a
+`label`, `name` Running to Rowing, `noun`, `plural`, `past`, `question`
+"Did you run today?", `none` "No run today", `figure` pace or speed,
+`paceDistance` (per km or mi; a swim's 100 m or 100 yd; a row's 500 m),
+`distanceDisplay`, `cadenceUnit`, `defaultColumns`, `weekly`),
+`WORKOUT_FALLBACK` for a sport the app doesn't know ("workout"),
+`WORKOUT_FIELDS`, `isWorkout`, `sportOf`, `workoutColumns`,
+`orderedColumns`, `isMovingField`, `parseMoving` and `movingText` (a clock:
+"52:10"), `paceOf`, `speedOf`, `rowFigure` ("10.2 km · 52:10 · 5:07 /km";
+null for anything else, so a plain form keeps its line), `workoutBests`,
+`defaultMetrics` (this week's distance, the pace or a ride's speed this
+month, the longest, the count this week), `metricsForSport` and
+`weeklyDistanceGoal`. A swim's and a row's distance reads in m or yd for
+every viewer by their system (`units.js#SPORT_DISTANCE_UNITS`, never a pin;
+D-25 holds), and a workout's distance drops trailing zeros ("10 km"). UI
+(no artboard; spec §6 "Workouts"): New tracker's tenth kind, A workout
+("Runs, rides, swims", the run glyph; A form's line is "Lifts, meals"),
+whose sport is asked inside step 1 (`screens/create/Steps.jsx#SportGrid`,
+`trackerForm.js#pickSport`, seeding the `workout-<sport>` template's name,
+columns and metrics), so there are still four steps; the columns checklist
+(`settings/WorkoutEditor.jsx`, `trackerForm.js#workoutColumnChoices`,
+`setWorkoutColumn`) with each column's Who can see it; a Reach starting on
+a weekly distance; Sport in a tracker's Details (`DetailsFields.jsx#SportField`,
+`trackerForm.js#setSport`: it re-words only untouched default metrics and a
+cadence not yet logged). The page (`screens/tracker/WorkoutParts.jsx`,
+`utils/trackerPage.js#workoutWeek`, `workoutBestRows`): the head "This
+week", "27.5 km", "4 runs.", the default tiles less what the head says,
+Best's Fastest (and Longest when no tile shows it), no Last session,
+History's one-line rows, "Log a run". The log sheet
+(`screens/log/LogBodies.jsx#WorkoutBody`): the day, Distance, Moving time
+(h:mm:ss, mm:ss or minutes, `dataset.js#movingError`), the other columns,
+photos, the note, "Log the run". The check-in's card (`screens/checkin/WorkoutForm.jsx`,
+`utils/checkinFlow.js`): "Did you run today?", "No run today", the rows as
+lines, Same again, "Add another run", "Log 2 runs". Elsewhere it reads as a
+form in its sport's words: Trackers' row, the board tile and Home "27.5 km
+this week" (`boardTiles.js#workoutRowWords`), the Friends card and Activity
+from public columns only, the summary's post "Ran 10.2 km in 52:10"
+(`shareText.js#datasetShareLine`), a CSV's "moving (seconds)". A
+challenge's template keeps `entryMode` and `sport` and its clone gets the
+sport's default metrics (`challenge.js#templateFromTracker`,
+`joinChallengeByClone`); Duplicate and Track this too keep both; it is
+never connected. The MCP server's `list_trackers` reports `entryMode` and
+`sport` and `log_row` takes `moving` in whole seconds; Agent access names
+a workout's sport. Templates (P8.7): `workout-run` to `workout-row` in
+`constants/onboardingPresets.js` (no goal; first run's Athlete persona is
+unchanged) and the Running and Cycling areas (Areas, above).
+`docs/tracker-framework-build-spec.md` §10 has the record. Preview:
+`--variant workouts` (Running, Cycling and Pool swims; `detail:Running`).
 
 **Boards (custom dashboards).** A `to.atpota.tracker.dashboard` record holds a
 title and an **ordered array of widget AT-URIs** (the folder pattern); each
@@ -1168,7 +1250,8 @@ trackers you log by hand (number, time, list and dataset; never archived,
 connected or in a space), so the agent writes to your repo with this app not in
 between. A form's private column (P8.3) is named so the agent leaves it out
 (its values live in the personal space, which an agent can't write); the
-instructions never name the personal space or a part. The `mcp/` server is the
+instructions never name the personal space or a part. A workout (P8.5) is named
+with its sport, and its `moving` column as whole seconds. The `mcp/` server is the
 other route.
 
 **Dark until the consumer deploys.** The AppView-dependent surfaces (public

@@ -48,6 +48,8 @@ import { PRESETS, buildPresetFields, presetBaseStored, presetPickedUnit } from '
 import { IDEAS } from '../src/utils/firstRunIdeas.js'
 import * as U from '../src/utils/units.js'
 import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
+import { deriveLeveling } from '../src/utils/leveling.js'
+import { buildTemplate } from '../src/utils/challenge.js'
 import { TRACKER_COLLECTIONS as C } from '../src/services/trackerService.js'
 
 let failures = 0
@@ -2292,6 +2294,212 @@ if (esbuild) {
     })
   }
 } else console.log('hooks  (skipped: esbuild is not installed)')
+
+/* ==========================================================================
+   Workouts in the store (D-28, P8.5): the store itself, bundled with its
+   outbox, toasts and spaces stubbed, against a fake PDS that holds nothing.
+   A workout stays a workout through every copy, clone and update:
+   joinChallengeByClone makes one from a workout template (its sport, its
+   sport's default metrics, no totals, no pins, no column visibility);
+   Duplicate (copyTracker) and createTracker (every seed) keep entryMode,
+   sport and metrics through cleanMeasure and cleanFieldPrivacy; an update
+   never changes a form's entryMode. And a workout's XP is a form's: per
+   active day.
+   ========================================================================== */
+
+group('workouts · XP per active day, as a form (D-28)', () => {
+  const rows = (t) => [
+    entry(t, { date: day(-2), fields: [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }] }),
+    entry(t, { date: day(-2), fields: [{ key: 'distance', value: 5000000 }] }),
+    entry(t, { date: day(-1), fields: [{ key: 'distance', value: 8000000 }] }),
+    entry(t, { date: day(-1), backfill: true, fields: [{ key: 'distance', value: 1000 }] }),
+  ]
+  const wk = tracker('dataset', 'xpwk', { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: workoutColumns('run'), metrics: defaultMetrics('run') })
+  const form = tracker('dataset', 'xpform', { name: 'Log', inputMethod: 'form', fields: workoutColumns('run') })
+  const lw = deriveLeveling({ trackers: [wk], entriesByTracker: { [wk.uri]: rows(wk) } })
+  const lf = deriveLeveling({ trackers: [form], entriesByTracker: { [form.uri]: rows(form) } })
+  ok(lw.stats.entries === 2 && lw.stats.activeDays === 2, `a workout's four rows over two days (one backfilled) score two days: ${JSON.stringify({ entries: lw.stats.entries, days: lw.stats.activeDays })}`)
+  ok(lw.xp === lf.xp && same(lw.sources, lf.sources), `the same XP as a plain form's (${lw.xp} and ${lf.xp})`)
+})
+
+if (esbuild) {
+  const OUTBOX_STUB = `
+const ops = (globalThis.__wkOps = new Map())
+export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
+export async function addOp(op) { ops.set(op.key, op) }
+export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
+export async function deleteOp(key) { ops.delete(key) }
+export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
+export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
+export async function getOp(key) { return ops.get(key) }
+export async function countOps(did) { return (await getOps(did)).length }
+`
+  const TOAST_STUB = `
+const T = (globalThis.__wkToasts = [])
+let n = 0
+export function pushToast(message, type = 'info') { const id = ++n; T.push({ id, message, type }); return id }
+export function dismissToast(id) { const i = T.findIndex((t) => t.id === id); if (i >= 0) T.splice(i, 1) }
+export function toastShowing(id) { return T.some((t) => t.id === id) }
+export const useToasts = () => T
+`
+  const SPACES_STUB = `
+export function getSpaceState() { return { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] } }
+export function allSpaceUris() { return [] }
+export function subscribeSpaces() { return () => {} }
+`
+  let store = null
+  try {
+    const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB, 'src/state/spaceStore.js': SPACES_STUB }
+    const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
+    const out = await esbuild.build({
+      stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-workouts-store.js' },
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+      logLevel: 'silent',
+      define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+      plugins: [
+        {
+          name: 'store-stubs',
+          setup(build) {
+            build.onResolve({ filter: /^\./ }, async (args) => {
+              if (args.pluginData?.skip) return undefined
+              const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+              return customAbs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+            })
+            build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js', resolveDir: path.dirname(a.path) }))
+          },
+        },
+      ],
+    })
+    store = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  } catch (e) {
+    ok(false, `the store bundle for the workout cases (${String(e?.message || e).replace(/data:text\S+/g, '<bundle>').slice(0, 400)})`)
+  }
+
+  if (store) {
+    await groupAsync('workouts · the store keeps a workout a workout (D-28)', async () => {
+      const ME = 'did:plc:wkme'
+      const notFound = async () => {
+        throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
+      }
+      const agent = {
+        com: {
+          atproto: {
+            repo: {
+              listRecords: async () => ({ data: { records: [] } }),
+              getRecord: notFound,
+              describeRepo: async () => ({ data: { collections: [] } }),
+              putRecord: async () => ({ data: {} }),
+              createRecord: async () => ({ data: {} }),
+              deleteRecord: async () => ({ data: {} }),
+            },
+          },
+        },
+      }
+      const saved = {}
+      for (const k of ['navigator', 'localStorage']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+      const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+      const net = { onLine: true }
+      put('navigator', net)
+      const mem = new Map()
+      put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+      const ops = globalThis.__wkOps
+      const S = () => store.getTrackerState()
+      const until = async (fn, ms = 3000) => {
+        const t0 = Date.now()
+        while (!fn()) {
+          if (Date.now() - t0 > ms) return false
+          await new Promise((r) => setTimeout(r, 20))
+        }
+        return true
+      }
+      // What the outbox would send for a record (the op's record, as written).
+      const sentFor = (t) => [...ops.values()].find((o) => o.type !== 'delete' && o.collection === C.dataset && o.rkey === t.rkey)?.record || null
+      const keysOf = (o) => Object.keys(o || {})
+      try {
+        store.resetTrackers()
+        store.initTrackers(agent, ME, 'wk.test')
+        ok(await until(() => S().settledAt), 'the store loads against the empty PDS')
+        net.onLine = false
+
+        // ---- joinChallengeByClone: a run workout template makes a run workout
+        const owned = workoutColumns('run').map((f) => (f.key === 'distance' ? { ...f, unitOverride: 'mi' } : f.key === 'hr' ? { ...f, visibility: 'private' } : f))
+        const mine = tracker('dataset', 'src', { name: 'Running', icon: '🏃', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: owned, metrics: defaultMetrics('run') })
+        const tpl = buildTemplate({ tracker: mine })
+        const challenge = (template, extra = {}) => ({
+          uri: 'at://did:plc:mira/to.atpota.tracker.challenge/' + rk(),
+          value: { name: 'Autumn miles', substrate: 'dataset', visibility: 'public', goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, template, ...extra },
+        })
+        const ch = challenge(tpl)
+        const made = await store.joinChallengeByClone(ch, 'Alex')
+        const clone = S().trackers.find((t) => t.uri === made?.uri) || made
+        const cv = clone?.value || {}
+        ok(clone?.substrate === 'dataset' && cv.entryMode === 'workout' && cv.sport === 'run', `the clone is a run workout: ${JSON.stringify({ substrate: clone?.substrate, entryMode: cv.entryMode, sport: cv.sport })}`)
+        ok(same(cv.metrics, defaultMetrics('run')), `with its sport's default metrics: ${JSON.stringify(cv.metrics?.map((m) => m.key))}`)
+        ok(!('rollups' in cv) && same(cv.fields, workoutColumns('run')), `its columns as the sport's, no totals: ${JSON.stringify(cv.fields)}`)
+        ok(cv.fields.every((f) => !('unitOverride' in f) && !('visibility' in f)), 'no pin and no column visibility (the owner’s, never the joiner’s)')
+        ok(same(keysOf(cv).slice(0, 9), ['$type', 'name', 'visibility', 'icon', 'inputMethod', 'entryMode', 'sport', 'fields', 'metrics']) && cv.icon === '🏃', `the mode and sport after the input method: ${JSON.stringify(keysOf(cv))}`)
+        ok(cv.visibility === 'public' && same(cv.goal, ch.value.goal) && cv.source?.uri === ch.uri, 'public, with the challenge’s goal and a backlink to it')
+        const sent = sentFor(clone)
+        ok(sent && sent.entryMode === 'workout' && sent.sport === 'run' && same(sent.metrics, defaultMetrics('run')) && !('rollups' in sent), 'and that is what the outbox sends')
+        ok(S().participations.some((pp) => pp.value?.challenge === ch.uri && pp.value?.tracker === clone.uri && pp.value?.joinedVia === 'clone'), 'joined with the clone')
+
+        // An older template carrying a pin, a visibility and totals: none of them reach the clone.
+        const dirty = { ...tpl, sport: 'swim', fields: workoutColumns('swim').map((f) => (f.key === 'distance' ? { ...f, unitOverride: 'yd', visibility: 'private' } : f)), rollups: [{ key: 'x', label: 'X', expr: 'distance * 2' }] }
+        const sw = (await store.joinChallengeByClone(challenge(dirty), 'Alex'))?.value || {}
+        ok(sw.sport === 'swim' && same(sw.metrics, defaultMetrics('swim')) && !('rollups' in sw) && same(sw.fields, workoutColumns('swim')), `a swim template: a swim, its metrics, no totals, no pin, no visibility: ${JSON.stringify(sw.fields)}`)
+        const kayak = (await store.joinChallengeByClone(challenge({ ...tpl, sport: 'kayak' }), 'Alex'))?.value || {}
+        ok(kayak.entryMode === 'workout' && !('sport' in kayak) && same(kayak.metrics, defaultMetrics(null)), `a sport this app doesn't know: a workout without one, the fallback's metrics (${JSON.stringify(kayak.metrics?.map((m) => m.key))})`)
+        // Anything else clones as it always did: no mode, no sport, no metrics.
+        const formTpl = { inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], rollups: [{ key: 'vol', label: 'Volume', expr: 'reps * 2' }] }
+        const plain = (await store.joinChallengeByClone(challenge(formTpl, { goal: { type: 'reach', basis: 'count' } }), 'Alex'))?.value || {}
+        ok(!('entryMode' in plain) && !('sport' in plain) && !('metrics' in plain) && same(plain.rollups, formTpl.rollups), 'a plain form’s clone: its totals, no mode, no sport, no metrics')
+        const numberTpl = (await store.joinChallengeByClone(challenge({ inputMethod: 'value', entryMode: 'workout', sport: 'run' }, { substrate: 'number', goal: { type: 'reach', aggregation: 'sum' } }), 'Alex'))?.value || {}
+        ok(!('entryMode' in numberTpl) && !('sport' in numberTpl) && !('metrics' in numberTpl), 'a number challenge never clones a workout, whatever its template says')
+
+        // ---- createTracker (every seed: a preset's fields) and copyTracker (Duplicate)
+        for (const sport of ['run', 'ride', 'swim', 'walk', 'hike', 'row']) {
+          const fields = buildPresetFields(PRESETS[`workout-${sport}`])
+          const made = await store.createTracker('dataset', fields)
+          const v = made.value
+          ok(v.entryMode === 'workout' && v.sport === sport && same(v.metrics, fields.metrics) && same(v.fields, fields.fields), `createTracker keeps a ${sport} workout's mode, sport, metrics and columns`)
+          ok(same(sentFor(made)?.fields, fields.fields), `…and the outbox sends its columns as built (${sport})`)
+        }
+        const original = await store.createTracker('dataset', { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: owned, metrics: defaultMetrics('run'), visibility: 'public' })
+        ok(original.value.fields.find((f) => f.key === 'distance').unitOverride === 'mi' && original.value.fields.find((f) => f.key === 'hr').visibility === 'private', 'the owner’s pin and a private column survive the backstops')
+        const dup = await store.copyTracker('dataset', { ...original.value, name: 'Running copy' })
+        ok(dup.value.entryMode === 'workout' && dup.value.sport === 'run' && same(dup.value.metrics, defaultMetrics('run')) && same(dup.value.fields, original.value.fields), 'Duplicate keeps the mode, the sport, the metrics and the columns as they are (the pin and the visibility too)')
+
+        // ---- updateTracker: a form's entryMode is fixed at create; its sport isn't
+        await store.updateTracker(original, { entryMode: 'generic', name: 'Runs' })
+        let cur = S().trackers.find((t) => t.uri === original.uri).value
+        ok(cur.entryMode === 'workout' && cur.name === 'Runs', 'an update never makes a workout a plain form (the rest of it lands)')
+        await store.updateTracker(original, { entryMode: undefined })
+        cur = S().trackers.find((t) => t.uri === original.uri).value
+        ok(cur.entryMode === 'workout' && sentFor(original)?.entryMode === 'workout', 'nor drops its mode')
+        await store.updateTracker(original, { sport: 'ride', metrics: defaultMetrics('ride') })
+        cur = S().trackers.find((t) => t.uri === original.uri).value
+        ok(cur.sport === 'ride' && same(cur.metrics, defaultMetrics('ride')) && cur.entryMode === 'workout', 'the sport may change (Details), its stored figures untouched')
+        const form = await store.createTracker('dataset', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' })
+        await store.updateTracker(form, { entryMode: 'workout', sport: 'run' })
+        cur = S().trackers.find((t) => t.uri === form.uri).value
+        ok(!('entryMode' in cur) && !('entryMode' in (sentFor(form) || {})), 'nor makes a plain form a workout')
+        const before = JSON.stringify(S().trackers.find((t) => t.uri === form.uri).value)
+        await store.updateTracker(form, { name: 'Lifts' })
+        const after = S().trackers.find((t) => t.uri === form.uri).value
+        ok(JSON.stringify({ ...after, updatedAt: null }) === JSON.stringify({ ...JSON.parse(before), updatedAt: null }), 'an update that says nothing of the mode writes the record as before')
+      } finally {
+        store.resetTrackers()
+        for (const [k, d] of Object.entries(saved)) {
+          if (d) Object.defineProperty(globalThis, k, d)
+          else delete globalThis[k]
+        }
+      }
+    })
+  }
+} else console.log('workouts · the store  (skipped: esbuild is not installed)')
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) {

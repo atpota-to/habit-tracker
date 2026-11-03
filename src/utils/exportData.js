@@ -8,6 +8,7 @@ import { cricketState } from './cricket.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { figureUnit, isMeasured, storedToDisplayNumber } from './figures.js'
 import { privateFieldKeys, privatePartsHold, publicRow, publicValueOf, unjoinRow } from './fieldPrivacy.js'
+import { isMovingField } from './workout.js'
 
 export function downloadFile(filename, mime, content) {
   const blob = new Blob([content], { type: mime })
@@ -61,7 +62,10 @@ function gameScale(v) {
 // column (D-24, D-25) is in the exporter's units (their own pin, else their
 // system's), the unit named in its column head; a free-text one is as stored.
 // A form's rows are the owner's joined ones (D-26, P8.3), so a private
-// column's values are in its own column like any other.
+// column's values are in its own column like any other. A workout (D-28) is
+// a form: its moving time is whole seconds as stored, its head saying so
+// ("moving (seconds)"), and its distance in the unit its sport reads (a
+// swim's "distance (m)").
 // The JSON exports below are the raw records. Pure: returns the CSV text.
 export function trackerCsv(tracker, entries, ctx = null) {
   const substrate = substrateOf(tracker)
@@ -86,7 +90,8 @@ export function trackerCsv(tracker, entries, ctx = null) {
     const keys = fields.map((f) => f.key)
     const scaleByKey = Object.fromEntries(fields.map((f) => [f.key, f.scale || 0]))
     const measured = new Set(keys.filter((k) => isMeasured(tracker, { field: k })))
-    head = ['date', 'time', ...keys.map((k) => (measured.has(k) ? `${k} (${figureUnit(tracker, { field: k })})` : k)), 'note']
+    const seconds = new Set(fields.filter((f) => isMovingField(tracker, f) && (f.unit || 's') === 's' && !f.scale).map((f) => f.key))
+    head = ['date', 'time', ...keys.map((k) => (measured.has(k) ? `${k} (${figureUnit(tracker, { field: k })})` : seconds.has(k) ? `${k} (seconds)` : k)), 'note']
     rows = (entries || []).map((e) => {
       const ev = e.value || {}
       const byKey = Object.fromEntries((ev.fields || []).map((fv) => [fv.key, fv]))

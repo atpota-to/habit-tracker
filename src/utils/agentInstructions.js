@@ -31,6 +31,11 @@
 // a part's URI or the part's collection. An `unlisted` column is written as
 // usual: its values are in the public entry. Every line about it is gated, so
 // an account with no private column gets the document it always did.
+//
+// Workouts (D-28, P8.5): a workout is a dataset with `entryMode` workout and
+// a `sport`, its columns the known workout fields. Its row in the table names
+// both and says `moving` is whole seconds; nothing else in the document
+// changes, so an account without a workout gets the document it always did.
 
 import { NS, TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
@@ -38,6 +43,7 @@ import { isSpaceUri } from './spaceUri.js'
 import { DIMENSIONS, DIMENSION_ORDER, UNITS, displayToStored, measureOfSpec, unitWords } from './units.js'
 import { figureUnit, measureFor } from './figures.js'
 import { privateFieldKeys } from './fieldPrivacy.js'
+import { isWorkout, storedSportOf } from './workout.js'
 
 // Substrates that keep `entry` records: `number` (one per day, deterministic
 // rkey upsert), `time` (many clock sessions per day, TID rkey), `list` (many
@@ -181,6 +187,24 @@ function privateReadNote(trackers) {
   keeps them in my private space, which these reads don't reach.`
 }
 
+// ---- workouts (D-28, P8.5) -------------------------------------------------
+// A sport id as the document may print it (another client's too), else null.
+const SPORT_ID_RE = /^[a-z][a-z0-9-]{0,31}$/
+
+// The table cell's clause for a workout, or '' for any other tracker: "; a
+// run workout (`entryMode` workout, `sport` run): `moving` is moving time in
+// whole seconds (scale 0)". The `moving` half only when it has that column
+// and it isn't private (privateGuidance names it then).
+function workoutGuidance(t) {
+  if (!isWorkout(t)) return ''
+  const stored = storedSportOf(t)
+  const sport = stored && SPORT_ID_RE.test(stored) ? stored : null
+  const what = sport ? `a ${sport} workout (\`entryMode\` workout, \`sport\` ${sport})` : 'a workout (`entryMode` workout)'
+  const moving = (t.value?.fields || []).find((f) => f && f.key === 'moving' && f.type === 'duration')
+  const said = moving && !privateColumns(t).includes('moving')
+  return `; ${what}${said ? ': `moving` is moving time in whole seconds (scale 0)' : ''}`
+}
+
 // The general paragraph: each dimension's base and scale, and every factor.
 function measuredSection() {
   const groups = []
@@ -231,7 +255,7 @@ function valueGuidance(t) {
   }
   if (substrate === 'dataset') {
     const measured = measuredColumns(t)
-    return `append a row (TID rkey); **omit \`value\`** — the data goes in \`fields[]\`; see the dataset section${measured.length ? `; ${measured.join('; ')}` : ''}${privateGuidance(t)}`
+    return `append a row (TID rkey); **omit \`value\`** — the data goes in \`fields[]\`; see the dataset section${measured.length ? `; ${measured.join('; ')}` : ''}${privateGuidance(t)}${workoutGuidance(t)}`
   }
 
   // number substrate — flavored by inputMethod

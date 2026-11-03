@@ -77,6 +77,7 @@ const FP = await import('../src/utils/fieldPrivacy.js')
 const MP = await import('../mcp/src/privacy.js')
 const { FIXTURE_VARIANTS } = await import('./preview/fixture.mjs')
 const { foreignCopy } = await import('../src/utils/trackerPage.js')
+const W = await import('../src/utils/workout.js')
 
 let failed = 0
 let passed = 0
@@ -832,6 +833,102 @@ check('agent access leaves a private column out, and says so (D-26)', () => {
     ok(forms.length > 0, 'the variant has a form with a private column')
     for (const t of forms) ok(row(doc, t.value.name).includes(`\`${AI.privateColumns(t)[0]}\``) && row(doc, t.value.name).includes('private: leave'), `${t.value.name}’s row names its private column`)
     ok(!doc.includes('/space/'), 'the fixture’s document has no space URI')
+  }
+})
+
+// Workouts (D-28, P8.5): a form with entryMode workout and a sport, its
+// columns the known workout fields.
+const workoutOf = (rkey, sport, extra = {}) => ({
+  substrate: 'dataset',
+  uri: `at://${PDID}/to.atpota.tracker.dataset/${rkey}`,
+  value: { name: W.getSport(sport)?.name || 'Workout', inputMethod: 'form', entryMode: 'workout', ...(sport ? { sport } : {}), fields: W.workoutColumns(sport || 'run'), metrics: W.defaultMetrics(sport), visibility: 'public', ...extra },
+})
+// The same tracker as a plain form: no mode, no sport.
+const asForm = (t) => {
+  const { entryMode: _m, sport: _s, ...value } = t.value
+  return { ...t, value }
+}
+
+check('agent access names a workout’s sport and its moving seconds, only for a workout (D-28)', () => {
+  const lift = { substrate: 'dataset', uri: `at://${PDID}/to.atpota.tracker.dataset/lift`, value: { name: 'Lift', inputMethod: 'form', fields: [{ key: 'exercise', type: 'text' }, { key: 'reps', type: 'number' }] } }
+  const water = { substrate: 'number', uri: `at://${PDID}/to.atpota.tracker.number/water`, value: { name: 'Water', inputMethod: 'value', unit: 'glasses', scale: 1 } }
+  const row = (doc, name) => doc.split('\n').find((l) => l.startsWith(`| ${name} |`)) || ''
+  const clause = (sport) => `; a ${sport} workout (\`entryMode\` workout, \`sport\` ${sport}): \`moving\` is moving time in whole seconds (scale 0)`
+  const running = workoutOf('run', 'run')
+  const swim = workoutOf('swim', 'swim', { name: 'Pool swims' })
+  try {
+    pinUnits('metric', PDID)
+    const doc = AI.buildAgentInstructions({ handle: 'x.test', did: PDID, trackers: [running, swim, lift, water] })
+    const r = row(doc, 'Running')
+    ok(r.endsWith(`${clause('run')} |`), `Running's row names a run workout and its moving seconds: ${r}`)
+    ok(r.includes('| Running | dataset | form |') && r.includes('`distance` measures distance: metres (`m`) at scale 3, e.g. 2.5 km → 2500000') && r.includes('`elevation` measures elevation'), 'its measured columns as a form’s')
+    const sw = row(doc, 'Pool swims')
+    ok(sw.endsWith(`${clause('swim')} |`) && sw.includes('e.g. 2.5 m → 2500'), `a swim's distance example in its sport's unit: ${sw}`)
+    pinUnits('imperial', PDID)
+    ok(row(AI.buildAgentInstructions({ did: PDID, trackers: [swim] }), 'Pool swims').includes('e.g. 2.5 yd → 2286'), 'imperial: in yards')
+    pinUnits('metric', PDID)
+    // Gated: the same trackers as plain forms read as they always did, and the clause is the only difference.
+    // (A swim's distance reads in metres only as a swim, so the comparison is a run's.)
+    const plain = AI.buildAgentInstructions({ handle: 'x.test', did: PDID, trackers: [asForm(running), lift, water] })
+    ok(!/workout|entryMode|sport/.test(plain), 'without a workout the document never says workout, entryMode or sport')
+    eq(AI.buildAgentInstructions({ handle: 'x.test', did: PDID, trackers: [running, lift, water] }).replace(clause('run'), ''), plain, 'the workout clause is the only difference')
+    eq(row(doc, 'Lift').split(' | ').at(-1), 'append a row (TID rkey); **omit `value`** — the data goes in `fields[]`; see the dataset section |', 'a plain form keeps today’s sentence')
+    ok(!AI.buildSkillFile({ handle: 'x.test', did: PDID, trackers: [asForm(running), lift, water] }).includes('workout'), 'nor the skill file')
+    // A private moving time, or none: the mode and sport alone; a private column is named as P8.3 names it.
+    const hrPriv = workoutOf('run2', 'run', { name: 'Runs', fields: W.workoutColumns('run').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f)) })
+    ok(row(AI.buildAgentInstructions({ did: PDID, trackers: [hrPriv] }), 'Runs').endsWith(`; \`hr\` is private: leave it out (the app keeps its values in my private space)${clause('run')} |`), 'a private heart rate is left out, the workout named after it')
+    const movPriv = workoutOf('run3', 'run', { name: 'Runs', fields: W.workoutColumns('run').map((f) => (f.key === 'moving' ? { ...f, visibility: 'private' } : f)) })
+    ok(row(AI.buildAgentInstructions({ did: PDID, trackers: [movPriv] }), 'Runs').endsWith('; `moving` is private: leave it out (the app keeps its values in my private space); a run workout (`entryMode` workout, `sport` run) |'), 'a private moving time: never told how to write it')
+    const noMoving = workoutOf('walk', 'walk', { fields: W.workoutColumns('walk', ['distance']) })
+    ok(row(AI.buildAgentInstructions({ did: PDID, trackers: [noMoving] }), 'Walking').endsWith('; a walk workout (`entryMode` workout, `sport` walk) |'), 'no moving column: nothing about it')
+    ok(row(AI.buildAgentInstructions({ did: PDID, trackers: [workoutOf('none', null, { name: 'Sessions' })] }), 'Sessions').endsWith('; a workout (`entryMode` workout): `moving` is moving time in whole seconds (scale 0) |'), 'no sport: a workout')
+    ok(row(AI.buildAgentInstructions({ did: PDID, trackers: [workoutOf('k', 'kayak', { name: 'Paddles' })] }), 'Paddles').includes('a kayak workout (`entryMode` workout, `sport` kayak)'), 'another client’s sport, by its id')
+    ok(row(AI.buildAgentInstructions({ did: PDID, trackers: [workoutOf('bad', 'Not | a sport', { name: 'Odd' })] }), 'Odd').includes('; a workout (`entryMode` workout)'), 'one that isn’t a sport’s id is never printed')
+    // In a space it is never named at all.
+    ok(!AI.buildAgentInstructions({ did: PDID, trackers: [{ ...running, space: PERSONAL }] }).includes('workout'), 'a workout in a space is never named')
+  } finally {
+    unpinUnits()
+  }
+  // The default fixture has no workout: its document says nothing of one.
+  const base = AI.buildSkillFile({ handle: 'alex.test', did: PREVIEW_DID, trackers: state.trackers })
+  ok(!/workout|entryMode/.test(base), 'the default fixture’s document names no workout')
+  // The harness's workouts variant, once it exists: Running's row names a run workout.
+  if (FIXTURE_VARIANTS.includes('workouts')) {
+    const fx3 = buildFixture(PREVIEW_DID, now, { variant: 'workouts' })
+    const doc = AI.buildSkillFile({ handle: 'alex.test', did: PREVIEW_DID, trackers: fx3.snapshot.trackers })
+    for (const [name, sport] of [['Running', 'run'], ['Cycling', 'ride'], ['Pool swims', 'swim']]) ok(row(doc, name).includes(`a ${sport} workout (\`entryMode\` workout, \`sport\` ${sport})`), `the workouts variant: ${name} is a ${sport} workout`)
+  }
+})
+
+check('a workout’s CSV: moving time in seconds, a swim’s distance in m or yd (D-28)', () => {
+  const running = workoutOf('run', 'run')
+  const swim = workoutOf('swim', 'swim', { name: 'Pool swims' })
+  const rows = [{ value: { date: '2026-10-17', createdAt: '2026-10-17T07:30:00.000Z', fields: [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }, { key: 'hr', value: 148 }] } }]
+  const swims = [{ value: { date: '2026-10-17', createdAt: '2026-10-17T07:30:00.000Z', fields: [{ key: 'distance', value: 1500000 }, { key: 'moving', value: 1680 }] } }]
+  try {
+    pinUnits('metric', PDID)
+    let lines = trackerCsv(running, rows).split('\n')
+    eq(lines[0], 'date,time,distance (km),moving (seconds),elevation (m),hr,note', 'the moving head says seconds')
+    eq(lines[1], '2026-10-17,08:30:00,10.2,3130,,148,', 'whole seconds as stored')
+    lines = trackerCsv(swim, swims).split('\n')
+    eq(lines[0], 'date,time,distance (m),moving (seconds),note', 'a swim’s distance in metres')
+    eq(lines[1], '2026-10-17,08:30:00,1500,1680,')
+    pinUnits('imperial', PDID)
+    eq(trackerCsv(running, rows).split('\n')[0], 'date,time,distance (mi),moving (seconds),elevation (ft),hr,note')
+    lines = trackerCsv(swim, swims).split('\n')
+    eq(lines[0], 'date,time,distance (yd),moving (seconds),note', 'in yards on imperial')
+    eq(lines[1], '2026-10-17,08:30:00,1640.41994751,1680,')
+    pinUnits('metric', PDID)
+    // Gated: the same columns on a plain form read as they always did.
+    eq(trackerCsv(asForm(running), rows).split('\n')[0], 'date,time,distance (km),moving,elevation (m),hr,note', 'a plain form’s duration column keeps its head')
+    eq(trackerCsv(asForm(swim), swims).split('\n')[0], 'date,time,distance (km),moving,note', 'and its distance its km')
+    eq(trackerCsv(asForm(running), rows).split('\n').slice(1), trackerCsv(running, rows).split('\n').slice(1), 'the cells are the same')
+    // The JSON is the raw records, a workout's as any form's.
+    const doc = trackerJsonDocument(running, rows, new Date('2026-10-18T20:20:00Z'))
+    eq(doc.tracker.value, running.value)
+    eq(doc.entries.map((e) => e.value), rows.map((r) => r.value))
+  } finally {
+    unpinUnits()
   }
 })
 

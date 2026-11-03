@@ -539,6 +539,8 @@ function unscaleFieldValue(fv, schema) {
 // tracker that measures (D-24) carries its `measure` (null for free text), its
 // `dimension` and the owner's pin `unitOverride`; its `unit`/`scale` are the
 // dimension's base and scale, whatever the record says (as the app reads it).
+// A dataset carries its `entryMode` when the record names one, and a workout
+// (D-28: `entryMode` workout) its `sport`; neither key is there otherwise.
 function normalizeTracker(substrate, r) {
   const v = r.value || {}
   const measure = substrate === 'number' ? measureOfTracker(v) : null
@@ -548,6 +550,9 @@ function normalizeTracker(substrate, r) {
     rkey: r.rkey,
     name: v.name || '(unnamed)',
     inputMethod: v.inputMethod || (substrate === 'dataset' ? 'form' : substrate === 'time' ? 'clock' : null),
+    // A dataset's entry mode and a workout's sport (D-28), when the record says.
+    entryMode: (substrate === 'dataset' && typeof v.entryMode === 'string' && v.entryMode) || undefined,
+    sport: (substrate === 'dataset' && v.entryMode === 'workout' && typeof v.sport === 'string' && v.sport.trim()) || undefined,
     unit: measure ? measure.base : v.unit || null,
     scale: measure ? measure.scale : v.scale || 0,
     measure,

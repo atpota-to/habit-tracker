@@ -8,6 +8,7 @@ import { astVars, rollupAstsFor } from './dataset.js'
 import { isDimension, measureFields } from './units.js'
 import { figureUnit, isMeasured, measureFor } from './figures.js'
 import { challengeCountProblem, stripForTemplate } from './fieldPrivacy.js'
+import { isWorkout, storedSportOf } from './workout.js'
 
 // A short human label for how a challenge ranks participants, derived from its
 // substrate + goal (parallels src/utils/goals.js goal types). A measured
@@ -154,6 +155,12 @@ export function rankParticipants(rows) {
  * Nor does a column carry its `visibility` (P8.3): the challenge lexicon's
  * `#field` has none, so a joiner's columns start at their own defaults
  * (fieldPrivacy#stripForTemplate).
+ *
+ * A workout's `entryMode` and `sport` (D-28, P8.5) ride too, right after
+ * `inputMethod` as the lexicon's `#template` declares them, so a challenge
+ * made from a workout clones a workout. They are not keys here: only a
+ * workout carries them (a cricket game's `entryMode` never rides), so every
+ * other template is as it was.
  */
 export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']
 
@@ -184,7 +191,22 @@ function pickTemplate(v) {
   }
   // A column's visibility is its owner's (P8.3); the challenge's #field has none.
   if (Array.isArray(tpl.fields)) tpl.fields = stripForTemplate(tpl.fields)
-  return tpl
+  return isWorkout(v) ? withWorkout(tpl, v) : tpl
+}
+
+// A workout's template (D-28): its mode and sport after the input method.
+function withWorkout(tpl, v) {
+  const { inputMethod, ...rest } = tpl
+  const sport = storedSportOf(v)
+  return { ...(inputMethod !== undefined ? { inputMethod } : {}), entryMode: 'workout', ...(sport ? { sport } : {}), ...rest }
+}
+
+// The workout keys a metric holder carries (D-28), so a swim's distance reads
+// in metres or yards (units.js#SPORT_DISTANCE_UNITS); {} for anything else.
+function workoutKeys(v) {
+  if (!isWorkout(v)) return {}
+  const sport = storedSportOf(v)
+  return { entryMode: 'workout', ...(sport ? { sport } : {}) }
 }
 
 /** The template subset lifted off an existing tracker record. */
@@ -236,7 +258,10 @@ const METRIC_NUMERIC_TYPES = ['number', 'rating', 'duration', 'toggle']
  * The active metric a challenge is built around:
  * `{ substrate, inputMethod, scale (0..6), unit, rating, fields, rollups }`,
  * plus `dimension` when it measures (D-24), its unit and scale then the
- * dimension's base ones whatever the source says (and never a pin).
+ * dimension's base ones whatever the source says (and never a pin). A
+ * workout's (D-28) also carries `entryMode` and `sport` after the input
+ * method, so its columns read as the sport's (a swim's distance in metres
+ * or yards).
  *
  * The source is the first of `tracker` (from a tracker), `challenge` (an
  * existing challenge's stored template; its substrate is fixed once created)
@@ -257,6 +282,7 @@ export function metricFor({ tracker = null, challenge = null, draft = null } = {
       {
         substrate: substrateOf(tracker),
         inputMethod: v.inputMethod || null,
+        ...workoutKeys(substrateOf(tracker) === 'dataset' ? v : null),
         scale: clampScale(v.scale),
         unit: v.unit || '',
         rating: v.rating || null,
@@ -272,6 +298,7 @@ export function metricFor({ tracker = null, challenge = null, draft = null } = {
       {
         substrate: challenge.value?.substrate,
         inputMethod: t.inputMethod || null,
+        ...workoutKeys(challenge.value?.substrate === 'dataset' ? t : null),
         scale: clampScale(t.scale),
         unit: t.unit || '',
         rating: t.rating || null,
@@ -289,6 +316,7 @@ export function metricFor({ tracker = null, challenge = null, draft = null } = {
     {
       substrate: d.substrate,
       inputMethod: d.inputMethod,
+      ...workoutKeys(d.substrate === 'dataset' ? d : null),
       scale: clampScale(cfg.scale),
       unit: cfg.unit || '',
       rating: cfg.rating || null,

@@ -35,6 +35,7 @@ import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
 import { cleanFieldPrivacy, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, resplitRow, splitRow, stripForTemplate, unjoinRow } from '../utils/fieldPrivacy.js'
 import { challengeProgressFor } from '../utils/challenge.js'
+import { SPORT_IDS, defaultMetrics } from '../utils/workout.js'
 import { areaMembers, areaPartGate, areasWith, canJoinArea, folderPartFor, folderPartOf as partOfFolder, folderPartUri, isAreaFolder, joinedOrder, partsOfGoneFolders, privateUnsavedWords, splitMembers, templateFolderMembers, templateSeedItems } from '../utils/areas.js'
 import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
 import * as spaceSvc from '../services/spaceService.js'
@@ -3393,6 +3394,13 @@ export async function updateTracker(tracker, fields) {
   // Private fields (D-26), as in createTracker: deletes only.
   const record = cleanFieldPrivacy(substrate, cleanMeasure(substrate, { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }), { inSpace: !!space })
   if ('prompt' in fields) cleanPrompt(record)
+  // A form's entry mode is fixed at create (D-28): a workout stays one and a
+  // plain form never becomes one, whatever an update says (its settings never
+  // offer it: trackerForm.js#locksFor).
+  if (substrate === 'dataset' && 'entryMode' in fields) {
+    if (cur.value?.entryMode === undefined) delete record.entryMode
+    else record.entryMode = cur.value.entryMode
+  }
   // The leak rule, as in createTracker.
   if (record.source?.uri && !canReference(space, record.source.uri)) delete record.source
   if ('milestones' in fields && Array.isArray(record.milestones)) record.milestones = stripLinkedDone(keepReachableLinks(record.milestones, space))
@@ -4016,8 +4024,22 @@ export async function joinChallengeByClone(challenge, displayName) {
     record.inputMethod =
       tpl.inputMethod || (substrate === 'dataset' ? 'form' : substrate === 'time' ? 'clock' : 'value')
   }
+  // A workout's template (D-28, P8.5) clones a workout: its mode and its
+  // sport (one this app knows) after the input method, as a made one reads.
+  const workout = substrate === 'dataset' && tpl.entryMode === 'workout'
+  if (workout) {
+    record.entryMode = 'workout'
+    if (SPORT_IDS.includes(tpl.sport)) record.sport = tpl.sport
+  }
   for (const k of ['unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups']) {
     if (tpl[k] !== undefined) record[k] = tpl[k]
+  }
+  // A workout takes no totals, and its tiles are its sport's default metrics:
+  // the template never carries metrics (they are its owner's), so the clone
+  // gets the ones a new workout of the sport starts with.
+  if (workout) {
+    delete record.rollups
+    record.metrics = defaultMetrics(record.sport ?? null)
   }
   // A template's columns carry no visibility (D-26): the clone's start public.
   if (record.fields !== undefined) record.fields = stripForTemplate(record.fields)

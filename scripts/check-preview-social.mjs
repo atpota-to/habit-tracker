@@ -23,7 +23,12 @@
  * in the personal space at Body's rkey, Resting pulse after Weight, the
  * snapshot holding it with --spaces or --spaces off and nothing without
  * either; no public record changing; area:, the --all rows, README and
- * --help), the friends' check-in
+ * --help), the P8.5 `workouts` variant (Running, Cycling and Pool swims:
+ * the sport's own columns and metrics from src/utils/workout.js, form rows
+ * in base units, Running last in the evening check-in and evening:done's
+ * run at 21:14, New area's Running and Cycling templates finding them, the
+ * shot names, the clashes, README and --help; nothing else changing), the
+ * friends' check-in
  * occurrences, nothing dated after `now`, and determinism; and signed out
  * (P6.19, --logged-out): the names (two addresses never one file), the
  * screen keys and the addresses a public page stays at, the BFF's 401s, the
@@ -70,9 +75,10 @@ if (process.env.CHECK_PREVIEW_SOCIAL_CHILD !== '1') {
   process.exit(r.status ?? 1)
 }
 
-const { ARTBOARD_NOW, BLOCKED, C: FC, FIXTURE_VARIANTS, MEASURED, PREVIEW_DID, areaParts, buildFixture, buildSpaceFixture, pulseUri, rideParts, rideUri, variantFlags } = await import('./preview/fixture.mjs')
+const { ARTBOARD_NOW, BLOCKED, C: FC, FIXTURE_VARIANTS, MEASURED, PREVIEW_DID, areaParts, at, buildFixture, buildSpaceFixture, dateKey, dayOf, pulseUri, rideParts, rideUri, variantFlags } = await import('./preview/fixture.mjs')
 const FP = await import('../src/utils/fieldPrivacy.js')
 const AR = await import('../src/utils/areas.js')
+const W = await import('../src/utils/workout.js')
 const S = await import('./preview/socialFixture.mjs')
 const A = await import('./preview/appview.mjs')
 const { makeSocialNet } = await import('./preview/socialNet.mjs')
@@ -215,7 +221,7 @@ await check("Alex: the AppView level is D16's (4160, Level 9 Committed, 340 to 1
 })
 
 await check('parity holds on the variants too (each the SQL sum over the indexed rows)', () => {
-  for (const variant of ['evening:done', 'journal', 'depth,legacy-extra', 'connected', 'dashboards', 'measured', 'metrics', 'metrics,measured']) {
+  for (const variant of ['evening:done', 'journal', 'depth,legacy-extra', 'connected', 'dashboards', 'measured', 'metrics', 'metrics,measured', 'workouts', 'workouts,evening:done', 'workouts,measured', 'workouts,private-fields']) {
     const b = buildFixture(PREVIEW_DID, now, { variant })
     const v = A.buildAppView(S.buildSocialFixture(b, now))
     eq(v.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID).xp, deriveLeveling(b.snapshot).xp, variant)
@@ -1473,6 +1479,193 @@ await check('areas: a part’s write is a space write (--writes public:false); a
   ok(/\| record permalinks \|[^\n]*\| [^\n]*`area`[^\n]*\|$/m.test(readme) && !readme.includes('`trackers` (at `/trackers?group=folder`)'), 'the README’s --all row expects area')
   ok(readme.includes('`to.atpota.tracker.folderPart`') && readme.includes('Body\'s area part'), 'the README’s personal space names the part')
   ok(help.includes('area:<Name> (folder:<Name> too) an area’s page') && help.includes('areas (with --spaces Body’s private part lists Resting pulse; with --spaces off it is only in the snapshot)'), '--help has the shortcut and the variant')
+})
+
+// ------------------------------------------------- workouts (P8.5): workouts
+
+const WK = [
+  ['Running', 'run', 'brick'],
+  ['Cycling', 'ride', 'mustard'],
+  ['Pool swims', 'swim', 'slate'],
+]
+const WK_NAMES = new Set(WK.map(([n]) => n))
+const wkBase = buildFixture(PREVIEW_DID, now, { variant: 'workouts' })
+const wkNamed = (f, name) => f.snapshot.trackers.find((t) => t.value.name === name)
+const wkUris = (f) => new Set(f.snapshot.trackers.filter((t) => WK_NAMES.has(t.value.name)).map((t) => t.uri))
+const wkRows = (f, name) => f.records[ENTRY].filter((e) => e.value.tracker === wkNamed(f, name).uri)
+const wkToday = dateKey(dayOf(now, 0))
+const wkMonday = dateKey(dayOf(now, (now.getDay() + 6) % 7))
+const wkVal = (e, key) => e.value.fields.find((fv) => fv.key === key)?.value ?? null
+const eveningOf = (f) => f.snapshot.checkins.value.checkins.find((c) => c.id === 'evening')
+const tonightOf = (f) => f.snapshot.checkinRecords.find((o) => o.value.checkin === 'evening' && o.value.date === wkToday) || null
+const refusal = (variant) => {
+  try {
+    buildFixture(PREVIEW_DID, now, { variant })
+  } catch (e) {
+    return e.message
+  }
+  return ''
+}
+
+await check('workouts (P8.5): listed, brings nothing, refused with no-trackers and all-archived; everything but the three and the evening check-in is the default’s', () => {
+  ok(FIXTURE_VARIANTS.includes('workouts'), 'listed')
+  eq([...variantFlags('workouts')], ['workouts'], 'brings nothing')
+  for (const bad of ['no-trackers,workouts', 'all-archived,workouts']) ok(/doesn't go with .*workouts/.test(refusal(bad)), `${bad} is refused (${refusal(bad)})`)
+  eq(refusal('workouts,private-fields,evening:done,measured,areas'), '', 'and combines with the rest')
+  // The records: the three trackers and their rows added, the check-ins singleton changed, nothing else.
+  const mine = wkUris(wkBase)
+  const strip = (records) => Object.fromEntries(Object.entries(records).map(([c, rows]) => [c, c === FC.checkins ? [] : rows.filter((r) => !mine.has(r.uri) && !mine.has(r.value?.tracker))]))
+  eq(JSON.stringify(strip(wkBase.records)), JSON.stringify(strip(base.records)), 'every other record is the default’s')
+  eq([wkBase.records[FC.dataset].length - base.records[FC.dataset].length, wkBase.records[ENTRY].length - base.records[ENTRY].length], [3, 26], 'three datasets and their 26 rows')
+  const { snapshot: s } = wkBase
+  eq(JSON.stringify(s.trackers.filter((t) => !mine.has(t.uri))), JSON.stringify(base.snapshot.trackers), 'the other trackers, in the store’s order')
+  eq(JSON.stringify(Object.fromEntries(Object.entries(s.entriesByTracker).filter(([u]) => !mine.has(u)))), JSON.stringify(base.snapshot.entriesByTracker), 'their entries')
+  for (const k of ['folders', 'challenges', 'participations', 'follows', 'blocks', 'dashboards', 'widgets', 'entryParts', 'checkinRecords', 'preferences', 'progress', 'profile', 'runningTimer']) eq(JSON.stringify(s[k]), JSON.stringify(base.snapshot[k]), k)
+  eq(wkBase.storage, base.storage, 'this device’s keys')
+  eq(JSON.stringify(buildSpaceFixture(PREVIEW_DID, now, { variant: 'workouts' })), JSON.stringify(plainSpaces), 'nothing in the spaces')
+  eq(JSON.stringify(buildFixture(PREVIEW_DID, now, { variant: 'workouts,measured' }).snapshot.trackers.filter((t) => WK_NAMES.has(t.value.name))), JSON.stringify(s.trackers.filter((t) => mine.has(t.uri))), 'measured leaves them as they are: in base units already')
+  eq([deriveLeveling(s).xp, deriveLeveling(s).xp - deriveLeveling(base.snapshot).xp], [4520, 360], 'XP 4520: 20 a tracker, 12 a day with rows (11, 8 and 6)')
+})
+
+await check('workouts: three public datasets, entryMode workout and their sport, the sport’s own columns and metrics (workout.js), no pin, no prompt, in no folder, board or challenge', () => {
+  for (const [name, sport, color] of WK) {
+    const t = wkNamed(wkBase, name)
+    ok(t && t.substrate === 'dataset' && t.uri.includes(`/${FC.dataset}/`), `${name} is a dataset`)
+    eq([t.value.inputMethod, t.value.entryMode, t.value.sport, t.value.color, t.value.visibility], ['form', 'workout', sport, color, 'public'], name)
+    ok(W.isWorkout(t) && W.sportOf(t).id === sport, `${name}: workout.js reads a ${sport}`)
+    eq(t.value.fields, W.workoutColumns(sport), `${name}: the sport’s default columns`)
+    eq(t.value.metrics, W.defaultMetrics(sport), `${name}: the sport’s default metrics`)
+    ok(!('prompt' in t.value) && !('goal' in t.value) && !('rollups' in t.value), `${name}: no prompt (the sport’s question asks), no goal, no totals`)
+  }
+  eq(wkNamed(wkBase, 'Cycling').value.fields.find((f) => f.key === 'cadence').unit, 'rpm', 'a ride’s cadence in rpm')
+  eq(wkNamed(wkBase, 'Pool swims').value.fields.map((f) => f.key), ['distance', 'moving'], 'a swim’s two')
+  ok(!JSON.stringify(wkBase.records).includes('unitOverride'), 'no pin anywhere')
+  const mine = wkUris(wkBase)
+  const named = JSON.stringify([wkBase.snapshot.folders, wkBase.snapshot.widgets, wkBase.snapshot.participations, wkBase.snapshot.challenges])
+  ok([...mine].every((u) => !named.includes(u)), 'in no folder, board or challenge')
+  const inCheckins = wkBase.snapshot.checkins.value.checkins.flatMap((c) => c.trackers).filter((u) => mine.has(u))
+  eq(inCheckins, [wkNamed(wkBase, 'Running').uri], 'only Running is asked, in one check-in')
+})
+
+await check('workouts: their rows, form rows in base units: Running twelve over the last month (two on Thursday, none today, 27.5 km over four this week), Cycling eight, Pool swims six', () => {
+  const rkeys = new Set()
+  for (const [name] of WK) {
+    const t = wkNamed(wkBase, name)
+    const keys = t.value.fields.map((f) => f.key)
+    for (const e of wkRows(wkBase, name)) {
+      const v = e.value
+      eq([v.trackerKind, v.visibility, 'value' in v, 'startedAt' in v, 'endedAt' in v], ['dataset', 'public', false, false, false], `${name} ${v.date}: a form row, no value, no clock (a manual log)`)
+      eq(v.fields.map((fv) => fv.key), keys, `${name} ${v.date}: every column, in column order`)
+      ok(v.fields.every((fv) => Number.isInteger(fv.value) && fv.value > 0), `${name} ${v.date}: whole stored numbers`)
+      ok(Date.parse(v.createdAt) <= now.getTime() && dateKey(new Date(v.createdAt)) === v.date, `${name} ${v.date}: logged before now, on its day`)
+      ok(!rkeys.has(e.uri.split('/').pop()), `${name} ${v.date}: its own rkey`)
+      rkeys.add(e.uri.split('/').pop())
+    }
+  }
+  const run = wkRows(wkBase, 'Running')
+  const days = run.map((e) => e.value.date)
+  eq([run.length, new Set(days).size, days.includes(wkToday), days.filter((d) => d === dateKey(dayOf(now, 3))).length], [12, 11, false, 2], 'Running: twelve runs on eleven days, none today, two on Thursday')
+  ok(days.every((d) => d >= dateKey(dayOf(now, 31))), 'all over the last month')
+  const week = run.filter((e) => e.value.date >= wkMonday)
+  eq([week.length, week.reduce((n, e) => n + wkVal(e, 'distance'), 0)], [4, 27500000], 'this week: four runs, 27.5 km (metres at scale 3)')
+  for (const e of run) {
+    const km = wkVal(e, 'distance') / 1e6
+    const pace = wkVal(e, 'moving') / km
+    ok(km >= 5 && km <= 21.1 && pace >= 285 && pace <= 370, `${e.value.date}: ${km} km at ${pace.toFixed(0)} s/km (5 to 21.1 km, 4:45 to 6:10 /km)`)
+    ok(wkVal(e, 'elevation') >= 20000 && wkVal(e, 'elevation') <= 250000 && wkVal(e, 'hr') >= 140 && wkVal(e, 'hr') <= 170, `${e.value.date}: 20 to 250 m up, 140 to 170 bpm`)
+  }
+  const tue = run.find((e) => e.value.date === dateKey(dayOf(now, 5)))
+  eq(W.rowFigure(wkNamed(wkBase, 'Running'), tue, { system: 'metric' }), '10.2 km · 52:10 · 5:07 /km', 'Tuesday’s run, as workout.js reads it')
+  eq(W.rowFigure(wkNamed(wkBase, 'Running'), tue, { system: 'imperial' }), '6.34 mi · 52:10 · 8:14 /mi', 'and on imperial')
+  const rides = wkRows(wkBase, 'Cycling')
+  eq(rides.length, 8, 'Cycling: eight rides')
+  for (const e of rides) {
+    const km = wkVal(e, 'distance') / 1e6
+    const kmh = km / (wkVal(e, 'moving') / 3600)
+    ok(km >= 20 && km <= 80.5 && kmh >= 22 && kmh <= 30 && wkVal(e, 'cadence') >= 75 && wkVal(e, 'cadence') <= 95, `${e.value.date}: ${km} km at ${kmh.toFixed(1)} km/h`)
+  }
+  const swims = wkRows(wkBase, 'Pool swims')
+  eq(swims.length, 6, 'Pool swims: six')
+  for (const e of swims) {
+    const m = wkVal(e, 'distance') / 1000
+    const per100 = wkVal(e, 'moving') / (m / 100)
+    ok(m >= 1000 && m <= 2500 && per100 >= 105 && per100 <= 130, `${e.value.date}: ${m} m at ${per100.toFixed(0)} s/100 m (1:45 to 2:10)`)
+  }
+  const lastSwim = swims.find((e) => e.value.date === dateKey(dayOf(now, 4)))
+  eq(['metric', 'imperial'].map((system) => W.rowFigure(wkNamed(wkBase, 'Pool swims'), lastSwim, { system })), ['2,200 m · 38:30 · 1:45 /100 m', '2,406 yd · 38:30 · 1:36 /100 yd'], 'a swim reads metres or yards, per 100')
+  const lastRide = rides.find((e) => e.value.date === dateKey(dayOf(now, 2)))
+  eq(['metric', 'imperial'].map((system) => W.rowFigure(wkNamed(wkBase, 'Cycling'), lastRide, { system })), ['55.6 km · 2:03:33 · 27.0 km/h', '34.55 mi · 2:03:33 · 16.8 mph'], 'a ride reads a speed')
+  // With every variant that adds a form row: no two rows share an rkey.
+  const all = buildFixture(PREVIEW_DID, now, { variant: 'workouts,private-fields,evening:done,journal' }).records[ENTRY].map((e) => e.uri)
+  eq(new Set(all).size, all.length, 'every entry its own rkey beside Strength’s and Ride’s')
+})
+
+await check('workouts: Running joins the evening check-in last (after Ride with private-fields); evening:6 leaves its card to do, evening:done answers it with today’s only run, at 21:14', () => {
+  const running = wkNamed(wkBase, 'Running')
+  eq(eveningOf(wkBase).trackers, [...eveningOf(base).trackers, running.uri], 'Running last')
+  eq(wkBase.snapshot.checkins.value.updatedAt, at(now, 0, 18).toISOString(), 'added this evening, before it asks (as Ride is)')
+  eq(tonightOf(wkBase), null, 'tonight not started')
+  const pf = buildFixture(PREVIEW_DID, now, { variant: 'workouts,private-fields' })
+  eq(eveningOf(pf).trackers, [...eveningOf(base).trackers, wkNamed(pf, 'Ride').uri, wkNamed(pf, 'Running').uri], 'with private-fields: Ride, then Running')
+  const six = buildFixture(PREVIEW_DID, now, { variant: 'workouts,evening:6' })
+  eq(tonightOf(six).value.answered, eveningOf(base).trackers, 'evening:6: the six answered, Running to do')
+  ok(!wkRows(six, 'Running').some((e) => e.value.date === wkToday), 'evening:6: no run today')
+  const done = buildFixture(PREVIEW_DID, now, { variant: 'workouts,evening:done' })
+  const occ = tonightOf(done).value
+  const today = wkRows(done, 'Running').filter((e) => e.value.date === wkToday)
+  eq(today.length, 1, 'evening:done: one run today')
+  eq([occ.answered.at(-1), occ.entries.at(-1), today[0].value.createdAt, occ.finishedAt], [running.uri, today[0].uri, at(now, 0, 21, 14).toISOString(), at(now, 0, 21, 14).toISOString()], 'answered at 21:14, inside the occurrence')
+  eq(W.rowFigure(wkNamed(done, 'Running'), today[0], { system: 'metric' }), '5 km · 26:15 · 5:15 /km', 'tonight’s run')
+  const both = buildFixture(PREVIEW_DID, now, { variant: 'workouts,private-fields,evening:done' })
+  eq(tonightOf(both).value.answered.slice(-2), [wkNamed(both, 'Ride').uri, wkNamed(both, 'Running').uri], 'with private-fields: Ride, then Running, both at 21:14')
+})
+
+await check('workouts: New area’s Running template finds Running ("You have Running: it joins the area.") and Cycling Cycling; the default fixture has neither', () => {
+  const words = (id, f) => AR.templateDraft(id, { trackers: f.snapshot.trackers }).map((r) => [r.name, r.description])
+  eq(words('running', wkBase), [['Running', 'You have Running: it joins the area.'], ['Resting heart rate', null], ['Sleep', null], ['Race training plan', null]])
+  eq(words('cycling', wkBase), [['Cycling', 'You have Cycling: it joins the area.'], ['Resting heart rate', null], ['Sleep', null], ['Bike maintenance', null]])
+  ok(words('running', base).every(([, d]) => d === null) && words('cycling', base).every(([, d]) => d === null), 'the default: nothing to join')
+})
+
+await check('workouts: the shot names (tracker-running-workouts…), names found exactly (detail:Run is still Run), the clashes refused; README and --help', () => {
+  const args = ['detail:Running', 'detail:Cycling', 'detail:Pool swims', 'history:Running', 'log:Running', 'settings:Running/details', 'detail:Run', 'checkin:evening']
+  eq(listNames('--variant', 'workouts', ...args), ['tracker-running-workouts', 'tracker-cycling-workouts', 'tracker-pool-swims-workouts', 'tracker-running-history-workouts', 'tracker-running-log-workouts', 'tracker-running-edit-details-workouts', 'tracker-run-workouts', 'check-in-evening-workouts'])
+  const paths = shootList('--variant', 'workouts', 'detail:Running', 'detail:Run').stdout.trim().split('\n').map((l) => l.split('\t')[1])
+  eq(paths, [`/profile/${PREVIEW_DID}/${FC.dataset}/${wkNamed(wkBase, 'Running').rkey}`, `/profile/${PREVIEW_DID}/${FC.number}/${base.snapshot.trackers.find((t) => t.value.name === 'Run').rkey}`], 'Running and Run are two trackers')
+  const plain = shootList('detail:Running')
+  ok(plain.status === 1 && plain.stderr.includes('No tracker named "Running"'), 'only with the variant')
+  for (const bad of ['workouts,no-trackers', 'all-archived,workouts']) {
+    const r = shootList('--variant', bad, '/')
+    ok(r.status === 1 && r.stderr.includes("doesn't go with workouts"), `${bad} is refused: ${r.stderr.trim()}`)
+  }
+  eq(listNames('--variant', 'workouts,evening:done', 'done:evening', '--units', 'imperial'), ['check-in-evening-done-workouts-evening-done-units-imperial'])
+  // --all --variant workouts: every row of --all's, each with the variant (the
+  // areas row's with its own, first-run's as it is); --all alone as it was.
+  const rows = (...args) => {
+    const r = shootList('--all', ...args)
+    eq(r.status, 0, r.stderr)
+    return r.stdout.trim().split('\n').map((l) => l.split('\t'))
+  }
+  const withW = rows('--variant', 'workouts')
+  const plainAll = rows()
+  eq(withW.map(([, p, k]) => [p, k]), plainAll.map(([, p, k]) => [p, k]), '--all --variant: the same rows, landing on the same screens')
+  const named = new Set(withW.map(([n]) => n))
+  ok(['home-workouts', 'tracker-run-workouts', 'trackers-new-workouts', 'folder-body-areas-workouts-with-spaces', 'first-run', 'public-profile-alex', 'booting'].every((n) => named.has(n)), 'named with the variant; first-run’s, the signed-out and the boot screen’s as they were')
+  ok(plainAll.every(([n]) => !n.includes('workouts')), '--all alone names no variant')
+  for (const v of ['no-trackers', 'first-run', 'workouts,no-checkins']) {
+    const r = shootList('--all', '--variant', v)
+    ok(r.status === 1 && r.stderr.includes('takes away what the route table opens'), `--all --variant ${v} is refused: ${r.stderr.trim()}`)
+  }
+  const pfAll = shootList('--all', '--variant', 'private-fields')
+  ok(pfAll.status === 1 && pfAll.stderr.includes('needs --spaces'), '--all --variant private-fields: it needs --spaces, a scenario flag --all sets itself')
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  const help = shootList('--help').stdout.replace(/\s+/g, ' ')
+  ok(readme.includes('| `workouts` |') && readme.includes('`detail:Running`') && readme.includes('`"detail:Pool swims"`') && readme.includes('You have Running: it joins the area.') && readme.includes('XP 4520'), 'the README’s variant row')
+  ok(readme.includes('--click "A workout" --click Run --click Next') && readme.includes('--click "Lifts, meals" --click Next') && !readme.includes('Workouts, meals'), 'the README’s New tracker recipes: the workout, and the form by its new words')
+  ok(readme.includes('`private-fields` and `workouts` (which add or answer trackers)') && readme.includes('`private-fields`, `workouts` and `evening:*`'), 'the README’s clashes')
+  ok(help.includes('workouts (three workouts in base units: detail:Running, detail:Cycling, "detail:Pool swims"'), '--help has the variant')
+  ok(readme.includes('`--all --variant <v>` shoots every row with the variant too') && help.includes('with --variant, every row with the variant too'), 'README and --help: --all takes an adding variant')
+  ok(readme.includes('a press by the card\'s own name') && help.includes('a choice card\'s hidden radio through its label'), 'README and --help: a choice card pressed by its own name')
 })
 
 // The default fakes as they were before P8.3 (the digests of their JSON, at

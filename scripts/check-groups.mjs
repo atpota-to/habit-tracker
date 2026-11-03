@@ -35,6 +35,7 @@ const FG = await import('../src/utils/friendsGroups.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
 const U = await import('../src/utils/units.js')
+const W = await import('../src/utils/workout.js')
 
 let failed = 0
 let passed = 0
@@ -808,6 +809,64 @@ check('a form bound to a column or a total reads that column, never rows (P8.3�
   eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'rollup', key: 'load', aggregation: 'sum', targetValue: 900 } }), 'Reach 900', 'a total at scale 0, no unit')
   eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'count', targetValue: 12 } }), 'Reach 12 rows', 'a count still reads rows')
   eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'field', key: 'gone', aggregation: 'sum' } }), 'Most in total', 'a column that is gone reads no unit, not rows')
+})
+
+/* ---- workouts (D-28, P8.5) ---- */
+
+// A workout is a form with entryMode workout and a sport. Started from one, a
+// challenge's template carries both (never its columns' visibility, a pin or
+// its metrics), so joining by a copy makes a workout of the same sport and a
+// swim's distance reads in metres or yards; joining with one of yours is a
+// form's rule (a measured distance matches a measured distance).
+const workoutOf = (rkey, sport, extra = {}) => ({
+  substrate: 'dataset',
+  uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/${rkey}`,
+  rkey,
+  value: { $type: 'to.atpota.tracker.dataset', name: W.getSport(sport)?.name || 'Workout', icon: '🏃', inputMethod: 'form', entryMode: 'workout', sport, fields: W.workoutColumns(sport), metrics: W.defaultMetrics(sport), visibility: 'public', ...extra },
+})
+const mineRunning = workoutOf('wrun', 'run', { fields: W.workoutColumns('run').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f.key === 'distance' ? { ...f, unitOverride: 'mi' } : f)) })
+
+check('a workout: started from one, its template names the mode and the sport', () => {
+  const draft = { ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'most', name: 'Autumn runs' }
+  const f = G.challengeFields(draft, { trackers: [mineRunning] })
+  eq(f.substrate, 'dataset')
+  eq(Object.keys(f.template), ['inputMethod', 'entryMode', 'sport', 'fields'], 'input, mode, sport, columns')
+  eq([f.template.entryMode, f.template.sport], ['workout', 'run'])
+  eq(f.template.fields, W.workoutColumns('run'), 'its columns without the owner’s pin or a private column')
+  ok(!('metrics' in f.template) && f.icon === '🏃', 'no metrics; its icon on the challenge')
+  const form = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
+  const ff = G.challengeFields({ ...draft, trackerUri: form.uri }, { trackers: [form] })
+  eq(Object.keys(ff.template), ['inputMethod', 'fields'], 'a plain form’s template as it was')
+})
+
+check('a workout: a swim’s distance reads in metres or yards, a run’s in km or mi', () => {
+  const swim = workoutOf('wswim', 'swim')
+  const goal = { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 5000000 }
+  const of = (t) => ({ substrate: 'dataset', template: G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: t.uri, win: 'reach' }, { trackers: [t] }).template, goal, startDate: '2026-10-01', endDate: '2026-10-31' })
+  try {
+    U.setUnitsViewer({ system: 'metric' })
+    eq(G.whatWords(of(swim)), 'Reach 5,000 m')
+    eq(G.ruleLine(of(swim)), 'Reach 5,000 m between 1 and 31 October')
+    eq(G.whatWords(of(mineRunning)), 'Reach 5 km')
+    U.setUnitsViewer({ system: 'imperial' })
+    eq(G.whatWords(of(swim)), 'Reach 5,468 yd')
+    eq(G.challengeUnit(of(swim)), 'yd')
+    eq(G.whatWords(of(mineRunning)), 'Reach 3.11 mi', 'the template carries no pin: each reader’s own system')
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+})
+
+check('a workout: joining with yours is a form’s rule, the copy one tap away', () => {
+  const f = G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'reach', target: '100', name: 'Autumn runs' }, { trackers: [mineRunning] })
+  const challenge = { uri: 'at://did:plc:mira/to.atpota.tracker.challenge/wk', value: { ...f, goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, visibility: 'public' } }
+  const ride = workoutOf('wride', 'ride')
+  const freeKm = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/log`, rkey: 'log', value: { name: 'Log', inputMethod: 'form', fields: [{ key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 }], visibility: 'public' } }
+  const m = G.joinModel(challenge, [mineRunning, ride, freeKm], { spaceOf: (t) => t.space || null })
+  eq(m.options.map((o) => o.tracker.rkey), ['wrun', 'wride'], 'a measured distance counts, a free-text one doesn’t')
+  eq(m.options[0].title, 'Your Running tracker')
+  eq(m.defaultValue, mineRunning.uri)
+  eq(m.copy.title, 'A new tracker for this')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

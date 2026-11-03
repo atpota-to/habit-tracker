@@ -39,7 +39,9 @@ function valueHint(t) {
   if (t.kind === 'dataset') {
     // A private column (D-26) lives in the user's private space, out of reach here.
     const keys = privateColumnKeys(t.fields)
-    const hint = 'append a structured row with log_row (one value per field in the dataset schema)'
+    const hint = isWorkout(t)
+      ? `${t.sport ? `a ${t.sport} workout` : 'a workout'}: append a row with log_row; distance and elevation take a unit; moving is whole seconds`
+      : 'append a structured row with log_row (one value per field in the dataset schema)'
     return keys.length ? `${hint}; private columns (${keys.join(', ')}) can't be logged here` : hint
   }
   if (t.kind === 'list') {
@@ -65,6 +67,19 @@ function columnMeasure(f) {
   return m ? { dimension: m.dimension, unit: m.base, scale: m.scale, units: m.units } : {}
 }
 
+// A workout (D-28): a dataset whose entryMode is workout, its columns the
+// known workout fields (distance, moving, elevation, hr, hrMax, cadence,
+// calories). Its moving time is a duration column stored in whole seconds
+// (unit s, scale 0; another client's in another unit isn't said to be).
+const isWorkout = (t) => t.kind === 'dataset' && t.entryMode === 'workout'
+const isMoving = (t, f) => isWorkout(t) && f.key === 'moving' && f.type === 'duration' && (f.unit == null || f.unit === 's') && !f.scale
+
+// The keys list_trackers adds for a workout: its mode and sport (nothing for any other tracker).
+function workoutKeys(t) {
+  if (!isWorkout(t)) return {}
+  return { entryMode: 'workout', ...(t.sport ? { sport: t.sport } : {}) }
+}
+
 export function buildServer(getRepo) {
   const server = new McpServer(
     { name: 'tracker-mcp', version: '0.1.0' },
@@ -86,6 +101,8 @@ export function buildServer(getRepo) {
         `the server converts. A dataset column marked visibility private keeps its ` +
         `values in the user's private space, which this server can't read or write: ` +
         `log_row refuses it, and get_entries returns only what the public entry holds. ` +
+        `A WORKOUT is a DATASET with entryMode workout and a sport (run, ride, swim…): ` +
+        `log_row takes its distance and elevation with a unit and its moving time in whole seconds. ` +
         `Dates are the user's local YYYY-MM-DD.`,
     },
   )
@@ -105,7 +122,7 @@ export function buildServer(getRepo) {
     {
       title: 'List trackers',
       description:
-        'List the user\'s loggable trackers (number, time, list, and dataset substrates) with their AT-URIs, input methods, units, and value semantics. A tracker or column that measures shows its dimension and the units it accepts. A dataset column kept in the user\'s private space shows visibility: private and loggable: false; one kept off their profile shows visibility: unlisted (still logged as usual). Call this first to find the tracker to log to.',
+        'List the user\'s loggable trackers (number, time, list, and dataset substrates) with their AT-URIs, input methods, units, and value semantics. A tracker or column that measures shows its dimension and the units it accepts. A workout (a dataset with entryMode workout) shows its sport, and its moving column shows unit s (whole seconds). A dataset column kept in the user\'s private space shows visibility: private and loggable: false; one kept off their profile shows visibility: unlisted (still logged as usual). Call this first to find the tracker to log to.',
       inputSchema: {
         include_archived: z.boolean().optional().describe('Include archived trackers (default false).'),
       },
@@ -119,6 +136,7 @@ export function buildServer(getRepo) {
           kind: t.kind,
           uri: t.uri,
           ...(t.inputMethod ? { inputMethod: t.inputMethod } : {}),
+          ...workoutKeys(t),
           unit: t.unit,
           scale: t.scale,
           ...(t.measure ? { dimension: t.measure.dimension, units: t.measure.units, ...(t.unitOverride ? { ownerUnit: t.unitOverride } : {}) } : {}),
@@ -126,7 +144,7 @@ export function buildServer(getRepo) {
           ...(t.goal?.type ? { goal: t.goal.type } : {}),
           ...(t.vocabulary ? { vocabulary: t.vocabulary } : {}),
           ...(t.categories ? { categories: t.categories } : {}),
-          ...(t.fields ? { fields: t.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, ...columnMeasure(f), ...columnPrivacy(f) })) } : {}),
+          ...(t.fields ? { fields: t.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, ...columnMeasure(f), ...(isMoving(t, f) ? { unit: 's' } : {}), ...columnPrivacy(f) })) } : {}),
           ...(t.connected ? { autoTracked: true, loggable: false } : {}),
           ...(t.archived ? { archived: true } : {}),
           value_hint: valueHint(t),
@@ -196,7 +214,7 @@ export function buildServer(getRepo) {
     {
       title: 'Append a dataset row',
       description:
-        'Append one structured multi-field row to a DATASET tracker. Provide a value per field using the field\'s key (see the tracker\'s `fields` from list_trackers): numeric/rating/duration/toggle fields use `value` (a real number), text fields use `text`, choice fields use `choice`. A number field that measures (it shows a dimension) also needs `unit`. A private field (visibility: private, loggable: false) is refused, since its values are kept in the user\'s private space, which this server can\'t write: leave it out. Like log_note, nothing is overwritten — many rows per day. Omit date to use today.',
+        'Append one structured multi-field row to a DATASET tracker. Provide a value per field using the field\'s key (see the tracker\'s `fields` from list_trackers): numeric/rating/duration/toggle fields use `value` (a real number), text fields use `text`, choice fields use `choice`. A number field that measures (it shows a dimension) also needs `unit`. On a workout, distance and elevation take a unit, and moving is the moving time in whole seconds (no unit to convert). A private field (visibility: private, loggable: false) is refused, since its values are kept in the user\'s private space, which this server can\'t write: leave it out. Like log_note, nothing is overwritten — many rows per day. Omit date to use today.',
       inputSchema: {
         tracker: z.string().describe('The dataset tracker name or AT-URI (from list_trackers).'),
         fields: z

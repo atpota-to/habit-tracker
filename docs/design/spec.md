@@ -528,7 +528,10 @@ challenge rows, the screen header, Menu, Empty and PrivacyNote; New area
 from ResponsiveSheet, ChoiceGroup and CheckboxList); private spaces and groups;
 notifications; moderation; achievements and the leaderboard; the Bluesky
 composer; supporters and invites; export; units (the Units row and the
-Measures control, P8.1); metrics on a tracker (P8.2). Dark mode is §3.3a. What was decided while building
+Measures control, P8.1); metrics on a tracker (P8.2); workouts (P8.5,
+being built: the sport from ChoiceGroup and ChoiceCard, the columns from
+CheckboxList and Checkbox, the page, log body and card from a form's).
+Dark mode is §3.3a. What was decided while building
 them is below.
 
 **Amounts outside a check-in** (decided while building P3.8): when a tracker's
@@ -574,7 +577,8 @@ Just you).
   logged prints no words beside its month.
 - **One glyph and colour per tracker.** The artboards draw line glyphs, never
   the emoji. The glyph comes from a tracker's emoji, else a word in its name,
-  else how it is logged, else its substrate
+  else a workout's sport (the run glyph for every sport, §10.30), else how it
+  is logged, else its substrate
   (`utils/trackerGlyph.js#glyphNameFor`), and its colour is its label, else
   grey (`#colorIdOf`); every screen draws the same pair.
 - **The running clock.** One clock runs at a time: starting one stops and
@@ -698,7 +702,8 @@ Just you).
     template, each its name and blurb (Training, Writing, Art, Engineering,
     Family, Study, Garden, Farm, Kitchen, Music, Reading, Film and TV,
     Listening, Tasting, Games: first run's personas, named for what they
-    hold; each template carries its own blurb, which never repeats the
+    hold; then Running and Cycling, which first run never makes: Workouts
+    below; each template carries its own blurb, which never repeats the
     area's name); a choice only chooses (a tap or the arrow keys) and Next
     goes on, as New tracker's What kind does. Then Name (the template's, to change) and, for a template, Its
     trackers, every one ticked: one you already have reads "You have
@@ -1016,6 +1021,163 @@ Just you).
   - **Copies.** Duplicate keeps each column's visibility; Track this too
     and a challenge's template drop it, so the copy's columns start public
     within the copy's own visibility (§10.28).
+- **Workouts** (D-28, P8.5 and P8.7; being built, not yet verified). A
+  workout is a form (a dataset with `entryMode: "workout"` and a `sport`), so
+  everything a form does it does, in its sport's words, with the known
+  workout columns and its figures from P8.2's metrics. No artboard draws
+  any of it: the sport is built from ChoiceGroup and ChoiceCard as the
+  kinds are, the columns from CheckboxList and Checkbox beside the column
+  cards' Who can see it, and the page, the log sheet's body and the
+  check-in's card from a form's own (Section, List, ListRow, Field,
+  RepeatForm, the metric tiles). Routes and GPX or FIT import are P8.6,
+  not this.
+  - **The sports**, in this order: Run, Ride, Swim, Walk, Hike, Row
+    (`utils/workout.js#SPORTS`). Each sets a workout's words: its noun
+    ("run", "runs"), its question ("Did you run today?"), its no ("No run
+    today"), its template's name (Running, Cycling, Swimming, Walking,
+    Hiking, Rowing) and whether a row reads a pace (a run, a swim, a walk,
+    a hike, a row) or a speed (a ride). A sport another app wrote that this
+    one doesn't know reads as a workout ("Did you work out today?", "No
+    workout today", "2 workouts"), its pace per km or mi.
+  - **New tracker.** What kind has a tenth kind after A form: A workout,
+    "Runs, rides, swims", wearing the run glyph; A form's line is now
+    "Lifts, meals". Choosing it asks the sport under the kinds, inside step
+    1, so there are still four steps: Sport, the six as tiles in words, one
+    row high, brought into view as they appear without moving focus. Next
+    waits for one ("Pick a sport to continue"). A sport starts the
+    tracker from its template: the template's name (Running), its default
+    columns and its default metrics; choosing another sport swaps them,
+    keeping a name that was typed. The done step reads "A workout · Run".
+    The one page draws the sports under the kinds in What it tracks, and
+    its other sections wait for one. The six templates are also in the
+    idea search.
+  - **Details** is the form's: Name (the sport's template name as its
+    example), the check-in question, the colour, then Columns: a checkbox
+    for each known column the sport offers, in one fixed order (Distance,
+    Moving time, Elevation gain, Average heart rate, Maximum heart rate,
+    Cadence, Calories; a swim has no Cadence), each with the unit its owner
+    reads beside it (km or mi, a swim's or a row's m or yd, bpm, spm, or
+    rpm for a ride, kcal; none for Moving time, which is typed as a clock).
+    The sport's defaults start ticked: a run Distance, Moving time,
+    Elevation gain and Average heart rate; a ride those and Cadence; a swim
+    and a walk Distance and Moving time; a hike Distance, Moving time and
+    Elevation gain; a row Distance, Moving time and Average heart rate.
+    The words are fixed: no renaming, no retyping, no columns of its own
+    and no totals (a form stays for those). Each column that is on has a
+    card of its own under the checklist with P8.3's Who can see it ("Who
+    can see each column"). In New tracker, turning a column off takes the
+    default metrics it breaks with it, and on again brings them back.
+  - **Goal** is none by default. Reach starts on the week's distance in
+    the owner's units (20 km or 12 mi for a run, a walk or a hike, 100 km
+    or 60 mi for a ride, 5,000 m or yd for a swim, 20,000 m or yd for a
+    row), and a count counts the sport's nouns ("10 runs"). When and who is
+    a form's.
+  - **The made tracker** carries the sport's four metrics: "This week’s
+    distance", "Pace this month" (a ride's "Speed this month"), "Longest
+    run" and "Runs this week", in the sport's nouns. No goal.
+  - **Settings.** Details carries Sport, a select after Name; a sport
+    another app wrote stays offered as it is. Changing it changes the
+    words, the figure a row reads (a pace or a speed), what a cadence not
+    yet logged counts (spm or rpm), and the words of the default metrics
+    the owner hasn't touched ("Longest run" becomes "Longest ride", "Pace
+    this month" becomes "Speed this month" and loses its target); a metric
+    renamed or changed by hand stays as it is, and no stored figure
+    changes. How you log it reads "How it's logged" "A workout" (the mode
+    is fixed at create, whatever has been logged; the lock line follows
+    once something has), then the same Columns checklist: a stored column
+    turned off goes on Save, which asks first as a form's removal does
+    ("Remove Cadence?", "What was logged in them stays in your entries, but
+    it won't show anywhere." and the metrics that stop counting), and one
+    turned back on before saving is its stored self again. Each column's
+    Who can see it stays open, as P8.3 has it. Metrics is the form's
+    section.
+  - **The page** is a form's page in the sport's words. The head reads the
+    week: "This week", its distance ("27.5 km") and its count under it ("4
+    runs."); before the first one "No runs yet.", and in a week with none
+    "Last run Thursday." Under a weekly distance reach the head is the goal
+    ("17.3" "of 40 km", a bar, "22.7 km to go this week." or "Goal reached
+    this week."), and under a weekly streak the count against it ("2" "of
+    3 runs", "1 run to go this week."). The tiles are its metrics less what
+    the head says (one fact, one place): a new run's head says the week's
+    distance and count, so its tiles are "Pace this month" and "Longest
+    run". The month heading reads its distance and count ("63.2 km · 9
+    runs"; "No runs yet" for a month with none). There is no Last session
+    (History's first rows say it); Best reads Fastest, the best pace (a
+    ride's best speed) with its day ("4:52 /km"), and Longest only when no
+    tile shows it. History counts in the sport's nouns ("11 runs") and
+    reads each row as one line: its distance, moving time and pace or
+    speed ("10.2 km · 52:10 · 5:07 /km"; a swim "1,500 m · 28:00 · 1:52
+    /100 m"; a ride "24.3 km · 1:00:00 · 24.3 km/h"), breaking only between
+    its parts. The foot is "Log a run", with Same again ("Same again:
+    Thursday’s run", toasting "Logged the same run again"). Someone else's
+    workout reads "What it tracks" "Runs", with all its metrics as tiles
+    (no head to yield to).
+  - **The log sheet** is titled with the foot's words ("Log a run") over
+    the head's week ("This week: 27.5 km"): the day, as every log, the
+    form's repeat, then Distance (typed in the reader's unit: km or mi, a
+    swim's or a row's m or yd), Moving time (one field, "h:mm:ss" as its
+    placeholder, taking h:mm:ss, mm:ss or minutes: "1:02:05", "52:10",
+    "52"), the other columns that are on, photos and the note, as a
+    form's. A time that doesn't read says "Moving time needs
+    h:mm:ss, mm:ss or minutes." once the field is left or Log is pressed,
+    and pressing Log puts focus on it. The button is "Log the run" ("Save
+    the run" on an edit), the toast "Logged a run" ("Saved the run"), and
+    the repeat reads "Same as Thursday" ("Same as Thursday’s first run"
+    for a session of several). P8.3's locks apply as on a form: a
+    locked Moving time is a read-only field with its reason.
+  - **The check-in card** asks the sport's question ("Did you run today?",
+    "Did you swim on Thursday?" catching up), and its real no is the
+    sport's ("No run today"). With a last session it is D2c: "Same as
+    Thursday?" over its rows, each named by the sport ("Run", "Run 2") and
+    read as one line ("10.2 km · 52:10 · 5:07 /km"), with "Log the same
+    again" or "Change it first". The form puts Distance and Moving time
+    first (Moving time one text field, taking what the log sheet's takes),
+    the other columns under them, then "Add another run" and "Log the run"
+    ("Log 2 runs"; Save in place of Log when changing an answer). One row
+    draws no name over it: the question is its heading. A time that doesn't
+    read stops the log with the log sheet's words ("Run 2: Moving time
+    needs h:mm:ss, mm:ss or minutes." when there are several). Under
+    several rows a phone says "Each run is saved on its own"; a weekly
+    distance goal reads in the header ("This week: 17.3 of 40 km"); the
+    answer reads its row's line, or its count ("2 runs").
+  - **Elsewhere** a workout reads as a form does, in its sport's words:
+    its Trackers row and Home's "27.5 km this week" ("17.3 of 40 km this
+    week" under a weekly distance reach, "2 of 3 runs this week" under a
+    weekly streak, "No runs yet"); its board tile the week's distance over
+    the last day's rows, each as its line; So far today the distance logged
+    ("10.2 km", else "Done"); the week ledger "3 runs" and "Done, 2 runs".
+    The Friends card and Activity read a row from its public columns only
+    ("10.2 km · 52:10 · 5:07 /km", a pace only when both inputs are
+    public, else "A run"), and a profile's tile the week's public distance,
+    else the count. The check-in summary's post line is "Ran 10.2 km in
+    52:10" ("in 52:10" only when the moving time is public too; "Ran 15.2
+    km across 2 runs" for several; the count, "2 runs", when the distance
+    isn't public), and an auto-share posts no workout figure. A CSV's
+    columns are a form's, the moving time in whole seconds under "moving
+    (seconds)" and the distance in the exporter's units ("distance (km)", a
+    swim's "distance (m)"). Start something together names a workout "A
+    workout · km".
+  - **Units.** A swim's and a row's distance reads in metres or yards for
+    every viewer, by their own system ("1,500 m", "1,640 yd"); the other
+    sports in km or mi. This is the sport's, never a pin: an owner's pin
+    still reads only for the owner (D-25). A pace is per km or mi, a swim's
+    per 100 m or 100 yd ("1:52 /100 m"), a row's per 500 m in both systems
+    ("2:05 /500 m"); a ride reads a speed ("24.3 km/h", "15.1 mph"). A
+    workout's distance drops trailing zeros ("10 km", "27.5 km") and its
+    moving time prints unpadded ("52:10", "1:02:05").
+  - **Everywhere else it is a form.** Challenges on it are on-device
+    self-progress, and a challenge made from one clones a workout (its
+    mode, its sport and the sport's default metrics); XP per active day.
+    Duplicate and Track this too keep the mode and the sport. It is never
+    connected (a form isn't). Heart rate starts Public, as every column
+    does, and its owner may change it (§10.30).
+  - **Templates** (P8.7). The six workout templates (`workout-run` to
+    `workout-row`) are what the sport step starts from. New area lists two
+    more templates after the persona ones: Running ("Distance, recovery and
+    race day": Running, Resting heart rate, Sleep and Race training plan)
+    and Cycling ("Rides, recovery and bike upkeep": Cycling, Resting heart
+    rate, Sleep and Bike maintenance, a journal). First run never makes
+    them, and its Athlete persona is unchanged.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
@@ -1190,6 +1352,15 @@ Just you).
   composed once for everyone (a Bluesky post and its OG card, an invite,
   the check-in summary's share) is in the units of whoever composed it. A
   free-text unit (glasses, pages, $) never converts.
+- **Workout words** (D-28, §6 "Workouts"). A workout speaks its sport's
+  nouns where a form says row: "Did you run today?", "No run today", "Log
+  a run" (the page's foot), "Log the run" (the sheet's and the card's
+  button), "Logged a run", "Add another run", "Log 2 runs", "3 runs",
+  "Longest run", "Ran 10.2 km in 52:10"; a sport the app doesn't know says
+  workout ("No workout today"). A row is one line, distance, then moving
+  time, then the pace or speed, joined by " · " ("10.2 km · 52:10 · 5:07
+  /km"). Moving time is a clock ("52:10", "1:02:05"), the one duration not
+  written "1h 06m", so it reads as a pace does.
 - A setting that can't change says why ("fixed once you log").
 - Keep copy that changes what you do; cut copy that explains the design.
 
@@ -1258,6 +1429,16 @@ Just you).
   kept whole.
 - Native inputs wherever possible (radio, checkbox, text). Custom radios use
   `role="radio"` inside a `radiogroup` with arrow-key support.
+- A workout's sport (§6 "Workouts") is a radio group named Sport (a
+  ChoiceGroup of native radios, as the kinds are), arriving under the kinds
+  without taking focus. While Next or Create is held for want of one, the
+  why line ("Pick a sport to continue") describes the group and focus goes
+  to the first sport, as "Pick a kind to continue" does for the kinds. Its
+  columns are a fieldset of native checkboxes named Columns, each column's
+  Who can see it a group named by the column. A moving time that doesn't
+  read is the field's own error, tied to it with `aria-describedby` and
+  `aria-invalid` (the card's says it in an alert, naming the row when there
+  are several), and the press that found it puts focus on the field.
 - Sheets and dialogs: §5.
 - A route change moves focus to the new screen's `<main>`, unless the screen
   put it on a field itself; the first page of a visit starts at the skip
@@ -1793,3 +1974,33 @@ accessibility, product and privacy, a first-time user) led to:
       record and space activity otherwise earns none. Open for the owner.
       The part's record key and the folder lexicon's added sentences are in
       `docs/SPACES.md` "Areas".
+30. **Workouts** (P8.5 and P8.7, being built; §6 "Workouts", §7 "Workout
+    words"). What they leave open:
+    - **No artboard** draws New tracker's sport, a workout's columns, its
+      page, its log body or its check-in card; they are built from the
+      primitives (ChoiceGroup and ChoiceCard, CheckboxList and Checkbox, a
+      form's page, sheet and card) and wait on an owner review, with their
+      words ("Runs, rides, swims", "Lifts, meals", "This week" over "27.5
+      km" and "4 runs.", "Log a run", "Log the run", "No run today",
+      "Moving time needs h:mm:ss, mm:ss or minutes.", "Ran 10.2 km in
+      52:10").
+    - **Heart rate starts Public**, as every column does (P8.3); its owner
+      can make it Off your profile or A private space per column. Whether a
+      workout's heart rate columns should start private is open for the
+      owner.
+    - **Changing the sport** re-words only the default metrics the owner
+      hasn't touched and a cadence not yet logged; a metric renamed or
+      changed by hand keeps its words ("Longest run" on a ride), and a
+      logged cadence keeps its unit (a run's spm on what is now a ride).
+      Whether either should follow the sport is open.
+    - **Row is a sport and a form's word.** A rowing workout's noun is
+      "row" ("3 rows", "Rows this week"), the word a form uses for an
+      entry. Open for the owner.
+    - **One glyph for every sport.** A workout wears the run glyph whatever
+      its sport (`trackerGlyph.js#SPORT_GLYPH`), so a ride, a swim or a row
+      never reads as a form; whether each sport needs a line glyph of its
+      own (§6 "One glyph and colour per tracker") is open.
+    - **Routes and imports are P8.6.** Nothing here keeps a route or reads
+      a GPX or FIT file. A manual log asks no start time, so a workout row
+      carries no `startedAt` or `endedAt`; those stay for imports, keyed
+      by the source's own id and marked `auto` (D-28).
