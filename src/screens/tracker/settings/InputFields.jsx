@@ -273,8 +273,10 @@ function PolarityConfig({ form }) {
  * direction (create only), a rating's range and words, a timer's categories,
  * a list's style and words, a form's columns and totals, a workout's known
  * columns turned on and off (D-28: never FieldsEditor, so no retyping,
- * renaming, columns of its own, totals or a unit pin), a project's steps and
- * due date, a game's scorecard, and what another app counts.
+ * renaming, columns of its own or totals; the owner's Unit pin for a
+ * measured column is in WorkoutEditor's column cards, in settings), a
+ * project's steps and due date, a game's scorecard, and what another app
+ * counts.
  */
 export function KindConfig({ form, linkedName }) {
   const { draft, setDraft, patchConfig, mode, locks } = form

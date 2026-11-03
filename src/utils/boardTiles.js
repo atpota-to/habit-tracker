@@ -44,7 +44,7 @@ import { countsRecords, hasConnection, unitFor } from './connection.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession } from './dataset.js'
 import { matchRecord, recordLine } from './game.js'
-import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords, workoutWeek } from './trackerPage.js'
+import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords, workoutWeek, noWorkoutsYet } from './trackerPage.js'
 import { deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
@@ -558,6 +558,7 @@ export function metricLines(tracker, entries = [], { now = new Date(), running =
   if (entries == null || tracker?.value?.archivedAt) return null
   const list = metricsOf(tracker)
   if (!list.length) return null
+  if (noWorkoutsYet(tracker, entries)) return null
   const mine = !!running && running.trackerUri === tracker?.uri
   const live = mine ? { seconds: liveSeconds, category: running.category ?? null } : null
   const derived = deriveMetrics(tracker, entries, { now, live })

@@ -1180,7 +1180,11 @@ check('workouts: a profile tile reads the week’s public distance, else its cou
   eq(P.discoverLine(rowOfT(run)), 'A workout')
   eq(P.kindWords({ kind: 'dataset', record: { fields: [] } }), 'A form', 'a form is still a form')
   eq(P.kindWords({ kind: 'dataset', record: { entryMode: 'generic' } }), 'A form')
-  ok(P.matchesKind(rowOfT(run), 'dataset'), 'Discover finds a workout under A form')
+  ok(!P.matchesKind(rowOfT(run), 'dataset'), 'A form leaves a workout out: it is its own kind')
+  ok(P.matchesKind(rowOfT(run), 'workout'), 'Discover finds a workout under A workout')
+  ok(!P.matchesKind({ kind: 'dataset', record: { fields: [] } }, 'workout'), 'A workout leaves a form out')
+  ok(P.matchesKind({ kind: 'dataset', record: { entryMode: 'generic' } }, 'dataset'), 'a generic form is A form')
+  eq(P.DISCOVER_KINDS.map((k) => k.label).slice(7, 9), ['A form', 'A workout'], 'A workout follows A form, as in New tracker')
 })
 
 console.log(`check-friends: ${passed} passed, ${failed} failed`)

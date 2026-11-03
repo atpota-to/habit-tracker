@@ -878,13 +878,43 @@ check('a workout: a count reads in the sport’s nouns, never rows', () => {
   eq(E.targetField(count(lifts, reach12)).unit, 'rows', 'a plain form’s rows')
 })
 
-check('a workout: joining with yours is a form’s rule, the copy one tap away', () => {
+check('a workout: a goal on its moving time reads and is typed as a time, never seconds', () => {
+  const tplOf = (t) => G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: t.uri, win: 'most' }, { trackers: [t] }).template
+  const on = (t, goal) => ({ substrate: 'dataset', template: tplOf(t), goal: { basis: 'field', key: 'moving', ...goal }, startDate: '2026-10-01', endDate: '2026-10-31' })
+  const reach = on(mineRunning, { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 18000 })
+  eq(G.whatWords(reach), 'Reach 5h')
+  eq(G.ruleLine(reach), 'Reach 5h between 1 and 31 October')
+  eq(G.whatWords(on(mineRunning, { type: 'limit', targetValue: 3600, cadence: { frequency: 'daily' } })), 'Under 1h a day')
+  eq(G.whatWords(on(mineRunning, { type: 'reach', aggregation: 'sum', direction: 'increase' })), 'Most time', 'a race to the most moving time')
+  eq(G.challengeUnit(reach), '', 'no unit: its figures are durations')
+  eq(G.fmtFor(reach, 'reach')(3130), '52m')
+  eq(G.standingFor({ v: reach, status: { type: 'reach', current: 14355, target: 18000 } }), { strong: '3h 59m', rest: 'of 5h', kind: 'target' })
+  eq(G.togetherWords([{ current: 3600 }, { current: 5400 }], on(mineRunning, { type: 'reach', aggregation: 'sum', direction: 'increase' })), '2h 30m together')
+  eq(G.boardNote(reach), 'Totals in hours and minutes, from each person’s tracker for this challenge.')
+  eq(E.targetField(reach), { kind: 'hours', value: 5, unit: 'hours', step: 0.5 }, 'the owner’s edit types hours')
+  eq(E.targetToStored(reach, 2.5), 9000, 'and stores whole seconds')
+  // The distance, a count, and a plain form's duration column read as before.
+  const dist = { ...reach, goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 } }
+  try {
+    U.setUnitsViewer({ system: 'metric' })
+    eq(G.whatWords(dist), 'Reach 100 km')
+    eq(E.targetField(dist).unit, 'km')
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+  const timed = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/timed`, rkey: 'timed', value: { name: 'Sessions', inputMethod: 'form', fields: [{ key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 }], visibility: 'public' } }
+  const plain = on(timed, { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 18000 })
+  eq(G.whatWords(plain), 'Reach 18,000 s', 'a plain form’s duration column keeps its seconds')
+  eq(G.challengeUnit(plain), 's')
+})
+
+check('a workout: joining with yours takes a workout of its sport, the copy one tap away', () => {
   const f = G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'reach', target: '100', name: 'Autumn runs' }, { trackers: [mineRunning] })
   const challenge = { uri: 'at://did:plc:mira/to.atpota.tracker.challenge/wk', value: { ...f, goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, visibility: 'public' } }
   const ride = workoutOf('wride', 'ride')
   const freeKm = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/log`, rkey: 'log', value: { name: 'Log', inputMethod: 'form', fields: [{ key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 }], visibility: 'public' } }
   const m = G.joinModel(challenge, [mineRunning, ride, freeKm], { spaceOf: (t) => t.space || null })
-  eq(m.options.map((o) => o.tracker.rkey), ['wrun', 'wride'], 'a measured distance counts, a free-text one doesn’t')
+  eq(m.options.map((o) => o.tracker.rkey), ['wrun'], 'a run of yours counts; a ride, or a form with a free-text distance, doesn’t')
   eq(m.options[0].title, 'Your Running tracker')
   eq(m.defaultValue, mineRunning.uri)
   eq(m.copy.title, 'A new tracker for this')

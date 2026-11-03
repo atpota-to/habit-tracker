@@ -356,10 +356,10 @@ group('metricsForSport: a sport change re-words its defaults, never what was mad
   mine[1] = { ...mine[1], goal: { type: 'reach', targetValue: 300000, direction: 'decrease' } }
   const renamed = { ...W.defaultMetrics('run')[0], key: 'k', label: 'My week' }
   const out = W.metricsForSport([...mine, renamed], 'run', 'ride')
-  eq(out.map((m) => m.label), ['This week’s distance', 'Speed this month', 'Longest ride', 'Rides this week', 'My week'], 'the defaults take the ride’s words')
+  eq(out.map((m) => m.label), ['This week’s distance', 'Pace this month', 'Longest run', 'Rides this week', 'My week'], 'the untouched defaults take the ride’s words')
   eq(out.map((m) => m.key), ['this-weeks-distance', 'pace-this-month', 'longest-run', 'runs-this-week', 'k'], 'keys never change')
-  eq([out[1].basis, out[1].field, out[1].over, out[1].goal], ['ratio', 'distance', 'moving', undefined], 'a pace becomes a speed, its target dropped')
-  eq(out[2].goal, mine[2].goal, 'the longest keeps its target')
+  ok(out[1] === mine[1] && out[2] === mine[2], 'a default given a target is kept as it is: a pace stays a pace with its target, the longest keeps its words')
+  eq(W.metricsForSport(W.defaultMetrics('run'), 'run', 'ride')[1], { key: 'pace-this-month', label: 'Speed this month', basis: 'ratio', field: 'distance', over: 'moving', aggregation: 'sum', period: 'month' }, 'an untouched pace becomes a speed, its key kept')
   ok(out[4] === renamed, 'one renamed by hand is kept as it is')
   eq(W.metricsForSport(W.defaultMetrics('run'), 'run', 'walk').map((m) => m.label), ['This week’s distance', 'Pace this month', 'Longest walk', 'Walks this week'], 'a run to a walk keeps its pace')
   eq(W.metricsForSport(null, 'run', 'ride'), [], 'none')

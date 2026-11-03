@@ -1413,6 +1413,36 @@ await group('workouts: the page, the week and the sheet (P8.5)', () => {
   void FP
 })
 
+// A workout with nothing logged yet: the head and the row say "No runs
+// yet", so no metric tile and no line under the row repeats it
+// (trackerPage.js#noWorkoutsYet); entries not loaded are not none, and a
+// plain form's empty metrics read as P8.2 has them.
+await group('workouts: nothing logged yet shows no tiles and no lines (P8.5)', async () => {
+  const { PRESETS, buildPresetFields } = await import('../src/constants/onboardingPresets.js')
+  const fields = buildPresetFields(PRESETS['workout-run'])
+  const workout = { uri: `at://${ME}/to.atpota.tracker.dataset/wnew`, substrate: 'dataset', value: { ...fields, visibility: 'public' } }
+  const { entryMode, sport, ...plainValue } = workout.value
+  void entryMode
+  void sport
+  const plainForm = { uri: `at://${ME}/to.atpota.tracker.dataset/fnew`, substrate: 'dataset', value: plainValue }
+  const oneRow = [{ rkey: 'w1', value: { tracker: workout.uri, trackerKind: 'dataset', date: '2026-10-17', createdAt: '2026-10-17T07:00:00.000Z', fields: [{ key: 'distance', value: 10000000 }, { key: 'moving', value: 3000 }] } }]
+  ok(workout.value.metrics?.length === 4, 'the made workout carries its four metrics')
+  eq(tp.noWorkoutsYet(workout, []), true, 'a workout, its entries loaded and none: nothing yet')
+  eq(tp.noWorkoutsYet(workout, null), false, 'entries not loaded are not none')
+  eq(tp.noWorkoutsYet(workout, oneRow), false, 'one row: something logged')
+  eq(tp.noWorkoutsYet(plainForm, []), false, 'a plain form is never a workout')
+  const none = tp.metricTiles(workout, [], { now })
+  ok(Array.isArray(none) && none.length === 0 && Object.isFrozen(none), 'no tiles: the shared frozen empty list')
+  ok(tp.metricTiles(workout, [], { now, skip: workout.value.metrics[0] }) === none, '…with a skip too')
+  const pending = tp.metricTiles(workout, null, { now })
+  ok(pending.length > 0 && pending.every((t) => t.pending), `entries not loaded: every tile pending (${pending.map((t) => t.pending).join(',')})`)
+  eq(bt.metricLines(workout, [], { now }), null, 'no lines under its row')
+  ok(tp.metricTiles(workout, oneRow, { now }).length > 0, 'the first run brings its tiles')
+  const formTiles = tp.metricTiles(plainForm, [], { now })
+  ok(formTiles.length > 0 && formTiles.every((t) => t.empty), `a plain form with metrics and no rows keeps its empty tiles (${formTiles.length})`)
+  ok(bt.metricLines(plainForm, [], { now })?.lines?.length > 0, '…and its lines')
+})
+
 // The 'metrics' variant's records (scripts/preview/fixture.mjs), or the same
 // metrics made by hand over the default fixture until the variant lands,
 // with the strings each pins.

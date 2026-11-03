@@ -859,7 +859,8 @@ Just you).
     one saves as the name it offered, so nothing blocks Save. Changing How
     it's logged to yes or no or a rating drops the metrics; between an
     amount and a count, the targets on the amount go. The edits wait for
-    the page's one Save. New tracker offers none yet.
+    the page's one Save. New tracker has no Metrics section; a workout
+    starts with its sport's four metrics (Workouts, below).
   - **Who sees them.** A metric is as visible as its tracker and as private
     as its most private input (Private fields, below). Home, check-ins,
     challenges, linked steps and auto-share read only the main goal.
@@ -1049,8 +1050,9 @@ Just you).
     columns and its default metrics; choosing another sport swaps them,
     keeping a name that was typed. The done step reads "A workout · Run".
     The one page draws the sports under the kinds in What it tracks, and
-    its other sections wait for one. The six templates are also in the
-    idea search.
+    its other sections wait for one. The idea search leaves the six
+    templates out (they are A workout's sports), so a typed word finds
+    what it found before.
   - **Details** is the form's: Name (the sport's template name as its
     example), the check-in question, the colour, then Columns: a checkbox
     for each known column the sport offers, in one fixed order (Distance,
@@ -1070,8 +1072,12 @@ Just you).
   - **Goal** is none by default. Reach starts on the week's distance in
     the owner's units (20 km or 12 mi for a run, a walk or a hike, 100 km
     or 60 mi for a ride, 5,000 m or yd for a swim, 20,000 m or yd for a
-    row), and a count counts the sport's nouns ("10 runs"). When and who is
-    a form's.
+    row), and a count counts the sport's nouns ("10 runs"). A goal on
+    Moving time is a time: Reach and Limit typed in hours and minutes (5
+    hours a week, an hour a day at most, to start), a range in minutes (30
+    to 60 min), stored in whole seconds; moving Goal on to a column read
+    another way starts that column's own goal (back on Distance, the
+    weekly distance). When and who is a form's.
   - **The made tracker** carries the sport's four metrics: "This week’s
     distance", "Pace this month" (a ride's "Speed this month"), "Longest
     run" and "Runs this week", in the sport's nouns. No goal.
@@ -1080,8 +1086,8 @@ Just you).
     words, the figure a row reads (a pace or a speed), what a cadence not
     yet logged counts (spm or rpm), and the words of the default metrics
     the owner hasn't touched ("Longest run" becomes "Longest ride", "Pace
-    this month" becomes "Speed this month" and loses its target); a metric
-    renamed or changed by hand stays as it is, and no stored figure
+    this month" becomes "Speed this month"); a metric renamed, given a
+    target or changed by hand stays as it is, and no stored figure
     changes. How you log it reads "How it's logged" "A workout" (the mode
     is fixed at create, whatever has been logged; the lock line follows
     once something has), then the same Columns checklist: a stored column
@@ -1089,8 +1095,14 @@ Just you).
     ("Remove Cadence?", "What was logged in them stays in your entries, but
     it won't show anywhere." and the metrics that stop counting), and one
     turned back on before saving is its stored self again. Each column's
-    Who can see it stays open, as P8.3 has it. Metrics is the form's
-    section.
+    Who can see it stays open, as P8.3 has it. In How you log it,
+    Distance's and Elevation gain's cards take the owner's Unit, the
+    sport's unit in each system (km or mi, a swim's or a row's m or yd, m
+    or ft): a pin that reads only for its owner (D-25) and stays open once
+    logged; the unit the sport reads on their system is no pin. New
+    tracker starts on the owner's system and keeps its step a checklist.
+    The cards' list is "Each column’s unit and who can see it". Metrics is
+    the form's section.
   - **The page** is a form's page in the sport's words. The head reads the
     week: "This week", its distance ("27.5 km") and its count under it ("4
     runs."); before the first one "No runs yet.", and in a week with none
@@ -1161,17 +1173,21 @@ Just you).
     workout · km".
   - **Units.** A swim's and a row's distance reads in metres or yards for
     every viewer, by their own system ("1,500 m", "1,640 yd"); the other
-    sports in km or mi. This is the sport's, never a pin: an owner's pin
-    still reads only for the owner (D-25). A pace is per km or mi, a swim's
-    per 100 m or 100 yd ("1:52 /100 m"), a row's per 500 m in both systems
-    ("2:05 /500 m"); a ride reads a speed ("24.3 km/h", "15.1 mph"). A
-    workout's distance drops trailing zeros ("10 km", "27.5 km") and its
-    moving time prints unpadded ("52:10", "1:02:05").
+    sports in km or mi. This is the sport's, not a pin; an owner may pin
+    Distance's unit in settings, and the pin reads only for them (D-25). A
+    pace is per km or mi, a swim's per 100 m or 100 yd ("1:52 /100 m"), a
+    row's per 500 m in both systems ("2:05 /500 m"); a ride reads a speed
+    ("24.3 km/h", "15.1 mph"). A workout's distance drops trailing zeros
+    ("10 km", "27.5 km") and its moving time prints unpadded ("52:10",
+    "1:02:05").
   - **Everywhere else it is a form.** Challenges on it are on-device
-    self-progress, and a challenge made from one clones a workout (its
-    mode, its sport and the sport's default metrics); a count of its rows
-    reads in the sport's nouns ("Most runs", "Reach 12 runs", "of 12
-    runs"), never rows; XP per active day.
+    self-progress, joining with yours takes a workout of the challenge's
+    sport (a run's challenge never counts a ride or a plain form; a
+    workout still counts for a plain form's challenge), and a challenge
+    made from one clones a workout (its mode, its sport and the sport's
+    default metrics); a count of its rows reads in the sport's nouns
+    ("Most runs", "Reach 12 runs", "of 12 runs"), never rows; XP per
+    active day.
     Duplicate and Track this too keep the mode and the sport. It is never
     connected (a form isn't). Heart rate starts Public, as every column
     does, and its owner may change it (§10.30).
@@ -1363,9 +1379,10 @@ Just you).
   "Longest run", "Ran 10.2 km in 52:10", a challenge's "Most runs"; a
   sport the app doesn't know says workout ("No workout today"). A row is
   one line, distance, then moving time, then the pace or speed, joined by
-  " · " ("10.2 km · 52:10 · 5:07 /km"). Moving time is a clock ("52:10",
-  "1:02:05"), the one duration not written "1h 06m", so it reads as a
-  pace does.
+  " · " ("10.2 km · 52:10 · 5:07 /km"). A row's moving time is a clock
+  ("52:10", "1:02:05"), the one duration not written "1h 06m", so it
+  reads as a pace does; a total of it (a metric tile, a board chart) is a
+  duration ("6h 11m").
 - A setting that can't change says why ("fixed once you log").
 - Keep copy that changes what you do; cut copy that explains the design.
 
@@ -1994,10 +2011,15 @@ accessibility, product and privacy, a first-time user) led to:
       workout's heart rate columns should start private is open for the
       owner.
     - **Changing the sport** re-words only the default metrics the owner
-      hasn't touched and a cadence not yet logged; a metric renamed or
-      changed by hand keeps its words ("Longest run" on a ride), and a
-      logged cadence keeps its unit (a run's spm on what is now a ride).
-      Whether either should follow the sport is open.
+      hasn't touched (renamed or given a target) and a cadence not yet
+      logged; a metric renamed or changed by hand keeps its words
+      ("Longest run" on a ride), and a logged cadence keeps its unit (a
+      run's spm on what is now a ride). Whether either should follow the
+      sport is open.
+    - **A pace follows the viewer's system, not the owner's pin**: an
+      imperial swimmer who pins metres reads 2,200 m beside 1:44 /100 yd,
+      as a form's P8.2 pace already does. Whether a pace should follow a
+      pin is open.
     - **Row is a sport and a form's word.** A rowing workout's noun is
       "row" ("3 rows", "Rows this week"), the word a form uses for an
       entry. Open for the owner.

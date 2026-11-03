@@ -735,13 +735,15 @@ group('challenge · workouts (P8.5, D-28)', () => {
   ok(!('entryMode' in formMetric) && !('sport' in formMetric), 'a plain form’s metric has neither key')
   ok(!('entryMode' in metricFor({ tracker: darts })) && !('entryMode' in metricFor({ challenge: ch({ substrate: 'number', template: { inputMethod: 'value', entryMode: 'workout' } }) })), 'nor a game’s, nor anything that isn’t a form')
 
-  // ---- compatibleTrackers: a workout is a form (dimension and bound matching)
+  // ---- compatibleTrackers: a workout of the template's sport, then a form's rules
   const distGoal = { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }
   const runCh = ch({ substrate: 'dataset', goal: distGoal, template: templateFromTracker(running) })
   const freeKm = T('dataset', 'freeKm', { name: 'Log', inputMethod: 'form', fields: [{ key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 }] })
   const pool = [wk('mine', 'run'), ride, swim, freeKm, wk('pinned', 'run', { fields: owned.map((f) => (f.key === 'hr' ? { ...f, visibility: undefined } : f)) })]
-  ok(same(ids(compatibleTrackers(runCh, pool)), ['mine', 'ride', 'swim', 'pinned']), `every workout carrying a measured distance counts, a free-text distance doesn't ${show(ids(compatibleTrackers(runCh, pool)))}`)
-  ok(same(ids(compatibleTrackers(ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'count' }, template: templateFromTracker(running) }), pool)), ids(pool)), 'a count of rows reads no column')
+  ok(same(ids(compatibleTrackers(runCh, pool)), ['mine', 'pinned']), `a run's challenge takes the runs carrying a measured distance: no ride, no swim, no plain form ${show(ids(compatibleTrackers(runCh, pool)))}`)
+  ok(same(ids(compatibleTrackers(ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'count' }, template: templateFromTracker(running) }), pool)), ['mine', 'pinned']), 'a count of runs reads no column, and counts only runs')
+  ok(same(ids(compatibleTrackers(ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'count' }, template: { ...templateFromTracker(running), sport: undefined } }), pool)), ['mine', 'ride', 'swim', 'pinned']), 'a workout template naming no sport takes any workout')
+  ok(same(ids(compatibleTrackers(ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'count' }, template: templateFromTracker(freeKm) }), pool)), ids(pool)), 'a plain form’s count takes every form, a workout too')
   ok(same(ids(compatibleTrackers(ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'cadence', aggregation: 'sum' }, template: templateFromTracker(ride) }), pool)), ['ride']), 'a bound column the tracker lacks never counts')
 
   // ---- scoring: a workout's rows as a form's

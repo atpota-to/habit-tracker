@@ -283,7 +283,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     the caller keeps its own line and a plain form draws exactly as before.
     Moving time is typed and printed as a clock only through
     `isMovingField` (in `utils/dataset.js`); a swim's or a row's distance
-    reads in m or yd through `units.js`, never a pin. `entryMode` is fixed
+    reads in m or yd through `units.js`, the sport's and not a pin (an
+    owner's own pin reads only for them, D-25). `entryMode` is fixed
     at create; the sport is editable and never changes a stored figure.
     `workout.js` imports only `scale.js`, `format.js`, `duration.js`,
     `figures.js` and `units.js`; the models above it (`trackerMetrics.js`,

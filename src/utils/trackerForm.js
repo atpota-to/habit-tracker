@@ -104,6 +104,7 @@ import {
   defaultMetrics,
   getSport,
   isSport,
+  isMovingField,
   isWorkout,
   isWorkoutKey,
   metricsForSport,
@@ -311,7 +312,8 @@ export function pickSport(draft, sport, { system = U.viewerSystem() } = {}) {
  * keeps its own, and a swim (no cadence of its own) leaves it as it is, so
  * it can still be turned off. Its metrics that are still exactly the old
  * sport's defaults are re-worded for the new one (workout.metricsForSport:
- * a pace becomes a speed, its target dropped); one edited by hand is kept.
+ * an untouched pace becomes a speed); one renamed, given a target or edited
+ * by hand is kept as it is.
  * The goal is untouched. Only on a workout draft and a sport the app knows.
  */
 export function setSport(draft, sport, { locks = null } = {}) {
@@ -1384,7 +1386,9 @@ const PERIOD_A = { day: 'a day', week: 'a week', month: 'a month', year: 'a year
  * the step list: "Every day", "3 times a week", "20 km a week, in total",
  * "8 hrs a day on average", "71.5 kg, the latest one", "8 glasses a day"
  * (a count's latest), "100 km in all", "7 to 9 hrs", "Under 2 a day",
- * "10 entries in all". '' without a goal.
+ * "10 entries in all". '' without a goal. A workout's goal on its moving
+ * time reads as a time tracker's does ("5h a week, in total", "Under 1h a
+ * day", "30m to 1h"), its figures whole seconds (D-28).
  *
  * @param {object} goal  a stored #goal (scaled figures)
  * @param {{ substrate, scale?, unit?, fields? }} shape
@@ -1395,8 +1399,10 @@ export function goalLineFor(goal, shape = {}) {
   const scale = shape.substrate === 'dataset' ? goalScaleOf({ fields: shape.fields }, goal) : goal.basis === 'count' ? 0 : shape.scale || 0
   let unit = time ? '' : shape.unit || ''
   if (shape.substrate === 'dataset' && goal.basis === 'field') unit = (shape.fields || []).find((f) => f.key === goal.key)?.unit || ''
-  // A workout (D-28) reads its distance in its sport's units (a swim's metres).
+  // A workout (D-28) reads its distance in its sport's units (a swim's metres),
+  // and its moving time as a time (whole seconds, no unit).
   const workout = isWorkout(shape)
+  const moving = workout && goal.basis === 'field' && isMovingField(shape, (shape.fields || []).find((f) => f?.key === goal.key))
   // A measured amount or column reads in its owner's unit ("20 km a week",
   // "12.43 mi a week", "7 to 9 km"); goalFigure is null for free text.
   const spec =
@@ -1411,10 +1417,10 @@ export function goalLineFor(goal, shape = {}) {
           : null
   const measured = (raw, bareFig) => (spec ? goalFigure(spec, goal, raw, { owner: true, trim: true, bare: bareFig }) : null)
   const bare = (raw) => {
-    if (time) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
+    if (time || moving) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
     return measured(raw, true) ?? formatNum(Math.round(fromStored(Number(raw) || 0, scale) * 1000) / 1000)
   }
-  const fig = (raw) => measured(raw, false) ?? (unit ? `${bare(raw)} ${unit}` : bare(raw))
+  const fig = (raw) => (moving ? bare(raw) : measured(raw, false) ?? (unit ? `${bare(raw)} ${unit}` : bare(raw)))
   if (goal.type === 'streak') {
     const freq = goal.cadence?.frequency || 'daily'
     const times = Number(goal.cadence?.timesPerPeriod) || 1

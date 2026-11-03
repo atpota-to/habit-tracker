@@ -601,24 +601,22 @@ const sameShape = (a, b) => SHAPE.every((k) => (a?.[k] ?? null) === (b?.[k] ?? n
 
 /**
  * A workout's metrics after its sport changes from `from` to `to`: each one
- * still exactly a default of `from` (its shape and its label) becomes the
- * same default of `to`, keeping its key (and its target, unless the figure
- * changed between a pace and a speed, where a target means something else);
- * every other metric (renamed, retargeted or added by hand) is kept as it
- * is. Stored figures never change. Returns a new array.
+ * still exactly a default of `from` (its shape and its label, and no target:
+ * a default has none) becomes the same default of `to`, keeping its key;
+ * every other metric (renamed, given a target, or added by hand) is kept as
+ * it is, so a target the owner set is never dropped or carried into a
+ * figure where it means something else (a pace's into a speed). Stored
+ * figures never change. Returns a new array.
  */
 export function metricsForSport(metrics, from, to) {
   const before = defaultMetrics(from)
   const after = defaultMetrics(to)
   return (Array.isArray(metrics) ? metrics : []).map((m) => {
-    if (!isObj(m)) return m
+    if (!isObj(m) || m.goal != null) return m
     const i = before.findIndex((d) => sameShape(d, m) && String(m.label ?? '') === d.label)
     if (i < 0) return m
     const next = after[i]
-    const { key, goal } = m
-    const out = { ...next, key: key ?? next.key }
-    if (goal && sameShape(before[i], next)) out.goal = goal
-    return out
+    return { ...next, key: m.key ?? next.key }
   })
 }
 

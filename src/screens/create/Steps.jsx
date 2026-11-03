@@ -16,7 +16,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { ChoiceCard, ChoiceGroup, Icons, List, ListRow, RowIcon, SearchField } from '../../ui'
 import { focusSearch, useShortcuts } from '../../app/keyboard.js'
-import { PRESETS } from '../../constants/onboardingPresets.js'
+import { SEARCH_PRESETS } from '../../constants/onboardingPresets.js'
 import { AUTO_KIND, KINDS, columnsFollowWords, columnsFollowingTracker, draftFromIdea, ideaWords, kindById, kindOf, pickKind, pickSport, searchIdeas } from '../../utils/trackerForm.js'
 import { SPORTS } from '../../utils/workout.js'
 import { colorIdOf, draftAsTracker } from '../../utils/trackerGlyph.js'
@@ -87,7 +87,7 @@ export function SportGrid({ c, legend = 'Sport', ...rest }) {
 export function KindStep({ c, onIdea, kindProps, sportProps }) {
   const [query, setQuery] = useState('')
   const ideasId = useId()
-  const ideas = useMemo(() => searchIdeas(query, PRESETS, 6), [query])
+  const ideas = useMemo(() => searchIdeas(query, SEARCH_PRESETS, 6), [query])
   // Spec §8: "/" focuses search (a character key, so it follows the
   // shortcuts setting and never fires while typing).
   useShortcuts({ '/': focusSearch })

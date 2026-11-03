@@ -19,6 +19,7 @@
 //                          (P8.5, D-28; the head, the list row, the board's
 //                          tile and Home all read it)
 //   workoutBestRows(...)   a workout's Best: the longest and the fastest
+//   noWorkoutsYet(t, es)   a workout with nothing logged: no metric tile or line
 //
 // The glyph and colour a tracker wears are utils/trackerGlyph.js's, as on
 // every other screen.
@@ -1024,6 +1025,18 @@ export function metricNothingWords(label, period) {
 const NO_TILES = Object.freeze([])
 
 /**
+ * A workout with nothing logged yet: its entries are loaded and there are
+ * none. Its metrics then show no tile (metricTiles) and no line under its
+ * row (boardTiles#metricLines), since the head and the row already say "No
+ * runs yet" (one fact, one place); they come with the first run. Entries not
+ * loaded (null) are not none (architecture rule 9), and any other tracker is
+ * false: a plain form's empty tiles read as P8.2 has them.
+ */
+export function noWorkoutsYet(tracker, entries) {
+  return Array.isArray(entries) && entries.length === 0 && isWorkout(tracker)
+}
+
+/**
  * A tracker's metrics as tiles (D-26 A), in the record's order: `[{ key,
  * label, metric, derived, figure, unit, text, valueSize, empty, pending,
  * note, reading, subNote, bar }]`, one shared frozen [] when none shows.
@@ -1044,6 +1057,7 @@ const NO_TILES = Object.freeze([])
  *
  * A metric that names something the tracker no longer has (broken) is left
  * out, and so is one repeating `skip` (figureSpec: the head's own figure).
+ * A workout with nothing logged yet shows none (noWorkoutsYet).
  *
  * Private fields (P8.3, D-26): `hide(metric)` leaves a tile out (someone
  * else's view, for a metric reading a private column: metricShownToOthers),
@@ -1063,7 +1077,7 @@ const NO_TILES = Object.freeze([])
  */
 export function metricTiles(tracker, entries, { now = new Date(), live = null, skip = null, hide = null, wait = null, unavailable = null } = {}) {
   const list = metricsOf(tracker)
-  if (!list.length) return NO_TILES
+  if (!list.length || noWorkoutsYet(tracker, entries)) return NO_TILES
   const derived = deriveMetrics(tracker, entries, { now, live })
   const loading = entries == null
   const seen = new Set()

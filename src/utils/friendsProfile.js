@@ -381,7 +381,12 @@ export function discoverLine(row) {
   return [kindWords(row), goalPhrase(row)].filter(Boolean).join(' · ')
 }
 
-/** The kinds Discover can narrow to, in D7's order: `{ value, label, substrate, method? }`. */
+/**
+ * The kinds Discover can narrow to, in D7's order:
+ * `{ value, label, substrate, method?, mode? }`. A workout (D-28) is a form
+ * with `entryMode: 'workout'`: its own kind after A form, as in New
+ * tracker, so A form and A workout each list only what kindWords calls them.
+ */
 export const DISCOVER_KINDS = [
   { value: 'all', label: 'Any kind', substrate: 'all' },
   { value: 'toggle', label: 'Yes or no', substrate: 'number', method: 'toggle' },
@@ -390,7 +395,8 @@ export const DISCOVER_KINDS = [
   { value: 'rating', label: 'A rating', substrate: 'number', method: 'rating' },
   { value: 'time', label: 'Time spent', substrate: 'time' },
   { value: 'list', label: 'Notes', substrate: 'list' },
-  { value: 'dataset', label: 'A form', substrate: 'dataset' },
+  { value: 'dataset', label: 'A form', substrate: 'dataset', mode: 'generic' },
+  { value: 'workout', label: 'A workout', substrate: 'dataset', mode: 'workout' },
   { value: 'project', label: 'A project', substrate: 'project' },
   { value: 'game', label: 'A game', substrate: 'game' },
 ]
@@ -398,13 +404,15 @@ export const DISCOVER_KINDS = [
 /**
  * Does a discovery row match a Discover kind? The AppView filters by
  * substrate; the four number kinds are told apart here by input method
- * (an amount also takes the old timer input, which logs an amount).
+ * (an amount also takes the old timer input, which logs an amount), and a
+ * form from a workout by the record's `entryMode`.
  */
 export function matchesKind(row, kindValue) {
   const k = DISCOVER_KINDS.find((x) => x.value === kindValue)
   if (!k || k.value === 'all') return true
   const substrate = row?.kind || row?.record?.substrate || 'number'
   if (substrate !== k.substrate) return false
+  if (k.mode) return isWorkout({ substrate, value: row?.record || {} }) === (k.mode === 'workout')
   if (!k.method) return true
   const method = inputMethodOfRecord(row?.record) || 'value'
   return k.method === 'value' ? method === 'value' || method === 'timer' : method === k.method

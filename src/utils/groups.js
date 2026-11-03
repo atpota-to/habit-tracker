@@ -31,7 +31,7 @@ import { fromStored, toStored } from './scale.js'
 import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
 import { spaceOfUri } from './spaceUri.js'
 import { DIMENSIONS, isDimension, measureFields } from './units.js'
-import { countWords, sportOf } from './workout.js'
+import { countWords, isMovingField, sportOf } from './workout.js'
 import {
   displayNumberText,
   displayToStoredNumber,
@@ -203,7 +203,7 @@ export const challengeMeasured = (v) => !!measure(v) && !daysClean(v)
  * time, whose figures are durations.
  */
 export function challengeUnit(v) {
-  if (v?.substrate === 'time') return ''
+  if (v?.substrate === 'time' || movingGoal(v)) return ''
   const o = measure(v)
   return o ? figureUnit(tpl(v), o) : String((boundColumn(v) ? boundColumn(v).unit : tpl(v).unit) || '').trim()
 }
@@ -218,7 +218,7 @@ export function challengeUnit(v) {
 export function fmtFor(v, kind) {
   const substrate = v?.substrate
   if (kind === 'streak' || kind === 'days') return (n) => formatNum(Math.round(Number(n) || 0))
-  if (substrate === 'time') return (n) => formatDurationPadded(Number(n) || 0)
+  if (substrate === 'time' || movingGoal(v)) return (n) => formatDurationPadded(Number(n) || 0)
   const o = measure(v)
   if (o && daysClean(v)) return (n) => formatNum(Math.round(Number(n) || 0))
   if (o) return (n) => (Number.isFinite(Number(n)) ? measuredFigure(tpl(v), Number(n), { ...o, bare: true }) : '')
@@ -241,6 +241,13 @@ function boundColumn(v) {
 
 const countsEntries = (v) => !boundColumn(v) && (v?.substrate === 'list' || v?.substrate === 'dataset' || v?.goal?.basis === 'count')
 
+// A workout's goal on its moving time (D-28): its figures are whole seconds,
+// read as a time challenge's are ("Reach 5h", "Under 1h a day", "3h 59m").
+function movingGoal(v) {
+  const col = boundColumn(v)
+  return !!col && v.goal.basis === 'field' && isMovingField(tpl(v), col)
+}
+
 // A workout's sport (D-28) when the challenge counts one, through its
 // template's entryMode and sport, so a count reads "12 runs", never rows; null
 // for anything else.
@@ -253,7 +260,7 @@ function targetWords(v) {
   if (!Number.isFinite(raw) || raw <= 0) return ''
   if (countsEntries(v) && workoutSport(v)) return countWords(Math.trunc(raw), workoutSport(v))
   if (countsEntries(v)) return plural(Math.trunc(raw), v?.substrate === 'dataset' ? 'row' : 'entry', v?.substrate === 'dataset' ? 'rows' : 'entries')
-  if (v?.substrate === 'time') return formatDurationPadded(raw)
+  if (v?.substrate === 'time' || movingGoal(v)) return formatDurationPadded(raw)
   const m = measure(v) ? goalFigure(tpl(v), v.goal, raw, { trim: true }) : null
   if (m != null) return m
   const real = fromStored(raw, boundColumn(v) ? goalStoredScale(tpl(v), v.goal) : clamp6(tpl(v).scale))
@@ -289,7 +296,7 @@ export function whatWords(v) {
     if (g.aggregation === 'mean' && !countsEntries(v)) return down ? 'Lowest average' : 'Highest average'
     if (down) return u ? `Least ${u}` : 'Lowest total'
     if (countsEntries(v)) return workoutSport(v) ? `Most ${workoutSport(v).plural}` : v.substrate === 'dataset' ? 'Most rows' : 'Most entries'
-    if (v.substrate === 'time') return 'Most time'
+    if (v.substrate === 'time' || movingGoal(v)) return 'Most time'
     if (tpl(v).inputMethod === 'toggle') return 'Most days'
     return u ? `Most ${u}` : 'Most in total'
   }
@@ -596,7 +603,7 @@ export function boardNote(v, { days = false } = {}) {
         ? days
           ? 'Days logged'
           : 'Streaks in days'
-        : v?.substrate === 'time'
+        : v?.substrate === 'time' || movingGoal(v)
           ? 'Totals in hours and minutes'
           : countsEntries(v)
             ? 'Entries'
@@ -737,7 +744,7 @@ export function copyWords({ alsoAsks = '' } = {}) {
 function boardScope(v) {
   const u = challengeUnit(v)
   if (v?.goal?.type === 'streak') return 'your days'
-  if (v?.substrate === 'time') return wholeMonth(v) ? `${monthOf(dayOf(v.startDate))} time` : 'your time'
+  if (v?.substrate === 'time' || movingGoal(v)) return wholeMonth(v) ? `${monthOf(dayOf(v.startDate))} time` : 'your time'
   if (u) return wholeMonth(v) ? `${monthOf(dayOf(v.startDate))} ${u}` : `your ${u}`
   return 'your progress'
 }

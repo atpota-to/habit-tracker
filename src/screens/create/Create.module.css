@@ -268,9 +268,17 @@ div.body {
 }
 
 /* A workout's sports (D-28): tiles of a word each, so a row high, not a
-   kind's icon-over-words height. */
+   kind's icon-over-words height, and the word centred in it (a kind tile
+   sets its words at the foot, under the icon a sport hasn't got). The words
+   are the label's first span; the check badge, absolutely placed, stays at
+   the top right. */
 .sportGrid .sportTile > label {
   min-height: var(--row-h);
+  justify-content: center;
+}
+
+.sportGrid .sportTile > label > span:first-of-type {
+  margin-top: 0;
 }
 
 /* Ideas found by the search, as a list of rows. */

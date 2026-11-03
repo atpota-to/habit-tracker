@@ -29,7 +29,7 @@ import { dayKey } from './dates.js'
 import { dayIso, dayOf, hasTarget, phaseOf } from './groups.js'
 import { displayToStoredNumber, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay, storedToDisplayNumber } from './figures.js'
 import { goalFigureOpts, goalStoredScale, goalTyped } from './figureHelpers.js'
-import { sportOf } from './workout.js'
+import { isMovingField, sportOf } from './workout.js'
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 const clamp6 = (s) => Math.max(0, Math.min(6, Math.trunc(Number(s) || 0)))
@@ -65,6 +65,15 @@ function measuredOpts(v) {
   return null
 }
 
+// A workout's goal on its moving time (D-28): typed in hours, as a time
+// challenge's target is, and stored in whole seconds.
+function movingTarget(v) {
+  const g = v?.goal
+  if (v?.substrate !== 'dataset' || g?.basis !== 'field') return false
+  const t = tplOf(v)
+  return isMovingField(t, (Array.isArray(t.fields) ? t.fields : []).find((f) => f?.key === g.key))
+}
+
 /**
  * The target as the field shows it: `{ kind: 'amount'|'hours'|'count',
  * value, unit, step }` (a real number: km, hours, entries), or null when the
@@ -75,7 +84,7 @@ export function targetField(v) {
   if (!hasTarget(v)) return null
   const g = v.goal
   const raw = Number(g.targetValue)
-  if (v.substrate === 'time') return { kind: 'hours', value: Math.round((raw / 3600) * 100) / 100, unit: 'hours', step: 0.5 }
+  if (v.substrate === 'time' || movingTarget(v)) return { kind: 'hours', value: Math.round((raw / 3600) * 100) / 100, unit: 'hours', step: 0.5 }
   const o = measuredOpts(v)
   if (o) {
     const t = tplOf(v)
@@ -99,7 +108,7 @@ export function targetField(v) {
 export function targetToStored(v, real) {
   const t = Number(real)
   if (!Number.isFinite(t) || t <= 0) return null
-  if (v?.substrate === 'time') return Math.round(t * 3600)
+  if (v?.substrate === 'time' || movingTarget(v)) return Math.round(t * 3600)
   const o = measuredOpts(v)
   if (o) return v.substrate === 'dataset' ? goalTyped(tplOf(v), v.goal, t) : displayToStoredNumber(tplOf(v), t)
   if (v?.substrate === 'list' || v?.substrate === 'dataset' || v?.goal?.basis === 'count') return Math.trunc(t)

@@ -617,3 +617,11 @@ export const PRESETS = Object.fromEntries(
 export function getPreset(id) {
   return PRESETS[id] || null
 }
+
+// The presets New tracker's typed ideas search (trackerForm.js#searchIdeas),
+// in the catalogue's order: every one but the workouts and the Cycling
+// area's own (P8.7). Those are found through New tracker's A workout and its
+// sports, and through New area's Running and Cycling, so a typed word ("li",
+// "every") finds the ideas it found before them.
+const OFF_SEARCH = new Set([...Object.keys(WORKOUT_PRESETS), 'cycling-maintenance'])
+export const SEARCH_PRESETS = Object.freeze(Object.values(PRESETS).filter((p) => !OFF_SEARCH.has(p.id)))

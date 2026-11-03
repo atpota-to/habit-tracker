@@ -7,7 +7,8 @@
 // - `search` matches the tracker's name (the AppView's `ilike`; debounced
 //   here so each keystroke doesn't ask); `kind` is one of
 //   utils/friendsProfile.js#DISCOVER_KINDS (the AppView narrows by kind of
-//   record, the four number kinds are told apart here); `sort` is 'popular'
+//   record, the four number kinds, and a form from a workout (its record's
+//   entryMode), are told apart here); `sort` is 'popular'
 //   (most saved first) or 'recent' (newest first).
 // - `status`: 'dark' (the AppView isn't set up: say it's coming online),
 //   'offline' (no connection: say so), 'loading', 'ready' or 'error'

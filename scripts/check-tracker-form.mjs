@@ -13,7 +13,7 @@ import * as F from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT, buildFields, presetFields, previewReading } from '../src/utils/trackerDraft.js'
 import * as MF from '../src/utils/metricForm.js'
 import * as TM from '../src/utils/trackerMetrics.js'
-import { PRESETS } from '../src/constants/onboardingPresets.js'
+import { PRESETS, SEARCH_PRESETS } from '../src/constants/onboardingPresets.js'
 import { rollupsToRows, serializeFields, serializeRollups } from '../src/utils/dataset.js'
 import { configLine, fieldDetail, goalMeasure, goalPeriod, goalPeriods, lockNote, settingsSummary } from '../src/utils/trackerSettings.js'
 import * as G from '../src/utils/goalForm.js'
@@ -192,6 +192,15 @@ group('ideas search', () => {
   ok(d.name === 'Water' && F.kindOf(d) === 'count' && d.config.unit === 'glasses', 'an idea becomes a draft of its kind')
   ok(F.ideaWords(PRESETS['gen-water']) === 'A count · glasses', 'its row says what it is')
   ok(d.visibility === undefined, 'an idea leaves visibility to the account default')
+  // New tracker's typed ideas search SEARCH_PRESETS: no workout template and
+  // no Cycling area's own, so a typed word finds what it found before P8.5.
+  ok(Object.isFrozen(SEARCH_PRESETS) && !SEARCH_PRESETS.some((p) => p.id.startsWith('workout-') || p.id === 'cycling-maintenance'), 'SEARCH_PRESETS: frozen, no workout and no bike maintenance')
+  ok(SEARCH_PRESETS.length === Object.keys(PRESETS).length - 7, `…and every other preset (${SEARCH_PRESETS.length} of ${Object.keys(PRESETS).length})`)
+  const typed = (q) => F.searchIdeas(q, SEARCH_PRESETS).map((p) => p.name).join(', ')
+  ok(typed('li') === 'Morning livestock check, Plant 50 seedlings, Strength log, Workout timer, Read 20 minutes, Spring planting', `"li" (${typed('li')})`)
+  ok(typed('fo') === 'Focus hours, Focus timer, Water, Games played, Practice timer, Race training plan', `"fo" (${typed('fo')})`)
+  ok(typed('ev') === 'Write every day, Bookshelf, Writing log, Films watched, Read 20 minutes, Run 100 km this month', `"ev" (${typed('ev')})`)
+  ok(typed('pa') === 'Pages per day, Term paper, Plan a birthday party, Writing log, Words per day, Fill a sketchbook', `"pa" (${typed('pa')})`)
 })
 
 group('the preview', () => {
@@ -1629,6 +1638,15 @@ wgroup('workouts: the preview, the goal and the ideas read the sport', () => {
   ok(F.goalLineFor({ type: 'reach', basis: 'count', targetValue: 10 }, F.shapeOf(run)) === '10 runs in all', 'a count in the sport\'s nouns')
   ok(F.goalLineFor({ type: 'reach', basis: 'count', targetValue: 1 }, F.shapeOf(F.pickSport(run, 'ride'))) === '1 ride in all', 'one ride')
   ok(F.goalLineFor({ type: 'reach', basis: 'count', targetValue: 10 }, { substrate: 'dataset' }) === '10 rows in all', 'a plain form still counts rows')
+  // A goal on the moving time reads as a time, as a time tracker's does (whole seconds, no unit).
+  const mv = (g) => F.goalLineFor({ basis: 'field', key: 'moving', ...g }, F.shapeOf(run))
+  ok(mv({ type: 'reach', aggregation: 'sum', period: 'week', targetValue: 18000 }) === '5h a week, in total', `moving: 5h a week (${mv({ type: 'reach', aggregation: 'sum', period: 'week', targetValue: 18000 })})`)
+  ok(mv({ type: 'limit', targetValue: 3600, cadence: { frequency: 'daily' } }) === 'Under 1h a day', `moving: under 1h a day (${mv({ type: 'limit', targetValue: 3600, cadence: { frequency: 'daily' } })})`)
+  ok(mv({ type: 'range', min: 1800, max: 3600 }) === '30m to 1h', `moving: 30m to 1h (${mv({ type: 'range', min: 1800, max: 3600 })})`)
+  ok(mv({ type: 'reach', aggregation: 'sum', targetValue: 3600 }) === '1h in all', `moving: 1h in all (${mv({ type: 'reach', aggregation: 'sum', targetValue: 3600 })})`)
+  const plainShape = { substrate: 'dataset', fields: W.workoutColumns('run') }
+  ok(F.goalLineFor({ type: 'reach', basis: 'field', key: 'moving', aggregation: 'sum', period: 'week', targetValue: 18000 }, plainShape) === '18,000 s a week, in total', "a plain form's duration column reads as it did")
+  ok(F.goalLineFor({ type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', period: 'week', targetValue: 20000000 }, F.shapeOf(run)) === '20 km a week, in total', 'the distance still reads in km')
   const shape = F.shapeOf(run)
   ok(shape.entryMode === 'workout' && shape.sport === 'run', 'shapeOf carries a workout\'s mode and sport')
   ok(!('entryMode' in F.shapeOf(F.pickKind(EMPTY_DRAFT, 'form'))) && !('sport' in F.shapeOf(F.pickKind(EMPTY_DRAFT, 'form'))), 'and a plain form\'s none')
@@ -1640,7 +1658,8 @@ wgroup('workouts: the preview, the goal and the ideas read the sport', () => {
   ok(G.bindingOptions(shape.fields, [], 'reach')[0].label === 'Row count' && G.resolveBinding({ basis: 'count' }, [], []).unit === 'rows', 'a plain form still reads rows')
   const swimShape = F.shapeOf(swim)
   ok(G.bindingOptions(swimShape.fields, [], 'range', swimShape).find((o) => o.key === 'distance').unit === 'm', 'a swim\'s distance goal is set in metres')
-  // The ideas: the workout templates are in the search.
+  // The ideas: a workout template reads as an idea over PRESETS (New
+  // tracker's own search leaves it out: SEARCH_PRESETS, above).
   ok(F.ideaWords(PRESETS['workout-run']) === 'A workout', `a workout idea's row (${F.ideaWords(PRESETS['workout-run'])})`)
   const ideas = F.searchIdeas('run', PRESETS)
   ok(ideas.filter((p) => p.name === 'Running').length === 1 && ideas.find((p) => p.name === 'Running').id === 'workout-run', `"run" lists Running once, the workout (${ideas.map((p) => p.name).join(', ')})`)
@@ -1741,7 +1760,8 @@ wgroup('workouts: settings read a workout back, keep its mode, and switch its sp
   const renamed = { ...d, metrics: d.metrics.map((m) => (m.key === 'longest-run' ? { ...m, label: 'My longest' } : m)) }
   ok(F.setSport(renamed, 'ride').metrics.find((m) => m.key === 'longest-run').label === 'My longest', 'a renamed metric keeps its name')
   const targeted = { ...d, metrics: d.metrics.map((m) => (m.key === 'pace-this-month' ? { ...m, goal: { direction: 'decrease', targetValue: 300 } } : m)) }
-  ok(F.setSport(targeted, 'swim').metrics.find((m) => m.key === 'pace-this-month').goal?.targetValue === 300 && !F.setSport(targeted, 'ride').metrics.find((m) => m.key === 'pace-this-month').goal, 'a pace target stays a pace\'s, and goes when it becomes a speed')
+  const aimed = targeted.metrics.find((m) => m.key === 'pace-this-month')
+  ok(F.setSport(targeted, 'swim').metrics.find((m) => m.key === 'pace-this-month') === aimed && F.setSport(targeted, 'ride').metrics.find((m) => m.key === 'pace-this-month') === aimed, 'a pace given a target is kept as it is, on a swim and on a ride (never a speed that drops it)')
   // Cadence: an unlogged one takes the new sport's unit; a logged one keeps its own.
   const withCad = madeWorkout('run', { patch: { fields: [...run.value.fields, W.workoutField('cadence', 'run')] } })
   const cd = F.draftFromTracker(withCad)

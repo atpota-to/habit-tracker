@@ -544,6 +544,41 @@ group('charts: a measured tile reads in each viewer’s units; its geometry neve
   })
 })
 
+group('charts: a workout’s moving time reads as a duration, never seconds (D-28)', () => {
+  const now = new Date(2026, 9, 18, 20, 20)
+  const fields = [
+    { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+    { key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 },
+  ]
+  const workout = { substrate: 'dataset', uri: uri('dataset', 'wrun'), rkey: 'wrun', value: { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields } }
+  const form = { substrate: 'dataset', uri: uri('dataset', 'plain'), rkey: 'plain', value: { name: 'Log', inputMethod: 'form', fields } }
+  // 52:10, 1:02:05 and 45:00 on three days of this week; 1:20:00 the week before.
+  const row = (d, s) => ({ rkey: `r${d}`, value: { date: `2026-10-${pad(d)}`, fields: [{ key: 'distance', value: 10000000 }, { key: 'moving', value: s }], createdAt: new Date(2026, 9, d, 7).toISOString() } })
+  const rows = [row(6, 4800), row(13, 3130), row(15, 3725), row(17, 2700)]
+  const moving = (type, config) => ({ value: { type, tracker: workout.uri, config: { basis: 'field', fieldKey: 'moving', ...config } } })
+  const bars = D.widgetTile(moving('bar', { rangeDays: 30, period: 'week', aggregation: 'sum' }), workout, rows, now)
+  ok(bars.value === '3h 59m' && bars.unit === '', `the total: ${bars.value} ${bars.unit}`)
+  ok(bars.alt.endsWith('Oct 5 1h 20m, Oct 12 2h 39m') && !/\d s\b/.test(bars.alt), `the bars' words: ${bars.alt}`)
+  const best = D.widgetTile(moving('stat', { stat: 'best' }), workout, rows, now)
+  const avg = D.widgetTile(moving('stat', { stat: 'average' }), workout, rows, now)
+  ok(best.value === '1h 20m' && best.unit === '' && avg.value === '59m' && avg.unit === '', `best day ${best.value}, average ${avg.value}`)
+  const counted = D.widgetTile(moving('bar', { rangeDays: 30, period: 'week', aggregation: 'count' }), workout, rows, now)
+  ok(counted.alt.endsWith('Oct 5 1, Oct 12 3'), `a count of rows stays a count: ${counted.alt}`)
+  const line = D.widgetTile(moving('line', { rangeDays: 7 }), workout, rows, now)
+  ok(line.alt === 'Line of each day over the last 7 days: from 52m to 45m', `the line's words: ${line.alt}`)
+  // Another client's moving time in minutes reads true.
+  const inMinutes = { ...workout, value: { ...workout.value, fields: fields.map((f) => (f.key === 'moving' ? { ...f, unit: 'min' } : f)) } }
+  ok(D.widgetTile(moving('stat', { stat: 'total' }), inMinutes, [row(13, 52), row(15, 62)], now).value === '1h 54m', 'minutes read as minutes')
+  // A plain form's duration column, and a workout's distance, read as before.
+  const plainBars = D.widgetTile({ value: { type: 'bar', tracker: form.uri, config: { basis: 'field', fieldKey: 'moving', rangeDays: 30, period: 'week', aggregation: 'sum' } } }, form, rows, now)
+  ok(plainBars.value === '14,355' && plainBars.unit === 's', `a plain form's seconds: ${plainBars.value} ${plainBars.unit}`)
+  asViewer('metric', () => {
+    const km = D.widgetTile({ value: { type: 'stat', tracker: workout.uri, config: { basis: 'field', fieldKey: 'distance', stat: 'total' } } }, workout, rows, now)
+    ok(km.value === '40' && km.unit === 'km', `the distance: ${km.value} ${km.unit}`)
+  })
+  for (const t of [bars, best, avg, counted, line]) plain(t.alt, `workout tile ${t.heading}`)
+})
+
 group('board tiles: a measured amount, a trend and a row in each viewer’s units', () => {
   const now = new Date(2026, 9, 18, 20, 20)
   const day = (d, real, scale, h = 19) => ({ rkey: `d${d}`, value: { date: `2026-10-${pad(d)}`, value: Math.round(real * 10 ** scale), createdAt: new Date(2026, 9, d, h).toISOString() } })

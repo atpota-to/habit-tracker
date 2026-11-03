@@ -722,7 +722,8 @@ or a line that repeats the head's or the row's figure is left out, and the
 month heading's total and the week's rows a tile prints yield to it
 (`trackerPage.js#figureSpec`, `metricYields`). Duplicate and Track this too
 keep metrics, a challenge's template never carries them, and connecting
-re-writes their targets on the amount. New tracker offers none yet. Nothing
+re-writes their targets on the amount. New tracker has no Metrics section;
+a workout starts with its sport's default metrics (Workouts, below). Nothing
 server side (the consumer, SQL, AppView and MCP are unchanged). Preview:
 `--variant metrics` (Run, Strength, Reading, and a new form, Ride).
 
@@ -890,13 +891,15 @@ null for anything else, so a plain form keeps its line), `workoutBests`,
 `defaultMetrics` (this week's distance, the pace or a ride's speed this
 month, the longest, the count this week), `metricsForSport` and
 `weeklyDistanceGoal`. A swim's and a row's distance reads in m or yd for
-every viewer by their system (`units.js#SPORT_DISTANCE_UNITS`, never a pin;
-D-25 holds), and a workout's distance drops trailing zeros ("10 km"). UI
+every viewer by their system (`units.js#SPORT_DISTANCE_UNITS`, not a pin;
+the owner may pin Distance's unit in settings, read only by them, D-25),
+and a workout's distance drops trailing zeros ("10 km"). UI
 (no artboard; spec §6 "Workouts"): New tracker's tenth kind, A workout
 ("Runs, rides, swims", the run glyph; A form's line is "Lifts, meals"),
 whose sport is asked inside step 1 (`screens/create/Steps.jsx#SportGrid`,
 `trackerForm.js#pickSport`, seeding the `workout-<sport>` template's name,
-columns and metrics), so there are still four steps; the columns checklist
+columns and metrics; the typed idea search leaves the templates out,
+`onboardingPresets.js#SEARCH_PRESETS`), so there are still four steps; the columns checklist
 (`settings/WorkoutEditor.jsx`, `trackerForm.js#workoutColumnChoices`,
 `setWorkoutColumn`) with each column's Who can see it; a Reach starting on
 a weekly distance; Sport in a tracker's Details (`DetailsFields.jsx#SportField`,
@@ -917,7 +920,10 @@ from public columns only, the summary's post "Ran 10.2 km in 52:10"
 (`shareText.js#datasetShareLine`), a CSV's "moving (seconds)". A
 challenge's template keeps `entryMode` and `sport`, its clone gets the
 sport's default metrics (`challenge.js#templateFromTracker`,
-`joinChallengeByClone`) and a count reads "Most runs" (`groups.js`);
+`joinChallengeByClone`), joining with yours takes a workout of its sport
+(`compatibleTrackers`), a count reads "Most runs" and a goal on the moving
+time reads and is typed as a time, "Reach 5h" (`groups.js`,
+`challengeEdit.js`, `trackerForm.js#goalLineFor`, `GoalFields.jsx`);
 Duplicate and Track this too keep both; it is never connected. The MCP
 server's `list_trackers` reports `entryMode` and
 `sport` and `log_row` takes `moving` in whole seconds; Agent access names

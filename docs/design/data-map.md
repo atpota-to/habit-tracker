@@ -842,7 +842,10 @@ otherwise the copy; the other option is one tap away:
 (D-25): a template with a `dimension` matches a tracker of the same
 dimension, whatever unit either owner reads or pins (unit and scale are then
 the base ones); a free-text template matches as before, and a measured
-tracker never matches a free-text template, or the reverse. The public
+tracker never matches a free-text template, or the reverse. A workout's
+template (D-28) matches only a workout of its sport (one naming no sport,
+any workout), so a count reads in that sport's nouns; a workout still
+matches a plain form's template, as any form does. The public
 board leaves out a participant whose tracker's dimension differs from the
 challenge's (`sql/025_units.sql`). A joined
 challenge you didn't create is read with `getRecordFromPds(ownerDid,
@@ -1039,7 +1042,9 @@ a space tracker), `updateWidget(w, fields)`, `deleteWidget(w)`,
 `dashboardByUri(uri)`. Public repo, OFF. Chart maths: `utils/analytics.js` and
 `utils/charts.js`; the boards, their charts and the chart sheet's draft:
 `utils/dashboard.js` (`widgetTile`, `goalRate`, `boardOptions`,
-`draftFields`); which board a link names: `hooks/useDashboardBoard.js` (§6.5).
+`draftFields`; `widgetTile` prints a workout's moving time as a duration,
+through `workout.js#isMovingField` and `trackerMetrics.js#columnSeconds`);
+which board a link names: `hooks/useDashboardBoard.js` (§6.5).
 Chartable substrates:
 number, time, list, dataset; not in a space.
 
@@ -1628,7 +1633,7 @@ always had: every function answers null (or its input) for one.
 | Moving time | `isMovingField(t, field)`, `parseMoving(text)`, `movingText(seconds)`, `MAX_MOVING` | the one gate the form's typing and printing take; reads "52", "52.5", "5:30", "05:30", "52:10", "1:02:05", "1h 05m", "52 min", "45s"; refuses nothing, 0, a negative, ":60" and past 99:59:59 |
 | Pace and speed | `paceDistanceFor(t, system)`, `paceUnitText(t, system)`, `paceOf(seconds, metres, { sport, system, bare })`, `speedOf(seconds, metres, { system, bare, trim })` | on record numbers; "5:07 /km", "8:14 /mi", "1:52 /100 m", "2:05 /500 m", "24.3 km/h", "15.1 mph" |
 | A row | `rowReading(t, row, { system, owner })`, `rowFigure(t, row, opts)`, `workoutBests(t, entries, opts)` | `row` an entry, its value or a `fields` array; `rowFigure` "10.2 km · 52:10 · 5:07 /km", '' for an empty row, null for a tracker that isn't a workout (the caller keeps its own line); only what the row given holds is read, so a broadcast row without a private value prints no pace from it |
-| Metrics and the goal | `defaultMetrics(sport)`, `metricsForSport(metrics, from, to)`, `weeklyDistanceGoal(sport, system)` | four metrics in `cleanMetrics` form (`this-weeks-distance`, `pace-this-month` or a ride's `speed-this-month`, `longest-<noun>`, `<plural>-this-week`); `metricsForSport` re-words only untouched defaults, keeping their keys (a pace becoming a speed loses its target); the goal a weekly distance reach stored in metres at scale 3 |
+| Metrics and the goal | `defaultMetrics(sport)`, `metricsForSport(metrics, from, to)`, `weeklyDistanceGoal(sport, system)` | four metrics in `cleanMetrics` form (`this-weeks-distance`, `pace-this-month` or a ride's `speed-this-month`, `longest-<noun>`, `<plural>-this-week`); `metricsForSport` re-words only untouched defaults, keeping their keys (a default given a target is the owner's and stays as it is); the goal a weekly distance reach stored in metres at scale 3 |
 
 Hooks the core added to the other frozen modules: `units.js`
 (`SPORT_DISTANCE_UNITS`, the same table as `distanceDisplay`, which it keeps

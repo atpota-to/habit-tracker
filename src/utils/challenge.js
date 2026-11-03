@@ -428,6 +428,11 @@ function carriesBound(tv, tpl, bound) {
  *
  * - is not archived;
  * - has the challenge's substrate;
+ * - is a workout of the template's sport when the template is a workout's
+ *   (D-28, P8.5): its words count in that sport's nouns ("Reach 12 runs"),
+ *   so a plain form never counts and nor does a swim for a run (a template
+ *   naming no sport takes any workout); a workout still counts for a plain
+ *   form's challenge, as any form does;
  * - takes the same kind of input as the template: the same input method, with
  *   counter and value read as one (both write an amount) and every list input
  *   as one (each writes one entry); a rating also spans the same min to max;
@@ -469,10 +474,16 @@ export function compatibleTrackers(challenge, trackers, spaceOf = defaultSpaceOf
   const bound = goal && (goal.basis === 'field' || goal.basis === 'rollup') && goal.key ? goal : null
   const tplInput = inputFamily(tpl.inputMethod, substrate)
   const tplDim = measureFor(tpl)?.dimension || null
+  const tplWorkout = substrate === 'dataset' && isWorkout(tpl)
+  const tplSport = tplWorkout ? storedSportOf(tpl) : null
   return (trackers || []).filter((t) => {
     const tv = t?.value || {}
     if (tv.archivedAt) return false
     if (substrateOf(t) !== substrate) return false
+    if (tplWorkout) {
+      if (!isWorkout(t)) return false
+      if (tplSport && storedSportOf(t) !== tplSport) return false
+    }
     if (substrate !== 'project') {
       const input = inputFamily(tv.inputMethod, substrate)
       if (input !== tplInput) return false
