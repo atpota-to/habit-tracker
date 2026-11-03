@@ -259,6 +259,16 @@ group('figures: the one adapter; free text untouched, measured converts', () => 
   U.setUnitsViewer({ system: null, did: null })
 })
 
+group('a quick pick: a name is kept, a figure written as text converts', () => {
+  const r = run(ME)
+  const sleep = { uri: `at://${ME}/to.atpota.tracker.number/3ks`, value: { inputMethod: 'value', unit: 'hrs', scale: 1 } }
+  ok(F.pickName(r, { label: '5 km', value: 5000000 }) === null, '"5 km" on a measured tracker is a figure: the caller prints it in the reader’s unit')
+  ok(F.pickName(r, { label: '5k' }) === null && F.pickName(r, { label: '+2.5' }) === null && F.pickName(r, { label: ' 10 mi ' }) === null, '"5k", "+2.5" and "10 mi" are figures too')
+  ok(F.pickName(r, { label: 'Short loop' }) === 'Short loop' && F.pickName(r, { label: '10 km loop' }) === '10 km loop', 'a name is never rewritten (D-25)')
+  ok(F.pickName(r, { label: '' }) === null && F.pickName(r, {}) === null, 'no label: the figure')
+  ok(F.pickName(sleep, { label: '8 hrs' }) === '8 hrs', 'free text keeps any label, as before')
+})
+
 // The parity copies (CLAUDE.md Conventions): the MCP server's conversion
 // table, the consumer's dimension set and sql/025's lists copy units.js.
 group('parity: mcp/src/units.js, the consumer and sql/025 copy units.js', () => {

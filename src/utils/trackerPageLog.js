@@ -50,6 +50,7 @@ import {
   isMeasured,
   measuredFigure,
   measuredFigureStored,
+  pickName,
   recordScale,
   recordToDisplay,
   storedToDisplayNumber,
@@ -249,7 +250,7 @@ function measuredPlan(tracker, entries, day, { now, edit, mode, g, sums, byDate 
   for (const p of v.presets || []) {
     if (!p || p.value == null || picks.length >= 3) continue
     const stored = Number(p.value) || 0
-    picks.push({ value: shown(stored), label: p.label || measuredFigureStored(tracker, stored, { trim: true }), stored })
+    picks.push({ value: shown(stored), label: pickName(tracker, p) || measuredFigureStored(tracker, stored, { trim: true }), stored })
   }
   if (mode === 'add' && leftRecord > 0 && left > 0) {
     // A pick that reads the same as what is left writes exactly what is left.

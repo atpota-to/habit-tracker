@@ -35,7 +35,7 @@ import { isSpaceUri } from './spaceUri.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession, namingField, fieldDisplay } from './dataset.js'
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
-import { figureUnit, measuredFigure, measuredFigureStored, recordScale } from './figures.js'
+import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale } from './figures.js'
 import { measuredChange } from './figureHelpers.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
@@ -797,7 +797,7 @@ export function historyItems(tracker, entries = [], { now = new Date(), limit = 
    The foot
    ========================================================================== */
 
-// A measured pick with no written label, in the reader's units ("5 km",
+// A measured pick with no name of its own (figures.js#pickName), in the reader's units ("5 km",
 // "+0.5 km"); null for free text. An 'add' pick stores a difference, so it
 // reads as one (°F-safe). The pick still writes its stored base figure
 // (trackerPageLog.js#presetWrite).
@@ -877,7 +877,7 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   if (input === 'value' || input === 'timer') {
     const p = (v.presets || []).find((x) => x && x.value != null)
     if (p) {
-      const label = p.label || (measuredPick(tracker, p) ?? `${p.op === 'add' ? '+' : ''}${withUnit(fmtShort(fromStored(p.value, scaleOf(tracker)), scaleOf(tracker)), unitOf(tracker))}`)
+      const label = (isMeasured(tracker) ? pickName(tracker, p) : p.label) || (measuredPick(tracker, p) ?? `${p.op === 'add' ? '+' : ''}${withUnit(fmtShort(fromStored(p.value, scaleOf(tracker)), scaleOf(tracker)), unitOf(tracker))}`)
       // A summing goal adds the pick to today (trackerPageLog.js#presetWrite), and its name says so.
       const g = goalOf(tracker)
       const adds = (g?.type === 'reach' && g.aggregation === 'sum') || p.op === 'add'

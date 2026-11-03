@@ -818,7 +818,10 @@ Just you).
   each viewer's units. A unit an owner pins on a tracker (a swimmer's yards)
   is theirs alone; everyone else reads its counterpart in their own system
   (metres on metric). Only figures convert: what someone wrote (a name, a
-  note, a quick pick's label, a challenge's title) stays as written. Text
+  note, a quick pick's name, a challenge's title) stays as written. A quick
+  pick on a measured tracker reads its figure ("3.11 mi"), as its chip in
+  How you log it does; a stored label that is only a figure ("5 km") is the
+  figure's old text and converts with it (`figures.js#pickName`). Text
   composed once for everyone (a Bluesky post and its OG card, an invite,
   the check-in summary's share) is in the units of whoever composed it. A
   free-text unit (glasses, pages, $) never converts.

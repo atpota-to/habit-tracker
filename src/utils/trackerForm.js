@@ -51,7 +51,7 @@ import { paceFor } from './kept.js'
 import { generateRkey } from './tid.js'
 import { questionFor as cardQuestion } from './checkinFlow.js'
 import * as U from './units.js'
-import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure } from './figures.js'
+import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure, pickName } from './figures.js'
 import { goalFigure } from './figureHelpers.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
@@ -823,11 +823,13 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
   const name = s.name || 'Your tracker'
   const color = labelOf(d?.color) || 'grey'
   const question = (d?.prompt || '').trim() || questionFor({ ...s, name })
-  // A measured amount reads in its owner's unit ("5 km", "0.00 km").
+  // A measured amount reads in its owner's unit ("5 km", "0.00 km"). A pick
+  // the owner named reads its name, as the real card does
+  // (checkinFlow.amountPicks), so the preview never shows other words.
   const unit = figureUnit(s, { owner: true })
   const pickWords = (s.presets || [])
     .slice(0, 2)
-    .map((p) => measuredFigure(s, fromStored(p.value, s.scale), { owner: true, trim: true }) ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`)
+    .map((p) => pickName(s, p, { owner: true }) || (measuredFigure(s, fromStored(p.value, s.scale), { owner: true, trim: true }) ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`))
   const open = isMeasured(s) ? (0).toFixed(figureDecimals(s, { owner: true })) : zero(s.scale)
   let card = { kind: 'yesno' }
   let action = 'Log'

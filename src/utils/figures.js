@@ -129,6 +129,25 @@ export function measuredFigureStored(tracker, stored, opts = {}) {
   return U.formatStoredMeasure(stored, m, opts)
 }
 
+// A label that is only a figure: a number and at most one unit word ("5 km",
+// "+2.5", "5k", "10 mi"). "10 km loop" or "Short loop" is a name.
+const FIGURE_TEXT = /^[+\-−]?\s*\d[\d.,]*\s*[^\s\d]*$/u
+
+/**
+ * A quick pick's own words, or null when the caller should print its figure.
+ * A free-text tracker's pick keeps any label, exactly as before. A measured
+ * tracker's keeps only a name ("Short loop"): a label that is just a figure
+ * ("5 km") is the figure's old text, and would read kilometres to a reader in
+ * miles, so the caller prints the figure in the reader's unit instead (D-25:
+ * a written name is never rewritten; a figure always converts).
+ */
+export function pickName(tracker, pick, opts = {}) {
+  const label = String(pick?.label || '').trim()
+  if (!label) return null
+  if (!isMeasured(tracker, opts)) return label
+  return FIGURE_TEXT.test(label) ? null : label
+}
+
 /** A display number at the reader's places, no unit ("5.23"); '' for nothing. */
 export function displayNumberText(tracker, display, opts = {}) {
   const n = Number(display)

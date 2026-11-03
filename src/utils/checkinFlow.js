@@ -34,6 +34,7 @@ import {
   isMeasured,
   measuredFigure,
   measuredFigureStored,
+  pickName,
   recordToDisplay,
   storedToDisplayNumber,
 } from './figures.js'
@@ -481,7 +482,7 @@ function measuredPicks(tracker, entries, date) {
     .filter((p) => p && p.op !== 'add' && Number.isFinite(Number(p.value)))
     .map((p) => {
       const stored = Number(p.value)
-      return { value: shown(stored), label: String(p.label || measuredFigureStored(tracker, stored, { trim: true })), stored }
+      return { value: shown(stored), label: String(pickName(tracker, p) || measuredFigureStored(tracker, stored, { trim: true })), stored }
     })
   const picks = []
   for (const p of presets) if (p.value > 0 && !picks.some((x) => x.stored === p.stored || x.value === p.value)) picks.push(p)
