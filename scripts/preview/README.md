@@ -27,7 +27,7 @@ PNG.
 | File | What it is |
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
-| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units, spaces })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed (`spaces: false` is `--spaces off`: the `private-fields` snapshot without its parts). `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units, metric targets with them), shared with the social and space fixtures. `variantFlags(variant)` is what a variant turns on, with what it brings (`private-fields` brings `metrics`); `rideUri` and `rideParts` are Ride's URI and its private parts, shared by the two builders so the public entries and their parts never drift. Deterministic: same `did`, `now` and `variant` give identical output. |
+| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units, spaces, spacesMode })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed (`spaces: false` is `--spaces off`: the `private-fields` snapshot without its parts; `spacesMode` is the run's `--spaces` word, `'on'` or `'off'`, absent without the flag: with the `areas` variant either puts Body's part in the snapshot). `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units, metric targets with them), shared with the social and space fixtures. `variantFlags(variant)` is what a variant turns on, with what it brings (`private-fields` brings `metrics`); `rideUri` and `rideParts` are Ride's URI and its private parts, and `pulseUri` and `areaParts` Resting pulse's space URI and Body's area part (`areas`), shared by the two builders so the public records and their parts never drift. Deterministic: same `did`, `now` and `variant` give identical output. |
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. |
@@ -285,7 +285,7 @@ accessibility tree).
 --updating           a new build installing behind the boot screen (below)
 --spaces [off]       serve atproto Spaces (below); `--spaces off` serves none, as a plain
                      run does, and says so: where spaces don't work, for --variant
-                     private-fields (below)
+                     private-fields and --variant areas (below)
 --social             light the AppView up with the social fixture (below)
 --appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
 --pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):
@@ -406,8 +406,9 @@ challenge-link:"Autumn kilometres"   its record permalink, /profile/<did>/<chall
 person:Mira  person:Mira/people   /profile/<Mira's did>[/people]
 person:Alex  person:me[/<tab>]    the account's own, /profile/alexrivera.bsky.social (by handle,
                              as its share link names it)
-folder:Body                  the folder permalink (redirects to /trackers?group=folder)
-space:"Resting pulse"        the record in the personal space (with --spaces)
+area:Body (folder:Body too): the area page (the folder permalink, P8.4: folder-body)
+space:"Resting pulse"        the record in the personal space (with --spaces; detail:, history:,
+                             log: and settings: find your own space trackers too)
 space:Rowan/"Crew km"        a group member's own record in the group space (with --spaces;
                              Rowan or Imani), the page RemoteTracker reads through
                              /spaces/read: space-rowan-tracker-crew-km
@@ -477,7 +478,7 @@ order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referra
 ## `--all`
 
 Every row of the route table (`src/app/routes.jsx`, spec §6), at phone and
-desktop in light and dark (292 shots in about five and a half minutes). Each target is
+desktop in light and dark (304 shots in about six minutes). Each target is
 checked against the screen key it must land on, and each redirect against the
 address it must end at:
 
@@ -485,7 +486,7 @@ address it must end at:
 |---|---|---|
 | the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
 | the flows (FocusLayout) | `/check-in/evening`, `/check-in/morning/done`, `/trackers/new`, `/friends/groups/new`, `/friends/groups/new-group` | `checkin`, `checkin-done`, `create`, `new-challenge`, `new-group` |
-| record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`, `/edit/metrics` (P8.2; Run carries none in the default fixture, `--variant metrics` gives it two); the challenge and entry permalinks; the folder permalink; an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `trackers` (at `/trackers?group=folder`), `not-found` |
+| record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`, `/edit/metrics` (P8.2; Run carries none in the default fixture, `--variant metrics` gives it two); the challenge and entry permalinks; the folder permalink, Body's area page (P8.4), and again with `--variant areas` and the space fakes on (its private part lists Resting pulse: `folder-body-areas-with-spaces`); someone else's folder permalink (Mira's, `mira-folder`: her profile, at `/profile/<mira>`); the group space's descriptor folder at its `/space/…` permalink (`space-folder-group-descriptor`: never an area); an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `area`, `profile`, `not-found` |
 | legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
 | not found | `/timer/reconcile`, `/compose` | `not-found` |
 | the gate | `/` signed out (the landing), `/trackers/board` signed out (the sign-in at a deep link), `/create-account` signed out, `/` on the `first-run` variant, `/` with the session held | `landing`, `sign-in`, `create-account`, `first-run`, `booting` |
@@ -634,7 +635,7 @@ preview account:
 
 | Space | Contents |
 |---|---|
-| `…/space/to.atpota.tracker.personal/self` | **Resting pulse** (number · value, bpm, plum) with four days of entries. Not "Weight": the public account has one. |
+| `…/space/to.atpota.tracker.personal/self` | **Resting pulse** (number · value, bpm, plum) with four days of entries. Not "Weight": the public account has one. With `--variant private-fields` Ride's entry parts, and with `--variant areas` Body's area part (below). |
 | `…/space/to.atpota.tracker.group/<tid>` | A `folder` DESCRIPTOR named **Morning run crew** (that is how a group gets a name); a **Crew km** track in each member's own repo; and the league **Crew 400 km** with one participant record per member. Members: you + Rowan + Imani. |
 
 The group's league is the one cross-user board that works without the
@@ -669,6 +670,20 @@ holds them joined (`entryParts`, and Ride's rows in the store's own shape,
 Without the variant the personal space answers its `listRecords` of
 `…entryPart` with none.
 
+With `--variant areas` (P8.4, D-27) the personal space also holds **Body's
+private part**: one `to.atpota.tracker.folderPart` in Alex's own repo there,
+with Body's rkey, `{ folder: <Body's public at:// URI>, members: <Body's
+members with Resting pulse's space URI after Weight's>, createdAt, updatedAt
+}` (`fixture.mjs#areaParts`, reading Body from `buildFixture`). A part names
+its public folder, never the reverse: Body's record is unchanged, holding no
+space URI, and the group space holds no part (its type doesn't declare the
+collection). The seeded snapshot holds it too (`folderParts`, in the store's
+shape), so the warm paint is the loaded one; with `--spaces off` only the
+snapshot holds it. Without the variant the personal space answers its
+`listRecords` of `…folderPart` with none, so no `--spaces` shot turns
+partial, and a part the app writes lands in the space (with `--writes`,
+`public: false`).
+
 **`--spaces off`** serves no spaces, exactly as a run without the flag does
 (`capabilities: {spaces:false}`, no space XRPC), and says so: it is the only
 way to shoot `--variant private-fields` where spaces don't work (another
@@ -685,6 +700,8 @@ node scripts/preview/shoot.mjs --spaces --variant measured --units imperial /fri
 node scripts/preview/shoot.mjs --spaces --variant metrics "space:Crew km" "space:Rowan/Crew km" "space:Imani/Crew km"
 node scripts/preview/shoot.mjs --spaces --variant private-fields detail:Ride settings:Ride/input log:Ride --verbose   # the parts read, and any part written
 node scripts/preview/shoot.mjs --spaces off --variant private-fields detail:Ride log:Ride                          # where spaces don't work
+node scripts/preview/shoot.mjs area:Body --spaces --variant areas --size both --theme both --out <dir>                # Body's page, Resting pulse through its part
+node scripts/preview/shoot.mjs area:Body --spaces off --variant areas                                               # the part held, not readable here
 ```
 
 ## `--social` (the AppView lit up)
@@ -1486,6 +1503,7 @@ states the artboards draw; comma-separate to combine.
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
 | `metrics` | metrics on three trackers (P8.2, D-26), each a `#metric` in the record after its `goal`: **Run** "This month" (the amount, total, this month: 47.6 km) and "Longest day" (the amount, most, all time, at least 10 km: `targetValue` 100 at Run's scale 1; 10.0 km, met); **Strength** "This week’s volume" (its volume total, this week: 6,625 kg) and "Heaviest" (the weight column, most, all time: 107.5 kg); **Reading** "Fiction this week" (time in the Fiction category, this week: 2h 37m). Plus **Ride**, a dataset (`slate`, 🚴, in no check-in, folder, board or challenge) written in base units: a Distance column measuring distance (metres at scale 3) and a Moving time duration column in whole minutes, 2 to 4 rides a week on different days over the five weeks to today (16 rows, 12 to 48 km at 18 to 27 km/h, none after `now`), with four metrics: "This week’s distance" (at least 60 km, `targetValue` 60000000: 57.50 km, the bar nearly full), "Longest ride" (44.30 km), "Speed" (a ratio, distance over moving time, all time, at least 25 km/h: 6944444, m/s × 10^6; 22.5 km/h) and "Pace" (moving time over distance, this month, at most 2:30 /km: 150000, s/m × 10^6; 2:35 /km, an at-most draws no bar). Four makes Ride's list row fold "and 1 more". Reach it with `--variant metrics detail:Ride` and `settings:Ride/metrics` (named `tracker-ride-metrics`, `tracker-ride-edit-metrics-metrics`). With `measured` too the metric targets convert as the goal does (Longest day 100 → 10000000; a column's target by that column's factor, a total's by the unit's size alone, a count never; Ride is already in base) and with `--units imperial` read in miles, mph and /mi; with `legacy-extra` the running clock on Reading counts toward Fiction this week. With `--social` Mira's Run carries two (see `--social`), with `--spaces` Alex's and Rowan's Crew km one each (see `--spaces`). XP 4372 (Ride adds 212: 20 for the tracker, 12 for each of its 16 days of rows) | P8.2 |
+| `areas` | Body, an area (P8.4, D-27), also holds **Resting pulse**, the personal space's tracker, after Weight. The public folder can't name it (the leak rule), so Body's whole order is its **private part**, a `to.atpota.tracker.folderPart` with Body's rkey in the personal space (`fixture.mjs#areaParts`; see `--spaces`). No public record changes. With `--spaces` the part is served and the snapshot holds it (`folderParts`, the owner's cold paint); with `--spaces off` only the snapshot holds it (read on an earlier session) and no space is served, so the area page shows Body's public members and says its private trackers aren't available here; with neither the variant changes nothing. A no-op where there is no Body (`first-run`, `no-trackers`). Reach it with `--spaces --variant areas area:Body` (`folder-body-areas-with-spaces`). Combines with the rest (`areas,private-fields`) | P8.4 |
 | `private-fields` | brings `metrics` (P8.3, D-26), and needs `--spaces` (or `--spaces off`). **Ride** gains **Heart rate** (number, bpm, `visibility: 'private'`: its values never in a public entry, each row's private part a `…entryPart` in the personal space with the entry's rkey; see `--spaces`) and **Calories** (number, kcal, `'unlisted'`: in the entries, off the broadcast surfaces), and two metrics after its four: "Average heart rate" (Heart rate, the mean, this week: reads a private column) and "Calories this week" (Calories, total, this week: reads an off-your-profile one). Nothing is logged on Ride today, and it joins the **evening** check-in last (seven to ask; `evening:6` leaves its workout card to do, `evening:done` answers it at 21:14: 18.40 km, 47 min, Heart rate 136 in its part, Calories 410). **Strength** gains **RPE** (number, `'unlisted'`) with a value on every row (Squat 8, Bench 7, Row 7, Deadlift 9, Press 8, Chin-up 8). **Easy rides** (`challenge:"Easy rides"`), a public challenge of Alex's that Ride joined, reads Heart rate (`goal`: reach, `basis` field `hr`, the mean at most 140; its template Ride's columns without their visibility), so Ride has stopped counting there. The snapshot holds the parts (`entryParts`) and Ride's rows joined with them in the store's shape; `--spaces off` holds none. With `--social` Mira has **Swim** (see `--social`) | P8.3 |
 | `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
 
@@ -1495,8 +1513,9 @@ and `private-fields` (which add or answer trackers); `all-archived` refuses
 `first-run`, `no-trackers`, `metrics`, `private-fields` and `evening:*`.
 Everything else combines (`no-trackers,no-checkins`, `all-archived,depth`,
 `reminders-off,evening:2`, `metrics,measured`, `metrics,legacy-extra`,
-`metrics,private-fields`, which is `private-fields`, and
-`private-fields,evening:done`).
+`metrics,private-fields`, which is `private-fields`,
+`private-fields,evening:done` and `areas,private-fields`; `areas` with
+`first-run` or `no-trackers` changes nothing, there being no Body).
 
 "This device will remind you" also needs reminders live on the device (web
 push supported, the server set up, notifications allowed:

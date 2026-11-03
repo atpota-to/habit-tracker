@@ -202,7 +202,7 @@ function Settings({ tracker, entries, section }) {
               form={form}
               withEmoji
               bare={!!section}
-              folders={{ folders: st.folders, value: st.folderIds, onChange: st.setFolderIds, newFolder: st.newFolder, onNewFolder: st.setNewFolder, inSpace: !!tracker.space }}
+              folders={{ folders: st.folders, value: st.folderIds, onChange: st.setFolderIds, newFolder: st.newFolder, onNewFolder: st.setNewFolder, spaceKind: st.spaceKind, partWritable: st.partWritable }}
             />
           )}
           {show('input') && <InputSection form={form} linkedName={linkedName} bare={!!section} />}

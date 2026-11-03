@@ -111,7 +111,9 @@ re-renders every subscriber. For heavy screens add a selector hook in
 | `entriesByTracker` | `{ [trackerUri]: Entry[] }` | ascending by `value.date`, then `createdAt` (`trackerService.byEntryTime`); no key for a tracker without entries. A form row with a private part is the two joined (§1.5, §4.7): it carries `part`, and `value.fields` holds private values, so a write or a broadcast surface reads `publicValueOf(row)` |
 | `entryParts` | `Record[]` | the private parts of your public form rows (`to.atpota.tracker.entryPart`, P8.3), read from your personal space, rows `{ uri, cid, rkey, space, value }`; persisted in the snapshot on this device only. A failed part read keeps what the store held |
 | `partsAt` | ms \| null | when this session last read the personal space's parts whole; never from the snapshot. While null, an edit can't move a private value (`resplitRow`'s `writable`) and an edit's private inputs say they haven't loaded (§4.7) |
-| `folders` | `Record[]` | `value.members` = ordered URIs (trackers and challenges). Also holds the **descriptor folder** of every group space you created (`space` set, `members: []`, written by `spaceService.writeSpaceDescriptor`: it is the group's name). Filter those out of any folder grouping with `utils/trackers.js#isSpaceDescriptor` (`trackerFolders` drops them and empty folders) |
+| `folders` | `Record[]` | the public folder records: an area each (the UI's word, D-27), `value.members` = ordered URIs (trackers and challenges in the public repo; the area's trackers kept in the personal space are in its part, `folderParts`). Also holds the **descriptor folder** of every group space you created (`space` set, `members: []`, written by `spaceService.writeSpaceDescriptor`: it is the group's name), which is never an area: read areas through `utils/areas.js#isAreaFolder` / `areaFolders` (`utils/trackers.js#isSpaceDescriptor`; `trackerFolders` drops them and empty folders) |
+| `folderParts` | `Record[]` | the private parts of your areas (`to.atpota.tracker.folderPart`, P8.4, §2.6), read from your personal space, rows `{ uri, cid, rkey, space, value }` (the folder's rkey; `value.members` the area's whole order); persisted in the snapshot on this device only, and kept where spaces turn out not to work here (so an area can say its private trackers aren't available). Never joined into `folders`: `areaMembersOf` joins an area's two records when a screen asks. A failed part read keeps what the store held |
+| `folderPartsAt` | ms \| null | when this session last read the personal space's area parts whole (or learnt there can be none: spaces work and you have no personal space); never from the snapshot. While null, an area with no part held can't write one (`areaGateFor` `'loading'`) |
 | `challenges` | `Record[]` | challenges **you created** (own repo and spaces). Joined ones live in the creator's repo (§2.14) |
 | `participations` | `Record[]` | your `challengeParticipant` records |
 | `follows`, `blocks` | `Record[]` | `value.subject` = DID |
@@ -130,7 +132,11 @@ Non-reactive selectors (read current state, subscribe to nothing):
 `getTrackerState()` (the whole store),
 `entriesFor(uri)` (default `[]`), `trackerByUri(uri)` (`undefined`, not
 `null`, when missing), `trackersReady()`,
-`foldersContaining(uri)`, `participationForChallenge(challengeUri)`,
+`foldersContaining(uri)` (the public folders listing it), and for areas
+(§2.6) `folderPartOf(folder)`, `areaGateFor(folder)`,
+`areaMembersOf(folder, { challenges? })`, `areasContaining(uri)` (through
+the parts too) and `getAreaPartsState()` (with `useAreaPartsState()`),
+`participationForChallenge(challengeUri)`,
 `isFollowing(did)`, `isLiked(uri)`, `isBlocked(did)`, `blockedDids()`,
 `getDefaultEngagement()`, `getDefaultVisibility()`, `getShowStreak()`,
 `isAutoShareEnabled()`, `spaceOf(record)`, `canReference(dest, uri)` (the
@@ -315,7 +321,7 @@ both records.
 
 | Record | Fields |
 |---|---|
-| folder | `name, description?, members: uri[], color?, icon?, visibility, archivedAt?` |
+| folder | `name, description?, members: uri[], color?, icon?, visibility, archivedAt?` (an area in the UI, D-27; `members` never names a space record) |
 | challenge | `name, description?, substrate: 'number'\|'time'\|'list'\|'dataset'\|'project'` (no `game`, §2.14), `goal?, template?: { inputMethod, unit, scale, dimension?, rating, vocabulary, categories, fields, rollups, milestones }, startDate, endDate, allowlist?: did[], icon?, visibility`. A measured template's `unit` and `scale` are its dimension's base ones and it never carries `unitOverride`; its goal is stored in base. The template has no `icon` (the lexicon doesn't declare one and the legacy builders never write one; `joinChallengeByClone` reads `v.icon` first and `template.icon` only as a fallback) |
 | challengeParticipant | `challenge, tracker, trackerKind` (same five values, no `game`), `joinedVia?: 'clone'\|'bind', displayName?` |
 | follow, block | `subject: did` |
@@ -331,6 +337,7 @@ both records.
 | profile | `displayName?, description?, avatar?: blob, banner?: blob` |
 | timer | `tracker, startedAt, category?, note?` (in memory it is `runningTimer`) |
 | entryPart | `entry` (the public entry's at:// URI), `tracker` (the public dataset's), `fields: #fieldValue[]` (at most 32, the private values), `createdAt`, `updatedAt?`; only in your personal space, with the entry's rkey (P8.3; in memory `entryParts`, §1.2) |
+| folderPart | `folder` (the public folder's at:// URI), `members: uri[]` (at most 1000: the area's whole order, its public members and the trackers kept in your personal space), `createdAt`, `updatedAt?`; only in your personal space, with the folder's rkey; the folder never names it (P8.4; in memory `folderParts`, §1.2, §2.6) |
 
 ---
 
@@ -450,7 +457,7 @@ publishes its history.
 | `setTrackerEngagement(t, mode \| '')` | `''` clears it, and viewers then read everyone (the account default is never inherited). Tracker settings save a real mode instead: `updateTracker(t, { engagement: utils/engagement.js#engagementToSave(mode) })` |
 | `applyEngagementToAll(mode, { include? })` async → count | overwrites per-tracker choices; `include(t)` narrows the set (You's settings leave out space trackers); a tracker already on `mode` is counted, not rewritten |
 | `setTrackerPrompt(t, prompt)` | the check-in question, trimmed and clamped to 120 graphemes (`PROMPT_MAX`); `''` clears it |
-| `deleteTracker(t)` async | deletes the record and **every entry** (bulk), removes it from folders and from every check-in's `trackers` (past occurrences keep the URI), cancels a clock running on it, and forgets a refusal noted for it. It doesn't clean linked milestones, widgets or participations: readers skip unknown URIs |
+| `deleteTracker(t)` async | deletes the record and **every entry** (bulk), removes it from every area holding it (`areasContaining`, so one kept in the personal space leaves its area's part, through `setAreaMembers`) and from a folder in a space, and from every check-in's `trackers` (past occurrences keep the URI), cancels a clock running on it, and forgets a refusal noted for it. It doesn't clean linked milestones, widgets or participations: readers skip unknown URIs |
 
 Locked once entries exist (print why, spec §7: "fixed once you log"):
 `inputMethod`, number `scale` and `dimension` (`utils/trackerForm.js#locksFor`'s
@@ -477,21 +484,106 @@ entries; guardrails (`entry.min/max`) have no editor.
 | `clearGoal(t)` | |
 | read | `deriveGoalStatus(t, entriesFor(t.uri), { now })`; "is Save offered" with `goalEquals(a, b)`; the last N periods with `goalPeriods(t, entries, goal, 4)` (both `utils/trackerSettings.js`); words with `goalWords(t, goal)` and `paceWords(t, goal)` (`utils/goalText.js`) |
 
-### 2.6 Folders (D-13: a grouping on Trackers, no screen of its own)
+### 2.6 Areas (D-27: a folder with a page of its own)
 
-`createFolder({ name, visibility, members })` async (public repo only),
-`updateFolder(folder, fields)` async, `toggleFolderMember(folder, memberUri)`,
-`deleteFolder(folder)` async (trackers stay), `foldersContaining(uri)`.
-Members may include challenge URIs: keep them when saving (the legacy editor
-dropped them). Only same-repo members: the store drops any other and says so
-(toast, §2.23), and the UI offers only `sameRepo` ones. Skip group descriptor
-folders (`utils/trackers.js#isSpaceDescriptor`, §1.2). D-13 leaves no folder
-screen: grouped by folder, the Trackers list is their home
-(`screens/trackers/FolderTools.jsx`: New folder, and each folder's Edit and
-Delete; the sheet sets the name, the trackers and their order, with
-`utils/boardGroups.js#folderPickList`, `moveMember` and `folderMembersToSave`).
-The record has no order field, so folders keep the store's order among
-themselves.
+The UI says Area and Areas; the record (`to.atpota.tracker.folder`), the
+collection, the store's calls and `?group=folder` keep `folder`. An area is
+a public folder in your repo (`utils/areas.js#isAreaFolder`); a group's
+descriptor folder never is (§1.2), and no screen, list or picker shows one.
+A public folder can't name a space tracker (the leak rule), so an area that
+holds trackers from your personal space keeps its whole order in a private
+part there (`to.atpota.tracker.folderPart`, the folder's rkey,
+`{ folder, members, createdAt, updatedAt? }`; `docs/SPACES.md` "Areas").
+The folder never names its part. An area with no private member writes
+exactly what a folder always did.
+
+| Call | Does |
+|---|---|
+| `createFolder(fields)` async → folder | in the public repo (`visibility` unlisted unless given); `fields.members` is the whole order: a member kept in the personal space goes in the part, put with the folder (a new rkey has no part anywhere, so it never waits on the gate) |
+| `createArea({ name, description?, members }, { quiet? })` async → folder | an area: the name trimmed and held to the lexicon (100 graphemes, 200 bytes), no icon; a member that can't be in an area here (`areas.js#canJoinArea`: a tracker in a group's space, or one in the personal space where no part can be written) is left out, and said unless `quiet` (first run) |
+| `seedArea({ name, description?, draft, system? })` async → `{ folder, created }` | a template's area: the ticked new trackers one at a time through `createTracker` (`areas.js#templateSeedItems`), then `createArea` holding them and the ones you had in the template's order (`templateFolderMembers`), then the first sync of a connected one |
+| `setAreaMembers(folder, order)` async → `{ ok, refused }` | **the** write of an area's whole ordered member list: `order` holds its public members and its personal-space trackers (start from `areaMembersOf(folder).order`, which keeps the members a screen doesn't draw in their slots). `areas.js#splitMembers` by `privatePartSpace()`: the folder gets the public subsequence (written only when it changed), the part the whole order (when it changed and `areaGateFor` is `'ready'`; its own outbox op, keyed `did::space::folderPart::rkey`), a part held is deleted once no member is private, and with no part space (`'keep'`) only the folder is written and the part is left as it is. A personal-space tracker added while the gate is `'loading'` or `'unavailable'` is left out and toasted (`areas.js#privateUnsavedWords`, its name in `refused`), a group-space one with `LEAK_REFUSED.folder`. A folder in a space (a descriptor) is written as before |
+| `updateFolder(folder, fields)` async | an area's `members` in `fields` are its whole order (setAreaMembers' write, the name and description with it); without them only the folder is written and the part is untouched. An emptied description is taken off |
+| `toggleFolderMember(folder, uri)` | toggled in the joined order (a new one at the end), so the part's trackers keep their places; a tracker's settings and New tracker choose its areas through it |
+| `deleteFolder(folder)` async → `{ folder, part }` | the folder and its part: the one held, else, where the personal space is reachable, a delete of one this device hasn't read (one that isn't there is no failure). Its trackers stay. The result is the Undo's |
+| `restoreArea({ folder, part })` async → folder | Undo of a delete: the folder back at its rkey (createdAt kept), its part where one was held and the personal space can be written, each put under the key its delete was queued with |
+| `folderPartOf(folder)` | the part row the store holds (`state.folderParts`), or null |
+| `areaGateFor(folder)` | may its part be written now (`areas.js#areaPartGate`): `'ready'` (a part held, or the parts read whole this session), `'loading'` (the personal space exists, but neither), `'unavailable'` (no part space here) |
+| `areaMembersOf(folder, { challenges? })` | the join (`areas.js#areaMembers` over the store's trackers and `privateRead`): `{ members, order, missing, unavailable, partUnavailable, hasPart }` |
+| `areasContaining(uri)` | the areas whose joined order holds it (a private tracker found through its area's part) |
+| `getAreaPartsState()`, `useAreaPartsState()` | one frozen `{ partSpace, read, reachable, privateRead }`, the same object until a field changes: where a part goes, the parts read whole this session, whether they can be read on this device, and whether the personal space's trackers were read whole |
+
+**The join** (`areas.js#joinedOrder`, `areaMembers`). The part's order
+comes first: a public URI in it counts only while the folder still lists it
+(so a public member removed where the part couldn't be read stays removed),
+a personal-space URI while it is listed at all; then the folder's other
+members in the folder's order. With no part, the folder's order. A tracker
+that is gone leaves the order (`missing`); a personal-space tracker the
+store doesn't hold keeps its slot (`unavailable`) until the personal space's
+trackers were read whole this session (rule 9); every challenge stays (one
+you joined is read on its own). A reorder made where the part couldn't be
+read changes only the folder, so where the part is read its order wins.
+
+**Load.** `spaceService.loadSpaceBundle` reads `to.atpota.tracker.folderPart`
+from a space whose type declares it (the personal space) beside `entryPart`;
+`mergeSpaceData` gathers the rows into `folderParts` and `folderPartsRead`
+stamps `folderPartsAt`. A failed part read keeps the parts held (never read
+as none), and where spaces turn out not to work here the held parts stay too;
+where spaces work and there is no personal space, the parts read whole as
+none. After a whole load, a part whose folder is gone
+(`areas.js#partsOfGoneFolders`) is deleted, once a session. Leveling, the
+first-run gate and Your data's `folders` read the public records alone (XP
+never counts a part); Your data carries the parts as `folderParts`.
+
+**Backstops.** `enqueuePut` refuses a public folder naming a space URI and a
+part that isn't its own folder's, in the personal space, naming nothing kept
+anywhere else ("A change that would have made private space data public
+wasn't saved."); the drain drops either if one is ever queued.
+
+**The page** (`screens/area/Area.jsx`, `AreaSheets.jsx`, §6.5a) reads
+`hooks/useArea.js#useArea(uri, { now, did })` →
+`{ folder, part, gate, model, drawn, items, candidates(query), add(uris),
+remove(uri), move(uri, ±1), saveDetails({ name, description }),
+deleteArea({ leave }) }`: the folder (your area, or null), `folderPartOf`,
+`areaGateFor`, the join (`areas.js#areaMembers` over `useAreaPartsState()`'s
+`privateRead`), what it draws (every tracker and project, and each challenge
+`hooks/useChallengeList.js` holds), the challenge rows' items, and the edits,
+each reading the area as it is at that moment and written at once through
+`setAreaMembers` (`move` through `utils/folders.js#moveMember` over the drawn
+members, the others keeping their slots; `remove` with Undo back into its
+slot), `updateFolder` (Edit details, `cleanDetails`: the name 100 graphemes
+and 200 bytes, the description 1000 and 2000), and `deleteFolder` with
+`restoreArea` as the Undo. `candidates(query)` is `areas.js#areaCandidates`:
+your live trackers and public challenges not in it, by Trackers' search, a
+personal-space tracker only while the gate is `'ready'`. The head's count is
+`areas.js#areaReading`, the lock line `privateMembersLine` with
+`SPACE_COPY.notEncrypted` (`ui/PrivacyNote`), the set-aside line
+`AREA_PRIVATE_WORDS`. Members draw through `screens/trackers/TrackerListRow.jsx`
+(its ctx carries `usePartsState()`) and `screens/groups/Groups.jsx#ChallengeRow`
+/ `UnreadRow` (standings through `useChallengeBoard`, dark until the AppView
+answers). A missing or failed area is `utils/trackerPage.js#missingState`
+over `screens/shared/MissingRecord.jsx`, a stale refresh `LoadNotice`.
+
+**Templates** (`constants/areaTemplates.js`): `AREA_TEMPLATES`, 15 frozen
+`{ id, name, blurb, presetIds, persona }` from first run's `PERSONAS` (not
+Essentials), named for what they hold (athlete Training, writer Writing,
+artist Art, engineer Engineering, parent Family, student Study, gardener
+Garden, farmer Farm, cook Kitchen, musician Music, reader Reading, cinephile
+Film and TV, musiclover Listening, taster Tasting, gamer Games; P8.7's
+Running and Cycling will come with `persona: null`), and
+`getAreaTemplate(id)`. New area (`screens/trackers/NewArea.jsx`, opened by
+`FolderTools.jsx#NewFolderButton`) builds its checklist with
+`areas.js#templateDraft(template, { trackers })` (one you already have,
+`existingForPreset`: live, the same substrate and name, case and spacing
+aside, not in a space) and makes it with `seedArea`, or `createArea` for
+Start empty, then `app/nav.js#openArea(folder)`.
+
+**Trackers grouped by area**: `utils/boardGroups.js#folderGroups(trackers,
+folders, { withEmpty, parts, privateRead, partsLoading })` over
+`hooks/useTrackerGroups.js` (the parts joined, so a private tracker draws
+under its area), each heading a link to `areas.js#areaPath(folder)`. The
+record has no order field, so areas keep the store's order among
+themselves. The pure model is §4.8.
 
 ### 2.7 Check-ins
 
@@ -789,22 +881,36 @@ Still, don't write a singleton in reaction to a load that may have failed.
 ### 2.17 Onboarding
 
 `completeOnboarding()` (sets `preferences.onboardedAt`);
-`seedOnboarding(items: [{ id, substrate, fields }], groups: [{ name, icon?, ids }])`
-async → created trackers (dedupes ids, creates folders, starts connection
-sync). First run (`screens/onboarding/FirstRun.jsx`) passes no folders: its
-items come from `utils/firstRun.js#seedItemsFor(ideas, visibility)` (the New
-tracker producer, `trackerDraft.js#draftFromPreset` and `buildFields`, with the
-question as `prompt` and the visibility chosen); then it writes the Morning
-and Evening `times` check-ins with `createCheckin` (or `updateCheckin` on a
-replay) and this device's times with `setCheckinDevice`
-(`utils/firstRun.js#checkinWrites`, `deviceTimesWrite`), then
-`completeOnboarding()`. Ideas: `utils/firstRunIdeas.js` (`IDEAS`,
+`seedOnboarding(items: [{ id, substrate, fields }], groups: [{ name, ids }])`
+async → created trackers (dedupes ids, makes each group an area quietly
+through `createArea`, no icon or description, starts connection sync).
+First run (`screens/onboarding/FirstRun.jsx`) passes no groups: its items
+come from `utils/firstRun.js#seedItemsFor(ideas, visibility)` (the New
+tracker producer, `trackerDraft.js#draftFromPreset` and `buildFields`, with
+the question as `prompt` and the visibility chosen). Then it makes the areas
+(D-27): `utils/areas.js#firstRunAreas(ideas)` gives one per area template two
+of the kept ideas come from through its own presets (not a shared `gen-`
+one, which joins every area made whose template lists it; a typed idea, an
+Essentials pick or a template with fewer than two joins none), and
+`utils/firstRun.js#areaWrites(areas, uris, { folders, partSpace })` turns
+them into writes in the template's order (an area left with fewer than two
+resolved members is left out, a tracker no area may hold dropped silently):
+a new area through `createArea({ name, members }, { quiet: true })`, or on a
+replay the area that already has the template's name (case and spacing
+aside) extended through `setAreaMembers` with what it doesn't hold (a
+private tracker only while `areaGateFor` is `'ready'`), each once even when
+Finish is retried. The setup step says so in one line
+(`areas.js#firstRunAreasLine(areas, { kept })`, `SetupStep`'s `areaLine`).
+Then the Morning and Evening `times` check-ins with `createCheckin` (or
+`updateCheckin` on a replay) and this device's times with
+`setCheckinDevice` (`utils/firstRun.js#checkinWrites`, `deviceTimesWrite`),
+then `completeOnboarding()`. Ideas: `utils/firstRunIdeas.js` (`IDEAS`,
 `ideaGroups`, over `constants/onboardingPresets.js#PERSONAS` and `PRESETS`).
 Profile: `utils/firstRunProfile.js` (`probeBskyProfile`, `profileWrite`) with
 `hooks/useProfileDraft.js#commitOnboardingProfile`. The gate's predicates:
 `utils/onboarding.js#needsOnboarding(state, sync)`, `looksFirstRun(state)`.
 `constants/onboardingPresets.js#buildPresetFields` and
-`utils/onboarding.js#buildGroups` and `folderDefsFor` are no longer called.
+`utils/onboarding.js#buildGroups` and `folderDefsFor` are still not called.
 
 ### 2.18 Referral
 
@@ -919,8 +1025,9 @@ spec §7 voice when you touch them; "lexicon" is jargon):
 | Couldn't queue an offline change. | error |
 | This clock's tracker is gone, so its session wasn't saved. / This clock's tracker hasn't loaded yet. Try again in a moment. | info, 4 s |
 | Trackers in a private space can't be added to a dashboard yet. | error |
-| A tracker in a private space can only be in a folder in the same space. / A project can only link to a private tracker kept in the same space. / Only a tracker kept in the same place as the challenge can join it. / Likes aren't available in a private space yet. / Replies aren't available in a private space yet. (the leak refusals, `LEAK_REFUSED`) | error |
+| A tracker in a group’s space can’t be in an area. / A project can only link to a private tracker kept in the same space. / Only a tracker kept in the same place as the challenge can join it. / Likes aren't available in a private space yet. / Replies aren't available in a private space yet. (the leak refusals, `LEAK_REFUSED`) | error |
 | Trackers in a private space can't be in a check-in. | error |
+| Resting pulse wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet. / …which isn’t available here. (`utils/areas.js#privateUnsavedWords`: a personal-space tracker an area edit couldn't keep, §2.6) | error |
 | You can have up to 32 check-ins. | info |
 | Your settings haven't loaded yet. Try again in a moment. / Your profile hasn't loaded yet. … / Your check-ins haven't loaded yet. … | info, 4 s |
 
@@ -932,7 +1039,9 @@ group.", "Couldn't delete the space.", and the server's message (else
 clock ("Logged 1h 06m of Reading", `hooks/useTrackerClock.js` and
 `screens/home/HomeToday.jsx`), a post
 ("Shared to Bluesky" with View, `hooks/useBskyCompose.js`), a level-up and a
-double-stop (§5.3), a completion (`effects/Celebration.jsx`), an overlay that
+double-stop (§5.3), an area's edits ("Removed Run from Body." and "Deleted
+the Body area. Its trackers are still here.", each with Undo,
+`hooks/useArea.js`), a completion (`effects/Celebration.jsx`), an overlay that
 couldn't open (`app/OverlayHost.jsx`), and sign-out's clock warning
 (`hooks/useAuth.js`).
 
@@ -1335,7 +1444,7 @@ through a hook of the same area.
 | The check-in, its summary, setup | `checkin.js`, `checkinFlow.js` (`hooks/useCheckinFlow.js`), `checkinFlowMerge.js`, `checkinSetup.js` (`hooks/useCheckinSetup.js`), `reminders.js` |
 | A tracker's page, History, the log sheet | `trackerPage.js` (`heroModel`, `mainAction`, `missingState`, `askedIn`, `weekStats`, `monthModel` (`withoutTotal`), `rowWords`, `goalRowWords`, `historyItems`, `foreignCopy`; P8.2's `figureSpec`, `repeatsFigure`, `metricTiles`, `metricNothingWords`, `metricYields`), `trackerPageLog.js` (`amountPlan`, `numberWrite`, `presetWrite`, `refusalFor`, `logKindOf`), `entryActions.js` |
 | New tracker and its settings | `trackerForm.js` (`createBlocker`, `settingsBlocker`, `stepForPath`, `keepRowIds`, `draftFromTracker`, `settingsPatch`, `removedParts`), `trackerDraft.js` (`buildFields`, `draftFromPreset`, `NOTE_PRESET`), `trackerSettings.js` (`lockNote`, `goalEquals`, `goalPeriods`), `goalForm.js`, `goalText.js`, `connectionForm.js`, `metricForm.js` (the Metrics editor: `metricsSectionOffered`, `addMetric`, `moveMetric`, `removeMetric`, `restoreMetric`, `labelFollows`, `editMetric`, `targetOf`, `setMetricTarget`, `startTarget`, `metricProblemWords`, `metricRowMeta`, `metricsOnInputSwitch`) |
-| Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups`, `filterGroups`, the folder edits; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `boardWeek`, `metricLines`), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
+| Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups` by area, `filterGroups`, and the old folder sheet's `folderPickList`, `folderMembersToSave` and `moveMember`, which only `check-trackers` calls since the area page took the editing; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `boardWeek`, `metricLines`), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
 | A tracker's metrics (P8.2, D-26) | `trackerMetrics.js`, frozen with `units.js` and `figures.js` (`scripts/check-metrics.mjs`): `metricsOf`, `offersMetrics`, `deriveMetric`, `deriveMetrics`, `metricProblem`, `isBrokenMetric`, `metricKind`, `metricWindow`, the targets (`metricTargetScale`, `metricTargetSpec`, `metricTargetToDisplay`, `metricTargetToStored`, `metricTargetText`, `parsePace`), the editor's vocabulary (`metricOptions`, `metricCategories`, `withMetricOption`, `suggestedLabel`, `newMetric`, `PERIOD_OPTIONS`, `AGGREGATION_OPTIONS`, `MAX_METRICS`) and `cleanMetrics` (what a save writes) |
 | The substrates | `journal.js` (list), `dataset.js`, `game.js` and `gameScorecard.js`, `project.js` and `projectSteps.js`, `timeTracking.js` and `timeEntry.js` (time) |
 | Friends and profiles | `friendsFeed.js` (the cards), `friendsOccurrences.js`, `friendsProfile.js`, `friendsGroups.js` (the strip and the featured card, `featuredFromDiscovery`), `friendsBluesky.js`, `feedItem.js` (`myFeedItems`, `feedItemFromRecords`) |
@@ -1429,6 +1538,32 @@ Who reads them, one line per area:
 | Posts and OG params | `shareText.js#datasetShareLine` (the summary's form line), `shareBoard.js#chartHeldBack` and `broadcastRows` (boards and charts); `shareLog.js` posts no form figure |
 | Challenges | `challenge.js#compatibleTrackers` and `challengeProgressFor` over `challengeCountProblem` (a stopped status), `challengeStoppedWords`, `stripForTemplate` in the template and the clone; `challengeView.js`, `groups.js`, `friendsGroups.js` read no figure from a stopped status |
 | Settings → Private spaces, Agent access, exports | `spacesView.js#formsWithPrivateColumns` (the forms Just you lists, with `namesWords`) and `personalWords({ exists, count, columns })` (`hooks/useSpaceSettings.js`), `agentInstructions.js` over `privateFieldKeys`, `exportData.js` over `publicValueOf`, `publicRow`, `unjoinRow`; a tracker's Export (`MoreSection.jsx`: `usePartsState` for its project's linked steps, `usePrivatePartsHold` for its own rows) and Your data (`SettingsRows.jsx`: `exportData.js#accountPartsHold` and `accountExportNote` over `usePartsState`) wait while the parts may still be read and say which columns they leave out where they can't be |
+
+### 4.8 Areas: a folder with a page (P8.4, D-27)
+
+`utils/areas.js` holds every area rule (pure, frozen with `fieldPrivacy.js`,
+`trackerMetrics.js`, `units.js` and `figures.js`; `scripts/check-areas.mjs`);
+`constants/areaTemplates.js` the templates. The store only routes (§2.6). A
+folder with no private member gets what it always had.
+
+| Group | Exports | Notes |
+|---|---|---|
+| Words | `AREA_WORDS` (`one` Area, `many` Areas, `an` an area, `noun`, `nouns`, `none` In no area, `newArea` New area), `AREA_PRIVATE_WORDS` (`unavailable` "Its private trackers aren’t available here.", `loading` "Its private trackers haven’t loaded yet.") | the UI's nouns; the record stays `folder` |
+| Which folders | `isAreaFolder(folder, { did })`, `areaFolders(folders, { did })`, `areaPath(folderOrUri)` | a public folder (in `did`'s repo when given); never a group's descriptor or any folder in a space; `areaPath` is null for anything else |
+| The part | `isFolderPartRow(part, { did })`, `folderPartOf(parts, folder)`, `folderPartUri(partSpace, folder)`, `folderPartFor(folder, members, { now, prior })`, `partsOfGoneFolders(parts, folders, { did })` | a part lives in its folder owner's personal space with the folder's rkey and names its folder; `folderPartFor` is null when no member is private; the sweep is for a whole load only |
+| The join | `joinedOrder(folder, part)`, `areaMembers(folder, part, { trackers, challenges, privateRead })`, `areasWith(uri, folders, parts)` | `areaMembers` → `{ members: [{ uri, kind, record, private }], order, missing, unavailable, partUnavailable, hasPart }`; archived trackers stay, every challenge stays |
+| Editing | `canJoinArea(tracker, { partSpace })`, `areaCandidates(order, { trackers, challenges, partSpace, query })`, `splitMembers(order, { partSpace })` → `{ folderMembers, partMembers, part: 'put' \| 'delete' \| 'keep', dropped }`, `areaPartGate({ partSpace, held, read })` | never a group-space tracker; a personal-space one only with a `partSpace`; `folderMembers` never holds a space URI |
+| The page's words | `areaReading(model)` ("5 trackers and 1 challenge", "No trackers yet", '' when only private trackers are set aside), `privateMembersLine(names, { description })`, `privateUnsavedWords(names, reason)` | the screen adds `SPACE_COPY.notEncrypted` after the lock line |
+| Templates | `existingForPreset(preset, trackers)`, `templateDraft(templateOrId, { trackers })` → `[{ presetId, name, substrate, existing, checked, description }]`, `templateSeedItems(draft, { now, system })`, `templateFolderMembers(draft, created)` | a row you already have says "You have Water: it joins the area."; the fields come from `trackerDraft.js#presetFields`, the producer first run and New tracker use |
+| First run | `presetIdOfIdea(idea)`, `firstRunAreas(kept)` → `[{ templateId, name, presetIds, ideaIds }]`, `firstRunAreasLine(areas, { kept })` | persona templates only; two of a template's own presets make an area; "They go in two areas: Training and Reading." |
+
+Who reads them: the store (§2.6); `hooks/useArea.js` and `screens/area/`;
+`utils/boardGroups.js#folderGroups` (Trackers and the board grouped by
+area); `screens/trackers/NewArea.jsx`; `app/nav.js#openArea` over
+`areaPath`; `utils/trackerForm.js#folderChoices` over `areaFolders` and
+`canJoinArea` with `areaSpaceKind` and `AREA_CHOICE_NOTES` (a tracker's
+settings, New tracker), `hooks/useTrackerSettings.js` over `areasWith`;
+`utils/firstRun.js#areaWrites` and `screens/onboarding/FirstRun.jsx`.
 
 ---
 
@@ -1643,7 +1778,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/` | Home | Shell |
 | `/check-ins`, `/check-ins/:id` | check-in list and setup | Shell |
 | `/check-in/:id`, `/check-in/:id/done` | the check-in and its summary | FocusLayout |
-| `/trackers`, `/trackers/board` | Trackers list and board (a board by `?board=<rkey>`) | Shell |
+| `/trackers`, `/trackers/board` | Trackers list and board (a board by `?board=<rkey>`; `?group=folder` groups both by area) | Shell |
 | `/trackers/new/*` | New tracker (`/details`, `/goal`, `/who`, `/all`) | FocusLayout |
 | `/friends` | Friends | Shell |
 | `/friends/groups` | Groups and challenges (a group's page is `?group=`) | Shell |
@@ -1653,7 +1788,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/profile` | You | Shell |
 | `/profile/edit` | Edit profile | Shell |
 | `/profile/:actor`, `/profile/:actor/:tab` | someone's profile (`:actor` is a DID or a handle; tabs in `utils/friendsProfile.js#PROFILE_TABS`, with `followers` and `following`) | Shell |
-| `/profile/:actor/:nsid/:rkey/*` and `/space/:authority/:type/:skey/:did/:nsid/:rkey/*` | `app/RecordRoute.jsx` by `app/nav.js#recordTarget`: a tracker's page (`/history` its history, `/log` the page with the log sheet open, `/edit[/:section]` its settings), a challenge, an entry (the activity page), a folder (no screen, D-13: Trackers grouped by folder), else not found; someone else's tracker read-only through `getRecordFromPds` | Shell |
+| `/profile/:actor/:nsid/:rkey/*` and `/space/:authority/:type/:skey/:did/:nsid/:rkey/*` | `app/RecordRoute.jsx` by `app/nav.js#recordTarget`: a tracker's page (`/history` its history, `/log` the page with the log sheet open, `/edit[/:section]` its settings), a challenge, an entry (the activity page), a folder (its area's page, `screens/area/Area.jsx`, D-27; someone else's opens their profile, and a folder with a suffix or in the `/space/…` form is not found), else not found; someone else's tracker read-only through `getRecordFromPds` | Shell |
 | `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites` | Settings and its pages | Shell |
 | `/notifications`, `/achievements`, `/leaderboard` | the pages under You | Shell |
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
@@ -1671,7 +1806,7 @@ then draws its own page there (§5.2). It mirrors the table above and
 | a tracker's permalink, plain or `/history` | `'tracker'` |
 | `/challenge/:did/:rkey`, a challenge's permalink | `'challenge'` |
 | `/activity/:did/:rkey`, an entry's permalink | `'activity'` |
-| `/profile`, `/profile/edit`, a tracker's `/log` (it opens the log sheet) and `/edit[/:section]`, a folder, the `/space/…` form (a space read needs a session), any other lexicon, an unknown tab or suffix, an empty segment inside the path (`/profile//x`, `//profile/x`), a malformed escape in any segment, every other route | null (the sign-in, at that address) |
+| `/profile`, `/profile/edit`, a tracker's `/log` (it opens the log sheet) and `/edit[/:section]`, an area (a folder's permalink: D-22, D-27), the `/space/…` form (a space read needs a session), any other lexicon, an unknown tab or suffix, an empty segment inside the path (`/profile//x`, `//profile/x`), a malformed escape in any segment, every other route | null (the sign-in, at that address) |
 
 A trailing slash, the query and the hash don't change the answer.
 
@@ -1682,7 +1817,8 @@ Each layout's routes sit under a pathless `errorElement`
 `retryUri` (`useRecordUriState`, §1.3): a challenge or an activity whose
 handle is missing, offline or failed renders
 `screens/friends/UnresolvedLink.jsx`; a tracker and its settings read the
-same state themselves.
+same state themselves, and so does an area (its own words: "No account has
+that handle", "This area needs a connection", "This area didn’t load").
 
 Legacy paths (`app/routes.jsx#REDIRECTS`) and the other public addresses:
 
@@ -1691,7 +1827,7 @@ Legacy paths (`app/routes.jsx#REDIRECTS`) and the other public addresses:
 | `/feed`, `/feed/*` | was a tab | redirect `/friends` |
 | `/challenges`, `/challenges/*` | `to=` target in published `/s` links | redirect `/friends/groups`; `/challenges/new` → `/friends/groups/new` |
 | `/insights`, `/insights/*` | `to=` target in published `/s` links | redirect `/trackers/board` (D-4) |
-| `/folder/*` | in-app | redirect `/trackers` |
+| `/folder/*` | in-app (the old folder screen) | redirect `/trackers`; an area's page is its folder's permalink (`app/nav.js#openArea`) |
 | `/log`, `/log/*`, `/quick-log`, `/quick-log/*`, `/record` | in-app, no public links | redirect `/` |
 | `/compose`, `/moderate`, `/report`, `/timer/reconcile`, `/settings/spaces/members`, `/settings/groups/new` | legacy hint-only pages | not found: compose and report are overlays (`app/overlays.js`), the double stop is a card on the tracker's page, members are managed on the group's page, New group is `/friends/groups/new-group` |
 | `/settings` | Stripe success, cancel and portal return URL | Settings, which handles `?support=` (§3.11) |
@@ -1792,7 +1928,8 @@ viewer DID. What makes it work:
     refusal (`{ ok: false }`, `null`, `[]` or nothing): follows, likes and
     blocks and their undos, `postComment`, joining and leaving a challenge,
     creating (and so copying), updating and deleting trackers, challenges,
-    folders, dashboards and widgets, every log path, starting and restoring
+    folders and areas (`createArea`, `seedArea`, `setAreaMembers`,
+    `restoreArea`), dashboards and widgets, every log path, starting and restoring
     the clock, games, milestones, restoring an entry, setting an entry's
     visibility, and `seedOnboarding`. Without it `enqueue` would drop the op (no DID) and the
     page would show a write that never happened. `check-shell` calls each
@@ -1939,7 +2076,8 @@ viewer makes too, with no viewer DID.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Group by check-in or by folder (D-13), "Not in a check-in" | `hooks/useTrackerGroups.js` over `utils/boardGroups.js#checkinGroups`, `folderGroups`; `filterGroups`, `countTrackers` | OFF |
+| Group by check-in or by area (D-13, D-27; `?group=folder`), "Not in a check-in", "In no area"; an area's trackers in its joined order, so one kept in your personal space draws under it; an area holding only private trackers this device can't draw says why where "Nothing in it yet." goes | `hooks/useTrackerGroups.js` (with `state.folderParts` and `useAreaPartsState()`) over `utils/boardGroups.js#checkinGroups`, `folderGroups(trackers, folders, { withEmpty, parts, privateRead, partsLoading })`; `filterGroups`, `countTrackers` | OFF |
+| Each area's heading links to its page (one stop, its own words; the list only, the board's headings stay plain) | `utils/areas.js#areaPath` | |
 | One-tap action per tracker | `hooks/useOneTap.js` (§2.2) | OFF |
 | Reading per tracker | `utils/boardTiles.js#rowReading`, the live clock's elapsed (`useTrackerClock`) | OFF |
 | Its metrics under the row (P8.2, D-26 B): up to three read-only lines (name, figure, target), then "and 2 more"; none that repeats the row's figure, is broken, or sits on an archived tracker, and none while the entries aren't loaded; on a form with a private column, none reading it until your private parts are read (P8.3, `wait`) | `utils/boardTiles.js#metricLines(t, entries, { now, running, liveSeconds, wait })` → `{ lines: [{ key, label, text, target }], more }` or null, over `trackerMetrics#deriveMetrics` and `trackerPage.js#figureSpec` (`where: 'row'`), `repeatsFigure`, `metricNothingWords`; drawn as `ui/TrackerRow`'s `details` (`screens/trackers/TrackerListRow.jsx`) | OFF |
@@ -1949,11 +2087,29 @@ viewer makes too, with no viewer DID.
 | Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts. A linked board (`?board=<rkey>`) falls back to the default only after a whole load came back without it | §2.21; `utils/dashboard.js#widgetTile` over `charts.js#widgetModel`, `CHARTABLE`; `hooks/useDashboardBoard()` → `{ boards, dashboard, boardUri, setBoard, pending }`, `pending` the reason it isn't shown yet (`wait`, `offline`, `failed`) or null | OFF |
 | Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload`, `chartSharePayload`; `utils/og.js` | NET |
 | A board's or a chart's post leaves out a chart whose figure reads a column (or a total, or a goal) that isn't public, or a row's private part (P8.3); a board's post names its tracker among those left out. The figure posted is worked out from the rows' public values | `shareBoard.js#chartHeldBack(widget, t, entries)`, `broadcastRows`; the OG card is built from the payload | NET |
-| Folder create, rename, reorder members, delete, on the list grouped by folder (`FolderTools`: New folder, a folder's ⋯ Edit and Delete) | §2.6; `utils/boardGroups.js#folderPickList`, `moveMember`, `folderMembersToSave` | OFF |
+| New area on the list grouped by area (`FolderTools.jsx#NewFolderButton`, the sheet `NewArea.jsx`): Start empty (a name) or a template, its trackers as a checklist, all ticked, one you already have joining instead ("You have Water: it joins the area."); Make the area, then its page, no toast. Renaming, the members and Delete are on the area's page (§6.5a) | §2.6; `constants/areaTemplates.js#AREA_TEMPLATES`, `utils/areas.js#templateDraft`; `createArea` or `seedArea`; `app/nav.js#openArea` | OFF |
 | Pull to refresh | `refresh()` | NET |
 | Empty: no trackers yet, with "Not sure" replaying first run | `openOnboarding()` | |
 | Loading skeleton, error with retry, the out-of-date line after a refresh that failed (spec §10.5) | `status`, `error`, `refresh()`; `screens/shared/LoadNotice.jsx#loadNotice({ ...store, total, online, stale })` (`null` when there is nothing to say) | |
 | Start the last clock (the legacy Record transport) | **gap**: no screen offers it; `utils/clock.js#armedClockTracker` (running → last used → only time tracker) and the unreferenced `hooks/useArmedClock.js` are kept for it (§7.4) | OFF |
+
+### 6.5a An area (P8.4, D-27)
+
+Your own folder's permalink, `/profile/:actor/to.atpota.tracker.folder/:rkey`
+(`app/RecordRoute.jsx`, `screens/area/Area.jsx`, `AreaSheets.jsx`); every
+call is §2.6's.
+
+| Capability | Calls | Mode |
+|---|---|---|
+| The head: the name (the h1), the description, one reading line ("5 trackers and 1 challenge"); Back to Trackers grouped by area | `hooks/useArea.js#useArea`; `utils/areas.js#areaReading`; `app/nav.js#useBack(AREAS_PATH, 'Trackers')` | OFF |
+| Its trackers in the area's order, as Trackers draws them: the figure this week, the one-tap action, the metrics' lines, a project's progress, an archived one marked | the join (`useArea`'s `drawn`, over `areaMembers` and `useAreaPartsState`); `screens/trackers/TrackerListRow.jsx` with `useTrackerClock` and a ctx carrying `usePartsState()` | OFF |
+| Its challenges with their standings, dark until the AppView answers (as Groups and challenges); one that can't be read is "A challenge you joined" or "A challenge that’s gone" | `hooks/useChallengeList.js` items; `screens/groups/Groups.jsx#ChallengeRow` (`useChallengeBoard`), `UnreadRow` | AV, PDS |
+| Edit (the page's mode): Move up, Move down, Remove with Undo; Add trackers and challenges (a sheet with Trackers' search; a personal-space tracker only while its part can be written) | `useArea`'s `move` (`utils/folders.js#moveMember`), `remove`, `add`, `candidates` (`areas.js#areaCandidates`); `setAreaMembers` | OFF |
+| More: Edit details (Name, Description), Open on Trackers, Delete area (a confirm saying its trackers stay; Undo) | `useArea`'s `saveDetails` (`updateFolder`, `cleanDetails`), `deleteArea` (`deleteFolder`, `restoreArea`) | OFF |
+| Empty: "Add trackers to this area" with Add | `useArea`'s `drawn`, `model.unavailable` | |
+| Private trackers: drawn like the rest, with the lock line and `SPACE_COPY.notEncrypted`; those this device can't draw set aside with "Its private trackers haven’t loaded yet." or "…aren’t available here." | `areas.js#privateMembersLine`, `AREA_PRIVATE_WORDS`; `useArea`'s `gate` (`areaGateFor`); `ui/PrivacyNote` | OFF |
+| Missing, failed or not on this device yet (rule 9); someone else's folder opens their profile; a handle that didn't resolve | `utils/trackerPage.js#missingState`, `screens/shared/MissingRecord.jsx`, `useLoadErrorCard`; `screens/tracker/Tracker.jsx#isMine`; `useRecordUriState` | |
+| A refresh that failed: "This area may be out of date." | `screens/shared/LoadNotice.jsx#loadNotice` | |
 
 ### 6.6 A tracker's page (P4.3; also P6.4 to P6.7 for the substrates)
 
@@ -1986,7 +2142,7 @@ viewer makes too, with no viewer DID.
 | Capability | Calls | Mode |
 |---|---|---|
 | Name (max 100), description (1000), emoji, label, the check-in question | `updateTracker`; `trackerForm.js#questionFor`; `utils/emojiSearch.js#suggestEmojis` | OFF |
-| Folders (same repo), new folder | `toggleFolderMember`, `createFolder` | OFF |
+| Areas (D-27): a checkbox each and New area, ticked through the areas' parts too; none for a tracker in a group's space ("A tracker in a group’s space can’t be in an area."), and for one in your personal space only where its area's part can be written ("Your private space isn’t available here, so this tracker can’t join an area.") | `hooks/useTrackerSettings.js` over `trackerForm.js#folderChoices`, `areaSpaceKind`, `AREA_CHOICE_NOTES`, `areas.js#areasWith`, `canJoinArea` and `privatePartSpace()`; Save through `toggleFolderMember` (the store's split) and `createFolder` | OFF |
 | How it's logged (read-only; fixed once you log) | `utils/trackerSettings.js#lockNote` | |
 | Amount: unit (max 16), how precise (fixed once you log), quick picks | `updateTracker({ unit, scale, presets })` through `hooks/useTrackerSettings.js` (`trackerForm.js#settingsPatch`; `trackerDraft.js#serializePresets`, `deserializePresets`, `emptyPreset`) | OFF |
 | Amount: Measures (Something else or a dimension) and its Unit select, in place of the free-text unit and how precise; "Measure as …" for a typed unit the app knows; what it measures fixed once you log, its unit open (spec §6 "Units") | `screens/tracker/settings/InputFields.jsx` (`FieldsEditor.jsx#MeasuresSelect`, `MeasuredUnit`, `MeasureOffer`): `trackerForm.js#draftMeasure`, `setMeasure`, `setMeasureUnit`, `locksFor` (`dimension`); `units.recogniseUnit`, `unitsForDimension`, `pickedUnit`, `DIMENSION_ORDER`; saved as `units.measureFields` (dimension, base unit and scale, a `unitOverride` only when the pick isn't the owner's system's) through `buildFields` and `settingsPatch`, the goal and picks moved with it; going back to Something else removes those keys | OFF |
@@ -2023,14 +2179,14 @@ viewer makes too, with no viewer DID.
 | Project steps, linked steps, due date | `trackerDraft.js#serializeMilestones`, `projectSteps.js#linkCandidates`; linked targets need a goal and the same repo | |
 | Label, emoji (suggested from the name), description, the check-in question | `utils/emojiSearch.js#suggestEmojis` | |
 | Where it's saved (public or a space; fixed at create) | `useSpaces`, `ensurePersonalSpace` (NET) | |
-| Who can see it, who can reply, folder, which check-ins ask for it | default from `getDefaultVisibility()`; `trackerForm.js#VISIBILITY`, `folderChoices` (`hooks/useCreateTracker.js`) | |
+| Who can see it, who can reply, its areas (as in settings: none headed for a group's space, one headed for your private space only where an area's part can be written), which check-ins ask for it | default from `getDefaultVisibility()`; `trackerForm.js#VISIBILITY`, `folderChoices` with the destination's kind (`hooks/useCreateTracker.js`: `spaceKind`, `partWritable`) | |
 | A form column's Who can see it (P8.3), as in §6.7, read against the tracker's Who can see it as chosen (nothing while it is A private space); Create makes your private space first when a column is private | `hooks/useCreateTracker.js` (`form.privacy`: `{ visibility, inSpace, privateOffered }`; `trackerForm.js#privateColumns(draft)`, `useTrackerSettings.js#readyPrivateSpace`); `buildFields` writes it through `serializeFields(rows, { withVisibility })` | NET for the space |
 | Goal step | `utils/goalForm.js`, `hooks/useGoalForm.js` | |
 | Auto-track a collection, with optional import | §2.13 | NET |
 | Paste a spec | dropped (`utils/spec.js#parseSpec` and `trackerDraft.js#draftFromSpec` have no screen caller) | |
 | Live previews and a summary line | `create/Preview.jsx`: `trackerForm.js#previewModel`, `autoPreviewTile`, `goalLineFor`; the glyph from `draftAsTracker(draft)`; a tracker's settings pass `live` (`hooks/useTrackerSettingsPreview.js`: `boardTiles.js#rowReading`, `tileModel`, `metricLines`), so the row carries its metric lines as the list does (P8.2, D-26 B) | |
 | Why Create is disabled | `trackerForm.js#createBlocker`, `stepBlocker` (it asks `connectionForm.js#connectionBlocker`) | |
-| Create, file in the folder (same repo), add to check-ins, refresh or import a connection | `hooks/useCreateTracker.js` over `useTrackerDraft`: `createTracker`, `toggleFolderMember`, `toggleCheckinTracker`, `refreshConnection` or `backfillWithFeedback` | OFF, then NET |
+| Create, put it in its areas (`canJoinArea`), add to check-ins, refresh or import a connection | `hooks/useCreateTracker.js` over `useTrackerDraft`: `createTracker`, `toggleFolderMember`, `toggleCheckinTracker`, `refreshConnection` or `backfillWithFeedback` | OFF, then NET |
 | "Set everything on one page" (`/trackers/new/all`, `create/OnePage.jsx`) | the §6.7 rows over a draft | |
 
 ### 6.9 Friends (P5.1)
@@ -2132,8 +2288,8 @@ never lose an answer):
 |---|---|---|
 | 1. Ideas (D0a): what to keep track of, from the ideas or typed | `onboarding/IdeasStep.jsx` over `utils/firstRunIdeas.js` (`IDEAS`, `ideaGroups`); a typed one `customIdea`, `findIdea` | |
 | 2. You: how friends see you (use Bluesky, import and edit, or start fresh), and a pending invite (accept, with an optional follow, or decline); left out on a replay that already has a profile and no invite | `onboarding/ProfileStep.jsx` with `hooks/useReferralInvite.js` (`pendingReferrer`, `acceptReferral`, `declineReferral`, `getProfiles`); `FirstRun.jsx` reads `firstRunProfile.js#probeBskyProfile` (NET) and holds the draft (`useProfileDraft`) | OFF, NET |
-| 3. Setup (D0b): when to check in, and who sees each one | `onboarding/SetupStep.jsx` (`firstRun.js#CHECKIN_TIMES`, `checkinSetup.js#PRIVACY_LINE`, `reminders.js#deviceReminds`); `FirstRun.jsx`'s `firstRun.js#planCheckins`, `startTimes`, `startVisibility` | |
-| Finish ("First check-in", "Not now", or "Done" with no check-in): the profile, the trackers, the Morning and Evening `times` check-ins with this device's times, then done | `commitOnboardingProfile` with `profileWrite`; `seedOnboarding([item], [])` for each of `seedItemsFor(…)`, one at a time, skipping ideas already tracked or seeded by an earlier try; `createCheckin` (or `updateCheckin` on a replay), `setCheckinDevice` (`checkinWrites`, `deviceTimesWrite`); `completeOnboarding()`; it opens the check-in, Home, or the shared link first run opened on | OFF |
+| 3. Setup (D0b): when to check in, and who sees each one; when the picks make areas, one line under the times ("They go in two areas: Training and Reading.") | `onboarding/SetupStep.jsx` (`firstRun.js#CHECKIN_TIMES`, `checkinSetup.js#PRIVACY_LINE`, `reminders.js#deviceReminds`, `areaLine`); `FirstRun.jsx`'s `firstRun.js#planCheckins`, `startTimes`, `startVisibility`, `areas.js#firstRunAreas`, `firstRunAreasLine` | |
+| Finish ("First check-in", "Not now", or "Done" with no check-in): the profile, the trackers, the areas, the Morning and Evening `times` check-ins with this device's times, then done | `commitOnboardingProfile` with `profileWrite`; `seedOnboarding([item], [])` for each of `seedItemsFor(…)`, one at a time, skipping ideas already tracked or seeded by an earlier try; each area once (`firstRun.js#areaWrites`: `createArea(…, { quiet: true })`, or a replay's area of the same name extended by `setAreaMembers`, §2.17); `createCheckin` (or `updateCheckin` on a replay), `setCheckinDevice` (`checkinWrites`, `deviceTimesWrite`); `completeOnboarding()`; it opens the check-in, Home, or the shared link first run opened on | OFF |
 | Who sees what: D0b's "Who can see each one", no more (no "How your data works" disclosure); the three visibility words with the not-encrypted sentence are the landing's alone (`screens/landing/DataLevels.jsx`) | copy | |
 | Stays open while trackers seed | latch with `openOnboarding()` on mount; `closeOnboarding()` at the end | |
 
@@ -2209,7 +2365,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `engagement.js` (existing) | `likeCountWithLocal(item, likes)` | `FeedView.jsx`, `FeedInspector.jsx` |
 | `connection.js` (existing) | `summarizePreview` (past days before `connectedAt` or today), `looksLikeNsid` | `ConnectionForm.jsx`, `LexiconPicker.jsx` |
 | `onboarding.js` | `buildGroups(selectedIds, essentials)`, folder defs (2+ enabled), `needsOnboarding(state, sync)` | `Onboarding.jsx`, `Layout.jsx` |
-| `folders.js` (unreferenced, §7.4) | member reorder that keeps hidden (archived) slots; keep challenge URIs | `FolderSheet.jsx` |
+| `folders.js` (imported since P8.4, §7.4) | member reorder that keeps hidden (archived) slots; keep challenge URIs | `FolderSheet.jsx` |
 | `completions.js` | the goal-met, project-complete and streak-milestone diff | `GoalWatcher.jsx` |
 | `num.js` (unreferenced, §7.4) | `clamp`, `snapToStep`, `ratio`, `pct`, `pctStr`, `initials` | `components/mt/num.js` |
 | `permalinks.js` | `splitAtUri`, `recordUri`, `recordPathForUri`, `parseRecordRoute`, `composerForCollection`, `isFlowPath` (rewritten for the new flows) | `sheetRoutes.js` |
@@ -2280,7 +2436,6 @@ a module off once a screen imports it, or delete it with its checks.
 | `hooks/useKeyboardInset.js` | `--kb` on `<html>`, if a screen needs cards above a phone keyboard |
 | `hooks/useArmedClock.js` (and `utils/clock.js#armedClockTracker`) | "Start the last clock" (§6.5, a gap) |
 | `hooks/useNumberEntry.js` | the legacy amount picker's state (the log sheet uses `trackerPageLog.js`) |
-| `utils/folders.js` | the legacy member reorder (`boardGroups.js#moveMember` replaced it) |
 | `utils/num.js`, `utils/presetShape.js` | no caller |
 | `utils/spec.js` | paste-a-spec, dropped from New tracker and settings |
 
@@ -2292,8 +2447,9 @@ The modules this table listed before P6 now have importers and left it:
 `services/discoveryService.js` (`hooks/useFriendsDiscover.js`),
 `utils/exportData.js` (`tracker/settings/MoreSection.jsx`,
 `settings/SettingsRows.jsx`, `settings/AgentSheet.jsx`), `utils/pace.js`
-(`utils/projectSteps.js`), and `utils/agentInstructions.js`
-(`settings/AgentSheet.jsx`). `check-social-models.mjs`'s `SALVAGE` array
+(`utils/projectSteps.js`), `utils/agentInstructions.js`
+(`settings/AgentSheet.jsx`), and since P8.4 `utils/folders.js`
+(`hooks/useArea.js`'s `moveMember`, `utils/areas.js`'s `isChallengeUri`). `check-social-models.mjs`'s `SALVAGE` array
 now holds only modules from the table above (`constants/features.js`,
 `hooks/useEscapeClose.js`, `hooks/useKeyboardInset.js`).
 
@@ -2361,7 +2517,7 @@ keeping (`openCreate`, `openNotifications`, `openAchievements`,
 |---|---|---|---|---|
 | `openCreate()` | `/trackers/new` | | TrackersView, QuickLogSheet, TracksTransport | `nav.openCreate` → `/trackers/new` |
 | `openQuickLog()`, `openQuickLogEdit()` | `/quick-log`, `/quick-log/edit` | | LogView, TracksTransport, ProfileView; QuickLogSheet | dropped (Mark is gone; `/quick-log*` redirects `/`) |
-| `openFolder(uri = null)` | `/folder/new`, or the folder's permalink | `uri` | TrackersView, TrackerSettings | no folder screen (D-13): `trackers/FolderTools.jsx` on Trackers (§2.6) |
+| `openFolder(uri = null)` | `/folder/new`, or the folder's permalink | `uri` | TrackersView, TrackerSettings | `app/nav.js#openArea(folderOrUri, { replace })`: the area's page, its folder's permalink (`utils/areas.js#areaPath`), else Trackers grouped by area (§2.6); New area is a sheet on Trackers (`trackers/NewArea.jsx`) |
 | `openChallengeCreate(uri = null, { invite } = {})` | `/challenges/new` | `uri` (source tracker or challenge), `invite: { did, handle }` | ChallengesView, ChallengeDetailSheet, profile/ProfileActions | `nav.openNewChallenge` → `/friends/groups/new` |
 | `openChallengeDetail(uri)` | the challenge's permalink | `uri` | ChallengesView, NotificationsSheet | `nav.openChallenge` → `/challenge/:did/:rkey` (alias `openChallengeDetail`) |
 | `openNotifications()` | `/notifications` | | ProfileView | `nav.openNotifications` |
@@ -2834,7 +2990,7 @@ answered and skipped sets matching the entries; no forgiven rest day inside
 either run; generate them from the entries. Device state (the §2.7 keys):
 morning 07:00, evening 20:30, mood window 10:00 to 20:00, Later empty.
 
-Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`, `measured`, `metrics`, `private-fields`):
+Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`, `measured`, `metrics`, `private-fields`, `areas`):
 
 | Variant | Records | Shoots |
 |---|---|---|
@@ -2847,6 +3003,7 @@ Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest
 | `legacy-extra` | plus Cribbage and a running clock on Reading | P6.4, P6.6 |
 | `measured` | Run and Weight measure (distance in metres at scale 3, mass in grams at scale 1), Strength's weight column and its volume total measure mass, and the km challenges' templates measure distance, with every figure converted to base units (no `unitOverride` anywhere); names, notes and pick labels stay as written. Applied after every other variant's builder, so it combines with them, and with `--social` and `--spaces` | P8.1, with `--units`: on metric it matches the default but for the unit's own places (km at two: "14.10 of 20 km"; "80.0 kg"), thousands grouping and a tile's figure size; on imperial it reads miles and pounds |
 | `metrics` | metrics on Run ("This month"; "Longest day", at least 10 km), Strength ("This week’s volume", "Heaviest") and Reading ("Fiction this week"), plus Ride, a dataset (a distance column in metres, a moving time in minutes, five weeks of rows) with four: "This week’s distance" (at least 60 km), "Longest ride", "Speed" (all time, at least 25 km/h) and "Pace" (this month, at most 2:30 /km). With `--social` Mira's Run carries two, with `--spaces` Crew km. Combines with `measured` (the targets convert with their tracker) and `legacy-extra` (the running clock) | P8.2: a tracker's tiles (`detail:Ride`), the list's lines, the inspector, someone else's and the public page, settings' Metrics (`settings:Run/metrics`) |
+| `areas` | with `--spaces`, Body (an area) also holds Resting pulse, the personal space's tracker, after Weight: the public folder can't name it, so Body's whole order is its private part, a `to.atpota.tracker.folderPart` with Body's rkey in the personal space, served and in the snapshot; with `--spaces off` only the snapshot holds it (no space served: "Its private trackers aren’t available here."); with neither the variant changes nothing. No public record changes. `area:Body` opens the page; combines with the rest (`areas,private-fields`) | P8.4: the area page with a private member and its lock line, Trackers grouped by area with Resting pulse under Body, Resting pulse's settings with Body ticked |
 | `private-fields` | brings `metrics`, and needs `--spaces` (or `--spaces off`). Ride gains a private Heart rate column (bpm; its values only in each row's part, a `to.atpota.tracker.entryPart` with the entry's rkey in the personal space) and an off-your-profile Calories column, with "Average heart rate" and "Calories this week"; Ride joins the evening check-in last. Strength gains an off-your-profile RPE column. "Easy rides", a public challenge Ride joined, reads Heart rate, so Ride has stopped counting there (`challenge:Easy rides`). The snapshot holds the parts and the joined rows, none under `--spaces off`. With `--social` Mira has a form, Swim (`detail:Mira/Swim`): a private Heart rate (no part served: it would be in her space) and an off-her-profile Calories | P8.3: settings' Who can see it (`settings:Ride/input`), the locked input (`--spaces off`), the metric's reading line, the tracker's page, a friend's view and the Friends feed with no private or off-your-profile value on a broadcast surface, the summary's share and the stopped challenge |
 
 The fixture keeps `preferences.autoShareEnabled: false` and
@@ -2910,6 +3067,9 @@ lexicons' `#metric` parity), `check-private-fields.mjs` (P8.3:
 `utils/fieldPrivacy.js`, a column's effective visibility, the split into an
 entry and its part, edits, the owner's join, what each audience reads, a
 metric's and a total's most private input, and the lexicons' `entryPart`),
+`check-areas.mjs` (P8.4: `utils/areas.js` and `constants/areaTemplates.js`:
+which folders are areas, the part, the join, the split and the gate, the
+words, the templates and first run's areas),
 and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
 themes, no hex outside `tokens.css`, the pre-paint script in step) and

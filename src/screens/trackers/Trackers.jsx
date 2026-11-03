@@ -1,13 +1,14 @@
 // Trackers, the list (plan P4.1; spec §6 "Trackers, list"; artboard D4): every
 // tracker grouped by the check-in that asks for it (a finished check-in folds
 // into one row, "Morning check-in · Done 07:12 · 2"), then "Not in a
-// check-in"; or by folder with ?group=folder (D-13). Each row reads its
-// figure and takes its one-tap action; the row opens the tracker's page.
-// Search matches names and descriptions; archived trackers wait, folded, at
-// the foot. This is the direct path (D-15): someone with no check-ins has the
-// whole app here. Grouped by folder, the list is where folders are made and
-// changed (FolderTools: New folder, and each folder's Edit and Delete), so an
-// empty folder keeps its heading here.
+// check-in"; or by area with ?group=folder (D-13, D-27: a folder is an area
+// in the UI). Each row reads its figure and takes its one-tap action; the row
+// opens the tracker's page. Search matches names and descriptions; archived
+// trackers wait, folded, at the foot. This is the direct path (D-15): someone
+// with no check-ins has the whole app here. Grouped by area, the list is
+// where areas are made (FolderTools: New area), each area's heading links to
+// its page (where its trackers, order, name and Delete are changed), and an
+// empty area keeps its heading here.
 import { useId, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Button, Disclosure, Empty, Icons, Loading, PageBody, Select, SkeletonRow } from '../../ui'
@@ -23,9 +24,10 @@ import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks, matchesQuery } from '../../utils/trackers.js'
+import { areaPath } from '../../utils/areas.js'
 import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
 import TrackerListRow from './TrackerListRow.jsx'
-import FolderMenu, { NewFolderButton } from './FolderTools.jsx'
+import { NewFolderButton } from './FolderTools.jsx'
 import { useTrackersView } from './useTrackersView.js'
 import { TryAgainButton } from '../shared/MissingRecord.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
@@ -34,8 +36,9 @@ import s from './Trackers.module.css'
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /**
- * How the trackers are grouped (D-13: "Group by: Check-in | Folder"). Folder
- * is always offered: grouped by folder, the list makes the first one.
+ * How the trackers are grouped (D-13, D-27: "Group by: Check-in | Area"; the
+ * value stays `folder`). Area is always offered: grouped by area, the list
+ * makes the first one.
  */
 export function GroupSelect({ phone, group, setGroup }) {
   return phone ? (
@@ -47,7 +50,7 @@ export function GroupSelect({ phone, group, setGroup }) {
       onChange={setGroup}
       options={[
         { value: 'checkin', label: 'Grouped by check-in' },
-        { value: 'folder', label: 'Grouped by folder' },
+        { value: 'folder', label: 'Grouped by area' },
       ]}
     />
   ) : (
@@ -59,7 +62,7 @@ export function GroupSelect({ phone, group, setGroup }) {
       onChange={setGroup}
       options={[
         { value: 'checkin', label: 'Check-in' },
-        { value: 'folder', label: 'Folder' },
+        { value: 'folder', label: 'Area' },
       ]}
     />
   )
@@ -139,6 +142,26 @@ export function ListState({ status, total, query, onClear, online = true, phone 
   return null
 }
 
+/**
+ * A group's heading. An area's words link to its page (one stop, the
+ * heading's own words, its hit area the row's height); a check-in's and "In
+ * no area" are plain.
+ */
+function GroupTitle({ id, group }) {
+  const to = group.kind === 'folder' ? areaPath(group.key) : null
+  return to ? (
+    <h2 id={id} className={`${s.groupTitle} ${s.groupTitleLinked}`}>
+      <Link to={to} className={s.groupLink}>
+        {group.title}
+      </Link>
+    </h2>
+  ) : (
+    <h2 id={id} className={s.groupTitle}>
+      {group.title}
+    </h2>
+  )
+}
+
 function Rows({ list, store, now, running, liveFor }) {
   const partsState = usePartsState()
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
@@ -184,7 +207,7 @@ export default function Trackers() {
   // Archived group, opened (Home's words, AllArchived).
   const allArchived = !blocked && !searching && total === 0 && archived.length > 0
   const rowProps = { store, now, running, liveFor }
-  // Grouped by folder, New folder: in the tools row on desktop, at the list's end on a phone.
+  // Grouped by area, New area: in the tools row on desktop, at the list's end on a phone.
   const byFolder = view.group === 'folder'
   const archivedFold = archived.length > 0 && (
     <Disclosure
@@ -265,15 +288,8 @@ export default function Trackers() {
                         <section key={g.key} className={s.group} aria-labelledby={g.title ? `${titleId}-${g.key}` : undefined} aria-label={g.title ? undefined : 'Your trackers'}>
                           {g.title && (
                             <div className={s.groupHead}>
-                              <h2 id={`${titleId}-${g.key}`} className={s.groupTitle}>
-                                {g.title}
-                              </h2>
+                              <GroupTitle id={`${titleId}-${g.key}`} group={g} />
                               {g.meta && <span className={s.groupMeta}>{g.meta}</span>}
-                              {g.kind === 'folder' && (
-                                <span className={s.groupEnd}>
-                                  <FolderMenu folder={store.folders.find((f) => f.uri === g.key)} count={g.trackers.length} />
-                                </span>
-                              )}
                             </div>
                           )}
                           {g.trackers.length ? (

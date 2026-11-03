@@ -40,7 +40,9 @@ export function parseSpaces(argv, i) {
  * so a run needs it served (--spaces) or said not to be (--spaces off):
  * the problem's words, or null. `variantFlags` is fixture.mjs's (what a
  * variant brings with it; an unknown variant is left for buildFixture to
- * refuse).
+ * refuse). --variant areas (P8.4) is never refused: its part is served
+ * with --spaces and held in the snapshot with --spaces off, and without
+ * either the variant changes nothing.
  */
 export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags }) {
   if (!variant || spaces || spacesOff) return null

@@ -52,7 +52,7 @@ Both are declared as `"type": "space"` lexicons in `lexicons/`, which is also wh
 
 | Type | Key | What's in it |
 | --- | --- | --- |
-| `to.atpota.tracker.personal` | `self` | One private space per account: your trackers, entries and folders, off the firehose, and the private parts of your public form rows (below). |
+| `to.atpota.tracker.personal` | `self` | One private space per account: your trackers, entries and folders, off the firehose, the private parts of your public form rows, and the private parts of your areas (both below). |
 | `to.atpota.tracker.group` | TID | A space several people share. Trackers, entries, folders, comments, and a challenge plus its participants. |
 
 `SPACE_COLLECTIONS` in `src/constants/spaces.js` mirrors each declaration's
@@ -389,6 +389,153 @@ offering A private space for a column shows `SPACE_COPY.notEncrypted`.
 
 What P8.3 leaves for later is under "What's deferred": photos on private
 entries and routes.
+
+## Areas (P8.4, D-27)
+
+An area is a public `to.atpota.tracker.folder` with a page of its own: the
+UI says Area, the record and the code keep `folder`, and its `members` are
+its trackers and challenges in order. A public folder can never name a
+record kept in a space (the leak rule), so an area that holds trackers from
+your personal space keeps them in its **private part** there. A tracker in a
+group's space is never in an area, since neither record may name it, and a
+group's descriptor folder (its name, written into its space) is never an
+area.
+
+### The part
+
+```
+at://{did}/space/to.atpota.tracker.personal/self/{did}/to.atpota.tracker.folderPart/{rkey}
+```
+
+The part (`lexicons/to.atpota.tracker.folderPart.json`,
+`TRACKER_COLLECTIONS.folderPart`) is `{ folder, members, createdAt,
+updatedAt? }`: `folder` the public folder's at:// URI, and `members` the
+area's **whole** ordered member list (at most 1000, as the folder's), public
+and personal-space URIs together, since a private record may name a public
+one. Its rkey is the folder's (key `any`, as `entryPart`'s). It lives only
+in the owner's personal space: `SPACE_COLLECTIONS[personal]` and the
+personal declaration's `collections` end with it, after `entryPart`, and the
+group declaration doesn't list it (`validate-lexicons.js` checks the shape,
+both declarations, and that the folder lexicon has no field naming a part).
+**The folder never names its part.** `utils/areas.js#isFolderPartRow`
+ignores a part kept outside its folder owner's personal space, under another
+rkey, or naming anything but a public folder.
+
+### The join
+
+`utils/areas.js#joinedOrder` and `areaMembers`: the part's order comes
+first, a public URI in it counting only while the folder still lists it (so
+a public member removed on a device that couldn't read the part stays
+removed) and a personal-space URI while it is listed at all; then the
+folder's other members, in the folder's order. With no part, the folder's
+order. Never a URI in any other space. A tracker that is gone leaves the
+order; a personal-space tracker the store doesn't hold keeps its slot,
+unseen, until this session has read the personal space's trackers whole (a
+failed read is never read as gone). A personal-space URI that an old public
+folder lists is read as the part's, so the next save moves it there.
+
+**A reorder made where the part couldn't be read is lost where it can be.**
+There, an edit writes only the folder (below), so only the public members'
+order changes; where the part is read, its own order wins.
+
+### Writes
+
+- **One split.** Every write of an area's members goes through
+  `trackerStore#setAreaMembers`' split (`createFolder`, `createArea`,
+  `seedArea`, `updateFolder` with `members`, `toggleFolderMember`, a
+  tracker's settings and New tracker choosing its areas, `deleteTracker`,
+  and first run). `utils/areas.js#splitMembers` cuts the order by
+  `privatePartSpace()`, the store's `canReference` for this record: the
+  folder gets the public subsequence; when any member is kept in the
+  personal space, the part gets the whole order, its own outbox op keyed
+  `did::<personal space>::to.atpota.tracker.folderPart::rkey`. A folder with
+  no private member is written exactly as a folder always was, and no part
+  is made.
+- **The part is deleted when no private member is left**, and only a part
+  the store holds: an edit never deletes a part this session didn't read.
+- **The gate** (`areaGateFor`, `areas.js#areaPartGate`). A part may be
+  written once it is held or the personal space's parts were read whole
+  this session (`'ready'`). Before that, while the personal space exists
+  (`'loading'`: a part written from what this device knows could clobber
+  another device's), and where there is no part space (`'unavailable'`), an
+  edit writes only the folder and leaves the part as it is, and a private
+  tracker added then is left out with a toast ("Resting pulse wasn’t saved
+  in the area: it’s kept in your private space, which hasn’t loaded yet.").
+  The page's Add offers personal-space trackers only while the gate is
+  `'ready'`. A new area (`createFolder`, `createArea`) never waits: a new
+  rkey has no part anywhere.
+- **Backstops at enqueue.** A public folder naming a space URI, and a part
+  that isn't its own folder's, in the personal space, naming nothing kept
+  anywhere else, are refused before anything changes ("A change that would
+  have made private space data public wasn’t saved."), and the drain drops
+  either if one is ever queued.
+
+### Reads
+
+`spaceService.loadSpaceBundle` reads `folderPart` only from a space whose
+type declares it (the personal space), beside `entryPart` and never through
+the folder reader (a part is not a folder), and `trackerStore.mergeSpaceData`
+gathers the rows into `state.folderParts` (`{ uri, cid, rkey, space, value }`)
+and stamps `state.folderPartsAt` on a whole read. A failed part read keeps
+the parts held, never read as none. Where spaces work and there is no
+personal space, no part can exist, so the parts read whole as none.
+`folderParts` is in the snapshot on the owner's device only;
+`folderPartsAt` is not. The parts are never joined into `folders`:
+`areaMembersOf(folder)` joins an area's two records when a screen asks.
+
+**Before the parts are read** (the gate's `'loading'`), a private tracker an
+area holds isn't drawn yet: the area page says "Its private trackers
+haven’t loaded yet.", Trackers grouped by area says the same under an area
+that holds nothing else (where "Nothing in it yet." would go), and an edit
+leaves the part alone.
+
+### Deletes and the sweep
+
+Deleting an area deletes its part: the one held, else, where the personal
+space can be reached, a blind delete (a part that isn't there is no
+failure). Undo (`restoreArea`) puts both back, each under the key its delete
+was queued with. Deleting a tracker kept in the personal space takes it out
+of every area whose part lists it (`areasContaining`). After a whole load, a
+part whose folder is gone (a folder deleted on another device:
+`areas.js#partsOfGoneFolders`) is deleted, once a session.
+
+### Where spaces stop working
+
+On another device, a host without spaces, or with `ENABLE_SPACES` off,
+`privatePartSpace()` is null and no space tracker is loaded, so none is
+offered to an area, and a personal-space tracker's settings say "Your
+private space isn’t available here, so this tracker can’t join an area."
+The store **keeps the parts it already held**, so an area there shows its
+public members and one line, "Its private trackers aren’t available here."
+Edits there write only the folder and keep the held part untouched; the
+part's next writer, where it can be read, reconciles by the join rule.
+
+### What others and the AppView see
+
+Only the folder. Someone else's folder permalink opens their profile (no
+page for others' areas yet), and signed out a folder's address is the
+sign-in (D-22). The consumer, SQL, AppView and MCP server are unchanged: a
+part is never on the firehose. XP counts folders, never a part. Your data's
+JSON holds the folders as their public records and the parts beside them in
+`folderParts`.
+
+### Access control, not encryption
+
+An area's private trackers are exactly as private as a space and no more:
+the PDS and every app the owner signs in to read the part in the clear. The
+area page names them once under its members ("Resting pulse is kept in your
+private space. The area’s name is in the public record.") and follows the
+line with `SPACE_COPY.notEncrypted`. The area's name and description stay
+in the public record.
+
+### Deploy
+
+- Republish the personal declaration with `to.atpota.tracker.folderPart` in
+  its `collections` before an area can hold private trackers. Until then a
+  part write is refused (the store drops it, says a change wasn't saved and
+  reloads) and its read fails (the parts held stay, never read as none).
+- `backend/lib/config.js` needs no change: its `space:` grants name the
+  space types, not collections.
 
 ## What's deferred
 

@@ -40,7 +40,7 @@ export function SectionWrap({ bare = false, title, meta, headingLevel = 2, child
   )
 }
 
-/** `folders`: FolderChoice's props, to file it from here (settings and the one page). */
+/** `folders`: FolderChoice's props, to choose its areas from here (settings and the one page). */
 export function DetailsSection({ form, withEmoji = false, folders = null, headingLevel = 2, bare = false }) {
   return (
     <SectionWrap bare={bare} title={SECTION_TITLES.details} headingLevel={headingLevel}>

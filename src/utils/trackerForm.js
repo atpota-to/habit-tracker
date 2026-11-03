@@ -39,6 +39,11 @@
 //     only by an unlisted tracker goes public when the tracker does, and
 //     the tracker's Who can see it says so (`columnsFollowingTracker`,
 //     `columnsFollowWords`: "Calories will be public too.").
+//   - areas (D-27, P8.4): the areas a tracker can be in (`folderChoices`,
+//     over utils/areas.js: a public tracker, or one kept in the personal
+//     space where its area's private part can be written; never one in a
+//     group's space), the kind of space it is in (`areaSpaceKind`) and the
+//     words when it can't be in one (`AREA_CHOICE_NOTES`).
 
 import { INPUT_METHODS, substrateOf } from '../constants/kinds.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
@@ -71,8 +76,9 @@ import * as U from './units.js'
 import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure, pickName } from './figures.js'
 import { goalFigure } from './figureHelpers.js'
 import { isBrokenMetric } from './trackerMetrics.js'
-import { FIELD_PRIVACY_NOTES, FIELD_VISIBILITY_WORDS, fieldVisibility, ownFieldVisibility, visibilityChoicesFor } from './fieldPrivacy.js'
+import { FIELD_PRIVACY_NOTES, FIELD_VISIBILITY_WORDS, fieldVisibility, isPersonalSpaceUri, ownFieldVisibility, visibilityChoicesFor } from './fieldPrivacy.js'
 import { SPACE_COPY } from '../constants/spaces.js'
+import { areaFolders, canJoinArea } from './areas.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -817,14 +823,42 @@ export function copyName(name) {
 }
 
 /**
- * The folders a tracker can be filed in: the account's own folders in the
- * same repo, never a group's descriptor folder (it is a space's name, not a
- * folder). A tracker in a space has none (a public folder must never list a
- * space tracker); New tracker passes `inSpace`.
+ * The kind of space a tracker (its `space`, or New tracker's destination)
+ * is in, for its areas (D-27): null (the public repo), 'personal' (the
+ * account's private space, Just you) or 'group' (a group's).
  */
-export function folderChoices(folders, { tracker = null, inSpace = false } = {}) {
-  if (inSpace || tracker?.space) return []
-  return (folders || []).filter((f) => f?.uri && !f.space && sameRepo(f, tracker || { space: null }))
+export function areaSpaceKind(space) {
+  if (!space) return null
+  return isPersonalSpaceUri(typeof space === 'string' ? space : space?.space) ? 'personal' : 'group'
+}
+
+/**
+ * Why a tracker in a space can't be in an area (D-27), drawn in place of
+ * the choices: one in a group's space (no record of an area may name it;
+ * the store's refusal says the same), and one in the personal space where
+ * its area's private part can't be written.
+ */
+export const AREA_CHOICE_NOTES = Object.freeze({
+  group: 'A tracker in a group’s space can’t be in an area.',
+  personal: 'Your private space isn’t available here, so this tracker can’t join an area.',
+})
+
+/**
+ * The areas a tracker can be in (D-27; the record is a folder): the
+ * account's own areas, never a group's descriptor folder (a space's name,
+ * not an area) nor any folder kept in a space. A public tracker gets them
+ * all; one kept in the personal space gets them only where its area's
+ * private part can be written (`partSpace`: the store's privatePartSpace(),
+ * null where it can't; utils/areas.js#canJoinArea); one in a group's space
+ * gets none. New tracker has no tracker yet and passes its destination's
+ * kind as `inSpace` (false, 'personal' or 'group'; true is a space of
+ * unknown kind, so none).
+ */
+export function folderChoices(folders, { tracker = null, inSpace = false, partSpace = null } = {}) {
+  const areas = areaFolders(folders).filter((f) => f?.uri && !f.space)
+  if (tracker) return canJoinArea(tracker, { partSpace }) ? areas : []
+  if (!inSpace) return areas
+  return inSpace === 'personal' && !!partSpace && isPersonalSpaceUri(partSpace) ? areas : []
 }
 
 /** The four steps (DD4's StepList; the FocusBar's "2 of 4" on a phone). */

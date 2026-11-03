@@ -401,7 +401,7 @@ const SOURCE_NOUNS = {
   activeDay: ['active day', 'active days'],
   milestone: ['step finished', 'steps finished'],
   tracker: ['tracker', 'trackers'],
-  folder: ['folder', 'folders'],
+  folder: ['area', 'areas'],
   challengeCreated: ['challenge started', 'challenges started'],
   challengeJoined: ['challenge joined', 'challenges joined'],
   follow: ['person followed', 'people followed'],
@@ -414,7 +414,7 @@ const SOURCE_TITLES = {
   activeDay: 'Showing up',
   milestone: 'Projects',
   tracker: 'Trackers',
-  folder: 'Folders',
+  folder: 'Areas',
   challengeCreated: 'Challenges you started',
   challengeJoined: 'Challenges you joined',
   follow: 'Following',
@@ -547,7 +547,7 @@ export function blockedAccountWords(did, p) {
 
 /** What "Your data" saves, in plain words (exportData.js#exportDocument holds exactly these). */
 export const YOUR_DATA_WORDS =
-  'Your trackers and entries, check-ins, folders, challenges, boards, follows, likes, blocks, profile and settings as one file, saved to this device. Your replies aren’t in it yet. Your account keeps it all; this is a copy.'
+  'Your trackers and entries, check-ins, areas, challenges, boards, follows, likes, blocks, profile and settings as one file, saved to this device. Your replies aren’t in it yet. Your account keeps it all; this is a copy.'
 
 /** What "Agent access" hands over (utils/agentInstructions.js), in plain words. */
 export const AGENT_ACCESS_WORDS = 'Instructions for an AI agent, like Claude, to read your trackers and log to them in your own account. The app isn’t in between.'

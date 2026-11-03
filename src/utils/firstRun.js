@@ -13,12 +13,17 @@
 //   existingCheckin(cfg, planId)      the account's Evening or Morning, if any
 //   startTimes(cfg, deviceFor)        D0b's boxes on a replay: what exists, at its time
 //   deviceTimesWrite(w, have, cur)    this device's times to write for a check-in, or null
+//   areaWrites(areas, uris, opts)     make or extend each area (D-27), never twice
+//
+// Which areas first run makes, and its line about them, are utils/areas.js's
+// (firstRunAreas, firstRunAreasLine): this only turns them into writes.
 //
 // No React, no store: scripts/check-welcome.mjs covers it.
 
 import { buildFields, draftFromPreset } from './trackerDraft.js'
 import { SECONDS_PER_CARD } from './checkin.js'
 import { listWords, timeWords } from './homeModel.js'
+import { areaFolders, canJoinArea } from './areas.js'
 
 export const CHECKIN_TIMES = {
   evening: { id: 'evening', name: 'Evening', label: 'Evenings', time: '20:30' },
@@ -251,4 +256,36 @@ export function plannedCounts(plan, uris, config) {
   const stand = new Map()
   for (const c of plan?.checkins || []) for (const i of c.ideas) stand.set(i.id, uriOf(i.id) || `at://planned/${encodeURIComponent(i.id)}`)
   return Object.fromEntries(checkinWrites(plan, stand, config).map((w) => [w.planId, w.trackers.length]))
+}
+
+/**
+ * What to write for each area first run makes (D-27): `[{ templateId, name,
+ * members, into }]` for utils/areas.js#firstRunAreas' `areas`. `members` are
+ * each area's ideas' trackers (`uris` maps an idea id to its URI, as
+ * checkinWrites takes it) in the template's order, a missing one dropped,
+ * and one no area may hold dropped silently: a tracker in a group's space,
+ * or one in the personal space unless `partSpace` (the store's
+ * privatePartSpace()) is that space (alreadyTracking matches space trackers
+ * too). An area left with fewer than two is left out. `into` is the area
+ * `folders` already has under the same name (case and spacing aside), which
+ * a replay extends rather than making a second Training, as checkinWrites
+ * never makes a second Evening; else null.
+ */
+export function areaWrites(areas, uris, { folders = [], partSpace = null } = {}) {
+  const uriOf = (id) => (uris instanceof Map ? uris.get(id) : uris?.[id])
+  const have = areaFolders(folders)
+  const out = []
+  for (const a of areas || []) {
+    if (!norm(a?.name)) continue
+    const members = []
+    for (const id of a.ideaIds || []) {
+      const u = uriOf(id)
+      if (typeof u !== 'string' || !u.startsWith('at://') || members.includes(u)) continue
+      if (canJoinArea({ uri: u }, { partSpace })) members.push(u)
+    }
+    if (members.length < 2) continue
+    const into = have.find((f) => norm(f.value?.name) === norm(a.name)) || null
+    out.push({ templateId: a.templateId, name: a.name, members, into })
+  }
+  return out
 }

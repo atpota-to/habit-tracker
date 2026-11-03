@@ -31,7 +31,7 @@ export const XP = {
   activeDay: 4, // per distinct day with any activity (rewards showing up)
   milestone: 30, // a completed project milestone
   tracker: 20, // each tracker created
-  folder: 8, // each folder (organizing your trackers)
+  folder: 8, // each area (a folder record: organizing your trackers; never its private part)
   challengeCreated: 50,
   challengeJoined: 30,
   follow: 6, // each account followed
@@ -240,7 +240,7 @@ export function computeXp(stats) {
     { key: 'activeDay', label: 'Active days', count: s.activeDays, xp: s.activeDays * XP.activeDay },
     { key: 'milestone', label: 'Milestones', count: s.milestones, xp: s.milestones * XP.milestone },
     { key: 'tracker', label: 'Trackers', count: s.trackers, xp: s.trackers * XP.tracker },
-    { key: 'folder', label: 'Folders', count: s.folders, xp: s.folders * XP.folder },
+    { key: 'folder', label: 'Areas', count: s.folders, xp: s.folders * XP.folder },
     { key: 'challengeCreated', label: 'Challenges started', count: s.challengesCreated, xp: s.challengesCreated * XP.challengeCreated },
     { key: 'challengeJoined', label: 'Challenges joined', count: s.challengesJoined, xp: s.challengesJoined * XP.challengeJoined },
     { key: 'follow', label: 'Following', count: s.follows, xp: s.follows * XP.follow },

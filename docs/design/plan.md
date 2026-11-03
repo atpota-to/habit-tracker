@@ -37,7 +37,7 @@ the plan can schedule:
    manifest splash on a light device (spec §10.6); the store writes `share`
    on every tracker kind and `preferences.autoShareEnabled`, but only the
    time, game and project lexicons declare `share` (without `trigger`) and
-   `preferences` declares neither; the 9 modules data-map §7.4 lists with no importer (keep or
+   `preferences` declares neither; the 8 modules data-map §7.4 lists with no importer (keep or
    delete) and whether to archive `docs/tracker-framework*.md`; spec §10.20
    (the current-tab pill's fill under 3:1); the desktop toast band's 280px
    floor, which lets a brief toast reach over the main column between 1000
@@ -73,7 +73,7 @@ the plan can schedule:
   has no scroll padding for its sticky Done (no walk found a covered stop).
 - P8.2's (spec §10.27): a metric repeating the head or the row shows only
   in settings; the per-period series each metric works out is drawn nowhere
-  yet (Areas, P8.4, may use it); someone else's figures read all of the
+  yet (the area page draws rows and metric lines, not the series); someone else's figures read all of the
   owner's entries, 100 a page, and past 100 pages say they didn't load.
   Removing a time category a metric reads has no confirm naming the metrics
   that stop counting, as removing a column or a total has (the category has

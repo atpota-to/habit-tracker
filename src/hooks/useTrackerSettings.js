@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createFolder, toggleCheckinTracker, toggleFolderMember, trackerByUri, updateTracker, useTrackers } from '../state/trackerStore.js'
+import { createFolder, privatePartSpace, toggleCheckinTracker, toggleFolderMember, trackerByUri, updateTracker, useTrackers } from '../state/trackerStore.js'
 import { ensurePersonalSpace, getSpaceState, useSpaces } from '../state/spaceStore.js'
 import { useSync } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { goalEquals } from '../utils/trackerSettings.js'
 import {
+  areaSpaceKind,
   checkinsWith,
   draftFromTracker,
   folderChoices,
@@ -20,6 +21,7 @@ import {
 import { clampText } from '../utils/trackerDraft.js'
 import { effectiveEngagement, engagementToSave } from '../utils/engagement.js'
 import { ownFieldVisibility } from '../utils/fieldPrivacy.js'
+import { areasWith, canJoinArea } from '../utils/areas.js'
 
 const NO_METRICS = Object.freeze([])
 const NO_VISIBILITY = new Map()
@@ -80,9 +82,20 @@ const shareOf = (t) => {
  *   locks           `trackerForm.locksFor` (what is fixed once you log)
  *   goal, setGoal, normalizeGoal   the goal editor's value, edits and first read
  *   checkinIds, setCheckinIds
- *   folders         the folders it can be filed in (same repo, no group
- *                   descriptors); folderIds, setFolderIds; newFolder,
- *                   setNewFolder (a folder made on Save, with it inside)
+ *   folders         the areas it can be in (D-27; the records are folders:
+ *                   trackerForm#folderChoices, never a group's descriptor,
+ *                   and for one kept in the personal space only where its
+ *                   area's private part can be written); folderIds (the
+ *                   areas holding it as joined, so one kept in the personal
+ *                   space is found through its area's part), setFolderIds;
+ *                   newFolder, setNewFolder (an area made on Save, with it
+ *                   inside). Save toggles each changed area through the
+ *                   store (toggleFolderMember), which splits the members
+ *                   between the folder and its part.
+ *   spaceKind       the space it is in for its areas: null, 'personal' or
+ *                   'group' (trackerForm#areaSpaceKind)
+ *   partWritable    whether one kept in the personal space can join an area
+ *                   here (its part can be written: privatePartSpace())
  *   share, setShare
  *   metrics, setMetrics   the tracker's metrics as the draft holds them
  *                   (D-26, P8.2: `draft.metrics`, [] when none). Unlike the
@@ -119,7 +132,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   const [folderPick, setFolderPick] = useState(null) // null: as stored
   const [newFolder, setNewFolder] = useState('')
   const [saving, setSaving] = useState(false)
-  const { folders: allFolders } = useTrackers()
+  const { folders: allFolders, folderParts } = useTrackers()
   const spaces = useSpaces()
   const { online } = useSync()
   const openedFor = useRef(tracker ? uri : null)
@@ -170,8 +183,17 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   }, [tracker])
   const stored = useMemo(() => checkinsWith(checkins, uri), [checkins, uri])
   const checkinIds = ids ?? stored
-  const folders = useMemo(() => (tracker ? folderChoices(allFolders, { tracker }) : []), [allFolders, tracker])
-  const storedFolders = useMemo(() => folders.filter((f) => (f.value?.members || []).includes(uri)).map((f) => f.uri), [folders, uri])
+  // Its areas (D-27): where a part goes is read each render (the space
+  // state can change under it), and the areas holding it are read through
+  // their parts, so one kept in the personal space shows its areas ticked.
+  const partSpace = privatePartSpace()
+  const spaceKind = areaSpaceKind(tracker?.space)
+  const partWritable = !!tracker && canJoinArea(tracker, { partSpace })
+  const folders = useMemo(() => (tracker ? folderChoices(allFolders, { tracker, partSpace }) : []), [allFolders, tracker, partSpace])
+  const storedFolders = useMemo(() => {
+    const holding = new Set(areasWith(uri, allFolders, folderParts).map((f) => f.uri))
+    return folders.filter((f) => holding.has(f.uri)).map((f) => f.uri)
+  }, [folders, allFolders, folderParts, uri])
   const folderIds = folderPick ?? storedFolders
   const newFolderName = clampText(String(newFolder || '').trim(), 100, 200).trim()
 
@@ -337,6 +359,8 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     setFolderIds: setFolderPick,
     newFolder,
     setNewFolder,
+    spaceKind,
+    partWritable,
     share,
     setShare,
     blocker,

@@ -1,7 +1,7 @@
 // When it is asked and who can see it (D10): which check-ins ask about the
 // tracker (a checkbox per check-in, plus "Not in a check-in"), who can see
 // it, in the three words (spec §7) with what each one means, who can like
-// and reply, and the folders it is filed in.
+// and reply, and the areas it is in (D-27; the record is a folder).
 //
 // A form column's Who can see it (D-26, P8.3; no artboard): the tracker's
 // own pattern, a ChoiceGroup of ChoiceCards in the same three words
@@ -11,6 +11,7 @@ import { Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, PrivacyNote, Se
 import { SPACE_COPY } from '../../../constants/spaces.js'
 import { effectiveEngagement, engagementOptions } from '../../../utils/engagement.js'
 import {
+  AREA_CHOICE_NOTES,
   COLUMN_UNAVAILABLE_NOTE,
   COLUMN_VISIBILITY,
   VISIBILITY,
@@ -202,25 +203,33 @@ export function EngagementChoice({ value = '', onChange, defaultEngagement = 'ev
 }
 
 /**
- * The folders it is filed in (D-13: a grouping on Trackers), a checkbox
- * each, and a new folder made with it inside. `folders` are only the ones in
- * the same repo; a tracker in a space has none, and says why.
+ * The areas it is in (D-27: a grouping on Trackers with a page of its own;
+ * the record is a folder), a checkbox each, and a new area made with it
+ * inside. `folders` are only the areas it can be in (trackerForm's
+ * folderChoices). A tracker in a group's space can't be in one, nor one in
+ * the personal space where its area's private part can't be written, and
+ * each says why in place of the choices.
  *
  * @param {{ folders: object[], value: string[], onChange: (uris: string[]) => void,
- *   newFolder: string, onNewFolder: (name: string) => void, inSpace?: boolean }} props
+ *   newFolder: string, onNewFolder: (name: string) => void,
+ *   spaceKind?: null | 'personal' | 'group', partWritable?: boolean }} props
+ *   spaceKind: the space it is in (trackerForm#areaSpaceKind), null in the
+ *   public repo; partWritable: for one in the personal space, whether its
+ *   area's private part can be written here
  */
-export function FolderChoice({ folders = [], value = [], onChange, newFolder = '', onNewFolder, inSpace = false, legend = 'Folders' }) {
-  if (inSpace) {
+export function FolderChoice({ folders = [], value = [], onChange, newFolder = '', onNewFolder, spaceKind = null, partWritable = false, legend = 'Areas' }) {
+  const why = spaceKind === 'group' ? AREA_CHOICE_NOTES.group : spaceKind && !partWritable ? AREA_CHOICE_NOTES.personal : ''
+  if (why) {
     return (
       <div className={s.group}>
         <span className={s.legendLike}>{legend}</span>
-        <p className={s.note}>Folders are public records, so a tracker in a space isn't filed in one.</p>
+        <p className={s.note}>{why}</p>
       </div>
     )
   }
   const field = (
     <Field
-      label="New folder"
+      label="New area"
       note="optional"
       value={newFolder}
       maxLength={100}
@@ -248,7 +257,7 @@ export function FolderChoice({ folders = [], value = [], onChange, newFolder = '
           <Checkbox
             key={f.uri}
             row
-            label={f.value?.name || 'A folder'}
+            label={f.value?.name || 'An area'}
             checked={value.includes(f.uri)}
             onChange={(e) => onChange(e.target.checked ? [...value.filter((x) => x !== f.uri), f.uri] : value.filter((x) => x !== f.uri))}
           />

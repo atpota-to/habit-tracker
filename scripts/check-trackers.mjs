@@ -35,7 +35,10 @@ const G = await import('../src/utils/trackerGlyph.js')
 const bt = await import('../src/utils/boardTiles.js')
 const bg = await import('../src/utils/boardGroups.js')
 const lg = await import('../src/utils/trackerPageLog.js')
-const { SPACE_COPY } = await import('../src/constants/spaces.js')
+const { SPACE_COPY, SPACE_TYPES, PERSONAL_SKEY } = await import('../src/constants/spaces.js')
+const { AREA_PRIVATE_WORDS } = await import('../src/utils/areas.js')
+const { buildSpaceUri, buildSpaceRecordUri } = await import('../src/utils/spaceUri.js')
+const { TRACKER_COLLECTIONS: COLL } = await import('../src/services/trackerService.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 
 let failures = 0
@@ -147,6 +150,75 @@ await group('board tiles (D5, DD3)', () => {
   eq(tile('Kitchen reno').caption, 'Next: Splashback', 'next step (D5)')
   const last = bt.tileModel(T('Run'), E('Run'), { now, weekOffset: -1, ctx })
   ok(last.chart.pending === false && last.value === '19.8', `last week has no pending bar and its own total: ${last.value}`)
+})
+
+await group('areas: the private parts on the list and the board (D-27)', () => {
+  const did = S.folders[0].uri.split('/')[2]
+  const PERSONAL = buildSpaceUri(did, SPACE_TYPES.personal, PERSONAL_SKEY)
+  const THEIRS = buildSpaceUri('did:plc:someoneelse', SPACE_TYPES.personal, PERSONAL_SKEY)
+  const GROUP = buildSpaceUri(did, SPACE_TYPES.group, '3kgroup')
+  const pulse = { uri: buildSpaceRecordUri(PERSONAL, did, COLL.number, '3kpulse'), rkey: '3kpulse', substrate: 'number', space: PERSONAL, value: { name: 'Resting pulse', inputMethod: 'value' } }
+  const partFor = (folder, members, { space = PERSONAL, owner = did } = {}) => ({
+    uri: buildSpaceRecordUri(space, owner, COLL.folderPart, folder.rkey || folder.uri.split('/').pop()),
+    cid: null,
+    rkey: folder.rkey || folder.uri.split('/').pop(),
+    space,
+    value: { $type: COLL.folderPart, folder: folder.uri, members, createdAt: NOW_ISO, updatedAt: NOW_ISO },
+  })
+  const words = (groups) => groups.map((g) => `${g.title}:${g.trackers.length}`).join(',')
+  const body = S.folders[0]
+  const bodyPart = partFor(body, [body.value.members[0], pulse.uri, ...body.value.members.slice(1)])
+  const withPulse = [...S.trackers, pulse]
+
+  // Without parts (or with none) the groups are a folder's, byte for byte.
+  const plain = bg.folderGroups(S.trackers, S.folders, { withEmpty: true })
+  eq(JSON.stringify(bg.folderGroups(S.trackers, S.folders, { withEmpty: true, parts: [] })), JSON.stringify(plain), 'parts: [] changes nothing')
+  eq(JSON.stringify(bg.folderGroups(S.trackers, S.folders, { withEmpty: true, parts: null })), JSON.stringify(plain), 'parts: null changes nothing')
+  eq(words(bg.folderGroups(S.trackers, S.folders, { parts: [] })), 'Body:7,Home:3', 'the default fixture reads as it did')
+  const elsewhere = { uri: `at://${did}/${COLL.folder}/3kvitals`, rkey: '3kvitals', value: { name: 'Vitals', members: [] } }
+  eq(JSON.stringify(bg.folderGroups(S.trackers, S.folders, { withEmpty: true, parts: [partFor(elsewhere, [pulse.uri])] })), JSON.stringify(plain), 'a part for an area not here changes nothing')
+
+  // A private member draws under its area, in the part's order, not in "In no area".
+  eq(words(bg.folderGroups(withPulse, S.folders, { withEmpty: true })), 'Body:7,Home:3,In no area:1', 'without its part, Resting pulse is in no area')
+  const joined = bg.folderGroups(withPulse, S.folders, { withEmpty: true, parts: [bodyPart] })
+  eq(words(joined), 'Body:8,Home:3', 'with it, under Body, and nothing is in no area')
+  eq(joined[0].trackers[1]?.uri, pulse.uri, 'in the part’s order (second)')
+  eq(joined[0].meta, '8 trackers', 'and counted')
+  eq(words(bg.folderGroups(withPulse, S.folders, { parts: [bodyPart] })), 'Body:8,Home:3', 'the board draws it under Body too')
+  eq(bg.countTrackers(joined), 11, 'every tracker once')
+
+  // An area holding only private trackers is drawn like any other: neither dropped nor called empty.
+  const vitals = { ...elsewhere }
+  const vitalsPart = partFor(vitals, [pulse.uri])
+  const only = bg.folderGroups(withPulse, [...S.folders, vitals], { withEmpty: true, parts: [vitalsPart] })
+  const v = only.find((g) => g.title === 'Vitals')
+  ok(v && v.trackers.length === 1 && !v.empty && v.meta === '1 tracker', `a part-only area keeps its tracker: ${JSON.stringify(v && { n: v.trackers.length, empty: v.empty, meta: v.meta })}`)
+  ok(bg.folderGroups(withPulse, [...S.folders, vitals], { parts: [vitalsPart] }).some((g) => g.title === 'Vitals'), 'and the board keeps it (it has a live tracker)')
+  ok(!only.some((g) => g.kind === 'none'), 'nothing left in no area')
+
+  // Its only members set aside (this device can't draw them): said, never "Nothing in it yet." nor "Empty".
+  const away = bg.folderGroups(S.trackers, [...S.folders, vitals], { withEmpty: true, parts: [vitalsPart] }).find((g) => g.title === 'Vitals')
+  ok(away && away.trackers.length === 0 && away.empty === AREA_PRIVATE_WORDS.unavailable && away.meta === '', `unavailable: ${JSON.stringify(away && { empty: away.empty, meta: away.meta })}`)
+  eq(bg.folderGroups(S.trackers, [...S.folders, vitals], { withEmpty: true, parts: [vitalsPart], partsLoading: true }).find((g) => g.title === 'Vitals')?.empty, AREA_PRIVATE_WORDS.loading, 'still loading where the parts can be read')
+  const read = bg.folderGroups(S.trackers, [...S.folders, vitals], { withEmpty: true, parts: [vitalsPart], privateRead: true }).find((g) => g.title === 'Vitals')
+  ok(read && read.empty === 'Nothing in it yet.' && read.meta === 'Empty', 'read whole and not there: it is gone, so the area is empty')
+  ok(!bg.folderGroups(S.trackers, [...S.folders, vitals], { parts: [vitalsPart] }).some((g) => g.title === 'Vitals'), 'the board leaves it out (nothing to draw)')
+  const oldPulse = { ...pulse, value: { ...pulse.value, archivedAt: '2026-10-01T00:00:00Z' } }
+  eq(bg.folderGroups([...S.trackers, oldPulse], [...S.folders, vitals], { withEmpty: true, parts: [vitalsPart] }).find((g) => g.title === 'Vitals')?.empty, 'Its trackers are archived.', 'an archived private member reads archived')
+
+  // Only a well-formed part of yours is joined.
+  eq(words(bg.folderGroups(withPulse, S.folders, { withEmpty: true, parts: [partFor(body, [pulse.uri], { space: THEIRS, owner: 'did:plc:someoneelse' })] })), 'Body:7,Home:3,In no area:1', 'a part in another account’s space is no part')
+  eq(words(bg.folderGroups(withPulse, S.folders, { withEmpty: true, parts: [partFor(body, [pulse.uri], { space: GROUP })] })), 'Body:7,Home:3,In no area:1', 'nor one in a group’s space')
+
+  // A group's descriptor is never an area, part or no part.
+  const descriptor = { uri: buildSpaceRecordUri(GROUP, did, COLL.folder, '3kdesc'), rkey: '3kdesc', space: GROUP, value: { name: 'Crew', members: [T('Run').uri, pulse.uri] } }
+  for (const parts of [[], [bodyPart], [partFor(descriptor, [pulse.uri])]]) {
+    const g = bg.folderGroups(withPulse, [...S.folders, descriptor], { withEmpty: true, parts })
+    ok(!g.some((x) => x.title === 'Crew' || x.key === descriptor.uri), `a descriptor never shows (${parts.length} part)`)
+  }
+
+  // New area and a tracker's settings offer public trackers only; a private one joins an area on its page.
+  ok(!bg.folderPickList(withPulse).includes(pulse), 'folderPickList stays public only')
 })
 
 await group("a tracker's page (D6)", () => {
@@ -444,7 +516,7 @@ await group('states and loose ends (P6.18)', async () => {
   eq(list.find((g) => g.title === 'Old')?.empty, 'Its trackers are archived.', 'one holding only archived trackers says so')
   eq(list.map((g) => g.title).join(','), 'Body,Home,Later,Old', 'in folder order')
   const loose = bg.folderGroups([...S.trackers, { uri: 'at://did:plc:x/to.atpota.tracker.number/loose', substrate: 'number', value: { name: 'Loose' } }], folders, { withEmpty: true })
-  ok(loose[loose.length - 1].kind === 'none' && loose[loose.length - 1].title === 'In no folder', 'In no folder stays last')
+  ok(loose[loose.length - 1].kind === 'none' && loose[loose.length - 1].title === 'In no area', 'In no area stays last')
   eq(bg.folderGroups(S.trackers, [], { withEmpty: true })[0].title, null, 'no folders: one untitled group')
   const twice = [...S.folders, { uri: 'at://did:plc:x/to.atpota.tracker.folder/mind', value: { name: 'Mind', members: [T('Meditate').uri, T('Mood').uri] } }]
   eq(bg.countTrackers(bg.folderGroups(S.trackers, twice)), S.trackers.filter((t) => !t.value.archivedAt).length, 'a tracker in two folders counts once')
@@ -456,6 +528,8 @@ await group('states and loose ends (P6.18)', async () => {
   eq(bg.moveMember(['a', 'b', 'c'], 'c', -1).join(','), 'a,c,b', 'up one')
   const same = ['a', 'b']
   ok(bg.moveMember(same, 'a', -1) === same, 'at an end it stays')
+  // Areas (D-27): the list's and the board's words, and a nameless one.
+  eq(bg.folderGroups(S.trackers, [{ uri: 'at://did:plc:x/to.atpota.tracker.folder/anon', value: { members: [T('Run').uri] } }])[0].title, 'Area', 'a nameless area reads Area')
   // A record of yours the store doesn't hold: an absence proves something only after a whole load.
   const ms = tp.missingState
   eq(ms({ status: 'loading' }), 'wait', 'the first load in flight: wait')

@@ -4,8 +4,11 @@
 //   checkinGroups(input)   by check-in: each check-in a group with its time
 //                          and state ("20:30 · 6 to go", "Done 07:12"), then
 //                          "Not in a check-in"
-//   folderGroups(...)      by folder (group space descriptors left out; the
-//                          list keeps an empty folder, so it can be edited)
+//   folderGroups(...)      by area, a folder's UI name (D-27; group space
+//                          descriptors left out; the list keeps an empty
+//                          area in its place; with the areas' private parts,
+//                          a tracker kept in the personal space draws under
+//                          its area)
 //   filterGroups(...)      the groups with only the trackers a search matches
 //   folderPickList(...)    the trackers a folder can hold (live, same repo)
 //   folderMembersToSave()  a folder's members after the folder sheet: the
@@ -21,6 +24,7 @@
 import { nextOccurrence, slotProgress, progressFor, isPaused, hhmm, dayKey, addDays } from './checkin.js'
 import { groupTracks, isSpaceDescriptor, matchesQuery } from './trackers.js'
 import { isSpaceUri } from './spaceUri.js'
+import { AREA_PRIVATE_WORDS, AREA_WORDS, areaMembers, folderPartOf, isAreaFolder } from './areas.js'
 import { weekdayName } from './dates.js'
 
 const live = (trackers) => (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)
@@ -122,22 +126,52 @@ export function checkinGroups({ trackers, checkins, records = [], entriesByTrack
 }
 
 /**
- * The live trackers grouped by folder (D-13), group space descriptors left
- * out: `[{ key, kind: 'folder' | 'none', title, meta, trackers, empty? }]`.
- * The trackers in no folder come last as "In no folder"; with no folders at
- * all the one group is titled null. A folder with no live tracker of its own
- * is left out, unless `withEmpty` (the list, where folders are edited): then
- * it keeps its place with no trackers and `empty` says why in a line ("Nothing
- * in it yet.", "Its trackers are archived."). A tracker in two folders shows
- * in both.
+ * The live trackers grouped by area (D-13, D-27: a folder is an area in the
+ * UI), group space descriptors left out: `[{ key, kind: 'folder' | 'none',
+ * title, meta, trackers, empty? }]`. The trackers in no area come last as
+ * "In no area"; with no areas at all the one group is titled null. An area
+ * with no live tracker of its own is left out, unless `withEmpty` (the list,
+ * where areas are made): then it keeps its place with no trackers and
+ * `empty` says why in a line ("Nothing in it yet.", "Its trackers are
+ * archived.", or that its private trackers aren't here). A tracker in two
+ * areas shows in both.
+ *
+ * `parts` are the areas' private parts (the store's `folderParts`, D-27):
+ * with them an area's trackers are its joined order
+ * (utils/areas.js#areaMembers), so a tracker kept in the personal space
+ * draws under its area rather than in "In no area", and an area holding only
+ * those is drawn like any other. A private tracker this device doesn't hold
+ * is set aside; an area holding nothing else says so where "Nothing in it
+ * yet." would go (AREA_PRIVATE_WORDS: `partsLoading`, they haven't loaded
+ * yet; else they aren't available here). `privateRead`: the personal space's
+ * trackers were read whole, so one it doesn't hold is gone (areaMembers'
+ * option). Without parts the groups are exactly what a folder's always were.
  */
-export function folderGroups(trackers, folders, { withEmpty = false } = {}) {
+export function folderGroups(trackers, folders, { withEmpty = false, parts = null, privateRead = false, partsLoading = false } = {}) {
+  if (!Array.isArray(parts) || !parts.length) return groupsByFolder(trackers, folders, { withEmpty })
+  // Each area that has a part reads its joined order; the grouping is a folder's.
+  const setAside = new Map()
+  const joined = (folders || []).map((f) => {
+    const part = isAreaFolder(f) ? folderPartOf(parts, f) : null
+    if (!part) return f
+    const m = areaMembers(f, part, { trackers, privateRead })
+    if (m.unavailable.length) setAside.set(f.uri, m.unavailable)
+    return { ...f, value: { ...f.value, members: m.order } }
+  })
+  const words = partsLoading ? AREA_PRIVATE_WORDS.loading : AREA_PRIVATE_WORDS.unavailable
+  return groupsByFolder(trackers, joined, { withEmpty, setAside, words })
+}
+
+// The grouping itself. `setAside`: the URIs each area holds that this device
+// can't draw (its private trackers, not here), so an area holding nothing
+// else is neither called empty nor said to be archived (`words` says why).
+function groupsByFolder(trackers, folders, { withEmpty = false, setAside = null, words = '' } = {}) {
   const pool = live(trackers)
   const groups = groupTracks(pool, folders).map((g) => ({
     key: g.key,
     kind: g.key === 'ungrouped' ? 'none' : 'folder',
     checkinId: null,
-    title: g.key === 'ungrouped' ? (g.name ? 'In no folder' : null) : g.name,
+    title: g.key === 'ungrouped' ? (g.name ? AREA_WORDS.none : null) : g.name,
     state: g.key === 'ungrouped' ? 'none' : 'folder',
     meta: g.key === 'ungrouped' ? '' : plural(g.tracks.length, 'tracker', 'trackers'),
     doneAt: '',
@@ -148,7 +182,7 @@ export function folderGroups(trackers, folders, { withEmpty = false } = {}) {
   const all = (folders || []).filter((f) => f?.uri && !isSpaceDescriptor(f))
   const shown = new Set(groups.map((g) => g.key))
   if (!all.some((f) => !shown.has(f.uri))) return groups
-  // Rebuild in folder order, with the empty ones in their places and "In no folder" last.
+  // Rebuild in area order, with the empty ones in their places and "In no area" last.
   const byKey = new Map(groups.map((g) => [g.key, g]))
   const liveUris = new Set(pool.map((t) => t.uri))
   const allUris = new Set((trackers || []).map((t) => t?.uri).filter(Boolean))
@@ -158,13 +192,20 @@ export function folderGroups(trackers, folders, { withEmpty = false } = {}) {
       out.push(byKey.get(f.uri))
       continue
     }
-    // groupTracks draws every folder with a live tracker in it, so this one has none.
+    // groupTracks draws every area with a live tracker in it, so this one has none.
     const members = f.value?.members || []
-    const empty = members.some((u) => allUris.has(u) && !liveUris.has(u)) ? 'Its trackers are archived.' : 'Nothing in it yet.'
-    out.push({ key: f.uri, kind: 'folder', checkinId: null, title: f.value?.name || 'Folder', state: 'folder', meta: 'Empty', doneAt: '', toGo: 0, trackers: [], empty })
+    const away = setAside?.get(f.uri) || []
+    const archived = members.some((u) => allUris.has(u) && !liveUris.has(u))
+    if (!archived && away.length) {
+      // Its only trackers are private ones this device can't draw: not empty.
+      out.push({ key: f.uri, kind: 'folder', checkinId: null, title: f.value?.name || AREA_WORDS.one, state: 'folder', meta: '', doneAt: '', toGo: 0, trackers: [], empty: words })
+      continue
+    }
+    const empty = archived ? 'Its trackers are archived.' : 'Nothing in it yet.'
+    out.push({ key: f.uri, kind: 'folder', checkinId: null, title: f.value?.name || AREA_WORDS.one, state: 'folder', meta: 'Empty', doneAt: '', toGo: 0, trackers: [], empty })
   }
   const rest = groups.find((g) => g.kind === 'none')
-  if (rest) out.push({ ...rest, title: 'In no folder' })
+  if (rest) out.push({ ...rest, title: AREA_WORDS.none })
   return out
 }
 

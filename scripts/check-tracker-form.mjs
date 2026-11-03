@@ -377,7 +377,33 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok([...long].length === 100 && long.endsWith(' copy'), 'a copy of a 100-character name stays at 100')
   const folders = [{ uri: 'at://me/to.atpota.tracker.folder/a', value: { name: 'Body' } }, { uri: 'at://me/space/to.atpota.tracker.group/x/me/to.atpota.tracker.folder/d', space: 'at://me/space/to.atpota.tracker.group/x', value: { name: 'Crew' } }]
   ok(same(F.folderChoices(folders, {}).map((f) => f.value.name), ['Body']), 'a group descriptor is never a folder choice')
-  ok(F.folderChoices(folders, { inSpace: true }).length === 0, 'a space tracker has no folders')
+  // Areas (D-27, P8.4): a tracker in a space by the kind of space.
+  const PERSONAL = 'at://me/space/to.atpota.tracker.personal/self'
+  const GROUP = 'at://me/space/to.atpota.tracker.group/x'
+  const pulse = { uri: `${PERSONAL}/me/to.atpota.tracker.number/p`, space: PERSONAL, value: { name: 'Resting pulse' } }
+  const crewKm = { uri: `${GROUP}/me/to.atpota.tracker.number/k`, space: GROUP, value: { name: 'Crew km' } }
+  const run = { uri: 'at://me/to.atpota.tracker.number/r', space: null, value: { name: 'Run' } }
+  ok(same(F.folderChoices(folders, { tracker: run }).map((f) => f.value.name), ['Body']), 'a public tracker gets the public areas')
+  ok(same(F.folderChoices(folders, { tracker: run, partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a public tracker gets them with a part space too')
+  ok(F.folderChoices(folders, { tracker: crewKm }).length === 0, 'a group-space tracker gets no areas')
+  ok(F.folderChoices(folders, { tracker: crewKm, partSpace: PERSONAL }).length === 0, 'a group-space tracker gets none even where a part can be written')
+  ok(same(F.folderChoices(folders, { tracker: pulse, partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a personal-space tracker with a part space gets the public areas')
+  ok(F.folderChoices(folders, { tracker: pulse }).length === 0, 'a personal-space tracker without a part space gets no areas')
+  ok(F.folderChoices(folders, { tracker: pulse, partSpace: GROUP }).length === 0, 'a group space is never a part space')
+  ok(F.folderChoices(folders, { tracker: pulse, partSpace: 'at://you/space/to.atpota.tracker.personal/self' }).length === 0, 'someone else’s personal space is not this tracker’s')
+  // New tracker: its destination's kind.
+  ok(same(F.folderChoices(folders, { inSpace: 'personal', partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a new tracker headed for your private space gets the public areas where a part can be written')
+  ok(F.folderChoices(folders, { inSpace: 'personal' }).length === 0, 'a new tracker headed for your private space without a part space gets none')
+  ok(F.folderChoices(folders, { inSpace: 'group', partSpace: PERSONAL }).length === 0, 'a new tracker headed for a group’s space gets none')
+  ok(F.folderChoices(folders, { inSpace: true, partSpace: PERSONAL }).length === 0, 'a space of unknown kind gets none')
+  ok(F.areaSpaceKind(null) === null && F.areaSpaceKind(PERSONAL) === 'personal' && F.areaSpaceKind(GROUP) === 'group' && F.areaSpaceKind(pulse) === 'personal', 'the kind of space a tracker is in')
+  ok(F.AREA_CHOICE_NOTES.group === 'A tracker in a group’s space can’t be in an area.', 'the group note, the store’s refusal words')
+  ok(F.AREA_CHOICE_NOTES.personal === 'Your private space isn’t available here, so this tracker can’t join an area.', 'the private space note')
+  ok(Object.values(F.AREA_CHOICE_NOTES).every((w) => !/folder|—/i.test(w)), 'the notes say area, never folder, and no em dash')
+  const whoSrc = readFileSync(new URL('../src/screens/tracker/settings/WhoFields.jsx', import.meta.url), 'utf8')
+  const choiceSrc = whoSrc.slice(whoSrc.indexOf('export function FolderChoice'))
+  ok(/legend = 'Areas'/.test(choiceSrc) && /label="New area"/.test(choiceSrc) && /'An area'/.test(choiceSrc), 'FolderChoice says Areas, New area and An area')
+  ok(!/Folders are public records|New folder|'A folder'/.test(whoSrc), 'no folder words left in WhoFields')
   const p = { ...EMPTY_DRAFT, substrate: 'project', name: 'Reno', config: { milestones: [{ id: 'a', title: 'Demo', done: true }, { id: 'b', title: 'Paint' }, { id: 'c', title: '' }] } }
   ok(F.projectStepsWords(p) === '1 of 2 steps done', 'a project lists its steps, not a goal')
   ok(F.projectStepsWords({ ...p, config: { milestones: [] } }) === 'No steps yet', 'no steps yet')

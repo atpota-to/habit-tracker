@@ -31,7 +31,8 @@ src/
                         a phone, a banner with the brand on desktop
     FocusLayout.jsx     the layout for flows (check-in, create, first run), FocusScreen
     Screen.jsx          Screen (<main id="main" data-screen>), ScreenHeader, ScreenBody, Page
-    RecordRoute.jsx     the record permalinks: a tracker, a challenge or an entry
+    RecordRoute.jsx     the record permalinks: a tracker, a challenge, an entry
+                        or an area (a folder)
     OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet and
                         the report sheet, each in an error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
@@ -78,9 +79,12 @@ src/
     index.js            barrel export
     README.md           the primitives' props, states and a11y notes
   screens/              one folder per place or flow, plus shared/
-    home/ checkin/ checkins/ trackers/ tracker/ boards/ create/ log/
+    home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ landing/ notfound/
+    area/               an area's page (P8.4, D-27; a folder's permalink):
+                        Area.jsx and AreaSheets.jsx (Add, Edit details,
+                        Delete), over hooks/useArea.js
     tracker/            also game/ journal/ project/ time/ (the parts of a page
                         that fit what it tracks), MetricTiles.jsx (its metrics
                         as tiles, or rows in the inspector, P8.2) and
@@ -96,14 +100,17 @@ src/
                         itself); useRemoteEntries (someone else's entries
                         for one tracker, for its metrics, P8.2);
                         usePrivateInputLocks (a form row's private inputs
-                        locked with their reason, P8.3)
+                        locked with their reason, P8.3); useArea (an area's
+                        page: the join and its edits, P8.4)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
                         ownRecords.js, ...); units.js, figures.js,
                         trackerMetrics.js and fieldPrivacy.js (a form
                         column's visibility, the row's private part and
                         what each audience reads, P8.3) are frozen cores
-                        (rules 11 and 12); metricForm.js is the Metrics
+                        (rules 11 and 12), and so is areas.js (an area's
+                        join, its private part and its words, P8.4, rule
+                        13); metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and
                         rowLocks.js applies a row's locked inputs (the
@@ -242,6 +249,20 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     starts from `publicValueOf` or `unjoinRow`, never `row.value`, and no
     public record ever names a part. `fieldPrivacy.js` is frozen with the
     rule 11 cores (`check-private-fields`).
+13. **An area's members are written through the store's split.** The UI
+    says Area; the record is a folder (D-27, P8.4). A public folder never
+    names a space tracker, so an area's whole ordered member list goes
+    through `trackerStore#setAreaMembers` (or `createFolder`, `createArea`,
+    `seedArea`, `updateFolder` and `toggleFolderMember`, which share its
+    split): the folder takes the public members, the private part in the
+    personal space the whole order. An edit starts from
+    `areaMembersOf(folder).order`, never `folder.value.members`, so the
+    members a screen doesn't draw keep their slots; no edit writes a part
+    this session hasn't read (`areaGateFor`; deleting an area deletes its
+    part, read or not), and the folder never names its part. A
+    screen reads which folders are areas, the join and the words from
+    `utils/areas.js`, frozen with the rule 11 cores (`check-areas`); a
+    group's descriptor folder is never an area.
 
 ## Theme
 
@@ -274,7 +295,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   its space form `/space/:authority/:type/:skey/:did/:nsid/:rkey[/…]`
   (`app/RecordRoute.jsx` sends a record to its screen through
   `nav.js#recordTarget`: a tracker, its history, its log sheet or its
-  settings, a challenge, an entry, and a folder to Trackers),
+  settings, a challenge, an entry, and a folder to its area page
+  (`screens/area/`; someone else's to their profile)),
   `/activity/:did/:rkey`, `/trackers/new`, `/settings` (Stripe's return),
   `/sign-in` and `/create-account` (signed in, both go to `/`), the `/s`
   share route (served by `api/share.js` before the app loads) and `?ref=`

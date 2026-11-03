@@ -6,7 +6,9 @@
  * it, through Home's and the board's own models), utils/firstRunIdeas.js
  * (D0a's ideas, and the chip typed words name), utils/firstRun.js (D0b:
  * which check-in asks what, the words, the seed items, the check-in writes,
- * a replay's starting boxes and this device's times),
+ * a replay's starting boxes and this device's times, and the area writes),
+ * the areas first run makes and its line about them over D0a's real ideas
+ * (utils/areas.js#firstRunAreas, firstRunAreasLine; D-27),
  * utils/firstRunProfile.js (the Bluesky probe, what "Start fresh" writes, the
  * inviter's name), utils/metrics.js's streak at a given moment, and
  * screens/auth/authWords.js.
@@ -37,6 +39,8 @@ const { dayKey, weekWindow } = await import('../src/utils/dates.js')
 const R = await import('../src/utils/readings.js')
 const { readOccurrence } = await import('../src/utils/checkin.js')
 const U = await import('../src/utils/units.js')
+const AR = await import('../src/utils/areas.js')
+const { buildSpaceRecordUri, buildSpaceUri } = await import('../src/utils/spaceUri.js')
 
 let failed = 0
 let passed = 0
@@ -382,6 +386,80 @@ group('metrics · a streak and the period are read at `now`', () => {
   ok(periodProgress(entries, 'daily', 1, new Date(2026, 9, 17, 9, 0)).met && !periodProgress(entries, 'daily', 1, new Date(2026, 9, 18, 9, 0)).met, 'the current period is now’s')
   ok(Number.isInteger(habitStreak(entries, 'daily', 1, null)) && Number.isInteger(habitStreak(entries)), 'no `now` (or null) reads the clock, as before')
 })
+
+/* ---- D-27: the areas first run makes ---------------------------------- */
+
+{
+  const index = I.ideaIndex()
+  const idea = (id) => {
+    const i = index.get(id)
+    if (!i) throw new Error(`no idea ${id}`)
+    return i
+  }
+  const pre = (id) => idea(`preset:${id}`)
+  const workout = pre('athlete-workout')
+  const strength = pre('athlete-strength')
+  const sleep = idea('idea:sleep')
+  const names = (areas) => areas.map((a) => a.name)
+
+  group('areas · first run’s areas from D0a’s real ideas', () => {
+    eq(AR.firstRunAreas([strength, workout]), [{ templateId: 'athlete', name: 'Training', presetIds: ['athlete-workout', 'athlete-strength'], ideaIds: ['preset:athlete-workout', 'preset:athlete-strength'] }], 'two athlete presets make one Training, in the template’s order')
+    eq(AR.firstRunAreas([workout]), [], 'one makes none')
+    eq(AR.firstRunAreas([workout, sleep]), [], 'a shared preset never counts toward the two')
+    const three = AR.firstRunAreas([workout, strength, pre('parent-read'), pre('parent-dinner'), pre('student-study'), pre('student-hours'), sleep])
+    eq(names(three), ['Training', 'Family', 'Study'], 'three templates, each with two of its own, in the templates’ order')
+    ok(three.every((a) => a.ideaIds.includes('idea:sleep')), 'the Sleep chip joins every area made whose template lists it')
+    eq(three[0].ideaIds, ['preset:athlete-workout', 'preset:athlete-strength', 'idea:sleep'], 'Sleep takes its place in Training’s order')
+    eq(AR.firstRunAreas([workout, strength, pre('parent-read'), sleep]).map((a) => [a.name, a.ideaIds.includes('idea:sleep')]), [['Training', true]], 'and none whose template gave fewer than two')
+    eq(AR.firstRunAreas([idea('idea:coffee'), pre('wine-journal')]).map((a) => [a.name, a.ideaIds]), [['Tasting', ['preset:wine-journal', 'idea:coffee']]], 'the Coffee chip counts toward Tasting')
+    const typed = I.customIdea('Pottery')
+    const withOthers = AR.firstRunAreas([typed, idea('idea:running'), workout, strength])
+    eq(withOthers.map((a) => a.ideaIds), [['preset:athlete-workout', 'preset:athlete-strength']], 'a typed idea and the Running chip join none')
+    eq(AR.firstRunAreas([typed, idea('idea:running'), workout]), [], 'nor count toward two')
+    eq(AR.firstRunAreas(['water', 'sleep', 'mood', 'meditation', 'steps'].map((k) => idea(`idea:${k}`))), [], 'Essentials alone make none')
+  })
+
+  group('areas · first run’s one line about them', () => {
+    const training = AR.firstRunAreas([workout, strength])
+    ok(AR.firstRunAreasLine([], { kept: [workout] }) === '' && AR.firstRunAreasLine(AR.firstRunAreas([workout]), { kept: [workout] }) === '', 'no area, no line')
+    ok(AR.firstRunAreasLine(training, { kept: [workout, strength] }) === 'They go in one area: Training.', AR.firstRunAreasLine(training, { kept: [workout, strength] }))
+    const kept2 = [workout, strength, pre('reader-daily'), pre('reader-shelf')]
+    const two = AR.firstRunAreas(kept2)
+    ok(AR.firstRunAreasLine(two, { kept: kept2 }) === 'They go in two areas: Training and Reading.', AR.firstRunAreasLine(two, { kept: kept2 }))
+    const kept3 = [workout, strength, pre('parent-read'), pre('parent-dinner'), pre('student-study'), pre('student-hours'), sleep]
+    ok(AR.firstRunAreasLine(AR.firstRunAreas(kept3), { kept: kept3 }) === 'They go in three areas: Training, Family and Study.', AR.firstRunAreasLine(AR.firstRunAreas(kept3), { kept: kept3 }))
+    const more = [workout, strength, idea('idea:water')]
+    ok(AR.firstRunAreasLine(AR.firstRunAreas(more), { kept: more }) === 'Two of them go in one area: Training.', AR.firstRunAreasLine(AR.firstRunAreas(more), { kept: more }))
+    ok([training, two, AR.firstRunAreas(kept3), AR.firstRunAreas(more)].every((a) => !EM_DASH.test(AR.firstRunAreasLine(a, { kept: [...kept3, ...more] }))), 'no em dash')
+  })
+
+  group('plan · area writes make or extend each area, never twice', () => {
+    const me = 'did:plc:me'
+    const pub = (c, r) => `at://${me}/to.atpota.tracker.${c}/${r}`
+    const personal = buildSpaceUri(me, 'to.atpota.tracker.personal', 'self')
+    const groupSpace = buildSpaceUri(me, 'to.atpota.tracker.group', '3kgroup')
+    const privateUri = buildSpaceRecordUri(personal, me, 'to.atpota.tracker.number', 'pulse')
+    const groupUri = buildSpaceRecordUri(groupSpace, me, 'to.atpota.tracker.number', 'crew')
+    const three = AR.firstRunAreas([strength, sleep, workout])
+    const uris = new Map([['preset:athlete-strength', pub('dataset', 's1')], ['preset:athlete-workout', pub('number', 'w1')], ['idea:sleep', pub('number', 'z1')]])
+    eq(F.areaWrites(three, uris), [{ templateId: 'athlete', name: 'Training', members: [pub('number', 'w1'), pub('dataset', 's1'), pub('number', 'z1')], into: null }], 'the template’s order, not the pick order')
+    eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': pub('dataset', 's1') })[0].members, [pub('number', 'w1'), pub('dataset', 's1')], 'a missing tracker is dropped (an object works as the map)')
+    eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1') }), [], 'fewer than two left: no area')
+    eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': pub('number', 'w1') })[0]?.members ?? [], [], 'one tracker twice counts once, so too few')
+    const priv = { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': pub('dataset', 's1'), 'idea:sleep': privateUri }
+    eq(F.areaWrites(three, priv)[0].members, [pub('number', 'w1'), pub('dataset', 's1')], 'a personal-space tracker is dropped where no part can be written')
+    eq(F.areaWrites(three, priv, { partSpace: personal })[0].members, [pub('number', 'w1'), pub('dataset', 's1'), privateUri], 'and kept where the part goes in its space')
+    eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': privateUri }), [], 'dropping it can leave too few')
+    const grp = { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': pub('dataset', 's1'), 'idea:sleep': groupUri }
+    ok([null, personal, groupSpace].every((partSpace) => !F.areaWrites(three, grp, { partSpace })[0].members.includes(groupUri)), 'a group-space tracker is always dropped')
+    const area = { uri: pub('folder', 'f1'), rkey: 'f1', value: { name: '  training ', members: [pub('number', 'old')] } }
+    const descriptor = { uri: buildSpaceRecordUri(groupSpace, me, 'to.atpota.tracker.folder', 'd1'), rkey: 'd1', space: groupSpace, value: { name: 'Training', members: [] } }
+    const other = { uri: pub('folder', 'f2'), rkey: 'f2', value: { name: 'Training plan', members: [] } }
+    ok(F.areaWrites(three, uris, { folders: [descriptor, other, area] })[0].into === area, 'an area with the same name, case and spacing aside, is extended (a replay makes no second Training)')
+    ok(F.areaWrites(three, uris, { folders: [descriptor, other] })[0].into === null, 'a group’s descriptor or another name is never it')
+    eq(F.areaWrites(null, uris), [], 'no areas, no writes')
+  })
+}
 
 /* ---- sign-in words ---------------------------------------------------- */
 

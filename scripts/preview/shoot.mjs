@@ -191,7 +191,9 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   challenge:<Name>  challenge-link:<Name> (its record permalink, as a share link opens it)
   activity-link:<Tracker> (its latest entry's record permalink)
   person:<Name>[/<tab>] (person:Alex or person:me: the account's own, by handle)
-  folder:<Name>  space:<Tracker> (with --spaces; space:<Member>/<Tracker> a group member's)
+  area:<Name> (folder:<Name> too) an area’s page
+  space:<Tracker> (with --spaces; space:<Member>/<Tracker> a group member's;
+    detail:, history:, log: and settings: find your own space trackers too)
   board:<Title> (a dashboard, --variant dashboards)
   With --social or --logged-out: activity:<Person>[/<Tracker>]  activity-link:<Person>[/<Tracker>]
   detail:<Person>/<Tracker>  history: log: settings:<Person>/<Tracker>
@@ -224,7 +226,9 @@ Flags
                        private Heart rate, its parts in the personal space, and off-your-profile
                        Calories, Strength's off-your-profile RPE, Ride in the evening check-in,
                        challenge:Easy rides, where Ride stopped counting; with --social
-                       detail:Mira/Swim, her form with a private and an off-your-profile column);
+                       detail:Mira/Swim, her form with a private and an off-your-profile column),
+                       areas (with --spaces Body’s private part lists Resting pulse; with --spaces
+                       off it is only in the snapshot);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
@@ -1042,7 +1046,7 @@ function spaceTrackers(spaceFixture, repo = spaceFixture?.did) {
     for (const [did, byCollection] of Object.entries(byRepo)) {
       if (repo && did !== repo) continue
       for (const [collection, rows] of Object.entries(byCollection)) {
-        if (collection === `${NS}.entry` || collection === `${NS}.folder` || collection.endsWith('challengeParticipant')) continue
+        if ([`${NS}.entry`, `${NS}.entryPart`, `${NS}.folder`, `${NS}.folderPart`].includes(collection) || collection.endsWith('challengeParticipant')) continue
         for (const r of rows) {
           if (r.value?.name) out.push({ uri: `${space}/${did}/${collection}/${r.rkey}`, did, value: r.value })
         }
@@ -1198,6 +1202,12 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
     try {
       return byName(fixture.snapshot.trackers, label, 'tracker')
     } catch (e) {
+      // --spaces: one of your own space trackers (settings:Resting pulse),
+      // the same record space:<Tracker> opens.
+      if (spaceFixture) {
+        const own = spaceTrackers(spaceFixture).find((t) => lower(t.value?.name) === lower(label))
+        if (own) return own
+      }
       // detail:Mira/Run on a plain run: the people's repos aren't served.
       if (!social && FRIENDS.some((f) => f.key === lower(label) || lower(f.displayName).split(' ')[0] === lower(label))) {
         throw new Error(`${raw}: someone else's records need --social or --logged-out (their repos are served then)`)
@@ -1242,8 +1252,10 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
       if (!f) throw new Error(`No friend named "${label}" in the fixture. Have: ${FRIENDS.map((x) => x.displayName).join(', ')}`)
       return `/profile/${f.did}${tail ? `/${tail}` : ''}`
     }
+    // An area's page (P8.4): its folder's permalink. folder: stays an alias.
+    case 'area':
     case 'folder':
-      return recordPath(byName(fixture.snapshot.folders, arg, 'folder').uri)
+      return recordPath(byName(fixture.snapshot.folders, arg, 'area').uri)
     case 'board': {
       const boards = fixture.snapshot.dashboards || []
       const b = boards.find((x) => lower(x.value?.title) === lower(arg))
@@ -1328,6 +1340,9 @@ function allJobs(fixture, spaceFixture, social) {
   const entryRkey = runEntry.rkey || splitUri(runEntry.uri).rkey
   const mira = FRIENDS.find((f) => f.key === 'mira')
   const pulse = byName(spaceTrackers(spaceFixture), 'Resting pulse', 'space tracker')
+  // The group space's descriptor (the folder that names the group).
+  const [descriptor] = (spaceFixture.repos[spaceFixture.groupUri]?.[me]?.[`${NS}.folder`] || []).map((r) => `${spaceFixture.groupUri}/${me}/${NS}.folder/${r.rkey}`)
+  if (!descriptor) throw new Error("the space fixture's group has no descriptor folder")
   const miraRun = socialPath('detail', 'Mira/Run', social)
   const miraLead = socialPath('activity', 'Mira', social)
   const IN = { variant: 'artboard' }
@@ -1372,7 +1387,14 @@ function allJobs(fixture, spaceFixture, social) {
     job(recordPath(run.uri, 'edit/metrics'), 'tracker-settings'),
     job(recordPath(autumn.uri), 'challenge'),
     job(recordPath(runEntry.uri), 'activity'),
-    job(recordPath(body.uri), 'trackers', { expectPath: '/trackers?group=folder' }),
+    // An area's page (P8.4, D-27): your own folder's permalink; with the
+    // areas variant and the space fakes on, Body holds Resting pulse through
+    // its private part. Someone else's opens their profile (no page for
+    // their areas yet), and a group's descriptor is never an area.
+    job(recordPath(body.uri), 'area'),
+    job(recordPath(body.uri), 'area', { scenario: { ...IN, variant: 'areas', spaces: true } }),
+    job(`/profile/${mira.did}/${NS}.folder/${body.rkey}`, 'profile', { expectPath: `/profile/${mira.did}`, name: 'mira-folder' }),
+    job(recordPath(descriptor), 'not-found', { scenario: { ...IN, spaces: true }, name: 'space-folder-group-descriptor' }),
     job(recordPath(run.uri, 'bogus'), 'not-found'),
     job(`/profile/${me}/app.bsky.feed.post/3preview`, 'not-found', { name: 'not-found-unknown-nsid' }),
     job(recordPath(pulse.uri), 'tracker', { scenario: { ...IN, spaces: true } }),
@@ -1586,8 +1608,10 @@ async function main() {
     // --units metric|imperial: the account's choice, on its preferences
     // record; device:<system> leaves the record without one.
     // --spaces off: the snapshot this device saved holds no private parts
-    // (private-fields; nothing else differs).
-    const fixture = buildFixture(PREVIEW_DID, now, { theme, variant: scenario.variant, units: opts.units && !opts.units.device ? opts.units.system : undefined, spaces: !scenario.spacesOff })
+    // (private-fields; nothing else differs). `spacesMode` is the --spaces
+    // word itself, for --variant areas: with either, the snapshot holds
+    // Body's part; without the flag the variant changes nothing.
+    const fixture = buildFixture(PREVIEW_DID, now, { theme, variant: scenario.variant, units: opts.units && !opts.units.device ? opts.units.system : undefined, spaces: !scenario.spacesOff, spacesMode: scenario.spaces ? 'on' : scenario.spacesOff ? 'off' : undefined })
     // --share: one tracker posts as you log, and posting isn't paused (before
     // the repo, the snapshot and the social fixture read the records). A
     // fixture with no trackers (--all's first-run row) is left as it is; the
@@ -2035,7 +2059,10 @@ async function main() {
           const signedOut = scenario.loggedOut && !roundTrip
           const screen = job.screen || (signedOut && f.app === 'signed-out' ? signedOutScreen(f.path) : null)
           const want = job.expectPath || (roundTrip ? startedAt : signedOut && !opts.steps.length ? landingAddress(job.path) : null)
-          for (const p of contractProblems(f, { phase: jobPhase, screen, theme: os, want, roundTrip, signedOut, steps: opts.steps.length })) {
+          // Steps that finish first run (Not now, Done, Skip) leave the gate
+          // ready: a first-run scenario with steps may settle on either.
+          const settledPhase = opts.steps.length && jobPhase === 'onboarding' ? ['onboarding', 'ready'] : jobPhase
+          for (const p of contractProblems(f, { phase: settledPhase, screen, theme: os, want, roundTrip, signedOut, steps: opts.steps.length })) {
             problems.push(tag(p))
           }
           // A public page still busy at the shot is hung on something a

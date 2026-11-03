@@ -235,7 +235,8 @@ the check-in's bottom actions prove hard to reach one-handed.
 Trackers ("Group by: Check-in | Folder"), with no folder screen of its own.
 
 **Superseded in part (2026-11-02) by D-27.** A folder gets a page of its own
-and becomes a system. The group-by on Trackers stays.
+and becomes a system. The group-by on Trackers stays, as
+"Group by: Check-in | Area" since D-27 named them Areas (built in P8.4).
 
 ## D-14 · App name
 

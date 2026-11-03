@@ -42,6 +42,10 @@ export const C = {
   // (buildSpaceFixture), never in the public repo `records` holds.
   entryPart: `${NS}.entryPart`,
   folder: `${NS}.folder`,
+  // An area's private part (P8.4, D-27): its folder's rkey, only ever in the
+  // personal space (buildSpaceFixture, and the owner's snapshot with
+  // --variant areas), never in the public repo `records` holds.
+  folderPart: `${NS}.folderPart`,
   challenge: `${NS}.challenge`,
   challengeParticipant: `${NS}.challengeParticipant`,
   comment: `${NS}.comment`,
@@ -165,7 +169,18 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 store's shape), unless built with `spaces: false` (--spaces
 //                 off: another device, or ENABLE_SPACES off): then none.
 //                 Needs --spaces or --spaces off in shoot.mjs: P8.3
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields']
+//   areas         Body, an area (P8.4, D-27), also holds Resting pulse, the
+//                 personal space's tracker, after Weight. The public folder
+//                 can't name it (the leak rule), so Body's whole order is its
+//                 private part, a to.atpota.tracker.folderPart with Body's
+//                 rkey in the personal space (areaParts). No public record
+//                 changes. With `spacesMode: 'on'` (shoot.mjs --spaces)
+//                 buildSpaceFixture serves the part and the snapshot holds
+//                 it; with 'off' (--spaces off) only the snapshot holds it
+//                 (read on an earlier session) and no space is served; with
+//                 neither the variant changes nothing. A no-op where there
+//                 is no Body (first-run, no-trackers): P8.4
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas']
 
 // A variant that brings another with it: private-fields's columns are Ride's,
 // and Ride is the metrics variant's.
@@ -174,7 +189,8 @@ const VARIANT_IMPLIES = { 'private-fields': ['metrics'] }
 // The variants no-trackers and all-archived can't go with: ones that add or
 // answer trackers (no-trackers would strip them again), and each other.
 // evening:<k> and evening:done clash with both (tonight's answers need live
-// trackers). Everything else combines.
+// trackers). Everything else combines (areas with no-trackers too: with no
+// Body it has nothing to change).
 const VARIANT_CLASHES = {
   'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'evening'],
   'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'evening'],
@@ -266,7 +282,7 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields'].includes(f)) {
+    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas'].includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
@@ -641,6 +657,57 @@ function joinedRow(row, part, columns) {
   return { ...row, value: { ...row.value, fields }, part: { ...part, entryFields: own } }
 }
 
+// ----------------------------------------------------------------------- areas
+// The areas variant (P8.4, D-27): Body's private part. Resting pulse, the
+// personal space's tracker (buildSpaceFixture), joins Body after Weight; the
+// public folder never names a space tracker (the leak rule), so the area's
+// whole order is a to.atpota.tracker.folderPart in the personal space with
+// Body's rkey, naming Body (never the reverse). Its URIs come from here
+// alone, for buildSpaceFixture (the part served) and buildFixture (the
+// owner's snapshot), so the two never drift.
+
+/** When Resting pulse was made: 26 days back, 08:00 (its URI's rkey). */
+const PULSE_CREATED_OFF = 26
+/** When Resting pulse joined Body: 25 days back, 19:00 (the part's createdAt and updatedAt). */
+const BODY_PART_OFF = 25
+
+/** Resting pulse's space URI for `did` at `now`: what buildSpaceFixture's put() gives it. */
+export function pulseUri(did, now) {
+  return `at://${did}/space/${SPACE_NS.personal}/self/${did}/${C.number}/${tidAt(at(now, PULSE_CREATED_OFF, 8).getTime())}`
+}
+
+// Body's part, in the store's shape, from the folders and trackers a
+// fixture holds: [] when there is no Body (first-run, no-trackers).
+function bodyParts(did, now, folders, trackers) {
+  const body = folders.find((f) => f.value?.name === 'Body')
+  if (!body) return []
+  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const weight = trackers.find((t) => t.value?.name === 'Weight')
+  const members = [...body.value.members]
+  const after = weight ? members.indexOf(weight.uri) : -1
+  members.splice(after >= 0 ? after + 1 : members.length, 0, pulseUri(did, now))
+  const when = new Date(at(now, BODY_PART_OFF, 19)).toISOString()
+  const uri = `${space}/${did}/${C.folderPart}/${body.rkey}`
+  return [{ uri, cid: fakeCid(uri), rkey: body.rkey, space, value: { $type: C.folderPart, folder: body.uri, members, createdAt: when, updatedAt: when } }]
+}
+
+/**
+ * The private parts of the account's areas (areas only, else []), as the
+ * store keeps them once read from the personal space: `{ uri, cid, rkey,
+ * space, value }`, value `{ $type, folder, members, createdAt, updatedAt }`,
+ * `folder` the PUBLIC folder's at:// URI and `members` the area's whole
+ * order (Body's members, Resting pulse's space URI after Weight's), with the
+ * folder's rkey. Body is read from buildFixture(did, now, { variant }), so
+ * its rkey and URIs match exactly. `variant` is a variant string or parsed
+ * flags.
+ */
+export function areaParts(did, now, variant) {
+  const { flags } = typeof variant === 'string' || variant == null ? parseVariant(variant) : variant
+  if (!flags.has('areas')) return []
+  const { snapshot } = buildFixture(did, now, { variant: [...flags].join(',') })
+  return bodyParts(did, now, snapshot.folders, snapshot.trackers)
+}
+
 // -------------------------------------------------------------------- builders
 
 export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
@@ -649,7 +716,11 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // applying a light record to the page once the store loads. `units`
   // ('metric' | 'imperial', shoot.mjs --units) rides it too, as
   // preferences.units; absent (the default), the record has no `units` key
-  // and the app reads in the device's system.
+  // and the app reads in the device's system. `spaces: false` is --spaces
+  // off (private-fields' snapshot without its parts). `spacesMode` is the
+  // run's --spaces word ('on' or 'off'; absent without the flag): with
+  // --variant areas it says whether the snapshot holds Body's part, since
+  // `spaces` is true on a run without the flag too.
   const themePref = ['light', 'dark', 'system'].includes(opts.theme) ? opts.theme : 'light'
   const unitsPref = UNIT_SYSTEMS.includes(opts.units) ? opts.units : null
   const variant = parseVariant(opts.variant)
@@ -659,9 +730,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const uriOf = (collection, rkey) => `at://${did}/${collection}/${rkey}`
   const today = dateKey(dayOf(now, 0))
 
-  // The public repo. Never a part: those live in the personal space.
+  // The public repo. Never a part (an entry's or an area's): those live in
+  // the personal space.
   const records = {}
-  for (const nsid of Object.values(C)) if (nsid !== C.entryPart) records[nsid] = []
+  for (const nsid of Object.values(C)) if (nsid !== C.entryPart && nsid !== C.folderPart) records[nsid] = []
 
   const push = (collection, rkey, value) => {
     const row = { uri: uriOf(collection, rkey), cid: fakeCid(`${collection}/${rkey}`), value }
@@ -1913,12 +1985,21 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     if (t && entriesByTracker[t.uri]) entriesByTracker[t.uri] = entriesByTracker[t.uri].map((e) => joinedRow(e, byRkey.get(e.rkey), t.value.fields))
   }
 
+  // areas: the store, once it has read the personal space, holds Body's
+  // part, and so does what it saved; with --spaces off (`spacesMode: 'off'`)
+  // it was saved on an earlier session and is held where it can't be read.
+  // Without the flag (`spacesMode` absent) the variant changes nothing, and
+  // without the variant (or with no Body: first-run, no-trackers) the
+  // snapshot has no `folderParts` key at all.
+  const folderParts = has('areas') && ['on', 'off'].includes(opts.spacesMode) ? bodyParts(did, now, folders, trackers) : []
+
   // The localStorage snapshot trackerStore paints from before its first read
   // (key `tracker-cache-v2-<did>`; exactly the keys of trackerStore.persist()).
   const snapshot = {
     trackers,
     entriesByTracker,
     entryParts,
+    ...(folderParts.length ? { folderParts } : {}),
     folders,
     challenges,
     participations,
@@ -2018,7 +2099,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
 
   // ---- the private space: one number track, logged for the last few days.
   //      Not "Weight": the public account already has a Weight tracker.
-  const pulseRkey = tidAt(at(now, 26, 8).getTime())
+  const pulseRkey = tidAt(at(now, PULSE_CREATED_OFF, 8).getTime())
   const pulseUri = put(personalUri, did, C.number, pulseRkey, {
     $type: C.number,
     name: 'Resting pulse',
@@ -2028,7 +2109,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
     scale: 0,
     color: 'plum',
     visibility: 'unlisted',
-    createdAt: iso(at(now, 26, 8)),
+    createdAt: iso(at(now, PULSE_CREATED_OFF, 8)),
     updatedAt: iso(at(now, 1, 8)),
   })
   const PULSES = [
@@ -2055,6 +2136,11 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
   //      here, in Alex's own repo in the personal space: never in a group
   //      space, never in the public repo.
   for (const part of rideParts(did, now, variant)) put(personalUri, did, C.entryPart, part.rkey, part.value)
+
+  // ---- areas: Body's private part, Resting pulse in its order after
+  //      Weight. Only here, in Alex's own repo in the personal space: the
+  //      public folder never names it, nor Resting pulse.
+  for (const part of areaParts(did, now, variant)) put(personalUri, did, C.folderPart, part.rkey, part.value)
 
   // ---- the group space: its descriptor (the folder that names it) and a
   //      shared track the crew logs into

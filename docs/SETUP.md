@@ -22,8 +22,8 @@ deferred to the social phase) — plus **Supabase**.
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, `sql/024`, the cron (§8).
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
-  personal declaration with `entryPart` published before private fields are
-  used (§9).
+  personal declaration with `entryPart` and `folderPart` published before
+  private fields are used or an area holds a private tracker (§9).
 - ▢ **Before the consumer deploys**: apply the AppView migrations through
   `sql/025_units.sql`, in filename order (§1, §6).
 
@@ -346,7 +346,7 @@ isn't lost).
 app's; with `web-push` installed it also signs and encrypts a test push with a
 generated key pair.
 
-## 9. Private spaces and private fields (optional)
+## 9. Private spaces, private fields and areas (optional)
 
 atproto Spaces are alpha and off by default; `docs/SPACES.md` has the whole
 story. Set `ENABLE_SPACES=true` on the backend to request the `space:` grants
@@ -365,3 +365,19 @@ keep the scope they were granted: sign out and back in after turning it on.
 - `backend/lib/config.js` needs no change (its `space:` grants name the
   space types, not collections), and nothing is applied in Supabase: a part
   is never on the firehose, so the consumer and the AppView never see it.
+
+**Areas** (P8.4, D-27) keep an area's trackers from the personal space in a
+`to.atpota.tracker.folderPart` record there, with the area's folder's rkey
+(`docs/SPACES.md` "Areas"):
+
+- Republish the `to.atpota.tracker.personal` declaration with
+  `to.atpota.tracker.folderPart` in its `collections` (after `entryPart`)
+  before an area can hold a private tracker. Until then a part write is
+  refused: the store drops it, says a change wasn't saved and reloads, and
+  the area keeps only its public members. A part read fails too: the parts
+  the store held stay, never read as none, and while none has been read an
+  edit writes only the folder.
+- A session whose authorization snapshotted the old collection list may need
+  a fresh sign-in.
+- `backend/lib/config.js` is unchanged, and nothing is applied in Supabase:
+  the folder lexicon is unchanged and the part is never on the firehose.

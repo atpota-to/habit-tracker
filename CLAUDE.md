@@ -45,8 +45,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 
 - `lexicons/`: the `to.atpota.tracker.*` record schemas (the data model; source of
   truth), plus the two `"type": "space"` declarations (`…personal`, `…group`) for
-  atproto Spaces, and `…entryPart`, the private part of a public form row, kept
-  only in the personal space (P8.3).
+  atproto Spaces, and `…entryPart`, the private part of a public form row, and
+  `…folderPart`, an area's private part, both kept only in the personal space
+  (P8.3, P8.4).
 - `src/`: the React app (the full layout and its rules: `docs/design/architecture.md`).
   - `main.jsx`: boot (`?ref=` capture, the theme, the data router).
   - `app/`: the shell and app-wide behaviour. `AppRoot.jsx` (the global effects,
@@ -54,7 +55,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     route table) and `screens.jsx` (every screen lazy), `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks), `overlays.js` + `OverlayHost.jsx` (app-wide sheets),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
     loading screen in each page's own shape), `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
@@ -64,13 +65,15 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `README.md`; `shell/` the TabBar, Sidebar and FocusBar; `charts/`; `gallery/`
     behind `ui-gallery.html`). Nothing in `ui/` imports from state, services or app
     (the dev-only gallery may import `app/theme.js`).
-  - `screens/<area>/`: one folder per place or flow (Status says which), and
-    `shared/` for what several draw (`TrackerGlyph`, `MissingRecord`, `LoadNotice`).
+  - `screens/<area>/`: one folder per place or flow (Status says which; `area/`
+    is an area's page, P8.4), and `shared/` for what several draw
+    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls), `utils/` (pure models, most asserted by a check script), `state/`
     (`trackerStore.js`, `outbox.js`, `checkinDevice.js`, `spaceStore.js` and small
     stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
-    presets, `emojis.js`), `config/pdsHosts.js` (Create an account's hosts).
+    presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
+    account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`).
 - `api/`: the frontend project's own Vercel functions: `og.js` (the share card,
   Edge) and `share.js` (served at `/s` by `vercel.json`); `docs/OG.md`.
@@ -131,11 +134,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-timeprojgame` (time, projects, games), `check-journalboard` (journals,
   boards), `check-connection`, `check-glyphs`; people `check-friends`,
   `check-groups`, `check-spaces` (also the space declarations' parity with
-  `SPACE_COLLECTIONS`, the bundle's part read and the store's split writes end
-  to end), `check-moderation`, `check-sharing`,
-  `check-referrals` (and supporters), `check-you` (You, settings, achievements),
+  `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
+  to end, a form row's part and an area's folder part both), `check-moderation`,
+  `check-sharing`, `check-referrals` (and supporters), `check-you` (You, settings, achievements),
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
-  the update gate), `check-welcome` (landing, first run); units `check-units`
+  the update gate), `check-welcome` (landing, first run and its areas); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -152,13 +155,16 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   routes with fixture data. `--all` shoots every route and checks each lands on
   its screen key. Shortcuts look records up (`detail:Run`, `detail:Ride`,
   `settings:Run/goal`, `checkin:evening`, `person:Mira`, `board:<title>`,
-  `space:Rowan/Crew km`, `challenge:Easy rides`, `detail:Mira/Swim`); steps run in order
-  (`--click`, `--type`, `--press`, `--goto <path>` without a reload, `--absent`).
+  `space:Rowan/Crew km`, `challenge:Easy rides`, `detail:Mira/Swim`,
+  `area:<Name>` an area's page, as `area:Body`); steps run in order (`--click`,
+  `--type`, `--press`, `--goto <path>` without a reload, `--absent`).
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `private-fields` (brings metrics; needs `--spaces` or
-  `--spaces off`), …), `--units metric|imperial` (the account's system;
-  `device:<s>` for the device alone),
+  `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
+  Resting pulse; `--spaces off`, only the snapshot holds it), …),
+  `--units metric|imperial` (the account's system; `device:<s>` for the device
+  alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle and
   Enter as steps make the round trip), `--booting`, `--updating` (a new build
@@ -340,6 +346,11 @@ sentence every surface offering a space must show.
 kept in an `…entryPart` in the owner's personal space, off the firehose, while
 its name, goal and metrics stay in the public tracker record.
 
+**An area's private part is the third** (P8.4, D-27): an area holding trackers
+from the personal space lists them, with its whole order, in a `…folderPart`
+there, off the firehose, while its name, description and public members stay
+in the public folder.
+
 ## Frontend state & offline
 
 - `src/state/trackerStore.js` is the optimistic, **offline-first** store: mutations
@@ -406,8 +417,8 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
-to D-28) is being built in order: units (P8.1), metrics on a tracker (P8.2)
-and private fields (P8.3) are built, Areas (P8.4) are next.
+to D-28) is being built in order: units (P8.1), metrics on a tracker (P8.2),
+private fields (P8.3) and Areas (P8.4) are built, workouts (P8.5) are next.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -437,7 +448,9 @@ something together's steps use its `stepTransition`. Routes
 `/trackers/board`; `/friends`, `/friends/groups`; `/challenge/:did/:rkey`;
 `/activity/:did/:rkey`; `/profile` (You), `/profile/edit`, `/profile/:actor[/:tab]`;
 the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]]`
-and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry);
+and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
+and your own folder's permalink as its area's page, `screens/area/`; someone
+else's opens their profile);
 `/settings` with `/blocked`, `/spaces` and `/invites`; `/notifications`,
 `/achievements`, `/leaderboard`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
@@ -474,7 +487,8 @@ the backend has its VAPID keys, `CRON_SECRET` and Supabase;
 `docs/design/reminders.md`).
 
 **Trackers.** The list `/trackers` (`screens/trackers/Trackers.jsx`) groups every
-tracker by the check-in that asks for it, or by folder (`?group=folder`, D-13);
+tracker by the check-in that asks for it, or by area (`?group=folder`, D-13,
+D-27: each area's heading links to its page);
 each row reads its figure and takes its one-tap action; search covers name and
 description; archived trackers wait, folded, at the foot. The board
 `/trackers/board` (`Board.jsx`) draws a tile per tracker, with the inspector beside
@@ -493,9 +507,11 @@ Export CSV/JSON (`utils/exportData.js`) and Delete, which also deletes the
 tracker's entries from the PDS and says how many. New tracker is a flow at
 `/trackers/new` (`screens/create/`): What kind (nine kinds plus From another app,
 `utils/trackerForm.js#KINDS`) · Details · Goal · When and who, or every setting on
-one page at `/trackers/new/all`. **Folders** (`…folder`, embedded member AT-URIs,
-same repo only) have no screen of their own: they are made and edited on the list
-grouped by folder (`FolderTools.jsx`), and a folder's link opens Trackers. A
+one page at `/trackers/new/all`. **Folders** (`…folder`, embedded member AT-URIs)
+are **Areas** in the UI and have a page of their own (see Areas): New area is
+made on the list grouped by area (`FolderTools.jsx`, `NewArea.jsx`), a
+folder's permalink is its area's page, and a tracker's settings and New tracker
+choose its areas. A
 tracker's optional emoji (`icon`, offered as suggestions from its
 name, `utils/emojiSearch.js`) is never drawn: it and the name only pick the line
 glyph (`utils/trackerGlyph.js`).
@@ -757,6 +773,63 @@ and the MCP server. `docs/SPACES.md` "Private fields" has the rest. Preview:
 `--variant private-fields` (brings metrics; with `--spaces`, or `--spaces off`
 for a device where spaces don't work).
 
+**Areas** (P8.4, D-27; it supersedes D-13's "no folder screen"). The UI says
+Area and Areas wherever it said folder; the record (`to.atpota.tracker.folder`,
+its `members` the trackers and challenges in order), the collection, the code
+names, `?group=folder` and the `/folder/*` redirect keep "folder". An area is a
+public folder in your repo (`utils/areas.js#isAreaFolder`); a group's
+descriptor folder never is, and is never listed, opened or offered. A public
+folder never names a space tracker (the leak rule), so an area holding trackers
+from the personal space keeps its WHOLE ordered member list in a
+**`to.atpota.tracker.folderPart`** there (skey `self`) with the folder's rkey,
+`{ folder, members, createdAt, updatedAt? }`: the part names the folder, never
+the reverse. `utils/areas.js` holds every rule (pure, frozen with
+`fieldPrivacy.js`, `trackerMetrics.js`, `units.js` and `figures.js`;
+`check-areas`): the join (`joinedOrder`, `areaMembers`: the part's order, a
+public URI in it only while the folder still lists it, then the folder's other
+members; a personal-space tracker not loaded keeps its slot as `unavailable`
+until the personal space's trackers are read whole), the split (`splitMembers`
+by `privatePartSpace()`: the folder gets the public subsequence, the part the
+whole order when any member is private; with none the part held is deleted;
+with no part space only the folder is written and the part is kept), the gate
+(`areaPartGate`: `ready`, or `loading` before this session has read the parts,
+`unavailable` where they can't be: no part write until `ready`), the words, the
+templates' checklist and first run's areas. The store routes it:
+`state.folderParts` (persisted on the owner's device only, kept where spaces
+stop working) and `state.folderPartsAt` (never persisted), read from the
+personal space with the other space data (`spaceService.loadSpaceBundle`,
+`mergeSpaceData`); `setAreaMembers(folder, order)` is the one members write,
+and `createFolder`, `createArea`, `seedArea`, `updateFolder`,
+`toggleFolderMember`, `deleteTracker` and first run go through its split; edits
+start from `areaMembersOf(folder).order`; `folderPartOf`, `areaGateFor`,
+`areasContaining`, `useAreaPartsState`. Deleting an area deletes its part (Undo
+through `restoreArea`), a whole load sweeps parts whose folder is gone, and
+enqueue refuses a folder naming a space URI or a part bound anywhere but the
+personal space. XP counts folders, never a part. Nothing server side: the
+consumer, SQL, AppView and MCP only ever see the folder. Templates:
+`constants/areaTemplates.js` (`AREA_TEMPLATES`, one per first-run persona but
+Essentials, named for what it holds, Training to Games; `getAreaTemplate`).
+UI: the area page at your own folder's permalink (`screens/area/Area.jsx`,
+`AreaSheets.jsx`, `hooks/useArea.js`; through `app/RecordRoute.jsx`, a page
+further in from Trackers grouped by area, `app/nav.js#openArea`): the head
+(name, description, "5 trackers and 1 challenge"), the trackers as Trackers
+draws them (`TrackerListRow.jsx`) and the challenges with their standings
+(`Groups.jsx#ChallengeRow`), Edit (Move up, Move down, Remove with Undo, Add
+trackers and challenges with Trackers' search), More (Edit details, Open on
+Trackers, Delete area with Undo), the empty state ("Add trackers to this
+area"), and the lock line for private members with `SPACE_COPY.notEncrypted`;
+someone else's folder opens their profile, signed out it is the sign-in
+(D-22), and a missing one uses `MissingRecord` (rule 9). Trackers grouped by
+area links each heading to its page (`utils/boardGroups.js#folderGroups` joins
+the parts); New area (`screens/trackers/FolderTools.jsx`, `NewArea.jsx`:
+Start empty or a template, "You have Water: it joins the area.") opens the
+new area's page; a tracker's settings and New tracker choose its areas
+(`settings/WhoFields.jsx#FolderChoice`, `utils/trackerForm.js#folderChoices`);
+first run makes one area per template two of its picks come from
+(`utils/firstRun.js#areaWrites`, one line on its setup step). `docs/SPACES.md`
+"Areas" has the rest. Preview: `--variant areas` with `--spaces` (Body holds
+Resting pulse through its part; `area:Body`).
+
 **Boards (custom dashboards).** A `to.atpota.tracker.dashboard` record holds a
 title and an **ordered array of widget AT-URIs** (the folder pattern); each
 `to.atpota.tracker.dashboard.widget` backlinks to its `dashboard` and the
@@ -871,7 +944,8 @@ Support the app, You were invited, Invite friends, Sign out; a row with nothing
 behind it is left out, and You shows Private spaces only where spaces work);
 Settings adds Post to Bluesky as you log, Vibrate on a tap (where the device can),
 Agent access, Replay first run and the version. Your data downloads the whole account as JSON (`utils/exportData.js`;
-entries as their public records, the private parts in `entryParts`).
+entries as their public records, the private parts in `entryParts`, the
+areas' in `folderParts`).
 
 **First run and signing in.** `preferences.onboardedAt` gates first run
 (`trackerStore.completeOnboarding`, set on finish and on skip, so a second device
@@ -885,8 +959,11 @@ in `FocusLayout` (not a route): ideas (D0a's chips, typed ideas, More ideas:
 `utils/firstRunIdeas.js`), you (`ProfileStep`: Use Bluesky, Import and edit or
 Start fresh, and a pending invite), setup (the Morning and Evening `times`
 check-ins and who sees each: `SetupStep`, `utils/firstRun.js`). Finish writes the
-profile, the trackers (one at a time, no folders), the check-ins and this device's
-times, then `completeOnboarding`; Skip only completes it. Signed out, `/` is the
+profile, the trackers (one at a time), the areas (one per area template two of
+the picks come from, `utils/areas.js#firstRunAreas`, through
+`utils/firstRun.js#areaWrites`; a replay extends the area of the same name;
+the setup step says so in one line, `firstRunAreasLine`), the check-ins and this
+device's times, then `completeOnboarding`; Skip only completes it. Signed out, `/` is the
 landing (`screens/landing/`: the headline and a sample week's tiles as one
 board, then how your data works in `DataLevels.jsx`), `/create-account` is Create an account
 (`screens/auth/CreateAccount.jsx`: a host from `config/pdsHosts.js`, signed up
@@ -903,7 +980,8 @@ the landing on a phone), and the bar's Sign in returning to the page.
 
 **Leveling.** XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
 store's own records to XP with the `XP` weight table (manual and auto entries,
-active days, completed milestones, trackers, folders, challenges made and joined,
+active days, completed milestones, trackers, folders (areas, never their
+parts), challenges made and joined,
 follows, likes, referrals), then to a level on `cumulativeXpForLevel = 50·L·(L-1)`
 (each level costs 100 XP more than the last). Backfilled entries score nothing;
 time, list, dataset and game score **per active day** (de-duped
@@ -1028,7 +1106,8 @@ alpha). Read `docs/SPACES.md` before touching anything space-related. The defaul
 is unchanged: trackers go to the public repo and onto the firehose. Two space type
 declarations (`"type": "space"` lexicons, which `validate-lexicons.js` also checks):
 **`…personal`** (skey `self`, one private space per account, which also holds
-the private parts of public form rows: Private fields) and **`…group`** (skey
+the private parts of public form rows and of areas: Private fields, Areas) and
+**`…group`** (skey
 TID, a shared space per group); `constants/spaces.js` mirrors them and holds
 `SPACE_COPY`. `src/utils/spaceUri.js` owns the
 `at://{authority}/space/{type}/{skey}[/{did}/{coll}/{rkey}]` form: parse with it,
@@ -1053,8 +1132,8 @@ OAuth session's `fetchHandler`. The `space:` OAuth grant is **env-gated**
 the whole authorize request), and PDS support is probed and cached. **The leak
 rule:** a public record storing a private record's at:// URI publishes that space
 and its contents, so `utils/spaceUri.js#sameRepo` (the store's `canReference`) gates
-every cross-reference (folders, board charts, linked milestones, a copy's
-`source`), `copyTracker`/`updateFolder`/`deleteFolder` keep a duplicate or a folder
+every cross-reference (folders, whose personal-space members go in the area's
+private part, board charts, linked milestones, a copy's `source`), `copyTracker`/`updateFolder`/`deleteFolder` keep a duplicate or a folder
 in the repo it came from, Friends' All feed never carries a space tracker, and
 auto-share to Bluesky is a **hard stop** for anything in a space. A space tracker
 also gets no check-in (check-ins are public records), no photos (public blobs), no
@@ -1109,5 +1188,5 @@ reminders, `ENABLE_SPACES` for spaces, and the consumer (now covering
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
 trackers, incremental `listRepoOps`, moving a tracker between repos; the known gaps
-in `plan.md` (folder order, a rolling challenge window); the name (D-14). Put
+in `plan.md` (area order, a rolling challenge window); the name (D-14). Put
 planning docs in `docs/`, not the repo root.

@@ -11,7 +11,9 @@
 // Finish re-sends a changed time), the one that drops "stay on this device",
 // as the check-ins list does (utils/reminders.js#deviceReminds). No reminder
 // words: a check-in reminds only once it is turned on in its settings, so
-// nothing here promises one.
+// nothing here promises one. When the picks make areas (D-27), first run's one
+// line about them (`areaLine`, utils/areas.js#firstRunAreasLine) goes directly
+// under the times, before that sentence; nothing else here names an area.
 import { Checkbox, CheckboxList, Field, Select } from '../../ui'
 import { CHECKIN_TIMES } from '../../utils/firstRun.js'
 import { PRIVACY_LINE } from '../../utils/checkinSetup.js'
@@ -50,7 +52,7 @@ function TimeRow({ k, times, onTimes }) {
   )
 }
 
-export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, visibilityOf, onVisibility }) {
+export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, areaLine, visibilityOf, onVisibility }) {
   const privacyLine = deviceReminds(useCheckinDevice()) ? PRIVACY_LINE_REMINDING : PRIVACY_LINE
   return (
     <>
@@ -64,6 +66,7 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
           <TimeRow k="evening" times={times} onTimes={onTimes} />
           <TimeRow k="morning" times={times} onTimes={onTimes} />
         </CheckboxList>
+        {areaLine && <p className={s.note}>{areaLine}</p>}
         {(times.evening.on || times.morning.on) && (
           <p className={s.note}>{privacyLine}</p>
         )}

@@ -457,10 +457,11 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
-| Trackers, list | D4 | `/trackers` | Grouped by check-in, or by folder (`?group=folder`, where folders are made and edited); one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
+| Trackers, list | D4 | `/trackers` | Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
 | Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
+| An area | not drawn | `/profile/:actor/to.atpota.tracker.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
 | First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14); ends by offering the first check-in |
@@ -498,7 +499,7 @@ permalink and its `/history`, a challenge (`/challenge/:did/:rkey` or its
 permalink) and a check-in (`/activity/:did/:rkey` or the entry's
 permalink). Every other address shows the sign-in there and returns to it:
 `/profile`, `/profile/edit` (in any case), a tracker's `/log` and
-`/edit[/:section]`, a folder, the `/space/…` form (a space read needs a
+`/edit[/:section]`, an area, the `/space/…` form (a space read needs a
 session), an unknown tab, any other route, and an address with an empty
 segment inside it or a malformed escape. A trailing slash, the query and the
 hash don't change the answer.
@@ -507,7 +508,9 @@ Check-ins, Settings and its pages, Notifications, Achievements and the
 leaderboard sit under You (`app/nav.js#tabForPath`). Other old addresses go
 somewhere near: `/challenges/…` to Groups and challenges, `/folder/…` to
 Trackers, and `/log`, `/quick-log` and `/record` to Home (`app/routes.jsx`
-REDIRECTS). A folder's permalink opens Trackers grouped by folder.
+REDIRECTS). A folder's permalink is its area's page; someone else's opens
+their profile. A folder's permalink with a suffix (`/edit`, `/history`) or
+in the `/space/…` form is not found: a group's descriptor is never an area.
 
 Also keep the `/s` share route (`api/share.js`, which never forwards the
 OAuth trip's own params) and the `?ref=` capture in `main.jsx`. From the
@@ -520,7 +523,9 @@ that sent them (router state `from`), query included
 Built with no artboard, from the primitives (most in Phase 6): the landing,
 sign-in and create account; the running clock and a time tracker's page;
 projects; games; journals with photos; boards and their charts;
-auto-tracking ("From another app"); folders; private spaces and groups;
+auto-tracking ("From another app"); areas (P8.4: the page from TrackerRow, Groups'
+challenge rows, the screen header, Menu, Empty and PrivacyNote; New area
+from ResponsiveSheet, ChoiceGroup and CheckboxList); private spaces and groups;
 notifications; moderation; achievements and the leaderboard; the Bluesky
 composer; supporters and invites; export; units (the Units row and the
 Measures control, P8.1); metrics on a tracker (P8.2). Dark mode is §3.3a. What was decided while building
@@ -608,10 +613,101 @@ Just you).
   per-period goal. Arrange moves charts with Move up and Move down. On a
   phone the Board select and New board get a row above D5's; with no boards
   yet, New board waits at the end of the board.
-- **Folders** (D-13). Grouped by folder, the list has New folder, and each
-  folder's ⋯ has Edit folder and Delete folder (its trackers stay). The sheet
-  sets the name, the trackers (only those in the public repo) and their
-  order.
+- **Areas** (D-27, P8.4; it supersedes D-13's "no folder screen", and
+  D-13's grouping on Trackers stays). The UI says Area and Areas wherever it
+  said folder; the record, the collection, `?group=folder` and the
+  `/folder/*` redirect keep the code's word. No artboard draws them: the
+  page is built from TrackerRow (the Trackers list's rows), Groups and
+  challenges' challenge rows, the screen header, Menu, Empty and
+  PrivacyNote; New area from ResponsiveSheet, ChoiceGroup, ChoiceCard, Field
+  and CheckboxList.
+  - **The page** is your folder's permalink, a page further in from
+    Trackers: Back ("Trackers") goes to the list grouped by area. The head
+    is the name (the h1), the description if there is one, and one reading
+    line counting what it holds ("5 trackers and 1 challenge"; a project
+    counts as a tracker). Then its members in the area's order: each
+    tracker as Trackers draws it (its figure this week, its one-tap action,
+    its metrics' lines, a project's progress, an archived one marked as the
+    list marks it), and each challenge as Groups and challenges draws it
+    (its standing, which waits for the AppView as it does there; one that
+    can't be read is "A challenge you joined" or "A challenge that’s gone",
+    opening the challenge). On a phone the sync words take their own line
+    under the head, since the back row holds Back, Edit and More; on desktop
+    the head and the list keep Trackers' 760px measure, the list on a
+    surface card.
+  - **Edit** is the page's own mode, as a project's Edit steps is: Edit
+    (Done while editing) sits beside More. Each member is a row with its
+    glyph and name, Move up and Move down (no drag; focus stays on the
+    button pressed and "Run moved to 2 of 5." is announced) and Remove
+    ("Removed Run from Body." with Undo, which puts it back in its slot;
+    focus goes to the next row's Remove). Under them, Add trackers and
+    challenges opens "Add to Body": a checkbox each for your live trackers
+    and the challenges you made or joined that aren't in it, searched as
+    Trackers' search is ("Search trackers"; "Nothing matches “Swim”."), a
+    tracker in your private space marked "Private space" and offered only
+    while the area's private part can be written, a challenge marked
+    "Challenge", and "Everything you have is in this area." when nothing is
+    left; Add counts what it adds ("Add 2"; "Add", not pressable, with
+    nothing ticked). Every edit is saved at once.
+  - **More** holds Edit details (Name and Description, optional; an empty
+    name says "Give the area a name"), Open on Trackers, and Delete area,
+    which asks "Delete the Body area?" ("Its 3 trackers stay, with
+    everything logged. Only the area goes.", the count including private
+    trackers this device can't draw; Keep it and Delete area), goes
+    back to Trackers and toasts "Deleted the Body area. Its trackers are
+    still here." with Undo.
+  - **An empty area** says "Add trackers to this area" with Add, and draws
+    no count and no Edit.
+  - **Private trackers.** A tracker kept in your private space is drawn like
+    the rest, and one lock line goes under the members: "Resting pulse is
+    kept in your private space. The area’s name is in the public record."
+    ("The area’s name and description are…" when it has a description),
+    then the not-encrypted sentence. A private tracker this device can't
+    draw keeps its place unseen, with one line instead: "Its private
+    trackers haven’t loaded yet." while they may still be read, else "Its
+    private trackers aren’t available here." (an area holding only those
+    draws no count). Adding one before the area's private part can be
+    written toasts "Resting pulse wasn’t saved in the area: it’s kept in
+    your private space, which hasn’t loaded yet." ("…which isn’t available
+    here." where spaces don't work). A tracker in a group's space is never
+    in an area ("A tracker in a group’s space can’t be in an area.").
+  - **Not here.** An area that is gone, didn't load or isn't on this device
+    yet says which ("This area is gone" with All trackers, "This area
+    didn’t load" with Try again, "This area isn’t on this device yet"),
+    never reading a failed load as gone (architecture rule 9).
+  - **Trackers grouped by area** ("Group by: Check-in | Area", "Grouped by
+    area"): each area's heading is a link to its page (one focus stop, the
+    heading's own words), the trackers in none come last under "In no
+    area", and New area sits in the tools row (at the list's end on a
+    phone). An area with nothing live in it keeps its heading with "Nothing
+    in it yet." or "Its trackers are archived.". The headings have no ⋯:
+    the name, the members and Delete are on the page. The board's headings
+    stay plain.
+  - **New area** is a sheet in two steps. Start from: Start empty, or a
+    template, each its name and blurb (Training, Writing, Art, Engineering,
+    Family, Study, Garden, Farm, Kitchen, Music, Reading, Film and TV,
+    Listening, Tasting, Games: first run's personas, named for what they
+    hold); a tap goes on at once, the arrow keys only choose and Next goes
+    on. Then Name (the template's, to change) and, for a template, Its
+    trackers, every one ticked: one you already have reads "You have
+    Water: it joins the area." instead of a second being made. Back, and
+    Make the area, which makes the ticked new trackers one at a time, then
+    the area in the template's order, and opens its page (no toast: the
+    page confirms it). Offline it works like everything else.
+  - **A tracker's areas.** Its settings' Details and New tracker's When and
+    who (and the one page) choose its Areas, a checkbox each, and New area
+    makes one with it inside. In place of the choices, a tracker in a
+    group's space says "A tracker in a group’s space can’t be in an area.",
+    and one headed for your private space where an area's private part
+    can't be written "Your private space isn’t available here, so this
+    tracker can’t join an area."
+  - **First run** makes an area for each template two of the picked ideas
+    come from, and says so once, on its last step under the times: "They go
+    in two areas: Training and Reading." ("Two of them go in one area:
+    Training." when some picks go in none). Nothing else in first run names
+    an area.
+  - **Elsewhere** Achievements' XP line reads Areas and Your data's file
+    lists areas.
 - **Tracker settings.** More: Duplicate, Archive or Unarchive, Export (CSV,
   JSON), and Delete, which says how many entries go with it. Sharing: who
   sees it, who can like and reply (the five modes, your default marked) and
@@ -1443,7 +1539,7 @@ accessibility, product and privacy, a first-time user) led to:
     and who,
     so the count reads "1 of 3". A replay with a profile and no invite skips
     the middle step. It opens when a whole online load finds no trackers, no
-    folders and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
+    areas and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
     (where spaces work), Theme, Units, Keyboard shortcuts (§10.8),
@@ -1473,9 +1569,9 @@ accessibility, product and privacy, a first-time user) led to:
     window. The challenge lexicon requires `startDate` and `endDate`, so a
     challenge says when it starts or how long is left instead ("Starts in 2
     days", "13 days left").
-19. **Folder order.** Folders keep the store's order among themselves and
-    can't be reordered (that needs a lexicon field); the trackers inside one
-    can be.
+19. **Area order.** Areas keep the store's order among themselves and
+    can't be reordered (that needs a lexicon field); the trackers and
+    challenges inside one can be, on its page.
 20. **Selected and current states** rest on fills under 3:1 (WCAG 1.4.11):
     Segmented's raised segment, and the current TabBar and Sidebar pill. The
     other cues are weight and a text colour change. Open for the owner (the
@@ -1586,7 +1682,8 @@ accessibility, product and privacy, a first-time user) led to:
       that way hides.
     - **The per-period series** the model works out for each metric (7
       days, 8 weeks, 6 months, 5 years, or 12 months for all time) is drawn
-      nowhere yet; Areas (P8.4) may use it.
+      nowhere yet; an area's page (P8.4) draws its trackers' rows and their
+      metrics' lines, not the series.
     - **Someone else's figures** read every one of the owner's entries, 100
       a page, and past 100 pages say "These figures didn’t load." rather
       than work a figure out of part of the history.
@@ -1642,3 +1739,27 @@ accessibility, product and privacy, a first-time user) led to:
       count still names every tracker you log by hand; the copied
       instructions themselves tell the agent to leave a private column out.
       Whether the sheet should say so too is open for the owner.
+29. **Areas** (P8.4; §6 "Areas"). What they leave open:
+    - **No artboard** draws the area page, New area or a tracker's Areas
+      choice; they are built from the primitives (TrackerRow, Groups and
+      challenges' challenge rows, the screen header, Menu, Empty and
+      PrivacyNote) and wait on an owner review, the words with them ("5
+      trackers and 1 challenge", "Add trackers to this area", the lock line,
+      "Its private trackers aren’t available here.", "You have Water: it
+      joins the area.", first run's "They go in two areas: Training and
+      Reading.").
+    - **Someone else's areas.** Signed in, someone else's folder permalink
+      opens their profile, and signed out an area's address is the
+      sign-in (D-22): whether another person's public area becomes a page
+      is a later question (D-27).
+    - **A template's matching rule.** A template's tracker is one you
+      already have when it is live, the same kind and the same name (case
+      and spacing aside), and not in a space; "Run" never matches
+      "Running", and a private tracker is never put in by name. Open for
+      the owner.
+    - **A reorder made where the private part can't be read** changes only
+      the public folder, so where the part is read its own order wins and
+      that reorder is lost (`docs/SPACES.md` "Areas").
+    - **First run on a replay** puts its picks in the area that already has
+      the template's name rather than making a second; an area left with
+      fewer than two of the picks is not made.

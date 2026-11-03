@@ -19,7 +19,11 @@
  * space's parts, one per Ride entry by rkey, the snapshot joined in the
  * store's own shape, --spaces off's none, Mira's Swim; no private value and
  * no part URI in any public record, PDS or AppView row) with the default
- * fakes exactly as they were, the friends' check-in
+ * fakes exactly as they were, the P8.4 `areas` variant (Body's private part
+ * in the personal space at Body's rkey, Resting pulse after Weight, the
+ * snapshot holding it with --spaces or --spaces off and nothing without
+ * either; no public record changing; area:, the --all rows, README and
+ * --help), the friends' check-in
  * occurrences, nothing dated after `now`, and determinism; and signed out
  * (P6.19, --logged-out): the names (two addresses never one file), the
  * screen keys and the addresses a public page stays at, the BFF's 401s, the
@@ -66,8 +70,9 @@ if (process.env.CHECK_PREVIEW_SOCIAL_CHILD !== '1') {
   process.exit(r.status ?? 1)
 }
 
-const { ARTBOARD_NOW, BLOCKED, C: FC, FIXTURE_VARIANTS, MEASURED, PREVIEW_DID, buildFixture, buildSpaceFixture, rideParts, rideUri, variantFlags } = await import('./preview/fixture.mjs')
+const { ARTBOARD_NOW, BLOCKED, C: FC, FIXTURE_VARIANTS, MEASURED, PREVIEW_DID, areaParts, buildFixture, buildSpaceFixture, pulseUri, rideParts, rideUri, variantFlags } = await import('./preview/fixture.mjs')
 const FP = await import('../src/utils/fieldPrivacy.js')
+const AR = await import('../src/utils/areas.js')
 const S = await import('./preview/socialFixture.mjs')
 const A = await import('./preview/appview.mjs')
 const { makeSocialNet } = await import('./preview/socialNet.mjs')
@@ -1327,6 +1332,147 @@ await check('private-fields: a part’s write line names its space and collectio
   eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ repo: PREVIEW_DID, collection: ENTRY, rkey: 'r1', record: long }) }), { xrpc: 'com.atproto.repo.putRecord', public: true, collection: ENTRY, rkey: 'r1', record: long }, 'a public write, never clipped')
   eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.space.deleteRecord', postData: JSON.stringify({ space: sp, repo: PREVIEW_DID, collection: PART, rkey: 'abc' }) }), { xrpc: 'com.atproto.space.deleteRecord', public: false, space: sp, collection: PART, rkey: 'abc' }, 'a part’s delete, with its space')
   eq([F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.repo.listRecords', postData: '' }), F.writeRow('/oauth/upload-blob', { xrpc: null, postData: '{}' })], [null, null], 'reads and uploads are not writes')
+})
+
+// ------------------------------------------------------- areas (P8.4): areas
+
+const FOLDER_PART = 'to.atpota.tracker.folderPart'
+const NUMBER = 'to.atpota.tracker.number'
+const plainSpaces = buildSpaceFixture(PREVIEW_DID, now)
+const arSpaces = buildSpaceFixture(PREVIEW_DID, now, { variant: 'areas' })
+const arOn = buildFixture(PREVIEW_DID, now, { variant: 'areas', spacesMode: 'on' })
+const arOff = buildFixture(PREVIEW_DID, now, { variant: 'areas', spaces: false, spacesMode: 'off' })
+const arBody = base.snapshot.folders.find((f) => f.value.name === 'Body')
+const arWeight = base.snapshot.trackers.find((t) => t.value.name === 'Weight')
+const arPulseRow = plainSpaces.repos[plainSpaces.personalUri][PREVIEW_DID][NUMBER].find((r) => r.value.name === 'Resting pulse')
+const arPulse = `${plainSpaces.personalUri}/${PREVIEW_DID}/${NUMBER}/${arPulseRow.rkey}`
+// Body's members with Resting pulse after Weight: the area's whole order.
+const arOrder = (() => {
+  const m = [...arBody.value.members]
+  m.splice(m.indexOf(arWeight.uri) + 1, 0, arPulse)
+  return m
+})()
+// What the store reads off the fake listRecords: { uri, cid, rkey, space, value }.
+const arRead = (sf) => (sf.repos[sf.personalUri][PREVIEW_DID][FOLDER_PART] || []).map((r) => ({ uri: `${sf.personalUri}/${PREVIEW_DID}/${FOLDER_PART}/${r.rkey}`, cid: r.cid, rkey: r.rkey, space: sf.personalUri, value: r.value }))
+const shootList = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--list', ...args], { encoding: 'utf8' })
+const listNames = (...args) => {
+  const r = shootList(...args)
+  eq(r.status, 0, r.stderr)
+  return r.stdout.trim().split('\n').map((l) => l.split('\t')[0])
+}
+
+await check('areas (P8.4): listed and never refused; without --spaces or --spaces off, or with no Body (first-run, no-trackers), it changes nothing', () => {
+  ok(FIXTURE_VARIANTS.includes('areas'), 'listed')
+  eq([...variantFlags('areas')], ['areas'], 'brings nothing')
+  eq([...variantFlags('areas,private-fields')].sort(), ['areas', 'metrics', 'private-fields'], 'combines with private-fields')
+  ok(!('folderParts' in base.snapshot), 'the default snapshot has no folderParts key')
+  const h = (f) => JSON.stringify([f.records, f.snapshot, f.storage, f.device])
+  // shoot.mjs passes spaces: true on a run without --spaces: the variant must not key on it.
+  for (const opts of [{}, { spaces: true }, { spaces: true, spacesMode: undefined }]) eq(h(buildFixture(PREVIEW_DID, now, { variant: 'areas', ...opts })), h(base), `areas ${JSON.stringify(opts)} is the default`)
+  for (const v of ['first-run', 'no-trackers']) {
+    for (const spacesMode of ['on', 'off']) eq(h(buildFixture(PREVIEW_DID, now, { variant: `${v},areas`, spacesMode })), h(buildFixture(PREVIEW_DID, now, { variant: v, spacesMode })), `${v},areas with --spaces ${spacesMode}: no Body, no part`)
+    eq(JSON.stringify(buildSpaceFixture(PREVIEW_DID, now, { variant: `${v},areas` })), JSON.stringify(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), `${v},areas: the space fixture unchanged`)
+    eq(areaParts(PREVIEW_DID, now, `${v},areas`), [], `${v}: areaParts is none`)
+  }
+  eq(areaParts(PREVIEW_DID, now, 'artboard'), [], 'none without the variant')
+  eq(F.privateFieldsProblem({ variant: 'areas', variantFlags }), null, 'areas alone needs no --spaces')
+  eq(listNames('--variant', 'areas', 'area:Body'), ['folder-body-areas'], 'a run without --spaces shoots it')
+})
+
+await check('areas with --spaces: exactly one part, in the personal space at Body’s rkey, naming Body’s public URI, its members Body’s with Resting pulse after Weight; nothing public changes', () => {
+  const where = []
+  for (const [space, byRepo] of Object.entries(arSpaces.repos)) for (const [repo, cols] of Object.entries(byRepo)) if (cols[FOLDER_PART]?.length) where.push([space, repo])
+  eq(where, [[arSpaces.personalUri, PREVIEW_DID]], 'only Alex’s repo in the personal space')
+  const parts = arSpaces.repos[arSpaces.personalUri][PREVIEW_DID][FOLDER_PART]
+  eq(parts.length, 1, 'one part')
+  const [p] = parts
+  eq([p.rkey, p.value.$type, p.value.folder, p.value.members], [arBody.rkey, FOLDER_PART, arBody.uri, arOrder], 'Body’s rkey, Body’s URI, Body’s members and Resting pulse after Weight')
+  ok(p.value.createdAt && p.value.updatedAt && Date.parse(p.value.createdAt) > Date.parse(arPulseRow.value.createdAt) && Date.parse(p.value.updatedAt) <= now.getTime(), 'dated after Resting pulse was made, before now')
+  eq(pulseUri(PREVIEW_DID, now), arPulse, 'the shared helper names Resting pulse as buildSpaceFixture does')
+  const [row] = arRead(arSpaces)
+  ok(AR.isFolderPartRow(row, { did: PREVIEW_DID }), 'a well-formed part (the core’s isFolderPartRow)')
+  eq(AR.folderPartOf([row], arBody), row, 'Body’s part (folderPartOf)')
+  eq(AR.joinedOrder(arBody, row), arOrder, 'the join rule gives the part’s order')
+  const pulseTracker = { uri: arPulse, rkey: arPulseRow.rkey, substrate: 'number', space: arSpaces.personalUri, value: arPulseRow.value }
+  const whole = AR.areaMembers(arBody, row, { trackers: [...arOn.snapshot.trackers, pulseTracker], privateRead: true })
+  eq([whole.members.map((m) => m.uri), whole.members.filter((m) => m.private).map((m) => m.uri), whole.missing, whole.unavailable, whole.hasPart], [arOrder, [arPulse], [], [], true], 'read whole: every member, Resting pulse private')
+  const held = AR.areaMembers(arBody, row, { trackers: arOn.snapshot.trackers })
+  eq([held.order, held.unavailable], [arOrder, [arPulse]], 'Resting pulse not loaded: unavailable, its slot kept')
+  // The rest of the space fixture is what it was.
+  const rest = JSON.parse(JSON.stringify(arSpaces))
+  delete rest.repos[rest.personalUri][PREVIEW_DID][FOLDER_PART]
+  eq(JSON.stringify(rest), JSON.stringify(plainSpaces), 'nothing else in the spaces changes')
+  ok(!Object.values(arSpaces.repos[arSpaces.groupUri]).some((cols) => FOLDER_PART in cols), 'no part in the group space')
+  // Nothing public changes: Alex's records, Mira's PDS, the AppView.
+  for (const f of [arOn, arOff]) eq(JSON.stringify(f.records), JSON.stringify(base.records), 'the public records are the default’s')
+  ok(!(FOLDER_PART in arOn.records) && !(FOLDER_PART in base.records), 'the public repo has no part collection')
+  const arSocial = S.buildSocialFixture(arOn, now)
+  eq(JSON.stringify(arSocial.repos), JSON.stringify(social.repos), 'the social repos are the default’s')
+  const text = JSON.stringify(Object.values(arSocial.repos))
+  ok(!text.includes(FOLDER_PART) && !text.includes(arPulse), 'no part and no Resting pulse in any public repo')
+  ok(!JSON.stringify(arBody.value).includes('/space/'), 'Body names no space URI')
+  const arAv = A.buildAppView(arSocial, { warn: () => {} })
+  ok(!JSON.stringify([...arAv.tables]).includes(FOLDER_PART) && !JSON.stringify([...arAv.tables]).includes(arPulse), 'no part and no Resting pulse in any AppView table')
+  eq(plainSpaces.repos[plainSpaces.personalUri][PREVIEW_DID][FOLDER_PART], undefined, 'without the variant the personal space has none (its listRecords answers [])')
+})
+
+await check('areas: the snapshot holds the part in the store’s shape (what the space serves) with --spaces and with --spaces off; --spaces off serves no space', () => {
+  const read = arRead(arSpaces)
+  eq(JSON.stringify(arOn.snapshot.folderParts), JSON.stringify(read), '--spaces: the part, as the store reads it')
+  eq(JSON.stringify(areaParts(PREVIEW_DID, now, 'areas')), JSON.stringify(read), 'areaParts is what the space serves')
+  eq(JSON.stringify(arOff.snapshot.folderParts), JSON.stringify(read), '--spaces off: the part held from an earlier session')
+  const keys = Object.keys(arOn.snapshot)
+  eq(keys.indexOf('folderParts'), keys.indexOf('entryParts') + 1, 'after entryParts, as trackerStore.persist() writes it')
+  for (const f of [arOn, arOff]) {
+    const { folderParts: _p, ...snap } = f.snapshot
+    eq(JSON.stringify(snap), JSON.stringify(base.snapshot), 'the rest of the snapshot is the default’s')
+  }
+  eq(JSON.stringify(S.buildSocialFixture(arOn, now).snapshot.folderParts), JSON.stringify(read), 'the --social snapshot too')
+  // With private-fields: both kinds of part, each as it is alone.
+  const both = buildFixture(PREVIEW_DID, now, { variant: 'areas,private-fields', spacesMode: 'on' })
+  const bothSpaces = buildSpaceFixture(PREVIEW_DID, now, { variant: 'areas,private-fields' })
+  eq(JSON.stringify(both.snapshot.folderParts), JSON.stringify(read), 'areas,private-fields: the same area part')
+  eq(JSON.stringify(both.snapshot.entryParts), JSON.stringify(pfBase.snapshot.entryParts), 'and Ride’s entry parts')
+  eq(JSON.stringify(bothSpaces.repos[bothSpaces.personalUri][PREVIEW_DID][FOLDER_PART]), JSON.stringify(arSpaces.repos[arSpaces.personalUri][PREVIEW_DID][FOLDER_PART]), 'served the same')
+  ok(bothSpaces.repos[bothSpaces.personalUri][PREVIEW_DID][PART].length > 0, 'beside the entry parts')
+  eq(listNames('--spaces', 'off', '--variant', 'areas', 'area:Body'), ['folder-body-areas-spaces-off'], '--spaces off: the file name says so')
+  eq(listNames('--spaces', '--variant', 'areas,private-fields', 'area:Body', 'detail:Ride'), ['folder-body-areas-private-fields-with-spaces', 'tracker-ride-areas-private-fields-with-spaces'], 'combined')
+})
+
+await check('areas: a part’s write is a space write (--writes public:false); area:<Name> and folder:<Name>; the --all rows; README and --help', () => {
+  const sp = arSpaces.personalUri
+  const record = { $type: FOLDER_PART, folder: arBody.uri, members: arOrder, createdAt: now.toISOString() }
+  eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.space.putRecord', postData: JSON.stringify({ space: sp, repo: PREVIEW_DID, collection: FOLDER_PART, rkey: arBody.rkey, record }) }), { xrpc: 'com.atproto.space.putRecord', public: false, space: sp, collection: FOLDER_PART, rkey: arBody.rkey, record }, 'a part’s put, with its space, whole')
+  eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.space.deleteRecord', postData: JSON.stringify({ space: sp, repo: PREVIEW_DID, collection: FOLDER_PART, rkey: arBody.rkey }) }), { xrpc: 'com.atproto.space.deleteRecord', public: false, space: sp, collection: FOLDER_PART, rkey: arBody.rkey }, 'a part’s delete')
+  ok(F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.space.putRecord', postData: JSON.stringify({ space: sp, repo: PREVIEW_DID, collection: FOLDER_PART, rkey: arBody.rkey, record }) }).startsWith(`com.atproto.space.putRecord ${sp} ${FOLDER_PART}/${arBody.rkey} `), 'its --verbose line names the space')
+  eq(listNames('area:Body', 'folder:Body', 'area:home'), ['folder-body', 'folder-body', 'folder-home'], 'area: and its folder: alias name the same address; the names keep folder')
+  eq(listNames('--spaces', '--variant', 'areas', 'area:Body'), ['folder-body-areas-with-spaces'])
+  const nope = shootList('area:Nope')
+  ok(nope.status === 1 && nope.stderr.includes('No area named "Nope"') && nope.stderr.includes('Body, Home'), `an unknown area is refused, naming the areas: ${nope.stderr.trim()}`)
+  const all = shootList('--all')
+  eq(all.status, 0, all.stderr)
+  const rows = new Map(all.stdout.trim().split('\n').map((l) => l.split('\t')).map(([n, path, key]) => [n, [path, key]]))
+  const bodyPath = `/profile/${PREVIEW_DID}/to.atpota.tracker.folder/${arBody.rkey}`
+  const descriptorRkey = arSpaces.repos[arSpaces.groupUri][PREVIEW_DID]['to.atpota.tracker.folder'][0].rkey
+  eq(
+    ['folder-body', 'folder-body-areas-with-spaces', 'mira-folder', 'space-folder-group-descriptor', 'sign-in-folder-body', 'folder-new'].map((n) => rows.get(n)),
+    [
+      [bodyPath, 'area'],
+      [bodyPath, 'area'],
+      [`/profile/${MIRA}/to.atpota.tracker.folder/${arBody.rkey}`, 'profile'],
+      [`/space/${PREVIEW_DID}/to.atpota.tracker.group/${arSpaces.groupUri.split('/').pop()}/${PREVIEW_DID}/to.atpota.tracker.folder/${descriptorRkey}`, 'not-found'],
+      [bodyPath, 'sign-in'],
+      ['/folder/new', 'trackers'],
+    ],
+    'the folder permalink is the area page; with the part; someone else’s is their profile; a group’s descriptor is never an area; signed out the sign-in; /folder/new still Trackers',
+  )
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  const flat = (t) => t.replace(/\s+/g, ' ')
+  const help = flat(shootList('--help').stdout)
+  ok(readme.includes('| `areas` |') && readme.includes('area:Body (folder:Body too): the area page') && readme.includes('node scripts/preview/shoot.mjs area:Body --spaces --variant areas --size both --theme both --out <dir>'), 'the README has the variant, the shortcut and the example')
+  ok(/\| record permalinks \|[^\n]*\| [^\n]*`area`[^\n]*\|$/m.test(readme) && !readme.includes('`trackers` (at `/trackers?group=folder`)'), 'the README’s --all row expects area')
+  ok(readme.includes('`to.atpota.tracker.folderPart`') && readme.includes('Body\'s area part'), 'the README’s personal space names the part')
+  ok(help.includes('area:<Name> (folder:<Name> too) an area’s page') && help.includes('areas (with --spaces Body’s private part lists Resting pulse; with --spaces off it is only in the snapshot)'), '--help has the shortcut and the variant')
 })
 
 // The default fakes as they were before P8.3 (the digests of their JSON, at

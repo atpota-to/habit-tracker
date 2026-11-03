@@ -146,9 +146,14 @@ export function GoalStep({ c }) {
   return <GoalFields draft={c.draft} goal={c.draft.goal} onChange={(goal) => c.patch({ goal })} />
 }
 
-/** FolderChoice's props from the create hook (for step 4 and the one page). */
+/**
+ * FolderChoice's props from the create hook (for step 4 and the one page):
+ * its areas, and where it is headed (`spaceKind`, `partWritable`: a group's
+ * space never has areas, your private space only where an area's part can
+ * be written).
+ */
 export function folderProps(c) {
-  return { folders: c.folders, value: c.folderIds, onChange: c.setFolderIds, newFolder: c.newFolder, onNewFolder: c.setNewFolder, inSpace: c.inSpace }
+  return { folders: c.folders, value: c.folderIds, onChange: c.setFolderIds, newFolder: c.newFolder, onNewFolder: c.setNewFolder, spaceKind: c.spaceKind, partWritable: c.partWritable }
 }
 
 /**
@@ -181,7 +186,7 @@ export function ColumnsFollowNote({ c }) {
   )
 }
 
-/** Step 4 (D10): which check-ins ask for it, who can see it and reply, and its folders. */
+/** Step 4 (D10): which check-ins ask for it, who can see it and reply, and its areas. */
 export function WhoStep({ c }) {
   const visibility = (
     <VisibilityChoice

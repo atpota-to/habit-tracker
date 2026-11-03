@@ -18,6 +18,8 @@
  * server's mcp/src/privacy.js and its TrackerRepo refusing a private value
  * before anything is written, a joined row's CSV with every column, and the
  * JSON exports keeping a row's private part apart from its public entry.
+ * Areas (D-27, P8.4): the XP line and Your data say area, never folder, and
+ * the file carries the areas' private parts; XP never counts a part.
  *
  * Runs against the preview fixture (scripts/preview/fixture.mjs, Alex
  * Rivera's account) at the artboards' moment, Sunday 18 October 2026, 20:20,
@@ -62,7 +64,7 @@ const PINNED_AT = '2026-10-18T20:20'
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
 if (ARTBOARD_NOW !== PINNED_AT) throw new Error(`check-you pins the clock at ${PINNED_AT}, but the fixture's moment is ${ARTBOARD_NOW}: update PINNED_AT`)
 const Y = await import('../src/utils/youSettings.js')
-const { deriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
+const { deriveLeveling, deriveStats, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
 const { accountExportNote, accountPartsHold, exportDocument, trackerCsv, trackerJsonDocument } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
 const B = await import('../src/hooks/useYouBack.js')
@@ -369,6 +371,34 @@ check('the XP breakdown adds up to the total, biggest first', () => {
   eq(Y.xpRows([]), [])
 })
 
+check('the XP line for areas says area, never folder (D-27); the key stays folder', () => {
+  const folders = (state.folders || []).length
+  ok(folders === 2, `the fixture has two folders, Body and Home (${folders})`)
+  const row = Y.xpRows(leveling.sources).find((r) => r.key === 'folder')
+  eq(row, { key: 'folder', title: 'Areas', detail: '2 areas × 8 XP', xp: 16, xpText: '16 XP' })
+  eq(leveling.sources.find((r) => r.key === 'folder').label, 'Areas', 'computeXp’s own label')
+  eq(Y.xpRows([{ key: 'folder', label: 'Areas', count: 1, xp: 8 }])[0].detail, '1 area × 8 XP')
+  ok(!/folder/i.test(JSON.stringify(Y.xpRows(leveling.sources).map((r) => [r.title, r.detail]))), 'no XP line says folder')
+})
+
+check('XP never counts an area’s private part (space activity earns none)', () => {
+  const PERSONAL = `at://${PREVIEW_DID}/space/to.atpota.tracker.personal/self`
+  const folder = state.folders[0]
+  const part = {
+    uri: `${PERSONAL}/${PREVIEW_DID}/to.atpota.tracker.folderPart/${folder.rkey}`,
+    rkey: folder.rkey,
+    space: PERSONAL,
+    value: { $type: 'to.atpota.tracker.folderPart', folder: folder.uri, members: [...(folder.value?.members || []), `${PERSONAL}/${PREVIEW_DID}/to.atpota.tracker.number/3pulse`], createdAt: '2026-10-01T09:00:00.000Z' },
+  }
+  const withPart = { ...state, folderParts: [part], now }
+  eq(deriveStats(withPart).folders, deriveStats({ ...state, now }).folders, 'the folders count is the folders alone')
+  eq(deriveStats(withPart).folders, state.folders.length)
+  eq(deriveLeveling(withPart).xp, leveling.xp, 'the same XP with a part held')
+  // A group owner's descriptor folder still counts, as it always did.
+  const descriptor = { uri: `at://${PREVIEW_DID}/space/to.atpota.tracker.group/3crew/${PREVIEW_DID}/to.atpota.tracker.folder/3crew`, rkey: '3crew', space: `at://${PREVIEW_DID}/space/to.atpota.tracker.group/3crew`, value: { name: 'Crew', members: [] } }
+  eq(deriveStats({ ...state, folders: [...state.folders, descriptor], now }).folders, state.folders.length + 1, 'every folder record counts, a descriptor too')
+})
+
 // ---------------------------------------------------------------- sign out
 check('sign-out warns about changes still to sync', () => {
   eq(Y.signOutWarning(0), '')
@@ -456,6 +486,7 @@ check('a failed version check never says "latest"', () => {
   ok(/latest/.test(Y.updateCheckWords(false)))
   ok(/Couldn’t check/.test(Y.updateCheckWords(null)) && !/latest/.test(Y.updateCheckWords(null)))
   ok(!/everything/i.test(Y.YOUR_DATA_WORDS) && /replies/i.test(Y.YOUR_DATA_WORDS), 'Your data says what the file holds, and what it doesn\'t')
+  ok(/check-ins, areas, challenges/.test(Y.YOUR_DATA_WORDS) && !/folder/i.test(Y.YOUR_DATA_WORDS), 'Your data says areas, never folders (D-27)')
 })
 
 // ---------------------------------------------------------------- units (D-24, D-25, P8.1)
@@ -1204,6 +1235,19 @@ check('Your data holds the private parts beside the public entries (D-26)', () =
   eq(doc.entriesByTracker[rideOf().uri][0].value, rideEntry.value)
   ok(run && doc.entriesByTracker[run] === state.entriesByTracker[run], 'every other list as the store holds it')
   eq(exportDocument({}, now).entryParts, [], 'none: an empty list')
+  // An area's private part (D-27) rides the file the same way, from the store's folderParts.
+  const areaPart = { uri: `at://${PREVIEW_DID}/space/to.atpota.tracker.personal/self/${PREVIEW_DID}/to.atpota.tracker.folderPart/${state.folders[0].rkey}`, rkey: state.folders[0].rkey, space: `at://${PREVIEW_DID}/space/to.atpota.tracker.personal/self`, value: { $type: 'to.atpota.tracker.folderPart', folder: state.folders[0].uri, members: state.folders[0].value.members, createdAt: '2026-10-01T09:00:00.000Z' } }
+  eq(exportDocument({ ...state, folderParts: [areaPart] }, now).folderParts, [areaPart], 'an area’s parts, as the store read them')
+  eq(exportDocument({}, now).folderParts, [], 'no area part: an empty list')
+  // The harness's areas variant, once it exists: whatever parts its snapshot
+  // holds are in the file, and its folders' XP is its folders alone.
+  if (FIXTURE_VARIANTS.includes('areas')) {
+    const snap = buildFixture(PREVIEW_DID, now, { variant: 'areas', spacesMode: 'on' }).snapshot
+    const d = exportDocument(snap, now)
+    ok(Array.isArray(snap.folderParts) && snap.folderParts.length > 0, 'the variant’s snapshot holds an area part (with --spaces)')
+    ok(d.folderParts === snap.folderParts, 'the variant’s area parts are in the file')
+    eq(deriveStats({ ...snap, now }).folders, (snap.folders || []).length, 'the variant’s folders count is its folders alone')
+  }
   ok(exportDocument(state, now).entriesByTracker === state.entriesByTracker, 'no part anywhere: the store’s own map')
   // The harness's private-fields variant, once it exists: its parts are in the
   // file, and no entry there holds a value its part keeps.
