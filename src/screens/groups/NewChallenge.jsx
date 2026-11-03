@@ -78,7 +78,7 @@ import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
 import { DIMENSIONS, recogniseUnit } from '../../utils/units.js'
 import { MEASURE_OPTIONS, measureOfferWords } from '../tracker/settings/FieldsEditor.jsx'
 import { figureUnit, isMeasured } from '../../utils/figures.js'
-import { isWorkout } from '../../utils/workout.js'
+import { isWorkout, sportOf } from '../../utils/workout.js'
 import {
   SCRATCH_KINDS,
   bindsAsIs,
@@ -231,7 +231,8 @@ function RulesStep({ draft, patch, metric, problem, refs }) {
   const wins = winOptions(metric)
   const tk = targetKind(metric)
   // A measured amount is typed in your unit ("km" or "mi") and stored in the base.
-  const unit = tk === 'hours' ? 'h' : tk === 'count' ? (metric?.substrate === 'dataset' ? 'rows' : 'entries') : metricTarget(metric).unit
+  // A workout's count reads in its sport's nouns ("runs", D-28).
+  const unit = tk === 'hours' ? 'h' : tk === 'count' ? (metric?.substrate === 'dataset' ? (sportOf(metric)?.plural ?? 'rows') : 'entries') : metricTarget(metric).unit
   const errorOf = (field) => (problem?.field === field ? problem.message : undefined)
   const winError = errorOf('win')
   const winErrorId = `${uid}-win-e`

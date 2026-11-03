@@ -936,6 +936,14 @@ check('workout row: its figure is figureSpec "row", so the week’s distance lin
     const off = workout('run', 'Running', { keys: ['moving', 'hr'] })
     const offLines = BT.metricLines(off, runWeek(off), { now: NOW_W })
     ok(!offLines || !offLines.lines.some((l) => l.key === 'runs-this-week'), 'distance off: the row is the count, so the count line yields')
+    // Under a weekly streak the row reads the count ("2 of 3 runs this week"),
+    // so the count line yields and the week's distance shows.
+    const streak = workout('run', 'Running', { goal: WEEKLY_3 })
+    const se = runWeek(streak).slice(0, 3)
+    eq(figureSpec(streak, se, { now: NOW_W, where: 'row' }), { basis: 'count', aggregation: 'count', period: 'week', choice: null }, 'a weekly streak: the row is the count')
+    const sl = BT.metricLines(streak, se, { now: NOW_W })
+    ok(sl && !sl.lines.some((l) => l.key === 'runs-this-week'), 'a weekly streak: no "Runs this week" line repeating the row')
+    ok(sl && sl.lines.some((l) => l.key === 'this-weeks-distance'), 'a weekly streak: the week’s distance line shows')
   })
 })
 

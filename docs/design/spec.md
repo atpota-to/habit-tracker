@@ -1145,8 +1145,10 @@ Just you).
     week" under a weekly distance reach, "2 of 3 runs this week" under a
     weekly streak, "No runs yet"); its board tile the week's distance over
     the last day's rows, each as its line; So far today the distance logged
-    ("10.2 km", else "Done"); the week ledger "3 runs" and "Done, 2 runs".
-    The Friends card and Activity read a row from its public columns only
+    ("10.2 km", else "Done"); A new week "0 of 40 km · last week 27.5";
+    the week ledger "3 runs" and "Done, 2 runs"; the Friends strip's today
+    the distance from a public column ("Pool swims 1,500 m"). The Friends
+    card and Activity read a row from its public columns only
     ("10.2 km · 52:10 · 5:07 /km", a pace only when both inputs are
     public, else "A run"), and a profile's tile the week's public distance,
     else the count. The check-in summary's post line is "Ran 10.2 km in
@@ -1167,7 +1169,9 @@ Just you).
     moving time prints unpadded ("52:10", "1:02:05").
   - **Everywhere else it is a form.** Challenges on it are on-device
     self-progress, and a challenge made from one clones a workout (its
-    mode, its sport and the sport's default metrics); XP per active day.
+    mode, its sport and the sport's default metrics); a count of its rows
+    reads in the sport's nouns ("Most runs", "Reach 12 runs", "of 12
+    runs"), never rows; XP per active day.
     Duplicate and Track this too keep the mode and the sport. It is never
     connected (a form isn't). Heart rate starts Public, as every column
     does, and its owner may change it (§10.30).
@@ -1356,11 +1360,12 @@ Just you).
   nouns where a form says row: "Did you run today?", "No run today", "Log
   a run" (the page's foot), "Log the run" (the sheet's and the card's
   button), "Logged a run", "Add another run", "Log 2 runs", "3 runs",
-  "Longest run", "Ran 10.2 km in 52:10"; a sport the app doesn't know says
-  workout ("No workout today"). A row is one line, distance, then moving
-  time, then the pace or speed, joined by " · " ("10.2 km · 52:10 · 5:07
-  /km"). Moving time is a clock ("52:10", "1:02:05"), the one duration not
-  written "1h 06m", so it reads as a pace does.
+  "Longest run", "Ran 10.2 km in 52:10", a challenge's "Most runs"; a
+  sport the app doesn't know says workout ("No workout today"). A row is
+  one line, distance, then moving time, then the pace or speed, joined by
+  " · " ("10.2 km · 52:10 · 5:07 /km"). Moving time is a clock ("52:10",
+  "1:02:05"), the one duration not written "1h 06m", so it reads as a
+  pace does.
 - A setting that can't change says why ("fixed once you log").
 - Keep copy that changes what you do; cut copy that explains the design.
 
@@ -2000,6 +2005,15 @@ accessibility, product and privacy, a first-time user) led to:
       its sport (`trackerGlyph.js#SPORT_GLYPH`), so a ride, a swim or a row
       never reads as a form; whether each sport needs a line glyph of its
       own (§6 "One glyph and colour per tracker") is open.
+    - **Small things the build left as they are.** On desktop at 1280x800
+      the tenth kind adds a row to What kind, so From another app sits
+      under the Next bar until you scroll. The check-in's Same again row
+      names a run "Run", beside any tracker of that name the check-in
+      also asks. A plain form's "Row 2" legend on the check-in card sits
+      on its dividing line (fixed for a workout's "Run 2" only, since
+      fixing it for every form would change their pixels). How you log
+      it's lock reads "12 entries already use it", not "12 runs". Each is
+      open for the owner.
     - **Routes and imports are P8.6.** Nothing here keeps a route or reads
       a GPX or FIT file. A manual log asks no start time, so a workout row
       carries no `startedAt` or `endedAt`; those stay for imports, keyed

@@ -857,6 +857,27 @@ check('a workout: a swim’s distance reads in metres or yards, a run’s in km 
   }
 })
 
+check('a workout: a count reads in the sport’s nouns, never rows', () => {
+  const tplOf = (t) => G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: t.uri, win: 'most' }, { trackers: [t] }).template
+  const count = (t, goal) => ({ substrate: 'dataset', template: tplOf(t), goal, startDate: '2026-10-01', endDate: '2026-10-31' })
+  const most = { type: 'reach', basis: 'count', aggregation: 'sum' }
+  const reach12 = { ...most, targetValue: 12 }
+  eq(G.whatWords(count(mineRunning, most)), 'Most runs')
+  eq(G.whatWords(count(mineRunning, reach12)), 'Reach 12 runs')
+  eq(G.whatWords(count(workoutOf('wswim', 'swim'), reach12)), 'Reach 12 swims')
+  eq(G.standingFor({ v: count(mineRunning, reach12), status: { type: 'reach', current: 3, target: 12 } }), { strong: '3', rest: 'of 12 runs', kind: 'target' })
+  eq(G.togetherWords([{ current: 3 }, { current: 4 }], count(mineRunning, most)), '7 runs together')
+  eq(G.winOptions({ substrate: 'dataset', inputMethod: 'form', entryMode: 'workout', sport: 'ride' })[0].title, 'Most rides')
+  eq(G.winOptions({ substrate: 'dataset', inputMethod: 'form', entryMode: 'workout' })[0].title, 'Most workouts', 'no sport: the fallback’s nouns')
+  const lifts = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
+  eq(G.whatWords(count(lifts, most)), 'Most rows', 'a plain form keeps its rows')
+  eq(G.whatWords(count(lifts, reach12)), 'Reach 12 rows')
+  eq(G.winOptions({ substrate: 'dataset', inputMethod: 'form' })[0].title, 'Most rows')
+  eq(G.togetherWords([{ current: 3 }, { current: 4 }], count(lifts, most)), '7 entries together')
+  eq([E.targetField(count(mineRunning, reach12)).kind, E.targetField(count(mineRunning, reach12)).unit], ['count', 'runs'], 'the owner’s edit types runs')
+  eq(E.targetField(count(lifts, reach12)).unit, 'rows', 'a plain form’s rows')
+})
+
 check('a workout: joining with yours is a form’s rule, the copy one tap away', () => {
   const f = G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'reach', target: '100', name: 'Autumn runs' }, { trackers: [mineRunning] })
   const challenge = { uri: 'at://did:plc:mira/to.atpota.tracker.challenge/wk', value: { ...f, goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, visibility: 'public' } }

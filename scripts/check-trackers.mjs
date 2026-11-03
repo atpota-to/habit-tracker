@@ -1283,6 +1283,7 @@ await group('workouts: the page, the week and the sheet (P8.5)', () => {
     eq(spec(timed, timedRuns, 'row'), json(COUNT), "distance off: the row's count")
     eq(spec(reach, half, 'head'), json([DIST]), 'under a weekly reach: the distance (its note says what is left)')
     eq(spec(three, runs, 'head'), json([COUNT]), 'under a weekly streak: the count')
+    eq(spec(three, runs, 'row'), json(COUNT), "under a weekly streak: the row's count (workoutRowWords)")
     eq(spec(priv, pub, 'head'), json([COUNT]), 'held: the count (the distance tile says why)')
     eq(spec(priv, pub, 'head', ctxRead), json([DIST, COUNT]), 'read: both')
     eq(spec(T('Strength'), E('Strength'), 'head'), 'null', 'Strength stays null')

@@ -29,6 +29,7 @@ import { dayKey } from './dates.js'
 import { dayIso, dayOf, hasTarget, phaseOf } from './groups.js'
 import { displayToStoredNumber, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay, storedToDisplayNumber } from './figures.js'
 import { goalFigureOpts, goalStoredScale, goalTyped } from './figureHelpers.js'
+import { sportOf } from './workout.js'
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 const clamp6 = (s) => Math.max(0, Math.min(6, Math.trunc(Number(s) || 0)))
@@ -83,7 +84,9 @@ export function targetField(v) {
     return { kind: 'amount', value: Number(shown.toFixed(figureDecimals(t, o))), unit: figureUnit(t, o), step: figureStep(t, o) }
   }
   if (v.substrate === 'list' || v.substrate === 'dataset' || g.basis === 'count') {
-    return { kind: 'count', value: Math.trunc(raw), unit: v.substrate === 'dataset' ? 'rows' : 'entries', step: 1 }
+    // A workout's count is its sport's ("runs", D-28), a form's rows.
+    const unit = v.substrate === 'dataset' ? (sportOf(tplOf(v))?.plural ?? 'rows') : 'entries'
+    return { kind: 'count', value: Math.trunc(raw), unit, step: 1 }
   }
   const scale = clamp6(tplOf(v).scale)
   return { kind: 'amount', value: fromStored(raw, scale), unit: String(tplOf(v).unit || '').trim(), step: scale ? 1 / 10 ** Math.min(scale, 2) : 1 }

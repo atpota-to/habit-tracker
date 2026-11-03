@@ -499,6 +499,9 @@ check("New tracker's workout: the preview, its settings and a challenge's clone 
     eq(challengeIcon({ value: v }), 'run', `${sport}: a streak on a workout`)
   }
   eq(G.challengeAsTracker({ name: 'November', substrate: 'dataset', template: { inputMethod: 'form', sport: 'run' } }), { substrate: 'dataset', value: { name: 'November', inputMethod: 'form' } }, 'a plain form template carries no sport')
+  // As joinChallengeByClone gates it: a sport this app doesn't know is left off.
+  eq(G.challengeAsTracker({ name: 'Paddles', substrate: 'dataset', template: { inputMethod: 'form', entryMode: 'workout', sport: 'kayak' } }), { substrate: 'dataset', value: { name: 'Paddles', inputMethod: 'form', entryMode: 'workout' } }, "another client's sport stays off the clone")
+  eq(G.challengeAsTracker({ name: 'Darts', substrate: 'game', template: { inputMethod: 'scorecard', entryMode: 'workout' } }), { substrate: 'game', value: { name: 'Darts', inputMethod: 'scorecard' } }, 'only a form is a workout')
 })
 /* ---- the order ---- */
 

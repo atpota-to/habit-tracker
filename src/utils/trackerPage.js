@@ -466,13 +466,14 @@ function workoutHero(tracker, entries, now, ctx) {
   return { label, value: String(w.count), unit: w.count === 1 ? sport.noun : sport.plural, progress: null, note: last }
 }
 
-// figureSpec's workout branch, mirroring workoutHero: the head prints the
-// week's distance and its count (only the distance under a weekly distance
-// reach, only the count under a weekly streak or while the distance is
-// held), the row the week's distance (the count when the column is off).
+// figureSpec's workout branch, mirroring workoutHero and the row's words
+// (boardTiles#workoutRowWords): the head prints the week's distance and its
+// count (only the distance under a weekly distance reach, only the count
+// under a weekly streak or while the distance is held), the row the week's
+// distance (the count under a weekly streak or when the column is off).
 function workoutSpec(tracker, entries, where, now, ctx) {
   const w = workoutWeek(tracker, entries, { now, ctx })
-  if (where === 'row') return w.hasDistance ? WORKOUT_DISTANCE : WORKOUT_COUNT
+  if (where === 'row') return w.streak ? WORKOUT_COUNT : w.hasDistance ? WORKOUT_DISTANCE : WORKOUT_COUNT
   if (w.streak || w.held) return [WORKOUT_COUNT]
   if (w.goal) return [WORKOUT_DISTANCE]
   return w.hasDistance ? [WORKOUT_DISTANCE, WORKOUT_COUNT] : [WORKOUT_COUNT]

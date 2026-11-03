@@ -99,8 +99,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   refuses a private column before writing anything, and `get_entries` returns
   only the public entry and names private columns in `privateFields`,
   `src/privacy.js`; `list_trackers` reports a dataset's `entryMode` and a
-  workout's `sport` (D-28), and `log_row` takes a workout's `moving` time in
-  whole seconds, its `distance` and `elevation` with a `unit`).
+  workout's `sport` (D-28) and its `moving` column as `unit: s`, and
+  `log_row` takes a workout's `moving` time in whole seconds, its `distance`
+  and `elevation` with a `unit`).
 - `sql/`: Supabase migrations `001` to `025`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units) and the
@@ -132,9 +133,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - Check scripts, `node scripts/<name>.mjs`, each asserting pure models (run the
   ones covering what you touched): check-ins `check-checkin`, `check-checkin-flow`,
   `check-checkin-setup`, `check-reminders`, `check-home`; trackers
-  `check-trackers`, `check-tracker-form`, `check-tracker-models`,
-  `check-timeprojgame` (time, projects, games), `check-journalboard` (journals,
-  boards), `check-connection`, `check-glyphs`; people `check-friends`,
+  `check-trackers`, `check-tracker-form`, `check-tracker-models` (also the
+  store bundled for a workout's clone, Duplicate, create and its `entryMode`
+  lock, and a workout's XP), `check-timeprojgame` (time, projects, games),
+  `check-journalboard` (journals, boards), `check-connection`,
+  `check-glyphs`; people `check-friends`,
   `check-groups`, `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
   to end, a form row's part and an area's folder part both), `check-moderation`,
@@ -159,11 +162,15 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (the reminder schedule).
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
   routes with fixture data. `--all` shoots every route and checks each lands on
-  its screen key. Shortcuts look records up (`detail:Run`, `detail:Ride`,
-  `settings:Run/goal`, `checkin:evening`, `person:Mira`, `board:<title>`,
+  its screen key (with a `--variant` that adds records, every row with it;
+  `first-run`, `no-trackers` and `no-checkins` are refused). Shortcuts look
+  records up (`detail:Run`, `detail:Ride`, `settings:Run/goal`,
+  `checkin:evening`, `person:Mira`, `board:<title>`,
   `space:Rowan/Crew km`, `challenge:Easy rides`, `detail:Mira/Swim`,
   `area:<Name>` an area's page, as `area:Body`); steps run in order (`--click`,
-  `--type`, `--press`, `--goto <path>` without a reload, `--absent`).
+  which presses a choice card such as `A workout` or `Run` by its own name
+  through its label, `--type`, `--press`, `--goto <path>` without a reload,
+  `--absent`).
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `private-fields` (brings metrics; needs `--spaces` or
@@ -908,10 +915,11 @@ form in its sport's words: Trackers' row, the board tile and Home "27.5 km
 this week" (`boardTiles.js#workoutRowWords`), the Friends card and Activity
 from public columns only, the summary's post "Ran 10.2 km in 52:10"
 (`shareText.js#datasetShareLine`), a CSV's "moving (seconds)". A
-challenge's template keeps `entryMode` and `sport` and its clone gets the
+challenge's template keeps `entryMode` and `sport`, its clone gets the
 sport's default metrics (`challenge.js#templateFromTracker`,
-`joinChallengeByClone`); Duplicate and Track this too keep both; it is
-never connected. The MCP server's `list_trackers` reports `entryMode` and
+`joinChallengeByClone`) and a count reads "Most runs" (`groups.js`);
+Duplicate and Track this too keep both; it is never connected. The MCP
+server's `list_trackers` reports `entryMode` and
 `sport` and `log_row` takes `moving` in whole seconds; Agent access names
 a workout's sport. Templates (P8.7): `workout-run` to `workout-row` in
 `constants/onboardingPresets.js` (no goal; first run's Athlete persona is

@@ -31,6 +31,7 @@ import { fromStored, toStored } from './scale.js'
 import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
 import { spaceOfUri } from './spaceUri.js'
 import { DIMENSIONS, isDimension, measureFields } from './units.js'
+import { countWords, sportOf } from './workout.js'
 import {
   displayNumberText,
   displayToStoredNumber,
@@ -240,11 +241,17 @@ function boundColumn(v) {
 
 const countsEntries = (v) => !boundColumn(v) && (v?.substrate === 'list' || v?.substrate === 'dataset' || v?.goal?.basis === 'count')
 
+// A workout's sport (D-28) when the challenge counts one, through its
+// template's entryMode and sport, so a count reads "12 runs", never rows; null
+// for anything else.
+const workoutSport = (v) => (v?.substrate === 'dataset' ? sportOf(tpl(v)) : null)
+
 // A stored target as words: "100 km", "10h", "30 entries".
 function targetWords(v) {
   const g = v?.goal || {}
   const raw = Number(g.targetValue)
   if (!Number.isFinite(raw) || raw <= 0) return ''
+  if (countsEntries(v) && workoutSport(v)) return countWords(Math.trunc(raw), workoutSport(v))
   if (countsEntries(v)) return plural(Math.trunc(raw), v?.substrate === 'dataset' ? 'row' : 'entry', v?.substrate === 'dataset' ? 'rows' : 'entries')
   if (v?.substrate === 'time') return formatDurationPadded(raw)
   const m = measure(v) ? goalFigure(tpl(v), v.goal, raw, { trim: true }) : null
@@ -281,7 +288,7 @@ export function whatWords(v) {
     if (hasTarget(v)) return `${down ? 'Get down to' : 'Reach'} ${targetWords(v)}`
     if (g.aggregation === 'mean' && !countsEntries(v)) return down ? 'Lowest average' : 'Highest average'
     if (down) return u ? `Least ${u}` : 'Lowest total'
-    if (countsEntries(v)) return v.substrate === 'dataset' ? 'Most rows' : 'Most entries'
+    if (countsEntries(v)) return workoutSport(v) ? `Most ${workoutSport(v).plural}` : v.substrate === 'dataset' ? 'Most rows' : 'Most entries'
     if (v.substrate === 'time') return 'Most time'
     if (tpl(v).inputMethod === 'toggle') return 'Most days'
     return u ? `Most ${u}` : 'Most in total'
@@ -518,7 +525,8 @@ export function standingFor({ v, status = null, board = null, entries = null, no
   // A measured challenge's days-clean figure is a count of days, not an amount.
   const days = !!o && status.unit === 'days'
   const fmt = fmtFor(v, days ? 'days' : status.type)
-  const unit = v?.substrate === 'time' ? '' : days ? 'days' : challengeUnit(v) || (countsEntries(v) ? (v?.substrate === 'dataset' ? 'rows' : 'entries') : '')
+  const unit =
+    v?.substrate === 'time' ? '' : days ? 'days' : challengeUnit(v) || (countsEntries(v) ? (workoutSport(v)?.plural ?? (v?.substrate === 'dataset' ? 'rows' : 'entries')) : '')
   if (hasTarget(v) && status.type === 'reach') {
     // The target as the rule writes it ("of 400 km", not "of 400.0 km"): a
     // figure you reach shows its decimals, the round goal doesn't.
@@ -609,7 +617,7 @@ export function togetherWords(rows, v) {
   if (!vals.length) return ''
   const sum = vals.reduce((a, b) => a + b, 0)
   const fmt = fmtFor(v, 'reach')
-  const u = v.substrate === 'time' ? '' : challengeUnit(v) || (countsEntries(v) ? 'entries' : '')
+  const u = v.substrate === 'time' ? '' : challengeUnit(v) || (countsEntries(v) ? (workoutSport(v)?.plural ?? 'entries') : '')
   // A measured sum is read in the viewer's unit, whole ("224 mi together").
   const o = daysClean(v) ? null : measure(v)
   const figure = o ? formatNum(Math.round(recordToDisplay(tpl(v), sum, o) ?? 0)) : v.substrate === 'number' ? formatNum(Math.round(sum)) : fmt(sum)
@@ -869,7 +877,9 @@ export function winOptions(m) {
       ? 'Most time'
       : countsMetric(m)
         ? m.substrate === 'dataset'
-          ? 'Most rows'
+          ? sportOf(m)
+            ? `Most ${sportOf(m).plural}`
+            : 'Most rows'
           : 'Most entries'
         : metricUnit(m)
           ? `Most ${metricUnit(m)}`

@@ -37,7 +37,7 @@
 //
 // Pure (architecture rule 10). It must not import trackerMetrics.js,
 // dataset.js, trackerDraft.js, trackerForm.js, constants/onboardingPresets.js
-// or areas.js, which import it; utils/units.js must not import it either.
+// or areas.js, which build on it; utils/units.js must not import it either.
 // scripts/check-workouts.mjs asserts it.
 
 import { fromStored } from './scale.js'

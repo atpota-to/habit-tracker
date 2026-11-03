@@ -39,6 +39,7 @@
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { hasConnection } from './connection.js'
 import { labelOf } from './labels.js'
+import { isSport } from './workout.js'
 
 /** Every glyph name this file can answer (each one is an Icons key). */
 export const TRACKER_GLYPHS = [
@@ -287,9 +288,10 @@ export function challengeAsTracker(v) {
   const icon = v.icon || tpl.icon
   if (icon) value.icon = icon
   if (substrate !== 'project') value.inputMethod = tpl.inputMethod || (substrate === 'dataset' ? 'form' : substrate === 'time' ? 'clock' : 'value')
-  if (tpl.entryMode === 'workout') {
+  // As the clone gates it: a form's workout template, its sport one this app knows.
+  if (substrate === 'dataset' && tpl.entryMode === 'workout') {
     value.entryMode = 'workout'
-    if (tpl.sport) value.sport = tpl.sport
+    if (isSport(tpl.sport)) value.sport = tpl.sport
   }
   return { substrate, value }
 }
