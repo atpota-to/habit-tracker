@@ -55,6 +55,44 @@ for (const f of files) {
   }
 }
 
+// Parity: shared defs that must be byte-identical across the trackers that
+// carry them (a convention until now; asserted here). #goal and #cadence on
+// every substrate with a goal; #metric (D-26, P8.2) on number, time and
+// dataset only, with `metrics` (at most 8) on those three records.
+function readLexicon(name) {
+  try {
+    return JSON.parse(readFileSync(join(dir, `to.atpota.tracker.${name}.json`), 'utf8'))
+  } catch {
+    return null
+  }
+}
+function parity(def, names) {
+  const seen = names.map((n) => [n, JSON.stringify(readLexicon(n)?.defs?.[def] ?? null)])
+  const [first] = seen
+  const off = seen.filter(([, s]) => s !== first[1] || s === 'null').map(([n]) => n)
+  if (off.length) {
+    console.error(`✗ #${def} differs or is missing in: ${off.join(', ')} (it must be identical across ${names.join(', ')})`)
+    errors += off.length
+  } else console.log(`✓ #${def} identical across ${names.join(', ')}`)
+}
+parity('goal', ['number', 'time', 'list', 'dataset', 'game'])
+parity('cadence', ['number', 'time', 'list', 'dataset', 'game'])
+parity('metric', ['number', 'time', 'dataset'])
+for (const n of ['number', 'time', 'dataset']) {
+  const m = readLexicon(n)?.defs?.main?.record?.properties?.metrics
+  if (!m || m.type !== 'array' || m.maxLength !== 8 || m.items?.ref !== '#metric') {
+    console.error(`✗ ${n}: record.properties.metrics must be an array of #metric, at most 8`)
+    errors++
+  }
+}
+for (const n of ['list', 'game', 'project']) {
+  const doc = readLexicon(n)
+  if (doc?.defs?.metric || doc?.defs?.main?.record?.properties?.metrics) {
+    console.error(`✗ ${n}: carries metrics, which only number, time and dataset take`)
+    errors++
+  }
+}
+
 if (errors) {
   console.error(`\n${errors} problem(s) found.`)
   process.exit(1)
