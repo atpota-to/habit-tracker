@@ -93,6 +93,71 @@ for (const n of ['list', 'game', 'project']) {
   }
 }
 
+// Private fields (D-26, P8.3): a form column's `visibility`, the private part
+// of a row (`entryPart`, only in the personal space), and the space
+// declarations against their in-app copy, constants/spaces.js SPACE_COLLECTIONS.
+function fail(what) {
+  console.error(`✗ ${what}`)
+  errors++
+}
+{
+  const part = readLexicon('entryPart')?.defs?.main
+  const rec = part?.record || {}
+  const req = rec.required || []
+  const props = rec.properties || {}
+  if (part?.type !== 'record') fail('entryPart: defs.main must be a record')
+  else {
+    for (const k of ['entry', 'tracker', 'fields', 'createdAt']) {
+      if (!req.includes(k)) fail(`entryPart: record.required must include ${k}`)
+    }
+    for (const k of ['entry', 'tracker']) {
+      if (props[k]?.type !== 'string' || props[k]?.format !== 'at-uri') fail(`entryPart: ${k} must be an at-uri string`)
+    }
+    if (props.fields?.type !== 'array' || props.fields?.items?.ref !== 'to.atpota.tracker.entry#fieldValue') {
+      fail('entryPart: fields must be an array of to.atpota.tracker.entry#fieldValue')
+    }
+    const entryMax = readLexicon('entry')?.defs?.main?.record?.properties?.fields?.maxLength
+    if (props.fields?.maxLength !== entryMax) fail(`entryPart: fields.maxLength must match the entry's (${entryMax})`)
+    if (part.key !== readLexicon('entry')?.defs?.main?.key) fail('entryPart: key must match the entry\'s (its rkey is the entry\'s rkey)')
+    if (!readLexicon('entry')?.defs?.fieldValue) fail('entry: #fieldValue, which entryPart refs, is missing')
+  }
+  const personal = readLexicon('personal')?.defs?.main?.collections || []
+  const groupList = readLexicon('group')?.defs?.main?.collections || []
+  if (!personal.includes('to.atpota.tracker.entryPart')) fail('personal: collections must include to.atpota.tracker.entryPart')
+  if (groupList.includes('to.atpota.tracker.entryPart')) fail('group: collections must not include to.atpota.tracker.entryPart (parts live only in the personal space)')
+  const vis = readLexicon('dataset')?.defs?.field?.properties?.visibility
+  if (JSON.stringify(vis?.knownValues) !== JSON.stringify(['public', 'unlisted', 'private']) || vis?.type !== 'string') {
+    fail('dataset: #field.visibility must be a string with knownValues public, unlisted, private')
+  } else if (vis.default !== undefined || vis.enum !== undefined) {
+    fail('dataset: #field.visibility takes no default and no enum (absent means public; knownValues stays open)')
+  } else console.log('✓ dataset #field.visibility (public, unlisted, private; absent = public)')
+  for (const n of ['challenge', 'game']) {
+    const doc = readLexicon(n)
+    const defs = doc?.defs || {}
+    const carries = Object.values(defs).some((d) => d?.properties?.visibility && d?.properties?.key && d?.properties?.label && d?.properties?.type)
+    if (carries) fail(`${n}: its #field copy carries visibility, which only the dataset's #field takes`)
+  }
+}
+// The in-app copy of the space declarations (constants/spaces.js) agrees with
+// the lexicons, item for item and in order. Read as text so this script stays
+// free of the app's module graph.
+{
+  const src = readFileSync(join(root, 'src/constants/spaces.js'), 'utf8')
+  const svc = readFileSync(join(root, 'src/services/trackerService.js'), 'utf8')
+  const ns = (svc.match(/export const NS = '([^']+)'/) || [])[1]
+  const keys = {}
+  const block = (svc.match(/export const TRACKER_COLLECTIONS = \{([\s\S]*?)\n\}/) || [])[1] || ''
+  for (const m of block.matchAll(/^\s*(\w+): `\$\{NS\}\.([\w.]+)`/gm)) keys[m[1]] = `${ns}.${m[2]}`
+  for (const type of ['personal', 'group']) {
+    const re = new RegExp(`\\[SPACE_TYPES\\.${type}\\]: \\[([\\s\\S]*?)\\]`)
+    const list = [...((src.match(re) || [])[1] || '').matchAll(/TRACKER_COLLECTIONS\.(\w+)/g)].map((m) => keys[m[1]] || `?${m[1]}`)
+    const lex = readLexicon(type)?.defs?.main?.collections || []
+    if (JSON.stringify(list) !== JSON.stringify(lex)) {
+      fail(`${type}: SPACE_COLLECTIONS (${list.join(', ')}) differs from the lexicon's collections (${lex.join(', ')})`)
+    } else console.log(`✓ ${type}: SPACE_COLLECTIONS matches the declaration (${lex.length})`)
+  }
+}
+
 if (errors) {
   console.error(`\n${errors} problem(s) found.`)
   process.exit(1)

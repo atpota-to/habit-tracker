@@ -202,6 +202,11 @@
           "type": "boolean",
           "default": false,
           "description": "whether a row must supply this field"
+        },
+        "visibility": {
+          "type": "string",
+          "knownValues": ["public", "unlisted", "private"],
+          "description": "who sees this column's values (decision D-26). Absent = public: the values ride the public entry like the rest of the row. unlisted = still in the public entry, but this app keeps them out of its broadcast surfaces (the feeds, public profiles, Bluesky posts and share cards); NOT hidden from anyone reading the record. private = the values are never in the public entry: they live in a to.atpota.tracker.entryPart with the entry's rkey in the owner's personal space (to.atpota.tracker.personal, skey self), which is access control, not encryption. The column's name, unit, goal and metrics stay in this public record either way. Never more visible than the tracker (on an unlisted tracker a public column reads as unlisted), and meaningless on a tracker kept in a space, whose columns are all private already."
         }
       }
     },

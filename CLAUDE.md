@@ -130,7 +130,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   the update gate), `check-welcome` (landing, first run); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
-  lexicon's `#metric`); the harness's fakes `check-preview-social`.
+  lexicon's `#metric`); private fields `check-private-fields` (a form
+  column's visibility, the split into an entry and its private part, the
+  owner's join, what each audience reads, a metric's and a total's most
+  private input); the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery) and `cd backend && npm run check`
