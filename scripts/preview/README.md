@@ -405,9 +405,9 @@ board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashbo
 
 These look names up in the fixture the targets are shot against, so
 `--variant journal detail:Sky` and `--variant connected settings:Posts` work
-(a tracker only a variant has is named in the file name like any other:
-`tracker-sky-journal`, `tracker-ride-metrics`; another record only a variant
-has keeps its rkey).
+(a record only a variant has keeps its rkey in the file name, as before:
+`list-<rkey>-journal`; a tracker the metrics variant adds is named like any
+other: `tracker-ride-metrics`).
 With `--social` or `--logged-out` (the people's repos are served under
 both), a shortcut can name someone else:
 

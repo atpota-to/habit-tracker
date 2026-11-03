@@ -30,7 +30,9 @@
 //           distance over time; never a mean of per-row ratios
 // `choice` keeps only the entries filed under it (a time category).
 // `aggregation` (sum, mean, max, min, latest, count) is ignored for count and
-// ratio. Backfilled and auto entries count, as they do in every tracker figure.
+// ratio. A temperature never sums (its scale is affine: no Total is offered,
+// and a stored one computes nothing). Backfilled and auto entries count, as
+// they do in every tracker figure.
 //
 // WINDOWS (`period`), on local day keys and an explicit `now`: day = today;
 // week = the current Monday-start week (dates.weekWindow, the week goals and
@@ -136,6 +138,8 @@ export const SERIES_LENGTH = Object.freeze({ day: 7, week: 8, month: 6, year: 5,
 export const RATIO_SCALE = 6
 
 const NO_METRICS = Object.freeze([])
+// Dimensions whose figures go below zero, so a target on one may too.
+const SIGNED = new Set(['temperature', 'elevation'])
 const PERIOD_DAYS = { day: 1, week: 7, month: 31, year: 366 }
 const BUCKET_AGG = { sum: 'sum', mean: 'mean', max: 'max', min: 'min', latest: 'last', count: 'count' }
 const POSSESSIVE = { day: 'Today’s', week: 'This week’s', month: 'This month’s', year: 'This year’s' }
@@ -237,13 +241,25 @@ function rollupAst(tracker, key) {
   return rollupAstsFor([r], Object.keys(fieldScalesOf(fields)))[0]?.ast || null
 }
 
+// Does a metric read a temperature (a measured amount or column)? Its
+// readings sit on an affine scale, so a Total of them means nothing and
+// would print wrong in °F (one reading converts with the 32° offset; a sum
+// of n would need it n times). Its How offers no Total, and a stored Total
+// computes nothing (metricProblem). dataset.inferRollupDimension already
+// refuses a temperature total for the same reason.
+function readsTemperature(tracker, metric) {
+  if (!['value', 'field', 'rollup'].includes(metric?.basis)) return false
+  return measureFor(tracker, metricFigureOpts(metric))?.dimension === 'temperature'
+}
+
 // ---- what a metric is -------------------------------------------------------------
 
 /**
  * What is wrong with a metric on this tracker, or null when it computes:
  * { code, name }. Codes: 'input' (the tracker doesn't take metrics: a yes/no,
  * a rating, a list…), 'basis' (unknown, or not one this substrate reads),
- * 'period', 'aggregation' (unknown), 'choice' (a category the tracker no
+ * 'period', 'aggregation' (unknown, or a Total of temperatures, which adds
+ * nothing true up: name 'sum'), 'choice' (a category the tracker no
  * longer offers, or a choice on a tracker without categories), 'field' and
  * 'over' (a column that is gone or isn't a number), 'rollup' (a total that is
  * gone or doesn't parse). `name` is the word the metric names ('' when none).
@@ -269,6 +285,9 @@ export function metricProblem(tracker, metric) {
     if (!isNumericColumn(columnOf(tracker, metric.field))) return { code: 'field', name: String(metric.field ?? '') }
     if (!isNumericColumn(columnOf(tracker, metric.over))) return { code: 'over', name: String(metric.over ?? '') }
   }
+  // A Total of temperatures (another client's record, or a measure changed
+  // under one): nothing true to print, so nothing is worked out.
+  if (metric.aggregation === 'sum' && readsTemperature(tracker, metric)) return { code: 'aggregation', name: 'sum' }
   return null
 }
 
@@ -549,10 +568,12 @@ function unitBag(unit, base) {
 
 /**
  * How a metric's target is typed: { kind, unit, step, decimals, scale,
- * direction, per? }. `unit` is the viewer's ("km", "/km", "km/h", '' for a
- * duration or a count), `scale` the stored scale (metricTargetScale),
- * `direction` the sensible default ('decrease', At most, for a pace; else
- * 'increase'). The display number by kind: the figure in the viewer's unit
+ * direction, per?, dimension?, signed? }. `unit` is the viewer's ("km",
+ * "/km", "km/h", '' for a duration or a count), `scale` the stored scale
+ * (metricTargetScale), `direction` the sensible default ('decrease', At
+ * most, for a pace; else 'increase'); a measured figure also says its
+ * `dimension` and whether it can be below zero (`signed`: a temperature, an
+ * elevation). The display number by kind: the figure in the viewer's unit
  * (measure, number, speed, ratio), whole seconds (duration: type hours and
  * minutes, duration.hmsToSeconds), seconds per km or mi (pace, `per`; or the
  * typed text through parsePace), a whole number (count). null when the
@@ -573,7 +594,13 @@ export function metricTargetSpec(tracker, metric, opts = {}) {
     return { kind, unit, step: stepFor(unit), decimals: decimalsFor(unit), scale, direction }
   }
   if (kind === 'ratio') return { kind, unit: '', step: 0.01, decimals: 3, scale, direction }
-  if (kind === 'measure') return { kind, unit: figureUnit(tracker, fo), step: figureStep(tracker, fo), decimals: figureDecimals(tracker, fo), scale, direction }
+  if (kind === 'measure') {
+    // A temperature or an elevation can be below zero ("Coldest night at
+    // least -5 °C"): `signed`, so its amount takes a negative figure.
+    const dimension = measureFor(tracker, fo)?.dimension || null
+    const signed = SIGNED.has(dimension)
+    return { kind, unit: figureUnit(tracker, fo), step: figureStep(tracker, fo), decimals: figureDecimals(tracker, fo), scale, direction, dimension, signed }
+  }
   const holder = metric.basis === 'value' ? valueOf(tracker) : metric.basis === 'rollup' ? rollupOf(tracker, metric.field) : columnOf(tracker, metric.field)
   return { kind, unit: String(holder?.unit || ''), step: 1 / 10 ** scale, decimals: Math.min(scale, 3), scale, direction }
 }
@@ -725,8 +752,11 @@ function statusOf(metric, value, target, printer) {
     return shape({ type: 'reach', met: null, progress: 0, target, unit: printer.base, direction: goal.direction })
   }
   const met = goal.direction === 'increase' ? current >= target : current <= target
-  // goals.js's targetFraction from 0: current / target, both ways.
-  const progress = target ? current / target : current === target ? 1 : 0
+  // goals.js's targetFraction from 0: current / target, both ways. A target
+  // at or below zero ("at least 0m", "at least -5 °C") has no fraction of
+  // itself to fill: met is all of it, short is none (never an empty bar on
+  // a met target).
+  const progress = target > 0 ? current / target : met ? 1 : 0
   return shape({
     type: 'reach',
     met,
@@ -906,8 +936,8 @@ export function deriveMetrics(tracker, entries, opts = {}) {
  * What a metric can count on this tracker, in the order the editor offers
  * them: [{ id, label, basis, field?, over?, aggregation?, kind, aggregations,
  * categories }]. `aggregation` is set where the basis implies one (count,
- * ratio); `aggregations` are the How ids that fit ([] where How is hidden);
- * `categories` says a time category may narrow it.
+ * ratio); `aggregations` are the How ids that fit ([] where How is hidden;
+ * no Total for a temperature); `categories` says a time category may narrow it.
  *   number  The amount, Days logged
  *   time    Time, Sessions (each with an optional category)
  *   dataset each numeric column, each total that parses, Rows, and Pace and
@@ -918,7 +948,9 @@ export function deriveMetrics(tracker, entries, opts = {}) {
 export function metricOptions(tracker) {
   if (!offersMetrics(tracker)) return []
   const substrate = substrateOf(tracker)
-  const opt = (o) => ({ aggregations: o.aggregation ? [] : [...HOW], categories: false, ...o, kind: metricKind(tracker, o) })
+  // A temperature's How has no Total (readsTemperature).
+  const howFor = (o) => (o.aggregation ? [] : readsTemperature(tracker, o) ? HOW.filter((a) => a !== 'sum') : [...HOW])
+  const opt = (o) => ({ aggregations: howFor(o), categories: false, ...o, kind: metricKind(tracker, o) })
   if (substrate === 'number') {
     return [opt({ id: 'value', label: 'The amount', basis: 'value' }), opt({ id: 'count', label: 'Days logged', basis: 'count', aggregation: 'count' })]
   }
@@ -968,9 +1000,10 @@ export function metricCategories(tracker) {
 /**
  * A metric with What it counts set to `option` (from metricOptions): its
  * basis, field and over, the aggregation the basis implies (else the metric's
- * own when it is a How choice, else 'sum'), a category kept only where the
- * option takes one. A target is dropped when the option changes (it was
- * typed for another figure); key, label and period are kept.
+ * own when it is one of the option's How choices, else 'sum', or 'mean'
+ * where the option offers no Total: a temperature), a category kept only
+ * where the option takes one. A target is dropped when the option changes
+ * (it was typed for another figure); key, label and period are kept.
  */
 export function withMetricOption(metric, option) {
   const m = isObj(metric) ? metric : {}
@@ -978,7 +1011,8 @@ export function withMetricOption(metric, option) {
   const out = { ...rest, basis: option.basis }
   if (option.field != null) out.field = option.field
   if (option.over != null) out.over = option.over
-  out.aggregation = option.aggregation || (HOW.includes(m.aggregation) ? m.aggregation : 'sum')
+  const how = Array.isArray(option.aggregations) && option.aggregations.length ? option.aggregations : HOW
+  out.aggregation = option.aggregation || (how.includes(m.aggregation) ? m.aggregation : how.includes('sum') ? 'sum' : how.includes('mean') ? 'mean' : how[0])
   if (option.categories && hasText(choice)) out.choice = choice
   if (goal && metricOptionId(m) === option.id) out.goal = goal
   return ordered(out)
@@ -1101,15 +1135,43 @@ export function newMetricKey(label, existing = []) {
   }
 }
 
+// Readings that never add up: a total of them is no figure anyone reads.
+const READINGS = new Set(['temperature', 'speed'])
+
+// Does the tracker's own goal total this option's figure (a reach on its sum)?
+function goalTotals(tracker, option) {
+  const g = valueOf(tracker).goal
+  if (!isObj(g) || g.type !== 'reach' || g.aggregation !== 'sum') return false
+  if (option.basis === 'value') return true
+  return g.basis === option.basis && g.key === option.field
+}
+
+/**
+ * How a fresh metric on `option` (from metricOptions) folds its figure: a
+ * Total, except for a reading that doesn't add up, which starts as an
+ * Average: a temperature or a speed, or a weight unless the tracker's own
+ * goal totals it (a weigh-in, as the tracker's month heading reads an amount
+ * without a summing goal). The option's implied one where it has one.
+ */
+export function freshAggregation(tracker, option) {
+  if (option?.aggregation) return option.aggregation
+  const how = option.aggregations || []
+  if (!how.includes('sum')) return how.includes('mean') ? 'mean' : 'sum'
+  const dim = dimensionOf(tracker, option, option.kind)
+  if (READINGS.has(dim) || (dim === 'mass' && !goalTotals(tracker, option))) return how.includes('mean') ? 'mean' : 'sum'
+  return 'sum'
+}
+
 /**
  * A fresh metric for Add a metric: the first thing the tracker offers (the
- * amount, time, its first numeric column…), a total this week, its suggested
- * name and a key unique among `existing`. null when the tracker takes none.
+ * amount, time, its first numeric column…), this week, a total (an average
+ * for a reading that doesn't add up: freshAggregation), its suggested name
+ * and a key unique among `existing`. null when the tracker takes none.
  */
 export function newMetric(tracker, existing = []) {
   const [first] = metricOptions(tracker)
   if (!first) return null
-  const draft = withMetricOption({ period: 'week', aggregation: 'sum' }, first)
+  const draft = withMetricOption({ period: 'week', aggregation: freshAggregation(tracker, first) }, first)
   const label = suggestedLabel(tracker, draft)
   return ordered({ ...draft, key: newMetricKey(label, existing), label })
 }

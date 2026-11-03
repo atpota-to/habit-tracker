@@ -2081,6 +2081,15 @@ if (esbuild) {
         ok(Array.isArray(m.fields?.metrics) && deq(m.fields.metrics, m.patch.metrics) && m.fields.goal?.targetValue === 20, 'onSaved hears the metrics written (fields.metrics), for the settings draft and its baseline')
         ok(withMetrics.value.metrics[0].goal.targetValue === 10000000, 'the stored tracker it was given is not mutated')
 
+        // The amount counted (How 'count') is a whole number of days at
+        // scale 0, as Days logged is: connecting never reads it as metres.
+        const runsMonth = { key: 'runs', label: 'Days run this month', basis: 'value', aggregation: 'count', period: 'month', goal: { type: 'reach', targetValue: 12, direction: 'increase' } }
+        const counted = await connectIt(measuredRun({ metrics: [longest, runsMonth] }))
+        const [, rm] = counted.patch?.metrics || []
+        ok(counted.done && rm === runsMonth && rm.goal.targetValue === 12, `the amount counted: its 12 days stay 12 (${JSON.stringify(rm)})`)
+        const onlyCounted = await connectIt(measuredRun({ metrics: [runsMonth] }))
+        ok(onlyCounted.done && !('metrics' in (onlyCounted.patch || {})) && !('metrics' in (onlyCounted.fields || {})), 'with nothing else to move, no metrics are written')
+
         // The owner's pin is the figure they read: miles. The metric follows
         // the very `read` the main goal does (the same stored target, the same figure).
         const pinned = await connectIt(measuredRun({ unitOverride: 'mi', goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 10000000, cadence: { frequency: 'weekly' } }, metrics: [longest] }))

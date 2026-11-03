@@ -441,6 +441,7 @@ const H = await import('../src/utils/figureHelpers.js')
 const R = await import('../src/utils/readings.js')
 const GT = await import('../src/utils/goalText.js')
 const EA = await import('../src/utils/entryActions.js')
+const DS = await import('../src/utils/dataset.js')
 const ME = 'did:plc:me'
 const THEM = 'did:plc:them'
 function viewing(system, did, fn) {
@@ -726,6 +727,7 @@ const METRIC_PINS = {
     runLines: 'This month: 47.6 km | Longest day: 10.0 km · at least 10 km',
     rideLines: 'This week’s distance: 57.50 km · at least 60 km | Longest ride: 44.30 km | Speed: 22.5 km/h · at least 25 km/h',
     rideLinesImperial: 'This week’s distance: 35.73 mi · at least 37.28 mi | Longest ride: 27.53 mi | Speed: 14.0 mph · at least 15.5 mph',
+    rideBest: '["Moving time 128 min"]',
   },
 }
 
@@ -898,7 +900,20 @@ await group('metrics on a page and in the list (P8.2)', async () => {
     eq(tp.monthModel(MT_('Run'), ME_('Run'), now, now, { withoutTotal: true }).meta, '7 days', "Run's month heading without its total")
     eq(tp.monthModel(MT_('Run'), ME_('Run'), now, now).meta, '47.6 km · 7 days', '…and with it, unchanged')
     eq(json(tp.metricYields(MT_('Reading'), tilesOf('Reading'))), json({ monthTotal: false, weekRows: [] }), "a category doesn't yield")
-    eq(json(tp.metricYields(MT_('Ride'), tilesOf('Ride'))), json({ monthTotal: false, weekRows: [] }), "a dataset's parts stay whole")
+    eq(json(tp.metricYields(MT_('Ride'), tilesOf('Ride'))), json({ monthTotal: false, weekRows: [] }), "a dataset's month and week parts: nothing yields (its Best is formBests')")
+    // A form's Best (trackerPage#formBests): a column's line yields to a "most, all time" tile on it.
+    const rideBest = tp.formBests(MT_('Ride'), ME_('Ride'), tilesOf('Ride'))
+    ok(!rideBest.some((l) => l.startsWith('Distance ')), `Ride's Best: Distance yields to Longest ride (one fact, one place): ${json(rideBest)}`)
+    ok(rideBest.some((l) => l.startsWith('Moving time ')), '…its other column stays')
+    eq(json(tp.formBests(MT_('Ride'), ME_('Ride'), [])), json(DS.bestPerField(MT_('Ride').value.fields, ME_('Ride'), MT_('Ride'))), 'no tiles: Best as before')
+    eq(json(tp.formBests(MT_('Strength'), ME_('Strength'), tilesOf('Strength'))), json(DS.bestByName(MT_('Strength').value.fields, ME_('Strength'), { tracker: MT_('Strength') })), "Strength's Best by exercise stays whole beside Heaviest")
+    const rideWith = (metrics) => ({ ...MT_('Ride'), value: { ...MT_('Ride').value, metrics } })
+    for (const [aggregation, period] of [['max', 'week'], ['min', 'all']]) {
+      const t = rideWith([{ key: 'w', label: 'Week best', basis: 'field', field: 'distance', aggregation, period }])
+      const ts = tp.metricTiles(t, ME_('Ride'), { now, skip: tp.figureSpec(t, ME_('Ride'), { now }) })
+      ok(ts.length === 1 && tp.formBests(t, ME_('Ride'), ts).some((l) => l.startsWith('Distance ')), `a ${aggregation} ${period} tile on distance leaves Distance's Best`)
+    }
+    pinned('rideBest', json(rideBest), "Ride's Best")
     eq(linesOf('Run').lines.map((l) => l.label).join(','), 'This month,Longest day', "Run's two lines")
     eq(linesOf('Run').lines[1].target, 'at least 10 km', "Longest day's target on its line")
     pinned('runLines', linesOf('Run').lines.map(lineSaid).join(' | '), "Run's lines")

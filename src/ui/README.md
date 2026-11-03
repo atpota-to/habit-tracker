@@ -428,7 +428,7 @@ A heading, an optional action and its content. Artboards: D1, D11, D12, D16, DD3
 
 #### Disclosure (`Disclosure.jsx`)
 A group that folds into one row. Artboard: D4 (a finished check-in on the Trackers list).
-- Props: `{ title, meta, icon, headingLevel = 2, open, defaultOpen = false, onToggle(open), className, children }`
+- Props: `{ title, meta, icon, headingLevel = 2, open, defaultOpen = false, onToggle(open), controls, className, children }`; `controls` is the id of what the row opens when the caller draws it itself, after controls of its own beside the row (the Metrics editor's Move up and Move down sit between the row and its settings), and the Disclosure still draws its own content box, empty
 - States: a 52px `--sunken` row with a 16px radius: the icon, the title at 15/800, the meta at 13/600 `--dim`, a chevron that turns when open (no turn under reduced motion).
 - Accessibility: a button inside a heading with `aria-expanded` and `aria-controls`; the content is rendered only while open.
 
@@ -558,7 +558,7 @@ The week as a real table, one row per tracker grouped by check-in. Artboard: DD1
 A tracker with its one-tap action on the right, and its metrics under it. Artboard: D4 (the metric lines have none, P8.2).
 - Props: `{ as = 'li', color, icon, name, subtitle, href, linkAs, onOpen, action, details, className, ...rest }`; `action` is `{ label?, text?, icon?, onClick?, href?, pressed?, kind?: 'tint'|'toggle'|'solid', wide? }`; `details` is `{ lines: [{ key, label, text, target? }], more? }`: static lines under the row (a tracker's metrics, D-26 B; `utils/boardTiles.js#metricLines` gives up to three and `more`, "and 2 more"), each its label, its figure and an optional target ("Longest day 12.1 km · at least 10 km"). They sit outside the link and the action, starting under the name, laid out by `data-details` on the row (it wraps); left out or with no lines, the row is exactly the one-line row.
 - States: tint action, toggle (an `--line-field` outline; pressed turns it to the tint with a check), solid (Stop while a clock runs); `wide` is 76px for a word with an icon.
-- Accessibility: 58px row (more when the name or subtitle wraps: two lines each, then an ellipsis, so 320px keeps the reading, and more again with `details`); the open target (icon, name, subtitle) is a link or button separate from the 64 by 44 action; the `details` lines are a plain list with no focus stop of their own; a toggle is `aria-pressed` under one name ("Stretch done today"); `label` names an icon-only action. An action whose `href` is the row's own (a project's "Open") is out of the tab order and the accessibility tree, so the page is one stop.
+- Accessibility: 58px row (more when the name or subtitle wraps: two lines each, then an ellipsis, so 320px keeps the reading, and more again with `details`); the open target (icon, name, subtitle) is a link or button separate from the 64 by 44 action; the `details` lines are a plain list with no focus stop of their own; a pointer's tap on them is the open target's click (its modifier keys kept, not when it ends a text selection), so the whole row opens the tracker while the keyboard and the accessibility tree see one stop; a toggle is `aria-pressed` under one name ("Stretch done today"); `label` names an icon-only action. An action whose `href` is the row's own (a project's "Open") is out of the tab order and the accessibility tree, so the page is one stop.
 
 ### Friends and You
 

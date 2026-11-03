@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTrackers } from '../state/trackerStore.js'
-import { rowReading, tileModel } from '../utils/boardTiles.js'
+import { metricLines, rowReading, tileModel } from '../utils/boardTiles.js'
 import { amountStart, dayEntry, realValue } from '../utils/checkinFlow.js'
 import { dayKey } from '../utils/dates.js'
 import { kindOf, previewTracker } from '../utils/trackerForm.js'
@@ -22,13 +22,15 @@ function cardStart(kind, t, entries, now) {
 /**
  * useTrackerSettingsPreview(tracker, draft, fields, entries) → what a
  * tracker's settings preview draws from its own data: `{ tile, subtitle,
- * cardValue, tracker }`, the board tile (`boardTiles.tileModel`), the list
- * row's line (`boardTiles.rowReading`), the figure the check-in card would
- * open on (a count or an amount; else null) and the tracker itself (its
- * glyph: utils/trackerGlyph.js), of the tracker as Save would
- * leave it, over the entries it already holds. The same figures the board,
- * the list and the check-in show, so the preview never draws a placeholder
- * that reads as one of them.
+ * details, cardValue, tracker }`, the board tile (`boardTiles.tileModel`),
+ * the list row's line (`boardTiles.rowReading`), the metric lines under that
+ * row (`boardTiles.metricLines`, D-26 B; null when it has none to show, so a
+ * tracker without metrics draws the one-line row), the figure the check-in
+ * card would open on (a count or an amount; else null) and the tracker
+ * itself (its glyph: utils/trackerGlyph.js), of the tracker as Save would
+ * leave it (the draft's metrics too), over the entries it already holds. The
+ * same figures the board, the list and the check-in show, so the preview
+ * never draws a placeholder that reads as one of them.
  * null until the tracker and its draft are known.
  */
 export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
@@ -42,7 +44,14 @@ export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
     const now = new Date()
     const ctx = { trackers, entriesByTracker }
     const list = entries || []
-    return { tile: tileModel(t, list, { now, ctx }), subtitle: rowReading(t, list, { now, ctx }), cardValue: cardStart(kindOf(draft), t, list, now), tracker: t }
+    return {
+      tile: tileModel(t, list, { now, ctx }),
+      subtitle: rowReading(t, list, { now, ctx }),
+      // `entries`, not `list`: entries not loaded yet draw no lines (rule 9).
+      details: metricLines(t, entries, { now }),
+      cardValue: cardStart(kindOf(draft), t, list, now),
+      tracker: t,
+    }
     // `units`: the figures read the viewer's system, which the store sets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracker, draft, fields, entries, trackers, entriesByTracker, units])

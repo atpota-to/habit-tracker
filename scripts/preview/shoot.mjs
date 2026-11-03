@@ -1431,11 +1431,21 @@ async function main() {
   // people's repos) in the people's records too; --all's signed-out rows
   // are Mira's.
   const targetFixture = opts.variant ? buildFixture(PREVIEW_DID, now, { variant: opts.variant }) : baseFixture
-  // A tracker only a variant adds (the metrics variant's Ride) is named too,
-  // so its shots read tracker-ride-…, not dataset-<rkey>-….
-  if (opts.variant) for (const t of targetFixture.snapshot.trackers) {
-    const rkey = t.rkey || splitUri(t.uri)?.rkey
-    if (!names.has(rkey)) names.set(rkey, { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
+  // A tracker the metrics variant adds (Ride) is named too, so its shots
+  // read tracker-ride-…, not dataset-<rkey>-…. Only those: a tracker an
+  // older variant adds (journal's Sky, connected's Posts) keeps its
+  // <collection>-<rkey> name, as before P8.2, so shots pair across it.
+  const variantFlags = String(opts.variant || '')
+    .split(',')
+    .map((f) => f.trim())
+    .filter(Boolean)
+  if (variantFlags.includes('metrics')) {
+    const rest = variantFlags.filter((f) => f !== 'metrics').join(',') || 'artboard'
+    const without = new Set(buildFixture(PREVIEW_DID, now, { variant: rest }).snapshot.trackers.map((t) => t.rkey || splitUri(t.uri)?.rkey))
+    for (const t of targetFixture.snapshot.trackers) {
+      const rkey = t.rkey || splitUri(t.uri)?.rkey
+      if (!without.has(rkey) && !names.has(rkey)) names.set(rkey, { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
+    }
   }
   const baseSocial = opts.social || opts.loggedOut || opts.all ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)

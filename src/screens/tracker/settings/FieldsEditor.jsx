@@ -9,11 +9,18 @@
 // artboard, built from Select and Button). It is fixed with the column's
 // type once it holds data, its unit staying open. A total's measure is
 // worked out from what it multiplies (utils/dataset.js), never chosen.
+//
+// A form's duration column names its unit (P8.2): min, h or s, so a
+// metric reads its figures as time (Pace and Speed beside a distance, a
+// total in hours and minutes). A new one counts minutes. It is fixed with
+// the column's type once it holds data: a minute read as an hour would
+// change every figure logged. A game's duration column is left as it was.
 import { forwardRef, useId, useMemo, useRef } from 'react'
 import { Button, Checkbox, Field, FieldLabel, Icons, Segmented, Select, Stepper } from '../../../ui'
 import { FIELD_TYPES, isValidExpr, numericFieldKeys, serializeFields, slug } from '../../../utils/dataset.js'
 import { columnMeasure, precisionOptions } from '../../../utils/trackerForm.js'
 import { DIMENSIONS, DIMENSION_ORDER, recogniseUnit, unitsForDimension } from '../../../utils/units.js'
+import { durationUnitSeconds } from '../../../utils/trackerMetrics.js'
 import { generateRkey } from '../../../utils/tid.js'
 import WordsEditor from './WordsEditor.jsx'
 import s from './Form.module.css'
@@ -115,11 +122,43 @@ export function MeasureOffer({ offer, onMeasure, focusRef }) {
   )
 }
 
-// A column given another type: only a number measures, so the keys go.
-function withType(row, type) {
-  if (type === 'number' || (row.dimension === undefined && row.unitPick === undefined)) return { ...row, type }
-  const { dimension, unitPick, ...rest } = row
-  return { ...rest, type }
+/**
+ * A form's duration column's units, each its own word as a figure prints it
+ * ("72 min") and as it is stored, the way a measured column's select reads
+ * "km": short enough for the Unit beside How precise on a phone.
+ */
+export const DURATION_UNITS = ['min', 'h', 's'].map((id) => ({ value: id, label: id }))
+/** What a new duration column counts until its owner picks another. */
+export const DEFAULT_DURATION_UNIT = 'min'
+
+// The units offered, and the one a column holds when it isn't one of them
+// (a record made elsewhere: "mins", or none at all), so the select shows it.
+function durationUnitOptions(unit) {
+  return DURATION_UNITS.some((o) => o.value === unit) ? DURATION_UNITS : [{ value: unit, label: unit || 'None' }, ...DURATION_UNITS]
+}
+
+/** A duration column's Unit select (a form's): min, h or s, a field in the free-text Unit's place. */
+function DurationUnit({ value, onChange }) {
+  const id = useId()
+  return (
+    <div className={s.group}>
+      <FieldLabel htmlFor={id}>Unit</FieldLabel>
+      <Select id={id} label="Unit" look="field" value={value} options={durationUnitOptions(value)} onChange={onChange} />
+    </div>
+  )
+}
+
+// A column given another type: only a number measures, so the keys go. A
+// form's column made a duration counts minutes unless its unit already
+// names a time (`timeUnit`: a form's, never a game's).
+function withType(row, type, { timeUnit = false } = {}) {
+  let out = { ...row, type }
+  if (type !== 'number' && (row.dimension !== undefined || row.unitPick !== undefined)) {
+    const { dimension, unitPick, ...rest } = out
+    out = rest
+  }
+  if (timeUnit && type === 'duration' && durationUnitSeconds(out.unit) == null) out = { ...out, unit: DEFAULT_DURATION_UNIT }
+  return out
 }
 
 function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, noun, measures = false, onMeasure }) {
@@ -136,6 +175,11 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
   const cm = measures && isNumber ? columnMeasure(row) : null
   const canMeasure = measures && isNumber && !locked
   const measure = (dimension, unit = null) => onMeasure?.(row.id, dimension, unit)
+  // A form's duration column names its unit (min, h, s); a stored one
+  // without a unit, and a game's, read as they always have.
+  const timeUnit = measures && row.type === 'duration'
+  const durationUnit = String(row.unit || '').trim()
+  const lockedUnit = locked && timeUnit && durationUnit !== ''
   // The list item stays a list item (a list holds items); the group inside
   // it names its fields by the column ("Exercise, Name").
   return (
@@ -176,14 +220,26 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
                 <span className={s.readValue}>{DIMENSIONS[cm.dimension].label}</span>
               </div>
             )}
-            {/* One lock line for the column: its type, and its precision or what it measures where it has one. */}
+            {lockedUnit && (
+              <div className={s.readRow}>
+                <span className={s.readTitle}>Unit</span>
+                <span className={s.readValue}>{durationUnit}</span>
+              </div>
+            )}
+            {/* One lock line for the column: its type, and its precision, unit or what it measures where it has one. */}
             <p className={s.lock}>
               <Icons.lock size={14} />
-              <span>{cm ? 'Type and what it measures are fixed once you log' : `${hasPrecision ? 'Type and precision are fixed' : 'Fixed'} once you ${noun === 'Score' ? 'play' : 'log'}`}</span>
+              <span>
+                {cm
+                  ? 'Type and what it measures are fixed once you log'
+                  : lockedUnit
+                    ? 'Type, unit and precision are fixed once you log'
+                    : `${hasPrecision ? 'Type and precision are fixed' : 'Fixed'} once you ${noun === 'Score' ? 'play' : 'log'}`}
+              </span>
             </p>
           </div>
         ) : (
-          <Select label="Type" lead="Type" look="outline" value={row.type || 'number'} options={TYPE_OPTIONS} onChange={(type) => onChange(withType(row, type))} />
+          <Select label="Type" lead="Type" look="outline" value={row.type || 'number'} options={TYPE_OPTIONS} onChange={(type) => onChange(withType(row, type, { timeUnit: measures }))} />
         )}
         {canMeasure && <MeasuresSelect ref={measuresRef} value={cm?.dimension || ''} note={cm ? MEASURE_FIXED_NOTE : undefined} onChange={(dim) => measure(dim)} />}
         {cm && <MeasuredUnit dimension={cm.dimension} value={cm.unit} onChange={(unit) => measure(cm.dimension, unit)} />}
@@ -199,6 +255,11 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
                   autoComplete="off"
                   onChange={(e) => set({ unit: e.target.value })}
                 />
+              </div>
+            )}
+            {timeUnit && !locked && (
+              <div className={s.pairNarrow}>
+                <DurationUnit value={durationUnit} onChange={(unit) => set({ unit })} />
               </div>
             )}
             <div className={s.pairWide}>
@@ -300,7 +361,8 @@ function Total({ row, index, onChange, onRemove, keys, keepKey }) {
  *   game's scored column once matches exist; the caller says why);
  *   measures: a number column can measure (a form's, D-24; a game's never),
  *   each change through onMeasure (trackerForm.setColumnMeasure, so a goal
- *   bound to the column moves with it)
+ *   bound to the column moves with it), and a duration column names its
+ *   unit (min, h or s; P8.2), so a metric reads it as time
  */
 export default function FieldsEditor({
   fields = [],

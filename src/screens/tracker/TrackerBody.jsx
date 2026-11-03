@@ -28,6 +28,7 @@ import { substrateOf } from '../../constants/kinds.js'
 import {
   askedIn,
   figureSpec,
+  formBests,
   goalRowWords,
   heroModel,
   metricTiles,
@@ -40,7 +41,7 @@ import {
 } from '../../utils/trackerPage.js'
 import { metricsOf } from '../../utils/trackerMetrics.js'
 import { dayKey, shortDate } from '../../utils/dates.js'
-import { bestByName, bestPerField, lastSession } from '../../utils/dataset.js'
+import { lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
 import { hasConnection } from '../../utils/connection.js'
 import { sourceOf } from '../../utils/connectionForm.js'
@@ -191,12 +192,12 @@ function NumberWeek({ tracker, entries, now, headingLevel, without = NO_ROWS }) 
   )
 }
 
-function DatasetParts({ tracker, entries, headingLevel }) {
+function DatasetParts({ tracker, entries, headingLevel, tiles }) {
   const fields = tracker.value?.fields || []
   const last = lastSession(entries)
   // The tracker goes along so a measured column reads in the reader's units.
-  const best = bestByName(fields, entries, { tracker })
-  const bests = best.length ? best : bestPerField(fields, entries, tracker)
+  // Best by name, else by column, less a column's line a tile prints (formBests).
+  const bests = formBests(tracker, entries, tiles)
   if (!last.rows.length) return null
   return (
     <>
@@ -261,7 +262,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
       <AboutRows tracker={tracker} editable={editable} />
       {substrate === 'number' && !compact && <NumberWeek {...props} without={yields.weekRows} />}
       {substrate === 'time' && <TimeParts {...props} />}
-      {substrate === 'dataset' && !compact && <DatasetParts {...props} />}
+      {substrate === 'dataset' && !compact && <DatasetParts {...props} tiles={tiles} />}
       {substrate === 'game' && <GameParts {...props} />}
       {history && substrate !== 'project' && <History tracker={tracker} entries={entries} now={now} compact={compact} headingLevel={headingLevel} />}
     </div>

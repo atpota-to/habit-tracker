@@ -22,7 +22,9 @@ import {
   MAX_METRICS,
   PERIOD_WORDS,
   deriveMetric,
+  freshAggregation,
   metricGoalOf,
+  metricKind,
   metricOptionId,
   metricOptions,
   metricProblem,
@@ -32,10 +34,12 @@ import {
   metricTargetToDisplay,
   metricTargetToStored,
   newMetric,
+  newMetricKey,
   offersMetrics,
   suggestedLabel,
   withMetricOption,
 } from './trackerMetrics.js'
+import { figureSpec, repeatsFigure } from './trackerPage.js'
 import { clampText } from './trackerDraft.js'
 import { toStored } from './scale.js'
 
@@ -62,16 +66,46 @@ export function metricsSectionOffered(spec, metrics = []) {
   return offersMetrics(spec) || listOf(metrics).length > 0
 }
 
+// The periods Add a metric tries, in order, before the next option.
+const ADD_PERIODS = ['week', 'month', 'year', 'all', 'day']
+
+// What a metric reads, for telling two apart: What it counts, the category, How and Over.
+const readsAs = (m) => `${metricOptionId(m)}|${hasText(m?.choice) ? m.choice : ''}|${m?.aggregation ?? ''}|${m?.period ?? ''}`
+
 /**
  * Add a metric: the tracker's first option, a total this week, its suggested
- * name and a key unique among the others. `{ metrics, added }`, or null at
- * eight or when the tracker takes none.
+ * name and a key unique among the others (trackerMetrics#newMetric). One
+ * fact, one place: when that would print what the tracker's head or its row
+ * in Trackers already prints (trackerPage#figureSpec, repeatsFigure: a time
+ * tracker's week, a weekly summing goal's total), or what a metric in the
+ * list already reads, it takes the next period (this month, this year, all
+ * time, today), then the next option, so the first metric an owner adds
+ * shows on the page. newMetric's when every one is taken. `{ metrics, added
+ * }`, or null at eight or when the tracker takes none.
+ *
+ * @param {{ entries?: object[]|null, now?: Date }} [opts] the tracker's
+ *   entries, for a time tracker's row (today's time when there is some)
  */
-export function addMetric(spec, metrics) {
+export function addMetric(spec, metrics, { entries = null, now = new Date() } = {}) {
   const list = listOf(metrics)
   if (list.length >= MAX_METRICS) return null
-  const added = newMetric(spec, list)
-  if (!added) return null
+  const fallback = newMetric(spec, list)
+  if (!fallback) return null
+  const shown = [figureSpec(spec, entries, { now, where: 'head' }), figureSpec(spec, entries, { now, where: 'row' })]
+  const taken = new Set(list.filter(isObj).map(readsAs))
+  const free = (m) => !shown.some((f) => repeatsFigure(f, m)) && !taken.has(readsAs(m))
+  let added = free(fallback) ? fallback : null
+  for (const option of added ? [] : metricOptions(spec)) {
+    for (const period of ADD_PERIODS) {
+      const draft = withMetricOption({ period, aggregation: freshAggregation(spec, option) }, option)
+      if (!free(draft)) continue
+      const label = suggestedLabel(spec, draft)
+      added = { key: newMetricKey(label, list), label, ...draft }
+      break
+    }
+    if (added) break
+  }
+  added = added || fallback
   return { metrics: [...list, added], added }
 }
 
@@ -162,6 +196,12 @@ export function editMetric(spec, metric, change = {}) {
   } else if ('aggregation' in change) {
     if (IMPLIED.has(before.basis) || !hasText(change.aggregation) || before.aggregation === change.aggregation) return metric
     after = { ...before, aggregation: change.aggregation }
+    // A target typed for another figure goes: a count's 12 days is no 12 mm
+    // under a Total (a change of what it is typed in, or of its scale).
+    if ('goal' in after && (metricKind(spec, before) !== metricKind(spec, after) || metricTargetScale(spec, before) !== metricTargetScale(spec, after))) {
+      const { goal, ...rest } = after
+      after = rest
+    }
   } else if ('period' in change) {
     if (!hasText(change.period) || before.period === change.period) return metric
     after = { ...before, period: change.period }
@@ -298,6 +338,8 @@ const PROBLEM_WORDS = {
 /** What is wrong with a metric, in its row's words (metricProblem's code); '' when nothing. */
 export function metricProblemWords(problem) {
   if (!problem) return ''
+  // A Total of temperatures (metricProblem's aggregation 'sum'): readings don't add.
+  if (problem.code === 'aggregation' && problem.name === 'sum') return 'A temperature doesn’t add up'
   return PROBLEM_WORDS[problem.code] || PROBLEM_WORDS.basis
 }
 

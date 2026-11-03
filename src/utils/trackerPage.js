@@ -11,6 +11,7 @@
 //   figureSpec(...)        the head's or the row's figure, as a metric would say it
 //   metricTiles(...)       a tracker's metrics as tiles (D-26 A, P8.2)
 //   metricYields(...)      what the page's own parts leave to a tile
+//   formBests(...)         a form's Best, less a column's row a tile prints
 //   historyItems(...)      every entry, newest first, as lines
 //   mainAction(...)        the foot: the main action and the quick pick
 //   missingState(...)      why one of your records isn't in the store yet
@@ -36,7 +37,7 @@ import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
 import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
 import { isSpaceUri } from './spaceUri.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
-import { lastSession, namingField, fieldDisplay } from './dataset.js'
+import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from './dataset.js'
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale } from './figures.js'
 import { measuredChange } from './figureHelpers.js'
@@ -860,8 +861,8 @@ export function metricTiles(tracker, entries, { now = new Date(), live = null, s
  * of the amount or the time, where the heading prints one. `weekRows`: the
  * labels of a number tracker's week rows (weekStats) a tile prints: Total and
  * Best day where the week adds up, Average where it doesn't, Days logged.
- * Breakdowns stay whole (time's categories, a dataset's Best). Only a tracker
- * with tiles changes.
+ * Breakdowns stay whole (time's categories, a form's Best by name); a form's
+ * Best by column is formBests'. Only a tracker with tiles changes.
  *
  * @param {Array} tiles  what metricTiles gave, as shown
  */
@@ -884,6 +885,35 @@ export function metricYields(tracker, tiles) {
     if (has((m) => (m.basis === 'count' || (m.basis === 'value' && m.aggregation === 'count')) && m.period === 'week')) weekRows.push('Days logged')
   }
   return { monthTotal, weekRows }
+}
+
+/**
+ * A form's Best section, as lines: the best each named row has reached
+ * ("Squat 85 kg (Aug 28)", dataset.js#bestByName), else the best each column
+ * has held ("Distance 44.30 km", bestPerField). A breakdown by name stays
+ * whole. A column's line goes when a shown tile prints the same figure, that
+ * column at its most over all time ("Longest ride 44.30 km": one fact, one
+ * place), and [] when every line has gone. Only a form with such a tile
+ * changes.
+ *
+ * @param {Array} tiles  what metricTiles gave, as shown
+ */
+export function formBests(tracker, entries = [], tiles = NO_TILES) {
+  const fields = tracker?.value?.fields || []
+  const byName = bestByName(fields, entries, { tracker })
+  if (byName.length) return byName
+  const all = bestPerField(fields, entries, tracker)
+  const shown = new Set(
+    (Array.isArray(tiles) ? tiles : [])
+      .map((t) => t?.metric)
+      .filter((m) => m && m.basis === 'field' && m.aggregation === 'max' && m.period === 'all' && !hasChoice(m))
+      .map((m) => m.field),
+  )
+  if (!shown.size || !all.length) return all
+  // The line bestPerField prints for each such column, worked out alone
+  // (a pool of one column is that column), so the same words drop out.
+  const gone = new Set(fields.filter((f) => shown.has(f.key)).flatMap((f) => bestPerField([f], entries, tracker)))
+  return all.filter((line) => !gone.has(line))
 }
 
 /* ==========================================================================

@@ -76,15 +76,34 @@ export default function MetricTiles({ tiles, tracker, compact = false, hold = nu
   if (compact) {
     const rows = (
       <List label="Metrics">
-        {list.map((t) => (
-          <ListRow
-            key={t.key}
-            size={t.subNote ? 'auto' : 'sm'}
-            title={t.label}
-            value={loading || t.pending ? <Skeleton width={56} height={14} className={s.pendingRow} /> : t.reading}
-            subtitle={keepUnit(t.subNote) || undefined}
-          />
-        ))}
+        {list.map((t) => {
+          const wait = loading || t.pending
+          const figure = wait ? <Skeleton width={56} height={14} className={s.pendingRow} /> : t.reading
+          const note = keepUnit(t.subNote) || undefined
+          // A row with a note draws it under the name and the figure on the
+          // right, so it is read in one run in a tile's order instead: the
+          // name, the figure, then the note ("This week’s distance, 57.50
+          // km, At least 60 km"), the drawn parts hidden from it.
+          const said = note ? [t.label, wait ? '' : t.reading, t.subNote].filter(Boolean).join(', ') : null
+          return (
+            <ListRow
+              key={t.key}
+              size={note ? 'auto' : 'sm'}
+              title={
+                said ? (
+                  <>
+                    <span aria-hidden="true">{t.label}</span>
+                    <span className="sr">{said}</span>
+                  </>
+                ) : (
+                  t.label
+                )
+              }
+              value={said ? <span aria-hidden="true">{figure}</span> : figure}
+              subtitle={said ? <span aria-hidden="true">{note}</span> : note}
+            />
+          )
+        })}
       </List>
     )
     return pending ? <Loading label="Loading the figures">{rows}</Loading> : rows

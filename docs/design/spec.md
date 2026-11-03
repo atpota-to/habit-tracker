@@ -650,7 +650,14 @@ Just you).
     "Type and what it measures are fixed once you log", and its Unit stays
     open. A total's dimension is worked out from its sum, never chosen: one
     measured column times columns or numbers that measure nothing (reps ×
-    weight is a weight); anything else measures nothing.
+    weight is a weight); anything else measures nothing. A duration column
+    has a Unit select of its own beside How precise, min, h or s (a new one
+    counts minutes), so a metric reads it as time (Pace and Speed beside a
+    distance column, a total in hours and minutes). Once it holds data its
+    Unit is a read row and the lock line reads "Type, unit and precision
+    are fixed once you log". A stored duration column without a unit keeps
+    none (its select shows None first); a game's duration column has no
+    Unit.
   - **Start something together.** An amount from scratch has the same
     Measures select and the same offer. A measured challenge has no Unit
     and no precision, its target is typed in your unit, and it carries a
@@ -694,8 +701,10 @@ Just you).
     heading's total, and the week's Total, Best day, Average and Days
     logged, yield to a tile that prints the same figure (only a tracker
     with metrics changes). Breakdowns stay whole: a time tracker's
-    categories and a form's Best, so "Fiction this week" sits beside
-    Reading's category row.
+    categories and a form's Best by name, so "Fiction this week" sits
+    beside Reading's category row. A form with no naming column has a Best
+    line per column, and a column's line yields to a tile printing that
+    column at its most over all time ("Longest ride").
   - **A broken metric**, one naming a column, total or category that is
     gone, computes nothing: the page and the list leave it out, its row in
     settings says why ("Its column is gone", "Its total is gone", "Its
@@ -1404,11 +1413,15 @@ accessibility, product and privacy, a first-time user) led to:
     - **No artboard** draws the tiles, the lines or the editor; they wait
       on an owner review.
     - **Pace and Speed** need a duration column whose unit is a time unit
-      (min, h, s): a blank unit is not read as time. The form editor has no
-      Unit on a duration column, so a form made in the app can't offer
-      them until workouts (P8.5) or a Unit select there. Open for the
-      owner.
+      (min, h, s); the form editor's duration Unit gives a new one min, so
+      a form made in the app offers them. A blank unit is still not read
+      as time. Unit words as labels (min, h, s, not Minutes) so they fit
+      beside How precise on a phone: open for the owner.
     - **A metric repeating the head** (or the row) shows only in settings.
+      Add a metric never starts as one (it takes the next period, then the
+      next option, and skips what the list already reads:
+      `utils/metricForm.js#addMetric`), so only a metric the owner sets up
+      that way hides.
     - **The per-period series** the model works out for each metric (7
       days, 8 weeks, 6 months, 5 years, or 12 months for all time) is drawn
       nowhere yet; Areas (P8.4) may use it.

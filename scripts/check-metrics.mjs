@@ -626,6 +626,58 @@ group('the names offered', () => {
   eq(one(ride(), [], metric({ label: '  ', basis: 'field', field: 'distance' })).label, 'This week’s distance', 'a blank label reads its suggestion')
 })
 
+group('readings that don’t add up, and targets at or below zero', () => {
+  // A temperature (°C, base at scale 2): its scale is affine, so a Total of
+  // readings means nothing and would misprint in °F (the 32° offset once,
+  // not once a reading). No Total is offered, and a stored one computes nothing.
+  const temp = (extra = {}) => ({ uri: `at://${ME}/to.atpota.tracker.number/3ktemp`, substrate: 'number', value: { name: 'Overnight', inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2, ...extra } })
+  const temps = [day('2026-10-16', 300), day('2026-10-17', 450), day('2026-10-18', -120)]
+  eq(X.metricOptions(temp()).find((o) => o.id === 'value').aggregations, ['mean', 'max', 'min', 'latest'], 'no Total for a temperature')
+  const total = metric({ aggregation: 'sum' })
+  eq(X.metricProblem(temp(), total), { code: 'aggregation', name: 'sum' }, 'a stored Total of temperatures is broken')
+  const tt = one(temp(), temps, total, I)
+  eq([tt.broken, tt.value, tt.text, tt.status.indeterminate, tt.series.length], [true, null, '', true, 0], 'and computes nothing')
+  eq([one(temp(), temps, metric({ aggregation: 'mean' }), M).text, one(temp(), temps, metric({ aggregation: 'mean' }), I).text], ['2.1 °C', '35.8 °F'], 'an average converts as one reading')
+  eq(one(temp(), temps, metric({ aggregation: 'min' }), I).text, '29.8 °F', 'the coldest too')
+  const brew = { uri: `at://${ME}/to.atpota.tracker.dataset/3kbrew`, substrate: 'dataset', value: { name: 'Brew', inputMethod: 'form', fields: [{ key: 'temp', label: 'Mash', type: 'number', dimension: 'temperature', unit: '°C', scale: 2 }, { key: 'litres', label: 'Volume', type: 'number', dimension: 'volume', unit: 'ml', scale: 0 }] } }
+  eq(X.metricOptions(brew).find((o) => o.id === 'field:temp').aggregations, ['mean', 'max', 'min', 'latest'], 'nor for a temperature column')
+  eq(X.metricOptions(brew).find((o) => o.id === 'field:litres').aggregations, ['sum', 'mean', 'max', 'min', 'latest'], 'a volume column keeps it')
+  const toTemp = X.withMetricOption({ key: 'k', basis: 'field', field: 'litres', aggregation: 'sum', period: 'week' }, X.metricOptions(brew).find((o) => o.id === 'field:temp'))
+  eq(toTemp.aggregation, 'mean', 'a Total moved onto a temperature becomes an Average')
+  eq(X.withMetricOption({ key: 'k', basis: 'field', field: 'litres', aggregation: 'max', period: 'week' }, X.metricOptions(brew).find((o) => o.id === 'field:temp')).aggregation, 'max', 'a Most stays a Most')
+
+  // A fresh metric on a reading that doesn't add up starts as an Average.
+  eq([X.newMetric(temp(), []).aggregation, X.newMetric(temp(), []).label], ['mean', 'Daily average this week'], 'a temperature: an average')
+  eq(X.newMetric(brew, []).aggregation, 'mean', 'a temperature column too')
+  const weigh = (extra = {}) => ({ uri: `at://${ME}/to.atpota.tracker.number/3kweigh`, substrate: 'number', value: { name: 'Weight', inputMethod: 'value', dimension: 'mass', unit: 'g', scale: 1, ...extra } })
+  eq(X.newMetric(weigh(), []).aggregation, 'mean', 'a weigh-in: an average')
+  eq(X.newMetric(weigh({ goal: { type: 'reach', aggregation: 'sum', targetValue: 1000000, direction: 'increase' } }), []).aggregation, 'sum', 'a weight its goal totals: a total')
+  eq(X.newMetric({ uri: `at://${ME}/to.atpota.tracker.number/3ksp`, substrate: 'number', value: { name: 'Top speed', inputMethod: 'value', dimension: 'speed', unit: 'm/s', scale: 3 } }, []).aggregation, 'mean', 'a speed: an average')
+  eq([X.newMetric(runM(), []).aggregation, X.newMetric(run(), []).aggregation, X.newMetric(ride(), []).aggregation], ['sum', 'sum', 'sum'], 'a distance and a free-text amount still total')
+  eq([X.freshAggregation(temp(), X.metricOptions(temp())[0]), X.freshAggregation(runM(), X.metricOptions(runM())[0]), X.freshAggregation(runM(), X.metricOptions(runM())[1])], ['mean', 'sum', 'count'], 'freshAggregation: the same rule for any option, a count’s own')
+
+  // A target can be below zero where the figure can (signed).
+  const cold = metric({ key: 'cold', aggregation: 'min', goal: { type: 'reach', targetValue: -500, direction: 'increase' } })
+  const ts = X.metricTargetSpec(temp(), cold, M)
+  eq([ts.kind, ts.dimension, ts.signed, ts.unit], ['measure', 'temperature', true, '°C'], 'a temperature target is signed')
+  eq([X.metricTargetSpec(runM(), metric(), M).signed, X.metricTargetSpec(runM(), metric(), M).dimension], [false, 'distance'], 'a distance target is not')
+  eq([X.metricTargetToStored(temp(), cold, -5, M), X.metricTargetToStored(temp(), cold, -5, I)], [-500, -2056], '-5 °C, and -5 °F, stored in °C')
+  eq(X.metricTargetText(temp(), cold, -500, I), '23 °F', '-5 °C reads 23 °F')
+
+  // A met target at or below zero fills its bar (never an empty bar while met).
+  const coldest = one(temp(), temps, cold, M)
+  eq([coldest.value, coldest.status.met, coldest.status.progress, coldest.targetWords], [-1.2, true, 1, 'at least -5 °C'], 'at least -5 °C at -1.2 °C: met, the bar full')
+  const colder = one(temp(), temps, metric({ aggregation: 'min', goal: { type: 'reach', targetValue: 0, direction: 'increase' } }), M)
+  eq([colder.status.met, colder.status.progress], [false, 0], 'at least 0 °C at -1.2 °C: short, the bar empty')
+  const zero = one(work, workEntries, metric({ goal: { type: 'reach', targetValue: 0, direction: 'increase' } }))
+  eq([zero.status.met, zero.status.progress, zero.targetWords], [true, 1, 'at least 0m'], 'at least 0m of time: met, the bar full')
+  const under = one(temp(), temps, metric({ aggregation: 'max', goal: { type: 'reach', targetValue: -200, direction: 'decrease' } }), M)
+  eq([under.status.met, under.status.progress], [false, 0], 'at most -2 °C at 4.5 °C: over')
+  const up = one(runM(), runMEntries, metric({ goal: { type: 'reach', targetValue: 20000000, direction: 'increase' } }))
+  ok(near(up.status.progress, up.status.current / 20000), `a positive target is still current over target (${up.status.progress})`)
+})
+
+
 group('copies: a challenge template carries no metrics', () => {
   ok(!TEMPLATE_KEYS.includes('metrics'), 'TEMPLATE_KEYS leaves metrics out')
   ok(!('metrics' in templateFromTracker(run({ metrics: [metric()] }))), 'templateFromTracker drops them')

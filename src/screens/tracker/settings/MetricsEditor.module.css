@@ -32,14 +32,48 @@
   min-width: 0;
 }
 
-/* A long reading ("It counts something this tracker doesn't have") wraps
-   beside the name rather than pushing the row past the screen's edge. */
+/* The row's name, its reading and its chevron. The name keeps its words
+   whole (WCAG 1.4.10: at 320px, 400% zoom, "Longest ride" never reads
+   "Long / est"): it is at least its longest word wide, and breaks a word
+   only when one is wider than the row. The reading sits at the right
+   while it fits beside that; when it doesn't (a long reading, "It counts
+   something this tracker doesn't have"), and always under 360px, it drops
+   under the name. The chevron keeps the right edge, centred on the row. */
+.disclosure > :first-child > button {
+  position: relative;
+  flex-wrap: wrap;
+  align-content: center;
+  row-gap: 2px;
+  /* The chevron's 16px and the 10px gap before it, then the row's 12px. */
+  padding: 6px calc(12px + 16px + 10px) 6px 14px;
+}
+
+.disclosure > :first-child > button > span:first-child {
+  min-width: auto;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
 .disclosure > :first-child > button > span:nth-child(2):not(:last-child) {
   flex: 0 1 auto;
-  min-width: 0;
-  max-width: 55%;
-  text-align: right;
-  overflow-wrap: anywhere;
+  min-width: auto;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.disclosure > :first-child > button > span:last-child {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+}
+
+@media (max-width: 359px) {
+  .disclosure > :first-child > button > span:nth-child(2):not(:last-child) {
+    flex-basis: 100%;
+  }
 }
 
 /* Move up on the first metric, down on the last: they do nothing

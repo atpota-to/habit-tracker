@@ -14,9 +14,13 @@
 // converts every figure). A name that follows its choices changes with them.
 //
 // The editor emits only the owner's edits, never on opening, so settings
-// that hold metrics open clean. Nothing unsaved lives in a Disclosure (its
-// content renders only while open): the list and which rows are open live
-// here, the edits in the page's draft until its one Save.
+// that hold metrics open clean. Nothing unsaved lives in a row (its
+// settings render only while open): the list and which rows are open live
+// here, the edits in the page's draft until its one Save. An open row's
+// settings are drawn by this editor after the row's Move up and Move down,
+// not in the Disclosure's own slot, so the reading and Tab order is the
+// drawn order (the row, its buttons, its settings); the row names them
+// (`controls`).
 import { useId, useRef, useState } from 'react'
 import { Button, Disclosure, Field, FieldLabel, IconButton, Icons, Segmented, Select, Stepper } from '../../../ui'
 import { pushToast } from '../../../state/toastStore.js'
@@ -75,6 +79,8 @@ function withCurrent(options, value, words) {
 function TargetAmount({ target, period, onAmount }) {
   const ts = target.spec
   const display = Number(target.display) || 0
+  // A time or a pace is never nothing ("at least 0m" is met by no time at
+  // all): each of the pair stops at its first step while the other is at 0.
   if (ts.kind === 'duration') {
     const total = Math.max(0, Math.round(display))
     const h = Math.floor(total / 3600)
@@ -83,11 +89,11 @@ function TargetAmount({ target, period, onAmount }) {
       <div className={f.stepperPair} role="group" aria-label="Amount">
         <div>
           <span className={f.miniLabel}>Hours</span>
-          <Stepper label="Hours" value={h} min={0} max={MAX_HOURS[period] || 9999} unit="h" lessLabel="1 hour less" moreLabel="1 hour more" onChange={(v) => onAmount(v * 3600 + mm * 60)} />
+          <Stepper label="Hours" value={h} min={mm > 0 ? 0 : 1} max={MAX_HOURS[period] || 9999} unit="h" lessLabel="1 hour less" moreLabel="1 hour more" onChange={(v) => onAmount(v * 3600 + mm * 60)} />
         </div>
         <div>
           <span className={f.miniLabel}>Minutes</span>
-          <Stepper label="Minutes" value={mm} min={0} max={55} step={5} unit="m" lessLabel="5 minutes less" moreLabel="5 minutes more" onChange={(v) => onAmount(h * 3600 + v * 60)} />
+          <Stepper label="Minutes" value={mm} min={h > 0 ? 0 : 5} max={55} step={5} unit="m" lessLabel="5 minutes less" moreLabel="5 minutes more" onChange={(v) => onAmount(h * 3600 + v * 60)} />
         </div>
       </div>
     )
@@ -102,11 +108,11 @@ function TargetAmount({ target, period, onAmount }) {
         <div className={f.stepperPair}>
           <div>
             <span className={f.miniLabel}>Minutes</span>
-            <Stepper label="Minutes" value={mm} min={0} unit="m" lessLabel="1 minute less" moreLabel="1 minute more" onChange={(v) => onAmount(v * 60 + ss)} />
+            <Stepper label="Minutes" value={mm} min={ss > 0 ? 0 : 1} unit="m" lessLabel="1 minute less" moreLabel="1 minute more" onChange={(v) => onAmount(v * 60 + ss)} />
           </div>
           <div>
             <span className={f.miniLabel}>Seconds</span>
-            <Stepper label="Seconds" value={ss} min={0} max={55} step={5} unit="s" lessLabel="5 seconds less" moreLabel="5 seconds more" onChange={(v) => onAmount(mm * 60 + v)} />
+            <Stepper label="Seconds" value={ss} min={mm > 0 ? 0 : 5} max={55} step={5} unit="s" lessLabel="5 seconds less" moreLabel="5 seconds more" onChange={(v) => onAmount(mm * 60 + v)} />
           </div>
         </div>
       </fieldset>
@@ -125,7 +131,8 @@ function TargetAmount({ target, period, onAmount }) {
         value={round(display, decimals)}
         step={step}
         decimals={decimals}
-        min={step}
+        // A temperature or an elevation goes below zero ("Coldest night at least -5 °C"): no floor.
+        min={ts.signed ? null : step}
         unit={unit}
         format={m ? m.format : fmt}
         {...nudges(step, unit)}
@@ -155,10 +162,12 @@ function MetricFields({ metric, name, spec, entries, now, options, cats, onEdit,
   const categories = withCurrent([{ value: '', label: 'Any category' }, ...cats.map((c) => ({ value: c, label: c }))], choice, metricProblemWords({ code: 'choice' }))
 
   const aggs = option ? option.aggregations : IMPLIED.has(metric?.basis) ? [] : HOW_IDS
+  // One this figure doesn't take (a Total of temperatures) stays named, not offered.
+  const howNow = AGGREGATION_OPTIONS.find((o) => o.id === metric?.aggregation)?.label
   const how = withCurrent(
     AGGREGATION_OPTIONS.filter((o) => aggs.includes(o.id)).map((o) => ({ value: o.id, label: o.label })),
     metric?.aggregation,
-    metric?.aggregation === 'count' ? 'Count' : 'Choose one',
+    howNow || (metric?.aggregation === 'count' ? 'Count' : 'Choose one'),
   )
   const over = withCurrent(
     PERIOD_OPTIONS.map((o) => ({ value: o.id, label: o.label })),
@@ -211,6 +220,7 @@ function MetricFields({ metric, name, spec, entries, now, options, cats, onEdit,
  */
 export default function MetricsEditor({ metrics = [], onChange, spec, entries = null, headingLevel = 3 }) {
   const now = useMinute()
+  const baseId = useId()
   const boxRef = useRef(null)
   const addRef = useRef(null)
   const latest = useRef(metrics)
@@ -286,13 +296,24 @@ export default function MetricsEditor({ metrics = [], onChange, spec, entries = 
             const k = keys[i]
             const name = nameOf(spec, m)
             const isOpen = open.has(k)
+            const fieldsId = `${baseId}-${i}`
             return (
-              <li key={k} className={s.metric}>
-                <Disclosure className={s.disclosure} title={name} meta={metricRowMeta(spec, entries, m, { now })} headingLevel={headingLevel} open={isOpen} onToggle={(on) => toggle(k, on)}>
-                  <MetricFields metric={m} name={name} spec={spec} entries={entries} now={now} options={options} cats={cats} onEdit={(fn) => edit(i, fn)} onRemove={() => remove(i)} />
-                </Disclosure>
-                <IconButton label={`Move ${name} up`} variant="bare" icon={<Icons.chevronDown size={18} className={f.up} />} aria-disabled={i === 0 || undefined} onClick={() => move(i, -1)} />
-                <IconButton label={`Move ${name} down`} variant="bare" icon={<Icons.chevronDown size={18} />} aria-disabled={i === list.length - 1 || undefined} onClick={() => move(i, 1)} />
+              <li key={k}>
+                <div className={s.metric}>
+                  <Disclosure className={s.disclosure} title={name} meta={metricRowMeta(spec, entries, m, { now })} headingLevel={headingLevel} open={isOpen} onToggle={(on) => toggle(k, on)} controls={fieldsId} />
+                  <IconButton label={`Move ${name} up`} variant="bare" icon={<Icons.chevronDown size={18} className={f.up} />} aria-disabled={i === 0 || undefined} onClick={() => move(i, -1)} />
+                  <IconButton label={`Move ${name} down`} variant="bare" icon={<Icons.chevronDown size={18} />} aria-disabled={i === list.length - 1 || undefined} onClick={() => move(i, 1)} />
+                </div>
+                {/* What the row opens comes after its Move up and Move down, as
+                    it is drawn (spec §8): Tab and a screen reader meet the row,
+                    its two buttons, then its settings. The open Disclosure's
+                    own (empty) box under its row keeps the space it always
+                    draws before what it opens. */}
+                {isOpen && (
+                  <div id={fieldsId}>
+                    <MetricFields metric={m} name={name} spec={spec} entries={entries} now={now} options={options} cats={cats} onEdit={(fn) => edit(i, fn)} onRemove={() => remove(i)} />
+                  </div>
+                )}
               </li>
             )
           })}

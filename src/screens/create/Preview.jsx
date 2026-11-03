@@ -6,7 +6,8 @@
 // itself, one in a space) shows no check-in card. A tracker's settings pass
 // `live`: the card, the row and the tile read its own entries, as the
 // check-in, the list and the board do (hooks/useTrackerSettingsPreview.js),
-// never a stand-in figure.
+// never a stand-in figure, and the row carries its metrics' lines under it
+// as the list draws them (D-26 B), so editing a metric changes the preview.
 import { DayBoxes, HBar, Icons, MiniBars, MiniLine, Ring, Tile, TileQuote, TileSession, TrackerRow, TrendLine } from '../../ui'
 import { goalLineFor, kindOf, previewModel, projectStepsWords, shapeOf } from '../../utils/trackerForm.js'
 import { draftAsTracker } from '../../utils/trackerGlyph.js'
@@ -164,12 +165,20 @@ function LiveChart({ model }) {
   }
 }
 
+// The metric lines in words, for the preview's description ("This month
+// 47.6 km; Longest day 10.0 km, at least 10 km; and 1 more").
+function detailWords({ lines, more }) {
+  const said = lines.map((l) => `${l.label} ${l.text}${l.target ? `, ${l.target}` : ''}`)
+  return [...said, more].filter(Boolean).join('; ')
+}
+
 /**
  * DD4's right column. `offProfile` puts the eye-slash on the tile; `checkin`
  * false leaves the check-in card off (no check-in can ask about it); `live`
- * ({ tile, subtitle, cardValue }: a tileModel, a rowReading and the card's
- * opening figure) draws the card, the row and the tile from a tracker's own
- * entries, for its settings, and `live.tracker`, the tracker as Save would
+ * ({ tile, subtitle, cardValue, details }: a tileModel, a rowReading, the
+ * card's opening figure and boardTiles.metricLines) draws the card, the row
+ * (its metrics' lines under it, when it has any) and the tile from a
+ * tracker's own entries, for its settings, and `live.tracker`, the tracker as Save would
  * leave it, gives the card and the row its glyph (else the draft's, as it
  * would save: the glyph follows the name and the emoji as they are typed);
  * `as` 'div' inside a Rail.
@@ -203,7 +212,10 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
   const t = live?.tile
   const glyphOf = live?.tracker || draftAsTracker(draft)
   const board = t ? t.summary : auto ? auto.summary : [m.tile.value, m.tile.unit, m.tile.note].filter(Boolean).join(' ')
-  const words = [`${m.name}.`, checkin ? `In the check-in it asks: ${m.question}` : '', `In your list: ${subtitle}.`, `On your board: ${board}.`].filter(Boolean).join(' ')
+  // The row's metric lines (a tracker's settings), as the list draws them.
+  const details = live?.details?.lines?.length ? live.details : null
+  const under = details ? `Under it: ${detailWords(details)}.` : ''
+  const words = [`${m.name}.`, checkin ? `In the check-in it asks: ${m.question}` : '', `In your list: ${subtitle}.`, under, `On your board: ${board}.`].filter(Boolean).join(' ')
   return (
     <Tag className={s.preview} data-always={always || undefined} aria-labelledby={Tag === 'aside' ? headingId : undefined}>
       <h2 id={headingId} className={s.previewTitle}>
@@ -218,7 +230,16 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
           </>
         )}
         <span className={s.previewCaption}>In your list</span>
-        <TrackerRow as="div" className={s.previewRow} color={m.color} icon={<TrackerGlyph tracker={glyphOf} size={20} />} name={m.name} subtitle={subtitle} action={action} />
+        <TrackerRow
+          as="div"
+          className={s.previewRow}
+          color={m.color}
+          icon={<TrackerGlyph tracker={glyphOf} size={20} />}
+          name={m.name}
+          subtitle={subtitle}
+          action={action}
+          details={details || undefined}
+        />
         <span className={s.previewCaption}>On your board</span>
         {t ? (
           <Tile

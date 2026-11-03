@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import LinkOrButton from './LinkOrButton.jsx'
 import { labelAttr } from './labels.js'
 import s from './TrackerRow.module.css'
@@ -35,8 +36,12 @@ import s from './TrackerRow.module.css'
  *              each its label, its figure and an optional target ("This
  *              month 47.6 km", "Longest day 12.1 km · at least 10 km"), then
  *              `more` ("and 2 more") when lines are folded. A static list
- *              outside the link and the action: no focus stop. Left out (or
- *              no lines), the row is exactly the one-line row.
+ *              outside the link and the action: no focus stop, nothing new
+ *              in the accessibility tree. A pointer's tap on the lines opens
+ *              the row as a tap on its name does (the link's own click, so a
+ *              router link navigates and onOpen runs), unless it ends a text
+ *              selection there. Left out (or no lines), the row is exactly
+ *              the one-line row.
  *
  * The name and the subtitle take up to two lines each before an ellipsis,
  * so a narrow phone (320px) still shows the reading.
@@ -55,6 +60,7 @@ export default function TrackerRow({
   className,
   ...rest
 }) {
+  const openRef = useRef(null)
   const body = (
     <>
       <span className={s.icon} aria-hidden="true">
@@ -67,10 +73,11 @@ export default function TrackerRow({
     </>
   )
 
+  const opens = href !== undefined || !!onOpen
   let main
-  if (href !== undefined || onOpen) {
+  if (opens) {
     main = (
-      <LinkOrButton className={s.open} href={href} linkAs={LinkAs} onClick={onOpen}>
+      <LinkOrButton ref={openRef} className={s.open} href={href} linkAs={LinkAs} onClick={onOpen}>
         {body}
       </LinkOrButton>
     )
@@ -126,6 +133,19 @@ export default function TrackerRow({
 
   const lines = details?.lines?.length ? details.lines : null
 
+  // The lines are a pointer's way in too, with no stop of their own: a tap
+  // there is the open target's click, its modifier keys kept (a Cmd or Ctrl
+  // click opens a new tab, as on the name). Not when the tap ends a text
+  // selection in the lines, or the row has no open target.
+  const openFromLines = (e) => {
+    const el = openRef.current
+    if (!el || e.defaultPrevented) return
+    const sel = window.getSelection?.()
+    if (sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)) return
+    const { ctrlKey, metaKey, shiftKey, altKey } = e
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, ctrlKey, metaKey, shiftKey, altKey }))
+  }
+
   return (
     <Tag
       className={[s.row, className].filter(Boolean).join(' ')}
@@ -136,7 +156,7 @@ export default function TrackerRow({
       {main}
       {actionEl}
       {lines && (
-        <ul role="list" className={s.details}>
+        <ul role="list" className={s.details} onClick={opens ? openFromLines : undefined}>
           {lines.map((line) => (
             <li key={line.key}>
               <span className={s.lineLabel}>{line.label}</span>{' '}

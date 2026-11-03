@@ -14,7 +14,7 @@ import { EMPTY_DRAFT, buildFields, presetFields } from '../src/utils/trackerDraf
 import * as MF from '../src/utils/metricForm.js'
 import * as TM from '../src/utils/trackerMetrics.js'
 import { PRESETS } from '../src/constants/onboardingPresets.js'
-import { rollupsToRows, serializeRollups } from '../src/utils/dataset.js'
+import { rollupsToRows, serializeFields, serializeRollups } from '../src/utils/dataset.js'
 import { configLine, fieldDetail, goalMeasure, goalPeriod, goalPeriods, lockNote, settingsSummary } from '../src/utils/trackerSettings.js'
 import * as G from '../src/utils/goalForm.js'
 import * as U from '../src/utils/units.js'
@@ -1097,6 +1097,17 @@ group('metrics: the editor model (metricForm)', () => {
     ok(MF.addMetric(run, list) === null, 'a ninth is refused')
     ok(MF.addMetric(yes, []) === null && MF.addMetric(others[2], []) === null, 'none where none is taken')
 
+    // One fact, one place: Add a metric skips what the head or the row prints, and what the list already reads.
+    ok(same(MF.addMetric(run, []).added, TM.newMetric(run, [])), 'newMetric’s when nothing prints it')
+    const weekly = MF.addMetric(measuredRun({ metrics: undefined }), []).added
+    ok(weekly.label === 'This month’s distance' && weekly.period === 'month' && weekly.key === 'this-months-distance', `a weekly summing goal’s week is the head’s and the row’s: this month (${weekly.label})`)
+    const monthly = measuredRun({ metrics: undefined, goal: { type: 'reach', aggregation: 'sum', targetValue: 80000000, period: 'month', scope: 'current' } })
+    ok(MF.addMetric(monthly, []).added.period === 'week', 'a monthly goal leaves this week free')
+    const second = MF.addMetric(run, MF.addMetric(run, []).metrics).added
+    ok(second.label === 'This month’s distance' && second.key === 'this-months-distance', `a second is another figure (${second.label})`)
+    ok(MF.addMetric(count, []).added.period === 'week', 'a count: this week (its row prints today)')
+    ok(new Set(list.map((m) => `${m.basis}|${m.period}`)).size === list.length, `eight adds, eight figures (${list.map((m) => m.label).join(' / ')})`)
+
     // Move, remove, restore.
     const three = [{ key: 'a', basis: 'count' }, { key: 'b', basis: 'count' }, { key: 'c', basis: 'count' }]
     ok(same(MF.moveMetric(three, 0, 1).map((m) => m.key), ['b', 'a', 'c']) && same(MF.moveMetric(three, 2, -1).map((m) => m.key), ['a', 'c', 'b']), 'Move down and Move up')
@@ -1131,12 +1142,16 @@ group('metrics: the editor model (metricForm)', () => {
     const withTarget = { ...MF.addMetric(run, []).added, goal: { type: 'reach', targetValue: 20000000, direction: 'increase' } }
     ok(!('goal' in MF.editMetric(run, withTarget, { option: 'count' })) && MF.editMetric(run, withTarget, { option: 'value' }) === withTarget, 'another What drops the target; the same What is no change')
     ok(MF.editMetric(run, withTarget, { aggregation: 'mean' }).goal === withTarget.goal, 'How keeps it')
+    const runsCounted = { key: 'runs', label: 'Days run this month', basis: 'value', aggregation: 'count', period: 'month', goal: { type: 'reach', targetValue: 12, direction: 'increase' } }
+    ok(!('goal' in MF.editMetric(run, runsCounted, { aggregation: 'sum' })), 'How from a count to a Total drops its target (12 days is no distance)')
+    ok(!('goal' in MF.editMetric(run, withTarget, { aggregation: 'count' })), 'and from a Total to a count')
     const reading = metricReading()
     let tmm = MF.addMetric(reading, []).added
+    ok(tmm.label === 'This month’s time' && tmm.period === 'month', `a time tracker’s first is this month: the head prints its week (${tmm.label})`)
     tmm = MF.editMetric(reading, tmm, { choice: 'Fiction' })
-    ok(tmm.choice === 'Fiction' && tmm.label === 'This week’s fiction', `a category (${tmm.label})`)
+    ok(tmm.choice === 'Fiction' && tmm.label === 'This month’s fiction', `a category (${tmm.label})`)
     tmm = MF.editMetric(reading, tmm, { choice: null })
-    ok(!('choice' in tmm) && tmm.label === 'This week’s time', `every session again (${tmm.label})`)
+    ok(!('choice' in tmm) && tmm.label === 'This month’s time', `every session again (${tmm.label})`)
     ok(MF.editMetric(reading, tmm, { choice: '' }) === tmm, 'already every session, no change')
 
     // Targets: typed in the owner's units, stored in base, never rewritten.
@@ -1209,6 +1224,9 @@ group('metrics: the editor model (metricForm)', () => {
       ok(MF.metricProblemWords(TM.metricProblem(t, mm)) === words, `metricProblemWords: ${words}`)
     }
     ok(MF.metricProblemWords(null) === '', 'nothing wrong, no words')
+    const overnight = { uri: 'at://did:plc:me/to.atpota.tracker.number/3ktemp', substrate: 'number', value: { name: 'Overnight', inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2 } }
+    const tempTotal = { key: 'x', label: 'X', basis: 'value', aggregation: 'sum', period: 'week' }
+    ok(MF.metricProblemWords(TM.metricProblem(overnight, tempTotal)) === 'A temperature doesn’t add up' && MF.metricRowMeta(overnight, [], tempTotal) === 'A temperature doesn’t add up', 'a Total of temperatures: its own words')
     for (const w of problems.map((x) => x[2])) ok(!/—/.test(w), `no em dash: ${w}`)
 
     // When How it's logged changes.
@@ -1222,10 +1240,25 @@ group('metrics: the editor model (metricForm)', () => {
     ok(MF.metricsOnInputSwitch(noGoals, 'value', 'counter') === noGoals, 'nothing to drop, the same list')
 
     // Purity (architecture rule 10).
+    // A form made in the app offers Pace and Speed: a Distance column that
+    // measures, and a duration column at FieldsEditor's default unit (min).
+    const madeRows = [
+      { id: 'a', key: '', label: 'Distance', type: 'number', unit: '', scale: 0, dimension: 'distance', unitPick: 'km' },
+      { id: 'b', key: '', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
+    ]
+    const madeFields = serializeFields(madeRows, { system: 'metric' })
+    const made = { substrate: 'dataset', uri: 'at://did:x/to.atpota.tracker.dataset/t', value: { name: 'Ride', fields: madeFields } }
+    const madeLabels = TM.metricOptions(made).map((o) => o.label)
+    ok(madeFields[1].unit === 'min' && madeLabels.includes('Pace') && madeLabels.includes('Speed'), `a form made in the app: Pace and Speed (${madeLabels.join(', ')})`)
+    const unitless = { ...made, value: { ...made.value, fields: madeFields.map((f) => (f.type === 'duration' ? { ...f, unit: undefined } : f)) } }
+    const unitlessLabels = TM.metricOptions(unitless).map((o) => o.label)
+    ok(!unitlessLabels.includes('Pace') && !unitlessLabels.includes('Speed'), 'a duration without a unit offers neither')
+    ok(['min', 'h', 's'].every((u) => TM.columnSeconds({ type: 'duration', unit: u }) != null), 'min, h and s each read as seconds (the duration Unit select’s words)')
+
     const src = readFileSync(new URL('../src/utils/metricForm.js', import.meta.url), 'utf8')
     const imports = [...src.matchAll(/from '([^']+)'/g)].map((x) => x[1])
     ok(imports.every((i) => /^\.\/[A-Za-z]+\.js$/.test(i)) && !imports.some((i) => /state|hooks|ui|app/.test(i)), `metricForm imports only pure utils (${imports.join(', ')})`)
-    ok(same(imports.sort(), ['./scale.js', './trackerDraft.js', './trackerMetrics.js']), 'the core, clampText and scale')
+    ok(same(imports.sort(), ['./scale.js', './trackerDraft.js', './trackerMetrics.js', './trackerPage.js']), 'the core, clampText, scale and the figures a page prints')
   })
 })
 

@@ -206,12 +206,13 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
           // Its metrics' targets on the amount follow the same way (D-26,
           // P8.2): a target on `value` is stored at the tracker's scale, so
           // "at least 10 km" stays 10 at the new precision. A count's target
-          // is a whole number of days and stays as it is.
+          // (Days logged, or the amount with How 'count') is a whole number
+          // of days at scale 0 and stays as it is (trackerForm's countsOnly).
           if (Array.isArray(v.metrics) && v.metrics.length) {
             let rewrote = false
             const next = v.metrics.map((m) => {
               const t = m?.goal?.targetValue
-              if (m?.basis !== 'value' || t == null || !Number.isFinite(Number(t))) return m
+              if (m?.basis !== 'value' || m.aggregation === 'count' || t == null || !Number.isFinite(Number(t))) return m
               rewrote = true
               return { ...m, goal: { ...m.goal, targetValue: read(t) } }
             })
