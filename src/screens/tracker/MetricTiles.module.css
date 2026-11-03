@@ -1,0 +1,57 @@
+/* A tracker's metric tiles (MetricTiles.jsx). The tiles are Board and Tile
+   as they are; these are the figure while it loads and the line said in
+   their place when someone else's entries didn't load. */
+
+/* A block where the figure goes, the value line's height with its margins. */
+.pending {
+  margin: 4px 0;
+}
+
+.pendingRow {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* The figures didn't load (or wait for a connection): one ink line with its
+   icon, Try again at its end or under the words when they wrap, as
+   screens/shared/LoadNotice draws a load that failed. */
+.hold {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: 0 6px;
+  color: var(--ink);
+}
+
+/* On the text's first line (an 18px icon on a 20px line). */
+.icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+
+.text {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+}
+
+/* Try again takes a text line's height, so the line sits the same with it
+   or without it; its 44px target overhangs the line. */
+.retry {
+  display: flex;
+  align-items: center;
+  height: var(--lh-secondary);
+  margin-left: calc(-1 * var(--s-2));
+}

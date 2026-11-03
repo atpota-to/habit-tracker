@@ -163,3 +163,8 @@
 .tintUnit {
   color: var(--l-ink);
 }
+
+/* A metric tile's figure while it loads: a block at the value line's height. */
+.pendingFigure {
+  margin: 4px 0;
+}

@@ -81,7 +81,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
-import { buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
+import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
 import {
   BSKY_BIO,
@@ -182,11 +182,13 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   /achievements  /leaderboard  /profile/<did>[/<tab>]  /profile/<did>/<nsid>/<rkey>[/history|/log|/edit[/<section>]]
   Fixture shortcuts (the rkeys are generated, so these look the path up):
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
+    (a section: details, input, goal, metrics, checkins, sharing, connection, more)
   activity:<Tracker> (its latest entry)  checkin:<id>  done:<id>  checkins:<id>|new
   challenge:<Name>  challenge-link:<Name> (its record permalink, as a share link opens it)
   activity-link:<Tracker> (its latest entry's record permalink)
   person:<Name>[/<tab>] (person:Alex or person:me: the account's own, by handle)
-  folder:<Name>  space:<Tracker> (with --spaces)  board:<Title> (a dashboard, --variant dashboards)
+  folder:<Name>  space:<Tracker> (with --spaces; space:<Member>/<Tracker> a group member's)
+  board:<Title> (a dashboard, --variant dashboards)
   With --social or --logged-out: activity:<Person>[/<Tracker>]  activity-link:<Person>[/<Tracker>]
   detail:<Person>/<Tracker>  history: log: settings:<Person>/<Tracker>
   challenge:<their challenge>  challenge-link:<their challenge>
@@ -211,7 +213,9 @@ Flags
                        depth, double-stop, journal, dashboards, connected, no-trackers (onboarded,
                        nothing to track), all-archived, reminders-off (no check-in reminds on this
                        device), measured (Run, Weight, Strength's weight and Autumn kilometres in
-                       base units; with --social everyone's km, with --spaces Crew km);
+                       base units; with --social everyone's km, with --spaces Crew km), metrics
+                       (metrics on Run, Strength and Reading, plus Ride, a dataset with four:
+                       detail:Ride; with --social Mira's Run, with --spaces Crew km);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
@@ -265,8 +269,10 @@ Flags
                        shot: loading states) | error (every read 500) | empty (every read [])
   --pds <mode>[:who]   the people's PDS misbehaving (with --social or --logged-out): error (every
                        read 502: a page's failed state) | hold (no answer before the shot);
-                       :<who> (mira, a name, handle or DID; alex) narrows it to that repo. The
-                       account's own reads through the fake BFF are untouched
+                       :<who> (mira, a name, handle or DID; alex) narrows it to that repo,
+                       :<method> (listRecords, getRecord, describeRepo) to that read and
+                       :<who>/<method> to both (hold:alex/listRecords: the record shows, its
+                       entries wait). The account's own reads through the fake BFF are untouched
   --unread             with --social: every path opens with the five new notifications (the tab
                        badge, You's "5 new"); without it only /notifications does
   --fail-writes <k>    PDS writes through the fake BFF fail: 5xx (transient: they stay queued)
@@ -323,7 +329,8 @@ Flags
   --out <dir>          default scripts/preview/out
   --keep               keep the dev server running on exit (prints the URL)
   --verbose            echo every console message, page error and failed request, every write,
-                       and where each --goto landed
+                       where each --goto landed, and each page a listRecords on the people's
+                       PDS answered
 
 Env
   AXE_CORE      axe.min.js (or the axe-core folder) for --axe, when it isn't in node_modules
@@ -980,6 +987,8 @@ function recordPath(uri, suffix) {
 }
 
 const lower = (s) => String(s || '').trim().toLowerCase()
+// The people's PDS (socialNet.mjs answers it), for --verbose's read lines.
+const PDS_HOST = new URL(SOCIAL_PDS).host
 
 function byName(list, label, what) {
   const hit = list.find((x) => lower(x.value?.name) === lower(label))
@@ -994,14 +1003,18 @@ function latestEntry(fixture, tracker) {
   return e
 }
 
-function spaceTrackers(spaceFixture) {
+// The account's own named records in the spaces (`repo`: another member's
+// DID for theirs, `null` for every member's), as { uri, did, value }.
+function spaceTrackers(spaceFixture, repo = spaceFixture?.did) {
   const out = []
   for (const [space, byRepo] of Object.entries(spaceFixture?.repos || {})) {
-    const mine = byRepo[spaceFixture.did] || {}
-    for (const [collection, rows] of Object.entries(mine)) {
-      if (collection === `${NS}.entry` || collection === `${NS}.folder` || collection.endsWith('challengeParticipant')) continue
-      for (const r of rows) {
-        if (r.value?.name) out.push({ uri: `${space}/${spaceFixture.did}/${collection}/${r.rkey}`, value: r.value })
+    for (const [did, byCollection] of Object.entries(byRepo)) {
+      if (repo && did !== repo) continue
+      for (const [collection, rows] of Object.entries(byCollection)) {
+        if (collection === `${NS}.entry` || collection === `${NS}.folder` || collection.endsWith('challengeParticipant')) continue
+        for (const r of rows) {
+          if (r.value?.name) out.push({ uri: `${space}/${did}/${collection}/${r.rkey}`, did, value: r.value })
+        }
       }
     }
   }
@@ -1025,7 +1038,8 @@ function recordNames(fixture, spaceFixture) {
       names.set(e.rkey || splitUri(e.uri)?.rkey, { kind: 'entry', name: `${t.value.name} ${e.value.date}`, collection: collectionOf(e.uri) })
     }
   }
-  for (const t of spaceTrackers(spaceFixture)) names.set(t.uri.split('/').pop(), { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
+  // Every member's, so space:Rowan/Crew km is named space-rowan-tracker-crew-km.
+  for (const t of spaceTrackers(spaceFixture, null)) names.set(t.uri.split('/').pop(), { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
   return names
 }
 
@@ -1099,12 +1113,33 @@ function nameForPath(path, names) {
 const ALEX_WORDS = ['me', 'you', 'alex', 'alex rivera']
 const namesAlex = (label) => ALEX_WORDS.includes(lower(label)) || isAlex(label)
 
-// --pds <mode>:<who>: `{ did, who }`, the repo that fails and the word for
-// the file name ('alex', 'mira'); everyone's (`{ did: null, who: null }`)
-// with no <who>. Alex by the words person:Alex takes (namesAlex), anyone
-// else by socialFixture.mjs#findPerson (a key, a name, a handle or a DID).
+// --pds <mode>:<who>: `{ did, who, method }`, the repo that fails, the word
+// for the file name ('alex', 'mira') and the one read that fails (null:
+// every read); everyone's (`{ did: null, who: null }`) with no <who>. Alex
+// by the words person:Alex takes (namesAlex), anyone else by
+// socialFixture.mjs#findPerson (a key, a name, a handle or a DID). A read's
+// name (listRecords, getRecord, describeRepo, with or without its
+// com.atproto.repo. prefix) in place of <who>, or after it and a slash,
+// narrows it to that read: hold:alex/listRecords holds a page's entries and
+// lets its record answer.
+const PDS_METHODS = ['listRecords', 'getRecord', 'describeRepo']
+const pdsMethod = (label) => {
+  const m = String(label || '').trim().replace(/^com\.atproto\.repo\./i, '').toLowerCase()
+  const hit = PDS_METHODS.find((x) => x.toLowerCase() === m)
+  return hit ? `com.atproto.repo.${hit}` : null
+}
 function pdsWho(label, social) {
   if (!label) return { did: null, who: null }
+  const slash = String(label).lastIndexOf('/')
+  const method = pdsMethod(slash >= 0 ? label.slice(slash + 1) : label)
+  if (method) {
+    const person = slash >= 0 ? label.slice(0, slash) : ''
+    const short = method.split('.').pop()
+    if (!person) return { did: null, who: short, method }
+    const p = pdsWho(person, social)
+    return { did: p.did, who: `${p.who}-${short}`, method }
+  }
+  if (slash >= 0) throw new Error(`--pds ${label}: after the slash, a read (${PDS_METHODS.join(', ')})`)
   if (namesAlex(label)) return { did: PREVIEW_DID, who: 'alex' }
   const p = social && findPerson(social.directory, label)
   if (!p) {
@@ -1186,6 +1221,10 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
     }
     case 'space': {
       if (!spaceFixture) throw new Error('space:<Tracker> needs --spaces')
+      // space:Rowan/Crew km[/<sub-page>]: a group member's own record in the
+      // space, the page RemoteTracker reads through /spaces/read.
+      const member = rest.length ? SPACE_MEMBERS.find((m) => lower(m.displayName) === lower(label) || lower(m.handle) === lower(label) || m.did === label) : null
+      if (member) return recordPath(byName(spaceTrackers(spaceFixture, member.did), rest[0], `space tracker of ${member.displayName}'s`).uri, rest.slice(1).join('/') || undefined)
       return recordPath(byName(spaceTrackers(spaceFixture), label, 'space tracker').uri, tail || undefined)
     }
     case 'sheet':
@@ -1229,7 +1268,13 @@ function baseScenarioName(name, path, sc, explicit = false) {
   if (sc.loggedOut) return signedOutName(name, path, { explicit })
   if (sc.booting) return path === '/' ? 'booting' : `booting-${name}`
   let n = name
-  if (sc.variant && sc.variant !== 'artboard' && !n.includes(slug(sc.variant))) n += `-${slug(sc.variant)}`
+  // A variant already in the name isn't said twice (check-in-evening-done
+  // under evening:done), unless all the name has of it is a settings
+  // section of the same word: settings:Run/metrics under --variant metrics
+  // is tracker-run-edit-metrics-metrics, apart from the plain run's
+  // tracker-run-edit-metrics.
+  const v = sc.variant && sc.variant !== 'artboard' ? slug(sc.variant) : null
+  if (v && (!n.includes(v) || (!explicit && n.endsWith(`-edit-${v}`) && n.indexOf(v) === n.length - v.length))) n += `-${v}`
   // Not a bare '-spaces': '/settings' under --spaces would then be
   // settings-spaces, the name '/settings/spaces' has without it.
   if (sc.spaces && !n.startsWith('space-')) n += '-with-spaces'
@@ -1291,6 +1336,7 @@ function allJobs(fixture, spaceFixture, social) {
     job(recordPath(run.uri, 'history'), 'tracker-history'),
     job(recordPath(run.uri, 'edit'), 'tracker-settings'),
     job(recordPath(run.uri, 'edit/goal'), 'tracker-settings'),
+    job(recordPath(run.uri, 'edit/metrics'), 'tracker-settings'),
     job(recordPath(autumn.uri), 'challenge'),
     job(recordPath(runEntry.uri), 'activity'),
     job(recordPath(body.uri), 'trackers', { expectPath: '/trackers?group=folder' }),
@@ -1385,6 +1431,12 @@ async function main() {
   // people's repos) in the people's records too; --all's signed-out rows
   // are Mira's.
   const targetFixture = opts.variant ? buildFixture(PREVIEW_DID, now, { variant: opts.variant }) : baseFixture
+  // A tracker only a variant adds (the metrics variant's Ride) is named too,
+  // so its shots read tracker-ride-…, not dataset-<rkey>-….
+  if (opts.variant) for (const t of targetFixture.snapshot.trackers) {
+    const rkey = t.rkey || splitUri(t.uri)?.rkey
+    if (!names.has(rkey)) names.set(rkey, { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
+  }
   const baseSocial = opts.social || opts.loggedOut || opts.all ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
@@ -1784,6 +1836,16 @@ async function main() {
         }
         const theirs = net && net.handle(u, req.resourceType())
         if (opts.verbose && pds?.mode === 'error' && theirs?.status === 502) console.log(`    ${label} ${currentPath} --pds error: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} answered 502`)
+        // A page of someone's repo read off their PDS (a public tracker's
+        // entries for its metric tiles, P8.2): what it answered.
+        if (opts.verbose && theirs?.status === 200 && u.host === PDS_HOST && u.pathname === '/xrpc/com.atproto.repo.listRecords') {
+          let page = null
+          try {
+            page = JSON.parse(theirs.body)
+          } catch {}
+          const q = u.searchParams
+          console.log(`    ${label} ${currentPath} PDS listRecords ${q.get('repo')} ${q.get('collection')}${q.get('cursor') ? ` after ${q.get('cursor')}` : ''} (limit ${q.get('limit') || 50}): ${page?.records?.length ?? '?'} record(s)${page?.cursor ? `, more after ${page.cursor}` : ', the last page'}`)
+        }
         if (theirs) activity.inflight++
         await route.fulfill(theirs || stubExternal(u, req.resourceType(), spaceProfiles)).catch(() => {})
         if (theirs) {

@@ -6,7 +6,9 @@ import s from './ProgressBar.module.css'
  * - `value`, `max`: plain numbers; the fill is clamped to 0 to 100%.
  * - `tone`: "label" (the label's solid on its tint, on a page or panel),
  *   "ink" (ink on a neutral track, the level bar), "on-solid" (white on a
- *   label solid, such as a tracker's colour hero).
+ *   label solid, such as a tracker's colour hero), "tint" (the label's mark
+ *   on its soft track, for a bar on a Tile, whose background is the tint
+ *   the "label" track would vanish into: a metric's target, P8.2).
  * - `size`: "md" (10px) or "sm" (8px).
  * - Semantics: with `label`, a role="progressbar" with aria-valuenow and
  *   `valueText` ("14.1 of 20 km"). Without a label it is decorative

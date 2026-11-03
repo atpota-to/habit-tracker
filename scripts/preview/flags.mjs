@@ -144,14 +144,17 @@ export function firstLoadFailure() {
  *          not missing);
  *   hold   no read answers before the shot (then answered).
  * With `:<who>` (a key, name, handle or DID; Alex too) only that person's
- * repo fails. The account's own reads through the fake BFF are untouched.
- * Needs the people's repos served: --social or --logged-out (--all's
- * signed-out rows). `{ mode, who }`, `who` null for everyone.
+ * repo fails; with `:<method>` (listRecords, getRecord, describeRepo) only
+ * that read, and `:<who>/<method>` both, so a page's entries can hold while
+ * its record answers (shoot.mjs#pdsWho splits the method off `who`). The
+ * account's own reads through the fake BFF are untouched. Needs the people's
+ * repos served: --social or --logged-out (--all's signed-out rows).
+ * `{ mode, who }`, `who` null for everyone.
  */
 export const PDS_MODES = ['error', 'hold']
 export function parsePds(spec) {
   const m = /^([a-z]+)(?::(.+))?$/.exec(String(spec || '').trim())
-  if (!m || !PDS_MODES.includes(m[1])) throw new Error(`--pds ${spec}: want ${PDS_MODES.join(' | ')}, optionally :<who> (--pds error, --pds hold:mira)`)
+  if (!m || !PDS_MODES.includes(m[1])) throw new Error(`--pds ${spec}: want ${PDS_MODES.join(' | ')}, optionally :<who>, :<method> or :<who>/<method> (--pds error, --pds hold:mira, --pds hold:alex/listRecords)`)
   return { mode: m[1], who: m[2]?.trim() || null }
 }
 

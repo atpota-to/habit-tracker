@@ -62,7 +62,10 @@ const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== 
  *                           runs on), so focus can move to the summary;
  *                           onSaved(connection, fields) hears what was written
  *                           (a measured amount's goal re-written out of its
- *                           base unit rides `fields.goal`, D-24)
+ *                           base unit rides `fields.goal`, D-24, and its
+ *                           metrics with a target on the amount ride
+ *                           `fields.metrics`, D-26; neither key when
+ *                           nothing was re-written)
  *   disconnect()            stop auto-tracking; logged data stays
  *   backfill()              bring in past history now
  *   saving, backfilling     in flight
@@ -199,6 +202,23 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
             }
             patch.goal = goal
             fields = { ...fields, goal }
+          }
+          // Its metrics' targets on the amount follow the same way (D-26,
+          // P8.2): a target on `value` is stored at the tracker's scale, so
+          // "at least 10 km" stays 10 at the new precision. A count's target
+          // is a whole number of days and stays as it is.
+          if (Array.isArray(v.metrics) && v.metrics.length) {
+            let rewrote = false
+            const next = v.metrics.map((m) => {
+              const t = m?.goal?.targetValue
+              if (m?.basis !== 'value' || t == null || !Number.isFinite(Number(t))) return m
+              rewrote = true
+              return { ...m, goal: { ...m.goal, targetValue: read(t) } }
+            })
+            if (rewrote) {
+              patch.metrics = next
+              fields = { ...fields, metrics: next }
+            }
           }
           // An add pick is a step: it moves as a difference (a °F step is right).
           if (Array.isArray(v.presets) && v.presets.length) {

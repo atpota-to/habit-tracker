@@ -201,7 +201,7 @@ await check("Alex: the AppView level is D16's (4160, Level 9 Committed, 340 to 1
 })
 
 await check('parity holds on the variants too (each the SQL sum over the indexed rows)', () => {
-  for (const variant of ['evening:done', 'journal', 'depth,legacy-extra', 'connected', 'dashboards', 'measured']) {
+  for (const variant of ['evening:done', 'journal', 'depth,legacy-extra', 'connected', 'dashboards', 'measured', 'metrics', 'metrics,measured']) {
     const b = buildFixture(PREVIEW_DID, now, { variant })
     const v = A.buildAppView(S.buildSocialFixture(b, now))
     eq(v.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID).xp, deriveLeveling(b.snapshot).xp, variant)
@@ -731,6 +731,68 @@ await check('--pds (the people\u2019s PDS failing): error answers 502 (read as f
   eq([hold.held(url(MIRA), 'fetch'), hold.held(url(did('ben')), 'fetch'), hold.held(url(MIRA), 'image'), hold.held(new URL(`https://plc.directory/${MIRA}`), 'fetch'), everyone.held(url(MIRA), 'fetch')], [true, false, false, false, false], 'held: her reads only, never an image, PLC or error mode')
   eq(get(hold, MIRA).status, 200, 'answered as usual once let go')
   eq(net(null).held(url(MIRA), 'fetch'), false, 'off: nothing held')
+})
+
+await check('--pds :<method> (P8.2): one read fails or waits (a tracker page’s entries) while its record answers; a public listRecords of …entry pages on its cursor', () => {
+  const live = { list: (c) => base.records[c] || [], collections: () => Object.keys(base.records) }
+  const net = (pds) => makeSocialNet({ directory: social.directory, repos: social.repos, liveRepo: live, did: PREVIEW_DID, pds })
+  const LIST = 'com.atproto.repo.listRecords'
+  const run = trackerOf('mira', 'Run').uri.split('/').pop()
+  const rec = (repo) => new URL(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.getRecord?repo=${repo}&collection=to.atpota.tracker.number&rkey=${run}`)
+  const list = (repo, extra = '') => new URL(`${S.SOCIAL_PDS}/xrpc/${LIST}?repo=${repo}&collection=to.atpota.tracker.entry&limit=100${extra}`)
+  const err = net({ mode: 'error', did: null, method: LIST })
+  eq([err.handle(list(MIRA), 'fetch').status, err.handle(list(PREVIEW_DID), 'fetch').status, err.handle(rec(MIRA), 'fetch').status], [502, 502, 200], 'error:listRecords: every listRecords, never getRecord')
+  const hold = net({ mode: 'hold', did: PREVIEW_DID, method: LIST })
+  eq([hold.held(list(PREVIEW_DID), 'fetch'), hold.held(list(MIRA), 'fetch'), hold.held(rec(PREVIEW_DID), 'fetch')], [true, false, false], "hold:alex/listRecords: Alex's listRecords only")
+  // Every page of a public repo's entries, as hooks/useRemoteEntries.js reads them.
+  const pages = (n, repo) => {
+    const out = []
+    let cursor = ''
+    for (let i = 0; i < 50; i++) {
+      const r = n.handle(list(repo, cursor ? `&cursor=${cursor}` : ''), 'fetch')
+      eq(r.status, 200, `page ${i}`)
+      const body = JSON.parse(r.body)
+      out.push(...body.records)
+      ok(body.records.length <= 100, 'limit honoured')
+      if (!body.cursor) return out
+      cursor = body.cursor
+    }
+    throw new Error('no last page')
+  }
+  const plain = net(null)
+  eq(pages(plain, PREVIEW_DID).length, base.records['to.atpota.tracker.entry'].length, "Alex's every entry, signed out")
+  eq(pages(plain, MIRA).length, social.repos[MIRA]['to.atpota.tracker.entry'].length, "Mira's every entry")
+  // shoot.mjs names a method in --pds, and a member's space record.
+  const names = (...args) => {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--list', ...args], { encoding: 'utf8' })
+    eq(r.status, 0, r.stderr)
+    return r.stdout.trim().split('\n').map((l) => l.split('\t')[0])
+  }
+  eq(names('--logged-out', 'detail:Run', '--variant', 'metrics', '--pds', 'hold:alex/listRecords'), ['public-tracker-run-pds-hold-alex-listrecords'])
+  eq(names('--social', 'detail:Mira/Run', '--pds', 'error:com.atproto.repo.listRecords'), ['mira-tracker-run-social-pds-error-listrecords'])
+  eq(names('--spaces', 'space:Rowan/Crew km', 'space:Crew km/edit'), ['space-rowan-tracker-crew-km', 'space-tracker-crew-km-edit'])
+  eq(names('settings:Run/metrics', '--variant', 'metrics'), ['tracker-run-edit-metrics-metrics'])
+  eq(names('settings:Run/metrics'), ['tracker-run-edit-metrics'])
+  // A tracker only a variant has is named, not left as its rkey.
+  eq(names('detail:Ride', 'settings:Ride/metrics', '--variant', 'metrics'), ['tracker-ride-metrics', 'tracker-ride-edit-metrics-metrics'])
+})
+
+await check('--variant metrics (P8.2): Mira’s Run carries two, its target converted with measured; Rowan’s and Alex’s Crew km one each; nothing without it', () => {
+  const mm = (variant) => {
+    const b = buildFixture(PREVIEW_DID, now, { variant })
+    const sf = S.buildSocialFixture(b, now)
+    return Object.values(sf.repos[MIRA]).flat().find((r) => r.value?.name === 'Run' && !r.value?.source).value.metrics
+  }
+  eq(mm('artboard'), undefined, 'none without the variant')
+  eq(mm('metrics').map((m) => [m.key, m.goal?.targetValue ?? null]), [['longest-run', 100], ['this-month', null]])
+  eq(mm('metrics,measured').map((m) => [m.key, m.goal?.targetValue ?? null]), [['longest-run', 10000000], ['this-month', null]], 'metres at scale 3')
+  const crew = (variant) => {
+    const sf = buildSpaceFixture(PREVIEW_DID, now, { variant })
+    const group = Object.values(sf.repos).find((byRepo) => Object.keys(byRepo).length > 1)
+    return Object.fromEntries(Object.entries(group).map(([d, cols]) => [d.split(':').pop(), (cols['to.atpota.tracker.number'] || [])[0]?.value.metrics?.map((m) => m.key) || null]))
+  }
+  eq(crew('metrics'), { preview7harness7fixturez: ['longest-run'], preview7member7rowan: ['this-month'], preview7member7imani: null })
+  eq(crew('measured'), { preview7harness7fixturez: null, preview7member7rowan: null, preview7member7imani: null })
 })
 
 await check('names (R9): addresses under one rkey in different collections get different files; two addresses one file is refused', () => {

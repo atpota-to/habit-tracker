@@ -60,7 +60,8 @@
 //
 // Built on a `measured` base fixture (--variant measured, P8.1), every
 // person's km is measured too (fixture.mjs#toMeasured): the same figures in
-// metres, so the km challenges' standings keep everyone.
+// metres, so the km challenges' standings keep everyone. On a `metrics` one
+// (P8.2) Mira's Run carries "Longest run" (at least 10 km) and "This month".
 
 import {
   BLOCKED,
@@ -323,6 +324,15 @@ export function buildSocialFixture(base, now, opts = {}) {
   const P = Object.fromEntries(['mira', 'jonas', 'sam', 'ana', 'tomas', 'priya', 'ben', 'rowan', 'imani'].map((k) => [k, repoOf(byKey.get(k))]))
   const OCT = (n) => 17 - (n - 1) // the n-th of the month as a day offset (the 1st is 17 days back)
   const noon = (off) => iso(at(now, off, 12))
+  // --variant metrics (P8.2): Mira's Run carries two metrics, read on her
+  // tracker's page off her PDS (detail:Mira/Run); the measured pass below
+  // converts the target with her km.
+  const metricsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('metrics')
+  const MIRA_RUN_METRICS = [
+    // At least 10 km in a day: 100 at her Run's scale 1.
+    { key: 'longest-run', label: 'Longest run', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 100, direction: 'increase' } },
+    { key: 'this-month', label: 'This month', basis: 'value', aggregation: 'sum', period: 'month' },
+  ]
   const goalWeeklySum = (target) => ({ type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: target, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } })
   const goalDaily = (target) => ({ type: 'reach', basis: 'value', aggregation: 'latest', direction: 'increase', targetValue: target, cadence: { frequency: 'daily' } })
   const streakDaily = { type: 'streak', cadence: { frequency: 'daily' } }
@@ -366,7 +376,7 @@ export function buildSocialFixture(base, now, opts = {}) {
   {
     const r = P.mira
     // D15's tiles are newest first: Run, Garden log, Sleep, Reading, then the two older ones.
-    mira.run = runTracker(r, 100, { goal: goalWeeklySum(250) })
+    mira.run = runTracker(r, 100, { goal: goalWeeklySum(250), ...(metricsOn ? { metrics: MIRA_RUN_METRICS } : {}) })
     mira.garden = r.tracker('list', 105, { name: 'Garden log', description: 'Two beds and a lot of hope.', inputMethod: 'note', color: 'mustard', visibility: 'public' })
     // Eight hours a night on average (a mean goal), so D15's tile can read
     // "7h 20m average this week". The app's tile doesn't yet: a time tile

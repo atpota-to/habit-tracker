@@ -369,11 +369,17 @@ artboard.
 **Lists and data**
 - `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
   chevron in `--icon-dim`; separators are rules. D12, D16.
-- `TrackerRow`: a tracker with its one-tap action (64×44) on the right. D4.
+- `TrackerRow`: a tracker with its one-tap action (64×44) on the right, and
+  up to three metric lines under it (P8.2). D4.
 - `Tile`: a board tile on the label tint, 24px radius, 140–164px tall, drawn to
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement. D5, DD3.
+  A tile with no link or action is static: a tracker's metric tiles (P8.2).
+- `ProgressBar`: a bar toward a target. The label's solid on its tint (D6's
+  head, DD3's inspector), ink (the level), white on a solid hero, and the
+  tint tone for a bar on a tile: the label's mark on its soft track, no ring
+  (a metric's target, P8.2). D6, DD3, D16.
 - `Ledger`: the week as a real `<table>`, one row per tracker grouped by
   check-in, days across, a "This week" summary column. Cells are 32px: the
   value on the tint, a check, a note icon, an empty outline (nothing), or a
@@ -451,9 +457,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
-| Trackers, list | D4 | `/trackers` | Grouped by check-in, or by folder (`?group=folder`, where folders are made and edited); one-tap actions; search; archived trackers folded at the foot |
+| Trackers, list | D4 | `/trackers` | Grouped by check-in, or by folder (`?group=folder`, where folders are made and edited); one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
 | Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
-| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
@@ -517,7 +523,7 @@ projects; games; journals with photos; boards and their charts;
 auto-tracking ("From another app"); folders; private spaces and groups;
 notifications; moderation; achievements and the leaderboard; the Bluesky
 composer; supporters and invites; export; units (the Units row and the
-Measures control, P8.1). Dark mode is §3.3a. What was decided while building
+Measures control, P8.1); metrics on a tracker (P8.2). Dark mode is §3.3a. What was decided while building
 them is below.
 
 **Amounts outside a check-in** (decided while building P3.8): when a tracker's
@@ -530,8 +536,8 @@ day's total (§5; owner, 2026-10-20).
 **New tracker and settings addresses:** `/trackers/new`, `/trackers/new/details`,
 `/trackers/new/goal`, `/trackers/new/who` and `/trackers/new/all` (every
 setting on one page); a tracker's settings at its permalink plus `/edit` and
-`/edit/:section` (`details`, `input`, `goal`, `checkins`, `sharing`,
-`connection`, `more`). `/trackers/new?kind=auto` opens with From another app
+`/edit/:section` (`details`, `input`, `goal`, `metrics`, `checkins`,
+`sharing`, `connection`, `more`). `/trackers/new?kind=auto` opens with From another app
 chosen (a tracker's settings link there to count records), and
 `?in=personal` starts the who step on your private space (Private spaces'
 Just you).
@@ -651,6 +657,74 @@ Just you).
     dimension, never a unit of its own, so everyone reads it in theirs.
   - **Exports.** A CSV is in your units, the unit named in each column
     head; the JSON is the records as stored.
+- **Metrics** (D-26, P8.2). A metric is a figure a tracker works out from
+  its own entries over today, this week, this month, this year or all time
+  ("This week’s distance", "Longest run", "Pace"), with an optional target
+  of its own. No artboard draws them: they are built from Board, Tile,
+  ProgressBar (its tint tone), List and ListRow on a tracker's page,
+  TrackerRow's lines in the list, and Disclosure, Field, Select, Segmented,
+  Stepper and the steps editor's Move up, Move down and Undo in settings.
+  - **The page.** One tile per metric under the head, before the month
+    (after a time tracker's running clock): its name, the figure in your
+    units, the period ("This week"; left out when the name says it) and its
+    target ("at least 10 km"), so a note reads "All time · at least 10 km".
+    An at-least target draws a bar under the note, decorative since both
+    figures are printed; an at-most target draws none (a full bar would
+    read as met). Two across on a phone, a grid on desktop; in the board's
+    inspector each metric is a row instead, with no bar. A metric with
+    nothing in its period reads "Nothing this week" ("Nothing yet" for all
+    time, or when its name says the period). A tile is read only (no link,
+    no action) and draws no chart in P8.2. The board's tiles and Home are
+    unchanged.
+  - **Someone else's tracker** and the public page show them read only, in
+    your units (an owner's pin is theirs alone), reading the owner's
+    entries off their PDS (or through the space) only when the tracker has
+    metrics. While that read is out the figures wait, each a block where the
+    figure goes; a read that failed or stopped short says "These figures
+    didn’t load." with Try again, and offline "These figures load once
+    you’re back online.", never "Nothing".
+  - **The list.** Up to three lines under a tracker's row in Trackers: the
+    name, the figure and the target ("Longest day 12.1 km · at least 10
+    km"), then "and 2 more". The lines are static (no focus stop of their
+    own), so the row keeps its one link and its one action. An archived
+    tracker shows none.
+  - **One fact, one place.** A tile that would print the head's figure, and
+    a line that would print the row's, are left out. On the page the month
+    heading's total, and the week's Total, Best day, Average and Days
+    logged, yield to a tile that prints the same figure (only a tracker
+    with metrics changes). Breakdowns stay whole: a time tracker's
+    categories and a form's Best, so "Fiction this week" sits beside
+    Reading's category row.
+  - **A broken metric**, one naming a column, total or category that is
+    gone, computes nothing: the page and the list leave it out, its row in
+    settings says why ("Its column is gone", "Its total is gone", "Its
+    category is gone") and a save keeps it. Removing a column or a total a
+    metric reads adds "<names> stop counting." to the confirm ("Heaviest
+    stops counting.").
+  - **Settings.** Metrics comes after Goal, for amounts, counts, time and
+    forms; not for yes or no, ratings, journals, games or projects (at
+    `/edit/metrics` on those: "Metrics are for amounts, counts, time and
+    forms."). Each metric is a row that opens, its name over its reading now
+    ("47.6 km this month"), with Move up and Move down beside it. Open, it
+    sets Name; What it counts (an amount or a count: The amount, Days
+    logged; time: Time, Sessions, each with a Category or Any category; a
+    form: each number column, each total, Rows, and Pace and Speed when it
+    has a duration column and a distance column); How (Total, Average, Most,
+    Least, Latest; hidden for counts, pace and speed); Over (Today, This
+    week, This month, This year, All time); and Target (No target, At
+    least, At most, then the amount in your units, as the Goal section
+    types it: Hours and Minutes for a time, Minutes and Seconds for a pace
+    per km or mi). A first target starts from the current reading. Remove
+    has Undo. Add a metric stops at 8 ("That’s 8, the most a tracker
+    holds."). A name follows the choices until you type one, and a blank
+    one saves as the name it offered, so nothing blocks Save. Changing How
+    it's logged to yes or no or a rating drops the metrics; between an
+    amount and a count, the targets on the amount go. The edits wait for
+    the page's one Save. New tracker offers none yet.
+  - **Who sees them.** Metrics are as visible as their tracker (P8.3 adds a
+    visibility per field). Home, check-ins, challenges, linked steps and
+    auto-share read only the main goal. Duplicate and Track this too keep a
+    tracker's metrics; a challenge's template never carries them.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
@@ -1323,3 +1397,18 @@ accessibility, product and privacy, a first-time user) led to:
     - **A total divided by a column** (`weight / reps`) measures nothing
       (`utils/dataset.js#inferRollupDimension`); `weight / 2` still measures.
       Open for the owner if a per-rep weight should read in kg.
+27. **Metrics** (P8.2; §6 "Metrics"). What they leave open:
+    - **No artboard** draws the tiles, the lines or the editor; they wait
+      on an owner review.
+    - **Pace and Speed** need a duration column whose unit is a time unit
+      (min, h, s): a blank unit is not read as time. The form editor has no
+      Unit on a duration column, so a form made in the app can't offer
+      them until workouts (P8.5) or a Unit select there. Open for the
+      owner.
+    - **A metric repeating the head** (or the row) shows only in settings.
+    - **The per-period series** the model works out for each metric (7
+      days, 8 weeks, 6 months, 5 years, or 12 months for all time) is drawn
+      nowhere yet; Areas (P8.4) may use it.
+    - **Someone else's figures** read every one of the owner's entries, 100
+      a page, and past 100 pages say "These figures didn’t load." rather
+      than work a figure out of part of the history.

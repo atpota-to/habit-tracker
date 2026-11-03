@@ -106,6 +106,10 @@ export function rankParticipants(rows) {
  * A measured one (D-24) names its `dimension`, with the base `unit` and
  * `scale`, and never a pin (`unitOverride`): everyone reads it in their own
  * units (D-25), on the template and on its columns and totals alike.
+ *
+ * `metrics` is deliberately not a key (D-26, P8.2): a tracker's metrics are
+ * its owner's own figures, so a challenge's cloneable template never carries
+ * them, and a tracker joined by a clone (`joinChallengeByClone`) has none.
  */
 export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']
 

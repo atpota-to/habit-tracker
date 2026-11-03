@@ -18,6 +18,8 @@ import {
 import { clampText } from '../utils/trackerDraft.js'
 import { effectiveEngagement, engagementToSave } from '../utils/engagement.js'
 
+const NO_METRICS = Object.freeze([])
+
 const shareOf = (t) => {
   const sh = t?.value?.share || {}
   return { enabled: !!sh.enabled, every: Number(sh.every) || 1, includeStreak: sh.includeStreak !== false, message: sh.message || '', trigger: sh.trigger || 'cadence' }
@@ -46,14 +48,29 @@ const shareOf = (t) => {
  *                   descriptors); folderIds, setFolderIds; newFolder,
  *                   setNewFolder (a folder made on Save, with it inside)
  *   share, setShare
+ *   metrics, setMetrics   the tracker's metrics as the draft holds them
+ *                   (D-26, P8.2: `draft.metrics`, [] when none). Unlike the
+ *                   goal they are part of the settings patch: `buildFields`
+ *                   writes them (`trackerMetrics.cleanMetrics`, a blank name
+ *                   saved as the name it offered), so Save sends `metrics` in
+ *                   `changes.fields` only when they changed, and removing the
+ *                   last one sends it undefined. setMetrics takes the next
+ *                   list or a function of the current one (utils/metricForm.js
+ *                   makes each edit). Never fixed once you log.
  *   blocker         what stops Save, in words ('' when nothing)
- *   removed         { columns, totals }: stored parts Save would remove
+ *   removed         { columns, totals, metrics }: stored parts Save would
+ *                   remove, and the names of the metrics it would break (a
+ *                   column, a total or a category they read is going)
  *   goalKey         changes when a load replaces the goal under the goal
  *                   form (it keeps its own figures), so the form starts over
  *   dirty, saving, save(), reset()
  *   clearConnection()  forget the connection in the draft and its baseline
  *                      (after Disconnect wrote it), keeping other edits
- *   adoptConnection(c) the same for a connection just written (Connect)
+ *   adoptConnection(c, fields) the same for a connection just written
+ *                      (Connect); `fields` are what connecting wrote with it
+ *                      (input method, unit, precision, goal, and `metrics`
+ *                      when it re-wrote their targets out of base units),
+ *                      which the draft and its baseline both follow
  */
 export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = {}) {
   const uri = tracker?.uri || null
@@ -118,6 +135,8 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   const patch = useCallback((p) => setDraft((d) => ({ ...d, ...p })), [])
   const patchConfig = useCallback((p) => setDraft((d) => ({ ...d, config: { ...d.config, ...p } })), [])
   const setGoal = useCallback((goal) => setDraft((d) => ({ ...d, goal: goal || null })), [])
+  // Metrics ride the settings patch (buildFields writes them), not a setter of their own.
+  const setMetrics = useCallback((m) => setDraft((d) => ({ ...d, metrics: typeof m === 'function' ? m(d.metrics || []) : m })), [])
   // The goal form reads a goal back in its own words as it mounts (a default
   // scope, an explicit direction). For the stored goal, untouched, that read
   // is the baseline, not an edit; after a change of kind it is an edit.
@@ -164,7 +183,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   }, [tracker, uri, clean, saving, load])
 
   const blocker = useMemo(() => (draft ? settingsBlocker(draft, { storedKeys }) : ''), [draft, storedKeys])
-  const removed = useMemo(() => (tracker && draft ? removedParts(tracker, draft) : { columns: [], totals: [] }), [tracker, draft])
+  const removed = useMemo(() => (tracker && draft ? removedParts(tracker, draft) : { columns: [], totals: [], metrics: [] }), [tracker, draft])
 
   const save = useCallback(async () => {
     if (!changes?.any || saving || !uri) return false
@@ -212,10 +231,12 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   // follows the same way. One that logs itself measures nothing (its
   // figures are in the source's own units, D-24), and when connecting it
   // re-wrote the goal (a measured one's target, out of the base unit), the
-  // goal form starts over on the goal written.
+  // goal form starts over on the goal written. Its metrics follow the same
+  // way when connecting re-wrote their targets (`fields.metrics`).
   const adoptConnection = useCallback((connection, fields = null) => {
     const c = connection && typeof connection === 'object' && connection.collection ? connection : null
     const goal = fields && 'goal' in fields ? fields.goal || null : undefined
+    const metrics = Array.isArray(fields?.metrics) ? fields.metrics : undefined
     const follow = (d) => {
       if (!d) return d
       const next = { ...d, connection: c }
@@ -234,6 +255,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
       }
       next.config = config
       if (goal !== undefined) next.goal = goal
+      if (metrics !== undefined) next.metrics = metrics.filter((m) => m && typeof m === 'object').map((m) => ({ ...m, ...(m.goal ? { goal: { ...m.goal } } : {}) }))
       return next
     }
     setInitial(follow)
@@ -253,6 +275,8 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     goal: draft?.goal || null,
     setGoal,
     normalizeGoal,
+    metrics: draft?.metrics || NO_METRICS,
+    setMetrics,
     checkinIds,
     setCheckinIds: setIds,
     folders,

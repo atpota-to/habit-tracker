@@ -1,6 +1,7 @@
-// Data display: the small charts every tile, card and inspector draws, and
-// the linear progress bar. Sample data is Alex Rivera's week (Monday 12 to
-// Sunday 18 October) from the artboards.
+// Data display: the small charts every tile, card and inspector draws, the
+// linear progress bar and a tracker's metric tiles (P8.2, no artboard).
+// Sample data is Alex Rivera's week (Monday 12 to Sunday 18 October) from
+// the artboards.
 import MiniBars from '../../charts/MiniBars.jsx'
 import MiniLine from '../../charts/MiniLine.jsx'
 import DayBoxes from '../../charts/DayBoxes.jsx'
@@ -9,6 +10,9 @@ import TrendLine from '../../charts/TrendLine.jsx'
 import MonthGrid from '../../charts/MonthGrid.jsx'
 import HBar from '../../charts/HBar.jsx'
 import ProgressBar from '../../ProgressBar.jsx'
+import Tile from '../../Tile.jsx'
+import Board from '../../Board.jsx'
+import Skeleton, { Loading } from '../../Skeleton.jsx'
 import s from './20-Data.module.css'
 
 export const title = 'Data display'
@@ -345,6 +349,11 @@ export function Section() {
               <span className={s.solidTitle}>5.9 km to go this week.</span>
             </div>
           </Spec>
+          <Spec caption="Tint, on a tile (a metric's target)">
+            <Tile color="brick" title="This month" value="47.6" unit="km" size="auto" note="At least 80 km">
+              <ProgressBar value={47.6} max={80} tone="tint" />
+            </Tile>
+          </Spec>
         </div>
         <div className={s.grid7}>
           {LABELS.map((l, i) => (
@@ -353,6 +362,44 @@ export function Section() {
               <ProgressBar value={30 + i * 10} max={100} />
             </div>
           ))}
+        </div>
+        <div className={s.grid7}>
+          {LABELS.map((l, i) => (
+            <div key={l} className={s.tint} data-label={l}>
+              <span className={s.tintTitle}>{l}</span>
+              <ProgressBar className={s.push} value={30 + i * 10} max={100} tone="tint" />
+            </div>
+          ))}
+        </div>
+      </Group>
+
+      <Group
+        title="Metric tiles"
+        note="A tracker's metrics on its page: the name, the figure, the period and the target, read only. Two across on a phone, a grid on desktop. An at-most target draws no bar. A figure still loading is a block over its period and target."
+      >
+        <div className={s.grid}>
+          <Spec caption="Two metrics">
+            <Board label="Metrics">
+              <Tile as="li" color="slate" title="This week’s distance" value="42.3" unit="km" size="auto" note="At least 60 km">
+                <ProgressBar value={42.3} max={60} tone="tint" />
+              </Tile>
+              <Tile as="li" color="slate" title="Pace" value="2:31" unit="/km" size="auto" note="This month · at most 2:30 /km" />
+            </Board>
+          </Spec>
+          <Spec caption="Loading">
+            <Loading label="Loading the figures">
+              <Board label="Metrics">
+                <Tile
+                  as="li"
+                  color="slate"
+                  title="Speed"
+                  value={<Skeleton width={88} height={28} className={s.pendingFigure} />}
+                  size="auto"
+                  note="All time · at least 25 km/h"
+                />
+              </Board>
+            </Loading>
+          </Spec>
         </div>
       </Group>
     </>

@@ -1,5 +1,7 @@
 // The sections a tracker's settings page and New tracker's one page share
 // (P4.5, D-15): each a Section (an h2 and its rows) over the shared form.
+// Metrics (D-26, P8.2) is a section of a tracker's settings only, after
+// Goal (settings/MetricsSection.jsx): New tracker's one page offers none.
 import { Section } from '../../../ui'
 import { ColourField, DescriptionField, EmojiField, NameField, PromptField } from './DetailsFields.jsx'
 import InputFields, { HowLogged } from './InputFields.jsx'
@@ -8,12 +10,13 @@ import { CheckinChoice, FolderChoice } from './WhoFields.jsx'
 import s from './Form.module.css'
 
 /** The section ids, in page order, for `/edit/:section`. */
-export const SECTION_IDS = ['details', 'input', 'goal', 'checkins', 'sharing', 'connection', 'more']
+export const SECTION_IDS = ['details', 'input', 'goal', 'metrics', 'checkins', 'sharing', 'connection', 'more']
 
 export const SECTION_TITLES = {
   details: 'Details',
   input: 'How you log it',
   goal: 'Goal',
+  metrics: 'Metrics',
   checkins: 'Check-ins',
   sharing: 'Sharing',
   connection: 'From another app',

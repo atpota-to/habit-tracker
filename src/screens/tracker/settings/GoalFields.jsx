@@ -34,7 +34,8 @@ const MEAN_PERIODS = [
   { value: 'month', label: 'each month' },
 ]
 
-const fmt = (v) => formatNum(Math.round(Number(v) * 1000) / 1000)
+/** A stepper's figure at up to three places, grouped ("1,250", "5.25"); Metrics' targets share it. */
+export const fmt = (v) => formatNum(Math.round(Number(v) * 1000) / 1000)
 
 // "1 glass less", "0.5 km more": a nudge names one step in its own number.
 function singular(unit) {
@@ -44,7 +45,7 @@ function singular(unit) {
   if (/[^s]s$/.test(u) && u.length > 2) return u.replace(/s$/, '')
   return u
 }
-function nudges(step, unit) {
+export function nudges(step, unit) {
   const u = step === 1 ? singular(unit) : unit || ''
   const one = `${fmt(step)}${u ? ` ${u}` : ''}`
   return { lessLabel: `${one} less`, moreLabel: `${one} more` }
@@ -68,8 +69,9 @@ export function startGoal(type, shape) {
 }
 
 // A measured goal's stepper (D-24): its unit's step and places, the figure
-// trimmed ("20 km", not "20.00 km"); null for a free-text one.
-function measuredStepper(ctx) {
+// trimmed ("20 km", not "20.00 km"); null for a free-text one. Metrics'
+// targets (MetricsEditor.jsx) read a measured or speed amount the same way.
+export function measuredStepper(ctx) {
   if (!ctx.measured) return null
   return { step: ctx.step, decimals: ctx.decimals, format: (v) => formatNumberIn(v, ctx.unit, { trim: true }) }
 }

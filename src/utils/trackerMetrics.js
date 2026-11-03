@@ -798,7 +798,8 @@ function seriesOf(points, metric, printer, now, live) {
  *                 record so its owner reads their pin and everyone else the
  *                 counterpart (D-25)
  * @param entries  its entries, unfiltered (backfill included); null or
- *                 undefined = not loaded yet (value null, status indeterminate)
+ *                 undefined = not loaded yet (value null, status indeterminate;
+ *                 the target and its words still read, from the record)
  * @param metric   one #metric
  * @param opts     { now, system, owner, live } — `system`/`owner` override
  *                 the units viewer; `live` = { seconds, category } adds a
@@ -835,7 +836,13 @@ export function deriveMetric(tracker, entries, metric, opts = {}) {
     direction: goal ? goal.direction : null,
   }
   const kind = problem ? null : metricKind(tracker, m)
-  if (problem || !kind || entries == null) {
+  // The target comes from the record, not the entries, so a metric still
+  // loading keeps its target words; a broken one has none.
+  const printer = problem || !kind ? null : printerOf(tracker, m, kind, opts)
+  const target = printer && goal ? fromStored(goal.targetValue, metricTargetScale(tracker, m)) : null
+  const targetText = printer && goal ? printer.trim(target) || '' : ''
+  const targetWords = printer && goal ? `${goal.direction === 'decrease' ? 'at most' : 'at least'} ${targetText}` : ''
+  if (!printer || entries == null) {
     return {
       ...base,
       kind,
@@ -847,15 +854,14 @@ export function deriveMetric(tracker, entries, metric, opts = {}) {
       figure: '',
       unit: '',
       unitText: '',
-      target: null,
-      targetText: '',
-      targetWords: '',
+      target,
+      targetText,
+      targetWords,
       status: shape({ type: goal ? 'reach' : 'none', indeterminate: true, direction: base.direction }),
       series: [],
     }
   }
 
-  const printer = printerOf(tracker, m, kind, opts)
   const all = pointsOf(tracker, entries, m)
   const win = inWindow(all, metricWindow(m.period, now))
   let value = fold(win, m)
@@ -866,8 +872,6 @@ export function deriveMetric(tracker, entries, metric, opts = {}) {
       : 0
   if (liveSecs) value = (value || 0) + liveSecs
 
-  const target = goal ? fromStored(goal.targetValue, metricTargetScale(tracker, m)) : null
-  const targetText = goal ? printer.trim(target) || '' : ''
   const text = value == null ? '' : printer.text(value) || ''
   const unit = value == null ? '' : printer.unit(value)
   return {
@@ -883,7 +887,7 @@ export function deriveMetric(tracker, entries, metric, opts = {}) {
     unitText: unit,
     target,
     targetText,
-    targetWords: goal ? `${goal.direction === 'decrease' ? 'at most' : 'at least'} ${targetText}` : '',
+    targetWords,
     status: statusOf(m, value, target, printer),
     series: seriesOf(all, m, printer, now, liveSecs),
   }

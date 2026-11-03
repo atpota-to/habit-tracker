@@ -21,7 +21,12 @@
 //     rows keep their ids), what is fixed once you log (spec §7), the
 //     `updateTracker` patch an edited draft makes, and the tracker that
 //     patch would leave (the settings preview reads it);
-//   - who can see it, in the three words (spec §7), and check-in membership.
+//   - who can see it, in the three words (spec §7), and check-in membership;
+//   - metrics (D-26, P8.2): a settings draft carries the tracker's `metrics`
+//     (draftFromTracker), and every edit here that re-reads a figure moves
+//     their targets the way it moves the main goal's: a renamed new column
+//     or total, a column or amount that measures otherwise, a precision.
+//     The Metrics editor's own model is utils/metricForm.js.
 
 import { INPUT_METHODS, substrateOf } from '../constants/kinds.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
@@ -53,8 +58,10 @@ import { questionFor as cardQuestion } from './checkinFlow.js'
 import * as U from './units.js'
 import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure, pickName } from './figures.js'
 import { goalFigure } from './figureHelpers.js'
+import { isBrokenMetric } from './trackerMetrics.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
+const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 
 /* ==========================================================================
    Kinds
@@ -236,7 +243,9 @@ export function setPrecision(draft, scale) {
   if (from === to) return draft
   if (draftMeasure(draft)) return { ...draft, config: { ...(draft.config || {}), scale: to } }
   const goal = draft.goal ? rescaleGoal(draft.goal, from, to) : draft.goal
-  return { ...draft, goal, config: { ...(draft.config || {}), scale: to } }
+  // A metric on the amount is stored at its precision too (its counts are not).
+  const metrics = moveMetricGoals(draft.metrics, onAmount, (v) => toStored(fromStored(v, from), to))
+  return { ...draft, goal, config: { ...(draft.config || {}), scale: to }, ...withMetrics(draft, metrics) }
 }
 
 /* ==========================================================================
@@ -294,6 +303,53 @@ function moveGoal(goal, fn) {
   }
   return out
 }
+
+/* ---- metric targets (D-26, P8.2) --------------------------------------------
+   A metric's target (`metric.goal.targetValue`, trackerMetrics
+   .metricTargetScale) is stored like the main goal it sits beside: on the
+   amount at the tracker's scale or base unit, on a column at the column's,
+   on a total at 0. So whatever moves a main goal's figures moves theirs.
+   A metric goal has no basis of its own: the metric's basis says what it
+   reads. A count (basis count, or How 'count') never moves; a ratio's target
+   (seconds per metre, metres per second) never moves either, and goes when
+   a column it divides changes what it is. */
+
+const countsOnly = (m) => m.basis === 'count' || m.aggregation === 'count'
+const onAmount = (m) => m.basis === 'value'
+
+// Metrics with each target that `test` picks re-written by `fn(stored, metric)`
+// (null or the same figure leaves it); the same array when nothing moves.
+function moveMetricGoals(metrics, test, fn) {
+  if (!Array.isArray(metrics) || !metrics.length || !fn) return metrics
+  let changed = false
+  const out = metrics.map((m) => {
+    if (!isObject(m) || !isObject(m.goal) || countsOnly(m) || !test(m)) return m
+    const t = m.goal.targetValue
+    if (t == null || t === '' || !Number.isFinite(Number(t))) return m
+    const next = fn(Number(t), m)
+    if (next == null || !Number.isFinite(next) || next === Number(t)) return m
+    changed = true
+    return { ...m, goal: { ...m.goal, targetValue: next } }
+  })
+  return changed ? out : metrics
+}
+
+// Metrics with the target of each one `test` picks removed; the same array when none.
+function dropMetricGoals(metrics, test) {
+  if (!Array.isArray(metrics) || !metrics.length) return metrics
+  let changed = false
+  const out = metrics.map((m) => {
+    if (!isObject(m) || !('goal' in m) || !test(m)) return m
+    changed = true
+    const { goal, ...rest } = m
+    return rest
+  })
+  return changed ? out : metrics
+}
+
+// A draft's `metrics` key for a spread: only when they changed, so a draft
+// without the key (New tracker's) never gains one.
+const withMetrics = (draft, metrics) => (metrics === draft?.metrics ? {} : { metrics })
 
 // Draft quick picks typed in `from`, re-expressed in `to` at full precision
 // (the editor rounds on screen; serializing reads them back exactly). An
@@ -376,7 +432,9 @@ export function setMeasure(d, dimension, unit = null, { system = U.viewerSystem(
   let config = r.spec
   if (r.repick) config = { ...config, presets: repickPresets(config.presets, ...r.repick) }
   else if (r.roundTo != null && Array.isArray(config.presets)) config = { ...config, presets: roundPresets(config.presets, r.roundTo) }
-  return { ...d, config, goal: moveGoal(d.goal, r.move) }
+  // A metric on the amount reads the same figure, as the goal does.
+  const metrics = moveMetricGoals(d.metrics, onAmount, r.move)
+  return { ...d, config, goal: moveGoal(d.goal, r.move), ...withMetrics(d, metrics) }
 }
 
 /**
@@ -407,8 +465,19 @@ export function setColumnMeasure(d, rowId, dimension, unit = null, { system = U.
   const g = d.goal
   const fields = rows.map((x, j) => (j === i ? r.spec : x))
   let goal = r.move && g?.basis === 'field' && key && g.key === key ? moveGoal(g, r.move) : g
-  if (g?.basis === 'rollup') goal = moveRollupGoal(g, { rollups: d.config?.rollups, fields: rows }, { rollups: d.config?.rollups, fields }, system)
-  return { ...d, config: { ...d.config, fields }, goal }
+  const before = { rollups: d.config?.rollups, fields: rows }
+  const after = { rollups: d.config?.rollups, fields }
+  if (g?.basis === 'rollup') goal = moveRollupGoal(g, before, after, system)
+  // Metrics: one on the column, or on a total worked out from it, moves as
+  // the goal would; a ratio dividing it loses its target when what it
+  // measures changes (a pace is no longer a pace); counts stay.
+  let metrics = d.metrics
+  if (r.move && key) metrics = moveMetricGoals(metrics, (m) => m.basis === 'field' && m.field === key, r.move)
+  metrics = moveMetricGoals(metrics, (m) => m.basis === 'rollup', rollupMove(before, after, system))
+  if (key && (columnMeasure(row, { system })?.dimension || null) !== (columnMeasure(r.spec, { system })?.dimension || null)) {
+    metrics = dropMetricGoals(metrics, (m) => m.basis === 'ratio' && (m.field === key || m.over === key))
+  }
+  return { ...d, config: { ...d.config, fields }, goal, ...withMetrics(d, metrics) }
 }
 
 const rowKey = (r) => String(r?.key || '').trim() || slug(r?.label)
@@ -436,6 +505,10 @@ function moveRollupGoal(goal, before, after, system) {
   if (!a || !b) return goal
   return moveTotalGoal(goal, inferRollupDimension(a.expr, before.fields), inferRollupDimension(b.expr, after.fields), system)
 }
+
+// moveMetricGoals' `fn` for a metric on a total: its target moved as a main
+// goal on that total would be (both are stored at scale 0).
+const rollupMove = (before, after, system) => (v, m) => moveRollupGoal({ type: 'reach', key: m.field, targetValue: v }, before, after, system).targetValue
 
 /** A goal's scaled figures read at `from` decimals, written at `to`. */
 export function rescaleGoal(goal, from, to) {
@@ -510,23 +583,53 @@ export function settingsBlocker(d, { storedKeys = new Set() } = {}) {
 /**
  * The stored columns and totals a settings Save would remove (their names),
  * so the page can say so before it writes. A total goes when it is removed
- * or when a column it is worked out from goes.
+ * or when a column it is worked out from goes. `metrics` names the stored
+ * metrics the Save would break (D-26: a column, a total or a time category
+ * one reads is going), for any substrate; [] when none.
+ *
+ * @returns {{ columns: string[], totals: string[], metrics: string[] }}
  */
 export function removedParts(tracker, draft) {
   const v = tracker?.value || {}
+  const metrics = brokenMetrics(tracker, draft)
   if (draft?.substrate === 'game') {
     // A game's score columns: matches scored in a removed one keep it, but it shows nowhere.
     const keys = new Set(serializeFields(draft.config?.roundFields || []).map((f) => f.key))
-    return { columns: (v.roundFields || []).filter((f) => f?.key && !keys.has(f.key)).map((f) => f.label || f.key), totals: [] }
+    return { columns: (v.roundFields || []).filter((f) => f?.key && !keys.has(f.key)).map((f) => f.label || f.key), totals: [], metrics }
   }
-  if (draft?.substrate !== 'dataset') return { columns: [], totals: [] }
+  if (draft?.substrate !== 'dataset') return { columns: [], totals: [], metrics }
   const rows = draft.config?.fields || []
   const keys = new Set(serializeFields(rows).map((f) => f.key))
   const totals = new Set((serializeRollups(draft.config?.rollups || [], numericFieldKeys(rows)) || []).map((r) => r.key))
   return {
     columns: (v.fields || []).filter((f) => !keys.has(f.key)).map((f) => f.label || f.key),
     totals: (v.rollups || []).filter((r) => !totals.has(r.key)).map((r) => r.label || r.key),
+    metrics,
   }
+}
+
+// The names of the stored metrics a Save would break: each one the draft
+// still holds (by key) that computes on the stored tracker and wouldn't on
+// the tracker the draft saves (a column, a total or a time category it reads
+// is going). It is saved as it is (never silently dropped); its row says so.
+function brokenMetrics(tracker, draft) {
+  const stored = Array.isArray(tracker?.value?.metrics) ? tracker.value.metrics.filter(isObject) : []
+  if (!stored.length || !Array.isArray(draft?.metrics) || !draft.metrics.length) return []
+  const built = buildFields(draft)
+  if (!built.metrics) return []
+  // The record as Save leaves it: a list the draft no longer writes (no totals left) is gone.
+  const value = { ...(tracker.value || {}), ...built }
+  if (!('rollups' in built)) delete value.rollups
+  const after = { ...tracker, value }
+  const now = new Map(built.metrics.map((m) => [m.key, m]))
+  const out = []
+  for (const s of stored) {
+    const key = String(s.key ?? '').trim()
+    const m = key ? now.get(key) : null
+    if (!m || isBrokenMetric(tracker, s) || !isBrokenMetric(after, m)) continue
+    out.push(m.label || String(s.label || '').trim() || key)
+  }
+  return out
 }
 
 const IDENT = /[A-Za-z_][A-Za-z0-9_]*/g
@@ -557,6 +660,8 @@ export function setColumns(draft, rows, { system = U.viewerSystem() } = {}) {
   // A column that measured and doesn't now: what Something else gives it.
   const prevById = new Map(prev.filter((r) => r?.id).map((r) => [r.id, r]))
   let goalMove = null
+  // The same move for a metric on such a column, by the column's old key.
+  const columnMoves = new Map()
   let lost = false
   const mapped = (rows || []).map((r) => {
     const old = r?.id ? prevById.get(r.id) : null
@@ -564,6 +669,7 @@ export function setColumns(draft, rows, { system = U.viewerSystem() } = {}) {
     const back = remeasure(old, '', null, system)
     if (!back) return r
     lost = true
+    if (back.move && rowKey(old)) columnMoves.set(rowKey(old), back.move)
     if (back.move && g0?.basis === 'field' && g0.key === rowKey(old)) goalMove = back.move
     let out = r
     if (r.scale == null) out = { ...out, scale: back.spec.scale }
@@ -580,8 +686,44 @@ export function setColumns(draft, rows, { system = U.viewerSystem() } = {}) {
     if (goal?.basis === 'field' && moved.has(goal.key)) goal = { ...goal, key: moved.get(goal.key) }
   }
   if (goalMove) goal = moveGoal(goal, goalMove)
-  if (goal?.basis === 'rollup') goal = moveRollupGoal(goal, { rollups: draft?.config?.rollups, fields: prev }, { rollups: config.rollups, fields: next }, system)
-  return { ...draft, config, goal }
+  const totalsBefore = { rollups: draft?.config?.rollups, fields: prev }
+  const totalsAfter = { rollups: config.rollups, fields: next }
+  if (goal?.basis === 'rollup') goal = moveRollupGoal(goal, totalsBefore, totalsAfter, system)
+  const metrics = columnsMetrics(draft?.metrics, { prev, next, moved, columnMoves, before: totalsBefore, after: totalsAfter, system })
+  return { ...draft, config, goal, ...withMetrics(draft, metrics) }
+}
+
+// What a type or a measure is, for a ratio's target: it is seconds per metre
+// or metres per second only while both columns stay what they were.
+const columnIs = (row, system) => `${row?.type || 'number'}|${columnMeasure(row, { system })?.dimension || ''}`
+
+// setColumns for metrics: a ratio dividing a column whose type or measure
+// changed loses its target; one on a column that stopped measuring moves as
+// the main goal does; renamed new columns are followed (a column's metric
+// and a ratio's two columns); one on a total moves as a goal on it would.
+function columnsMetrics(metrics, { prev, next, moved, columnMoves, before, after, system }) {
+  if (!Array.isArray(metrics) || !metrics.length) return metrics
+  const nextById = new Map((next || []).filter((r) => r?.id).map((r) => [r.id, r]))
+  const changed = new Set()
+  for (const old of prev) {
+    const now = old?.id ? nextById.get(old.id) : null
+    if (now && rowKey(old) && columnIs(old, system) !== columnIs(now, system)) changed.add(rowKey(old))
+  }
+  let out = dropMetricGoals(metrics, (m) => m.basis === 'ratio' && (changed.has(m.field) || changed.has(m.over)))
+  for (const [key, fn] of columnMoves) out = moveMetricGoals(out, (m) => m.basis === 'field' && m.field === key, fn)
+  if (moved.size) {
+    let renamed = false
+    const list = out.map((m) => {
+      if (!isObject(m) || (m.basis !== 'field' && m.basis !== 'ratio')) return m
+      const field = moved.get(m.field)
+      const over = m.basis === 'ratio' ? moved.get(m.over) : undefined
+      if (!field && !over) return m
+      renamed = true
+      return { ...m, ...(field ? { field } : {}), ...(over ? { over } : {}) }
+    })
+    if (renamed) out = list
+  }
+  return moveMetricGoals(out, (m) => m.basis === 'rollup', rollupMove(before, after, system))
 }
 
 /**
@@ -607,7 +749,37 @@ export function setTotals(draft, rows, { system = U.viewerSystem() } = {}) {
       goal = moveTotalGoal(goal, inferRollupDimension(wasRow.expr, fields), inferRollupDimension(nowRow.expr, fields), system)
     }
   }
-  return { ...draft, config: { ...(draft?.config || {}), rollups: rows }, goal }
+  const metrics = totalsMetrics(draft, prev, rows, before, system)
+  return { ...draft, config: { ...(draft?.config || {}), rollups: rows }, goal, ...withMetrics(draft, metrics) }
+}
+
+// setTotals for metrics: a metric on a renamed new total follows its key,
+// and its target moves as a goal on that total would (moveTotalGoal) when
+// the total now measures otherwise.
+function totalsMetrics(draft, prev, rows, before, system) {
+  const metrics = draft?.metrics
+  if (!Array.isArray(metrics) || !metrics.some((m) => isObject(m) && m.basis === 'rollup')) return metrics
+  const fields = draft?.config?.fields || []
+  let changed = false
+  const out = metrics.map((m) => {
+    if (!isObject(m) || m.basis !== 'rollup') return m
+    const wasRow = prev.find((r) => r && rowKey(r) === m.field)
+    let key = m.field
+    for (const r of rows || []) {
+      const was = before.get(r?.id)
+      const now = rowKey(r)
+      if (was && was === m.field && now && now !== was) key = now
+    }
+    let next = key !== m.field ? { ...m, field: key } : m
+    const nowRow = (wasRow?.id && (rows || []).find((r) => r && r.id === wasRow.id)) || (rows || []).find((r) => r && rowKey(r) === key)
+    if (wasRow && nowRow) {
+      const [moved] = moveMetricGoals([next], () => true, (v) => moveTotalGoal({ type: 'reach', targetValue: v }, inferRollupDimension(wasRow.expr, fields), inferRollupDimension(nowRow.expr, fields), system).targetValue)
+      next = moved
+    }
+    if (next !== m) changed = true
+    return next
+  })
+  return changed ? out : metrics
 }
 
 /**
@@ -1151,6 +1323,9 @@ export function draftFromTracker(tracker) {
     config,
     connection: v.connection || null,
     goal: v.goal || null,
+    // Its metrics as the record holds them (D-26), each a copy the editor may
+    // change; buildFields writes them back as they came.
+    metrics: Array.isArray(v.metrics) ? v.metrics.filter(isObject).map((m) => ({ ...m, ...(m.goal ? { goal: { ...m.goal } } : {}) })) : [],
   }
 }
 

@@ -642,3 +642,134 @@ asserted contract.
   `log_row` on a measured column) takes a `unit`, any unit of its
   dimension, and converts to the base, refusing without one; a free-text
   tracker never converts.
+
+## 8. Metrics (P8.2, D-26)
+
+Added after Units; `docs/design/decisions.md` D-26 is the decision (D-28's
+workouts take their figures from these), `src/utils/trackerMetrics.js` the
+model, frozen with `units.js` and `figures.js`, and `scripts/check-metrics.mjs`
+the asserted contract. A metric is a figure a tracker works out from its own
+entries over a period ("This week’s distance", "Longest run", "Pace"), with an
+optional target of its own.
+
+- **The def.** `#metric` sits after `#cadence` and is byte-identical on
+  `to.atpota.tracker.number`, `.time` and `.dataset`; each record carries
+  `metrics` right after `goal`, an array of at most 8 `#metric` refs in the
+  owner's order. List, game and project carry neither. `scripts/validate-lexicons.js`
+  asserts the `#metric` parity, the `metrics` array and its absence
+  elsewhere, and now also that `#goal` and `#cadence` are identical across
+  number, time, list, dataset and game (a convention until P8.2). Shape:
+
+  ```jsonc
+  "metric": {
+    "type": "object", "required": ["key","label","basis","aggregation","period"],
+    "properties": {
+      "key":         { "type": "string", "maxLength": 64 },                    // unique in the tracker; a rename keeps it
+      "label":       { "type": "string", "maxLength": 640, "maxGraphemes": 64 },
+      "basis":       { "type": "string", "knownValues": ["value","field","rollup","count","ratio"] },
+      "field":       { "type": "string", "maxLength": 64 },                    // field: a #field key; rollup: a #rollup key; ratio: the numerator
+      "over":        { "type": "string", "maxLength": 64 },                    // ratio: the denominator's #field key
+      "choice":      { "type": "string", "maxLength": 80, "maxGraphemes": 40 }, // only entries filed under it (a time category)
+      "aggregation": { "type": "string", "knownValues": ["sum","mean","max","min","latest","count"] },
+      "period":      { "type": "string", "knownValues": ["day","week","month","year","all"] },
+      "goal":        { "type": "ref", "ref": "#goal" }                         // reach only, below
+    }
+  }
+  ```
+
+- **Who carries them** (`metricsOfferedFor`, `offersMetrics`). A number
+  tracker logged as an amount or a count (`value`, `counter`, the retired
+  `timer` or none; connected ones too, whose entries are real), a time
+  tracker and a dataset. Not a yes or no, a rating, a list, a game or a
+  project. `metricsOf(t)` is the one read: the record's list, objects only,
+  at most 8, or one frozen `[]`.
+- **Bases** (`BASES_FOR`: number and time `value`, `count`; dataset `field`,
+  `rollup`, `count`, `ratio`). Each entry gives a record number (stored /
+  10^scale: a measured tracker's or column's base unit, seconds for time and
+  for a duration column with a time unit):
+  `value` the entry's value (a number tracker's day, a time session's
+  seconds); `field` a numeric column (number, duration, rating, toggle);
+  `rollup` the row's total (`dataset.rowRollup`: a row missing a column the
+  total reads gives nothing, never 0); `count` 1 per entry (days logged,
+  sessions, rows); `ratio` the total of `field` over the total of `over`
+  across the window's rows carrying both, never a mean of per-row ratios.
+  `choice` keeps only the entries filed under it (a time category). Time
+  entries without a value are not sessions. Backfilled and auto entries
+  count, as in every tracker figure. A running clock's seconds count toward
+  a time tracker's summed value in its own category (`live`).
+- **Windows** (`metricWindow(period, now)`, local day keys, `now` always a
+  parameter): `day` today; `week` the current Monday-start week
+  (`dates.weekWindow`, the week goals and the head use); `month` and `year`
+  the current calendar ones; `all` every entry.
+- **Aggregation** folds the window's values: sum, mean, max, min, latest (the
+  last by day, then by time), count (entries carrying a value). It is
+  ignored for `count` and `ratio`; writers put `count` and `sum`
+  (`IMPLIED_AGGREGATION`). An empty window has value `null` and no text; with
+  a target, a sum or a count reads as 0 (an at-most is met, an at-least is
+  not), while mean, max, min, latest and ratio give `met: null` and
+  progress 0.
+- **Deriving** (`deriveMetric(t, entries, metric, { now, system, owner, live })`,
+  `deriveMetrics`). Derived, never stored. It returns the record `value`
+  (null for an empty window), `count`, `text`, `figure` and `unit` in the
+  viewer's units, `periodWords` ("this week"), the target as `targetText`
+  and `targetWords` ("at least 10 km", "at most 5:30 /km"), `status` in
+  `goals.js#deriveGoalStatus`'s shape (`met: null` without a target, never
+  true) and `series` (`SERIES_LENGTH`: 7 days, 8 weeks, 6 months, 5 years,
+  12 months for all time). Printing follows Units (§7): a measured figure
+  through `figures.js` (the owner's pin for the owner), seconds through
+  `duration.js`, pace and speed through `units.formatPace` and `formatSpeed`
+  in the viewer's system (never a pin), a count as a whole number, anything
+  else in the tracker's own unit. It never sets the units viewer.
+- **Targets.** A metric's `goal` holds only `{ type: 'reach', targetValue,
+  direction }` (`increase` at least, `decrease` at most); the shared
+  `#goal`'s enums can't name a year or a max, so the metric says those.
+  `targetValue` is a scaled integer at `metricTargetScale(t, metric)`, the one
+  rule: the tracker's scale for `value` on a number tracker (its base unit's
+  for a measured one), the column's for `field`, 0 for `count`, `rollup` and
+  anything in seconds (time, a duration column with a time unit), and 6
+  (`RATIO_SCALE`) for a ratio, in record units over record units: a pace is
+  s/m × 10^6 and a speed m/s × 10^6, so 5:30 /mi is 205052. A target is
+  typed in the viewer's units and stored through `metricTargetToStored` (a
+  pace may be typed "5:30", `parsePace`); `metricTargetSpec` says how its
+  input reads. Progress is current over target either way, so a faster pace
+  fills less: screens draw a bar only toward an at-least target.
+- **Duration columns.** A dataset `duration` column is a scaled number in a
+  free-text unit, read as seconds only when its unit is a time unit
+  (`durationUnitSeconds`: s, sec, second(s); m, min, minute(s); h, hr,
+  hour(s)). A blank or any other unit prints as the plain number it prints
+  everywhere else, and Pace and Speed (a time column paired with a column
+  measuring distance) aren't offered for it.
+- **Broken metrics** (`metricProblem` → `{ code, name }`, `isBrokenMetric`):
+  a column, a total or a category that is gone or isn't a number, a basis
+  the substrate doesn't read, an unknown period or aggregation, a tracker
+  that takes none. A broken metric computes nothing (value null, status
+  indeterminate); screens leave it out and settings say why on its row. A
+  save never drops one silently.
+- **The Save path.** A settings draft holds `metrics`
+  (`trackerForm.js#draftFromTracker`); the editor's model is
+  `utils/metricForm.js`; `trackerDraft.js#buildFields` writes
+  `cleanMetrics(list, { keepUnknown: true })` (trimmed names, unique keys in
+  the lexicon's order, `field` and `over` only where the basis reads them,
+  a missing aggregation implied and a missing period `all`, the goal
+  reduced to its three keys; another client's unknown basis rides through),
+  a blank name filled with `suggestedLabel`, and no `metrics` key when none
+  are left (never `[]`); `settingsPatch` sends it only when it changed.
+  Whatever moves the main goal's figures moves the targets too: a
+  precision, a measure, a column's measure or key, a total
+  (`trackerForm.js`), and How it's logged turning to yes or no or a rating
+  drops them (`metricForm.js#metricsOnInputSwitch`).
+- **Copies.** Duplicate and Track this too (`utils/trackerPage.js#foreignCopy`)
+  keep the metrics. A challenge's cloneable template never carries them
+  (`utils/challenge.js#TEMPLATE_KEYS` has no `metrics`), so a tracker joined
+  by a clone (`joinChallengeByClone`) has none. `cleanMeasure` is untouched.
+  Connecting an amount re-writes a target on the amount out of its base
+  unit, as it does the main goal's (`hooks/useConnectionEditor.js`; counts
+  keep theirs).
+- **Nothing server side.** Metrics ride in the tracker record, which anyone
+  can already read: the consumer, SQL, the AppView and the MCP server are
+  unchanged, and someone else's tracker page works them out from the
+  owner's entries read off their PDS (`hooks/useRemoteEntries.js`).
+- **The main goal stays the only one** Home, check-ins, challenges, linked
+  steps and auto-share read. A metric's target is a target on its own figure.
+- **Visibility.** A metric is exactly as visible as its tracker; P8.3 adds a
+  visibility per field.

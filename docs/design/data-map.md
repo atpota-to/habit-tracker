@@ -228,6 +228,20 @@ the unit is free text and nothing converts. The store's backstop
 something (a connected tracker, a counter or a pin from another dimension
 loses them).
 
+**Metrics** (D-26, P8.2). A number amount or counter (connected ones too),
+a time tracker or a dataset may carry `metrics?: [{ key, label, basis:
+'value'|'field'|'rollup'|'count'|'ratio', field?, over?, choice?,
+aggregation: 'sum'|'mean'|'max'|'min'|'latest'|'count', period:
+'day'|'week'|'month'|'year'|'all', goal?: { type: 'reach', targetValue,
+direction } }]` (at most 8, the lexicons' byte-identical `#metric`), in the
+owner's order. Derived, never stored: `utils/trackerMetrics.js#deriveMetric`
+works each one out from the entries (record numbers in, the viewer's units
+out), and a metric's target is stored at `metricTargetScale` (the tracker's
+or the column's scale, 0 for a count, a total or seconds, 6 for a ratio).
+`metricsOf(t)` is the one read (a frozen `[]` for none, or for a tracker
+that takes none). The main `goal` stays the only one Home, check-ins,
+challenges, linked steps and auto-share read.
+
 `goal` (the shared `#goal`; numbers are scaled ints):
 
 ```js
@@ -1253,9 +1267,10 @@ through a hook of the same area.
 |---|---|
 | Home, one tap | `homeModel.js` (through `hooks/useHomeModel.js`: `homeCheckins`, `todayTrackers`, `soFarToday`, `newWeekReadings`, `weekLedger` over `kept.js#ledgerRows`; `friendsToday` for `useHomeFriends`), `homeLetGo.js`, `oneTap.js`, `kept.js` (`ledgerRows`, `weekSummary`, `keptOnDate`), `readings.js` (`trackerReading`) |
 | The check-in, its summary, setup | `checkin.js`, `checkinFlow.js` (`hooks/useCheckinFlow.js`), `checkinFlowMerge.js`, `checkinSetup.js` (`hooks/useCheckinSetup.js`), `reminders.js` |
-| A tracker's page, History, the log sheet | `trackerPage.js` (`heroModel`, `mainAction`, `missingState`, `askedIn`, `weekStats`, `monthModel`, `rowWords`, `goalRowWords`, `historyItems`, `foreignCopy`), `trackerPageLog.js` (`amountPlan`, `numberWrite`, `presetWrite`, `refusalFor`, `logKindOf`), `entryActions.js` |
-| New tracker and its settings | `trackerForm.js` (`createBlocker`, `settingsBlocker`, `stepForPath`, `keepRowIds`, `draftFromTracker`, `settingsPatch`), `trackerDraft.js` (`buildFields`, `draftFromPreset`, `NOTE_PRESET`), `trackerSettings.js` (`lockNote`, `goalEquals`, `goalPeriods`), `goalForm.js`, `goalText.js`, `connectionForm.js` |
-| Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups`, `filterGroups`, the folder edits; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `boardWeek`), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
+| A tracker's page, History, the log sheet | `trackerPage.js` (`heroModel`, `mainAction`, `missingState`, `askedIn`, `weekStats`, `monthModel` (`withoutTotal`), `rowWords`, `goalRowWords`, `historyItems`, `foreignCopy`; P8.2's `figureSpec`, `repeatsFigure`, `metricTiles`, `metricNothingWords`, `metricYields`), `trackerPageLog.js` (`amountPlan`, `numberWrite`, `presetWrite`, `refusalFor`, `logKindOf`), `entryActions.js` |
+| New tracker and its settings | `trackerForm.js` (`createBlocker`, `settingsBlocker`, `stepForPath`, `keepRowIds`, `draftFromTracker`, `settingsPatch`, `removedParts`), `trackerDraft.js` (`buildFields`, `draftFromPreset`, `NOTE_PRESET`), `trackerSettings.js` (`lockNote`, `goalEquals`, `goalPeriods`), `goalForm.js`, `goalText.js`, `connectionForm.js`, `metricForm.js` (the Metrics editor: `metricsSectionOffered`, `addMetric`, `moveMetric`, `removeMetric`, `restoreMetric`, `labelFollows`, `editMetric`, `targetOf`, `setMetricTarget`, `startTarget`, `metricProblemWords`, `metricRowMeta`, `metricsOnInputSwitch`) |
+| Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups`, `filterGroups`, the folder edits; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `boardWeek`, `metricLines`), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
+| A tracker's metrics (P8.2, D-26) | `trackerMetrics.js`, frozen with `units.js` and `figures.js` (`scripts/check-metrics.mjs`): `metricsOf`, `offersMetrics`, `deriveMetric`, `deriveMetrics`, `metricProblem`, `isBrokenMetric`, `metricKind`, `metricWindow`, the targets (`metricTargetScale`, `metricTargetSpec`, `metricTargetToDisplay`, `metricTargetToStored`, `metricTargetText`, `parsePace`), the editor's vocabulary (`metricOptions`, `metricCategories`, `withMetricOption`, `suggestedLabel`, `newMetric`, `PERIOD_OPTIONS`, `AGGREGATION_OPTIONS`, `MAX_METRICS`) and `cleanMetrics` (what a save writes) |
 | The substrates | `journal.js` (list), `dataset.js`, `game.js` and `gameScorecard.js`, `project.js` and `projectSteps.js`, `timeTracking.js` and `timeEntry.js` (time) |
 | Friends and profiles | `friendsFeed.js` (the cards), `friendsOccurrences.js`, `friendsProfile.js`, `friendsGroups.js` (the strip and the featured card, `featuredFromDiscovery`), `friendsBluesky.js`, `feedItem.js` (`myFeedItems`, `feedItemFromRecords`) |
 | Groups, challenges, spaces | `groups.js` (`gapWords`, `challengeColor`, `challengeFields`), `groupsNotes.js`, `challengeEdit.js`, `challengeView.js`, `challenge.js`, `spacesView.js`, `spacesCreate.js` |
@@ -1292,6 +1307,7 @@ Who prints and types through them, one line per area:
 | Challenges, groups, standings, New challenge | `challenge.js`, `groups.js` (`challengeUnit`, `metricTarget`), `challengeView.js#readingFormat`; a challenge's figures read through its template (no uri: the viewer's system, never a pin) |
 | Posts, OG params, share text, invites | `shareText.js`, `shareLog.js`: composed once, in the composing viewer's units (the adapter's default) |
 | Exports, Agent access | `exportData.js#trackerCsv` (the exporter's units, the unit in each column head; JSON raw), `agentInstructions.js` (a measured tracker is stored in its base unit at its scale) |
+| A tracker's metrics (P8.2) | `trackerMetrics.js` prints each figure and target through `figures.js` (`metricFigureOpts`: `{}`, `{ field }` or `{ field: { rollup } }`), seconds through `duration.js`, pace and speed through `units.formatPace` and `formatSpeed` in the viewer's system; `metricForm.js` reads and types a target with `owner: true` (a settings draft has only its owner) through `metricTargetToDisplay` and `metricTargetToStored` |
 
 ---
 
@@ -1680,6 +1696,25 @@ viewer DID. What makes it work:
     notes only with a DID (and `post` refuses). The `/space/…` form isn't a
     public address, so these are guards.
   - No public screen and no part of `PublicLayout` registers a shortcut.
+- **Someone else's figures** (P8.2). A tracker's metrics need its entries,
+  which no public page read before: `hooks/useRemoteEntries(did, uri, {
+  space, enabled })` → `{ entries, status, busy, retry }`, status `idle`,
+  `loading`, `ready`, `offline`, `failed` or `partial`. A public tracker's
+  `…entry` records come off the owner's PDS with a plain fetch
+  (`utils/didResolver.js#resolvePdsEndpoint`, `listRecordsFromPds`, 100 a
+  page), every page (a number entry's rkey is a hash, so no page order is
+  date order), kept when `value.tracker` is the tracker; past 100 pages it
+  stops at `partial` rather than work a figure out of part of the history.
+  One in a space reads that member's repo through the backend's space
+  credential (`POST /spaces/read`, `spaceService#readAcrossMembers`; a
+  member's server that didn't answer is `partial`), and signed out stays
+  `idle` (no session holds a credential). `RemoteTracker` enables it only
+  for a record carrying metrics (`trackerMetrics.metricsOf`), never across a
+  block, so no other public page reads more than it did. Until `ready` the
+  tiles wait (`metricTiles` with entries `null`); `failed` and `partial` say
+  the figures didn't load (Try again, `retry`, `busy` meanwhile), `offline`
+  that they load once back online. What it read it keeps across a failed or
+  offline re-read. Never read as none (architecture rule 9).
 - **The sign-in trip** (`oauth-client-backend.js`). `signIn()` keeps a
   one-time nonce (128 random bits; `tracker-backend-signin` holds the last
   five started, in localStorage, else this tab's sessionStorage) and puts it
@@ -1780,6 +1815,7 @@ viewer makes too, with no viewer DID.
 | Group by check-in or by folder (D-13), "Not in a check-in" | `hooks/useTrackerGroups.js` over `utils/boardGroups.js#checkinGroups`, `folderGroups`; `filterGroups`, `countTrackers` | OFF |
 | One-tap action per tracker | `hooks/useOneTap.js` (§2.2) | OFF |
 | Reading per tracker | `utils/boardTiles.js#rowReading`, the live clock's elapsed (`useTrackerClock`) | OFF |
+| Its metrics under the row (P8.2, D-26 B): up to three read-only lines (name, figure, target), then "and 2 more"; none that repeats the row's figure, is broken, or sits on an archived tracker, and none while the entries aren't loaded | `utils/boardTiles.js#metricLines(t, entries, { now, running, liveSeconds })` → `{ lines: [{ key, label, text, target }], more }` or null, over `trackerMetrics#deriveMetrics` and `trackerPage.js#figureSpec` (`where: 'row'`), `repeatsFigure`, `metricNothingWords`; drawn as `ui/TrackerRow`'s `details` (`screens/trackers/TrackerListRow.jsx`) | OFF |
 | Search name and description, empty-search state | `utils/trackers.js#matchesQuery` | |
 | Archived trackers reachable (collapsed) | `utils/trackers.js#archivedTracks` | |
 | Board tiles (seven drawings) and inspector (desktop) | `utils/boardTiles.js#tileModel`, `boardWeek`; `analytics.*`, `deriveGoalStatus`, `charts.js` | OFF |
@@ -1801,6 +1837,7 @@ viewer makes too, with no viewer DID.
 | History: edit and delete past entries, Undo | `trackerPage.js#historyItems`; `entryActions.js#deleteEntry` (§2.3); an entry with photos asks first (`journal/DeletePhotosSheet.jsx`) | OFF |
 | Which check-ins ask for it | `trackerPage.js#askedIn` over `useCheckinConfig()` | OFF |
 | Number: this week (kept, average, total, best day, pace), the month, day lines with imported and auto flags | `trackerPage.js#weekStats`, `monthModel`, `rowWords` | OFF |
+| Its metrics (P8.2, D-26 A): a tile each under the head, before the month (name, figure, period, target, a bar toward an at-least target); rows in the inspector (`compact`); nothing without metrics. One fact, one place: a tile repeating the head's figure is left out, and the month heading's total and the week's rows a tile prints yield to it | `screens/tracker/MetricTiles.jsx` over `trackerPage.js#metricTiles(t, entries, { now, live, skip })` (`trackerMetrics#deriveMetrics`; `skip` is `figureSpec(t, entries, { where: 'head' })`; `live` the running clock's seconds and category), `metricYields(t, tiles)` → `{ monthTotal, weekRows }` (`monthModel(…, { withoutTotal })`, `NumberWeek`'s rows filtered); `ui/Board`, `Tile`, `ProgressBar` (`tone="tint"`), `List`, `ListRow` | OFF |
 | Time: today's sessions, this week by category, the "Stopped on two devices" card | `utils/timeTracking.js` (`todaySessions`, `weekByCategory`, `liveConflicts`, `conflictChoice`), `useTimerConflicts`, `resolveTimerConflict` (`screens/tracker/time/ReconcileCard.jsx`) | OFF |
 | List: entries newest first by day, paged, photos with a viewer | `screens/tracker/journal/Journal.jsx` over `utils/journal.js` (`journalDays`, `JOURNAL_PAGE`, `photoLabel`), `hooks/useJournalPhotos.js`, `resolveImageUrl` (NET) | OFF |
 | Dataset: this week's volume vs last week, last session, best, rows by day | `dataset.js` (`lastSession`, `bestByName`, `bestPerField`, `weeklyVolume`, `rowRollup`, `namingField`) | OFF |
@@ -1809,8 +1846,8 @@ viewer makes too, with no viewer DID.
 | Running clock: start, stop, category, discard, "running on another tracker: start here" | §2.8; `startClockWithToast`, `stopClockWithToast`, `timeTracking.js#clockModel` | OFF |
 | Connected: "Tracked automatically from …", no log actions | `hasConnection` | |
 | Archived: "Unarchive to log" | `toggleArchive` | OFF |
-| Someone else's tracker (read-only) and Track this too | `hooks/useRemoteRecord` (`getRecordFromPds`, never for space records) → `{ record, status, busy, retry }`, status `idle`, `loading`, `ready`, `missing` (an answer of no), `offline` or `failed` (no answer; `retry` reads again, `busy` meanwhile); `useBlockedBy` holds the page until `known` and fails it closed when `failed` (§3.2); `copyTracker` over `utils/trackerPage.js#foreignCopy` (`screens/tracker/RemoteTracker.jsx`; a space tracker's copy stays in its space). Track this too holds until `useOwnRecords()` is `known` (busy while `wait`; held with its reason, `screens/friends/trackToo.js#TRACK_TOO_WAITS`, when `failed` or `offline`); with a copy (`value.source.uri`) it is "Tracking it", which opens your copy | PDS, AV |
-| Signed out (a public page): every tracker, the owner's own included, is someone else's tracker's page, and `/history` the same page. The eyebrow names the owner ("Mira Okafor’s tracker", the handle when there is no name, "Tracker" until the profile answers); no Track this too or its note, no More, no back-row actions, no block dialogs. Back is the owner's profile; a link whose handle no account has offers "What is [App name]?" in its card unless the back slot is that link. The tab: "<name> · [App name]" ("Tracker · [App name]" until it shows) | `screens/tracker/Tracker.jsx#PublicTracker` sends it to `RemoteTracker` before anything asks the store (`AppTracker` is the signed-in page): `useRemoteRecord`, `getProfiles` and `personWords`; `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the link's actor while it resolves), or null when no account has the handle (`Unresolved`); `useDocumentTitle`; a space is never read (`useSpaceRecord` says `'signedout'`) | PDS |
+| Someone else's tracker (read-only) and Track this too | `hooks/useRemoteRecord` (`getRecordFromPds`, never for space records) → `{ record, status, busy, retry }`, status `idle`, `loading`, `ready`, `missing` (an answer of no), `offline` or `failed` (no answer; `retry` reads again, `busy` meanwhile); `useBlockedBy` holds the page until `known` and fails it closed when `failed` (§3.2); `copyTracker` over `utils/trackerPage.js#foreignCopy` (`screens/tracker/RemoteTracker.jsx`; a space tracker's copy stays in its space, and the copy keeps the metrics). Its metrics head the panel, read only in the viewer's units: `MetricTiles` over `metricTiles`, its entries from `hooks/useRemoteEntries` (§5.7: the owner's `…entry` records off their PDS through `didResolver#listRecordsFromPds`, every page, filtered by tracker, or `POST /spaces/read` in a space), read only when the record carries metrics and never across a block; loading, failed, partial and offline each said (`hold`), never read as none. Track this too holds until `useOwnRecords()` is `known` (busy while `wait`; held with its reason, `screens/friends/trackToo.js#TRACK_TOO_WAITS`, when `failed` or `offline`); with a copy (`value.source.uri`) it is "Tracking it", which opens your copy | PDS, AV |
+| Signed out (a public page): every tracker, the owner's own included, is someone else's tracker's page, and `/history` the same page. The eyebrow names the owner ("Mira Okafor’s tracker", the handle when there is no name, "Tracker" until the profile answers); no Track this too or its note, no More, no back-row actions, no block dialogs. Back is the owner's profile; a link whose handle no account has offers "What is [App name]?" in its card unless the back slot is that link. The tab: "<name> · [App name]" ("Tracker · [App name]" until it shows) | `screens/tracker/Tracker.jsx#PublicTracker` sends it to `RemoteTracker` before anything asks the store (`AppTracker` is the signed-in page): `useRemoteRecord`, `getProfiles` and `personWords`; `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the link's actor while it resolves), or null when no account has the handle (`Unresolved`); `useDocumentTitle`; a space is never read (`useSpaceRecord` says `'signedout'`). Its metrics as signed in, through `hooks/useRemoteEntries` (§5.7), never with the owner's pin | PDS |
 | Your tracker missing from the store: gone, didn't load, offline, or refused | `missingState(store, online)`; `wasRefused(uri)` (§1.2); `screens/shared/MissingRecord.jsx`, whose `useRefusedCard(uri, active)` claims the refusal (`useClaimRefused`) and dismisses the made toast that New tracker, Duplicate or Track this too passed as navigation state (`madeState(toastId)`) | OFF |
 | Keep awake on a live match | `useWakeLock` (`game/GameParts.jsx`); focus mode dropped | |
 
@@ -1830,12 +1867,13 @@ viewer makes too, with no viewer DID.
 | Dataset fields and rollups (type and precision fixed once you log; at least one field; a number column's Measures and Unit, type and what it measures fixed once you log; a total's dimension inferred) | `updateTracker({ fields, rollups })`; `utils/dataset.js` (`serializeFields(rows, { system })`, `serializeRollups(rows, fieldKeys, fields)`, `inferRollupDimension(expr, fields)`, `FIELD_TYPES`); `trackerForm.js#columnMeasure`, `setColumnMeasure`. Reading the stored tracker again keeps the column rows' ids (`utils/trackerForm.js#keepRowIds`), so a stored change doesn't remount the rows or move focus (games' columns too) | OFF |
 | Game settings: what it starts from, against someone, the score columns, the scored column, who wins, who decides the result (format, a cricket scorecard and the scored column fixed once matches exist) | `updateTracker`; `screens/tracker/settings/GameEditor.jsx` over `utils/gameScorecard.js` (`gameLocks`, `resultModes`, `scoreFieldOptions`) | OFF |
 | Goal: add, change, remove; last periods; Save only when changed (a measured tracker's or column's target typed in your unit, stored in base) | §2.5; `utils/figureHelpers.js#goalFigure`, `goalTyped` (§4.6) | OFF |
+| Metrics (P8.2, D-26 C; after Goal, for an amount or a count, time and a form): add (at most 8), name, what it counts, the category, how, over, a target (at least or at most, typed in your units, starting from the current reading), move up and down, remove with Undo; each row's reading now or why it is broken; a removal that breaks one names it in the confirm. At `/edit/metrics` on another tracker, a note | `updateTracker({ metrics })` through `hooks/useTrackerSettings.js` (`metrics`, `setMetrics`; `removed.metrics`; `trackerForm.js#settingsPatch` over `trackerDraft.js#buildFields`, which writes `cleanMetrics` with a blank name filled by `suggestedLabel`); `screens/tracker/settings/MetricsSection.jsx`, `MetricsEditor.jsx` over `utils/metricForm.js` and `utils/trackerMetrics.js` (§4.5); a precision, a measure, a column or a total that moves the main goal's figures moves the metrics' targets too (`trackerForm.js#setPrecision`, `setMeasure`, `setColumnMeasure`, `setColumns`, `setTotals`), and How it's logged changing to yes or no or a rating drops them (`metricsOnInputSwitch`); connecting re-writes a target on the amount out of its base unit (`hooks/useConnectionEditor.js`, `adoptConnection(c, fields)`) | OFF |
 | Who can see it (Public, Off your profile; a space shows the not-encrypted sentence and locks it) | `setVisibility` | OFF |
 | Who can like and reply ("Likes and replies from": one of the five modes, your default marked; choosing a narrower one says the likes and replies it has stay) | `updateTracker({ engagement: engagementToSave(mode) })` | OFF |
 | Auto-share to Bluesky: on, trigger, every N (1 to 365), include the figure, message (max 200), preview; space and connected show why not | §2.19 | OFF write, NET post |
 | Auto-tracking: source, counts, field, filters, suggest fields, preview, import past, backfill now, disconnect | §2.13; `hooks/useConnectionEditor.js`, `hooks/useConnectionForm.js` | NET |
 | Spec text and copy spec | dropped with paste-a-spec (`utils/spec.js` is unreferenced, §7.4) | |
-| Duplicate (stays in the same repo) | `copyTracker(substrate, value, undefined, { space: spaceOf(t) })` | OFF |
+| Duplicate (stays in the same repo; keeps its metrics) | `copyTracker(substrate, value, undefined, { space: spaceOf(t) })` | OFF |
 | Archive, unarchive | `toggleArchive` | OFF |
 | Export CSV or JSON (disabled with no entries; a measured CSV in the exporter's units, the unit in its column head; the JSON as stored) | `exportTrackerCsv`, `exportTrackerJson`, `downloadFile` (`settings/MoreSection.jsx`) | |
 | Delete, saying how many entries go with it | `deleteTracker` | OFF |
@@ -2658,7 +2696,7 @@ answered and skipped sets matching the entries; no forgiven rest day inside
 either run; generate them from the entries. Device state (the §2.7 keys):
 morning 07:00, evening 20:30, mood window 10:00 to 20:00, Later empty.
 
-Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`, `measured`):
+Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`, `measured`, `metrics`):
 
 | Variant | Records | Shoots |
 |---|---|---|
@@ -2670,6 +2708,7 @@ Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest
 | `first-run` | no `onboardedAt`, no trackers, no check-ins | D0a, D0b |
 | `legacy-extra` | plus Cribbage and a running clock on Reading | P6.4, P6.6 |
 | `measured` | Run and Weight measure (distance in metres at scale 3, mass in grams at scale 1), Strength's weight column and its volume total measure mass, and the km challenges' templates measure distance, with every figure converted to base units (no `unitOverride` anywhere); names, notes and pick labels stay as written. Applied after every other variant's builder, so it combines with them, and with `--social` and `--spaces` | P8.1, with `--units`: on metric it matches the default but for the unit's own places (km at two: "14.10 of 20 km"; "80.0 kg"), thousands grouping and a tile's figure size; on imperial it reads miles and pounds |
+| `metrics` | metrics on Run ("This month"; "Longest day", at least 10 km), Strength ("This week’s volume", "Heaviest") and Reading ("Fiction this week"), plus Ride, a dataset (a distance column in metres, a moving time in minutes, five weeks of rows) with four: "This week’s distance" (at least 60 km), "Longest ride", "Speed" (all time, at least 25 km/h) and "Pace" (this month, at most 2:30 /km). With `--social` Mira's Run carries two, with `--spaces` Crew km. Combines with `measured` (the targets convert with their tracker) and `legacy-extra` (the running clock) | P8.2: a tracker's tiles (`detail:Ride`), the list's lines, the inspector, someone else's and the public page, settings' Metrics (`settings:Run/metrics`) |
 
 The fixture keeps `preferences.autoShareEnabled: false` and
 `progress.claimedLevel: 99` (keeps the level-up toast off shots), and carries
@@ -2725,7 +2764,10 @@ The check scripts now: `scripts/check-checkin.mjs`, `check-checkin-flow.mjs`,
 `check-social-models.mjs`, `check-preview-social.mjs`, `check-shell.mjs`,
 `check-units.mjs` (P8.1: `utils/units.js` and the `utils/figures.js`
 adapter, free text untouched, and the parity copies in `mcp/src/units.js`,
-the consumer and `sql/025`), and
+the consumer and `sql/025`), `check-metrics.mjs` (P8.2:
+`utils/trackerMetrics.js`, every basis, aggregation and period, targets,
+pace and speed on both systems, broken metrics, `cleanMetrics`, and the
+lexicons' `#metric` parity), and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
 themes, no hex outside `tokens.css`, the pre-paint script in step) and
 `check-controls.mjs` (keyboard, focus and targets in the gallery). There is

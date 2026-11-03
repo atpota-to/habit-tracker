@@ -2038,6 +2038,66 @@ if (esbuild) {
       const counted = H.renderHook(() => H.useConnectionEditor(posts, { entryCount: 12 }))
       counted.render()
       ok(counted.result.locked && !counted.result.shapes, 'counted days fix the source')
+
+      // Metrics (D-26, P8.2): connecting a measured amount re-writes a target
+      // on the amount out of the base unit, as it does the main goal's; a
+      // count's target is days and stays. On a device in the UK (metric).
+      const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+      Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, language: 'en-GB' }, configurable: true, writable: true })
+      try {
+        const longest = { key: 'longest-day', label: 'Longest day', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 10000000, direction: 'increase' } }
+        const daysLogged = { key: 'days-logged', label: 'Days logged', basis: 'count', aggregation: 'count', period: 'month', goal: { type: 'reach', targetValue: 20, direction: 'increase' } }
+        const measuredRun = (extra = {}) =>
+          tracker('number', `mrun${++tid}`, {
+            name: 'Run',
+            inputMethod: 'value',
+            dimension: 'distance',
+            unit: 'm',
+            scale: 3,
+            goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 20000000, cadence: { frequency: 'weekly' } },
+            ...extra,
+          })
+        // Connect it with the fewest steps: a source, then Save.
+        const connectIt = async (t) => {
+          reset()
+          const saved = []
+          const c = H.renderHook(() => H.useConnectionEditor(t, { onSaved: (conn, f) => saved.push([conn, f]) }))
+          c.render()
+          c.result.begin()
+          c.result.pickSource('app.bsky.feed.post')
+          c.render()
+          const done = await c.result.save()
+          const up = callsOf('updateTracker')[0]
+          return { done, patch: up?.[2] || null, fields: saved[0]?.[1] || null }
+        }
+
+        const withMetrics = measuredRun({ metrics: [longest, daysLogged] })
+        const m = await connectIt(withMetrics)
+        ok(m.done && m.patch && m.patch.scale === 0 && m.patch.goal?.targetValue === 20, `connected at whole numbers, the main goal's 20 km reads 20: ${JSON.stringify(m.patch?.goal)}`)
+        const [l, d] = m.patch?.metrics || []
+        ok(l?.goal?.targetValue === 10, `Longest day's at least 10 km reads 10 at the new scale: ${JSON.stringify(l)}`)
+        ok(deq({ ...l, goal: { ...l?.goal, targetValue: 10000000 } }, longest), 'only its target moves: the key, name, basis, how, over and direction stay')
+        ok(d === daysLogged && d.goal.targetValue === 20, `Days logged's 20 days stay as stored: ${JSON.stringify(d)}`)
+        ok(Array.isArray(m.fields?.metrics) && deq(m.fields.metrics, m.patch.metrics) && m.fields.goal?.targetValue === 20, 'onSaved hears the metrics written (fields.metrics), for the settings draft and its baseline')
+        ok(withMetrics.value.metrics[0].goal.targetValue === 10000000, 'the stored tracker it was given is not mutated')
+
+        // The owner's pin is the figure they read: miles. The metric follows
+        // the very `read` the main goal does (the same stored target, the same figure).
+        const pinned = await connectIt(measuredRun({ unitOverride: 'mi', goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 10000000, cadence: { frequency: 'weekly' } }, metrics: [longest] }))
+        ok(pinned.patch?.metrics?.[0]?.goal?.targetValue === pinned.patch?.goal?.targetValue && pinned.patch.goal.targetValue === 6, `pinned to miles, 10 km reads 6 for both: ${JSON.stringify([pinned.patch?.goal?.targetValue, pinned.patch?.metrics?.[0]?.goal])}`)
+
+        // Nothing to re-write, nothing written: no metrics key in the patch or in fields.
+        const bare = await connectIt(measuredRun())
+        ok(bare.patch && !('metrics' in bare.patch) && bare.fields && !('metrics' in bare.fields), 'a tracker without metrics writes no metrics key')
+        const countsOnly = await connectIt(measuredRun({ metrics: [daysLogged, { ...longest, goal: undefined }] }))
+        ok(countsOnly.patch && !('metrics' in countsOnly.patch) && !('metrics' in countsOnly.fields), 'a count target and an amount without a target: nothing re-written, no metrics key')
+        // A free-text amount has no base unit: its goal and its metrics stay as they are.
+        const free = await connectIt(tracker('number', `free${++tid}`, { name: 'Pages', inputMethod: 'value', unit: 'pages', scale: 0, metrics: [{ ...longest, goal: { type: 'reach', targetValue: 40, direction: 'increase' } }] }))
+        ok(free.patch && !('metrics' in free.patch) && !('goal' in free.patch) && !('metrics' in free.fields), `a free-text amount re-writes neither: ${JSON.stringify(free.patch)}`)
+      } finally {
+        if (nav) Object.defineProperty(globalThis, 'navigator', nav)
+        else delete globalThis.navigator
+      }
     })
 
     await groupAsync('hooks · useTrackerDraft', async () => {

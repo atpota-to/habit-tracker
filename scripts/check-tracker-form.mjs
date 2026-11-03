@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 /**
  * check-tracker-form — the tracker form model's test bench
- * (src/utils/trackerForm.js: New tracker, P4.4, and a tracker's settings, P4.5).
+ * (src/utils/trackerForm.js: New tracker, P4.4, and a tracker's settings, P4.5;
+ * metrics through the draft and the Metrics editor's model, src/utils/metricForm.js, P8.2).
  *
  *   node scripts/check-tracker-form.mjs     → exits 0, prints a line per group
  */
 process.env.TZ = 'Europe/London'
 
+import { readFileSync } from 'node:fs'
 import * as F from '../src/utils/trackerForm.js'
-import { EMPTY_DRAFT, buildFields } from '../src/utils/trackerDraft.js'
+import { EMPTY_DRAFT, buildFields, presetFields } from '../src/utils/trackerDraft.js'
+import * as MF from '../src/utils/metricForm.js'
+import * as TM from '../src/utils/trackerMetrics.js'
 import { PRESETS } from '../src/constants/onboardingPresets.js'
 import { rollupsToRows, serializeRollups } from '../src/utils/dataset.js'
 import { configLine, fieldDetail, goalMeasure, goalPeriod, goalPeriods, lockNote, settingsSummary } from '../src/utils/trackerSettings.js'
@@ -347,7 +351,7 @@ group('settings: Save checks, removals, renamed keys (review fixes)', () => {
   ok(F.createBlocker(goalGone) === 'Choose what the goal measures', 'a goal bound to a missing column stops Create and Save')
   const removed = F.removedParts(stored, { ...d, config: { fields: rows.filter((r) => r.key !== 'sets'), rollups: [] } })
   ok(same(removed.columns, ['Sets']) && same(removed.totals, ['Volume']), 'a removed column and its total are named')
-  ok(same(F.removedParts(stored, d), { columns: [], totals: [] }), 'nothing removed')
+  ok(same(F.removedParts(stored, d), { columns: [], totals: [], metrics: [] }), 'nothing removed')
   // A new column renamed: its key follows, and so do the totals and the goal.
   const fresh = { ...d, config: { fields: [{ id: 'n1', key: 'sets', label: 'Sets', type: 'number' }, { id: 'n2', key: 'reps', label: 'Reps', type: 'number' }], rollups: [{ id: 't', key: 'vol', label: 'Vol', expr: 'sets * reps' }] }, goal: { type: 'reach', basis: 'field', key: 'sets', aggregation: 'sum', targetValue: 3 } }
   const renamed = F.setColumns(fresh, [{ id: 'n1', key: 'rounds', label: 'Rounds', type: 'number' }, fresh.config.fields[1]])
@@ -813,6 +817,412 @@ group('units: the settings readers say the reader\'s unit', () => {
     ok(fieldDetail({ key: 'w', type: 'number', unit: 'kg', scale: 1 }) === 'kg · step 0.1', 'a free-text one as before')
     const conn = measuredRun({ connection: { collection: 'app.bsky.feed.post', metric: 'count' } })
     ok(!goalMeasure(conn, [], conn.value.goal).measured, 'one that logs itself never measures')
+  })
+})
+
+/* ==========================================================================
+   Metrics (D-26, P8.2): through the draft, the patch and Save, the setters
+   that move their targets, and the Metrics editor's model (utils/metricForm.js).
+   ========================================================================== */
+
+const NOW_M = new Date('2026-10-18T20:20:00Z') // Sun 18 Oct 2026, as check-metrics
+const km = (x) => Math.round(x * 1e6) // a distance at the base scale (metres at 3)
+const runEntry = (date, kmRun, extra = {}) => ({ uri: `at://${ME}/to.atpota.tracker.entry/${date}`, value: { date, value: km(kmRun), trackerKind: 'number', createdAt: `${date}T07:00:00.000Z`, ...extra } })
+// A run a day, five in October (47.6 km) and a longer one in September.
+const RUN_ENTRIES = [runEntry('2026-09-20', 12.4), runEntry('2026-10-02', 10), runEntry('2026-10-09', 12.1), runEntry('2026-10-12', 5.2), runEntry('2026-10-14', 12.1), runEntry('2026-10-18', 8.2)]
+const RUN_METRICS = [
+  { key: 'this-month', label: 'This month', basis: 'value', aggregation: 'sum', period: 'month' },
+  { key: 'longest-day', label: 'Longest day', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 10000000, direction: 'increase' } },
+  { key: 'days', label: 'Days logged this month', basis: 'count', aggregation: 'count', period: 'month', goal: { type: 'reach', targetValue: 12, direction: 'increase' } },
+]
+const metricRun = (extra = {}) => measuredRun({ goal: undefined, presets: undefined, metrics: RUN_METRICS, ...extra })
+const metricStrength = (metrics) => ({
+  substrate: 'dataset',
+  uri: `at://${ME}/to.atpota.tracker.dataset/strength`,
+  value: {
+    name: 'Strength',
+    inputMethod: 'form',
+    fields: [
+      { key: 'exercise', label: 'Exercise', type: 'text' },
+      { key: 'sets', label: 'Sets', type: 'number', scale: 0 },
+      { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
+      { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 },
+    ],
+    rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight' }],
+    metrics: metrics || [
+      { key: 'week-volume', label: 'This week’s volume', basis: 'rollup', field: 'volume', aggregation: 'sum', period: 'week' },
+      { key: 'heaviest', label: 'Heaviest', basis: 'field', field: 'weight', aggregation: 'max', period: 'all' },
+    ],
+  },
+})
+const metricReading = () => ({
+  substrate: 'time',
+  uri: `at://${ME}/to.atpota.tracker.time/reading`,
+  value: { name: 'Reading', inputMethod: 'clock', categories: ['Fiction', 'Non-fiction'], metrics: [{ key: 'fiction-week', label: 'Fiction this week', basis: 'value', choice: 'Fiction', aggregation: 'sum', period: 'week' }] },
+})
+const metricRide = () => ({
+  substrate: 'dataset',
+  uri: `at://${ME}/to.atpota.tracker.dataset/ride`,
+  value: {
+    name: 'Ride',
+    inputMethod: 'form',
+    fields: [
+      { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+      { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
+    ],
+    metrics: [
+      { key: 'week-distance', label: 'This week’s distance', basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', goal: { type: 'reach', targetValue: 60000000, direction: 'increase' } },
+      { key: 'longest-ride', label: 'Longest ride', basis: 'field', field: 'distance', aggregation: 'max', period: 'all' },
+      { key: 'speed', label: 'Speed', basis: 'ratio', field: 'distance', over: 'moving', aggregation: 'sum', period: 'all', goal: { type: 'reach', targetValue: 6944444, direction: 'increase' } },
+      { key: 'pace', label: 'Pace this month', basis: 'ratio', field: 'moving', over: 'distance', aggregation: 'sum', period: 'month', goal: { type: 'reach', targetValue: 150000, direction: 'decrease' } },
+    ],
+  },
+})
+const RIDE_ROWS = [
+  { uri: 'at://me/to.atpota.tracker.entry/r1', value: { date: '2026-10-13', trackerKind: 'dataset', createdAt: '2026-10-13T08:00:00.000Z', fields: [{ key: 'distance', value: km(30) }, { key: 'moving', value: 70 }] } },
+  { uri: 'at://me/to.atpota.tracker.entry/r2', value: { date: '2026-10-16', trackerKind: 'dataset', createdAt: '2026-10-16T08:00:00.000Z', fields: [{ key: 'distance', value: km(20) }, { key: 'moving', value: 50 }] } },
+]
+const byKey = (list, key) => (list || []).find((m) => m.key === key)
+const targetOfKey = (d, key) => byKey(d.metrics, key)?.goal?.targetValue
+
+group('metrics: read back, patch and Save', () => {
+  asViewer('metric', () => {
+    // No metrics: no key, nothing to save.
+    const plain = [
+      measuredRun(),
+      { substrate: 'number', uri: 'at://x/n/w', value: { name: 'Water', inputMethod: 'counter', scale: 0 } },
+      { substrate: 'time', uri: 'at://x/t/r', value: { name: 'Reading', inputMethod: 'clock', categories: ['Fiction'] } },
+      { ...metricStrength(), value: { ...metricStrength().value, metrics: undefined } },
+      { substrate: 'list', uri: 'at://x/l/j', value: { name: 'Journal', inputMethod: 'composer' } },
+    ]
+    for (const t of plain) {
+      const d = F.draftFromTracker(t)
+      ok(Array.isArray(d.metrics) && d.metrics.length === 0, `${t.value.name}: the draft holds no metrics`)
+      ok(!('metrics' in buildFields(d)), `${t.value.name}: buildFields writes no metrics key`)
+      ok(same(F.settingsPatch(d, d, t, F.locksFor(t, 3)), {}) && !F.draftChanged(d, d), `${t.value.name}: nothing to save`)
+    }
+
+    // Read back exactly, a broken one and another client's basis included.
+    const withOdd = metricStrength([
+      ...metricStrength().value.metrics,
+      { key: 'gone', label: 'Longest hold', basis: 'field', field: 'hold', aggregation: 'max', period: 'all' },
+      { key: 'hr', label: 'Heart rate', basis: 'heart', field: 'hr', aggregation: 'mean', period: 'week' },
+    ])
+    for (const t of [metricRun(), withOdd, metricReading(), metricRide(), metricRun({ connection: { collection: 'app.bsky.feed.post', metric: 'count' } })]) {
+      const d = F.draftFromTracker(t)
+      ok(d.metrics !== t.value.metrics && d.metrics.every((m, i) => m !== t.value.metrics[i]) && (d.metrics.find((m) => m.goal)?.goal || {}) !== t.value.metrics.find((m) => m.goal)?.goal, `${t.value.name}: the draft's metrics are copies`)
+      const b = buildFields(d)
+      ok(same(b.metrics, t.value.metrics), `${t.value.name}: buildFields reads them back (${JSON.stringify(b.metrics)})`)
+      ok(same(b.metrics, TM.cleanMetrics(t.value.metrics, { keepUnknown: true })), `${t.value.name}: as cleanMetrics keeps them`)
+      ok(same(F.settingsPatch(d, d, t, F.locksFor(t, 5)), {}) && !F.draftChanged(d, d), `${t.value.name}: opening it changes nothing`)
+    }
+    ok(byKey(buildFields(F.draftFromTracker(withOdd)).metrics, 'gone') && byKey(buildFields(F.draftFromTracker(withOdd)).metrics, 'hr')?.field === 'hr', 'a broken metric and an unknown basis ride through a save')
+
+    // Edits, removal, a blank name.
+    const t = metricRun()
+    const d = F.draftFromTracker(t)
+    const locks = F.locksFor(t, 10)
+    ok(!Object.keys(locks).some((k) => /metric/i.test(k)), 'locksFor holds no metric (derived, never fixed once you log)')
+    const renamed = { ...d, metrics: d.metrics.map((m, i) => (i === 0 ? MF.editMetric(t, m, { label: 'October' }) : m)) }
+    const p1 = F.settingsPatch(d, renamed, t, locks)
+    ok(same(Object.keys(p1), ['metrics']) && p1.metrics[0].label === 'October' && p1.metrics[0].key === 'this-month', `an edit saves the metrics, nothing else (${JSON.stringify(p1)})`)
+    ok(F.draftChanged(d, renamed), 'draftChanged sees it')
+    const pv = F.previewTracker(t, renamed, p1)
+    ok(same(pv.value.metrics, p1.metrics), 'the settings preview carries the draft’s metrics')
+    const none = F.settingsPatch(d, { ...d, metrics: [] }, t, locks)
+    ok('metrics' in none && none.metrics === undefined && same(Object.keys(none), ['metrics']), 'removing every metric removes the key')
+    ok(F.previewTracker(t, { ...d, metrics: [] }, none).value.metrics === undefined, 'and the preview has none')
+    const blank = { ...d, metrics: d.metrics.map((m, i) => (i === 0 ? { ...m, label: '  ' } : m)) }
+    const bp = F.settingsPatch(d, blank, t, locks)
+    ok(bp.metrics[0].label === TM.suggestedLabel(t, d.metrics[0]) && bp.metrics[0].label === 'This month’s distance', `a blank name saves as the one it offered (${bp.metrics[0].label})`)
+    ok(F.settingsBlocker(blank) === '', 'a blank name never stops Save')
+
+    // New tracker never gains the key.
+    ok(!('metrics' in EMPTY_DRAFT), 'EMPTY_DRAFT has no metrics')
+    for (const k of [...F.KINDS.map((x) => x.id), 'auto']) ok(!('metrics' in F.pickKind(EMPTY_DRAFT, k)), `pickKind ${k}: no metrics`)
+    for (const [id, p] of Object.entries(PRESETS)) {
+      const f = presetFields(p, { now: NOW_M, system: 'metric' })
+      if (f) ok(!('metrics' in f), `presetFields ${id}: no metrics`)
+      const idea = F.draftFromIdea(p)
+      if (idea) ok(!('metrics' in idea) && !('metrics' in buildFields(idea)), `draftFromIdea ${id}: no metrics`)
+    }
+    ok(!('metrics' in F.setMeasure(amountDraft(), 'distance', 'km')) && !('metrics' in F.setPrecision(amountDraft(), 2)), 'the setters never add the key to a draft without it')
+
+    // A yes or no with hand-made metrics keeps them until removed; a list never writes them.
+    const yes = { substrate: 'number', uri: 'at://x/n/y', value: { name: 'Floss', inputMethod: 'toggle', scale: 0, metrics: [{ key: 'days', label: 'Days', basis: 'count', aggregation: 'count', period: 'week' }] } }
+    const yd = F.draftFromTracker(yes)
+    ok(same(buildFields(yd).metrics, yes.value.metrics) && same(F.settingsPatch(yd, yd, yes), {}), 'a yes or no’s metrics read back')
+    ok(F.settingsPatch(yd, { ...yd, metrics: [] }, yes).metrics === undefined && 'metrics' in F.settingsPatch(yd, { ...yd, metrics: [] }, yes), 'and can be removed')
+    const list = { substrate: 'list', uri: 'at://x/l/j', value: { name: 'Journal', inputMethod: 'composer', metrics: yes.value.metrics } }
+    const ld = F.draftFromTracker(list)
+    ok(!('metrics' in buildFields(ld)) && same(F.settingsPatch(ld, ld, list), {}), 'a list writes none (and leaves its record alone)')
+  })
+})
+
+group('metrics: columns, totals and measures move them', () => {
+  asViewer('metric', () => {
+    // An amount: Measures and precision move its metric targets as they move the goal; counts stay.
+    const d = { ...amountDraft(), metrics: [
+      { key: 'week', label: 'This week', basis: 'value', aggregation: 'sum', period: 'week', goal: { type: 'reach', targetValue: 200, direction: 'increase' } },
+      { key: 'days', label: 'Days logged', basis: 'count', aggregation: 'count', period: 'week', goal: { type: 'reach', targetValue: 3, direction: 'increase' } },
+      { key: 'runs', label: 'Runs', basis: 'value', aggregation: 'count', period: 'week', goal: { type: 'reach', targetValue: 4, direction: 'increase' } },
+    ] }
+    const m = F.setMeasure(d, 'distance', 'km')
+    ok(targetOfKey(m, 'week') === m.goal.targetValue && m.goal.targetValue === 20000000, `Measure as distance: the metric reads 20 km as the goal does (${targetOfKey(m, 'week')})`)
+    ok(targetOfKey(m, 'days') === 3 && targetOfKey(m, 'runs') === 4, 'counts stay')
+    const mi = F.setMeasureUnit(m, 'mi')
+    ok(mi.metrics === m.metrics, 'a pin moves no metric')
+    const back = F.setMeasure(m, '')
+    ok(targetOfKey(back, 'week') === back.goal.targetValue && back.goal.targetValue === 200 && targetOfKey(back, 'days') === 3, 'back to Something else, as the goal')
+    const kg = F.setMeasure(m, 'mass', 'kg')
+    ok(targetOfKey(kg, 'week') === kg.goal.targetValue, `another dimension, as the goal (${targetOfKey(kg, 'week')})`)
+    const p2 = F.setPrecision(d, 2)
+    ok(targetOfKey(p2, 'week') === p2.goal.targetValue && p2.goal.targetValue === 2000 && targetOfKey(p2, 'days') === 3 && targetOfKey(p2, 'runs') === 4, 'a precision rescales it as the goal, counts stay')
+    ok(F.setPrecision(m, 2).metrics === m.metrics, 'a measured amount’s hidden precision moves nothing')
+
+    // A form: renamed new columns are followed; a ratio keeps its target while its columns stay what they are.
+    const fresh = {
+      ...F.pickKind(EMPTY_DRAFT, 'form'),
+      name: 'Ride',
+      config: { fields: [{ id: 'n1', key: 'dist', label: 'Dist', type: 'number', dimension: 'distance', unitPick: 'km', unit: '', scale: 2 }, { id: 'n2', key: 'time', label: 'Time', type: 'duration', unit: 'min', scale: 0 }], rollups: [{ id: 't1', key: 'vol', label: 'Vol', expr: 'dist * 2' }] },
+      metrics: [
+        { key: 'far', label: 'Distance', basis: 'field', field: 'dist', aggregation: 'sum', period: 'week' },
+        { key: 'pace', label: 'Pace', basis: 'ratio', field: 'time', over: 'dist', aggregation: 'sum', period: 'all', goal: { type: 'reach', targetValue: 300000, direction: 'decrease' } },
+        { key: 'vol', label: 'Vol', basis: 'rollup', field: 'vol', aggregation: 'sum', period: 'all' },
+      ],
+    }
+    const rn = F.setColumns(fresh, [{ ...fresh.config.fields[0], key: 'distance', label: 'Distance' }, fresh.config.fields[1]])
+    ok(byKey(rn.metrics, 'far').field === 'distance' && byKey(rn.metrics, 'pace').over === 'distance' && byKey(rn.metrics, 'pace').field === 'time', 'a renamed new column moves a metric’s field and a ratio’s over')
+    ok(targetOfKey(rn, 'pace') === 300000 && byKey(rn.metrics, 'vol').field === 'vol', 'the ratio keeps its target; a total’s metric is not a column’s')
+    ok(F.setColumns(fresh, fresh.config.fields).metrics === fresh.metrics, 'no change, the same metrics')
+    const typed = F.setColumns(fresh, [fresh.config.fields[0], { ...fresh.config.fields[1], type: 'number' }])
+    ok(!('goal' in byKey(typed.metrics, 'pace')), 'a ratio loses its target when a column it divides changes type')
+    const t2 = F.setTotals(fresh, [{ id: 't1', key: 'load', label: 'Load', expr: 'dist * 2' }])
+    ok(byKey(t2.metrics, 'vol').field === 'load' && t2.metrics.filter((x) => x.basis !== 'rollup').every((x, i) => x === fresh.metrics.filter((y) => y.basis !== 'rollup')[i]), 'a renamed new total moves a metric on it, nothing else')
+    ok(F.setTotals(fresh, fresh.config.rollups).metrics === fresh.metrics, 'totals as they were, the same metrics')
+
+    // A rollup metric's target moves with what its total measures, as the goal does.
+    const strength = {
+      ...F.pickKind(EMPTY_DRAFT, 'form'),
+      name: 'Strength',
+      config: { fields: [{ id: 'r1', key: 'reps', label: 'Reps', type: 'number' }, { id: 'r2', key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 }], rollups: [{ id: 'v1', key: 'volume', label: 'Volume', expr: 'reps * weight' }] },
+      goal: { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', direction: 'increase', targetValue: 5000 },
+      metrics: [
+        { key: 'vol', label: 'Volume', basis: 'rollup', field: 'volume', aggregation: 'sum', period: 'week', goal: { type: 'reach', targetValue: 5000, direction: 'increase' } },
+        { key: 'heavy', label: 'Heaviest', basis: 'field', field: 'weight', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 1000, direction: 'increase' } },
+        { key: 'sets', label: 'Sets with weight', basis: 'field', field: 'weight', aggregation: 'count', period: 'all', goal: { type: 'reach', targetValue: 7, direction: 'increase' } },
+        { key: 'rows', label: 'Rows', basis: 'count', aggregation: 'count', period: 'week', goal: { type: 'reach', targetValue: 9, direction: 'increase' } },
+      ],
+    }
+    const sm = F.setColumnMeasure(strength, 'r2', 'mass')
+    ok(targetOfKey(sm, 'vol') === sm.goal.targetValue && sm.goal.targetValue === 5000000, `measuring a column moves a total’s metric as the goal (${targetOfKey(sm, 'vol')})`)
+    const heavyGoal = F.setColumnMeasure({ ...strength, goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'max', direction: 'increase', targetValue: 1000 } }, 'r2', 'mass').goal
+    ok(targetOfKey(sm, 'heavy') === heavyGoal.targetValue && heavyGoal.targetValue === 1000000, `and the column’s own metric as a goal on it (${targetOfKey(sm, 'heavy')})`)
+    ok(targetOfKey(sm, 'sets') === 7 && targetOfKey(sm, 'rows') === 9, 'counts stay')
+    const smBack = F.setColumnMeasure(sm, 'r2', '')
+    ok(targetOfKey(smBack, 'vol') === 5000 && targetOfKey(smBack, 'heavy') === 1000, 'back to free text, back to the same figures')
+    ok(F.setColumnMeasure(sm, 'r2', 'mass', 'lb').metrics === sm.metrics, 'a pin on the column moves nothing')
+    const tm = F.setTotals(sm, [{ id: 'v1', key: 'volume', label: 'Volume', expr: 'reps * 2' }])
+    ok(targetOfKey(tm, 'vol') === tm.goal.targetValue && tm.goal.targetValue === 5000, `a total that stops measuring moves its metric as the goal (${targetOfKey(tm, 'vol')})`)
+  })
+  asViewer('imperial', () => {
+    // A column that stops measuring by changing type: the goal's move, for the metric too.
+    const d = {
+      ...F.pickKind(EMPTY_DRAFT, 'form'),
+      name: 'Strength',
+      config: { fields: [{ id: 'r1', key: 'exercise', label: 'Exercise', type: 'text' }, { id: 'r2', key: 'weight', label: 'Weight', type: 'number', unit: 'lb', scale: 1 }], rollups: [] },
+      goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'latest', direction: 'increase', targetValue: 2000 },
+      metrics: [{ key: 'heavy', label: 'Heaviest', basis: 'field', field: 'weight', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 2000, direction: 'increase' } }],
+    }
+    const m = F.setColumnMeasure(d, 'r2', 'mass')
+    ok(targetOfKey(m, 'heavy') === m.goal.targetValue && m.goal.targetValue === 907185, `200 lb measured, the metric as the goal (${targetOfKey(m, 'heavy')})`)
+    const asDuration = F.setColumns(m, [m.config.fields[0], { ...m.config.fields[1], type: 'duration' }])
+    ok(targetOfKey(asDuration, 'heavy') === asDuration.goal.targetValue && asDuration.goal.targetValue === 2000, `a type change moves it back as the goal (${targetOfKey(asDuration, 'heavy')})`)
+
+    // A stored ride: a ratio loses its target when what its distance column measures changes; a pin keeps it.
+    const ride = metricRide()
+    const rd = F.draftFromTracker(ride)
+    const distId = rd.config.fields.find((r) => r.key === 'distance').id
+    const pinned = F.setColumnMeasure(rd, distId, 'distance', 'km')
+    ok(pinned.metrics === rd.metrics, 'a pin on the distance column keeps every target')
+    const len = F.setColumnMeasure({ ...rd, goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', direction: 'increase', targetValue: 60000000 } }, distId, 'length')
+    ok(!('goal' in byKey(len.metrics, 'speed')) && !('goal' in byKey(len.metrics, 'pace')), 'a ratio’s target goes when its distance column measures something else')
+    ok(targetOfKey(len, 'week-distance') === len.goal.targetValue, `the column’s own metric moves as the goal (${targetOfKey(len, 'week-distance')})`)
+    const free = F.setColumnMeasure(rd, distId, '')
+    ok(!('goal' in byKey(free.metrics, 'speed')) && !('goal' in byKey(free.metrics, 'pace')), 'or stops measuring')
+  })
+
+  asViewer('metric', () => {
+    // What Save would break, named before it writes.
+    const strength = metricStrength()
+    const sd = F.draftFromTracker(strength)
+    ok(same(F.removedParts(strength, sd).metrics, []), 'nothing removed, nothing broken')
+    const noWeight = { ...sd, config: { ...sd.config, fields: sd.config.fields.filter((r) => r.key !== 'weight'), rollups: [] } }
+    const r = F.removedParts(strength, noWeight)
+    ok(same(r.columns, ['Weight']) && same(r.totals, ['Volume']) && same(r.metrics, ['This week’s volume', 'Heaviest']), `a removed column and its total break the metrics reading them (${JSON.stringify(r)})`)
+    const totalOnly = F.removedParts(strength, { ...sd, config: { ...sd.config, rollups: [] } })
+    ok(same(totalOnly.metrics, ['This week’s volume']) && same(totalOnly.totals, ['Volume']), 'a removed total breaks its metric')
+    ok(same(F.removedParts(strength, { ...noWeight, metrics: sd.metrics.filter((m) => m.key === 'week-volume') }).metrics, ['This week’s volume']), 'a metric removed with its column is not named')
+    const already = metricStrength([...strength.value.metrics, { key: 'gone', label: 'Longest hold', basis: 'field', field: 'hold', aggregation: 'max', period: 'all' }])
+    ok(same(F.removedParts(already, F.draftFromTracker(already)).metrics, []), 'one already broken is not news')
+    const reading = metricReading()
+    const rd = F.draftFromTracker(reading)
+    ok(same(F.removedParts(reading, { ...rd, config: { categories: ['Non-fiction'] } }).metrics, ['Fiction this week']), 'a removed category breaks a time metric')
+    ok(same(F.removedParts(reading, rd), { columns: [], totals: [], metrics: [] }), 'a time tracker with nothing removed')
+    ok(same(F.removedParts(metricRun(), F.draftFromTracker(metricRun())).metrics, []), 'an amount: nothing')
+  })
+})
+
+group('metrics: the editor model (metricForm)', () => {
+  asViewer('metric', () => {
+    const run = metricRun()
+    const count = { substrate: 'number', uri: 'at://x/n/w', value: { name: 'Water', inputMethod: 'counter', scale: 0 } }
+    const conn = metricRun({ metrics: undefined, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })
+    const yes = { substrate: 'number', value: { name: 'Floss', inputMethod: 'toggle' } }
+    const rating = { substrate: 'number', value: { name: 'Mood', inputMethod: 'rating' } }
+    const others = [yes, rating, { substrate: 'list', value: { name: 'J', inputMethod: 'note' } }, { substrate: 'game', value: { name: 'Darts' } }, { substrate: 'project', value: { name: 'Reno' } }]
+    for (const t of [run, count, conn, metricReading(), metricStrength()]) ok(MF.metricsSectionOffered(t), `the section is offered: ${t.value.name}`)
+    for (const t of others) ok(!MF.metricsSectionOffered(t) && !MF.metricsSectionOffered(t, []), `not for ${t.value.name}`)
+    ok(MF.metricsSectionOffered(yes, [{ key: 'a', basis: 'count' }]), 'unless the draft holds metrics (so they can be removed)')
+
+    // Add a metric, to eight.
+    let list = []
+    for (let i = 0; i < TM.MAX_METRICS; i++) {
+      const r = MF.addMetric(run, list)
+      ok(r && r.metrics.length === i + 1 && r.added === r.metrics[i], `add ${i + 1}`)
+      list = r.metrics
+    }
+    ok(new Set(list.map((m) => m.key)).size === TM.MAX_METRICS, `unique keys (${list.map((m) => m.key).join(' ')})`)
+    ok(list[0].label === 'This week’s distance' && list[0].basis === 'value' && list[0].period === 'week', `a fresh one is this week’s total (${list[0].label})`)
+    ok(MF.addMetric(run, list) === null, 'a ninth is refused')
+    ok(MF.addMetric(yes, []) === null && MF.addMetric(others[2], []) === null, 'none where none is taken')
+
+    // Move, remove, restore.
+    const three = [{ key: 'a', basis: 'count' }, { key: 'b', basis: 'count' }, { key: 'c', basis: 'count' }]
+    ok(same(MF.moveMetric(three, 0, 1).map((m) => m.key), ['b', 'a', 'c']) && same(MF.moveMetric(three, 2, -1).map((m) => m.key), ['a', 'c', 'b']), 'Move down and Move up')
+    ok(MF.moveMetric(three, 0, -1) === three && MF.moveMetric(three, 2, 1) === three && MF.moveMetric(three, 5, 1) === three, 'past an end, the same list')
+    const rm = MF.removeMetric(three, 1)
+    ok(same(rm.metrics.map((m) => m.key), ['a', 'c']) && rm.removed.metric === three[1] && rm.removed.index === 1, 'Remove says what and where')
+    ok(MF.removeMetric(three, 7).removed === null && MF.removeMetric(three, 7).metrics === three, 'nothing there, nothing removed')
+    ok(same(MF.restoreMetric(rm.metrics, rm.removed).map((m) => m.key), ['a', 'b', 'c']), 'Undo puts it back where it was')
+    ok(same(MF.restoreMetric([three[0]], { metric: three[2], index: 5 }).map((m) => m.key), ['a', 'c']), 'at most at the end')
+    const taken = [...rm.metrics, { key: 'b', basis: 'count' }]
+    ok(MF.restoreMetric(taken, rm.removed) === taken, 'not when its key is taken again')
+    ok(MF.restoreMetric(list, { metric: { key: 'z', basis: 'count' }, index: 0 }) === list, 'not past eight')
+
+    // The name follows What, How and Over until one is typed.
+    let m = MF.addMetric(run, []).added
+    ok(MF.labelFollows(run, m) && MF.labelFollows(run, { ...m, label: '' }), 'an offered or blank name follows')
+    m = MF.editMetric(run, m, { period: 'month' })
+    ok(m.label === 'This month’s distance', `Over → "${m.label}"`)
+    m = MF.editMetric(run, m, { aggregation: 'max' })
+    ok(m.label === 'Longest day this month', `How → "${m.label}"`)
+    m = MF.editMetric(run, m, { period: 'all' })
+    ok(m.label === 'Longest day', `"${m.label}"`)
+    const key = m.key
+    m = MF.editMetric(run, m, { option: 'count' })
+    ok(m.label === 'Days logged' && m.basis === 'count' && m.aggregation === 'count' && m.key === key, `What → "${m.label}", the key kept`)
+    ok(MF.editMetric(run, m, { aggregation: 'max' }) === m, 'How is ignored for a count')
+    const typed = MF.editMetric(run, m, { label: 'Run days' })
+    ok(typed.label === 'Run days' && typed.key === key && !MF.labelFollows(run, typed), 'a typed name stops following, the key stays')
+    ok(MF.editMetric(run, typed, { period: 'week' }).label === 'Run days', 'and stays as typed')
+    ok(MF.editMetric(run, { ...typed, label: '' }, { period: 'week' }).label === 'Days logged this week', 'cleared, it follows again')
+    ok([...MF.editMetric(run, typed, { label: 'x'.repeat(80) }).label].length === 64, 'a name holds 64 characters')
+    const withTarget = { ...MF.addMetric(run, []).added, goal: { type: 'reach', targetValue: 20000000, direction: 'increase' } }
+    ok(!('goal' in MF.editMetric(run, withTarget, { option: 'count' })) && MF.editMetric(run, withTarget, { option: 'value' }) === withTarget, 'another What drops the target; the same What is no change')
+    ok(MF.editMetric(run, withTarget, { aggregation: 'mean' }).goal === withTarget.goal, 'How keeps it')
+    const reading = metricReading()
+    let tmm = MF.addMetric(reading, []).added
+    tmm = MF.editMetric(reading, tmm, { choice: 'Fiction' })
+    ok(tmm.choice === 'Fiction' && tmm.label === 'This week’s fiction', `a category (${tmm.label})`)
+    tmm = MF.editMetric(reading, tmm, { choice: null })
+    ok(!('choice' in tmm) && tmm.label === 'This week’s time', `every session again (${tmm.label})`)
+    ok(MF.editMetric(reading, tmm, { choice: '' }) === tmm, 'already every session, no change')
+
+    // Targets: typed in the owner's units, stored in base, never rewritten.
+    const longest = byKey(run.value.metrics, 'longest-day')
+    const ride = metricRide()
+    const pace = byKey(ride.value.metrics, 'pace')
+    const speed = byKey(ride.value.metrics, 'speed')
+    ok(same(MF.targetOf(run, byKey(run.value.metrics, 'this-month')), { direction: 'none', display: null, text: '', spec: TM.metricTargetSpec(run, byKey(run.value.metrics, 'this-month'), { owner: true }) }), 'no target reads as none')
+    const imp = MF.targetOf(run, longest, { system: 'imperial' })
+    ok(imp.direction === 'increase' && imp.text === '6.21' && imp.spec.unit === 'mi', `10 km reads 6.21 mi (${imp.text} ${imp.spec.unit})`)
+    ok(MF.setMetricTarget(run, longest, { direction: 'increase', display: 6.21 }, { system: 'imperial' }).goal.targetValue === 10000000, '6.21 typed as read keeps 10,000,000')
+    ok(MF.setMetricTarget(run, longest, { direction: 'increase', display: '6.21' }, { system: 'imperial' }).goal.targetValue === 10000000, 'as text too')
+    ok(MF.setMetricTarget(run, longest, { direction: 'increase', display: 6.3 }, { system: 'imperial' }).goal.targetValue === 10138867, 'a new 6.3 mi is stored in metres')
+    ok(MF.setMetricTarget(run, longest, { direction: 'increase', display: 12 }, { system: 'metric' }).goal.targetValue === 12000000, '12 km on metric')
+    const p530 = MF.setMetricTarget(ride, pace, { direction: 'decrease', display: '5:30' }, { system: 'metric' })
+    ok(p530.goal.targetValue === 330000 && MF.targetOf(ride, p530, { system: 'metric' }).text === '5:30', `5:30 /km is 330,000 and reads back (${p530.goal.targetValue})`)
+    ok(MF.setMetricTarget(ride, p530, { direction: 'decrease', display: '5:30' }, { system: 'metric' }).goal.targetValue === 330000, 'and saves back unchanged')
+    const s25 = MF.setMetricTarget(ride, speed, { direction: 'increase', display: 25 }, { system: 'metric' })
+    ok(s25.goal.targetValue === 6944444 && MF.targetOf(ride, s25, { system: 'metric' }).text === '25', `25 km/h is 6,944,444 (${s25.goal.targetValue})`)
+    ok(MF.setMetricTarget(ride, speed, { direction: 'increase', display: 15.5 }, { system: 'imperial' }).goal.targetValue === 6944444, '15.5 mph typed as read keeps it')
+    ok(!('goal' in MF.setMetricTarget(run, longest, { direction: 'none' })), 'No target removes the goal')
+    const flipped = MF.setMetricTarget(run, longest, { direction: 'decrease' })
+    ok(flipped.goal.direction === 'decrease' && flipped.goal.targetValue === 10000000 && flipped.goal.type === 'reach', 'a direction alone keeps the amount')
+    ok(MF.setMetricTarget(run, longest, { direction: 'increase', display: '' }).goal.targetValue === 10000000, 'nothing typed keeps the amount')
+    const plainMonth = byKey(run.value.metrics, 'this-month')
+    ok(MF.setMetricTarget(run, plainMonth, { direction: 'increase', display: '' }) === plainMonth, 'nothing typed and no amount: no change')
+    ok(MF.setMetricTarget(run, plainMonth, { direction: 'increase' }).goal.targetValue === 1000000, 'a direction alone with no amount starts one (1 km)')
+
+    // A first target from the reading, else a default.
+    const fresh = { ...longest, goal: undefined }
+    ok(MF.startTarget(run, RUN_ENTRIES, fresh, 'increase', { now: NOW_M, system: 'metric' }).goal.targetValue === 12400000, 'Longest day reads 12.4 km: the first target is 12.4 km')
+    const impStart = MF.startTarget(run, RUN_ENTRIES, fresh, 'increase', { now: NOW_M, system: 'imperial' })
+    ok(impStart.goal.targetValue === 12391949 && MF.targetOf(run, impStart, { system: 'imperial' }).text === '7.7', `on imperial, 7.7 mi (${impStart.goal.targetValue})`)
+    ok(MF.startTarget(run, RUN_ENTRIES, plainMonth, 'increase', { now: NOW_M, system: 'metric' }).goal.targetValue === 47600000, 'this month’s 47.6 km')
+    ok(MF.startTarget(run, null, fresh, 'increase', { system: 'metric' }).goal.targetValue === 1000000 && MF.startTarget(run, [], fresh, 'increase', { now: NOW_M, system: 'imperial' }).goal.targetValue === 1609344, 'nothing to read: 1 km, or 1 mi')
+    const days = byKey(run.value.metrics, 'days')
+    ok(MF.startTarget(run, RUN_ENTRIES, { ...days, goal: undefined }, 'increase', { now: NOW_M }).goal.targetValue === 5 && MF.startTarget(run, null, { ...days, goal: undefined }, 'increase').goal.targetValue === 1, 'a count: 5 days so far this month, else 1')
+    ok(MF.startTarget(reading, null, byKey(reading.value.metrics, 'fiction-week'), 'increase').goal.targetValue === 3600, 'a duration: an hour')
+    const startPace = MF.startTarget(ride, RIDE_ROWS, { ...pace, goal: undefined }, 'decrease', { now: NOW_M, system: 'metric' })
+    ok(startPace.goal.targetValue === 145000 && startPace.goal.direction === 'decrease', `a pace read as 2:24 /km starts at 2:25 (${startPace.goal.targetValue})`)
+    ok(MF.startTarget(ride, null, { ...pace, goal: undefined }, 'decrease', { system: 'metric' }).goal.targetValue === 300000 && MF.startTarget(ride, null, { ...pace, goal: undefined }, 'decrease', { system: 'imperial' }).goal.targetValue === 186411, 'no reading: 5:00 /km, or 5:00 /mi')
+    ok(MF.startTarget(ride, RIDE_ROWS, { ...speed, goal: undefined }, 'increase', { now: NOW_M, system: 'metric' }).goal.targetValue === 6944444 && MF.startTarget(ride, null, { ...speed, goal: undefined }, 'increase', { system: 'metric' }).goal.targetValue === 5555556, 'a speed: 25 km/h read, else 20')
+    ok(MF.startTarget(ride, null, { ...pace, goal: undefined }, undefined, { system: 'metric' }).goal.direction === 'decrease', 'a pace starts At most')
+    const kept = MF.startTarget(run, RUN_ENTRIES, longest, 'decrease', { now: NOW_M })
+    ok(kept.goal.targetValue === 10000000 && kept.goal.direction === 'decrease', 'one with a target keeps its amount')
+
+    // Its row's line.
+    const month = TM.deriveMetric(run, RUN_ENTRIES, plainMonth, { now: NOW_M, owner: true, system: 'metric' })
+    ok(MF.metricRowMeta(run, RUN_ENTRIES, plainMonth, { now: NOW_M, system: 'metric' }) === `${month.text} this month` && /^47\.6/.test(month.text), `"${month.text} this month"`)
+    ok(/^12\.4\d* km all time$/.test(MF.metricRowMeta(run, RUN_ENTRIES, longest, { now: NOW_M, system: 'metric' })), `the longest (${MF.metricRowMeta(run, RUN_ENTRIES, longest, { now: NOW_M, system: 'metric' })})`)
+    ok(/ mi all time$/.test(MF.metricRowMeta(run, RUN_ENTRIES, longest, { now: NOW_M, system: 'imperial' })), 'in the owner’s units')
+    ok(MF.metricRowMeta(run, [], longest, { now: NOW_M }) === 'Nothing yet' && MF.metricRowMeta(run, [], plainMonth, { now: NOW_M }) === 'Nothing this month', 'Nothing yet, Nothing this month')
+    ok(MF.metricRowMeta(run, null, longest, { now: NOW_M }) === '', 'loading: nothing')
+    const ds = metricStrength()
+    const problems = [
+      [ds, { key: 'x', label: 'X', basis: 'field', field: 'hold', aggregation: 'max', period: 'all' }, 'Its column is gone'],
+      [ride, { key: 'x', label: 'X', basis: 'ratio', field: 'moving', over: 'gone', aggregation: 'sum', period: 'all' }, 'A column it reads is gone'],
+      [ds, { key: 'x', label: 'X', basis: 'rollup', field: 'tonnage', aggregation: 'sum', period: 'all' }, 'Its total is gone'],
+      [reading, { key: 'x', label: 'X', basis: 'value', choice: 'Poetry', aggregation: 'sum', period: 'week' }, 'Its category is gone'],
+      [run, { key: 'x', label: 'X', basis: 'field', field: 'distance', aggregation: 'sum', period: 'week' }, 'It counts something this tracker doesn’t have'],
+      [yes, { key: 'x', label: 'X', basis: 'count', aggregation: 'count', period: 'week' }, 'This tracker doesn’t take metrics'],
+      [run, { key: 'x', label: 'X', basis: 'value', aggregation: 'sum', period: 'decade' }, 'This app can’t read it'],
+      [run, { key: 'x', label: 'X', basis: 'value', aggregation: 'median', period: 'week' }, 'This app can’t read it'],
+    ]
+    for (const [t, mm, words] of problems) {
+      ok(MF.metricRowMeta(t, RUN_ENTRIES, mm, { now: NOW_M }) === words && MF.metricRowMeta(t, null, mm) === words, `broken: "${words}" (${MF.metricRowMeta(t, RUN_ENTRIES, mm, { now: NOW_M })})`)
+      ok(MF.metricProblemWords(TM.metricProblem(t, mm)) === words, `metricProblemWords: ${words}`)
+    }
+    ok(MF.metricProblemWords(null) === '', 'nothing wrong, no words')
+    for (const w of problems.map((x) => x[2])) ok(!/—/.test(w), `no em dash: ${w}`)
+
+    // When How it's logged changes.
+    const ms = run.value.metrics
+    ok(same(MF.metricsOnInputSwitch(ms, 'value', 'toggle'), []) && same(MF.metricsOnInputSwitch(ms, 'counter', 'rating'), []), 'a yes or no or a rating takes none')
+    const toCount = MF.metricsOnInputSwitch(ms, 'value', 'counter')
+    ok(toCount.length === ms.length && !('goal' in byKey(toCount, 'longest-day')) && byKey(toCount, 'days').goal.targetValue === 12, 'an amount to a count: its targets go, a count’s stay')
+    ok(!('goal' in byKey(MF.metricsOnInputSwitch(ms, 'counter', 'value'), 'longest-day')) && !('goal' in byKey(MF.metricsOnInputSwitch(ms, undefined, 'counter'), 'longest-day')), 'and back; no input reads as an amount')
+    ok(MF.metricsOnInputSwitch(ms, 'timer', 'value') === ms && MF.metricsOnInputSwitch(ms, 'value', 'value') === ms && MF.metricsOnInputSwitch([], 'toggle', 'value').length === 0, 'otherwise the same list')
+    const noGoals = ms.map(({ goal, ...rest }) => rest)
+    ok(MF.metricsOnInputSwitch(noGoals, 'value', 'counter') === noGoals, 'nothing to drop, the same list')
+
+    // Purity (architecture rule 10).
+    const src = readFileSync(new URL('../src/utils/metricForm.js', import.meta.url), 'utf8')
+    const imports = [...src.matchAll(/from '([^']+)'/g)].map((x) => x[1])
+    ok(imports.every((i) => /^\.\/[A-Za-z]+\.js$/.test(i)) && !imports.some((i) => /state|hooks|ui|app/.test(i)), `metricForm imports only pure utils (${imports.join(', ')})`)
+    ok(same(imports.sort(), ['./scale.js', './trackerDraft.js', './trackerMetrics.js']), 'the core, clampText and scale')
   })
 })
 

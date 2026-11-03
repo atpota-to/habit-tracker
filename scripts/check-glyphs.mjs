@@ -102,6 +102,7 @@ const EXPECT = {
   Posts: 'plug',
   'Links shared': 'count',
   Sky: 'notes',
+  Ride: 'run', // metrics (P8.2): its 🚴 is a run emoji ("Ride" alone is not a run word)
   // the spaces
   'Resting pulse': 'amount',
   'Crew km': 'amount',

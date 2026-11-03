@@ -137,15 +137,23 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 in grams at scale 1), Strength's weight column and volume
 //                 rollup mass, Autumn kilometres' template distance; every
 //                 figure converted to base, names and labels as written: P8.1
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured']
+//   metrics       metrics on Run ("This month", "Longest day" at least 10 km),
+//                 Strength ("This week’s volume", "Heaviest") and Reading
+//                 ("Fiction this week"), plus "Ride", a dataset (a distance
+//                 column in metres, a moving time in minutes, five weeks of
+//                 rows) with four: the week's distance, Longest ride, Speed
+//                 and Pace. Composes with measured (metric targets convert
+//                 with their tracker) and legacy-extra (the running clock):
+//                 P8.2
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics']
 
 // The variants no-trackers and all-archived can't go with: ones that add or
 // answer trackers (no-trackers would strip them again), and each other.
 // evening:<k> and evening:done clash with both (tonight's answers need live
 // trackers). Everything else combines.
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'evening'],
-  'all-archived': ['first-run', 'no-trackers', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'evening'],
+  'all-archived': ['first-run', 'no-trackers', 'metrics', 'evening'],
 }
 
 // ---------------------------------------------------------------- rkeys / cids
@@ -234,7 +242,7 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured'].includes(f)) {
+    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics'].includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
@@ -325,6 +333,9 @@ function measureNumber(value) {
   measureInPlace(value, dimension, base, scale)
   if (Array.isArray(value.presets)) value.presets = value.presets.map((p) => (p && isFigure(p.value) ? { ...p, value: times(p.value, factor) } : p))
   if (value.goal) value.goal = measuredGoal(value.goal, factor)
+  // A metric on the amount (P8.2) keeps its target at the tracker's scale,
+  // so it moves with the goal; a count of days never does.
+  if (Array.isArray(value.metrics)) value.metrics = value.metrics.map((m) => (m?.goal && m.basis === 'value' && m.aggregation !== 'count' ? { ...m, goal: measuredGoal(m.goal, factor) } : m))
   if (value.entry && (isFigure(value.entry.min) || isFigure(value.entry.max))) {
     const entry = { ...value.entry }
     for (const k of ['min', 'max']) if (isFigure(entry[k])) entry[k] = times(entry[k], factor)
@@ -366,6 +377,20 @@ function measureDataset(value) {
   const g = value.goal
   if (g && g.basis === 'field' && columns.has(g.key)) value.goal = measuredGoal(g, columns.get(g.key))
   else if (g && g.basis === 'rollup' && rollups.has(g.key)) value.goal = measuredGoal(g, rollups.get(g.key))
+  // Metrics (P8.2) move as the goal does: a target on a converted column at
+  // that column's scale (× its factor), one on a converted total in record
+  // units at scale 0 (× the unit's size alone), a count never. A ratio's
+  // target over a converted column would move by one column's factor over
+  // the other's (a pace typed per km, read per metre); the fixture has none
+  // (Ride is written in base), so it is left as written.
+  if (columns.size && Array.isArray(value.metrics)) {
+    value.metrics = value.metrics.map((m) => {
+      if (!m?.goal || m.aggregation === 'count') return m
+      if (m.basis === 'field' && columns.has(m.field)) return { ...m, goal: measuredGoal(m.goal, columns.get(m.field)) }
+      if (m.basis === 'rollup' && rollups.has(m.field)) return { ...m, goal: measuredGoal(m.goal, rollups.get(m.field)) }
+      return m
+    })
+  }
   return columns
 }
 
@@ -623,6 +648,15 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       scope: 'current',
       cadence: { frequency: 'weekly' },
     },
+    ...(has('metrics')
+      ? {
+          metrics: [
+            { key: 'this-month', label: 'This month', basis: 'value', aggregation: 'sum', period: 'month' },
+            // At least 10 km in a day: 100 at Run's scale 1.
+            { key: 'longest-day', label: 'Longest day', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 100, direction: 'increase' } },
+          ],
+        }
+      : {}),
     visibility: 'public',
   })
 
@@ -642,6 +676,14 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', unit: 'kg', scale: 0 }],
     // Three sessions a week ("2 of 3"): a weekly streak on days with rows.
     goal: { type: 'streak', basis: 'count', cadence: { frequency: 'weekly', timesPerPeriod: 3 } },
+    ...(has('metrics')
+      ? {
+          metrics: [
+            { key: 'this-weeks-volume', label: 'This week’s volume', basis: 'rollup', field: 'volume', aggregation: 'sum', period: 'week' },
+            { key: 'heaviest', label: 'Heaviest', basis: 'field', field: 'weight', aggregation: 'max', period: 'all' },
+          ],
+        }
+      : {}),
     visibility: 'public',
   })
 
@@ -683,6 +725,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     prompt: 'How long did you read?',
     inputMethod: 'clock',
     categories: ['Fiction', 'Non-fiction'],
+    ...(has('metrics') ? { metrics: [{ key: 'fiction-this-week', label: 'Fiction this week', basis: 'value', choice: 'Fiction', aggregation: 'sum', period: 'week' }] } : {}),
     color: 'mustard',
     icon: '📖',
     visibility: 'public',
@@ -1295,6 +1338,68 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     }
   }
 
+  // ======================================================== metrics only
+  // P8.2 (D-26): "Ride", a dataset written in base units (distance in metres
+  // at scale 3, moving time in whole minutes), with the four metrics a ride
+  // reads: the week's distance (at least 60 km), Longest ride, an all-time
+  // Speed (at least 25 km/h: 6.944 m/s at scale 6) and this month's Pace (at
+  // most 2:30 /km: 0.15 s/m at scale 6). In no check-in, folder, board or
+  // challenge. Run, Strength and Reading carry theirs in their records above.
+  if (has('metrics')) {
+    const ride = tracker('dataset', 45, {
+      name: 'Ride',
+      description: 'Commutes and weekend loops.',
+      prompt: 'Did you ride today?',
+      inputMethod: 'form',
+      fields: [
+        { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+        { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
+      ],
+      metrics: [
+        { key: 'this-weeks-distance', label: 'This week’s distance', basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', goal: { type: 'reach', targetValue: 60000000, direction: 'increase' } },
+        { key: 'longest-ride', label: 'Longest ride', basis: 'field', field: 'distance', aggregation: 'max', period: 'all' },
+        { key: 'speed', label: 'Speed', basis: 'ratio', field: 'distance', over: 'moving', aggregation: 'sum', period: 'all', goal: { type: 'reach', targetValue: 6944444, direction: 'increase' } },
+        { key: 'pace', label: 'Pace', basis: 'ratio', field: 'moving', over: 'distance', aggregation: 'sum', period: 'month', goal: { type: 'reach', targetValue: 150000, direction: 'decrease' } },
+      ],
+      color: 'slate',
+      icon: '🚴',
+      visibility: 'public',
+    })
+    // Five Monday-start weeks back from this one, two to four rides a week on
+    // different days, one a day: weekday commutes from about 07:40, weekend
+    // loops from about 09:30. 12 to 48 km at 18 to 27 km/h, the moving time
+    // in whole minutes. Nothing that ends after `now`.
+    const r = rng(91)
+    const weekday0 = (now.getDay() + 6) % 7 // Mon 0 … Sun 6
+    for (let w = 0; w < 5; w++) {
+      const days = [0, 1, 2, 3, 4, 5, 6]
+      for (let i = days.length - 1; i > 0; i--) {
+        const j = Math.floor(r() * (i + 1))
+        ;[days[i], days[j]] = [days[j], days[i]]
+      }
+      const n = 2 + Math.floor(r() * 3)
+      for (const wd of days.slice(0, n).sort((a, b) => a - b)) {
+        const off = w * 7 + (weekday0 - wd)
+        const km = Math.round((12 + r() * 36) * 10) / 10
+        const kmh = 18 + r() * 9
+        const minutes = Math.max(1, Math.round((km / kmh) * 60))
+        const start = wd < 5 ? at(now, off, 7, 40 + Math.floor(r() * 20)) : at(now, off, 9, 30 + Math.floor(r() * 30))
+        const end = plusMin(start, minutes)
+        if (off < 0 || end > now) continue
+        entry(ride.uri, tidAt(start.getTime(), LANE.dataset + 80), {
+          trackerKind: 'dataset',
+          date: dateKey(start),
+          fields: [
+            { key: 'distance', value: Math.round(km * 1e6) },
+            { key: 'moving', value: minutes },
+          ],
+          visibility: ride.value.visibility,
+          createdAt: iso(end),
+        })
+      }
+    }
+  }
+
   // ===================================================== dashboards only
   // P6.8 (D-4): custom boards beside "Your trackers", each an ordered list of
   // widget records that backlink to the board and the tracker they chart.
@@ -1671,9 +1776,14 @@ export const SPACE_MEMBERS = [
 // `opts.variant` (shoot.mjs passes the run's --variant): with `measured` in
 // it, every member's Crew km and the league's template measure (distance,
 // metres at scale 3; toMeasured), so a group board reads in each viewer's
-// units. Without it the output is what it always was.
+// units. With `metrics` (P8.2) Rowan's Crew km carries "This month"
+// (space:Rowan/Crew km, read through RemoteTracker) and Alex's "Longest run"
+// (space:"Crew km"; not "This month", which would print the head's "So far"
+// again, every run of Alex's being this month); Imani's carries none.
+// Without either the output is what it always was.
 export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const iso = (d) => new Date(d).toISOString()
+  const flags = String(opts.variant || '').split(',').map((s) => s.trim())
   const groupSkey = tidAt(at(now, 30, 9).getTime())
   const personalUri = `at://${did}/space/${SPACE_NS.personal}/self`
   const groupUri = `at://${did}/space/${SPACE_NS.group}/${groupSkey}`
@@ -1739,6 +1849,14 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
   //      member carries their own clone of the template plus their entries;
   //      that is what `POST /spaces/read` returns and what
   //      `useSpaceLeaderboard` ranks.
+  const crewMetrics = new Map(
+    flags.includes('metrics')
+      ? [
+          [did, [{ key: 'longest-run', label: 'Longest run', basis: 'value', aggregation: 'max', period: 'all' }]],
+          [SPACE_MEMBERS[0].did, [{ key: 'this-month', label: 'This month', basis: 'value', aggregation: 'sum', period: 'month' }]],
+        ]
+      : [],
+  )
   const crewTrack = (repo, off) =>
     put(groupUri, repo, C.number, tidAt(at(now, 30, 9.2 + off).getTime()), {
       $type: C.number,
@@ -1749,6 +1867,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
       color: 'moss',
       visibility: 'unlisted',
       goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 4000 },
+      ...(crewMetrics.has(repo) ? { metrics: crewMetrics.get(repo) } : {}),
       createdAt: iso(at(now, 30, 9.2)),
       updatedAt: iso(at(now, 2, 9)),
     })
@@ -1804,7 +1923,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
   // ---- measured: the Crew km tracks, their entries and the league's
   //      template in metres (a row here carries no uri: it is named by
   //      where it sits, space/repo/collection/rkey, as `put` returned it)
-  if (String(opts.variant || '').split(',').map((s) => s.trim()).includes('measured')) {
+  if (flags.includes('measured')) {
     const uris = new Map()
     const all = []
     for (const [space, byRepo] of Object.entries(repos)) {

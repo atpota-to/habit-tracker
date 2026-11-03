@@ -137,19 +137,22 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (the reminder schedule).
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
   routes with fixture data. `--all` shoots every route and checks each lands on
-  its screen key. Shortcuts look records up (`detail:Run`, `settings:Run/goal`,
-  `checkin:evening`, `person:Mira`, `board:<title>`); steps run in order
+  its screen key. Shortcuts look records up (`detail:Run`, `detail:Ride`,
+  `settings:Run/goal`, `checkin:evening`, `person:Mira`, `board:<title>`,
+  `space:Rowan/Crew km`); steps run in order
   (`--click`, `--type`, `--press`, `--goto <path>` without a reload, `--absent`).
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
-  `measured`, …), `--units metric|imperial` (the account's system;
+  `measured`, `metrics`, …), `--units metric|imperial` (the account's system;
   `device:<s>` for the device alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle and
   Enter as steps make the round trip), `--booting`, `--updating` (a new build
   installing behind the boot screen), `--spaces`, `--social` (a
   fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
-  `--pds error|hold[:<who>]` (someone's PDS failing), `--referral`, `--share`,
+  `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
+  or one read: `hold:alex/listRecords` holds a page's entries while its record
+  answers), `--referral`, `--share`,
   `--stripe`, `--report`, `--offline` (implies `--preload`), `--cold`,
   `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`. Motion:
   `--motion <ms,...>` shoots frames mid-transition after each step
@@ -378,8 +381,8 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
-to D-28) is being built in order: units (P8.1) is done, metrics (P8.2)
-is next.
+to D-28) is being built in order: units (P8.1) and metrics on a tracker
+(P8.2) are built, private fields (P8.3) are next.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -455,7 +458,8 @@ public permalink (`screens/tracker/Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot
 the whole history at `…/history`, `History.jsx`; someone else's tracker is read
 only with Track this too, `RemoteTracker.jsx`). Settings at `…/edit[/:section]`
 (`TrackerSettings.jsx`, `settings/Sections.jsx`: Details · How you log it · Goal ·
-Check-ins · Sharing · From another app · More) wait for one Save, which writes only
+Metrics · Check-ins · Sharing · From another app · More; Metrics in
+`settings/MetricsSection.jsx` and `MetricsEditor.jsx`, D-26) wait for one Save, which writes only
 what changed (`hooks/useTrackerSettings.js`, `utils/trackerForm.js`); `inputMethod`,
 the rating range, `scale` and a dataset's or game's stored column keys lock once
 entries exist (changing them would re-read stored values;
@@ -627,6 +631,39 @@ dimensions (`sql/025_units.sql`: deploy it BEFORE the consumer, as
 Moderation says for `021`). The MCP server's `log` (and `log_row` on a measured column) takes a
 `unit`; Track this too drops a pin, Duplicate keeps it; a CSV export is in the
 exporter's units.
+
+**Metrics** (P8.2, D-26). A number amount or counter (connected ones too), a
+time tracker or a form may carry `metrics[]` (at most 8, the byte-identical
+`#metric` on those three lexicons): each names what it reads (`basis`: the
+value, a column, a total, a count of entries, or a ratio of two columns such
+as pace and speed), an `aggregation` (sum, mean, max, min, latest) and a
+`period` (today, the Monday-start week, the calendar month or year, all
+time), with an optional reach target of its own (`goal`: at least or at
+most). Derived, never stored: `utils/trackerMetrics.js` works them out
+(frozen with `units.js` and `figures.js`; `check-metrics`), computing on
+record numbers and printing in the viewer's units (a target stored at
+`metricTargetScale`: the tracker's or the column's scale, 0 for counts,
+totals and seconds, 6 for a ratio). A duration column reads as seconds only
+when its unit is a time unit (min, h, s), so only then are Pace and Speed
+offered. A metric naming a column, total or category that is gone is broken:
+it computes nothing, screens leave it out, settings say why, and a save keeps
+it. The main `goal` stays the only one Home, check-ins, challenges, linked
+steps and auto-share read. UI: tiles under a tracker's head
+(`screens/tracker/MetricTiles.jsx` over `utils/trackerPage.js#metricTiles`;
+rows in the inspector; someone else's and the public page read the owner's
+entries through `hooks/useRemoteEntries.js`, only when the record has
+metrics), lines under a row in Trackers (`utils/boardTiles.js#metricLines`,
+`ui/TrackerRow`'s `details`), and the Metrics section after Goal in a
+tracker's settings (`settings/MetricsSection.jsx`, `MetricsEditor.jsx`,
+`utils/metricForm.js`, through `trackerDraft.js#buildFields`,
+`trackerForm.js#settingsPatch` and the one Save). One fact, one place: a tile
+or a line that repeats the head's or the row's figure is left out, and the
+month heading's total and the week's rows a tile prints yield to it
+(`trackerPage.js#figureSpec`, `metricYields`). Duplicate and Track this too
+keep metrics, a challenge's template never carries them, and connecting
+re-writes their targets on the amount. New tracker offers none yet. Nothing
+server side (the consumer, SQL, AppView and MCP are unchanged). Preview:
+`--variant metrics` (Run, Strength, Reading, and a new form, Ride).
 
 **Boards (custom dashboards).** A `to.atpota.tracker.dashboard` record holds a
 title and an **ordered array of widget AT-URIs** (the folder pattern); each

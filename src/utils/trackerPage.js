@@ -8,6 +8,9 @@
 //   heroModel(...)         the head: "This week · 14.1 of 20 km", the bar, the note
 //   monthModel(...)        the month as MonthGrid's props, with its total
 //   weekStats(...)         a number tracker's week in figures
+//   figureSpec(...)        the head's or the row's figure, as a metric would say it
+//   metricTiles(...)       a tracker's metrics as tiles (D-26 A, P8.2)
+//   metricYields(...)      what the page's own parts leave to a tile
 //   historyItems(...)      every entry, newest first, as lines
 //   mainAction(...)        the foot: the main action and the quick pick
 //   missingState(...)      why one of your records isn't in the store yet
@@ -37,6 +40,7 @@ import { lastSession, namingField, fieldDisplay } from './dataset.js'
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale } from './figures.js'
 import { measuredChange } from './figureHelpers.js'
+import { PERIOD_WORDS, deriveMetrics, metricsOf } from './trackerMetrics.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -541,6 +545,17 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
+/**
+ * Does a number amount's figure add up: a count, one that counts records
+ * from another app, a summing goal (the month's total, the week's Total and
+ * Best day)? `limit`: a limit adds up too (the week's, not the month's).
+ */
+function addsUp(tracker, { limit = false } = {}) {
+  const input = inputMethodOf(tracker) || 'value'
+  const g = goalOf(tracker)
+  return input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum') || (limit && g?.type === 'limit')
+}
+
 /** Did this entry count as a day logged (a yes/no's recorded miss does not)? */
 function counts(tracker, entry) {
   if (substrateOf(tracker) === 'number' && (inputMethodOf(tracker) || 'value') === 'toggle') return (Number(entry?.value?.value) || 0) > 0
@@ -554,8 +569,12 @@ function counts(tracker, entry) {
  * key). `today` is MonthGrid's: the day number in the current month, null
  * for a month wholly past, 0 for one ahead. `meta` is the month's total in
  * words (D6 "47.6 km · 7 days").
+ *
+ * `withoutTotal` (P8.2): the current month's heading leaves its total to a
+ * "this month" metric tile that prints it (metricYields' monthTotal): "7
+ * days". A past month keeps its total; the tile reads only this one.
  */
-export function monthModel(tracker, entries = [], anchor = new Date(), now = new Date()) {
+export function monthModel(tracker, entries = [], anchor = new Date(), now = new Date(), { withoutTotal = false } = {}) {
   const a = anchor instanceof Date ? anchor : parseDayKey(String(anchor))
   const y = a.getFullYear()
   const m = a.getMonth()
@@ -577,16 +596,18 @@ export function monthModel(tracker, entries = [], anchor = new Date(), now = new
     done,
     today,
     // Nothing ever logged: the head and the history say so, so the month doesn't too (one fact, one place).
-    meta: (entries || []).some((e) => e?.value?.date) ? monthMeta(tracker, inMonth, logged, done.length) : '',
+    meta: (entries || []).some((e) => e?.value?.date) ? monthMeta(tracker, inMonth, logged, done.length, withoutTotal && key === nowKey) : '',
     hasPrev: earliest.slice(0, 7) < key,
     hasNext: key < nowKey,
   }
 }
 
-function monthMeta(tracker, inMonth, logged, dayCount) {
+// `bare`: the total goes, the day count stays (monthModel's withoutTotal).
+function monthMeta(tracker, inMonth, logged, dayCount, bare = false) {
   const substrate = substrateOf(tracker)
   if (substrate === 'time') {
     const secs = inMonth.reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+    if (dayCount && bare) return plural(dayCount, 'day', 'days')
     return dayCount ? `${formatDurationPadded(secs)} · ${plural(dayCount, 'day', 'days')}` : 'Nothing yet'
   }
   if (substrate === 'list') {
@@ -600,7 +621,6 @@ function monthMeta(tracker, inMonth, logged, dayCount) {
   const scale = scaleOf(tracker)
   const unit = unitOf(tracker)
   const input = inputMethodOf(tracker) || 'value'
-  const g = goalOf(tracker)
   if (input === 'toggle') return `${plural(dayCount, 'day', 'days')} done`
   const vals = logged.map((e) => realOf(e, scale)).filter((v) => v != null)
   if (input === 'rating') {
@@ -608,7 +628,8 @@ function monthMeta(tracker, inMonth, logged, dayCount) {
     return `Average ${formatNum(Math.round(mean * 10) / 10)} · ${plural(dayCount, 'day', 'days')}`
   }
   // A count (and one that counts records from another app) adds up, as a summing goal does.
-  if (input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum')) {
+  if (addsUp(tracker)) {
+    if (bare) return plural(dayCount, 'day', 'days')
     const sum = vals.reduce((a, b) => a + b, 0)
     return `${measuredFigure(tracker, sum) ?? withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} · ${plural(dayCount, 'day', 'days')}`
   }
@@ -653,10 +674,9 @@ export function weekStats(tracker, entries = [], now = new Date()) {
       { label: 'Days rated', value: `${logged} of ${f.days}` },
     ]
   }
-  const g = goalOf(tracker)
   // A count, one that counts records from another app ("2 posts", never a
   // measurement: data-map §2.13), a summing goal and a limit add up.
-  const sums = input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum') || g?.type === 'limit'
+  const sums = addsUp(tracker, { limit: true })
   if (!sums) {
     // A measurement (a weight, a temperature): it does not add up.
     const scale = scaleOf(tracker)
@@ -684,6 +704,186 @@ export function weekStats(tracker, entries = [], now = new Date()) {
   if (vals.length) rows.push({ label: 'Best day', value: amount(Math.max(...vals)) })
   rows.push({ label: 'Days logged', value: `${logged} of ${f.days}` })
   return rows
+}
+
+/* ==========================================================================
+   Metrics (P8.2, D-26)
+   ========================================================================== */
+
+const asSpec = (aggregation, period) => ({ basis: 'value', aggregation, period, choice: null })
+const hasChoice = (m) => m?.choice != null && String(m.choice).trim() !== ''
+
+/**
+ * The figure a tracker's head (`where: 'head'`: heroModel, which the page's
+ * SolidHero and the inspector's TrackerFigure print) or its list row (`where:
+ * 'row'`: boardTiles#rowReading's figure) prints, described as a metric would
+ * describe it: `{ basis: 'value', aggregation, period, choice: null }`, or
+ * null when it prints no such figure (a streak, a yes/no, a rating, steps, a
+ * dataset's sessions, a running clock). `aggregation` '*' is one value a day,
+ * which every aggregation reads alike (a count, a per-day benchmark). A metric
+ * that says the same (repeatsFigure) is left out where that figure shows: one
+ * fact, one place. It mirrors heroModel and rowFigure branch for branch, so
+ * change them together. `liveSeconds` is taken with the row's own options;
+ * the figure's shape doesn't depend on it.
+ */
+export function figureSpec(tracker, entries, { now = new Date(), where = 'head', running = null, liveSeconds = 0 } = {}) {
+  void liveSeconds
+  const substrate = substrateOf(tracker)
+  if (substrate === 'time') {
+    if (where !== 'row') return asSpec('sum', 'week')
+    // rowFigure: "Running · 42m" while its own clock runs, else today's time, else the week's.
+    if (running && running.trackerUri === tracker?.uri) return null
+    const today = dayKey(now)
+    const secs = (entries || []).filter((e) => e?.value?.date === today).reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+    return secs ? asSpec('sum', 'day') : asSpec('sum', 'week')
+  }
+  if (substrate !== 'number') return null
+  const input = inputMethodOf(tracker) || 'value'
+  if (input === 'toggle' || input === 'rating') return null
+  const g = goalOf(tracker)
+  // A reach goal's figure: a per-day benchmark reads today, any other latest
+  // target the last reading, a sum or an average its goal's period.
+  const reach = () => {
+    if ((g.aggregation || 'latest') === 'latest') return latestPerDay(g) ? asSpec('*', 'day') : asSpec('latest', 'all')
+    return asSpec(g.aggregation, goalScopeOf(g) || 'all')
+  }
+  if (where === 'row') {
+    if (input === 'counter') return asSpec('*', 'day')
+    if (g?.type === 'reach' && g.targetValue != null) return reach()
+    if (countsRecords(tracker)) return asSpec('*', 'day')
+    return asSpec('latest', 'all')
+  }
+  if (g?.type === 'reach' && g.targetValue != null) return reach()
+  if (g?.type === 'streak') return null
+  if (g?.type === 'limit' && g.targetValue != null) {
+    // A limit of 0 reads "Clean for 12 days": a count of days, not an amount.
+    if ((Number(g.targetValue) || 0) === 0) return null
+    return asSpec('sum', FREQ_SCOPE[g.cadence?.frequency || 'daily'] || 'day')
+  }
+  if (g?.type === 'range') return asSpec('latest', 'all')
+  if (input === 'counter' || countsRecords(tracker)) return asSpec('*', 'day')
+  return asSpec('latest', 'all')
+}
+
+/**
+ * Does `metric` print the figure `spec` describes (figureSpec)? Only a plain
+ * reading of the same basis over the same period (no category), with the
+ * same aggregation or any for a one-a-day figure ('*'; a count of entries is
+ * another figure).
+ */
+export function repeatsFigure(spec, metric) {
+  if (!spec || !metric) return false
+  if (metric.basis !== spec.basis || hasChoice(metric) || metric.period !== spec.period) return false
+  if (spec.aggregation === '*') return metric.aggregation !== 'count'
+  return metric.aggregation === spec.aggregation
+}
+
+/**
+ * What a metric with nothing in its window says: "Nothing this week",
+ * "Nothing today", or "Nothing yet" for all time and when its name already
+ * says the period ("This month", "This week’s volume").
+ */
+export function metricNothingWords(label, period) {
+  const words = PERIOD_WORDS[period]
+  if (!words || period === 'all' || String(label || '').toLowerCase().includes(words)) return 'Nothing yet'
+  return `Nothing ${words}`
+}
+
+const NO_TILES = Object.freeze([])
+
+/**
+ * A tracker's metrics as tiles (D-26 A), in the record's order: `[{ key,
+ * label, metric, derived, figure, unit, text, valueSize, empty, pending,
+ * note, reading, subNote, bar }]`, one shared frozen [] when none shows.
+ *
+ *   metric    the record's #metric; derived its trackerMetrics#deriveMetric
+ *   figure, unit, text   "12.1" + "km", "12.1 km" ('' for an empty window)
+ *   valueSize 'sm' for a long figure, else 'md'
+ *   empty     nothing in its window; pending: the entries aren't loaded (null)
+ *   note      the line under the figure: the period when the name doesn't say
+ *             it, and the target ("All time · at least 10 km"); "Nothing this
+ *             week" in place of the period when empty
+ *   reading   the figure in words for a compact row ("12.1 km", "Nothing
+ *             this week"; '' while pending)
+ *   subNote   the note without the nothing words (for a row that prints
+ *             `reading` beside it)
+ *   bar       { value, max: 1 } toward an at-least target; null for at most
+ *             (a full bar would read as met) and without a target
+ *
+ * A metric that names something the tracker no longer has (broken) is left
+ * out, and so is one repeating `skip` (figureSpec: the head's own figure).
+ *
+ * @param {{ now?: Date, live?: { seconds, category }|null, skip?: object|null }} [opts]
+ */
+export function metricTiles(tracker, entries, { now = new Date(), live = null, skip = null } = {}) {
+  const list = metricsOf(tracker)
+  if (!list.length) return NO_TILES
+  const derived = deriveMetrics(tracker, entries, { now, live })
+  const pending = entries == null
+  const seen = new Set()
+  const out = []
+  list.forEach((metric, i) => {
+    const d = derived[i]
+    if (!d || d.broken || repeatsFigure(skip, metric)) return
+    const words = PERIOD_WORDS[d.period] || ''
+    const P = words && !d.label.toLowerCase().includes(words) ? cap(words) : ''
+    const N = metricNothingWords(d.label, d.period)
+    const T = d.targetWords || ''
+    const empty = d.value == null
+    const join = (...xs) => cap(xs.filter(Boolean).join(' · '))
+    const key = d.key && !seen.has(d.key) ? d.key : `${d.key || 'metric'}-${i}`
+    seen.add(key)
+    out.push({
+      key,
+      label: d.label,
+      metric,
+      derived: d,
+      figure: d.figure,
+      unit: d.unit,
+      text: d.text,
+      valueSize: d.figure.length > 6 ? 'sm' : 'md',
+      empty,
+      pending,
+      note: join(empty && !pending ? N : P, T),
+      reading: pending ? '' : empty ? N : d.text,
+      subNote: join(empty ? '' : P, T),
+      bar: d.direction === 'increase' && !pending ? { value: d.status?.progress ?? 0, max: 1 } : null,
+    })
+  })
+  return out.length ? out : NO_TILES
+}
+
+/**
+ * What a tracker's page leaves out because a shown tile already prints it
+ * (one fact, one place): `{ monthTotal, weekRows }`. `monthTotal`: the month
+ * heading's total goes (monthModel's withoutTotal) for a "this month" total
+ * of the amount or the time, where the heading prints one. `weekRows`: the
+ * labels of a number tracker's week rows (weekStats) a tile prints: Total and
+ * Best day where the week adds up, Average where it doesn't, Days logged.
+ * Breakdowns stay whole (time's categories, a dataset's Best). Only a tracker
+ * with tiles changes.
+ *
+ * @param {Array} tiles  what metricTiles gave, as shown
+ */
+export function metricYields(tracker, tiles) {
+  if (!Array.isArray(tiles) || !tiles.length) return { monthTotal: false, weekRows: [] }
+  const metrics = tiles.map((t) => t?.metric).filter((m) => m && !hasChoice(m))
+  const has = (test) => metrics.some(test)
+  const substrate = substrateOf(tracker)
+  const input = inputMethodOf(tracker) || 'value'
+  const amount = substrate === 'number' && input !== 'toggle' && input !== 'rating'
+  const monthAdds = substrate === 'time' || (amount && addsUp(tracker))
+  const monthTotal = monthAdds && has((m) => m.basis === 'value' && m.aggregation === 'sum' && m.period === 'month')
+  const weekRows = []
+  if (amount) {
+    const sums = addsUp(tracker, { limit: true })
+    const week = (agg) => has((m) => m.basis === 'value' && m.aggregation === agg && m.period === 'week')
+    if (sums && week('sum')) weekRows.push('Total')
+    if (sums && week('max')) weekRows.push('Best day')
+    if (!sums && week('mean')) weekRows.push('Average')
+    if (has((m) => (m.basis === 'count' || (m.basis === 'value' && m.aggregation === 'count')) && m.period === 'week')) weekRows.push('Days logged')
+  }
+  return { monthTotal, weekRows }
 }
 
 /* ==========================================================================

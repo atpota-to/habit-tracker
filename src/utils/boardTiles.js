@@ -5,6 +5,7 @@
 //   tileModel(t, entries, opts)   the tile: its drawing kind, headline and the
 //                                 chart's props (plain numbers, no colour)
 //   rowReading(t, entries, opts)  the row's subtitle ("14.1 of 20 km this week")
+//   metricLines(t, entries, opts) the row's metrics, read only under it (P8.2)
 //
 // A tile is drawn to fit what it tracks (spec §5): bars for a weekly amount,
 // a ring for a daily count, day boxes for a yes/no streak, a line for a
@@ -34,7 +35,8 @@ import { countsRecords, hasConnection, unitFor } from './connection.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession } from './dataset.js'
 import { matchRecord, recordLine } from './game.js'
-import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords } from './trackerPage.js'
+import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords } from './trackerPage.js'
+import { deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
 
@@ -444,6 +446,45 @@ export function rowReading(tracker, entries = [], { now = new Date(), ctx, runni
   else if (vis.kind === 'space') bits.push('private space')
   if (v.archivedAt) return `Archived ${shortDate(String(v.archivedAt).slice(0, 10)) || ''}`.trim()
   return bits.filter(Boolean).join(' · ')
+}
+
+/**
+ * A tracker's metrics as small read-only lines under its list row (D-26 B):
+ * `{ lines: [{ key, label, text, target }], more }`, or null when there are
+ * none to show (no metrics, every one broken or repeating the row's figure,
+ * an archived tracker, entries not loaded). `text` is the figure in the
+ * reader's units ("47.6 km", "nothing this week"), `target` the metric's own
+ * ("at least 10 km", or ''). No period words: the label and the figure, then
+ * the target. The first `max` lines; `more` says how many are folded ("and 2
+ * more", else ''). A line never repeats the row's own figure (figureSpec
+ * 'row': one fact, one place), and a running clock's session counts, as on
+ * the row.
+ *
+ * @param {{ now?: Date, running?: object|null, liveSeconds?: number, max?: number }} [opts]
+ */
+export function metricLines(tracker, entries = [], { now = new Date(), running = null, liveSeconds = 0, max = 3 } = {}) {
+  // Not loaded yet (null) is not "nothing this week" (architecture rule 9).
+  if (entries == null || tracker?.value?.archivedAt) return null
+  const list = metricsOf(tracker)
+  if (!list.length) return null
+  const mine = !!running && running.trackerUri === tracker?.uri
+  const live = mine ? { seconds: liveSeconds, category: running.category ?? null } : null
+  const derived = deriveMetrics(tracker, entries, { now, live })
+  const spec = figureSpec(tracker, entries, { now, where: 'row', running, liveSeconds })
+  const seen = new Set()
+  const lines = []
+  list.forEach((metric, i) => {
+    const d = derived[i]
+    if (!d || d.broken || repeatsFigure(spec, metric)) return
+    const key = d.key && !seen.has(d.key) ? d.key : `${d.key || 'metric'}-${i}`
+    seen.add(key)
+    const none = metricNothingWords(d.label, d.period)
+    lines.push({ key, label: d.label, text: d.text || none[0].toLowerCase() + none.slice(1), target: d.targetWords || '' })
+  })
+  if (!lines.length) return null
+  const shown = Math.max(0, Math.floor(Number(max) || 0))
+  const n = lines.length - shown
+  return { lines: lines.slice(0, shown), more: n > 0 ? `and ${n} more` : '' }
 }
 
 function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {

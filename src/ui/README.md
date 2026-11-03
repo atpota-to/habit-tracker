@@ -233,8 +233,8 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
 | `12-Fields` | Field, TextArea, SearchField and their states |
 | `13-Lists` | Avatar, Chip (editable, with the focus hand-off), ListRow (and a long handle in a 300px rail), Section, PageHeader (a cold shared link's `back.link` among the sub-page headers), SolidHero and SolidPanel (and the same link on the band), BackLink, Empty, Skeleton |
 | `14-Overlays` | Toast, Sheet (D4b built from DayPicker, AmountInput and PrivacyNote), Dialog, ResponsiveSheet, Menu (live and inline) |
-| `20-Data` | MiniBars, MiniLine, DayBoxes, Ring, TrendLine, MonthGrid, HBar, ProgressBar |
-| `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), Tile actions held and busy, Ledger in a Card, TrackerRow, Disclosure |
+| `20-Data` | MiniBars, MiniLine, DayBoxes, Ring, TrendLine, MonthGrid, HBar, ProgressBar (its tint tone on a tile and on each label), metric tiles on a Board (and loading) |
+| `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), Tile actions held and busy, Ledger in a Card, TrackerRow (and with its metrics), Disclosure |
 | `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the DD2 desktop check-in with CheckinQueue and CheckinPanel, the inputs on a page, UndoStrip |
 | `23-Social` | FeedCard (with a Menu, and read only as a visitor sees it: the likes as a figure with Replies on a phone, both figures over a read-only thread on desktop), FeedReplies, Standings, LevelCard (link and button), Card |
 | `24-Shell` | TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, FocusBar, StepList |
@@ -534,9 +534,9 @@ A distribution in horizontal bars. Artboard: D5 "Reading".
   - `'stacked'`: one 12px bar split into mark, mid and soft with 2px gaps (`role="img"` listing each share). `'rows'`: a list of real text rows (name, a decorative bar, the value), aligned with subgrid. `tone`: `'tint'` · `'surface'` (tracks on `--fill`, visible in dark, so a zero row still shows its scale).
 
 #### ProgressBar (`ProgressBar.jsx`)
-A linear bar toward a goal. Artboards: D6 hero, DD3 inspector, D16 level.
+A linear bar toward a goal. Artboards: D6 hero, DD3 inspector, D16 level; the tint tone has none (P8.2).
 - Props: `{ value = 0, max = 1, tone = 'label', size = 'md', label, valueText, className }`
-  - `tone`: `'label'` (the solid on its tint, with the ring) · `'ink'` (the level bar) · `'on-solid'` (white on a solid hero); `size`: `'md'` 10px · `'sm'` 8px.
+  - `tone`: `'label'` (the solid on its tint, with the ring) · `'ink'` (the level bar) · `'on-solid'` (white on a solid hero) · `'tint'` (a bar on a Tile, whose background is the tint the `'label'` track would vanish into: `--l-mark` on `--l-soft`, no ring; a metric's target on a tracker's page); `size`: `'md'` 10px · `'sm'` 8px.
 - Accessibility: with `label` it is `role="progressbar"` with `aria-valuenow` and `valueText`; without, `aria-hidden` (when the figures are printed beside it).
 
 ### Trackers and data
@@ -545,7 +545,7 @@ A linear bar toward a goal. Artboards: D6 hero, DD3 inspector, D16 level.
 A board tile on the label's tint, drawn to fit what it tracks. Artboards: D5, DD3, D15.
 - Props: `Tile({ as = 'div', color, title, offProfile = false, offProfileText = ', off your profile', meta, value, unit, valueSize = 'md', note, children, caption, action, href, linkAs, onSelect, linkLabel, selected = false, size = 'md', span = 1, layout = 'column', className, ...rest })`; `TileSession({ when, rows })` (the last workout); `TileQuote({ text, when })` (the last note)
   - `children` is the one chart (MiniBars, Ring, DayBoxes, MiniLine, TrendLine, HBar, TileSession, TileQuote); `action` is `{ label, icon?, text?, onClick, pressed?, disabled?, busy? }`, one 44px round button; `valueSize`: `'xl'` 44 (D5's wide Run) · `'lg'` 38 (D5's streak) · `'md'` 34 · `'sm'` 28; `size`: `'md'` (150 under 1000px as D5, 140 from 1000px as DD3) · `'lg'` 164 · `'auto'`; `span = 2` takes two grid columns (use a Board); `layout = 'row'` is a wide tile (D5 "Run"). Under 1000px tiles take D5's 26px radius and a half tile's 14px 16px padding. The unit is `--l-ink-deep` ("/ 20 km").
-- States: static, linked or selectable (hover), `selected` (a 2px canvas gap and a 4px ink ring: the tile in the inspector). The action: pressed (the solid), held (`disabled`: its words in `--dim`, as Button's secondary) and `busy` (Button's spinner over its words, which keep the button's size).
+- States: static, linked or selectable (hover), `selected` (a 2px canvas gap and a 4px ink ring: the tile in the inspector). Without `href`, `onSelect` or `action` a tile is static, a figure to read with no control in it: a tracker's metric tiles (P8.2, `screens/tracker/MetricTiles.jsx`), each its name, figure, note and, toward an at-least target, a `tone="tint"` ProgressBar as its child. The action: pressed (the solid), held (`disabled`: its words in `--dim`, as Button's secondary) and `busy` (Button's spinner over its words, which keep the button's size).
 - Accessibility: with `href` or `onSelect` the title becomes the link or button and its hit area stretches over the tile, so the action stays a separate control. The focus ring is drawn on the tile. `selected` sets `aria-current="true"` on the link. `offProfile` adds an eye-slash with hidden words. A held action is `aria-disabled="true"` and stays focusable; a press still calls `onClick`, so the screen can say why it holds (put the reason in `label` too). A busy one is `aria-busy` and `aria-disabled`, keeps its name, and ignores presses.
 
 #### Ledger (`Ledger.jsx`)
@@ -555,10 +555,10 @@ The week as a real table, one row per tracker grouped by check-in. Artboard: DD1
 - Accessibility: a `<table>` with a hidden caption and a colgroup; day heads carry hidden long names, today has `aria-current="date"`; each group is a `tbody` headed by a `th scope="rowgroup"`, so "Evening check-in" heads its own rows; row heads are `th scope="row"`. A row name with `href` is a link whose hit area fills DD1's 37px row pitch (Known gaps). Visual-only cells carry hidden text (Nothing, Done, A note, Still to come tonight, ", so far", Not yet). A figure or a name with hidden words after it ("5, so far", "Mood, off your profile") is read from one run of hidden text over the drawn words, which are `aria-hidden`, so no space comes before the comma. On phone the table scrolls inside a positioned scroller (spec 8 pitfall), which becomes `tabIndex=0 role="group"` only while it overflows.
 
 #### TrackerRow (`TrackerRow.jsx`)
-A tracker with its one-tap action on the right. Artboard: D4.
-- Props: `{ as = 'li', color, icon, name, subtitle, href, linkAs, onOpen, action, className, ...rest }`; `action` is `{ label?, text?, icon?, onClick?, href?, pressed?, kind?: 'tint'|'toggle'|'solid', wide? }`
+A tracker with its one-tap action on the right, and its metrics under it. Artboard: D4 (the metric lines have none, P8.2).
+- Props: `{ as = 'li', color, icon, name, subtitle, href, linkAs, onOpen, action, details, className, ...rest }`; `action` is `{ label?, text?, icon?, onClick?, href?, pressed?, kind?: 'tint'|'toggle'|'solid', wide? }`; `details` is `{ lines: [{ key, label, text, target? }], more? }`: static lines under the row (a tracker's metrics, D-26 B; `utils/boardTiles.js#metricLines` gives up to three and `more`, "and 2 more"), each its label, its figure and an optional target ("Longest day 12.1 km · at least 10 km"). They sit outside the link and the action, starting under the name, laid out by `data-details` on the row (it wraps); left out or with no lines, the row is exactly the one-line row.
 - States: tint action, toggle (an `--line-field` outline; pressed turns it to the tint with a check), solid (Stop while a clock runs); `wide` is 76px for a word with an icon.
-- Accessibility: 58px row (more when the name or subtitle wraps: two lines each, then an ellipsis, so 320px keeps the reading); the open target (icon, name, subtitle) is a link or button separate from the 64 by 44 action; a toggle is `aria-pressed` under one name ("Stretch done today"); `label` names an icon-only action. An action whose `href` is the row's own (a project's "Open") is out of the tab order and the accessibility tree, so the page is one stop.
+- Accessibility: 58px row (more when the name or subtitle wraps: two lines each, then an ellipsis, so 320px keeps the reading, and more again with `details`); the open target (icon, name, subtitle) is a link or button separate from the 64 by 44 action; the `details` lines are a plain list with no focus stop of their own; a toggle is `aria-pressed` under one name ("Stretch done today"); `label` names an icon-only action. An action whose `href` is the row's own (a project's "Open") is out of the tab order and the accessibility tree, so the page is one stop.
 
 ### Friends and You
 

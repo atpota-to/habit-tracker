@@ -1,0 +1,349 @@
+// The Metrics editor's model (pure, D-26, P8.2): what a tracker's settings do
+// to its `metrics[]` before the page's one Save, over the frozen core in
+// utils/trackerMetrics.js (what a metric reads, its options, names, targets
+// and figures).
+//
+// `spec` is the tracker as Save would leave it, `{ substrate, value, uri? }`
+// (trackerForm.previewTracker over the settings patch), so What it counts
+// follows columns, totals and categories edited but not yet saved. Every
+// figure here is the owner's: a draft has only its owner, so targets are read
+// and typed with `owner: true` (their pin), in their `system`.
+//
+// Metrics live in the settings draft as `draft.metrics` (trackerForm
+// .draftFromTracker), ride the settings patch through trackerDraft
+// .buildFields (cleanMetrics; a blank name saves as the name it offered) and
+// are never fixed once you log (derived, never stored). Keys are made once,
+// at Add a metric, and never change: a rename keeps the key.
+//
+// Pure (architecture rule 10): no state, hooks, ui or app. Asserted by
+// scripts/check-tracker-form.mjs ('metrics: the editor model').
+
+import {
+  MAX_METRICS,
+  PERIOD_WORDS,
+  deriveMetric,
+  metricGoalOf,
+  metricOptionId,
+  metricOptions,
+  metricProblem,
+  metricTargetInputText,
+  metricTargetScale,
+  metricTargetSpec,
+  metricTargetToDisplay,
+  metricTargetToStored,
+  newMetric,
+  offersMetrics,
+  suggestedLabel,
+  withMetricOption,
+} from './trackerMetrics.js'
+import { clampText } from './trackerDraft.js'
+import { toStored } from './scale.js'
+
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
+const listOf = (metrics) => (Array.isArray(metrics) ? metrics : [])
+const hasText = (s) => typeof s === 'string' && s.trim() !== ''
+
+/** A metric's name at most this many graphemes (the lexicon's `label`). */
+export const METRIC_LABEL_MAX = 64
+const METRIC_LABEL_BYTES = 640
+
+// The bases whose How is implied (the editor hides it there; a change is ignored).
+const IMPLIED = new Set(['count', 'ratio'])
+
+/* ---- the section and the list ---------------------------------------------- */
+
+/**
+ * Is the Metrics section offered? For the trackers that take metrics (a
+ * number amount or counter, connected ones too, time, dataset), and for any
+ * other that already holds some (a hand-made record's metrics on a yes or no
+ * can still be removed).
+ */
+export function metricsSectionOffered(spec, metrics = []) {
+  return offersMetrics(spec) || listOf(metrics).length > 0
+}
+
+/**
+ * Add a metric: the tracker's first option, a total this week, its suggested
+ * name and a key unique among the others. `{ metrics, added }`, or null at
+ * eight or when the tracker takes none.
+ */
+export function addMetric(spec, metrics) {
+  const list = listOf(metrics)
+  if (list.length >= MAX_METRICS) return null
+  const added = newMetric(spec, list)
+  if (!added) return null
+  return { metrics: [...list, added], added }
+}
+
+/** Move Up (-1) or Down (+1): the list with the metric moved; the same array when it can't move. */
+export function moveMetric(metrics, index, delta) {
+  const list = listOf(metrics)
+  const i = Number(index)
+  const j = i + Number(delta)
+  if (!Number.isInteger(i) || !Number.isInteger(j) || i < 0 || i >= list.length || j < 0 || j >= list.length || i === j) return metrics
+  const out = [...list]
+  ;[out[i], out[j]] = [out[j], out[i]]
+  return out
+}
+
+/**
+ * Remove one: `{ metrics, removed: { metric, index } }` (what Undo needs);
+ * `removed` is null, and the list the same, for an index that isn't there.
+ */
+export function removeMetric(metrics, index) {
+  const list = listOf(metrics)
+  const i = Number(index)
+  if (!Number.isInteger(i) || i < 0 || i >= list.length) return { metrics, removed: null }
+  return { metrics: list.filter((_, k) => k !== i), removed: { metric: list[i], index: i } }
+}
+
+/**
+ * Undo a removal: the metric back at its index (clamped to the list). The
+ * list is unchanged when its key has been taken again meanwhile, or the list
+ * is full.
+ */
+export function restoreMetric(metrics, removed) {
+  const list = listOf(metrics)
+  const m = removed?.metric
+  if (!isObj(m) || list.length >= MAX_METRICS) return metrics
+  if (m.key != null && list.some((x) => x && x.key === m.key)) return metrics
+  const i = Number(removed.index)
+  const at = Math.max(0, Math.min(list.length, Number.isInteger(i) ? i : list.length))
+  return [...list.slice(0, at), m, ...list.slice(at)]
+}
+
+/* ---- editing one ------------------------------------------------------------- */
+
+/**
+ * Does the metric's name still follow its choices? True while it is blank or
+ * reads exactly the name they offer (`suggestedLabel`): then changing What it
+ * counts, the category, How or Over renames it too. Typing a name stops that.
+ */
+export function labelFollows(spec, metric) {
+  const label = String(metric?.label ?? '').trim()
+  return !label || label === suggestedLabel(spec, metric)
+}
+
+/**
+ * One edit to one metric; the next metric (the same one when nothing changes).
+ * `change` is one of:
+ *   { option }       an id from metricOptions(spec): What it counts
+ *                    (withMetricOption: its target goes when the option
+ *                    changes; the option it already reads is no change)
+ *   { choice }       a time category, or null / '' for every session
+ *   { aggregation }  How (ignored where the basis implies it: count, ratio)
+ *   { period }       Over
+ *   { label }        the name as typed, held to 64 graphemes (never re-keys)
+ * For an option, a choice, How or Over, a name that follows its choices
+ * (labelFollows) becomes the name the new choices offer.
+ */
+export function editMetric(spec, metric, change = {}) {
+  const before = isObj(metric) ? metric : {}
+  if ('label' in change) {
+    const label = clampText(String(change.label ?? ''), METRIC_LABEL_MAX, METRIC_LABEL_BYTES)
+    return label === before.label ? metric : { ...before, label }
+  }
+  let after = null
+  if ('option' in change) {
+    if (change.option === metricOptionId(before)) return metric
+    const option = metricOptions(spec).find((o) => o.id === change.option)
+    if (!option) return metric
+    after = withMetricOption(before, option)
+  } else if ('choice' in change) {
+    const c = change.choice
+    if (c == null || c === '') {
+      if (!('choice' in before)) return metric
+      const { choice, ...rest } = before
+      after = rest
+    } else {
+      if (before.choice === c) return metric
+      after = { ...before, choice: String(c) }
+    }
+  } else if ('aggregation' in change) {
+    if (IMPLIED.has(before.basis) || !hasText(change.aggregation) || before.aggregation === change.aggregation) return metric
+    after = { ...before, aggregation: change.aggregation }
+  } else if ('period' in change) {
+    if (!hasText(change.period) || before.period === change.period) return metric
+    after = { ...before, period: change.period }
+  } else {
+    return metric
+  }
+  if (labelFollows(spec, before)) after = { ...after, label: suggestedLabel(spec, after) }
+  return after
+}
+
+/* ---- the target ------------------------------------------------------------ */
+
+const viewer = (system) => (system ? { system, owner: true } : { owner: true })
+
+/**
+ * A metric's target as its row edits it: `{ direction, display, text, spec }`.
+ * direction 'none' (no target), 'increase' (At least) or 'decrease' (At
+ * most); display the number typed (metricTargetSpec says in what: the
+ * viewer's unit, seconds, seconds per km or mi…) and text what its input
+ * holds ("6.21", "5:30"), null and '' without a target; spec
+ * metricTargetSpec's (unit, step, decimals, the default direction).
+ */
+export function targetOf(spec, metric, { system } = {}) {
+  const opts = viewer(system)
+  const ts = metricTargetSpec(spec, metric, opts)
+  const goal = metricGoalOf(metric)
+  if (!goal) return { direction: 'none', display: null, text: '', spec: ts }
+  return {
+    direction: goal.direction,
+    display: metricTargetToDisplay(spec, metric, goal.targetValue, opts),
+    text: metricTargetInputText(spec, metric, goal.targetValue, opts),
+    spec: ts,
+  }
+}
+
+const withoutGoal = (metric) => {
+  if (!isObj(metric) || !('goal' in metric)) return metric
+  const { goal, ...rest } = metric
+  return rest
+}
+
+const directionOf = (d, fallback) => (d === 'increase' || d === 'decrease' ? d : fallback)
+
+/**
+ * Set a metric's target from its row: `{ direction, display }`.
+ *   direction 'none'          no target (the goal key goes)
+ *   a direction alone         At least or At most over the stored amount
+ *                             (one with none yet starts as startTarget does)
+ *   a display (and direction) the amount typed, stored through the core
+ *                             (metricTargetToStored, seeded with the stored
+ *                             target: an amount typed as it was read keeps the
+ *                             stored integer, 10,000,000 m read as 6.21 mi
+ *                             stays 10,000,000)
+ * Nothing readable typed keeps the stored amount (a target always has one).
+ */
+export function setMetricTarget(spec, metric, { direction, display } = {}, { system } = {}) {
+  if (!isObj(metric)) return metric
+  if (direction === 'none') return withoutGoal(metric)
+  const goal = metricGoalOf(metric)
+  const ts = metricTargetSpec(spec, metric, viewer(system))
+  const dir = directionOf(direction, goal?.direction || ts?.direction || 'increase')
+  if (display === undefined) {
+    if (!goal) return startTarget(spec, null, metric, dir, { system })
+    return { ...metric, goal: { type: 'reach', direction: dir, targetValue: goal.targetValue } }
+  }
+  const stored = metricTargetToStored(spec, metric, display, { ...viewer(system), seed: goal?.targetValue })
+  if (stored == null || !Number.isFinite(stored)) {
+    if (!goal) return metric
+    return { ...metric, goal: { type: 'reach', direction: dir, targetValue: goal.targetValue } }
+  }
+  return { ...metric, goal: { type: 'reach', direction: dir, targetValue: stored } }
+}
+
+// The default first target in display units, by kind.
+const DEFAULT_DISPLAY = { count: 1, duration: 3600, pace: 300, speed: 20 }
+
+// Decimal places a step carries ("0.05" → 2), so rounding to it prints cleanly.
+function stepPlaces(step) {
+  const s = String(step)
+  const e = /e-(\d+)$/.exec(s)
+  if (e) return Number(e[1])
+  return (s.split('.')[1] || '').length
+}
+
+/**
+ * A first target for a metric that has none, when its owner first picks At
+ * least or At most: from its current reading (the figure it shows now,
+ * rounded to its step: 47.63 km reads 47.6 km), else a default in the
+ * owner's units (a count 1, a duration an hour, a pace 5:00 per km or mi, a
+ * speed 20, anything else 1). A metric that already has one keeps its
+ * amount and takes the direction. All conversion through the core's helpers.
+ *
+ * @param entries  the tracker's entries (null: not loaded, the default)
+ * @param direction 'increase' | 'decrease' (else the spec's default)
+ */
+export function startTarget(spec, entries, metric, direction, { now = new Date(), system } = {}) {
+  if (!isObj(metric)) return metric
+  const opts = viewer(system)
+  const ts = metricTargetSpec(spec, metric, opts)
+  if (!ts) return metric
+  const dir = directionOf(direction, ts.direction)
+  const goal = metricGoalOf(metric)
+  if (goal) return { ...metric, goal: { type: 'reach', direction: dir, targetValue: goal.targetValue } }
+
+  let targetValue = null
+  if (entries != null) {
+    const d = deriveMetric(spec, entries, metric, { now, ...opts })
+    if (d.value != null && Number.isFinite(d.value) && !d.broken) {
+      const display = metricTargetToDisplay(spec, metric, toStored(d.value, metricTargetScale(spec, metric)), opts)
+      const step = Number(ts.step) > 0 ? Number(ts.step) : 1
+      const places = Math.max(Number(ts.decimals) || 0, stepPlaces(step))
+      const rounded = display == null ? null : Number((Math.round(display / step) * step).toFixed(places))
+      if (rounded != null && Number.isFinite(rounded) && rounded > 0) targetValue = metricTargetToStored(spec, metric, rounded, opts)
+    }
+  }
+  if (targetValue == null) targetValue = metricTargetToStored(spec, metric, DEFAULT_DISPLAY[ts.kind] ?? 1, opts)
+  if (targetValue == null || !Number.isFinite(targetValue)) return metric
+  return { ...metric, goal: { type: 'reach', direction: dir, targetValue } }
+}
+
+/* ---- what its row says ------------------------------------------------------- */
+
+const PROBLEM_WORDS = {
+  field: 'Its column is gone',
+  over: 'A column it reads is gone',
+  rollup: 'Its total is gone',
+  choice: 'Its category is gone',
+  basis: 'It counts something this tracker doesn’t have',
+  input: 'This tracker doesn’t take metrics',
+  period: 'This app can’t read it',
+  aggregation: 'This app can’t read it',
+}
+
+/** What is wrong with a metric, in its row's words (metricProblem's code); '' when nothing. */
+export function metricProblemWords(problem) {
+  if (!problem) return ''
+  return PROBLEM_WORDS[problem.code] || PROBLEM_WORDS.basis
+}
+
+/**
+ * The line under a metric's row: what is wrong with it when it is broken,
+ * else its figure now ("47.6 km this month", "12.1 km all time"), or
+ * "Nothing this week" ("Nothing yet" for all time); '' while the entries
+ * load (`entries` null).
+ */
+export function metricRowMeta(spec, entries, metric, { now = new Date(), system } = {}) {
+  const problem = metricProblem(spec, metric)
+  if (problem) return metricProblemWords(problem)
+  if (entries == null) return ''
+  const d = deriveMetric(spec, entries, metric, { now, ...viewer(system) })
+  if (d.broken) return metricProblemWords(d.problem)
+  const words = d.periodWords || PERIOD_WORDS[metric?.period] || ''
+  if (d.value == null || !d.text) return metric?.period === 'all' || !words ? 'Nothing yet' : `Nothing ${words}`
+  return words ? `${d.text} ${words}` : d.text
+}
+
+/* ---- when How it's logged changes ---------------------------------------------- */
+
+const AMOUNTS = new Set(['value', 'counter'])
+const asAmount = (m) => (m == null || m === '' || m === 'timer' ? 'value' : m)
+
+/**
+ * A number tracker's metrics when its input method changes (settings' Logged
+ * as): a yes or no or a rating takes none ([]); between an amount and a count
+ * each metric on the amount loses its target (it was typed at the old
+ * precision or measure), counts keep theirs; otherwise the same array. No
+ * input method, or the retired 'timer', reads as an amount.
+ */
+export function metricsOnInputSwitch(metrics, from, to) {
+  const list = listOf(metrics)
+  const a = asAmount(from)
+  const b = asAmount(to)
+  if (a === b) return metrics
+  if (b === 'toggle' || b === 'rating') return list.length ? [] : metrics
+  if (AMOUNTS.has(a) && AMOUNTS.has(b)) {
+    let changed = false
+    const out = list.map((m) => {
+      if (!isObj(m) || m.basis !== 'value' || m.aggregation === 'count' || !('goal' in m)) return m
+      changed = true
+      return withoutGoal(m)
+    })
+    return changed ? out : metrics
+  }
+  return metrics
+}

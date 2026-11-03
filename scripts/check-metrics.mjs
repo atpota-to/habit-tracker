@@ -272,6 +272,16 @@ group('empty windows: value null, met null without a goal, a sum read as 0 again
   eq([longest.value, longest.status.met, longest.status.progress, longest.status.indeterminate, longest.status.label], [null, null, 0, false, null], 'a max with nothing: open, not failed')
   const notLoaded = X.deriveMetric(t, null, metric(), { now: NOW, ...M })
   eq([notLoaded.value, notLoaded.status.indeterminate, notLoaded.broken], [null, true, false], 'entries not loaded: indeterminate')
+  eq([notLoaded.target, notLoaded.targetText, notLoaded.targetWords, notLoaded.text], [null, '', '', ''], 'entries not loaded, no goal: no target words')
+  // The target comes from the record, so a metric still loading keeps its target words.
+  const pendingGoal = X.deriveMetric(t, undefined, metric({ aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 100, direction: 'increase' } }), { now: NOW, ...M })
+  eq([pendingGoal.value, pendingGoal.text, pendingGoal.status.indeterminate, pendingGoal.target, pendingGoal.targetText, pendingGoal.targetWords, pendingGoal.direction], [null, '', true, 10, '10 km', 'at least 10 km', 'increase'], 'entries not loaded, a target: its words still read')
+  const pendingImperial = X.deriveMetric(runM(), null, metric({ aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 10000000, direction: 'increase' } }), { now: NOW, ...I })
+  eq(pendingImperial.targetWords, 'at least 6.21 mi', 'entries not loaded, measured: the target in the viewer’s units')
+  const pendingPace = X.deriveMetric(ride(), null, { ...pace, goal: { type: 'reach', targetValue: 150000, direction: 'decrease' } }, { now: NOW, ...M })
+  eq([pendingPace.kind, pendingPace.targetWords], ['pace', 'at most 2:30 /km'], 'entries not loaded, a pace: its target words still read')
+  const pendingBroken = X.deriveMetric(gym(), null, metric({ basis: 'field', field: 'gone', aggregation: 'max', goal: { type: 'reach', targetValue: 100, direction: 'increase' } }), { now: NOW, ...M })
+  eq([pendingBroken.broken, pendingBroken.target, pendingBroken.targetWords], [true, null, ''], 'a broken metric has no target words, loaded or not')
 })
 
 group('targets both ways: at least and at most, the status shape of goals.js', () => {

@@ -82,7 +82,10 @@ src/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ landing/ notfound/
     tracker/            also game/ journal/ project/ time/ (the parts of a page
-                        that fit what it tracks) and settings/ (its rows)
+                        that fit what it tracks), MetricTiles.jsx (its metrics
+                        as tiles, or rows in the inspector, P8.2) and
+                        settings/ (its rows; MetricsSection.jsx and
+                        MetricsEditor.jsx, the Metrics section)
     shared/             pieces several areas draw: MissingRecord, LoadNotice, TrackerGlyph
   hooks/                kept hooks plus new view hooks (useHomeModel,
                         useCheckinFlow, useNextCheckin, useOwnRecords,
@@ -90,10 +93,14 @@ src/
                         flag) and useDocumentTitle (the browser tab's name:
                         useHeadingTitle, run by the three layouts, follows
                         the screen's h1; useDocumentTitle lets a screen name
-                        itself)
+                        itself); useRemoteEntries (someone else's entries
+                        for one tracker, for its metrics, P8.2)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
-                        ownRecords.js, ...); a few kept modules touch the
+                        ownRecords.js, ...); units.js, figures.js and
+                        trackerMetrics.js are frozen cores (rule 11), and
+                        metricForm.js is the Metrics editor's model over
+                        trackerMetrics.js; a few kept modules touch the
                         device or the network (images.js, versionService.js,
                         updateGate.js, didResolver.js, plcDirectoryService.js,
                         haptics.js, ...)
@@ -203,12 +210,17 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     registers the handler with `setBskyComposeHandler`). Code outside a
     component navigates through `state/router.js`, which
     `app/effects/RouterBridge.jsx` fills.
-11. **Measured figures go through the adapter.** A tracker or column with a
+11. **Measured figures and metrics go through the adapter.** A tracker or column with a
     `dimension` stores base units (D-24). Compute on the stored numbers as
     they are; print and take typed figures only through `utils/figures.js`
     and `utils/figureHelpers.js`, and keep the free-text path byte-identical
     (`measuredFigure(...) ?? <the old code>`). Never write a display number
-    into a record.
+    into a record. A tracker's metrics (D-26, P8.2) are worked out only by
+    `utils/trackerMetrics.js`, on the same record numbers, and printed and
+    typed through it. `units.js`, `figures.js` and `trackerMetrics.js` are
+    frozen: screens and models build on their exports, and a change to one
+    is a pass of its own with its check script (`check-units`,
+    `check-metrics`).
 
 ## Theme
 

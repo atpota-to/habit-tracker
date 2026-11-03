@@ -1,10 +1,13 @@
-// A tracker's body (P4.3; D6, the DD3 inspector): the month of days logged,
-// where it is asked and who can see it, the part that fits what it tracks
-// (a week in figures, today's sessions, the last workout, the record of a
-// game, a project's steps) and its history. The page (Tracker.jsx) draws it
-// under the coloured head; the board's inspector draws it compact under a
-// light figure.
-import { useState } from 'react'
+// A tracker's body (P4.3; D6, the DD3 inspector): its metrics (P8.2, D-26),
+// the month of days logged, where it is asked and who can see it, the part
+// that fits what it tracks (a week in figures, today's sessions, the last
+// workout, the record of a game, a project's steps) and its history. The
+// page (Tracker.jsx) draws it under the coloured head; the board's inspector
+// draws it compact under a light figure. A metric tile that prints what
+// the head prints is left out, and the month's total and the week's figures
+// a tile prints yield to it (one fact, one place: metricTiles,
+// metricYields); a tracker with no metrics draws exactly as before.
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   IconButton,
@@ -22,7 +25,20 @@ import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { substrateOf } from '../../constants/kinds.js'
-import { askedIn, goalRowWords, heroModel, monthModel, rowWords, shiftMonth, visibilityOf, weekStats } from '../../utils/trackerPage.js'
+import {
+  askedIn,
+  figureSpec,
+  goalRowWords,
+  heroModel,
+  metricTiles,
+  metricYields,
+  monthModel,
+  rowWords,
+  shiftMonth,
+  visibilityOf,
+  weekStats,
+} from '../../utils/trackerPage.js'
+import { metricsOf } from '../../utils/trackerMetrics.js'
 import { dayKey, shortDate } from '../../utils/dates.js'
 import { bestByName, bestPerField, lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
@@ -32,10 +48,13 @@ import History from './History.jsx'
 import TimeParts, { TimeTop } from './time/TimeParts.jsx'
 import GameParts, { GameTop } from './game/GameParts.jsx'
 import ProjectSteps from './project/ProjectSteps.jsx'
+import MetricTiles from './MetricTiles.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+const NO_ROWS = Object.freeze([])
+const NO_TILES = Object.freeze([])
 const VIS_ICON = { public: Icons.globe, 'off-profile': Icons.eyeOff, space: Icons.lock }
 
 /** The inspector's figure (DD3): "This week", "14.1 of 20 km", the bar, the note. */
@@ -56,9 +75,11 @@ export function TrackerFigure({ tracker, entries, now, ctx, liveSeconds }) {
   )
 }
 
-function MonthSection({ tracker, entries, now, compact, headingLevel }) {
+function MonthSection({ tracker, entries, now, compact, headingLevel, withoutTotal = false }) {
   const [anchor, setAnchor] = useState(() => now)
-  const m = monthModel(tracker, entries, anchor, now)
+  // Only the month a tile reads (this one) leaves its total to the tile.
+  const thisMonth = dayKey(anchor).slice(0, 7) === dayKey(now).slice(0, 7)
+  const m = monthModel(tracker, entries, anchor, now, { withoutTotal: withoutTotal && thisMonth })
   const current = m.key === dayKey(now).slice(0, 7)
   const title = `${m.name}${m.year !== now.getFullYear() ? ` ${m.year}` : ''}`
   return (
@@ -155,8 +176,9 @@ function AboutRows({ tracker, editable }) {
   )
 }
 
-function NumberWeek({ tracker, entries, now, headingLevel }) {
-  const rows = weekStats(tracker, entries, now)
+function NumberWeek({ tracker, entries, now, headingLevel, without = NO_ROWS }) {
+  // The rows a metric tile already prints go (metricYields' weekRows).
+  const rows = weekStats(tracker, entries, now).filter((r) => !without.includes(r.label))
   if (!rows.length) return null
   return (
     <Section title="This week" headingLevel={headingLevel}>
@@ -208,21 +230,36 @@ function DatasetParts({ tracker, entries, headingLevel }) {
 export default function TrackerBody({ tracker, compact = false, headingLevel = 2, editable = true, history = true, conflicts = true }) {
   const store = useTrackers()
   const now = useMinute()
-  const { liveFor } = useTrackerClock()
+  const { running, liveFor } = useTrackerClock()
   const entries = store.entriesByTracker[tracker.uri] || []
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
   const substrate = substrateOf(tracker)
   const props = { tracker, entries, now, headingLevel, compact }
+  // The running clock counts toward a time tracker's metrics, in its category.
+  const liveSeconds = liveFor(tracker.uri)
+  const live = running?.trackerUri === tracker.uri ? { seconds: liveSeconds, category: running.category ?? null } : null
+  const liveCategory = live?.category
+  const tiles = useMemo(
+    () =>
+      metricsOf(tracker).length
+        ? metricTiles(tracker, entries, { now, live, skip: figureSpec(tracker, entries, { now, where: 'head', liveSeconds }) })
+        : NO_TILES,
+    // `live` stands for liveSeconds and its category.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tracker, entries, now, liveSeconds, liveCategory],
+  )
+  const yields = metricYields(tracker, tiles)
   return (
     <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')}>
-      {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveFor(tracker.uri)} />}
+      {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveSeconds} />}
       {/* What is happening now comes first: a double stop or the running clock, the match in play, a project's steps. */}
       {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} conflicts={conflicts} />}
       {substrate === 'game' && <GameTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
       {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
-      {substrate !== 'project' && <MonthSection {...props} />}
+      <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
+      {substrate !== 'project' && <MonthSection {...props} withoutTotal={yields.monthTotal} />}
       <AboutRows tracker={tracker} editable={editable} />
-      {substrate === 'number' && !compact && <NumberWeek {...props} />}
+      {substrate === 'number' && !compact && <NumberWeek {...props} without={yields.weekRows} />}
       {substrate === 'time' && <TimeParts {...props} />}
       {substrate === 'dataset' && !compact && <DatasetParts {...props} />}
       {substrate === 'game' && <GameParts {...props} />}

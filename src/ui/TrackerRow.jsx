@@ -30,6 +30,13 @@ import s from './TrackerRow.module.css'
  *                second way in for a pointer: it leaves the tab order and
  *                the accessibility tree, so the page is one stop, the row.
  *   as         the root element, "li" (default) or "div"
+ *   details    { lines: [{ key, label, text, target? }], more? }: small
+ *              read-only lines under the row (a tracker's metrics, D-26 B),
+ *              each its label, its figure and an optional target ("This
+ *              month 47.6 km", "Longest day 12.1 km · at least 10 km"), then
+ *              `more` ("and 2 more") when lines are folded. A static list
+ *              outside the link and the action: no focus stop. Left out (or
+ *              no lines), the row is exactly the one-line row.
  *
  * The name and the subtitle take up to two lines each before an ellipsis,
  * so a narrow phone (320px) still shows the reading.
@@ -44,6 +51,7 @@ export default function TrackerRow({
   linkAs: LinkAs,
   onOpen,
   action,
+  details,
   className,
   ...rest
 }) {
@@ -116,10 +124,29 @@ export default function TrackerRow({
     }
   }
 
+  const lines = details?.lines?.length ? details.lines : null
+
   return (
-    <Tag className={[s.row, className].filter(Boolean).join(' ')} data-label={labelAttr(color, 'TrackerRow')} {...rest}>
+    <Tag
+      className={[s.row, className].filter(Boolean).join(' ')}
+      data-label={labelAttr(color, 'TrackerRow')}
+      data-details={lines ? '' : undefined}
+      {...rest}
+    >
       {main}
       {actionEl}
+      {lines && (
+        <ul role="list" className={s.details}>
+          {lines.map((line) => (
+            <li key={line.key}>
+              <span className={s.lineLabel}>{line.label}</span>{' '}
+              <span className={s.lineFigure}>{line.text}</span>
+              {line.target && <span className={s.lineTarget}>{` · ${line.target}`}</span>}
+            </li>
+          ))}
+          {details.more && <li className={s.lineMore}>{details.more}</li>}
+        </ul>
+      )}
     </Tag>
   )
 }

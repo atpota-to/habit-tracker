@@ -1,14 +1,16 @@
 // One tracker in the Trackers list (D4): its colour and icon, its name, the
 // reading under it, and its one-tap action (hooks/useOneTap.js: a toggle, a
 // plus, Log or Rate or Note for the log sheet, Start and Stop for a clock).
-// The row opens the tracker's page.
+// The row opens the tracker's page. Its metrics, if it has any, sit under it
+// as read-only lines (D-26 B, boardTiles#metricLines).
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { TrackerRow, Icons } from '../../ui'
 import { useOneTap } from '../../hooks/useOneTap.js'
 import { stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { trackerPath } from '../../app/nav.js'
 import { substrateOf, inputMethodOf } from '../../constants/kinds.js'
-import { rowReading } from '../../utils/boardTiles.js'
+import { metricLines, rowReading } from '../../utils/boardTiles.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 
@@ -29,6 +31,7 @@ export default function TrackerListRow({ tracker, entries, now, ctx, running, li
   const tap = useOneTap(tracker)
   const name = tracker.value?.name || 'Untitled'
   const subtitle = rowReading(tracker, entries, { now, ctx, running, liveSeconds })
+  const details = useMemo(() => metricLines(tracker, entries, { now, running, liveSeconds }), [tracker, entries, now, running, liveSeconds])
   let action
   if (tap) {
     const base = { label: tap.ariaLabel, onClick: tap.onPress }
@@ -54,6 +57,7 @@ export default function TrackerListRow({ tracker, entries, now, ctx, running, li
       href={trackerPath(tracker.uri)}
       linkAs={Link}
       action={action}
+      details={details || undefined}
     />
   )
 }

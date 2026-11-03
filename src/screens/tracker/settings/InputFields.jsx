@@ -15,6 +15,7 @@ import { Field, FieldLabel, Icons, Segmented, Select, Stepper } from '../../../u
 import { MAX_RATING_LABELS, cleanCategories } from '../../../utils/trackerDraft.js'
 import { lockNote } from '../../../utils/trackerSettings.js'
 import { DIMENSIONS, recogniseUnit } from '../../../utils/units.js'
+import { metricsOnInputSwitch } from '../../../utils/metricForm.js'
 import {
   NOTE_STYLES,
   NUMBER_INPUTS,
@@ -135,7 +136,10 @@ export function HowLogged({ form }) {
               delete config.dimension
               delete config.unitPick
             }
-            return { ...d, inputMethod, config, goal: null }
+            // Its metrics (D-26): none on a yes or no or a rating; an amount's
+            // targets go when it becomes a count, or back (another precision).
+            const metrics = Array.isArray(d.metrics) ? { metrics: metricsOnInputSwitch(d.metrics, d.inputMethod, inputMethod) } : {}
+            return { ...d, inputMethod, config, goal: null, ...metrics }
           })
         }
       />

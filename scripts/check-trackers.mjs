@@ -685,6 +685,326 @@ await group('a measured column and free text untouched', () => {
   })
 })
 
+// What the metrics read at the fixture's moment: `label: figure|unit|note|reading|subNote|bar`.
+const METRIC_PINS = {
+  byHand: {
+    run: 'This month: 47.6|km||47.6 km||- / Longest day: 10.0|km|All time · at least 10 km|10.0 km|All time · at least 10 km|1',
+    strength: 'This week’s volume: 6,625|kg||6,625 kg||- / Heaviest: 107.5|kg|All time|107.5 kg|All time|-',
+    reading: 'Fiction this week: 2h 37m|||2h 37m||-',
+    ride: [
+      'This week’s distance: 55.00|km|At least 60 km|55.00 km|At least 60 km|0.917',
+      'Longest ride: 52.40|km|All time|52.40 km|All time|-',
+      'Speed: 24.2|km/h|All time · at least 25 km/h|24.2 km/h|All time · at least 25 km/h|0.968',
+      'Pace: 2:27|/km|This month · at most 2:30 /km|2:27 /km|This month · at most 2:30 /km|-',
+    ].join(' / '),
+    rideImperial: [
+      'This week’s distance: 34.18|mi|At least 37.28 mi|34.18 mi|At least 37.28 mi|0.917',
+      'Longest ride: 32.56|mi|All time|32.56 mi|All time|-',
+      'Speed: 15.0|mph|All time · at least 15.5 mph|15.0 mph|All time · at least 15.5 mph|0.968',
+      'Pace: 3:56|/mi|This month · at most 4:01 /mi|3:56 /mi|This month · at most 4:01 /mi|-',
+    ].join(' / '),
+    runLines: 'This month: 47.6 km | Longest day: 10.0 km · at least 10 km',
+    rideLines: 'This week’s distance: 55.00 km · at least 60 km | Longest ride: 52.40 km | Speed: 24.2 km/h · at least 25 km/h',
+    rideLinesImperial: 'This week’s distance: 34.18 mi · at least 37.28 mi | Longest ride: 32.56 mi | Speed: 15.0 mph · at least 15.5 mph',
+  },
+  fixture: {
+    run: 'This month: 47.6|km||47.6 km||- / Longest day: 10.0|km|All time · at least 10 km|10.0 km|All time · at least 10 km|1',
+    strength: 'This week’s volume: 6,625|kg||6,625 kg||- / Heaviest: 107.5|kg|All time|107.5 kg|All time|-',
+    reading: 'Fiction this week: 2h 37m|||2h 37m||-',
+    ride: [
+      'This week’s distance: 57.50|km|At least 60 km|57.50 km|At least 60 km|0.958',
+      'Longest ride: 44.30|km|All time|44.30 km|All time|-',
+      'Speed: 22.5|km/h|All time · at least 25 km/h|22.5 km/h|All time · at least 25 km/h|0.901',
+      'Pace: 2:35|/km|This month · at most 2:30 /km|2:35 /km|This month · at most 2:30 /km|-',
+    ].join(' / '),
+    rideImperial: [
+      'This week’s distance: 35.73|mi|At least 37.28 mi|35.73 mi|At least 37.28 mi|0.958',
+      'Longest ride: 27.53|mi|All time|27.53 mi|All time|-',
+      'Speed: 14.0|mph|All time · at least 15.5 mph|14.0 mph|All time · at least 15.5 mph|0.901',
+      'Pace: 4:10|/mi|This month · at most 4:01 /mi|4:10 /mi|This month · at most 4:01 /mi|-',
+    ].join(' / '),
+    runLines: 'This month: 47.6 km | Longest day: 10.0 km · at least 10 km',
+    rideLines: 'This week’s distance: 57.50 km · at least 60 km | Longest ride: 44.30 km | Speed: 22.5 km/h · at least 25 km/h',
+    rideLinesImperial: 'This week’s distance: 35.73 mi · at least 37.28 mi | Longest ride: 27.53 mi | Speed: 14.0 mph · at least 15.5 mph',
+  },
+}
+
+await group('metrics on a page and in the list (P8.2)', async () => {
+  // D-26: a tracker's metrics as tiles on its page (trackerPage.js#metricTiles)
+  // and as read-only lines under its list row (boardTiles.js#metricLines),
+  // neither repeating the figure the head or the row already prints
+  // (figureSpec, repeatsFigure: one fact, one place).
+  const json = (x) => JSON.stringify(x)
+  const fs = (aggregation, period) => json({ basis: 'value', aggregation, period, choice: null })
+  const spec = (t, es, where, extra = {}) => json(tp.figureSpec(t, es, { now, where, ...extra }))
+  const withValue = (t, extra) => ({ ...t, value: { ...t.value, ...extra } })
+
+  // ---- figureSpec: the head's and the row's figure, per tracker (mirrors heroModel and rowFigure)
+  for (const where of ['head', 'row']) {
+    eq(spec(T('Run'), E('Run'), where), fs('sum', 'week'), `Run's ${where}: the week's total`)
+    eq(spec(T('Water'), E('Water'), where), fs('*', 'day'), `Water's ${where}: today (a counter, a per-day benchmark)`)
+    eq(spec(T('Weight'), E('Weight'), where), fs('latest', 'all'), `Weight's ${where}: the latest reading`)
+    for (const n of ['Strength', 'Garden log', 'Mood', 'Meditate', 'Stretch', 'Kitchen reno']) eq(spec(T(n), E(n), where), 'null', `${n}'s ${where}: no amount`)
+  }
+  eq(spec(T('Reading'), E('Reading'), 'head'), fs('sum', 'week'), "Reading's head: the week's time")
+  eq(spec(T('Reading'), E('Reading'), 'row'), fs('sum', 'day'), "Reading's row reads today's time (1h 06m today)")
+  const today = NOW_ISO.slice(0, 10)
+  const readingPast = E('Reading').filter((e) => e.value.date !== today)
+  eq(bt.rowReading(T('Reading'), readingPast, { now }).replace(/ ·.*/, '').endsWith('this week'), true, 'without today the row reads the week')
+  eq(spec(T('Reading'), readingPast, 'row'), fs('sum', 'week'), '…and its figure is the week’s')
+  const clock = { trackerUri: T('Reading').uri, category: 'Fiction', startedAt: new Date(now.getTime() - 42 * 60000).toISOString() }
+  eq(spec(T('Reading'), E('Reading'), 'row', { running: clock, liveSeconds: 42 * 60 }), 'null', 'its own clock running: the row reads "Running", no figure')
+  eq(spec(T('Reading'), E('Reading'), 'row', { running: { ...clock, trackerUri: T('Run').uri } }), fs('sum', 'day'), 'another clock leaves it be')
+  eq(spec(T('Reading'), E('Reading'), 'head', { running: clock, liveSeconds: 42 * 60 }), fs('sum', 'week'), 'the head reads the week, clock or not')
+  // Hand-made shapes, branch by branch.
+  const counter = { uri: 'at://did:plc:x/to.atpota.tracker.number/c', substrate: 'number', value: { name: 'Coffee', inputMethod: 'counter', unit: 'cups', scale: 0 } }
+  eq(spec(counter, [], 'head') + spec(counter, [], 'row'), fs('*', 'day') + fs('*', 'day'), 'a counter reads today, head and row')
+  const weeklyCounter = withValue(counter, { goal: { type: 'reach', aggregation: 'sum', targetValue: 20, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } } })
+  eq(spec(weeklyCounter, [], 'head'), fs('sum', 'week'), "a counter's summed goal: the head reads the goal first (heroModel)")
+  eq(spec(weeklyCounter, [], 'row'), fs('*', 'day'), '…the row reads today first (rowFigure)')
+  const amount = { uri: 'at://did:plc:x/to.atpota.tracker.number/a', substrate: 'number', value: { name: 'Pages', inputMethod: 'value', unit: 'pages', scale: 0 } }
+  const goal = (g) => withValue(amount, { goal: g })
+  eq(spec(goal({ type: 'reach', aggregation: 'mean', targetValue: 30, period: 'week', scope: 'current' }), [], 'head'), fs('mean', 'week'), 'an average this week')
+  eq(spec(goal({ type: 'reach', aggregation: 'sum', targetValue: 3000 }), [], 'row'), fs('sum', 'all'), 'a running total with no period: all time')
+  eq(spec(goal({ type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 70, cadence: { frequency: 'daily' } }), [], 'head'), fs('latest', 'all'), 'a reading to come down to: the last one')
+  eq(spec(goal({ type: 'reach', aggregation: 'latest', targetValue: 8, cadence: { frequency: 'daily' } }), [], 'row'), fs('*', 'day'), 'a per-day benchmark: today')
+  eq(spec(goal({ type: 'streak', cadence: { frequency: 'daily' } }), [], 'head'), 'null', "a streak's head counts days")
+  eq(spec(goal({ type: 'streak', cadence: { frequency: 'daily' } }), [], 'row'), fs('latest', 'all'), "…its row reads the latest (rowFigure has no amount's streak)")
+  eq(spec(goal({ type: 'limit', targetValue: 10, cadence: { frequency: 'weekly' } }), [], 'head'), fs('sum', 'week'), "a limit's head: its cadence's total")
+  eq(spec(goal({ type: 'limit', targetValue: 10, cadence: { frequency: 'weekly' } }), [], 'row'), fs('latest', 'all'), '…its row: the latest')
+  eq(spec(goal({ type: 'limit', targetValue: 0, cadence: { frequency: 'daily' } }), [], 'head'), 'null', 'a limit of 0 reads "Clean for" days')
+  eq(spec(goal({ type: 'range', min: 5, max: 7 }), [], 'head'), fs('latest', 'all'), 'a range: the latest')
+  const fc = await buildFixture(undefined, now, { variant: 'connected' })
+  const posts = fc.snapshot.trackers.find((t) => t.value.name === 'Posts')
+  eq(spec(posts, [], 'head') + spec(posts, [], 'row'), fs('*', 'day') + fs('*', 'day'), 'counting records from another app reads today')
+
+  // ---- repeatsFigure and the nothing words
+  const runSpec = tp.figureSpec(T('Run'), E('Run'), { now })
+  const m = (basis, aggregation, period, extra = {}) => ({ key: `${basis}-${aggregation}-${period}`, label: 'A metric', basis, aggregation, period, ...extra })
+  ok(tp.repeatsFigure(runSpec, m('value', 'sum', 'week')), "Run's week total repeats its head")
+  ok(!tp.repeatsFigure(runSpec, m('value', 'sum', 'month')), 'the month does not')
+  ok(!tp.repeatsFigure(runSpec, m('value', 'max', 'week')), 'nor the week’s best day')
+  ok(!tp.repeatsFigure(runSpec, m('count', 'count', 'week')), 'nor a count')
+  ok(!tp.repeatsFigure(tp.figureSpec(T('Reading'), E('Reading'), { now }), m('value', 'sum', 'week', { choice: 'Fiction' })), 'a category never repeats the whole')
+  ok(tp.repeatsFigure(tp.figureSpec(T('Reading'), E('Reading'), { now }), m('value', 'sum', 'week')), "Reading's week repeats its head")
+  const day = tp.figureSpec(T('Water'), E('Water'), { now })
+  ok(['sum', 'max', 'min', 'mean', 'latest'].every((a) => tp.repeatsFigure(day, m('value', a, 'day'))), 'one value a day: every aggregation of today repeats it')
+  ok(!tp.repeatsFigure(day, m('value', 'count', 'day')), '…but not a count of today’s entries')
+  ok(!tp.repeatsFigure(null, m('value', 'sum', 'week')), 'no figure, nothing repeats')
+  eq(tp.metricNothingWords('This month', 'month'), 'Nothing yet', 'a name saying its period')
+  eq(tp.metricNothingWords('This week’s volume', 'week'), 'Nothing yet', '…in any case')
+  eq(tp.metricNothingWords('Volume', 'week'), 'Nothing this week', 'a name that does not')
+  eq(tp.metricNothingWords('Steps', 'day'), 'Nothing today', 'today')
+  eq(tp.metricNothingWords('Longest day', 'all'), 'Nothing yet', 'all time')
+
+  // ---- tiles and yields on hand-made metrics over the default fixture
+  const runWith = (metrics) => withValue(T('Run'), { metrics })
+  const longest = m('value', 'max', 'all', { key: 'longest', label: 'Longest day', goal: { type: 'reach', targetValue: 100, direction: 'increase' } })
+  const monthM = m('value', 'sum', 'month', { key: 'month', label: 'This month' })
+  const weekM = m('value', 'sum', 'week', { key: 'week', label: 'This week' })
+  const run3 = runWith([monthM, weekM, longest])
+  const shown = tp.metricTiles(run3, E('Run'), { now, skip: tp.figureSpec(run3, E('Run'), { now }) })
+  eq(shown.map((t) => t.key).join(','), 'month,longest', "the head's own figure (the week's total) is left out")
+  eq(tp.metricTiles(run3, E('Run'), { now }).length, 3, 'without skip it shows')
+  eq(json(tp.metricYields(run3, shown)), json({ monthTotal: true, weekRows: [] }), "Run's yields: the month heading's total")
+  eq(tp.monthModel(run3, E('Run'), now, now, { withoutTotal: true }).meta, '7 days', 'the month heading without its total')
+  eq(tp.monthModel(run3, E('Run'), now, now).meta, '47.6 km · 7 days', 'and with it, as before')
+  eq(tp.monthModel(run3, E('Run'), '2026-09-10', now, { withoutTotal: true }).meta, tp.monthModel(run3, E('Run'), '2026-09-10', now).meta, 'a past month keeps its total (the tile reads this month)')
+  ok(/^\d+h \d\dm · \d+ days?$/.test(tp.monthModel(T('Reading'), E('Reading'), now, now).meta), 'a time month: its time and its days')
+  ok(/^\d+ days?$/.test(tp.monthModel(T('Reading'), E('Reading'), now, now, { withoutTotal: true }).meta), '…and without its total')
+  const weekly = tp.metricTiles(runWith([weekM, m('value', 'max', 'week'), m('count', 'count', 'week')]), E('Run'), { now })
+  eq(json(tp.metricYields(T('Run'), weekly).weekRows), json(['Total', 'Best day', 'Days logged']), "a summing week's rows yield to tiles saying them")
+  const weightTiles = tp.metricTiles(withValue(T('Weight'), { metrics: [m('value', 'mean', 'week'), m('value', 'sum', 'month')] }), E('Weight'), { now })
+  eq(json(tp.metricYields(T('Weight'), weightTiles)), json({ monthTotal: false, weekRows: ['Average'] }), 'a measurement: its Average yields; its month heading averages, so it keeps it')
+  const fiction = tp.metricTiles(withValue(T('Reading'), { metrics: [m('value', 'sum', 'month', { choice: 'Fiction' })] }), E('Reading'), { now })
+  eq(json(tp.metricYields(T('Reading'), fiction)), json({ monthTotal: false, weekRows: [] }), 'a category is a breakdown: nothing yields')
+  eq(tp.metricYields(T('Reading'), tp.metricTiles(withValue(T('Reading'), { metrics: [m('value', 'sum', 'month')] }), E('Reading'), { now })).monthTotal, true, "time's month total yields")
+  eq(json(tp.metricYields(T('Run'), [])), json({ monthTotal: false, weekRows: [] }), 'no tiles, no yields')
+  // A broken metric (a column that is gone) computes nothing and shows nowhere.
+  const strengthGone = withValue(T('Strength'), { metrics: [m('field', 'max', 'all', { key: 'gone', label: 'Heaviest', field: 'gone' }), m('count', 'count', 'week', { key: 'rows', label: 'Rows this week' })] })
+  eq(tp.metricTiles(strengthGone, E('Strength'), { now }).map((t) => t.key).join(','), 'rows', 'a broken metric is left out of the tiles')
+  eq(bt.metricLines(strengthGone, E('Strength'), { now }).lines.map((l) => l.key).join(','), 'rows', '…and out of the lines')
+  // Not loaded yet: nothing to read, no bar, no "nothing" words.
+  const pending = tp.metricTiles(run3, null, { now })
+  ok(pending.length === 3 && pending.every((t) => t.pending && t.reading === '' && t.bar === null && t.figure === ''), `pending tiles: ${json(pending.map((t) => [t.note, t.reading, t.bar]))}`)
+  eq(pending.map((t) => t.note).join('|'), '||All time · at least 10 km', 'a pending tile notes its period, when its name does not say it, and its target (from the record)')
+  eq(bt.metricLines(run3, null, { now }), null, 'no lines before the entries load')
+
+  // ---- the list's lines
+  const lines = bt.metricLines(run3, E('Run'), { now })
+  eq(lines.lines.map((l) => `${l.label}: ${l.text}${l.target ? ` (${l.target})` : ''}`).join(' | '), 'This month: 47.6 km | Longest day: 10.0 km (at least 10 km)', "Run's lines leave out its row's figure")
+  eq(lines.more, '', 'nothing folded')
+  eq(bt.metricLines(withValue(run3, { archivedAt: '2026-10-10T10:00:00Z' }), E('Run'), { now }), null, 'an archived tracker shows none')
+  eq(bt.metricLines(runWith([weekM]), E('Run'), { now }), null, 'only the row’s own figure: no lines')
+  const nine = runWith(Array.from({ length: 9 }, (_, i) => m('value', 'sum', 'month', { key: `k${i}`, label: `Metric ${i + 1}` })))
+  const nl = bt.metricLines(nine, E('Run'), { now })
+  // A record holds at most 8 (the lexicon's maxLength, trackerMetrics.metricsOf): 3 shown, 5 folded.
+  eq(`${nl.lines.length} ${nl.more}`, '3 and 5 more', 'nine metrics read as eight: three lines and five more')
+  eq(`${bt.metricLines(nine, E('Run'), { now, max: 8 }).lines.length}`, '8', 'max widens it')
+  eq(bt.metricLines(runWith([m('value', 'sum', 'day', { key: 'today', label: 'Distance' })]), E('Run'), { now }).lines[0].text, 'nothing today', 'an empty window in words, lowered')
+  const readingWeek = withValue(T('Reading'), { metrics: [m('value', 'sum', 'week', { key: 'wk', label: 'This week' }), m('count', 'count', 'week', { key: 'n', label: 'Sessions this week' })] })
+  eq(bt.metricLines(readingWeek, E('Reading'), { now }).lines.map((l) => l.key).join(','), 'wk,n', 'the row reads today, so the week’s time is a line')
+  eq(bt.metricLines(readingWeek, readingPast, { now }).lines.map((l) => l.key).join(','), 'n', 'the row reads the week: its time is not repeated')
+  const run1 = bt.metricLines(readingWeek, E('Reading'), { now, running: clock, liveSeconds: 42 * 60 })
+  const base1 = bt.metricLines(readingWeek, E('Reading'), { now })
+  ok(run1.lines[0].text !== base1.lines[0].text, `a running clock counts toward the week's time: ${base1.lines[0].text} → ${run1.lines[0].text}`)
+
+  // ---- RULE 1: a tracker with no metrics is untouched
+  for (const variant of [undefined, 'measured']) {
+    const fx = await buildFixture(undefined, now, variant ? { variant } : {})
+    for (const t of fx.snapshot.trackers) {
+      const es = fx.snapshot.entriesByTracker[t.uri] || []
+      ok(tp.metricTiles(t, es, { now }).length === 0 && Object.isFrozen(tp.metricTiles(t, es, { now })), `${variant || 'default'} ${t.value.name}: no tiles`)
+      ok(bt.metricLines(t, es, { now }) === null, `${variant || 'default'} ${t.value.name}: no lines`)
+      eq(tp.monthModel(t, es, now, now, { withoutTotal: false }).meta, tp.monthModel(t, es, now, now).meta, `${variant || 'default'} ${t.value.name}: the month as before`)
+    }
+  }
+  eq(tp.metricTiles(T('Run'), E('Run'), { now }), tp.metricTiles(T('Weight'), E('Weight'), { now }), 'one shared empty list')
+
+  // ---- the fixture's metrics (scripts/preview/fixture.mjs's 'metrics' variant)
+  const MX = await metricsFixture()
+  const MT_ = (n) => MX.trackers.find((t) => t.value.name === n)
+  const ME_ = (n) => MX.entriesByTracker[MT_(n).uri] || []
+  const tilesOf = (n) => tp.metricTiles(MT_(n), ME_(n), { now, skip: tp.figureSpec(MT_(n), ME_(n), { now }) })
+  const said = (t) => `${t.label}: ${t.figure}|${t.unit}|${t.note}|${t.reading}|${t.subNote}|${t.bar ? Math.round(t.bar.value * 1000) / 1000 : '-'}`
+  const linesOf = (n, extra = {}) => bt.metricLines(MT_(n), ME_(n), { now, ...extra })
+  const lineSaid = (l) => `${l.label}: ${l.text}${l.target ? ` · ${l.target}` : ''}`
+  const PIN = MX.pins
+  // The exact figures where the data is pinned (PIN), and always what the
+  // plan fixes whatever the entries: each tile's note, its bar, its unit.
+  const pinned = (key, got, what) => (PIN[key] == null ? ok(true, what) : eq(got, PIN[key], what))
+  const tile = (n, label) => tilesOf(n).find((t) => t.label === label) || {}
+  const shape = (n, label) => {
+    const t = tile(n, label)
+    return `${t.unit}|${t.note}|${t.bar ? 'bar' : 'no bar'}`
+  }
+  viewing('metric', ME, () => {
+    eq(tilesOf('Run').map((t) => t.label).join(','), 'This month,Longest day', "Run's tiles, in the record's order")
+    eq(shape('Run', 'This month'), 'km||no bar', "Run's This month: the name says the period, no target")
+    eq(shape('Run', 'Longest day'), 'km|All time · at least 10 km|bar', "Run's Longest day: all time, its target, a bar")
+    eq(shape('Strength', 'This week’s volume'), 'kg||no bar', "Strength's week's volume")
+    eq(shape('Strength', 'Heaviest'), 'kg|All time|no bar', "Strength's Heaviest")
+    eq(shape('Reading', 'Fiction this week'), '||no bar', "Reading's Fiction this week")
+    eq(tilesOf('Ride').map((t) => t.label).join(','), 'This week’s distance,Longest ride,Speed,Pace', "Ride's four tiles")
+    eq(shape('Ride', 'This week’s distance'), 'km|At least 60 km|bar', "Ride's week's distance: an at-least bar")
+    eq(shape('Ride', 'Longest ride'), 'km|All time|no bar', "Ride's longest ride")
+    eq(shape('Ride', 'Speed'), 'km/h|All time · at least 25 km/h|bar', "Ride's speed")
+    eq(shape('Ride', 'Pace'), '/km|This month · at most 2:30 /km|no bar', "Ride's pace: at most draws no bar")
+    pinned('run', tilesOf('Run').map(said).join(' / '), "Run's tiles")
+    pinned('strength', tilesOf('Strength').map(said).join(' / '), "Strength's tiles")
+    pinned('reading', tilesOf('Reading').map(said).join(' / '), "Reading's tile, beside its category row")
+    pinned('ride', tilesOf('Ride').map(said).join(' / '), "Ride's tiles")
+    eq(json(tp.metricYields(MT_('Run'), tilesOf('Run'))), json({ monthTotal: true, weekRows: [] }), "Run's yields")
+    eq(tp.monthModel(MT_('Run'), ME_('Run'), now, now, { withoutTotal: true }).meta, '7 days', "Run's month heading without its total")
+    eq(tp.monthModel(MT_('Run'), ME_('Run'), now, now).meta, '47.6 km · 7 days', '…and with it, unchanged')
+    eq(json(tp.metricYields(MT_('Reading'), tilesOf('Reading'))), json({ monthTotal: false, weekRows: [] }), "a category doesn't yield")
+    eq(json(tp.metricYields(MT_('Ride'), tilesOf('Ride'))), json({ monthTotal: false, weekRows: [] }), "a dataset's parts stay whole")
+    eq(linesOf('Run').lines.map((l) => l.label).join(','), 'This month,Longest day', "Run's two lines")
+    eq(linesOf('Run').lines[1].target, 'at least 10 km', "Longest day's target on its line")
+    pinned('runLines', linesOf('Run').lines.map(lineSaid).join(' | '), "Run's lines")
+    eq(linesOf('Run').more, '', 'nothing folded')
+    eq(linesOf('Strength').lines.length, 2, "Strength's two lines")
+    eq(linesOf('Reading').lines.length, 1, "Reading's one line")
+    const ride = linesOf('Ride')
+    eq(`${ride.lines.length} ${ride.more}`, '3 and 1 more', 'Ride: three lines and one more')
+    eq(ride.lines.map((l) => l.target).join(','), 'at least 60 km,,at least 25 km/h', "Ride's lines' targets")
+    pinned('rideLines', ride.lines.map(lineSaid).join(' | '), "Ride's lines")
+    for (const n of MX.plain) eq(linesOf(n), null, `${n}: no metrics, no lines`)
+    for (const t of MX.trackers.filter((x) => x.value.archivedAt)) eq(bt.metricLines(t, MX.entriesByTracker[t.uri] || [], { now }), null, `${t.value.name}: archived, no lines`)
+    // A line never repeats the row's own figure.
+    for (const t of MX.trackers) {
+      const ls = bt.metricLines(t, MX.entriesByTracker[t.uri] || [], { now })
+      const sub = bt.rowReading(t, MX.entriesByTracker[t.uri] || [], { now })
+      for (const l of ls?.lines || []) ok(!sub.includes(l.text), `${t.value.name}: "${l.text}" isn't the row's "${sub}"`)
+    }
+    // A running clock on Reading: its Fiction line counts the live session.
+    const clockOn = { trackerUri: MT_('Reading').uri, category: 'Fiction', startedAt: new Date(now.getTime() - 42 * 60000).toISOString() }
+    const live = linesOf('Reading', { running: clockOn, liveSeconds: 42 * 60 })
+    ok(live.lines[0].text !== linesOf('Reading').lines[0].text, `a running Fiction clock counts: ${linesOf('Reading').lines[0].text} → ${live.lines[0].text}`)
+    eq(linesOf('Reading', { running: { ...clockOn, category: 'Non-fiction' }, liveSeconds: 42 * 60 }).lines[0].text, linesOf('Reading').lines[0].text, 'another category does not')
+  })
+  viewing('imperial', ME, () => {
+    eq(shape('Ride', 'This week’s distance'), 'mi|At least 37.28 mi|bar', 'imperial: the week’s distance in miles')
+    eq(shape('Ride', 'Longest ride'), 'mi|All time|no bar', 'imperial: the longest ride in miles')
+    eq(shape('Ride', 'Speed'), 'mph|All time · at least 15.5 mph|bar', 'imperial: speed in mph')
+    eq(shape('Ride', 'Pace'), '/mi|This month · at most 4:01 /mi|no bar', 'imperial: pace per mile')
+    pinned('rideImperial', tilesOf('Ride').map(said).join(' / '), "Ride's tiles on imperial")
+    pinned('rideLinesImperial', linesOf('Ride').lines.map(lineSaid).join(' | '), "Ride's lines on imperial")
+    eq(shape('Strength', 'Heaviest'), 'kg|All time|no bar', 'a free-text column never converts')
+    eq(shape('Run', 'Longest day'), 'km|All time · at least 10 km|bar', 'nor a free-text amount')
+    // A measured Run (the 'measured' variant's shape): its tiles and lines in miles.
+    const mr = mRun({ metrics: [{ key: 'longest-day', label: 'Longest day', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 10000000, direction: 'increase' } }] })
+    const mt = tp.metricTiles(mr, runEntries, { now, skip: tp.figureSpec(mr, runEntries, { now }) })
+    eq(`${mt[0].figure} ${mt[0].unit}|${mt[0].note}`, '6.21 mi|All time · at least 6.21 mi', 'a measured Run’s Longest day in miles')
+    eq(lineSaid(bt.metricLines(mr, runEntries, { now }).lines[0]), 'Longest day: 6.21 mi · at least 6.21 mi', '…and its line')
+  })
+  if (MX.measured) {
+    const mx = MX.measured
+    const run = mx.trackers.find((t) => t.value.name === 'Run')
+    viewing('imperial', ME, () => {
+      const lines = bt.metricLines(run, mx.entriesByTracker[run.uri] || [], { now })
+      eq(lines?.lines.find((l) => l.label === 'Longest day')?.target, 'at least 6.21 mi', "the fixture's metrics,measured Run on imperial")
+    })
+  }
+})
+
+// The 'metrics' variant's records (scripts/preview/fixture.mjs), or the same
+// metrics made by hand over the default fixture until the variant lands,
+// with the strings each pins.
+async function metricsFixture() {
+  const { FIXTURE_VARIANTS } = await import('./preview/fixture.mjs')
+  if (FIXTURE_VARIANTS.includes('metrics')) {
+    const fx = await buildFixture(undefined, now, { variant: 'metrics' })
+    const measured = (await buildFixture(undefined, now, { variant: 'metrics,measured' })).snapshot
+    return { ...fx.snapshot, measured, pins: METRIC_PINS.fixture, plain: ['Water', 'Weight', 'Garden log', 'Mood', 'Meditate', 'Stretch', 'Kitchen reno'] }
+  }
+  const fx = await buildFixture(undefined, now)
+  const snap = fx.snapshot
+  const goal = (targetValue, direction = 'increase') => ({ type: 'reach', targetValue, direction })
+  const add = (name, metrics) => {
+    const t = snap.trackers.find((x) => x.value.name === name)
+    return { ...t, value: { ...t.value, metrics } }
+  }
+  const run = add('Run', [
+    { key: 'this-month', label: 'This month', basis: 'value', aggregation: 'sum', period: 'month' },
+    { key: 'longest-day', label: 'Longest day', basis: 'value', aggregation: 'max', period: 'all', goal: goal(100) },
+  ])
+  const strength = add('Strength', [
+    { key: 'this-weeks-volume', label: 'This week’s volume', basis: 'rollup', field: 'volume', aggregation: 'sum', period: 'week' },
+    { key: 'heaviest', label: 'Heaviest', basis: 'field', field: 'weight', aggregation: 'max', period: 'all' },
+  ])
+  const reading = add('Reading', [{ key: 'fiction-this-week', label: 'Fiction this week', basis: 'value', choice: 'Fiction', aggregation: 'sum', period: 'week' }])
+  const rideUri = `at://${snap.trackers[0].uri.split('/')[2]}/to.atpota.tracker.dataset/ride`
+  const ride = {
+    uri: rideUri,
+    substrate: 'dataset',
+    value: {
+      name: 'Ride',
+      inputMethod: 'form',
+      visibility: 'public',
+      fields: [
+        { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+        { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
+      ],
+      metrics: [
+        { key: 'this-weeks-distance', label: 'This week’s distance', basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', goal: goal(60000000) },
+        { key: 'longest-ride', label: 'Longest ride', basis: 'field', field: 'distance', aggregation: 'max', period: 'all' },
+        { key: 'speed', label: 'Speed', basis: 'ratio', field: 'distance', over: 'moving', aggregation: 'sum', period: 'all', goal: goal(6944444) },
+        { key: 'pace', label: 'Pace', basis: 'ratio', field: 'moving', over: 'distance', aggregation: 'sum', period: 'month', goal: goal(150000, 'decrease') },
+      ],
+    },
+  }
+  const row = (date, km, min) => ({ rkey: `r${date}`, value: { tracker: rideUri, trackerKind: 'dataset', date, createdAt: `${date}T18:00:00.000Z`, fields: [{ key: 'distance', value: Math.round(km * 1e6) }, { key: 'moving', value: min }] } })
+  const rideEntries = [row('2026-09-20', 35, 90), row('2026-09-26', 52.4, 130), row('2026-10-06', 40, 100), row('2026-10-13', 30, 72), row('2026-10-17', 25, 60)]
+  const swap = { [run.uri]: run, [strength.uri]: strength, [reading.uri]: reading }
+  return {
+    trackers: [...snap.trackers.map((t) => swap[t.uri] || t), ride],
+    entriesByTracker: { ...snap.entriesByTracker, [rideUri]: rideEntries },
+    pins: METRIC_PINS.byHand,
+    plain: ['Water', 'Weight', 'Garden log', 'Mood', 'Meditate', 'Stretch', 'Kitchen reno'],
+  }
+}
+
 function weekWindowOf(d) {
   const day = (d.getDay() + 6) % 7
   const cols = []

@@ -35,6 +35,16 @@
 //     for a column) is the only place a pick becomes record fields
 //     (`units.measureFields`); quick picks are typed in the pick and stored in
 //     the base unit. A free-text draft never gains a key.
+//   - Metrics (D-26, P8.2): a settings draft holds the tracker's `metrics`
+//     (trackerForm.draftFromTracker; edited through utils/metricForm.js).
+//     `buildFields` writes them for a number (any input method, so a
+//     hand-made yes or no's can still be removed), time or dataset tracker,
+//     through `trackerMetrics.cleanMetrics` (keeping another client's
+//     unknown basis, and a broken one: a save never silently drops one); a
+//     blank name saves as the name it offered (`suggestedLabel`). None, or
+//     none left, writes no `metrics` key (never `metrics: []`). New tracker's
+//     drafts, presets and first-run seeds never carry the key, so what they
+//     create is unchanged (EMPTY_DRAFT has no `metrics`).
 
 import { INPUT_METHODS, INPUT_METHOD_META, PRESET_CATALOG, isConnectable } from '../constants/kinds.js'
 import { cleanConnection } from './connection.js'
@@ -49,6 +59,7 @@ import { goalLine } from './goalText.js'
 import { utf8Len } from './richtext.js'
 import * as U from './units.js'
 import { presetBaseStored, presetPickedUnit } from '../constants/onboardingPresets.js'
+import { cleanMetrics, suggestedLabel } from './trackerMetrics.js'
 
 /**
  * A fresh draft. `config` holds the per-kind settings as the editors keep
@@ -339,7 +350,22 @@ export function buildFields(draft, { now = new Date(), system = U.viewerSystem()
   }
 
   if (draft.goal && draft.goal.type) base.goal = draft.goal
+  const metrics = draftMetrics(draft, base)
+  if (metrics.length) base.metrics = metrics
   return base
+}
+
+// The substrates whose records carry metrics (trackerMetrics.METRIC_SUBSTRATES).
+const METRIC_SUBSTRATES = new Set(['number', 'time', 'dataset'])
+
+// A settings draft's metrics as the record takes them (cleanMetrics, unknown
+// bases kept), a blank name filled with the one it offered over the fields
+// just built; [] for none, or a substrate that doesn't carry them.
+function draftMetrics(draft, base) {
+  if (!METRIC_SUBSTRATES.has(draft.substrate) || !Array.isArray(draft.metrics) || !draft.metrics.length) return []
+  const spec = { substrate: draft.substrate, value: base }
+  const filled = draft.metrics.map((m) => (m && typeof m === 'object' && !Array.isArray(m) && !String(m.label ?? '').trim() ? { ...m, label: suggestedLabel(spec, m) } : m))
+  return cleanMetrics(filled, { keepUnknown: true })
 }
 
 /**

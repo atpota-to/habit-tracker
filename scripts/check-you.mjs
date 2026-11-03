@@ -10,7 +10,9 @@
  * utils/measureRecord.js#cleanMeasure (a measure only where it measures),
  * a measured guardrail's message, a measured tracker's CSV and its Agent
  * access guidance, and the store's units actions (setUnits, a create, a
- * connect, a challenge clone), each with the units viewer pinned.
+ * connect, a challenge clone), each with the units viewer pinned. Metrics
+ * (D-26, P8.2): a tracker's metrics ride every rewrite of it (Duplicate,
+ * Track this too, an edit, connecting) and never a challenge's clone.
  *
  * Runs against the preview fixture (scripts/preview/fixture.mjs, Alex
  * Rivera's account) at the artboards' moment, Sunday 18 October 2026, 20:20,
@@ -63,6 +65,8 @@ const AI = await import('../src/utils/agentInstructions.js')
 const U = await import('../src/utils/units.js')
 const M = await import('../src/utils/measureRecord.js')
 const G = await import('../src/utils/guardrails.js')
+const { copyName } = await import('../src/utils/trackerForm.js')
+const { foreignCopy } = await import('../src/utils/trackerPage.js')
 
 let failed = 0
 let passed = 0
@@ -830,6 +834,67 @@ export const useToasts = () => T`,
           const form = await store.joinChallengeByClone(ch({ inputMethod: 'form', dimension: 'mass', fields: [{ key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }] }, 'dataset'), 'Alex')
           const d = put('dataset', form.rkey)
           eq([d.dimension, d.fields[0].dimension, d.fields[0].unitOverride], [undefined, 'mass', undefined], 'a form’s columns keep their dimension and lose any pin')
+        })
+
+        await step('metrics ride Duplicate and Track this too, never a challenge’s clone', async () => {
+          // Two metrics on a measured Run (metres at scale 3), one with a target in base units.
+          const metrics = [
+            { key: 'this-month', label: 'This month', basis: 'value', aggregation: 'sum', period: 'month' },
+            { key: 'longest-day', label: 'Longest day', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 10000000, direction: 'increase' } },
+          ]
+          const runFields = { name: 'Metric run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, metrics }
+          const made = await store.createTracker('number', runFields)
+          const v = put('number', made.rkey)
+          eq(v.metrics, metrics, 'a create writes them as given')
+          const mine = () => store.getTrackerState().trackers.find((t) => t.uri === made.uri)
+
+          // Duplicate (settings' More): your own record, a copy's name.
+          const dup = await store.copyTracker('number', { ...mine().value, name: copyName(mine().value.name) }, undefined, { space: null })
+          eq([put('number', dup.rkey).name, put('number', dup.rkey).metrics], ['Metric run copy', metrics], 'Duplicate keeps them')
+
+          // Track this too: someone's record through foreignCopy.
+          const too = await store.copyTracker('number', foreignCopy(mine().value), { uri: made.uri, did: PREVIEW_DID, handle: 'alex.test' }, { visibility: 'public' })
+          eq(put('number', too.rkey).metrics, metrics, 'Track this too keeps them')
+          // Mira's Run is pinned to miles: the copy reads in the copier's own
+          // units (the pin goes), and its targets stay in metres.
+          const miras = { $type: 'to.atpota.tracker.number', ...runFields, name: 'Run', unitOverride: 'mi', engagement: 'followers', share: { enabled: true, every: 1 }, visibility: 'public', createdAt: '2026-09-01T08:00:00.000Z' }
+          const theirs = await store.copyTracker('number', foreignCopy(miras), { uri: 'at://did:plc:mira/to.atpota.tracker.number/run', did: 'did:plc:mira', handle: 'mira.test' }, { visibility: 'public' })
+          const c = put('number', theirs.rkey)
+          eq([c.unitOverride, c.dimension, c.unit, c.scale, c.metrics], [undefined, 'distance', 'm', 3, metrics], 'the pin goes, the base-unit targets stay')
+
+          // A challenge's template never carries them, even one that (wrongly) does.
+          const challenge = {
+            uri: 'at://did:plc:mira/to.atpota.tracker.challenge/metrics',
+            rkey: 'metrics',
+            value: { name: 'Run together', substrate: 'number', goal: { type: 'reach', targetValue: 100000000, aggregation: 'sum' }, template: { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, metrics } },
+          }
+          const joined = await store.joinChallengeByClone(challenge, 'Alex')
+          ok(joined && !('metrics' in put('number', joined.rkey)), 'joining by a clone writes no metrics key')
+
+          // An edit keeps them; removing them drops the key.
+          await store.updateTracker(mine(), { name: 'Metric run' })
+          eq(put('number', made.rkey).metrics, metrics, 'an unrelated edit keeps them')
+          await store.connectTracker(mine(), { collection: 'app.bsky.feed.post', metric: 'count' })
+          const connected = put('number', made.rkey)
+          ok(connected.connection && !('dimension' in connected), 'connected (it stops measuring)')
+          eq(connected.metrics, metrics, 'connecting keeps them (the settings re-write a target on the amount: hooks/useConnectionEditor)')
+          await store.updateTracker(mine(), { metrics: undefined })
+          ok(!('metrics' in JSON.parse(JSON.stringify(put('number', made.rkey)))), 'metrics: undefined removes the key')
+
+          // A form's ratio (Speed: distance over moving time) rides a Duplicate too.
+          const speed = [{ key: 'speed', label: 'Speed', basis: 'ratio', field: 'distance', over: 'moving', aggregation: 'sum', period: 'all', goal: { type: 'reach', targetValue: 6944444, direction: 'increase' } }]
+          const ride = await store.createTracker('dataset', {
+            name: 'Ride',
+            inputMethod: 'form',
+            fields: [
+              { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+              { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
+            ],
+            metrics: speed,
+          })
+          const rv = store.getTrackerState().trackers.find((t) => t.uri === ride.uri).value
+          const rideCopy = await store.copyTracker('dataset', { ...rv, name: copyName(rv.name) }, undefined, { space: null })
+          eq(put('dataset', rideCopy.rkey).metrics, speed, 'a dataset Duplicate keeps a ratio metric')
         })
 
         for (const [name, err] of results)

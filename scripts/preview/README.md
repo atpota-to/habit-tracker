@@ -27,10 +27,10 @@ PNG.
 | File | What it is |
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
-| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units), shared with the social and space fixtures. Deterministic: same `did`, `now` and `variant` give identical output. |
+| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units, metric targets with them), shared with the social and space fixtures. Deterministic: same `did`, `now` and `variant` give identical output. |
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
-| `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture; under `--pds` that PDS fails or holds its reads. |
+| `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
 | `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, the `--verbose` write log, the `choose:`, `--absent` and `--goto` steps and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
@@ -284,7 +284,9 @@ accessibility tree).
 --appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
 --pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):
                      error (every read 502) | hold (no answer before the shot); :<who> narrows
-                     it to one repo (a key, name, handle or DID; alex for the account's own)
+                     it to one repo (a key, name, handle or DID; alex for the account's own),
+                     :<method> to one read (listRecords, getRecord, describeRepo), and
+                     :<who>/<method> to both (hold:alex/listRecords)
 --unread             with --social, every path opens with five new notifications (below)
 --fail-writes <k>    PDS writes fail (below): 5xx (transient) | 4xx (permanent), optionally
                      :<collection> (4xx:app.bsky.feed.post fails the composer's post alone)
@@ -341,7 +343,8 @@ accessibility tree).
 --verbose            echo every console message, page error and failed request, every write
                      the app makes (a record's visibility, engagement, source, space, subject
                      and subjectDid first and whole, the rest clipped at 600 characters; a
-                     write --fail-writes refused says so), where each --goto landed, and what
+                     write --fail-writes refused says so), where each --goto landed, each page
+                     a listRecords on the people's PDS answered, and what
                      the fake AppView couldn't answer (a 400 or 500 from it is printed, and
                      noted, without --verbose too)
 -h, --help           usage
@@ -381,7 +384,8 @@ The fixture's rkeys are generated, so these shortcuts look the path up:
 ```
 detail:Run                   the tracker's page        (also tracker:Run)
 history:Run  log:Run         …/history, …/log
-settings:Run  settings:Run/goal   …/edit, …/edit/goal
+settings:Run  settings:Run/goal   …/edit, …/edit/goal (a section: details, input, goal,
+                             metrics, checkins, sharing, connection, more)
 activity:Run                 /activity/<did>/<rkey> of its latest entry
 activity-link:Run            the same entry at its record permalink, /profile/<did>/<entry nsid>/<rkey>
 checkin:evening  done:morning  checkins:evening  checkins:new
@@ -393,12 +397,17 @@ person:Alex  person:me[/<tab>]    the account's own, /profile/alexrivera.bsky.so
                              as its share link names it)
 folder:Body                  the folder permalink (redirects to /trackers?group=folder)
 space:"Resting pulse"        the record in the personal space (with --spaces)
+space:Rowan/"Crew km"        a group member's own record in the group space (with --spaces;
+                             Rowan or Imani), the page RemoteTracker reads through
+                             /spaces/read: space-rowan-tracker-crew-km
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
 ```
 
 These look names up in the fixture the targets are shot against, so
 `--variant journal detail:Sky` and `--variant connected settings:Posts` work
-(a record only a variant has keeps its rkey in the file name, as before).
+(a tracker only a variant has is named in the file name like any other:
+`tracker-sky-journal`, `tracker-ride-metrics`; another record only a variant
+has keeps its rkey).
 With `--social` or `--logged-out` (the people's repos are served under
 both), a shortcut can name someone else:
 
@@ -431,7 +440,10 @@ other: `--logged-out` gives `landing` (`/`; `landing-<query>` with one),
 (`public-profile-mira`, `public-mira-tracker-run`) and `sign-in-<name>` on
 any other path, which draws the sign-in (`sign-in-friends`); a name an
 `--all` row gives itself is kept; `--booting` gives `booting`; a variant is appended
-(`home-evening-2`), and `--spaces` adds `-with-spaces` (`settings-with-spaces`;
+(`home-evening-2`) unless the name already says it (`check-in-evening-done`
+under `evening:done`), but a settings section of the same word doesn't count
+(`settings:Run/metrics --variant metrics` is `tracker-run-edit-metrics-metrics`,
+apart from the plain run's `tracker-run-edit-metrics`), and `--spaces` adds `-with-spaces` (`settings-with-spaces`;
 `/settings/spaces` is `settings-spaces` without the flag and
 `settings-spaces-with-spaces` with it; a space record's own name already
 starts `space-`). The run-wide flags add theirs, in this
@@ -445,7 +457,7 @@ order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referra
 ## `--all`
 
 Every row of the route table (`src/app/routes.jsx`, spec §6), at phone and
-desktop in light and dark (288 shots in about five and a half minutes). Each target is
+desktop in light and dark (292 shots in about five and a half minutes). Each target is
 checked against the screen key it must land on, and each redirect against the
 address it must end at:
 
@@ -453,7 +465,7 @@ address it must end at:
 |---|---|---|
 | the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
 | the flows (FocusLayout) | `/check-in/evening`, `/check-in/morning/done`, `/trackers/new`, `/friends/groups/new`, `/friends/groups/new-group` | `checkin`, `checkin-done`, `create`, `new-challenge`, `new-group` |
-| record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`; the challenge and entry permalinks; the folder permalink; an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `trackers` (at `/trackers?group=folder`), `not-found` |
+| record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`, `/edit/metrics` (P8.2; Run carries none in the default fixture, `--variant metrics` gives it two); the challenge and entry permalinks; the folder permalink; an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `trackers` (at `/trackers?group=folder`), `not-found` |
 | legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
 | not found | `/timer/reconcile`, `/compose` | `not-found` |
 | the gate | `/` signed out (the landing), `/trackers/board` signed out (the sign-in at a deep link), `/create-account` signed out, `/` on the `first-run` variant, `/` with the session held | `landing`, `sign-in`, `create-account`, `first-run`, `booting` |
@@ -615,9 +627,18 @@ template measure distance (metres at scale 3: the goal 400 km is 400000000,
 Rowan's 14.0 km 14000000), so the group board reads in each viewer's units;
 Resting pulse (bpm) stays as it is.
 
+With `--variant metrics` (P8.2) Alex's Crew km carries **Longest run** (the
+most in a day, all time: 12.1 km), the tiles of a tracker in a space on its
+own page (`space:"Crew km"`; not "This month", which would print the head's
+"So far" again, every run of Alex's being this month), and Rowan's carries
+**This month** (48.6 km), read through `RemoteTracker` and `/spaces/read`
+(`space:Rowan/"Crew km"`); Imani's carries none (`space:Imani/"Crew km"`, a
+member's tracker without tiles).
+
 ```
 node scripts/preview/shoot.mjs --spaces --size both "space:Resting pulse" /settings
 node scripts/preview/shoot.mjs --spaces --variant measured --units imperial /friends/groups
+node scripts/preview/shoot.mjs --spaces --variant metrics "space:Crew km" "space:Rowan/Crew km" "space:Imani/Crew km"
 ```
 
 ## `--social` (the AppView lit up)
@@ -785,6 +806,20 @@ Rowan's Cycling, Night walks, the crowd's clones and saves, with their
 entries, and the km challenges: 100 km in November, Sunday long runs), so
 Autumn kilometres keeps all six runners, its totals in metres (Jonas
 58300000, read 58.30 km or 36.23 mi); see "`--units`".
+With `--variant metrics` Mira's Run carries **Longest run** (the most in a
+day, all time, at least 10 km: 9.7 km, the bar nearly full) and **This
+month** (52.0 km), read off her record and her entries on her PDS
+(`hooks/useRemoteEntries.js`, a public `listRecords` of her `…entry`
+collection, paged on its cursor) in each viewer's units; with `measured`
+too the target is 10000000 (metres at scale 3). The crowd's Track this too
+copies of her Run keep both, as a copy does. `detail:Mira/Run`, signed in
+(`--social`) or out (`--logged-out`):
+
+```
+node scripts/preview/shoot.mjs --social detail:Mira/Run --variant metrics --size both --theme both
+node scripts/preview/shoot.mjs --social detail:Mira/Run --variant metrics,measured --units imperial
+node scripts/preview/shoot.mjs --logged-out detail:Mira/Run detail:Run --variant metrics --verbose   # the public listRecords pages
+```
 
 ## `--referral <who>` (an invite)
 
@@ -1116,14 +1151,28 @@ the fake AppView.
 - `:<who>` narrows either to one repo: a key (`mira`), a name, a handle or a
   DID, `alex` for the account's own public repo. Without it the whole host is
   down, an unknown repo too.
+- `:<method>` narrows it to one read, `listRecords`, `getRecord` or
+  `describeRepo` (the `com.atproto.repo.` prefix optional), and
+  `:<who>/<method>` to both. A tracker's page reads its record with
+  getRecord and its entries with listRecords (`hooks/useRemoteEntries.js`,
+  for the metric tiles, P8.2), so `hold:alex/listRecords` shoots the record
+  with its tiles still loading and `error:listRecords` with them failed
+  ("These figures didn't load", Try again), where a bare `hold` or `error`
+  holds or fails the record itself.
 
-The file name gains `-pds-<mode>[-<who>]` after `-appview-<mode>`;
-`--verbose` prints each read it failed or held.
+The file name gains `-pds-<mode>[-<who>]` after `-appview-<mode>` (with a
+method, `-pds-hold-alex-listrecords`, `-pds-error-listrecords`);
+`--verbose` prints each read it failed or held, and every page a
+`listRecords` on the people's PDS answered (the repo, the collection, the
+cursor it was asked after, how many records and whether more follow).
 
 ```
 node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira "challenge:100 km in November" --pds error --size both
 node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira --pds hold                      # the loading shapes
 node scripts/preview/shoot.mjs --social detail:Mira/Run /friends --pds error:mira                        # her server only; Ben's and yours load
+node scripts/preview/shoot.mjs --logged-out detail:Run --variant metrics --pds hold:alex/listRecords     # the record, its metric tiles loading
+node scripts/preview/shoot.mjs --logged-out detail:Run --variant metrics --pds error:listRecords         # the record, "These figures didn't load"
+node scripts/preview/shoot.mjs --social detail:Mira/Run --variant metrics --pds error:mira/listRecords   # the same on Mira's, signed in
 ```
 
 ## Accessibility: `--axe [notes]`, `--aria`, `--focus-walk [n] [notes]` (P7.3)
@@ -1372,13 +1421,15 @@ states the artboards draw; comma-separate to combine.
 | `no-trackers` | onboarded (`onboardedAt` set, so first run doesn't open) with nothing to track: no trackers, entries, folders, boards, challenges, joins, occurrences or clock. Deleting a tracker takes it out of every check-in, so the check-ins record stays with Morning, Evening and Mood each naming none (the check-in route reads "Nothing to ask in this check-in", Check-ins "No trackers"), and this device keeps its times. Follows, blocks, the profile and the singletons stay; with `connected`, so do the other apps' records | P6.18: Home's "Nothing to track yet", the log sheet's empty picker, Trackers' "No trackers yet" list and board |
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
+| `metrics` | metrics on three trackers (P8.2, D-26), each a `#metric` in the record after its `goal`: **Run** "This month" (the amount, total, this month: 47.6 km) and "Longest day" (the amount, most, all time, at least 10 km: `targetValue` 100 at Run's scale 1; 10.0 km, met); **Strength** "This week’s volume" (its volume total, this week: 6,625 kg) and "Heaviest" (the weight column, most, all time: 107.5 kg); **Reading** "Fiction this week" (time in the Fiction category, this week: 2h 37m). Plus **Ride**, a dataset (`slate`, 🚴, in no check-in, folder, board or challenge) written in base units: a Distance column measuring distance (metres at scale 3) and a Moving time duration column in whole minutes, 2 to 4 rides a week on different days over the five weeks to today (16 rows, 12 to 48 km at 18 to 27 km/h, none after `now`), with four metrics: "This week’s distance" (at least 60 km, `targetValue` 60000000: 57.50 km, the bar nearly full), "Longest ride" (44.30 km), "Speed" (a ratio, distance over moving time, all time, at least 25 km/h: 6944444, m/s × 10^6; 22.5 km/h) and "Pace" (moving time over distance, this month, at most 2:30 /km: 150000, s/m × 10^6; 2:35 /km, an at-most draws no bar). Four makes Ride's list row fold "and 1 more". Reach it with `--variant metrics detail:Ride` and `settings:Ride/metrics` (named `tracker-ride-metrics`, `tracker-ride-edit-metrics-metrics`). With `measured` too the metric targets convert as the goal does (Longest day 100 → 10000000; a column's target by that column's factor, a total's by the unit's size alone, a count never; Ride is already in base) and with `--units imperial` read in miles, mph and /mi; with `legacy-extra` the running clock on Reading counts toward Fiction this week. With `--social` Mira's Run carries two (see `--social`), with `--spaces` Alex's and Rowan's Crew km one each (see `--spaces`). XP 4372 (Ride adds 212: 20 for the tracker, 12 for each of its 16 days of rows) | P8.2 |
 | `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
-`legacy-extra`, `depth`, `double-stop`, `journal` and `dashboards` (which add
-or answer trackers); `all-archived` refuses `first-run`, `no-trackers` and
-`evening:*`. Everything else combines (`no-trackers,no-checkins`,
-`all-archived,depth`, `reminders-off,evening:2`).
+`legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards` and `metrics`
+(which add or answer trackers); `all-archived` refuses `first-run`,
+`no-trackers`, `metrics` and `evening:*`. Everything else combines
+(`no-trackers,no-checkins`, `all-archived,depth`, `reminders-off,evening:2`,
+`metrics,measured`, `metrics,legacy-extra`).
 
 "This device will remind you" also needs reminders live on the device (web
 push supported, the server set up, notifications allowed:
@@ -1397,6 +1448,11 @@ node scripts/preview/shoot.mjs --variant no-trackers / /trackers /trackers/board
 node scripts/preview/shoot.mjs --variant no-trackers / --click Log --tag log          # the log sheet's empty picker
 node scripts/preview/shoot.mjs --variant all-archived / /trackers --size both --theme both
 node scripts/preview/shoot.mjs --variant reminders-off /check-ins/evening --full
+node scripts/preview/shoot.mjs --variant metrics detail:Ride detail:Run detail:Strength detail:Reading /trackers --size both --theme both
+node scripts/preview/shoot.mjs --variant metrics,measured --units imperial detail:Ride detail:Run /trackers   # miles, mph, /mi
+node scripts/preview/shoot.mjs --variant metrics,legacy-extra detail:Reading                                 # the running clock in Fiction this week
+node scripts/preview/shoot.mjs --variant metrics settings:Ride/metrics settings:Run/metrics settings:Reading/metrics
+node scripts/preview/shoot.mjs --logged-out --variant metrics detail:Run detail:Ride                         # read only, off the PDS
 ```
 
 The `color` values (`brick` / `slate` / `mustard` / `moss` / `plum` / `kraft`)
