@@ -32,7 +32,7 @@ import { Button, Empty, IconButton, Icons, Loading, Menu, PrivacyNote, RowIcon, 
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { AREAS_PATH, go, profilePath, useBack } from '../../app/nav.js'
-import { spaceOf, usePartsState, useTrackers } from '../../state/trackerStore.js'
+import { spaceOf, useAreaPartsState, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -43,6 +43,7 @@ import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { AREA_PRIVATE_WORDS, AREA_WORDS, areaReading, isAreaFolder, privateMembersLine } from '../../utils/areas.js'
 import { missingState } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
+import { namesWords } from '../../utils/spacesView.js'
 import { challengeColor, colorTrackerFor } from '../../utils/groups.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { isMine } from '../tracker/Tracker.jsx'
@@ -224,7 +225,11 @@ function AreaPage({ uri, did, back }) {
   const { online } = useSync()
   const { running, liveFor } = useTrackerClock()
   const area = useArea(uri, { now, did })
-  const { folder, model, drawn, items, gate } = area
+  const { folder, model, drawn, items } = area
+  // Private trackers set aside: still loading where the personal space can
+  // be read on this device, else not available here (Trackers' rule).
+  const areaParts = useAreaPartsState()
+  const partsLoading = !!areaParts?.reachable && !areaParts?.privateRead
   const [editing, setEditing] = useState(false)
   const [sheet, setSheet] = useState(null) // 'add' | 'details' | 'delete' | null
   const [said, setSaid] = useState('')
@@ -272,8 +277,12 @@ function AreaPage({ uri, did, back }) {
     if (ok) setKeep({ remove: index })
   }
   const add = async (uris) => {
+    // What was added, by name, as the Remove toast names it ("Added Run,
+    // Swim, Ride and 2 more to Body."), read before the store changes.
+    const offered = new Map(area.candidates('').map((c) => [c.uri, c.record?.value?.name]))
+    const names = (uris || []).map((u) => String(offered.get(u) || '').trim())
     const ok = await area.add(uris)
-    if (ok) setSaid(uris.length === 1 ? `Added 1 to ${name}.` : `Added ${uris.length} to ${name}.`)
+    if (ok) setSaid(names.every(Boolean) ? `Added ${namesWords(names)} to ${name}.` : `Added ${uris.length} to ${name}.`)
     return ok
   }
 
@@ -282,7 +291,8 @@ function AreaPage({ uri, did, back }) {
       label={`More for ${name}`}
       items={[
         { label: 'Edit details', icon: <Icons.edit size={18} />, onSelect: () => setSheet('details') },
-        { label: 'Open on Trackers', icon: <Icons.arrowRight size={18} />, onSelect: () => go(AREAS_PATH) },
+        // Trackers grouped by area, with this area's group brought to view (its heading focused).
+        { label: 'Open on Trackers', icon: <Icons.arrowRight size={18} />, onSelect: () => go(AREAS_PATH, { state: { area: folder.uri } }) },
         { label: 'Delete area', icon: <Icons.close size={18} />, onSelect: () => setSheet('delete'), separated: true },
       ]}
     />
@@ -315,7 +325,9 @@ function AreaPage({ uri, did, back }) {
             )
           }
           const it = itemsByUri.get(m.uri)
-          if (it.challenge) return <ChallengeRow key={m.uri} item={it} now={now} myDid={did} />
+          // `compact`: drawn to TrackerRow's measure (its 36px tile, its name's
+          // weight), so the card's rows line up (Groups.jsx draws the variant).
+          if (it.challenge) return <ChallengeRow key={m.uri} item={it} now={now} myDid={did} compact />
           if (it.state === 'loading') {
             return (
               <li key={m.uri} className={s.skeletonRow}>
@@ -323,7 +335,7 @@ function AreaPage({ uri, did, back }) {
               </li>
             )
           }
-          return <UnreadRow key={m.uri} item={it} online={online} />
+          return <UnreadRow key={m.uri} item={it} online={online} compact />
         })}
       </ul>
     )
@@ -388,7 +400,7 @@ function AreaPage({ uri, did, back }) {
               {privateMembersLine(privateNames, { description: !!description })}
             </PrivacyNote>
           )}
-          {model.unavailable.length > 0 && <p className={s.line}>{gate === 'loading' ? AREA_PRIVATE_WORDS.loading : AREA_PRIVATE_WORDS.unavailable}</p>}
+          {model.unavailable.length > 0 && <p className={s.line}>{partsLoading ? AREA_PRIVATE_WORDS.loading : AREA_PRIVATE_WORDS.unavailable}</p>}
           <p className="sr" role="status">
             {said}
           </p>

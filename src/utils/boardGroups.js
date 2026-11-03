@@ -24,7 +24,8 @@
 import { nextOccurrence, slotProgress, progressFor, isPaused, hhmm, dayKey, addDays } from './checkin.js'
 import { groupTracks, isSpaceDescriptor, matchesQuery } from './trackers.js'
 import { isSpaceUri } from './spaceUri.js'
-import { AREA_PRIVATE_WORDS, AREA_WORDS, areaMembers, folderPartOf, isAreaFolder } from './areas.js'
+import { isChallengeUri } from './folders.js'
+import { AREA_WORDS, areaMembers, areaPrivateWords, folderPartOf, isAreaFolder } from './areas.js'
 import { weekdayName } from './dates.js'
 
 const live = (trackers) => (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)
@@ -133,17 +134,19 @@ export function checkinGroups({ trackers, checkins, records = [], entriesByTrack
  * with no live tracker of its own is left out, unless `withEmpty` (the list,
  * where areas are made): then it keeps its place with no trackers and
  * `empty` says why in a line ("Nothing in it yet.", "Its trackers are
- * archived.", or that its private trackers aren't here). A tracker in two
- * areas shows in both.
+ * archived.", how many of its private trackers aren't here, or, for one
+ * holding challenges, "No trackers in it yet."), its `meta` counting its
+ * challenges ("1 challenge") or '' (the line says the rest, once). A
+ * tracker in two areas shows in both.
  *
  * `parts` are the areas' private parts (the store's `folderParts`, D-27):
  * with them an area's trackers are its joined order
  * (utils/areas.js#areaMembers), so a tracker kept in the personal space
  * draws under its area rather than in "In no area", and an area holding only
  * those is drawn like any other. A private tracker this device doesn't hold
- * is set aside; an area holding nothing else says so where "Nothing in it
- * yet." would go (AREA_PRIVATE_WORDS: `partsLoading`, they haven't loaded
- * yet; else they aren't available here). `privateRead`: the personal space's
+ * is set aside; an area holding nothing else says how many where "Nothing in
+ * it yet." would go (areas.js#areaPrivateWords: `partsLoading`, they haven't
+ * loaded yet; else they aren't available here). `privateRead`: the personal space's
  * trackers were read whole, so one it doesn't hold is gone (areaMembers'
  * option). Without parts the groups are exactly what a folder's always were.
  */
@@ -158,14 +161,13 @@ export function folderGroups(trackers, folders, { withEmpty = false, parts = nul
     if (m.unavailable.length) setAside.set(f.uri, m.unavailable)
     return { ...f, value: { ...f.value, members: m.order } }
   })
-  const words = partsLoading ? AREA_PRIVATE_WORDS.loading : AREA_PRIVATE_WORDS.unavailable
-  return groupsByFolder(trackers, joined, { withEmpty, setAside, words })
+  return groupsByFolder(trackers, joined, { withEmpty, setAside, reason: partsLoading ? 'loading' : 'unavailable' })
 }
 
 // The grouping itself. `setAside`: the URIs each area holds that this device
 // can't draw (its private trackers, not here), so an area holding nothing
-// else is neither called empty nor said to be archived (`words` says why).
-function groupsByFolder(trackers, folders, { withEmpty = false, setAside = null, words = '' } = {}) {
+// else is neither called empty nor said to be archived (`reason` says why).
+function groupsByFolder(trackers, folders, { withEmpty = false, setAside = null, reason = 'unavailable' } = {}) {
   const pool = live(trackers)
   const groups = groupTracks(pool, folders).map((g) => ({
     key: g.key,
@@ -192,17 +194,20 @@ function groupsByFolder(trackers, folders, { withEmpty = false, setAside = null,
       out.push(byKey.get(f.uri))
       continue
     }
-    // groupTracks draws every area with a live tracker in it, so this one has none.
+    // groupTracks draws every area with a live tracker in it, so this one has
+    // none. It may still hold challenges (D-27), counted in its meta, so an
+    // area holding only those is never called empty; the line says the rest.
     const members = f.value?.members || []
     const away = setAside?.get(f.uri) || []
     const archived = members.some((u) => allUris.has(u) && !liveUris.has(u))
-    if (!archived && away.length) {
-      // Its only trackers are private ones this device can't draw: not empty.
-      out.push({ key: f.uri, kind: 'folder', checkinId: null, title: f.value?.name || AREA_WORDS.one, state: 'folder', meta: '', doneAt: '', toGo: 0, trackers: [], empty: words })
-      continue
-    }
-    const empty = archived ? 'Its trackers are archived.' : 'Nothing in it yet.'
-    out.push({ key: f.uri, kind: 'folder', checkinId: null, title: f.value?.name || AREA_WORDS.one, state: 'folder', meta: 'Empty', doneAt: '', toGo: 0, trackers: [], empty })
+    const challenges = new Set(members.filter((u) => typeof u === 'string' && !isSpaceUri(u) && isChallengeUri(u))).size
+    let empty = 'Nothing in it yet.'
+    if (archived) empty = 'Its trackers are archived.'
+    // Its only trackers are private ones this device can't draw: not empty.
+    else if (away.length) empty = areaPrivateWords(away.length, reason)
+    else if (challenges) empty = 'No trackers in it yet.'
+    const meta = challenges ? plural(challenges, 'challenge', 'challenges') : ''
+    out.push({ key: f.uri, kind: 'folder', checkinId: null, title: f.value?.name || AREA_WORDS.one, state: 'folder', meta, doneAt: '', toGo: 0, trackers: [], empty })
   }
   const rest = groups.find((g) => g.kind === 'none')
   if (rest) out.push({ ...rest, title: AREA_WORDS.none })

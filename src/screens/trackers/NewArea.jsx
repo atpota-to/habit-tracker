@@ -3,8 +3,9 @@
 // opens it, in two steps:
 //
 //   Start from   Start empty, or an area template (constants/areaTemplates.js,
-//                each its name and its blurb); a tap on one goes on at once,
-//                the arrow keys only choose (Next goes on)
+//                each its name and its blurb); a choice only chooses, by
+//                pointer or by the arrow keys, and Next (or Enter) goes on,
+//                as New tracker's What kind does
 //   the area     its Name (the template's, to change), and for a template
 //                Its trackers, every one ticked: one you already have joins
 //                the area instead of a second being made
@@ -65,8 +66,8 @@ export default function NewAreaSheet({ open, onClose }) {
     setTried(false)
   }, [open])
 
-  // A step that has just been drawn takes focus (the radio that opened the
-  // second step has gone with the first).
+  // A step that has just been drawn takes focus: its first control (the
+  // choices go with the first step, and Back returns to the one chosen).
   useEffect(() => {
     const want = focusNext.current
     if (!want) return
@@ -82,18 +83,18 @@ export default function NewAreaSheet({ open, onClose }) {
 
   // The second step, from a choice: the template's name and checklist, made
   // afresh unless it is the choice they were last made from (Back, then Next).
-  const goOn = (choice = from) => {
-    const t = choice === EMPTY ? null : getAreaTemplate(choice)
-    setFrom(t ? t.id : EMPTY)
-    if (seeded !== (t ? t.id : EMPTY)) {
-      setName(t ? t.name : '')
-      setDraft(t ? templateDraft(t, { trackers }) : [])
-      setSeeded(t ? t.id : EMPTY)
+  const goOn = () => {
+    const id = template ? template.id : EMPTY
+    setFrom(id)
+    if (seeded !== id) {
+      setName(template ? template.name : '')
+      setDraft(template ? templateDraft(template, { trackers }) : [])
+      setSeeded(id)
       setTried(false)
     }
     // Typing a name is what's left for Start empty; a template's name is
     // there already, so on a touch screen the keyboard stays down.
-    focusNext.current = t && touch ? 'back' : 'name'
+    focusNext.current = template && touch ? 'back' : 'name'
     setStep('area')
   }
   const back = () => {
@@ -130,12 +131,6 @@ export default function NewAreaSheet({ open, onClose }) {
     // The area's page is the confirmation.
     onClose()
     openArea(folder)
-  }
-
-  // A pointer's press on a choice goes on at once; a key's (the arrows move
-  // the choice, and Space makes one) only chooses, and Next goes on.
-  const pressed = (id) => (e) => {
-    if (e.detail > 0) goOn(id)
   }
 
   const choices = useMemo(
@@ -179,13 +174,13 @@ export default function NewAreaSheet({ open, onClose }) {
           <div ref={choicesRef}>
             <ChoiceGroup legend="Start from" value={from} onChange={setFrom}>
               {choices.map((c) => (
-                <ChoiceCard key={c.id} value={c.id} title={c.title} description={c.description} align={c.description ? 'start' : 'center'} onClick={pressed(c.id)} />
+                <ChoiceCard key={c.id} value={c.id} title={c.title} description={c.description} align={c.description ? 'start' : 'center'} />
               ))}
             </ChoiceGroup>
           </div>
         ) : (
           <>
-            {/* Start empty's press brings it in to type into, so the mobile
+            {/* Next's press brings it in to type into, so the mobile
                 autofocus guard (utils/mobileAutofocus.js) leaves its focus. */}
             <Field
               ref={nameRef}

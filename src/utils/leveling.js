@@ -11,6 +11,7 @@
 import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
 import { dailyItemCounts } from './analytics.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
+import { isSpaceDescriptor } from './trackers.js'
 import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 
 // ---- XP weights -------------------------------------------------------------
@@ -194,6 +195,7 @@ export function deriveStats(state = {}) {
       milestones += (t.value?.milestones || []).filter((m) => m.done && !m.trackerUri).length
     }
   }
+  const folders = state.folders || []
   return {
     entries,
     autoEntries,
@@ -202,7 +204,12 @@ export function deriveStats(state = {}) {
     bestStreak: bestStreakOf(trackers, entriesByTracker, now),
     milestones,
     trackers: trackers.length,
-    folders: (state.folders || []).length,
+    // Every folder record scores (XP.folder), as it always has: the areas
+    // and, kept in a group space, the descriptor that names each group you
+    // made (spaceService#writeSpaceDescriptor; never an area, D-27).
+    // `groupNames` counts those, so the breakdown can say which is which.
+    folders: folders.length,
+    groupNames: folders.filter(isSpaceDescriptor).length,
     challengesCreated: (state.challenges || []).length,
     challengesJoined: (state.participations || []).length,
     dashboards: (state.dashboards || []).length,
@@ -234,13 +241,20 @@ function bestStreakOf(trackers, entriesByTracker, now) {
 // only the AppView-visible quantities (see the PARITY note on XP above).
 export function computeXp(stats) {
   const s = stats
+  // The folder records cut in two (the same XP each): the areas, which
+  // Trackers groups by, and the descriptors naming groups you made, so the
+  // line that says "areas" counts only areas.
+  const groupNames = Math.max(0, Math.min(Number(s.folders) || 0, Number(s.groupNames) || 0))
+  const areas = Math.max(0, (Number(s.folders) || 0) - groupNames)
   const sources = [
     { key: 'entry', label: 'Logs', count: s.entries, xp: s.entries * XP.entry },
     { key: 'autoEntry', label: 'Auto-tracked', count: s.autoEntries, xp: s.autoEntries * XP.autoEntry },
     { key: 'activeDay', label: 'Active days', count: s.activeDays, xp: s.activeDays * XP.activeDay },
     { key: 'milestone', label: 'Milestones', count: s.milestones, xp: s.milestones * XP.milestone },
     { key: 'tracker', label: 'Trackers', count: s.trackers, xp: s.trackers * XP.tracker },
-    { key: 'folder', label: 'Areas', count: s.folders, xp: s.folders * XP.folder },
+    { key: 'folder', label: 'Areas', count: areas, xp: areas * XP.folder },
+    // `each`: the weight, for a source whose key isn't in XP.
+    { key: 'groupFolder', label: 'Groups you named', count: groupNames, xp: groupNames * XP.folder, each: XP.folder },
     { key: 'challengeCreated', label: 'Challenges started', count: s.challengesCreated, xp: s.challengesCreated * XP.challengeCreated },
     { key: 'challengeJoined', label: 'Challenges joined', count: s.challengesJoined, xp: s.challengesJoined * XP.challengeJoined },
     { key: 'follow', label: 'Following', count: s.follows, xp: s.follows * XP.follow },

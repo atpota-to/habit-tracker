@@ -3488,9 +3488,7 @@ export async function deleteTracker(tracker) {
   for (const f of affected) {
     await updateFolder(f, { members: (f.value?.members || []).filter((m) => m !== tracker.uri) })
   }
-  for (const f of areasContaining(tracker.uri)) {
-    await setAreaMembers(f, editableOrder(f).filter((m) => m !== tracker.uri))
-  }
+  await dropFromAreas(tracker.uri)
   // And from every check-in that asked about it (one write of the setup record).
   // Past occurrences keep the URI: they're history. A setup that can't be read
   // keeps it too; the check-in skips a missing tracker when it asks.
@@ -3551,6 +3549,26 @@ const withoutUndefined = (record) => {
 function editableOrder(folder) {
   if (state.loadedAt == null) return joinedOrder(folder, folderPartOf(folder))
   return areaMembersOf(folder).order
+}
+// A folder's members as its record lists them.
+const rawMembersOf = (f) => (Array.isArray(f?.value?.members) ? f.value.members : [])
+// An area with no private part held whose folder names no space: the store's
+// own edits of its members (a tracker's areas, a delete's cascade) take the
+// raw path, so it is written exactly as a folder always was (a member the
+// store doesn't hold, or one that is neither a tracker nor a challenge, keeps
+// its place). The area page's edits start from the join (useArea).
+const isPlainArea = (f) => !folderPartOf(f) && !rawMembersOf(f).some((u) => isSpaceUri(u))
+
+// Take `uri` (a tracker or a challenge) out of every area holding it (D-27;
+// one kept in the personal space is found through its area's part): a plain
+// area by its raw members, filtered as a folder always was; any other
+// through setAreaMembers' split.
+async function dropFromAreas(uri) {
+  for (const f of areasContaining(uri)) {
+    const cur = currentFolder(f.uri) || f
+    if (isPlainArea(cur)) await writeFolderRaw(cur, { members: rawMembersOf(cur).filter((m) => m !== uri) })
+    else await setAreaMembers(cur, editableOrder(cur).filter((m) => m !== uri))
+  }
 }
 
 // Folders are created in the public repo (a group's descriptor folder is
@@ -3677,9 +3695,13 @@ async function writeFolderRaw(cur, fields, { clean = false } = {}) {
 // public members, when they changed (or `extra`, its name and description,
 // is given), and the part the whole order, when it changed and the part may
 // be written (areaGateFor 'ready'); a part held is deleted once no member is
-// private, and where no part can be written it is left as it is. A member
-// kept in the personal space that the area didn't hold, added while its part
-// can't be written, is left out and said (`refused`).
+// private, and where no part can be written it is left as it is on the host
+// (the copy this device holds follows the edit, below). A member kept in the
+// personal space that the area didn't hold, added while its part can't be
+// written, is left out and said (`refused`). A personal-space tracker that
+// a folder written before the leak rule lists can't be kept anywhere while
+// the part can't be written: an edit that would drop it is refused whole,
+// and said (where the part can be written, the split moves it there).
 async function writeArea(cur, order, extra = {}) {
   const collection = svc.TRACKER_COLLECTIONS.folder
   const rkey = folderRkeyOf(cur)
@@ -3687,26 +3709,48 @@ async function writeArea(cur, order, extra = {}) {
   const held = folderPartOf(cur)
   const gate = areaGateFor(cur)
   const list = uriList(order)
+  const curMembers = rawMembersOf(cur)
+  if (gate !== 'ready') {
+    const inPart = new Set(held ? uriList(held.value?.members) : [])
+    const stranded = curMembers.filter((u) => inPersonalSpace(u) && list.includes(u) && !inPart.has(u))
+    if (stranded.length) {
+      pushToast(privateUnsavedWords(trackerNamesOf(stranded), gate), 'error')
+      return { ok: false, refused: stranded }
+    }
+  }
   const before = gate === 'ready' ? null : editableOrder(cur)
   const refused = before ? list.filter((u) => inPersonalSpace(u) && !before.includes(u)) : []
-  const split = splitMembers(refused.length ? list.filter((u) => !refused.includes(u)) : list, { partSpace })
+  const kept = refused.length ? list.filter((u) => !refused.includes(u)) : list
+  const split = splitMembers(kept, { partSpace })
   const group = split.dropped.filter((u) => !inPersonalSpace(u))
-  const curMembers = Array.isArray(cur.value?.members) ? cur.value.members : []
   const hasExtra = Object.keys(extra).length > 0
   const record = hasExtra || !sameList(split.folderMembers, curMembers) ? withoutUndefined({ ...cur.value, ...extra, members: split.folderMembers, $type: collection, updatedAt: nowIso() }) : null
   if (record && refusesPublicFolder(record, rkey)) return { ok: false, refused: [] }
   let partRow = null
   let dropPart = null
+  let heldCopy = null
   if (split.part === 'put' && gate === 'ready') {
     if (!held || !sameList(uriList(held.value?.members), split.partMembers)) {
       const value = folderPartFor(cur, split.partMembers, { prior: held?.value })
       if (value) partRow = { uri: folderPartUri(partSpace, cur), cid: held?.cid ?? null, rkey, space: partSpace, value }
     }
   } else if (split.part === 'delete' && held) dropPart = held
+  else if (split.part === 'keep' && held) {
+    // No part space here: the part on the host is never written, but the copy
+    // this device holds takes the edit's order (never queued, its stamps
+    // kept), so the join here draws what was done here, a move above all. A
+    // load that reads the part replaces the copy; there the part's own order
+    // wins (docs/SPACES.md "Areas").
+    const members = kept.filter((u) => !isSpaceUri(u) || inPersonalSpace(u))
+    if (members.some(inPersonalSpace) && !sameList(uriList(held.value?.members), members)) {
+      heldCopy = { ...held, rkey: partRkey(held), space: spaceOf(held), value: { ...held.value, members } }
+    }
+  }
   const patch = {}
   if (record) patch.folders = state.folders.map((f) => (f.uri === cur.uri ? { ...f, value: record } : f))
   if (partRow) patch.folderParts = withPartRow(state.folderParts, partRow)
   else if (dropPart) patch.folderParts = withoutPartRow(state.folderParts, partRkey(dropPart), spaceOf(dropPart))
+  else if (heldCopy) patch.folderParts = withPartRow(state.folderParts, heldCopy)
   if (Object.keys(patch).length) {
     set(patch)
     persist()
@@ -3740,8 +3784,13 @@ export async function setAreaMembers(folder, order) {
 }
 
 // An area with `members` in `fields` takes them as its whole order
-// (setAreaMembers' write, its name and description with it); without, only
-// the folder is written and the part is left as it is. Any other folder (a
+// (setAreaMembers' write, its name and description with it; a plain area
+// given no space member is written as a folder always was); without, only
+// the folder is written and the part is left as it is, unless the folder
+// was written before the leak rule and names a space: then its whole order
+// goes through the split, so the edit moves a private tracker to the part
+// (or, where the part can't be written, is refused and said). → writeArea's
+// { ok, refused } for an area written through it. Any other folder (a
 // group's descriptor) as it always was.
 export async function updateFolder(folder, fields = {}) {
   if (noAccount()) return
@@ -3750,18 +3799,22 @@ export async function updateFolder(folder, fields = {}) {
   const { members, ...rest } = fields
   const extra = areaDetails(rest)
   if ('members' in fields) {
-    await writeArea(cur, members, extra)
-    return
+    const list = Array.isArray(members) ? members : []
+    if (isPlainArea(cur) && !list.some((u) => isSpaceUri(u))) return writeFolderRaw(cur, { ...extra, members }, { clean: true })
+    return writeArea(cur, members, extra)
   }
+  if (rawMembersOf(cur).some((u) => isSpaceUri(u))) return writeArea(cur, editableOrder(cur), extra)
   return writeFolderRaw(cur, extra, { clean: true })
 }
 
 // Add/remove a member (tracker or challenge AT-URI) from a folder. An area's
 // is toggled in its joined order (a new one at the end), so the trackers its
-// part holds stay where they are.
+// part holds stay where they are; a plain area's (no part, no space named),
+// given a public member, in its raw members, as a folder always was.
 export function toggleFolderMember(folder, memberUri) {
+  if (noAccount()) return Promise.resolve({ ok: false, refused: [] })
   const cur = currentFolder(folder.uri) || folder
-  if (isArea(cur)) {
+  if (isArea(cur) && (!isPlainArea(cur) || isSpaceUri(memberUri))) {
     const order = editableOrder(cur)
     const next = order.includes(memberUri) ? order.filter((m) => m !== memberUri) : [...order, memberUri]
     return setAreaMembers(cur, next)
@@ -3771,9 +3824,15 @@ export function toggleFolderMember(folder, memberUri) {
   return updateFolder(cur, { members: next })
 }
 
-// Deleting an area deletes its private part too: the one held, else (where
-// the personal space can be reached) one this device hasn't read, blindly
-// (a part that isn't there is no failure). → { folder, part } for an Undo
+// Deleting an area deletes its private part too, where a part may be written
+// (areaGateFor 'ready'): the one held, else (the parts read whole this
+// session, none held for it) one made since on another device, blindly (a
+// part that isn't there is no failure). Elsewhere no part is deleted: before
+// the parts are read ('loading') Undo couldn't put back one this device
+// hasn't seen, and where spaces don't work ('unavailable') the part is never
+// written; the copy held here is dropped (Undo puts it back), and the sweep
+// after a whole load where the parts are read (partsOfGoneFolders) deletes
+// the part once its folder is gone. → { folder, part } for an Undo
 // (restoreArea); a group's descriptor as it always was.
 export async function deleteFolder(folder) {
   if (noAccount()) return
@@ -3787,7 +3846,7 @@ export async function deleteFolder(folder) {
   }
   const rkey = folderRkeyOf(cur)
   const held = folderPartOf(cur)
-  const partSpace = held?.space || privatePartSpace()
+  const partSpace = areaGateFor(cur) === 'ready' ? held?.space || privatePartSpace() : null
   set({ folders: state.folders.filter((f) => f.uri !== cur.uri), ...(held ? { folderParts: withoutPartRow(state.folderParts, partRkey(held), spaceOf(held)) } : {}) })
   persist()
   await enqueueDelete(collection, rkey, null)
@@ -3799,8 +3858,9 @@ export async function deleteFolder(folder) {
  * Undo an area's delete (deleteFolder's result): the folder back at its own
  * rkey (its createdAt kept, updatedAt now), and its part where one was held
  * and the personal space can be written. Each put takes the key its delete
- * was queued under, so a delete still queued is replaced. → the folder, or
- * null.
+ * was queued under, so a delete still queued is replaced. Where no part can
+ * be written, the delete queued none, so the copy held here comes back as it
+ * was, never queued. → the folder, or null.
  */
 export async function restoreArea({ folder, part } = {}) {
   if (noAccount()) return null
@@ -3812,15 +3872,20 @@ export async function restoreArea({ folder, part } = {}) {
   const record = { ...folder.value, members, $type: collection, updatedAt: nowIso() }
   const partSpace = privatePartSpace()
   let partRow = null
+  let heldCopy = null
   if (part?.value && partSpace) {
     // The space its delete was queued in, so the put replaces it.
     const dest = isPersonalSpaceUri(spaceOf(part), did) ? spaceOf(part) : partSpace
     const value = folderPartFor(folder, part.value.members, { prior: part.value })
     if (value) partRow = { uri: folderPartUri(dest, folder), cid: null, rkey, space: dest, value }
+  } else if (part?.value) {
+    const copy = partOfFolder([part], folder)
+    if (copy) heldCopy = { ...copy, rkey: partRkey(copy), space: spaceOf(copy) }
   }
   if (refusesPublicFolder(record, rkey)) return null
   const restored = { uri: folder.uri, cid: folder.cid ?? null, rkey, value: record }
-  set({ folders: [restored, ...state.folders.filter((f) => f.uri !== folder.uri)], ...(partRow ? { folderParts: withPartRow(state.folderParts, partRow) } : {}) })
+  const partBack = partRow || heldCopy
+  set({ folders: [restored, ...state.folders.filter((f) => f.uri !== folder.uri)], ...(partBack ? { folderParts: withPartRow(state.folderParts, partBack) } : {}) })
   persist()
   await enqueuePut(collection, rkey, record, null)
   if (partRow) await enqueuePut(C_.folderPart, rkey, partRow.value, partRow.space, { after: true })
@@ -3888,6 +3953,8 @@ export async function deleteChallenge(challenge) {
   set({ challenges: state.challenges.filter((c) => c.uri !== challenge.uri) })
   persist()
   await enqueueDelete(collection, challenge.rkey, spaceOf(challenge))
+  // And from every area that held it (D-27), as a deleted tracker is.
+  await dropFromAreas(challenge.uri)
 }
 
 // Join a challenge by writing a participant record to my own repo, binding one
@@ -3994,6 +4061,9 @@ export async function leaveChallenge(challengeUri) {
   set({ participations: state.participations.filter((p) => p.uri !== mine.uri) })
   persist()
   await enqueueDelete(collection, mine.rkey, spaceOf(mine))
+  // Someone else's challenge leaves your list with it, so it leaves your
+  // areas too (D-27); one of your own stays in both.
+  if (!state.challenges.some((c) => c.uri === challengeUri)) await dropFromAreas(challengeUri)
 }
 
 // ---- comments (reply on a tracker/entry/challenge) ----

@@ -11,6 +11,7 @@
 //
 //   AREA_WORDS          the nouns and the shared phrases ("Area", "an area", "In no area")
 //   AREA_PRIVATE_WORDS  why an area's private trackers can't be drawn or saved here
+//   areaPrivateWords    the same, counted ("1 private tracker isn’t available here.")
 //   isAreaFolder        a public folder in the owner's repo (never a group's descriptor)
 //   areaFolders         the folders that are areas
 //   areaPath            an area's page (its permalink), only ever for a public folder
@@ -75,7 +76,8 @@ export const AREA_WORDS = Object.freeze({
 /**
  * Why an area's private trackers aren't drawn (`unavailable`: spaces don't
  * work on this device, or there is no personal space; `loading`: the
- * personal space hasn't been read yet).
+ * personal space hasn't been read yet), uncounted. Where the count is known
+ * (an area's page, Trackers grouped by area), areaPrivateWords says how many.
  */
 export const AREA_PRIVATE_WORDS = Object.freeze({
   unavailable: 'Its private trackers aren’t available here.',
@@ -411,6 +413,23 @@ export function areaReading(model) {
   if (challenges) parts.push(plural(challenges, 'challenge'))
   if (parts.length) return parts.join(' and ')
   return (model?.unavailable || []).length ? '' : 'No trackers yet'
+}
+
+/**
+ * How many of an area's private trackers this device can't draw, in words,
+ * so a head's count and the line under it add up to what the area holds:
+ * "1 private tracker isn’t available here.", "2 private trackers haven’t
+ * loaded yet." `reason` is 'loading' (the personal space hasn't been read
+ * yet) or 'unavailable' (spaces don't work here, or there is no personal
+ * space). '' for none.
+ */
+export function areaPrivateWords(count, reason = 'unavailable') {
+  const n = Math.max(0, Math.floor(Number(count) || 0))
+  if (!n) return ''
+  const one = n === 1
+  const what = plural(n, 'private tracker')
+  if (reason === 'loading') return `${what} ${one ? 'hasn’t' : 'haven’t'} loaded yet.`
+  return `${what} ${one ? 'isn’t' : 'aren’t'} available here.`
 }
 
 /**

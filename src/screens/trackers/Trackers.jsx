@@ -8,7 +8,7 @@
 // with no check-ins has the whole app here. Grouped by area, the list is
 // where areas are made (FolderTools: New area), each area's heading links to
 // its page (where its trackers, order, name and Delete are changed), and an
-// empty area keeps its heading here.
+// empty area keeps its heading here, under "Every tracker is archived" too.
 import { useId, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Button, Disclosure, Empty, Icons, Loading, PageBody, Select, SkeletonRow } from '../../ui'
@@ -162,6 +162,30 @@ function GroupTitle({ id, group }) {
   )
 }
 
+/**
+ * A group as a section: its heading (an area's a link to its page) and its
+ * rows, or the line that says why it has none.
+ */
+function GroupSection({ group: g, titleId, rowProps }) {
+  return (
+    <section className={s.group} aria-labelledby={g.title ? `${titleId}-${g.key}` : undefined} aria-label={g.title ? undefined : 'Your trackers'}>
+      {g.title && (
+        <div className={s.groupHead}>
+          <GroupTitle id={`${titleId}-${g.key}`} group={g} />
+          {g.meta && <span className={s.groupMeta}>{g.meta}</span>}
+        </div>
+      )}
+      {g.trackers.length ? (
+        <ul role="list" className={s.rows}>
+          <Rows list={g.trackers} {...rowProps} />
+        </ul>
+      ) : (
+        <p className={s.groupEmpty}>{g.empty || 'Nothing in it yet.'}</p>
+      )}
+    </section>
+  )
+}
+
 function Rows({ list, store, now, running, liveFor }) {
   const partsState = usePartsState()
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
@@ -209,6 +233,10 @@ export default function Trackers() {
   const rowProps = { store, now, running, liveFor }
   // Grouped by area, New area: in the tools row on desktop, at the list's end on a phone.
   const byFolder = view.group === 'folder'
+  // Grouped by area with every tracker archived, the areas keep their
+  // headings (each the way to its page, which may hold challenges too),
+  // each saying why it draws no rows ("Its trackers are archived.").
+  const archivedAreas = allArchived && byFolder ? groups.filter((g) => g.kind === 'folder') : []
   const archivedFold = archived.length > 0 && (
     <Disclosure
       key={searching ? 'archived-search' : 'archived'}
@@ -254,6 +282,9 @@ export default function Trackers() {
                 <Empty className={s.empty} title={archived.length === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}>
                   Unarchive one to log it again, or make a new one.
                 </Empty>
+                {archivedAreas.map((g) => (
+                  <GroupSection key={g.key} group={g} titleId={titleId} rowProps={rowProps} />
+                ))}
                 {archivedFold}
               </div>
             ) : (
@@ -285,21 +316,7 @@ export default function Trackers() {
                           </ul>
                         </Disclosure>
                       ) : (
-                        <section key={g.key} className={s.group} aria-labelledby={g.title ? `${titleId}-${g.key}` : undefined} aria-label={g.title ? undefined : 'Your trackers'}>
-                          {g.title && (
-                            <div className={s.groupHead}>
-                              <GroupTitle id={`${titleId}-${g.key}`} group={g} />
-                              {g.meta && <span className={s.groupMeta}>{g.meta}</span>}
-                            </div>
-                          )}
-                          {g.trackers.length ? (
-                            <ul role="list" className={s.rows}>
-                              <Rows list={g.trackers} {...rowProps} />
-                            </ul>
-                          ) : (
-                            <p className={s.groupEmpty}>{g.empty || 'Nothing in it yet.'}</p>
-                          )}
-                        </section>
+                        <GroupSection key={g.key} group={g} titleId={titleId} rowProps={rowProps} />
                       ),
                     )}
                     {byFolder && phone && !searching && <NewFolderButton className={s.addBelow} />}

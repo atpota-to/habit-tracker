@@ -203,12 +203,23 @@ export function EngagementChoice({ value = '', onChange, defaultEngagement = 'ev
 }
 
 /**
+ * What a tracker kept in your private space can't see from its Areas
+ * choice (D-27): an area is a public record, its name with it, while the
+ * tracker's place in it is kept in the area's private part. It offers no
+ * space, so the not-encrypted sentence stays with the tracker's visibility
+ * (its Sharing, or New tracker's Who can see it).
+ */
+export const AREA_NAME_PUBLIC_NOTE = 'An area’s name is in the public record. Which areas this tracker is in stays in your private space.'
+
+/**
  * The areas it is in (D-27: a grouping on Trackers with a page of its own;
  * the record is a folder), a checkbox each, and a new area made with it
  * inside. `folders` are only the areas it can be in (trackerForm's
  * folderChoices). A tracker in a group's space can't be in one, nor one in
  * the personal space where its area's private part can't be written, and
- * each says why in place of the choices.
+ * each says why in place of the choices. One in the personal space that
+ * can be in one says, under the choices, that an area's name is public
+ * (AREA_NAME_PUBLIC_NOTE), tied to the New area field.
  *
  * @param {{ folders: object[], value: string[], onChange: (uris: string[]) => void,
  *   newFolder: string, onNewFolder: (name: string) => void,
@@ -218,6 +229,7 @@ export function EngagementChoice({ value = '', onChange, defaultEngagement = 'ev
  *   area's private part can be written here
  */
 export function FolderChoice({ folders = [], value = [], onChange, newFolder = '', onNewFolder, spaceKind = null, partWritable = false, legend = 'Areas' }) {
+  const noteId = useId()
   const why = spaceKind === 'group' ? AREA_CHOICE_NOTES.group : spaceKind && !partWritable ? AREA_CHOICE_NOTES.personal : ''
   if (why) {
     return (
@@ -227,6 +239,13 @@ export function FolderChoice({ folders = [], value = [], onChange, newFolder = '
       </div>
     )
   }
+  // Kept in your private space: an area it is in is still a public record, named.
+  const publicName = spaceKind === 'personal'
+  const nameNote = publicName && (
+    <p id={noteId} className={s.note}>
+      {AREA_NAME_PUBLIC_NOTE}
+    </p>
+  )
   const field = (
     <Field
       label="New area"
@@ -235,6 +254,7 @@ export function FolderChoice({ folders = [], value = [], onChange, newFolder = '
       maxLength={100}
       placeholder={folders.length ? undefined : 'Body'}
       autoComplete="off"
+      aria-describedby={publicName ? noteId : undefined}
       onChange={(e) => onNewFolder(e.target.value)}
       onKeyDown={(e) => {
         // Enter here never submits the page.
@@ -247,6 +267,7 @@ export function FolderChoice({ folders = [], value = [], onChange, newFolder = '
       <div className={s.group}>
         <span className={s.legendLike}>{legend}</span>
         {field}
+        {nameNote}
       </div>
     )
   }
@@ -264,6 +285,7 @@ export function FolderChoice({ folders = [], value = [], onChange, newFolder = '
         ))}
       </CheckboxList>
       {field}
+      {nameNote}
     </div>
   )
 }
