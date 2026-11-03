@@ -13,6 +13,7 @@
 //   logLabel(...)                "Log 5.9 km", "Set to 6 glasses", "Log Good"
 //   sheetHeading(t, entries)     "Log Run" and "This week: 14.1 of 20 km"
 //   privacyFor(t, what)          "Run is public, so this entry and its note will be too."
+//                                (a form's own column visibilities named first, P8.3)
 //
 // The sum-goal rule (data-map §2.2): for a tracker whose goal sums (Run: 20 km
 // a week) the amount is ADDED to the day ("Log 5.9 km" on a day with 3 km
@@ -56,6 +57,8 @@ import {
   storedToDisplayNumber,
 } from './figures.js'
 import { inputText, storedDelta, typedToStored } from './figureHelpers.js'
+import { fieldVisibility, hasFieldVisibility, trackerVisibility } from './fieldPrivacy.js'
+import { SPACE_COPY } from '../constants/spaces.js'
 
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
 const round = (n, d = 6) => Math.round(n * 10 ** d) / 10 ** d
@@ -444,13 +447,62 @@ export function sheetHeading(tracker, entries = [], { now = new Date(), edit = f
  * The sheet's one privacy sentence (spec §7): `{ kind: 'public' |
  * 'off-profile' | 'space', text }`. `what` names what is written ("entry and
  * its note", "match").
+ *
+ * A form whose columns have a visibility of their own (D-26, P8.3) names
+ * them first and the tracker's word goes to the rest, on spec §7's pattern
+ * ("Mood is off your profile. The rest is public."), as the check-in
+ * summary does: "Calories is off your profile but can still be looked up,
+ * and Heart rate is kept in your private space. The rest of this entry and
+ * its note will be public." and then the not-encrypted sentence when a
+ * column is kept in your private space. On a tracker off your profile only
+ * the private columns differ: "Heart rate is kept in your private space.
+ * The rest of this entry is off your profile and can still be looked up."
+ * Every other tracker reads as before.
  */
 export function privacyFor(tracker, what = 'entry and its note') {
   const name = tracker?.value?.name || 'This tracker'
   const vis = visibilityOf(tracker)
-  if (vis.kind === 'public') return { kind: 'public', text: `${name} is public, so this ${what} will be too.` }
-  if (vis.kind === 'space') return { kind: 'space', text: `${name} is in a private space, so only its members can ask for this ${what.split(' ')[0]}.` }
-  return { kind: 'off-profile', text: `${name} is off your profile, so this ${what.split(' ')[0]} is too. It can still be looked up.` }
+  const noun = what.split(' ')[0]
+  if (vis.kind === 'space') return { kind: 'space', text: `${name} is in a private space, so only its members can ask for this ${noun}.` }
+  const kind = vis.kind === 'public' ? 'public' : 'off-profile'
+  const cols = columnPrivacy(tracker)
+  if (!cols) {
+    const text = kind === 'public' ? `${name} is public, so this ${what} will be too.` : `${name} is off your profile, so this ${noun} is too. It can still be looked up.`
+    return { kind, text }
+  }
+  const rest = kind === 'public' ? `The rest of this ${what} will be public.` : `The rest of this ${noun} is off your profile and can still be looked up.`
+  return { kind, text: [cols.said, rest, cols.kept ? SPACE_COPY.notEncrypted : ''].filter(Boolean).join(' ') }
+}
+
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+// Up to three columns by name, else counted ("four columns").
+const namedColumns = (names) => (names.length <= 3 ? andList(names) : `${NUMBER_WORDS[names.length] || names.length} columns`)
+const isAre = (names) => (names.length === 1 ? 'is' : 'are')
+
+// privacyFor's words for a form's own column visibilities, or null when none
+// differs from the tracker: `{ said, kept }`, `said` the columns off your
+// profile (on a public tracker), then the ones kept in your private space,
+// as one sentence; `kept` whether any is (the not-encrypted sentence follows).
+function columnPrivacy(tracker) {
+  if (!hasFieldVisibility(tracker)) return null
+  const vis = trackerVisibility(tracker)
+  const kept = []
+  const off = []
+  for (const f of Array.isArray(tracker?.value?.fields) ? tracker.value.fields : []) {
+    if (!f || typeof f !== 'object') continue
+    const label = String(f.label || f.key || '').trim() || 'A column'
+    const v = fieldVisibility(tracker, f)
+    if (v === 'private') kept.push(label)
+    else if (v === 'unlisted' && vis === 'public') off.push(label)
+  }
+  const parts = [
+    off.length ? `${namedColumns(off)} ${isAre(off)} off your profile but can still be looked up` : '',
+    kept.length ? `${namedColumns(kept)} ${isAre(kept)} kept in your private space` : '',
+  ].filter(Boolean)
+  if (!parts.length) return null
+  const words = parts.join(', and ')
+  return { said: `${words.charAt(0).toUpperCase()}${words.slice(1)}.`, kept: kept.length > 0 }
 }
 
 /**

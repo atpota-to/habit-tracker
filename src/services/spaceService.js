@@ -10,7 +10,7 @@
 // may assume support: call `probeSupport` first and degrade to the public
 // network. Read docs/SPACES.md.
 
-import { SPACE_TYPES, PERSONAL_SKEY, POLICY, APP_ACCESS } from '../constants/spaces.js'
+import { SPACE_TYPES, PERSONAL_SKEY, POLICY, APP_ACCESS, spaceAcceptsCollection } from '../constants/spaces.js'
 import { buildSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { generateTid } from '../utils/tid.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerService.js'
@@ -387,6 +387,14 @@ async function loadOwnSpaceCollection(agent, did, space, collection) {
  * But empty is not the same as absent: every collection whose read failed is
  * named in `failed` (NSIDs), so the caller can keep what it already holds for
  * it and never read a blip as "this record was deleted".
+ *
+ * `parts` is the private parts of public form rows (D-26, P8.3:
+ * to.atpota.tracker.entryPart, { uri, cid, rkey, space, value }), read only
+ * from a space whose type declares the collection, which is the personal
+ * space alone; a group space makes no request and returns []. They are read
+ * as a list of their own, never through loadSpaceEntriesByTracker: a part's
+ * `tracker` names a PUBLIC tracker, so grouping parts by it would replace
+ * that tracker's public entries.
  */
 export async function loadSpaceBundle(agent, did, space) {
   const failed = []
@@ -395,7 +403,9 @@ export async function loadSpaceBundle(agent, did, space) {
       failed.push(collection)
       return empty
     })
-  const [trackers, entriesByTracker, folders, challenges, participations] = await Promise.all([
+  const PART = TRACKER_COLLECTIONS.entryPart
+  const readsParts = spaceAcceptsCollection(parseSpaceUri(space)?.type, PART)
+  const [trackers, entriesByTracker, folders, challenges, participations, parts] = await Promise.all([
     loadSpaceTrackers(agent, did, space, {
       onError: (substrate) => {
         failed.push(TRACKER_COLLECTIONS[substrate])
@@ -409,8 +419,9 @@ export async function loadSpaceBundle(agent, did, space) {
     read(TRACKER_COLLECTIONS.folder, loadSpaceFolders(agent, did, space), []),
     read(TRACKER_COLLECTIONS.challenge, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challenge), []),
     read(TRACKER_COLLECTIONS.challengeParticipant, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challengeParticipant), []),
+    readsParts ? read(PART, loadOwnSpaceCollection(agent, did, space, PART), []) : [],
   ])
-  return { space, trackers, entriesByTracker, folders, challenges, participations, failed: [...new Set(failed)] }
+  return { space, trackers, entriesByTracker, folders, challenges, participations, parts, failed: [...new Set(failed)] }
 }
 
 /**

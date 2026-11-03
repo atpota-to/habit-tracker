@@ -52,7 +52,7 @@ Both are declared as `"type": "space"` lexicons in `lexicons/`, which is also wh
 
 | Type | Key | What's in it |
 | --- | --- | --- |
-| `to.atpota.tracker.personal` | `self` | One private space per account: your trackers, entries and folders, off the firehose. |
+| `to.atpota.tracker.personal` | `self` | One private space per account: your trackers, entries and folders, off the firehose, and the private parts of your public form rows (below). |
 | `to.atpota.tracker.group` | TID | A space several people share. Trackers, entries, folders, comments, and a challenge plus its participants. |
 
 `SPACE_COLLECTIONS` in `src/constants/spaces.js` mirrors each declaration's
@@ -163,6 +163,210 @@ alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed a
 offers Check again, except for gate 1, where only signing out and back in once
 the backend has it on will help.
 
+## Private fields (P8.3, D-26)
+
+A tracker in a space is private as a whole. A public form can also keep some
+of its columns private: a ride's heart rate beside its public distance. The
+rules are `src/utils/fieldPrivacy.js` (pure, frozen with `units.js`,
+`figures.js` and `trackerMetrics.js`, asserted by
+`scripts/check-private-fields.mjs`); the store only routes.
+
+### A column's visibility
+
+A form (dataset) column's `#field` may carry `visibility`: `public`,
+`unlisted` or `private` (knownValues, no default). Absent means public, the
+opposite of a tracker, whose absent visibility reads off your profile. Only
+form columns take it: a number or time tracker has one figure, which the
+tracker's own visibility covers, and the challenge's and game's copies of
+`#field` never carry it. The words are the tracker's (`FIELD_VISIBILITY_WORDS`):
+Public, Off your profile, A private space.
+
+- **Never more visible than its tracker** (`fieldVisibility`, the only copy of
+  the rule). On an unlisted tracker a public column reads off your profile; on
+  a tracker in a space every column is private already, so the control isn't
+  offered (`visibilityChoicesFor` returns `[]`).
+- **Off your profile** keeps the value in the public entry and out of this
+  app's broadcast surfaces: the Friends feeds and their cards, public profiles
+  and their tiles, Bluesky posts and OG cards. It hides nothing from anyone
+  who reads the record, and the settings say so (`FIELD_PRIVACY_NOTES.unlisted`).
+- **A private space** keeps the value out of every public record. It is
+  offered only where spaces work (the space store's `supported`, as New
+  tracker's Who can see it decides), and its card ends with
+  `SPACE_COPY.notEncrypted`. The column's name, unit, goal and metrics stay in
+  the public tracker record (`FIELD_PRIVACY_NOTES.private`); private
+  definitions could come later.
+- **The backstop.** `cleanFieldPrivacy(substrate, record, { inSpace })` runs
+  on every create and update and only ever deletes keys: a `public` or unknown
+  value (absent means public), any visibility on a tracker in a space, and any
+  on another substrate's columns.
+
+### The part
+
+A row with private values is two records with the same rkey:
+
+```
+at://{did}/to.atpota.tracker.entry/{rkey}
+    the public entry: the public and off-your-profile values
+at://{did}/space/to.atpota.tracker.personal/self/{did}/to.atpota.tracker.entryPart/{rkey}
+    its private part: the private values
+```
+
+The part (`lexicons/to.atpota.tracker.entryPart.json`, `PART_COLLECTION`,
+`TRACKER_COLLECTIONS.entryPart`) is `{ entry, tracker, fields, createdAt,
+updatedAt? }`: `entry` is the public entry's at:// URI, `tracker` the public
+tracker's, and `fields` the private values as the entry's `#fieldValue`
+items (at most 32). It lives only in the owner's personal space
+(`to.atpota.tracker.personal`, skey `self`). `SPACE_COLLECTIONS[personal]`
+and the personal declaration's `collections` end with it; the group
+declaration doesn't name it, so a part can't follow anything into a group
+space (`scripts/validate-lexicons.js` asserts both lists item for item).
+
+**The leak rule holds one way.** A private record may name a public one,
+never the reverse: the part names its entry and its tracker, and the entry
+never names its part (no URI, no flag, no count of private values).
+`partFor` refuses to build a part that would name a space record, and
+`isPartRow` ignores one that does, one kept outside a personal space, or one
+whose rkey isn't its entry's.
+
+### Writes
+
+`addRow`, `editRow` and `deleteRow` write every form row (the log sheet,
+History's edit, the check-in's workout card, Log the same again), and each
+splits the row by its columns' visibility at write time (`splitRow`): the
+entry gets the public and off-your-profile values, the part the private ones.
+A row with no private value writes no part, and a form with no private column
+writes exactly what it always did.
+
+- **Both ride the outbox, each keyed to its own repo.** The entry's op is
+  `did::to.atpota.tracker.entry::rkey`; the part's is
+  `did::<personal space>::to.atpota.tracker.entryPart::rkey`, queued with
+  `enqueuePut(entryPart, rkey, part, <the personal space>)`, so the two
+  coalesce apart and the drain sends the part through `com.atproto.space.*`.
+  `privatePartSpace()` (exported from `trackerStore.js`) is where a part
+  goes: this account's personal space, or null where spaces don't work on
+  this device or the space hasn't been made. The store never makes it: a
+  Save in a tracker's settings or New tracker that makes a column private
+  calls `ensurePersonalSpace` first (NET; offline it says so and writes
+  nothing).
+- **Backstops at enqueue.** A part bound anywhere but the personal space is
+  refused, and so is a public entry carrying a private column's value its
+  stored entry didn't already hold ("A change that would have made private
+  space data public wasn’t saved."). The flush drops a queued part bound
+  anywhere else without sending it. A host that answers a space write with
+  a 501 (or `MethodNotImplemented`) is permanent too: no retry changes it, so
+  the op is dropped like a 4xx rather than holding every op queued behind it.
+- **Edits re-split by the current visibility** (`resplitRow`): the part is
+  put when its values change and deleted when the edit leaves none. A column
+  whose visibility changes applies to rows written from then on; a row
+  already written keeps its values where they are until it is edited.
+- **Why an edit can wait.** `state.partsAt` is when this session last read
+  the personal space's parts whole (ms), or null. It is never restored from
+  the snapshot. An edit moves a private value only when the part is
+  writable: the personal space is known here, and either the row carries its
+  part or the parts were read whole this session. Otherwise (a cold start
+  before that read, or spaces off) `resplitRow(…, { writable: false })` keeps
+  every private value, and every key the part holds, exactly where it was,
+  and the private inputs are locked with their reason
+  (`privateInputLocks`). Without the wait, an edit made from the snapshot
+  could write a part over one it hadn't read, or leave one it didn't know of.
+
+### Reads and the owner's join
+
+The owner's `load()` reads the parts with the rest of the space data:
+`spaceService.loadSpaceBundle` reads `entryPart` only from a space whose type
+declares it (the personal space), and `trackerStore.mergeSpaceData` gathers
+them into `state.entryParts` (rows `{ uri, cid, rkey, space, value }`), as a
+list of their own and never through `loadSpaceEntriesByTracker` (a part's
+`tracker` names a public tracker, so grouping parts by it would replace that
+tracker's public rows). After
+the outbox overlay, which rebuilds a queued row from its public record alone,
+`joinEntryParts` joins each part to its entry by tracker and rkey, so the
+owner's screens, metrics, goals, exports and History read whole rows. A
+joined row keeps the merged values in `value.fields` and carries `part` (the
+part's row plus `entryFields`, the entry's own fields as stored); a row
+without one has no `part` key. Every write that re-puts a row, and every
+broadcast surface, starts from `publicValueOf(row)` or `unjoinRow(row)`,
+never from `row.value`.
+
+- A part whose entry is gone is ignored. A failed part read keeps the parts
+  the store held, never marks the load partial and never stamps `partsAt`.
+- `entryParts` and the joined rows are in the snapshot on the owner's device
+  only; `partsAt` is not.
+
+### Deletes
+
+Deleting a row deletes its part: the one joined in or listed, else, for a
+form with a private column, a blind delete in the personal space (a part that
+isn't there is no failure). Undo puts both back as they were stored.
+Deleting a tracker deletes every part naming it, orphans included, and while
+the parts aren't read whole this session, a blind delete for each of its
+other rows.
+
+### Where spaces stop working
+
+On another device, a host without spaces, or with `ENABLE_SPACES` off,
+`privatePartSpace()` is null. A private column's input in the log sheet,
+History's edit and the workout card is then read only and still focusable,
+with "Kept in your private space, which isn’t available here." under it
+(`PRIVATE_LOCK_WORDS.unavailable`; an edit before the parts are read reads
+`.loading`, "…, which hasn’t loaded yet."), and the required check skips it.
+Its value is never written to the public entry: a new row logs the other
+columns, and a private value that reaches `addRow` anyway is left out with a
+toast naming the column ("Heart rate wasn’t saved: it’s kept in your private
+space, which isn’t available here."). In settings the column keeps A private
+space, marked unavailable here, so it never quietly reads public. A metric
+reading a private column says so on the tracker's page, with no figure, in
+the same words, and its line under the row in Trackers is left out
+(`privatePartsHold`: never a "nothing this week" over values it can't read,
+and never a wait that can't end).
+
+### What others and the AppView see
+
+Only the entry. Someone else opening the tracker reads its public and
+off-your-profile columns (`viewerRows`, which also drops a private column's
+old value from a row written before the column went private), and sees a
+metric's tile only when it reads no private input (`metricShownToOthers`). A
+broadcast surface prints only the columns whose own visibility is public,
+from the public value (`broadcastFields`, `broadcastValue`, `broadcastRows`;
+`fieldOnBroadcast`, `metricOnBroadcast`, `goalOnBroadcast`). A metric or a
+total is as private as its most private input (`metricVisibility`,
+`rollupVisibility`): it can't be hidden on its own while its inputs are
+public, since anyone can work it out. A challenge can't count a private
+column or a total over one (`challengeCountProblem`): such a tracker isn't
+offered to count, and one already counting stops, saying why. The consumer,
+SQL and AppView are unchanged: a part is never on the firehose.
+
+### Exports and MCP
+
+- **Exports.** Your data's JSON holds each entry as its public record and the
+  parts beside them in `entryParts`; a tracker's JSON lists its parts in
+  `parts` by rkey; a tracker's CSV has every column (the joined rows).
+- **MCP** (`mcp/`) reads and writes only the public repo. `list_trackers`
+  marks a private column (`visibility: private`, `loggable: false`; an
+  off-your-profile one `visibility: unlisted`, logged as usual), `log_row`
+  refuses a value for a private column with an error and writes nothing, and
+  `get_entries` returns only what the public entry holds, naming a dataset's
+  private columns in `privateFields`. Settings' Agent access instructions say
+  the same: leave a private column out.
+
+### Access control, not encryption
+
+A private column is exactly as private as a space and no more: the PDS and
+every app the owner signs in to read the part in the clear. Every surface
+offering A private space for a column shows `SPACE_COPY.notEncrypted`.
+
+### Deploy
+
+- Publish the personal declaration with `to.atpota.tracker.entryPart` in its
+  `collections` before any part is written.
+- A session whose authorization snapshotted the old collection list may need
+  a fresh sign-in (sign out and back in).
+- `backend/lib/config.js` needs no change: its `space:` grants name the space
+  types, not collections.
+
+What P8.3 leaves for later is under "What's deferred": photos on private
+entries and routes.
+
 ## What's deferred
 
 - **Charts of private trackers.** A chart on a board is a `dashboard.widget`,
@@ -179,7 +383,11 @@ the backend has it on will help.
   Part of the leak rule: until space blobs exist, the log sheet offers no
   photos on a journal entry or a dataset row whose tracker is in a space and
   says so in one line (`utils/journal.js#SPACE_PHOTOS`) beside the
-  not-encrypted sentence.
+  not-encrypted sentence. A private part (P8.3) carries no photos either: a
+  public form's row keeps its photos on the public entry, as before.
+- **Routes** (P8.6, D-28). A workout's route kept in A private space would go
+  in the row's private part (D-26's sketch has a `route?` there); the part
+  holds only `fields` until routes are built.
 - **Cross-space search, feeds and notifications.** All of them are AppView
   features, and the AppView cannot see permissioned data.
 - **Leveling/XP from space activity.** `trackerapp_levels` sums indexed

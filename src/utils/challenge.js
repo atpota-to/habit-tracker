@@ -7,6 +7,7 @@ import { spaceOfUri } from './spaceUri.js'
 import { astVars, rollupAstsFor } from './dataset.js'
 import { isDimension, measureFields } from './units.js'
 import { figureUnit, isMeasured, measureFor } from './figures.js'
+import { challengeCountProblem, stripForTemplate } from './fieldPrivacy.js'
 
 // A short human label for how a challenge ranks participants, derived from its
 // substrate + goal (parallels src/utils/goals.js goal types). A measured
@@ -46,9 +47,18 @@ export const LIFECYCLE_LABEL = { upcoming: 'Upcoming', active: 'Active', ended: 
  * Pure, so it scores YOU from the local store and everyone else from records
  * pulled out of a group space — same engine, same numbers, wherever the data
  * came from. Returns the `deriveGoalStatus` shape, or a project-shaped summary.
+ *
+ * A tracker that can't count any more (P8.3, D-26: the column or total the
+ * challenge's goal is bound to is private now, fieldPrivacy
+ * #challengeCountProblem; never in a group's space) is STOPPED: the shape
+ * with no figure (`current`, `progress`, `met` null, `indeterminate`) and
+ * `stopped: { code: 'private', key, label }`, so no private value is ever
+ * scored. `challengeStoppedWords` says why.
  */
 export function challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus }) {
   if (!challengeValue || !tracker) return null
+  const problem = challengeCountProblem(tracker, challengeValue.goal)
+  if (problem) return stoppedStatus(challengeValue.goal, problem)
   const start = challengeValue.startDate ? String(challengeValue.startDate).slice(0, 10) : '0000-00-00'
   const end = challengeValue.endDate ? String(challengeValue.endDate).slice(0, 10) : '9999-12-31'
 
@@ -82,6 +92,37 @@ export function challengeProgressFor(challengeValue, tracker, entries, { substra
   return deriveGoalStatus(shim, within)
 }
 
+// deriveGoalStatus's shape for a tracker that stopped counting: no figure.
+function stoppedStatus(goal, problem) {
+  return {
+    type: goal?.type || 'none',
+    met: null,
+    progress: null,
+    current: null,
+    target: null,
+    min: null,
+    max: null,
+    unit: '',
+    direction: goal?.direction ?? null,
+    label: '',
+    indeterminate: true,
+    stopped: { code: problem.code, key: problem.key, label: problem.label },
+  }
+}
+
+/**
+ * Why your tracker stopped counting for a challenge, in one line ("Heart
+ * rate is private now, so Ride doesn’t count here."), from a stopped status
+ * (challengeProgressFor); '' for any other.
+ */
+export function challengeStoppedWords(status, trackerName) {
+  const st = status?.stopped
+  if (!st) return ''
+  const label = String(st.label || st.key || '').trim() || 'What it counts'
+  const name = String(trackerName || '').trim() || 'your tracker'
+  return `${label} is private now, so ${name} doesn’t count here.`
+}
+
 /** Rank participants by progress, most-complete first. Ties keep input order. */
 export function rankParticipants(rows) {
   return [...rows].sort((a, b) => {
@@ -110,6 +151,9 @@ export function rankParticipants(rows) {
  * `metrics` is deliberately not a key (D-26, P8.2): a tracker's metrics are
  * its owner's own figures, so a challenge's cloneable template never carries
  * them, and a tracker joined by a clone (`joinChallengeByClone`) has none.
+ * Nor does a column carry its `visibility` (P8.3): the challenge lexicon's
+ * `#field` has none, so a joiner's columns start at their own defaults
+ * (fieldPrivacy#stripForTemplate).
  */
 export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']
 
@@ -138,6 +182,8 @@ function pickTemplate(v) {
   for (const k of ['fields', 'rollups']) {
     if (Array.isArray(tpl[k]) && tpl[k].some((x) => x?.unitOverride !== undefined)) tpl[k] = tpl[k].map(unpinned)
   }
+  // A column's visibility is its owner's (P8.3); the challenge's #field has none.
+  if (Array.isArray(tpl.fields)) tpl.fields = stripForTemplate(tpl.fields)
   return tpl
 }
 
@@ -172,7 +218,12 @@ export function buildTemplate({ tracker = null, challenge = null, draft = null, 
     const glyph = tracker.value?.icon
     return { ...(glyph ? { icon: glyph } : {}), ...templateFromTracker(tracker) }
   }
-  if (challenge) return challenge.value?.template
+  if (challenge) {
+    // As stored; a column's visibility never rides along (an older record's).
+    const t = challenge.value?.template
+    const fields = Array.isArray(t?.fields) ? stripForTemplate(t.fields) : null
+    return fields && fields !== t.fields ? { ...t, fields } : t
+  }
   return templateFromDraft({ ...(draft || {}), icon }, buildFields)
 }
 
@@ -367,7 +418,11 @@ function carriesBound(tv, tpl, bound) {
  * - lives in the same repo as the challenge (`sameRepo`): for a public
  *   challenge it is in no space and is itself public; for a challenge inside
  *   a group space it is in that same space (visibility is moot there, and a
- *   participant record never names a URI from another repo, the leak rule).
+ *   participant record never names a URI from another repo, the leak rule);
+ * - keeps public what the goal reads (P8.3, D-26): a form whose column, or
+ *   total, the goal is bound to is private can't count
+ *   (fieldPrivacy#challengeCountProblem); an off-your-profile one can. A
+ *   tracker in a group's space has no private column of its own.
  *
  * A template without an input method is read as its substrate's default
  * ('value' for a number), the input a clone of it gets.
@@ -408,6 +463,7 @@ export function compatibleTrackers(challenge, trackers, spaceOf = defaultSpaceOf
     const there = spaceOf(t) || null
     if (there !== here) return false
     if (!here && tv.visibility !== 'public') return false
+    if (challengeCountProblem(t, goal)) return false
     return true
   })
 }

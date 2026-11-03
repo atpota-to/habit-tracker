@@ -14,7 +14,12 @@
  * (no-trackers, all-archived, reminders-off), the P8.1 `measured` variant
  * (every km and kg in base units, in the social and space fixtures too; its
  * table against src/utils/units.js; the board's sql/025 dimension rule) and
- * --units (preferences.units, parseUnits, the suffix), the friends' check-in
+ * --units (preferences.units, parseUnits, the suffix), the P8.3
+ * `private-fields` variant (Ride's heart rates only ever in the personal
+ * space's parts, one per Ride entry by rkey, the snapshot joined in the
+ * store's own shape, --spaces off's none, Mira's Swim; no private value and
+ * no part URI in any public record, PDS or AppView row) with the default
+ * fakes exactly as they were, the friends' check-in
  * occurrences, nothing dated after `now`, and determinism; and signed out
  * (P6.19, --logged-out): the names (two addresses never one file), the
  * screen keys and the addresses a public page stays at, the BFF's 401s, the
@@ -61,7 +66,8 @@ if (process.env.CHECK_PREVIEW_SOCIAL_CHILD !== '1') {
   process.exit(r.status ?? 1)
 }
 
-const { ARTBOARD_NOW, BLOCKED, MEASURED, PREVIEW_DID, buildFixture, buildSpaceFixture } = await import('./preview/fixture.mjs')
+const { ARTBOARD_NOW, BLOCKED, C: FC, FIXTURE_VARIANTS, MEASURED, PREVIEW_DID, buildFixture, buildSpaceFixture, rideParts, rideUri, variantFlags } = await import('./preview/fixture.mjs')
+const FP = await import('../src/utils/fieldPrivacy.js')
 const S = await import('./preview/socialFixture.mjs')
 const A = await import('./preview/appview.mjs')
 const { makeSocialNet } = await import('./preview/socialNet.mjs')
@@ -150,6 +156,9 @@ const from = (t) => client.from(t)
 // fake one; their fetches are answered by it and by the other hosts.
 const SERVICE_ORIGIN = 'http://preview.test'
 const net = makeSocialNet({ directory: social.directory, repos: social.repos, did: PREVIEW_DID, counts: av.followCounts })
+// A check that drives the services over another fixture (a variant's) sets
+// this to { av, net } for its duration.
+let fakesOverride = null
 const realFetch = globalThis.fetch
 globalThis.fetch = async (u, init = {}) => {
   const url = new URL(String(u))
@@ -157,8 +166,8 @@ globalThis.fetch = async (u, init = {}) => {
   if (url.origin === SERVICE_ORIGIN && url.pathname.startsWith(A.APPVIEW_PATH)) {
     const headers = {}
     new Headers(init.headers || {}).forEach((v, k) => (headers[k] = v))
-    res = av.handle({ method: init.method || 'GET', url, headers })
-  } else res = net.handle(url, 'fetch')
+    res = (fakesOverride?.av || av).handle({ method: init.method || 'GET', url, headers })
+  } else res = (fakesOverride?.net || net).handle(url, 'fetch')
   if (!res) return realFetch ? new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }) : null
   const body = res.status === 204 || (init.method || 'GET') === 'HEAD' ? null : res.body
   return new Response(body, { status: res.status, headers: { 'content-type': res.contentType, ...res.headers } })
@@ -1121,6 +1130,226 @@ await check('--units: the account’s choice on preferences (and the cold paint)
   const shoot = readFileSync(fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), 'utf8')
   ok(readme.includes('## `--units') && readme.includes('| `measured` |'), 'the README has --units and the measured row')
   ok(shoot.includes('--units <s>') && /measured \(Run, Weight/.test(shoot), '--help has --units and measured')
+})
+
+// ------------------------------------------ private fields (P8.3): private-fields
+
+const PF = 'metrics,private-fields'
+const PART = 'to.atpota.tracker.entryPart'
+const DATASET = 'to.atpota.tracker.dataset'
+// Every public record a run serves: each repo the PDS and the AppView read
+// (Alex's own, the base fixture's, among them), as { did, collection, row }.
+const publicRows = (sf) => Object.entries(sf.repos).flatMap(([d, cols]) => Object.entries(cols).flatMap(([collection, rows]) => rows.map((row) => ({ did: d, collection, row }))))
+// The private columns' keys of every public form, by its URI.
+const privateKeysByTracker = (rows) => new Map(rows.filter((x) => x.collection === DATASET && FP.hasPrivateColumns({ substrate: 'dataset', value: x.row.value })).map((x) => [x.row.uri, new Set(FP.privateFieldKeys({ substrate: 'dataset', value: x.row.value }))]))
+const pfBase = buildFixture(PREVIEW_DID, now, { variant: PF })
+const pfSocial = S.buildSocialFixture(pfBase, now)
+const pfSpaces = buildSpaceFixture(PREVIEW_DID, now, { variant: PF })
+const pfRide = pfBase.snapshot.trackers.find((t) => t.value.name === 'Ride')
+const pfRideEntries = pfBase.records[ENTRY].filter((e) => e.value.tracker === pfRide.uri)
+
+await check('private-fields (P8.3): a variant that brings metrics, refused with no-trackers and all-archived; --spaces off and the need for --spaces', () => {
+  ok(FIXTURE_VARIANTS.includes('private-fields'), 'listed')
+  eq([...variantFlags('private-fields')].sort(), ['metrics', 'private-fields'], 'brings metrics')
+  eq([...variantFlags('metrics,private-fields')].sort(), ['metrics', 'private-fields'], 'and composes with it')
+  eq(JSON.stringify(buildFixture(PREVIEW_DID, now, { variant: 'private-fields' }).records), JSON.stringify(pfBase.records), 'private-fields alone is metrics,private-fields')
+  for (const bad of ['no-trackers,private-fields', 'all-archived,private-fields']) {
+    let threw = ''
+    try {
+      buildFixture(PREVIEW_DID, now, { variant: bad })
+    } catch (e) {
+      threw = e.message
+    }
+    ok(/doesn't go with .*private-fields/.test(threw), `${bad} is refused (${threw})`)
+  }
+  ok(buildFixture(PREVIEW_DID, now, { variant: 'private-fields,measured,evening:done,journal' }).snapshot.entryParts.length > 0, 'and combines with the rest')
+  // --spaces [off]: the word is the flag's only when it is on or off.
+  eq([F.parseSpaces(['--spaces', 'off'], 0), F.parseSpaces(['--spaces', 'on'], 0), F.parseSpaces(['--spaces', '/friends'], 0), F.parseSpaces(['--spaces'], 0)], [{ mode: 'off', next: 1 }, { mode: 'on', next: 1 }, { mode: 'on', next: 0 }, { mode: 'on', next: 0 }])
+  const problem = (o) => F.privateFieldsProblem({ variantFlags, ...o })
+  ok(/needs --spaces .* or --spaces off/.test(problem({ variant: 'private-fields' }) || ''), 'private-fields alone is refused')
+  eq([problem({ variant: 'private-fields', spaces: true }), problem({ variant: 'private-fields', spacesOff: true }), problem({ variant: 'metrics' }), problem({ variant: null }), problem({ variant: 'nonsense' })], [null, null, null, null, null], 'served, off, or not the variant (an unknown one is buildFixture’s to refuse)')
+  const shoot = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), ...args], { encoding: 'utf8' })
+  const refused = shoot('--variant', 'private-fields', 'detail:Ride')
+  ok(refused.status === 1 && refused.stderr.includes('--variant private-fields needs --spaces'), `refused: ${refused.stderr.trim()}`)
+  const on = shoot('--list', '--spaces', '--variant', PF, 'detail:Ride', 'settings:Ride/input', 'log:Ride', 'checkin:evening', 'challenge:Easy rides', 'detail:Strength')
+  eq(on.status, 0, on.stderr)
+  eq(on.stdout.trim().split('\n').map((l) => l.split('\t')[0]), ['tracker-ride-metrics-private-fields-with-spaces', 'tracker-ride-edit-input-metrics-private-fields-with-spaces', 'tracker-ride-log-metrics-private-fields-with-spaces', 'check-in-evening-metrics-private-fields-with-spaces', 'challenge-easy-rides-metrics-private-fields-with-spaces', 'tracker-strength-metrics-private-fields-with-spaces'])
+  const off = shoot('--list', '--spaces', 'off', '--variant', 'private-fields', 'detail:Ride', '/friends', '--social')
+  eq(off.status, 0, off.stderr)
+  eq(off.stdout.trim().split('\n').map((l) => l.split('\t')[0]), ['tracker-ride-private-fields-spaces-off-social', 'friends-private-fields-spaces-off-social'], 'the file name says -spaces-off')
+  const swim = shoot('--list', '--spaces', '--variant', PF, '--social', 'detail:Mira/Swim')
+  ok(swim.status === 0 && swim.stdout.startsWith('mira-tracker-swim-metrics-private-fields-with-spaces-social\t'), `detail:Mira/Swim: ${swim.stdout}${swim.stderr}`)
+  const allOff = shoot('--list', '--all', '--spaces', 'off')
+  ok(allOff.status === 1 && allOff.stderr.includes('--spaces off'), '--all brings its own scenarios')
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  const help = shoot('--help').stdout
+  ok(readme.includes('| `private-fields` |') && readme.includes('**`--spaces off`**') && readme.includes('--writes') && readme.includes('challenge:"Easy rides"') && readme.includes('detail:Mira/Swim'), 'the README has the variant, --spaces off, --writes and the shortcuts')
+  ok(help.includes('--spaces [off]') && help.includes('--writes') && help.includes('private-fields (brings metrics'), '--help has them too')
+})
+
+await check("private-fields: Ride's Heart rate private and Calories off its profile, Strength's RPE off its profile on every row; the entries never carry a heart rate", () => {
+  const cols = (t) => t.value.fields.map((f) => [f.key, f.visibility || 'public'])
+  eq(cols(pfRide), [['distance', 'public'], ['moving', 'public'], ['hr', 'private'], ['calories', 'unlisted']])
+  eq(pfRide.value.metrics.map((m) => [m.key, FP.metricVisibility(pfRide, m).visibility]), [['this-weeks-distance', 'public'], ['longest-ride', 'public'], ['speed', 'public'], ['pace', 'public'], ['average-heart-rate', 'private'], ['calories-this-week', 'unlisted']], "a metric on each, read as the core reads them")
+  eq(FP.metricVisibilityWords(pfRide, pfRide.value.metrics[4]), 'Average heart rate uses Heart rate, which is private')
+  const strength = pfBase.snapshot.trackers.find((t) => t.value.name === 'Strength')
+  eq(cols(strength).at(-1), ['rpe', 'unlisted'])
+  const lifts = pfBase.records[ENTRY].filter((e) => e.value.tracker === strength.uri)
+  ok(lifts.length > 40 && lifts.every((e) => e.value.fields.at(-1).key === 'rpe' && Number.isInteger(e.value.fields.at(-1).value)), 'an RPE on every row')
+  ok(pfRideEntries.length >= 10 && pfRideEntries.every((e) => !e.value.fields.some((f) => f.key === 'hr') && e.value.fields.some((f) => f.key === 'calories')), 'calories in every entry, a heart rate in none')
+  eq(pfRideEntries.filter((e) => e.value.date === '2026-10-18').length, 0, 'nothing logged on Ride today: the evening check-in asks it')
+  // The metrics variant's rows are the same rides, without the new columns.
+  const mRide = buildFixture(PREVIEW_DID, now, { variant: 'metrics' })
+  const mRows = mRide.records[ENTRY].filter((e) => e.value.tracker === pfRide.uri)
+  eq(pfRideEntries.map((e) => [e.uri, e.value.fields.slice(0, 2)]), mRows.filter((e) => e.value.date !== '2026-10-18').map((e) => [e.uri, e.value.fields]), 'the same rides as metrics, today’s left out')
+  ok(!mRide.snapshot.trackers.find((t) => t.value.name === 'Ride').value.fields.some((f) => f.visibility), 'metrics alone: no column visibility')
+  // The evening check-in asks Ride last; evening:done answers it at 21:14.
+  const evening = pfBase.snapshot.checkins.value.checkins.find((c) => c.id === 'evening')
+  eq([evening.trackers.length, evening.trackers.at(-1)], [7, pfRide.uri], 'Ride, last')
+  const done = buildFixture(PREVIEW_DID, now, { variant: `${PF},evening:done` })
+  const tonight = done.records[ENTRY].filter((e) => e.value.tracker === pfRide.uri && e.value.date === '2026-10-18')
+  const occ = done.snapshot.checkinRecords.find((o) => o.value.checkin === 'evening' && o.value.date === '2026-10-18')
+  eq([tonight.length, tonight[0]?.value.createdAt.slice(11, 16), occ.value.answered.at(-1), occ.value.entries.at(-1)], [1, '20:14', pfRide.uri, tonight[0]?.uri], 'tonight’s answer, in the occurrence (21:14 BST)')
+  ok(!tonight[0].value.fields.some((f) => f.key === 'hr'), 'and its heart rate is a part too')
+  ok(buildSpaceFixture(PREVIEW_DID, now, { variant: `${PF},evening:done` }).repos[pfSpaces.personalUri][PREVIEW_DID][PART].some((r) => r.rkey === tonight[0].uri.split('/').pop()), 'its part')
+})
+
+await check('private-fields: Easy rides reads Heart rate, which is private, so Ride has stopped counting there; its template carries no visibility', () => {
+  const easy = pfBase.snapshot.challenges.find((c) => c.value.name === 'Easy rides')
+  ok(easy && easy.value.visibility === 'public' && easy.value.substrate === 'dataset', 'a public form challenge of Alex’s')
+  eq([easy.value.goal.basis, easy.value.goal.key, easy.value.goal.aggregation, easy.value.goal.direction, easy.value.goal.targetValue], ['field', 'hr', 'mean', 'decrease', 140])
+  ok(easy.value.template.fields.every((f) => !('visibility' in f)) && easy.value.template.fields.map((f) => f.key).join() === 'distance,moving,hr,calories', 'the template: Ride’s columns, no visibility')
+  ok(pfBase.snapshot.participations.some((p) => p.value.challenge === easy.uri && p.value.tracker === pfRide.uri), 'Ride joined it')
+  eq(FP.challengeCountProblem(pfRide, easy.value.goal), { code: 'private', key: 'hr', label: 'Heart rate' }, 'stopped')
+  ok(!buildFixture(PREVIEW_DID, now, { variant: 'metrics' }).snapshot.challenges.some((c) => c.value.name === 'Easy rides'), 'only with the variant')
+})
+
+await check('private-fields: the parts live only in the personal space, one per Ride entry (its rkey, naming the entry and Ride); never in a group space or a public repo', () => {
+  const where = []
+  for (const [space, byRepo] of Object.entries(pfSpaces.repos)) for (const [repo, cols] of Object.entries(byRepo)) if (cols[PART]?.length) where.push([space, repo])
+  eq(where, [[pfSpaces.personalUri, PREVIEW_DID]], 'only Alex’s repo in the personal space')
+  const parts = pfSpaces.repos[pfSpaces.personalUri][PREVIEW_DID][PART]
+  eq(parts.map((p) => p.rkey).sort(), pfRideEntries.map((e) => e.uri.split('/').pop()).sort(), 'one per Ride entry, by rkey')
+  for (const p of parts) {
+    const e = pfRideEntries.find((x) => x.uri.endsWith(`/${p.rkey}`))
+    eq([p.value.$type, p.value.entry, p.value.tracker, p.value.fields.map((f) => f.key), p.value.createdAt], [PART, e.uri, pfRide.uri, ['hr'], e.value.createdAt], p.rkey)
+    ok(Number.isInteger(p.value.fields[0].value) && p.value.fields[0].value >= 124 && p.value.fields[0].value <= 154, `${p.rkey}: a heart rate`)
+    ok(FP.isPartRow({ rkey: p.rkey, space: pfSpaces.personalUri, uri: `${pfSpaces.personalUri}/${PREVIEW_DID}/${PART}/${p.rkey}`, value: p.value }, { did: PREVIEW_DID }), `${p.rkey}: a well-formed part (the core's isPartRow)`)
+  }
+  eq(rideUri(PREVIEW_DID, now), pfRide.uri, 'the shared helper names Ride as buildFixture does')
+  ok(!(PART in pfBase.records) && !(PART in base.records), 'the public repo has no part collection')
+  for (const [d, cols] of Object.entries(pfSocial.repos)) ok(!(PART in cols), `${d}: no parts in a public repo`)
+  eq(buildSpaceFixture(PREVIEW_DID, now, { variant: 'metrics' }).repos[pfSpaces.personalUri][PREVIEW_DID][PART], undefined, 'none without the variant')
+})
+
+await check('private-fields: no public record (Alex’s PDS, Mira’s PDS, the fake AppView) holds a private column’s value, a part or a space URI', async () => {
+  const rows = publicRows(pfSocial)
+  const priv = privateKeysByTracker(rows)
+  eq([...priv.keys()].map((u) => u.split('/')[2].split(':').pop()).sort(), ['preview7friend7mira', 'preview7harness7fixturez'], 'Ride and Swim')
+  const leaks = rows.filter((x) => x.collection === ENTRY && priv.has(x.row.value?.tracker) && (x.row.value.fields || []).some((f) => priv.get(x.row.value.tracker).has(f.key)))
+  eq(leaks.map((x) => x.row.uri), [], 'entries')
+  const text = JSON.stringify(rows.map((x) => x.row))
+  ok(!text.includes('/space/') && !text.includes(PART), 'no space URI and no part anywhere public')
+  // The fake AppView, indexed from those repos: its entry rows and records.
+  const pav = A.buildAppView(pfSocial, { warn: () => {} })
+  const avEntries = pav.tables.get('trackerapp_entry_records')
+  const avLeaks = avEntries.filter((r) => priv.has(r.tracker_uri) && [...(r.fields || []), ...(r.record?.fields || [])].some((f) => priv.get(r.tracker_uri).has(f.key)))
+  eq(avLeaks.map((r) => r.uri), [], 'the AppView’s entry rows')
+  ok(!JSON.stringify([...pav.tables]).includes('/space/') && !JSON.stringify([...pav.tables]).includes(PART), 'no space URI and no part in any table')
+  // The AppView's tracker rows carry every column with its visibility.
+  const swimRow = pav.tables.get('trackerapp_tracker_records').find((r) => r.name === 'Swim')
+  eq(swimRow.fields.map((f) => [f.key, f.visibility || 'public']), [['distance', 'public'], ['time', 'public'], ['hr', 'private'], ['calories', 'unlisted']], 'Swim’s tracker row')
+  // Mira's PDS as socialNet serves it, page by page.
+  const pnet = makeSocialNet({ directory: pfSocial.directory, repos: pfSocial.repos, did: PREVIEW_DID })
+  const swimUri = rows.find((x) => x.row.value?.name === 'Swim').row.uri
+  let cursor = null
+  const served = []
+  do {
+    const page = JSON.parse(pnet.handle(new URL(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.listRecords?repo=${MIRA}&collection=${ENTRY}&limit=100${cursor ? `&cursor=${cursor}` : ''}`), 'fetch').body)
+    served.push(...page.records)
+    cursor = page.cursor
+  } while (cursor)
+  const swims = served.filter((r) => r.value.tracker === swimUri)
+  eq(swims.map((r) => [r.value.date, r.value.fields.map((f) => f.key).join()]), [['2026-10-18', 'distance,time,calories'], ['2026-10-15', 'distance,time,calories'], ['2026-10-13', 'distance,time,calories']], "Mira's swims off her PDS: public and off her profile, never a heart rate")
+  // The app's own feed read (the AppView's entry rows) carries the same.
+  fakesOverride = { av: pav, net: pnet }
+  try {
+    const items = await feed.loadUserFeed({ did: MIRA, viewerDid: PREVIEW_DID, limit: 50 })
+    const list = Array.isArray(items) ? items : items?.items || []
+    const swimItems = list.filter((it) => JSON.stringify(it).includes(swimUri))
+    ok(swimItems.length > 0, `her swims are in her feed (${list.length} items)`)
+    // A column's definition ({ key, label, type }) is public; a value
+    // ({ key, value }) of a private column must be nowhere.
+    const values = []
+    const walk = (x) => {
+      if (Array.isArray(x)) x.forEach(walk)
+      else if (x && typeof x === 'object') {
+        if (x.key === 'hr' && 'value' in x && !('label' in x)) values.push(x)
+        Object.values(x).forEach(walk)
+      }
+    }
+    walk(list)
+    eq(values, [], 'her feed, as the app reads it, has no heart rate')
+  } finally {
+    fakesOverride = null
+  }
+  ok(!S.buildSocialFixture(base, now).repos[MIRA][DATASET], 'no Swim without the variant')
+})
+
+await check('private-fields: the snapshot holds the parts and Ride’s rows joined in the store’s own shape (fieldPrivacy#joinEntryParts); --spaces off holds none', () => {
+  const sf = pfSpaces
+  // What the store reads off the fake listRecords: { uri, cid, rkey, space, value }.
+  const read = sf.repos[sf.personalUri][PREVIEW_DID][PART].map((r) => ({ uri: `${sf.personalUri}/${PREVIEW_DID}/${PART}/${r.rkey}`, cid: r.cid, rkey: r.rkey, space: sf.personalUri, value: r.value }))
+  eq(JSON.stringify(pfBase.snapshot.entryParts), JSON.stringify(read), 'the parts, as the store reads them')
+  eq(JSON.stringify(rideParts(PREVIEW_DID, now, PF)), JSON.stringify(read), 'rideParts is what the space serves')
+  const off = buildFixture(PREVIEW_DID, now, { variant: PF, spaces: false })
+  eq(off.snapshot.entryParts, [], '--spaces off: none')
+  ok(off.snapshot.entriesByTracker[pfRide.uri].every((r) => !('part' in r) && !r.value.fields.some((f) => f.key === 'hr')), '--spaces off: the public entries alone')
+  eq(JSON.stringify(off.records), JSON.stringify(pfBase.records), 'the records are the same either way')
+  const joined = FP.joinEntryParts(off.snapshot.entriesByTracker, read, { did: PREVIEW_DID, trackers: off.snapshot.trackers })
+  eq(JSON.stringify(pfBase.snapshot.entriesByTracker), JSON.stringify(joined), 'the snapshot’s rows are the core’s join, byte for byte')
+  const rows = pfBase.snapshot.entriesByTracker[pfRide.uri]
+  ok(rows.every((r) => r.part && r.value.fields.map((f) => f.key).join() === 'distance,moving,hr,calories'), 'every Ride row joined, in column order')
+  for (const r of rows) eq(JSON.stringify(FP.publicValueOf(r)), JSON.stringify(pfRideEntries.find((e) => e.uri === r.uri).value), `${r.rkey}: its public value is the entry as stored`)
+  ok(Object.entries(pfBase.snapshot.entriesByTracker).every(([u, l]) => u === pfRide.uri || l.every((r) => !('part' in r))), 'no other row has a part')
+  // --social seeds its own snapshot: the same parts and rows.
+  eq(JSON.stringify([pfSocial.snapshot.entryParts, pfSocial.snapshot.entriesByTracker]), JSON.stringify([pfBase.snapshot.entryParts, pfBase.snapshot.entriesByTracker]), 'the --social snapshot too')
+})
+
+await check('private-fields: a part’s write line names its space and collection (--verbose)', () => {
+  const sp = pfSpaces.personalUri
+  const line = F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.space.putRecord', postData: JSON.stringify({ space: sp, repo: PREVIEW_DID, collection: PART, rkey: 'abc', record: { $type: PART, entry: `at://${PREVIEW_DID}/${ENTRY}/abc`, fields: [{ key: 'hr', value: 140 }] } }) })
+  ok(line.startsWith(`com.atproto.space.putRecord ${sp} ${PART}/abc `), line)
+  const del = F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.space.deleteRecord', postData: JSON.stringify({ space: sp, repo: PREVIEW_DID, collection: PART, rkey: 'abc' }) })
+  eq(del, `com.atproto.space.deleteRecord ${sp} ${PART}/abc`)
+  // --writes keeps them whole, a public write apart from a private one.
+  const long = { $type: ENTRY, note: 'x'.repeat(2000), fields: [{ key: 'calories', value: 410 }] }
+  eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ repo: PREVIEW_DID, collection: ENTRY, rkey: 'r1', record: long }) }), { xrpc: 'com.atproto.repo.putRecord', public: true, collection: ENTRY, rkey: 'r1', record: long }, 'a public write, never clipped')
+  eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.space.deleteRecord', postData: JSON.stringify({ space: sp, repo: PREVIEW_DID, collection: PART, rkey: 'abc' }) }), { xrpc: 'com.atproto.space.deleteRecord', public: false, space: sp, collection: PART, rkey: 'abc' }, 'a part’s delete, with its space')
+  eq([F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.repo.listRecords', postData: '' }), F.writeRow('/oauth/upload-blob', { xrpc: null, postData: '{}' })], [null, null], 'reads and uploads are not writes')
+})
+
+// The default fakes as they were before P8.3 (the digests of their JSON, at
+// the artboards' moment in Europe/London): the snapshot gained only
+// `entryParts: []`. A deliberate change to the default fixture updates these.
+await check('the default fakes are unchanged by P8.3: records, snapshot (but its empty entryParts), storage, spaces, the social repos, the AppView tables and views', async () => {
+  const { createHash } = await import('node:crypto')
+  const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
+  const WANT = {
+    artboard: { records: 'c64452a7a957a06d', snapshot: 'a85b523207193c02', storage: 'fd75489b21ebe083', spaces: '61074a6717e546f6', social: '5e6a14c57ec11c97', socialSnap: '71474bd00c07eb80', tables: '471b3c81e171a593', views: '81206dda7c1ad687' },
+    metrics: { records: 'c5bb7c2c1beb7e5e', snapshot: '72b847cddce25fc0', storage: 'fd75489b21ebe083', spaces: 'b88d7cca5292a2a0', social: '0e1e0fcf605b7aa7', socialSnap: '30e20b531807654b', tables: '4ff9e826c8f0c4ba', views: 'ddad306f054e163f' },
+  }
+  for (const [v, want] of Object.entries(WANT)) {
+    const f = buildFixture(PREVIEW_DID, now, { variant: v })
+    const { entryParts, ...snap } = f.snapshot
+    eq(entryParts, [], `${v}: entryParts`)
+    const sf = S.buildSocialFixture(f, now)
+    const { entryParts: _e, ...ssnap } = sf.snapshot
+    const av2 = A.buildAppView(sf, { warn: () => {} })
+    const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h([...av2.tables]), views: h(av2.views) }
+    eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
+  }
+  ok(!base.snapshot.trackers.some((t) => (t.value.fields || []).some((f) => 'visibility' in f)), 'no column visibility in the default fixture')
 })
 
 await check('--first-load, --cold, --preload: each collection’s first read fails once, hold holds them all, only the own repo; file suffixes; the lazy screens', () => {

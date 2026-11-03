@@ -152,7 +152,9 @@ export function featuredKicker(entry, locale) {
  *   pin, D-25): { big: '8.76', small: 'of 62.14 mi' };
  * - a streak: { big: '2', small: 'days in a row', compact: 'in a row' }
  *   (`compact` is for a row whose title already names the challenge);
- * - nothing to read yet (not joined, no entries): null.
+ * - nothing to read yet (not joined, no entries), or a tracker that stopped
+ *   counting (its column went private, P8.3: `status.stopped`, which is
+ *   indeterminate): null.
  * `status` is your standing (`challengeSelfProgress`), `rank` `{ at, of }`
  * when a group's standings are known.
  */

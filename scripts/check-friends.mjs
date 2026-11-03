@@ -14,13 +14,23 @@
 // people's. Units (D-24, D-25, P8.1): a measured amount or column reads in
 // the viewer's system, a pin only for its owner, through src/utils/feed.js,
 // feedItem.js, friendsFeed.js, friendsProfile.js and friendsGroups.js; free
-// text prints exactly as before. Pure Node: `node scripts/check-friends.mjs`.
+// text prints exactly as before. Private fields (D-26, P8.3): a form's
+// column off your profile or in a private space never reaches a card,
+// Activity or a profile (feedItem.js#broadcastItemFields over AppView and PDS
+// records, myFeedItems over your own joined rows, friendsFeed.js#rowWords as
+// the chokepoint), a column made public after rows were written prints
+// nothing from their parts, and a schema with no column visibility prints
+// exactly as before. Pure Node: `node scripts/check-friends.mjs`.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
 import * as F from '../src/utils/friendsFeed.js'
 import * as P from '../src/utils/friendsProfile.js'
 import * as G from '../src/utils/friendsGroups.js'
-import { myFeedItems, feedEntryText, feedDetailText, feedItemFor, feedItemFromRecords } from '../src/utils/feedItem.js'
+import { myFeedItems, feedEntryText, feedDetailText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
+import { joinPart, partRecordUri, publicValueOf } from '../src/utils/fieldPrivacy.js'
+import { buildSpaceUri } from '../src/utils/spaceUri.js'
+import { SPACE_TYPES, PERSONAL_SKEY } from '../src/constants/spaces.js'
 import { buildFeed } from '../src/utils/feed.js'
 import * as U from '../src/utils/units.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../src/services/trackerService.js'
@@ -929,6 +939,130 @@ check('units: a measured challenge reads through its template, never a pin', () 
     eq(G.challengeFigure(challenge(tpl, { type: 'streak', cadence: { frequency: 'daily' } }), { type: 'streak', current: 2 }), { big: '2', small: 'days in a row', compact: 'in a row' })
     eq(G.challengeFigure(challenge({ inputMethod: 'value', unit: 'km', scale: 1 }), { type: 'reach', current: 47.6, target: 100, unit: 'km' }), { big: '47.6', small: 'of 100 km' })
   })
+})
+
+// ---------------------------------------------------------------- private fields (D-26, P8.3)
+
+// Your Ride, a public form: a public Route and Distance, a private Heart rate
+// (its values in each row's part in your personal space) and an
+// off-your-profile Calories (its values in the public entry, off every
+// broadcast surface). Heart rates are 15x and calories 6xx, so a stray figure
+// shows up in a search of the words.
+const RIDE_URI = `at://${ME}/${TRACKER_COLLECTIONS.dataset}/ride`
+const RIDE_COLS = [
+  { key: 'route', label: 'Route', type: 'text' },
+  { key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 },
+  { key: 'hr', label: 'Heart rate', type: 'number', unit: 'bpm', visibility: 'private' },
+  { key: 'kcal', label: 'Calories', type: 'number', unit: 'kcal', visibility: 'unlisted' },
+]
+const rideOf = (fields = RIDE_COLS, extra = {}) => ({ uri: RIDE_URI, substrate: 'dataset', value: { name: 'Ride', inputMethod: 'form', color: 'slate', visibility: 'public', fields, ...extra } })
+const RIDE = rideOf()
+const PERSONAL = buildSpaceUri(ME, SPACE_TYPES.personal, PERSONAL_SKEY)
+// One stored row: the public entry, and its part when it has private values.
+function rideRow(rkey, { route, distance, hr = null, kcal = null, at = '2026-10-18T19:30:00', partHr = true, tracker = RIDE } = {}) {
+  const pub = [{ key: 'route', text: route }, { key: 'distance', value: distance }]
+  if (kcal != null) pub.push({ key: 'kcal', value: kcal })
+  if (hr != null && !partHr) pub.push({ key: 'hr', value: hr })
+  const uri = buildAtUri(ME, TRACKER_COLLECTIONS.entry, rkey)
+  const entry = { uri, rkey, value: { $type: TRACKER_COLLECTIONS.entry, tracker: RIDE_URI, trackerKind: 'dataset', date: at.slice(0, 10), fields: pub, visibility: 'public', createdAt: at } }
+  if (hr == null || !partHr) return entry
+  const part = { uri: partRecordUri(PERSONAL, ME, rkey), rkey, space: PERSONAL, value: { $type: TRACKER_COLLECTIONS.entryPart, entry: uri, tracker: RIDE_URI, fields: [{ key: 'hr', value: hr }], createdAt: at } }
+  return joinPart(entry, part, tracker)
+}
+const PRIVATE_FIGURES = /\b15\d\b|\b6\d\d\b|bpm|kcal|Heart rate|Calories/
+const wordsOfCard = (card) => {
+  const w = F.cardWords(card, NOW)
+  return [w.meta, ...w.chips.map((c) => c.text), ...w.notes.map((n) => n.text)].join('\n')
+}
+
+check('broadcastItemFields: an unlisted Calories and a private Heart rate are dropped; no visibility, the same array', () => {
+  const fields = [{ key: 'route', text: 'Canal loop' }, { key: 'distance', value: 184 }, { key: 'hr', value: 152 }, { key: 'kcal', value: 612 }]
+  eq(broadcastItemFields(RIDE_COLS, fields), [{ key: 'route', text: 'Canal loop' }, { key: 'distance', value: 184 }])
+  ok(broadcastItemFields(LIFT, LIFT_ROW) === LIFT_ROW, 'a schema with no visibility: the same array')
+  ok(broadcastItemFields(null, LIFT_ROW) === LIFT_ROW, 'no schema: the same array')
+  eq([broadcastItemFields(RIDE_COLS, null), broadcastItemFields(RIDE_COLS, undefined)], [null, undefined], 'no row values: as they came')
+  const own = fields.slice(0, 2)
+  ok(broadcastItemFields(RIDE_COLS, own) === own, 'nothing to drop: the same array')
+})
+
+check('your own items over joined rows: no heart rate, no calories; the entry kept for Edit, Delete and Undo', () => {
+  const rows = [rideRow('3kride00000a1', { route: 'Canal loop', distance: 184, hr: 152, kcal: 612 })]
+  ok(rows[0].part && rows[0].value.fields.some((f) => f.key === 'hr'), 'the store row is joined (the owner reads it whole)')
+  for (const includeUnlisted of [false, true]) {
+    const [it] = myFeedItems([RIDE], { [RIDE_URI]: rows }, { did: ME, now: NOW, includeUnlisted })
+    eq(it.fields, [{ key: 'route', text: 'Canal loop' }, { key: 'distance', value: 184 }], `the public columns' values only (includeUnlisted ${includeUnlisted})`)
+    ok(it.entry === rows[0], 'the store row stays for Edit, Delete and Undo')
+    const item = F.decorateOwnItem({ ...it, uri: rows[0].uri, id: rows[0].uri, actorName: 'Alex Rivera' }, RIDE, 'everyone')
+    const [card] = F.clusterItems([item])
+    const w = wordsOfCard(card)
+    ok(/Canal loop · 18\.4 km/.test(w), `the public row reads (${w})`)
+    ok(!PRIVATE_FIGURES.test(w), `no heart rate or calories on the card (${w})`)
+    eq(F.entryNames([item]), [{ short: 'Ride', long: 'Ride' }])
+    ok(!PRIVATE_FIGURES.test(JSON.stringify(entriesFromItems([item]))), 'nor in the entries a profile tile reads')
+  }
+  // An unlisted ENTRY on your own page (includeUnlisted) still drops an unlisted COLUMN.
+  const off = rideRow('3kride00000a2', { route: 'Hill reps', distance: 92, hr: 158, kcal: 655 })
+  off.value = { ...off.value, visibility: 'unlisted' }
+  eq(myFeedItems([RIDE], { [RIDE_URI]: [off] }, { did: ME, now: NOW }).length, 0, 'an entry off your profile stays out of the feed')
+  const [mine] = myFeedItems([RIDE], { [RIDE_URI]: [off] }, { did: ME, now: NOW, includeUnlisted: true })
+  eq(mine.fields.map((f) => f.key), ['route', 'distance'], 'and on your own page it keeps its columns off your profile out')
+})
+
+check('a column made public after rows were written prints nothing from their parts', () => {
+  // Heart rate was private when this row was written (its value is in the
+  // part); it is public now. The card reads the public entry, which never had it.
+  const flipped = rideOf(RIDE_COLS.map((f) => (f.key === 'hr' ? { key: 'hr', label: 'Heart rate', type: 'number', unit: 'bpm' } : f)))
+  const row = rideRow('3kride00000b1', { route: 'Canal loop', distance: 184, hr: 149, tracker: flipped })
+  ok(row.value.fields.some((f) => f.key === 'hr' && f.value === 149), 'the owner reads the part')
+  const [it] = myFeedItems([flipped], { [RIDE_URI]: [row] }, { did: ME, now: NOW })
+  ok(!it.fields.some((f) => f.key === 'hr'), 'not from the part')
+  const [card] = F.clusterItems([F.decorateOwnItem({ ...it, uri: row.uri, id: row.uri }, flipped, 'everyone')])
+  ok(!/149/.test(wordsOfCard(card)), `no 149 on the card (${wordsOfCard(card)})`)
+  // A column made private after rows were written: its old public values drop too.
+  const old = rideRow('3kride00000b2', { route: 'Old loop', distance: 120, hr: 151, kcal: 640, partHr: false })
+  ok(old.value.fields.some((f) => f.key === 'hr') && !old.part, 'an old row with the heart rate in the public entry')
+  const [o] = myFeedItems([RIDE], { [RIDE_URI]: [old] }, { did: ME, now: NOW })
+  eq(o.fields.map((f) => f.key), ['route', 'distance'])
+  const cold = feedItemFromRecords(old, RIDE, { handle: 'alexrivera.bsky.social' })
+  eq(cold.fields.map((f) => f.key), ['route', 'distance'], 'Activity read cold off the PDS drops it as well')
+  ok(!PRIVATE_FIGURES.test(wordsOfCard(F.clusterItems([F.decorateAppItem(cold)])[0])), 'and its card')
+})
+
+check('rowWords, itemNote and cardWords skip every column that isn\'t public', () => {
+  const all = [{ key: 'route', text: 'Canal loop' }, { key: 'distance', value: 184 }, { key: 'hr', value: 152 }, { key: 'kcal', value: 612 }]
+  eq(F.rowWords(RIDE_COLS, all), 'Canal loop · 18.4 km', 'no holder')
+  eq(F.rowWords(RIDE_COLS, all, RIDE), 'Canal loop · 18.4 km', 'your Ride')
+  eq(F.rowWords(RIDE_COLS, all, { uri: `${PERSONAL}/${ME}/${TRACKER_COLLECTIONS.dataset}/ride`, value: { fields: RIDE_COLS } }), '', 'a tracker in a space prints nothing on a broadcast surface')
+  const theirs = row(mira, { name: 'Ride', color: 'slate', substrate: 'dataset', inputMethod: 'form', at: '2026-10-18T19:00:00', fields: all, fieldSchema: RIDE_COLS })
+  eq(F.itemNote(theirs), 'Canal loop · 18.4 km')
+  const w = wordsOfCard(F.clusterItems([theirs])[0])
+  ok(!PRIVATE_FIGURES.test(w) && /Canal loop/.test(w), `Mira's card (${w})`)
+  eq(F.entryNames([theirs, { ...theirs, id: 'x', uri: 'at://x/e/2', fields: [{ key: 'route', text: 'Hill reps' }, { key: 'hr', value: 158 }] }]).map((n) => n.short), ['Ride: Canal loop', 'Ride: Hill reps'], 'told apart by public words only')
+  // Today's rows (no visibility) read as before.
+  asViewer('metric', ME, () => eq(F.rowWords(LIFT, LIFT_ROW, { uri: 'at://x/d/l', value: { fields: LIFT } }), 'Squat · 5 × 5 · 80.0 kg', 'unchanged'))
+  for (const it of own.filter((i) => i.substrate === 'dataset')) ok(F.itemNote(it), `${it.name}: the fixture's rows still read`)
+})
+
+check('feedEntryText and feedDetailText read only the schema\'s public columns', () => {
+  const cols = [{ key: 'note', label: 'How it felt', type: 'text', visibility: 'unlisted' }, ...RIDE_COLS]
+  const fields = [{ key: 'note', text: 'Rough legs' }, { key: 'route', text: 'Canal loop' }, { key: 'distance', value: 184 }, { key: 'hr', value: 152 }, { key: 'kcal', value: 612 }]
+  const item = row(mira, { name: 'Ride', substrate: 'dataset', inputMethod: 'form', at: '2026-10-18T19:00:00', fields, fieldSchema: cols })
+  eq(feedEntryText(item), 'Canal loop', 'the first public words')
+  eq(feedDetailText(item), 'Canal loop · 184', 'no unlisted or private value')
+  const own = { substrate: 'dataset', fields, tracker: rideOf(cols) }
+  eq(feedEntryText(own), 'Canal loop', 'your own item, read by its tracker')
+  eq(feedDetailText({ ...item, fieldSchema: null }), 'Rough legs · Canal loop · 184 · 152 · 612', 'no schema: as before (an item with no schema is printed as it came)')
+  const plain = { ...item, fieldSchema: LIFT, fields: LIFT_ROW }
+  asViewer('metric', ME, () => eq(feedDetailText(plain), 'Squat · 5 · 5 · 80.0 kg', 'no visibility: as before'))
+})
+
+check('the AppView\'s rows carry only the public columns (feedService#enrichEntries)', () => {
+  const src = readFileSync(new URL('../src/services/feedService.js', import.meta.url), 'utf8')
+  ok(/fields:\s*broadcastItemFields\(t\.fields \|\| tr\.fields,\s*e\.fields \|\| e\.record\?\.fields\)/.test(src), 'enrichEntries filters a row by its tracker\'s #field[]')
+  ok(!/fields:\s*e\.fields \|\| e\.record\?\.fields/.test(src), 'and never passes a row through whole')
+  // publicValueOf, never the joined value, for anything built off your rows.
+  const r = rideRow('3kride00000c1', { route: 'Canal loop', distance: 184, hr: 152 })
+  ok(!publicValueOf(r).fields.some((f) => f.key === 'hr'), 'the public value has no heart rate')
 })
 
 console.log(`check-friends: ${passed} passed, ${failed} failed`)

@@ -11,6 +11,13 @@
 // date, rkey, edit: true })): a number day by its date, anything else by its
 // rkey. Every write is the store's, offline first (data-map §2.2, §2.3);
 // only photos need the network now (useImageDrafts says so offline).
+//
+// A form's private column (D-26) is locked where its value can't be written
+// (hooks/usePrivateInputLocks.js): its input is read only with the reason
+// under it, the required check and "anything to save" skip it, a new row
+// logs nothing of it, and an edit, seeded from the joined row so the owner
+// sees their private values, passes it on whole for the store to keep where
+// it already is.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, DayPicker, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonRow } from '../../ui'
@@ -39,6 +46,7 @@ import { JOURNAL_LIMITS, SPACE_PHOTOS, composerBlocker, savedWords } from '../..
 import JournalBody from './JournalBody.jsx'
 import { useLogSheetBusy } from '../../hooks/useLogSheetBusy.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
+import { usePrivateInputLocks } from '../../hooks/usePrivateInputLocks.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { substrateOf } from '../../constants/kinds.js'
@@ -49,6 +57,7 @@ import { viewerSystem } from '../../utils/units.js'
 import { dayKey } from '../../utils/dates.js'
 import { valuesByDate } from '../../utils/metrics.js'
 import { blankDraft, draftToFields, lastSession, missingRequired, namingField, rowToDraft } from '../../utils/dataset.js'
+import { heldDraft, lockedKeys, seedWith, unlockedDefs, withoutLocked } from '../../utils/rowLocks.js'
 import { seedFor, sessionTimes, spanMinutes, timeLocked } from '../../utils/timeEntry.js'
 import { rowReading } from '../../utils/boardTiles.js'
 import { weekdayName } from '../../utils/dates.js'
@@ -237,6 +246,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const entries = (tracker && store.entriesByTracker[tracker.uri]) || []
   const entry = rkey ? entries.find((e) => e.rkey === rkey) || null : null
   const kind = logKindOf(tracker)
+  // A form's private columns that can't be written here, with their reason.
+  const locks = usePrivateInputLocks(tracker, kind === 'form' ? entry : null)
   const color = tracker ? colorIdOf(tracker) : 'grey'
   const name = tracker?.value?.name || 'Tracker'
   const refusal = tracker ? refusalFor(tracker) : ''
@@ -347,6 +358,25 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [system, plan])
 
+  // A locked input can't be typed into, so it shows what the row holds: the
+  // edited row's value (as the store holds it now), nothing for a new row.
+  // A column that unlocks (the parts were read, spaces came back) takes the
+  // row's value then, so an edit never saves it blank. A form with no locked
+  // column never runs this.
+  const heldLocks = useRef(locks)
+  const lockSig = lockedKeys(locks).join('\n')
+  useEffect(() => {
+    const was = lockedKeys(heldLocks.current)
+    heldLocks.current = locks
+    if (kind !== 'form' || !tracker || (!was.length && !lockSig)) return
+    const cols = tracker.value?.fields || []
+    setDraft((d) => heldDraft(d, entry ? rowToDraft(cols, entry, { tracker }) : blankDraft(cols), locks, was))
+    const opened = was.filter((k) => !locks[k])
+    if (entry && opened.length) setDraftSeed((seed) => seedWith(seed, entry, opened))
+    // When the locks, or the row they hold, change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockSig, entry])
+
   // Picking a tracker swaps the picker for its step, and the row that had
   // focus goes with it: focus moves into the step (spec §8), to its input (the
   // number, the rating, a journal's words), else to the dialog, so its new
@@ -371,7 +401,9 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
 
   // ---- the write
   const defs = tracker?.value?.fields || []
-  const missing = kind === 'form' ? missingRequired(defs, draft, { tracker, seed: draftSeed }) : []
+  // The required check and "anything to save" skip a locked column.
+  const openDefs = unlockedDefs(defs, locks)
+  const missing = kind === 'form' ? missingRequired(openDefs, draft, { tracker, seed: draftSeed }) : []
   const sessionSecs = spanMinutes(session.startMin, session.endMin) * 60
   let canSave = !!tracker && !refusal && !!date && !busy
   if (kind === 'rating') canSave = canSave && rating != null
@@ -381,7 +413,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // (composerBlocker under the words); more than four photos can't save.
   const blocker = listKind ? composerBlocker(kind, { text, choice }) : ''
   if (listKind) canSave = canSave && photos.total <= JOURNAL_LIMITS.photos
-  if (kind === 'form') canSave = canSave && draftToFields(defs, draft, { tracker, seed: draftSeed }).length > 0
+  if (kind === 'form') canSave = canSave && draftToFields(openDefs, draft, { tracker, seed: draftSeed }).length > 0
   if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '')
   if (kind === 'session') canSave = canSave && (timeLocked(!!entry, session.touched) || sessionSecs > 0)
 
@@ -450,7 +482,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           if (res?.ok) done('Saved the row')
         } else {
           const imgs = await images.upload()
-          const res = await addRow(tracker, { fields, date, note, images: imgs })
+          // A new row logs nothing of a locked column: there is nothing held to keep.
+          const res = await addRow(tracker, { fields: withoutLocked(fields, locks), date, note, images: imgs })
           if (res?.ok) {
             images.clear()
             done(`Logged ${name}`)
@@ -626,12 +659,14 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               images={images}
               edit={!!entry}
               missing={tried ? missing : []}
+              locks={locks}
               onRepeat={
                 !entry && lastSession(entries).rows.length
                   ? () => {
                       const row = lastSession(entries).rows[0]
                       setDraftSeed(row)
-                      touch(setDraft)(rowToDraft(defs, row, { tracker }))
+                      // A locked column stays empty: the new row logs nothing of it.
+                      touch(setDraft)(heldDraft(rowToDraft(defs, row, { tracker }), blankDraft(defs), locks))
                     }
                   : null
               }

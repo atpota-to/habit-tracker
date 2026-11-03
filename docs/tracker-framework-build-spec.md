@@ -9,8 +9,9 @@ Single source of truth for downstream implementation agents. Supersedes all draf
 > `putProject` and `resync` as internals, `resync` exported as `refresh`),
 > and the consumer, SQL, MCP, analytics and onboarding notes (§4a to §4f).
 > Details have moved on since:
-> `time` and `game` joined the substrates, `lexicons/` holds 25 files where
-> this counts 15 (two are the space declarations), and `SUBSTRATE_META`
+> `time` and `game` joined the substrates, `lexicons/` holds 26 files where
+> this counts 15 (two are the space declarations, one the private part of a
+> form row, P8.3), and `SUBSTRATE_META`
 > carries no colour or icon (`src/constants/kinds.js`; a tracker's colour is
 > its own label, spec §3.3). The linked-step strip the §2e invariant asks of
 > `mutateProject` is the store's own `stripLinkedDone`, run by `putProject`
@@ -23,8 +24,9 @@ Single source of truth for downstream implementation agents. Supersedes all draf
 > `src/components/`, `src/styles/main/` and `public/theme.css`; those sections
 > stay as the record of the recut. The screens now live in `src/screens/`
 > (`docs/design/architecture.md`; what each reads and calls:
-> `docs/design/data-map.md`). Units (P8.1, D-24, D-25) came later and are
-> §7 at the end.
+> `docs/design/data-map.md`). Units (P8.1, D-24, D-25), Metrics (P8.2,
+> D-26) and Private fields (P8.3, D-26) came later and are §7 to §9 at the
+> end.
 
 ## 0. Contradictions resolved (read first)
 
@@ -771,5 +773,102 @@ optional target of its own.
   owner's entries read off their PDS (`hooks/useRemoteEntries.js`).
 - **The main goal stays the only one** Home, check-ins, challenges, linked
   steps and auto-share read. A metric's target is a target on its own figure.
-- **Visibility.** A metric is exactly as visible as its tracker; P8.3 adds a
-  visibility per field.
+- **Visibility.** A metric is as visible as its tracker and as private as
+  its most private input (§9).
+
+## 9. Private fields (P8.3, D-26)
+
+Added after Metrics; `docs/design/decisions.md` D-26 is the decision,
+`src/utils/fieldPrivacy.js` the model (pure, frozen with `units.js`,
+`figures.js` and `trackerMetrics.js`) and `scripts/check-private-fields.mjs`
+the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
+
+- **`#field.visibility`** (dataset only, the last key of `#field`):
+  `knownValues` `public`, `unlisted`, `private`, no default, absent = public
+  (`ownFieldVisibility`). The challenge's and game's copies of `#field` never
+  carry it (`validate-lexicons.js` asserts both); a challenge's template
+  strips it (`stripForTemplate`), and so does Track this too
+  (`trackerPage.js#foreignCopy`), while Duplicate keeps it. Effective
+  visibility is never more visible than the tracker (`fieldVisibility`): an
+  unlisted tracker's public column reads `unlisted`, and every column of a
+  tracker in a space reads `private` and takes no value of its own. A
+  number or time tracker has none. Writers set it only through
+  `dataset.js#serializeFields(rows, { withVisibility: true })`, never as
+  `public`, and the store's `cleanFieldPrivacy(substrate, record, { inSpace })`
+  at every create and update only deletes keys (`public` or unknown, any in a
+  space, any on another substrate).
+- **The `entryPart` lexicon** (`to.atpota.tracker.entryPart`,
+  `TRACKER_COLLECTIONS.entryPart`, `fieldPrivacy.PART_COLLECTION`): a record,
+  key `any`, required `entry` (at-uri: the public entry), `tracker` (at-uri:
+  the public dataset), `fields` (at most 32 `to.atpota.tracker.entry#fieldValue`
+  refs) and `createdAt`; optional `updatedAt`. Written only into the owner's
+  personal space (`to.atpota.tracker.personal`, skey `self`), with the public
+  entry's rkey. The personal declaration's `collections` and
+  `SPACE_COLLECTIONS[personal]` end with it; the group declaration never
+  names it. The entry's own lexicon gained description notes only.
+- **The leak rule.** The part names its entry and tracker; the entry never
+  names its part. `partFor(entry, partFields, { did, trackerUri, now, prior })`
+  builds the record, or null when there is nothing private or it would name a
+  space record; `isPartRow(part, { did })` accepts only a part in a personal
+  space naming a public entry with its own rkey.
+- **The split** (`splitRow(tracker, fields, { partKeys })` → `{ entryFields,
+  partFields }`). `addRow`, `editRow` and `deleteRow` are the only writers of
+  a form row. The entry gets the public and unlisted values, the part the
+  private ones, by each column's visibility at write time; with no private
+  column `entryFields` is the same array and no part is written, so a tracker
+  with no private column writes byte-identical records. Both go through the
+  outbox: the entry under `did::to.atpota.tracker.entry::rkey`, the part under
+  `did::<personal space>::to.atpota.tracker.entryPart::rkey`
+  (`enqueuePut(C.entryPart, rkey, part, space)`), where
+  `trackerStore.privatePartSpace()` is the personal space URI, or null where
+  spaces don't work here or it isn't made (the store never makes it:
+  settings' Save and New tracker call `ensurePersonalSpace`). Where it is
+  null, a private value is never written to the entry: the inputs are locked
+  (`privateInputLocks`), and `addRow` leaves the value out with a toast.
+- **Edits** (`resplitRow(tracker, fields, row, { writable })` → `{ entryFields,
+  partFields, part: 'put' | 'delete' | 'keep' | 'none' }`) re-split a row by
+  the current visibility. `writable` is true only when the personal space is
+  known and the row carries its part or `state.partsAt` is set (the parts were
+  read whole this session; never from the snapshot); otherwise every private
+  value and every key the part holds stays where it was. An edit that leaves
+  no private value deletes the part. Rows already written keep where their
+  values are until edited.
+- **Backstops.** `enqueuePut` refuses a part bound anywhere but the personal
+  space, and a public entry carrying a private column's value its stored
+  entry didn't hold (`prior`); the flush drops a queued part bound elsewhere.
+- **The join** (`joinEntryParts(entriesByTracker, parts, { did, trackers })`).
+  `load()` reads the parts with the space data (`spaceService.loadSpaceBundle`
+  → `parts`, only from a space declaring the collection; `mergeSpaceData` →
+  `state.entryParts`, rows `{ uri, cid, rkey, space, value }`, persisted) and
+  joins them by tracker and rkey after the outbox overlay. A joined row is `{
+  ...entry, value: { ...entry.value, fields: <merged> }, part: { ...partRow,
+  entryFields } }`; a row without a part has no `part` key. Orphans,
+  malformed parts and space trackers are ignored; a row whose part is gone
+  goes back to its public row. `publicValueOf(row)`, `publicRow(row)` and
+  `unjoinRow(row)` give the stored records back: every re-put and every
+  broadcast surface starts there.
+- **Deletes.** `deleteRow` deletes the known part, else a blind delete in the
+  personal space for a form with a private column; Undo restores both as
+  stored. `deleteTracker` deletes every part naming it, orphans included,
+  and blind deletes while `partsAt` is null.
+- **Audiences.** The owner reads joined rows. Someone else reads the entry
+  less any private column's values (`viewerRows`) and a metric only when it
+  reads no private input (`metricShownToOthers`). A broadcast surface reads
+  the public value with only the columns whose own visibility is public
+  (`broadcastFields`, `broadcastValue`, `broadcastRows`, `fieldOnBroadcast`,
+  `metricOnBroadcast`, `goalOnBroadcast`). A total, a metric and a goal are
+  as private as their most private input (`rollupVisibility`,
+  `metricVisibility`, `goalVisibility`; the editor's
+  `metricVisibilityWords`). A challenge can't count a private column or a
+  total over one (`challengeCountProblem`; `compatibleTrackers` skips such a
+  tracker, and `challengeProgressFor` gives a joined one a stopped status,
+  `stopped: { code, key, label }`, indeterminate).
+- **MCP** (`mcp/src/privacy.js`). The server reads and writes only the public
+  repo: `list_trackers` adds `visibility: 'private', loggable: false` to a
+  private column (`visibility: 'unlisted'` to an off-your-profile one, logged
+  as usual), `log_row` throws on a value for a private column before writing
+  anything, and `get_entries` returns only what the public entry holds and
+  names a dataset's private columns in `privateFields`.
+- **Nothing server side.** The consumer, SQL and the AppView are unchanged:
+  a part is in a permissioned repo and never on the firehose, so they only
+  ever see the entry.

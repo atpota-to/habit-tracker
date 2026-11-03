@@ -18,6 +18,14 @@
  *                          (no figure in the text, the card or the OG image);
  *                          a measured amount (D-24) in the composer's units,
  *                          their pin honoured (D-25), free text unchanged
+ *   private fields (P8.3)  a form's column off your profile or in a private
+ *                          space never reaches a post: the summary names rows
+ *                          only from a public naming column, else counts them
+ *                          (shareText#datasetShareLine); a chart whose figure
+ *                          reads such a column, a total over one, a goal that
+ *                          does, or a column kept in a row's part is held back
+ *                          and named (shareBoard#chartHeldBack); a form with
+ *                          no column visibility posts exactly as before
  *   app/Composer.jsx       only a post says yes to a first-run preview (no
  *                          markTrackerShared on any other way out)
  *   services/postService   a composed post: mentions become facets at the right
@@ -52,6 +60,11 @@ const { postBudget, utf8Len, POST_MAX_GRAPHEMES } = await import('../src/utils/r
 const { shareUrl, ogImageUrl } = await import('../src/utils/og.js')
 const { sendComposedPost } = await import('../src/services/postService.js')
 const { widgetTile } = await import('../src/utils/dashboard.js')
+const { sessionRows } = await import('../src/utils/checkinFlow.js')
+const { joinPart, partRecordUri } = await import('../src/utils/fieldPrivacy.js')
+const { buildSpaceUri } = await import('../src/utils/spaceUri.js')
+const { SPACE_TYPES, PERSONAL_SKEY } = await import('../src/constants/spaces.js')
+const { TRACKER_COLLECTIONS, buildAtUri } = await import('../src/services/trackerService.js')
 
 let failed = 0
 let passed = 0
@@ -365,6 +378,132 @@ await check('Composer: only a post says yes to a first-run preview', () => {
   const hook = readFileSync(new URL('../src/hooks/useBskyCompose.js', import.meta.url), 'utf8')
   const post = hook.slice(hook.indexOf('const post = useCallback'), hook.indexOf('const copyLink'))
   ok(/await sendComposedPost[\s\S]*markTrackerShared\(p\.trackerUri\)/.test(post), 'the hook marks it after sendComposedPost resolves')
+})
+
+/* ------------------------------------------- private fields (D-26, P8.3) */
+
+const strength = tracker('Strength')
+const PERSONAL = buildSpaceUri(PREVIEW_DID, SPACE_TYPES.personal, PERSONAL_SKEY)
+const withCols = (t, vis = {}, extra = {}) => ({ ...t, value: { ...t.value, ...extra, fields: t.value.fields.map((f) => (vis[f.key] ? { ...f, visibility: vis[f.key] } : f)) } })
+// The fixture's Strength rows as the owner's store holds them once `keys`
+// went private: each row's values for those columns in its part (joined).
+function partRows(t, keys) {
+  return (st.entriesByTracker[strength.uri] || []).map((e) => {
+    const held = (e.value.fields || []).filter((f) => keys.includes(f.key))
+    if (!held.length) return e
+    const entry = { ...e, value: { ...e.value, fields: e.value.fields.filter((f) => !keys.includes(f.key)) } }
+    const uri = e.uri || buildAtUri(PREVIEW_DID, TRACKER_COLLECTIONS.entry, e.rkey)
+    const part = { uri: partRecordUri(PERSONAL, PREVIEW_DID, e.rkey), rkey: e.rkey, space: PERSONAL, value: { $type: TRACKER_COLLECTIONS.entryPart, entry: uri, tracker: t.uri, fields: held, createdAt: e.value.createdAt } }
+    return joinPart({ ...entry, uri }, part, t)
+  })
+}
+const lastDay = (rows) => {
+  const day = rows.map((e) => e.value.date).sort().pop()
+  return rows.filter((e) => e.value.date === day)
+}
+
+await check('datasetShareLine: a public naming column names the rows, exactly as before', () => {
+  const rows = lastDay(st.entriesByTracker[strength.uri] || [])
+  ok(rows.length >= 2, 'the fixture\'s last session')
+  const before = [...new Set(sessionRows(strength, rows).map((r) => r.name))].join(', ')
+  eq(T.datasetShareLine(strength, rows), before, 'the old line')
+  ok(/Squat|Bench|Deadlift|Press|Row/.test(before), `names (${before})`)
+  // A public naming column beside columns off your profile: still the names.
+  const rpe = withCols(strength, { weight: 'unlisted', reps: 'private' })
+  const keep = new Set(rows.map((r) => r.rkey))
+  eq(T.datasetShareLine(rpe, partRows(rpe, ['reps']).filter((e) => keep.has(e.rkey))), before, 'other columns never change the line')
+  const unnamed = { ...strength, value: { ...strength.value, fields: strength.value.fields.filter((f) => f.type !== 'text') } }
+  eq(T.datasetShareLine(unnamed, rows.slice(0, 2)), 'Row 1, Row 2', 'no naming column: as before')
+  eq(T.datasetShareLine(strength, []), '', 'no rows')
+})
+
+await check('datasetShareLine: a naming column off your profile or private counts the rows, and never reaches the post', () => {
+  const rows = lastDay(st.entriesByTracker[strength.uri] || [])
+  const names = [...new Set(rows.map((e) => e.value.fields.find((f) => f.key === 'exercise')?.text).filter(Boolean))]
+  const named = new RegExp(names.join('|'))
+  for (const vis of ['unlisted', 'private']) {
+    const t = withCols(strength, { exercise: vis })
+    const mine = vis === 'private' ? partRows(t, ['exercise']).filter((e) => rows.some((r) => r.rkey === e.rkey)) : rows
+    ok(vis !== 'private' || mine.every((e) => e.part), 'the owner\'s rows are joined')
+    const line = T.datasetShareLine(t, mine)
+    eq(line, `${rows.length} rows`, `${vis}: the count`)
+    const p = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker: t, text: line, entries: mine }, { tracker: run, text: '5.9 km' }], session })
+    eq(p.message, `Evening check-in done.\nStrength: ${rows.length} rows\nRun: 5.9 km`, `${vis}: the message`)
+    ok(!named.test(words(p)) && !named.test(decodeURIComponent(p.link)) && !named.test(decodeURIComponent(p.ogImageUrl)), `${vis}: no exercise in the post, the card, the link or the OG image`)
+    ok(!/\/space\//.test(JSON.stringify(p)), `${vis}: no part uri anywhere`)
+  }
+  eq(T.datasetShareLine(withCols(strength, { exercise: 'private' }), rows.slice(0, 1)), '1 row', 'one row')
+  // A naming column made public after its rows were written: the names are in
+  // the parts, so the line names none of them.
+  const flipped = partRows(strength, ['exercise']).filter((e) => rows.some((r) => r.rkey === e.rkey))
+  ok(flipped.every((e) => e.value.fields.some((f) => f.key === 'exercise')), 'the owner reads the names from the parts')
+  const line = T.datasetShareLine(strength, flipped)
+  ok(!named.test(line), `nothing from a part (${line})`)
+  eq(line, rows.map((_, i) => `Row ${i + 1}`).join(', '), 'the rows unnamed')
+})
+
+await check('charts: a column or a total that isn\'t public, a goal that reads one, or a column kept in a part is held back', () => {
+  const W = (type, config) => ({ uri: `at://${PREVIEW_DID}/${TRACKER_COLLECTIONS.dashboardWidget}/w-${type}-${config.fieldKey || config.stat || 'x'}`, value: { $type: TRACKER_COLLECTIONS.dashboardWidget, dashboard: 'at://x/d/1', tracker: strength.uri, type, config } })
+  const reps = W('bar', { basis: 'field', fieldKey: 'reps', period: 'week', aggregation: 'sum' })
+  const weight = W('stat', { basis: 'field', fieldKey: 'weight', stat: 'total' })
+  const volume = W('stat', { basis: 'rollup', fieldKey: 'volume', stat: 'total' })
+  const rows = W('bar', { basis: 'count', period: 'week', aggregation: 'sum' })
+  const all = st.entriesByTracker[strength.uri] || []
+  // Today: every chart of Strength posts.
+  for (const w of [reps, weight, volume, rows]) {
+    ok(!B.chartHeldBack(w, strength, all) && B.chartShareable(w, strength, all), `${w.uri}: shareable today`)
+    eq(B.chartSharePayload({ widget: w, tracker: strength, entries: all, session })?.message, `${widgetTile(w, strength, all).heading}: ${B.chartLine(w, strength, all).split(': ').slice(1).join(': ')}`, `${w.uri}: the tile's figure`)
+  }
+  for (const vis of ['unlisted', 'private']) {
+    const t = withCols(strength, { weight: vis })
+    const e = vis === 'private' ? partRows(t, ['weight']) : all
+    ok(B.chartHeldBack(weight, t, e) && !B.chartShareable(weight, t, e) && B.chartSharePayload({ widget: weight, tracker: t, entries: e, session }) === null, `${vis} column: refused`)
+    ok(B.chartHeldBack(volume, t, e) && B.chartSharePayload({ widget: volume, tracker: t, entries: e, session }) === null, `${vis}: a total over it is refused`)
+    ok(!B.chartHeldBack(reps, t, e) && B.chartSharePayload({ widget: reps, tracker: t, entries: e, session }), `${vis}: a public column still posts`)
+    ok(!B.chartHeldBack(rows, t, e) && B.chartShareable(rows, t, e), `${vis}: a count of rows still posts`)
+    eq(B.chartLine(reps, t, e), B.chartLine(reps, strength, all), `${vis}: the same figure as before`)
+    // A goal that reads it: a rate or a goal line is refused, even on a public column.
+    const g = withCols(strength, { weight: vis }, { goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'max', period: 'day', scope: 'current', targetValue: 1000 } })
+    const rate = W('stat', { basis: 'count', stat: 'rate' })
+    const line = W('line', { basis: 'field', fieldKey: 'reps', showGoal: true, rangeDays: 30 })
+    ok(B.chartHeldBack(rate, g, e) && !B.chartShareable(rate, g, e), `${vis}: a rate on a goal over it`)
+    ok(B.chartHeldBack(line, g, e) && B.chartSharePayload({ widget: line, tracker: g, entries: e, session }) === null, `${vis}: a goal line over it`)
+    ok(!B.chartHeldBack({ ...line, value: { ...line.value, config: { ...line.value.config, showGoal: undefined } } }, g, e), `${vis}: the same line without its goal posts`)
+    const pub = withCols(strength, {}, { goal: g.value.goal })
+    ok(!B.chartHeldBack(rate, pub, all) && !B.chartHeldBack(line, pub, all), 'a goal over a public column: not held back')
+  }
+  // Weight made public after its rows were written: the values are in the parts.
+  const held = partRows(strength, ['weight'])
+  ok(held.some((e) => e.part), 'rows with a part')
+  ok(B.chartHeldBack(weight, strength, held) && B.chartSharePayload({ widget: weight, tracker: strength, entries: held, session }) === null, 'a column kept in a part: refused')
+  ok(B.chartHeldBack(volume, strength, held), 'and a total that reads it')
+  ok(!B.chartHeldBack(reps, strength, held) && B.chartSharePayload({ widget: reps, tracker: strength, entries: held, session }), 'a column no part holds still posts')
+  const gw = withCols(strength, {}, { goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'max', period: 'day', scope: 'current', targetValue: 1000 } })
+  ok(B.chartHeldBack(W('stat', { basis: 'count', stat: 'rate' }), gw, held), 'a rate on a goal whose column a part holds')
+  // A board names Strength as left out, and posts nothing of it but what is public.
+  const t = withCols(strength, { weight: 'private' })
+  const e = partRows(t, ['weight'])
+  const weekly = st.dashboards.find((d) => d.value.title === 'Weekly review')
+  const board = { ...weekly, value: { ...weekly.value, widgets: [...(weekly.value.widgets || []), weight.uri, volume.uri] } }
+  const widgets = [...st.widgets, { ...weight, value: { ...weight.value, dashboard: weekly.uri } }, { ...volume, value: { ...volume.value, dashboard: weekly.uri } }]
+  const trackers = st.trackers.map((x) => (x.uri === strength.uri ? t : x))
+  const b = B.boardSharePayload({ dashboard: board, widgets, trackers, entriesByTracker: { ...st.entriesByTracker, [strength.uri]: e }, session })
+  ok(b, 'the board still posts its public charts')
+  eq(b.omitted, ['Mood', 'Strength'], 'Strength named as left out')
+  eq(C.composerPrivacy({ payload: b }), 'Bluesky posts are public, so Mood and Strength are left out.', 'and the composer says so')
+  const today = B.boardSharePayload({ dashboard: board, widgets, trackers: st.trackers, entriesByTracker: st.entriesByTracker, session })
+  ok(today.message.split('\n').length > b.message.split('\n').length || /And \d+ more/.test(today.message), 'today the same board posts those charts')
+  ok(!/\/space\//.test(JSON.stringify(b)), 'no part uri anywhere')
+  const only = { ...board, uri: 'at://x/d/only', value: { ...board.value, widgets: [weight.uri, volume.uri] } }
+  ok(B.boardSharePayload({ dashboard: only, widgets: [weight, volume], trackers, entriesByTracker: { ...st.entriesByTracker, [strength.uri]: e }, session }) === null, 'a board of held-back charts only: nothing to share')
+})
+
+await check('private fields: every fixture chart and summary posts exactly as before', () => {
+  for (const w of st.widgets) {
+    const t = st.trackers.find((x) => x.uri === w.value.tracker)
+    if (t) ok(!B.chartHeldBack(w, t, st.entriesByTracker[t.uri] || []), `${t.value.name}'s ${w.value.type}: not held back`)
+  }
+  eq(T.datasetShareLine(strength, []), '', 'nothing')
 })
 
 /* ------------------------------------------------------------ the composer */

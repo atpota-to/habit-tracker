@@ -11,7 +11,10 @@ links point):
   `subtitle`, `value`, `unit`, `handle`. `value` and `unit` arrive formatted
   in the sharer's units (D-25: a run shared on imperial reads in miles); the
   card and `/s` convert nothing. `hue` is still accepted from older links
-  and ignored. Cached a day. Served at `/api/og?…`.
+  and ignored. Cached a day. Served at `/api/og?…`. No private or
+  off-your-profile figure (a form column's, D-26, P8.3) is ever put in a
+  card's params: they come from the post's payload, which reads only public
+  columns (`utils/shareText.js`, `utils/shareBoard.js`).
 - **`api/share.js`**: a landing page served at **`/s`** (via the `vercel.json`
   rewrite `"/s" → "/api/share"`, placed *before* the SPA catch-all). It returns
   route-specific `og:*` / `twitter:*` meta (so a pasted link unfurls anywhere:

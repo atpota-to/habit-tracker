@@ -22,12 +22,22 @@
 // at a fixed scale, whatever unit its owner reads it in, which is what the MCP
 // server enforces (mcp/src/units.js). Every unit, factor and scale printed
 // here comes from utils/units.js, the source of truth; nothing is a hand table.
+//
+// Private columns (D-26, P8.3): a form column whose `visibility` is `private`
+// keeps its values in my personal space, a record apart from the public
+// entry, which the recipe here never writes (what an agent logs is public).
+// So the doc tells the agent to leave such a column out, as the MCP server
+// refuses one (mcp/src/privacy.js). It never prints the personal space's URI,
+// a part's URI or the part's collection. An `unlisted` column is written as
+// usual: its values are in the public entry. Every line about it is gated, so
+// an account with no private column gets the document it always did.
 
 import { NS, TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { isSpaceUri } from './spaceUri.js'
 import { DIMENSIONS, DIMENSION_ORDER, UNITS, displayToStored, measureOfSpec, unitWords } from './units.js'
 import { figureUnit, measureFor } from './figures.js'
+import { privateFieldKeys } from './fieldPrivacy.js'
 
 // Substrates that keep `entry` records: `number` (one per day, deterministic
 // rkey upsert), `time` (many clock sessions per day, TID rkey), `list` (many
@@ -119,6 +129,58 @@ function measuredColumnNote(trackers) {
   return ''
 }
 
+// ---- private columns (D-26, P8.3) -----------------------------------------
+/** The keys of a form's private columns, in schema order ([] for any other tracker, or one in a space). */
+export function privateColumns(t) {
+  return [...privateFieldKeys(t)]
+}
+
+// "`hr`", "`hr` and `spo2`", "`a`, `b` and `c`".
+function keyList(keys) {
+  const k = keys.map((x) => `\`${x}\``)
+  return k.length <= 1 ? k.join('') : `${k.slice(0, -1).join(', ')} and ${k[k.length - 1]}`
+}
+
+// The table cell's clause for a form's private columns, or ''.
+function privateGuidance(t) {
+  const keys = privateColumns(t)
+  if (!keys.length) return ''
+  const one = keys.length === 1
+  return `; ${keyList(keys)} ${one ? 'is' : 'are'} private: leave ${one ? 'it' : 'them'} out (the app keeps ${one ? 'its' : 'their'} values in my private space)`
+}
+
+// The account's first form with a private column, and that column's key (or null).
+function firstPrivateColumn(trackers) {
+  for (const t of loggableTrackers(trackers)) {
+    if (substrateOf(t) !== 'dataset') continue
+    const [key] = privateColumns(t)
+    if (key) return { name: String(t.value?.name || '').trim() || '(unnamed)', key }
+  }
+  return null
+}
+
+// The dataset section's bullet on private columns, naming the account's
+// first one ("On Ride, `hr` is private."), or '' when it has none.
+function privateColumnNote(trackers) {
+  const first = firstPrivateColumn(trackers)
+  if (!first) return ''
+  return `
+- A column whose \`visibility\` is \`private\` keeps its values in my private
+  space, apart from the entry: **never write it into an entry** (entries are
+  public). Leave it out of \`fields\`. On ${first.name}, \`${first.key}\` is private.
+  An \`unlisted\` column is written as usual (its values are still public data).`
+}
+
+// Reading my data's bullet on private columns, or ''.
+function privateReadNote(trackers) {
+  const first = firstPrivateColumn(trackers)
+  if (!first) return ''
+  return `
+- **A private column** (one whose \`visibility\` is \`private\`, like
+  \`${first.key}\` on ${first.name}): its values aren't in \`value.fields\`. The app
+  keeps them in my private space, which these reads don't reach.`
+}
+
 // The general paragraph: each dimension's base and scale, and every factor.
 function measuredSection() {
   const groups = []
@@ -169,7 +231,7 @@ function valueGuidance(t) {
   }
   if (substrate === 'dataset') {
     const measured = measuredColumns(t)
-    return `append a row (TID rkey); **omit \`value\`** — the data goes in \`fields[]\`; see the dataset section${measured.length ? `; ${measured.join('; ')}` : ''}`
+    return `append a row (TID rkey); **omit \`value\`** — the data goes in \`fields[]\`; see the dataset section${measured.length ? `; ${measured.join('; ')}` : ''}${privateGuidance(t)}`
   }
 
   // number substrate — flavored by inputMethod
@@ -215,6 +277,8 @@ export function buildAgentInstructions(ctx = {}) {
   const pds = ctx.pdsEndpoint || null
   const rows = trackerRows(ctx.trackers || [])
   const measuredNote = measuredColumnNote(ctx.trackers || [])
+  const privateNote = privateColumnNote(ctx.trackers || [])
+  const privateRead = privateReadNote(ctx.trackers || [])
   const entryCollection = TRACKER_COLLECTIONS.entry
 
   const pdsLine = pds
@@ -464,7 +528,7 @@ matching that column's \`type\` on the tracker record (\`fields[]\`):
   integer: \`round(real × 10^scale)\` using **that field's own \`scale\`**;
   toggle is 1/0).${measuredNote}
 - \`text\` columns → \`text\`.
-- \`choice\` columns → \`choice\` (one of the field's \`vocabulary\`).
+- \`choice\` columns → \`choice\` (one of the field's \`vocabulary\`).${privateNote}
 
 Read the tracker record's \`fields\` first to learn each column's \`key\`, \`type\`,
 \`scale\`, and \`vocabulary\`. Editing/deleting a row = \`putRecord\`/\`deleteRecord\`
@@ -483,7 +547,7 @@ ${measuredSection()}
 - **A dataset row's data** is in \`value.fields\`; **a list page's text** is in
   \`value.note\`/\`value.title\`/\`value.choice\`; **a time session's** duration is
   \`value.value\` (whole seconds) with \`value.startedAt\`/\`value.endedAt\` and an
-  optional \`value.choice\` category.
+  optional \`value.choice\` category.${privateRead}
 
 ## Logging a datapoint
 

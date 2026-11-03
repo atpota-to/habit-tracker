@@ -1258,8 +1258,159 @@ group('metrics: the editor model (metricForm)', () => {
     const src = readFileSync(new URL('../src/utils/metricForm.js', import.meta.url), 'utf8')
     const imports = [...src.matchAll(/from '([^']+)'/g)].map((x) => x[1])
     ok(imports.every((i) => /^\.\/[A-Za-z]+\.js$/.test(i)) && !imports.some((i) => /state|hooks|ui|app/.test(i)), `metricForm imports only pure utils (${imports.join(', ')})`)
-    ok(same(imports.sort(), ['./scale.js', './trackerDraft.js', './trackerMetrics.js', './trackerPage.js']), 'the core, clampText, scale and the figures a page prints')
+    ok(same(imports.sort(), ['./fieldPrivacy.js', './scale.js', './trackerDraft.js', './trackerMetrics.js', './trackerPage.js']), 'the core, clampText, scale, the figures a page prints and what a column shows (P8.3)')
   })
+})
+
+// ---- private fields (D-26, P8.3) --------------------------------------------------------
+
+// A Ride form: Distance (measured), Moving time, Heart rate (private), Calories (off your profile).
+const RIDE_URI = 'at://did:plc:me/to.atpota.tracker.dataset/ride'
+const rideCols = (vis = {}) => [
+  { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3, ...(vis.distance ? { visibility: vis.distance } : {}) },
+  { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0, ...(vis.moving ? { visibility: vis.moving } : {}) },
+  { key: 'hr', label: 'Heart rate', type: 'number', unit: 'bpm', scale: 0, ...(vis.hr ? { visibility: vis.hr } : {}) },
+  { key: 'kcal', label: 'Calories', type: 'number', unit: 'kcal', scale: 0, ...(vis.kcal ? { visibility: vis.kcal } : {}) },
+]
+const rideOf = (vis = { hr: 'private', kcal: 'unlisted' }, extra = {}) => ({
+  substrate: 'dataset',
+  uri: RIDE_URI,
+  value: { name: 'Ride', inputMethod: 'form', visibility: 'public', fields: rideCols(vis), ...extra },
+})
+
+group('private fields: a column\'s Who can see it, in the tracker\'s words (P8.3)', () => {
+  ok(F.COLUMN_VISIBILITY.public.title === 'Public' && F.COLUMN_VISIBILITY.unlisted.title === 'Off your profile' && F.COLUMN_VISIBILITY.private.title === 'A private space', 'the three words, the tracker\'s own')
+  ok(same(Object.keys(F.COLUMN_VISIBILITY), ['public', 'unlisted', 'private']), 'keyed by the lexicon\'s values')
+  ok(F.COLUMN_VISIBILITY.public.description === F.VISIBILITY.public.description, 'Public means what it means for a tracker')
+  ok(/still in the public record/.test(F.COLUMN_VISIBILITY.unlisted.description), 'off your profile says its values are still in the public record')
+  ok(/Its name and goal stay in the public record\./.test(F.COLUMN_VISIBILITY.private.description), 'a private space says its name and goal stay public')
+  for (const v of Object.values(F.COLUMN_VISIBILITY)) {
+    ok(!/—/.test(`${v.title} ${v.description}`), `no em dash (${v.title})`)
+    ok(!/encrypt/i.test(v.description), `never "encrypted" (${v.title}: the editor adds the not-encrypted sentence)`)
+  }
+})
+
+group('private fields: buildFields writes a column\'s visibility on a form outside a space (P8.3)', () => {
+  const ride = rideOf()
+  const d = F.draftFromTracker(ride)
+  ok(d.config.fields[2].visibility === 'private' && d.config.fields[3].visibility === 'unlisted' && !('visibility' in d.config.fields[0]), 'the draft\'s rows carry the stored choices')
+  const built = buildFields(d)
+  ok(same(built.fields, ride.value.fields), `draftFromTracker → buildFields round-trips exactly (${JSON.stringify(built.fields)})`)
+  ok(same(F.settingsPatch(d, d, ride, F.locksFor(ride, 5)), {}), 'nothing changed, nothing to save')
+  // In a space every column is private already: nothing is written.
+  ok(buildFields({ ...d, space: 'at://did:plc:me/space/to.atpota.tracker.personal/self' }).fields.every((f) => !('visibility' in f)), 'with draft.space set no column carries it')
+  // A game's round fields never do.
+  const game = { substrate: 'game', inputMethod: 'scorecard', name: 'Darts', config: { format: 'versus', roundFields: [{ id: 'g', key: '', label: 'Score', type: 'number', visibility: 'private' }] } }
+  ok(!('visibility' in buildFields(game).roundFields[0]), 'never on a game\'s round fields')
+  // A new form's draft: private and off your profile written, public never.
+  let nd = F.pickKind(EMPTY_DRAFT, 'form')
+  nd = { ...nd, name: 'Ride', config: { ...nd.config, fields: [{ id: 'a', key: '', label: 'Distance', type: 'number', visibility: 'public' }, { id: 'b', key: '', label: 'Heart rate', type: 'number', visibility: 'private' }, { id: 'c', key: '', label: 'Calories', type: 'number', visibility: 'unlisted' }] } }
+  const nb = buildFields(nd).fields
+  ok(!('visibility' in nb[0]) && nb[1].visibility === 'private' && nb[2].visibility === 'unlisted', `a new form carries private and unlisted (${JSON.stringify(nb)})`)
+  // Rule 1: a form with no column visibility builds exactly what it did.
+  const plain = rideOf({})
+  ok(same(buildFields(F.draftFromTracker(plain)).fields, plain.value.fields), 'a form with none is untouched')
+  // Presets never carry it.
+  for (const p of Object.values(PRESETS)) {
+    const f = presetFields(p)
+    if (f?.fields) ok(f.fields.every((c) => !('visibility' in c)), `preset ${p.id}: no column visibility`)
+  }
+})
+
+group('private fields: Save carries a column\'s visibility, open once you log (P8.3)', () => {
+  const ride = rideOf()
+  const locks = F.locksFor(ride, 7)
+  ok(locks.fieldKeys.has('hr') && !('visibility' in locks), 'locksFor never fixes a column\'s visibility')
+  const d = F.draftFromTracker(ride)
+  // Heart rate public again, Distance off your profile, on columns that hold rows.
+  const edited = { ...d, config: { ...d.config, fields: d.config.fields.map((r) => (r.key === 'hr' ? F.withColumnVisibility(r, 'public') : r.key === 'distance' ? F.withColumnVisibility(r, 'unlisted') : r)) } }
+  const patch = F.settingsPatch(d, edited, ride, locks)
+  const by = Object.fromEntries((patch.fields || []).map((f) => [f.key, f]))
+  ok(!('visibility' in by.hr) && by.distance?.visibility === 'unlisted' && by.kcal?.visibility === 'unlisted', `a locked column's change is carried (${JSON.stringify(patch.fields)})`)
+  ok(by.distance.dimension === 'distance' && by.distance.unit === 'm' && by.distance.scale === 3, 'and it keeps what it measures')
+  ok(F.draftChanged(d, edited), 'draftChanged sees it')
+  const prev = F.previewTracker(ride, edited, patch)
+  ok(prev.value.fields.find((f) => f.key === 'distance').visibility === 'unlisted', 'the preview reads the patch')
+  // A column made private, the same way.
+  const priv = { ...d, config: { ...d.config, fields: d.config.fields.map((r) => (r.key === 'moving' ? F.withColumnVisibility(r, 'private') : r)) } }
+  ok(F.settingsPatch(d, priv, ride, locks).fields.find((f) => f.key === 'moving').visibility === 'private', 'made private')
+  // The Strength trip is unchanged (no visibility anywhere).
+  const strength = { substrate: 'dataset', uri: 'at://x/to.atpota.tracker.dataset/s', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 }] } }
+  ok(same(buildFields(F.draftFromTracker(strength)).fields, strength.value.fields), 'Strength reads back as it was')
+})
+
+group('private fields: what a column offers and shows (columnVisibilityChoice, P8.3)', () => {
+  const row = (visibility) => ({ id: 'r', key: 'hr', label: 'Heart rate', type: 'number', ...(visibility ? { visibility } : {}) })
+  const ids = (c) => (c ? c.options.map((o) => o.id) : null)
+  const pub = { visibility: 'public', inSpace: false, privateOffered: true }
+  let c = F.columnVisibilityChoice(row(), pub)
+  ok(same(ids(c), ['public', 'unlisted', 'private']) && c.value === 'public' && c.unavailable === false, `public with spaces: three (${JSON.stringify(c)})`)
+  c = F.columnVisibilityChoice(row(), { ...pub, privateOffered: false })
+  ok(same(ids(c), ['public', 'unlisted']) && c.value === 'public', 'public without spaces: Public and Off your profile')
+  c = F.columnVisibilityChoice(row(), { visibility: 'unlisted', inSpace: false, privateOffered: true })
+  ok(same(ids(c), ['unlisted', 'private']) && c.value === 'unlisted', 'unlisted with spaces: never more visible than its tracker')
+  ok(F.columnVisibilityChoice(row(), { visibility: 'unlisted', inSpace: false, privateOffered: false }) === null, 'unlisted without spaces: one choice is no choice')
+  ok(F.columnVisibilityChoice(row(), { visibility: undefined, inSpace: false, privateOffered: false }) === null, 'no visibility reads unlisted')
+  c = F.columnVisibilityChoice(row('private'), { ...pub, privateOffered: false })
+  ok(same(ids(c), ['public', 'unlisted', 'private']) && c.value === 'private' && c.unavailable === true && c.options[2].unavailable, `stored private without spaces: kept, unavailable (${JSON.stringify(c)})`)
+  c = F.columnVisibilityChoice(row(), { ...pub, privateOffered: false, stored: 'private' })
+  ok(same(ids(c), ['public', 'unlisted', 'private']) && c.value === 'public' && c.unavailable === false, 'moved off a stored private: it can still go back, and is not the value')
+  ok(F.columnVisibilityChoice(row('private'), { ...pub, inSpace: true }) === null, 'in a space: not offered')
+  ok(F.columnVisibilityChoice(row(), { visibility: 'space', inSpace: true, privateOffered: true }) === null, 'New tracker\'s A private space: not offered')
+  c = F.columnVisibilityChoice(row('unlisted'), pub)
+  ok(c.value === 'unlisted', 'a column\'s own off your profile on a public tracker')
+  c = F.columnVisibilityChoice(row('private'), { visibility: 'unlisted', inSpace: false, privateOffered: true })
+  ok(c.value === 'private' && same(ids(c), ['unlisted', 'private']), 'private on an unlisted tracker')
+  ok(F.columnVisibilityChoice(null, pub) === null && F.columnVisibilityChoice(row(), null) === null, 'nothing to read: null')
+})
+
+group('private fields: a choice made, and the draft\'s private columns (P8.3)', () => {
+  const r = { id: 'r', key: 'hr', label: 'Heart rate', type: 'number' }
+  ok(F.withColumnVisibility(r, 'private').visibility === 'private' && F.withColumnVisibility(r, 'unlisted').visibility === 'unlisted', 'unlisted and private are set')
+  ok(F.withColumnVisibility(r, 'public') === r, 'public on a row without one: the same row')
+  const p = F.withColumnVisibility(r, 'private')
+  ok(!('visibility' in F.withColumnVisibility(p, 'public')) && same(F.withColumnVisibility(p, 'public'), r), 'public removes the key')
+  ok(F.withColumnVisibility(p, 'private') === p, 'the same choice: the same row')
+  ok(F.withColumnVisibility(p, 'whatever').visibility === undefined, 'an unknown value reads public')
+  // Going there and back in settings leaves nothing to save.
+  const unl = { visibility: 'unlisted', inSpace: false, privateOffered: true, stored: 'public' }
+  const there = F.pickColumnVisibility(r, 'private', unl)
+  ok(there.visibility === 'private', 'chosen private')
+  ok(same(F.pickColumnVisibility(there, 'unlisted', unl), r), 'back to Off your profile on an unlisted tracker: as stored (no key)')
+  ok(F.pickColumnVisibility(r, 'unlisted', { ...unl, stored: undefined }).visibility === 'unlisted', 'a new column: what was chosen')
+  ok(F.pickColumnVisibility(r, 'unlisted', { visibility: 'public', stored: 'public' }).visibility === 'unlisted', 'a public tracker: off your profile is its own')
+  ok(same(F.pickColumnVisibility(there, 'public', { visibility: 'public', stored: 'public' }), r), 'and back to Public')
+  // privateColumns.
+  const d = F.draftFromTracker(rideOf())
+  ok(same(F.privateColumns(d).map((f) => f.key), ['hr']), 'a form\'s private columns, serialized')
+  ok(F.privateColumns({ ...d, space: 'at://did:plc:me/space/to.atpota.tracker.personal/self' }).length === 0, 'none in a space')
+  ok(F.privateColumns({ ...d, visibility: 'space' }).length === 0, 'none when New tracker goes to a space')
+  ok(F.privateColumns(F.draftFromTracker(rideOf({}))).length === 0, 'none without one')
+  ok(F.privateColumns({ ...F.pickKind(EMPTY_DRAFT, 'game'), config: { roundFields: [{ id: 'x', label: 'S', type: 'number', visibility: 'private' }] } }).length === 0 && F.privateColumns(null).length === 0, 'none for a game, or nothing')
+  ok(F.privateColumns({ ...d, config: { ...d.config, fields: [...d.config.fields, { id: 'n', key: '', label: '', type: 'number', visibility: 'private' }] } }).length === 1, 'an unnamed row is no column')
+})
+
+group('private fields: the metric\'s reading line (metricPrivacyLine, P8.3)', () => {
+  const m = (o) => ({ key: o.key || 'm', label: o.label || '', basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', ...o })
+  const pace = m({ key: 'pace', label: 'Pace', basis: 'ratio', field: 'moving', over: 'distance' })
+  const ahr = m({ key: 'ahr', label: 'Average heart rate', field: 'hr', aggregation: 'mean' })
+  const ride = rideOf()
+  ok(MF.metricPrivacyLine(ride, pace) === 'Pace uses Distance and Moving time, and both are public.', `D-26's public one (${MF.metricPrivacyLine(ride, pace)})`)
+  ok(MF.metricPrivacyLine(ride, ahr) === 'Average heart rate uses Heart rate, which is private.', `D-26's private one (${MF.metricPrivacyLine(ride, ahr)})`)
+  const mixed = rideOf({ hr: 'private', moving: 'private' })
+  ok(MF.metricPrivacyLine(mixed, pace) === 'Pace uses Distance and Moving time, and Moving time is private, so it is too.', `the mixed form (${MF.metricPrivacyLine(mixed, pace)})`)
+  ok(MF.metricPrivacyLine(ride, m({ key: 'rows', label: 'Rides', basis: 'count', aggregation: 'count' })) === 'Rides counts rows, which are public.', 'the count form')
+  const withTotal = rideOf({ hr: 'private' }, { rollups: [{ key: 'beats', label: 'Beats', expr: 'moving * hr' }] })
+  ok(MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' })) === 'Beats uses Moving time and Heart rate, and Heart rate is private, so it is too.', `a total's inputs (${MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' }))})`)
+  ok(MF.metricPrivacyLine(ride, pace, 'My pace').startsWith('My pace uses'), 'the row\'s name')
+  ok(MF.metricPrivacyLine(rideOf({}), pace) === '', 'no column visibility: no line (every other form draws as it did)')
+  ok(MF.metricPrivacyLine({ ...ride, space: 'at://did:plc:me/space/to.atpota.tracker.personal/self' }, pace) === '', 'in a space: no line')
+  ok(MF.metricPrivacyLine(ride, m({ field: 'gone' })) === '', 'a broken metric: no line')
+  const unlisted = { ...ride, value: { ...ride.value, visibility: 'unlisted' } }
+  ok(MF.metricPrivacyLine(unlisted, pace) === 'Pace uses Distance and Moving time, and both are off your profile.', 'an unlisted tracker reads off your profile')
+  const run = { substrate: 'number', uri: 'at://did:plc:me/to.atpota.tracker.number/run', value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1 } }
+  ok(MF.metricPrivacyLine(run, { key: 'w', label: 'Week', basis: 'value', aggregation: 'sum', period: 'week' }) === '', 'not a form: no line')
+  for (const line of [MF.metricPrivacyLine(ride, pace), MF.metricPrivacyLine(ride, ahr)]) ok(!/—/.test(line) && !/encrypt/i.test(line), 'no em dash, never "encrypted"')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

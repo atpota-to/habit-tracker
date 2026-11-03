@@ -52,6 +52,15 @@
 // or stopped short says the figures didn't load, with Try again, and offline
 // that they load once back online (never "Nothing", architecture rule 9).
 // Track this too copies the metrics (foreignCopy).
+//
+// Private fields (P8.3, D-26): a form column kept in its owner's private
+// space never shows here, the owner's own public page included. Its rows are
+// read as the public entry holds them, less any private column's values
+// (fieldPrivacy#viewerRows: an old row written before the column went
+// private may still hold one), and a metric reading a private column has no
+// tile (metricShownToOthers); a record whose only metrics read one reads no
+// entries at all. An off-your-profile column shows: this is the tracker's
+// page, not a broadcast surface. In a group's space every column shows.
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, SolidHero, SolidPanel } from '../../ui'
@@ -78,6 +87,7 @@ import { spaceOfUri } from '../../utils/spaceUri.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { foreignCopy, goalRowWords, metricTiles } from '../../utils/trackerPage.js'
 import { metricsOf } from '../../utils/trackerMetrics.js'
+import { metricShownToOthers, viewerRows } from '../../utils/fieldPrivacy.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { personWords } from '../../utils/moderation.js'
 import { useBlockedBy, useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
@@ -153,15 +163,19 @@ export default function RemoteTracker({ uri }) {
   // metrics (no other remote or public page reads more than it did), and
   // never across a block: not until the block read has answered (known is
   // true at once for your own and signed out), nor once it says blocked.
-  const wants = !!substrate && metricsOf({ uri, substrate, space, value: record?.value }).length > 0
+  // Only metrics it may show count: none reading a private column.
+  const probe = { uri, substrate, space, value: record?.value }
+  const wants = !!substrate && metricsOf(probe).some((m) => metricShownToOthers(probe, m))
   const remote = useRemoteEntries(p?.did, uri, { space, enabled: wants && !blocked && !blockedBy && by.known })
   const now = useMinute()
   // Until its entries are read the tiles wait (metricTiles' pending, for null).
   const ready = remote.status === 'ready'
-  const tiles = useMemo(
-    () => (wants ? metricTiles({ uri, substrate, space, value: record.value }, ready ? remote.entries : null, { now }) : NO_TILES),
-    [wants, uri, substrate, space, record, ready, remote.entries, now],
-  )
+  const tiles = useMemo(() => {
+    if (!wants) return NO_TILES
+    const t = { uri, substrate, space, value: record.value }
+    // Never a private column's values, even an old row's (viewerRows).
+    return metricTiles(t, ready ? viewerRows(t, remote.entries) : null, { now, hide: (m) => !metricShownToOthers(t, m) })
+  }, [wants, uri, substrate, space, record, ready, remote.entries, now])
 
   if (blocked || blockedBy) {
     return (

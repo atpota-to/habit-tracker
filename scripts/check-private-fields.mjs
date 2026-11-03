@@ -591,6 +591,20 @@ group('the private inputs’ locks and their reasons', () => {
   eq(Object.keys(P.privateInputLocks(spaceRide, { writable: false })), [], 'a tracker in a space locks nothing')
 })
 
+group('the owner’s figures over private columns: read, waiting or unavailable here', () => {
+  const { entry, part } = written(ride, '3kaaa', rideFields(1))
+  const joined = P.joinPart(entry, part, ride)
+  eq(P.privatePartsHold(ride, [entry]), 'loading', 'not read yet: wait')
+  eq(P.privatePartsHold(ride, null), 'loading', 'no entries yet: wait')
+  eq(P.privatePartsHold(ride, [entry], { read: true }), null, 'read whole this session: nothing to wait for')
+  eq(P.privatePartsHold(ride, [entry, joined]), null, 'a row already carries its part (the snapshot’s)')
+  eq(P.privatePartsHold(ride, [entry], { reachable: false }), 'unavailable', 'spaces don’t work here: unavailable, never a wait for ever')
+  eq(P.privatePartsHold(ride, [entry], { read: true, reachable: false }), null, 'read is read')
+  eq(P.privatePartsHold(strength, [entryRow(strength, '3ks', [])], { reachable: false }), null, 'no private column: nothing')
+  eq(P.privatePartsHold(spaceRide, [], { reachable: false }), null, 'a tracker in a space: nothing')
+  eq(P.privatePartsHold(null, null, { reachable: false }), null, 'no tracker yet: nothing')
+})
+
 // ---- rule 1 -------------------------------------------------------------------------------------------------------------
 
 group('rule 1: a tracker with no column visibility comes back untouched', () => {

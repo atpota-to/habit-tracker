@@ -41,6 +41,7 @@ import {
 import { measuredOf } from './figureHelpers.js'
 import { isSpaceUri } from './spaceUri.js'
 import { hasConnection } from './connection.js'
+import { fieldVisibility, hasFieldVisibility, trackerVisibility } from './fieldPrivacy.js'
 import {
   CATCH_UP_UNTIL,
   addDays,
@@ -1126,11 +1127,18 @@ const listWords = (names) => (names.length <= 1 ? names.join('') : `${names.slic
  *   all public       "Your answers are public."
  *   all off          "Your answers are off your profile."
  *   mixed            "Mood is off your profile. The rest is public."
- * null with no trackers.
+ * A form whose columns have a visibility of their own (P8.3, D-26) names
+ * them, as "<tracker>’s <column>": an off-your-profile column of a public
+ * tracker joins the off-your-profile names, and a private column says it is
+ * kept in your private space:
+ *   "Mood and Ride’s Calories are off your profile, and Ride’s Heart rate is
+ *    kept in your private space. The rest is public."
+ * A tracker with none reads as before. null with no trackers.
  */
 export function privacySentence(trackers = []) {
   const list = (trackers || []).filter(Boolean)
   if (!list.length) return null
+  if (list.some(hasFieldVisibility)) return columnPrivacySentence(list)
   const off = list.filter((t) => t.value?.visibility !== 'public')
   if (!off.length) return { kind: 'public', text: list.length === 1 ? `${nameOf(list[0])} is public.` : 'Your answers are public.' }
   if (off.length === list.length) {
@@ -1139,6 +1147,40 @@ export function privacySentence(trackers = []) {
   const names = off.map(nameOf)
   if (names.length > 3) return { kind: 'public', text: `${cap(numberWord(names.length))} of these are off your profile. The rest is public.` }
   return { kind: 'public', text: `${listWords(names)} ${names.length === 1 ? 'is' : 'are'} off your profile. The rest is public.` }
+}
+
+// privacySentence with a form's own column visibilities in it.
+function columnPrivacySentence(list) {
+  const off = []
+  const kept = []
+  let publicTrackers = 0
+  for (const t of list) {
+    const vis = trackerVisibility(t)
+    if (vis === 'public') publicTrackers++
+    else off.push(nameOf(t))
+    if (vis === 'private' || !hasFieldVisibility(t)) continue
+    for (const f of t.value?.fields || []) {
+      const col = `${nameOf(t)}’s ${String(f?.label || f?.key || '').trim() || 'column'}`
+      const v = fieldVisibility(t, f)
+      if (v === 'private') kept.push(col)
+      else if (v === 'unlisted' && vis === 'public') off.push(col)
+    }
+  }
+  const be = (n) => (n === 1 ? 'is' : 'are')
+  // Up to three by name, else counted ("four of these", "five columns").
+  const named = (names, many) => (names.length <= 3 ? listWords(names) : `${numberWord(names.length)} ${many}`)
+  const allOff = !publicTrackers
+  const offPart = allOff
+    ? list.length === 1
+      ? `${nameOf(list[0])} is off your profile`
+      : 'your answers are off your profile'
+    : off.length
+      ? `${named(off, 'of these')} ${be(off.length)} off your profile`
+      : ''
+  const keptPart = kept.length ? `${named(kept, 'columns')} ${be(kept.length)} kept in your private space` : ''
+  if (!offPart && !keptPart) return { kind: 'public', text: list.length === 1 ? `${nameOf(list[0])} is public.` : 'Your answers are public.' }
+  const head = cap([offPart, keptPart].filter(Boolean).join(', and '))
+  return { kind: allOff ? 'off-profile' : 'public', text: `${head}.${allOff ? '' : ' The rest is public.'}` }
 }
 
 /**

@@ -160,10 +160,32 @@ export function Photos({ images, noun = 'entry' }) {
   )
 }
 
-function FieldControl({ f, value, onChange, tracker }) {
+// What a locked column holds, as words in a read-only field: its value in the
+// row being edited ("Yes", a choice, a rating's word, a figure), nothing for
+// a new row (nothing of it will be logged here).
+function heldText(f, value, held) {
+  if (!held) return ''
+  if (f.type === 'toggle') return value ? 'Yes' : 'No'
+  if (f.type === 'rating') return ratingOptions(f).find((o) => o.id === value)?.label || String(value ?? '')
+  return String(value ?? '')
+}
+
+/**
+ * A private column whose value can't be written here (spec §8's lock: still
+ * focusable, aria-disabled, read only): the value it holds, and the reason as
+ * the one line under it. A measured column keeps its unit beside the figure.
+ */
+function LockedField({ f, value, tracker, lock, held }) {
+  const numeric = !['toggle', 'text', 'choice', 'rating'].includes(f.type)
+  const unit = numeric ? (tracker ? figureUnit(tracker, { field: f.key }) : f.unit) : undefined
+  return <Field label={f.label || f.key} type={numeric ? 'number' : 'text'} unit={unit || undefined} value={heldText(f, value, held)} readOnly aria-disabled="true" hint={lock} />
+}
+
+function FieldControl({ f, value, onChange, tracker, lock, held }) {
   const name = f.label || f.key
   const req = f.required && f.type !== 'toggle' ? 'required' : undefined
   const labelId = useId()
+  if (lock) return <LockedField f={f} value={value} tracker={tracker} lock={lock} held={held} />
   if (f.type === 'toggle') return <Checkbox label={name} checked={!!value} onChange={(e) => onChange(e.target.checked)} />
   if (f.type === 'text') return <Field label={name} note={req} value={value || ''} onChange={(e) => onChange(e.target.value)} required={!!req} />
   if (f.type === 'choice' || f.type === 'rating') {
@@ -185,7 +207,13 @@ function FieldControl({ f, value, onChange, tracker }) {
   return <Field label={name} note={req} type="number" unit={unit || undefined} value={value ?? ''} onChange={(e) => onChange(e.target.value)} required={!!req} />
 }
 
-export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, images, edit, missing }) {
+/**
+ * A form's row: one input per column, Same as Thursday, the required line and
+ * photos. `locks` ({ [key]: words }, hooks/usePrivateInputLocks.js) locks a
+ * private column that can't be written here, with its reason; an edit shows
+ * the value it holds.
+ */
+export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, images, edit, missing, locks }) {
   const fields = tracker.value?.fields || []
   const errId = useId()
   return (
@@ -198,7 +226,7 @@ export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, imag
         </div>
       )}
       {fields.map((f) => (
-        <FieldControl key={f.key} f={f} tracker={tracker} value={draft[f.key]} onChange={(v) => setDraft({ ...draft, [f.key]: v })} />
+        <FieldControl key={f.key} f={f} tracker={tracker} value={draft[f.key]} onChange={(v) => setDraft({ ...draft, [f.key]: v })} lock={locks?.[f.key]} held={!!edit} />
       ))}
       {missing.length > 0 && (
         <p className={s.error} id={errId} role="alert">

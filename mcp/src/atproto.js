@@ -15,6 +15,7 @@ import {
   isValidDate,
 } from './rkey.js'
 import { measureOfColumn, measureOfTracker, pinOf, toStoredIn, unitIdFor } from './units.js'
+import { privateColumnKeys, refusePrivateColumn } from './privacy.js'
 
 const DEFAULT_SERVICE = 'https://bsky.social'
 
@@ -339,7 +340,10 @@ export class TrackerRepo {
   // (there is no single value — a dataset value:1 would corrupt SUM-based
   // leaderboards/leveling). Each field's numeric value is scaled by that
   // #field's own `scale`. A number column that measures (D-24) takes `unit` and
-  // stores the figure in its dimension's base unit at the dimension's scale.
+  // stores the figure in its dimension's base unit at the dimension's scale. A
+  // private column (D-26) is refused before anything is written: the app keeps
+  // its values in the user's private space, which this server can't write, and
+  // a private value never goes into the public entry.
   async logRow({ tracker: ref, fields, date, note }) {
     const t = await this.resolveTracker(ref)
     if (t.kind !== 'dataset') {
@@ -362,6 +366,7 @@ export class TrackerRepo {
         const known = [...schema.keys()].join(', ') || '(none)'
         throw new Error(`Unknown field "${fv.key}" — dataset "${t.name}" has fields: ${known}.`)
       }
+      refusePrivateColumn(def, fv.key, t.name)
       const out = { key: fv.key }
       if (def.type === 'text') {
         if (fv.text === undefined || fv.text === null) throw new Error(`Field "${fv.key}" is text — provide \`text\`.`)
@@ -422,11 +427,15 @@ export class TrackerRepo {
   // whole seconds (+ category/startedAt/endedAt); list → 1 (payload is
   // note/title/choice); dataset → per-field row values (unscaled per field).
   // A measured tracker or column reads in its BASE unit (a true figure, "5230 m"),
-  // never converted to anyone's system.
+  // never converted to anyone's system. Entries hold only what the public
+  // entry holds: a dataset's private columns (D-26) keep their values in the
+  // user's private space, which this server can't read, so they are named in
+  // `privateFields` instead.
   async getEntries({ tracker: ref, limit = 30, since }) {
     const t = await this.resolveTracker(ref)
     const all = await this.#listAll(COLLECTIONS.entry)
     const schema = t.kind === 'dataset' ? new Map((t.fields || []).map((f) => [f.key, f])) : null
+    const privateFields = t.kind === 'dataset' ? privateColumnKeys(t.fields) : []
     let rows = all
       .filter((r) => r.value?.tracker === t.uri)
       .map((r) => {
@@ -462,6 +471,7 @@ export class TrackerRepo {
       inputMethod: t.inputMethod || null,
       unit: t.unit || null,
       ...(t.measure ? { dimension: t.measure.dimension } : {}),
+      ...(privateFields.length ? { privateFields } : {}),
       count: rows.length,
       entries: rows.slice(0, Math.max(1, Math.min(365, limit))),
     }

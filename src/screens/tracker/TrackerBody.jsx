@@ -6,7 +6,13 @@
 // draws it compact under a light figure. A metric tile that prints what
 // the head prints is left out, and the month's total and the week's figures
 // a tile prints yield to it (one fact, one place: metricTiles,
-// metricYields); a tracker with no metrics draws exactly as before.
+// metricYields); a tracker with no metrics draws exactly as before. A
+// metric reading a private column (P8.3, D-26) waits, its figure a block,
+// until this session has read the private parts (state.partsAt) or the rows
+// already carry them (the snapshot's), so it never says "Nothing this week"
+// meanwhile (architecture rule 9); where the parts can't be read on this
+// device, it says so in the input lock's words instead of waiting for ever
+// (hooks/usePrivateInputLocks.js#usePrivatePartsHold).
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -40,6 +46,8 @@ import {
   weekStats,
 } from '../../utils/trackerPage.js'
 import { metricsOf } from '../../utils/trackerMetrics.js'
+import { metricReadsPrivate } from '../../utils/fieldPrivacy.js'
+import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
 import { dayKey, shortDate } from '../../utils/dates.js'
 import { lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
@@ -240,14 +248,24 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   const liveSeconds = liveFor(tracker.uri)
   const live = running?.trackerUri === tracker.uri ? { seconds: liveSeconds, category: running.category ?? null } : null
   const liveCategory = live?.category
+  // The private parts aren't read yet (none this session, and no row holds
+  // one): 'loading', or 'unavailable' where they can't be read here.
+  const partsHold = usePrivatePartsHold(tracker, entries)
+  const readsPrivate = partsHold ? (m) => metricReadsPrivate(tracker, m) : null
   const tiles = useMemo(
     () =>
       metricsOf(tracker).length
-        ? metricTiles(tracker, entries, { now, live, skip: figureSpec(tracker, entries, { now, where: 'head', liveSeconds }) })
+        ? metricTiles(tracker, entries, {
+            now,
+            live,
+            skip: figureSpec(tracker, entries, { now, where: 'head', liveSeconds }),
+            wait: partsHold === 'loading' ? readsPrivate : null,
+            unavailable: partsHold === 'unavailable' ? readsPrivate : null,
+          })
         : NO_TILES,
     // `live` stands for liveSeconds and its category.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tracker, entries, now, liveSeconds, liveCategory],
+    [tracker, entries, now, liveSeconds, liveCategory, partsHold],
   )
   const yields = metricYields(tracker, tiles)
   return (

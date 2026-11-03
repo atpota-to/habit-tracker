@@ -7,7 +7,7 @@
  * There is no test runner in this repo, so this is one. It covers:
  *
  *   - the pure modules: utils/challengeView, utils/challenge (template,
- *     metric, compatibleTrackers), utils/feedItem, utils/levelText,
+ *     metric, compatibleTrackers, private columns), utils/feedItem, utils/levelText,
  *     utils/notifications, utils/shareTriggers, utils/shareText (payloads),
  *     utils/richtext (budget, hostOf), utils/engagement (likeCountWithLocal),
  *     utils/connection (preview), utils/onboarding (suggestions),
@@ -17,7 +17,8 @@
  *     down here, with the spec §7 rewrites (challenge for league, no em
  *     dashes) and the named fixes;
  *   - the import rules (data-map §7): the pure modules reach only src/utils
- *     and src/constants, and nothing salvaged reaches src/ui or src/app;
+ *     and src/constants (and services/trackerService.js, the collections'
+ *     home, as a leaf), and nothing salvaged reaches src/ui or src/app;
  *   - a server render of every salvaged hook against a stubbed store, which
  *     pins what each one returns for the stubbed state (the build only proves
  *     they bundle), and of useThread with no viewer (signed out: nothing
@@ -57,7 +58,11 @@ import {
   goalAggregation,
   compatibleTrackers,
   rankDescriptor,
+  challengeProgressFor,
+  challengeStoppedWords,
 } from '../src/utils/challenge.js'
+import { deriveGoalStatus } from '../src/utils/goals.js'
+import { substrateOf } from '../src/constants/kinds.js'
 import {
   isTextPayload,
   isNotes,
@@ -597,6 +602,79 @@ group('challenge · measured templates (D-24, D-25)', () => {
   }
 })
 
+group('challenge · private columns (P8.3, D-26)', () => {
+  // A form column's visibility is its owner's: a template never carries it,
+  // a challenge can't count a private column (or a total reading one), and a
+  // tracker whose counted column went private stops counting, with no figure.
+  const ch = (value, uri = `at://${MIRA}/${NS}.challenge/p1`, space = null) => ({ uri, ...(space ? { space } : {}), value: { name: 'Autumn rides', startDate: '2026-10-01', endDate: '2026-10-31', visibility: 'public', ...value } })
+  const ids = (list) => list.map((t) => t.rkey)
+  const cols = (hr = null, cal = null) => [
+    { key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 },
+    { key: 'hr', label: 'Heart rate', type: 'number', scale: 0, ...(hr ? { visibility: hr } : {}) },
+    { key: 'cal', label: 'Calories', type: 'number', scale: 0, ...(cal ? { visibility: cal } : {}) },
+  ]
+  const rollups = [
+    { key: 'effort', label: 'Effort', expr: 'hr * 2' },
+    { key: 'burn', label: 'Burn', expr: 'cal + distance' },
+  ]
+  const ride = (rkey, hr = null, cal = null, extra = {}, opts) => T('dataset', rkey, { name: 'Ride', inputMethod: 'form', fields: cols(hr, cal), rollups, ...extra }, opts)
+  const noVis = (fields) => Array.isArray(fields) && fields.every((f) => !('visibility' in f))
+
+  // ---- templates
+  const priv = ride('priv', 'private', 'unlisted')
+  const tpl = templateFromTracker(priv)
+  ok(noVis(tpl.fields) && same(tpl.fields, cols()), `templateFromTracker carries no visibility ${show(tpl.fields)}`)
+  ok(priv.value.fields[1].visibility === 'private' && priv.value.fields[2].visibility === 'unlisted', 'the tracker keeps its own')
+  const plain = ride('plain')
+  ok(templateFromTracker(plain).fields === plain.value.fields, 'a form with no column visibility: the same columns')
+  const fromDraft = templateFromDraft({ substrate: 'dataset', inputMethod: 'form' }, () => ({ inputMethod: 'form', fields: cols('private', 'unlisted'), rollups }))
+  ok(noVis(fromDraft.fields) && same(fromDraft.fields, cols()), `templateFromDraft carries no visibility ${show(fromDraft.fields)}`)
+  ok(noVis(buildTemplate({ tracker: priv }).fields), 'buildTemplate from a tracker carries none')
+  const older = { value: { template: { inputMethod: 'form', fields: cols('private') } } }
+  const kept = buildTemplate({ challenge: older })
+  ok(noVis(kept.fields) && older.value.template.fields[1].visibility === 'private', 'an older stored template comes back without it (the record untouched)')
+  ok(buildTemplate({ challenge: { value: { template: { inputMethod: 'form', fields: cols() } } } }).fields.length === 3, '…and one without it as it is')
+
+  // ---- compatibleTrackers: a private bound column or total can't count; off your profile can
+  const goal = (basis, key) => ({ type: 'reach', basis, ...(key ? { key } : {}), aggregation: 'sum' })
+  const by = (g) => ch({ substrate: 'dataset', goal: g, template: { inputMethod: 'form', fields: cols(), rollups } })
+  const pool = [ride('pub'), ride('hrPriv', 'private'), ride('hrOff', 'unlisted'), ride('calPriv', null, 'private')]
+  ok(same(ids(compatibleTrackers(by(goal('field', 'hr')), pool)), ['pub', 'hrOff', 'calPriv']), `a private bound column doesn't count, an off-your-profile one does ${show(ids(compatibleTrackers(by(goal('field', 'hr')), pool)))}`)
+  ok(same(ids(compatibleTrackers(by(goal('rollup', 'effort')), pool)), ['pub', 'hrOff', 'calPriv']), 'a total reading a private column is as private')
+  ok(same(ids(compatibleTrackers(by(goal('rollup', 'burn')), pool)), ['pub', 'hrPriv', 'hrOff']), '…and a total reading only public ones counts')
+  ok(same(ids(compatibleTrackers(by(goal('field', 'distance')), pool)), ids(pool)), 'a public column counts whatever else is private')
+  ok(same(ids(compatibleTrackers(by({ type: 'reach', basis: 'count' }), pool)), ids(pool)), 'a row count reads no column')
+  // A group's space: its trackers have no private column of their own.
+  const inGroup = ch({ substrate: 'dataset', visibility: 'unlisted', goal: goal('field', 'hr'), template: { inputMethod: 'form', fields: cols(), rollups } }, `${GROUP}/${MIRA}/${NS}.challenge/p2`, GROUP)
+  const groupRide = ride('gride', 'private', null, { visibility: 'unlisted' }, { space: GROUP })
+  ok(same(ids(compatibleTrackers(inGroup, [groupRide])), ['gride']), 'a group challenge is unaffected')
+
+  // ---- challengeProgressFor: stopped, with no figure
+  const deps = { substrateOf, deriveGoalStatus }
+  const row = (t, rkey, date, hr) => E(t, rkey, { date, fields: [{ key: 'distance', value: 300 }, { key: 'hr', value: hr }, { key: 'cal', value: 400 }] })
+  const hrCh = by(goal('field', 'hr'))
+  const stopped = challengeProgressFor(hrCh.value, pool[1], [row(pool[1], 'e1', '2026-10-05', 150), row(pool[1], 'e2', '2026-10-06', 140)], deps)
+  ok(same(stopped.stopped, { code: 'private', key: 'hr', label: 'Heart rate' }), `the stopped status names the column ${show(stopped)}`)
+  ok(stopped.indeterminate === true && stopped.current === null && stopped.progress === null && stopped.met === null && stopped.target === null && stopped.label === '', 'no figure, no progress, nothing met')
+  ok(!JSON.stringify(stopped).includes('150') && !JSON.stringify(stopped).includes('290'), 'no private value is scored')
+  ok(readingText(stopped) === '' && heroReading(stopped).big === null && paceLine(stopped, 'active', challengeWindow(hrCh.value, NOW)) === null, 'challengeView reads nothing from it')
+  const eff = challengeProgressFor(by(goal('rollup', 'effort')).value, pool[1], [row(pool[1], 'e1', '2026-10-05', 150)], deps)
+  ok(same(eff.stopped, { code: 'private', key: 'effort', label: 'Effort' }), 'a total reading one stops by its own name')
+  const off = challengeProgressFor(hrCh.value, pool[2], [row(pool[2], 'e1', '2026-10-05', 150), row(pool[2], 'e2', '2026-10-06', 140)], deps)
+  ok(!off.stopped && off.current === 290 && off.indeterminate === false, `an off-your-profile column keeps counting ${show(off)}`)
+  const pubSt = challengeProgressFor(hrCh.value, pool[0], [row(pool[0], 'e1', '2026-10-05', 150)], deps)
+  ok(!pubSt.stopped && pubSt.current === 150, 'a public one counts')
+  ok(!challengeProgressFor(by(goal('field', 'distance')).value, pool[1], [row(pool[1], 'e1', '2026-10-05', 150)], deps).stopped, 'a public column on a tracker with a private one counts')
+  const gst = challengeProgressFor(inGroup.value, groupRide, [row(groupRide, 'e1', '2026-10-05', 150)], deps)
+  ok(!gst.stopped && gst.current === 150, 'a group-space tracker is scored as before')
+
+  // ---- the words
+  ok(challengeStoppedWords(stopped, 'Ride') === 'Heart rate is private now, so Ride doesn’t count here.', `the stopped words: ${challengeStoppedWords(stopped, 'Ride')}`)
+  ok(challengeStoppedWords(stopped, '') === 'Heart rate is private now, so your tracker doesn’t count here.', 'without a name')
+  ok(challengeStoppedWords(off, 'Ride') === '' && challengeStoppedWords(null, 'Ride') === '', 'any other status has none')
+  ok(!/—/.test(challengeStoppedWords(eff, 'Ride')), 'no em dash')
+})
+
 /* ==========================================================================
    feedItem
    ========================================================================== */
@@ -999,7 +1077,12 @@ if (esbuild) {
       const bad = [...seen].filter(forbidden)
       ok(bad.length === 0, `${rel} reaches nothing in src/ui or src/app${bad.length ? ` (${bad.join(', ')})` : ''}`)
       if (PURE.includes(rel)) {
-        const impure = inputs.filter((p) => !p.startsWith('src/utils/') && !p.startsWith('src/constants/'))
+        // services/trackerService.js is the collections' home (TRACKER_COLLECTIONS,
+        // buildAtUri), which utils/fieldPrivacy.js (P8.3) names; it is a leaf
+        // here: everything it imports must itself be in src/utils or
+        // src/constants, which this same filter checks.
+        const leaf = (p) => p === 'src/services/trackerService.js'
+        const impure = inputs.filter((p) => !p.startsWith('src/utils/') && !p.startsWith('src/constants/') && !leaf(p))
         ok(impure.length === 0, `${rel} is pure: only src/utils and src/constants${impure.length ? ` (${impure.join(', ')})` : ''}`)
       }
     }

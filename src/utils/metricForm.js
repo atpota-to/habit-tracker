@@ -15,6 +15,16 @@
 // are never fixed once you log (derived, never stored). Keys are made once,
 // at Add a metric, and never change: a rename keeps the key.
 //
+// Private fields (D-26, P8.3): an open row says what makes its metric
+// public or private, in one reading line (`metricPrivacyLine`, over
+// utils/fieldPrivacy.js#metricVisibilityWords): only on a form one of whose
+// columns has a visibility of its own, so every other tracker's editor
+// draws exactly what it did. A metric is never hidden on its own; the line
+// only describes, and on a metric that reads a private value it says that
+// its name and target stay in the public record (they are the tracker
+// record's). So a first target is never seeded from a private value
+// (`startTarget`): the reading would go into the public record unasked.
+//
 // Pure (architecture rule 10): no state, hooks, ui or app. Asserted by
 // scripts/check-tracker-form.mjs ('metrics: the editor model').
 
@@ -39,6 +49,7 @@ import {
   suggestedLabel,
   withMetricOption,
 } from './trackerMetrics.js'
+import { hasFieldVisibility, metricInputs, metricReadsPrivate, metricVisibilityWords, partKeysOf } from './fieldPrivacy.js'
 import { figureSpec, repeatsFigure } from './trackerPage.js'
 import { clampText } from './trackerDraft.js'
 import { toStored } from './scale.js'
@@ -294,6 +305,12 @@ function stepPlaces(step) {
  * speed 20, anything else 1). A metric that already has one keeps its
  * amount and takes the direction. All conversion through the core's helpers.
  *
+ * Never from a private value (D-26, P8.3): the target is saved in the public
+ * tracker record, so a metric that reads a private column (as Save would
+ * leave it), or a column whose values a row keeps in its private part (one
+ * made public since), starts from the default, never its reading
+ * (`readsHeldValue`).
+ *
  * @param entries  the tracker's entries (null: not loaded, the default)
  * @param direction 'increase' | 'decrease' (else the spec's default)
  */
@@ -307,7 +324,7 @@ export function startTarget(spec, entries, metric, direction, { now = new Date()
   if (goal) return { ...metric, goal: { type: 'reach', direction: dir, targetValue: goal.targetValue } }
 
   let targetValue = null
-  if (entries != null) {
+  if (entries != null && !readsHeldValue(spec, entries, metric)) {
     const d = deriveMetric(spec, entries, metric, { now, ...opts })
     if (d.value != null && Number.isFinite(d.value) && !d.broken) {
       const display = metricTargetToDisplay(spec, metric, toStored(d.value, metricTargetScale(spec, metric)), opts)
@@ -320,6 +337,17 @@ export function startTarget(spec, entries, metric, direction, { now = new Date()
   if (targetValue == null) targetValue = metricTargetToStored(spec, metric, DEFAULT_DISPLAY[ts.kind] ?? 1, opts)
   if (targetValue == null || !Number.isFinite(targetValue)) return metric
   return { ...metric, goal: { type: 'reach', direction: dir, targetValue } }
+}
+
+// Would a metric's reading over these rows print a private value? When it
+// reads a private column of the tracker as Save would leave it, or a column
+// some row keeps in its private part (the owner's joined rows: a column made
+// public since keeps its old values there).
+function readsHeldValue(spec, entries, metric) {
+  if (metricReadsPrivate(spec, metric)) return true
+  const keys = new Set(metricInputs(spec, metric).map((f) => f.key))
+  if (!keys.size || !Array.isArray(entries)) return false
+  return entries.some((row) => partKeysOf(row).some((k) => keys.has(k)))
 }
 
 /* ---- what its row says ------------------------------------------------------- */
@@ -361,6 +389,26 @@ export function metricRowMeta(spec, entries, metric, { now = new Date(), system 
   const words = period && !String(d.label || '').toLowerCase().includes(period) ? period : ''
   if (d.value == null || !d.text) return metric?.period === 'all' || !words ? 'Nothing yet' : `Nothing ${words}`
   return words ? `${d.text} ${words}` : d.text
+}
+
+/** Said after a private metric's reading: what of it the public tracker record holds (as a private column's card says of its name and goal). */
+export const METRIC_PRIVATE_NOTE = 'Its name and target stay in the public record.'
+
+/**
+ * An open metric's reading line (D-26, P8.3): what makes it public or
+ * private, as a sentence ("Pace uses Distance and Moving time, and both are
+ * public."; "Average heart rate uses Heart rate, which is private. Its name
+ * and target stay in the public record."), named `name` (the row's). A
+ * metric that reads a private value says what stays public
+ * (METRIC_PRIVATE_NOTE), beside its Target. '' unless one of the form's
+ * columns has a visibility of its own, and '' for a tracker in a space or a
+ * broken metric. `spec` is the tracker as Save would leave it, so the line
+ * follows unsaved column edits.
+ */
+export function metricPrivacyLine(spec, metric, name = null) {
+  const words = hasFieldVisibility(spec) ? metricVisibilityWords(spec, metric, name) : ''
+  if (!words) return ''
+  return metricReadsPrivate(spec, metric) ? `${words}. ${METRIC_PRIVATE_NOTE}` : `${words}.`
 }
 
 /* ---- when How it's logged changes ---------------------------------------------- */

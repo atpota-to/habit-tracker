@@ -13,6 +13,7 @@ import { getProfiles } from './bskyService.js'
 import { loadLevels } from './levelingService.js'
 import { primeUserLevels } from '../hooks/useUserLevel.js'
 import { TRACKER_COLLECTIONS } from './trackerService.js'
+import { broadcastItemFields } from '../utils/feedItem.js'
 
 const ENTRY_TABLE = 'trackerapp_entry_records'
 const TRACKER_TABLE = 'trackerapp_tracker_records'
@@ -232,7 +233,13 @@ export async function loadSupporterSet(dids = []) {
 
 // Turn raw entry rows into feed items: attach the parent tracker's name/icon/
 // unit/scale, the actor's profile (avatar/name), engagement counts, and the
-// actor's supporter badge.
+// actor's supporter badge. A form's row carries only its PUBLIC columns'
+// values (P8.3, D-26): an off-your-profile value is in the public entry but
+// never on a broadcast surface, and a column made private after rows were
+// written drops its old public values too (feedItem.js#broadcastItemFields
+// over the tracker's #field[], which the AppView's row carries whole,
+// visibility included). These items feed Friends, Activity, a profile's
+// Check-ins tab and its tiles (feedItem.js#entriesFromItems).
 async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
   // Defense in depth: the feed queries already exclude blocked authors, but drop
   // any that slipped through (e.g. a stale cursor page) before enriching.
@@ -297,7 +304,8 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       substrate: e.tracker_kind || t.kind || 'number',
       inputMethod: t.input_method || null,
       fieldSchema: t.fields || null, // dataset field definitions (labels/scale)
-      fields: e.fields || e.record?.fields || null, // this row's dataset field values
+      // This row's dataset field values, its public columns' only (P8.3).
+      fields: broadcastItemFields(t.fields || tr.fields, e.fields || e.record?.fields) || null,
       name: t.name || 'a tracker',
       icon: t.icon || '',
       // The tracker's colour (its label id, utils/labels.js). The column is

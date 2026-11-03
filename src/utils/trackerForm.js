@@ -27,6 +27,18 @@
 //     their targets the way it moves the main goal's: a renamed new column
 //     or total, a column or amount that measures otherwise, a precision.
 //     The Metrics editor's own model is utils/metricForm.js.
+//   - private fields (D-26, P8.3): a form column's Who can see it, in the
+//     tracker's three words (`COLUMN_VISIBILITY`), what it offers and shows
+//     for one column (`columnVisibilityChoice`, over utils/fieldPrivacy.js,
+//     which owns "never more visible than its tracker"), a choice made
+//     (`withColumnVisibility`, `pickColumnVisibility`) and the columns a
+//     draft keeps in the personal space (`privateColumns`). A column's
+//     visibility is never fixed once you log (`locksFor` leaves it open):
+//     a change applies to rows written from then on. A column with no
+//     choice of its own follows its tracker, so one drawn Off your profile
+//     only by an unlisted tracker goes public when the tracker does, and
+//     the tracker's Who can see it says so (`columnsFollowingTracker`,
+//     `columnsFollowWords`: "Calories will be public too.").
 
 import { INPUT_METHODS, substrateOf } from '../constants/kinds.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
@@ -59,6 +71,7 @@ import * as U from './units.js'
 import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure, pickName } from './figures.js'
 import { goalFigure } from './figureHelpers.js'
 import { isBrokenMetric } from './trackerMetrics.js'
+import { FIELD_PRIVACY_NOTES, FIELD_VISIBILITY_WORDS, fieldVisibility, ownFieldVisibility, visibilityChoicesFor } from './fieldPrivacy.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -1229,6 +1242,131 @@ export const VISIBILITY = {
     title: 'A private space',
     description: "Only you, or a group you pick. It can't be moved out later.",
   },
+}
+
+/* ==========================================================================
+   A form column's Who can see it (D-26, P8.3)
+   ========================================================================== */
+
+/**
+ * A column's three choices, keyed by the lexicon's values, in the tracker's
+ * words (fieldPrivacy.FIELD_VISIBILITY_WORDS). What each one means for a
+ * column: off your profile says its values are still in the public record;
+ * a private space says its name and goal are (the editor adds
+ * SPACE_COPY.notEncrypted after it, so these never say "encrypted").
+ */
+export const COLUMN_VISIBILITY = {
+  public: { title: FIELD_VISIBILITY_WORDS.public, description: VISIBILITY.public.description },
+  unlisted: {
+    title: FIELD_VISIBILITY_WORDS.unlisted,
+    description: `Kept out of the feed, off your profile and out of posts. ${FIELD_PRIVACY_NOTES.unlisted}`,
+  },
+  private: {
+    title: FIELD_VISIBILITY_WORDS.private,
+    description: `Kept in your private space. ${FIELD_PRIVACY_NOTES.private}`,
+  },
+}
+
+// The tracker a column's choice is read against: its visibility (a draft's
+// 'public', 'unlisted' or 'space'), whether it is in a space, and the column.
+const columnHolder = (row, { visibility, inSpace = false } = {}) => ({ space: inSpace ? 'x' : null, value: { visibility, fields: [row] } })
+
+/**
+ * One form column's Who can see it: `{ value, options, unavailable }`, or
+ * null when it is not offered (a tracker in a space, or an unlisted tracker
+ * where spaces don't work: one choice is no choice). `privacy` is `{
+ * visibility, inSpace, privateOffered, stored? }`: the tracker's visibility
+ * as edited, whether it is in a space, whether A private space can be offered
+ * here (spaces work), and the column's stored visibility (settings). `options`
+ * are fieldPrivacy.visibilityChoicesFor's, so a column is never offered more
+ * than its tracker shows; `value` is the column's effective visibility
+ * (fieldPrivacy.fieldVisibility). A column stored private where spaces
+ * don't work keeps A private space, marked `unavailable` (and `unavailable`
+ * is true while it is the value), so it never silently reads public.
+ */
+export function columnVisibilityChoice(row, privacy) {
+  if (!row || !privacy) return null
+  const holder = columnHolder(row, privacy)
+  // A column stored private keeps its (unavailable) choice after moving off it.
+  const field = privacy.stored === 'private' && ownFieldVisibility(row) !== 'private' ? { ...row, visibility: 'private' } : row
+  const options = visibilityChoicesFor(holder, { spacesWork: !!privacy.privateOffered, field })
+  if (!options.length) return null
+  const value = fieldVisibility(holder, row)
+  const unavailable = options.some((o) => o.id === value && o.unavailable)
+  return { value, options, unavailable }
+}
+
+/** A column row with its own visibility: 'public' removes the key (absent is public); 'unlisted' or 'private' sets it. */
+export function withColumnVisibility(row, v) {
+  if (v === 'unlisted' || v === 'private') return row?.visibility === v ? row : { ...row, visibility: v }
+  if (!row || !('visibility' in row)) return row
+  const { visibility: _v, ...rest } = row
+  return rest
+}
+
+/**
+ * A choice made in a column's Who can see it (`v`, an option's id). In
+ * settings, choosing what the stored column already reads puts back what
+ * was stored (`privacy.stored`: absent on an unlisted tracker reads off your
+ * profile), so going there and back leaves nothing to save; anything else
+ * is `withColumnVisibility`.
+ */
+export function pickColumnVisibility(row, v, privacy = {}) {
+  const stored = privacy?.stored
+  if (stored === 'public' || stored === 'unlisted' || stored === 'private') {
+    const was = withColumnVisibility(row, stored)
+    if (fieldVisibility(columnHolder(was, privacy), was) === v) return was
+  }
+  return withColumnVisibility(row, v)
+}
+
+/**
+ * The columns a draft keeps in the personal space: its serialized columns
+ * (dataset.serializeFields with visibility) whose own visibility is
+ * private. [] unless the draft is a form outside a space.
+ */
+export function privateColumns(draft) {
+  if (draft?.substrate !== 'dataset' || draft.space || draft.visibility === 'space') return []
+  return serializeFields(draft.config?.fields || [], { withVisibility: true }).filter((f) => f.visibility === 'private')
+}
+
+/**
+ * The form columns that follow the tracker's Who can see it (D-26, P8.3):
+ * the names of the named columns whose choice was drawn reading Off your
+ * profile only because the tracker was (no choice of their own), so making
+ * the tracker Public makes them public too. `rows` are the draft's column
+ * rows; `privacy` is what their choices were drawn against
+ * (`columnVisibilityChoice`'s): `{ visibility, inSpace, privateOffered }`,
+ * the visibility being New tracker's account default (its columns are drawn
+ * in Details, before When and who picks the tracker's) or, in settings, the
+ * tracker's as stored. [] for anything else: a tracker drawn Public, a
+ * column with a choice of its own, a choice not drawn (an unlisted tracker
+ * where spaces don't work, or a tracker in a space), so every other
+ * tracker's Who can see it reads as before.
+ */
+export function columnsFollowingTracker(rows, privacy) {
+  if (!Array.isArray(rows) || !privacy) return []
+  return rows
+    .filter((r) => isObject(r) && ownFieldVisibility(r) === 'public' && String(r.label || '').trim())
+    .filter((r) => columnVisibilityChoice(r, { ...privacy, stored: undefined })?.value === 'unlisted')
+    .map((r) => String(r.label).trim())
+}
+
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
+const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+/**
+ * The line under the tracker's Who can see it while it is Public
+ * (`visibility`) and columns follow it (`names`, columnsFollowingTracker):
+ * "Calories will be public too." ("Calories and Notes", up to three by
+ * name, then "Four columns"); '' otherwise. Their own cards are a section
+ * or a step away, so this is the one place the move is said.
+ */
+export function columnsFollowWords(names, visibility) {
+  const list = Array.isArray(names) ? names.filter(Boolean) : []
+  if (visibility !== 'public' || !list.length) return ''
+  const who = list.length <= 3 ? andList(list) : `${COUNT_WORDS[list.length] || list.length} columns`
+  return `${who} will be public too.`
 }
 
 /* ==========================================================================

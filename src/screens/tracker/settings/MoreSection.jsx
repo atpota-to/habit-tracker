@@ -2,19 +2,45 @@
 // Delete, which says how many entries go with it and asks first. A delete
 // leaves the page first and then deletes, so the page never shows the gap
 // it leaves; a failure says so.
+//
+// Private fields (D-26, P8.3): a form's export holds its whole rows, the
+// private columns' values joined in from your private space. Until this
+// session has read those (hooks/usePrivateInputLocks.js#usePrivatePartsHold
+// 'loading') Export waits and says so; where they can't be read on this
+// device ('unavailable') it exports what it has and says which columns are
+// left out. A form with no private column reads exactly as before.
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, ResponsiveSheet } from '../../../ui'
 import { TRACKERS_PATH, trackerPath } from '../../../app/nav.js'
-import { copyTracker, deleteTracker, spaceOf, toggleArchive, useTrackers } from '../../../state/trackerStore.js'
+import { copyTracker, deleteTracker, spaceOf, toggleArchive, usePartsState, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { substrateOf } from '../../../constants/kinds.js'
 import { exportTrackerCsv, exportTrackerJson } from '../../../utils/exportData.js'
+import { privateFieldKeys } from '../../../utils/fieldPrivacy.js'
+import { usePrivatePartsHold } from '../../../hooks/usePrivateInputLocks.js'
 import { plural } from '../../../utils/trackerSettings.js'
 import { copyName } from '../../../utils/trackerForm.js'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
 import { madeState } from '../../shared/MissingRecord.jsx'
 import s from './Form.module.css'
+
+const joinNames = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+/**
+ * The export's note while a form's private values aren't all here: null
+ * when nothing waits (`hold` null), else the words for 'loading' (Export
+ * waits) or 'unavailable' (exported without them). `names` are the private
+ * columns' labels; `files` the note's usual first words ("A file of its 12
+ * entries, saved to this device").
+ */
+function privateExportNote(hold, names, files) {
+  if (!hold || !names.length) return null
+  const list = joinNames(names)
+  const they = names.length === 1 ? 'it’s' : 'they’re'
+  if (hold === 'loading') return `Export waits for ${list}: ${they} kept in your private space, which hasn’t loaded yet.`
+  return `${files}, without ${list}: ${they} kept in your private space, which isn’t available here.`
+}
 
 /**
  * @param {{ tracker: object, entries?: object[], onLeave?: () => void }} props
@@ -25,6 +51,8 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
   const navigate = useNavigate()
   // A project's linked steps are done when their tracker's goal is (derived, never stored).
   const { trackers, entriesByTracker } = useTrackers()
+  // A linked step whose goal reads a private column waits for the parts too (utils/project.js#goalPartsHold).
+  const partsState = usePartsState()
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const v = tracker.value || {}
@@ -35,14 +63,21 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
   // (utils/exportData.js#trackerCsv) writes them.
   const project = substrateOf(tracker) === 'project'
   const steps = project ? (v.milestones || []).length : 0
-  const exportable = project ? steps > 0 : n > 0
+  // A form's private values: null (nothing to wait for), 'loading' or 'unavailable'.
+  const partsHold = usePrivatePartsHold(tracker, entries)
+  const hold = !project && n > 0 ? partsHold : null
+  const privateNames = hold ? privateFieldKeys(tracker).map((k) => String((v.fields || []).find((f) => f?.key === k)?.label || k).trim()) : []
+  const heldNote = privateExportNote(hold, privateNames, `A file of its ${plural(n, 'entry', 'entries')}, saved to this device`)
+  const exportable = project ? steps > 0 : n > 0 && !(heldNote && hold === 'loading')
   const exportNote = project
     ? steps
       ? `A file of its ${plural(steps, 'step', 'steps')}, saved to this device.`
       : 'No steps yet, so nothing to export.'
-    : n
-      ? `A file of its ${plural(n, 'entry', 'entries')}, saved to this device.`
-      : 'Nothing logged yet, so nothing to export.'
+    : heldNote
+      ? heldNote
+      : n
+        ? `A file of its ${plural(n, 'entry', 'entries')}, saved to this device.`
+        : 'Nothing logged yet, so nothing to export.'
 
   const duplicate = async () => {
     setBusy(true)
@@ -86,7 +121,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
         {archived && <p className={s.note}>Archived: kept with its history, out of your lists and check-ins, and nothing can be logged until it is back.</p>}
         <div className={s.tight}>
           <div className={s.actions}>
-            <Button variant="secondary" size="sm" disabled={!exportable} onClick={() => exportTrackerCsv(tracker, entries, { trackers, entriesByTracker })}>
+            <Button variant="secondary" size="sm" disabled={!exportable} onClick={() => exportTrackerCsv(tracker, entries, { trackers, entriesByTracker, partsState })}>
               Export CSV
             </Button>
             <Button variant="secondary" size="sm" disabled={!exportable} onClick={() => exportTrackerJson(tracker, entries)}>

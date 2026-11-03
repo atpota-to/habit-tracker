@@ -8,9 +8,23 @@
 // its tracker's permalink, a board on your profile (the Board itself is
 // yours alone, so a link to it would open the reader's own board or the
 // sign-in page).
+//
+// Private fields (P8.3, D-26): a post is a broadcast surface, and the
+// owner's rows are joined with their private parts. A chart of a public form
+// is held back (`chartHeldBack`) when its figure would read anything that
+// isn't public: its column, or a total over one, off your profile or in a
+// private space; a rate or a goal line while the goal reads such a column;
+// or a row that keeps the column in its part (a column made public after
+// rows were written). A board's post names such a tracker as left out. What
+// is posted is worked out from the rows' public values
+// (fieldPrivacy.js#broadcastRows), the same figure the tile shows once none
+// of that holds. The OG card is built from the payload downstream, so it
+// never carries such a figure either. A tracker with no column visibility
+// posts exactly as before.
 
-import { boardCharts, boardName, widgetTile } from './dashboard.js'
+import { boardCharts, boardName, leadStat, widgetTile } from './dashboard.js'
 import { APP_NAME, fitPostLines, inSpace, profileSharePath, shareableTracker, widgetSharePayload } from './shareText.js'
+import { broadcastRows, fieldOnBroadcast, goalInputs, goalOnBroadcast, partKeysOf, rollupInputs, rollupVisibility } from './fieldPrivacy.js'
 import { externalEmbed } from './richtext.js'
 import { ogImageUrl, shareUrl } from './og.js'
 
@@ -20,19 +34,65 @@ const clip = (s, n) => {
   return pts.length > n ? `${pts.slice(0, n - 1).join('').trimEnd()}…` : pts.join('')
 }
 
+// Chart types that draw the goal as a line when `showGoal` is set
+// (utils/charts.js#widgetModel: bars and the day lines).
+const NO_GOAL_LINE = new Set(['stat', 'distribution', 'heatmap'])
+
+/**
+ * Is a chart of a PUBLIC tracker held back from a post because its figure
+ * would read something that isn't public (P8.3, D-26)? True when:
+ *   - its source (a form's `config.basis` and `fieldKey`) is a column whose
+ *     own visibility isn't public (fieldPrivacy.js#fieldOnBroadcast), or a
+ *     total that reads one (#rollupVisibility);
+ *   - it leads with the rate the goal was met, or draws the goal's line,
+ *     while the goal reads such a column (#goalOnBroadcast);
+ *   - any of its rows keeps one of the columns it reads in its private part
+ *     (#partKeysOf: a column made public after rows were written), because
+ *     the figure would be worked out from a part.
+ * False for every chart of a tracker with no column visibility and no part
+ * (anything but a form reads no column).
+ */
+export function chartHeldBack(widget, tracker, entries = []) {
+  if (!widget || !tracker) return false
+  const type = widget.value?.type || 'line'
+  const cfg = widget.value?.config || {}
+  const reads = []
+  // A form's source (utils/charts.js#projectSeries; the tile's lead figure
+  // reads it whatever the type). Anything but a form has no columns.
+  const basis = cfg.basis || 'count'
+  if (basis === 'field' && cfg.fieldKey) {
+    if (!fieldOnBroadcast(tracker, cfg.fieldKey)) return true
+    reads.push(cfg.fieldKey)
+  } else if (basis === 'rollup' && cfg.fieldKey) {
+    const inputs = rollupInputs(tracker, cfg.fieldKey)
+    if (rollupVisibility(tracker, cfg.fieldKey).visibility !== 'public' || !inputs.every((f) => fieldOnBroadcast(tracker, f))) return true
+    reads.push(...inputs.map((f) => f.key))
+  }
+  const readsGoal = leadStat(tracker, type, cfg) === 'rate' || (!!cfg.showGoal && !NO_GOAL_LINE.has(type))
+  if (readsGoal) {
+    if (!goalOnBroadcast(tracker)) return true
+    reads.push(...goalInputs(tracker).map((f) => f.key))
+  }
+  if (!reads.length) return false
+  const read = new Set(reads)
+  return (entries || []).some((e) => partKeysOf(e).some((k) => read.has(k)))
+}
+
 /**
  * May this chart be posted? Its tracker is still there and shareable (public,
- * not in a space: shareText.js#shareableTracker), and its tile has a figure.
+ * not in a space: shareText.js#shareableTracker), its figure reads nothing
+ * that isn't public (`chartHeldBack`), and its tile has a figure.
  */
 export function chartShareable(widget, tracker, entries = [], now = new Date()) {
   if (!widget || !tracker || !shareableTracker(tracker)) return false
-  const m = widgetTile(widget, tracker, entries, now)
+  if (chartHeldBack(widget, tracker, entries)) return false
+  const m = widgetTile(widget, tracker, broadcastRows(tracker, entries), now)
   return !m.missing && !!String(m.value || '').trim()
 }
 
-/** A chart's figure as one post line: "Run: 14.1 km (total, this week)". */
+/** A chart's figure as one post line: "Run: 14.1 km (total, this week)", from the rows' public values. */
 export function chartLine(widget, tracker, entries = [], now = new Date()) {
-  const m = widgetTile(widget, tracker, entries, now)
+  const m = widgetTile(widget, tracker, broadcastRows(tracker, entries), now)
   const value = `${m.value}${m.unit ? ` ${m.unit}` : ''}`.trim()
   return `${clip(m.heading, 40)}: ${clip(value, 30)}${m.note ? ` (${clip(m.note, 40)})` : ''}`
 }
@@ -40,11 +100,11 @@ export function chartLine(widget, tracker, entries = [], now = new Date()) {
 /**
  * One chart's post: the tile's heading and lead figure with its words
  * ("Run: 14.1 km (total, this week)"), linking to its tracker's public
- * permalink. Null when the chart may not be posted.
+ * permalink. Null when the chart may not be posted (`chartShareable`).
  */
 export function chartSharePayload({ widget, tracker, entries = [], session = null, now = new Date() } = {}) {
   if (!chartShareable(widget, tracker, entries, now)) return null
-  const m = widgetTile(widget, tracker, entries, now)
+  const m = widgetTile(widget, tracker, broadcastRows(tracker, entries), now)
   return widgetSharePayload({
     heading: m.heading,
     headline: { value: m.value, unit: m.unit || undefined, sublabel: m.note || undefined },
@@ -56,9 +116,11 @@ export function chartSharePayload({ widget, tracker, entries = [], session = nul
 /**
  * A whole board's post: its name, then each public chart's figure as its
  * tile shows it, as many as fit ("And 2 more."); charts of trackers off your
- * profile or in a space never go in and are named in `omitted`. The link
- * lands on your profile. Null without a board, for a board in a space, and
- * when no chart on it may be posted (there would be nothing to show anyone).
+ * profile or in a space, and charts held back because their figure reads
+ * something that isn't public (`chartHeldBack`), never go in, and their
+ * trackers are named in `omitted`. The link lands on your profile. Null
+ * without a board, for a board in a space, and when no chart on it may be
+ * posted (there would be nothing to show anyone).
  *
  *   boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session, now })
  */
@@ -75,12 +137,12 @@ export function boardSharePayload({ dashboard, widgets = [], trackers = [], entr
   const omitted = [
     ...new Set(
       charts
-        .filter((c) => c.tracker && !shareableTracker(c.tracker))
+        .filter((c) => c.tracker && (!shareableTracker(c.tracker) || chartHeldBack(c.w, c.tracker, c.entries)))
         .map((c) => String(c.tracker.value?.name || '').trim() || 'A tracker'),
     ),
   ]
   const message = fitPostLines({ head: `${name}:`, lines: shown.map((c) => chartLine(c.w, c.tracker, c.entries, now)) })
-  const headings = [...new Set(shown.map((c) => widgetTile(c.w, c.tracker, c.entries, now).heading))]
+  const headings = [...new Set(shown.map((c) => widgetTile(c.w, c.tracker, broadcastRows(c.tracker, c.entries), now).heading))]
   const og = { kind: 'log', title: name, subtitle: clip(headings.join(' · '), 120), handle: session?.handle }
   const link = shareUrl({ ...og, ref: session?.handle || session?.did, to: profileSharePath(session) })
   return {

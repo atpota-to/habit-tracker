@@ -24,6 +24,14 @@
 // composed once for everyone in the composer's units (D-25), and the composer
 // is the tracker's owner, so the adapter's default (the owner's system, their
 // pin honoured) is right. "Run this week: 14.10 of 20 km", "8.76 of 12.43 mi".
+//
+// Private fields (P8.3, D-26): a form posts no figure here, and its share
+// triggers are cadence only, so nothing a column off your profile or in a
+// private space holds can reach a post. TRAP for P8.5 (workouts): a form's
+// figure must read only public inputs (fieldPrivacy.js#metricOnBroadcast,
+// #goalOnBroadcast, #fieldOnBroadcast) from public values
+// (#broadcastRows: the owner's `entries` are joined with their private
+// parts), and so must any trigger that fires on one (a goal met, a record).
 
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from './goals.js'

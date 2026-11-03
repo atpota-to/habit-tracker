@@ -21,6 +21,9 @@ deferred to the social phase) — plus **Supabase**.
 - ▢ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, `sql/024`, the cron (§8).
+- ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
+  personal declaration with `entryPart` published before private fields are
+  used (§9).
 - ▢ **Before the consumer deploys**: apply the AppView migrations through
   `sql/025_units.sql`, in filename order (§1, §6).
 
@@ -342,3 +345,23 @@ isn't lost).
 `backend/`) asserts the schedule maths and that the random moments match the
 app's; with `web-push` installed it also signs and encrypts a test push with a
 generated key pair.
+
+## 9. Private spaces and private fields (optional)
+
+atproto Spaces are alpha and off by default; `docs/SPACES.md` has the whole
+story. Set `ENABLE_SPACES=true` on the backend to request the `space:` grants
+(an authorization server that doesn't know the scope can reject the sign-in,
+so leave it off unless the account's host serves Spaces). Existing sessions
+keep the scope they were granted: sign out and back in after turning it on.
+
+**Private fields** (P8.3, D-26) keep a form column's values in a
+`to.atpota.tracker.entryPart` record in the owner's personal space:
+
+- Publish the `to.atpota.tracker.personal` declaration with
+  `to.atpota.tracker.entryPart` in its `collections` before any part is
+  written.
+- A session whose authorization snapshotted the old collection list may need
+  a fresh sign-in.
+- `backend/lib/config.js` needs no change (its `space:` grants name the
+  space types, not collections), and nothing is applied in Supabase: a part
+  is never on the firehose, so the consumer and the AppView never see it.

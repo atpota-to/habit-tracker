@@ -9,6 +9,18 @@
 // Voice: plain and factual, a person noting their progress, not marketing. No
 // emojis, no "follow along" cheerleading; the attached link card is the call to
 // action on its own.
+//
+// Private fields (P8.3, D-26): a post is a broadcast surface. A form's
+// column off your profile or in a private space never reaches one, and the
+// owner's store rows are joined with their private parts, so `row.value`
+// holds private values. Today a form posts no figure (shareLog.js), its
+// auto-share triggers are cadence only, and a check-in summary names its
+// rows only from a public naming column (`datasetShareLine`).
+// TRAP for P8.5 (workouts): a form's figure in a post must read only public
+// inputs (fieldPrivacy.js#metricOnBroadcast, #goalOnBroadcast,
+// #fieldOnBroadcast) from public values (#broadcastRows, never the joined
+// rows), and nothing private may go into the OG card's or the /s link's
+// params (api/og.js, api/share.js, utils/og.js carry whatever they are given).
 
 import { externalEmbed, POST_MAX_GRAPHEMES } from './richtext.js'
 import { ogImageUrl, shareUrl } from './og.js'
@@ -16,6 +28,8 @@ import { rankDescriptor } from './challenge.js'
 import { figureUnit } from './figures.js'
 import { pluralize } from './format.js'
 import { isSpaceUri } from './spaceUri.js'
+import { namingField } from './dataset.js'
+import { broadcastValue, fieldOnBroadcast } from './fieldPrivacy.js'
 import { APP_NAME, APP_TAGLINE as TAGLINE } from '../constants/app.js'
 
 // The app's name and its one-line description come from constants/app.js,
@@ -352,6 +366,28 @@ const nameOfTracker = (t) => String(t?.value?.name || '').trim() || 'A tracker'
 
 /** One answer's line, as long as a post line may be. */
 export const SUMMARY_ANSWER_MAX = 60
+
+/**
+ * A form's answer as one line of the summary's post (D3): what its rows are,
+ * named by the form's naming column ("Squat, Bench press", each name once;
+ * a row with no name reads "Row 2", as the card's rows do), from each row's
+ * PUBLIC value (fieldPrivacy.js#broadcastValue, never the joined row). When
+ * the naming column isn't public (off your profile, in a private space) the
+ * line is how many rows there were ("3 rows"), so no unlisted or private
+ * value is ever posted (P8.3, D-26). '' with no rows. A form with no column
+ * visibility reads exactly as before.
+ */
+export function datasetShareLine(tracker, rows = []) {
+  const list = Array.isArray(rows) ? rows : []
+  if (!list.length) return ''
+  const namer = namingField(tracker?.value?.fields || [])
+  if (inSpace(tracker) || (namer && !fieldOnBroadcast(tracker, namer))) return pluralize(list.length, 'row')
+  const names = list.map((e, i) => {
+    const fv = (broadcastValue(tracker, e)?.fields || []).find((x) => x?.key === namer?.key)
+    return String(fv?.text || fv?.choice || '').trim() || `Row ${i + 1}`
+  })
+  return [...new Set(names)].join(', ')
+}
 
 /**
  * May this answer go into the summary's post? Its tracker is shareable

@@ -2,7 +2,9 @@
 // reading under it, and its one-tap action (hooks/useOneTap.js: a toggle, a
 // plus, Log or Rate or Note for the log sheet, Start and Stop for a clock).
 // The row opens the tracker's page. Its metrics, if it has any, sit under it
-// as read-only lines (D-26 B, boardTiles#metricLines).
+// as read-only lines (D-26 B, boardTiles#metricLines); a line reading a
+// private column waits, left out, until the owner's private parts are read
+// (P8.3, hooks/usePrivateInputLocks.js#usePrivatePartsHold).
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { TrackerRow, Icons } from '../../ui'
@@ -11,6 +13,8 @@ import { stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { trackerPath } from '../../app/nav.js'
 import { substrateOf, inputMethodOf } from '../../constants/kinds.js'
 import { metricLines, rowReading } from '../../utils/boardTiles.js'
+import { metricReadsPrivate } from '../../utils/fieldPrivacy.js'
+import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 
@@ -31,7 +35,11 @@ export default function TrackerListRow({ tracker, entries, now, ctx, running, li
   const tap = useOneTap(tracker)
   const name = tracker.value?.name || 'Untitled'
   const subtitle = rowReading(tracker, entries, { now, ctx, running, liveSeconds })
-  const details = useMemo(() => metricLines(tracker, entries, { now, running, liveSeconds }), [tracker, entries, now, running, liveSeconds])
+  const partsHold = usePrivatePartsHold(tracker, entries)
+  const details = useMemo(
+    () => metricLines(tracker, entries, { now, running, liveSeconds, wait: partsHold ? (m) => metricReadsPrivate(tracker, m) : null }),
+    [tracker, entries, now, running, liveSeconds, partsHold],
+  )
   let action
   if (tap) {
     const base = { label: tap.ariaLabel, onClick: tap.onPress }

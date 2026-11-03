@@ -753,3 +753,20 @@ export function privateInputLocks(tracker, { writable = false, loaded = true, ro
   if (!words) return NO_LOCKS
   return Object.fromEntries(keys.map((k) => [k, words]))
 }
+
+/**
+ * Whether the owner's figures over a form's private columns can be worked
+ * out yet (architecture rule 9: a part not read is never read as none):
+ * null when there is nothing to wait for (no private column, a tracker in a
+ * space, the parts read whole this session (`read`), or a row already
+ * carrying its part, as the snapshot's do); 'loading' while they may still
+ * be read; 'unavailable' where they can't be read on this device
+ * (`reachable` false: spaces known not to work here, or no personal space),
+ * so a figure reading a private column says so (PRIVATE_LOCK_WORDS.unavailable)
+ * rather than waiting for ever.
+ */
+export function privatePartsHold(tracker, entries, { read = false, reachable = true } = {}) {
+  if (inSpace(tracker) || !hasPrivateColumns(tracker)) return null
+  if (read || (Array.isArray(entries) && entries.some((e) => e?.part))) return null
+  return reachable ? 'loading' : 'unavailable'
+}

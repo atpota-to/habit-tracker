@@ -84,8 +84,12 @@ export function challengeWindow(v, now = new Date()) {
  * `unit` replaces the status's (a measured challenge's figures read in the
  * viewer's unit, its status keeps the record's). Both default to the
  * reading's own: `readingFormat` gives the three together.
+ *
+ * A tracker that stopped counting (P8.3, `status.stopped`: its column went
+ * private) reads nothing: its line is challenge.js#challengeStoppedWords.
  */
 export function heroReading(status, fmt = formatNum, { target = fmt, unit } = {}) {
+  if (status?.stopped) return { big: null, unit: '', paired: false }
   const cur = Number(status?.current)
   const tgt = Number(status?.target)
   const u = unit ?? (status?.unit || '')

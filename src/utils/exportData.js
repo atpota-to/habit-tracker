@@ -7,6 +7,7 @@ import { gameSessionTotal } from './analytics.js'
 import { cricketState } from './cricket.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { figureUnit, isMeasured, storedToDisplayNumber } from './figures.js'
+import { publicRow, publicValueOf, unjoinRow } from './fieldPrivacy.js'
 
 export function downloadFile(filename, mime, content) {
   const blob = new Blob([content], { type: mime })
@@ -59,6 +60,8 @@ function gameScale(v) {
 // `ctx` ({ trackers, entriesByTracker }) is given. A measured tracker or
 // column (D-24, D-25) is in the exporter's units (their own pin, else their
 // system's), the unit named in its column head; a free-text one is as stored.
+// A form's rows are the owner's joined ones (D-26, P8.3), so a private
+// column's values are in its own column like any other.
 // The JSON exports below are the raw records. Pure: returns the CSV text.
 export function trackerCsv(tracker, entries, ctx = null) {
   const substrate = substrateOf(tracker)
@@ -147,25 +150,55 @@ export function exportTrackerCsv(tracker, entries, ctx = null) {
   downloadFile(`${slug(tracker?.value?.name)}.csv`, 'text/csv;charset=utf-8', trackerCsv(tracker, entries, ctx))
 }
 
-// The raw records (tracker + entries) exactly as they live in the PDS.
-export function exportTrackerJson(tracker, entries) {
-  const doc = {
-    exportedAt: new Date().toISOString(),
+// The one-tracker JSON document (pure; the download below writes it): the
+// raw records (tracker + entries) exactly as they live in the PDS. A form
+// row with private values (D-26, P8.3) is two records, so each entry is its
+// public record alone (`publicValueOf`) and its private part, from the
+// personal space, is listed apart in `parts` by the same rkey. `parts` is
+// there only when some row has one, so any other tracker's file is as it was.
+export function trackerJsonDocument(tracker, entries, now = new Date()) {
+  const list = entries || []
+  const parts = list.filter((e) => e?.part).map((e) => ({ rkey: e.part.rkey || e.rkey, value: unjoinRow(e).part }))
+  return {
+    exportedAt: now.toISOString(),
     tracker: { uri: tracker.uri, value: tracker.value },
-    entries: (entries || []).map((e) => ({ rkey: e.rkey, value: e.value })),
+    entries: list.map((e) => ({ rkey: e.rkey, value: publicValueOf(e) })),
+    ...(parts.length ? { parts } : {}),
   }
+}
+
+// The one-tracker JSON download (tracker settings, More).
+export function exportTrackerJson(tracker, entries) {
+  const doc = trackerJsonDocument(tracker, entries)
   downloadFile(`${slug(tracker.value?.name)}.json`, 'application/json', JSON.stringify(doc, null, 2))
+}
+
+// The owner's entries as their public records: a joined form row (D-26) back
+// to its public entry, so a private value is only ever in `entryParts`, its
+// own record. The same map when no row has a part.
+function publicEntries(byTracker) {
+  const src = byTracker || {}
+  let out = null
+  for (const [uri, rows] of Object.entries(src)) {
+    if (!Array.isArray(rows) || !rows.some((r) => r?.part)) continue
+    if (!out) out = { ...src }
+    out[uri] = rows.map(publicRow)
+  }
+  return out || src
 }
 
 // Everything the store holds about the account, as one document (pure; the
 // whole-account download below writes it). Every record kind the store
 // loads is here: blocks, the progress, referral and profile singletons and
-// the running clock included (data-map §4.2 listed them missing).
+// the running clock included (data-map §4.2 listed them missing). Each entry
+// is its public record, and a form row's private part (D-26, P8.3) is in
+// `entryParts` beside them, as the store reads it from the personal space.
 export function exportDocument(state = {}, now = new Date()) {
   return {
     exportedAt: now.toISOString(),
     trackers: state.trackers || [],
-    entriesByTracker: state.entriesByTracker || {},
+    entriesByTracker: publicEntries(state.entriesByTracker),
+    entryParts: state.entryParts || [],
     folders: state.folders || [],
     challenges: state.challenges || [],
     participations: state.participations || [],

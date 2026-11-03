@@ -36,6 +36,17 @@
 // tracker (any holder whose `uri` names the owner and whose `value.fields`
 // holds the column); without one, or for a free-text column, they print
 // exactly what they printed before.
+//
+// Private fields (D-26, P8.3): a form column's `#field` may carry
+// `visibility` ('unlisted' or 'private'; absent means public, so 'public'
+// is never written). It is opt-in here: `serializeFields(rows, {
+// withVisibility: true })` writes it, as the column's last key, and only a
+// form's settings and New tracker ask for it (trackerDraft.buildFields, for
+// a form outside a space). Every other caller (a game's round fields, a
+// challenge's template, the key and name checks) gets the columns exactly as
+// before. `fieldsToRows` carries a stored 'unlisted' or 'private' onto the
+// row and nothing else, so a row without it keeps today's shape; `newField`
+// never has the key. What the visibility means is utils/fieldPrivacy.js.
 
 import { fromStored, toStored } from './scale.js'
 import { formatNum } from './format.js'
@@ -66,6 +77,9 @@ const TYPE_NOTE = Object.fromEntries(FIELD_TYPES.map((t) => [t.id, t.note]))
 export const SELECT_AT = 12
 
 const round2 = (n) => Math.round(n * 100) / 100
+
+// The column visibilities a record writes (P8.3): absent means public.
+const HIDDEN_VISIBILITIES = new Set(['unlisted', 'private'])
 
 /** A field's stored key from its name: lowercase, underscores, at most 64 characters. */
 export function slug(s) {
@@ -125,9 +139,11 @@ export function detailOf(f) {
  * vocabulary are trimmed. A measured number row (`dimension` + `unitPick`)
  * writes `units.measureFields` (the dimension, the base unit and scale, and
  * the owner's pin when their `system` wouldn't give them that unit) in place
- * of its typed unit and step.
+ * of its typed unit and step. With `withVisibility` (a form outside a space,
+ * P8.3) a row's 'unlisted' or 'private' is written as the column's last key;
+ * 'public', and anything unknown, never is (absent means public).
  */
-export function serializeFields(rows, { system = viewerSystem() } = {}) {
+export function serializeFields(rows, { system = viewerSystem(), withVisibility = false } = {}) {
   const seen = new Set()
   const out = []
   for (const f of rows || []) {
@@ -159,6 +175,7 @@ export function serializeFields(rows, { system = viewerSystem() } = {}) {
       const vocab = (f.vocabulary || []).map((v) => (v || '').trim()).filter(Boolean)
       if (vocab.length) field.vocabulary = vocab
     }
+    if (withVisibility && HIDDEN_VISIBILITIES.has(f.visibility)) field.visibility = f.visibility
     out.push(field)
   }
   return out
@@ -175,7 +192,9 @@ export function numericFieldKeys(rows) {
  * Stored `#field[]` → editable draft rows (each with a fresh row id). A
  * measured number column comes back with its `dimension` and the unit its
  * owner reads (`unitPick`: their pin, else their `system`'s), its typed unit
- * blank and its step that unit's places (both hidden while it measures).
+ * blank and its step that unit's places (both hidden while it measures). A
+ * column's stored 'unlisted' or 'private' (P8.3) rides along as the row's
+ * `visibility`; a public one's row has no such key.
  */
 export function fieldsToRows(fields, makeId = generateRkey, { system = viewerSystem() } = {}) {
   return (fields || []).map((f) => {
@@ -196,6 +215,7 @@ export function fieldsToRows(fields, makeId = generateRkey, { system = viewerSys
       row.unit = ''
       row.scale = decimalsFor(row.unitPick)
     }
+    if (HIDDEN_VISIBILITIES.has(f.visibility)) row.visibility = f.visibility
     return row
   })
 }

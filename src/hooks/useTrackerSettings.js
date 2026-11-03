@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFolder, toggleCheckinTracker, toggleFolderMember, trackerByUri, updateTracker, useTrackers } from '../state/trackerStore.js'
+import { ensurePersonalSpace, getSpaceState, useSpaces } from '../state/spaceStore.js'
+import { useSync } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { goalEquals } from '../utils/trackerSettings.js'
 import {
@@ -17,8 +19,35 @@ import {
 } from '../utils/trackerForm.js'
 import { clampText } from '../utils/trackerDraft.js'
 import { effectiveEngagement, engagementToSave } from '../utils/engagement.js'
+import { ownFieldVisibility } from '../utils/fieldPrivacy.js'
 
 const NO_METRICS = Object.freeze([])
+const NO_VISIBILITY = new Map()
+
+/** Said when a column is made private offline before the private space exists. */
+export const PRIVATE_SPACE_OFFLINE = "You're offline. A private space is made the first time you use one, so try again when you're back."
+/** Said when a column is made private where spaces can't be reached. */
+export const PRIVATE_SPACE_UNAVAILABLE = 'Private spaces aren’t available here, so no column can be made private.'
+
+/**
+ * Before a save that keeps a column's values in your private space for the
+ * first time (D-26, P8.3), that space must exist: it is made on demand,
+ * over the network (spaceStore.ensurePersonalSpace), never by the store.
+ * Resolves true to go on; false after saying why not. `newlyPrivate`:
+ * whether the write names a private column it didn't hold as private.
+ */
+export async function readyPrivateSpace(newlyPrivate, { online = true } = {}) {
+  if (!newlyPrivate || getSpaceState().personal) return true
+  if (!online) {
+    pushToast(PRIVATE_SPACE_OFFLINE, 'error')
+    return false
+  }
+  if (!getSpaceState().supported) {
+    pushToast(PRIVATE_SPACE_UNAVAILABLE, 'error')
+    return false
+  }
+  return !!(await ensurePersonalSpace())
+}
 
 const shareOf = (t) => {
   const sh = t?.value?.share || {}
@@ -38,9 +67,16 @@ const shareOf = (t) => {
  * `setGoal` / `clearGoal`), the visibility (`setVisibility`), who can like
  * and reply (a real mode, stamped: `utils/engagement.js#engagementToSave`), the share config (`saveShareConfig`'s
  * rule) and a project's steps (done steps stay done); then each check-in
- * whose membership flipped (`toggleCheckinTracker`).
+ * whose membership flipped (`toggleCheckinTracker`). A Save that makes a
+ * form's column private (P8.3) first makes sure your private space exists
+ * (`readyPrivateSpace`: made on demand, never offline; nothing is written
+ * when it can't be).
  *
- *   form            { draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys }
+ *   form            { draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys,
+ *                   storedRollupKeys, storedVisibility, privacy }: `storedVisibility` maps a
+ *                   form's stored columns to their own visibility, `privacy` is what a
+ *                   column's Who can see it reads ({ visibility: the draft's, inSpace,
+ *                   privateOffered: spaces work here }; D-26, P8.3)
  *   locks           `trackerForm.locksFor` (what is fixed once you log)
  *   goal, setGoal, normalizeGoal   the goal editor's value, edits and first read
  *   checkinIds, setCheckinIds
@@ -84,6 +120,8 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   const [newFolder, setNewFolder] = useState('')
   const [saving, setSaving] = useState(false)
   const { folders: allFolders } = useTrackers()
+  const spaces = useSpaces()
+  const { online } = useSync()
   const openedFor = useRef(tracker ? uri : null)
   // The stored tracker the form was last loaded from, and the goal form's mount.
   const loadedFrom = useRef(tracker || null)
@@ -125,6 +163,11 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   const locks = useMemo(() => locksFor(tracker, entryCount), [tracker, entryCount])
   const storedKeys = useMemo(() => new Set(((tracker?.value?.fields || tracker?.value?.roundFields) || []).map((f) => f.key)), [tracker])
   const storedRollupKeys = useMemo(() => new Set((tracker?.value?.rollups || []).map((r) => r.key)), [tracker])
+  // A form's stored columns' own visibility (P8.3): key → 'public' | 'unlisted' | 'private'.
+  const storedVisibility = useMemo(() => {
+    if (tracker?.substrate !== 'dataset') return NO_VISIBILITY
+    return new Map((tracker.value?.fields || []).filter((f) => f?.key).map((f) => [f.key, ownFieldVisibility(f)]))
+  }, [tracker])
   const stored = useMemo(() => checkinsWith(checkins, uri), [checkins, uri])
   const checkinIds = ids ?? stored
   const folders = useMemo(() => (tracker ? folderChoices(allFolders, { tracker }) : []), [allFolders, tracker])
@@ -149,9 +192,15 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     setDraft((cur) => ({ ...cur, goal: goal || null }))
   }, [])
 
+  // A column's Who can see it reads the tracker's visibility as edited, its
+  // space, and whether A private space can be offered here (spaces work).
+  const draftVisibility = draft?.visibility
+  const inSpace = !!tracker?.space
+  const privateOffered = !!spaces.supported
+  const privacy = useMemo(() => ({ visibility: draftVisibility, inSpace, privateOffered }), [draftVisibility, inSpace, privateOffered])
   const form = useMemo(
-    () => ({ draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys, storedRollupKeys }),
-    [draft, patch, patchConfig, locks, storedKeys, storedRollupKeys],
+    () => ({ draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys, storedRollupKeys, storedVisibility, privacy }),
+    [draft, patch, patchConfig, locks, storedKeys, storedRollupKeys, storedVisibility, privacy],
   )
 
   const changes = useMemo(() => {
@@ -202,6 +251,10 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
       if (changes.engChanged) p.engagement = engagementToSave(draft.engagement)
       if (changes.shareChanged) p.share = share.enabled ? share : { ...share, enabled: false }
       if (changes.stepsChanged) p.milestones = mergeMilestones(cur.value?.milestones, draft.config?.milestones)
+      // A column made private (P8.3) needs your private space first, made on demand.
+      const wasPrivate = new Set((cur.value?.fields || []).filter((f) => ownFieldVisibility(f) === 'private').map((f) => f.key))
+      const newlyPrivate = !cur.space && Array.isArray(p.fields) && p.fields.some((f) => f?.visibility === 'private' && !wasPrivate.has(f.key))
+      if (!(await readyPrivateSpace(newlyPrivate, { online }))) return false
       if (Object.keys(p).length) await updateTracker(cur, p)
       for (const id of changes.toggles) await toggleCheckinTracker(id, uri)
       for (const f of changes.folderToggles) {
@@ -216,7 +269,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     } finally {
       setSaving(false)
     }
-  }, [changes, saving, uri, draft, tracker, share, load, blocker, folders, newFolderName])
+  }, [changes, saving, uri, draft, tracker, share, load, blocker, folders, newFolderName, online])
 
   const reset = useCallback(() => {
     const t = trackerByUri(uri) || tracker

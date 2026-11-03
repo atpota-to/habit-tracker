@@ -27,13 +27,13 @@ PNG.
 | File | What it is |
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
-| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units, metric targets with them), shared with the social and space fixtures. Deterministic: same `did`, `now` and `variant` give identical output. |
+| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units, spaces })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed (`spaces: false` is `--spaces off`: the `private-fields` snapshot without its parts). `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units, metric targets with them), shared with the social and space fixtures. `variantFlags(variant)` is what a variant turns on, with what it brings (`private-fields` brings `metrics`); `rideUri` and `rideParts` are Ride's URI and its private parts, shared by the two builders so the public entries and their parts never drift. Deterministic: same `did`, `now` and `variant` give identical output. |
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
-| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, the `--verbose` write log, the `choose:`, `--absent` and `--goto` steps and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log and `--writes`'s whole one, the `choose:`, `--absent` and `--goto` steps and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
 entirely from outside the app. It imports four framework-free app modules:
@@ -87,7 +87,11 @@ real Gabarito and Rethink Sans with no font cache to fetch.
      where it is; `--verbose` prints the dummy Stripe URL it would have gone
      to), `/api/stripe/status` with `--stripe`; anything else under
      `/__bff/` → an empty success. With `--verbose` every write the app makes
-     (create, put, delete, an upload, a report, a Stripe hand-off) is printed.
+     (create, put, delete, an upload, a report, a Stripe hand-off) is printed;
+     a write to a space names the space before the collection
+     (`com.atproto.space.putRecord at://<did>/space/to.atpota.tracker.personal/self
+     to.atpota.tracker.entryPart/<rkey> {…}`: a row's private part, P8.3), so
+     a public write (`com.atproto.repo.*`) and a private one read apart.
    Every request to another host (Supabase, `public.api.bsky.app`,
    `plc.directory`, …) gets a harmless empty answer of the right type
    (images a 1×1 GIF, other DIDs resolve to nothing), unless `--social` or
@@ -279,7 +283,9 @@ accessibility tree).
 --logged-out         nobody signed in: the landing, the public pages, the sign-in (below)
 --booting            the boot screen (below)
 --updating           a new build installing behind the boot screen (below)
---spaces             serve atproto Spaces (below)
+--spaces [off]       serve atproto Spaces (below); `--spaces off` serves none, as a plain
+                     run does, and says so: where spaces don't work, for --variant
+                     private-fields (below)
 --social             light the AppView up with the social fixture (below)
 --appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
 --pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):
@@ -340,6 +346,11 @@ accessibility tree).
                      (no server, no browser): what a run would shoot
 --out <dir>          default scripts/preview/out (use your own when several people shoot at once)
 --keep               leave the dev server running and print its URL
+--writes             write <out>/writes.jsonl: every PDS write the app made, whole, one JSON
+                     line each ({ shot, status, xrpc, public, space?, collection, rkey,
+                     record }; `public` false for a write into a space, a private part's),
+                     so a privacy check greps the public writes and posts:
+                     `jq -c 'select(.public)' writes.jsonl | grep -E '"key":"hr"|/space/'`
 --verbose            echo every console message, page error and failed request, every write
                      the app makes (a record's visibility, engagement, source, space, subject
                      and subjectDid first and whole, the rest clipped at 600 characters; a
@@ -401,13 +412,16 @@ space:Rowan/"Crew km"        a group member's own record in the group space (wit
                              Rowan or Imani), the page RemoteTracker reads through
                              /spaces/read: space-rowan-tracker-crew-km
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
+challenge:"Easy rides"       the challenge Ride stopped counting for (with --variant private-fields:
+                             challenge-easy-rides-private-fields-with-spaces)
 ```
 
 These look names up in the fixture the targets are shot against, so
 `--variant journal detail:Sky` and `--variant connected settings:Posts` work
 (a record only a variant has keeps its rkey in the file name, as before:
 `list-<rkey>-journal`; a tracker the metrics variant adds is named like any
-other: `tracker-ride-metrics`).
+other: `tracker-ride-metrics`, and so is the challenge private-fields adds:
+`challenge-easy-rides-…`).
 With `--social` or `--logged-out` (the people's repos are served under
 both), a shortcut can name someone else:
 
@@ -419,6 +433,8 @@ activity:Mira                the lead (Run, where the likes hang) of her newest 
 activity:Mira/Reading        her newest entry on that tracker (an unlisted one too: Mira/Mood)
 activity-link:Mira[/<T>]     the same at the entry's record permalink
 detail:Mira/Run              her tracker's page (read off her PDS)
+detail:Mira/Swim             her form, with --variant private-fields: a private and an
+                             off-her-profile column (mira-tracker-swim-…)
 history:Mira/Run  log:Mira/Run  settings:Mira/Run[/<section>]   its sub-pages (signed out, /history
                              is the tracker's page, /log and /edit the sign-in)
 person:Rowan[/<tab>]         anyone named in the social fixture, the group members too
@@ -446,7 +462,8 @@ under `evening:done`), but a settings section of the same word doesn't count
 apart from the plain run's `tracker-run-edit-metrics`), and `--spaces` adds `-with-spaces` (`settings-with-spaces`;
 `/settings/spaces` is `settings-spaces` without the flag and
 `settings-spaces-with-spaces` with it; a space record's own name already
-starts `space-`). Signed out, a public page's name carries no variant
+starts `space-`), and `--spaces off` adds `-spaces-off`
+(`tracker-ride-private-fields-spaces-off`). Signed out, a public page's name carries no variant
 (`--logged-out --variant metrics detail:Run` is `public-tracker-run`, as
 without it), so a signed-out run with a variant needs its own `--out`. The
 run-wide flags add theirs, in this
@@ -638,10 +655,36 @@ own page (`space:"Crew km"`; not "This month", which would print the head's
 (`space:Rowan/"Crew km"`); Imani's carries none (`space:Imani/"Crew km"`, a
 member's tracker without tiles).
 
+With `--variant private-fields` (P8.3) the personal space also holds the
+**private parts** of Ride's rows: one `to.atpota.tracker.entryPart` per Ride
+entry, in Alex's own repo there, with the entry's rkey, `{ entry: <the public
+entry's at:// URI>, tracker: <Ride's>, fields: [{ key: 'hr', value }],
+createdAt }` (`fixture.mjs#rideParts`, from the same rows `buildFixture`
+writes). A part names its public entry, never the reverse: the public repo
+holds no part and no space URI, the group space holds no part (its type
+doesn't declare the collection). The store reads them with the other space
+data and joins each to its entry by rkey, and the seeded snapshot already
+holds them joined (`entryParts`, and Ride's rows in the store's own shape,
+`utils/fieldPrivacy.js#joinEntryParts`), so the warm paint is the loaded one.
+Without the variant the personal space answers its `listRecords` of
+`…entryPart` with none.
+
+**`--spaces off`** serves no spaces, exactly as a run without the flag does
+(`capabilities: {spaces:false}`, no space XRPC), and says so: it is the only
+way to shoot `--variant private-fields` where spaces don't work (another
+device, `ENABLE_SPACES` off). Ride's record still names its private column,
+no part is served and the snapshot holds none (`buildFixture(…, { spaces:
+false })`), so a private column's input is locked with its reason and its
+tiles have no figures. The file name says `-spaces-off`. `--variant
+private-fields` with neither `--spaces` nor `--spaces off` is refused before
+anything starts.
+
 ```
 node scripts/preview/shoot.mjs --spaces --size both "space:Resting pulse" /settings
 node scripts/preview/shoot.mjs --spaces --variant measured --units imperial /friends/groups
 node scripts/preview/shoot.mjs --spaces --variant metrics "space:Crew km" "space:Rowan/Crew km" "space:Imani/Crew km"
+node scripts/preview/shoot.mjs --spaces --variant private-fields detail:Ride settings:Ride/input log:Ride --verbose   # the parts read, and any part written
+node scripts/preview/shoot.mjs --spaces off --variant private-fields detail:Ride log:Ride                          # where spaces don't work
 ```
 
 ## `--social` (the AppView lit up)
@@ -818,10 +861,26 @@ too the target is 10000000 (metres at scale 3). The crowd's Track this too
 copies of her Run keep both, as a copy does. `detail:Mira/Run`, signed in
 (`--social`) or out (`--logged-out`):
 
+With `--variant private-fields` (P8.3) Mira has a form of her own,
+**Swim** (`detail:Mira/Swim`): Distance (metres at scale 3) and Time
+(minutes) public, Heart rate private, Calories off her profile, with three
+metrics (This week’s distance, Average heart rate, Calories this week), and
+three swims before work (Tuesday, Thursday, this morning at 07:46, so the
+Friends feed has a card for it). Her entries, on her PDS and in the fake
+AppView alike, carry Distance, Time and Calories and never a heart rate:
+hers would be parts in her own personal space, which nobody but her reads,
+so the fixture holds none and nothing the harness serves has one. The
+AppView's tracker row carries her whole `#field[]`, visibility included, so
+a broadcast surface (her card, her profile and its tiles) can leave Calories
+out, while her tracker's page may show it and must leave Average heart rate
+out. Alex's own Ride and Strength rows reach the AppView the same way (their
+public entries: Calories and RPE in them, a heart rate never).
+
 ```
 node scripts/preview/shoot.mjs --social detail:Mira/Run --variant metrics --size both --theme both
 node scripts/preview/shoot.mjs --social detail:Mira/Run --variant metrics,measured --units imperial
 node scripts/preview/shoot.mjs --logged-out detail:Mira/Run detail:Run --variant metrics --verbose   # the public listRecords pages
+node scripts/preview/shoot.mjs --social --spaces --variant private-fields /friends detail:Mira/Swim person:Mira   # no private value, nothing off her profile on a broadcast surface
 ```
 
 ## `--referral <who>` (an invite)
@@ -862,7 +921,9 @@ The first post per tracker on a device opens the composer as a preview (Post
 or Not now) instead of posting. Logging is a step: the Trackers list's one-tap
 action is named for it ("Mark Stretch done today", "Log Run"). The file name
 gains `-share-<tracker>[-<trigger>]`; a name the fixture doesn't have fails
-before anything is shot.
+before anything is shot. The composer is a lazy chunk: a step that opens it
+(`done:evening --click "Share to Bluesky"`) needs `--wait 3000` or more
+(up to 9000 on a cold cache), or the shot lands before it opens.
 
 ```
 node scripts/preview/shoot.mjs --share Stretch /trackers --click "Mark Stretch done today" --wait 1200 --size both --theme both
@@ -1425,14 +1486,17 @@ states the artboards draw; comma-separate to combine.
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
 | `metrics` | metrics on three trackers (P8.2, D-26), each a `#metric` in the record after its `goal`: **Run** "This month" (the amount, total, this month: 47.6 km) and "Longest day" (the amount, most, all time, at least 10 km: `targetValue` 100 at Run's scale 1; 10.0 km, met); **Strength** "This week’s volume" (its volume total, this week: 6,625 kg) and "Heaviest" (the weight column, most, all time: 107.5 kg); **Reading** "Fiction this week" (time in the Fiction category, this week: 2h 37m). Plus **Ride**, a dataset (`slate`, 🚴, in no check-in, folder, board or challenge) written in base units: a Distance column measuring distance (metres at scale 3) and a Moving time duration column in whole minutes, 2 to 4 rides a week on different days over the five weeks to today (16 rows, 12 to 48 km at 18 to 27 km/h, none after `now`), with four metrics: "This week’s distance" (at least 60 km, `targetValue` 60000000: 57.50 km, the bar nearly full), "Longest ride" (44.30 km), "Speed" (a ratio, distance over moving time, all time, at least 25 km/h: 6944444, m/s × 10^6; 22.5 km/h) and "Pace" (moving time over distance, this month, at most 2:30 /km: 150000, s/m × 10^6; 2:35 /km, an at-most draws no bar). Four makes Ride's list row fold "and 1 more". Reach it with `--variant metrics detail:Ride` and `settings:Ride/metrics` (named `tracker-ride-metrics`, `tracker-ride-edit-metrics-metrics`). With `measured` too the metric targets convert as the goal does (Longest day 100 → 10000000; a column's target by that column's factor, a total's by the unit's size alone, a count never; Ride is already in base) and with `--units imperial` read in miles, mph and /mi; with `legacy-extra` the running clock on Reading counts toward Fiction this week. With `--social` Mira's Run carries two (see `--social`), with `--spaces` Alex's and Rowan's Crew km one each (see `--spaces`). XP 4372 (Ride adds 212: 20 for the tracker, 12 for each of its 16 days of rows) | P8.2 |
+| `private-fields` | brings `metrics` (P8.3, D-26), and needs `--spaces` (or `--spaces off`). **Ride** gains **Heart rate** (number, bpm, `visibility: 'private'`: its values never in a public entry, each row's private part a `…entryPart` in the personal space with the entry's rkey; see `--spaces`) and **Calories** (number, kcal, `'unlisted'`: in the entries, off the broadcast surfaces), and two metrics after its four: "Average heart rate" (Heart rate, the mean, this week: reads a private column) and "Calories this week" (Calories, total, this week: reads an off-your-profile one). Nothing is logged on Ride today, and it joins the **evening** check-in last (seven to ask; `evening:6` leaves its workout card to do, `evening:done` answers it at 21:14: 18.40 km, 47 min, Heart rate 136 in its part, Calories 410). **Strength** gains **RPE** (number, `'unlisted'`) with a value on every row (Squat 8, Bench 7, Row 7, Deadlift 9, Press 8, Chin-up 8). **Easy rides** (`challenge:"Easy rides"`), a public challenge of Alex's that Ride joined, reads Heart rate (`goal`: reach, `basis` field `hr`, the mean at most 140; its template Ride's columns without their visibility), so Ride has stopped counting there. The snapshot holds the parts (`entryParts`) and Ride's rows joined with them in the store's shape; `--spaces off` holds none. With `--social` Mira has **Swim** (see `--social`) | P8.3 |
 | `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
-`legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards` and `metrics`
-(which add or answer trackers); `all-archived` refuses `first-run`,
-`no-trackers`, `metrics` and `evening:*`. Everything else combines
-(`no-trackers,no-checkins`, `all-archived,depth`, `reminders-off,evening:2`,
-`metrics,measured`, `metrics,legacy-extra`).
+`legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards`, `metrics`
+and `private-fields` (which add or answer trackers); `all-archived` refuses
+`first-run`, `no-trackers`, `metrics`, `private-fields` and `evening:*`.
+Everything else combines (`no-trackers,no-checkins`, `all-archived,depth`,
+`reminders-off,evening:2`, `metrics,measured`, `metrics,legacy-extra`,
+`metrics,private-fields`, which is `private-fields`, and
+`private-fields,evening:done`).
 
 "This device will remind you" also needs reminders live on the device (web
 push supported, the server set up, notifications allowed:
@@ -1456,6 +1520,12 @@ node scripts/preview/shoot.mjs --variant metrics,measured --units imperial detai
 node scripts/preview/shoot.mjs --variant metrics,legacy-extra detail:Reading                                 # the running clock in Fiction this week
 node scripts/preview/shoot.mjs --variant metrics settings:Ride/metrics settings:Run/metrics settings:Reading/metrics
 node scripts/preview/shoot.mjs --logged-out --variant metrics detail:Run detail:Ride                         # read only, off the PDS
+node scripts/preview/shoot.mjs --spaces --variant private-fields detail:Ride settings:Ride/input log:Ride checkin:evening --size both --theme both
+node scripts/preview/shoot.mjs --spaces --variant private-fields,evening:6 checkin:evening                   # Ride's workout card
+node scripts/preview/shoot.mjs --spaces --variant private-fields,evening:done done:evening --now 2026-10-18T21:14
+node scripts/preview/shoot.mjs --spaces --variant private-fields "challenge:Easy rides" detail:Strength settings:Strength/input
+node scripts/preview/shoot.mjs --spaces off --variant private-fields detail:Ride log:Ride settings:Ride/input   # spaces off: locked, no parts
+node scripts/preview/shoot.mjs --logged-out --spaces --variant private-fields detail:Ride                      # a visitor: no heart rate
 ```
 
 The `color` values (`brick` / `slate` / `mustard` / `moss` / `plum` / `kraft`)

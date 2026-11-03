@@ -41,7 +41,8 @@ import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale } from './figures.js'
 import { measuredChange } from './figureHelpers.js'
-import { PERIOD_WORDS, deriveMetrics, metricsOf } from './trackerMetrics.js'
+import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
+import { PRIVATE_LOCK_WORDS, stripForTemplate } from './fieldPrivacy.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -192,6 +193,12 @@ function bareCheckinName(name) {
  * `engagement` is their choice of who may reply, and a step linked to one of
  * their trackers (`trackerUri`) could never be ticked here, so it becomes a
  * plain step. copyTracker then drops timestamps, visibility and done.
+ *
+ * A form column's own `visibility` (P8.3, D-26) goes too, as the tracker's
+ * does (D-20): the copy's columns start at the copier's defaults (public
+ * within the copy's own visibility), so a copier without spaces never gets
+ * a column locked to a private space it can't write. Duplicating your own
+ * tracker (copyTracker) keeps it.
  */
 export function foreignCopy(record) {
   // `unitOverride` is the owner's own pin (a swimmer's yards, D-25): the copy
@@ -205,6 +212,7 @@ export function foreignCopy(record) {
       return field
     })
   }
+  if (Array.isArray(rest.fields)) rest.fields = stripForTemplate(rest.fields)
   if (Array.isArray(rest.milestones)) {
     rest.milestones = rest.milestones.map((m) => {
       const { trackerUri: _link, done: _done, doneAt: _doneAt, ...step } = m || {}
@@ -814,18 +822,37 @@ const NO_TILES = Object.freeze([])
  * A metric that names something the tracker no longer has (broken) is left
  * out, and so is one repeating `skip` (figureSpec: the head's own figure).
  *
- * @param {{ now?: Date, live?: { seconds, category }|null, skip?: object|null }} [opts]
+ * Private fields (P8.3, D-26): `hide(metric)` leaves a tile out (someone
+ * else's view, for a metric reading a private column: metricShownToOthers),
+ * and `wait(metric)` makes one pending as if its entries weren't loaded
+ * (the owner's, for a metric reading a private column whose parts haven't
+ * been read yet), so it never says "Nothing this week" meanwhile.
+ * `unavailable(metric)` is the same tile where the parts can't be read on
+ * this device (fieldPrivacy.js#privatePartsHold): no figure, and the input
+ * lock's words as its note ("Kept in your private space, which isn’t
+ * available here."), never a wait that can't end. Each is asked of each
+ * record metric in turn, beside its own derivation; none changes what the
+ * other tiles read.
+ *
+ * @param {{ now?: Date, live?: { seconds, category }|null, skip?: object|null,
+ *   hide?: ((metric: object) => boolean)|null, wait?: ((metric: object) => boolean)|null,
+ *   unavailable?: ((metric: object) => boolean)|null }} [opts]
  */
-export function metricTiles(tracker, entries, { now = new Date(), live = null, skip = null } = {}) {
+export function metricTiles(tracker, entries, { now = new Date(), live = null, skip = null, hide = null, wait = null, unavailable = null } = {}) {
   const list = metricsOf(tracker)
   if (!list.length) return NO_TILES
   const derived = deriveMetrics(tracker, entries, { now, live })
-  const pending = entries == null
+  const loading = entries == null
   const seen = new Set()
   const out = []
   list.forEach((metric, i) => {
-    const d = derived[i]
-    if (!d || d.broken || repeatsFigure(skip, metric)) return
+    if (!derived[i] || derived[i].broken || repeatsFigure(skip, metric)) return
+    if (hide && hide(metric)) return
+    // A tile that waits reads exactly as one whose entries aren't loaded.
+    const held = !loading && !!wait && !!wait(metric)
+    const off = !loading && !held && !!unavailable && !!unavailable(metric)
+    const pending = loading || held
+    const d = held || off ? deriveMetric(tracker, null, metric, { now, live }) : derived[i]
     const words = PERIOD_WORDS[d.period] || ''
     const P = words && !d.label.toLowerCase().includes(words) ? cap(words) : ''
     const N = metricNothingWords(d.label, d.period)
@@ -839,16 +866,17 @@ export function metricTiles(tracker, entries, { now = new Date(), live = null, s
       label: d.label,
       metric,
       derived: d,
-      figure: d.figure,
-      unit: d.unit,
-      text: d.text,
+      figure: off ? '' : d.figure,
+      unit: off ? '' : d.unit,
+      text: off ? '' : d.text,
       valueSize: d.figure.length > 6 ? 'sm' : 'md',
       empty,
       pending,
-      note: join(empty && !pending ? N : P, T),
-      reading: pending ? '' : empty ? N : d.text,
-      subNote: join(empty ? '' : P, T),
-      bar: d.direction === 'increase' && !pending ? { value: d.status?.progress ?? 0, max: 1 } : null,
+      note: off ? PRIVATE_LOCK_WORDS.unavailable : join(empty && !pending ? N : P, T),
+      reading: pending || off ? '' : empty ? N : d.text,
+      subNote: off ? PRIVATE_LOCK_WORDS.unavailable : join(empty ? '' : P, T),
+      bar: d.direction === 'increase' && !pending && !off ? { value: d.status?.progress ?? 0, max: 1 } : null,
+      ...(off ? { unavailable: true } : null),
     })
   })
   return out.length ? out : NO_TILES

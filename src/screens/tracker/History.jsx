@@ -4,6 +4,17 @@
 // On the page it is the History section (a list's is its Journal) with "See
 // all"; in the board's inspector it is "Recent", read only; at …/history it
 // is the whole of it, a page at a time.
+//
+// A form's private columns (P8.3, D-26): the owner's rows are joined with
+// their private parts, so they read whole. Until this session has read the
+// parts (none read, no row carrying one), or where they can't be read on
+// this device, the rows hold only their public values, so one line under
+// the head says which columns are kept in your private space and why they
+// aren't shown ("Heart rate is kept in your private space, which isn’t
+// available here."), never rows that read as if nothing was logged there
+// (architecture rule 9; hooks/usePrivateInputLocks.js#usePrivatePartsHold).
+// On the page the line is left to a metric tile that reads a private
+// column, which says it already (one fact, one place).
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Menu, Section } from '../../ui'
@@ -25,6 +36,9 @@ import { deleteEntry } from '../../utils/entryActions.js'
 import { photosOf } from '../../utils/journal.js'
 import { hasConnection } from '../../utils/connection.js'
 import { historyItems, listWords } from '../../utils/trackerPage.js'
+import { metricReadsPrivate, privateFieldKeys } from '../../utils/fieldPrivacy.js'
+import { isBrokenMetric, metricsOf } from '../../utils/trackerMetrics.js'
+import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
 import { refusalFor } from '../../utils/trackerPageLog.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import EntryImages from './EntryImages.jsx'
@@ -35,6 +49,27 @@ import Journal from './journal/Journal.jsx'
 import s from './Tracker.module.css'
 
 const ACTIONS = { clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession, toggleMilestone, restoreEntry }
+
+const joinNames = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+const HOLD_WHY = { loading: 'which hasn’t loaded yet', unavailable: 'which isn’t available here' }
+
+/**
+ * The line under History's head while a form's private values aren't in its
+ * rows (`hold`, usePrivatePartsHold's 'loading' or 'unavailable'): "Heart
+ * rate is kept in your private space, which isn’t available here." ("Heart
+ * rate and Power are kept …"), by the private columns' names. Null when
+ * nothing waits.
+ */
+export function privateHistoryNote(tracker, hold) {
+  const why = HOLD_WHY[hold]
+  if (!why) return null
+  const fields = Array.isArray(tracker?.value?.fields) ? tracker.value.fields : []
+  const names = privateFieldKeys(tracker)
+    .map((k) => String(fields.find((f) => f?.key === k)?.label || '').trim())
+    .filter(Boolean)
+  if (!names.length) return null
+  return `${joinNames(names)} ${names.length === 1 ? 'is' : 'are'} kept in your private space, ${why}.`
+}
 
 /** Open the log sheet on one entry: a number day by its date, anything else by its rkey. */
 export function editEntry(tracker, entry) {
@@ -146,6 +181,7 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
  * "Journal" for a list).
  */
 export default function History({ tracker, entries, now, compact = false, headingLevel = 2, limit }) {
+  const partsHold = usePrivatePartsHold(tracker, entries)
   // A list's history is its journal: day headings, titles and photos (journal/Journal.jsx).
   if (!compact && substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} />
   const max = limit ?? (compact ? 3 : 10)
@@ -154,12 +190,16 @@ export default function History({ tracker, entries, now, compact = false, headin
   const list = substrateOf(tracker) === 'list'
   const title = compact ? 'Recent' : list ? 'Journal' : 'History'
   const more = all.length > items.length
+  // A metric tile reading a private column already says why (MetricTiles; a broken one draws no tile).
+  const tileSays = metricsOf(tracker).some((m) => metricReadsPrivate(tracker, m) && !isBrokenMetric(tracker, m))
+  const held = items.length > 0 && !tileSays ? privateHistoryNote(tracker, partsHold) : null
   return (
     <Section
       title={title}
       headingLevel={headingLevel}
       action={more ? { label: 'See all', href: trackerHistoryPath(tracker.uri), linkAs: Link } : undefined}
     >
+      {held && <p className={s.note}>{held}</p>}
       {items.length ? (
         <HistoryList tracker={tracker} items={items} compact={compact} />
       ) : (
@@ -173,6 +213,7 @@ export default function History({ tracker, entries, now, compact = false, headin
 export function FullHistory({ tracker, entries, now, headingLevel = 2 }) {
   const [shown, setShown] = useState(50)
   const wrapRef = useRef(null)
+  const partsHold = usePrivatePartsHold(tracker, entries)
   if (substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} full />
   const all = historyItems(tracker, entries, { now })
   const items = all.slice(0, shown)
@@ -182,8 +223,10 @@ export function FullHistory({ tracker, entries, now, headingLevel = 2 }) {
   }
   // No entries: the line alone (the page's title is History), not "0 entries" over it.
   if (!all.length) return <p className={s.note}>Nothing logged yet.</p>
+  const held = privateHistoryNote(tracker, partsHold)
   return (
     <Section title={`${all.length} ${all.length === 1 ? 'entry' : 'entries'}`} headingLevel={headingLevel}>
+      {held && <p className={s.note}>{held}</p>}
       <div ref={wrapRef}>
         <HistoryList tracker={tracker} items={items} />
       </div>

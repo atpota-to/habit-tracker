@@ -13,6 +13,11 @@
  * connect, a challenge clone), each with the units viewer pinned. Metrics
  * (D-26, P8.2): a tracker's metrics ride every rewrite of it (Duplicate,
  * Track this too, an edit, connecting) and never a challenge's clone.
+ * Private fields (D-26, P8.3): Agent access leaves a form's private column
+ * out and says so (and reads byte for byte as before without one), the MCP
+ * server's mcp/src/privacy.js and its TrackerRepo refusing a private value
+ * before anything is written, a joined row's CSV with every column, and the
+ * JSON exports keeping a row's private part apart from its public entry.
  *
  * Runs against the preview fixture (scripts/preview/fixture.mjs, Alex
  * Rivera's account) at the artboards' moment, Sunday 18 October 2026, 20:20,
@@ -58,7 +63,7 @@ const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixt
 if (ARTBOARD_NOW !== PINNED_AT) throw new Error(`check-you pins the clock at ${PINNED_AT}, but the fixture's moment is ${ARTBOARD_NOW}: update PINNED_AT`)
 const Y = await import('../src/utils/youSettings.js')
 const { deriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
-const { exportDocument, trackerCsv } = await import('../src/utils/exportData.js')
+const { exportDocument, trackerCsv, trackerJsonDocument } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
 const B = await import('../src/hooks/useYouBack.js')
 const AI = await import('../src/utils/agentInstructions.js')
@@ -66,6 +71,9 @@ const U = await import('../src/utils/units.js')
 const M = await import('../src/utils/measureRecord.js')
 const G = await import('../src/utils/guardrails.js')
 const { copyName } = await import('../src/utils/trackerForm.js')
+const FP = await import('../src/utils/fieldPrivacy.js')
+const MP = await import('../mcp/src/privacy.js')
+const { FIXTURE_VARIANTS } = await import('./preview/fixture.mjs')
 const { foreignCopy } = await import('../src/utils/trackerPage.js')
 
 let failed = 0
@@ -669,6 +677,199 @@ check('agent access says what a measured tracker or column stores, from utils/un
   }
 })
 
+// ---------------------------------------------------------------- private fields (D-26, P8.3)
+// Ride, a public form with a private Heart rate (its values in the personal
+// space's part) and an off-your-profile Calories (still in the public entry).
+const PDID = 'did:plc:x'
+const PERSONAL = `at://${PDID}/space/to.atpota.tracker.personal/self`
+const rideOf = (vis = true) => ({
+  substrate: 'dataset',
+  uri: `at://${PDID}/to.atpota.tracker.dataset/ride`,
+  value: {
+    $type: 'to.atpota.tracker.dataset',
+    name: 'Ride',
+    inputMethod: 'form',
+    visibility: 'public',
+    fields: [
+      { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+      { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
+      { key: 'hr', label: 'Heart rate', type: 'number', unit: 'bpm', scale: 0, ...(vis ? { visibility: 'private' } : {}) },
+      { key: 'calories', label: 'Calories', type: 'number', unit: 'kcal', scale: 0, ...(vis ? { visibility: 'unlisted' } : {}) },
+    ],
+  },
+})
+// One ride as the store holds it: the public entry, its part, and the two joined.
+const RIDE_RKEY = '3m4ridexample'
+const rideEntry = {
+  uri: `at://${PDID}/to.atpota.tracker.entry/${RIDE_RKEY}`,
+  rkey: RIDE_RKEY,
+  value: {
+    $type: 'to.atpota.tracker.entry',
+    tracker: rideOf().uri,
+    trackerKind: 'dataset',
+    date: '2026-10-17',
+    fields: [
+      { key: 'distance', value: 24300000 },
+      { key: 'moving', value: 62 },
+      { key: 'calories', value: 610 },
+    ],
+    visibility: 'public',
+    createdAt: '2026-10-17T07:30:00.000Z',
+  },
+}
+const ridePartValue = FP.partFor(rideEntry, [{ key: 'hr', value: 148 }], { did: PDID, trackerUri: rideOf().uri, now: new Date('2026-10-17T07:30:00.000Z') })
+const ridePart = { uri: FP.partRecordUri(PERSONAL, PDID, RIDE_RKEY), rkey: RIDE_RKEY, space: PERSONAL, value: ridePartValue }
+const rideJoined = FP.joinPart(rideEntry, ridePart, rideOf())
+
+check('agent access leaves a private column out, and says so (D-26)', () => {
+  const T = (substrate, rkey, value) => ({ substrate, uri: `at://${PDID}/to.atpota.tracker.${substrate}/${rkey}`, value })
+  const lift = T('dataset', 'lift', { name: 'Lift', inputMethod: 'form', fields: [{ key: 'exercise', type: 'text' }, { key: 'reps', type: 'number' }] })
+  const water = T('number', 'water', { name: 'Water', inputMethod: 'value', unit: 'glasses', scale: 1 })
+  const row = (doc, name) => doc.split('\n').find((l) => l.startsWith(`| ${name} |`)) || ''
+  const ts = [rideOf(), lift, water]
+  const plain = [rideOf(false), lift, water]
+  eq(AI.privateColumns(rideOf()), ['hr'], 'Ride’s private column')
+  eq(AI.privateColumns(rideOf(false)), [], 'no visibility: none')
+  eq(AI.privateColumns(water), [], 'a number tracker has no columns to hide')
+  eq(AI.privateColumns({ ...rideOf(), space: PERSONAL }), [], 'a tracker in a space has no per-column privacy (and is never named)')
+  try {
+    pinUnits('metric', PDID)
+    const doc = AI.buildAgentInstructions({ handle: 'x.test', did: PDID, trackers: ts })
+    const ride = row(doc, 'Ride')
+    ok(ride.endsWith('; `hr` is private: leave it out (the app keeps its values in my private space) |'), `Ride’s row names hr as private: ${ride}`)
+    ok(ride.includes('`distance` measures distance'), 'beside its measured column')
+    ok(!ride.includes('calories'), 'an off-your-profile column is logged as usual: the row doesn’t name it')
+    eq(row(doc, 'Lift').split(' | ').at(-1), 'append a row (TID rkey); **omit `value`** — the data goes in `fields[]`; see the dataset section |', 'a form with no private column keeps today’s sentence')
+    ok(doc.includes('- `choice` columns → `choice` (one of the field\'s `vocabulary`).\n- A column whose `visibility` is `private` keeps its values in my private\n  space, apart from the entry: **never write it into an entry** (entries are\n  public). Leave it out of `fields`. On Ride, `hr` is private.\n  An `unlisted` column is written as usual (its values are still public data).\n'), 'the dataset section names Ride’s hr, and an unlisted column is written as usual')
+    ok(doc.includes('- **A private column** (one whose `visibility` is `private`, like\n  `hr` on Ride): its values aren\'t in `value.fields`. The app\n  keeps them in my private space'), 'Reading my data says its values aren’t in the entry')
+    const skill = AI.buildSkillFile({ handle: 'x.test', did: PDID, trackers: ts })
+    for (const d of [doc, skill]) ok(!d.includes('/space/') && !d.includes('entryPart') && !d.includes('to.atpota.tracker.personal'), 'no space URI, no part, no part collection: an agent never writes one')
+    // An account with no private column: today's document, byte for byte.
+    const before = AI.buildAgentInstructions({ handle: 'x.test', did: PDID, trackers: plain })
+    ok(!/private/i.test(before), 'without a private column the document never says private')
+    const unlistedOnly = { ...rideOf(), value: { ...rideOf().value, fields: rideOf().value.fields.map((f) => (f.visibility === 'private' ? { ...f, visibility: 'unlisted' } : f)) } }
+    eq(AI.buildAgentInstructions({ handle: 'x.test', did: PDID, trackers: [unlistedOnly, lift, water] }), before, 'off-your-profile columns alone change nothing')
+    const stripped = doc
+      .replace('; `hr` is private: leave it out (the app keeps its values in my private space)', '')
+      .replace(/\n- A column whose `visibility` is `private`[\s\S]*?\(its values are still public data\)\./, '')
+      .replace(/\n- \*\*A private column\*\*[\s\S]*?which these reads don't reach\./, '')
+    eq(stripped, before, 'the three gated lines are the only difference')
+    // Two private columns read in the plural; the section names the first.
+    const two = { ...rideOf(), value: { ...rideOf().value, fields: [...rideOf().value.fields, { key: 'spo2', label: 'SpO2', type: 'number', visibility: 'private' }] } }
+    const doc2 = AI.buildAgentInstructions({ did: PDID, trackers: [two] })
+    ok(row(doc2, 'Ride').endsWith('; `hr` and `spo2` are private: leave them out (the app keeps their values in my private space) |'), 'two private columns, in the plural')
+    ok(doc2.includes('On Ride, `hr` is private.'), 'the section’s example is the first')
+  } finally {
+    unpinUnits()
+  }
+  // The harness's private-fields variant, once it exists: its Ride row names its private columns.
+  if (FIXTURE_VARIANTS.includes('private-fields')) {
+    const fx2 = buildFixture(PREVIEW_DID, now, { variant: 'metrics,private-fields' })
+    const doc = AI.buildSkillFile({ handle: 'alex.test', did: PREVIEW_DID, trackers: fx2.snapshot.trackers })
+    const forms = AI.loggableTrackers(fx2.snapshot.trackers).filter((t) => AI.privateColumns(t).length)
+    ok(forms.length > 0, 'the variant has a form with a private column')
+    for (const t of forms) ok(row(doc, t.value.name).includes(`\`${AI.privateColumns(t)[0]}\``) && row(doc, t.value.name).includes('private: leave'), `${t.value.name}’s row names its private column`)
+    ok(!doc.includes('/space/'), 'the fixture’s document has no space URI')
+  }
+})
+
+check('mcp/src/privacy.js: a private column is marked, and log_row refuses it with its key', () => {
+  eq(MP.columnPrivacy({ key: 'hr', visibility: 'private' }), { visibility: 'private', loggable: false })
+  eq(MP.columnPrivacy({ key: 'calories', visibility: 'unlisted' }), { visibility: 'unlisted' })
+  eq(MP.columnPrivacy({ key: 'distance' }), {}, 'absent: public, nothing added (list_trackers reads as before)')
+  eq(MP.columnPrivacy({ key: 'x', visibility: 'public' }), {})
+  eq(MP.columnPrivacy({ key: 'x', visibility: 'secret' }), {}, 'an unknown value reads public, as the app reads it')
+  eq(MP.columnPrivacy(null), {})
+  eq(MP.privateColumnKeys(rideOf().value.fields), ['hr'])
+  eq(MP.privateColumnKeys(rideOf(false).value.fields), [])
+  eq(MP.privateColumnKeys(undefined), [])
+  let msg = ''
+  try {
+    MP.refusePrivateColumn(rideOf().value.fields[2], 'hr', 'Ride')
+  } catch (e) {
+    msg = e.message
+  }
+  eq(msg, 'Field "hr" on "Ride" is private: its values are kept in the user\'s private space, which this server can\'t write. Leave it out; it can be logged in the app.')
+  MP.refusePrivateColumn(rideOf().value.fields[3], 'calories', 'Ride')
+  MP.refusePrivateColumn(rideOf().value.fields[0], 'distance', 'Ride')
+  // The server's reading is the app's (utils/fieldPrivacy.js#ownFieldVisibility).
+  for (const visibility of [undefined, 'public', 'unlisted', 'private', 'space', 'secret']) {
+    const f = { key: 'k', visibility }
+    eq(MP.isPrivateColumn(f), FP.ownFieldVisibility(f) === 'private', `private reads alike (${visibility})`)
+    eq(MP.columnPrivacy(f).visibility || 'public', FP.ownFieldVisibility(f), `the mark reads alike (${visibility})`)
+  }
+})
+
+{
+  // The MCP server's TrackerRepo against an agent that holds Ride and its
+  // public entry, recording every write (mcp/node_modules isn't installed:
+  // @atproto/api resolves from the app's own).
+  let TrackerRepo = null
+  try {
+    ;({ TrackerRepo } = await import('../mcp/src/atproto.js'))
+  } catch (e) {
+    console.log(`skip  the MCP server's TrackerRepo (${e.message.split('\n')[0]})`)
+  }
+  if (TrackerRepo) {
+    const results = []
+    const run = async (name, fn) => {
+      try {
+        await fn()
+        results.push([name, null])
+      } catch (e) {
+        results.push([name, e])
+      }
+    }
+    const puts = []
+    const records = {
+      'to.atpota.tracker.dataset': [{ uri: rideOf().uri, cid: 'c', value: rideOf().value }],
+      'to.atpota.tracker.entry': [{ uri: rideEntry.uri, cid: 'c', value: rideEntry.value }],
+    }
+    const agent = {
+      com: {
+        atproto: {
+          repo: {
+            listRecords: async ({ collection }) => ({ data: { records: records[collection] || [] } }),
+            putRecord: async (a) => {
+              puts.push(a)
+              return { data: { uri: `at://${PDID}/${a.collection}/${a.rkey}` } }
+            },
+          },
+        },
+      },
+    }
+    const repo = new TrackerRepo(agent, PDID, { timezone: 'Europe/London' })
+    await run('log_row refuses a private field before anything is written', async () => {
+      let msg = ''
+      try {
+        await repo.logRow({ tracker: 'Ride', fields: [{ key: 'distance', value: 20, unit: 'km' }, { key: 'hr', value: 150 }], date: '2026-10-18' })
+      } catch (e) {
+        msg = e.message
+      }
+      ok(msg.startsWith('Field "hr" on "Ride" is private'), `refused: ${msg}`)
+      eq(puts.length, 0, 'no putRecord')
+    })
+    await run('log_row writes the public and off-your-profile fields as before', async () => {
+      const r = await repo.logRow({ tracker: 'Ride', fields: [{ key: 'distance', value: 20, unit: 'km' }, { key: 'calories', value: 500 }], date: '2026-10-18' })
+      eq(puts.length, 1)
+      eq(puts[0].record.fields, [{ key: 'distance', value: 20000000 }, { key: 'calories', value: 500 }], 'the calories are in the public entry, as an unlisted column’s are')
+      ok(!JSON.stringify(puts[0]).includes('"hr"'), 'nothing of hr')
+      eq(r.fields.map((f) => f.key), ['distance', 'calories'])
+    })
+    await run('get_entries returns only what the public entry holds, and names the private fields', async () => {
+      const r = await repo.getEntries({ tracker: 'Ride' })
+      eq(r.privateFields, ['hr'])
+      eq(r.entries[0].fields.map((f) => f.key), ['distance', 'moving', 'calories'])
+      const plainRepo = new TrackerRepo({ com: { atproto: { repo: { ...agent.com.atproto.repo, listRecords: async ({ collection }) => ({ data: { records: collection === 'to.atpota.tracker.dataset' ? [{ uri: rideOf().uri, value: rideOf(false).value }] : records[collection] || [] } }) } } } }, PDID)
+      ok(!('privateFields' in (await plainRepo.getEntries({ tracker: 'Ride' }))), 'no private column: no privateFields key')
+    })
+    for (const [name, err] of results)
+      check(`mcp · ${name}`, () => {
+        if (err) throw err
+      })
+  }
+}
+
 // The store's units actions, run for real: bundled (esbuild, as check-shell
 // does) with its outbox in memory and its toasts recorded, signed in as the
 // fixture's account against an agent that answers every read empty.
@@ -938,6 +1139,66 @@ check('Download my data holds every record kind the store loads', () => {
   eq([empty.trackers, empty.entriesByTracker, empty.preferences, empty.runningTimer], [[], {}, null, null])
   // Nothing device-local leaks in: the check-in times live in storage only.
   ok(!/"(times|window|remind|later)":/.test(JSON.stringify(doc)), 'no device times, windows or Later in the export (D-1)')
+})
+
+check('a joined form row’s CSV has every column, a private one included (D-26)', () => {
+  ok(ridePartValue && ridePartValue.entry === rideEntry.uri && !JSON.stringify(ridePartValue).includes('/space/'), 'the part names its public entry, and no space record')
+  ok(rideJoined.part && rideJoined.value.fields.some((f) => f.key === 'hr'), 'the joined row holds hr')
+  try {
+    pinUnits('metric', PDID)
+    const lines = trackerCsv(rideOf(), [rideJoined]).split('\n')
+    eq(lines[0], 'date,time,distance (km),moving,hr,calories,note')
+    eq(lines[1], '2026-10-17,08:30:00,24.3,62,148,610,', 'Heart rate in its own column, in the schema’s order')
+    eq(trackerCsv(rideOf(), [rideEntry]).split('\n')[1], '2026-10-17,08:30:00,24.3,62,,610,', 'an entry with no part leaves it blank')
+  } finally {
+    unpinUnits()
+  }
+})
+
+check('a tracker’s JSON lists the public entries without hr, and the parts apart (D-26)', () => {
+  const at = new Date('2026-10-18T19:20:00.000Z')
+  const plainRow = { uri: `at://${PDID}/to.atpota.tracker.entry/3m4ridexampl2`, rkey: '3m4ridexampl2', value: { ...rideEntry.value, date: '2026-10-16' } }
+  const doc = trackerJsonDocument(rideOf(), [rideJoined, plainRow], at)
+  eq(Object.keys(doc), ['exportedAt', 'tracker', 'entries', 'parts'])
+  eq(doc.entries[0], { rkey: RIDE_RKEY, value: rideEntry.value }, 'the entry exactly as it lives in the PDS')
+  eq(doc.entries[1], { rkey: plainRow.rkey, value: plainRow.value })
+  ok(!JSON.stringify(doc.entries).includes('"hr"'), 'no hr among the entries')
+  eq(doc.parts, [{ rkey: RIDE_RKEY, value: ridePartValue }], 'the part, by the same rkey')
+  eq(doc.parts[0].value.fields, [{ key: 'hr', value: 148 }])
+  ok(!JSON.stringify(doc).includes('/space/'), 'neither names a space record')
+  // Any other tracker's file is as it was: no parts key.
+  const plain = trackerJsonDocument(rideOf(false), [rideEntry], at)
+  eq(plain, { exportedAt: at.toISOString(), tracker: { uri: rideOf().uri, value: rideOf(false).value }, entries: [{ rkey: RIDE_RKEY, value: rideEntry.value }] })
+})
+
+check('Your data holds the private parts beside the public entries (D-26)', () => {
+  const run = state.trackers[0]?.uri
+  const withParts = {
+    ...state,
+    trackers: [...state.trackers, rideOf()],
+    entriesByTracker: { ...state.entriesByTracker, [rideOf().uri]: [rideJoined] },
+    entryParts: [ridePart],
+  }
+  const doc = exportDocument(withParts, now)
+  eq(doc.entryParts, [ridePart], 'the parts, as the store read them')
+  eq(doc.entriesByTracker[rideOf().uri], [FP.publicRow(rideJoined)], 'each entry its public record: no part, no merged hr')
+  eq(doc.entriesByTracker[rideOf().uri][0].value, rideEntry.value)
+  ok(run && doc.entriesByTracker[run] === state.entriesByTracker[run], 'every other list as the store holds it')
+  eq(exportDocument({}, now).entryParts, [], 'none: an empty list')
+  ok(exportDocument(state, now).entriesByTracker === state.entriesByTracker, 'no part anywhere: the store’s own map')
+  // The harness's private-fields variant, once it exists: its parts are in the
+  // file, and no entry there holds a value its part keeps.
+  if (FIXTURE_VARIANTS.includes('private-fields')) {
+    const snap = buildFixture(PREVIEW_DID, now, { variant: 'metrics,private-fields' }).snapshot
+    const d = exportDocument(snap, now)
+    for (const k of Object.keys(snap)) ok(k in d, `the export keeps ${k}`)
+    ok((snap.entryParts || []).length > 0 && d.entryParts === snap.entryParts, 'the variant’s parts are in the file')
+    for (const p of snap.entryParts) {
+      const keys = new Set((p.value?.fields || []).map((f) => f.key))
+      const e = (d.entriesByTracker[p.value?.tracker] || []).find((r) => r.rkey === p.rkey)
+      ok(!e || !(e.value?.fields || []).some((f) => keys.has(f.key)), `entry ${p.rkey} holds none of its part’s values`)
+    }
+  }
 })
 
 check('one tracker\'s CSV: a game is one row per match, its scores at the scoring field\'s scale', () => {

@@ -94,13 +94,21 @@ src/
                         useHeadingTitle, run by the three layouts, follows
                         the screen's h1; useDocumentTitle lets a screen name
                         itself); useRemoteEntries (someone else's entries
-                        for one tracker, for its metrics, P8.2)
+                        for one tracker, for its metrics, P8.2);
+                        usePrivateInputLocks (a form row's private inputs
+                        locked with their reason, P8.3)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
-                        ownRecords.js, ...); units.js, figures.js and
-                        trackerMetrics.js are frozen cores (rule 11), and
-                        metricForm.js is the Metrics editor's model over
-                        trackerMetrics.js; a few kept modules touch the
+                        ownRecords.js, ...); units.js, figures.js,
+                        trackerMetrics.js and fieldPrivacy.js (a form
+                        column's visibility, the row's private part and
+                        what each audience reads, P8.3) are frozen cores
+                        (rules 11 and 12); metricForm.js is the Metrics
+                        editor's model over trackerMetrics.js (and, like
+                        trackerForm.js, reads fieldPrivacy.js), and
+                        rowLocks.js applies a row's locked inputs (the
+                        required check and the write skip them) over
+                        fieldPrivacy.js; a few kept modules touch the
                         device or the network (images.js, versionService.js,
                         updateGate.js, didResolver.js, plcDirectoryService.js,
                         haptics.js, ...)
@@ -221,6 +229,19 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     frozen: screens and models build on their exports, and a change to one
     is a pass of its own with its check script (`check-units`,
     `check-metrics`).
+12. **Every broadcast surface reads `publicValueOf` and `broadcastFields`.**
+    The owner's form rows are joined with their private parts (D-26, P8.3),
+    so `row.value` can hold private values. The Friends feeds and their
+    cards, Activity, public profiles and their tiles, Bluesky posts and OG
+    cards start from a row's public value (`utils/fieldPrivacy.js`
+    `publicValueOf`, `broadcastValue`, `broadcastRows`) and print only the
+    columns whose own visibility is public (`broadcastFields`,
+    `fieldOnBroadcast`; `metricOnBroadcast` and `goalOnBroadcast` for a
+    figure worked out from them); someone else's view of a tracker reads
+    `viewerRows` and `metricShownToOthers`. Every write that re-puts a row
+    starts from `publicValueOf` or `unjoinRow`, never `row.value`, and no
+    public record ever names a part. `fieldPrivacy.js` is frozen with the
+    rule 11 cores (`check-private-fields`).
 
 ## Theme
 

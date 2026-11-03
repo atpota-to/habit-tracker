@@ -13,7 +13,8 @@ Toaster, the focus helpers and the autofocus guard (§1.3, §4.1, §5.3,
 P7.2), and the signed-out public pages (P6.19, D-22: §5.7 and the "Signed
 out" rows in §6) at `2614341`. Units (P8.1, D-24, D-25: §1.4, §2.4, §2.16,
 §4.6, §6.7, §6.8, §6.12, §10) were written with the code that built them,
-after `985b40e`. When you change an export, update its row
+after `985b40e`, and so were Private fields (P8.3, D-26: §1.2, §1.4 to §1.6,
+§2.10, §2.20, §4.7, §6, §10). When you change an export, update its row
 here in the same PR. Every name here exists in the code, except the deleted
 legacy files that §4.3, §7 and §8 keep as a record; a proposal says it is
 one.
@@ -107,7 +108,9 @@ re-renders every subscriber. For heavy screens add a selector hook in
 | `loadedAt`, `settledAt` | ms \| null | `loadedAt`: the last `load()` this session came back with every read intact (never from the snapshot). `settledAt`: the last one came back at all (whole, partial or failed). An own record missing from the store is gone only once `loadedAt` is set (`utils/trackerPage.js#missingState`: `wait`, `offline`, `failed`, `gone`) |
 | `refused` | at-uri[] | trackers whose put the server refused for good this session (the six tracker collections only); a new array on each change. Cleared on sign-out; a later put to the same key that lands takes it off, and so does deleting the tracker |
 | `trackers` | `Tracker[]` | all six substrates, public and space, newest `updatedAt` (or `createdAt`) first, **archived included** (`value.archivedAt`) |
-| `entriesByTracker` | `{ [trackerUri]: Entry[] }` | ascending by `value.date`, then `createdAt` (`trackerService.byEntryTime`); no key for a tracker without entries |
+| `entriesByTracker` | `{ [trackerUri]: Entry[] }` | ascending by `value.date`, then `createdAt` (`trackerService.byEntryTime`); no key for a tracker without entries. A form row with a private part is the two joined (§1.5, §4.7): it carries `part`, and `value.fields` holds private values, so a write or a broadcast surface reads `publicValueOf(row)` |
+| `entryParts` | `Record[]` | the private parts of your public form rows (`to.atpota.tracker.entryPart`, P8.3), read from your personal space, rows `{ uri, cid, rkey, space, value }`; persisted in the snapshot on this device only. A failed part read keeps what the store held |
+| `partsAt` | ms \| null | when this session last read the personal space's parts whole; never from the snapshot. While null, an edit can't move a private value (`resplitRow`'s `writable`) and an edit's private inputs say they haven't loaded (§4.7) |
 | `folders` | `Record[]` | `value.members` = ordered URIs (trackers and challenges). Also holds the **descriptor folder** of every group space you created (`space` set, `members: []`, written by `spaceService.writeSpaceDescriptor`: it is the group's name). Filter those out of any folder grouping with `utils/trackers.js#isSpaceDescriptor` (`trackerFolders` drops them and empty folders) |
 | `challenges` | `Record[]` | challenges **you created** (own repo and spaces). Joined ones live in the creator's repo (§2.14) |
 | `participations` | `Record[]` | your `challengeParticipant` records |
@@ -132,7 +135,9 @@ Non-reactive selectors (read current state, subscribe to nothing):
 `getDefaultEngagement()`, `getDefaultVisibility()`, `getShowStreak()`,
 `isAutoShareEnabled()`, `spaceOf(record)`, `canReference(dest, uri)` (the
 leak rule's check: may a record kept in `dest`, a space URI or null, store
-`uri`), `isLocalClock(running?)` (§2.8),
+`uri`), `isLocalClock(running?)` (§2.8), `privatePartSpace()` (where a form
+row's private part goes: your personal space URI, or null where spaces don't
+work here or it isn't made yet; P8.3, §2.10),
 `widgetsForDashboard(uri)`, `dashboardByUri(uri)`, `wasRefused(uri)`, and for
 check-ins `getCheckins()`, `checkinById(id)`, `checkinsPaused(now)`,
 `occurrenceByRkey(rkey)`, `occurrencesFor(checkinId, date?)`. Narrow
@@ -208,7 +213,7 @@ challenge's clone draws through `draftAsTracker(draft)` and
 | `number` | `toggle` (yes or no), `counter` (a count), `value` (an amount), `rating` (a rating); `timer` only in old records, never offer it | `unit?`, `scale` 0..6, `dimension?`, `unitOverride?` (an amount only, below), `rating?: { min, max, labels? }`, `presets?: [{ id, label, value, op: 'set'\|'add', note? }]` (max 12), `entry?: { min?, max?, step?, method?: 'manual'\|'slider'\|'dropdown'\|'cycle', options?: [{ label?, value }] }` (min/max are the guardrails, step the counter step; `method` and `options` (max 24) are declared but read by no code), `connection?` (§2.13) |
 | `time` | `clock` (a timer) | `categories: string[]` (max 64, 40 graphemes each) |
 | `list` | `note` (a line), `composer` (a page with a title and photos), `choice` (pick a word) | `vocabulary?: string[]` |
-| `dataset` | `form` (rows of fields, e.g. a workout) | `fields: [{ key, label, type: 'number'\|'text'\|'choice'\|'rating'\|'duration'\|'toggle', unit?, scale?, dimension?, unitOverride?, min?, max?, labels?, vocabulary?, required? }]` (1 to 32; `dimension` and `unitOverride` on a number column only), `rollups?: [{ key, label, expr, unit?, scale?, dimension? }]` (max 16) |
+| `dataset` | `form` (rows of fields, e.g. a workout) | `fields: [{ key, label, type: 'number'\|'text'\|'choice'\|'rating'\|'duration'\|'toggle', unit?, scale?, dimension?, unitOverride?, min?, max?, labels?, vocabulary?, required?, visibility? }]` (1 to 32; `dimension` and `unitOverride` on a number column only; `visibility` below), `rollups?: [{ key, label, expr, unit?, scale?, dimension? }]` (max 16) |
 | `game` | `scorecard` (a game or match) | `format: 'solo'\|'versus'`, `entryMode?: 'generic'\|'cricket'`, `roundFields: #field[]`, `scoring?: { key, aggregation: 'sum'\|'last'\|'count'\|'mean', direction: 'high'\|'low' }`, `resultMode?: 'derived'\|'manual'\|'none'`, `rollups?` |
 | `project` | none (steps) | `milestones: [{ id, title, done?, doneAt?, trackerUri?, weight?, dueDate?, order }]` (a linked row never carries `done`), `startDate?`, `targetDate?`; no goal, no entries |
 
@@ -241,6 +246,19 @@ or the column's scale, 0 for a count, a total or seconds, 6 for a ratio).
 `metricsOf(t)` is the one read (a frozen `[]` for none, or for a tracker
 that takes none). The main `goal` stays the only one Home, check-ins,
 challenges, linked steps and auto-share read.
+
+**Private fields** (D-26, P8.3). A dataset column may carry `visibility?:
+'unlisted' | 'private'` (the lexicon's knownValues also name `public`, which
+is never written: absent is public). It is never more visible than its
+tracker: `utils/fieldPrivacy.js#fieldVisibility(t, field)` is the effective
+value (an unlisted tracker's public column reads `unlisted`; every column of
+a tracker in a space reads `private` and keeps no value of its own),
+`ownFieldVisibility(field)` the stored one. An unlisted column's values stay
+in the public entry; a private column's go in the row's private part (§1.5).
+The column's name, unit, goal and metrics stay in this public record. The
+store's backstop `cleanFieldPrivacy(substrate, value, { inSpace })` runs on
+every create and update and only deletes keys. No other substrate, and no
+challenge or game `#field`, carries it.
 
 `goal` (the shared `#goal`; numbers are scaled ints):
 
@@ -282,6 +300,17 @@ written**), `createdAt`.
 
 A "No X today" is never an entry (D-2); it lives on the check-in occurrence (§2.7).
 
+**A form row with private values** (D-26, P8.3) is two records with one
+rkey: the entry above, holding the public and off-your-profile values, and
+its part, a `to.atpota.tracker.entryPart` in your personal space holding the
+private ones (§1.6). The entry never names its part. In the store the owner's
+row is the two joined (`fieldPrivacy.js#joinEntryParts`): `{ ...entry, value:
+{ ...entry.value, fields: <merged> }, part: { uri, cid, rkey, space, value,
+entryFields } }`, `entryFields` being the entry's own fields as stored. A row
+without a part has no `part` key. Never print or re-put `row.value` of a row
+with a part: `publicValueOf(row)` is the stored public record, `unjoinRow(row)`
+both records.
+
 ### 1.6 Other records (value fields)
 
 | Record | Fields |
@@ -301,6 +330,7 @@ A "No X today" is never an entry (D-2); it lives on the check-in occurrence (§2
 | referral | `referrer: did, via` |
 | profile | `displayName?, description?, avatar?: blob, banner?: blob` |
 | timer | `tracker, startedAt, category?, note?` (in memory it is `runningTimer`) |
+| entryPart | `entry` (the public entry's at:// URI), `tracker` (the public dataset's), `fields: #fieldValue[]` (at most 32, the private values), `createdAt`, `updatedAt?`; only in your personal space, with the entry's rkey (P8.3; in memory `entryParts`, §1.2) |
 
 ---
 
@@ -554,6 +584,33 @@ and the check-in's workout form (`screens/checkin/WorkoutForm.jsx`). Rollups:
 `NUMERIC_FIELD_TYPES` (with `toggle`) is the one list; `MEASURE_FIELD_TYPES`
 (without it) is what a best or headline figure reads (`headlineMeasure`,
 `bestPerField`, `weeklyVolume`, `lastSession`).
+
+**Private fields** (D-26, P8.3; the rules are `utils/fieldPrivacy.js`, §4.7).
+Pass the row as the store holds it (joined) and whole `fields`; the store
+splits:
+
+- `addRow` splits by each column's visibility now (`splitRow`): the entry gets
+  the public and off-your-profile values, the part the private ones, both
+  queued (OFF). The part goes to `privatePartSpace()`; where that is null its
+  values aren't written anywhere and a toast names the column ("Heart rate
+  wasn’t saved: it’s kept in your private space, which isn’t available
+  here."; "Heart rate and Calories weren’t saved: they’re kept …" for
+  several). Lock those inputs first (`hooks/usePrivateInputLocks.js`, and
+  `utils/rowLocks.js#withoutLocked`, `unlockedDefs`; `lockedOnce` for several
+  new rows at once, so the toast is said once).
+- `editRow` re-splits by the current visibility (`resplitRow`): puts the part
+  when its values change, deletes it when none are left. Only when writable
+  (`privatePartSpace()` set, and the row carries its part or `state.partsAt`
+  is set); otherwise every private value stays where it was.
+- `deleteRow` deletes the part too (a blind delete in the personal space for
+  a form with a private column whose part isn't known); `restoreEntry` (Undo)
+  puts both back. `deleteTracker` deletes every part naming the tracker.
+- A form with no private column, and a tracker in a space, writes exactly as
+  before. The backstops: enqueue refuses a part bound anywhere but the
+  personal space, and an entry gaining a private value its stored entry
+  didn't hold; both say the leak toast spaces already use ("A change that
+  would have made private space data public wasn’t saved."), and the flush
+  drops a queued part bound anywhere else with the same words.
 
 ### 2.11 Games
 
@@ -812,6 +869,11 @@ Records go into a space through trackerStore (`createTracker(…, { space })`;
 children follow the parent URI they name). Every space surface shows
 `constants/spaces.js#SPACE_COPY.notEncrypted` verbatim (its wording is D-8's).
 Gate every cross-reference with `utils/spaceUri.js#sameRepo(a, b)`.
+The personal space also holds the private parts of public form rows
+(`to.atpota.tracker.entryPart`, P8.3): they follow no parent, so the store
+names their destination (`privatePartSpace()`, §2.10), and nothing but
+`ensurePersonalSpace` (a tracker's settings' Save and New tracker, when a
+column first goes private; NET) ever makes the space for them.
 `createGroup` adds members one at a time, so a mid-way failure leaves a
 half-made group; `createGroupSteps` is the one that reports it. The settings
 page and a group's page read `utils/spacesView.js`.
@@ -1067,6 +1129,10 @@ Called through `spaceStore` (§2.20), the store's `load()`
 (`loadSpaceBundle`) and the group hooks (`useSpaceField`,
 `useGroupsChallenges`, `useChallengeNotes`, `useSpaceRecord`); don't call it
 from a screen.
+`loadSpaceBundle(agent, did, space)` also returns `parts` (the
+`entryPart` records, `{ uri, cid, rkey, space, value }`, read only from a
+space whose type declares the collection, the personal space; `[]`
+elsewhere), read as their own list, never through the entries' grouping.
 `loadSpaceChallengeField(oauthClient, space, substrate)` is the group
 standings source; `readAcrossMembers` (BFF `/spaces/read`) reads other
 members' repos; `probeSupport`/`resetSupportCache` own the cached capability
@@ -1308,6 +1374,53 @@ Who prints and types through them, one line per area:
 | Posts, OG params, share text, invites | `shareText.js`, `shareLog.js`: composed once, in the composing viewer's units (the adapter's default) |
 | Exports, Agent access | `exportData.js#trackerCsv` (the exporter's units, the unit in each column head; JSON raw), `agentInstructions.js` (a measured tracker is stored in its base unit at its scale) |
 | A tracker's metrics (P8.2) | `trackerMetrics.js` prints each figure and target through `figures.js` (`metricFigureOpts`: `{}`, `{ field }` or `{ field: { rollup } }`), seconds through `duration.js`, pace and speed through `units.formatPace` and `formatSpeed` in the viewer's system; `metricForm.js` reads and types a target with `owner: true` (a settings draft has only its owner) through `metricTargetToDisplay` and `metricTargetToStored` |
+
+### 4.7 Private fields: who sees a column (P8.3, D-26)
+
+`utils/fieldPrivacy.js` holds every rule (pure, frozen with `units.js`,
+`figures.js` and `trackerMetrics.js`; `scripts/check-private-fields.mjs`).
+The store only routes (§2.10); screens and models read these. A tracker with
+no column visibility and no part gets the same arrays and objects back, so
+nothing it writes or draws changes.
+
+| Group | Exports | Notes |
+|---|---|---|
+| Words | `FIELD_VISIBILITIES`, `FIELD_VISIBILITY_WORDS`, `FIELD_VISIBILITY_READING`, `FIELD_PRIVACY_NOTES`, `PRIVATE_LOCK_WORDS`, `PART_COLLECTION` | the three values, the tracker's words (Public, Off your profile, A private space), the same mid-sentence, the one line beside a column that isn't public, the two lock reasons, the part's collection |
+| Who sees a column | `trackerVisibility`, `ownFieldVisibility`, `fieldVisibility`, `hasFieldVisibility`, `privateFieldKeys`, `hasPrivateColumns`, `visibilityChoicesFor(t, { spacesWork, field })`, `fieldShownToOthers`, `fieldOnBroadcast` | `fieldVisibility` is the rule (never more visible than the tracker); `visibilityChoicesFor` is `[]` where the control isn't offered (a space, or one choice) |
+| Splitting and edits | `splitRow(t, fields, { partKeys })`, `partKeysOf(row)`, `resplitRow(t, fields, row, { writable })` | `resplitRow`'s `part`: `put`, `delete`, `keep` or `none`; without `writable` nothing private moves |
+| The part | `isPersonalSpaceUri(uri, did?)`, `partRecordUri(personal, did, rkey)`, `partFor(entry, partFields, { did, trackerUri, now, prior })`, `isPartRow(part, { did })` | a part names only public records, in a personal space, with its entry's rkey |
+| Joining | `publicValueOf(row)`, `publicRow(row)`, `unjoinRow(row)`, `joinPart(entry, part, t?)`, `joinEntryParts(entriesByTracker, parts, { did, trackers })` | every re-put and every broadcast starts from `publicValueOf` or `unjoinRow` |
+| Audiences | `broadcastFields(t, fields)`, `broadcastValue(t, row)`, `broadcastRows(t, rows)`, `viewerFields(t, fields, { owner })`, `viewerRows(t, rows, { owner })` | broadcast: only columns whose own visibility is public, from the public value; others: never a private column's values |
+| Totals, metrics, goals | `rollupInputs`, `metricInputs`, `goalInputs`, `rollupVisibility`, `metricVisibility`, `goalVisibility`, `metricReadsPrivate`, `goalReadsPrivate`, `metricShownToOthers`, `metricOnBroadcast`, `goalOnBroadcast`, `metricVisibilityWords(t, metric, name?)` | as private as the most private input; `metricVisibilityWords` is the editor's reading line ("Pace uses Distance and Moving time, and both are public") or `''` |
+| Challenges, records, inputs | `challengeCountProblem(t, goal)` → null or `{ code: 'private', key, label }`, `canCountForChallenge`, `stripForTemplate(fields)`, `cleanFieldPrivacy(substrate, record, { inSpace })`, `privateInputLocks(t, { writable, loaded, row })` → `{ [key]: words }`, `privatePartsHold(t, entries, { read, reachable })` → null, `'loading'` or `'unavailable'` | `cleanFieldPrivacy` only deletes keys (the store's backstop); `privateInputLocks` is one frozen `{}` when nothing locks; `privatePartsHold` is null with nothing to wait for (no private column, the parts read whole, or a row carrying its part) |
+
+Beside it: `utils/rowLocks.js` (pure, `check-checkin-flow`) applies a row's
+locks: `lockedKeys`, `unlockedDefs` (the required check and "anything to
+save" skip a locked column), `withoutLocked` (a new row logs nothing of it),
+`heldDraft` and `seedWith` (a locked input shows what the row holds; one that
+unlocks takes the row's value back), `lockedOnce` (several new rows at once:
+the locked values stay in the first, so the store's toast is said once).
+`hooks/usePrivateInputLocks.js#usePrivateInputLocks(t, row?)` binds
+`privateInputLocks` to the stores: writable is `privatePartSpace()`, loaded
+is `state.partsAt` or the row's own `part`. Its `usePrivatePartsHold(t,
+entries)` binds `privatePartsHold` the same way: read is `state.partsAt`,
+reachable is `privatePartSpace()` unless the space store knows spaces don't
+work here (`unsupported` with a reason) or lists no personal space.
+
+Who reads them, one line per area:
+
+| Area | Through |
+|---|---|
+| A tracker's settings and New tracker: a column's Who can see it | `trackerForm.js#COLUMN_VISIBILITY`, `columnVisibilityChoice(row, privacy)`, `withColumnVisibility`, `pickColumnVisibility`, `privateColumns(draft)` over `visibilityChoicesFor` and `fieldVisibility`; written by `dataset.js#serializeFields(rows, { withVisibility })` through `trackerDraft.js#buildFields` |
+| The metric editor's reading line | `metricForm.js#metricPrivacyLine(spec, metric, name)` over `hasFieldVisibility` and `metricVisibilityWords` |
+| The log sheet, History's edit, the workout card, Log the same again | `usePrivateInputLocks`, `rowLocks.js`; `useCheckinFlow.js` and `TrackerFoot.jsx` call `privateInputLocks` with `privatePartSpace()` and `lockedOnce` |
+| Your tracker's page | `TrackerBody.jsx`: `usePrivatePartsHold`, `metricReadsPrivate` (a private metric's tile waits while the parts may still be read, `trackerPage.js#metricTiles`'s `wait`, and says "Kept in your private space, which isn’t available here." where they can't be, its `unavailable`) |
+| The Trackers list and a tracker's settings preview | `TrackerListRow.jsx`, `hooks/useTrackerSettingsPreview.js`: `usePrivatePartsHold`, `metricReadsPrivate` (a private metric's line is left out until the parts are read: `boardTiles.js#metricLines`'s `wait`) |
+| Someone else's tracker, the public page | `RemoteTracker.jsx`: `viewerRows`, `metricShownToOthers` (`metricTiles`'s `hide`); `trackerPage.js#foreignCopy` strips visibility for Track this too |
+| Friends, Activity, profiles and their tiles | `feedItem.js#broadcastItemFields`, `broadcastValue` (your own items); `friendsFeed.js#rowWords` over `fieldOnBroadcast` |
+| Posts and OG params | `shareText.js#datasetShareLine` (the summary's form line), `shareBoard.js#chartHeldBack` and `broadcastRows` (boards and charts); `shareLog.js` posts no form figure |
+| Challenges | `challenge.js#compatibleTrackers` and `challengeProgressFor` over `challengeCountProblem` (a stopped status), `challengeStoppedWords`, `stripForTemplate` in the template and the clone; `challengeView.js`, `groups.js`, `friendsGroups.js` read no figure from a stopped status |
+| Settings → Private spaces, Agent access, exports | `spacesView.js#personalWords` (`forms`, over `hasPrivateColumns`), `agentInstructions.js` over `privateFieldKeys`, `exportData.js` over `publicValueOf`, `publicRow`, `unjoinRow` |
 
 ---
 
@@ -1765,6 +1878,7 @@ viewer makes too, with no viewer DID.
 | Week ledger (desktop): one row per tracker grouped by check-in, days across, This week column | `homeModel.weekLedger` over `kept.js#ledgerRows`, `weekSummary`; `dates.weekWindow` | OFF |
 | Friends rail (desktop) | `hooks/useHomeFriends.js` (`useFeed('following')`, `homeModel.friendsToday`) | AV |
 | Challenge rail (desktop): the public board's top three and the gap ("4.4 km to 2nd.", "Level with 1st") | `screens/home/HomeChallenge.jsx`: `useJoinedChallenge`, `useChallengeBoard`, `challengeSelfProgress`, `homeModel.rankLine` (over `groups.js#gapWords`) | OFF, AV, NET |
+| Challenge rail: your tracker stopped counting (its column or total went private, P8.3): no figure, the note says why ("Heart rate is private now, so Ride doesn’t count here.") | `HomeChallenge.jsx`: `utils/challenge.js#challengeStoppedWords(status, name)` over `challengeSelfProgress`'s stopped status (`challengeProgressFor`, `stopped: { code, key, label }`, indeterminate) | OFF |
 | Space press to start (`Space` key) | `app/keyboard.js` | |
 
 ### 6.2 The check-in (P3.4 to P3.7)
@@ -1776,6 +1890,7 @@ viewer makes too, with no viewer DID.
 | Rating card (5 buttons, tap logs and moves on) | `logNumber(t, toStored(n, scale))`, `answerOccurrence` | OFF |
 | Amount card (drag or type, quick picks, the goal-reaching pick, "Log 5.9 km") | `logNumber` or `editDay`: the day's total (sum-goal rule, §2.2); `deriveGoalStatus` for "reaches 20"; `checkinFlow.js#amountPicks`, `amountStart` | OFF |
 | Workout card ("Same as Thursday?", Log the same again, Change it first) | the last session from `entriesFor(uri)`; `addRow`; `dataset.js#rowToDraft`, `rowLine`, `missingRequired` (`screens/checkin/WorkoutForm.jsx`) | OFF |
+| Workout card with a private column (P8.3): where its value can't be written here, read only with its reason, the required check skipping it; a new row logs nothing of it, and Log the same again says once that it was kept out | `hooks/usePrivateInputLocks.js`, `utils/rowLocks.js` (`heldDraft`, `unlockedDefs`, `lockedKeys`) in `WorkoutForm.jsx`; `useCheckinFlow.js`: `privateInputLocks(t, { writable: !!privatePartSpace() })`, `lockedOnce`; `addRow` splits the row (§2.10) | OFF |
 | Yes/no, count, note, clock cards (spec §10.3) | `logNumber(t, 1 \| 0)` (D-21); `stepCounter`; `addListEntry`; `startClock`/`stopClock`, and `restoreClock` to undo a clock it stopped | OFF |
 | Real no ("No run today") | `skipOccurrence` (never an entry) | OFF |
 | Later | `checkinDevice.setLater`, `laterFor` | device |
@@ -1783,6 +1898,7 @@ viewer makes too, with no viewer DID.
 | Undo and Add a note in the undo strip | `restoreEntry`/`clearDay`/delete per §2.3 and `unanswerOccurrence`; note via `editDay(t, date, v, { note })` or `editListEntry`/`editRow`/`editTimeEntry` | OFF |
 | Leave (keeps answers) | nothing to write; occurrence stays without `finishedAt` | |
 | Summary: change any answer, what's public, streak, share (D3) | §2.3 edit calls on exactly the entry the occurrence lists (`entries`, D-19); `finishOccurrence`; Share to Bluesky with `shareText#checkinSummaryPayload` (public, non-space answers only) | OFF, NET |
+| Summary, with private fields (P8.3): a form's line in the post names its rows by a public naming column, else counts them ("3 rows"); a challenge row whose tracker stopped counting says why, with no figure; the privacy line names a form's own off-your-profile and private columns ("Mood and Ride’s Calories are off your profile, and Ride’s Heart rate is kept in your private space. The rest is public.") | `shareText.js#datasetShareLine` (over `broadcastValue`, `fieldOnBroadcast`); `challenge.js#challengeStoppedWords` (`CheckinDone.jsx`); `checkinFlow.js#privacySentence` over `fieldVisibility` | NET |
 | Celebrations and the first auto-share preview during a check-in | held until the summary (`holdCelebrations`, `app/overlays.js#holdsCompose`, §2.19) | NET |
 
 ### 6.3 Check-in setup (P3.9)
@@ -1809,6 +1925,7 @@ viewer makes too, with no viewer DID.
 | Time session entry: day, start, end (past midnight = start day), category, note | `addTimeEntry`, `editTimeEntry`; `utils/timeEntry.js` (`parseMin` accepts `7:30`, `730`, `7h30`; `sessionTimes`, `canSaveSession`); edit with untouched times saves category and note only | OFF |
 | List composer: title, body, a word or None, up to 4 photos with alt text | `hooks/useImageDrafts.js`, `uploadEntryImages` (NET) then `addListEntry` or `editListEntry`; `utils/journal.js#composerBlocker` says why it can't save | NET for photos |
 | Dataset form: one control per field type, note, photos, repeat from a row | `addRow`, `editRow`; `dataset.js#draftToFields`, `ratingOptions`, `missingRequired`; native select past 12 choices (`SELECT_AT`) | OFF |
+| Dataset form with a private column (P8.3, also History's Edit): where its value can't be written here (spaces off: "…which isn’t available here."; an edit before this session read the parts: "…which hasn’t loaded yet.") its input is read only with the reason as its hint, skipped by the required check and "anything to save"; an edit shows the value it holds and keeps it where it is, a new row logs nothing of it. The edit is seeded from the joined row, so you see your private values | `usePrivateInputLocks(t, entry)`; `rowLocks.js` (`unlockedDefs`, `withoutLocked`, `heldDraft`, `seedWith`, `lockedKeys`); `FormBody`'s `locks` (`LogBodies.jsx`, its `LockedField`); `addRow` and `editRow` split (§2.10) | OFF |
 
 ### 6.5 Trackers: list and board (P4.1, P4.2)
 
@@ -1817,12 +1934,13 @@ viewer makes too, with no viewer DID.
 | Group by check-in or by folder (D-13), "Not in a check-in" | `hooks/useTrackerGroups.js` over `utils/boardGroups.js#checkinGroups`, `folderGroups`; `filterGroups`, `countTrackers` | OFF |
 | One-tap action per tracker | `hooks/useOneTap.js` (§2.2) | OFF |
 | Reading per tracker | `utils/boardTiles.js#rowReading`, the live clock's elapsed (`useTrackerClock`) | OFF |
-| Its metrics under the row (P8.2, D-26 B): up to three read-only lines (name, figure, target), then "and 2 more"; none that repeats the row's figure, is broken, or sits on an archived tracker, and none while the entries aren't loaded | `utils/boardTiles.js#metricLines(t, entries, { now, running, liveSeconds })` → `{ lines: [{ key, label, text, target }], more }` or null, over `trackerMetrics#deriveMetrics` and `trackerPage.js#figureSpec` (`where: 'row'`), `repeatsFigure`, `metricNothingWords`; drawn as `ui/TrackerRow`'s `details` (`screens/trackers/TrackerListRow.jsx`) | OFF |
+| Its metrics under the row (P8.2, D-26 B): up to three read-only lines (name, figure, target), then "and 2 more"; none that repeats the row's figure, is broken, or sits on an archived tracker, and none while the entries aren't loaded; on a form with a private column, none reading it until your private parts are read (P8.3, `wait`) | `utils/boardTiles.js#metricLines(t, entries, { now, running, liveSeconds, wait })` → `{ lines: [{ key, label, text, target }], more }` or null, over `trackerMetrics#deriveMetrics` and `trackerPage.js#figureSpec` (`where: 'row'`), `repeatsFigure`, `metricNothingWords`; drawn as `ui/TrackerRow`'s `details` (`screens/trackers/TrackerListRow.jsx`) | OFF |
 | Search name and description, empty-search state | `utils/trackers.js#matchesQuery` | |
 | Archived trackers reachable (collapsed) | `utils/trackers.js#archivedTracks` | |
 | Board tiles (seven drawings) and inspector (desktop) | `utils/boardTiles.js#tileModel`, `boardWeek`; `analytics.*`, `deriveGoalStatus`, `charts.js` | OFF |
 | Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts. A linked board (`?board=<rkey>`) falls back to the default only after a whole load came back without it | §2.21; `utils/dashboard.js#widgetTile` over `charts.js#widgetModel`, `CHARTABLE`; `hooks/useDashboardBoard()` → `{ boards, dashboard, boardUri, setBoard, pending }`, `pending` the reason it isn't shown yet (`wait`, `offline`, `failed`) or null | OFF |
 | Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload`, `chartSharePayload`; `utils/og.js` | NET |
+| A board's or a chart's post leaves out a chart whose figure reads a column (or a total, or a goal) that isn't public, or a row's private part (P8.3); a board's post names its tracker among those left out. The figure posted is worked out from the rows' public values | `shareBoard.js#chartHeldBack(widget, t, entries)`, `broadcastRows`; the OG card is built from the payload | NET |
 | Folder create, rename, reorder members, delete, on the list grouped by folder (`FolderTools`: New folder, a folder's ⋯ Edit and Delete) | §2.6; `utils/boardGroups.js#folderPickList`, `moveMember`, `folderMembersToSave` | OFF |
 | Pull to refresh | `refresh()` | NET |
 | Empty: no trackers yet, with "Not sure" replaying first run | `openOnboarding()` | |
@@ -1840,6 +1958,7 @@ viewer makes too, with no viewer DID.
 | Which check-ins ask for it | `trackerPage.js#askedIn` over `useCheckinConfig()` | OFF |
 | Number: this week (kept, average, total, best day, pace), the month, day lines with imported and auto flags | `trackerPage.js#weekStats`, `monthModel`, `rowWords` | OFF |
 | Its metrics (P8.2, D-26 A): a tile each under the head, before the month (name, figure, period, target, a bar toward an at-least target); rows in the inspector (`compact`); nothing without metrics. One fact, one place: a tile repeating the head's figure is left out, and the month heading's total and the week's rows a tile prints yield to it | `screens/tracker/MetricTiles.jsx` over `trackerPage.js#metricTiles(t, entries, { now, live, skip })` (`trackerMetrics#deriveMetrics`; `skip` is `figureSpec(t, entries, { where: 'head' })`; `live` the running clock's seconds and category), `metricYields(t, tiles)` → `{ monthTotal, weekRows }` (`monthModel(…, { withoutTotal })`, `NumberWeek`'s rows filtered); `ui/Board`, `Tile`, `ProgressBar` (`tone="tint"`), `List`, `ListRow` | OFF |
+| Its metrics on a form with a private column (P8.3): your page shows every column and metric; a tile reading a private column waits (a block for its figure) while this session hasn't read your private parts and no row carries one, and where they can't be read on this device it says so with no figure ("Kept in your private space, which isn’t available here.") | `TrackerBody.jsx`: `hooks/usePrivateInputLocks.js#usePrivatePartsHold` (over `fieldPrivacy.js#privatePartsHold`, `store.partsAt`, `privatePartSpace()`), `metricReadsPrivate`; `trackerPage.js#metricTiles(…, { wait, unavailable })` | OFF |
 | Time: today's sessions, this week by category, the "Stopped on two devices" card | `utils/timeTracking.js` (`todaySessions`, `weekByCategory`, `liveConflicts`, `conflictChoice`), `useTimerConflicts`, `resolveTimerConflict` (`screens/tracker/time/ReconcileCard.jsx`) | OFF |
 | List: entries newest first by day, paged, photos with a viewer | `screens/tracker/journal/Journal.jsx` over `utils/journal.js` (`journalDays`, `JOURNAL_PAGE`, `photoLabel`), `hooks/useJournalPhotos.js`, `resolveImageUrl` (NET) | OFF |
 | Dataset: this week's volume vs last week, last session, best, rows by day | `dataset.js` (`lastSession`, `bestByName`, `bestPerField`, `weeklyVolume`, `rowRollup`, `namingField`) | OFF |
@@ -1849,6 +1968,7 @@ viewer makes too, with no viewer DID.
 | Connected: "Tracked automatically from …", no log actions | `hasConnection` | |
 | Archived: "Unarchive to log" | `toggleArchive` | OFF |
 | Someone else's tracker (read-only) and Track this too | `hooks/useRemoteRecord` (`getRecordFromPds`, never for space records) → `{ record, status, busy, retry }`, status `idle`, `loading`, `ready`, `missing` (an answer of no), `offline` or `failed` (no answer; `retry` reads again, `busy` meanwhile); `useBlockedBy` holds the page until `known` and fails it closed when `failed` (§3.2); `copyTracker` over `utils/trackerPage.js#foreignCopy` (`screens/tracker/RemoteTracker.jsx`; a space tracker's copy stays in its space, and the copy keeps the metrics). Its metrics head the panel, read only in the viewer's units: `MetricTiles` over `metricTiles`, its entries from `hooks/useRemoteEntries` (§5.7: the owner's `…entry` records off their PDS through `didResolver#listRecordsFromPds`, every page, filtered by tracker, or `POST /spaces/read` in a space), read only when the record carries metrics and never across a block (not until `useBlockedBy` is `known`, nor once a block is); loading, failed, partial and offline each said (`hold`), never read as none. Track this too holds until `useOwnRecords()` is `known` (busy while `wait`; held with its reason, `screens/friends/trackToo.js#TRACK_TOO_WAITS`, when `failed` or `offline`); with a copy (`value.source.uri`) it is "Tracking it", which opens your copy | PDS, AV |
+| Someone else's form with private or off-your-profile columns (P8.3), and the public page: off-your-profile columns show (it is the tracker's page); a private column's values never, an old row's included; no tile for a metric reading a private input, and no entries read at all when every metric does. Track this too drops the columns' visibility | `RemoteTracker.jsx`: `viewerRows`, `metricShownToOthers` (`metricTiles`'s `hide`); `trackerPage.js#foreignCopy` (`stripForTemplate`) | PDS |
 | Signed out (a public page): every tracker, the owner's own included, is someone else's tracker's page, and `/history` the same page. The eyebrow names the owner ("Mira Okafor’s tracker", the handle when there is no name, "Tracker" until the profile answers); no Track this too or its note, no More, no back-row actions, no block dialogs. Back is the owner's profile; a link whose handle no account has offers "What is [App name]?" in its card unless the back slot is that link. The tab: "<name> · [App name]" ("Tracker · [App name]" until it shows) | `screens/tracker/Tracker.jsx#PublicTracker` sends it to `RemoteTracker` before anything asks the store (`AppTracker` is the signed-in page): `useRemoteRecord`, `getProfiles` and `personWords`; `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the link's actor while it resolves), or null when no account has the handle (`Unresolved`); `useDocumentTitle`; a space is never read (`useSpaceRecord` says `'signedout'`). Its metrics as signed in, through `hooks/useRemoteEntries` (§5.7), never with the owner's pin | PDS |
 | Your tracker missing from the store: gone, didn't load, offline, or refused | `missingState(store, online)`; `wasRefused(uri)` (§1.2); `screens/shared/MissingRecord.jsx`, whose `useRefusedCard(uri, active)` claims the refusal (`useClaimRefused`) and dismisses the made toast that New tracker, Duplicate or Track this too passed as navigation state (`madeState(toastId)`) | OFF |
 | Keep awake on a live match | `useWakeLock` (`game/GameParts.jsx`); focus mode dropped | |
@@ -1870,15 +1990,17 @@ viewer makes too, with no viewer DID.
 | Game settings: what it starts from, against someone, the score columns, the scored column, who wins, who decides the result (format, a cricket scorecard and the scored column fixed once matches exist) | `updateTracker`; `screens/tracker/settings/GameEditor.jsx` over `utils/gameScorecard.js` (`gameLocks`, `resultModes`, `scoreFieldOptions`) | OFF |
 | Goal: add, change, remove; last periods; Save only when changed (a measured tracker's or column's target typed in your unit, stored in base) | §2.5; `utils/figureHelpers.js#goalFigure`, `goalTyped` (§4.6) | OFF |
 | Metrics (P8.2, D-26 C; after Goal, for an amount or a count, time and a form): add (at most 8), name, what it counts, the category, how, over, a target (at least or at most, typed in your units, starting from the current reading), move up and down, remove with Undo; each row's reading now or why it is broken; a removal that breaks one names it in the confirm. At `/edit/metrics` on another tracker, a note, unless its record already holds metrics (from another app): then the section, each row "This tracker doesn’t take metrics", Remove and no Add (`metricForm.js#metricsSectionOffered`) | `updateTracker({ metrics })` through `hooks/useTrackerSettings.js` (`metrics`, `setMetrics`; `removed.metrics`; `trackerForm.js#settingsPatch` over `trackerDraft.js#buildFields`, which writes `cleanMetrics` with a blank name filled by `suggestedLabel`); `screens/tracker/settings/MetricsSection.jsx`, `MetricsEditor.jsx` over `utils/metricForm.js` and `utils/trackerMetrics.js` (§4.5); a precision, a measure, a column or a total that moves the main goal's figures moves the metrics' targets too (`trackerForm.js#setPrecision`, `setMeasure`, `setColumnMeasure`, `setColumns`, `setTotals`), and How it's logged changing to yes or no or a rating drops them (`metricsOnInputSwitch`); connecting re-writes a target on the amount out of its base unit (`hooks/useConnectionEditor.js`, `adoptConnection(c, fields)`) | OFF |
+| A form column's Who can see it (P8.3, D-26; after Required in each column's card): Public, Off your profile and A private space, never more visible than the tracker (an unlisted tracker offers two; with one choice, or in a space, none), A private space only where spaces work and with the not-encrypted sentence; a changed column holding rows says "Rows already logged keep their values where they are."; a private column where spaces don't work is marked unavailable. A Save that makes a column private first makes your private space | `settings/WhoFields.jsx#ColumnVisibility` (`COLUMN_MOVED_NOTE`, `COLUMN_UNAVAILABLE_NOTE`) in `FieldsEditor.jsx`'s `Column` (`privacy`, `storedVisibility`, passed by `InputFields.jsx#KindConfig`); `trackerForm.js#COLUMN_VISIBILITY`, `columnVisibilityChoice`, `pickColumnVisibility` (§4.7); `hooks/useTrackerSettings.js` (`form.privacy`, `form.storedVisibility`, `readyPrivateSpace` → `ensurePersonalSpace`); `updateTracker({ fields })` (`cleanFieldPrivacy`) | OFF, NET for the space |
+| A metric's reading line (P8.3): on a form whose columns have a visibility, each open metric says what makes it public or private | `MetricsEditor.jsx` over `metricForm.js#metricPrivacyLine` (`fieldPrivacy.js#metricVisibilityWords`) | |
 | Who can see it (Public, Off your profile; a space shows the not-encrypted sentence and locks it) | `setVisibility` | OFF |
 | Who can like and reply ("Likes and replies from": one of the five modes, your default marked; choosing a narrower one says the likes and replies it has stay) | `updateTracker({ engagement: engagementToSave(mode) })` | OFF |
 | Auto-share to Bluesky: on, trigger, every N (1 to 365), include the figure, message (max 200), preview; space and connected show why not | §2.19 | OFF write, NET post |
 | Auto-tracking: source, counts, field, filters, suggest fields, preview, import past, backfill now, disconnect | §2.13; `hooks/useConnectionEditor.js`, `hooks/useConnectionForm.js` | NET |
 | Spec text and copy spec | dropped with paste-a-spec (`utils/spec.js` is unreferenced, §7.4) | |
-| Duplicate (stays in the same repo; keeps its metrics) | `copyTracker(substrate, value, undefined, { space: spaceOf(t) })` | OFF |
+| Duplicate (stays in the same repo; keeps its metrics and its columns' visibility) | `copyTracker(substrate, value, undefined, { space: spaceOf(t) })` | OFF |
 | Archive, unarchive | `toggleArchive` | OFF |
-| Export CSV or JSON (disabled with no entries; a measured CSV in the exporter's units, the unit in its column head; the JSON as stored) | `exportTrackerCsv`, `exportTrackerJson`, `downloadFile` (`settings/MoreSection.jsx`) | |
-| Delete, saying how many entries go with it | `deleteTracker` | OFF |
+| Export CSV or JSON (disabled with no entries; a measured CSV in the exporter's units, the unit in its column head; the JSON as stored). With private fields (P8.3) the CSV has every column (the joined rows) and the JSON lists each entry's public record, with the private parts in `parts` by rkey | `exportTrackerCsv`, `exportTrackerJson` (over `exportData.js#trackerJsonDocument`), `downloadFile` (`settings/MoreSection.jsx`) | |
+| Delete, saying how many entries go with it (and their private parts, P8.3) | `deleteTracker` | OFF |
 | Hidden or listed on Mark | dropped (Mark is gone) | |
 
 ### 6.8 New tracker (P4.4)
@@ -1894,6 +2016,7 @@ viewer makes too, with no viewer DID.
 | Label, emoji (suggested from the name), description, the check-in question | `utils/emojiSearch.js#suggestEmojis` | |
 | Where it's saved (public or a space; fixed at create) | `useSpaces`, `ensurePersonalSpace` (NET) | |
 | Who can see it, who can reply, folder, which check-ins ask for it | default from `getDefaultVisibility()`; `trackerForm.js#VISIBILITY`, `folderChoices` (`hooks/useCreateTracker.js`) | |
+| A form column's Who can see it (P8.3), as in §6.7, read against the tracker's Who can see it as chosen (nothing while it is A private space); Create makes your private space first when a column is private | `hooks/useCreateTracker.js` (`form.privacy`: `{ visibility, inSpace, privateOffered }`; `trackerForm.js#privateColumns(draft)`, `useTrackerSettings.js#readyPrivateSpace`); `buildFields` writes it through `serializeFields(rows, { withVisibility })` | NET for the space |
 | Goal step | `utils/goalForm.js`, `hooks/useGoalForm.js` | |
 | Auto-track a collection, with optional import | §2.13 | NET |
 | Paste a spec | dropped (`utils/spec.js#parseSpec` and `trackerDraft.js#draftFromSpec` have no screen caller) | |
@@ -1908,6 +2031,7 @@ viewer makes too, with no viewer DID.
 |---|---|---|
 | Following, All, Discover (the scope remembered on this device) | `hooks/useFriendsFeed.js` over `useFeed` (`loadFollowingFeed`, `loadGlobalFeed`); `hooks/useFriendsDiscover.js` (`loadDiscoverTrackers`, caught) | AV |
 | Card: who, check-in and time, logged items on their tints, notes on their tracker | `FeedItem`; `utils/friendsFeed.js` (`clusterItems`, `cardWords`); grouped by check-in (§3.15) | AV, PDS |
+| A form's row on a card prints only its public columns (P8.3): an off-your-profile or a private column is absent, whatever value the row holds | others' items through `feedService.js` (`feedItem.js#broadcastItemFields` over the tracker's `#field[]`); your own through `feedItem.js#myFeedItems` (`broadcastValue`); `friendsFeed.js#rowWords` (`fieldOnBroadcast`) | AV, OFF |
 | Like and unlike with your tap counted at once | `likeSubject`, `unlikeSubject`, `likeCountWithLocal` | OFF |
 | Replies (inline on desktop): read, post, keep yours until indexed | `loadEngagement`, `postComment`; `hooks/useThread.js` | AV, OFF |
 | Engagement gate and its reason | `canEngage`, `loadRelationship` when `needsOwnerEdge`; `friendsFeed.js#cardGate` | AV |
@@ -1917,7 +2041,7 @@ viewer makes too, with no viewer DID.
 | Discover: search, filter by kind, popular or recent, Track this too (held as on a tracker's page, §6.6), report | `loadDiscoverTrackers`, `screens/friends/trackToo.js#trackThisToo`, `openReport` | AV |
 | Your own items while the AppView is dark | `hooks/useFriendsFeed.js#useOwnItems` over `feedItem.js#myFeedItems` (public, non-space entries; `includeUnlisted` keeps the rest), merged with `friendsFeed.js#mergeOwnItems` | OFF |
 | Your own logged entry: Public or Off your profile, delete with Undo | `setEntryVisibility`, delete per §2.3 | OFF |
-| Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` | PDS |
+| Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` | PDS |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is [App name]?"). The tab: "<h1> · [App name]" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
 | "You follow them on Bluesky" card (DD5) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
@@ -1933,6 +2057,7 @@ viewer makes too, with no viewer DID.
 | Follow, followers and following counts and lists | `followUser`; `loadFollowCounts`, `loadFollowerDids`, `loadFollowingDids`, `getProfiles` (count = max of the AppView count and the list length; your own following = `follows.length`) | AV |
 | Activity, paged; cards grouped by check-in | `loadUserFeed`; `useFriendsOccurrences` (§3.15) | AV, PDS |
 | Their week and check-in streak (the streak only when their `preferences.showStreak`) | `hooks/usePeopleWeek.js` (their week from `loadUserFeed`, AV), `hooks/usePeopleStreak.js` (their check-ins off their PDS); `utils/friendsProfile.js` (`trackerTile`, `bestStreak`, `streakWords`) | AV, PDS |
+| Their form rows on the Check-ins tab and the tiles: public columns only (P8.3) | `loadUserFeed` items through `feedItem.js#broadcastItemFields`, `entriesFromItems` | AV |
 | Their public trackers, Track this too | `loadPublicTrackers`; `screens/profile/PublicTiles.jsx` over `screens/friends/trackToo.js#trackThisToo` (§3.4) | AV, OFF |
 | Invite to a challenge | the challenge create flow with the invitee | |
 | Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and their week, streak and level aren't read; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
@@ -1947,6 +2072,7 @@ viewer makes too, with no viewer DID.
 | List: all, mine, joined; lifecycle, what it ranks, goal, window, days left, your standing, your tracker | `hooks/useChallengeList.js`, `useGroupRows` and `useGroupBoard` (`hooks/useGroups.js`); `challenges`, `participations`, `getRecordFromPds` for joined, `challengeLifecycle`, `rankDescriptor`, `challengeSelfProgress`; `challengeView.js`, `groups.js` | OFF, PDS |
 | A challenge: head ("Public challenge · 214 people"), your standing and pace, the field | `useChallengeRecord`, `challengeSelfProgress`, `useChallengeBoard` (public standings §3.17, groups `useSpaceLeaderboard`), `useChallengePeople` | OFF, AV, NET |
 | Join: your compatible tracker by default, or a copy (D-3); offered only once `useOwnRecords()` is `known` (else whether you're in it isn't known) | `joinChallenge`, `joinChallengeByClone`, `compatibleTrackers` | OFF |
+| Private fields (P8.3): a tracker whose counted column or total is private isn't offered to join; one already counting whose column went private stops, with no figure and "Heart rate is private now, so Ride doesn’t count here."; Start something together counts a form's rows, never a column; a template never carries a column's visibility | `compatibleTrackers` over `fieldPrivacy.js#challengeCountProblem`; `challengeProgressFor`'s stopped status and `challengeStoppedWords` (`Challenge.jsx`); `challengeView.js#heroReading`, `groups.js#standingFor`, `boardSelfValue` and `friendsGroups.js` read no figure from it; `stripForTemplate` in `challenge.js#buildTemplate` and the store's `joinChallengeByClone` | OFF |
 | Leave, edit (owner), delete (owner) | `leaveChallenge`, `updateChallenge`, `deleteChallenge`; `utils/challengeEdit.js` (`editModel`, `editFields`, `leaveModel`, `othersJoined`) | OFF |
 | Invite on Bluesky (public) or add members (space) | `shareText#challengeInvitePayload`, `resolveDidToHandle`, `openBskyCompose`; `addMember` | NET |
 | Invited people with their level | `resolveDidToHandle`, `useUserLevel` | PDS, AV |
@@ -1978,12 +2104,12 @@ viewer makes too, with no viewer DID.
 | Units: Metric (km, kg, °C) or Imperial (mi, lb, °F); the device's region selected until chosen, nothing written until then (D-24, spec §10.15) | `settings/SettingsRows.jsx#UnitsSheet` (ChoiceSheet's look; until chosen, a press on the shown default, by click or Space, writes it): `utils/youSettings.js#unitsOf(preferences)`, `unitsWord(system)`, `unitsChoices()`; `setUnits(system)` (`preferences.units`, §2.16) | OFF |
 | Haptics (where supported) | `setHaptics`, `isHapticsSupported` | OFF |
 | Blocked accounts (a row's shape while a snapshot's load is on its way and it holds no blocks; "Your blocks didn't load" after a failed load) | `blocks`, `getProfiles`, `unblockUser`, `useOwnRecords` | OFF |
-| Private spaces and groups (`/settings/spaces`: which gate failed, check again, your personal space and its trackers, your groups) | §2.20; `settings/Spaces.jsx`, `hooks/useSpaceSettings.js`, `utils/spacesView.js` | NET |
+| Private spaces and groups (`/settings/spaces`: which gate failed, check again, your personal space and its trackers, and the forms whose private columns it keeps, "2 trackers and private columns of 1 form" (P8.3), your groups) | §2.20; `settings/Spaces.jsx`, `hooks/useSpaceSettings.js`, `utils/spacesView.js` (`personalWords({ exists, count, forms })`) | NET |
 | Auto-share switch for every tracker | `setAutoShareEnabled` | OFF |
 | Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15) | §3.11; `hooks/useSupportInfo.js`, `useSupportReturn` | BFF |
 | Invites (`/settings/invites`): share or copy your link, post the invite, how many joined, the ladder; accept or decline an invite (P6.15) | `settings/Invites.jsx`: `hooks/useReferralStats.js` (`readReferralCount`), `utils/referrals.js#invitesModel`, `shareText#referralInvitePayload`, `openBskyCompose`, `screens/friends/share.js`; the invite prompt `hooks/useReferralInvite.js` (`settings/ReferralSheet.jsx`, first run's profile step): `acceptReferral`, `declineReferral`, `followUser` | AV, NET, OFF |
-| Download my data (P6.17) | `exportAllJson(state)` over `exportDocument` (every record kind), `downloadFile` | |
-| Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS) | PDS |
+| Download my data (P6.17) | `exportAllJson(state)` over `exportDocument` (every record kind; each entry its public record, the private parts in `entryParts`, P8.3), `downloadFile` | |
+| Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out); a form's private columns are named, with "leave them out" (P8.3) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS); `agentInstructions.js#privateColumns(t)` over `fieldPrivacy.js#privateFieldKeys` | PDS |
 | About: version, updated, check for a new version | `getVersionInfo`, `relativeTime`, `checkForUpdates` | |
 | Replay first run | `openOnboarding()` | |
 | Signed in as, sign out | `session`, `logout` (it resets the stores itself, §1.1; `settings/SignOut.jsx`) | |
@@ -2654,8 +2780,10 @@ D1b), `--variant <name>` (§10.4), `--theme` with the theme in the file name,
 `preferences.units`; `device:metric` or `device:imperial` leaves it unset and
 sets only `navigator.language`, so the device's region decides; the file
 name ends `-units-<s>` or `-units-device-<s>`),
-`--size wide` (1440×960 full page, as the DD renders), `--social`, and the
-no-horizontal-scroll check. `--tz` sets the time zone for the fixture and the
+`--size wide` (1440×960 full page, as the DD renders), `--social`,
+`--spaces off` (P8.3: no spaces served, and said so, for a device where they
+don't work; the file name ends `-spaces-off`), and the no-horizontal-scroll
+check. `--tz` sets the time zone for the fixture and the
 browser context alike.
 
 ### 10.4 The Concept D fixture (P1.5)
@@ -2698,7 +2826,7 @@ answered and skipped sets matching the entries; no forgiven rest day inside
 either run; generate them from the entries. Device state (the §2.7 keys):
 morning 07:00, evening 20:30, mood window 10:00 to 20:00, Later empty.
 
-Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`, `measured`, `metrics`):
+Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`, `measured`, `metrics`, `private-fields`):
 
 | Variant | Records | Shoots |
 |---|---|---|
@@ -2711,6 +2839,7 @@ Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest
 | `legacy-extra` | plus Cribbage and a running clock on Reading | P6.4, P6.6 |
 | `measured` | Run and Weight measure (distance in metres at scale 3, mass in grams at scale 1), Strength's weight column and its volume total measure mass, and the km challenges' templates measure distance, with every figure converted to base units (no `unitOverride` anywhere); names, notes and pick labels stay as written. Applied after every other variant's builder, so it combines with them, and with `--social` and `--spaces` | P8.1, with `--units`: on metric it matches the default but for the unit's own places (km at two: "14.10 of 20 km"; "80.0 kg"), thousands grouping and a tile's figure size; on imperial it reads miles and pounds |
 | `metrics` | metrics on Run ("This month"; "Longest day", at least 10 km), Strength ("This week’s volume", "Heaviest") and Reading ("Fiction this week"), plus Ride, a dataset (a distance column in metres, a moving time in minutes, five weeks of rows) with four: "This week’s distance" (at least 60 km), "Longest ride", "Speed" (all time, at least 25 km/h) and "Pace" (this month, at most 2:30 /km). With `--social` Mira's Run carries two, with `--spaces` Crew km. Combines with `measured` (the targets convert with their tracker) and `legacy-extra` (the running clock) | P8.2: a tracker's tiles (`detail:Ride`), the list's lines, the inspector, someone else's and the public page, settings' Metrics (`settings:Run/metrics`) |
+| `private-fields` | brings `metrics`, and needs `--spaces` (or `--spaces off`). Ride gains a private Heart rate column (bpm; its values only in each row's part, a `to.atpota.tracker.entryPart` with the entry's rkey in the personal space) and an off-your-profile Calories column, with "Average heart rate" and "Calories this week"; Ride joins the evening check-in last. Strength gains an off-your-profile RPE column. "Easy rides", a public challenge Ride joined, reads Heart rate, so Ride has stopped counting there (`challenge:Easy rides`). The snapshot holds the parts and the joined rows, none under `--spaces off`. With `--social` Mira has a form, Swim (`detail:Mira/Swim`): a private Heart rate (no part served: it would be in her space) and an off-her-profile Calories | P8.3: settings' Who can see it (`settings:Ride/input`), the locked input (`--spaces off`), the metric's reading line, the tracker's page, a friend's view and the Friends feed with no private or off-your-profile value on a broadcast surface, the summary's share and the stopped challenge |
 
 The fixture keeps `preferences.autoShareEnabled: false` and
 `progress.claimedLevel: 99` (keeps the level-up toast off shots), and carries
@@ -2769,7 +2898,11 @@ adapter, free text untouched, and the parity copies in `mcp/src/units.js`,
 the consumer and `sql/025`), `check-metrics.mjs` (P8.2:
 `utils/trackerMetrics.js`, every basis, aggregation and period, targets,
 pace and speed on both systems, broken metrics, `cleanMetrics`, and the
-lexicons' `#metric` parity), and
+lexicons' `#metric` parity), `check-private-fields.mjs` (P8.3:
+`utils/fieldPrivacy.js`, a column's effective visibility, the split into an
+entry and its part, edits, the owner's join, what each audience reads, a
+metric's and a total's most private input, and the lexicons' `entryPart`),
+and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
 themes, no hex outside `tokens.css`, the pre-paint script in step) and
 `check-controls.mjs` (keyboard, focus and targets in the gallery). There is

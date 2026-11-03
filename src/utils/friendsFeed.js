@@ -31,6 +31,13 @@
 // a 0 from an AppView that can't answer yet). `cardGate` decides whether the
 // viewer may add to them (utils/engagement.js).
 //
+// Private fields (P8.3, D-26): a card is a broadcast surface, so a form's
+// row prints only the columns whose own visibility is public. `rowWords` is
+// the one chokepoint (itemNote, entryNames and cardWords all read a row
+// through it): a column off your profile or in a private space is simply
+// absent, with no sentence of its own. The items already carry only public
+// values (feedItem.js); this keeps it so whatever an item holds.
+//
 // Nothing here reads a store, a service or the DOM.
 
 import { fromStored } from './scale.js'
@@ -42,6 +49,7 @@ import { labelOf } from './labels.js'
 import { RESULT_WORD } from './game.js'
 import { readOccurrence } from './checkin.js'
 import { isSpaceUri } from './spaceUri.js'
+import { fieldOnBroadcast } from './fieldPrivacy.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A person's entries this close together (minutes, same day) share a card. */
@@ -181,7 +189,10 @@ export function itemNote(item) {
  * `holder` is the tracker the row belongs to (a feed item's is
  * figureHelpers.js#itemTracker), so a measured column reads in the reader's
  * units ("80.0 kg", "176.4 lb"); a measured column always has a unit, so it
- * stays with the figures that carry one.
+ * stays with the figures that carry one. Only the columns a broadcast
+ * surface may print (fieldPrivacy.js#fieldOnBroadcast: their own visibility
+ * public, never a tracker in a space): an unlisted or a private column is
+ * left out, whatever value the row holds for it.
  */
 export function rowWords(schema = [], fields = [], holder = null) {
   const byKey = {}
@@ -190,6 +201,7 @@ export function rowWords(schema = [], fields = [], holder = null) {
   const plain = []
   const rest = []
   for (const f of schema || []) {
+    if (!f || !fieldOnBroadcast(holder, f)) continue
     const text = fieldDisplay(f, byKey[f.key], holder)
     if (!text) continue
     if (f.type === 'text' || f.type === 'choice') words.push(text)

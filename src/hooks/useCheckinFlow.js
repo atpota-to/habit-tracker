@@ -55,6 +55,7 @@ import {
   addRow,
   editRow,
   deleteRow,
+  privatePartSpace,
   addTimeEntry,
   editTimeEntry,
   deleteTimeEntry,
@@ -75,6 +76,8 @@ import { substrateOf } from '../constants/kinds.js'
 import { toStored } from '../utils/scale.js'
 import { isMeasured } from '../utils/figures.js'
 import { typedToStored } from '../utils/figureHelpers.js'
+import { privateInputLocks } from '../utils/fieldPrivacy.js'
+import { lockedOnce } from '../utils/rowLocks.js'
 import { dayKey, isPaused, normalizeSchedule, readOccurrence } from '../utils/checkin.js'
 import { useMinute } from './useMinute.js'
 import {
@@ -524,13 +527,18 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
         if (kind === 'workout') {
           const rows = (payload.rows || []).filter((f) => Array.isArray(f) && f.length)
           if (!rows.length) return { ok: false }
+          // The rows are whole (the form's, or the last session's joined with
+          // their parts): addRow and editRow split them by each column's
+          // visibility. New rows where a private column can't be written here
+          // carry its values once, so the store says once that it kept them out.
+          const locks = privateInputLocks(t, { writable: !!privatePartSpace() })
           if (editing) {
             const ch = rowChanges(before.entries, rows)
             const edited = []
             const added = []
             const removed = []
             for (const { entry, fields } of ch.edit) if ((await editRow(t, entry, { fields }))?.ok) edited.push(entry)
-            for (const fields of ch.add) {
+            for (const fields of lockedOnce(ch.add, locks)) {
               const res = await addRow(t, { fields, date })
               if (res?.ok && res.rkey) added.push(res.rkey)
             }
@@ -541,8 +549,9 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
             return { ok: true, edited, added, removed }
           }
           const added = []
-          for (let i = 0; i < rows.length; i++) {
-            const res = await addRow(t, { fields: rows[i], date, note: i === 0 ? note : undefined })
+          const adds = lockedOnce(rows, locks)
+          for (let i = 0; i < adds.length; i++) {
+            const res = await addRow(t, { fields: adds[i], date, note: i === 0 ? note : undefined })
             if (res?.ok && res.rkey) added.push(res.rkey)
           }
           return { ok: added.length > 0, added }

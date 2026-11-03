@@ -1010,6 +1010,45 @@ group('dataset', () => {
   ok(dataset.slug('  Rep Max (kg) ') === 'rep_max_kg' && dataset.slug('x'.repeat(80)).length === 64, 'slug')
   const nf = dataset.newField('z1')
   ok(same(Object.keys(nf), ['id', 'key', 'label', 'type', 'unit', 'scale', 'rating', 'vocabulary', 'required']) && nf.id === 'z1', 'newField is the game-preset row shape')
+
+  // A column's visibility (D-26, P8.3): opt-in, never 'public', the last key.
+  {
+    const visRows = [
+      { id: 'a', key: '', label: 'Distance', type: 'number', unit: 'km', scale: 1, visibility: 'public' },
+      { id: 'b', key: '', label: 'Heart rate', type: 'number', unit: 'bpm', scale: 0, required: true, visibility: 'private' },
+      { id: 'c', key: '', label: 'Calories', type: 'number', unit: 'kcal', scale: 0, visibility: 'unlisted' },
+      { id: 'd', key: '', label: 'Feel', type: 'rating', rating: { min: 1, max: 5 }, visibility: 'secret' },
+      { id: 'e', key: '', label: 'Where', type: 'choice', vocabulary: ['Road'], visibility: 'private' },
+    ]
+    const plain = dataset.serializeFields(visRows)
+    ok(plain.every((f) => !('visibility' in f)), `without withVisibility no column carries it: ${JSON.stringify(plain)}`)
+    const withV = dataset.serializeFields(visRows, { withVisibility: true })
+    ok(
+      same(withV, [
+        { key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 },
+        { key: 'heart_rate', label: 'Heart rate', type: 'number', required: true, unit: 'bpm', scale: 0, visibility: 'private' },
+        { key: 'calories', label: 'Calories', type: 'number', unit: 'kcal', scale: 0, visibility: 'unlisted' },
+        { key: 'feel', label: 'Feel', type: 'rating', min: 1, max: 5 },
+        { key: 'where', label: 'Where', type: 'choice', vocabulary: ['Road'], visibility: 'private' },
+      ]),
+      `withVisibility writes unlisted and private only, as the last key: ${JSON.stringify(withV)}`,
+    )
+    ok(withV.every((f) => !('visibility' in f) || Object.keys(f).at(-1) === 'visibility'), 'visibility is always the last key')
+    ok(same(dataset.serializeFields(draftRows, { withVisibility: true }), ser), 'rows without one serialize exactly as before, with the option on')
+    const measuredPrivate = dataset.serializeFields([{ id: 'm', key: '', label: 'Weight', type: 'number', dimension: 'mass', unitPick: 'kg', visibility: 'private' }], { system: 'metric', withVisibility: true })
+    ok(Object.keys(measuredPrivate[0]).at(-1) === 'visibility' && measuredPrivate[0].dimension === 'mass', `a measured column's visibility follows its measure: ${JSON.stringify(measuredPrivate)}`)
+    // Stored → rows → stored.
+    let k = 0
+    const vRows = dataset.fieldsToRows(withV, () => `v${++k}`)
+    ok(vRows[1].visibility === 'private' && vRows[2].visibility === 'unlisted' && vRows[4].visibility === 'private', 'fieldsToRows carries a stored unlisted or private onto the row')
+    ok(!('visibility' in vRows[0]) && !('visibility' in vRows[3]), 'a public column\'s row has no visibility key')
+    ok(same(Object.keys(vRows[0]), ['id', 'key', 'label', 'type', 'unit', 'scale', 'rating', 'vocabulary', 'required']), 'a row without one keeps today\'s exact shape')
+    ok(same(dataset.serializeFields(vRows, { withVisibility: true }), withV), 'fields → rows → fields round-trips with visibility')
+    ok(same(dataset.serializeFields(vRows), plain), 'and without the option drops it again')
+    const odd = dataset.fieldsToRows([{ key: 'x', label: 'X', type: 'text', visibility: 'public' }, { key: 'y', label: 'Y', type: 'text', visibility: 'nope' }], () => 'r')
+    ok(odd.every((r) => !('visibility' in r)), 'a stored public or unknown visibility never reaches a row')
+    ok(!('visibility' in dataset.newField('z2')), 'newField has no visibility')
+  }
   ok(dataset.detailOf({ type: 'number', unit: 'kg', scale: 1, required: true }) === 'kg · step 0.1 · required', 'detailOf a number')
   ok(dataset.detailOf({ type: 'choice', vocabulary: ['a', ''] }) === '1 choice · optional' && dataset.detailOf({ type: 'text' }) === 'Free words, never charted · optional', 'detailOf a choice and a text')
   ok(same(dataset.ratingOptions({ min: 1, max: 3, labels: ['low'] }), [{ id: '1', label: 'low' }, { id: '2', label: '2' }, { id: '3', label: '3' }]), 'ratingOptions')

@@ -302,6 +302,8 @@ export function KindConfig({ form, linkedName }) {
         onRollups={(rollups) => setDraft((d) => setTotals(d, rollups))}
         measures
         onMeasure={(rowId, dimension, unit) => setDraft((d) => setColumnMeasure(d, rowId, dimension, unit))}
+        privacy={form.privacy}
+        storedVisibility={form.storedVisibility}
       />
     )
   }

@@ -30,7 +30,8 @@ if (process.env.CHECK_GROUPS_CHILD !== '1') {
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
 const G = await import('../src/utils/groups.js')
 const E = await import('../src/utils/challengeEdit.js')
-const { challengeProgressFor } = await import('../src/utils/challenge.js')
+const { challengeProgressFor, challengeStoppedWords } = await import('../src/utils/challenge.js')
+const FG = await import('../src/utils/friendsGroups.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
 const U = await import('../src/utils/units.js')
@@ -320,6 +321,46 @@ check('your figure on the board is measured as everyone’s is', () => {
   eq(G.boardSelfValue({ ...v, goal: { type: 'reach', aggregation: 'mean' } }, { status: { current: 4.2 } }), null)
   eq(G.boardSelfValue(autumn.value, { status: { indeterminate: true } }), null)
   eq(G.boardNote(reading.value, { days: true }), 'Days logged, from each person’s tracker for this challenge.')
+})
+
+check('a tracker that stopped counting has no figure (P8.3, D-26)', () => {
+  // Its counted column went private: challenge.js's stopped status, read nowhere as a figure.
+  const NS = 'to.atpota.tracker'
+  const fields = (hr) => [
+    { key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 },
+    { key: 'hr', label: 'Heart rate', type: 'number', scale: 0, ...(hr ? { visibility: hr } : {}) },
+  ]
+  const v = { substrate: 'dataset', startDate: G.dayIso('2026-10-01'), endDate: G.dayIso('2026-10-31'), goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'sum' }, template: { inputMethod: 'form', fields: fields() } }
+  const ride = { uri: `at://${PREVIEW_DID}/${NS}.dataset/ride`, substrate: 'dataset', value: { name: 'Ride', visibility: 'public', inputMethod: 'form', fields: fields('private') } }
+  const rows = [
+    { rkey: 'a', value: { date: '2026-10-05', fields: [{ key: 'distance', value: 300 }, { key: 'hr', value: 150 }] } },
+    { rkey: 'b', value: { date: '2026-10-06', fields: [{ key: 'distance', value: 200 }, { key: 'hr', value: 140 }] } },
+  ]
+  const deps = { substrateOf, deriveGoalStatus }
+  const stopped = challengeProgressFor(v, ride, rows, deps)
+  ok(stopped?.stopped?.key === 'hr' && stopped.indeterminate && stopped.current === null, `stopped: ${JSON.stringify(stopped)}`)
+  eq(G.boardSelfValue(v, { status: stopped, entries: rows, now }), null, 'boardSelfValue')
+  eq(G.boardSelfValue(autumn.value, { status: stopped, now }), null, 'even where the board measures a total')
+  const streakV = { substrate: 'number', startDate: G.dayIso('2026-10-12'), endDate: G.dayIso('2026-10-31'), goal: { type: 'streak' } }
+  eq(G.boardSelfValue(streakV, { status: stopped, entries: rows, now }), null, '…or the days logged')
+  eq(G.standingFor({ v, status: stopped, entries: rows, now }), null, 'standingFor: no figure for the rows and the hero')
+  eq(G.standingFor({ v: streakV, status: stopped, entries: rows, now }), null, '…not even days logged')
+  const entry = { challenge: { uri: 'at://x/c/1', value: v } }
+  eq(FG.challengeFigure(entry, stopped), null, "friendsGroups' card figure")
+  eq(FG.figureText(FG.challengeFigure(entry, stopped)), '', '…and its text')
+  eq(challengeStoppedWords(stopped, 'Ride'), 'Heart rate is private now, so Ride doesn’t count here.')
+  // An off-your-profile column keeps counting, and so does a public one.
+  const off = { ...ride, value: { ...ride.value, fields: fields('unlisted') } }
+  const offSt = challengeProgressFor(v, off, rows, deps)
+  eq([offSt.stopped, offSt.current], [undefined, 290], 'off your profile counts')
+  eq(G.standingFor({ v, status: offSt, entries: rows, now })?.strong, '290', '…with its figure')
+  // A group's space: a tracker there has no column of its own private, so it scores as before.
+  const GROUP = `at://${PREVIEW_DID}/space/${NS}.group/3kgroup`
+  const gv = { ...v, visibility: 'unlisted' }
+  const gride = { uri: `${GROUP}/${PREVIEW_DID}/${NS}.dataset/gride`, space: GROUP, substrate: 'dataset', value: { ...ride.value, visibility: 'unlisted' } }
+  const gst = challengeProgressFor(gv, gride, rows, deps)
+  eq([gst.stopped, gst.current, gst.indeterminate], [undefined, 290, false], 'a group-space challenge on a space tracker is unaffected')
+  eq(G.standingFor({ v: gv, status: gst, entries: rows, now })?.strong, '290', '…and its standing reads')
 })
 
 check('invite only: the board counts only the people on its list', () => {
@@ -754,6 +795,19 @@ check('leaving: only a copy made for it may go too, with the honest count', () =
   const two = [...mineToo, { value: { challenge: 'at://b/c/z', tracker: copy.uri } }]
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: two }).note, 'It also counts for 2 other challenges.')
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: [{ value: { ...clone.value, tracker: copy.uri } }] }).note, '', 'only this one: no note')
+})
+
+check('a form bound to a column or a total reads that column, never rows (P8.3’s Easy rides)', () => {
+  const ride = { fields: [{ key: 'hr', label: 'Heart rate', type: 'number', unit: 'bpm', scale: 0 }, { key: 'kcal', label: 'Calories', type: 'number', unit: 'kcal', scale: 1 }], rollups: [{ key: 'load', label: 'Load', expr: 'hr * 2' }] }
+  const hr = { substrate: 'dataset', template: ride, goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', direction: 'decrease', targetValue: 140 }, startDate: '2026-10-01', endDate: '2026-10-31' }
+  eq(G.whatWords(hr), 'Get down to 140 bpm')
+  eq(G.ruleLine(hr), 'Get down to 140 bpm between 1 and 31 October')
+  eq(G.challengeUnit(hr), 'bpm')
+  eq(G.whatWords({ ...hr, goal: { ...hr.goal, targetValue: undefined } }), 'Lowest average', 'a mean with no target')
+  eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'field', key: 'kcal', aggregation: 'sum', targetValue: 50005 } }), 'Reach 5,000.5 kcal', 'the column’s scale')
+  eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'rollup', key: 'load', aggregation: 'sum', targetValue: 900 } }), 'Reach 900', 'a total at scale 0, no unit')
+  eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'count', targetValue: 12 } }), 'Reach 12 rows', 'a count still reads rows')
+  eq(G.whatWords({ ...hr, goal: { type: 'reach', basis: 'field', key: 'gone', aggregation: 'sum' } }), 'Most in total', 'a column that is gone reads no unit, not rows')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

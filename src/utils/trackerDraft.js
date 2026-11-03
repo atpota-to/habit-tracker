@@ -45,6 +45,14 @@
 //     none left, writes no `metrics` key (never `metrics: []`). New tracker's
 //     drafts, presets and first-run seeds never carry the key, so what they
 //     create is unchanged (EMPTY_DRAFT has no `metrics`).
+//   - Private fields (D-26, P8.3): a form column's draft row may hold
+//     `visibility` ('unlisted' or 'private'; absent is public), set by its
+//     Who can see it (trackerForm.withColumnVisibility). `buildFields`
+//     writes it for a form outside a space (`dataset.serializeFields`'s
+//     `withVisibility`: never 'public', never on a game's round fields, never
+//     with `draft.space` set, where every column is private already).
+//     Presets, first-run seeds and pasted specs never carry visibility, so
+//     what they create is unchanged.
 
 import { INPUT_METHODS, INPUT_METHOD_META, PRESET_CATALOG, isConnectable } from '../constants/kinds.js'
 import { cleanConnection } from './connection.js'
@@ -326,7 +334,8 @@ export function buildFields(draft, { now = new Date(), system = U.viewerSystem()
       if (vocab.length) base.vocabulary = vocab
     }
   } else if (substrate === 'dataset') {
-    const fields = serializeFields(config.fields || [], { system })
+    // A column's Who can see it (P8.3), never in a space: every column is private there already.
+    const fields = serializeFields(config.fields || [], { system, withVisibility: !draft.space })
     base.fields = fields
     const numericKeys = fields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key)
     const rollups = serializeRollups(config.rollups || [], numericKeys, fields)

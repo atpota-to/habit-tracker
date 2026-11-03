@@ -5,12 +5,19 @@
 // The fields sit on the card's solid with the card-field look NoteInput uses
 // (a dark wash, a 3:1 on-solid outline, white words): native inputs, labelled,
 // with the required ones enforced before anything is written (data-map §2.10).
+//
+// A private column whose value can't be written here (D-26: spaces off on
+// this device, hooks/usePrivateInputLocks.js) is locked on every row: read
+// only and empty, still focusable, with its reason under it. Its rows log
+// nothing of it, and the required check skips it.
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertIcon, Button, IconButton, Icons } from '../../ui'
-import { blankDraft, draftToFields, missingRequired, namingField, ratingOptions } from '../../utils/dataset.js'
+import { blankDraft, draftToFields, missingRequired, namingField, ratingOptions, rowToDraft } from '../../utils/dataset.js'
 import { figureUnit, isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
 import { inputText, typedToStored } from '../../utils/figureHelpers.js'
 import { viewerSystem } from '../../utils/units.js'
+import { heldDraft, lockedKeys, unlockedDefs } from '../../utils/rowLocks.js'
+import { usePrivateInputLocks } from '../../hooks/usePrivateInputLocks.js'
 import s from './Checkin.module.css'
 
 let seq = 0
@@ -35,8 +42,11 @@ const rowId = () => `r${++seq}`
  */
 export default function WorkoutForm({ tracker = null, fields = [], drafts = [], seeds = [], onLog, onCancel, logWord = 'Log', busy = false, focusOnMount = false, layout = 'phone' }) {
   const id = useId()
+  // The card's rows are new answers, or this check-in's own answered again:
+  // a locked column stays empty on each (nothing of it is written here).
+  const locks = usePrivateInputLocks(tracker)
   const [rows, setRows] = useState(() =>
-    (drafts.length ? drafts : [blankDraft(fields)]).map((d, i) => ({ id: rowId(), draft: { ...d }, seed: (drafts.length && seeds[i]) || null })),
+    (drafts.length ? drafts : [blankDraft(fields)]).map((d, i) => ({ id: rowId(), draft: heldDraft({ ...d }, blankDraft(fields), locks), seed: (drafts.length && seeds[i]) || null })),
   )
   const [error, setError] = useState(null)
   const formRef = useRef(null)
@@ -74,6 +84,28 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [system])
 
+  // A column that locks empties on every row; one that unlocks takes its
+  // row's value back (the row it was read from, else nothing). A form with
+  // no locked column never runs this.
+  const heldLocks = useRef(locks)
+  const lockSig = lockedKeys(locks).join('\n')
+  useEffect(() => {
+    const was = lockedKeys(heldLocks.current)
+    heldLocks.current = locks
+    if (!was.length && !lockSig) return
+    const blank = blankDraft(fields)
+    const opened = was.filter((k) => !locks[k])
+    setRows((list) =>
+      list.map((r) => {
+        const back = opened.length && r.seed ? heldDraft(r.draft, rowToDraft(fields, r.seed, { tracker }), null, opened) : r.draft
+        const draft = heldDraft(back, blank, locks)
+        return draft === r.draft ? r : { ...r, draft }
+      }),
+    )
+    // Only when the locks change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockSig])
+
   useEffect(() => {
     if (!focusOnMount) return undefined
     const raf = requestAnimationFrame(() => {
@@ -105,7 +137,9 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
   }
 
   const rowName = (r, i) => String((namer && r.draft[namer.key]) || '').trim() || `Row ${i + 1}`
-  const fieldsOf = (r) => draftToFields(fields, r.draft, { tracker, seed: r.seed })
+  // A locked column is skipped: never written, never required.
+  const openDefs = unlockedDefs(fields, locks)
+  const fieldsOf = (r) => draftToFields(openDefs, r.draft, { tracker, seed: r.seed })
   const filled = rows.filter((r) => fieldsOf(r).length > 0)
 
   const submit = (e) => {
@@ -114,7 +148,7 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
       if (!fieldsOf(r).length) continue
-      const missing = missingRequired(fields, r.draft, { tracker, seed: r.seed })
+      const missing = missingRequired(openDefs, r.draft, { tracker, seed: r.seed })
       if (missing.length) {
         setError(`${rowName(r, i)} needs ${missing.map((m) => m.label.toLowerCase()).join(' and ')}.`)
         formRef.current?.querySelector(`[data-row="${r.id}"] [name="${missing[0].key}"]`)?.focus()
@@ -142,6 +176,21 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
                 const label = `${f.label || f.key}${unit ? ` (${unit})` : ''}`
                 const v = r.draft[f.key]
                 const wide = f.type === 'text' || f.type === 'choice'
+                const lock = locks[f.key]
+                if (lock) {
+                  // Spec §8's lock: read only and empty, still focusable, the reason under it (a whole line, so it reads).
+                  return (
+                    <div key={f.key} className={s.wField} data-wide="">
+                      <label className={s.wLabel} htmlFor={fid}>
+                        {label}
+                      </label>
+                      <input id={fid} name={f.key} className={s.wInput} type="text" value="" readOnly aria-disabled="true" aria-describedby={`${fid}-lock`} />
+                      <p id={`${fid}-lock`} className={s.wLock}>
+                        {lock}
+                      </p>
+                    </div>
+                  )
+                }
                 if (f.type === 'toggle') {
                   return (
                     <label key={f.key} className={s.wCheck} htmlFor={fid}>

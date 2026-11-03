@@ -458,11 +458,15 @@ export function rowReading(tracker, entries = [], { now = new Date(), ctx, runni
  * the target. The first `max` lines; `more` says how many are folded ("and 2
  * more", else ''). A line never repeats the row's own figure (figureSpec
  * 'row': one fact, one place), and a running clock's session counts, as on
- * the row.
+ * the row. `wait(metric)` leaves a line out whose figure can't be worked out
+ * yet, or on this device: one reading a private column before the owner's
+ * private parts are read (P8.3, fieldPrivacy.js#privatePartsHold), never
+ * "nothing this week" meanwhile (architecture rule 9).
  *
- * @param {{ now?: Date, running?: object|null, liveSeconds?: number, max?: number }} [opts]
+ * @param {{ now?: Date, running?: object|null, liveSeconds?: number, max?: number,
+ *   wait?: ((metric: object) => boolean)|null }} [opts]
  */
-export function metricLines(tracker, entries = [], { now = new Date(), running = null, liveSeconds = 0, max = 3 } = {}) {
+export function metricLines(tracker, entries = [], { now = new Date(), running = null, liveSeconds = 0, max = 3, wait = null } = {}) {
   // Not loaded yet (null) is not "nothing this week" (architecture rule 9).
   if (entries == null || tracker?.value?.archivedAt) return null
   const list = metricsOf(tracker)
@@ -476,6 +480,7 @@ export function metricLines(tracker, entries = [], { now = new Date(), running =
   list.forEach((metric, i) => {
     const d = derived[i]
     if (!d || d.broken || repeatsFigure(spec, metric)) return
+    if (wait && wait(metric)) return
     const key = d.key && !seen.has(d.key) ? d.key : `${d.key || 'metric'}-${i}`
     seen.add(key)
     const none = metricNothingWords(d.label, d.period)

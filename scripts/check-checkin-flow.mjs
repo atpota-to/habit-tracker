@@ -17,6 +17,9 @@
  * occurrence with the PDS copy, so a stale device can't erase another's);
  * and the second round's: a no followed by a log on the tracker's page reads
  * as logged, and only a clock started on a card's day is that card's.
+ * And utils/rowLocks.js (P8.3, D-26): a private column locked where it can't
+ * be written is skipped by the required check and the write, and a form with
+ * no private column reads exactly as it did.
  *
  *   node scripts/check-checkin-flow.mjs     → exits 0, prints a line per group
  */
@@ -29,6 +32,9 @@ import * as U from '../src/utils/units.js'
 import * as lg from '../src/utils/trackerPageLog.js'
 import { progressFor, queueFor, streak } from '../src/utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../src/utils/checkinFlowMerge.js'
+import { heldDraft, lockedKeys, lockedOnce, seedWith, unlockedDefs, withoutLocked } from '../src/utils/rowLocks.js'
+import { PRIVATE_LOCK_WORDS, joinPart, privateInputLocks } from '../src/utils/fieldPrivacy.js'
+import { blankDraft, draftToFields, missingRequired, rowToDraft } from '../src/utils/dataset.js'
 import {
   CARD_KINDS,
   amountPicks,
@@ -540,6 +546,25 @@ group('the summary’s words (D3)', () => {
   eq(privacySentence([mood, off, run]).text, 'Mood and Weight are off your profile. The rest is public.', 'two off')
   eq(privacySentence([]), null, 'nothing answered: no sentence')
   ok(!JSON.stringify([privacySentence(ev), summaryLine({ answered: 5, later: 1 })]).includes('—'), 'no em dashes')
+  // A form's own column visibility (P8.3, D-26) is named, so "The rest is public" stays true.
+  const rideCols = [
+    { key: 'distance', label: 'Distance', type: 'number' },
+    { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' },
+    { key: 'calories', label: 'Calories', type: 'number', visibility: 'unlisted' },
+  ]
+  const ride = { uri: 'at://did:plc:me/to.atpota.tracker.dataset/ride', value: { name: 'Ride', substrate: 'dataset', visibility: 'public', fields: rideCols } }
+  eq(privacySentence([ride]).text, 'Ride’s Calories is off your profile, and Ride’s Heart rate is kept in your private space. The rest is public.', 'one form: its columns named')
+  eq(privacySentence([mood, water, ride]), { kind: 'public', text: 'Mood and Ride’s Calories are off your profile, and Ride’s Heart rate is kept in your private space. The rest is public.' }, 'with an off-your-profile tracker')
+  const onlyKept = { ...ride, value: { ...ride.value, fields: rideCols.filter((f) => f.key !== 'calories') } }
+  eq(privacySentence([water, onlyKept]).text, 'Ride’s Heart rate is kept in your private space. The rest is public.', 'only a private column')
+  const offRide = { ...ride, value: { ...ride.value, visibility: 'unlisted' } }
+  eq(privacySentence([mood, offRide]), { kind: 'off-profile', text: 'Your answers are off your profile, and Ride’s Heart rate is kept in your private space.' }, 'every tracker off: no rest, the private column still named')
+  eq(privacySentence([offRide]).text, 'Ride is off your profile, and Ride’s Heart rate is kept in your private space.', 'an unlisted form: its unlisted column is the tracker’s already')
+  const publicCols = { ...ride, value: { ...ride.value, fields: [{ ...rideCols[0], visibility: 'public' }] } }
+  eq(privacySentence([water, publicCols]).text, 'Your answers are public.', 'every column public: as before')
+  const many = { ...ride, value: { ...ride.value, fields: ['a', 'b', 'c', 'd'].map((k) => ({ key: k, label: k.toUpperCase(), type: 'number', visibility: 'private' })) } }
+  eq(privacySentence([water, many]).text, 'Four columns are kept in your private space. The rest is public.', 'four or more: counted')
+  eq(privacySentence(ev), { kind: 'public', text: 'Mood is off your profile. The rest is public.' }, 'no column visibility: the old sentence, unchanged')
 })
 
 group('the streak, with its rule (D3, spec §10.11)', () => {
@@ -710,6 +735,86 @@ group('units: the log sheet (P8.1)', () => {
     eq([plain.initial, plain.unit, 'decimals' in plain, 'initialStored' in plain, plain.picks.some((x) => 'stored' in x)], [5.9, 'km', false, false, false], 'a free-text Run plans as before on imperial')
     eq(lg.numberWrite(run, plain, TODAY, 5.9, '').value, 59, 'and writes as before')
   })
+})
+
+group('a row’s locked inputs: utils/rowLocks.js (P8.3, D-26)', () => {
+  const M = load('metrics')
+  const ride = M.byName('Ride')
+  const rideE = M.entries(ride)
+  const unavailable = PRIVATE_LOCK_WORDS.unavailable
+  // Ride as P8.3's variant draws it: a required private Heart rate, an off-your-profile Calories.
+  const hr = { key: 'hr', label: 'Heart rate', type: 'number', unit: 'bpm', scale: 0, required: true, visibility: 'private' }
+  const kcal = { key: 'kcal', label: 'Calories', type: 'number', scale: 0, visibility: 'unlisted' }
+  const priv = { ...ride, value: { ...ride.value, fields: [...ride.value.fields, hr, kcal] } }
+  const defs = priv.value.fields
+
+  // A form with no private column: the one frozen {}, and every helper hands back what it was given.
+  const plainDefs = strength.value.fields
+  const none = privateInputLocks(strength, { writable: false })
+  ok(Object.isFrozen(none) && !Object.keys(none).length, 'Strength (no private column) locks nothing, even where spaces are off')
+  ok(lockedKeys(none) === lockedKeys({}) && Object.isFrozen(lockedKeys(none)) && !lockedKeys(none).length, 'no locks: one frozen []')
+  eq([lockedKeys(null), lockedKeys(undefined), lockedKeys([]), lockedKeys('hr')], [[], [], [], []], 'anything but a locks object holds no key')
+  ok(unlockedDefs(plainDefs, none) === plainDefs, 'no locks: the same defs (rule 1)')
+  const sRow = A.entries(strength)[0]
+  ok(withoutLocked(sRow.value.fields, none) === sRow.value.fields, 'no locks: the same fields')
+  const sDraft = rowToDraft(plainDefs, sRow, { tracker: strength })
+  ok(heldDraft(sDraft, blankDraft(plainDefs), none) === sDraft, 'no locks: the same draft')
+  const sRows = A.entries(strength).slice(0, 3).map((e) => e.value.fields)
+  ok(lockedOnce(sRows, none) === sRows, 'no locks: the same rows to repeat')
+  ok(seedWith(sRow, rideE[0], []) === sRow, 'no keys: the same seed')
+
+  // Where the part can't be written: the private column is locked, the off-your-profile one isn't.
+  const off = privateInputLocks(priv, { writable: false })
+  eq(off, { hr: unavailable }, 'spaces off: Heart rate locked with its reason, Calories open')
+  eq(lockedKeys({ hr: unavailable, kcal: '' }), ['hr'], 'a key with no words is not locked')
+  eq(lockedKeys(off), ['hr'], 'the locked keys')
+  eq(unlockedDefs(defs, off).map((f) => f.key), ['distance', 'moving', 'kcal'], 'the required check skips Heart rate')
+  ok(unlockedDefs(defs, { gone: unavailable }) === defs, 'a lock naming no column changes nothing')
+  ok(privateInputLocks(priv, { writable: true }) === none, 'writable, a new row locks nothing')
+  eq(privateInputLocks(priv, { writable: true, loaded: false, row: rideE[0] }), { hr: PRIVATE_LOCK_WORDS.loading }, 'an edit before the parts are read: hasn’t loaded yet')
+
+  // The log sheet's checks over a new row where spaces are off.
+  const draft = { ...blankDraft(defs), distance: '24.1', moving: '61', kcal: '540' }
+  eq(missingRequired(defs, draft, { tracker: priv }).map((m) => m.key), ['hr'], 'without the lock, the empty Heart rate would block the row')
+  eq(missingRequired(unlockedDefs(defs, off), draft, { tracker: priv }), [], 'locked, a required private column never makes the row unsaveable')
+  const typed = draftToFields(unlockedDefs(defs, off), { ...draft, hr: '151' }, { tracker: priv })
+  eq(typed.map((fv) => fv.key), ['distance', 'moving', 'kcal'], 'what can save ignores a locked value')
+  ok(draftToFields(unlockedDefs(defs, off), { ...blankDraft(defs), hr: '151' }, { tracker: priv }).length === 0, 'a row with only a locked value has nothing to save')
+  const whole = draftToFields(defs, { ...draft, hr: '151' }, { tracker: priv })
+  eq(withoutLocked(whole, off).map((fv) => fv.key), ['distance', 'moving', 'kcal'], 'a new row logs nothing of a locked column')
+  eq(withoutLocked(whole, off).find((fv) => fv.key === 'kcal'), { key: 'kcal', value: 540 }, 'Calories (off your profile) still logs')
+
+  // An edit shows what the row holds; a new row shows nothing of a locked column.
+  const part = { rkey: rideE[0].rkey, space: 'at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.personal/self', value: { fields: [{ key: 'hr', value: 148 }] } }
+  const joined = joinPart({ ...rideE[0], value: { ...rideE[0].value, fields: [...rideE[0].value.fields, { key: 'kcal', value: 512 }] } }, part, priv)
+  const held = rowToDraft(defs, joined, { tracker: priv })
+  eq([held.hr, held.kcal], ['148', '512'], 'the joined row seeds Heart rate: the owner sees their private value')
+  const repeat = heldDraft(held, blankDraft(defs), off)
+  eq([repeat.hr, repeat.kcal, repeat.distance], ['', '512', held.distance], 'Same as Thursday on a new row leaves the locked column empty')
+  const typedOver = { ...held, hr: '99' }
+  eq(heldDraft(typedOver, held, off).hr, '148', 'a locked input always shows what is held')
+  ok(heldDraft(held, held, off) === held, 'the same draft when it holds that already')
+  eq(heldDraft({ ...held, hr: '' }, held, none, ['hr']).hr, '148', 'a column that unlocks takes the row’s value, so an edit never saves it blank')
+  eq(heldDraft({ ...held }, { distance: '1' }, off).hr, held.hr, 'a locked key the source doesn’t name is left as it is')
+
+  // The measured seed: the cells that unlock read the row as the store holds it.
+  const bare = { ...rideE[0] }
+  const merged = seedWith(bare, joined, ['hr'])
+  eq(merged.value.fields.map((fv) => fv.key), ['distance', 'moving', 'hr'], 'the seed takes Heart rate from the joined row, the rest from its own')
+  ok(seedWith(null, joined, ['hr']) === joined, 'no seed: the row itself')
+  ok(merged.rkey === bare.rkey && bare.value.fields.length === 2, 'the seed it started from is untouched')
+
+  // A repeat of the last session where the part can't be written: the store is told once.
+  const rows = [
+    [{ key: 'distance', value: 1 }, { key: 'hr', value: 140 }],
+    [{ key: 'distance', value: 2 }],
+    [{ key: 'distance', value: 3 }, { key: 'hr', value: 150 }, { key: 'kcal', value: 400 }],
+  ]
+  const once = lockedOnce(rows, off)
+  ok(once !== rows && once[0] === rows[0] && once[1] === rows[1], 'the first row holding a locked value goes as it is (the store’s one toast); rows without one are the same')
+  eq(once[2], [{ key: 'distance', value: 3 }, { key: 'kcal', value: 400 }], 'later rows leave the locked value out')
+  const clean = [[{ key: 'distance', value: 1 }], [{ key: 'kcal', value: 4 }]]
+  ok(lockedOnce(clean, off) === clean, 'rows holding no locked value: the same list')
 })
 
 if (failures) {

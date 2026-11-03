@@ -21,6 +21,12 @@
 // not in the Disclosure's own slot, so the reading and Tab order is the
 // drawn order (the row, its buttons, its settings); the row names them
 // (`controls`).
+//
+// On a form whose columns say who can see them (D-26, P8.3), an open row
+// says what makes its metric public or private in one reading line after
+// its choices ("Pace uses Distance and Moving time, and both are public."):
+// a metric is as private as its most private input and is never hidden on
+// its own. Every other tracker's row draws exactly what it did.
 import { useId, useRef, useState } from 'react'
 import { Button, Disclosure, Field, FieldLabel, IconButton, Icons, Segmented, Select, Stepper } from '../../../ui'
 import { pushToast } from '../../../state/toastStore.js'
@@ -29,6 +35,7 @@ import { AGGREGATION_OPTIONS, MAX_METRICS, PERIOD_OPTIONS, metricCategories, met
 import {
   addMetric,
   editMetric,
+  metricPrivacyLine,
   metricProblemWords,
   metricRowMeta,
   moveMetric,
@@ -175,6 +182,8 @@ function MetricFields({ metric, name, spec, entries, now, options, cats, onEdit,
     'Choose one',
   )
 
+  // What makes it public or private (P8.3): a form whose columns say who sees them.
+  const privacy = metricPrivacyLine(spec, metric, name)
   // A broken metric computes nothing, so it has no target to set until it is repaired.
   const target = problem ? null : targetOf(spec, metric)
   const setDirection = (d) => {
@@ -193,6 +202,7 @@ function MetricFields({ metric, name, spec, entries, now, options, cats, onEdit,
         {aggs.length > 0 && <Select label="How" lead="How" look="outline" value={metric?.aggregation ?? ''} options={how} onChange={(v) => edit({ aggregation: v })} />}
         <Select label="Over" lead="Over" look="outline" value={metric?.period ?? ''} options={over} onChange={(v) => edit({ period: v })} />
       </div>
+      {privacy && <p className={f.note}>{privacy}</p>}
       {target?.spec && (
         <div className={f.group}>
           <FieldLabel id={targetId}>Target</FieldLabel>

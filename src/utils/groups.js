@@ -42,7 +42,7 @@ import {
   measuredFigure,
   recordToDisplay,
 } from './figures.js'
-import { goalFigure, goalFigureOpts } from './figureHelpers.js'
+import { goalFigure, goalFigureOpts, goalStoredScale } from './figureHelpers.js'
 
 /* ==========================================================================
    Small words
@@ -204,7 +204,7 @@ export const challengeMeasured = (v) => !!measure(v) && !daysClean(v)
 export function challengeUnit(v) {
   if (v?.substrate === 'time') return ''
   const o = measure(v)
-  return o ? figureUnit(tpl(v), o) : String(tpl(v).unit || '').trim()
+  return o ? figureUnit(tpl(v), o) : String((boundColumn(v) ? boundColumn(v).unit : tpl(v).unit) || '').trim()
 }
 
 /**
@@ -228,7 +228,17 @@ export function fmtFor(v, kind) {
   return (n) => formatNum(Number(n) || 0)
 }
 
-const countsEntries = (v) => v?.substrate === 'list' || v?.substrate === 'dataset' || v?.goal?.basis === 'count'
+// A form's goal bound to a column or a total (basis field or rollup) reads
+// that column's figure, never a count of rows: the template's column (or {}
+// when it is gone), else null.
+function boundColumn(v) {
+  const g = v?.goal
+  if (v?.substrate !== 'dataset' || !g?.key || (g.basis !== 'field' && g.basis !== 'rollup')) return null
+  const list = g.basis === 'field' ? tpl(v).fields : tpl(v).rollups
+  return (Array.isArray(list) && list.find((f) => f && f.key === g.key)) || {}
+}
+
+const countsEntries = (v) => !boundColumn(v) && (v?.substrate === 'list' || v?.substrate === 'dataset' || v?.goal?.basis === 'count')
 
 // A stored target as words: "100 km", "10h", "30 entries".
 function targetWords(v) {
@@ -239,7 +249,7 @@ function targetWords(v) {
   if (v?.substrate === 'time') return formatDurationPadded(raw)
   const m = measure(v) ? goalFigure(tpl(v), v.goal, raw, { trim: true }) : null
   if (m != null) return m
-  const real = fromStored(raw, clamp6(tpl(v).scale))
+  const real = fromStored(raw, boundColumn(v) ? goalStoredScale(tpl(v), v.goal) : clamp6(tpl(v).scale))
   const u = challengeUnit(v)
   return `${formatNum(real)}${u ? ` ${u}` : ''}`
 }
@@ -485,9 +495,12 @@ export function daysLogged(entries, v, now = new Date(), { misses = false } = {}
  *   - on a board: your rank, "3rd" "of 6";
  *   - a streak challenge: the days you logged, "17" "of 18 days";
  *   - a target: "47.6" "of 100 km"; no target: "47.6" "km".
- * Null when there is nothing to read (not joined, nothing loaded).
+ * Null when there is nothing to read (not joined, nothing loaded), and for
+ * a tracker that stopped counting (P8.3: its column went private,
+ * challenge.js#challengeProgressFor's `stopped`), which reads no figure.
  */
 export function standingFor({ v, status = null, board = null, entries = null, now = new Date() } = {}) {
+  if (status?.stopped) return null
   const you = (board || []).find((r) => r.you)
   if (you && board.length > 1) return { strong: ordinal(you.rank), rest: `of ${board.length}`, kind: 'rank' }
   if (v?.goal?.type === 'streak' && entries) {
@@ -536,9 +549,11 @@ export function boardMeasure(v) {
 /**
  * Your figure on the AppView's board, measured the way it measures everyone:
  * the window's total (your goal status's `current`), or the days you logged
- * in the window. Null when there is no board measure or nothing to read.
+ * in the window. Null when there is no board measure or nothing to read,
+ * and for a tracker that stopped counting (`status.stopped`, P8.3).
  */
 export function boardSelfValue(v, { status = null, entries = null, now = new Date() } = {}) {
+  if (status?.stopped) return null
   const m = boardMeasure(v)
   if (m === 'days') return entries ? daysLogged(entries, v, now, { misses: true }).done : null
   if (m === 'total') return status && !status.indeterminate ? num(status.current) : null

@@ -45,7 +45,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 
 - `lexicons/`: the `to.atpota.tracker.*` record schemas (the data model; source of
   truth), plus the two `"type": "space"` declarations (`…personal`, `…group`) for
-  atproto Spaces.
+  atproto Spaces, and `…entryPart`, the private part of a public form row, kept
+  only in the personal space (P8.3).
 - `src/`: the React app (the full layout and its rules: `docs/design/architecture.md`).
   - `main.jsx`: boot (`?ref=` capture, the theme, the data router).
   - `app/`: the shell and app-wide behaviour. `AppRoot.jsx` (the global effects,
@@ -89,7 +90,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
   a `unit` on a measured tracker or column and convert it to the base, and
-  `get_entries` reads base units, `src/units.js` a copy of `src/utils/units.js`).
+  `get_entries` reads base units, `src/units.js` a copy of `src/utils/units.js`;
+  `list_trackers` marks a private dataset column `visibility: private` with
+  `loggable: false` (an off-your-profile one `visibility: unlisted`), `log_row`
+  refuses a private column before writing anything, and `get_entries` returns
+  only the public entry and names private columns in `privateFields`,
+  `src/privacy.js`).
 - `sql/`: Supabase migrations `001` to `025`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units) and the
@@ -124,7 +130,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-trackers`, `check-tracker-form`, `check-tracker-models`,
   `check-timeprojgame` (time, projects, games), `check-journalboard` (journals,
   boards), `check-connection`, `check-glyphs`; people `check-friends`,
-  `check-groups`, `check-spaces`, `check-moderation`, `check-sharing`,
+  `check-groups`, `check-spaces` (also the space declarations' parity with
+  `SPACE_COLLECTIONS`, the bundle's part read and the store's split writes end
+  to end), `check-moderation`, `check-sharing`,
   `check-referrals` (and supporters), `check-you` (You, settings, achievements),
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate), `check-welcome` (landing, first run); units `check-units`
@@ -142,22 +150,26 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   routes with fixture data. `--all` shoots every route and checks each lands on
   its screen key. Shortcuts look records up (`detail:Run`, `detail:Ride`,
   `settings:Run/goal`, `checkin:evening`, `person:Mira`, `board:<title>`,
-  `space:Rowan/Crew km`); steps run in order
+  `space:Rowan/Crew km`, `challenge:Easy rides`, `detail:Mira/Swim`); steps run in order
   (`--click`, `--type`, `--press`, `--goto <path>` without a reload, `--absent`).
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
-  `measured`, `metrics`, …), `--units metric|imperial` (the account's system;
+  `measured`, `metrics`, `private-fields` (brings metrics; needs `--spaces` or
+  `--spaces off`), …), `--units metric|imperial` (the account's system;
   `device:<s>` for the device alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle and
   Enter as steps make the round trip), `--booting`, `--updating` (a new build
-  installing behind the boot screen), `--spaces`, `--social` (a
+  installing behind the boot screen), `--spaces` (`--spaces off`: a device
+  where spaces don't work, no parts in the snapshot), `--social` (a
   fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
   `--stripe`, `--report`, `--offline` (implies `--preload`), `--cold`,
-  `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`. Motion:
+  `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`, `--writes`
+  (`<out>/writes.jsonl`: every PDS write whole, `public: false` for a space
+  write). Motion:
   `--motion <ms,...>` shoots frames mid-transition after each step
   (`--motion-rate 0.25` slows the `--dur-*` tokens; `--preload` first). Checks:
   `--expect <key>`, `--expect-path <path>`, `--absent <name|~part|re:…>`;
@@ -322,6 +334,10 @@ clear), so the honesty rule gets *stricter* there, not looser. Never call a spac
 encrypted or private-from-your-host; `SPACE_COPY.notEncrypted` is the one
 sentence every surface offering a space must show.
 
+**A private form column is the second exception** (P8.3, D-26): its values are
+kept in an `…entryPart` in the owner's personal space, off the firehose, while
+its name, goal and metrics stay in the public tracker record.
+
 ## Frontend state & offline
 
 - `src/state/trackerStore.js` is the optimistic, **offline-first** store: mutations
@@ -334,7 +350,11 @@ sentence every surface offering a space must show.
   `claimRefused`), so its page says it wasn't saved rather than that it is gone;
   `state.retrying` is true while a load runs again after a failed first load.
 - Outbox ops are keyed `did::collection::rkey` (`did::space::collection::rkey` in a
-  space), so repeated edits to one record coalesce (last-write-wins).
+  space), so repeated edits to one record coalesce (last-write-wins). A form
+  row's private part (P8.3) is its own op keyed to the personal space
+  (`privatePartSpace()`, its destination); the store keeps the parts as
+  `state.entryParts` (persisted on the owner's device, joined into
+  `entriesByTracker` by rkey) and `state.partsAt` (never persisted).
   `src/state/syncStore.js` drives the offline/syncing words (`app/SyncStatus.jsx`:
   on a phone a line under the page title or in a flow's top bar, on desktop under
   the account in the sidebar; nothing when synced).
@@ -668,6 +688,67 @@ re-writes their targets on the amount. New tracker offers none yet. Nothing
 server side (the consumer, SQL, AppView and MCP are unchanged). Preview:
 `--variant metrics` (Run, Strength, Reading, and a new form, Ride).
 
+**Private fields** (P8.3, D-26). A form (dataset) column's `#field` may carry
+`visibility` (`public`, `unlisted`, `private`: knownValues, absent = public),
+in the tracker's three words and never more visible than its tracker (on an
+unlisted tracker a public column reads off your profile; in a space every
+column is private and the control isn't offered). Number and time trackers
+have none, and the challenge's and game's `#field` copies never carry it. Off
+your profile keeps the value in the public entry but off the broadcast
+surfaces (the Friends feeds and their cards, Activity, public profiles and
+their tiles, Bluesky posts, OG cards). A private value never enters a public
+record: a row with private values is two records, the public `…entry` and its
+part, a **`to.atpota.tracker.entryPart`** in the owner's personal space (skey
+`self`) with the SAME rkey, `{ entry, tracker, fields, createdAt }`; the part
+names the entry, never the reverse (the leak rule). `utils/fieldPrivacy.js`
+holds every rule (pure, frozen with `units.js`, `figures.js` and
+`trackerMetrics.js`; `check-private-fields`): `splitRow` and `resplitRow`
+(a write splits by the CURRENT visibility; rows already written keep where
+their values are until edited), `partFor`, `joinEntryParts` (the owner's
+load joins each part to its entry by rkey after the outbox overlay, so the
+owner's screens, metrics, goals, exports and History read whole rows; a
+joined row carries `part`, and `publicValueOf` and `unjoinRow` give the
+stored records back), `broadcastFields`, `broadcastRows` and `viewerRows`
+(what others read), `metricVisibility` and `metricVisibilityWords` (a metric
+or a total is as private as its most private input), `challengeCountProblem`,
+`privateInputLocks` and `cleanFieldPrivacy` (the store's backstop at create
+and update). The store's `addRow`, `editRow` and `deleteRow` route both
+records through the outbox, the part keyed to the personal space
+(`privatePartSpace()`: null where spaces don't work or it isn't made; the
+store never makes it, settings' Save and New tracker call
+`ensurePersonalSpace`); `state.entryParts` is persisted on the owner's device
+only, and `state.partsAt` (the parts read whole this session, never from the
+snapshot) gates an edit that moves a private value. Deleting a row or a
+tracker deletes its parts, and enqueue refuses a part bound anywhere but the
+personal space or an entry gaining a private value. Where spaces don't work,
+a private column's input is locked with its reason and its value is never
+written public. Names, units, goals and metrics stay in the public tracker
+record. A challenge can't count a private column or total
+(`compatibleTrackers`; a joined one stops counting, with
+`utils/challenge.js#challengeStoppedWords`). Duplicate keeps a column's
+visibility; Track this too and a challenge's template drop it. Nothing server
+side: the consumer, SQL and AppView only ever see the entry. UI: Who can see
+it ends each form column's card (`settings/WhoFields.jsx#ColumnVisibility` in
+`FieldsEditor.jsx`, over `utils/trackerForm.js#COLUMN_VISIBILITY`,
+`columnVisibilityChoice` and `pickColumnVisibility`), a metric's reading line
+(`MetricsEditor.jsx`, `utils/metricForm.js#metricPrivacyLine`), the locked
+inputs in the log sheet, History's edit and the workout card, locked with
+their reason where the part can't be written (`hooks/usePrivateInputLocks.js`,
+`utils/rowLocks.js`, asserted by `check-checkin-flow`), a private metric's
+tile waiting for the parts, or saying they aren't available here
+(`TrackerBody.jsx` and `TrackerListRow.jsx` over
+`usePrivateInputLocks.js#usePrivatePartsHold` and
+`fieldPrivacy.js#privatePartsHold`), the summary's privacy line naming a
+form's columns (`checkinFlow.js#privacySentence`), someone else's view
+(`RemoteTracker.jsx`), the broadcast surfaces
+(`utils/feedItem.js#broadcastItemFields`, `friendsFeed.js`,
+`shareText.js#datasetShareLine`, `shareBoard.js#chartHeldBack`), Settings →
+Private spaces counting the forms it keeps columns for
+(`utils/spacesView.js#personalWords`), Agent access, Your data's `entryParts`
+and the MCP server. `docs/SPACES.md` "Private fields" has the rest. Preview:
+`--variant private-fields` (brings metrics; with `--spaces`, or `--spaces off`
+for a device where spaces don't work).
+
 **Boards (custom dashboards).** A `to.atpota.tracker.dashboard` record holds a
 title and an **ordered array of widget AT-URIs** (the folder pattern); each
 `to.atpota.tracker.dashboard.widget` backlinks to its `dashboard` and the
@@ -781,7 +862,8 @@ spaces, Theme, Units, Keyboard shortcuts, Notifications, Blocked accounts, Your 
 Support the app, You were invited, Invite friends, Sign out; a row with nothing
 behind it is left out, and You shows Private spaces only where spaces work);
 Settings adds Post to Bluesky as you log, Vibrate on a tap (where the device can),
-Agent access, Replay first run and the version. Your data downloads the whole account as JSON (`utils/exportData.js`).
+Agent access, Replay first run and the version. Your data downloads the whole account as JSON (`utils/exportData.js`;
+entries as their public records, the private parts in `entryParts`).
 
 **First run and signing in.** `preferences.onboardedAt` gates first run
 (`trackerStore.completeOnboarding`, set on finish and on skip, so a second device
@@ -937,7 +1019,8 @@ extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main
 alpha). Read `docs/SPACES.md` before touching anything space-related. The default
 is unchanged: trackers go to the public repo and onto the firehose. Two space type
 declarations (`"type": "space"` lexicons, which `validate-lexicons.js` also checks):
-**`…personal`** (skey `self`, one private space per account) and **`…group`** (skey
+**`…personal`** (skey `self`, one private space per account, which also holds
+the private parts of public form rows: Private fields) and **`…group`** (skey
 TID, a shared space per group); `constants/spaces.js` mirrors them and holds
 `SPACE_COPY`. `src/utils/spaceUri.js` owns the
 `at://{authority}/space/{type}/{skey}[/{did}/{coll}/{rkey}]` form: parse with it,
@@ -989,7 +1072,10 @@ incremental `listRepoOps` sync, moving a tracker between repos.
 downloads them as a Claude Code `SKILL.md`, naming your handle, DID, host and the
 trackers you log by hand (number, time, list and dataset; never archived,
 connected or in a space), so the agent writes to your repo with this app not in
-between. The `mcp/` server is the other route.
+between. A form's private column (P8.3) is named so the agent leaves it out
+(its values live in the personal space, which an agent can't write); the
+instructions never name the personal space or a part. The `mcp/` server is the
+other route.
 
 **Dark until the consumer deploys.** The AppView-dependent surfaces (public
 challenge standings, cross-user notifications, others' replies, the Following and

@@ -15,14 +15,25 @@
 // total in hours and minutes). A new one counts minutes. It is fixed with
 // the column's type once it holds data: a minute read as an hour would
 // change every figure logged. A game's duration column is left as it was.
+//
+// A form's column says who can see its values (D-26, P8.3): Who can see it,
+// drawn last in its card, after Required, from the tracker's own pattern
+// (WhoFields' ChoiceGroup and ChoiceCards in the same three words; no
+// artboard draws it). It offers what trackerForm.columnVisibilityChoice
+// gives (never more than the tracker shows; A private space only where
+// spaces work; nothing in a space) and stays open once the column holds
+// rows: a change applies to rows logged from then on, which it says. A game
+// passes no `privacy`, so its score columns never show it.
 import { forwardRef, useId, useMemo, useRef } from 'react'
 import { Button, Checkbox, Field, FieldLabel, Icons, Segmented, Select, Stepper } from '../../../ui'
 import { FIELD_TYPES, isValidExpr, numericFieldKeys, serializeFields, slug } from '../../../utils/dataset.js'
-import { columnMeasure, precisionOptions } from '../../../utils/trackerForm.js'
+import { columnMeasure, columnVisibilityChoice, pickColumnVisibility, precisionOptions } from '../../../utils/trackerForm.js'
+import { ownFieldVisibility } from '../../../utils/fieldPrivacy.js'
 import { DIMENSIONS, DIMENSION_ORDER, recogniseUnit, unitsForDimension } from '../../../utils/units.js'
 import { durationUnitSeconds } from '../../../utils/trackerMetrics.js'
 import { generateRkey } from '../../../utils/tid.js'
 import WordsEditor from './WordsEditor.jsx'
+import { ColumnVisibility } from './WhoFields.jsx'
 import s from './Form.module.css'
 
 const MAX_FIELDS = 32
@@ -161,7 +172,7 @@ function withType(row, type, { timeUnit = false } = {}) {
   return out
 }
 
-function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, noun, measures = false, onMeasure }) {
+function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, noun, measures = false, onMeasure, privacy = null, stored }) {
   const headId = useId()
   const measuresRef = useRef(null)
   const hasPrecision = row.type === 'number' || row.type === 'duration'
@@ -180,6 +191,10 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
   const timeUnit = measures && row.type === 'duration'
   const durationUnit = String(row.unit || '').trim()
   const lockedUnit = locked && timeUnit && durationUnit !== ''
+  // Who can see its values (a form's; `stored`: what the column holds now, in settings).
+  const seen = privacy ? { ...privacy, stored } : null
+  const who = seen ? columnVisibilityChoice(row, seen) : null
+  const moved = !!who && locked && stored !== undefined && ownFieldVisibility(row) !== stored
   // The list item stays a list item (a list holds items); the group inside
   // it names its fields by the column ("Exercise, Name").
   return (
@@ -284,6 +299,7 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
           <WordsEditor label="Choices" addLabel="Add a choice" words={row.vocabulary || []} onChange={(vocabulary) => set({ vocabulary })} placeholder={['Squat', 'Bench', 'Deadlift', 'Row']} />
         )}
         <Checkbox label="Required" description="A row can't be logged without it." checked={!!row.required} onChange={(e) => set({ required: e.target.checked })} />
+        {who && <ColumnVisibility value={who.value} options={who.options} moved={moved} unavailable={who.unavailable} onChange={(v) => onChange(pickColumnVisibility(row, v, seen))} />}
       </div>
     </li>
   )
@@ -362,7 +378,12 @@ function Total({ row, index, onChange, onRemove, keys, keepKey }) {
  *   measures: a number column can measure (a form's, D-24; a game's never),
  *   each change through onMeasure (trackerForm.setColumnMeasure, so a goal
  *   bound to the column moves with it), and a duration column names its
- *   unit (min, h or s; P8.2), so a metric reads it as time
+ *   unit (min, h or s; P8.2), so a metric reads it as time;
+ *   privacy: a form's column says who can see it (P8.3): `{ visibility,
+ *   inSpace, privateOffered }` (trackerForm.columnVisibilityChoice), none
+ *   for a game; storedVisibility: a Map of each stored column's key to its
+ *   visibility now (settings), so a choice made and undone saves nothing
+ *   and a column holding rows says they stay where they are
  */
 export default function FieldsEditor({
   fields = [],
@@ -378,6 +399,8 @@ export default function FieldsEditor({
   keepKeys = new Set(),
   measures = false,
   onMeasure,
+  privacy = null,
+  storedVisibility = null,
 }) {
   const keys = useMemo(() => numericFieldKeys(fields), [fields])
   const named = useMemo(() => serializeFields(fields), [fields])
@@ -399,6 +422,8 @@ export default function FieldsEditor({
             onRemove={() => remove(i)}
             measures={measures}
             onMeasure={onMeasure}
+            privacy={privacy}
+            stored={row.key && storedVisibility?.has(row.key) ? storedVisibility.get(row.key) : undefined}
           />
         ))}
       </ul>

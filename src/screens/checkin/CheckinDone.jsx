@@ -14,7 +14,11 @@
 // (utils/shareText.js#checkinSummaryPayload): never one off your profile or
 // in a space, and the streak only when you show it on your profile (D-10).
 // A dataset answer posts what its rows are ("Squat, Bench press"), not the
-// row's comparison with last time. When nothing public was answered it is
+// row's comparison with last time, and only from a public naming column, read
+// from each row's public value: a naming column off your profile or in a
+// private space posts the count ("3 rows", utils/shareText.js
+// #datasetShareLine, P8.3). The rows on screen are yours and read whole.
+// When nothing public was answered it is
 // still offered, as the check-in alone, and the composer says your answers
 // are left out. It isn't offered when nothing was answered, nor while
 // questions are still to ask (Carry on takes its place).
@@ -35,7 +39,7 @@ import { useSync } from '../../state/syncStore.js'
 import { useTrackers, challengeSelfProgress, useCheckinsKnown } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
-import { checkinSummaryPayload } from '../../utils/shareText.js'
+import { checkinSummaryPayload, datasetShareLine } from '../../utils/shareText.js'
 import { useCheckinDevice, deviceSettingsFor, laterFor } from '../../state/checkinDevice.js'
 import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -44,7 +48,7 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
-import { challengeLifecycle } from '../../utils/challenge.js'
+import { challengeLifecycle, challengeStoppedWords } from '../../utils/challenge.js'
 import { readingFormat, readingText } from '../../utils/challengeView.js'
 import {
   answerReading,
@@ -59,7 +63,6 @@ import {
   raceRank,
   raceTitle,
   sequenceFor,
-  sessionRows,
   streakWords,
   summaryLine,
   summaryOccurrence,
@@ -431,16 +434,21 @@ const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, 
 
 // Your own figure in the challenge (D3 "53.5 km in October"), titled with
 // where you stand when the board knows ("Now 2nd in Autumn kilometres"),
-// else with the challenge's name.
+// else with the challenge's name. A tracker that stopped counting (its
+// column or total went private, P8.3) says why instead, with no figure
+// (utils/challenge.js#challengeStoppedWords).
 function challengeLine(challenge, part, st, rank = null) {
   const status = challengeSelfProgress(challenge)
   const tracker = st.trackers.find((t) => t.uri === part?.value?.tracker)
   // A measured challenge reads in the viewer's unit (D-25): "14.10 of 20 km".
-  const f = status ? readingFormat(challenge.value, status) : null
+  const f = status && !status.stopped ? readingFormat(challenge.value, status) : null
   const reading = f ? readingText(status, f.fmt, f) : ''
+  let subtitle = reading ? `${reading} ${challengePeriodWords(challenge.value?.startDate, challenge.value?.endDate)}` : undefined
+  // Its name mid-sentence; with none it reads "your tracker" (not nameOf's "This tracker").
+  if (status?.stopped) subtitle = challengeStoppedWords(status, tracker?.value?.name) || undefined
   return {
     title: <span className={s.raceTitle}>{raceTitle(challenge.value?.name, rank)}</span>,
-    subtitle: reading ? `${reading} ${challengePeriodWords(challenge.value?.startDate, challenge.value?.endDate)}` : undefined,
+    subtitle,
     color: colorIdOf(tracker),
     tracker,
   }
@@ -449,7 +457,8 @@ function challengeLine(challenge, part, st, rank = null) {
 // The summary's Bluesky post (D3 "Share to Bluesky"): each answer's reading as
 // its row shows it, and the streak when you show it on your profile (D-10).
 // A dataset's row reads "Same as Thursday", which means nothing to someone on
-// Bluesky, so its line is what the rows are ("Squat, Bench press").
+// Bluesky, so its line is what the rows are ("Squat, Bench press"), from a
+// public naming column only, else the count ("3 rows": datasetShareLine).
 // checkinSummaryPayload keeps only the public answers (the check-in alone
 // when none is); null when nothing was answered.
 function summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session }) {
@@ -458,10 +467,7 @@ function summarySharePayload({ checkin, occ, answered, st, date, today, streakTe
     const kind = cardKindFor(t)
     const entries = st.entriesByTracker[t.uri] || []
     const mine = occurrenceEntries(occ, t, entries)
-    if (substrateOf(t) === 'dataset') {
-      const names = [...new Set(sessionRows(t, mine).map((r) => r.name))]
-      return { tracker: t, text: names.join(', '), entries: mine }
-    }
+    if (substrateOf(t) === 'dataset') return { tracker: t, text: datasetShareLine(t, mine), entries: mine }
     const r = answerReading(t, kind, {
       status: 'answered',
       entries: mine,

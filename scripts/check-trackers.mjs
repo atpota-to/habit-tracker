@@ -666,6 +666,24 @@ await group('a measured Run: readings, the page, goals and words', () => {
   ok(!('unitOverride' in copy.fields[0]) && copy.fields[0].dimension === 'mass' && copy.fields[1].key === 'n', 'and every column’s pin')
   const plain = tp.foreignCopy({ name: 'X', fields: [{ key: 'a' }] })
   ok(plain.fields[0].key === 'a' && Object.keys(plain).join(',') === 'name,fields', 'a copy with no pins is untouched')
+  // P8.3: Track this too drops each column's own visibility (the copy starts
+  // at the copier's defaults, as the tracker's visibility does, D-20);
+  // Duplicate (copyTracker of your own) keeps it.
+  const cols = [
+    { key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 },
+    { key: 'hr', label: 'Heart rate', type: 'number', scale: 0, visibility: 'private' },
+    { key: 'cal', label: 'Calories', type: 'number', scale: 0, visibility: 'unlisted', unitOverride: 'kcal' },
+  ]
+  const rideRec = { name: 'Ride', inputMethod: 'form', visibility: 'public', fields: cols, rollups: [{ key: 'effort', label: 'Effort', expr: 'hr * 2' }], metrics: [{ key: 'hr', basis: 'field', field: 'hr', aggregation: 'mean', period: 'week' }] }
+  const rc = tp.foreignCopy(rideRec)
+  ok(rc.fields.every((x) => !('visibility' in x)), `a foreign copy drops column visibility: ${JSON.stringify(rc.fields)}`)
+  ok(JSON.stringify(rc.fields) === JSON.stringify([cols[0], { key: 'hr', label: 'Heart rate', type: 'number', scale: 0 }, { key: 'cal', label: 'Calories', type: 'number', scale: 0 }]), '…and keeps every other key of each column (the pin goes as before)')
+  ok(rc.fields[0] === cols[0], 'a column with neither is the same column')
+  ok(rc.rollups === rideRec.rollups && rc.metrics === rideRec.metrics && rc.visibility === 'public' && rc.name === 'Ride', 'everything else as today')
+  ok(cols[1].visibility === 'private' && cols[2].visibility === 'unlisted', 'the record copied from is untouched')
+  const unmarked = { name: 'Lifts', fields: [{ key: 'reps' }, { key: 'kg' }] }
+  ok(tp.foreignCopy(unmarked).fields === unmarked.fields, 'a form with no column visibility keeps its columns as they are')
+  ok(!('fields' in tp.foreignCopy({ name: 'Run', unit: 'km' })), 'a record with no columns gains none')
 })
 
 await group('a measured column and free text untouched', () => {
@@ -831,6 +849,45 @@ await group('metrics on a page and in the list (P8.2)', async () => {
   ok(pending.length === 3 && pending.every((t) => t.pending && t.reading === '' && t.bar === null && t.figure === ''), `pending tiles: ${json(pending.map((t) => [t.note, t.reading, t.bar]))}`)
   eq(pending.map((t) => t.note).join('|'), '||All time · at least 10 km', 'a pending tile notes its period, when its name does not say it, and its target (from the record)')
   eq(bt.metricLines(run3, null, { now }), null, 'no lines before the entries load')
+
+  // ---- hide and wait (P8.3): asked per record metric, inside the one pass,
+  // so each tile keeps its own metric's derivation.
+  const all3 = tp.metricTiles(run3, E('Run'), { now })
+  const hid = tp.metricTiles(run3, E('Run'), { now, hide: (x) => x.key === 'week' })
+  eq(hid.map((t) => t.key).join(','), 'month,longest', 'hide leaves the 2nd of 3 out')
+  ok(hid[1].metric === run3.value.metrics[2] && hid[1].text === all3[2].text && hid[1].figure === all3[2].figure && hid[1].note === all3[2].note, `the 3rd tile still carries the 3rd metric's figure (${hid[1].text})`)
+  ok(hid[0].text === all3[0].text, '…and the 1st its own')
+  const waited = tp.metricTiles(run3, E('Run'), { now, wait: (x) => x.key === 'week' })
+  eq(waited.map((t) => `${t.key}:${t.pending}`).join(','), 'month:false,week:true,longest:false', 'wait makes only its metric pending')
+  ok(waited[1].reading === '' && waited[1].figure === '' && waited[1].bar === null && waited[1].note === pending[1].note && waited[1].valueSize === pending[1].valueSize, `a waiting tile reads as an unloaded one: ${json([waited[1].note, waited[1].reading])}`)
+  ok(waited[0].text === all3[0].text && waited[2].text === all3[2].text && waited[2].bar?.value === all3[2].bar?.value, 'the others read their figures')
+  const both = tp.metricTiles(run3, E('Run'), { now, hide: (x) => x.key === 'month', wait: (x) => x.key === 'longest' })
+  eq(both.map((t) => `${t.key}:${t.pending}`).join(','), 'week:false,longest:true', 'hide and wait together')
+  ok(both[0].text === all3[1].text, '…the week its own figure')
+  eq(json(tp.metricTiles(run3, E('Run'), { now, hide: null, wait: null })), json(all3), 'null hide and wait are no options')
+  eq(json(tp.metricTiles(run3, E('Run'), { now, hide: () => false, wait: () => false })), json(all3), 'hide and wait saying no change nothing')
+  eq(tp.metricTiles(run3, E('Run'), { now, hide: () => true }), tp.metricTiles(T('Run'), E('Run'), { now }), 'every tile hidden: the one shared empty list')
+  ok(tp.metricTiles(run3, null, { now, wait: () => true }).every((t, i) => t.note === pending[i].note && t.pending), 'wait over unloaded entries: pending as before')
+  const asked = []
+  tp.metricTiles(run3, E('Run'), { now, skip: tp.figureSpec(run3, E('Run'), { now }), hide: (x) => (asked.push(x.key), false) })
+  eq(asked.join(','), 'month,longest', 'hide is asked only of a metric that would show (not a repeat of the head)')
+
+  // ---- unavailable (P8.3): where the private parts can't be read on this
+  // device, the tile says so in the input lock's words, never a wait.
+  const off = tp.metricTiles(run3, E('Run'), { now, unavailable: (x) => x.key === 'week' })
+  eq(off.map((t) => `${t.key}:${t.pending}:${!!t.unavailable}`).join(','), 'month:false:false,week:false:true,longest:false:false', 'unavailable marks only its metric, and never as pending')
+  ok(off[1].figure === '' && off[1].unit === '' && off[1].text === '' && off[1].reading === '' && off[1].bar === null, 'no figure, unit, reading or bar')
+  eq(json([off[1].note, off[1].subNote]), json(['Kept in your private space, which isn’t available here.', 'Kept in your private space, which isn’t available here.']), 'the lock’s words as its note and its row’s subtitle')
+  ok(off[0].text === all3[0].text && off[2].text === all3[2].text, 'the others read their figures')
+  eq(json(tp.metricTiles(run3, E('Run'), { now, unavailable: () => false })), json(all3), 'unavailable saying no changes nothing')
+  ok(!('unavailable' in all3[1]), 'a tile with no options carries no unavailable key')
+  eq(tp.metricTiles(run3, E('Run'), { now, wait: () => true, unavailable: () => true }).map((t) => `${t.pending}:${!!t.unavailable}`).join(','), 'true:false,true:false,true:false', 'wait wins over unavailable')
+  ok(tp.metricTiles(run3, null, { now, unavailable: () => true }).every((t) => t.pending && !t.unavailable), 'unloaded entries: pending, as before')
+  const linesAll = bt.metricLines(run3, E('Run'), { now })
+  const linesWait = bt.metricLines(run3, E('Run'), { now, wait: (x) => x.key === 'week' })
+  eq(linesWait.lines.map((l) => l.key).join(','), linesAll.lines.map((l) => l.key).filter((k) => k !== 'week').join(','), 'metricLines: a waiting line is left out')
+  eq(json(bt.metricLines(run3, E('Run'), { now, wait: () => false })), json(linesAll), 'metricLines: wait saying no changes nothing')
+  eq(bt.metricLines(run3, E('Run'), { now, wait: () => true }), null, 'metricLines: every line waiting reads as no lines')
 
   // ---- the list's lines
   const lines = bt.metricLines(run3, E('Run'), { now })

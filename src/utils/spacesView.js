@@ -10,7 +10,8 @@
 //   - the Settings row's short value (spacesRowValue): "Not available",
 //     "Just you", "2 groups";
 //   - your personal space and your groups as rows (personalWords,
-//     groupRowWords);
+//     groupRowWords), and the forms whose private columns your space keeps
+//     (formsWithPrivateColumns, D-26, P8.3);
 //   - a new group's draft: what stops Create and what the foot says
 //     (newGroupProblem, newGroupWhy), what it writes (cleanGroupDraft), and
 //     after a failed create, whether it was made (afterFailedCreate) and
@@ -29,6 +30,7 @@
 
 import { boardNote, fmtFor, ordinal, rankOrder, togetherWords } from './groups.js'
 import { clampText } from './trackerDraft.js'
+import { privateFieldKeys } from './fieldPrivacy.js'
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -129,11 +131,54 @@ export function trackersInSpace(trackers, space, spaceOf) {
 
 /**
  * The "Just you" section's reading: "Not made yet" (no personal space),
- * "Nothing in it yet", "1 tracker", "4 trackers".
+ * "Nothing in it yet", "1 tracker", "4 trackers". A form outside it may keep
+ * columns in it (D-26, P8.3: a private column's values live in the personal
+ * space), so a space holding only those never reads empty. `columns` counts
+ * those columns, which the section lists under their forms
+ * (formsWithPrivateColumns): "1 column", "2 trackers and 3 columns".
+ * `forms` (a count of forms) is the older reading, for a caller that lists
+ * no forms: "Private columns of 1 form", "2 trackers and private columns of
+ * 1 form"; `columns` wins when both are given.
  */
-export function personalWords({ exists = false, count = 0 } = {}) {
+export function personalWords({ exists = false, count = 0, forms = 0, columns = null } = {}) {
   if (!exists) return 'Not made yet'
-  return count ? plural(count, 'tracker') : 'Nothing in it yet'
+  const n = Number(count) > 0 ? Number(count) : 0
+  const c = Number(columns) > 0 ? Number(columns) : 0
+  const f = columns == null && Number(forms) > 0 ? Number(forms) : 0
+  if (!n && !c && !f) return 'Nothing in it yet'
+  if (c) return n ? `${plural(n, 'tracker')} and ${plural(c, 'column')}` : plural(c, 'column')
+  if (!f) return plural(n, 'tracker')
+  const of = `columns of ${plural(f, 'form')}`
+  return n ? `${plural(n, 'tracker')} and private ${of}` : `Private ${of}`
+}
+
+/** Names in a list: "Heart rate", "Heart rate and Power", "A, B and C", "A, B, C and 2 more". */
+export function namesWords(names = []) {
+  const list = (names || []).map((x) => String(x || '').trim()).filter(Boolean)
+  if (list.length > 3) return `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`
+  return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || ''
+}
+
+/**
+ * The forms outside a space that keep columns in your personal space (D-26,
+ * P8.3), as Just you's rows, by name: `[{ uri, name, columns, subtitle,
+ * tracker }]`, `columns` the private columns' names (a column without one
+ * reads by its key) and `subtitle` them in words ("Heart rate", "Heart rate
+ * and Power"). Archived forms too: their values are still in the space. A
+ * tracker in a space keeps every column there already, so it is a tracker
+ * row (trackersInSpace), never one of these.
+ */
+export function formsWithPrivateColumns(trackers, spaceOf) {
+  const out = []
+  for (const t of trackers || []) {
+    if (!t?.uri || spaceOf(t)) continue
+    const keys = privateFieldKeys(t)
+    if (!keys.length) continue
+    const byKey = new Map((t.value?.fields || []).filter((f) => f?.key).map((f) => [f.key, f]))
+    const columns = keys.map((k) => String(byKey.get(k)?.label || '').trim() || k)
+    out.push({ uri: t.uri, name: String(t.value?.name || '').trim() || 'Untitled', columns, subtitle: namesWords(columns), tracker: t })
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /** A group row's subtitle: "Yours · 3 members", "You’re a member · 3 members", "Yours". */

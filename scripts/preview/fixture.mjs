@@ -38,6 +38,9 @@ export const C = {
   game: `${NS}.game`,
   project: `${NS}.project`,
   entry: `${NS}.entry`,
+  // A form row's private part (P8.3, D-26): only ever in the personal space
+  // (buildSpaceFixture), never in the public repo `records` holds.
+  entryPart: `${NS}.entryPart`,
   folder: `${NS}.folder`,
   challenge: `${NS}.challenge`,
   challengeParticipant: `${NS}.challengeParticipant`,
@@ -145,15 +148,36 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 and Pace. Composes with measured (metric targets convert
 //                 with their tracker) and legacy-extra (the running clock):
 //                 P8.2
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics']
+//   private-fields  IMPLIES metrics. Ride gains a private Heart rate column
+//                 (bpm; its values never in a public entry: each row's
+//                 private part, a to.atpota.tracker.entryPart with the
+//                 entry's rkey, sits in the personal space, buildSpaceFixture)
+//                 and an off-your-profile Calories column (kcal, in the
+//                 entries), "Average heart rate" (the week's mean of Heart
+//                 rate) and "Calories this week"; nothing logged on it today,
+//                 and it joins the evening check-in last (evening:6 leaves
+//                 its workout card to do, evening:done answers it at 21:14).
+//                 Strength gains an off-your-profile RPE column with a value
+//                 on every row. "Easy rides", a public challenge of Alex's
+//                 that Ride joined, reads Heart rate (its average at most
+//                 140), so Ride has stopped counting there. The snapshot
+//                 holds the parts and Ride's rows joined with them (the
+//                 store's shape), unless built with `spaces: false` (--spaces
+//                 off: another device, or ENABLE_SPACES off): then none.
+//                 Needs --spaces or --spaces off in shoot.mjs: P8.3
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields']
+
+// A variant that brings another with it: private-fields's columns are Ride's,
+// and Ride is the metrics variant's.
+const VARIANT_IMPLIES = { 'private-fields': ['metrics'] }
 
 // The variants no-trackers and all-archived can't go with: ones that add or
 // answer trackers (no-trackers would strip them again), and each other.
 // evening:<k> and evening:done clash with both (tonight's answers need live
 // trackers). Everything else combines.
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'evening'],
-  'all-archived': ['first-run', 'no-trackers', 'metrics', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'evening'],
+  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'evening'],
 }
 
 // ---------------------------------------------------------------- rkeys / cids
@@ -242,7 +266,7 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics'].includes(f)) {
+    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields'].includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
@@ -251,7 +275,19 @@ function parseVariant(variant) {
     const bad = [...flags].filter((f) => clashes.includes(f.startsWith('evening:') ? 'evening' : f))
     if (bad.length) throw new Error(`Fixture variant "${v}" doesn't go with ${bad.join(', ')}`)
   }
+  // What a variant brings with it (after the clashes, which name what was asked).
+  for (const [v, implied] of Object.entries(VARIANT_IMPLIES)) if (flags.has(v)) for (const i of implied) flags.add(i)
   return { flags, evening }
+}
+
+/**
+ * The variant flags a `variant` string turns on, what each brings with it
+ * included ('private-fields' brings 'metrics'): a Set. Throws on an unknown
+ * variant or a clash, as buildFixture does. shoot.mjs names its shots and
+ * checks its flags with it.
+ */
+export function variantFlags(variant) {
+  return new Set(parseVariant(variant).flags)
 }
 
 // -------------------------------------------------------------------- measured
@@ -456,6 +492,155 @@ export function toMeasured(repos, { uriOf = (collection, row) => row.uri } = {})
 // What `opts.units` (shoot.mjs --units) may put on the preferences record.
 const UNIT_SYSTEMS = ['metric', 'imperial']
 
+// Each many-per-day tracker gets its own microsecond lane inside the
+// millisecond, so a reading session and a garden note logged at the same
+// wall-clock minute can never collide on one rkey.
+const LANE = { time: 0, list: 200, dataset: 400, game: 600 }
+
+// ------------------------------------------------------------------------ Ride
+// Ride, the metrics variant's form (P8.2), and with private-fields its two
+// columns that aren't public (P8.3, D-26). Its URI and rows come from here
+// alone, for buildFixture (the public entries, and the owner's snapshot with
+// the rows joined) and buildSpaceFixture (each row's private part in the
+// personal space), so the two never drift.
+
+/** When Ride was made: 45 days back, 09:00 (its URI's rkey). */
+const RIDE_CREATED_OFF = 45
+
+/** Ride's at:// URI for `did` at `now`: what buildFixture's tracker() gives it. */
+export function rideUri(did, now) {
+  return `at://${did}/${C.dataset}/${tidAt(at(now, RIDE_CREATED_OFF, 9).getTime())}`
+}
+
+/** Ride's columns: distance and moving time; with private-fields Heart rate (private) and Calories (off your profile). */
+function rideFields(privateFields) {
+  return [
+    { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+    { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
+    ...(privateFields
+      ? [
+          { key: 'hr', label: 'Heart rate', type: 'number', unit: 'bpm', scale: 0, visibility: 'private' },
+          { key: 'calories', label: 'Calories', type: 'number', unit: 'kcal', scale: 0, visibility: 'unlisted' },
+        ]
+      : []),
+  ]
+}
+
+/** Ride's private columns' keys (its part holds these). */
+const RIDE_PRIVATE = ['hr']
+
+/**
+ * Ride's rows, oldest first: `{ rkey, date, createdAt, fields }`, `fields`
+ * every column's #fieldValue in column order (Heart rate's too: the caller
+ * splits them). Five Monday-start weeks back from this one, two to four
+ * rides a week on different days, one a day: weekday commutes from about
+ * 07:40, weekend loops from about 09:30. 12 to 48 km at 18 to 27 km/h, the
+ * moving time in whole minutes. Nothing that ends after `now`. The draws are
+ * the metrics variant's (rng 91); Heart rate (124 to 154 bpm) and Calories
+ * (7 to 11 a minute) come from a stream of their own (rng 97), so without
+ * private-fields the rows are what they were. With it nothing is logged on
+ * Ride today (the evening check-in asks it), and with evening:done tonight's
+ * answer is a row at 21:14.
+ */
+function rideRows(now, { privateFields = false, evening = null } = {}) {
+  const r = rng(91)
+  const h = rng(97)
+  const today = dateKey(dayOf(now, 0))
+  const rows = []
+  const weekday0 = (now.getDay() + 6) % 7 // Mon 0 … Sun 6
+  for (let w = 0; w < 5; w++) {
+    const days = [0, 1, 2, 3, 4, 5, 6]
+    for (let i = days.length - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1))
+      ;[days[i], days[j]] = [days[j], days[i]]
+    }
+    const n = 2 + Math.floor(r() * 3)
+    for (const wd of days.slice(0, n).sort((a, b) => a - b)) {
+      const off = w * 7 + (weekday0 - wd)
+      const km = Math.round((12 + r() * 36) * 10) / 10
+      const kmh = 18 + r() * 9
+      const minutes = Math.max(1, Math.round((km / kmh) * 60))
+      const start = wd < 5 ? at(now, off, 7, 40 + Math.floor(r() * 20)) : at(now, off, 9, 30 + Math.floor(r() * 30))
+      const bpm = Math.round(124 + h() * 30)
+      const kcal = Math.round(minutes * (7 + h() * 4))
+      const end = plusMin(start, minutes)
+      if (off < 0 || end > now) continue
+      if (privateFields && dateKey(start) === today) continue
+      rows.push({
+        rkey: tidAt(start.getTime(), LANE.dataset + 80),
+        date: dateKey(start),
+        createdAt: new Date(end).toISOString(),
+        fields: [
+          { key: 'distance', value: Math.round(km * 1e6) },
+          { key: 'moving', value: minutes },
+          ...(privateFields ? [{ key: 'hr', value: bpm }, { key: 'calories', value: kcal }] : []),
+        ],
+      })
+    }
+  }
+  // Tonight's answers are written at their artboard times whatever `now`
+  // says (D3 is shot at --now 21:14), as the evening variants' others are.
+  if (privateFields && evening === 'done') {
+    const when = at(now, 0, 21, 14)
+    rows.push({
+      rkey: tidAt(when.getTime(), LANE.dataset + 81),
+      date: today,
+      createdAt: when.toISOString(),
+      fields: [
+        { key: 'distance', value: 18400000 },
+        { key: 'moving', value: 47 },
+        { key: 'hr', value: 136 },
+        { key: 'calories', value: 410 },
+      ],
+    })
+  }
+  return rows
+}
+
+/**
+ * The private parts of Ride's rows (private-fields only, else []), as the
+ * store keeps them once read from the personal space: `{ uri, cid, rkey,
+ * space, value }`, value `{ $type, entry, tracker, fields, createdAt }`
+ * naming the PUBLIC entry (never the other way round), with the entry's
+ * rkey. In the order buildSpaceFixture puts them (the order its
+ * listRecords answers). `variant` is a variant string or parsed flags.
+ */
+export function rideParts(did, now, variant) {
+  const { flags, evening } = typeof variant === 'string' || variant == null ? parseVariant(variant) : variant
+  if (!flags.has('private-fields')) return []
+  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const tracker = rideUri(did, now)
+  const out = []
+  for (const row of rideRows(now, { privateFields: true, evening })) {
+    const fields = row.fields.filter((fv) => RIDE_PRIVATE.includes(fv.key))
+    if (!fields.length) continue
+    out.push({
+      uri: `${space}/${did}/${C.entryPart}/${row.rkey}`,
+      cid: fakeCid(`${space}/${did}/${C.entryPart}/${row.rkey}`),
+      rkey: row.rkey,
+      space,
+      value: { $type: C.entryPart, entry: `at://${did}/${C.entry}/${row.rkey}`, tracker, fields, createdAt: row.createdAt },
+    })
+  }
+  return out
+}
+
+// One entry row joined with its part, in the store's shape (a copy of
+// src/utils/fieldPrivacy.js#joinPart, which check-preview-social.mjs asserts
+// it matches): `value.fields` the entry's and the part's merged in the
+// tracker's column order, and `part` the part's row plus `entryFields`, the
+// entry's own fields as stored. A row with no part comes back as it is.
+function joinedRow(row, part, columns) {
+  if (!part) return row
+  const own = Array.isArray(row.value?.fields) ? row.value.fields : null
+  const held = new Set(part.value.fields.map((fv) => fv.key))
+  const merged = [...(own || []).filter((fv) => !held.has(fv?.key)), ...part.value.fields]
+  const order = new Map(columns.map((f, i) => [f.key, i]))
+  const pos = (fv) => (order.has(fv?.key) ? order.get(fv.key) : order.size)
+  const fields = merged.map((fv, i) => [fv, i]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[1] - b[1]).map(([fv]) => fv)
+  return { ...row, value: { ...row.value, fields }, part: { ...part, entryFields: own } }
+}
+
 // -------------------------------------------------------------------- builders
 
 export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
@@ -474,8 +659,9 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const uriOf = (collection, rkey) => `at://${did}/${collection}/${rkey}`
   const today = dateKey(dayOf(now, 0))
 
+  // The public repo. Never a part: those live in the personal space.
   const records = {}
-  for (const nsid of Object.values(C)) records[nsid] = []
+  for (const nsid of Object.values(C)) if (nsid !== C.entryPart) records[nsid] = []
 
   const push = (collection, rkey, value) => {
     const row = { uri: uriOf(collection, rkey), cid: fakeCid(`${collection}/${rkey}`), value }
@@ -526,11 +712,6 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     })
   }
 
-  // Each many-per-day tracker gets its own microsecond lane inside the
-  // millisecond, so a reading session and a garden note logged at the same
-  // wall-clock minute can never collide on one rkey.
-  const LANE = { time: 0, list: 200, dataset: 400, game: 600 }
-
   // -- time: a session, value = whole seconds, category in `choice` ----------
   function session(t, start, minutes, category, seq = 0) {
     const end = plusMin(start, minutes)
@@ -559,7 +740,9 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // -- dataset: a row, NO `value`, data in `fields[]` ------------------------
-  // One lift per row: [exercise, sets, reps, kg]; kg null = bodyweight.
+  // One lift per row: [exercise, sets, reps, kg]; kg null = bodyweight. With
+  // private-fields every row carries its RPE (off your profile, in the entry).
+  const RPE = { Squat: 8, Bench: 7, Row: 7, Deadlift: 9, Press: 8, 'Chin-up': 8 }
   function lift(t, when, [ex, sets, reps, kg], seq = 0) {
     const fields = [
       { key: 'exercise', text: ex },
@@ -567,6 +750,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       { key: 'reps', value: reps },
     ]
     if (kg != null) fields.push({ key: 'weight', value: Math.round(kg * 10) })
+    if (has('private-fields')) fields.push({ key: 'rpe', value: RPE[ex] ?? 7 })
     return entry(t.uri, tidAt(when.getTime(), LANE.dataset + seq), {
       trackerKind: 'dataset',
       date: dateKey(when),
@@ -672,6 +856,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       { key: 'sets', label: 'Sets', type: 'number', scale: 0 },
       { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
       { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
+      // private-fields (P8.3): how hard it felt, off your profile.
+      ...(has('private-fields') ? [{ key: 'rpe', label: 'RPE', type: 'number', scale: 0, visibility: 'unlisted' }] : []),
     ],
     rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', unit: 'kg', scale: 0 }],
     // Three sessions a week ("2 of 3"): a weekly streak on days with rows.
@@ -1345,57 +1531,52 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // Speed (at least 25 km/h: 6.944 m/s at scale 6) and this month's Pace (at
   // most 2:30 /km: 0.15 s/m at scale 6). In no check-in, folder, board or
   // challenge. Run, Strength and Reading carry theirs in their records above.
+  // private-fields (P8.3) adds Heart rate (private: the entries never carry
+  // it, its values are the parts buildSpaceFixture puts in the personal
+  // space) and Calories (off your profile, in the entries), a metric on each,
+  // the evening check-in, and Easy rides (below). The rows are rideRows's.
+  let ride = null
   if (has('metrics')) {
-    const ride = tracker('dataset', 45, {
+    const pf = has('private-fields')
+    ride = tracker('dataset', RIDE_CREATED_OFF, {
       name: 'Ride',
       description: 'Commutes and weekend loops.',
       prompt: 'Did you ride today?',
       inputMethod: 'form',
-      fields: [
-        { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
-        { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
-      ],
+      fields: rideFields(pf),
       metrics: [
         { key: 'this-weeks-distance', label: 'This week’s distance', basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', goal: { type: 'reach', targetValue: 60000000, direction: 'increase' } },
         { key: 'longest-ride', label: 'Longest ride', basis: 'field', field: 'distance', aggregation: 'max', period: 'all' },
         { key: 'speed', label: 'Speed', basis: 'ratio', field: 'distance', over: 'moving', aggregation: 'sum', period: 'all', goal: { type: 'reach', targetValue: 6944444, direction: 'increase' } },
         { key: 'pace', label: 'Pace', basis: 'ratio', field: 'moving', over: 'distance', aggregation: 'sum', period: 'month', goal: { type: 'reach', targetValue: 150000, direction: 'decrease' } },
+        // private-fields: one metric reading a private column, one an off-your-profile one.
+        ...(pf
+          ? [
+              { key: 'average-heart-rate', label: 'Average heart rate', basis: 'field', field: 'hr', aggregation: 'mean', period: 'week' },
+              { key: 'calories-this-week', label: 'Calories this week', basis: 'field', field: 'calories', aggregation: 'sum', period: 'week' },
+            ]
+          : []),
       ],
       color: 'slate',
       icon: '🚴',
       visibility: 'public',
     })
-    // Five Monday-start weeks back from this one, two to four rides a week on
-    // different days, one a day: weekday commutes from about 07:40, weekend
-    // loops from about 09:30. 12 to 48 km at 18 to 27 km/h, the moving time
-    // in whole minutes. Nothing that ends after `now`.
-    const r = rng(91)
-    const weekday0 = (now.getDay() + 6) % 7 // Mon 0 … Sun 6
-    for (let w = 0; w < 5; w++) {
-      const days = [0, 1, 2, 3, 4, 5, 6]
-      for (let i = days.length - 1; i > 0; i--) {
-        const j = Math.floor(r() * (i + 1))
-        ;[days[i], days[j]] = [days[j], days[i]]
-      }
-      const n = 2 + Math.floor(r() * 3)
-      for (const wd of days.slice(0, n).sort((a, b) => a - b)) {
-        const off = w * 7 + (weekday0 - wd)
-        const km = Math.round((12 + r() * 36) * 10) / 10
-        const kmh = 18 + r() * 9
-        const minutes = Math.max(1, Math.round((km / kmh) * 60))
-        const start = wd < 5 ? at(now, off, 7, 40 + Math.floor(r() * 20)) : at(now, off, 9, 30 + Math.floor(r() * 30))
-        const end = plusMin(start, minutes)
-        if (off < 0 || end > now) continue
-        entry(ride.uri, tidAt(start.getTime(), LANE.dataset + 80), {
-          trackerKind: 'dataset',
-          date: dateKey(start),
-          fields: [
-            { key: 'distance', value: Math.round(km * 1e6) },
-            { key: 'moving', value: minutes },
-          ],
-          visibility: ride.value.visibility,
-          createdAt: iso(end),
-        })
+    // The PUBLIC entry of each row: every value but a private column's.
+    for (const row of rideRows(now, { privateFields: pf, evening: variant.evening })) {
+      const e = entry(ride.uri, row.rkey, {
+        trackerKind: 'dataset',
+        date: row.date,
+        fields: row.fields.filter((fv) => !RIDE_PRIVATE.includes(fv.key)),
+        visibility: ride.value.visibility,
+        createdAt: row.createdAt,
+      })
+      // evening:done answers Ride tonight (21:14), inside the occurrence.
+      if (row.date === today && variant.evening === 'done') {
+        const occ = occurrences.find((o) => o.value.checkin === 'evening' && o.value.date === today)
+        if (occ) {
+          occ.value.answered = [...(occ.value.answered || []), ride.uri]
+          occ.value.entries = [...(occ.value.entries || []), e.uri]
+        }
       }
     }
   }
@@ -1469,7 +1650,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const setupCreated = at(now, HISTORY + 1, 21)
   const checkinList = [
     { id: 'morning', name: 'Morning', trackers: MORNING.map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
-    { id: 'evening', name: 'Evening', trackers: EVENING.map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
+    // private-fields: Ride asked last, added this evening before it asks.
+    { id: 'evening', name: 'Evening', trackers: [...EVENING, ...(has('private-fields') && ride ? [ride] : [])].map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
     // Paused: live, it would ask for Mood by day and contradict D4's "Not
     // rated yet". Mood stays in the evening too.
     {
@@ -1489,7 +1671,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     $type: C.checkins,
     checkins: checkinList,
     createdAt: iso(setupCreated),
-    updatedAt: iso(has('count') ? at(now, 6, 9) : setupCreated),
+    updatedAt: iso(has('private-fields') && ride ? at(now, 0, 18) : has('count') ? at(now, 6, 9) : setupCreated),
   }
   const checkinsRow = push(C.checkins, 'self', checkinsValue)
 
@@ -1599,6 +1781,24 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     visibility: 'public',
   })
   join(readEveryDay, reading, 18)
+  // private-fields (P8.3): a challenge Ride joined while Heart rate was
+  // public; it reads Heart rate (the average at most 140), which is private
+  // now, so Ride has stopped counting there (utils/challenge.js's stopped
+  // state). Its template is Ride's columns without their visibility (a
+  // challenge's #field never carries it).
+  if (has('private-fields') && ride) {
+    const easyRides = challenge(16, {
+      name: 'Easy rides',
+      description: 'Keep the average heart rate under 140 through October.',
+      substrate: 'dataset',
+      goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', direction: 'decrease', targetValue: 140 },
+      template: { inputMethod: 'form', fields: ride.value.fields.map(({ visibility: _v, ...f }) => f) },
+      startDate: noonOff(17),
+      endDate: noonOff(-13),
+      visibility: 'public',
+    })
+    join(easyRides, ride, 15)
+  }
 
   // ----------------------------------------------------- follows and blocks
   // Deterministic rkeys, exactly as trackerStore.followUser / blockUser write.
@@ -1701,11 +1901,24 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   if (checkins) storage[CHECKIN_DEVICE_KEYS.settings(did)] = JSON.stringify(deviceSettings)
   if (Object.keys(later).length) storage[CHECKIN_DEVICE_KEYS.later(did)] = JSON.stringify(later)
 
+  // private-fields: the store, once it has read the personal space, holds
+  // Ride's parts and its rows joined with them, and so does what it saved;
+  // `spaces: false` (--spaces off) is a device where spaces don't work: no
+  // parts, the rows as the public entries alone.
+  let entryParts = []
+  if (has('private-fields') && opts.spaces !== false) {
+    entryParts = rideParts(did, now, variant)
+    const t = trackers.find((x) => x.uri === ride?.uri)
+    const byRkey = new Map(entryParts.map((p) => [p.rkey, p]))
+    if (t && entriesByTracker[t.uri]) entriesByTracker[t.uri] = entriesByTracker[t.uri].map((e) => joinedRow(e, byRkey.get(e.rkey), t.value.fields))
+  }
+
   // The localStorage snapshot trackerStore paints from before its first read
   // (key `tracker-cache-v2-<did>`; exactly the keys of trackerStore.persist()).
   const snapshot = {
     trackers,
     entriesByTracker,
+    entryParts,
     folders,
     challenges,
     participations,
@@ -1779,11 +1992,16 @@ export const SPACE_MEMBERS = [
 // units. With `metrics` (P8.2) Rowan's Crew km carries "This month"
 // (space:Rowan/Crew km, read through RemoteTracker) and Alex's "Longest run"
 // (space:"Crew km"; not "This month", which would print the head's "So far"
-// again, every run of Alex's being this month); Imani's carries none.
-// Without either the output is what it always was.
+// again, every run of Alex's being this month); Imani's carries none. With
+// `private-fields` (P8.3, which brings metrics) the personal space also
+// holds the private parts of Ride's public rows: one
+// to.atpota.tracker.entryPart per row, with the entry's rkey, naming the
+// entry and Ride (rideParts, the same rows buildFixture writes). Without any
+// of them the output is what it always was.
 export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const iso = (d) => new Date(d).toISOString()
-  const flags = String(opts.variant || '').split(',').map((s) => s.trim())
+  const variant = parseVariant(opts.variant)
+  const flags = [...variant.flags]
   const groupSkey = tidAt(at(now, 30, 9).getTime())
   const personalUri = `at://${did}/space/${SPACE_NS.personal}/self`
   const groupUri = `at://${did}/space/${SPACE_NS.group}/${groupSkey}`
@@ -1832,6 +2050,11 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
       updatedAt: iso(when),
     })
   }
+
+  // ---- private-fields: Ride's heart rates, each row's private part. Only
+  //      here, in Alex's own repo in the personal space: never in a group
+  //      space, never in the public repo.
+  for (const part of rideParts(did, now, variant)) put(personalUri, did, C.entryPart, part.rkey, part.value)
 
   // ---- the group space: its descriptor (the folder that names it) and a
   //      shared track the crew logs into

@@ -78,6 +78,12 @@ button.row {
 
 .reading {
   flex: none;
+  /* A long reading (a journal's note) gives way to the name, never the
+     name to it ("Garden log" a letter a line). */
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
 }

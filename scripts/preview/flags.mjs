@@ -1,7 +1,9 @@
 // The harness's run-wide flags beyond the fixture (README.md "Flags"): the
 // file-name suffix they add, the fake BFF's answers they change, the writes
-// they record, --pds's people's PDS failing, --units's systems, and the
-// `choose:` and `--absent` steps and the settle after a step; and signed out
+// they record (--writes keeps them whole), --pds's people's PDS failing,
+// --units's systems, --spaces off and what --variant private-fields needs
+// (P8.3), and the `choose:` and `--absent` steps and the settle after a
+// step; and signed out
 // (--logged-out, P6.19) the names, screen keys and addresses the gate
 // decides, the BFF's 401s and the fake /oauth/login with its sign-in nonce.
 // Kept out of shoot.mjs so that file only gains the calls.
@@ -18,6 +20,39 @@ import { publicPageOf } from '../../src/app/nav.js'
 // What the OAuth trip puts on the way back and initialize() takes off the
 // address (the sign-in's `signin` nonce among them), as the app reads them.
 import { CALLBACK_PARAMS, readCallbackQuery } from '../../oauth-client-backend.js'
+
+/**
+ * --spaces [on|off] (P8.3): `{ mode, next }`, `mode` 'on' (serve atproto
+ * Spaces: the bare flag) or 'off' (serve none, as a plain run does, and say
+ * so: a device where spaces don't work, for --variant private-fields), and
+ * `next` the index of the last word read. The word is the flag's only when
+ * it is exactly on or off: a target is a path or a shortcut, never either.
+ */
+export const SPACES_MODES = ['on', 'off']
+export function parseSpaces(argv, i) {
+  const word = argv[i + 1]
+  if (SPACES_MODES.includes(word)) return { mode: word, next: i + 1 }
+  return { mode: 'on', next: i }
+}
+
+/**
+ * --variant private-fields keeps Ride's heart rates in the personal space,
+ * so a run needs it served (--spaces) or said not to be (--spaces off):
+ * the problem's words, or null. `variantFlags` is fixture.mjs's (what a
+ * variant brings with it; an unknown variant is left for buildFixture to
+ * refuse).
+ */
+export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags }) {
+  if (!variant || spaces || spacesOff) return null
+  let flags
+  try {
+    flags = variantFlags(variant)
+  } catch {
+    return null
+  }
+  if (!flags.has('private-fields')) return null
+  return "--variant private-fields needs --spaces (its heart rates are parts in the personal space, which only --spaces serves), or --spaces off for a device where spaces don't work"
+}
 
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
 export const STRIPE_MODES = ['off', 'configured', 'supporter']
@@ -578,6 +613,34 @@ export function describeWrite(route, { http, xrpc, postData }) {
   if (route.startsWith('/api/stripe/create-')) return `stripe ${route.slice('/api/stripe/'.length)} -> ${stripeUrl(route, postData)} (not followed)`
   if (route.startsWith('/push/') && http !== 'GET') return clip(`push ${http} ${route} ${postData || ''}`)
   return null
+}
+
+/**
+ * --writes: one PDS write the app made through the fake BFF as a row of
+ * <out>/writes.jsonl, WHOLE (never clipped, unlike describeWrite's line), or
+ * null for anything else: `{ xrpc, public, space?, collection, rkey, record?,
+ * writes? }`. `public` is true for the account's public repo
+ * (com.atproto.repo.*) and false for a write into a space
+ * (com.atproto.space.*, `space` the space's URI: a private part, P8.3), so a
+ * privacy check can grep the public writes alone for a private value or a
+ * space URI.
+ */
+export function writeRow(route, { xrpc, postData }) {
+  if (route !== '/oauth/proxy' || !xrpc) return null
+  if (!/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc)) return null
+  let body = {}
+  try {
+    body = JSON.parse(postData || '{}')
+  } catch {}
+  return {
+    xrpc,
+    public: xrpc.startsWith('com.atproto.repo.'),
+    ...(body.space ? { space: body.space } : {}),
+    collection: body.collection ?? null,
+    rkey: body.rkey ?? null,
+    ...(body.record !== undefined ? { record: body.record } : {}),
+    ...(body.writes !== undefined ? { writes: body.writes } : {}),
+  }
 }
 
 /**

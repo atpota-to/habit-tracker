@@ -16,6 +16,9 @@ import { fileURLToPath } from 'node:url'
 import * as X from '../src/utils/trackerMetrics.js'
 import { deriveGoalStatus } from '../src/utils/goals.js'
 import { TEMPLATE_KEYS, templateFromTracker } from '../src/utils/challenge.js'
+import { metricTiles } from '../src/utils/trackerPage.js'
+import { metricShownToOthers, viewerRows } from '../src/utils/fieldPrivacy.js'
+import { setUnitsViewer } from '../src/utils/units.js'
 
 let failures = 0
 let checks = 0
@@ -681,6 +684,48 @@ group('readings that don’t add up, and targets at or below zero', () => {
 group('copies: a challenge template carries no metrics', () => {
   ok(!TEMPLATE_KEYS.includes('metrics'), 'TEMPLATE_KEYS leaves metrics out')
   ok(!('metrics' in templateFromTracker(run({ metrics: [metric()] }))), 'templateFromTracker drops them')
+})
+
+group('tiles someone else sees (P8.3): a metric reading a private column is left out', () => {
+  // trackerPage.js#metricTiles with RemoteTracker's `hide`: metricShownToOthers.
+  setUnitsViewer({ system: 'metric', did: null })
+  try {
+    const withVis = (hr) => {
+      const t = ride()
+      const fields = t.value.fields.map((f) => (f.key === 'hr' && hr ? { ...f, visibility: hr } : f))
+      const metrics = [
+        metric({ key: 'week-km', label: 'This week’s distance', basis: 'field', field: 'distance', aggregation: 'sum', period: 'week' }),
+        metric({ key: 'avg-hr', label: 'Average heart rate', basis: 'field', field: 'hr', aggregation: 'mean', period: 'week' }),
+        { ...pace, label: 'Pace' },
+      ]
+      return { ...t, value: { ...t.value, visibility: 'public', fields, metrics } }
+    }
+    const rows = [trip('2026-10-12', 5, 25, [{ key: 'hr', value: 150 }]), trip('2026-10-14', 10, 40, [{ key: 'hr', value: 140 }])]
+    const hide = (t) => (m) => !metricShownToOthers(t, m)
+    const keys = (tiles) => tiles.map((x) => x.key).join(',')
+    // Unchanged without options, and with a hide that hides nothing.
+    const pub = withVis(null)
+    const plain = metricTiles(pub, rows, { now: NOW })
+    eq(keys(plain), 'week-km,avg-hr,pace', 'no options: every tile')
+    eq(JSON.stringify(metricTiles(pub, rows, { now: NOW, hide: hide(pub) })), JSON.stringify(plain), 'a form with no private column: hide changes nothing')
+    // Heart rate private: its tile goes for anyone else, Pace stays with its own figure.
+    const priv = withVis('private')
+    eq(keys(metricTiles(priv, rows, { now: NOW })), 'week-km,avg-hr,pace', 'the owner (no options) sees every tile')
+    const theirs = metricTiles(priv, viewerRows(priv, rows), { now: NOW, hide: hide(priv) })
+    eq(keys(theirs), 'week-km,pace', 'someone else: the Average heart rate tile is gone')
+    const pacePlain = plain.find((x) => x.key === 'pace')
+    const paceTheirs = theirs.find((x) => x.key === 'pace')
+    eq([paceTheirs.text, paceTheirs.metric === priv.value.metrics[2]], [pacePlain.text, true], 'the Pace tile stays, its own metric and figure')
+    eq(theirs[0].text, plain[0].text, 'the distance tile too')
+    ok(!JSON.stringify(theirs).includes('145'), 'no heart rate figure anywhere in their tiles')
+    // Off your profile is shown on the tracker's page; in a group's space every column is.
+    eq(keys(metricTiles(withVis('unlisted'), rows, { now: NOW, hide: hide(withVis('unlisted')) })), 'week-km,avg-hr,pace', 'an off-your-profile column’s metric stays')
+    const GROUP = `at://${ME}/space/to.atpota.tracker.group/3kg`
+    const grp = { ...priv, uri: `${GROUP}/${ME}/to.atpota.tracker.dataset/3kride`, space: GROUP }
+    eq(keys(metricTiles(grp, viewerRows(grp, rows), { now: NOW, hide: hide(grp) })), 'week-km,avg-hr,pace', 'a tracker in a group space shows everything')
+  } finally {
+    setUnitsViewer({ system: null, did: null })
+  }
 })
 
 group('pure: no state, hooks, ui or app; never sets the units viewer or reads the clock', () => {

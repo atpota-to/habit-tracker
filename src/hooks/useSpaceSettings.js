@@ -3,7 +3,8 @@
 //
 //   const m = useSpaceSettings()
 //   m.gate       utils/spacesView.js#spaceGate: 'checking' | 'ready' | 'off' (+ words)
-//   m.personal   { uri, exists, trackers, words }  your own space ("Just you")
+//   m.personal   { uri, exists, trackers, forms, words }  your own space ("Just you";
+//                `forms`: the forms outside it whose private columns it keeps, D-26)
 //   m.groups     useGroupRows' rows (name, members, mine), yours first
 //   m.recheck()  re-probe both gates (refreshSpaces({ force: true })), then
 //                say what changed in `m.said` ({ text, quiet }: recheckWords;
@@ -19,6 +20,7 @@ import { ensurePersonalSpace, getSpaceState, refreshSpaces, useSpaces } from '..
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
 import { personalWords, recheckWords, spaceGate, trackersInSpace } from '../utils/spacesView.js'
+import { hasPrivateColumns } from '../utils/fieldPrivacy.js'
 import { useGroupRows } from './useGroups.js'
 import { useMinute } from './useMinute.js'
 
@@ -38,7 +40,8 @@ export function useSpaceSettings() {
   const gate = spaceGate(sp, { online })
   const personal = useMemo(() => {
     const list = trackersInSpace(trackers, sp.personal, spaceOf).sort((a, b) => String(a.value?.name || '').localeCompare(String(b.value?.name || '')))
-    return { uri: sp.personal || null, exists: !!sp.personal, trackers: list, words: personalWords({ exists: !!sp.personal, count: list.length }) }
+    const forms = (trackers || []).filter((t) => !spaceOf(t) && hasPrivateColumns(t)).length
+    return { uri: sp.personal || null, exists: !!sp.personal, trackers: list, forms, words: personalWords({ exists: !!sp.personal, count: list.length, forms }) }
   }, [trackers, sp.personal])
   const groups = useMemo(() => [...rows.groups].sort((a, b) => Number(b.mine) - Number(a.mine)), [rows.groups])
 

@@ -1,11 +1,19 @@
 // New tracker's four steps (D7 to D10, DD4). Each is the body of the flow's
 // form; NewTracker.jsx owns the frame (the FocusBar, the step list, the foot
 // and the preview) and the draft (hooks/useCreateTracker.js).
+//
+// A form's columns say who can see them in step 2 (P8.3), drawn against the
+// account default before step 4 picks the tracker's own. A column that read
+// Off your profile there and holds no choice of its own follows the tracker,
+// so when step 4 makes it Public the line under Who can see it names the
+// columns that go public with it (`ColumnsFollowNote`), which their cards,
+// two steps back, can't show from here.
 import { useId, useMemo, useState } from 'react'
 import { ChoiceCard, ChoiceGroup, Icons, List, ListRow, RowIcon, SearchField } from '../../ui'
 import { focusSearch, useShortcuts } from '../../app/keyboard.js'
 import { PRESETS } from '../../constants/onboardingPresets.js'
 import { AUTO_KIND, KINDS, draftFromIdea, ideaWords, kindById, kindOf, pickKind, searchIdeas } from '../../utils/trackerForm.js'
+import { ownFieldVisibility } from '../../utils/fieldPrivacy.js'
 import { colorIdOf, draftAsTracker } from '../../utils/trackerGlyph.js'
 import { ColourField, NameField, PromptField } from '../tracker/settings/DetailsFields.jsx'
 import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
@@ -16,6 +24,7 @@ import { CheckinChoice, ENGAGEMENT_SPACE_REASON, EngagementChoice, FolderChoice,
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { PreviewCard } from './Preview.jsx'
 import s from './Create.module.css'
+import f from '../tracker/settings/Form.module.css'
 
 // A kind's own icon, for D7's kind cards only: an idea (and the preview)
 // wears the glyph of the tracker it makes (TrackerGlyph).
@@ -143,19 +152,63 @@ export function folderProps(c) {
   return { folders: c.folders, value: c.folderIds, onChange: c.setFolderIds, newFolder: c.newFolder, onNewFolder: c.setNewFolder, inSpace: c.inSpace }
 }
 
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
+const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+/**
+ * The form columns that follow the tracker's Who can see it (P8.3): named
+ * columns with no choice of their own, when step 2 drew their choice capped
+ * (the account default isn't Public and the choice was offered, so they read
+ * Off your profile there). [] for anything else, so every other tracker's
+ * step 4 draws what it did.
+ */
+export function followingColumns(c) {
+  if (kindOf(c?.draft) !== 'form' || c.defaultVisibility === 'public' || !c.form?.privacy?.privateOffered) return []
+  const rows = Array.isArray(c.draft.config?.fields) ? c.draft.config.fields : []
+  return rows.filter((r) => r && ownFieldVisibility(r) === 'public' && String(r.label || '').trim()).map((r) => String(r.label).trim())
+}
+
+/**
+ * The line under the tracker's Who can see it: "Calories will be public
+ * too." ("Calories and Notes", "Four columns") while it is Public, and
+ * nothing otherwise. A status, so choosing Public says it. Drawn only for
+ * a form whose columns follow it (`followingColumns`).
+ */
+export function ColumnsFollowNote({ c }) {
+  const names = followingColumns(c)
+  if (!names.length) return null
+  const who = names.length <= 3 ? andList(names) : `${COUNT_WORDS[names.length] || names.length} columns`
+  const words = c.visibility === 'public' ? `${who} will be public too.` : ''
+  return (
+    <p role="status" className={words ? f.note : 'sr'}>
+      {words}
+    </p>
+  )
+}
+
 /** Step 4 (D10): which check-ins ask for it, who can see it and reply, and its folders. */
 export function WhoStep({ c }) {
+  const visibility = (
+    <VisibilityChoice
+      value={c.visibility}
+      onChange={c.setVisibility}
+      fallback={c.defaultVisibility}
+      spaces={c.spaces}
+      spaceUri={c.spaceUri}
+      onSpace={c.setSpaceUri}
+    />
+  )
   return (
     <>
       <CheckinChoice checkins={c.checkins} device={c.device} value={c.checkinIds} onChange={c.setCheckinIds} blocked={c.checkinsBlocked} />
-      <VisibilityChoice
-        value={c.visibility}
-        onChange={c.setVisibility}
-        fallback={c.defaultVisibility}
-        spaces={c.spaces}
-        spaceUri={c.spaceUri}
-        onSpace={c.setSpaceUri}
-      />
+      {followingColumns(c).length ? (
+        <div className={f.tight}>
+          {visibility}
+          <ColumnsFollowNote c={c} />
+        </div>
+      ) : (
+        visibility
+      )}
       <EngagementChoice value={c.draft.engagement} onChange={(engagement) => c.patch({ engagement })} defaultEngagement={c.defaultEngagement} blocked={c.inSpace ? ENGAGEMENT_SPACE_REASON : ''} />
       <FolderChoice {...folderProps(c)} />
     </>

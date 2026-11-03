@@ -74,6 +74,7 @@ import {
   SPACE_MEMBERS,
   buildFixture,
   buildSpaceFixture,
+  variantFlags as fixtureVariantFlags,
 } from './fixture.mjs'
 // Framework-free and importable from Node (check-tokens.mjs does the same):
 // the harness seeds exactly the key the app reads.
@@ -109,7 +110,9 @@ import {
   parsePds,
   parseReferrals,
   parseShare,
+  parseSpaces,
   parseUnits,
+  privateFieldsProblem,
   preloadModules,
   serverEnv,
   serverEnvProblems,
@@ -118,6 +121,7 @@ import {
   signedOutRefusal,
   signedOutScreen,
   watchScripts,
+  writeRow,
 } from './flags.mjs'
 // --axe, --aria, --focus-walk: accessibility checks of the screen as shot.
 import { ariaText, axeLines, axeReport, focusLines, focusWalk, loadAxe, parseA11yFlag, runAxe } from './a11y.mjs'
@@ -215,7 +219,12 @@ Flags
                        device), measured (Run, Weight, Strength's weight and Autumn kilometres in
                        base units; with --social everyone's km, with --spaces Crew km), metrics
                        (metrics on Run, Strength and Reading, plus Ride, a dataset with four:
-                       detail:Ride; with --social Mira's Run, with --spaces Crew km);
+                       detail:Ride; with --social Mira's Run, with --spaces Crew km),
+                       private-fields (brings metrics; needs --spaces or --spaces off: Ride's
+                       private Heart rate, its parts in the personal space, and off-your-profile
+                       Calories, Strength's off-your-profile RPE, Ride in the evening check-in,
+                       challenge:Easy rides, where Ride stopped counting; with --social
+                       detail:Mira/Swim, her form with a private and an off-your-profile column);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
@@ -261,7 +270,11 @@ Flags
                        (src/utils/updateGate.js) holds the boot screen; the shot waits until it
                        says "Updating the app". Signed in the shell's shape, with --logged-out the
                        plain page
-  --spaces             serve atproto Spaces (the space: grant, two spaces, /spaces/read)
+  --spaces [off]       serve atproto Spaces (the space: grant, two spaces, /spaces/read);
+                       \`--spaces off\` serves none, as plain runs do (no grant, no space XRPC), and
+                       says so: a device where spaces don't work (ENABLE_SPACES off, another
+                       host) for --variant private-fields, its snapshot without the parts.
+                       The file name says -with-spaces or -spaces-off
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
@@ -328,6 +341,10 @@ Flags
                        (nothing is shot)
   --out <dir>          default scripts/preview/out
   --keep               keep the dev server running on exit (prints the URL)
+  --writes             write <out>/writes.jsonl: every PDS write the app made through the fake
+                       BFF, whole, one JSON line each ({ shot, status, xrpc, public, space?,
+                       collection, rkey, record }; public false for a write into a space), so a
+                       privacy check can grep the public writes and posts
   --verbose            echo every console message, page error and failed request, every write,
                        where each --goto landed, and each page a listRecords on the people's
                        PDS answered
@@ -388,6 +405,7 @@ function parseArgs(argv) {
     expect: null,
     expectPath: null,
     spaces: false,
+    spacesOff: false, // --spaces off: none served, and said so (private-fields)
     social: false,
     appview: null,
     pds: null,
@@ -416,6 +434,7 @@ function parseArgs(argv) {
     list: false,
     keep: false,
     verbose: false,
+    writes: false, // --writes: <out>/writes.jsonl
     help: false,
   }
   for (let i = 0; i < argv.length; i++) {
@@ -471,7 +490,13 @@ function parseArgs(argv) {
         i++
         o.safeArea = { top: Number(m[1]), bottom: Number(m[2]) }
       } else o.safeArea = { top: 59, bottom: 34 }
-    } else if (a === '--spaces') o.spaces = true
+    } else if (a === '--spaces') {
+      // `--spaces off` (P8.3): the word is the flag's, never a target.
+      const { mode, next } = parseSpaces(argv, i)
+      i = next
+      o.spaces = mode === 'on'
+      o.spacesOff = mode === 'off'
+    }
     else if (a === '--social') o.social = true
     else if (a === '--appview') {
       o.appview = val()
@@ -513,6 +538,7 @@ function parseArgs(argv) {
     else if (a === '--list') o.list = true
     else if (a === '--keep') o.keep = true
     else if (a === '--verbose') o.verbose = true
+    else if (a === '--writes') o.writes = true
     else if (a === '-h' || a === '--help') o.help = true
     else if (a.startsWith('--')) throw new Error(`Unknown flag ${a} (see --help)`)
     else o.targets.push(a)
@@ -529,6 +555,10 @@ function parseArgs(argv) {
   if (o.cold == null) o.cold = !!o.firstLoad
   if (o.preload == null) o.preload = o.offline
   if (o.all && o.firstLoad) throw new Error('--all checks every route lands on its screen; --first-load keeps them from loading (shoot the routes you want instead)')
+  // --variant private-fields: its parts live in the personal space, so it
+  // needs it served (--spaces) or said not to be (--spaces off).
+  const pfProblem = privateFieldsProblem({ variant: o.variant, spaces: o.spaces, spacesOff: o.spacesOff, variantFlags: fixtureVariantFlags })
+  if (pfProblem) throw new Error(pfProblem)
   if (o.all) {
     const clash = [
       o.targets.length && 'targets',
@@ -538,6 +568,7 @@ function parseArgs(argv) {
       o.booting && '--booting',
       o.updating && '--updating',
       o.spaces && '--spaces',
+      o.spacesOff && '--spaces off',
       o.expect && '--expect',
       o.expectPath && '--expect-path',
     ].filter(Boolean)
@@ -1252,7 +1283,7 @@ function phaseFor(sc) {
 const phaseOk = (app, phase) => (Array.isArray(phase) ? phase.includes(app) : app === phase)
 const phaseWords = (phase) => (Array.isArray(phase) ? phase.join('" or "') : phase)
 
-const scenarioKey = (sc) => JSON.stringify([!!sc.loggedOut, !!sc.booting, sc.variant || 'artboard', !!sc.spaces])
+const scenarioKey = (sc) => JSON.stringify([!!sc.loggedOut, !!sc.booting, sc.variant || 'artboard', !!sc.spaces, !!sc.spacesOff])
 
 // A target's file name under a scenario, so shots of the same path in
 // different states never overwrite each other. `explicit`: the target named
@@ -1278,6 +1309,8 @@ function baseScenarioName(name, path, sc, explicit = false) {
   // Not a bare '-spaces': '/settings' under --spaces would then be
   // settings-spaces, the name '/settings/spaces' has without it.
   if (sc.spaces && !n.startsWith('space-')) n += '-with-spaces'
+  // --spaces off: the same address shot where spaces don't work.
+  if (sc.spacesOff) n += '-spaces-off'
   return n
 }
 
@@ -1432,20 +1465,25 @@ async function main() {
   // are Mira's.
   const targetFixture = opts.variant ? buildFixture(PREVIEW_DID, now, { variant: opts.variant }) : baseFixture
   // A tracker the metrics variant adds (Ride) is named too, so its shots
-  // read tracker-ride-…, not dataset-<rkey>-…. Only those: a tracker an
-  // older variant adds (journal's Sky, connected's Posts) keeps its
-  // <collection>-<rkey> name, as before P8.2, so shots pair across it.
-  const variantFlags = String(opts.variant || '')
-    .split(',')
-    .map((f) => f.trim())
-    .filter(Boolean)
-  if (variantFlags.includes('metrics')) {
-    const rest = variantFlags.filter((f) => f !== 'metrics').join(',') || 'artboard'
-    const without = new Set(buildFixture(PREVIEW_DID, now, { variant: rest }).snapshot.trackers.map((t) => t.rkey || splitUri(t.uri)?.rkey))
-    for (const t of targetFixture.snapshot.trackers) {
-      const rkey = t.rkey || splitUri(t.uri)?.rkey
-      if (!without.has(rkey) && !names.has(rkey)) names.set(rkey, { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
+  // read tracker-ride-…, not dataset-<rkey>-…, and so is the challenge
+  // private-fields adds (Easy rides: challenge-easy-rides-…). Only those: a
+  // tracker an older variant adds (journal's Sky, connected's Posts) keeps
+  // its <collection>-<rkey> name, as before P8.2, so shots pair across it.
+  // private-fields brings metrics (fixture.mjs#variantFlags).
+  const NAMED_VARIANTS = ['metrics', 'private-fields']
+  const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
+  if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
+    const rest = variantFlags.filter((f) => !NAMED_VARIANTS.includes(f)).join(',') || 'artboard'
+    const plain = buildFixture(PREVIEW_DID, now, { variant: rest }).snapshot
+    const without = new Set([...plain.trackers, ...plain.challenges].map((t) => t.rkey || splitUri(t.uri)?.rkey))
+    const nameNew = (list, kind) => {
+      for (const t of list) {
+        const rkey = t.rkey || splitUri(t.uri)?.rkey
+        if (!without.has(rkey) && !names.has(rkey)) names.set(rkey, { kind, name: t.value.name, collection: collectionOf(t.uri) })
+      }
     }
+    nameNew(targetFixture.snapshot.trackers, 'tracker')
+    nameNew(targetFixture.snapshot.challenges, 'challenge')
   }
   const baseSocial = opts.social || opts.loggedOut || opts.all ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
@@ -1461,7 +1499,7 @@ async function main() {
   // --preload: the lazy screens' module URLs, read off the route table.
   const lazyUrls = opts.preload ? lazyModuleUrls(ROOT) : []
 
-  const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces }
+  const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces, spacesOff: opts.spacesOff }
   // --expect-path: a path or a shortcut, the address every target must end at.
   const expectPath = opts.expectPath ? resolvePath(opts.expectPath, targetFixture, opts.spaces ? baseSpaces : null, baseSocial) : null
   const jobs = opts.all
@@ -1530,6 +1568,8 @@ async function main() {
   const problems = []
   const notes = []
   const written = []
+  // --writes: every PDS write, whole, for <out>/writes.jsonl.
+  const writesLog = []
   // --axe / --aria / --focus-walk: what the run found, for the last line.
   const a11y = { axe: 0, axeFailing: 0, aria: 0, walks: 0, stops: 0, walkFailing: 0 }
 
@@ -1541,11 +1581,13 @@ async function main() {
     const phase = phaseFor(scenario)
     const label = `[${sizeName} ${themeLabel}${scenario.loggedOut ? ' signed-out' : ''}${scenario.booting ? ' booting' : ''}${
       scenario.variant !== 'artboard' ? ` ${scenario.variant}` : ''
-    }${scenario.spaces ? ' spaces' : ''}]`
+    }${scenario.spaces ? ' spaces' : ''}${scenario.spacesOff ? ' spaces-off' : ''}]`
 
     // --units metric|imperial: the account's choice, on its preferences
     // record; device:<system> leaves the record without one.
-    const fixture = buildFixture(PREVIEW_DID, now, { theme, variant: scenario.variant, units: opts.units && !opts.units.device ? opts.units.system : undefined })
+    // --spaces off: the snapshot this device saved holds no private parts
+    // (private-fields; nothing else differs).
+    const fixture = buildFixture(PREVIEW_DID, now, { theme, variant: scenario.variant, units: opts.units && !opts.units.device ? opts.units.system : undefined, spaces: !scenario.spacesOff })
     // --share: one tracker posts as you log, and posting isn't paused (before
     // the repo, the snapshot and the social fixture read the records). A
     // fixture with no trackers (--all's first-run row) is left as it is; the
@@ -1785,8 +1827,11 @@ async function main() {
             : firstLoad === 'fail'
               ? firstLoadFailure()
               : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState })
-        // Every write the app makes lands in the fake PDS (and is echoed with --verbose).
+        // Every write the app makes lands in the fake PDS (and is echoed with
+        // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
+        const row = opts.writes && writeRow(bffRoute, { xrpc, postData: req.postData() })
+        if (row) writesLog.push({ shot: `${label} ${currentPath}`, status: res.status, ...row })
         const refusedBy = refused ? 'signed out' : url.pathname.endsWith('/moderation/report') ? '--report' : '--fail-writes'
         if (wrote) console.log(`    ${label} ${currentPath} ${res.status >= 400 ? `was refused (${res.status}, ${refusedBy})` : 'wrote'} ${wrote}`)
         await route.fulfill(res)
@@ -2073,6 +2118,10 @@ async function main() {
   }
 
   if (opts.keep && server) console.log(`\nDev server left running at ${server.origin} (VITE_BACKEND_URL=${server.origin}${BFF_PATH})`)
+  if (opts.writes) {
+    writeFileSync(join(outDir, 'writes.jsonl'), writesLog.map((w) => JSON.stringify(w)).join('\n') + (writesLog.length ? '\n' : ''))
+    console.log(`  --writes: ${writesLog.length} write(s) (${writesLog.filter((w) => w.public).length} public) in ${join(outDir, 'writes.jsonl')}`)
+  }
   for (const n of notes) console.log(`  note: ${n}`)
   const said = a11ySummary(a11y, opts, outDir)
   if (said) console.log(`\n${said}`)

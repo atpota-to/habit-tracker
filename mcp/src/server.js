@@ -6,6 +6,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { NS } from './rkey.js'
 import { measureOfColumn, unitList } from './units.js'
+import { columnPrivacy, privateColumnKeys } from './privacy.js'
 
 const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] })
 const fail = (err) => ({
@@ -36,7 +37,10 @@ function valueHint(t) {
     return 'append timed sessions with log_session (minutes, or startedAt+endedAt; duration stored as whole seconds); many per day, nothing is overwritten'
   }
   if (t.kind === 'dataset') {
-    return 'append a structured row with log_row (one value per field in the dataset schema)'
+    // A private column (D-26) lives in the user's private space, out of reach here.
+    const keys = privateColumnKeys(t.fields)
+    const hint = 'append a structured row with log_row (one value per field in the dataset schema)'
+    return keys.length ? `${hint}; private columns (${keys.join(', ')}) can't be logged here` : hint
   }
   if (t.kind === 'list') {
     return 'append free-text entries with log_note (not log); many per day, nothing is overwritten'
@@ -79,7 +83,10 @@ export function buildServer(getRepo) {
         `a structured row to a DATASET (per-field values, many per day). A NUMBER ` +
         `tracker or dataset column that names a dimension (distance, weight…) stores ` +
         `its base unit (metres, grams…) at a fixed scale: pass unit with the value and ` +
-        `the server converts. Dates are the user's local YYYY-MM-DD.`,
+        `the server converts. A dataset column marked visibility private keeps its ` +
+        `values in the user's private space, which this server can't read or write: ` +
+        `log_row refuses it, and get_entries returns only what the public entry holds. ` +
+        `Dates are the user's local YYYY-MM-DD.`,
     },
   )
 
@@ -98,7 +105,7 @@ export function buildServer(getRepo) {
     {
       title: 'List trackers',
       description:
-        'List the user\'s loggable trackers (number, time, list, and dataset substrates) with their AT-URIs, input methods, units, and value semantics. A tracker or column that measures shows its dimension and the units it accepts. Call this first to find the tracker to log to.',
+        'List the user\'s loggable trackers (number, time, list, and dataset substrates) with their AT-URIs, input methods, units, and value semantics. A tracker or column that measures shows its dimension and the units it accepts. A dataset column kept in the user\'s private space shows visibility: private and loggable: false; one kept off their profile shows visibility: unlisted (still logged as usual). Call this first to find the tracker to log to.',
       inputSchema: {
         include_archived: z.boolean().optional().describe('Include archived trackers (default false).'),
       },
@@ -119,7 +126,7 @@ export function buildServer(getRepo) {
           ...(t.goal?.type ? { goal: t.goal.type } : {}),
           ...(t.vocabulary ? { vocabulary: t.vocabulary } : {}),
           ...(t.categories ? { categories: t.categories } : {}),
-          ...(t.fields ? { fields: t.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, ...columnMeasure(f) })) } : {}),
+          ...(t.fields ? { fields: t.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, ...columnMeasure(f), ...columnPrivacy(f) })) } : {}),
           ...(t.connected ? { autoTracked: true, loggable: false } : {}),
           ...(t.archived ? { archived: true } : {}),
           value_hint: valueHint(t),
@@ -189,7 +196,7 @@ export function buildServer(getRepo) {
     {
       title: 'Append a dataset row',
       description:
-        'Append one structured multi-field row to a DATASET tracker. Provide a value per field using the field\'s key (see the tracker\'s `fields` from list_trackers): numeric/rating/duration/toggle fields use `value` (a real number), text fields use `text`, choice fields use `choice`. A number field that measures (it shows a dimension) also needs `unit`. Like log_note, nothing is overwritten — many rows per day. Omit date to use today.',
+        'Append one structured multi-field row to a DATASET tracker. Provide a value per field using the field\'s key (see the tracker\'s `fields` from list_trackers): numeric/rating/duration/toggle fields use `value` (a real number), text fields use `text`, choice fields use `choice`. A number field that measures (it shows a dimension) also needs `unit`. A private field (visibility: private, loggable: false) is refused, since its values are kept in the user\'s private space, which this server can\'t write: leave it out. Like log_note, nothing is overwritten — many rows per day. Omit date to use today.',
       inputSchema: {
         tracker: z.string().describe('The dataset tracker name or AT-URI (from list_trackers).'),
         fields: z
@@ -219,7 +226,7 @@ export function buildServer(getRepo) {
     'get_entries',
     {
       title: 'Get recent datapoints',
-      description: 'Read recent datapoints for a tracker (unscaled values), newest first. Number trackers return a numeric value per day; time trackers return sessions (whole seconds + category/startedAt/endedAt); list trackers return text entries; dataset trackers return per-field row values. A measured tracker\'s values (and a measured field\'s) are in its base unit, named in unit.',
+      description: 'Read recent datapoints for a tracker (unscaled values), newest first. Number trackers return a numeric value per day; time trackers return sessions (whole seconds + category/startedAt/endedAt); list trackers return text entries; dataset trackers return per-field row values. A measured tracker\'s values (and a measured field\'s) are in its base unit, named in unit. Entries hold only what the public entry holds, never the values a dataset\'s private fields keep in the user\'s private space (which this server can\'t read); those fields are named in privateFields.',
       inputSchema: {
         tracker: z.string().describe('The tracker name or AT-URI.'),
         limit: z.number().int().min(1).max(365).optional().describe('Max datapoints to return (default 30).'),

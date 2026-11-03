@@ -5,7 +5,8 @@ import { useSync } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
 import { useTrackerDraft } from './useTrackerDraft.js'
-import { createBlocker, folderChoices, kindOf } from '../utils/trackerForm.js'
+import { readyPrivateSpace } from './useTrackerSettings.js'
+import { createBlocker, folderChoices, kindOf, privateColumns } from '../utils/trackerForm.js'
 import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
 
 /**
@@ -13,8 +14,10 @@ import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
  * plus what step 4 decides (which check-ins ask for it, who can see it, and
  * which space), and the one `create()` that writes it all.
  *
- *   form        { draft, setDraft, patch, patchConfig, locks: null, mode: 'create' }
- *               for the shared editors (screens/tracker/settings/*)
+ *   form        { draft, setDraft, patch, patchConfig, locks: null, mode: 'create',
+ *               privacy } for the shared editors (screens/tracker/settings/*);
+ *               `privacy` is what a form column's Who can see it reads
+ *               ({ visibility, inSpace, privateOffered: spaces work here }, P8.3)
  *   blocker     what stops Create, in words ('' when nothing)
  *   checkins, device, checkinIds, setCheckinIds
  *   checkinsBlocked  why no check-in can ask about it ('' when one can): a
@@ -28,7 +31,8 @@ import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
  *               folderIds, setFolderIds; newFolder, setNewFolder
  *   seedGoal()  give a yes or no its habit goal once, as the goal step opens
  *   create()    a space destination first (the personal space is made on
- *               demand, NET), then useTrackerDraft.submit (buildFields →
+ *               demand, NET; also for a form outside a space with a column
+ *               kept in A private space, P8.3), then useTrackerDraft.submit (buildFields →
  *               createTracker, connection refresh or import; offline, the
  *               import waits for its settings), then the folders and the
  *               check-ins that hold it (never for a space tracker, never
@@ -82,9 +86,13 @@ export function useCreateTracker(initial) {
     setDraft((d) => withDefaultGoal(d))
   }, [setDraft])
 
+  // A form column's Who can see it (P8.3) reads the choice above, whether it
+  // goes to a space, and whether A private space can be offered here.
+  const privateOffered = !!sp.supported
+  const privacy = useMemo(() => ({ visibility, inSpace, privateOffered }), [visibility, inSpace, privateOffered])
   const form = useMemo(
-    () => ({ draft, setDraft, patch, patchConfig, locks: null, mode: 'create', storedKeys: new Set(), storedRollupKeys: new Set(), online }),
-    [draft, setDraft, patch, patchConfig, online],
+    () => ({ draft, setDraft, patch, patchConfig, locks: null, mode: 'create', storedKeys: new Set(), storedRollupKeys: new Set(), online, privacy }),
+    [draft, setDraft, patch, patchConfig, online, privacy],
   )
 
   const create = useCallback(async () => {
@@ -107,6 +115,10 @@ export function useCreateTracker(initial) {
           space = await ensurePersonalSpace()
           if (!space) return null
         }
+      } else if (privateColumns(draft).length && !sp.personal) {
+        // A private column's values go to your private space (P8.3): made
+        // on demand, as for a tracker in one, before anything is written.
+        if (!(await readyPrivateSpace(true, { online }))) return null
       }
       // An untouched choice leaves visibility to the account default (D-6).
       // Offline, the history import can't run: it waits for its settings.

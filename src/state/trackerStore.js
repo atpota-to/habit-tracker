@@ -15,7 +15,7 @@ import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
 import { substrateOf, usesDayRkey, usesTidRkey, isConnectable, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { stepsInOrder } from '../utils/project.js'
+import { goalPartsHold, stepsInOrder } from '../utils/project.js'
 import { dailyDurationTotals, dailyItemCounts, findSessionConflicts, gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
 import { cricketState, deriveCricketResult } from '../utils/cricket.js'
 import { formatDuration } from '../utils/duration.js'
@@ -32,11 +32,12 @@ import { sendComposedPost } from '../services/postService.js'
 import { accountabilityPost } from '../utils/shareText.js'
 import { logShareFigure } from '../utils/shareLog.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
-import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri } from '../utils/spaceUri.js'
+import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
+import { cleanFieldPrivacy, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, resplitRow, splitRow, stripForTemplate, unjoinRow } from '../utils/fieldPrivacy.js'
 import { challengeProgressFor } from '../utils/challenge.js'
 import * as spaceSvc from '../services/spaceService.js'
 import { getSpaceState, allSpaceUris, subscribeSpaces } from './spaceStore.js'
-import { spaceAcceptsCollection } from '../constants/spaces.js'
+import { SPACE_TYPES, spaceAcceptsCollection } from '../constants/spaces.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveHandleToDid } from '../utils/didResolver.js'
 import { setSync, getSync } from './syncStore.js'
@@ -65,7 +66,18 @@ let sessionGen = 0
 // (status 'error', which it keeps meanwhile: see load()). `refused` is the
 // at:// URIs of trackers whose write the server turned down for good this
 // session (see the outbox flush): a new array whenever it changes.
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
+//
+// Private fields (D-26, P8.3): `entryParts` is the private parts of this
+// account's form rows, read from its personal space ({ uri, cid, rkey,
+// space, value }, value a to.atpota.tracker.entryPart), and each one is
+// joined to its entry in `entriesByTracker` by rkey (utils/fieldPrivacy.js
+// #joinEntryParts), so the owner's screens read whole rows. Kept in the
+// snapshot on this device only. `partsAt` is when this session last read
+// the personal space's parts whole (ms), or null: never from the snapshot,
+// so a cold start never takes the snapshot's parts for the whole list (an
+// edit then leaves every private value where it was: resplitRow's
+// `writable`).
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -146,6 +158,7 @@ function persist() {
       JSON.stringify({
         trackers: state.trackers,
         entriesByTracker: state.entriesByTracker,
+        entryParts: state.entryParts,
         folders: state.folders,
         challenges: state.challenges,
         participations: state.participations,
@@ -188,6 +201,10 @@ export function initTrackers(agentArg, didArg, handleArg) {
       status: 'ready',
       trackers: cached.trackers,
       entriesByTracker: cached.entriesByTracker || {},
+      // The joined rows above are painted as they were saved; `partsAt`
+      // waits for this session's own read of the parts.
+      entryParts: Array.isArray(cached.entryParts) ? cached.entryParts : [],
+      partsAt: null,
       folders: cached.folders || [],
       challenges: cached.challenges || [],
       participations: cached.participations || [],
@@ -257,6 +274,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _refused.clear()
   _claimed.clear()
   _deletedTrackers.clear()
+  _deletedRows.clear()
   _dropped = { id: 0, count: 0, uris: [] }
   retries = 0
   initCheckinDevice(null)
@@ -388,6 +406,10 @@ const LIST_SLICE = {
   [C_.dashboard]: 'dashboards',
   [C_.dashboardWidget]: 'widgets',
   [C_.checkin]: 'checkinRecords',
+  // A row's private part (D-26): a put or delete still queued, or just
+  // flushed, survives a load like any record's, so the join after the
+  // overlay sees it.
+  [C_.entryPart]: 'entryParts',
 }
 const SINGLETON_SLICE = {
   [C_.preferences]: 'preferences',
@@ -572,7 +594,9 @@ export async function load() {
     // if the PDS stopped serving spaces, or a group was deleted out from under
     // us, the public-repo load still lands intact.
     const spaceReads = new Map()
-    const { partial: spacePartial, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads)
+    // `entryParts` starts empty: the parts live only in the personal space,
+    // so the merge brings them (or holds the store's, for a failed read).
+    const { partial: spacePartial, partsRead, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations, entryParts: [] }, spaceReads)
     if (spacePartial) partial = true
     const queuedOps = await outbox.getOps(did).catch(() => [])
     // Checked after the last await, so nothing local can slip in before set().
@@ -583,12 +607,24 @@ export async function load() {
     const held = (slice, v) => (confirmed.has(slice) ? v : state[slice] || null)
     const singletons = { preferences: held('preferences', preferences), progress: held('progress', progress), referral: held('referral', referral), profile: held('profile', profile), checkins: held('checkins', checkins) }
     const slices = overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local)
+    // Private fields (D-26): each form row joined with its private part by
+    // rkey, AFTER the overlay (it rebuilds a queued row from its public
+    // record alone). A part whose entry is gone is left out; a tracker with
+    // no part keeps its rows as they are (the same lists).
+    // A part whose tracker is gone (deleted where the personal space couldn't
+    // be reached) is left out and deleted, but only after a load that read
+    // everything whole, the parts this session and every tracker: a tracker
+    // not read is never a tracker gone (architecture rule 9).
+    const goneParts = partsRead && !partial ? partsOfGoneTrackers(slices.entryParts, slices.trackers) : []
+    if (goneParts.length) slices.entryParts = slices.entryParts.filter((p) => !goneParts.includes(p))
+    slices.entriesByTracker = joinEntryParts(slices.entriesByTracker, slices.entryParts, { did, trackers: slices.trackers })
     const clock = resolveClock(timerRec, local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')), timerEpochAtStart)
     const timerConflicts = findSessionConflicts(slices.entriesByTracker)
     for (const k of confirmed) known.add(k)
     _spaceTrackerReads = spaceReads
-    set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
+    set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, partsAt: partsRead ? Date.now() : state.partsAt, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
     persist()
+    if (goneParts.length) deleteParts(goneParts).catch(() => {})
     settleClock(clock)
     // If we arrived through someone's invite link, resolve who invited us so the
     // UI can OFFER to accept the referral — but don't write anything yet. The
@@ -720,6 +756,11 @@ subscribeSpaces(() => {
 // marks the result `partial` (the first-run gate must not see an account
 // whose space trackers didn't read as empty), until the space has failed
 // SPACE_FAIL_LIMIT loads in a row (see `_spaceFailStreak`).
+//
+// The personal space also holds the private parts of public form rows (D-26):
+// `entryParts` gathers them, a failed part read keeping the store's (it never
+// marks the load partial, as for entries), and `partsRead` says the personal
+// space's part read came back whole, so load() can stamp `partsAt`.
 const SPACE_TRACKER_COLLECTIONS = svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s])
 async function mergeSpaceData(base, read = null) {
   const spaceState = getSpaceState()
@@ -749,16 +790,26 @@ async function mergeSpaceData(base, read = null) {
   const challenges = [...base.challenges]
   const participations = [...base.participations]
   const entriesByTracker = { ...base.entriesByTracker }
+  const entryParts = [...(base.entryParts || [])]
   const C = svc.TRACKER_COLLECTIONS
   let partial = false
+  let partsRead = false
   for (const b of bundles) {
     const failed = new Set(b.failed || [])
-    const streak = failed.size ? (_spaceFailStreak.get(b.space) || 0) + 1 : 0
+    // The private parts' read (D-26) stands apart from the space's streak: a
+    // part read that keeps failing (a declaration not yet republished, a
+    // grant from before the collection) must never turn a one-off tracker,
+    // entry or folder failure into an accepted absence (architecture rule 9).
+    // A failed part read holds the parts the store has until one succeeds;
+    // it never marks the load partial and never stamps `partsAt`.
+    const partFailed = failed.has(C.entryPart)
+    const counted = partFailed ? failed.size - 1 : failed.size
+    const streak = counted ? (_spaceFailStreak.get(b.space) || 0) + 1 : 0
     if (streak) _spaceFailStreak.set(b.space, streak)
     else _spaceFailStreak.delete(b.space)
     // Failing for SPACE_FAIL_LIMIT loads in a row: take the space as it read.
     const accepted = streak >= SPACE_FAIL_LIMIT
-    const holding = accepted ? new Set() : failed
+    const holding = accepted ? new Set(partFailed ? [C.entryPart] : []) : failed
     // What the store holds in this space for a collection whose read failed.
     const held = (list, collectionOf) => (list || []).filter((r) => spaceOf(r) === b.space && holding.has(collectionOf(r)))
     read?.set(b.space, new Set(SPACE_TRACKER_COLLECTIONS.filter((c) => !failed.has(c))))
@@ -767,6 +818,8 @@ async function mergeSpaceData(base, read = null) {
     folders.push(...b.folders, ...held(state.folders, () => C.folder))
     challenges.push(...b.challenges, ...held(state.challenges, () => C.challenge))
     participations.push(...b.participations, ...held(state.participations, () => C.challengeParticipant))
+    entryParts.push(...(b.parts || []), ...held(state.entryParts, () => C.entryPart))
+    if (!failed.has(C.entryPart) && isPersonalSpaceUri(b.space, did)) partsRead = true
     if (holding.has(C.entry)) {
       for (const [uri, entries] of Object.entries(state.entriesByTracker)) {
         if (spaceOfUri(uri) === b.space) entriesByTracker[uri] = entries
@@ -778,7 +831,7 @@ async function mergeSpaceData(base, read = null) {
   }
   // Same ordering rule as loadAllTrackers, applied to the union.
   trackers.sort(byNewest)
-  return { trackers, entriesByTracker, folders, challenges, participations, partial }
+  return { trackers, entriesByTracker, folders, challenges, participations, entryParts, partial, partsRead }
 }
 
 // A public-repo load plus the space records already in the store.
@@ -794,7 +847,42 @@ function withHeldSpaceRecords(base) {
     folders: [...base.folders, ...held(state.folders)],
     challenges: [...base.challenges, ...held(state.challenges)],
     participations: [...base.participations, ...held(state.participations)],
+    entryParts: [...(base.entryParts || []), ...held(state.entryParts)],
   }
+}
+
+// The parts (D-26) whose tracker this account no longer has: well-formed
+// parts of its own, in its personal space, naming one of its own forms that
+// `trackers` (a whole load's, the outbox's writes over it) doesn't hold. A
+// part of a tracker that exists but whose entry is gone is not one of them:
+// that entry may still be on its way from another device's outbox.
+function partsOfGoneTrackers(parts, trackers) {
+  if (!did || !Array.isArray(parts) || !parts.length) return []
+  const have = new Set((trackers || []).map((t) => t?.uri).filter(Boolean))
+  return parts.filter((p) => {
+    if (!isPartRow(p, { did }) || !isPersonalSpaceUri(spaceOf(p), did)) return false
+    const t = p.value.tracker
+    const rkey = rkeyOfUri(t)
+    return !!rkey && t === svc.buildAtUri(did, C_.dataset, rkey) && !have.has(t)
+  })
+}
+// Delete parts of gone trackers through the outbox, one bulk write per
+// space, each part once a session (a delete the host turns down is dropped
+// quietly, and asking again on every load would only ask again).
+const _partsSwept = new Set()
+async function deleteParts(parts) {
+  const bySpace = new Map()
+  for (const p of parts) {
+    const sp = spaceOf(p)
+    const rkey = partRkey(p)
+    if (!rkey || !isPersonalSpaceUri(sp, did)) continue
+    const key = outbox.opKey(did, C_.entryPart, rkey, sp)
+    if (_partsSwept.has(key)) continue
+    _partsSwept.add(key)
+    if (!bySpace.has(sp)) bySpace.set(sp, [])
+    bySpace.get(sp).push(rkey)
+  }
+  for (const [sp, rkeys] of bySpace) await enqueueDeletes(C_.entryPart, rkeys, sp)
 }
 
 export const refresh = resync
@@ -974,6 +1062,7 @@ export function fetchSampleFields(collection) {
 // would throw away every change made since the session lapsed. Any other 401
 // is about the record (a space write the PDS refuses a removed member, say),
 // like a 403: retrying it would hold every op queued behind it forever.
+const notImplemented = (e) => e?.status === 501 || e?.error === 'MethodNotImplemented' || e?.code === 'MethodNotImplemented'
 function retryable(e) {
   if (!isOnline()) return true
   if (!e) return true
@@ -1131,7 +1220,7 @@ async function _drainOutbox() {
   const settle = () => {
     const said = dropped.filter((uri) => !uri || !_claimed.has(uri))
     sayDropped(said.length, said.filter(Boolean))
-    if (leaked) pushToast('A change that would have made private space data public wasn’t saved.', 'error')
+    if (leaked) pushToast(PRIVATE_LEAK_WORDS, 'error')
     if (reload) load()
   }
   for (const op of ops) {
@@ -1145,6 +1234,17 @@ async function _drainOutbox() {
       await outbox.deleteOpIf(op.key, op).catch(() => {})
       journalFlushed(op, true)
       reload = leaked = true
+      continue
+    }
+    // A row's private part (D-26) only ever goes to the account's personal
+    // space: one queued without it (enqueuePut refuses that, so only an op
+    // from a writer that forgot) would put private values in the public repo.
+    // Dropped, never sent.
+    if (op.collection === C_.entryPart && !isPersonalSpaceUri(op.space, op.did)) {
+      await outbox.deleteOpIf(op.key, op).catch(() => {})
+      journalFlushed(op, true)
+      reload = true
+      if (op.type === 'put') leaked = true
       continue
     }
     try {
@@ -1177,7 +1277,10 @@ async function _drainOutbox() {
       setSync({ pending: await outbox.countOps(did) })
     } catch (e) {
       if (gen !== sessionGen) return
-      if (retryable(e)) {
+      // A host that doesn't implement spaces answers a space write with a
+      // 501 (or MethodNotImplemented), which no retry will change: holding
+      // it would hold every op queued behind it, so it is dropped like a 4xx.
+      if (retryable(e) && !(op.space && notImplemented(e))) {
         setSync({ online: isOnline(), syncing: false })
         settle()
         return // leave this and the rest queued; we'll retry on reconnect
@@ -1298,9 +1401,52 @@ function inferSpace(collection, record) {
 // `space` is optional on all three: pass an atproto Spaces URI to write into a
 // permissioned repo instead of the public one. It rides the op so the drain can
 // pick the namespace, and it is part of the coalescing key.
-const enqueuePut = (collection, rkey, record, space = null) => {
+//
+// The private-field backstops (D-26), at enqueue so nothing is ever queued:
+// a part goes only where its writer names, the personal space (inferSpace
+// finds none: a part names only public records); and a public form row never
+// carries a value for a private column unless that value was already in the
+// row's stored public entry (`prior`, its fields before this write: resplitRow
+// keeps an old value where it was when the part can't be written). A writer
+// that passes no `prior` gets no exception. The form-row writers ask it
+// first (refusesPublicRow), before they change state, so a refusal never
+// leaves its record behind as the row a later write is measured against.
+//
+// `after` (a row's private part, queued just after its entry) stamps the op
+// a millisecond later, so the drain, which goes by `ts` and then by key (a
+// space key sorts before a public one), puts the entry first: a part never
+// lands ahead of an entry that may yet be refused, which would orphan it.
+const enqueuePut = (collection, rkey, record, space = null, { prior, after = false } = {}) => {
   const dest = space || inferSpace(collection, record)
-  return enqueue({ key: outbox.opKey(did, collection, rkey, dest), did, type: 'put', collection, rkey, record, space: dest, ts: Date.now() })
+  if (refusePrivateLeak(collection, record, space, dest, prior)) return Promise.resolve()
+  return enqueue({ key: outbox.opKey(did, collection, rkey, dest), did, type: 'put', collection, rkey, record, space: dest, ts: Date.now() + (after ? 1 : 0) })
+}
+const PRIVATE_LEAK_WORDS = 'A change that would have made private space data public wasn’t saved.'
+function refusePrivateLeak(collection, record, space, dest, prior) {
+  const refused =
+    collection === C_.entryPart
+      ? !isPersonalSpaceUri(space, did)
+      : collection === C_.entry && !dest && carriesPrivateValue(record, prior)
+  if (refused) pushToast(PRIVATE_LEAK_WORDS, 'error')
+  return refused
+}
+// The same backstop, asked by a form-row writer BEFORE it changes state: a
+// refused write leaves the store's row and the snapshot exactly as they
+// were. Were its record kept, it would become the `prior` a retry (or any
+// later write of that row) is measured against, and that write would pass.
+function refusesPublicRow(record, prior) {
+  return refusePrivateLeak(C_.entry, record, null, inferSpace(C_.entry, record), prior)
+}
+const sameFieldValue = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+// Does a public form row hold a private column's value its stored entry didn't?
+function carriesPrivateValue(record, prior) {
+  if (record?.trackerKind !== 'dataset' || !Array.isArray(record.fields)) return false
+  const tracker = currentTracker(record.tracker)
+  if (!tracker) return false
+  const keys = new Set(privateFieldKeys(tracker))
+  if (!keys.size) return false
+  const was = Array.isArray(prior) ? prior : []
+  return record.fields.some((fv) => keys.has(fv?.key) && !was.some((p) => sameFieldValue(p, fv)))
 }
 const enqueueDelete = (collection, rkey, space = null) =>
   enqueue({ key: outbox.opKey(did, collection, rkey, space), did, type: 'delete', collection, rkey, space, ts: Date.now() })
@@ -1319,6 +1465,154 @@ async function enqueueDeletes(collection, rkeys, space = null) {
   }
   await bumpPending()
   scheduleFlush()
+}
+
+// ---- private fields (D-26, P8.3) ----
+// A form column may be kept in A private space: a row's values for it never
+// enter the public entry, they go in the row's private PART, a
+// to.atpota.tracker.entryPart in the account's personal space with the
+// entry's rkey (utils/fieldPrivacy.js holds every rule; the store only
+// routes). Every dataset-row writer passes the chokepoints below: a tracker
+// in a space, or a form with no private column and no known part, writes
+// exactly what it always did.
+
+/**
+ * Where a row's private part goes: this account's personal space, or null
+ * where it can't (spaces off on this device, or no personal space yet). The
+ * store never makes the space: the settings' Save and New tracker do.
+ */
+export function privatePartSpace() {
+  if (!did) return null
+  const sp = getSpaceState()
+  if (!sp?.supported) return null
+  const p = parseSpaceUri(sp.personal)
+  if (!p || p.type !== SPACE_TYPES.personal || p.authority !== did || p.collection) return null
+  return isPersonalSpaceUri(p.spaceUri, did) ? p.spaceUri : null
+}
+
+// Spaces are known not to work here, or there is no personal space to hold
+// parts: the parts can't be read on this device. A probe still out, or one
+// that got no answer, is not a "no" (the store holds what it had).
+function partsUnreachable(sp) {
+  if (!sp) return false
+  if (sp.status === 'unsupported') return sp.reason != null
+  return sp.status === 'ready' && !!sp.supported && !sp.personal && !sp.error
+}
+let _partsState = Object.freeze({ read: false, reachable: true })
+/**
+ * What the owner's figures over private columns may assume (D-26, P8.3):
+ * `{ read, reachable }`, the options of utils/fieldPrivacy.js#privatePartsHold
+ * and the `partsState` a goal reader passes (utils/project.js#goalPartsHold).
+ * `read`: this session has read the personal space's parts whole
+ * (`partsAt`); `reachable`: they can be read on this device. The same frozen
+ * object until either changes, so it can sit in a memo's deps.
+ */
+export function getPartsState() {
+  const read = state.partsAt != null
+  const reachable = !!privatePartSpace() || !partsUnreachable(getSpaceState())
+  if (_partsState.read !== read || _partsState.reachable !== reachable) _partsState = Object.freeze({ read, reachable })
+  return _partsState
+}
+function subscribePartsState(l) {
+  const offStore = subscribe(l)
+  const offSpaces = subscribeSpaces(l)
+  return () => {
+    offStore()
+    if (typeof offSpaces === 'function') offSpaces()
+  }
+}
+/** `getPartsState()`, re-rendering when the store or the space state changes it. */
+export function usePartsState() {
+  return useSyncExternalStore(subscribePartsState, getPartsState, getPartsState)
+}
+/**
+ * Whether a tracker's goal waits for its private parts here:
+ * utils/project.js#goalPartsHold over the store's rows and getPartsState().
+ * null, 'loading' or 'unavailable'.
+ */
+export function goalHeld(tracker, entries = state.entriesByTracker[tracker?.uri]) {
+  return goalPartsHold(tracker, entries, getPartsState())
+}
+
+const partRkey = (p) => p?.rkey || rkeyOfUri(p?.uri)
+const isPartOf = (p, rkey, space) => !!p && partRkey(p) === rkey && (spaceOf(p) || null) === (space || null)
+// The parts list with `row` in (replacing the one it supersedes), or without one.
+const withPartRow = (list, row) => [row, ...(list || []).filter((p) => !isPartOf(p, row.rkey, row.space))]
+const withoutPartRow = (list, rkey, space) => (list || []).filter((p) => !isPartOf(p, rkey, space))
+// A part row as the store keeps it: { uri, cid, rkey, space, value }.
+const partRowFor = (space, rkey, value, cid = null) => ({ uri: partRecordUri(space, did, rkey), cid, rkey, space, value })
+// The part a row is known to have: joined in, or in the parts list.
+function knownPart(trackerUri, row) {
+  if (row?.part) return row.part
+  return (state.entryParts || []).find((p) => p?.value?.tracker === trackerUri && partRkey(p) === row?.rkey) || null
+}
+// The backstop's `prior`: a row's public fields as stored, from the store's
+// own row, else from one that carries its part (its public value is then
+// exact). A bare row the store doesn't hold proves nothing: undefined.
+function storedPublicFields(stored, row = null) {
+  const from = stored || (row?.part ? row : null)
+  if (!from) return undefined
+  const v = publicValueOf(from)
+  return Array.isArray(v?.fields) ? v.fields : []
+}
+// The row an edit of a split form row starts from: the store's own when it
+// carries the part, else the caller's when that does, else the store's (what
+// is stored), so a screen's stale copy never decides what a private column
+// holds; the caller's only when the store holds no such row.
+function splitBaseRow(stored, entry) {
+  if (stored?.part) return stored
+  if (entry?.part) return entry
+  return stored || entry
+}
+// Is `entry` the version `remembered` holds (the deleted row as the store had
+// it, joined, or as its public row alone)? An Undo of that delete, not a
+// revert to an older version.
+function isRememberedVersion(remembered, entry) {
+  if (!remembered || !entry?.value) return false
+  return sameFieldValue(remembered.value, entry.value) || sameFieldValue(publicValueOf(remembered), entry.value)
+}
+// Rows deleted this session (tracker uri::rkey → the row as the store held
+// it), so an Undo re-puts exactly what was stored, its part too, and the
+// backstop knows the public entry it had. A few dozen at most.
+const _deletedRows = new Map()
+const DELETED_ROWS_MAX = 50
+function rememberDeletedRow(trackerUri, row) {
+  const key = `${trackerUri}::${row.rkey}`
+  _deletedRows.delete(key)
+  _deletedRows.set(key, row)
+  while (_deletedRows.size > DELETED_ROWS_MAX) _deletedRows.delete(_deletedRows.keys().next().value)
+}
+
+const joinNames = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+// "Heart rate wasn’t saved: it’s kept in your private space, which isn’t available here."
+// `reason` 'loading': "…, which hasn’t loaded yet." (an edit before this
+// session has read the parts: the value stays where it was).
+function unsavedPrivateWords(tracker, keys, reason = 'unavailable') {
+  const cols = Array.isArray(tracker?.value?.fields) ? tracker.value.fields : []
+  const labels = [...new Set(keys)].map((k) => String(cols.find((f) => f?.key === k)?.label || k).trim())
+  const one = labels.length === 1
+  const why = reason === 'loading' ? 'hasn’t loaded yet' : 'isn’t available here'
+  return `${joinNames(labels)} ${one ? 'wasn’t' : 'weren’t'} saved: ${one ? 'it’s' : 'they’re'} kept in your private space, which ${why}.`
+}
+// Said once while it shows: a check-in logged again edits each of its rows,
+// and one toast stands for all of them.
+let _unsavedToast = { id: null, words: '' }
+function sayUnsavedPrivate(words) {
+  if (_unsavedToast.id != null && _unsavedToast.words === words && toastShowing(_unsavedToast.id)) return
+  _unsavedToast = { id: pushToast(words, 'error'), words }
+}
+// One cell of a row, as a value (its key order and absent parts aside).
+const cellOf = (fv) => JSON.stringify([fv?.value ?? null, fv?.text ?? null, fv?.choice ?? null])
+// The private values an edit typed that this write doesn't keep: each edited
+// cell of a private column (or one the row's part holds) that neither the
+// public record nor the part being written holds as typed. [] when the edit
+// re-split (the part takes them) or left them as they were.
+function unsavedPrivateKeys(tracker, edited, record, part, row) {
+  if (!Array.isArray(edited) || !edited.length) return []
+  const keys = new Set([...privateFieldKeys(tracker), ...partKeysOf(row)])
+  if (!keys.size) return []
+  const kept = [...(Array.isArray(record?.fields) ? record.fields : []), ...(Array.isArray(part?.fields) ? part.fields : [])]
+  return edited.filter((fv) => keys.has(fv?.key) && !kept.some((k) => k?.key === fv.key && cellOf(k) === cellOf(fv))).map((fv) => fv.key)
 }
 
 // ---- helpers ----
@@ -2150,6 +2444,14 @@ export async function deleteListEntry(tracker, entry) {
 // `value` key (a value:1 would corrupt SUM(value) leaderboard/leveling math);
 // count/streak use per-day row counts instead. rkey-addressed merge (never
 // date-keyed) — same proven pattern as list pages.
+//
+// Private fields (D-26): a row of a form with a private column is split by
+// each column's visibility as it is written (utils/fieldPrivacy.js#splitRow):
+// the public entry gets the public and off-your-profile values, the part in
+// the personal space the private ones, both through the outbox. The row the
+// store keeps is the two joined. Where the part can't go (spaces off here,
+// or no personal space yet) a private value is never put in the entry: it
+// isn't saved, and a toast names it (the log sheet locks those inputs first).
 export async function addRow(tracker, { fields, date, note, images } = {}) {
   if (noAccount()) return { ok: false }
   if (refuseArchived(tracker)) return { ok: false }
@@ -2157,33 +2459,59 @@ export async function addRow(tracker, { fields, date, note, images } = {}) {
   if (!rows.length) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
+  const cur = currentTracker(tracker.uri) || tracker
+  // No private column: `entryFields` is `rows` itself and there is no part.
+  const { entryFields, partFields } = splitRow(cur, rows)
   const record = {
     $type: collection,
     tracker: tracker.uri,
     trackerKind: 'dataset',
     date: date || svc.todayLocalDate(),
     // R15: NO value key for dataset — fields[] carries the data.
-    fields: rows,
+    fields: entryFields,
     visibility: tracker.value?.visibility || 'unlisted',
     createdAt: nowIso(),
   }
   const body = String(note || '').trim()
   if (body) record.note = body
   if (Array.isArray(images) && images.length) record.images = images.slice(0, 4)
-  const list = [...(state.entriesByTracker[tracker.uri] || []), { rkey, value: record }].sort(byEntryTime)
-  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
+  let partRow = null
+  if (partFields.length) {
+    const dest = privatePartSpace()
+    const part = dest ? partFor({ rkey, value: record }, partFields, { did, trackerUri: tracker.uri, now: record.createdAt }) : null
+    if (part) partRow = partRowFor(dest, rkey, part)
+    else {
+      sayUnsavedPrivate(unsavedPrivateWords(cur, partFields.map((fv) => fv.key)))
+      if (!entryFields.length) return { ok: false }
+    }
+  }
+  if (refusesPublicRow(record, undefined)) return { ok: false }
+  const row = partRow ? joinPart({ rkey, value: record }, partRow, cur) : { rkey, value: record }
+  const list = [...(state.entriesByTracker[tracker.uri] || []), row].sort(byEntryTime)
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list }, ...(partRow ? { entryParts: withPartRow(state.entryParts, partRow) } : {}) })
   persist()
   await enqueuePut(collection, rkey, record)
+  if (partRow) await enqueuePut(C_.entryPart, rkey, partRow.value, partRow.space, { after: true })
   // Every row is a fresh datapoint — eligible for the auto-share cadence.
   maybeAutoShare(tracker, { isNew: true, note: body }).catch(() => {})
   return { ok: true, rkey }
 }
 
 // Edit one row in place (rkey-addressed). Never introduces a `value` key.
+// A row with a part, or of a form with a private column, is re-split by the
+// current visibility (utils/fieldPrivacy.js#resplitRow), starting from the
+// STORED public record, never the joined value (which holds private ones):
+// the part is put only when its values changed, deleted when the edit leaves
+// none, and where it can't be written (spaces off here, or the parts not read
+// whole this session) every private value stays exactly where it was.
 export async function editRow(tracker, entry, { fields, note } = {}) {
   if (noAccount()) return { ok: false }
   if (!entry?.rkey) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
+  const cur = currentTracker(tracker.uri) || tracker
+  const stored = (state.entriesByTracker[tracker.uri] || []).find((e) => e.rkey === entry.rkey)
+  const row = splitBaseRow(stored, entry)
+  if (row.part || hasPrivateColumns(cur)) return editSplitRow(tracker, cur, entry, stored, row, { fields, note })
   const record = { ...entry.value }
   if (fields !== undefined) {
     record.fields = Array.isArray(fields) ? fields.filter((f) => f && f.key != null) : []
@@ -2200,13 +2528,76 @@ export async function editRow(tracker, entry, { fields, note } = {}) {
   return { ok: true }
 }
 
+async function editSplitRow(tracker, cur, entry, stored, row, { fields, note }) {
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const rkey = entry.rkey
+  const edited = fields === undefined ? undefined : Array.isArray(fields) ? fields.filter((f) => f && f.key != null) : []
+  const space = privatePartSpace()
+  const writable = !!space && (row.part != null || state.partsAt != null)
+  const priorPart = row.part?.value || null
+  let split = resplitRow(cur, edited, row, { writable })
+  let nextPart = split.part === 'delete' || split.part === 'none' ? null : row.part || null
+  let put = null
+  if (split.part === 'put' && !(priorPart && sameFieldValue(priorPart.fields, split.partFields))) {
+    put = partFor({ rkey, uri: row.uri, value: publicValueOf(row) }, split.partFields, { did, trackerUri: tracker.uri, prior: priorPart })
+    if (put) nextPart = partRowFor(space, rkey, put, row.part?.cid ?? null)
+    else {
+      // It can't name its public entry: nothing private moves.
+      split = resplitRow(cur, edited, row, { writable: false })
+      nextPart = row.part || null
+    }
+  }
+  const record = { ...publicValueOf(row) }
+  if (edited !== undefined) record.fields = split.entryFields
+  if (note !== undefined) {
+    const body = String(note || '').trim()
+    if (body) record.note = body
+    else delete record.note
+  }
+  // `prior`: the public entry as stored, so a value kept where it was passes.
+  // Asked before anything changes: a refused edit leaves the row as it was.
+  const prior = storedPublicFields(stored, row)
+  if (refusesPublicRow(record, prior)) return { ok: false }
+  // A private value typed where the part can't be written (spaces off here,
+  // or the parts not read yet) stays where it was, and the toast says so,
+  // as addRow's does. A held value sent back as it was says nothing.
+  const lost = unsavedPrivateKeys(cur, edited, record, nextPart?.value, row)
+  if (lost.length) sayUnsavedPrivate(unsavedPrivateWords(cur, lost, space ? 'loading' : 'unavailable'))
+  const dropSpace = split.part === 'delete' ? spaceOf(row.part) : null
+  const rebuild = (e) => {
+    const pub = { ...publicRow(e), value: record }
+    return nextPart ? joinPart(pub, nextPart, cur) : pub
+  }
+  const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === rkey ? rebuild(e) : e))
+  const entryParts = put ? withPartRow(state.entryParts, nextPart) : dropSpace ? withoutPartRow(state.entryParts, rkey, dropSpace) : null
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list }, ...(entryParts ? { entryParts } : {}) })
+  persist()
+  await enqueuePut(collection, rkey, record, null, { prior })
+  if (put) await enqueuePut(C_.entryPart, rkey, put, space, { after: true })
+  else if (dropSpace && isPersonalSpaceUri(dropSpace, did)) await enqueueDelete(C_.entryPart, rkey, dropSpace)
+  return { ok: true }
+}
+
+// Deleting a row deletes its part: the one joined in or listed, else, for a
+// form with a private column whose parts may not all be known yet, a blind
+// delete in the personal space (one that isn't there is no failure).
 export async function deleteRow(tracker, entry) {
   if (noAccount()) return
   if (!entry?.rkey) return
   const collection = svc.TRACKER_COLLECTIONS.entry
-  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
+  const cur = currentTracker(tracker.uri) || tracker
+  const stored = (state.entriesByTracker[tracker.uri] || []).find((e) => e.rkey === entry.rkey)
+  const part = knownPart(tracker.uri, stored?.part ? stored : entry)
+  const partSpace = part && isPersonalSpaceUri(spaceOf(part), did) ? spaceOf(part) : null
+  const blind = !partSpace && !spaceOf(cur) && hasPrivateColumns(cur) ? privatePartSpace() : null
+  // Only a row the store held (or one carrying its part) stands for what was stored.
+  const held = stored || (entry.part ? entry : null)
+  if (held && (part || hasPrivateColumns(cur))) rememberDeletedRow(tracker.uri, held)
+  const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) }
+  set(part ? { entriesByTracker, entryParts: withoutPartRow(state.entryParts, entry.rkey, spaceOf(part)) } : { entriesByTracker })
   persist()
   await enqueueDelete(collection, entry.rkey, spaceOf(tracker))
+  if (partSpace || blind) await enqueueDelete(C_.entryPart, entry.rkey, partSpace || blind)
 }
 
 // ---- Game sessions (score matches; many per day; TID rkey; live round edits) ----
@@ -2427,12 +2818,18 @@ export async function logGameSession(tracker, { rounds, opponent, result, date }
 // and re-enqueue a put. The outbox coalesces by did::collection::rkey, so a restore
 // that races the pending delete resolves to the put (record kept); after a flush it
 // simply re-creates it. No-ops if the entry is somehow already back.
+// A form row with a private part (D-26) is restored as both records exactly
+// as they were stored (never re-split): the public entry and the part, back
+// in the personal space it came from.
 export async function restoreEntry(tracker, entry) {
   if (noAccount()) return
   if (!entry?.rkey || !entry.value) return
   const collection = svc.TRACKER_COLLECTIONS.entry
   const list = state.entriesByTracker[tracker.uri] || []
   if (list.some((e) => e.rkey === entry.rkey)) return
+  const cur = currentTracker(tracker.uri) || tracker
+  const remembered = _deletedRows.get(`${tracker.uri}::${entry.rkey}`) || null
+  if (entry.part || remembered?.part || (entry.value.trackerKind === 'dataset' && hasPrivateColumns(cur))) return restoreSplitRow(tracker, entry, remembered, list)
   const next = [...list, entry].sort((a, b) =>
     String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)),
   )
@@ -2443,14 +2840,64 @@ export async function restoreEntry(tracker, entry) {
   persist()
   await enqueuePut(collection, entry.rkey, entry.value)
 }
+async function restoreSplitRow(tracker, entry, remembered, list) {
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  // The row as the store held it when it was deleted, only when that is the
+  // version being put back (an Undo of that delete). A check-in's revert of
+  // an edit deletes the edited row and restores the one from before it: that
+  // is `entry`, never the remembered edit.
+  let row = entry.part ? entry : isRememberedVersion(remembered, entry) ? remembered : entry
+  // What was stored is what comes back: the backstop's `prior` is the public
+  // fields of the version put back when it carries its part (exact), else of
+  // the row the store last held. Asked before anything changes.
+  let prior = storedPublicFields(row.part ? row : remembered, row)
+  if (refusesPublicRow(publicValueOf(row), prior)) {
+    // That version would publish a private value, so it isn't put back. The
+    // row comes back as the store last held it instead (its own public
+    // fields its prior), so a refused Undo or revert never loses the row.
+    if (!remembered || row === remembered) return { ok: false }
+    row = remembered
+    prior = storedPublicFields(remembered, row)
+  }
+  const { entry: publicRecord, part } = unjoinRow(row)
+  const partSpace = part ? spaceOf(row.part) : null
+  const partRow = part && isPersonalSpaceUri(partSpace, did) ? partRowFor(partSpace, entry.rkey, part, row.part.cid ?? null) : null
+  const next = [...list, row].sort((a, b) => String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)))
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: next }, ...(partRow ? { entryParts: withPartRow(state.entryParts, partRow) } : {}) })
+  persist()
+  await enqueuePut(collection, entry.rkey, publicRecord, null, { prior })
+  // Back where it was stored; enqueuePut refuses any place but the personal space.
+  if (part) await enqueuePut(C_.entryPart, entry.rkey, part, partSpace, { after: true })
+  return { ok: true }
+}
 // Flip a single entry's discoverability (feed/profile surfaces filter
 // visibility='public'). Setting 'unlisted' hides just this one post from the
 // broadcast feed without deleting it or touching the tracker's other entries.
 // Substrate-agnostic: every entry is the same …entry collection.
+//
+// A form row with a part, or of a form with a private column (D-26), puts its
+// STORED public record with the new visibility (never the joined value), and
+// its part stays as it is; the store keeps the joined row.
 export async function setEntryVisibility(tracker, entry, visibility) {
   if (noAccount()) return { ok: false }
   if (!entry?.rkey || !entry.value) return { ok: false }
   const vis = visibility === 'public' ? 'public' : 'unlisted'
+  const cur = currentTracker(tracker.uri) || tracker
+  const stored = (state.entriesByTracker[tracker.uri] || []).find((e) => e.rkey === entry.rkey)
+  const row = splitBaseRow(stored, entry)
+  if (row.part || hasPrivateColumns(cur)) {
+    const pub = publicValueOf(row)
+    if ((pub?.visibility || 'unlisted') === vis) return { ok: true }
+    const record = { ...pub, visibility: vis }
+    // Asked before anything changes: a refused flip leaves the row as it was.
+    const prior = storedPublicFields(stored, row)
+    if (refusesPublicRow(record, prior)) return { ok: false }
+    const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: { ...e.value, visibility: vis } } : e))
+    set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
+    persist()
+    await enqueuePut(svc.TRACKER_COLLECTIONS.entry, entry.rkey, record, null, { prior })
+    return { ok: true }
+  }
   if ((entry.value.visibility || 'unlisted') === vis) return { ok: true }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const record = { ...entry.value, visibility: vis }
@@ -2640,12 +3087,17 @@ export function projectMilestoneStatus(project) {
       return { ...m, done: false, linked: true, goalStatus: null, broken: true, indeterminate: false }
     }
     const entries = state.entriesByTracker[m.trackerUri]
-    const goalStatus = deriveGoalStatus(linkedTracker, entries)
+    // A goal over a private column waits for the parts (D-26): never "done"
+    // from the public values alone (utils/project.js#resolveMilestones).
+    const held = goalHeld(linkedTracker, entries)
+    const goalStatus = deriveGoalStatus(linkedTracker, held ? null : entries)
     const indeterminate = !!goalStatus?.indeterminate
     const met = goalStatus?.met === true
     // met:null with data loaded (no goal / archived-away goal) ⇒ broken link.
     const broken = !indeterminate && goalStatus?.met == null
-    return { ...m, done: met, linked: true, goalStatus, broken, indeterminate }
+    const row = { ...m, done: met, linked: true, goalStatus, broken, indeterminate }
+    if (held) row.held = held
+    return row
   })
 }
 // Weighted completion fraction. Indeterminate (linked-but-unloaded) rows stay in
@@ -2695,7 +3147,9 @@ export async function createTracker(substrate, fields, opts = {}) {
   const t0 = nowIso()
   // Units (D-24, P8.1 rule 3): a measure only where it measures, with its base
   // unit and scale, whoever built the fields (a copy, a clone, a seed).
-  const record = { $type: collection, ...cleanMeasure(substrate, fields), createdAt: t0, updatedAt: t0 }
+  // Private fields (D-26): a column's visibility only where it means
+  // something (a form outside a space), never 'public' (absent means it).
+  const record = { $type: collection, ...cleanFieldPrivacy(substrate, cleanMeasure(substrate, fields), { inSpace: !!space }), createdAt: t0, updatedAt: t0 }
   // No visibility from the caller → the account default (D-6): absent means
   // unlisted, "Off your profile". A caller that passes one (a challenge clone
   // is always public) keeps it.
@@ -2778,10 +3232,12 @@ export async function updateTracker(tracker, fields) {
   // Units (D-24, P8.1 rule 3): connecting a tracker, or making an amount a
   // counter, toggle or rating, drops its measure (a connection's figures are
   // in the source's own units); a free-text record comes back as it was.
-  const record = cleanMeasure(substrateOf(cur) || substrateOf(tracker), { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() })
+  const substrate = substrateOf(cur) || substrateOf(tracker)
+  const space = spaceOf(cur)
+  // Private fields (D-26), as in createTracker: deletes only.
+  const record = cleanFieldPrivacy(substrate, cleanMeasure(substrate, { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }), { inSpace: !!space })
   if ('prompt' in fields) cleanPrompt(record)
   // The leak rule, as in createTracker.
-  const space = spaceOf(cur)
   if (record.source?.uri && !canReference(space, record.source.uri)) delete record.source
   if ('milestones' in fields && Array.isArray(record.milestones)) record.milestones = stripLinkedDone(keepReachableLinks(record.milestones, space))
   set({ trackers: state.trackers.map((t) => (t.uri === tracker.uri ? { ...t, value: record } : t)) })
@@ -2840,7 +3296,23 @@ export async function deleteTracker(tracker) {
   const entries = state.entriesByTracker[tracker.uri] || []
   const nextE = { ...state.entriesByTracker }
   delete nextE[tracker.uri]
-  set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE })
+  // Its rows' private parts (D-26) go too, orphans included: every part that
+  // names it, and any joined in; while the parts aren't read whole this
+  // session, a blind delete for each other row of a form with a private
+  // column (one that isn't there is no failure).
+  const cur = currentTracker(tracker.uri) || tracker
+  const parts = new Map() // space -> Set of rkeys
+  const addPart = (sp, rkey) => {
+    if (!rkey || !isPersonalSpaceUri(sp, did)) return
+    if (!parts.has(sp)) parts.set(sp, new Set())
+    parts.get(sp).add(rkey)
+  }
+  const ownParts = (state.entryParts || []).filter((p) => p?.value?.tracker === tracker.uri)
+  for (const p of ownParts) addPart(spaceOf(p), partRkey(p))
+  for (const e of entries) if (e?.part) addPart(spaceOf(e.part), e.rkey)
+  const blind = !space && hasPrivateColumns(cur) && state.partsAt == null ? privatePartSpace() : null
+  if (blind) for (const e of entries) if (!e?.part) addPart(blind, e.rkey)
+  set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE, ...(ownParts.length ? { entryParts: state.entryParts.filter((p) => !ownParts.includes(p)) } : {}) })
   persist()
   forgetRefused(tracker.uri)
   // A clock running on it has nowhere to commit: cancel it.
@@ -2851,6 +3323,7 @@ export async function deleteTracker(tracker) {
   // One bulk transaction: per-op enqueues would be O(N) IDB round-trips and
   // widen the window where closing the app strands un-enqueued deletes.
   await enqueueDeletes(svc.TRACKER_COLLECTIONS.entry, entries.map((e) => e.rkey).filter(Boolean), space)
+  for (const [sp, rkeys] of parts) await enqueueDeletes(C_.entryPart, [...rkeys], sp)
   // Drop the deleted tracker from any folder that referenced it.
   const affected = state.folders.filter((f) => (f.value?.members || []).includes(tracker.uri))
   for (const f of affected) {
@@ -2938,9 +3411,14 @@ export async function deleteFolder(folder) {
  */
 // A challenge's template can carry a project's milestones, linked ones
 // included: the links it can't name (the leak rule) become plain steps.
+// Nor does a template carry a column's visibility (D-26: the challenge
+// lexicon's #field has none; a joiner's columns start at their own defaults).
 function reachableTemplate(record, space) {
   const ms = record.template?.milestones
   if (Array.isArray(ms)) record.template = { ...record.template, milestones: keepReachableLinks(ms, space) }
+  const fields = record.template?.fields
+  const bare = stripForTemplate(fields)
+  if (bare !== fields) record.template = { ...record.template, fields: bare }
   return record
 }
 
@@ -3047,6 +3525,8 @@ export async function joinChallengeByClone(challenge, displayName) {
   for (const k of ['unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups']) {
     if (tpl[k] !== undefined) record[k] = tpl[k]
   }
+  // A template's columns carry no visibility (D-26): the clone's start public.
+  if (record.fields !== undefined) record.fields = stripForTemplate(record.fields)
   // Units (D-24, D-25): a measured template's tracker stores the dimension's
   // base unit at its scale (the goal's target is already in it), and never
   // carries a pin: each joiner reads their own system.
