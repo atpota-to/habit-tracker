@@ -209,26 +209,40 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   // anything else being edited.
   // Connecting from here can also set how it is counted (`fields`: the
   // input method, unit and precision written with it), which the form
-  // follows the same way.
+  // follows the same way. One that logs itself measures nothing (its
+  // figures are in the source's own units, D-24), and when connecting it
+  // re-wrote the goal (a measured one's target, out of the base unit), the
+  // goal form starts over on the goal written.
   const adoptConnection = useCallback((connection, fields = null) => {
     const c = connection && typeof connection === 'object' && connection.collection ? connection : null
+    const goal = fields && 'goal' in fields ? fields.goal || null : undefined
     const follow = (d) => {
       if (!d) return d
       const next = { ...d, connection: c }
+      const config = { ...(d.config || {}) }
+      if (c) {
+        delete config.dimension
+        delete config.unitPick
+      }
       if (fields) {
         if (fields.inputMethod) next.inputMethod = fields.inputMethod
-        const config = { ...(d.config || {}) }
         if ('unit' in fields) {
           if (fields.unit) config.unit = fields.unit
           else delete config.unit
         }
         if (fields.scale != null) config.scale = fields.scale
-        next.config = config
       }
+      next.config = config
+      if (goal !== undefined) next.goal = goal
       return next
     }
     setInitial(follow)
     setDraft(follow)
+    if (goal !== undefined) {
+      setGoalBase(goal)
+      pristineGoal.current = goal
+      setGoalKey((k) => k + 1)
+    }
   }, [])
   const clearConnection = useCallback(() => adoptConnection(null), [adoptConnection])
 

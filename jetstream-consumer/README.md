@@ -45,13 +45,13 @@ promoted columns:
 
 ```js
 {
-  nsid: 'to.atpota.tracker.habit',
+  nsid: 'to.atpota.tracker.list',
   table: 'trackerapp_tracker_records', // must already exist in the trackerapp schema
   conflictKey: 'uri',                // 'uri', or 'did' for one-row-per-user
   fields: { ...same('name', 'color'), archivedAt: 'archived_at' }, // recordField -> dbColumn
   // filter: (r) => !!r,   // optional (record)=>bool to skip records; we ingest ALL
   //                       // visibilities and gate display via RLS on `visibility`.
-  derive: ({ record }) => ({ kind: 'habit', record }), // extra/computed columns
+  derive: ({ record }) => ({ kind: 'list', record }), // extra/computed columns
 }
 ```
 
@@ -61,15 +61,27 @@ to `trackerapp.<name>`). Current entries:
 
 | NSID | Table (schema `trackerapp`) | Notes |
 |---|---|---|
-| `to.atpota.tracker.habit` | `trackerapp_tracker_records` | `kind='habit'`. |
-| `to.atpota.tracker.target` | `trackerapp_tracker_records` | `kind='target'`. |
-| `to.atpota.tracker.average` | `trackerapp_tracker_records` | `kind='average'`. `target` → `target_value`. |
+| `to.atpota.tracker.number` | `trackerapp_tracker_records` | `kind='number'`. `inputMethod` → `input_method`; `goal`, `rating` promoted. A measured amount (D-24) promotes `dimension` and the owner's pin `unitOverride` → `unit_override` (NULL for free text, a non-amount or a connected tracker; `sql/025_units.sql`). |
+| `to.atpota.tracker.time` | `trackerapp_tracker_records` | `kind='time'`. `categories` promoted (`sql/022`). |
+| `to.atpota.tracker.list` | `trackerapp_tracker_records` | `kind='list'`. `vocabulary` promoted. |
+| `to.atpota.tracker.dataset` | `trackerapp_tracker_records` | `kind='dataset'`. `fields`, `rollups` promoted to jsonb (a column's or rollup's `dimension` rides inside them). |
+| `to.atpota.tracker.game` | `trackerapp_tracker_records` | `kind='game'`. `format`, `roundFields` → `round_fields`, `scoring` promoted (`sql/023`). |
 | `to.atpota.tracker.project` | `trackerapp_tracker_records` | `kind='project'`. `milestones` promoted to jsonb. |
-| `to.atpota.tracker.entry` | `trackerapp_entry_records` | `tracker` is a durable at-uri string → `tracker_uri`. |
+| `to.atpota.tracker.entry` | `trackerapp_entry_records` | `tracker` is a durable at-uri string → `tracker_uri`. A measured tracker's `value` is already in its base unit; nothing converts here. |
 | `to.atpota.tracker.folder` | `trackerapp_folder_records` | Phase-2 social. `members` (at-uri array) promoted to jsonb. |
-| `to.atpota.tracker.challenge` | `trackerapp_challenge_records` | Phase-2 social. `metric.unit` → `unit`; `allowlist` promoted. `notify()` → challenge-invite rows. |
+| `to.atpota.tracker.challenge` | `trackerapp_challenge_records` | Phase-2 social. `template.unit` → `unit`, `template.dimension` → `dimension` (an amount's only, `sql/025`); `goal`, `template`, `allowlist` promoted. `notify()` → challenge-invite rows. |
 | `to.atpota.tracker.challengeParticipant` | `trackerapp_challenge_participant_records` | Phase-2 social. `challenge`/`tracker` at-uri strings. `notify()` → challenge-join row for the owner. |
 | `to.atpota.tracker.comment` | `trackerapp_comment_records` | Phase-2 social. `notify()` → reply row for `subjectDid` (skips unlisted). |
+| `to.atpota.tracker.follow` | `trackerapp_follow_records` | `subject` → `subject_did`. `notify()` → follow row. |
+| `to.atpota.tracker.block` | `trackerapp_block_records` | `subject` → `subject_did`. No `notify()`, ever. |
+| `to.atpota.tracker.like` | `trackerapp_like_records` | `notify()` → like row for `subjectDid`. |
+| `to.atpota.tracker.progress` | `trackerapp_progress_records` | Singleton, keyed on `did`. |
+| `to.atpota.tracker.referral` | `trackerapp_referral_records` | Singleton, keyed on `did`. `notify()` → referral row. |
+
+The challenge leaderboard (`sql/025`) compares a challenge's `dimension` with
+each participant tracker's, so standings leave out a tracker that measures
+something else (D-25). The list of dimensions in `src/collections.js` is a copy
+of `src/utils/units.js#DIMENSIONS` in the app; keep the two equal.
 
 All rows are ingested regardless of visibility; RLS gates public reads via the
 `visibility` column. Some entries also define an optional **`notify(ctx)`** that
@@ -144,7 +156,9 @@ ssh root@HOST 'journalctl -u tracker-jetstream -f'
 ```
 
 For a **registry-only change** (just `src/collections.js`, no new deps), copy
-that one file and restart — no `npm install` needed:
+that one file and restart — no `npm install` needed. When the change promotes a
+new column, apply its SQL first (for units, `sql/025_units.sql`): a missing
+table is skipped, but a missing column fails every upsert to that table.
 
 ```bash
 scp jetstream-consumer/src/collections.js root@HOST:/root/tracker-jetstream-consumer/src/collections.js

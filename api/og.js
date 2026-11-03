@@ -16,10 +16,11 @@
 // page D0a and the landing are drawn on.
 //
 // Query params: kind (challenge|log|goal|record|streak|referral|profile|invite),
-// title, subtitle, value, unit, handle. `hue` is still accepted from older
-// links and ignored. All optional; the card degrades to sensible defaults. If
-// anything throws, we return a 500 and callers fall back (no thumb / plain
-// link).
+// title, subtitle, value, unit, handle. `value` and `unit` arrive as display
+// text already in the sharer's units (D-25); the card converts nothing.
+// `hue` is still accepted from older links and ignored. All optional; the
+// card degrades to sensible defaults. If anything throws, we return a 500 and
+// callers fall back (no thumb / plain link).
 
 import { ImageResponse } from '@vercel/og'
 import { APP_NAME, APP_TAGLINE } from '../src/constants/app.js'

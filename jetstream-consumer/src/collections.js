@@ -40,6 +40,34 @@ const sourceCols = (record) => ({
   source_did: record?.source?.did ?? null,
 });
 
+// The dimensions a measured tracker or challenge may name (D-24). A parity
+// contract like TRACKER_COLLECTIONS: src/utils/units.js#DIMENSIONS is the
+// source of truth, and this copy exists because the consumer can't import the
+// app's src/. Keep the two lists equal.
+const DIMENSIONS = new Set(['distance', 'elevation', 'length', 'mass', 'volume', 'temperature', 'speed']);
+
+/**
+ * Promote what a number tracker measures (D-24; sql/025_units.sql). Mirrors
+ * src/utils/units.js#measureOf: a tracker measures only as an amount (inputMethod
+ * absent or 'value') that isn't connected to another app; anything else is free
+ * text. Always both keys, so a tracker that stops measuring writes NULL. The
+ * figures themselves are never converted here: entries are already base units.
+ */
+const unitCols = (record) => {
+  const measured =
+    DIMENSIONS.has(record?.dimension) &&
+    (!record?.inputMethod || record.inputMethod === 'value') &&
+    !record?.connection;
+  return {
+    dimension: measured ? record.dimension : null,
+    unit_override: measured ? (record?.unitOverride ?? null) : null,
+  };
+};
+
+/** What a challenge's template measures (sql/025): the same rule, without a pin. */
+const challengeDimension = (t) =>
+  DIMENSIONS.has(t?.dimension) && (!t.inputMethod || t.inputMethod === 'value') ? t.dimension : null;
+
 // We ingest records of ALL visibilities (public AND unlisted) so the AppView has
 // the full picture. `visibility` is a DISCOVERABILITY flag, not an access wall:
 // the app applies visibility='public' only on the global feed / public-profile
@@ -48,10 +76,10 @@ const sourceCols = (record) => ({
 
 export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
-  // Trackers (5 substrates) -> tracker_records  [one table, filter by `collection`]
+  // Trackers (6 substrates) -> tracker_records  [one table, filter by `collection`]
   // The substrate×input×goal recut: number (absorbs habit/target/average), time
   // (start/stop clock sessions), list (absorbs logbook), dataset (new,
-  // structured multi-field), project. ALL
+  // structured multi-field), game (scorecard matches), project. ALL
   // visibilities are indexed; `visibility` is a discoverability flag the app
   // applies at the surface (feed/profile), not an ingest filter. A small common
   // scalar set (name/description/color/icon/visibility/archived_at) is promoted;
@@ -65,7 +93,9 @@ export const COLLECTIONS = [
   // to.atpota.tracker.number — a number per day (toggle/counter/value/rating/timer);
   // absorbs the old habit/target/average kinds. inputMethod picks the entry UI;
   // the embedded goal (streak/reach/range/limit) carries the old direction/
-  // aggregation/targetValue/schedule. `rating` holds the rating scale.
+  // aggregation/targetValue/schedule. `rating` holds the rating scale. An amount
+  // that measures a physical quantity (D-24) promotes `dimension` and the owner's
+  // pin `unit_override` (NULL for free text; deploy sql/025_units.sql first).
   {
     nsid: 'to.atpota.tracker.number',
     table: 'trackerapp_tracker_records',
@@ -80,6 +110,7 @@ export const COLLECTIONS = [
       input_method: record?.inputMethod ?? null,
       goal: record?.goal ?? null,
       rating: record?.rating ?? null,
+      ...unitCols(record),
       ...sourceCols(record),
       record,
     }),
@@ -262,7 +293,10 @@ export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
   // Challenges -> challenge_records  (phase-2 social; indexed now for completeness)
   // Goal-driven model: promote `substrate` + the embedded `goal`/`template`; the
-  // display unit now lives on the template. (`rule`/`targetValue` are retired.)
+  // unit lives on the template, and so does `dimension` when the challenge's
+  // figure is a physical quantity (D-24; its goal is then in base units). The
+  // leaderboard compares it with each tracker's `dimension` (D-25, sql/025).
+  // (`rule`/`targetValue` are retired.)
   // ---------------------------------------------------------------------------
   {
     nsid: 'to.atpota.tracker.challenge',
@@ -273,10 +307,12 @@ export const COLLECTIONS = [
       startDate: 'start_date',
       endDate: 'end_date',
     },
-    // Promote the template unit, the goal/template JSONB, and the allowlist (the
-    // leaderboard enforces it).
+    // Promote the template unit and dimension (an amount's only; a template
+    // never carries a pin), the goal/template JSONB, and the allowlist (the
+    // leaderboard enforces it and the dimension).
     derive: ({ record }) => ({
       unit: record?.template?.unit ?? null,
+      dimension: challengeDimension(record?.template),
       goal: record?.goal ?? null,
       template: record?.template ?? null,
       allowlist: record?.allowlist ?? null,

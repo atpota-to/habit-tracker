@@ -45,7 +45,7 @@ import { substrateOf } from '../../constants/kinds.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
 import { challengeLifecycle } from '../../utils/challenge.js'
-import { readingText, valueFormatter } from '../../utils/challengeView.js'
+import { readingFormat, readingText } from '../../utils/challengeView.js'
 import {
   answerReading,
   cardKindFor,
@@ -435,7 +435,9 @@ const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, 
 function challengeLine(challenge, part, st, rank = null) {
   const status = challengeSelfProgress(challenge)
   const tracker = st.trackers.find((t) => t.uri === part?.value?.tracker)
-  const reading = status ? readingText(status, valueFormatter(challenge.value?.substrate, status)) : ''
+  // A measured challenge reads in the viewer's unit (D-25): "14.10 of 20 km".
+  const f = status ? readingFormat(challenge.value, status) : null
+  const reading = f ? readingText(status, f.fmt, f) : ''
   return {
     title: <span className={s.raceTitle}>{raceTitle(challenge.value?.name, rank)}</span>,
     subtitle: reading ? `${reading} ${challengePeriodWords(challenge.value?.startDate, challenge.value?.endDate)}` : undefined,

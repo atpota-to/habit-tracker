@@ -11,7 +11,9 @@ import * as F from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT, buildFields } from '../src/utils/trackerDraft.js'
 import { PRESETS } from '../src/constants/onboardingPresets.js'
 import { rollupsToRows, serializeRollups } from '../src/utils/dataset.js'
-import { goalPeriod, goalPeriods } from '../src/utils/trackerSettings.js'
+import { configLine, fieldDetail, goalMeasure, goalPeriod, goalPeriods, lockNote, settingsSummary } from '../src/utils/trackerSettings.js'
+import * as G from '../src/utils/goalForm.js'
+import * as U from '../src/utils/units.js'
 import { rowReading, tileModel } from '../src/utils/boardTiles.js'
 import { dayKey } from '../src/utils/dates.js'
 
@@ -495,6 +497,321 @@ group('settings: a stored change read again keeps the column rows (P6.18)', () =
   const run = { substrate: 'number', uri: 'at://x/to.atpota.tracker.number/r', value: { name: 'Run', inputMethod: 'value', scale: 1, unit: 'km' } }
   const rd = F.draftFromTracker(run)
   ok(F.keepRowIds(rd, rd) === rd && F.keepRowIds(null, rd) === rd, 'nothing to keep: the draft as read')
+})
+
+/* ==========================================================================
+   Units (D-24, D-25, P8.1): the Measures control, its goal and its locks.
+   Each group pins the units viewer and resets it after.
+   ========================================================================== */
+
+const ME = 'did:plc:me'
+function asViewer(system, fn) {
+  U.setUnitsViewer({ system, did: ME })
+  try {
+    fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+const amountDraft = (extra = {}) => ({
+  ...F.pickKind(EMPTY_DRAFT, 'amount'),
+  name: 'Run',
+  config: { unit: 'km', scale: 1, presets: [{ id: 'a', value: '5', op: 'set' }, { id: 'b', value: '10', op: 'set' }] },
+  goal: { type: 'reach', aggregation: 'sum', targetValue: 200, period: 'week', scope: 'current' },
+  ...extra,
+})
+const measuredRun = (extra = {}) => ({
+  substrate: 'number',
+  uri: `at://${ME}/to.atpota.tracker.number/run`,
+  value: {
+    name: 'Run',
+    inputMethod: 'value',
+    dimension: 'distance',
+    unit: 'm',
+    scale: 3,
+    presets: [{ id: 'p1', value: 5000000, op: 'set' }, { id: 'p2', value: 1609344, op: 'set' }],
+    goal: { type: 'reach', aggregation: 'sum', targetValue: 20000000, period: 'week', scope: 'current' },
+    ...extra,
+  },
+})
+
+group('units: Measures on an amount moves its goal, never its typed picks', () => {
+  asViewer('metric', () => {
+    const d = amountDraft()
+    ok(F.draftMeasure(d) === null, 'a free-text amount measures nothing')
+    ok(!('dimension' in d.config) && !('unitPick' in d.config), 'and carries no measure keys')
+    const km = F.setMeasure(d, 'distance', 'km')
+    const dm = F.draftMeasure(km)
+    ok(dm && dm.dimension === 'distance' && dm.unit === 'km' && dm.scale === 3, `Measure as distance in km (${JSON.stringify(dm && { ...dm, measure: undefined })})`)
+    ok(km.config.dimension === 'distance' && km.config.unitPick === 'km', 'the draft names the dimension and the pick')
+    ok(km.config.unit === 'km' && km.config.scale === 1, 'the free-text unit and precision are kept, hidden')
+    ok(km.goal.targetValue === 20000000, `20 km a week (200 at 1 place) is 20000000 m at scale 3 (${km.goal.targetValue})`)
+    ok(same(km.config.presets.map((p) => p.value), ['5', '10']), 'quick picks stay as typed')
+    const built = buildFields(km)
+    ok(built.dimension === 'distance' && built.unit === 'm' && built.scale === 3 && !('unitOverride' in built), `the record: base unit and scale, no pin on metric (${JSON.stringify(built)})`)
+    ok(same(built.presets.map((p) => p.value), [5000000, 10000000]), 'picks stored in metres')
+    ok(F.setMeasure(km, 'distance', 'km') === km, 'the same measure is no change')
+    ok(F.setMeasure(F.pickKind(EMPTY_DRAFT, 'count'), 'distance') === F.pickKind(EMPTY_DRAFT, 'count') || !F.draftMeasure(F.setMeasure(F.pickKind(EMPTY_DRAFT, 'count'), 'distance')), 'a count never measures')
+    const sysDefault = F.setMeasure(amountDraft(), 'mass')
+    ok(sysDefault.config.unitPick === 'kg', 'with no unit given, the owner\'s system\'s')
+
+    // A pin change leaves the goal (base) and re-expresses the picks.
+    const mi = F.setMeasureUnit(km, 'mi')
+    ok(mi.config.unitPick === 'mi' && mi.goal === km.goal, 'a pin never moves the stored goal')
+    ok(Math.abs(Number(mi.config.presets[0].value) - 3.10686) < 1e-4, `5 km reads 3.107 mi at full precision (${mi.config.presets[0].value})`)
+    const mib = buildFields(mi)
+    ok(mib.unitOverride === 'mi' && same(mib.presets.map((p) => p.value), [5000000, 10000000]), `pinned miles on metric, the picks the same metres (${JSON.stringify(mib)})`)
+    ok(F.setMeasureUnit(mi, 'kg') === mi && F.setMeasureUnit(mi, 'mi') === mi, 'a unit of another dimension, or the same one, is no change')
+
+    // Another dimension: the goal reads the same number in the new unit.
+    const kg = F.setMeasure(km, 'mass', 'kg')
+    ok(kg.goal.targetValue === 200000, `20 km becomes 20 kg (200000 at grams' scale 1): ${kg.goal.targetValue}`)
+
+    // Back to Something else: the typed unit and precision return, the goal in them.
+    const free = F.setMeasure(km, '')
+    ok(!('dimension' in free.config) && !('unitPick' in free.config) && F.draftMeasure(free) === null, 'Something else drops the keys')
+    ok(free.config.unit === 'km' && free.config.scale === 1 && free.goal.targetValue === 200, `km at 1 place again, 20 km a week (${JSON.stringify(free.goal)})`)
+    ok(same(buildFields(free), buildFields(d)), 'and builds what it built before')
+    const freeMi = F.setMeasure(mi, '')
+    ok(freeMi.config.unit === 'mi' && freeMi.goal.targetValue === 124 && freeMi.config.presets[0].value === '3.1', `a pick of miles comes back as miles, at the precision (${freeMi.config.unit} ${freeMi.goal.targetValue} ${freeMi.config.presets[0].value})`)
+    const fromIdea = F.setMeasure(F.draftFromIdea(PRESETS['athlete-run']), '')
+    ok(fromIdea.config.unit === 'km', `nothing typed: the pick becomes the free-text unit (${fromIdea.config.unit})`)
+
+    // Precision is hidden while it measures: it moves only the hidden figure.
+    const p2 = F.setPrecision(km, 2)
+    ok(p2.config.scale === 2 && p2.goal === km.goal, 'setPrecision on a measured amount leaves the goal')
+
+    // Leaving the amount kind drops the measure.
+    const auto = F.pickKind(km, 'auto')
+    ok(auto.connection && !('dimension' in auto.config) && !('unitPick' in auto.config), 'one that logs itself measures nothing')
+    ok(!('dimension' in F.pickKind(km, 'count').config), 'nor does a count')
+  })
+})
+
+group('units: a form column measures, and a goal bound to it moves with it', () => {
+  asViewer('imperial', () => {
+    const d = {
+      ...F.pickKind(EMPTY_DRAFT, 'form'),
+      name: 'Strength',
+      config: {
+        fields: [
+          { id: 'r1', key: 'exercise', label: 'Exercise', type: 'text' },
+          { id: 'r2', key: 'weight', label: 'Weight', type: 'number', unit: 'lb', scale: 1 },
+        ],
+        rollups: [],
+      },
+      goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'latest', direction: 'increase', targetValue: 2000 },
+    }
+    const m = F.setColumnMeasure(d, 'r2', 'mass')
+    const row = m.config.fields[1]
+    ok(row.dimension === 'mass' && row.unitPick === 'lb' && row.unit === 'lb' && row.scale === 1, `the column measures weight in lb (${JSON.stringify(row)})`)
+    ok(F.columnMeasure(row)?.unit === 'lb' && F.columnMeasure(m.config.fields[0]) === null, 'columnMeasure reads it; a text column never measures')
+    ok(m.goal.targetValue === 907185, `200 lb (2000 at 1 place) is 90718.5 g (${m.goal.targetValue})`)
+    ok(buildFields(m).fields[1].dimension === 'mass' && buildFields(m).fields[1].unit === 'g', 'stored in grams')
+    const kg = F.setColumnMeasure(m, 'r2', 'mass', 'kg')
+    ok(kg.goal === m.goal && kg.config.fields[1].unitPick === 'kg', 'a pin on a column leaves its goal')
+    const back = F.setColumnMeasure(m, 'r2', '')
+    ok(!('dimension' in back.config.fields[1]) && back.goal.targetValue === 2000, `back to free text: 200 lb again (${back.goal.targetValue})`)
+    const other = { ...d, goal: { ...d.goal, key: 'exercise' } }
+    ok(F.setColumnMeasure(other, 'r2', 'mass').goal === other.goal, 'a goal bound to another column stays')
+    ok(F.setColumnMeasure(d, 'nope', 'mass') === d && F.setColumnMeasure(d, 'r1', 'mass') === d, 'an unknown row, or a text column, is no change')
+  })
+  // A goal on a total (stored at scale 0) moves when the column it reads
+  // changes what the total measures.
+  asViewer('metric', () => {
+    const d = {
+      ...F.pickKind(EMPTY_DRAFT, 'form'),
+      name: 'Strength',
+      config: {
+        fields: [
+          { id: 'r1', key: 'reps', label: 'Reps', type: 'number' },
+          { id: 'r2', key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
+        ],
+        rollups: [{ id: 'v1', key: 'volume', label: 'Volume', expr: 'reps * weight' }],
+      },
+      goal: { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', direction: 'increase', targetValue: 5000 },
+    }
+    const m = F.setColumnMeasure(d, 'r2', 'mass')
+    ok(m.goal.targetValue === 5000000, `a 5,000 kg total is 5,000,000 g once weight measures (${m.goal.targetValue})`)
+    const back = F.setColumnMeasure(m, 'r2', '')
+    ok(back.goal.targetValue === 5000, `back to free text: 5,000 again (${back.goal.targetValue})`)
+    const kg = F.setColumnMeasure(m, 'r2', 'mass', 'lb')
+    ok(kg.goal === m.goal, 'a pin on the column leaves the total\'s goal (it stays mass)')
+    const reps = F.setColumnMeasure(d, 'r1', 'mass')
+    ok(reps.goal.targetValue === 5000000, 'measuring the other factor measures the total the same way')
+  })
+})
+
+group('units: a stored measured tracker as a draft reads back exactly', () => {
+  for (const system of ['metric', 'imperial']) {
+    asViewer(system, () => {
+      for (const pin of [undefined, 'yd', system === 'metric' ? 'mi' : 'km']) {
+        const t = measuredRun(pin ? { unitOverride: pin } : {})
+        const d = F.draftFromTracker(t)
+        const want = pin || (system === 'metric' ? 'km' : 'mi')
+        ok(d.config.dimension === 'distance' && d.config.unitPick === want && d.config.unit === '' && d.config.scale === U.decimalsFor(want), `${system}, pin ${pin || 'none'}: the draft picks ${want} (${JSON.stringify(d.config)})`)
+        const b = buildFields(d)
+        ok(b.dimension === 'distance' && b.unit === 'm' && b.scale === 3 && b.unitOverride === pin, `${system}, pin ${pin || 'none'}: buildFields gives the record's measure back (${JSON.stringify({ u: b.unit, s: b.scale, o: b.unitOverride })})`)
+        ok(same(b.presets.map((p) => p.value), [5000000, 1609344]), `${system}, pin ${pin || 'none'}: the stored picks exactly`)
+        ok(same(F.settingsPatch(d, d, t, F.locksFor(t, 3)), {}) && !F.draftChanged(d, d), `${system}, pin ${pin || 'none'}: nothing to save`)
+      }
+    })
+  }
+  asViewer('metric', () => {
+    const strength = {
+      substrate: 'dataset',
+      uri: `at://${ME}/to.atpota.tracker.dataset/s`,
+      value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }] },
+    }
+    const sd = F.draftFromTracker(strength)
+    ok(sd.config.fields[1].dimension === 'mass' && sd.config.fields[1].unitPick === 'lb', 'a measured column comes back with its pick')
+    ok(same(buildFields(sd).fields, strength.value.fields), `and builds the same columns (${JSON.stringify(buildFields(sd).fields)})`)
+  })
+})
+
+group('units: what it measures is fixed once you log, its unit is not', () => {
+  asViewer('metric', () => {
+    const t = measuredRun()
+    const locks = F.locksFor(t, 3)
+    ok(locks.dimension === true && locks.dimension === locks.scale, 'the dimension locks with the precision, on the same entries')
+    ok(F.locksFor(t, 0).dimension === false, 'no entries: free')
+    ok(F.locksFor({ substrate: 'dataset', value: { fields: [] } }, 3).dimension === false, 'a form locks its columns, not a dimension')
+    ok(lockNote(locks.count) === 'Fixed once you log: 3 entries already use it. Duplicate the tracker to start fresh.', 'and says so in the lock words precision uses')
+
+    const d = F.draftFromTracker(t)
+    const pinned = F.setMeasureUnit(d, 'mi')
+    const pp = F.settingsPatch(d, pinned, t, locks)
+    ok(same(Object.keys(pp), ['unitOverride']) && pp.unitOverride === 'mi', `a pin saves after logging, nothing else (${JSON.stringify(pp)})`)
+    const pv = F.previewTracker(t, pinned, pp)
+    ok(pv.uri === t.uri && pv.value.dimension === 'distance' && pv.value.unitOverride === 'mi' && pv.value.unit === 'm', 'the settings preview keeps the uri (its owner) and carries the pin')
+    const unpin = F.settingsPatch(F.draftFromTracker(measuredRun({ unitOverride: 'mi' })), F.setMeasureUnit(F.draftFromTracker(measuredRun({ unitOverride: 'mi' })), 'km'), measuredRun({ unitOverride: 'mi' }), locks)
+    ok('unitOverride' in unpin && unpin.unitOverride === undefined, 'back to the system\'s unit removes the pin')
+    const freed = F.settingsPatch(d, F.setMeasure(d, ''), t, locks)
+    ok(!('dimension' in freed) && !('unit' in freed) && !('scale' in freed) && !('presets' in freed), `locked: a measured record stays measured (${JSON.stringify(freed)})`)
+
+    const free = { substrate: 'number', uri: `at://${ME}/to.atpota.tracker.number/f`, value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, presets: [{ id: 'a', value: 50, op: 'set' }] } }
+    const fd = F.draftFromTracker(free)
+    const toMeasure = F.setMeasure(fd, 'distance', 'mi')
+    const held = F.settingsPatch(fd, toMeasure, free, F.locksFor(free, 3))
+    ok(same(held, {}), `locked: a free-text record never takes a dimension, a pin, a base unit or base picks (${JSON.stringify(held)})`)
+    const open = F.settingsPatch(fd, toMeasure, free, F.locksFor(free, 0))
+    ok(open.dimension === 'distance' && open.unit === 'm' && open.scale === 3 && open.unitOverride === 'mi' && open.presets[0].value === 8046720, `with no entries it becomes measured (${JSON.stringify(open)})`)
+    const back = F.settingsPatch(d, F.setMeasure(d, ''), t, F.locksFor(t, 0))
+    ok('dimension' in back && back.dimension === undefined && back.unit === 'km' && back.scale === 2, `and a measured one back to free text (${JSON.stringify(back)})`)
+
+    // Locked columns: a measured one keeps its measure and takes a pin; a free one stays free.
+    const strength = {
+      substrate: 'dataset',
+      uri: `at://${ME}/to.atpota.tracker.dataset/s`,
+      value: {
+        name: 'Strength',
+        fields: [
+          { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 },
+          { key: 'load', label: 'Load', type: 'number', unit: 'kg', scale: 1 },
+        ],
+      },
+    }
+    const sd = F.draftFromTracker(strength)
+    const edited = { ...sd, config: { ...sd.config, fields: sd.config.fields.map((r) => (r.key === 'weight' ? { ...r, unitPick: 'lb' } : { ...r, dimension: 'mass', unitPick: 'kg' })) } }
+    const sp = F.settingsPatch(sd, edited, strength, F.locksFor(strength, 2))
+    const w = sp.fields.find((f) => f.key === 'weight')
+    const l = sp.fields.find((f) => f.key === 'load')
+    ok(w.dimension === 'mass' && w.unit === 'g' && w.scale === 1 && w.unitOverride === 'lb', `a measured column keeps its measure, takes its pin (${JSON.stringify(w)})`)
+    ok(!('dimension' in l) && !('unitOverride' in l) && l.unit === 'kg' && l.scale === 1, `a free-text column with data stays free text (${JSON.stringify(l)})`)
+  })
+})
+
+group('units: the preview, the question, ideas and the goal line read the owner\'s unit', () => {
+  asViewer('metric', () => {
+    const km = F.setMeasure(amountDraft({ prompt: '' }), 'distance', 'km')
+    const m = F.previewModel(km)
+    ok(m.card.value === '0.00' && m.card.unit === 'km' && same(m.card.picks, ['5 km', '10 km']), `"0.00 km", picks in km (${JSON.stringify(m.card)})`)
+    ok(m.tile.value === '0.00' && m.tile.unit === 'km this week', 'the tile too')
+    ok(m.question === 'How many km today?', `the stand-in question (${m.question})`)
+    ok(F.questionFor({ substrate: 'number', inputMethod: 'value', name: 'Run', unit: 'm', scale: 3, dimension: 'distance' }) === 'How many km today?', 'never the base unit')
+    ok(F.goalLineFor(km.goal, F.shapeOf(km)) === '20 km a week, in total', `20 km a week (${F.goalLineFor(km.goal, F.shapeOf(km))})`)
+    ok(F.stepValue('goal', km) === '20 km a week, in total', 'and the step list says so')
+    ok(F.shapeOf(km).dimension === 'distance' && !('unitOverride' in F.shapeOf(km)) && !('dimension' in F.shapeOf(amountDraft())), 'shapeOf carries the measure only when it measures')
+    const range = { type: 'range', min: 7000000, max: 9000000 }
+    ok(F.goalLineFor(range, F.shapeOf(km)) === '7 to 9 km', `a range (${F.goalLineFor(range, F.shapeOf(km))})`)
+    ok(F.ideaWords(PRESETS['athlete-run']) === 'An amount · km', `an idea names its owner's unit (${F.ideaWords(PRESETS['athlete-run'])})`)
+    // A rollup's goal is stored at scale 0, in the base unit.
+    const ds = { substrate: 'dataset', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }, { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }], rollups: [{ key: 'volume', label: 'Volume', expr: 'reps * weight', dimension: 'mass' }] }
+    ok(F.goalLineFor({ type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', targetValue: 5000000, period: 'week' }, ds) === '5,000 kg a week, in total', `a rollup goal at scale 0 (${F.goalLineFor({ type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', targetValue: 5000000, period: 'week' }, ds)})`)
+    ok(F.goalLineFor({ type: 'reach', basis: 'field', key: 'weight', aggregation: 'latest', targetValue: 1000000 }, ds) === '100 kg, the latest one', 'a measured column goal at its scale')
+    // Free text unchanged.
+    ok(F.goalLineFor(amountDraft().goal, F.shapeOf(amountDraft())) === '20 km a week, in total', 'a free-text km reads as before')
+    ok(F.previewModel(amountDraft()).card.value === '0.0', 'and opens at its precision')
+  })
+  asViewer('imperial', () => {
+    const km = F.setMeasure(amountDraft({ prompt: '' }), 'distance')
+    ok(km.config.unitPick === 'mi', 'imperial picks miles')
+    const goal = { type: 'reach', aggregation: 'sum', targetValue: 20000000, period: 'week', scope: 'current' }
+    ok(F.goalLineFor(goal, F.shapeOf(km)) === '12.43 mi a week, in total', `20 km reads 12.43 mi (${F.goalLineFor(goal, F.shapeOf(km))})`)
+    ok(F.ideaWords(PRESETS['athlete-run']) === 'An amount · mi', `the same idea on imperial (${F.ideaWords(PRESETS['athlete-run'])})`)
+    const r = F.defaultGoal('reach', F.shapeOf(km))
+    ok(r.targetValue === 16093440, `a fresh reach starts at 10 mi, 16093440 stored (${r.targetValue})`)
+    ok(F.defaultGoal('limit', F.shapeOf(km)).targetValue === 3218688, 'a limit at 2 mi')
+    ok(F.defaultGoal('reach', { substrate: 'number', inputMethod: 'value', scale: 1 }).targetValue === 100, 'a free-text one as before')
+  })
+})
+
+group('units: the goal form types in the owner\'s unit and never rewrites a target', () => {
+  asViewer('imperial', () => {
+    const t = measuredRun()
+    const d = F.draftFromTracker(t)
+    const shape = F.shapeOf(d)
+    const ctx = G.goalContext({ type: 'reach', substrate: shape.substrate, inputMethod: shape.inputMethod, scale: shape.scale, unit: shape.unit, rating: shape.rating, spec: shape })
+    ok(ctx.measured && ctx.unit === 'mi' && ctx.step === 0.1 && ctx.decimals === 2 && ctx.scale === 3, `a measured context: mi, a 0.1 step, 2 places, stored at 3 (${JSON.stringify({ ...ctx, spec: undefined })})`)
+    ok(G.goalFormSignature(ctx) === 'reach|||3|mi', `the signature names the unit (${G.goalFormSignature(ctx)})`)
+    const f = G.goalFormFrom(t.value.goal, ctx)
+    ok(Math.abs(Number(f.targetValue) - 12.4274238) < 1e-6, `the form reads 12.427… mi at full precision (${f.targetValue})`)
+    ok(G.goalFromForm(f, ctx, t.value.goal).targetValue === 20000000, 'saving it unchanged keeps the stored target')
+    ok(G.goalFromForm({ ...f, targetValue: '12.43' }, ctx, t.value.goal).targetValue === 20004146, 'a typed 12.43 mi is stored in metres')
+    ok(G.goalFromForm({ ...f, targetValue: String(Math.round(Number(f.targetValue) * 100) / 100) }, ctx, null).targetValue === 20004146, 'without the goal it was read from, a figure is converted')
+    const range = G.goalContext({ type: 'range', substrate: 'number', inputMethod: 'value', scale: 3, spec: shape })
+    const rf = G.goalFormFrom({ type: 'range', min: 7000000, max: 9000000 }, range)
+    const rb = G.goalFromForm(rf, range, { type: 'range', min: 7000000, max: 9000000 })
+    ok(rb.min === 7000000 && rb.max === 9000000, 'a range read and saved keeps both ends')
+    ok(G.goalFormPace({ ...f, sumPeriod: 'week', aggregation: 'sum' }, ctx) === 'That is 1.78 mi a day.', `the pace at the unit's places (${G.goalFormPace({ ...f, sumPeriod: 'week' }, ctx)})`)
+
+    // A form's measured column and total bind with their figures opts.
+    const fields = [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }, { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }]
+    const rollups = [{ key: 'volume', label: 'Volume', expr: 'reps * weight', dimension: 'mass' }]
+    const opts = G.bindingOptions(fields, rollups, 'reach')
+    const w = opts.find((o) => o.key === 'weight')
+    const v = opts.find((o) => o.key === 'volume')
+    ok(w.unit === 'lb' && same(w.figure, { field: 'weight' }) && v.unit === 'lb' && same(v.figure, { field: { rollup: 'volume' } }), `measured bindings read lb (${JSON.stringify([w, v])})`)
+    ok(!('figure' in opts.find((o) => o.key === 'reps')), 'a free-text one as before')
+    const b = G.resolveBinding({ basis: 'rollup', key: 'volume' }, fields, rollups)
+    ok(b.scale === 0 && b.unit === 'lb', 'a total\'s goal is stored at 0, read in lb')
+    const rc = G.goalContext({ type: 'reach', substrate: 'dataset', inputMethod: 'form', binding: b, spec: { substrate: 'dataset', fields, rollups } })
+    const rg = { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', targetValue: 4535924 }
+    const rform = G.goalFormFrom(rg, rc)
+    ok(Math.abs(Number(rform.targetValue) - 10000) < 0.01, `4535924 g reads 10,000 lb (${rform.targetValue})`)
+    ok(G.goalFromForm(rform, rc, rg).targetValue === 4535924, 'and saves back unchanged')
+    ok(G.goalFromForm({ ...rform, targetValue: '20000' }, rc, rg).targetValue === 9071847, 'a typed 20,000 lb at scale 0')
+  })
+  asViewer('metric', () => {
+    // Free text: the context, the signature and the figures as before.
+    const ctx = G.goalContext({ type: 'reach', substrate: 'number', inputMethod: 'value', scale: 1, unit: 'km', spec: F.shapeOf(amountDraft()) })
+    ok(!ctx.measured && ctx.unit === 'km' && G.goalFormSignature(ctx) === 'reach|||1', 'a free-text context is unchanged')
+    ok(G.goalFormFrom({ type: 'reach', targetValue: 200 }, ctx).targetValue === '20', 'and reads its record figure')
+  })
+})
+
+group('units: the settings readers say the reader\'s unit', () => {
+  asViewer('imperial', () => {
+    const t = measuredRun()
+    ok(settingsSummary(t, []) === 'Number · mi · nothing logged yet · off your profile', `never the base unit (${settingsSummary(t, [])})`)
+    ok(same(configLine(t, [], 'number', 'value').config, ['Number', 'Value', 'mi']), 'configLine too')
+    const gm = goalMeasure(t, [], t.value.goal)
+    ok(gm.measured && gm.unit === 'mi' && gm.scale === 3 && gm.fmt(20000) === '12.43', `goalMeasure reads base figures in miles (${gm.unit} ${gm.fmt(20000)})`)
+    ok(fieldDetail({ key: 'w', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }) === 'lb', 'a measured column\'s detail is its unit, no step')
+    ok(fieldDetail({ key: 'w', type: 'number', unit: 'kg', scale: 1 }) === 'kg · step 0.1', 'a free-text one as before')
+    const conn = measuredRun({ connection: { collection: 'app.bsky.feed.post', metric: 'count' } })
+    ok(!goalMeasure(conn, [], conn.value.goal).measured, 'one that logs itself never measures')
+  })
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

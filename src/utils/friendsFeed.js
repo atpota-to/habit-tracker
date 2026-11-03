@@ -36,6 +36,8 @@
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { fieldDisplay } from './dataset.js'
+import { measuredFigureStored } from './figures.js'
+import { itemTracker } from './figureHelpers.js'
 import { labelOf } from './labels.js'
 import { RESULT_WORD } from './game.js'
 import { readOccurrence } from './checkin.js'
@@ -154,7 +156,9 @@ export function itemReading(item) {
   if (item.inputMethod === 'counter' && Number.isFinite(target) && target > 0) {
     return `${amountText(v, item.scale, '')} of ${target.toLocaleString()}`
   }
-  return amountText(v, item.scale, item.unit)
+  // A measured amount reads in the reader's units: someone's 5.23 km run is
+  // "3.25 mi" to a reader on imperial (D-25).
+  return measuredFigureStored(itemTracker(item), v) ?? amountText(v, item.scale, item.unit)
 }
 
 /** The note words an item carries, attached to its tracker on the card, or ''. */
@@ -164,7 +168,7 @@ export function itemNote(item) {
   if (item.substrate === 'list') return [String(item.title || '').trim(), note].filter(Boolean).join(' · ')
   if (item.substrate === 'dataset') {
     const schema = Array.isArray(item.fieldSchema) ? item.fieldSchema : []
-    const row = schema.length ? rowWords(schema, item.fields || []) : ''
+    const row = schema.length ? rowWords(schema, item.fields || [], itemTracker(item)) : ''
     return [row, note].filter(Boolean).join(' · ')
   }
   return note
@@ -174,15 +178,19 @@ export function itemNote(item) {
  * A dataset row in words, as the check-in's workout card prints one: its
  * words first, then the plain figures joined with × ("5 × 5"), then the
  * figures with a unit: "Squat · 5 × 5 · 80 kg". '' without a schema.
+ * `holder` is the tracker the row belongs to (a feed item's is
+ * figureHelpers.js#itemTracker), so a measured column reads in the reader's
+ * units ("80.0 kg", "176.4 lb"); a measured column always has a unit, so it
+ * stays with the figures that carry one.
  */
-export function rowWords(schema = [], fields = []) {
+export function rowWords(schema = [], fields = [], holder = null) {
   const byKey = {}
   for (const fv of fields || []) if (fv?.key) byKey[fv.key] = fv
   const words = []
   const plain = []
   const rest = []
   for (const f of schema || []) {
-    const text = fieldDisplay(f, byKey[f.key])
+    const text = fieldDisplay(f, byKey[f.key], holder)
     if (!text) continue
     if (f.type === 'text' || f.type === 'choice') words.push(text)
     else if (f.type === 'number' && !f.unit) plain.push(text)
@@ -624,6 +632,12 @@ export function decorateOwnItem(item, tracker, defaultEngagement = null) {
     out.ratingMin = Number.isFinite(Number(v.rating?.min)) ? Number(v.rating.min) : 1
   }
   if (!out.fieldSchema && Array.isArray(v.fields)) out.fieldSchema = v.fields
+  // A measured amount converts for each reader (D-24): an item the AppView
+  // row or the store built without them takes the tracker's.
+  if (!v.connection) {
+    if (!out.dimension && v.dimension) out.dimension = v.dimension
+    if (!out.unitOverride && v.unitOverride) out.unitOverride = v.unitOverride
+  }
   return out
 }
 

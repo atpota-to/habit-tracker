@@ -6,7 +6,9 @@
 // owns the dark state; names come from Bluesky.
 //
 //   const { rows, configured, loading, measure, answered, failed, retry } = useChallengeStandings(challenge, { enabled, blocked })
-//   rows: [{ did, handle, name, current }]   current is a real number (km, days, entries)
+//   rows: [{ did, handle, name, current }]   current is a real number (km, days, entries);
+//         a record number, so a measured challenge's is in its base unit
+//         (metres), converted only where it prints (utils/groups.js#fmtFor)
 //   answered: the AppView answered this read (an empty board is then true
 //             only once hooks/useFriendsAppView is live: rows make it so)
 //   failed: it is set up but the read didn't come back (offline, or the
@@ -27,6 +29,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { challengeReadsConfigured, loadChallengeStandings } from '../services/challengeService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { fromStored } from '../utils/scale.js'
+import { recordScale } from '../utils/figures.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 import { boardMeasure } from '../utils/groups.js'
 import { useSync } from '../state/syncStore.js'
@@ -38,7 +41,8 @@ export function standingValue(row, v) {
   const measure = boardMeasure(v)
   if (measure === 'days') return Number(row.days_logged) || 0
   const total = Number(row.total) || 0
-  if (v?.substrate === 'number') return fromStored(total, Math.max(0, Math.min(6, Number(v?.template?.scale) || 0)))
+  // A record number (the base unit when the template measures, D-24): the figures convert where they print.
+  if (v?.substrate === 'number') return fromStored(total, recordScale(v?.template || {}))
   return total
 }
 

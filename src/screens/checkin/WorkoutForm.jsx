@@ -8,6 +8,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertIcon, Button, IconButton, Icons } from '../../ui'
 import { blankDraft, draftToFields, missingRequired, namingField, ratingOptions } from '../../utils/dataset.js'
+import { figureUnit, isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
+import { inputText, typedToStored } from '../../utils/figureHelpers.js'
+import { viewerSystem } from '../../utils/units.js'
 import s from './Checkin.module.css'
 
 let seq = 0
@@ -15,8 +18,13 @@ const rowId = () => `r${++seq}`
 
 /**
  * Props
+ *   tracker     the dataset's record: a measured column is labelled and typed
+ *               in the reader's unit ("Weight (lb)")
  *   fields      the dataset's #field defs
  *   drafts      the starting rows, as dataset.js drafts ({ key: string | bool })
+ *   seeds       the entries those drafts were read from, row for row: a
+ *               measured cell left as it read keeps its stored figure (a new
+ *               row has none)
  *   onLog(rows) rows as lexicon fields[] arrays, one per row
  *   onCancel    back to the repeat view (omit when there is none)
  *   logWord     'Log' (a new answer) or 'Save' (a change)
@@ -25,12 +33,46 @@ const rowId = () => `r${++seq}`
  *               would open the keyboard over the rows)
  *   layout      'phone' | 'desktop' (desktop sets each row on one line)
  */
-export default function WorkoutForm({ fields = [], drafts = [], onLog, onCancel, logWord = 'Log', busy = false, focusOnMount = false, layout = 'phone' }) {
+export default function WorkoutForm({ tracker = null, fields = [], drafts = [], seeds = [], onLog, onCancel, logWord = 'Log', busy = false, focusOnMount = false, layout = 'phone' }) {
   const id = useId()
-  const [rows, setRows] = useState(() => (drafts.length ? drafts : [blankDraft(fields)]).map((d) => ({ id: rowId(), draft: { ...d } })))
+  const [rows, setRows] = useState(() =>
+    (drafts.length ? drafts : [blankDraft(fields)]).map((d, i) => ({ id: rowId(), draft: { ...d }, seed: (drafts.length && seeds[i]) || null })),
+  )
   const [error, setError] = useState(null)
   const formRef = useRef(null)
   const namer = namingField(fields)
+
+  // A change of system while the form is up (a resync bringing the account's
+  // Units choice) moves each measured cell into it through its stored integer
+  // (the row's seed when the cell still reads as it did), as the log sheet
+  // does, rather than saving it as if typed in the new one.
+  const system = viewerSystem()
+  const heldSystem = useRef(system)
+  useEffect(() => {
+    const was = heldSystem.current
+    heldSystem.current = system
+    if (!tracker || was === system) return
+    setRows((list) =>
+      list.map((r) => {
+        let next = null
+        for (const f of fields) {
+          const field = { field: f.key }
+          if (!isMeasured(tracker, field)) continue
+          const val = r.draft[f.key]
+          if (String(val ?? '').trim() === '' || Number.isNaN(Number(val))) continue
+          const seedFv = (r.seed?.value?.fields || []).find((x) => x && x.key === f.key)
+          const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
+          const stored = typedToStored(tracker, Number(val), { ...field, system: was, seeds })
+          if (stored == null) continue
+          next = next || { ...r.draft }
+          next[f.key] = inputText(tracker, storedToDisplayNumber(tracker, stored, { ...field, system }), { ...field, system })
+        }
+        return next ? { ...r, draft: next } : r
+      }),
+    )
+    // Only when the system changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [system])
 
   useEffect(() => {
     if (!focusOnMount) return undefined
@@ -63,15 +105,16 @@ export default function WorkoutForm({ fields = [], drafts = [], onLog, onCancel,
   }
 
   const rowName = (r, i) => String((namer && r.draft[namer.key]) || '').trim() || `Row ${i + 1}`
-  const filled = rows.filter((r) => draftToFields(fields, r.draft).length > 0)
+  const fieldsOf = (r) => draftToFields(fields, r.draft, { tracker, seed: r.seed })
+  const filled = rows.filter((r) => fieldsOf(r).length > 0)
 
   const submit = (e) => {
     e.preventDefault()
     if (busy) return
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
-      if (!draftToFields(fields, r.draft).length) continue
-      const missing = missingRequired(fields, r.draft)
+      if (!fieldsOf(r).length) continue
+      const missing = missingRequired(fields, r.draft, { tracker, seed: r.seed })
       if (missing.length) {
         setError(`${rowName(r, i)} needs ${missing.map((m) => m.label.toLowerCase()).join(' and ')}.`)
         formRef.current?.querySelector(`[data-row="${r.id}"] [name="${missing[0].key}"]`)?.focus()
@@ -82,7 +125,7 @@ export default function WorkoutForm({ fields = [], drafts = [], onLog, onCancel,
       setError('Fill in at least one row.')
       return
     }
-    onLog?.(filled.map((r) => draftToFields(fields, r.draft)))
+    onLog?.(filled.map(fieldsOf))
   }
 
   const n = filled.length
@@ -95,7 +138,8 @@ export default function WorkoutForm({ fields = [], drafts = [], onLog, onCancel,
             <div className={s.wGrid}>
               {fields.map((f) => {
                 const fid = `${id}-${r.id}-${f.key}`
-                const label = `${f.label || f.key}${f.unit ? ` (${f.unit})` : ''}`
+                const unit = tracker ? figureUnit(tracker, { field: f.key }) : f.unit
+                const label = `${f.label || f.key}${unit ? ` (${unit})` : ''}`
                 const v = r.draft[f.key]
                 const wide = f.type === 'text' || f.type === 'choice'
                 if (f.type === 'toggle') {

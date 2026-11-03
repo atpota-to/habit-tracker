@@ -15,6 +15,8 @@
 //     check-in asks when the tracker has no prompt of its own;
 //   - a goal in one line for its card (D9 "20 km a week, in total"), the
 //     goal a kind starts on, and rescaling a goal when the precision changes;
+//   - what an amount or a form's number column measures (D-24, P8.1: the
+//     Measures control), and moving its goal and picks with it;
 //   - settings: a stored tracker back into a draft (read again, its column
 //     rows keep their ids), what is fixed once you log (spec §7), the
 //     `updateTracker` patch an edited draft makes, and the tracker that
@@ -30,7 +32,7 @@ import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
 import { connectionBlocker, recordsWords, sourceOf } from './connectionForm.js'
 import { sameRepo } from './spaceUri.js'
-import { fieldsToRows, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
+import { fieldsToRows, inferRollupDimension, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
   EMPTY_DRAFT,
   applyPreset,
@@ -48,6 +50,9 @@ import { goalScaleOf } from './trackerSettings.js'
 import { paceFor } from './kept.js'
 import { generateRkey } from './tid.js'
 import { questionFor as cardQuestion } from './checkinFlow.js'
+import * as U from './units.js'
+import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure } from './figures.js'
+import { goalFigure } from './figureHelpers.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 
@@ -140,9 +145,14 @@ export function pickKind(draft, kindId) {
   const d = draft || EMPTY_DRAFT
   if (kindOf(d) === kindId) return d
   if (kindId === 'auto') {
-    // Counting records is an amount a day, whatever the draft was before.
-    const base = d.substrate === 'number' && d.inputMethod === 'value' ? d : applyPreset(d, presetFor('number', 'value'))
-    return withConnection(base)
+    // Counting records is an amount a day, whatever the draft was before; a
+    // connection's figures are in the source's own units, so it measures
+    // nothing. A measured amount goes back to Something else first, so its
+    // goal (stored in the base unit) and picks come back at the free
+    // precision the connected tracker stores at, reading the same figures.
+    const amount = d.substrate === 'number' && d.inputMethod === 'value' ? d : applyPreset(d, presetFor('number', 'value'))
+    const base = setMeasure(amount, '')
+    return withConnection(base.config?.dimension !== undefined || base.config?.unitPick !== undefined ? { ...base, config: dropMeasureKeys(base.config) } : base)
   }
   const kind = KIND_BY_ID[kindId]
   if (!kind) return d
@@ -216,14 +226,215 @@ export function precisionOptions(current = 0) {
 /**
  * Change an amount's precision: the quick picks are real-valued strings in
  * the draft, so they stay as typed; a goal is stored scaled, so it is
- * rescaled to read the same figure at the new precision.
+ * rescaled to read the same figure at the new precision. A measured amount
+ * reads at its unit's places (the control is hidden), and its goal is in the
+ * base unit, so only the hidden free-text precision moves.
  */
 export function setPrecision(draft, scale) {
   const from = clamp6(draft?.config?.scale)
   const to = clamp6(scale)
   if (from === to) return draft
+  if (draftMeasure(draft)) return { ...draft, config: { ...(draft.config || {}), scale: to } }
   const goal = draft.goal ? rescaleGoal(draft.goal, from, to) : draft.goal
   return { ...draft, goal, config: { ...(draft.config || {}), scale: to } }
+}
+
+/* ==========================================================================
+   What it measures (D-24, P8.1: the Measures control)
+   ========================================================================== */
+
+// The draft shape (utils/trackerDraft.js): an amount's `config`, or a form's
+// number column row, names `dimension` and the owner's `unitPick` when it
+// measures; its `unit`/`scale` keep the free-text unit and precision, hidden
+// meanwhile, so going back to Something else gives them back. A free-text
+// draft never carries either key. A draft has no uri: only its owner edits
+// it, so every figure here reads as the owner's (`owner: true`).
+
+// A spec's measure ({ dimension, unitPick } → { dimension, unit, scale,
+// measure }): the pick, else the system's unit; null for free text.
+function measureState(spec, system) {
+  const dim = spec?.dimension
+  if (!U.isDimension(dim)) return null
+  const unit = U.isUnitOf(spec.unitPick, dim) ? spec.unitPick : U.pickedUnit({ dimension: dim }, system)
+  return { dimension: dim, unit, scale: U.DIMENSIONS[dim].scale, measure: U.measureOfSpec({ dimension: dim }) }
+}
+
+/**
+ * What an amount draft measures, or null (free text, or not an amount: a
+ * count, a toggle, a rating, one that logs itself never measure).
+ *
+ * @returns {null | { dimension, unit, scale, measure }}
+ *   unit: the unit the owner types and reads (their pick, else their
+ *   system's); scale: the base scale the record stores at
+ */
+export function draftMeasure(d, { system = U.viewerSystem() } = {}) {
+  if (!d || d.substrate !== 'number' || d.inputMethod !== 'value' || d.connection) return null
+  return measureState(d.config, system)
+}
+
+/** What a form's column row measures, as `draftMeasure` (a number column only). */
+export function columnMeasure(row, { system = U.viewerSystem() } = {}) {
+  if (!row || (row.type && row.type !== 'number')) return null
+  return measureState(row, system)
+}
+
+// The goal figures a measure moves (a count of rows never moves).
+const GOAL_FIGURES = ['targetValue', 'min', 'max', 'startValue']
+
+// A goal with each stored figure re-written by `fn`; the same goal when nothing moves.
+function moveGoal(goal, fn) {
+  if (!goal?.type || goal.basis === 'count' || !fn) return goal
+  let out = goal
+  for (const k of GOAL_FIGURES) {
+    if (goal[k] == null || !Number.isFinite(Number(goal[k]))) continue
+    const next = fn(Number(goal[k]))
+    if (next == null || !Number.isFinite(next)) continue
+    if (out === goal) out = { ...goal }
+    out[k] = next
+  }
+  return out
+}
+
+// Draft quick picks typed in `from`, re-expressed in `to` at full precision
+// (the editor rounds on screen; serializing reads them back exactly). An
+// add pick is a step, so it moves as a difference (a °F step is right).
+function repickPresets(rows, from, to) {
+  if (!Array.isArray(rows) || from === to) return rows
+  return rows.map((p) => {
+    const t = String(p?.value ?? '').trim()
+    const n = Number(t.replace(',', '.'))
+    if (!t || !Number.isFinite(n)) return p
+    let v = U.toDisplay(U.toBase(n, from), to)
+    if (p.op === 'add') v -= U.toDisplay(U.toBase(0, from), to)
+    return { ...p, value: String(v) }
+  })
+}
+
+// Draft quick picks at `scale` places (a measured amount's come back to free text).
+function roundPresets(rows, scale) {
+  return rows.map((p) => {
+    const t = String(p?.value ?? '').trim()
+    const n = Number(t.replace(',', '.'))
+    if (!t || !Number.isFinite(n)) return p
+    return { ...p, value: String(Math.round(n * 10 ** scale) / 10 ** scale) }
+  })
+}
+
+const dropMeasureKeys = (spec) => {
+  if (!spec || (spec.dimension === undefined && spec.unitPick === undefined)) return spec
+  const { dimension, unitPick, ...rest } = spec
+  return rest
+}
+
+// A spec (an amount's config, a column's row) moved to measure `dimension`
+// in `unit` ('' or unknown: Something else). Returns { spec, move, repick,
+// roundTo }: `move` re-writes a goal's stored figures (what they read stays
+// what they read), `repick` the [from, to] units its picks move between,
+// `roundTo` the free precision its picks (full precision while measured)
+// come back at; null when nothing changes.
+function remeasure(spec, dimension, unit, system) {
+  const old = measureState(spec, system)
+  if (!U.isDimension(dimension)) {
+    if (!old) return spec.dimension === undefined && spec.unitPick === undefined ? null : { spec: dropMeasureKeys(spec), move: null }
+    const out = dropMeasureKeys(spec)
+    // The free-text unit typed before it measured comes back, unless it
+    // names another unit than the figures are now in: then the pick does.
+    const typed = String(spec.unit || '').trim()
+    const known = typed ? U.recogniseUnit(typed) : null
+    out.unit = typed && (!known || known.unit === old.unit) ? spec.unit : old.unit
+    out.scale = clamp6(spec.scale ?? U.decimalsFor(old.unit))
+    const to = out.scale
+    return { spec: out, move: (v) => toStored(U.storedToDisplay(v, old.measure, { unit: old.unit }), to), roundTo: to }
+  }
+  if (old && old.dimension === dimension) {
+    // The same quantity in another unit: stored figures are base, so a goal
+    // stays put; only the picks, typed in the old unit, move.
+    const pick = U.isUnitOf(unit, dimension) ? unit : old.unit
+    if (pick === old.unit) return null
+    return { spec: { ...spec, unitPick: pick }, move: null, repick: [old.unit, pick] }
+  }
+  const pick = U.isUnitOf(unit, dimension) ? unit : U.pickedUnit({ dimension }, system)
+  const next = U.measureOfSpec({ dimension })
+  // What a stored figure read before, as a number in the new pick, to base.
+  const read = old ? (v) => U.storedToDisplay(v, old.measure, { unit: old.unit }) : (v) => fromStored(v, clamp6(spec.scale))
+  return { spec: { ...spec, dimension, unitPick: pick }, move: (v) => U.displayToStored(read(v), next, { unit: pick }) }
+}
+
+/**
+ * Measures (D-24): an amount draft set to measure `dimension` in `unit`
+ * (the system's when none), or back to Something else ('' or an unknown
+ * dimension: its free-text unit and precision return, the old pick when
+ * none was typed). Its goal moves with it, so it reads the same figure in
+ * the new unit and is stored as the record will be (base units, measured);
+ * quick picks stay as typed. Never applied without a choice: a typed unit
+ * is only offered (`units.recogniseUnit`).
+ */
+export function setMeasure(d, dimension, unit = null, { system = U.viewerSystem() } = {}) {
+  if (!d || d.substrate !== 'number' || d.inputMethod !== 'value' || d.connection) return d
+  const r = remeasure(d.config || {}, dimension, unit, system)
+  if (!r) return d
+  let config = r.spec
+  if (r.repick) config = { ...config, presets: repickPresets(config.presets, ...r.repick) }
+  else if (r.roundTo != null && Array.isArray(config.presets)) config = { ...config, presets: roundPresets(config.presets, r.roundTo) }
+  return { ...d, config, goal: moveGoal(d.goal, r.move) }
+}
+
+/**
+ * The owner's unit on a measured amount (a pin when it isn't their
+ * system's). Its goal is in base units and stays; the quick picks, typed in
+ * the old unit, are re-expressed in the new one.
+ */
+export function setMeasureUnit(d, unit, { system = U.viewerSystem() } = {}) {
+  const dm = draftMeasure(d, { system })
+  if (!dm || !U.isUnitOf(unit, dm.dimension) || unit === dm.unit) return d
+  return setMeasure(d, dm.dimension, unit, { system })
+}
+
+/**
+ * The same for a form's number column (`rowId`): its measure and unit, and
+ * a goal bound to it (basis `field`) moving with it, as does a goal on a
+ * total whose inferred dimension the change moves (basis `rollup`).
+ */
+export function setColumnMeasure(d, rowId, dimension, unit = null, { system = U.viewerSystem() } = {}) {
+  const rows = d?.config?.fields
+  const i = Array.isArray(rows) ? rows.findIndex((r) => r && r.id === rowId) : -1
+  if (i < 0) return d
+  const row = rows[i]
+  if (row.type && row.type !== 'number') return d
+  const r = remeasure(row, dimension, unit, system)
+  if (!r) return d
+  const key = String(row.key || '').trim() || slug(row.label)
+  const g = d.goal
+  const fields = rows.map((x, j) => (j === i ? r.spec : x))
+  let goal = r.move && g?.basis === 'field' && key && g.key === key ? moveGoal(g, r.move) : g
+  if (g?.basis === 'rollup') goal = moveRollupGoal(g, { rollups: d.config?.rollups, fields: rows }, { rollups: d.config?.rollups, fields }, system)
+  return { ...d, config: { ...d.config, fields }, goal }
+}
+
+const rowKey = (r) => String(r?.key || '').trim() || slug(r?.label)
+
+// A goal on a total, re-written from what the total measured (`was`, a
+// dimension or null) to what it measures now, so it reads the same figure.
+// A rollup goal is stored at scale 0 (trackerSettings.js#goalScaleOf): the
+// total itself for free text, its base unit (grams) once it measures, read
+// in the owner's system (a total never carries a pin).
+function moveTotalGoal(goal, was, now, system) {
+  if (was === now) return goal
+  const read = was ? (v) => U.toDisplay(v, U.pickedUnit({ dimension: was }, system)) : (v) => v
+  const write = now ? (x) => Math.round(U.toBase(x, U.pickedUnit({ dimension: now }, system))) : (x) => Math.round(x)
+  return moveGoal(goal, (v) => write(read(v)))
+}
+
+// A goal on a total whose inferred dimension (dataset.js#inferRollupDimension)
+// changes between `before` and `after` (each `{ rollups, fields }`: a
+// column's measure, type or removal, or the total's own expression), moved
+// with it. A total that doesn't work out measures nothing.
+function moveRollupGoal(goal, before, after, system) {
+  const find = (side) => (side.rollups || []).find((x) => x && rowKey(x) === goal.key)
+  const a = find(before)
+  const b = find(after)
+  if (!a || !b) return goal
+  return moveTotalGoal(goal, inferRollupDimension(a.expr, before.fields), inferRollupDimension(b.expr, after.fields), system)
 }
 
 /** A goal's scaled figures read at `from` decimals, written at `to`. */
@@ -324,35 +535,76 @@ const IDENT = /[A-Za-z_][A-Za-z0-9_]*/g
  * New columns for a form, keeping what points at them: a new column's key
  * follows its name, so when one is renamed the totals worked out from it and
  * a goal bound to it follow the new key (a stored column keeps its key).
+ *
+ * What a column measures (D-24) changes through `setColumnMeasure`, except
+ * when its type changes or it goes (the editor then drops its measure): a
+ * goal bound to it, or to a total worked out from it, moves the way the
+ * Measures control's Something else would move it, so it reads the same
+ * figure, and the column's free-text unit comes back as Something else
+ * gives it. A free-text column is left as it is.
  */
-export function setColumns(draft, rows) {
-  const before = new Map((draft?.config?.fields || []).filter((r) => r.id).map((r) => [r.id, (r.key || '').trim() || slug(r.label)]))
+export function setColumns(draft, rows, { system = U.viewerSystem() } = {}) {
+  const prev = draft?.config?.fields || []
+  const before = new Map(prev.filter((r) => r.id).map((r) => [r.id, rowKey(r)]))
   const moved = new Map()
   for (const r of rows || []) {
     const was = before.get(r.id)
-    const now = (r.key || '').trim() || slug(r.label)
+    const now = rowKey(r)
     if (was && now && was !== now) moved.set(was, now)
   }
-  let config = { ...(draft?.config || {}), fields: rows }
-  let goal = draft?.goal || null
+  const g0 = draft?.goal || null
+  let goal = g0
+  // A column that measured and doesn't now: what Something else gives it.
+  const prevById = new Map(prev.filter((r) => r?.id).map((r) => [r.id, r]))
+  let goalMove = null
+  let lost = false
+  const mapped = (rows || []).map((r) => {
+    const old = r?.id ? prevById.get(r.id) : null
+    if (!old || !columnMeasure(old, { system }) || columnMeasure(r, { system })) return r
+    const back = remeasure(old, '', null, system)
+    if (!back) return r
+    lost = true
+    if (back.move && g0?.basis === 'field' && g0.key === rowKey(old)) goalMove = back.move
+    let out = r
+    if (r.scale == null) out = { ...out, scale: back.spec.scale }
+    // A duration column has a unit of its own; the others read none until they are a number again.
+    if (r.type !== 'duration' && !String(r.unit || '').trim()) out = { ...out, unit: back.spec.unit }
+    return out
+  })
+  const next = lost ? mapped : rows
+  let config = { ...(draft?.config || {}), fields: next }
   if (moved.size) {
     if (Array.isArray(config.rollups)) {
       config.rollups = config.rollups.map((r) => ({ ...r, expr: String(r.expr || '').replace(IDENT, (w) => moved.get(w) || w) }))
     }
     if (goal?.basis === 'field' && moved.has(goal.key)) goal = { ...goal, key: moved.get(goal.key) }
   }
+  if (goalMove) goal = moveGoal(goal, goalMove)
+  if (goal?.basis === 'rollup') goal = moveRollupGoal(goal, { rollups: draft?.config?.rollups, fields: prev }, { rollups: config.rollups, fields: next }, system)
   return { ...draft, config, goal }
 }
 
-/** New totals for a form; a goal bound to a renamed new total follows its key. */
-export function setTotals(draft, rows) {
-  const before = new Map((draft?.config?.rollups || []).filter((r) => r.id).map((r) => [r.id, (r.key || '').trim() || slug(r.label)]))
+/**
+ * New totals for a form; a goal bound to a renamed new total follows its
+ * key, and one whose total now measures otherwise (its expression changed
+ * what `dataset.inferRollupDimension` reads, D-24) moves with it, so it
+ * reads the same figure.
+ */
+export function setTotals(draft, rows, { system = U.viewerSystem() } = {}) {
+  const prev = draft?.config?.rollups || []
+  const before = new Map(prev.filter((r) => r.id).map((r) => [r.id, rowKey(r)]))
   let goal = draft?.goal || null
   if (goal?.basis === 'rollup') {
+    const wasRow = prev.find((r) => r && rowKey(r) === goal.key)
     for (const r of rows || []) {
       const was = before.get(r.id)
-      const now = (r.key || '').trim() || slug(r.label)
+      const now = rowKey(r)
       if (was && was === goal.key && now && now !== was) goal = { ...goal, key: now }
+    }
+    const nowRow = (wasRow?.id && (rows || []).find((r) => r && r.id === wasRow.id)) || (rows || []).find((r) => r && rowKey(r) === goal.key)
+    if (wasRow && nowRow) {
+      const fields = draft?.config?.fields || []
+      goal = moveTotalGoal(goal, inferRollupDimension(wasRow.expr, fields), inferRollupDimension(nowRow.expr, fields), system)
     }
   }
   return { ...draft, config: { ...(draft?.config || {}), rollups: rows }, goal }
@@ -499,7 +751,9 @@ export function ideaWords(preset) {
   const d = draftFromPreset(preset)
   if (!d) return ''
   const kind = kindById(kindOf(d))?.title || ''
-  const unit = (d.config?.unit || '').trim()
+  // A measured idea names the unit its owner will type ("· km", "· mi"), never the base one.
+  const dm = draftMeasure(d)
+  const unit = dm ? dm.unit : (d.config?.unit || '').trim()
   return unit ? `${kind} · ${unit}` : kind
 }
 
@@ -531,6 +785,9 @@ export function shapeOf(d) {
     milestones: v.milestones || [],
     connection: v.connection || null,
     step: v.entry?.step || 1,
+    // A measured amount (D-24): what it measures and the owner's pin, as the record will hold them.
+    ...(v.dimension ? { dimension: v.dimension } : {}),
+    ...(v.unitOverride ? { unitOverride: v.unitOverride } : {}),
   }
 }
 
@@ -543,7 +800,8 @@ export function shapeOf(d) {
 export function questionFor(shape) {
   const value = {
     name: (shape?.name || '').trim() || 'It',
-    unit: shape?.unit || '',
+    // A measured amount asks in its owner's unit ("How many km today?").
+    unit: figureUnit(shape || {}, { owner: true }),
     inputMethod: shape?.inputMethod || undefined,
     vocabulary: shape?.vocabulary || [],
   }
@@ -565,8 +823,12 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
   const name = s.name || 'Your tracker'
   const color = labelOf(d?.color) || 'grey'
   const question = (d?.prompt || '').trim() || questionFor({ ...s, name })
-  const unit = s.unit
-  const pickWords = (s.presets || []).slice(0, 2).map((p) => `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`)
+  // A measured amount reads in its owner's unit ("5 km", "0.00 km").
+  const unit = figureUnit(s, { owner: true })
+  const pickWords = (s.presets || [])
+    .slice(0, 2)
+    .map((p) => measuredFigure(s, fromStored(p.value, s.scale), { owner: true, trim: true }) ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`)
+  const open = isMeasured(s) ? (0).toFixed(figureDecimals(s, { owner: true })) : zero(s.scale)
   let card = { kind: 'yesno' }
   let action = 'Log'
   let tile = { value: '0', unit: 'this week', chart: 'bars' }
@@ -585,11 +847,11 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
       ? { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'ring', max: Math.round(target * 10) / 10 }
       : { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'bars' }
   } else if (k === 'amount' || k === 'auto') {
-    card = k === 'auto' ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection.collection).name : '' } : { kind: 'amount', value: zero(s.scale), unit, picks: pickWords }
+    card = k === 'auto' ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection.collection).name : '' } : { kind: 'amount', value: open, unit, picks: pickWords }
     action = k === 'auto' ? '' : 'Log'
     // One that counts records has nothing to show until it is made and has
     // read them (the connection's own preview has the figures meanwhile).
-    tile = k === 'auto' ? { value: '', unit: '', note: 'Fills in once it’s made', chart: 'bars' } : { value: zero(s.scale), unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
+    tile = k === 'auto' ? { value: '', unit: '', note: 'Fills in once it’s made', chart: 'bars' } : { value: open, unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
   } else if (k === 'rating') {
     const min = Number(s.rating?.min ?? 1)
     const max = Number(s.rating?.max ?? 5)
@@ -695,11 +957,22 @@ export function goalLineFor(goal, shape = {}) {
   const scale = shape.substrate === 'dataset' ? goalScaleOf({ fields: shape.fields }, goal) : goal.basis === 'count' ? 0 : shape.scale || 0
   let unit = time ? '' : shape.unit || ''
   if (shape.substrate === 'dataset' && goal.basis === 'field') unit = (shape.fields || []).find((f) => f.key === goal.key)?.unit || ''
+  // A measured amount or column reads in its owner's unit ("20 km a week",
+  // "12.43 mi a week", "7 to 9 km"); goalFigure is null for free text.
+  const spec =
+    shape.substrate === 'number'
+      ? shape
+      : shape.substrate === 'dataset' && goal.basis === 'field'
+        ? { fields: shape.fields }
+        : shape.substrate === 'dataset' && goal.basis === 'rollup'
+          ? { rollups: shape.rollups }
+          : null
+  const measured = (raw, bareFig) => (spec ? goalFigure(spec, goal, raw, { owner: true, trim: true, bare: bareFig }) : null)
   const bare = (raw) => {
     if (time) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
-    return formatNum(Math.round(fromStored(Number(raw) || 0, scale) * 1000) / 1000)
+    return measured(raw, true) ?? formatNum(Math.round(fromStored(Number(raw) || 0, scale) * 1000) / 1000)
   }
-  const fig = (raw) => (unit ? `${bare(raw)} ${unit}` : bare(raw))
+  const fig = (raw) => measured(raw, false) ?? (unit ? `${bare(raw)} ${unit}` : bare(raw))
   if (goal.type === 'streak') {
     const freq = goal.cadence?.frequency || 'daily'
     const times = Number(goal.cadence?.timesPerPeriod) || 1
@@ -741,7 +1014,9 @@ export function defaultGoal(type, shape = {}) {
   const sub = shape.substrate
   const scale = sub === 'number' ? shape.scale || 0 : 0
   const isRating = sub === 'number' && shape.inputMethod === 'rating'
-  const real = (n) => toStored(n, scale)
+  // A measured amount starts in its owner's unit: 10 km, or 10 mi (stored in metres).
+  const measured = sub === 'number' && isMeasured(shape)
+  const real = (n) => (measured ? toStored(displayToRecord(shape, n, { owner: true }), scale) : toStored(n, scale))
   if (type === 'streak') return { type: 'streak', cadence: { frequency: sub === 'dataset' || sub === 'game' ? 'weekly' : 'daily' } }
   if (type === 'reach') {
     if (sub === 'list' || sub === 'game') return { type: 'reach', basis: 'count', targetValue: 10 }
@@ -823,17 +1098,29 @@ export function draftFromTracker(tracker) {
   const scale = clamp6(v.scale)
   const config = {}
   if (substrate === 'number') {
-    if (v.unit) config.unit = v.unit
-    config.scale = scale
+    // A measured amount (D-24) opens in its owner's unit: their pin, else
+    // their system's. Its picks are figures in that unit; the free-text unit
+    // and precision Something else would give back start as the pick's.
+    const measure = inputMethod === 'value' && isMeasured(tracker) ? U.measureOfSpec(v) : null
+    const pick = measure ? U.pickedUnit(v, U.viewerSystem()) : null
+    if (measure) {
+      config.dimension = v.dimension
+      config.unitPick = pick
+      config.unit = ''
+      config.scale = U.decimalsFor(pick)
+    } else {
+      if (v.unit) config.unit = v.unit
+      config.scale = scale
+    }
     if (v.entry?.step != null) config.step = Math.max(1, Math.round(Number(v.entry.step) || 1))
-    config.presets = deserializePresets(v.presets, scale)
+    config.presets = measure ? deserializePresets(v.presets, measure.scale, { measure, unit: pick }) : deserializePresets(v.presets, scale)
     if (inputMethod === 'rating') config.rating = { min: v.rating?.min ?? 1, max: v.rating?.max ?? 5, labels: [...(v.rating?.labels || [])] }
   } else if (substrate === 'time') {
     config.categories = [...(v.categories || [])]
   } else if (substrate === 'list') {
     config.vocabulary = [...(v.vocabulary || [])]
   } else if (substrate === 'dataset') {
-    config.fields = fieldsToRows(v.fields)
+    config.fields = fieldsToRows(v.fields, undefined, { system: U.viewerSystem() })
     config.rollups = rollupsToRows(v.rollups)
   } else if (substrate === 'game') {
     config.format = v.format === 'solo' ? 'solo' : 'versus'
@@ -893,8 +1180,11 @@ export function keepRowIds(prev, next) {
 
 /**
  * What is fixed once a tracker has entries (spec §7 "fixed once you log",
- * data-map §2.4): the input method, a number's precision, a rating's range,
- * and the type and precision of a dataset column that already holds data.
+ * data-map §2.4): the input method, a number's precision and what it
+ * measures (D-24: its entries are stored in that dimension's base unit, or
+ * in its free-text unit), a rating's range, and the type, precision and
+ * measure of a dataset column that already holds data. The unit a measured
+ * one is read in (its pin) never changes a stored figure, so it stays open.
  * `count` is how many entries fix them (0 frees everything).
  */
 export function locksFor(tracker, count = 0) {
@@ -906,6 +1196,7 @@ export function locksFor(tracker, count = 0) {
     count: n,
     inputMethod: on,
     scale: on && substrate === 'number',
+    dimension: on && substrate === 'number',
     ratingRange: on && substrate === 'number' && v.inputMethod === 'rating',
     fieldKeys: on && (substrate === 'dataset' || substrate === 'game') ? new Set(((substrate === 'game' ? v.roundFields : v.fields) || []).map((f) => f.key)) : new Set(),
     // A game with matches keeps its format and a cricket scorecard (past
@@ -955,12 +1246,25 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
   const b = buildFields(draft, { now })
   const cur = tracker?.value || {}
   const patch = {}
+  // What it measures is fixed once you log (D-24): a measured record keeps
+  // its dimension and base unit and scale (its pin stays open); a free-text
+  // one keeps its unit and never takes a pin or a base unit.
+  const curMeasured = U.isDimension(cur.dimension)
+  const heldByMeasure = (k) => {
+    if (!locks.dimension) return false
+    if (k === 'dimension') return true
+    // Picks are stored in the record's own unit: never from a draft that measures otherwise.
+    if (k === 'presets' && curMeasured !== U.isDimension(b.dimension)) return true
+    if (curMeasured) return k === 'unit' || k === 'scale'
+    return k === 'unitOverride' || (k === 'unit' && U.isDimension(b.dimension))
+  }
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (NOT_IN_PATCH.has(k)) continue
     if (locks.game && GAME_KEYS.has(k)) continue
     if (sameValue(a[k], b[k])) continue
     if (k === 'inputMethod' && locks.inputMethod) continue
     if (k === 'scale' && locks.scale) continue
+    if (heldByMeasure(k)) continue
     patch[k] = b[k]
   }
   if ('name' in patch && !String(patch.name || '').trim()) delete patch.name
@@ -982,6 +1286,23 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
       const out = { ...f, type: old.type }
       if (old.scale != null) out.scale = old.scale
       else delete out.scale
+      if (U.isDimension(old.dimension)) {
+        // A measured column keeps what it measures and its base unit; the
+        // owner's pin is the draft's (it never changes a stored figure).
+        out.dimension = old.dimension
+        if (old.unit != null) out.unit = old.unit
+        const pin = f.dimension === old.dimension ? f.unitOverride : old.unitOverride
+        if (pin) out.unitOverride = pin
+        else delete out.unitOverride
+      } else {
+        // A free-text column stays free text, with its own unit.
+        if (U.isDimension(f.dimension)) {
+          if (old.unit != null) out.unit = old.unit
+          else delete out.unit
+        }
+        delete out.dimension
+        delete out.unitOverride
+      }
       return out
     })
   }

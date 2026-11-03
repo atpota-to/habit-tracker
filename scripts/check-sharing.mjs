@@ -15,7 +15,9 @@
  *   utils/shareLog.js      an auto-share's figure: a summed goal in its own
  *                          window ("Run this week: 14.1 of 20 km"), and
  *                          shareText#accountabilityPost with the figure off
- *                          (no figure in the text, the card or the OG image)
+ *                          (no figure in the text, the card or the OG image);
+ *                          a measured amount (D-24) in the composer's units,
+ *                          their pin honoured (D-25), free text unchanged
  *   app/Composer.jsx       only a post says yes to a first-run preview (no
  *                          markTrackerShared on any other way out)
  *   services/postService   a composed post: mentions become facets at the right
@@ -44,6 +46,7 @@ const T = await import('../src/utils/shareText.js')
 const C = await import('../src/utils/shareCompose.js')
 const B = await import('../src/utils/shareBoard.js')
 const L = await import('../src/utils/shareLog.js')
+const U = await import('../src/utils/units.js')
 const { readFileSync } = await import('node:fs')
 const { postBudget, utf8Len, POST_MAX_GRAPHEMES } = await import('../src/utils/richtext.js')
 const { shareUrl, ogImageUrl } = await import('../src/utils/og.js')
@@ -284,6 +287,51 @@ await check('shareLog: the other figures', () => {
   eq(T.accountabilityPost({ name: 'Weight', substrate: 'number', figure: wf }).message, 'Logged Weight: 71.4 kg', 'a reading post')
   eq(L.logShareFigure(run, [], { valueScaled: 102 }).valueText, '10.2 km', 'a record: that one value')
   eq(L.logShareFigure(tracker('Garden log'), [], { now }), { valueText: '', period: '', total: false, streak: 0 }, 'a list: no figure')
+})
+
+await check('shareLog: a measured Run posts in the composer\'s units (D-24, D-25)', () => {
+  // The fixture's Run, measured: km at scale 1 becomes metres at scale 3 (×100000).
+  const base = (n) => n * 100000
+  const mrun = { ...run, value: { ...run.value, dimension: 'distance', unit: 'm', scale: 3, goal: { ...run.value.goal, targetValue: base(run.value.goal.targetValue) } } }
+  const entries = (st.entriesByTracker[run.uri] || []).map((e) => ({ ...e, value: { ...e.value, value: base(e.value.value) } }))
+  const as = (system, did, fn) => {
+    U.setUnitsViewer({ system, did })
+    try {
+      fn()
+    } finally {
+      U.setUnitsViewer({ system: null, did: null })
+    }
+  }
+  as('metric', PREVIEW_DID, () => {
+    eq(L.logShareFigure(mrun, entries, { now }), { valueText: '14.10 of 20 km', period: 'this week', total: false, streak: 0 }, 'metric: km at two places, the target trimmed')
+    eq(L.logShareFigure(mrun, [], { valueScaled: base(102) }).valueText, '10.20 km', 'a record: that one value')
+    const post = T.accountabilityPost({ name: 'Run', substrate: 'number', figure: L.logShareFigure(mrun, entries, { now }), handle: session.handle, ref: session.handle })
+    eq(post.message, 'Run this week: 14.10 of 20 km')
+    eq(params(post.link).get('value'), '14.10 of 20 km this week', 'the OG value is the same words')
+  })
+  as('imperial', PREVIEW_DID, () => {
+    eq(L.logShareFigure(mrun, entries, { now }).valueText, '8.76 of 12.43 mi', 'imperial: miles')
+    eq(L.logShareFigure(mrun, [], { valueScaled: base(102) }).valueText, '6.34 mi')
+    const mean = { ...mrun, value: { ...mrun.value, goal: { ...mrun.value.goal, aggregation: 'mean' } } }
+    ok(/^[\d.]+ mi avg$/.test(L.logShareFigure(mean, entries, { now }).valueText), 'a mean reads in miles')
+    const open = { ...mrun, value: { ...mrun.value, goal: undefined } }
+    ok(/^[\d.]+ mi$/.test(L.logShareFigure(open, entries, { now }).valueText), 'no goal: the latest in miles')
+    const unscoped = { ...mrun, value: { ...mrun.value, goal: { ...mrun.value.goal, targetValue: 0, scope: undefined, period: undefined } } }
+    ok(/^[\d.,]+ mi$/.test(L.logShareFigure(unscoped, entries, { now }).valueText), 'a sum with no target: the total in miles')
+    const clean = { ...mrun, value: { ...mrun.value, goal: { type: 'limit', targetValue: 0, cadence: { frequency: 'daily' } } } }
+    ok(/^\d+ days$/.test(L.logShareFigure(clean, entries, { now }).valueText), 'a limit of 0 counts clean days, never an amount')
+  })
+  // The composer pinned miles on a metric account: the post is in miles.
+  const pinned = { ...mrun, value: { ...mrun.value, unitOverride: 'mi' } }
+  as('metric', PREVIEW_DID, () => eq(L.logShareFigure(pinned, entries, { now }).valueText, '8.76 of 12.43 mi', 'the owner\'s pin'))
+  // Free text is untouched in either system.
+  for (const system of ['metric', 'imperial']) {
+    as(system, PREVIEW_DID, () => {
+      eq(L.logShareFigure(run, st.entriesByTracker[run.uri] || [], { now }).valueText, '14.1 of 20 km', `${system}: a free-text km`)
+      eq(L.logShareFigure(tracker('Weight'), st.entriesByTracker[tracker('Weight').uri] || [], { now }).valueText, '71.4 kg', `${system}: a free-text kg`)
+      eq(L.logShareFigure(run, [], { valueScaled: 102 }).valueText, '10.2 km')
+    })
+  }
 })
 
 await check('accountabilityPost: "Include the figure" off leaves every figure out', () => {

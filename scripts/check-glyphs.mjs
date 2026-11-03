@@ -28,6 +28,7 @@ import { EMPTY_DRAFT, presetFields } from '../src/utils/trackerDraft.js'
 import { draftFromIdea, draftFromTracker, pickKind, previewTracker } from '../src/utils/trackerForm.js'
 import { PRESETS } from '../src/constants/onboardingPresets.js'
 import { IDEAS } from '../src/utils/firstRunIdeas.js'
+import { setUnitsViewer } from '../src/utils/units.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 let passed = 0
@@ -384,6 +385,35 @@ check('every preset and first-run idea: its idea row and the tracker it makes we
     eq(drafted(draftFromIdea(p)), made, `${id}: the idea row (New tracker's search) is the tracker it makes`)
   }
   for (const id of Object.keys(PRESET_EXPECT)) assert.ok(seen.has(id), `PRESET_GLYPHS lists "${id}", which is gone`)
+})
+
+// Units (P8.1, J): a measuring preset's record holds the base unit ("m",
+// "g"), never the word it was written with, and the glyph never reads a
+// unit, so the run, the harvest, the rain and the lifts wear what they did,
+// whoever makes them; and a hand-made measured run is still a run.
+check('a tracker that measures wears the glyph its name and kind give, on either system', () => {
+  const MEASURED = { 'athlete-run': 'run', 'farmer-harvest': 'amount', 'farmer-rain': 'amount', 'gardener-harvest': 'garden', 'athlete-strength': 'strength', 'idea:running': 'run', 'idea:weight': 'weight', 'idea:workouts': 'strength' }
+  const presetOf = (id) => (id.startsWith('idea:') ? IDEAS.find((i) => `idea:${i.key}` === id).preset : PRESETS[id])
+  try {
+    for (const system of ['metric', 'imperial']) {
+      setUnitsViewer({ system })
+      for (const [id, glyph] of Object.entries(MEASURED)) {
+        const p = presetOf(id)
+        const value = presetFields(p)
+        const measures = 'dimension' in value || (value.fields || []).some((f) => 'dimension' in f)
+        assert.ok(measures, `${system}: ${id} measures (${JSON.stringify(value).slice(0, 120)})`)
+        eq(G.glyphNameFor({ substrate: p.substrate, value }), glyph, `${system}: ${id} "${p.name}"`)
+        eq(drafted(draftFromIdea(p)), glyph, `${system}: ${id}: its idea row`)
+      }
+    }
+  } finally {
+    setUnitsViewer({ system: null })
+  }
+  const N = (value) => G.glyphNameFor({ uri: 'at://did:plc:x/c/1', substrate: 'number', value })
+  const run = { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }
+  eq(N(run), 'run', 'a hand-made measured Run')
+  eq(N({ ...run, unitOverride: 'mi' }), 'run', 'pinned to miles')
+  eq(N({ name: 'Crew', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }), N({ name: 'Crew', inputMethod: 'value', unit: 'km', scale: 1 }), 'a unit never picks the glyph')
 })
 
 check('the names the presets meant (the merged tables)', () => {

@@ -25,11 +25,54 @@
 // (matching StructuredFieldBuilder.serializeFields): text/toggle carry no config,
 // number/duration carry unit+scale, rating carries flat min/max/labels, choice
 // carries vocabulary. buildPresetFields spreads them through unchanged.
+//
+// Units (D-24, D-25): a preset that measures a physical quantity (an amount,
+// a form's number column, the rollup over it) names its `dimension` and
+// writes its figures (targets, quick picks) as REAL numbers in `unit`, its
+// METRIC unit, with no `scale`. buildPresetFields (and trackerDraft's
+// draftFromPreset, through `presetPickedUnit` and `presetBaseStored`, one
+// rule for both) picks the owner's unit (the metric unit on metric, its
+// counterpart on imperial), writes `units.measureFields`, and converts the
+// figures to the dimension's base unit at its scale. Names, labels and the
+// blurb stay as written (D-25). Hours, minutes, words, steps, bpm and money
+// are not measures: they keep a free-text unit.
 
 import { toStored } from '../utils/scale.js'
 import { generateRkey } from '../utils/tid.js'
 import { cleanConnection } from '../utils/connection.js'
 import { LABEL_IDS } from '../utils/labels.js'
+import { DIMENSIONS, isDimension, isUnitOf, measureFields, toBase, viewerSystem } from '../utils/units.js'
+
+/**
+ * The unit a measuring preset (or one of its columns) is read in for an owner
+ * on `system`: its metric unit on metric, that unit's counterpart on imperial
+ * (km → mi, mm → in). null when it doesn't measure.
+ */
+export function presetPickedUnit(spec, system = viewerSystem()) {
+  if (!spec || !isDimension(spec.dimension)) return null
+  const dim = DIMENSIONS[spec.dimension]
+  const metric = isUnitOf(spec.unit, spec.dimension) ? spec.unit : dim.metric
+  if (system === 'imperial') return dim.counterpart[metric] || dim.imperial
+  return metric
+}
+
+/**
+ * A measuring preset's REAL figure in its metric `unit` → the stored integer:
+ * the dimension's base unit at its scale (100 km → 100000000 m at scale 3).
+ */
+export function presetBaseStored(real, spec) {
+  const dim = DIMENSIONS[spec.dimension]
+  const unit = isUnitOf(spec.unit, spec.dimension) ? spec.unit : dim.metric
+  return Math.round(toBase(real, unit) * 10 ** dim.scale)
+}
+
+// A measuring preset's columns, `{ key: column }`, and the dimension a rollup
+// over them measures (its own `dimension` when the columns bear it out).
+function measuredColumnsOf(p) {
+  const out = {}
+  for (const f of p.fields || []) if (f && (!f.type || f.type === 'number') && isDimension(f.dimension)) out[f.key] = f
+  return out
+}
 
 const clampScale = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isoNow = () => new Date().toISOString()
@@ -39,7 +82,9 @@ const isoInDays = (days) => new Date(Date.now() + days * 86400000).toISOString()
 // targetValue is scaled into the record's units via toStored (using `scale`);
 // count/rollup-count targets are plain integers. Deadlines are FULL ISO
 // datetimes (never a bare YYYY-MM-DD), per the datetime-writer contract.
-function buildGoal(g, scale = 0) {
+// `toBaseReal` turns a measuring preset's metric figure into its base unit
+// first (identity for everything else).
+function buildGoal(g, scale = 0, toBaseReal = (x) => x) {
   if (!g || !g.type) return undefined
 
   if (g.type === 'streak') {
@@ -56,7 +101,7 @@ function buildGoal(g, scale = 0) {
     if (g.targetValue != null) {
       // count-based reach (list rows / dataset row-count) is a plain integer;
       // value/field/rollup targets are scaled into the bound units.
-      goal.targetValue = basis === 'count' ? Math.round(g.targetValue) : toStored(g.targetValue, scale)
+      goal.targetValue = basis === 'count' ? Math.round(g.targetValue) : toStored(toBaseReal(g.targetValue), scale)
     }
     if (g.dueInDays) goal.deadline = isoInDays(g.dueInDays)
     return goal
@@ -68,10 +113,22 @@ function buildGoal(g, scale = 0) {
 // A preset -> a clean field set ready for createTracker(substrate, fields).
 // createTracker() supplies $type / visibility:'unlisted' / timestamps, so we
 // only return the per-substrate configuration.
-export function buildPresetFields(p) {
+export function buildPresetFields(p, { system = viewerSystem() } = {}) {
   const base = { name: p.name }
   if (p.icon) base.icon = p.icon
   if (p.color) base.color = p.color
+
+  // An amount that measures (never a connected one: its figures are the source's).
+  if (p.substrate === 'number' && p.inputMethod === 'value' && !p.connection && isDimension(p.dimension)) {
+    const dim = DIMENSIONS[p.dimension]
+    const fields = { ...base, inputMethod: p.inputMethod }
+    Object.assign(fields, measureFields(p.dimension, presetPickedUnit(p, system), system))
+    if (Array.isArray(p.presets) && p.presets.length) fields.presets = p.presets.map((q) => ({ ...q, value: presetBaseStored(q.value, p) }))
+    const metric = isUnitOf(p.unit, p.dimension) ? p.unit : dim.metric
+    const goal = buildGoal(p.goal, dim.scale, (x) => toBase(x, metric))
+    if (goal) fields.goal = goal
+    return fields
+  }
 
   if (p.substrate === 'number') {
     const s = clampScale(p.scale)
@@ -128,15 +185,43 @@ export function buildPresetFields(p) {
   }
 
   if (p.substrate === 'dataset') {
+    const measured = measuredColumnsOf(p)
     const fields = {
       ...base,
       inputMethod: 'form',
-      fields: (p.fields || []).map((f) => ({ ...f })),
+      fields: (p.fields || []).map((f) => {
+        if (!measured[f.key]) return { ...f }
+        // A measuring column: what serializeFields writes for its owner's pick.
+        const { unit, scale, dimension, ...rest } = f
+        return { ...rest, ...measureFields(dimension, presetPickedUnit(f, system), system) }
+      }),
     }
-    if (Array.isArray(p.rollups) && p.rollups.length) fields.rollups = p.rollups.map((r) => ({ ...r }))
+    const rollupDim = {}
+    if (Array.isArray(p.rollups) && p.rollups.length) {
+      fields.rollups = p.rollups.map((r) => {
+        if (!isDimension(r.dimension)) return { ...r }
+        // A measuring rollup: its dimension and the base unit, never a scale.
+        const { unit, scale, dimension, ...rest } = r
+        rollupDim[r.key] = dimension
+        return { ...rest, dimension, unit: DIMENSIONS[dimension].base }
+      })
+    }
     // A dataset goal binds to a field/rollup/row-count; targetValue is scaled by
     // the bound key's own scale (carried on the goal descriptor, default 0).
-    const goal = buildGoal(p.goal, clampScale(p.goal?.scale))
+    // On a measuring column it is in the column's base unit at the dimension's
+    // scale; on a measuring rollup in the base unit at scale 0 (a rollup goal
+    // is read at 0, goals.js), from the goal's own metric `unit`.
+    let goal
+    const g = p.goal
+    const col = g?.basis === 'field' ? measured[g.key] : null
+    const rdim = g?.basis === 'rollup' ? rollupDim[g.key] : null
+    if (col) {
+      const unit = isUnitOf(g.unit, col.dimension) ? g.unit : presetPickedUnit(col, 'metric')
+      goal = buildGoal(g, DIMENSIONS[col.dimension].scale, (x) => toBase(x, unit))
+    } else if (rdim) {
+      const unit = isUnitOf(g.unit, rdim) ? g.unit : DIMENSIONS[rdim].metric
+      goal = buildGoal(g, 0, (x) => toBase(x, unit))
+    } else goal = buildGoal(g, clampScale(g?.scale))
     if (goal) fields.goal = goal
     return fields
   }
@@ -194,15 +279,15 @@ const RAW_PRESETS = {
 
   // --- farmer ---
   'farmer-chores': { substrate: 'number', inputMethod: 'toggle', name: 'Morning livestock check', icon: '🐄', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Daily rounds done' },
-  'farmer-harvest': { substrate: 'number', inputMethod: 'value', name: 'Harvest 500 kg', icon: '🧺', unit: 'kg', goal: { type: 'reach', aggregation: 'sum', targetValue: 500 }, blurb: 'Weigh in each haul' },
-  'farmer-rain': { substrate: 'number', inputMethod: 'value', name: 'Rainfall', icon: '🌧️', unit: 'mm', blurb: 'Log the gauge daily' },
+  'farmer-harvest': { substrate: 'number', inputMethod: 'value', name: 'Harvest 500 kg', icon: '🧺', dimension: 'mass', unit: 'kg', goal: { type: 'reach', aggregation: 'sum', targetValue: 500 }, blurb: 'Weigh in each haul' },
+  'farmer-rain': { substrate: 'number', inputMethod: 'value', name: 'Rainfall', icon: '🌧️', dimension: 'length', unit: 'mm', blurb: 'Log the gauge daily' },
   'farmer-planting': { substrate: 'project', name: 'Spring planting', icon: '🌱', milestones: ['Prep the soil', 'Order seed', 'Plant the field', 'First irrigation', 'First sprouts'], blurb: 'Season kickoff checklist' },
 
   // --- gardener ---
   'gardener-log': { substrate: 'list', inputMethod: 'composer', name: 'Garden log', icon: '🌱', description: 'What went in the ground, what came up, what the weather did.', blurb: 'A running record of the garden' },
   'gardener-water': { substrate: 'number', inputMethod: 'toggle', name: 'Water the garden', icon: '🚿', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Keep the beds watered' },
   'gardener-seedlings': { substrate: 'number', inputMethod: 'value', name: 'Plant 50 seedlings', icon: '🌿', unit: 'seedlings', goal: { type: 'reach', aggregation: 'sum', targetValue: 50 }, blurb: 'Count as you go' },
-  'gardener-harvest': { substrate: 'number', inputMethod: 'value', name: 'Daily harvest', icon: '🥕', unit: 'kg', scale: 1, blurb: 'Weigh what you pick' },
+  'gardener-harvest': { substrate: 'number', inputMethod: 'value', name: 'Daily harvest', icon: '🥕', dimension: 'mass', unit: 'kg', blurb: 'Weigh what you pick' },
   'gardener-beds': { substrate: 'project', name: 'Build raised beds', icon: '🪵', milestones: ['Design the layout', 'Buy lumber', 'Assemble frames', 'Fill with soil', 'Plant them out'], blurb: 'One-time build' },
 
   // --- writer ---
@@ -233,7 +318,7 @@ const RAW_PRESETS = {
 
   // --- athlete ---
   'athlete-workout': { substrate: 'number', inputMethod: 'toggle', name: 'Workout', icon: '💪', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Move your body' },
-  'athlete-run': { substrate: 'number', inputMethod: 'value', name: 'Run 100 km this month', icon: '🏃', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 100, dueInDays: 30 }, blurb: 'Log every run' },
+  'athlete-run': { substrate: 'number', inputMethod: 'value', name: 'Run 100 km this month', icon: '🏃', dimension: 'distance', unit: 'km', goal: { type: 'reach', aggregation: 'sum', targetValue: 100, dueInDays: 30 }, blurb: 'Log every run' },
   'athlete-strength': {
     substrate: 'dataset',
     name: 'Strength log',
@@ -242,10 +327,10 @@ const RAW_PRESETS = {
       { key: 'exercise', label: 'Exercise', type: 'text', required: true },
       { key: 'sets', label: 'Sets', type: 'number', scale: 0 },
       { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
-      { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 0 },
+      { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'kg' },
     ],
-    rollups: [{ key: 'volume', label: 'Volume', expr: 'reps * weight' }],
-    goal: { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', direction: 'increase', targetValue: 10000, scale: 0 },
+    rollups: [{ key: 'volume', label: 'Volume', expr: 'reps * weight', dimension: 'mass' }],
+    goal: { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', direction: 'increase', targetValue: 10000, unit: 'kg' },
     blurb: 'Log sets, reps & weight per lift',
   },
   'athlete-rhr': { substrate: 'number', inputMethod: 'value', name: 'Resting heart rate', icon: '❤️', unit: 'bpm', blurb: 'Track recovery' },

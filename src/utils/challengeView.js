@@ -12,6 +12,8 @@
 
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
+import { figureUnit, isMeasured, measuredFigure } from './figures.js'
+import { statusFigureOpts } from './figureHelpers.js'
 
 const MS_DAY = 86400000
 
@@ -77,19 +79,24 @@ export function challengeWindow(v, now = new Date()) {
  *
  * A target of 0 is not a target: a goal carrying none would otherwise print
  * "42,750 of 0 ml", a reading divided by nothing.
+ *
+ * `target` formats the target (a measured one trims: "14.10 of 20 km");
+ * `unit` replaces the status's (a measured challenge's figures read in the
+ * viewer's unit, its status keeps the record's). Both default to the
+ * reading's own: `readingFormat` gives the three together.
  */
-export function heroReading(status, fmt = formatNum) {
+export function heroReading(status, fmt = formatNum, { target = fmt, unit } = {}) {
   const cur = Number(status?.current)
   const tgt = Number(status?.target)
-  if (Number.isFinite(cur) && Number.isFinite(tgt) && tgt > 0)
-    return { big: `${fmt(cur)} of ${fmt(tgt)}`, unit: status.unit || '', paired: true }
-  if (Number.isFinite(cur)) return { big: fmt(cur), unit: status.unit || '', paired: false }
+  const u = unit ?? (status?.unit || '')
+  if (Number.isFinite(cur) && Number.isFinite(tgt) && tgt > 0) return { big: `${fmt(cur)} of ${target(tgt)}`, unit: u, paired: true }
+  if (Number.isFinite(cur)) return { big: fmt(cur), unit: u, paired: false }
   return { big: null, unit: '', paired: false }
 }
 
 /** The same reading as one string, unit included ("268 of 400 km"), or ''. */
-export function readingText(status, fmt = formatNum) {
-  const r = heroReading(status, fmt)
+export function readingText(status, fmt = formatNum, opts = {}) {
+  const r = heroReading(status, fmt, opts)
   if (r.big == null) return ''
   return r.unit ? `${r.big} ${r.unit}` : r.big
 }
@@ -121,12 +128,52 @@ export function paceLine(status, lifecycle, win, fmt = formatNum) {
  * (goals.js resolves the series to summed seconds a day, unit ''), so they
  * format as durations in the spec's voice ("1h 06m"; the legacy screens wrote
  * "1h 6m"); streak counts and the cap-0 "days clean" limit variant (unit
- * 'days') stay plain numbers.
+ * 'days') stay plain numbers. Given the challenge's `template` (and its
+ * `goal` for a dataset), a measured amount reads in the viewer's unit at its
+ * places, unit-less ("14.10"); without one, nothing converts.
  */
-export function valueFormatter(substrate, status) {
+export function valueFormatter(substrate, status, template = null, goal = null) {
+  const o = template ? readingOpts({ substrate, template, goal: goal || (substrate === 'number' && AMOUNT_GOALS.includes(status?.type) ? { type: status.type } : null) }, status) : null
+  if (o) return (n) => measuredFigure(template, n, { ...o, bare: true })
   return substrate === 'time' && status && !status.unit && (status.type === 'reach' || status.type === 'limit')
     ? formatDurationPadded
     : formatNum
+}
+
+const AMOUNT_GOALS = ['reach', 'range', 'limit']
+
+// The figures opts (utils/figures.js) a challenge's reading converts through,
+// or null when it doesn't (D-24, D-25). It reads the TEMPLATE, a bare spec
+// with no uri, so every viewer reads their own system and never a pin: a
+// number goal on a measured amount, a dataset goal on a measured column or
+// rollup, or a measured amount with no goal (its latest reading). A streak,
+// the days-clean limit and a count never convert.
+function readingOpts(v, status) {
+  const t = v?.template
+  if (!t || !status || (v.substrate !== 'number' && v.substrate !== 'dataset')) return null
+  if (v.goal?.type) return statusFigureOpts(t, status, v.goal)
+  return v.substrate === 'number' && status.type === 'none' && isMeasured(t) ? {} : null
+}
+
+/**
+ * How a challenge's reading is written: `{ fmt, target, unit }` for
+ * `heroReading`/`readingText`. A measured challenge reads in the viewer's
+ * unit at its places, the target trimmed ("14.10 of 20 km", "8.76 of 12.43
+ * mi"); anything else as `valueFormatter` writes it, the status's own unit
+ * (`unit` undefined).
+ */
+export function readingFormat(v, status) {
+  const t = v?.template || null
+  const o = readingOpts(v, status)
+  if (o) {
+    return {
+      fmt: (n) => measuredFigure(t, n, { ...o, bare: true }),
+      target: (n) => measuredFigure(t, n, { ...o, bare: true, trim: true }),
+      unit: figureUnit(t, o),
+    }
+  }
+  const fmt = valueFormatter(v?.substrate, status)
+  return { fmt, target: fmt, unit: undefined }
 }
 
 /** "3 challenges · 2 running · 1 joined" (was `leagueCount`). */

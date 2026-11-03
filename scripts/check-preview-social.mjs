@@ -11,7 +11,10 @@
  * people's PDS failing or held), --goto's wait for the new screen and a
  * step's settle (in a bare browser page; skipped without one), --absent's
  * names and --expect-path's decoded compare, the P6.18 fixture variants
- * (no-trackers, all-archived, reminders-off), the friends' check-in
+ * (no-trackers, all-archived, reminders-off), the P8.1 `measured` variant
+ * (every km and kg in base units, in the social and space fixtures too; its
+ * table against src/utils/units.js; the board's sql/025 dimension rule) and
+ * --units (preferences.units, parseUnits, the suffix), the friends' check-in
  * occurrences, nothing dated after `now`, and determinism; and signed out
  * (P6.19, --logged-out): the names (two addresses never one file), the
  * screen keys and the addresses a public page stays at, the BFF's 401s, the
@@ -58,7 +61,7 @@ if (process.env.CHECK_PREVIEW_SOCIAL_CHILD !== '1') {
   process.exit(r.status ?? 1)
 }
 
-const { ARTBOARD_NOW, BLOCKED, PREVIEW_DID, buildFixture } = await import('./preview/fixture.mjs')
+const { ARTBOARD_NOW, BLOCKED, MEASURED, PREVIEW_DID, buildFixture, buildSpaceFixture } = await import('./preview/fixture.mjs')
 const S = await import('./preview/socialFixture.mjs')
 const A = await import('./preview/appview.mjs')
 const { makeSocialNet } = await import('./preview/socialNet.mjs')
@@ -73,6 +76,7 @@ const { challengeEntries, featuredChallenge, featuredFromDiscovery, featuredKick
 const { CHALLENGE_SUBSTRATES } = await import('../src/utils/challenge.js')
 const { rankLine } = await import('../src/utils/homeModel.js')
 const { fromStored } = await import('../src/utils/scale.js')
+const U = await import('../src/utils/units.js')
 const { occurrenceIndex } = await import('../src/utils/friendsFeed.js')
 const { checkinIds, occurrenceCursor, pageFor } = await import('../src/utils/friendsOccurrences.js')
 const { existsSync, readFileSync, statSync } = await import('node:fs')
@@ -197,7 +201,7 @@ await check("Alex: the AppView level is D16's (4160, Level 9 Committed, 340 to 1
 })
 
 await check('parity holds on the variants too (each the SQL sum over the indexed rows)', () => {
-  for (const variant of ['evening:done', 'journal', 'depth,legacy-extra', 'connected', 'dashboards']) {
+  for (const variant of ['evening:done', 'journal', 'depth,legacy-extra', 'connected', 'dashboards', 'measured']) {
     const b = buildFixture(PREVIEW_DID, now, { variant })
     const v = A.buildAppView(S.buildSocialFixture(b, now))
     eq(v.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID).xp, deriveLeveling(b.snapshot).xp, variant)
@@ -266,10 +270,15 @@ await gap("D15 Mira's Sleep tile: '7h 20m · average this week' (a mean goal; fr
 // useChallengeStandings' query), ranked and worded by the app's own utils.
 const autumn = base.snapshot.challenges.find((c) => c.value.name === 'Autumn kilometres')
 const personOf = (d) => [...social.directory.values()].find((p) => p.did === d) || null
-async function publicBoard(challenge) {
+// A measured template's totals are base units at its dimension's scale
+// (D-24, sql/025): read through the template's measure, a record number
+// (metres); a free-text one's at the template's own scale, as before.
+async function publicBoard(challenge, query = from) {
   const v = challenge.value
-  const { data } = await from('trackerapp_challenge_leaderboard').select('participant_did,participant_handle,total,days_logged,rank_by').eq('challenge_uri', challenge.uri).limit(200)
-  const rows = data.map((r) => ({ id: r.participant_did, did: r.participant_did, current: fromStored(Number(r.total) || 0, v.template?.scale || 0), you: r.participant_did === PREVIEW_DID }))
+  const { data } = await query('trackerapp_challenge_leaderboard').select('participant_did,participant_handle,total,days_logged,rank_by').eq('challenge_uri', challenge.uri).limit(200)
+  const measure = U.measureOfSpec(v.template)
+  const current = (total) => (measure ? U.storedToBase(Number(total) || 0, measure) : fromStored(Number(total) || 0, v.template?.scale || 0))
+  const rows = data.map((r) => ({ id: r.participant_did, did: r.participant_did, current: current(r.total), you: r.participant_did === PREVIEW_DID }))
   return rankRows(rows, v)
 }
 
@@ -864,6 +873,192 @@ await check('fixture variants: no-trackers, all-archived and reminders-off, and 
     ok(threw, `${bad} is refused`)
   }
   ok(v('no-trackers,connected').records['app.bsky.feed.post'].length > 0 && v('no-trackers,reminders-off,no-checkins').snapshot.checkins === null, 'and combines with the rest')
+})
+
+// ------------------------------------------- units (P8.1): measured, --units
+
+const measuredBase = buildFixture(PREVIEW_DID, now, { variant: 'measured' })
+const trackerNamed = (f, name) => f.snapshot.trackers.find((t) => t.value.name === name)
+const challengeNamed = (f, name) => f.snapshot.challenges.find((c) => c.value.name === name)
+
+await check("the measured variant's table is units.js's: distance in metres at scale 3, mass in grams at scale 1, a km 1000 m, a kg 1000 g", () => {
+  eq(MEASURED.dimensions, { distance: { base: 'm', scale: 3 }, mass: { base: 'g', scale: 1 } }, 'the table')
+  for (const [dim, d] of Object.entries(MEASURED.dimensions)) eq([d.base, d.scale], [U.DIMENSIONS[dim].base, U.DIMENSIONS[dim].scale], dim)
+  for (const [id, u] of Object.entries(MEASURED.units)) {
+    eq([u.factor, U.isUnitOf(id, u.dimension), U.UNITS[id].system], [U.UNITS[id].toBase(1), true, 'metric'], id)
+    eq(U.recogniseUnit(id), { dimension: u.dimension, unit: id }, `${id} is what the app offers to measure`)
+  }
+  eq(MEASURED.units, { km: { dimension: 'distance', factor: 1000 }, kg: { dimension: 'mass', factor: 1000 } }, 'the units')
+})
+
+await check("measured (P8.1): Run in metres (6.1 km is 6100000, 20 km 20000000, the picks 5000000 and 10000000), Weight in grams, Strength's weight and volume mass; labels and notes as written", () => {
+  const run = trackerNamed(measuredBase, 'Run')
+  const { createdAt, updatedAt, $type, ...fields } = run.value // eslint-disable-line no-unused-vars
+  eq(fields, {
+    name: 'Run',
+    description: 'Road and trail. Distance only.',
+    prompt: 'How far did you run?',
+    inputMethod: 'value',
+    dimension: 'distance',
+    unit: 'm',
+    scale: 3,
+    color: 'brick',
+    icon: '🏃',
+    presets: [
+      { id: 'easy', label: '5 km', value: 5000000, op: 'set' },
+      { id: 'long', label: '10 km', value: 10000000, op: 'set' },
+    ],
+    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 20000000, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } },
+    visibility: 'public',
+  }, "Run's record")
+  eq({ ...U.measureFields('distance', null, 'metric') }, { dimension: fields.dimension, unit: fields.unit, scale: fields.scale }, 'what a metric owner saving it writes')
+  const runs = measuredBase.snapshot.entriesByTracker[run.uri]
+  const plain = base.snapshot.entriesByTracker[trackerNamed(base, 'Run').uri]
+  eq(runs.find((e) => e.value.date === '2026-10-17').value.value, 6100000, "Saturday's 6.1 km")
+  eq(runs.map((e) => e.value.value), plain.map((e) => e.value.value * 100000), 'every run, the default × 100000')
+  eq(runs.find((e) => e.value.date === '2026-10-15').value.note, 'Hill repeats. Legs gone.', 'the note as written')
+  const rec = measuredBase.records['to.atpota.tracker.number'].find((r) => r.uri === run.uri)
+  ok(rec.value === run.value, 'the fake PDS and the cold paint share the record')
+
+  const weight = trackerNamed(measuredBase, 'Weight')
+  eq([weight.value.dimension, weight.value.unit, weight.value.scale, 'unitOverride' in weight.value], ['mass', 'g', 1, false], 'Weight')
+  eq(measuredBase.snapshot.entriesByTracker[weight.uri].find((e) => e.value.date === '2026-10-18').value.value, 714000, "today's 71.4 kg")
+
+  const strength = trackerNamed(measuredBase, 'Strength')
+  eq(strength.value.fields.find((f) => f.key === 'weight'), { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }, 'the weight column')
+  eq(strength.value.fields.filter((f) => f.key !== 'weight'), trackerNamed(base, 'Strength').value.fields.filter((f) => f.key !== 'weight'), 'the other columns')
+  eq(strength.value.rollups, [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', dimension: 'mass', unit: 'g' }], 'the volume rollup: mass, no scale of its own')
+  const squat = measuredBase.snapshot.entriesByTracker[strength.uri].find((e) => e.value.date === '2026-10-15' && e.value.fields[0].text === 'Squat')
+  eq(squat.value.fields, [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }, { key: 'reps', value: 5 }, { key: 'weight', value: 800000 }], "Thursday's 80 kg squat")
+})
+
+await check("measured: Autumn kilometres' template measures distance (no pin), its words as written; every other tracker, entry and record the default's; XP 4160", () => {
+  const autumnM = challengeNamed(measuredBase, 'Autumn kilometres')
+  eq(autumnM.value.template, { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }, 'the template')
+  eq([autumnM.value.description, autumnM.value.goal], ['Most km in October.', challengeNamed(base, 'Autumn kilometres').value.goal], 'the words, and a goal with no figure')
+  eq(JSON.stringify(challengeNamed(measuredBase, 'Read every day')), JSON.stringify(challengeNamed(base, 'Read every day')), 'Read every day')
+  const turned = new Set(['Run', 'Weight', 'Strength'])
+  const others = (f) => f.snapshot.trackers.filter((t) => !turned.has(t.value.name))
+  eq(JSON.stringify(others(measuredBase)), JSON.stringify(others(base)), 'every other tracker')
+  const turnedUris = new Set(measuredBase.snapshot.trackers.filter((t) => turned.has(t.value.name)).map((t) => t.uri))
+  const otherEntries = (f) => f.records[ENTRY].filter((e) => !turnedUris.has(e.value.tracker))
+  eq(JSON.stringify(otherEntries(measuredBase)), JSON.stringify(otherEntries(base)), 'their entries')
+  for (const nsid of Object.keys(base.records)) {
+    if (['to.atpota.tracker.number', 'to.atpota.tracker.dataset', 'to.atpota.tracker.challenge', ENTRY].includes(nsid)) continue
+    eq(JSON.stringify(measuredBase.records[nsid]), JSON.stringify(base.records[nsid]), nsid)
+  }
+  eq(deriveLeveling(measuredBase.snapshot).xp, 4160, 'XP')
+  // Tonight's answers and the variants' trackers convert too; the take-aways still take away.
+  const done = buildFixture(PREVIEW_DID, now, { variant: 'measured,evening:done' })
+  eq(done.snapshot.entriesByTracker[trackerNamed(done, 'Run').uri].find((e) => e.value.date === '2026-10-18').value.value, 5900000, "tonight's 5.9 km")
+  eq([buildFixture(PREVIEW_DID, now, { variant: 'measured,first-run' }).snapshot.trackers.length, buildFixture(PREVIEW_DID, now, { variant: 'measured,no-trackers' }).snapshot.trackers.length], [0, 0], 'first-run, no-trackers')
+})
+
+await check('measured with the social fixture: everyone’s km in metres, the Autumn board’s ranks unchanged, its totals × 100000 (Jonas 58300000), and the km challenges measured', async () => {
+  const sm = S.buildSocialFixture(measuredBase, now)
+  const avm = A.buildAppView(sm, { warn: (m) => warnings.push(m) })
+  const autumnM = challengeNamed(measuredBase, 'Autumn kilometres')
+  const board = (view, uri) => view.views.trackerapp_challenge_leaderboard.filter((r) => r.challenge_uri === uri).sort((a, b) => b.total - a.total).map((r) => [r.participant_handle.split('.')[0], r.total])
+  eq(board(avm, autumnM.uri), board(av, autumn.uri).map(([h, t]) => [h, t * 100000]), 'the board')
+  eq(board(avm, autumnM.uri)[0], ['jonasberg', 58300000], 'Jonas')
+  // Read the way the app reads it: through the template's measure, metres.
+  const qm = new PostgrestClient('http://preview.test/__appview/rest/v1', {
+    schema: 'trackerapp',
+    fetch: async (url, init = {}) => {
+      const headers = {}
+      new Headers(init.headers || {}).forEach((v, k) => (headers[k] = v))
+      const res = avm.handle({ method: init.method || 'GET', url: new URL(url), headers })
+      return new Response(res.status === 204 ? null : res.body, { status: res.status, headers: { 'content-type': res.contentType, ...res.headers } })
+    },
+  })
+  const ranked = await publicBoard(autumnM, (t) => qm.from(t))
+  const plainRanked = await publicBoard(autumn)
+  eq(ranked.map((r) => [r.rank, r.did, r.current]), plainRanked.map((r) => [r.rank, r.did, Math.round(r.current * 1000)]), 'ranked in metres')
+  // The people's runs, Rowan's Cycling, Night walks, the crowd's copies: all measured; nothing else is.
+  const numbers = Object.entries(sm.repos).filter(([d]) => d !== PREVIEW_DID).flatMap(([, cols]) => cols['to.atpota.tracker.number'] || [])
+  const km = Object.entries(social.repos).filter(([d]) => d !== PREVIEW_DID).flatMap(([, cols]) => cols['to.atpota.tracker.number'] || []).filter((r) => r.value.unit === 'km')
+  ok(km.length > 200, `the default's km trackers (${km.length})`)
+  eq(numbers.filter((r) => r.value.dimension).length, km.length, 'every km tracker measured')
+  ok(numbers.filter((r) => r.value.dimension).every((r) => r.value.dimension === 'distance' && r.value.unit === 'm' && r.value.scale === 3 && !('unitOverride' in r.value)), 'in metres, no pin')
+  eq(numbers.filter((r) => r.value.unit === 'km').length, 0, 'no km left')
+  const miraRun = trackerOf('mira', 'Run')
+  const miraRunM = sm.repos[MIRA]['to.atpota.tracker.number'].find((r) => r.uri === miraRun.uri)
+  eq(miraRunM.value.goal.targetValue, miraRun.value.goal.targetValue * 100000, "Mira's weekly 25 km")
+  const lead = sm.repos[MIRA][ENTRY].find((e) => e.value.tracker === miraRun.uri && e.value.date === '2026-10-18')
+  eq([lead.value.value, lead.value.note], [8400000, 'Canal loop, finally dry.'], "her lead's 8.4 km, the note as written")
+  const mine = (name) => sm.challenges.find((c) => c.value.name === name).value
+  eq([mine('100 km in November').template, mine('100 km in November').goal.targetValue, mine('100 km in November').description], [{ inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, color: 'brick' }, 100000000, 'Reach 100 km between 1 and 30 November.'], 'November')
+  eq(mine('Sunday long runs').template.dimension, 'distance', 'Sundays')
+  eq(mine('8 glasses, 30 days'), social.challenges.find((c) => c.value.name === '8 glasses, 30 days').value, '8 glasses stays free text')
+  // The other boards are as they were.
+  const read = challengeNamed(measuredBase, 'Read every day')
+  eq(board(avm, read.uri), board(av, read.uri), 'Read every day')
+  eq(deriveLeveling(sm.snapshot).xp, deriveLeveling(social.snapshot).xp, "Alex's local XP")
+  eq(avm.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID).xp, 4160, "Alex's AppView XP")
+})
+
+await check("the fake board leaves out another dimension, as sql/025 does: a free-text run on a measured challenge, a measured one on a free-text challenge; an unindexed tracker passes a free-text one only", () => {
+  const sm = S.buildSocialFixture(measuredBase, now)
+  const avm = A.buildAppView(sm, { warn: () => {} })
+  const autumnM = challengeNamed(measuredBase, 'Autumn kilometres')
+  const jonasRun = trackerOf('jonas', 'Run').uri
+  const handles = (views, uri) => views.trackerapp_challenge_leaderboard.filter((r) => r.challenge_uri === uri).map((r) => r.participant_handle.split('.')[0]).sort()
+  const everyone = ['alexrivera', 'anaruiz', 'jonasberg', 'miraokafor', 'samlee', 'tomaskral']
+  eq([handles(av.views, autumn.uri), handles(avm.views, autumnM.uri)], [everyone, everyone], 'every runner on both boards')
+  eq(avm.tables.get('trackerapp_challenge_records').find((c) => c.uri === autumnM.uri).dimension, 'distance', "the consumer's challenge row")
+  eq(avm.tables.get('trackerapp_tracker_records').find((t) => t.uri === jonasRun).dimension, 'distance', "the consumer's tracker row")
+  const withRow = (tables, fn) => {
+    const copy = new Map([...tables].map(([k, rows]) => [k, rows.map((r) => ({ ...r }))]))
+    fn(copy.get('trackerapp_tracker_records'))
+    return A.computeViews(copy, sm)
+  }
+  const without = everyone.filter((h) => h !== 'jonasberg')
+  eq(handles(withRow(avm.tables, (rows) => (rows.find((t) => t.uri === jonasRun).dimension = null)), autumnM.uri), without, 'a free-text run on the measured board')
+  eq(handles(withRow(av.tables, (rows) => (rows.find((t) => t.uri === jonasRun).dimension = 'distance')), autumn.uri), without, 'a measured run on the free-text board')
+  eq(handles(withRow(avm.tables, (rows) => rows.find((t) => t.uri === jonasRun).dimension = 'mass'), autumnM.uri), without, 'a weight on the distance board')
+  const unindexed = (rows) => rows.splice(rows.findIndex((t) => t.uri === jonasRun), 1)
+  eq([handles(withRow(av.tables, unindexed), autumn.uri), handles(withRow(avm.tables, unindexed), autumnM.uri)], [everyone, without], 'unindexed: passes free text, waits on measured')
+})
+
+await check("measured spaces: every member's Crew km and the league in metres (4000 is 400000000, 121 is 12100000); without the variant the space fixture is what it was", () => {
+  const plain = buildSpaceFixture(PREVIEW_DID, now)
+  eq(JSON.stringify(buildSpaceFixture(PREVIEW_DID, now, {})), JSON.stringify(plain), 'no variant, no change')
+  const sm = buildSpaceFixture(PREVIEW_DID, now, { variant: 'measured' })
+  const group = (sf) => Object.values(sf.repos[sf.groupUri])
+  const crews = group(sm).flatMap((cols) => cols['to.atpota.tracker.number'] || [])
+  eq(crews.map((r) => [r.value.name, r.value.dimension, r.value.unit, r.value.scale, r.value.goal.targetValue]), Array(3).fill(['Crew km', 'distance', 'm', 3, 400000000]), 'the three Crew km')
+  eq(group(sm).flatMap((cols) => cols[ENTRY] || []).map((r) => r.value.value), group(plain).flatMap((cols) => cols[ENTRY] || []).map((r) => r.value.value * 100000), 'every entry')
+  ok(group(sm).flatMap((cols) => cols[ENTRY] || []).some((r) => r.value.value === 12100000), '121 is 12100000')
+  const league = group(sm).flatMap((cols) => cols['to.atpota.tracker.challenge'] || [])[0].value
+  eq([league.template, league.goal.targetValue, league.name], [{ inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, color: 'moss' }, 400000000, 'Crew 400 km'], 'the league')
+  eq(JSON.stringify(sm.repos[sm.personalUri]), JSON.stringify(plain.repos[plain.personalUri]), 'Resting pulse (bpm) stays free text')
+})
+
+await check('--units: the account’s choice on preferences (and the cold paint), nothing by default; parseUnits; the file name ends -units-<s>', () => {
+  const imperial = buildFixture(PREVIEW_DID, now, { units: 'imperial' })
+  eq([imperial.snapshot.preferences.value.units, imperial.records['to.atpota.tracker.preferences'][0].value.units], ['imperial', 'imperial'], 'imperial')
+  eq(buildFixture(PREVIEW_DID, now, { units: 'metric' }).snapshot.preferences.value.units, 'metric', 'metric')
+  ok(!('units' in base.snapshot.preferences.value) && !('units' in buildFixture(PREVIEW_DID, now, { units: 'yards' }).snapshot.preferences.value), 'the default (and a word it does not know) writes no key')
+  const { units, ...rest } = imperial.snapshot.preferences.value // eslint-disable-line no-unused-vars
+  eq(JSON.stringify(rest), JSON.stringify(base.snapshot.preferences.value), 'nothing else moves')
+  eq(JSON.stringify(imperial.records[ENTRY]), JSON.stringify(base.records[ENTRY]), 'the entries are the default ones')
+  eq([F.parseUnits('metric'), F.parseUnits('imperial'), F.parseUnits('device:imperial')], [{ system: 'metric', device: false }, { system: 'imperial', device: false }, { system: 'imperial', device: true }])
+  eq(F.UNITS_MODES, ['metric', 'imperial', 'device:metric', 'device:imperial'])
+  for (const bad of ['', 'yards', 'Imperial', 'device:', 'device:yards', 'us']) {
+    let threw = false
+    try {
+      F.parseUnits(bad)
+    } catch (e) {
+      threw = /want metric \| imperial \| device:metric \| device:imperial/.test(e.message)
+    }
+    ok(threw, `${JSON.stringify(bad)} is refused`)
+  }
+  eq([F.flagSuffix({ units: { system: 'imperial' } }), F.flagSuffix({ units: F.parseUnits('device:imperial') }), F.flagSuffix({ units: F.parseUnits('metric') })], ['-units-imperial', '-units-device-imperial', '-units-metric'])
+  eq(F.flagSuffix({ social: true, offline: true, share: { name: 'Run', trigger: 'cadence' }, units: { system: 'imperial' } }), '-social-offline-share-run-units-imperial', 'last, so every other suffix reads as it did')
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  const shoot = readFileSync(fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), 'utf8')
+  ok(readme.includes('## `--units') && readme.includes('| `measured` |'), 'the README has --units and the measured row')
+  ok(shoot.includes('--units <s>') && /measured \(Run, Weight/.test(shoot), '--help has --units and measured')
 })
 
 await check('--first-load, --cold, --preload: each collection’s first read fails once, hold holds them all, only the own repo; file suffixes; the lazy screens', () => {

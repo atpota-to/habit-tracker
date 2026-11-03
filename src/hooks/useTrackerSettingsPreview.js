@@ -4,14 +4,17 @@ import { rowReading, tileModel } from '../utils/boardTiles.js'
 import { amountStart, dayEntry, realValue } from '../utils/checkinFlow.js'
 import { dayKey } from '../utils/dates.js'
 import { kindOf, previewTracker } from '../utils/trackerForm.js'
+import { figureDecimals, isMeasured } from '../utils/figures.js'
 
 // Where tonight's check-in card would start (screens/checkin/CardInput.jsx):
 // a count on today's figure, an amount on checkinFlow.amountStart; null for
-// the rest (their cards show no figure).
+// the rest (their cards show no figure). A measured amount's start is a
+// display number already (km or miles), at its unit's places.
 function cardStart(kind, t, entries, now) {
   const scale = Math.max(0, Math.min(6, Number(t?.value?.scale) || 0))
   const date = dayKey(now)
   if (kind === 'count') return (realValue(t, dayEntry(entries, date)) ?? 0).toFixed(scale)
+  if (kind === 'amount' && isMeasured(t)) return Number(amountStart(t, entries, date) || 0).toFixed(figureDecimals(t))
   if (kind === 'amount') return Number(amountStart(t, entries, date) || 0).toFixed(scale)
   return null
 }
@@ -29,7 +32,10 @@ function cardStart(kind, t, entries, now) {
  * null until the tracker and its draft are known.
  */
 export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
-  const { trackers, entriesByTracker } = useTrackers()
+  const { trackers, entriesByTracker, preferences } = useTrackers()
+  // A measured tracker's figures read in the units setting (the store keeps
+  // the units viewer current before this renders).
+  const units = preferences?.value?.units
   return useMemo(() => {
     if (!tracker || !draft) return null
     const t = previewTracker(tracker, draft, fields)
@@ -37,7 +43,9 @@ export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
     const ctx = { trackers, entriesByTracker }
     const list = entries || []
     return { tile: tileModel(t, list, { now, ctx }), subtitle: rowReading(t, list, { now, ctx }), cardValue: cardStart(kindOf(draft), t, list, now), tracker: t }
-  }, [tracker, draft, fields, entries, trackers, entriesByTracker])
+    // `units`: the figures read the viewer's system, which the store sets.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracker, draft, fields, entries, trackers, entriesByTracker, units])
 }
 
 export default useTrackerSettingsPreview

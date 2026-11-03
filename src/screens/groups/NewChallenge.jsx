@@ -30,6 +30,14 @@
 // tracker in a private space is marked as one, and when its setup would
 // leave the space (a public challenge, another group) the privacy sentence
 // says so (setupLeaves).
+//
+// Units (D-24, P8.1; no artboard, built from Select and Button): an amount
+// from scratch can measure (Measures: Something else, or a distance, a
+// weight…). Measured, its template names the dimension in the base unit and
+// never pins one, so everyone types and reads in their own units (D-25):
+// there is no Unit to pick and no precision, and the target is typed in the
+// maker's unit (utils/groups.js#metricTarget, goalForWin). A unit typed under
+// Something else that the app knows is offered as one, never applied.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -67,6 +75,9 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { sameRepo } from '../../utils/spaceUri.js'
 import { kindById, kindOf, precisionOptions } from '../../utils/trackerForm.js'
 import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
+import { DIMENSIONS, recogniseUnit } from '../../utils/units.js'
+import { MEASURE_OPTIONS, measureOfferWords } from '../tracker/settings/FieldsEditor.jsx'
+import { figureUnit, isMeasured } from '../../utils/figures.js'
 import {
   SCRATCH_KINDS,
   bindsAsIs,
@@ -78,6 +89,7 @@ import {
   emptyDraft,
   groupChoices,
   metricOf,
+  metricTarget,
   setupLeaves,
   sourceTrackers,
   takePartWords,
@@ -117,7 +129,8 @@ const NEXT = { what: 'Next: the rules', rules: 'Next: who it’s for' }
 // What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km", "… · A private space".
 function sourceWords(t) {
   const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t) }))
-  const unit = String(t.value?.unit || '').trim()
+  // A measured one in the unit you read it in ("mi"), never its stored base.
+  const unit = isMeasured(t) ? figureUnit(t) : String(t.value?.unit || '').trim()
   return [kind?.title, unit, spaceOf(t) ? 'A private space' : ''].filter(Boolean).join(' · ') || undefined
 }
 
@@ -135,6 +148,18 @@ function Precision({ value, onChange }) {
 function WhatStep({ draft, patch, trackers }) {
   const sources = sourceTrackers(trackers)
   const kind = SCRATCH_KINDS.find((k) => k.id === draft.kind)
+  // Only an amount measures (a count never does). A new measure moves the
+  // target's unit, so the target starts again.
+  const amount = kind?.inputMethod === 'value'
+  const measures = amount && DIMENSIONS[draft.dimension] ? draft.dimension : null
+  const offer = amount && !measures ? recogniseUnit(draft.unit) : null
+  const measure = (dimension) => patch({ dimension: dimension || null, target: '' })
+  // Taking the offer takes its button away: focus goes to what it set.
+  const measuresRef = useRef(null)
+  const takeOffer = () => {
+    measure(offer.dimension)
+    requestAnimationFrame(() => measuresRef.current?.focus())
+  }
   return (
     <>
       <ChoiceGroup legend="Start from" hideLegend value={draft.source} onChange={(v) => patch({ source: v, win: null, target: '' })}>
@@ -172,10 +197,22 @@ function WhatStep({ draft, patch, trackers }) {
               return <ChoiceCard key={k.id} value={k.id} layout="tile" title={k.title} description={k.sub} icon={<Glyph size={22} />} />
             })}
           </ChoiceGroup>
-          {kind && (kind.inputMethod === 'value' || kind.inputMethod === 'counter') && (
+          {amount && (
+            <div>
+              <Select ref={measuresRef} label="Measures" lead="Measures" look="outline" value={measures || ''} options={MEASURE_OPTIONS} onChange={measure} />
+            </div>
+          )}
+          {kind && (kind.inputMethod === 'value' || kind.inputMethod === 'counter') && !measures && (
             <div className={s.pair}>
               <Field label="Unit" placeholder={kind.inputMethod === 'value' ? 'km, pages, kg' : 'glasses, push-ups'} value={draft.unit} maxLength={32} onChange={(e) => patch({ unit: e.target.value })} className={s.grow} />
               {kind.inputMethod === 'value' && <Precision value={Number(draft.scale) || 0} onChange={(v) => patch({ scale: Number(v) })} />}
+            </div>
+          )}
+          {offer && (
+            <div>
+              <Button variant="outline" size="sm" onClick={takeOffer}>
+                {measureOfferWords(offer.dimension)}
+              </Button>
             </div>
           )}
         </>
@@ -188,7 +225,8 @@ function RulesStep({ draft, patch, metric, problem, refs }) {
   const uid = useId()
   const wins = winOptions(metric)
   const tk = targetKind(metric)
-  const unit = tk === 'hours' ? 'h' : tk === 'count' ? (metric?.substrate === 'dataset' ? 'rows' : 'entries') : metric?.unit || ''
+  // A measured amount is typed in your unit ("km" or "mi") and stored in the base.
+  const unit = tk === 'hours' ? 'h' : tk === 'count' ? (metric?.substrate === 'dataset' ? 'rows' : 'entries') : metricTarget(metric).unit
   const errorOf = (field) => (problem?.field === field ? problem.message : undefined)
   const winError = errorOf('win')
   const winErrorId = `${uid}-win-e`

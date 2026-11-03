@@ -43,6 +43,9 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { fromStored, toStored } from '../../utils/scale.js'
+import { isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
+import { inputText, storedDelta, typedToStored } from '../../utils/figureHelpers.js'
+import { viewerSystem } from '../../utils/units.js'
 import { dayKey } from '../../utils/dates.js'
 import { valuesByDate } from '../../utils/metrics.js'
 import { blankDraft, draftToFields, lastSession, missingRequired, namingField, rowToDraft } from '../../utils/dataset.js'
@@ -176,6 +179,54 @@ function Picker({ trackers, entriesByTracker, now, onPick, ready = true, empty =
   )
 }
 
+// The Units setting changed while the sheet was open (another device's
+// choice, brought in by a resync): a measured figure held here was typed or
+// seeded in the old system, so it moves to the new one through its stored
+// integer rather than being saved as if typed in the new one. A figure still
+// as it was offered keeps its exact stored integer (the old plan's seeds).
+function seedsOf(plan) {
+  if (!plan) return []
+  return [
+    { display: plan.initial, stored: plan.initialStored },
+    ...(plan.picks || []).map((p) => ({ display: p.value, stored: p.stored })),
+    ...(plan.mode === 'add' ? [] : [{ display: plan.existing, stored: plan.existingStored }]),
+  ].filter((x) => x.display != null && Number.isInteger(x.stored))
+}
+
+function amountInSystem(tracker, amount, oldPlan, from, to) {
+  const n = Number(amount)
+  if (!Number.isFinite(n)) return amount
+  const seeds = seedsOf(oldPlan)
+  if (oldPlan?.mode === 'add') {
+    // A delta: the difference from zero, so an affine unit (°F) moves a true step.
+    const typed = inputText(tracker, n, from)
+    const hit = seeds.find((x) => inputText(tracker, x.display, from) === typed)
+    const stored = hit ? hit.stored : storedDelta(tracker, n, from)
+    if (stored == null) return amount
+    return Number(inputText(tracker, storedToDisplayNumber(tracker, stored, to) - storedToDisplayNumber(tracker, 0, to), to))
+  }
+  const stored = typedToStored(tracker, n, { ...from, seeds })
+  if (stored == null) return amount
+  return Number(inputText(tracker, storedToDisplayNumber(tracker, stored, to), to))
+}
+
+function draftInSystem(tracker, defs, draft, seed, from, to) {
+  let next = null
+  for (const f of defs || []) {
+    const field = { field: f.key }
+    if (!isMeasured(tracker, field)) continue
+    const val = draft?.[f.key]
+    if (String(val ?? '').trim() === '' || Number.isNaN(Number(val))) continue
+    const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
+    const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
+    const stored = typedToStored(tracker, Number(val), { ...field, ...from, seeds })
+    if (stored == null) continue
+    next = next || { ...draft }
+    next[f.key] = inputText(tracker, storedToDisplayNumber(tracker, stored, { ...field, ...to }), { ...field, ...to })
+  }
+  return next || draft
+}
+
 export default function LogSheet({ open, onClose, trackerUri = null, date: initialDate = null, rkey = null, edit = false }) {
   const store = useTrackers()
   const checkinsKnown = useCheckinsKnown()
@@ -202,7 +253,16 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const date = entry ? entry.value?.date : logDateFor(day, picked, now)
 
   // ---- the inputs (one set of state; each kind reads its own)
-  const plan = useMemo(() => (tracker && (kind === 'amount' || kind === 'count') ? amountPlan(tracker, entries, date || today, { now, edit }) : null), [tracker, entries, kind, date, today, now, edit])
+  // A measured amount's plan reads in the reader's system (the store keeps the
+  // units viewer current before this renders).
+  const system = viewerSystem()
+  const plan = useMemo(
+    () => (tracker && (kind === 'amount' || kind === 'count') ? amountPlan(tracker, entries, date || today, { now, edit }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tracker, entries, kind, date, today, now, edit, system],
+  )
+  // The system and plan the held figures were last seeded or moved in.
+  const held = useRef({ system, plan })
   const existingScaled = tracker && date ? valuesByDate(entries)[date] : undefined
   const existingReal = existingScaled == null ? null : fromStored(Number(existingScaled) || 0, tracker?.value?.scale || 0)
   const [amount, setAmount] = useState(0)
@@ -213,6 +273,9 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const [title, setTitle] = useState('')
   const [choice, setChoice] = useState('')
   const [draft, setDraft] = useState({})
+  // The row a form's draft was filled from (History's entry, or the last
+  // session's row): a measured cell left as it read keeps its stored figure.
+  const [draftSeed, setDraftSeed] = useState(null)
   const [session, setSession] = useState({ startMin: 0, endMin: 30, category: '', touched: false })
   const [match, setMatch] = useState({ result: '', opponent: '', mine: '', theirs: '' })
   const [busy, setBusy] = useState(false)
@@ -239,6 +302,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const seedKey = `${uri}|${date}|${rkey}`
   useEffect(() => {
     if (!tracker) return
+    held.current = { system, plan }
     setError('')
     setTried(false)
     setTouched(false)
@@ -256,7 +320,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     }
     if (kind === 'form') {
       const defs = tracker.value?.fields || []
-      setDraft(entry ? rowToDraft(defs, entry) : blankDraft(defs))
+      setDraft(entry ? rowToDraft(defs, entry, { tracker }) : blankDraft(defs))
+      setDraftSeed(entry || null)
       setNote(entry?.value?.note || '')
     }
     if (kind === 'session') {
@@ -267,6 +332,20 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     // Seed once per tracker, day and entry; later edits to the store don't reset what is typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedKey, !!tracker])
+
+  // A change of system while open moves the held measured figures into it
+  // (amountInSystem, draftInSystem); the note and everything else stay.
+  useEffect(() => {
+    const was = held.current
+    held.current = { system, plan }
+    if (!tracker || was.system === system) return
+    const from = { system: was.system }
+    const to = { system }
+    if (kind === 'amount' && isMeasured(tracker)) setAmount((a) => amountInSystem(tracker, a, was.plan, from, to))
+    if (kind === 'form') setDraft((d) => draftInSystem(tracker, tracker.value?.fields || [], d, draftSeed, from, to))
+    // Only when the system (or the plan read in it) changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [system, plan])
 
   // Picking a tracker swaps the picker for its step, and the row that had
   // focus goes with it: focus moves into the step (spec §8), to its input (the
@@ -292,7 +371,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
 
   // ---- the write
   const defs = tracker?.value?.fields || []
-  const missing = kind === 'form' ? missingRequired(defs, draft) : []
+  const missing = kind === 'form' ? missingRequired(defs, draft, { tracker, seed: draftSeed }) : []
   const sessionSecs = spanMinutes(session.startMin, session.endMin) * 60
   let canSave = !!tracker && !refusal && !!date && !busy
   if (kind === 'rating') canSave = canSave && rating != null
@@ -302,7 +381,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // (composerBlocker under the words); more than four photos can't save.
   const blocker = listKind ? composerBlocker(kind, { text, choice }) : ''
   if (listKind) canSave = canSave && photos.total <= JOURNAL_LIMITS.photos
-  if (kind === 'form') canSave = canSave && draftToFields(defs, draft).length > 0
+  if (kind === 'form') canSave = canSave && draftToFields(defs, draft, { tracker, seed: draftSeed }).length > 0
   if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '')
   if (kind === 'session') canSave = canSave && (timeLocked(!!entry, session.touched) || sessionSecs > 0)
 
@@ -315,6 +394,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     yes,
     seconds: sessionSecs,
     edit: edit || !!entry,
+    tracker,
   })
 
   const done = (words) => {
@@ -364,7 +444,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           done(savedWords(name, { edit: !!entry }))
         }
       } else if (kind === 'form') {
-        const fields = draftToFields(defs, draft)
+        const fields = draftToFields(defs, draft, { tracker, seed: draftSeed })
         if (entry) {
           const res = await editRow(tracker, entry, { fields, note })
           if (res?.ok) done('Saved the row')
@@ -546,7 +626,15 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               images={images}
               edit={!!entry}
               missing={tried ? missing : []}
-              onRepeat={!entry && lastSession(entries).rows.length ? () => touch(setDraft)(rowToDraft(defs, lastSession(entries).rows[0])) : null}
+              onRepeat={
+                !entry && lastSession(entries).rows.length
+                  ? () => {
+                      const row = lastSession(entries).rows[0]
+                      setDraftSeed(row)
+                      touch(setDraft)(rowToDraft(defs, row, { tracker }))
+                    }
+                  : null
+              }
               repeatLabel={repeatWords(defs, lastSession(entries), today)}
             />
           )}

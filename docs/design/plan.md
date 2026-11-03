@@ -22,7 +22,7 @@ the plan can schedule:
    its own project and keeps its own copy). Until then composed posts and the
    OG card say "[App name]".
 2. **Deploy steps nothing in the code can do:** apply the SQL migrations
-   through `sql/024_push_reminders.sql`; set the VAPID keys and `CRON_SECRET`
+   through `sql/025_units.sql`; set the VAPID keys and `CRON_SECRET`
    (and Supabase) for reminders (a `*/5` cron needs a paid Vercel plan, or an
    external scheduler: `docs/SETUP.md`); `ENABLE_SPACES` for private spaces;
    deploy the Jetstream consumer so the social surfaces leave their "coming

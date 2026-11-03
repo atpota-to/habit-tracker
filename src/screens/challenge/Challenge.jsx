@@ -140,6 +140,7 @@ import {
   actionWords,
   boardNote,
   challengeColor,
+  challengeUnit,
   colorTrackerFor,
   dayOf,
   eyebrowFor,
@@ -165,7 +166,6 @@ import { reportItem } from '../moderation/items.jsx'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Challenge.module.css'
 
-const unitWords = (v) => (v?.substrate === 'time' ? '' : String(v?.template?.unit || '').trim())
 // A streak, or a board of days logged, counts days, never the template's unit.
 const countsDays = (v, board) => board.measure === 'days' || v?.goal?.type === 'streak'
 
@@ -239,7 +239,8 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   const v = challenge.value || {}
   const space = spaceOf(challenge)
   const days = board.measure === 'days'
-  const unit = countsDays(v, board) ? '' : unitWords(v)
+  // The viewer's unit for a measured challenge ("km", "mi", D-25), else the template's words; none for time.
+  const unit = countsDays(v, board) ? '' : challengeUnit(v)
   const upcoming = phaseOf(v, now) === 'upcoming'
   const rows = boardRows(board.ranked, v, { days })
   // Ink with the alert icon and Try again online; offline, that it needs a connection.
@@ -579,7 +580,7 @@ function Page({ challenge }) {
   const peopleIn = Math.max(ranked.length > 1 ? ranked.length : 0, people.count || 0) || null
   const you = ranked.find((r) => r.you)
   const inDays = countsDays(v, board)
-  const unit = inDays ? '' : unitWords(v)
+  const unit = inDays ? '' : challengeUnit(v)
   // Days in words ("1 day", "5 days"); any other figure with the template's unit.
   const fmt = inDays ? daysFmt : fmtFor(v, 'reach')
   const canInvite = !signedOut && (space ? owner && online : phase !== 'ended' && (joined || owner))

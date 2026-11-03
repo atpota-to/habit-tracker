@@ -35,6 +35,8 @@ import { isSpaceUri } from './spaceUri.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession, namingField, fieldDisplay } from './dataset.js'
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
+import { figureUnit, measuredFigure, measuredFigureStored, recordScale } from './figures.js'
+import { measuredChange } from './figureHelpers.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -187,7 +189,17 @@ function bareCheckinName(name) {
  * plain step. copyTracker then drops timestamps, visibility and done.
  */
 export function foreignCopy(record) {
-  const { share: _share, engagement: _engagement, ...rest } = record || {}
+  // `unitOverride` is the owner's own pin (a swimmer's yards, D-25): the copy
+  // reads in the copier's system, so it goes, here and on every column.
+  // Duplicating your own tracker (copyTracker) keeps it.
+  const { share: _share, engagement: _engagement, unitOverride: _pin, ...rest } = record || {}
+  if (Array.isArray(rest.fields) && rest.fields.some((f) => f && f.unitOverride != null)) {
+    rest.fields = rest.fields.map((f) => {
+      if (!f || f.unitOverride == null) return f
+      const { unitOverride: _fieldPin, ...field } = f
+      return field
+    })
+  }
   if (Array.isArray(rest.milestones)) {
     rest.milestones = rest.milestones.map((m) => {
       const { trackerUri: _link, done: _done, doneAt: _doneAt, ...step } = m || {}
@@ -396,13 +408,20 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     const scopeWords = scope ? ` ${SCOPE_WORDS[scope]}` : ''
     const left = Math.max(0, Math.round((target - current) * 1000) / 1000)
     const down = g.direction === 'decrease'
+    // A measured amount reads in the reader's units; whether it is met or
+    // how far to go is still decided on the record's numbers.
+    const targetFig = measuredFigure(tracker, target, { trim: true })
     let note
-    if (down) note = current <= target ? `At or under ${withUnit(fmtShort(target, scale), unit)}.` : `${withUnit(fmtReal(current - target, scale), unit)} to lose.`
-    else note = left > 0 ? `${withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.` : `Goal reached${scopeWords}.`
+    if (down) {
+      note =
+        current <= target
+          ? `At or under ${targetFig ?? withUnit(fmtShort(target, scale), unit)}.`
+          : `${measuredChange(tracker, target, current)?.text ?? withUnit(fmtReal(current - target, scale), unit)} to lose.`
+    } else note = left > 0 ? `${measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.` : `Goal reached${scopeWords}.`
     return {
       label,
-      value: fmtReal(current, scale),
-      unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
+      value: measuredFigure(tracker, current, { bare: true }) ?? fmtReal(current, scale),
+      unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
       progress: target > 0 && !down ? { value: Math.min(current, target), max: target } : null,
       note,
     }
@@ -415,7 +434,7 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     const word = PERIOD_LABEL[freq] || 'day'
     let note
     if (input === 'toggle') note = (todayReal || 0) >= 1 ? 'Done today.' : 'Not done yet today.'
-    else note = todayReal != null ? `${withUnit(fmtReal(todayReal, scale), unit)} today.` : 'Nothing yet today.'
+    else note = todayReal != null ? `${measuredFigure(tracker, todayReal) ?? withUnit(fmtReal(todayReal, scale), unit)} today.` : 'Nothing yet today.'
     return { label: 'Streak', value: String(n), unit: `${n === 1 ? word : `${word}s`}`, progress: null, note }
   }
 
@@ -427,22 +446,27 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     if (target === 0) {
       return { label: 'Clean for', value: status?.current == null ? '0' : String(status.current), unit: 'days', progress: null, note: '' }
     }
+    const targetFig = measuredFigure(tracker, target, { trim: true })
     return {
       label: SCOPE_LABEL[scope],
-      value: fmtReal(cur, scale),
-      unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
+      value: measuredFigure(tracker, cur, { bare: true }) ?? fmtReal(cur, scale),
+      unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
       progress: { value: Math.min(cur, target), max: target },
-      note: cur <= target ? `${withUnit(fmtReal(target - cur, scale), unit)} left ${SCOPE_WORDS[scope]}.` : `Over by ${withUnit(fmtReal(cur - target, scale), unit)} ${SCOPE_WORDS[scope]}.`,
+      note:
+        cur <= target
+          ? `${measuredChange(tracker, cur, target)?.text ?? withUnit(fmtReal(target - cur, scale), unit)} left ${SCOPE_WORDS[scope]}.`
+          : `Over by ${measuredChange(tracker, target, cur)?.text ?? withUnit(fmtReal(cur - target, scale), unit)} ${SCOPE_WORDS[scope]}.`,
     }
   }
 
   if (g?.type === 'range') {
     const status = deriveGoalStatus(tracker, entries || [], { now })
     if (status?.current == null) return { ...empty, label: 'Latest', note: 'Nothing logged yet.' }
+    const fig = measuredFigure(tracker, status.current, { bare: true })
     return {
       label: 'Latest',
-      value: fmtReal(status.current, scale),
-      unit,
+      value: fig ?? fmtReal(status.current, scale),
+      unit: fig != null ? figureUnit(tracker) : unit,
       progress: null,
       note: status.met ? 'In your range.' : 'Outside your range.',
     }
@@ -497,11 +521,17 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   const monthFrom = `${today.slice(0, 7)}-01`
   const month = sorted.filter((e) => e.value.date >= monthFrom)
   let note = last.value.date === today ? 'Logged today.' : `Logged ${lastDayWord(last.value.date, now)}.`
+  const lastFig = measuredFigure(tracker, lastReal, { bare: true })
   if (month.length >= 2) {
-    const delta = Math.round((lastReal - realOf(month[0], scale)) * 1000) / 1000
-    const sign = delta > 0 ? '+' : delta < 0 ? '−' : ''
-    note = delta ? `${sign}${withUnit(fmtReal(Math.abs(delta), scale), unit)} this month.` : 'No change this month.'
+    const change = measuredChange(tracker, realOf(month[0], scale), lastReal)
+    if (change) note = change.zero ? 'No change this month.' : `${change.sign}${change.text} this month.`
+    else {
+      const delta = Math.round((lastReal - realOf(month[0], scale)) * 1000) / 1000
+      const sign = delta > 0 ? '+' : delta < 0 ? '−' : ''
+      note = delta ? `${sign}${withUnit(fmtReal(Math.abs(delta), scale), unit)} this month.` : 'No change this month.'
+    }
   }
+  if (lastFig != null) return { label: 'Latest', value: lastFig, unit: figureUnit(tracker), progress: null, note }
   return { label: 'Latest', value: fmtReal(lastReal, scale), unit, progress: null, note }
 }
 
@@ -580,9 +610,11 @@ function monthMeta(tracker, inMonth, logged, dayCount) {
   // A count (and one that counts records from another app) adds up, as a summing goal does.
   if (input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum')) {
     const sum = vals.reduce((a, b) => a + b, 0)
-    return `${withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} · ${plural(dayCount, 'day', 'days')}`
+    return `${measuredFigure(tracker, sum) ?? withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} · ${plural(dayCount, 'day', 'days')}`
   }
   const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1)
+  const meanFig = measuredFigure(tracker, mean)
+  if (meanFig != null) return `Average ${meanFig} · ${plural(dayCount, 'day', 'days')}`
   return `Average ${withUnit(fmtShort(Math.round(mean * 10 ** Math.max(scale, 1)) / 10 ** Math.max(scale, 1), Math.max(scale, 1)), unit)} · ${plural(dayCount, 'day', 'days')}`
 }
 
@@ -631,7 +663,15 @@ export function weekStats(tracker, entries = [], now = new Date()) {
     const unit = unitOf(tracker)
     const vals = week.map((e) => realOf(e, scale)).filter((x) => x != null)
     const rows = [{ label: 'Average', value: f.mean || 'Nothing yet' }]
-    if (vals.length > 1) rows.push({ label: 'Lowest to highest', value: `${fmtReal(Math.min(...vals), scale)} to ${withUnit(fmtReal(Math.max(...vals), scale), unit)}` })
+    if (vals.length > 1) {
+      const lo = Math.min(...vals)
+      const hi = Math.max(...vals)
+      const loFig = measuredFigure(tracker, lo, { bare: true })
+      rows.push({
+        label: 'Lowest to highest',
+        value: loFig != null ? `${loFig} to ${measuredFigure(tracker, hi)}` : `${fmtReal(lo, scale)} to ${withUnit(fmtReal(hi, scale), unit)}`,
+      })
+    }
     rows.push({ label: 'Days logged', value: `${logged} of ${f.days}` })
     return rows
   }
@@ -639,7 +679,7 @@ export function weekStats(tracker, entries = [], now = new Date()) {
   const scale = scaleOf(tracker)
   const vals = week.map((e) => realOf(e, scale)).filter((x) => x != null)
   const total = vals.reduce((a, b) => a + b, 0)
-  const amount = (n) => withUnit(fmtReal(n, scale), unitFor(tracker, n))
+  const amount = (n) => measuredFigure(tracker, n) ?? withUnit(fmtReal(n, scale), unitFor(tracker, n))
   const rows = [{ label: 'Total', value: amount(total) }]
   if (vals.length) rows.push({ label: 'Best day', value: amount(Math.max(...vals)) })
   rows.push({ label: 'Days logged', value: `${logged} of ${f.days}` })
@@ -652,9 +692,10 @@ export function weekStats(tracker, entries = [], now = new Date()) {
 
 /**
  * One dataset row in words: its name, sets and reps as a pair when the
- * schema has both, then the other fields ("Squat 5×5 · 80 kg").
+ * schema has both, then the other fields ("Squat 5×5 · 80 kg"). Pass the
+ * tracker record so a measured column reads in the reader's units.
  */
-export function rowWords(fields = [], entry) {
+export function rowWords(fields = [], entry, tracker = null) {
   const namer = namingField(fields)
   const byKey = {}
   for (const fv of entry?.value?.fields || []) byKey[fv.key] = fv
@@ -664,9 +705,9 @@ export function rowWords(fields = [], entry) {
   const pair = sets && reps && byKey[sets.key]?.value != null && byKey[reps.key]?.value != null
   const rest = fields
     .filter((f) => f.key !== namer?.key && !(pair && (f.key === sets.key || f.key === reps.key)))
-    .map((f) => fieldDisplay(f, byKey[f.key]))
+    .map((f) => fieldDisplay(f, byKey[f.key], tracker))
     .filter(Boolean)
-  const head = [namer ? byKey[namer.key]?.text : '', pair ? `${fieldDisplay(sets, byKey[sets.key])}×${fieldDisplay(reps, byKey[reps.key])}` : '']
+  const head = [namer ? byKey[namer.key]?.text : '', pair ? `${fieldDisplay(sets, byKey[sets.key], tracker)}×${fieldDisplay(reps, byKey[reps.key], tracker)}` : '']
     .filter(Boolean)
     .join(' ')
   return [head, ...rest].filter(Boolean).join(' · ') || 'A row'
@@ -731,7 +772,7 @@ export function historyItems(tracker, entries = [], { now = new Date(), limit = 
     } else if (substrate === 'list') {
       reading = v.choice || ''
     } else if (substrate === 'dataset') {
-      reading = rowWords(fields, e)
+      reading = rowWords(fields, e, tracker)
     } else if (substrate === 'game') {
       reading = [matchReading(tracker, e, { liveRkey }), matchWho(tracker, e)].filter(Boolean).join(' · ')
     }
@@ -755,6 +796,18 @@ export function historyItems(tracker, entries = [], { now = new Date(), limit = 
 /* ==========================================================================
    The foot
    ========================================================================== */
+
+// A measured pick with no written label, in the reader's units ("5 km",
+// "+0.5 km"); null for free text. An 'add' pick stores a difference, so it
+// reads as one (°F-safe). The pick still writes its stored base figure
+// (trackerPageLog.js#presetWrite).
+function measuredPick(tracker, p) {
+  if (p.op === 'add') {
+    const c = measuredChange(tracker, 0, fromStored(Number(p.value) || 0, recordScale(tracker)), { trim: true })
+    return c ? `${c.sign}${c.text}` : null
+  }
+  return measuredFigureStored(tracker, p.value, { trim: true })
+}
 
 /**
  * What the page's foot offers (D6 "5 km · Log a run"): the main action, an
@@ -824,7 +877,7 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   if (input === 'value' || input === 'timer') {
     const p = (v.presets || []).find((x) => x && x.value != null)
     if (p) {
-      const label = p.label || `${p.op === 'add' ? '+' : ''}${withUnit(fmtShort(fromStored(p.value, scaleOf(tracker)), scaleOf(tracker)), unitOf(tracker))}`
+      const label = p.label || (measuredPick(tracker, p) ?? `${p.op === 'add' ? '+' : ''}${withUnit(fmtShort(fromStored(p.value, scaleOf(tracker)), scaleOf(tracker)), unitOf(tracker))}`)
       // A summing goal adds the pick to today (trackerPageLog.js#presetWrite), and its name says so.
       const g = goalOf(tracker)
       const adds = (g?.type === 'reach' && g.aggregation === 'sum') || p.op === 'add'

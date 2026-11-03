@@ -2,14 +2,18 @@
 /**
  * check-units — the units model's test bench (src/utils/units.js, D-24 and
  * D-25: base units on the way in and out, each viewer's own system, the
- * owner's pin, pace and speed, the device default, the record fields).
+ * owner's pin, pace and speed, the device default, the record fields), and
+ * the copies that must match it (mcp/src/units.js, the consumer, sql/025).
  *
  *   node scripts/check-units.mjs     → exits 0, prints a line per group
  */
 process.env.TZ = 'Europe/London'
 
+import { readFileSync } from 'node:fs'
 import * as U from '../src/utils/units.js'
 import * as F from '../src/utils/figures.js'
+import * as MCP from '../mcp/src/units.js'
+import { buildSpaceUri, buildSpaceRecordUri } from '../src/utils/spaceUri.js'
 
 let failures = 0
 let checks = 0
@@ -113,6 +117,21 @@ group('whose units (D-25): the viewer’s system; the owner’s pin for the owne
   ok(bogus.override === null && U.displayUnit(bogus) === 'km', 'a pin from another dimension is ignored')
   ok(U.measureOf({ value: { name: 'Water', unit: 'glasses', scale: 0 } }) === null, 'a free-text unit has no measure')
   ok(U.measureOf({ value: { dimension: 'parsecs', unit: 'pc' } }) === null, 'an unknown dimension has no measure')
+  U.setUnitsViewer({ system: null, did: null })
+})
+
+group('whose units in a space: the record’s author is its owner, not the space’s', () => {
+  const v = { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, unitOverride: 'yd' }
+  const g = buildSpaceUri('did:plc:alex', 'to.atpota.tracker.group', '3abc')
+  const personal = buildSpaceUri('did:plc:mira', 'to.atpota.tracker.personal', 'self')
+  const uri = buildSpaceRecordUri(g, 'did:plc:mira', 'to.atpota.tracker.number', 'r1')
+  ok(U.measureOf({ uri, value: v }).ownerDid === 'did:plc:mira', 'a group space record’s owner is its author')
+  ok(U.measureOf({ uri: buildSpaceRecordUri(personal, 'did:plc:mira', 'to.atpota.tracker.number', 'r1'), value: v }).ownerDid === 'did:plc:mira', 'and a personal space record’s')
+  ok(U.measureOf({ uri: g, value: v }).ownerDid === null, 'a bare space uri names no owner')
+  U.setUnitsViewer({ system: 'metric', did: 'did:plc:mira' })
+  ok(F.figureUnit({ uri, value: v }) === 'yd', 'the author reads their pin')
+  U.setUnitsViewer({ system: 'metric', did: 'did:plc:alex' })
+  ok(F.figureUnit({ uri, value: v }) === 'm', 'the space’s creator, on metric, reads metres')
   U.setUnitsViewer({ system: null, did: null })
 })
 
@@ -238,6 +257,37 @@ group('figures: the one adapter; free text untouched, measured converts', () => 
   ok(F.figureUnit(lift, { field: 'reps' }) === 'reps', 'a free-text column keeps its unit')
   ok(F.displayToStoredNumber(lift, 100, { field: 'weight' }) === 1000000, '100 kg typed stores 100,000 g at scale 1')
   U.setUnitsViewer({ system: null, did: null })
+})
+
+// The parity copies (CLAUDE.md Conventions): the MCP server's conversion
+// table, the consumer's dimension set and sql/025's lists copy units.js.
+group('parity: mcp/src/units.js, the consumer and sql/025 copy units.js', () => {
+  const ids = Object.keys(U.DIMENSIONS).sort()
+  ok(JSON.stringify(Object.keys(MCP.DIMENSIONS).sort()) === JSON.stringify(ids), 'the MCP server knows the same dimensions')
+  for (const [id, d] of Object.entries(U.DIMENSIONS)) {
+    const m = MCP.DIMENSIONS[id] || {}
+    ok(JSON.stringify([m.label, m.base, m.scale, m.units]) === JSON.stringify([d.label, d.base, d.scale, d.units]), `MCP ${id}: the label, base, scale and units in order`)
+  }
+  const samples = [0, 1, 2.5, 3.1, 5, 21.0975, 42.195, 80, 98.6, 123.456, -40, 1e6]
+  let same = true
+  for (const id of Object.keys(U.UNITS)) for (const x of samples) if (MCP.toBaseIn(id, x) !== U.toBase(x, id)) same = false
+  ok(same, 'every unit converts to its base exactly as the app does')
+  let stored = true
+  for (const [id, d] of Object.entries(U.DIMENSIONS)) {
+    const am = U.measureOfSpec({ dimension: id })
+    const mm = MCP.measureOfTracker({ dimension: id, inputMethod: 'value' })
+    for (const u of d.units) for (const x of samples) if (MCP.toStoredIn(mm, x, u) !== U.displayToStored(x, am, { unit: u })) stored = false
+  }
+  ok(stored, 'and stores the same integer for every unit')
+  for (const v of [{ dimension: 'distance' }, { dimension: 'distance', inputMethod: 'counter' }, { dimension: 'distance', connection: { collection: 'x' } }, { dimension: 'money' }, { unit: 'km' }]) {
+    ok((MCP.measureOfTracker(v)?.dimension ?? null) === (U.measureOf(v)?.dimension ?? null), `MCP measures ${JSON.stringify(v)} as the app does`)
+  }
+  const reg = readFileSync(new URL('../jetstream-consumer/src/collections.js', import.meta.url), 'utf8')
+  const set = reg.match(/const DIMENSIONS = new Set\((\[[^\]]*\])\)/)
+  ok(!!set && JSON.stringify(JSON.parse(set[1].replace(/'/g, '"')).sort()) === JSON.stringify(ids), 'the consumer promotes the same dimensions')
+  const sql = readFileSync(new URL('../sql/025_units.sql', import.meta.url), 'utf8')
+  const lists = [...sql.matchAll(/IN \(('distance'[^)]*)\)/g)]
+  ok(lists.length > 0 && lists.every((m) => JSON.stringify(m[1].replace(/'/g, '').split(/,\s*/).sort()) === JSON.stringify(ids)), `sql/025's dimension lists name the same ids (${lists.length})`)
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

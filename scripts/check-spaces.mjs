@@ -49,6 +49,7 @@ const { challengeProgressFor, rankParticipants } = await import('../src/utils/ch
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
 const { rankRows } = await import('../src/utils/groups.js')
+const U = await import('../src/utils/units.js')
 
 let failed = 0
 let passed = 0
@@ -328,6 +329,72 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   check('a streak board has no combined total', () => {
     const sv = { ...v, goal: { type: 'streak', cadence: { frequency: 'daily' } } }
     ok(!/together/.test(V.boardLine(ranked, sv)))
+  })
+})
+
+// The fixture's Crew 400 km measured (D-24): the harness's `measured`
+// variant where it has one, else the same records turned by hand (km at
+// scale 1 → metres at scale 3, the template and every member's tracker).
+function measuredSpaceFixture() {
+  const sf = buildSpaceFixture(PREVIEW_DID, new Date(ARTBOARD_NOW), { variant: 'measured' })
+  const repos = sf.repos[sf.groupUri]
+  const chal = Object.values(repos).flatMap((cols) => cols['to.atpota.tracker.challenge'] || [])[0]
+  if (chal?.value?.template?.dimension) return sf
+  const KM = { unit: 'm', scale: 3, dimension: 'distance' }
+  const toBase = (n) => n * 100000
+  for (const cols of Object.values(repos)) {
+    for (const c of cols['to.atpota.tracker.challenge'] || []) {
+      c.value = { ...c.value, template: { ...c.value.template, ...KM }, goal: c.value.goal?.targetValue ? { ...c.value.goal, targetValue: toBase(c.value.goal.targetValue) } : c.value.goal }
+    }
+    for (const t of cols['to.atpota.tracker.number'] || []) {
+      if (t.value.unit === 'km') t.value = { ...t.value, ...KM, goal: t.value.goal?.targetValue ? { ...t.value.goal, targetValue: toBase(t.value.goal.targetValue) } : t.value.goal }
+    }
+    for (const e of cols['to.atpota.tracker.entry'] || []) e.value = { ...e.value, value: toBase(e.value.value) }
+  }
+  return sf
+}
+
+group('a measured group board, in each reader’s units (D-25)', () => {
+  const sf = measuredSpaceFixture()
+  const repos = sf.repos[sf.groupUri]
+  const all = (c) => Object.entries(repos).flatMap(([did, cols]) => (cols[c] || []).map((r) => ({ ...r, did, uri: `${sf.groupUri}/${did}/${c}/${r.rkey}` })))
+  const v = all('to.atpota.tracker.challenge')[0].value
+  const trackers = all('to.atpota.tracker.number')
+  const entries = all('to.atpota.tracker.entry')
+  const ranked = rankRows(
+    all('to.atpota.tracker.challengeParticipant').map((p) => {
+      const t = trackers.find((x) => x.uri === p.value.tracker)
+      const status = challengeProgressFor(v, { ...t, substrate: 'number' }, entries.filter((e) => e.value.tracker === t.uri), { substrateOf, deriveGoalStatus })
+      return { id: p.did, did: p.did, name: p.value.displayName || null, current: status?.current ?? null, you: p.did === PREVIEW_DID }
+    }),
+    v,
+  )
+  const read = (system) => {
+    U.setUnitsViewer({ system, did: PREVIEW_DID })
+    try {
+      return { rows: V.groupBoardRows(ranked, v).map((r) => [r.rank, r.name, r.value]), line: V.boardLine(ranked, v) }
+    } finally {
+      U.setUnitsViewer({ system: null, did: null })
+    }
+  }
+  check('the template measures, the figures are metres', () => eq([v.template.dimension, ranked[0].current], ['distance', 48600]))
+  check('on metric: the same ranks, km at their places', () => {
+    const m = read('metric')
+    eq(m.rows, [
+      [1, 'Rowan', '48.60'],
+      [2, 'You', '37.90'],
+      [3, 'Imani', '16.30'],
+    ])
+    eq(keep(m.line), '103 km together. Totals in km, from each person’s tracker for this challenge.')
+  })
+  check('on imperial: miles, the ranks unchanged', () => {
+    const i = read('imperial')
+    eq(i.rows, [
+      [1, 'Rowan', '30.20'],
+      [2, 'You', '23.55'],
+      [3, 'Imani', '10.13'],
+    ])
+    eq(keep(i.line), '64 mi together. Totals in mi, from each person’s tracker for this challenge.')
   })
 })
 

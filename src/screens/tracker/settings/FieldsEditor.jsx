@@ -3,10 +3,17 @@
 // card of fields; a column that already holds data keeps its type and
 // precision (fixed once you log, spec §7). A total is arithmetic over the
 // number columns, checked by the one rollup parser as it is typed.
-import { useId, useMemo } from 'react'
+//
+// A form's number column can measure (D-24, P8.1): the same Measures select
+// and unit an amount has (the pieces here are shared with InputFields; no
+// artboard, built from Select and Button). It is fixed with the column's
+// type once it holds data, its unit staying open. A total's measure is
+// worked out from what it multiplies (utils/dataset.js), never chosen.
+import { forwardRef, useId, useMemo, useRef } from 'react'
 import { Button, Checkbox, Field, FieldLabel, Icons, Segmented, Select, Stepper } from '../../../ui'
 import { FIELD_TYPES, isValidExpr, numericFieldKeys, serializeFields, slug } from '../../../utils/dataset.js'
-import { precisionOptions } from '../../../utils/trackerForm.js'
+import { columnMeasure, precisionOptions } from '../../../utils/trackerForm.js'
+import { DIMENSIONS, DIMENSION_ORDER, recogniseUnit, unitsForDimension } from '../../../utils/units.js'
 import { generateRkey } from '../../../utils/tid.js'
 import WordsEditor from './WordsEditor.jsx'
 import s from './Form.module.css'
@@ -43,12 +50,92 @@ function unitExample(name, noun) {
   return undefined
 }
 
-function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, noun }) {
+/** What it measures (D-24): Something else (a typed unit), or a dimension. */
+export const MEASURE_OPTIONS = [{ value: '', label: 'Something else' }, ...DIMENSION_ORDER.map((id) => ({ value: id, label: DIMENSIONS[id].label }))]
+
+/** A dimension's units, each its own id ("km", "mi"). */
+export const unitOptions = (dimension) => unitsForDimension(dimension).map((id) => ({ value: id, label: id }))
+
+/** "Measure as distance": a typed unit the app knows, offered (mass reads "weight"). */
+export function measureOfferWords(dimension) {
+  return `Measure as ${DIMENSIONS[dimension].label.toLowerCase()}`
+}
+
+/** "Measures · fixed once you log": said while a measure is chosen and still open. */
+export const MEASURE_FIXED_NOTE = 'fixed once you log'
+
+/**
+ * The Measures select (an amount's, or a form column's): a field with its
+ * label above, like the Unit and How precise beside it. `note` follows the
+ * label ("Measures · fixed once you log") and is part of its name. Keep it
+ * in one place whatever it measures, so choosing keeps its focus. The ref is
+ * the <select>.
+ */
+export const MeasuresSelect = forwardRef(function MeasuresSelect({ value, onChange, note }, ref) {
+  const id = useId()
+  const labelId = `${id}-label`
+  return (
+    <div className={s.group}>
+      <FieldLabel id={labelId} htmlFor={id} note={note || undefined}>
+        Measures
+      </FieldLabel>
+      <Select ref={ref} id={id} aria-labelledby={labelId} look="field" value={value || ''} options={MEASURE_OPTIONS} onChange={onChange} />
+    </div>
+  )
+})
+
+/** A measured unit's select: the units of what it measures, a field in the free-text Unit's place. */
+export function MeasuredUnit({ dimension, value, onChange }) {
+  const id = useId()
+  return (
+    <div className={s.group}>
+      <FieldLabel htmlFor={id}>Unit</FieldLabel>
+      <Select id={id} label="Unit" look="field" value={value} options={unitOptions(dimension)} onChange={onChange} />
+    </div>
+  )
+}
+
+/**
+ * "Measure as distance", for a typed unit the app knows (`offer` from
+ * units.recogniseUnit); nothing without one. Taking it takes the button
+ * away, so focus moves to `focusRef` (the Measures select it set).
+ */
+export function MeasureOffer({ offer, onMeasure, focusRef }) {
+  if (!offer) return null
+  const take = () => {
+    onMeasure(offer.dimension, offer.unit)
+    if (focusRef) requestAnimationFrame(() => focusRef.current?.focus())
+  }
+  return (
+    <div>
+      <Button variant="outline" size="sm" onClick={take}>
+        {measureOfferWords(offer.dimension)}
+      </Button>
+    </div>
+  )
+}
+
+// A column given another type: only a number measures, so the keys go.
+function withType(row, type) {
+  if (type === 'number' || (row.dimension === undefined && row.unitPick === undefined)) return { ...row, type }
+  const { dimension, unitPick, ...rest } = row
+  return { ...rest, type }
+}
+
+function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, noun, measures = false, onMeasure }) {
   const headId = useId()
+  const measuresRef = useRef(null)
   const hasPrecision = row.type === 'number' || row.type === 'duration'
   const nameExample = noun === 'Score' ? 'Points' : NAME_EXAMPLES[index]
   const set = (p) => onChange({ ...row, ...p })
   const name = row.label?.trim() || `${noun} ${index + 1}`
+  // A number column that measures (a form's, not a game's): its unit is a
+  // select and it has no precision of its own. One that holds data keeps
+  // what it measures; a free-text one with data stays as it always was.
+  const isNumber = (row.type || 'number') === 'number'
+  const cm = measures && isNumber ? columnMeasure(row) : null
+  const canMeasure = measures && isNumber && !locked
+  const measure = (dimension, unit = null) => onMeasure?.(row.id, dimension, unit)
   // The list item stays a list item (a list holds items); the group inside
   // it names its fields by the column ("Exercise, Name").
   return (
@@ -83,16 +170,24 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
               <span className={s.readTitle}>Type</span>
               <span className={s.readValue}>{TYPE_WORDS[row.type || 'number'] || 'Number'}</span>
             </div>
-            {/* One lock line for the column: its type, and its precision where it has one. */}
+            {cm && (
+              <div className={s.readRow}>
+                <span className={s.readTitle}>Measures</span>
+                <span className={s.readValue}>{DIMENSIONS[cm.dimension].label}</span>
+              </div>
+            )}
+            {/* One lock line for the column: its type, and its precision or what it measures where it has one. */}
             <p className={s.lock}>
               <Icons.lock size={14} />
-              <span>{`${hasPrecision ? 'Type and precision are fixed' : 'Fixed'} once you ${noun === 'Score' ? 'play' : 'log'}`}</span>
+              <span>{cm ? 'Type and what it measures are fixed once you log' : `${hasPrecision ? 'Type and precision are fixed' : 'Fixed'} once you ${noun === 'Score' ? 'play' : 'log'}`}</span>
             </p>
           </div>
         ) : (
-          <Select label="Type" lead="Type" look="outline" value={row.type || 'number'} options={TYPE_OPTIONS} onChange={(type) => set({ type })} />
+          <Select label="Type" lead="Type" look="outline" value={row.type || 'number'} options={TYPE_OPTIONS} onChange={(type) => onChange(withType(row, type))} />
         )}
-        {(row.type === 'number' || row.type === 'duration') && (
+        {canMeasure && <MeasuresSelect ref={measuresRef} value={cm?.dimension || ''} note={cm ? MEASURE_FIXED_NOTE : undefined} onChange={(dim) => measure(dim)} />}
+        {cm && <MeasuredUnit dimension={cm.dimension} value={cm.unit} onChange={(unit) => measure(cm.dimension, unit)} />}
+        {!cm && (row.type === 'number' || row.type === 'duration') && (
           <div className={s.pair}>
             {row.type === 'number' && (
               <div className={s.pairNarrow}>
@@ -111,6 +206,7 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
             </div>
           </div>
         )}
+        {canMeasure && !cm && <MeasureOffer offer={recogniseUnit(row.unit)} onMeasure={measure} focusRef={measuresRef} />}
         {row.type === 'rating' && (
           <div className={s.stepperPair}>
             <div>
@@ -197,10 +293,14 @@ function Total({ row, index, onChange, onRemove, keys, keepKey }) {
 /**
  * @param {{ fields: object[], rollups?: object[], onFields: Function, onRollups?: Function,
  *   lockedKeys?: Set<string>, storedKeys?: Set<string>, storedRollupKeys?: Set<string>,
- *   noun?: string, withTotals?: boolean, minFields?: number, keepKeys?: Set<string> }} props
+ *   noun?: string, withTotals?: boolean, minFields?: number, keepKeys?: Set<string>,
+ *   measures?: boolean, onMeasure?: (rowId: string, dimension: string, unit?: string) => void }} props
  *   storedKeys / storedRollupKeys: the columns and totals already stored, which
  *   keep their keys when renamed; keepKeys: columns that can't be removed (a
- *   game's scored column once matches exist; the caller says why)
+ *   game's scored column once matches exist; the caller says why);
+ *   measures: a number column can measure (a form's, D-24; a game's never),
+ *   each change through onMeasure (trackerForm.setColumnMeasure, so a goal
+ *   bound to the column moves with it)
  */
 export default function FieldsEditor({
   fields = [],
@@ -214,6 +314,8 @@ export default function FieldsEditor({
   withTotals = true,
   minFields = 1,
   keepKeys = new Set(),
+  measures = false,
+  onMeasure,
 }) {
   const keys = useMemo(() => numericFieldKeys(fields), [fields])
   const named = useMemo(() => serializeFields(fields), [fields])
@@ -233,6 +335,8 @@ export default function FieldsEditor({
             canRemove={fields.length > minFields && !(row.key && keepKeys.has(row.key))}
             onChange={(r) => update(i, r)}
             onRemove={() => remove(i)}
+            measures={measures}
+            onMeasure={onMeasure}
           />
         ))}
       </ul>

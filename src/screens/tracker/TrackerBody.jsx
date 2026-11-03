@@ -172,15 +172,16 @@ function NumberWeek({ tracker, entries, now, headingLevel }) {
 function DatasetParts({ tracker, entries, headingLevel }) {
   const fields = tracker.value?.fields || []
   const last = lastSession(entries)
-  const best = bestByName(fields, entries)
-  const bests = best.length ? best : bestPerField(fields, entries)
+  // The tracker goes along so a measured column reads in the reader's units.
+  const best = bestByName(fields, entries, { tracker })
+  const bests = best.length ? best : bestPerField(fields, entries, tracker)
   if (!last.rows.length) return null
   return (
     <>
       <Section title="Last session" meta={shortDate(last.date)} headingLevel={headingLevel}>
         <List label="The last session's rows">
           {last.rows.map((e) => (
-            <ListRow key={e.rkey} size="sm" title={rowWords(fields, e)} />
+            <ListRow key={e.rkey} size="sm" title={rowWords(fields, e, tracker)} />
           ))}
         </List>
       </Section>

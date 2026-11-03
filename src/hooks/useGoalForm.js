@@ -16,8 +16,11 @@ import {
  *
  * Every edit emits a COMPLETE `#goal` through `onChange`. The form
  * re-initialises (and emits at once, so picking a kind yields a whole goal)
- * when the kind, the dataset binding or the scale changes, never when `goal`
- * itself changes, which would clobber an edit with the parent's echo of it.
+ * when the kind, the dataset binding or the scale changes (or a measured
+ * one's unit, D-24), never when `goal` itself changes, which would clobber
+ * an edit with the parent's echo of it. A measured goal's figures are typed
+ * in its owner's unit (`goalForm.goalContext`); a figure left as it was read
+ * keeps its stored value (`goalForm.goalFromForm`'s `prev`).
  *
  *   form            the fields, as real-valued strings (`goalForm.goalFormFrom`)
  *   set(partial)    edit and emit
@@ -52,15 +55,16 @@ export function useGoalForm(ctx, goal, onChange) {
     const { ctx: c, goal: g, onChange: emit } = latest.current
     const f = goalFormFrom(g, c)
     setForm(f)
-    if (emit) emit(goalFromForm(f, c))
+    // The goal it was read from: a measured figure left as read keeps its stored value.
+    if (emit) emit(goalFromForm(f, c, g))
   }, [sig, setForm])
 
   const set = useCallback(
     (partial) => {
       const nf = { ...formRef.current, ...partial }
       setForm(nf)
-      const { ctx: c, onChange: emit } = latest.current
-      if (emit) emit(goalFromForm(nf, c))
+      const { ctx: c, goal: g, onChange: emit } = latest.current
+      if (emit) emit(goalFromForm(nf, c, g))
     },
     [setForm],
   )

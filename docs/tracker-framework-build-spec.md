@@ -23,7 +23,8 @@ Single source of truth for downstream implementation agents. Supersedes all draf
 > `src/components/`, `src/styles/main/` and `public/theme.css`; those sections
 > stay as the record of the recut. The screens now live in `src/screens/`
 > (`docs/design/architecture.md`; what each reads and calls:
-> `docs/design/data-map.md`).
+> `docs/design/data-map.md`). Units (P8.1, D-24, D-25) came later and are
+> §7 at the end.
 
 ## 0. Contradictions resolved (read first)
 
@@ -565,3 +566,79 @@ Each existing sheet is assigned to exactly one cluster; each cluster needing new
 - Wave 1: `/home/user/habit-tracker/src/services/trackerService.js`, `/src/state/{trackerStore.js,outbox.js,uiStore.js}`, `/src/constants/kinds.js`, `/src/utils/{goals.js(new),metrics.js,quicklog.js,pace.js}`, `/public/theme.css`
 - Wave 3: `/home/user/habit-tracker/jetstream-consumer/src/collections.js`, `/sql/019_substrate_recut.sql` (new), `/mcp/src/{rkey,atproto,server}.js`
 - Parity anchors: `sql/017_leveling.sql` `trackerapp_levels` weights ⇄ `src/utils/leveling.js` `XP` (now incl. per-active-day de-dupe for list/dataset); the `#goal`/`#cadence` defs byte-identical across the three tracker lexicons.
+
+---
+
+## 7. Units (P8.1, D-24, D-25)
+
+Added after the recut; `docs/design/decisions.md` D-24 and D-25 are the
+decisions, `src/utils/units.js` the model and `scripts/check-units.mjs` the
+asserted contract.
+
+- **Fields.** `dimension` and `unitOverride` on `to.atpota.tracker.number`
+  and on the dataset `#field`; `dimension` alone on `#rollup` and on the
+  challenge `#template` (and its `#field`/`#rollup` copies);
+  `preferences.units` (`metric` | `imperial`). All optional: absent, a unit
+  is free text (glasses, pages, $) and nothing converts.
+- **Dimensions and base units** (`units.js#DIMENSIONS`). The record's own
+  `unit` and `scale` are the base ones, so a reader that knows nothing of
+  dimensions still reads a true figure ("5230 m"):
+
+  | Dimension | Stored as | Scale | Metric | Imperial |
+  |---|---|---|---|---|
+  | `distance` | `m` | 3 | km | mi |
+  | `elevation` | `m` | 3 | m | ft |
+  | `length` | `m` | 4 | cm | in |
+  | `mass` | `g` | 1 | kg | lb |
+  | `volume` | `ml` | 1 | ml | fl oz |
+  | `temperature` | `°C` | 2 | °C | °F |
+  | `speed` | `m/s` | 3 | km/h | mph |
+
+- **What measures.** Only an amount (`number` with `inputMethod: 'value'`
+  and no `connection`) and a dataset number column. Counters, toggles,
+  ratings, durations, time, list, game and project never do, and a
+  connected tracker never does (its figures are in the source's own
+  units): connecting one drops its `dimension` and `unitOverride`
+  (`utils/measureRecord.js#cleanMeasure`, the store's backstop on every
+  create and update). A rollup's `dimension` is inferred on save, never
+  chosen (`utils/dataset.js#inferRollupDimension`): one measured column
+  multiplied by unmeasured columns or numbers gives that dimension; a
+  division by it, a `+` or `-` with another measured column, or anything
+  else gives none.
+- **Computation stays on stored numbers.** Goals, sums, streaks, analytics
+  series, guardrails, challenge totals and the leaderboard SQL work on the
+  base-unit integers exactly as before, so rounding never decides whether a
+  goal is met. Conversion happens only at the edges: a typed figure goes in
+  through `utils/figures.js#displayToStoredNumber`, a printed one comes out
+  through `measuredFigure`, `figureUnit` or `recordToDisplay`
+  (`utils/figureHelpers.js` holds the shared shapes). A display number is
+  never written to a record. For a free-text tracker the adapter returns
+  null and the old path runs unchanged.
+- **Whose units** (D-25). Each viewer's own system: `preferences.units`,
+  else the device's region (imperial in the US and its territories, Liberia
+  and Myanmar). `unitOverride` is the owner's pin and reads only for the
+  owner (the record uri's DID); everyone else reads its counterpart in
+  their system. Text a person wrote is never rewritten; text composed once
+  (a post, an OG card, an invite) is in the composer's units.
+- **Locks.** `dimension` locks once entries exist, as `scale` does
+  (`utils/trackerForm.js#locksFor`); `unitOverride` never changes a stored
+  figure, so it stays editable. A free-text amount with entries can't
+  become measured.
+- **Challenges.** A template carries `dimension` (never `unitOverride`) and
+  its goal target in base units. `utils/challenge.js#compatibleTrackers`
+  matches on the dimension when the template has one, ignoring pins; a
+  measured tracker never matches a free-text template, or the reverse.
+  `joinChallengeByClone` copies `dimension`. The consumer promotes
+  `dimension` and `unit_override` (`sql/025_units.sql`), and the challenge
+  leaderboard scores only a participant whose tracker's dimension is the
+  challenge's (`IS NOT DISTINCT FROM`). Apply `sql/025` before redeploying
+  the consumer.
+- **Copies.** Track this too (someone else's tracker,
+  `utils/trackerPage.js#foreignCopy`) drops `unitOverride`; Duplicate keeps
+  the owner's pin.
+- **Parity copies.** The dimension set in `jetstream-consumer/src/collections.js`
+  and the factor table in `mcp/src/units.js` copy `src/utils/units.js`: change
+  one, change all three. The MCP server's `log` on a measured tracker (and
+  `log_row` on a measured column) takes a `unit`, any unit of its
+  dimension, and converts to the base, refusing without one; a free-text
+  tracker never converts.

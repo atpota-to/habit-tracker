@@ -202,6 +202,12 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     registers the handler with `setBskyComposeHandler`). Code outside a
     component navigates through `state/router.js`, which
     `app/effects/RouterBridge.jsx` fills.
+11. **Measured figures go through the adapter.** A tracker or column with a
+    `dimension` stores base units (D-24). Compute on the stored numbers as
+    they are; print and take typed figures only through `utils/figures.js`
+    and `utils/figureHelpers.js`, and keep the free-text path byte-identical
+    (`measuredFigure(...) ?? <the old code>`). Never write a display number
+    into a record.
 
 ## Theme
 

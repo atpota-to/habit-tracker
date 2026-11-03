@@ -10,7 +10,10 @@
 // label role a calendar cell takes (`--l-solid`, `--l-mark`, `--l-mid`,
 // `--l-soft`) instead of an opacity ramp; a widget whose tracker is gone
 // says so in spec §7 words; durations read in the spec's voice ('1h 06m',
-// `formatDurationPadded`), the headline and its share text included.
+// `formatDurationPadded`), the headline and its share text included. A
+// measured amount or column (D-24, P8.1) prints its figures in its reader's
+// units through the figures adapter (utils/figures.js); its series stay
+// record numbers in the base unit, so the geometry never changes with them.
 
 import {
   series,
@@ -28,6 +31,7 @@ import { deriveGoalStatus } from './goals.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
+import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 
 /** A stable empty list, so memos hold for a tracker with no entries. */
 export const NO_ENTRIES = []
@@ -169,33 +173,42 @@ export function emptyDayValue(tracker) {
 /** Does a filled series carry any reading, or is it all gap? */
 export const hasReading = (points) => points.some((p) => !p.empty)
 
+// The figures opts of a measured series (utils/figures.js), or null for a free-text one.
+const measureOpts = (tracker, opts) => (isMeasured(tracker, opts) ? opts : null)
+
 /**
  * A tracker's entries projected into the numeric series a chart reads,
- * `{ entries, scale, unit }` in the `[{ value: { date, value } }]` shape:
+ * `{ entries, scale, unit, measure }` in the `[{ value: { date, value } }]` shape:
  *   number   the entries at the tracker's scale
  *   time     summed seconds per local day
  *   list     entries per day
  *   dataset  `cfg.basis`: row count, a field, or a rollup
+ * `measure` is the figures opts of a measured series (`{}` for an amount,
+ * `{ field }` for a column or a rollup), null otherwise; its `unit` is then
+ * the reader's ("km", "mi") and its values stay record numbers (the base unit).
  */
 export function projectSeries(substrate, rawEntries, tracker, cfg = NO_CONFIG) {
   const v = tracker?.value || {}
-  if (substrate === 'time') return { entries: dailyDurationTotals(rawEntries), scale: 0, unit: '' }
-  if (substrate === 'list') return { entries: dailyItemCounts(rawEntries), scale: 0, unit: 'entries' }
+  if (substrate === 'time') return { entries: dailyDurationTotals(rawEntries), scale: 0, unit: '', measure: null }
+  if (substrate === 'list') return { entries: dailyItemCounts(rawEntries), scale: 0, unit: 'entries', measure: null }
   if (substrate === 'dataset') {
     const basis = cfg.basis || 'count'
     if (basis === 'field' && cfg.fieldKey) {
       const f = (v.fields || []).find((x) => x.key === cfg.fieldKey)
-      return { entries: fieldSeries(rawEntries, cfg.fieldKey, f?.scale || 0), scale: 0, unit: f?.unit || '' }
+      const measure = measureOpts(tracker, { field: cfg.fieldKey })
+      return { entries: fieldSeries(rawEntries, cfg.fieldKey, f?.scale || 0), scale: 0, unit: measure ? figureUnit(tracker, measure) : f?.unit || '', measure }
     }
     if (basis === 'rollup' && cfg.fieldKey) {
       const r = (v.rollups || []).find((x) => x.key === cfg.fieldKey)
       const fieldScales = {}
       for (const f of v.fields || []) fieldScales[f.key] = f.scale || 0
-      return { entries: r ? rollupSeries(rawEntries, r, fieldScales) : NO_ENTRIES, scale: 0, unit: r?.unit || '' }
+      const measure = measureOpts(tracker, { field: { rollup: cfg.fieldKey } })
+      return { entries: r ? rollupSeries(rawEntries, r, fieldScales) : NO_ENTRIES, scale: 0, unit: measure ? figureUnit(tracker, measure) : r?.unit || '', measure }
     }
-    return { entries: dailyItemCounts(rawEntries), scale: 0, unit: 'rows' }
+    return { entries: dailyItemCounts(rawEntries), scale: 0, unit: 'rows', measure: null }
   }
-  return { entries: rawEntries, scale: v.scale || 0, unit: v.unit || '' }
+  const measure = measureOpts(tracker, {})
+  return { entries: rawEntries, scale: v.scale || 0, unit: measure ? figureUnit(tracker) : v.unit || '', measure }
 }
 
 /**
@@ -333,7 +346,9 @@ export function widgetModel(widget, tracker, entries = NO_ENTRIES, now = new Dat
   const goalLine = goalLineOf(status)
 
   const statKind = type === 'stat' ? cfg.stat || 'total' : goalOf(tracker)?.type === 'streak' ? 'streak' : 'total'
-  const headline = computeStat(statKind, points, scale, projected.unit, tracker, fmt, streakEntries, now)
+  // A measured series' value figures (total, average, current, best) in its reader's units.
+  const statFmt = projected.measure ? (x) => measuredFigure(tracker, x, { ...projected.measure, bare: true }) : fmt
+  const headline = computeStat(statKind, points, scale, projected.unit, tracker, statFmt, streakEntries, now)
   const share = { valueText: `${headline.value}${headline.unit ? ` ${headline.unit}` : ''}`.trim(), sublabel: headline.sublabel || '' }
 
   let body = null
@@ -365,5 +380,5 @@ export function widgetModel(widget, tracker, entries = NO_ENTRIES, now = new Dat
       : { kind: 'empty', text: 'Nothing logged yet.' }
   }
 
-  return { missing: false, heading, kindWord, scope, isTime, fmt, headline, share, body }
+  return { missing: false, heading, kindWord, scope, isTime, fmt: statFmt, headline, share, body }
 }

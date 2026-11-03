@@ -13,6 +13,7 @@
 //   Show my streak on my profile · Off              (D-10, D-16) + the one honest line
 //   Private spaces · Just you     (P6.10: Not available, Just you or 2 groups)
 //   Theme · System                (D-5; applies at once, synced)
+//   Units · Metric                (D-24; synced; the device's region until chosen)
 //   Keyboard shortcuts · On       (spec §8, D-17; this device)
 //   Notifications · 2 new, Blocked accounts · 2
 //   Your data · Download          (P6.17: the account as one JSON file)
@@ -38,7 +39,7 @@
 // device that can vibrate), posting to Bluesky, Replay first run and the
 // app's version.
 import { useId, useMemo, useRef, useState } from 'react'
-import { Button, List, ListRow, ResponsiveSheet, Section } from '../../ui'
+import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
 import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -54,6 +55,7 @@ import {
   setDefaultVisibility,
   setHaptics,
   setShowStreak,
+  setUnits,
   useCheckinConfig,
   useCheckinsKnown,
   useTrackers,
@@ -94,6 +96,9 @@ import {
   streakChoices,
   themeChoices,
   themeWord,
+  unitsChoices,
+  unitsOf,
+  unitsWord,
   updateCheckWords,
   visibilityChoices,
   visibilityWord,
@@ -172,6 +177,8 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     full || spaces.supported ? { id: 'spaces', group: 'sharing', title: 'Private spaces', value: spacesRowValue(spaces), href: SPACES_PATH } : null,
     full ? { id: 'autoShare', group: 'sharing', title: 'Post to Bluesky as you log', value: when(p?.autoShareEnabled === false ? 'Paused' : 'On'), ...opens('autoShare') } : null,
     { id: 'theme', group: 'device', title: 'Theme', value: themeWord(theme), ...opens('theme') },
+    // Metric or Imperial (D-24): until the account chooses, the device's region.
+    { id: 'units', group: 'device', title: 'Units', value: when(unitsWord(unitsOf(p))), ...opens('units') },
     { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), ...opens('keys') },
     full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), ...opens('haptics') } : null,
     { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
@@ -224,6 +231,51 @@ function Rows({ rows, label, labelledBy, linkAs }) {
         />
       ))}
     </List>
+  )
+}
+
+/**
+ * Units (D-24): ChoiceSheet's look, with one difference. Until the account
+ * chooses, the device's region shows selected; a press on it is the choice
+ * too (a radio already checked fires no change, and Space on it no click),
+ * so the device's default can become every device's. Opening and closing
+ * write nothing.
+ */
+function UnitsSheet({ open, onClose, preferences }) {
+  const options = unitsChoices()
+  const shown = unitsOf(preferences)
+  const chosen = options.some((o) => o.value === preferences?.units)
+  return (
+    <ResponsiveSheet
+      open={open}
+      onClose={onClose}
+      title="Units"
+      footer={
+        <Button full onClick={onClose}>
+          Done
+        </Button>
+      }
+    >
+      <div className={s.sheetBody}>
+        <ChoiceGroup legend="Units" hideLegend value={shown} onChange={(v) => setUnits(v)}>
+          {options.map((o) => {
+            // Another option writes through onChange; only the shown one, unchosen,
+            // needs the press: a click, or Space (which a checked radio ignores).
+            const pick = !chosen && o.value === shown ? () => setUnits(o.value) : undefined
+            return (
+              <ChoiceCard
+                key={o.value}
+                value={o.value}
+                title={o.title}
+                description={o.description}
+                onClick={pick}
+                onKeyUp={pick && ((e) => e.key === ' ' && pick())}
+              />
+            )
+          })}
+        </ChoiceGroup>
+      </div>
+    </ResponsiveSheet>
   )
 }
 
@@ -401,6 +453,8 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
       {full && <AgentSheet open={sheet === 'agent'} onClose={close} />}
 
       <ChoiceSheet open={sheet === 'theme'} onClose={close} title="Theme" options={themeChoices()} value={theme} onChange={chooseTheme} />
+
+      <UnitsSheet open={sheet === 'units'} onClose={close} preferences={p} />
 
       <ChoiceSheet
         open={sheet === 'keys'}

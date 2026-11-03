@@ -30,6 +30,19 @@ import { dayKey, parseDayKey } from './dates.js'
 import { fromStored, toStored } from './scale.js'
 import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
 import { spaceOfUri } from './spaceUri.js'
+import { DIMENSIONS, isDimension, measureFields } from './units.js'
+import {
+  displayNumberText,
+  displayToStoredNumber,
+  figureDecimals,
+  figureStep,
+  figureUnit,
+  isMeasured,
+  measureFor,
+  measuredFigure,
+  recordToDisplay,
+} from './figures.js'
+import { goalFigure, goalFigureOpts } from './figureHelpers.js'
 
 /* ==========================================================================
    Small words
@@ -160,17 +173,54 @@ export function wholeMonth(v) {
 
 const clamp6 = (s) => Math.max(0, Math.min(6, Math.trunc(Number(s) || 0)))
 const tpl = (v) => v?.template || {}
-const unitOf = (v) => String(tpl(v).unit || '').trim()
+
+/**
+ * The figures opts (utils/figures.js) a challenge's amounts read through, or
+ * null when they don't convert (D-24, D-25). A challenge's figures read
+ * through its TEMPLATE, a bare spec with no uri, so every viewer reads their
+ * own system and never a pin. A number template that measures (a reach,
+ * range or limit on its value, or no goal) reads `{}`; a dataset goal bound
+ * to a measured column or rollup reads that column. Null for free text, a
+ * streak's days, a count of entries or rows, time and projects.
+ */
+function measure(v) {
+  const t = tpl(v)
+  const o = goalFigureOpts(t, v?.goal)
+  if (o) return o
+  return v?.substrate === 'number' && isMeasured(t) ? {} : null
+}
+
+// A limit of 0 reads the days clean, never an amount (utils/goals.js).
+const daysClean = (v) => v?.goal?.type === 'limit' && !hasTarget(v)
+
+/** Do a challenge's figures read in the viewer's unit (a measured amount, not a count of days)? */
+export const challengeMeasured = (v) => !!measure(v) && !daysClean(v)
+
+/**
+ * The unit a challenge's figures read in: the viewer's for a measured
+ * template ("km" or "mi"), else the template's own words ("pages"); '' for
+ * time, whose figures are durations.
+ */
+export function challengeUnit(v) {
+  if (v?.substrate === 'time') return ''
+  const o = measure(v)
+  return o ? figureUnit(tpl(v), o) : String(tpl(v).unit || '').trim()
+}
 
 /**
  * How a challenge's figures are written: time as a duration ("1h 06m"),
- * a number at its template's decimals ("52.0"), counts plainly. `kind` is the
- * status type the figure belongs to; a streak's figure is a count of days.
+ * a number at its template's decimals ("52.0"), a measured amount in the
+ * viewer's unit at its places ("14.10" km, "8.76" mi), counts plainly.
+ * `kind` is the status type the figure belongs to; a streak's figure is a
+ * count of days. Figures are record numbers (base units when measured).
  */
 export function fmtFor(v, kind) {
   const substrate = v?.substrate
   if (kind === 'streak' || kind === 'days') return (n) => formatNum(Math.round(Number(n) || 0))
   if (substrate === 'time') return (n) => formatDurationPadded(Number(n) || 0)
+  const o = measure(v)
+  if (o && daysClean(v)) return (n) => formatNum(Math.round(Number(n) || 0))
+  if (o) return (n) => (Number.isFinite(Number(n)) ? measuredFigure(tpl(v), Number(n), { ...o, bare: true }) : '')
   if (substrate === 'number') {
     const scale = Math.min(3, clamp6(tpl(v).scale))
     return (n) => (Number.isFinite(Number(n)) ? Number(n).toLocaleString(undefined, { minimumFractionDigits: scale, maximumFractionDigits: scale }) : '')
@@ -187,8 +237,10 @@ function targetWords(v) {
   if (!Number.isFinite(raw) || raw <= 0) return ''
   if (countsEntries(v)) return plural(Math.trunc(raw), v?.substrate === 'dataset' ? 'row' : 'entry', v?.substrate === 'dataset' ? 'rows' : 'entries')
   if (v?.substrate === 'time') return formatDurationPadded(raw)
+  const m = measure(v) ? goalFigure(tpl(v), v.goal, raw, { trim: true }) : null
+  if (m != null) return m
   const real = fromStored(raw, clamp6(tpl(v).scale))
-  const u = unitOf(v)
+  const u = challengeUnit(v)
   return `${formatNum(real)}${u ? ` ${u}` : ''}`
 }
 
@@ -212,7 +264,7 @@ export function whatWords(v) {
   if (v.substrate === 'project') return 'Most steps done'
   const g = v.goal
   if (!g?.type) return 'Track together'
-  const u = unitOf(v)
+  const u = challengeUnit(v)
   if (g.type === 'streak') return cadenceWords(g.cadence)
   if (g.type === 'reach') {
     const down = g.direction === 'decrease'
@@ -371,23 +423,34 @@ export function rankRows(rows, v) {
  * "Level with 2nd", "Level with 1st" when everyone shares 1st; '' alone or not
  * on the board.
  */
-export function gapWords(ranked, v, fmt = fmtFor(v), unit = unitOf(v)) {
+export function gapWords(ranked, v, fmt = fmtFor(v), unit = challengeUnit(v)) {
   const rows = ranked || []
   const i = rows.findIndex((r) => r.you)
   if (i < 0) return ''
   const mine = num(rows[i].current)
   if (mine == null) return ''
   const u = unit && v?.substrate !== 'time' ? ` ${unit}` : ''
+  // A measured gap is the difference of what each figure reads as, never a
+  // base gap converted (°F is affine: a 2 °C gap reads 3.6 °F). Whether two
+  // are level is still the record figures'.
+  const o = u && !daysClean(v) ? measure(v) : null
+  const gapText = (a, b) => {
+    if (!o) return fmt(Math.abs(a - b))
+    const t = tpl(v)
+    return displayNumberText(t, Math.abs((recordToDisplay(t, a, o) ?? 0) - (recordToDisplay(t, b, o) ?? 0)), o)
+  }
   if (rows[i].rank === 1) {
     const next = rows.find((r, j) => j !== i && r.rank > 1) || rows.find((r, j) => j !== i)
     if (!next) return ''
-    const gap = Math.abs(mine - (num(next.current) ?? 0))
-    return gap > 0 && next.rank > 1 ? `${fmt(gap)}${u} ahead of ${ordinal(next.rank)}` : `Level with ${ordinal(next.rank)}`
+    const other = num(next.current) ?? 0
+    const gap = Math.abs(mine - other)
+    return gap > 0 && next.rank > 1 ? `${gapText(mine, other)}${u} ahead of ${ordinal(next.rank)}` : `Level with ${ordinal(next.rank)}`
   }
   const above = [...rows.slice(0, i)].reverse().find((r) => r.rank < rows[i].rank)
   if (!above) return ''
-  const gap = Math.abs((num(above.current) ?? 0) - mine)
-  return gap > 0 ? `${fmt(gap)}${u} to ${ordinal(above.rank)}` : `Level with ${ordinal(above.rank)}`
+  const other = num(above.current) ?? 0
+  const gap = Math.abs(other - mine)
+  return gap > 0 ? `${gapText(other, mine)}${u} to ${ordinal(above.rank)}` : `Level with ${ordinal(above.rank)}`
 }
 
 /* ==========================================================================
@@ -438,13 +501,17 @@ export function standingFor({ v, status = null, board = null, entries = null, no
   }
   const cur = num(status.current)
   if (cur == null) return null
-  const fmt = fmtFor(v, status.type)
-  const unit = v?.substrate === 'time' ? '' : unitOf(v) || (countsEntries(v) ? (v?.substrate === 'dataset' ? 'rows' : 'entries') : '')
+  const o = measure(v)
+  // A measured challenge's days-clean figure is a count of days, not an amount.
+  const days = !!o && status.unit === 'days'
+  const fmt = fmtFor(v, days ? 'days' : status.type)
+  const unit = v?.substrate === 'time' ? '' : days ? 'days' : challengeUnit(v) || (countsEntries(v) ? (v?.substrate === 'dataset' ? 'rows' : 'entries') : '')
   if (hasTarget(v) && status.type === 'reach') {
     // The target as the rule writes it ("of 400 km", not "of 400.0 km"): a
     // figure you reach shows its decimals, the round goal doesn't.
     const tgt = num(status.target) ?? 0
-    return { strong: fmt(cur), rest: `of ${v?.substrate === 'number' ? formatNum(tgt) : fmt(tgt)}${unit ? ` ${unit}` : ''}`, kind: 'target' }
+    const target = o ? measuredFigure(tpl(v), tgt, { ...o, bare: true, trim: true }) : v?.substrate === 'number' ? formatNum(tgt) : fmt(tgt)
+    return { strong: fmt(cur), rest: `of ${target}${unit ? ` ${unit}` : ''}`, kind: 'target' }
   }
   return { strong: fmt(cur), rest: unit, kind: 'total' }
 }
@@ -482,7 +549,7 @@ export function boardSelfValue(v, { status = null, entries = null, now = new Dat
 export function boardValue(v, status) {
   const cur = num(status?.current)
   if (cur == null) return ''
-  return fmtFor(v, status?.type)(cur)
+  return fmtFor(v, measure(v) && status?.unit === 'days' ? 'days' : status?.type)(cur)
 }
 
 /** D13's eyebrow: "Public challenge · 6 people", "Private group · 3 people". */
@@ -498,7 +565,7 @@ export function eyebrowFor({ space = false, visibility, count = null } = {}) {
  */
 export function boardNote(v, { days = false } = {}) {
   const g = v?.goal
-  const u = unitOf(v)
+  const u = challengeUnit(v)
   const what =
     v?.substrate === 'project'
       ? 'Steps done'
@@ -527,8 +594,10 @@ export function togetherWords(rows, v) {
   if (!vals.length) return ''
   const sum = vals.reduce((a, b) => a + b, 0)
   const fmt = fmtFor(v, 'reach')
-  const u = v.substrate === 'time' ? '' : unitOf(v) || (countsEntries(v) ? 'entries' : '')
-  const figure = v.substrate === 'number' ? formatNum(Math.round(sum)) : fmt(sum)
+  const u = v.substrate === 'time' ? '' : challengeUnit(v) || (countsEntries(v) ? 'entries' : '')
+  // A measured sum is read in the viewer's unit, whole ("224 mi together").
+  const o = daysClean(v) ? null : measure(v)
+  const figure = o ? formatNum(Math.round(recordToDisplay(tpl(v), sum, o) ?? 0)) : v.substrate === 'number' ? formatNum(Math.round(sum)) : fmt(sum)
   return `${figure}${u ? ` ${u}` : ''} together`
 }
 
@@ -620,14 +689,18 @@ export function actionWords(main, name) {
 
 /**
  * Why your tracker can count (D14): "What you log in Run from 1 October
- * counts, so you log once. It’s public and uses km, so it qualifies."
+ * counts, so you log once. It’s public and uses km, so it qualifies." A
+ * measured challenge matches on what is measured, whatever unit each person
+ * reads ("It’s public and measures distance").
  */
 export function qualifyWords(challenge, tracker) {
   const v = challenge?.value || {}
   const start = dayOf(v.startDate)
-  const u = unitOf(v)
+  const o = measure(v)
+  const dim = o ? measureFor(tpl(v), o)?.dimension : null
+  const u = challengeUnit(v)
   const where = spaceOfUri(challenge?.uri) ? 'It’s in this group' : 'It’s public'
-  const how = u ? ` and uses ${u}` : ' and is set up the same way'
+  const how = dim ? ` and measures ${DIMENSIONS[dim].label.toLowerCase()}` : u ? ` and uses ${u}` : ' and is set up the same way'
   return `What you log in ${nameOf(tracker)}${start ? ` from ${dayMonth(start)}` : ''} counts, so you log once. ${where}${how}, so it qualifies.`
 }
 
@@ -639,7 +712,7 @@ export function copyWords({ alsoAsks = '' } = {}) {
 
 // What the board shows of you, in a few words: "October km", "your km".
 function boardScope(v) {
-  const u = unitOf(v)
+  const u = challengeUnit(v)
   if (v?.goal?.type === 'streak') return 'your days'
   if (v?.substrate === 'time') return wholeMonth(v) ? `${monthOf(dayOf(v.startDate))} time` : 'your time'
   if (u) return wholeMonth(v) ? `${monthOf(dayOf(v.startDate))} ${u}` : `your ${u}`
@@ -721,7 +794,9 @@ export function sourceTrackers(trackers) {
 /**
  * The metric a draft counts: `{ substrate, inputMethod, unit, scale, rating }`,
  * from the tracker it is built from or the kind picked from scratch; null
- * until one is chosen.
+ * until one is chosen. A measured one (D-24) also names its `dimension`, and
+ * its unit and scale are the dimension's base ones (what the template
+ * stores); the key is there only when it measures.
  */
 export function metricOf(draft, trackers = []) {
   const d = draft || {}
@@ -729,11 +804,24 @@ export function metricOf(draft, trackers = []) {
     const t = (trackers || []).find((x) => x.uri === d.trackerUri)
     if (!t) return null
     const v = t.value || {}
-    return { substrate: substrateOf(t), inputMethod: inputMethodOf(t) || null, unit: String(v.unit || '').trim(), scale: clamp6(v.scale), rating: v.rating || null }
+    const out = { substrate: substrateOf(t), inputMethod: inputMethodOf(t) || null, unit: String(v.unit || '').trim(), scale: clamp6(v.scale), rating: v.rating || null }
+    const dim = measureFor(t)?.dimension
+    if (dim) {
+      const base = measureFields(dim)
+      out.unit = base.unit
+      out.scale = base.scale
+      out.dimension = dim
+    }
+    return out
   }
   if (d.source === 'scratch') {
     const k = KIND_BY_ID[d.kind]
     if (!k) return null
+    // Only an amount measures (a counter never does).
+    if (k.inputMethod === 'value' && isDimension(d.dimension)) {
+      const base = measureFields(d.dimension)
+      return { substrate: k.substrate, inputMethod: k.inputMethod, unit: base.unit, scale: base.scale, rating: null, dimension: base.dimension }
+    }
     const amount = k.inputMethod === 'value' || k.inputMethod === 'counter'
     return {
       substrate: k.substrate,
@@ -747,6 +835,10 @@ export function metricOf(draft, trackers = []) {
 }
 
 const countsMetric = (m) => m?.substrate === 'list' || m?.substrate === 'dataset'
+
+// A measured metric as the bare spec the figures adapter reads: no uri, so
+// the viewer's own system and never a pin (a template never pins).
+const metricSpec = (m) => ({ inputMethod: 'value', dimension: m.dimension })
 
 /**
  * How it can be won, for a metric: `[{ id, title, description }]`. A project
@@ -764,8 +856,8 @@ export function winOptions(m) {
         ? m.substrate === 'dataset'
           ? 'Most rows'
           : 'Most entries'
-        : m.unit
-          ? `Most ${m.unit}`
+        : metricUnit(m)
+          ? `Most ${metricUnit(m)}`
           : 'Most in total'
   return [
     { id: 'most', title: most, description: 'The biggest total wins.' },
@@ -774,8 +866,26 @@ export function winOptions(m) {
   ]
 }
 
+// The unit a metric reads in: the viewer's for a measured one ("km", "mi").
+const metricUnit = (m) => (m?.dimension ? figureUnit(metricSpec(m)) : m?.unit)
+
 /** What a target is typed in: 'hours' for time, 'count' for entries, else 'amount'. */
 export const targetKind = (m) => (m?.substrate === 'time' ? 'hours' : countsMetric(m) ? 'count' : 'amount')
+
+/**
+ * How an amount target is typed: `{ unit, step, decimals }`. A measured
+ * metric is typed in the viewer's unit at its places ("km", 0.1, 2); a
+ * free-text one in its own unit, a step of its scale (at most 2 places),
+ * `decimals` null (the field's own).
+ */
+export function metricTarget(m) {
+  if (m?.dimension) {
+    const spec = metricSpec(m)
+    return { unit: figureUnit(spec), step: figureStep(spec), decimals: figureDecimals(spec) }
+  }
+  const scale = clamp6(m?.scale)
+  return { unit: m?.unit || '', step: scale ? 1 / 10 ** Math.min(scale, 2) : 1, decimals: null }
+}
 
 /**
  * The challenge goal for a win (the shared #goal shape, scaled at the metric's
@@ -790,18 +900,31 @@ export function goalForWin(win, m, target = null) {
   if (win === 'reach') {
     const t = Number(target)
     if (!Number.isFinite(t) || t <= 0) return { ...g, targetValue: 0 }
-    g.targetValue = m.substrate === 'time' ? Math.round(t * 3600) : counts ? Math.trunc(t) : toStored(t, m.scale || 0)
+    g.targetValue =
+      m.substrate === 'time'
+        ? Math.round(t * 3600)
+        : counts
+          ? Math.trunc(t)
+          : m.dimension
+            ? // Typed in the viewer's unit, stored in the base (D-24).
+              displayToStoredNumber(metricSpec(m), t)
+            : toStored(t, m.scale || 0)
   }
   return g
 }
 
-/** The template a challenge from scratch stores (what a joiner's copy is built from). */
+/**
+ * The template a challenge from scratch stores (what a joiner's copy is built
+ * from). A measured one names its dimension with the base unit and scale,
+ * never a pin.
+ */
 export function scratchTemplate(m) {
   if (!m) return {}
   if (m.substrate === 'number') {
     const out = { inputMethod: m.inputMethod }
     if (m.unit) out.unit = m.unit
     if (m.scale) out.scale = m.scale
+    if (m.dimension) out.dimension = m.dimension
     return out
   }
   return { inputMethod: m.inputMethod }
@@ -819,7 +942,7 @@ export const NAME_MAX = 100
 /** An empty draft for Start something together. */
 export function emptyDraft(now = new Date()) {
   const { start, end } = defaultDates(now)
-  return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, win: null, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true }
+  return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, win: null, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true }
 }
 
 /**

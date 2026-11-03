@@ -10,6 +10,15 @@
 //
 // Shapes: trackers and entries are the store's (data-map §1.4, §1.5); an
 // occurrence is a store Record `{ rkey, value }` (or a readOccurrence result).
+//
+// Units (D-24, D-25, P8.1): a measured amount (a km run, a kg weigh-in) reads
+// and is typed in the reader's own units through the figures adapter
+// (utils/figures.js), while every sum, target and comparison here stays on
+// record numbers (the base unit). Its picks and its start are DISPLAY
+// numbers at the unit's places, each carrying the stored integer it came
+// from (`stored`, amountSeed), so a figure logged as shown writes that
+// integer and the pick that reaches the goal meets it exactly. A free-text
+// amount reads as it always did.
 
 import { substrateOf, inputMethodOf, goalOf, usesDayRkey } from '../constants/kinds.js'
 import { fromStored } from './scale.js'
@@ -17,6 +26,18 @@ import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { fieldDisplay, newestFirst, namingField } from './dataset.js'
+import {
+  displayNumberText,
+  figureDecimals,
+  figureStep,
+  figureUnit,
+  isMeasured,
+  measuredFigure,
+  measuredFigureStored,
+  recordToDisplay,
+  storedToDisplayNumber,
+} from './figures.js'
+import { measuredOf } from './figureHelpers.js'
 import { isSpaceUri } from './spaceUri.js'
 import { hasConnection } from './connection.js'
 import {
@@ -128,7 +149,8 @@ export function questionFor(tracker, kind = cardKindFor(tracker), { day = null }
   const own = String(tracker?.value?.prompt || '').trim()
   if (own) return when === 'today' ? own : own.replace(/\btoday\b/gi, (w) => (w[0] === 'T' ? cap(when) : when))
   const name = nameOf(tracker)
-  const unit = String(tracker?.value?.unit || '').trim()
+  // A measured amount asks in the reader's unit ("How many mi today?").
+  const unit = isMeasured(tracker) ? figureUnit(tracker) : String(tracker?.value?.unit || '').trim()
   switch (kind) {
     case 'rating':
       return `How was ${lower(name)} ${when}?`
@@ -382,8 +404,12 @@ const scaleOf = (t) => t?.value?.scale || 0
 const unitOf = (t) => String(t?.value?.unit || '').trim()
 const withUnit = (s, unit) => (unit ? `${s} ${unit}` : s)
 
-/** The step an amount moves by: one unit at the tracker's precision (scale 1 is 0.1). */
+/**
+ * The step an amount moves by: one unit at the tracker's precision (scale 1
+ * is 0.1); a measured amount's is its display unit's (0.1 km, 0.1 lb).
+ */
 export function stepFor(tracker) {
+  if (isMeasured(tracker)) return figureStep(tracker)
   const scale = Math.max(0, Math.min(6, scaleOf(tracker)))
   return Number((1 / 10 ** scale).toFixed(scale))
 }
@@ -421,13 +447,70 @@ export function weekSum(tracker, entries, date, { excludeDate = null } = {}) {
 
 const round = (n, scale) => Number(Number(n).toFixed(Math.max(0, Math.min(6, scale))))
 
+// The week's stored sum up to `date`, leaving out `excludeDate` (weekSum's
+// days, in stored integers, so what is left of a goal is exact).
+function weekSumStored(entries, date, { excludeDate = null } = {}) {
+  const from = weekStart(date)
+  if (!from) return 0
+  return (entries || []).reduce((n, e) => {
+    const d = e?.value?.date
+    if (!d || d < from || d > date || d === excludeDate) return n
+    const v = Number(e.value.value)
+    return Number.isFinite(v) ? n + v : n
+  }, 0)
+}
+
+// At most three picks, in order of value, keeping the reaching one.
+function threePicks(picks) {
+  picks.sort((a, b) => a.value - b.value)
+  if (picks.length <= 3) return picks
+  // Keep the reaching pick and the presets nearest it.
+  const reach = picks.findIndex((p) => p.sub)
+  if (reach < 0) return picks.slice(0, 3)
+  const start = Math.max(0, Math.min(picks.length - 3, reach - 1))
+  return picks.slice(start, start + 3)
+}
+
+// amountPicks for a measured amount: display numbers at the unit's places,
+// each with the stored integer it writes. A preset that reads the same as
+// what is left of the goal takes its sub and writes exactly what is left.
+function measuredPicks(tracker, entries, date) {
+  const d = figureDecimals(tracker)
+  const shown = (stored) => round(storedToDisplayNumber(tracker, stored), d)
+  const presets = (Array.isArray(tracker?.value?.presets) ? tracker.value.presets : [])
+    .filter((p) => p && p.op !== 'add' && Number.isFinite(Number(p.value)))
+    .map((p) => {
+      const stored = Number(p.value)
+      return { value: shown(stored), label: String(p.label || measuredFigureStored(tracker, stored, { trim: true })), stored }
+    })
+  const picks = []
+  for (const p of presets) if (p.value > 0 && !picks.some((x) => x.stored === p.stored || x.value === p.value)) picks.push(p)
+  const goal = weeklySumGoal(tracker)
+  if (goal) {
+    // Whether anything is left is decided on record numbers; how much reads in display.
+    const sumRecord = weekSum(tracker, entries, date, { excludeDate: date })
+    const leftRecord = round(goal.target - sumRecord, 6)
+    const left = round(recordToDisplay(tracker, goal.target) - recordToDisplay(tracker, sumRecord), d)
+    if (leftRecord > 0 && left > 0) {
+      const stored = (Number(goalOf(tracker).targetValue) || 0) - weekSumStored(entries, date, { excludeDate: date })
+      const sub = `reaches ${measuredFigure(tracker, goal.target, { trim: true, bare: true })}`
+      const same = picks.find((p) => p.stored === stored || p.value === left)
+      if (same) Object.assign(same, { sub, stored })
+      else picks.push({ value: left, label: `${displayNumberText(tracker, left, { trim: true })} ${figureUnit(tracker)}`, sub, stored })
+    }
+  }
+  return threePicks(picks)
+}
+
 /**
  * An amount card's quick picks (D2b): the tracker's presets that set a value,
  * plus the one that reaches a weekly sum goal from what the week holds without
  * this day ("5.9 km", sub "reaches 20"). At most three, in order of value; a
  * preset equal to the reaching amount takes its sub. [{ value, label, sub? }]
+ * A measured amount's are display numbers, each with its `stored` integer.
  */
 export function amountPicks(tracker, entries, date) {
+  if (isMeasured(tracker)) return measuredPicks(tracker, entries, date)
   const scale = scaleOf(tracker)
   const unit = unitOf(tracker)
   const presets = (Array.isArray(tracker?.value?.presets) ? tracker.value.presets : [])
@@ -445,13 +528,7 @@ export function amountPicks(tracker, entries, date) {
       else picks.push({ value: left, label: withUnit(fmtReal(left, scale), unit), sub })
     }
   }
-  picks.sort((a, b) => a.value - b.value)
-  if (picks.length <= 3) return picks
-  // Keep the reaching pick and the presets nearest it.
-  const reach = picks.findIndex((p) => p.sub)
-  if (reach < 0) return picks.slice(0, 3)
-  const start = Math.max(0, Math.min(picks.length - 3, reach - 1))
-  return picks.slice(start, start + 3)
+  return threePicks(picks)
 }
 
 /**
@@ -491,6 +568,7 @@ export function countPicks(tracker) {
  * picks and no history: the card won't log a 0).
  */
 export function amountStart(tracker, entries, date) {
+  if (isMeasured(tracker)) return amountSeed(tracker, entries, date)?.display ?? 0
   const today = realValue(tracker, dayEntry(entries, date))
   if (today != null) return today
   const picks = amountPicks(tracker, entries, date)
@@ -503,6 +581,27 @@ export function amountStart(tracker, entries, date) {
   return picks.length ? picks[0].value : 0
 }
 
+/**
+ * Where a measured amount card starts, with the stored integer it came from:
+ * { display, stored } (the display number at the unit's places), the same
+ * candidates as amountStart; null for a free-text amount, or with nothing
+ * to start on (the card opens on 0).
+ */
+export function amountSeed(tracker, entries, date) {
+  if (!isMeasured(tracker)) return null
+  const d = figureDecimals(tracker)
+  const at = (stored) => ({ display: round(storedToDisplayNumber(tracker, stored), d), stored })
+  const today = Number(dayEntry(entries, date)?.value?.value)
+  if (dayEntry(entries, date) && Number.isFinite(today)) return at(today)
+  const picks = amountPicks(tracker, entries, date)
+  const reach = picks.find((p) => p.sub)
+  if (reach) return { display: reach.value, stored: reach.stored }
+  const before = (entries || []).filter((e) => e?.value?.date && e.value.date < date)
+  const last = Number(before[before.length - 1]?.value?.value)
+  if (Number.isFinite(last) && last > 0) return at(last)
+  return picks.length ? { display: picks[0].value, stored: picks[0].stored } : null
+}
+
 /* ==========================================================================
    Workouts (datasets)
    ========================================================================== */
@@ -510,9 +609,10 @@ export function amountStart(tracker, entries, date) {
 /**
  * One row's detail as D2c prints it: its words (the name, unless it is
  * `skipKey`), then unitless figures joined with × ("5 × 5"), then the rest
- * with · ("80 kg"). "5 × 5 · 80 kg" beside the name.
+ * with · ("80 kg"). "5 × 5 · 80 kg" beside the name. `tracker` (the
+ * dataset's record) reads a measured column in the reader's unit ("176.4 lb").
  */
-export function rowDetail(fields = [], entry, { skipKey = null } = {}) {
+export function rowDetail(fields = [], entry, { skipKey = null, tracker = null } = {}) {
   const byKey = {}
   for (const fv of entry?.value?.fields || []) byKey[fv.key] = fv
   const words = []
@@ -520,7 +620,7 @@ export function rowDetail(fields = [], entry, { skipKey = null } = {}) {
   const rest = []
   for (const f of fields || []) {
     if (f.key === skipKey) continue
-    const text = fieldDisplay(f, byKey[f.key])
+    const text = fieldDisplay(f, byKey[f.key], tracker)
     if (!text) continue
     if (f.type === 'text' || f.type === 'choice') words.push(text)
     else if (f.type === 'number' && !f.unit) plain.push(text)
@@ -536,7 +636,7 @@ export function sessionRows(tracker, entries) {
   return (entries || []).map((e, i) => {
     const fv = (e?.value?.fields || []).find((x) => x.key === namer?.key)
     const name = String(fv?.text || fv?.choice || '').trim() || `Row ${i + 1}`
-    return { id: e.rkey || `row-${i}`, name, detail: rowDetail(fields, e, { skipKey: namer?.key }), entry: e }
+    return { id: e.rkey || `row-${i}`, name, detail: rowDetail(fields, e, { skipKey: namer?.key, tracker }), entry: e }
   })
 }
 
@@ -596,6 +696,13 @@ export function cardMeta(tracker, kind, entries, date, { locale } = {}) {
   const scale = scaleOf(tracker)
   const unit = unitOf(tracker)
   const g = goalOf(tracker)
+  if (kind === 'amount' && isMeasured(tracker)) {
+    const goal = weeklySumGoal(tracker)
+    if (goal) return `This week: ${measuredOf(tracker, weekSum(tracker, entries, date, { excludeDate: date }), goal.target)}`
+    const target = dailyTarget(tracker)
+    if (target != null) return `Goal ${measuredFigure(tracker, target, { trim: true })}`
+    return null
+  }
   if (kind === 'amount') {
     const goal = weeklySumGoal(tracker)
     if (goal) return `This week: ${withUnit(`${fmtReal(weekSum(tracker, entries, date, { excludeDate: date }), scale)} of ${fmtShort(goal.target, scale)}`, unit)}`
@@ -751,6 +858,15 @@ export function answerReading(tracker, kind, answer = {}) {
     }
     const text = withUnit(fmtReal(v, scale), unit)
     return { strip: text, value: text, extra: null }
+  }
+  if (kind === 'amount' && isMeasured(tracker)) {
+    const v = realValue(tracker, e)
+    if (v == null) return blank()
+    const text = measuredFigure(tracker, v)
+    const goal = weeklySumGoal(tracker)
+    const extra =
+      goal && date ? `${measuredFigure(tracker, weekSum(tracker, allEntries, date), { bare: true })} of ${measuredFigure(tracker, goal.target, { trim: true, bare: true })} this week` : null
+    return { strip: text, value: text, extra }
   }
   if (kind === 'amount') {
     const v = realValue(tracker, e)

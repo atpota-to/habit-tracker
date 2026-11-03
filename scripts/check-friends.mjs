@@ -11,13 +11,18 @@
 // names. Uses the preview fixture
 // (scripts/preview/fixture.mjs) at the artboards' moment, Sunday 18 October
 // 2026, 20:20, for your own check-ins, and hand-made AppView rows for other
-// people's. Pure Node: `node scripts/check-friends.mjs`.
+// people's. Units (D-24, D-25, P8.1): a measured amount or column reads in
+// the viewer's system, a pin only for its owner, through src/utils/feed.js,
+// feedItem.js, friendsFeed.js, friendsProfile.js and friendsGroups.js; free
+// text prints exactly as before. Pure Node: `node scripts/check-friends.mjs`.
 import assert from 'node:assert/strict'
 import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
 import * as F from '../src/utils/friendsFeed.js'
 import * as P from '../src/utils/friendsProfile.js'
 import * as G from '../src/utils/friendsGroups.js'
-import { myFeedItems } from '../src/utils/feedItem.js'
+import { myFeedItems, feedEntryText, feedDetailText, feedItemFor, feedItemFromRecords } from '../src/utils/feedItem.js'
+import { buildFeed } from '../src/utils/feed.js'
+import * as U from '../src/utils/units.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../src/services/trackerService.js'
 import * as O from '../src/utils/friendsOccurrences.js'
 import * as B from '../src/utils/friendsBluesky.js'
@@ -730,6 +735,200 @@ check('notifications name people as every other screen does', () => {
   eq(notificationTitle(n), '@miraokafor.bsky.social replied', 'no name: the handle')
   eq(notificationTitle({ type: 'challenge_invite', actor_handle: 'jonas.bsky.social', record: { name: 'Sunday long runs' } }, 'Jonas Berg'), 'Jonas Berg invited you to “Sunday long runs”')
   eq(notificationTitle({ type: 'follow' }, ''), 'Someone followed you')
+})
+
+// ---------------------------------------------------------------- units (D-24, D-25)
+
+// Who is reading, pinned per check and reset after, as the store keeps it.
+function asViewer(system, did, fn) {
+  U.setUnitsViewer({ system, did })
+  try {
+    fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+const ME = PREVIEW_DID
+const miraRun = `at://${mira.did}/${TRACKER_COLLECTIONS.number}/run`
+// Mira's 5.23 km run: metres at scale 3, as every measured distance is stored.
+const miraRunItem = (extra = {}) => ({
+  ...row(mira, { name: 'Run', color: 'brick', value: 5230000, unit: 'm', scale: 3, at: '2026-10-18T19:10:00', trackerUri: miraRun }),
+  dimension: 'distance',
+  ...extra,
+})
+const LIFT = [
+  { key: 'exercise', label: 'Exercise', type: 'text' },
+  { key: 'sets', label: 'Sets', type: 'number' },
+  { key: 'reps', label: 'Reps', type: 'number' },
+  { key: 'weight', label: 'Weight', type: 'number', unit: 'g', scale: 1, dimension: 'mass' },
+]
+const LIFT_ROW = [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }, { key: 'reps', value: 5 }, { key: 'weight', value: 800000 }]
+
+check('units: free text reads the same in either system', () => {
+  for (const system of ['metric', 'imperial']) {
+    asViewer(system, ME, () => {
+      eq(F.amountText(84, 1, 'km'), '8.4 km')
+      eq(F.itemReading({ substrate: 'number', inputMethod: 'value', value: 84, scale: 1, unit: 'km' }), '8.4 km', 'a free-text "km" never converts')
+      eq(F.itemReading({ substrate: 'number', inputMethod: 'value', value: 714, scale: 1, unit: 'kg' }), '71.4 kg')
+      eq(F.itemReading({ substrate: 'number', inputMethod: 'counter', value: 8, target: 8 }), '8 of 8')
+      const schema = [
+        { key: 'exercise', label: 'Exercise', type: 'text' },
+        { key: 'sets', label: 'Sets', type: 'number' },
+        { key: 'reps', label: 'Reps', type: 'number' },
+        { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
+      ]
+      const fields = [{ key: 'exercise', text: 'Bench' }, { key: 'sets', value: 5 }, { key: 'reps', value: 5 }, { key: 'weight', value: 525 }]
+      eq(F.rowWords(schema, fields), 'Bench · 5 × 5 · 52.5 kg')
+      eq(F.itemNote({ substrate: 'dataset', fieldSchema: schema, fields }), 'Bench · 5 × 5 · 52.5 kg')
+      eq(feedEntryText({ substrate: 'number', inputMethod: 'value', value: 84, scale: 1, unit: 'km' }), '8.4 km')
+    })
+  }
+  // Your own fixture items (all free text) gain no unit keys.
+  for (const it of ownItems()) ok(!('dimension' in it) && !('unitOverride' in it), `${it.name}: no dimension key on a free-text item`)
+})
+
+check('units: someone else\'s run reads in the viewer\'s system (D-25)', () => {
+  asViewer('imperial', ME, () => {
+    eq(F.itemReading(miraRunItem()), '3.25 mi')
+    eq(feedEntryText(miraRunItem()), '3.25 mi')
+    const [card] = F.clusterItems([miraRunItem()])
+    eq(F.cardWords(card, NOW).chips.map((c) => c.text), ['Run 3.25 mi'])
+    eq(F.entryNames([miraRunItem()]), [{ short: 'Run', long: 'Run 3.25 mi' }])
+  })
+  asViewer('metric', ME, () => {
+    eq(F.itemReading(miraRunItem()), '5.23 km')
+    eq(feedEntryText(miraRunItem()), '5.23 km')
+  })
+  // A counter or a rating never measures, whatever it carries.
+  asViewer('imperial', ME, () => {
+    eq(F.itemReading({ ...miraRunItem(), inputMethod: 'counter', value: 6, scale: 0, unit: 'laps' }), '6 laps')
+  })
+})
+
+check('units: a pin is its owner\'s; everyone else reads their own system', () => {
+  const pinned = miraRunItem({ unitOverride: 'mi' })
+  asViewer('metric', mira.did, () => eq(F.itemReading(pinned), '3.25 mi', 'Mira pinned miles: she reads miles on metric'))
+  asViewer('metric', ME, () => eq(F.itemReading(pinned), '5.23 km', 'a friend on metric reads km'))
+  asViewer('imperial', ME, () => eq(F.itemReading(pinned), '3.25 mi'))
+  const pool = miraRunItem({ unitOverride: 'yd', value: 1500000 })
+  asViewer('metric', mira.did, () => eq(F.itemReading(pool), '1,640 yd', 'the swimmer reads yards'))
+  asViewer('metric', ME, () => eq(F.itemReading(pool), '1,500 m', 'yards read as metres on metric, never km'))
+  // The holder is the tracker's uri, never the entry's: a pinned item with no
+  // tracker uri falls back to the entry uri, whose DID is the same owner.
+  asViewer('metric', mira.did, () => eq(F.itemReading({ ...pinned, trackerUri: null }), '3.25 mi'))
+})
+
+check('units: a measured weight column on a card', () => {
+  const lift = { ...row(mira, { name: 'Strength', color: 'slate', substrate: 'dataset', inputMethod: 'form', at: '2026-10-18T18:00:00', fields: LIFT_ROW, fieldSchema: LIFT }) }
+  asViewer('metric', ME, () => {
+    eq(F.itemNote(lift), 'Squat · 5 × 5 · 80.0 kg')
+    eq(feedDetailText(lift), 'Squat · 5 · 5 · 80.0 kg')
+    eq(F.rowWords(LIFT, LIFT_ROW, { uri: lift.trackerUri, value: { fields: LIFT } }), 'Squat · 5 × 5 · 80.0 kg')
+  })
+  asViewer('imperial', ME, () => {
+    eq(F.itemNote(lift), 'Squat · 5 × 5 · 176.4 lb')
+    eq(feedDetailText(lift), 'Squat · 5 · 5 · 176.4 lb')
+  })
+  // A pinned column reads pinned only for its owner.
+  const pinnedLift = { ...lift, fieldSchema: LIFT.map((f) => (f.key === 'weight' ? { ...f, unitOverride: 'lb' } : f)) }
+  asViewer('metric', mira.did, () => eq(F.itemNote(pinnedLift), 'Squat · 5 × 5 · 176.4 lb'))
+  asViewer('metric', ME, () => eq(F.itemNote(pinnedLift), 'Squat · 5 × 5 · 80.0 kg'))
+})
+
+check('units: feed items carry dimension and a pin only when the tracker has them', () => {
+  const tracker = { uri: `at://${ME}/${TRACKER_COLLECTIONS.number}/run`, substrate: 'number', value: { name: 'Run', inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance', unitOverride: 'mi', visibility: 'public' } }
+  const entry = { uri: `at://${ME}/${TRACKER_COLLECTIONS.entry}/3kaaa`, rkey: '3kaaa', value: { date: '2026-10-18', value: 5230000, tracker: tracker.uri, trackerKind: 'number', createdAt: '2026-10-18T19:00:00' } }
+  const a = feedItemFor(tracker, entry)
+  eq([a.dimension, a.unitOverride], ['distance', 'mi'])
+  const b = feedItemFromRecords(entry, tracker, null)
+  eq([b.dimension, b.unitOverride], ['distance', 'mi'])
+  const [g] = buildFeed([tracker], { [tracker.uri]: [entry] })
+  eq([g.items[0].dimension, g.items[0].unitOverride], ['distance', 'mi'])
+  const [mine] = myFeedItems([tracker], { [tracker.uri]: [entry] }, { did: ME })
+  eq([mine.dimension, mine.unitOverride], ['distance', 'mi'])
+  asViewer('metric', ME, () => eq(F.itemReading(mine), '3.25 mi', 'your own pinned run reads your pin'))
+  const plain = { ...tracker, value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, visibility: 'public' } }
+  const c = feedItemFor(plain, { ...entry, value: { ...entry.value, value: 52 } })
+  ok(!('dimension' in c) && !('unitOverride' in c), 'free text: no keys')
+  ok(!('dimension' in feedItemFromRecords(entry, plain, null)), 'free text: no keys off the PDS')
+  // decorateOwnItem fills them from your tracker when the AppView row lacks them.
+  const d = F.decorateOwnItem({ id: 'x', uri: entry.uri, trackerUri: tracker.uri, substrate: 'number', inputMethod: 'value', unit: 'm', scale: 3, value: 5230000 }, tracker)
+  eq([d.dimension, d.unitOverride], ['distance', 'mi'])
+  ok(!('dimension' in F.decorateOwnItem({ id: 'y' }, plain)), 'nothing added for free text')
+  // A connected tracker never measures (its figures are the source's), even with a stale dimension.
+  const linked = { ...tracker, value: { ...tracker.value, connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  ok(!('dimension' in feedItemFor(linked, entry)) && !('dimension' in feedItemFromRecords(entry, linked, null)), 'connected: no keys')
+  ok(!('dimension' in buildFeed([linked], { [linked.uri]: [entry] })[0].items[0]), 'connected: no keys in the timeline')
+  ok(!('dimension' in F.decorateOwnItem({ id: 'z' }, linked)), 'connected: nothing copied')
+})
+
+// Mira's public Run, as the discovery view returns it, with two runs this week (14.10 km).
+const miraRow = (extra = {}, goal = { type: 'reach', aggregation: 'sum', period: 'week', scope: 'current', targetValue: 20000000 }) => ({
+  uri: miraRun,
+  did: mira.did,
+  kind: 'number',
+  name: 'Run',
+  record: { name: 'Run', color: 'brick', inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance', goal, ...extra },
+})
+const miraWeek = [
+  { rkey: 'a', value: { date: '2026-10-13', value: 5230000 } },
+  { rkey: 'b', value: { date: '2026-10-16', value: 8870000 } },
+]
+
+check('units: a measured public tile and its goal read in the viewer\'s system', () => {
+  asViewer('metric', ME, () => {
+    const t = P.trackerTile(miraRow(), miraWeek, NOW)
+    eq([t.value, t.unit, t.note], ['14.10', 'km', 'this week'])
+    eq(P.tileLabel(t), 'Run, 14.10 km this week')
+    eq(P.goalPhrase(miraRow()), '20 km a week')
+    eq(P.discoverLine(miraRow()), 'An amount · 20 km a week')
+  })
+  asViewer('imperial', ME, () => {
+    const t = P.trackerTile(miraRow(), miraWeek, NOW)
+    eq([t.value, t.unit, t.note], ['8.76', 'mi', 'this week'])
+    eq(P.goalPhrase(miraRow()), '12.43 mi a week')
+    const latest = P.trackerTile(miraRow({}, null), miraWeek, NOW)
+    eq([latest.value, latest.unit, latest.note], ['5.51', 'mi', 'last logged'], 'no goal: the latest, 8.87 km')
+    const mean = P.trackerTile(miraRow({}, { type: 'reach', aggregation: 'mean', targetValue: 7000000 }), miraWeek, NOW)
+    eq([mean.value, mean.unit, mean.note], ['4.38', 'mi', 'average this week'])
+    eq(P.goalPhrase(miraRow({}, { type: 'range', min: 5000000, max: 10000000 })), '3.11 mi to 6.21 mi')
+    eq(P.goalPhrase(miraRow({}, { type: 'limit', targetValue: 3000000, cadence: { frequency: 'daily' } })), 'under 1.86 mi a day')
+    eq(P.goalPhrase(miraRow({}, { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } })), '3 times a week', 'a streak has no figure')
+  })
+  // Mira pinned miles: she reads miles; a friend on metric reads km.
+  asViewer('metric', mira.did, () => {
+    eq(P.trackerTile(miraRow({ unitOverride: 'mi' }), miraWeek, NOW).unit, 'mi')
+    eq(P.goalPhrase(miraRow({ unitOverride: 'mi' })), '12.43 mi a week')
+  })
+  asViewer('metric', ME, () => {
+    eq(P.trackerTile(miraRow({ unitOverride: 'mi' }), miraWeek, NOW).unit, 'km')
+    eq(P.goalPhrase(miraRow({ unitOverride: 'mi' })), '20 km a week')
+  })
+  // The fixture's free-text Run is untouched in either system.
+  asViewer('imperial', ME, () => {
+    const run = P.trackerTile(rowOf(byName('Run')), S.entriesByTracker[byName('Run').uri], NOW)
+    eq([run.value, run.unit], ['14.1', 'km'])
+    eq(P.discoverLine(rowOf(byName('Run'))), 'An amount · 20 km a week')
+    eq(P.discoverLine(rowOf(byName('Water'))), 'A count · 8 glasses a day')
+  })
+})
+
+check('units: a measured challenge reads through its template, never a pin', () => {
+  const challenge = (template, goal = { type: 'reach', aggregation: 'sum', targetValue: 100000000 }) => ({ challenge: { uri: 'at://did:plc:x/to.atpota.tracker.challenge/c', value: { substrate: 'number', template, goal } } })
+  const tpl = { inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance' }
+  const status = { type: 'reach', current: 14100, target: 100000, unit: 'm' }
+  asViewer('metric', ME, () => {
+    eq(G.challengeFigure(challenge(tpl), status), { big: '14.10', small: 'of 100 km' })
+    eq(G.challengeFigure(challenge(tpl, { type: 'reach', aggregation: 'sum' }), { ...status, target: null }), { big: '14.10', small: 'km' })
+    eq(G.challengeFigure(challenge({ ...tpl, unitOverride: 'mi' }), status), { big: '14.10', small: 'of 100 km' }, 'a template has no owner: no pin')
+  })
+  asViewer('imperial', ME, () => {
+    eq(G.challengeFigure(challenge(tpl), status), { big: '8.76', small: 'of 62.14 mi' })
+    eq(G.figureText(G.challengeFigure(challenge(tpl), status)), '8.76 of 62.14 mi')
+    // A streak and a free-text template are unchanged.
+    eq(G.challengeFigure(challenge(tpl, { type: 'streak', cadence: { frequency: 'daily' } }), { type: 'streak', current: 2 }), { big: '2', small: 'days in a row', compact: 'in a row' })
+    eq(G.challengeFigure(challenge({ inputMethod: 'value', unit: 'km', scale: 1 }), { type: 'reach', current: 47.6, target: 100, unit: 'km' }), { big: '47.6', small: 'of 100 km' })
+  })
 })
 
 console.log(`check-friends: ${passed} passed, ${failed} failed`)

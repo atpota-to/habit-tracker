@@ -109,6 +109,7 @@ import {
   parsePds,
   parseReferrals,
   parseShare,
+  parseUnits,
   preloadModules,
   serverEnv,
   serverEnvProblems,
@@ -209,7 +210,9 @@ Flags
                        evening:done, no-checkins, random-due, count, first-run, legacy-extra,
                        depth, double-stop, journal, dashboards, connected, no-trackers (onboarded,
                        nothing to track), all-archived, reminders-off (no check-in reminds on this
-                       device); comma-separate to combine. first-run expects data-app="onboarding"
+                       device), measured (Run, Weight, Strength's weight and Autumn kilometres in
+                       base units; with --social everyone's km, with --spaces Crew km);
+                       comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
   --clock <iso|live>   the browser clock only (default: pinned to --now). \`live\` lets it run
@@ -271,6 +274,10 @@ Flags
   --share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log;
                        trig: cadence (default) | goal | record | streak) and preferences.
                        autoShareEnabled is true, so logging it opens the first post's preview
+  --units <s>          the system figures are read in: metric | imperial (the account's
+                       preferences.units; signed out the device's language instead) |
+                       device:metric | device:imperial (only the device's language, en-GB or en-US,
+                       leaving the account's unset). The file name says -units-<s>
   --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
@@ -377,6 +384,7 @@ function parseArgs(argv) {
     referral: null,
     referrals: 0,
     share: null,
+    units: null, // --units: { system, device }
     stripe: null,
     report: null,
     bskyProfile: false,
@@ -464,6 +472,7 @@ function parseArgs(argv) {
       o.referrals = parseReferrals(val())
       o.social = true // the count is an AppView read: only the fake one answers it
     } else if (a === '--share') o.share = parseShare(val())
+    else if (a === '--units') o.units = parseUnits(val())
     else if (a === '--stripe') {
       o.stripe = val()
       if (!STRIPE_MODES.includes(o.stripe)) throw new Error(`--stripe must be ${STRIPE_MODES.join(' | ')}`)
@@ -1374,7 +1383,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share }
+  const runFlags = { social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --preload: the lazy screens' module URLs, read off the route table.
@@ -1462,7 +1471,9 @@ async function main() {
       scenario.variant !== 'artboard' ? ` ${scenario.variant}` : ''
     }${scenario.spaces ? ' spaces' : ''}]`
 
-    const fixture = buildFixture(PREVIEW_DID, now, { theme, variant: scenario.variant })
+    // --units metric|imperial: the account's choice, on its preferences
+    // record; device:<system> leaves the record without one.
+    const fixture = buildFixture(PREVIEW_DID, now, { theme, variant: scenario.variant, units: opts.units && !opts.units.device ? opts.units.system : undefined })
     // --share: one tracker posts as you log, and posting isn't paused (before
     // the repo, the snapshot and the social fixture read the records). A
     // fixture with no trackers (--all's first-run row) is left as it is; the
@@ -1470,7 +1481,7 @@ async function main() {
     if (opts.share && fixture.snapshot.trackers.length) applyShare(fixture, opts.share)
     // The permissioned side, only when asked for. Off, the app sees a backend
     // with no `space:` grant, which is every deployment today.
-    const spaceFixture = scenario.spaces ? buildSpaceFixture(PREVIEW_DID, now) : null
+    const spaceFixture = scenario.spaces ? buildSpaceFixture(PREVIEW_DID, now, { variant: scenario.variant }) : null
     // The signed-in account is in its own group, so it has to resolve too.
     const spaceProfiles = scenario.spaces ? [{ did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }, ...SPACE_MEMBERS] : null
     const repo = makeRepo(fixture)
@@ -1517,6 +1528,12 @@ async function main() {
     // Signed out and not yet back from signing in: a write anywhere is a failure.
     const visitor = () => scenario.loggedOut && !trip.login
 
+    // --units device:<system>, and --units signed out (a visitor has no
+    // account to read a choice from): the device's language says the system
+    // (units.js reads navigator.language for the region). The context's own
+    // locale stays en-GB, so dates format as they always do.
+    const deviceLanguage = opts.units && (opts.units.device || scenario.loggedOut) ? (opts.units.system === 'imperial' ? 'en-US' : 'en-GB') : null
+
     const context = await browser.newContext({
       viewport: size.viewport,
       deviceScaleFactor: size.deviceScaleFactor,
@@ -1537,7 +1554,14 @@ async function main() {
     // it. Signed out, only the device keys a stranger's browser could hold
     // land: the theme choice and the shortcuts setting.
     await context.addInitScript(
-      ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always }) => {
+      ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always, deviceLanguage }) => {
+        // --units: the device's language, before the app reads it.
+        if (deviceLanguage) {
+          try {
+            Object.defineProperty(Navigator.prototype, 'language', { configurable: true, get: () => deviceLanguage })
+            Object.defineProperty(Navigator.prototype, 'languages', { configurable: true, get: () => [deviceLanguage] })
+          } catch {}
+        }
         try {
           const q = new URLSearchParams(location.search)
           // Device keys any browser could hold (--referral's pending invite).
@@ -1587,6 +1611,7 @@ async function main() {
         shortcutsKey: CHECKIN_DEVICE_KEYS.shortcuts,
         shortcutsOff: !opts.shortcuts,
         always: referrer ? { 'tracker-pending-ref': referrer } : {},
+        deviceLanguage,
       },
     )
 
@@ -1799,6 +1824,9 @@ async function main() {
                 const settled = await settleScreen(page, scripts)
                 if (!settled.settled) notes.push(tag(`after step ${step.kind} "${step.arg}" the screen was still moving at ${settled.at} (${settled.screen}) after 15 s`))
               }
+              // A --type moves no screen, but what the typing shows (an offer
+              // under a field) draws a frame or two later: let it paint.
+              if (step.kind === 'type') await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50)))))
             } catch (e) {
               problems.push(tag(`step ${step.kind} "${step.arg}" failed: ${String(e.message || e).split('\n')[0]}`))
               break

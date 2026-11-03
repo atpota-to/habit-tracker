@@ -13,8 +13,9 @@
 // `indexed_at` would be after the fixture's `now` isn't indexed yet, so it
 // isn't there (Alex's own rows are indexed as the store holds them). The views
 // are worked out the way the SQL defines them (sql/014 discovery, sql/018
-// referrals, sql/022 challenge leaderboard: number, time and list, sql/023
-// levels); the named people's XP is their artboard level (their history
+// referrals, sql/022 challenge leaderboard: number, time and list, as sql/025
+// re-creates it, a tracker of another dimension left out; sql/023 levels);
+// the named people's XP is their artboard level (their history
 // reaches back further than the fixture), everyone else's is the SQL's sum
 // over their indexed rows, Alex's included, which is the parity the app's
 // utils/leveling.js keeps. The one exception: `social.levelsExempt` (the like
@@ -174,9 +175,16 @@ export function computeViews(tables, social) {
   const referrals = [...refCounts].map(([did, n]) => ({ referrer_did: did, handle: handles.get(did) ?? null, referrals: n }))
 
   // ---- trackerapp_challenge_leaderboard (sql/022, which sql/023 leaves
-  // alone): number, time (seconds sum like a number) and list; entries count
-  // regardless of the tracker's visibility (enrolment is the grant).
+  // alone, as sql/025 re-creates it): number, time (seconds sum like a
+  // number) and list; entries count regardless of the tracker's visibility
+  // (enrolment is the grant). sql/025's one change (D-25): a participant
+  // counts only when their tracker measures what the challenge measures,
+  // `t.dimension IS NOT DISTINCT FROM c.dimension` over the consumer's
+  // promoted columns (NULL on both sides for free text, time and list; an
+  // unindexed tracker reads NULL, so it passes a free-text challenge and
+  // waits on a measured one).
   const challengeByUri = new Map(T('trackerapp_challenge_records').map((c) => [c.uri, c]))
+  const trackerDim = new Map(trackers.map((t) => [t.uri, t.dimension ?? null]))
   const entriesByTracker = new Map()
   for (const e of entries) {
     if (!entriesByTracker.has(e.tracker_uri)) entriesByTracker.set(e.tracker_uri, [])
@@ -188,6 +196,9 @@ export function computeViews(tables, social) {
     if (!c || !BOARD_SUBSTRATES.includes(c.substrate)) continue
     const allow = Array.isArray(c.allowlist) ? c.allowlist : null
     if (allow && allow.length && !allow.includes(p.did)) continue
+    // sql/025: another dimension (or a measured tracker on a free-text
+    // challenge, or the reverse) is left out.
+    if ((trackerDim.get(p.tracker_uri) ?? null) !== (c.dimension ?? null)) continue
     const from = dateOnly(c.start_date)
     const to = dateOnly(c.end_date)
     const es = (entriesByTracker.get(p.tracker_uri) || []).filter((e) => e.did === p.did && (!from || e.entry_date >= from) && (!to || e.entry_date <= to))
@@ -327,7 +338,8 @@ export const VIEW_COLUMNS = {
   trackerapp_tracker_discovery: ['uri', 'did', 'handle', 'kind', 'name', 'description', 'icon', 'unit', 'visibility', 'created_at', 'record', 'save_count'],
   // sql/018_referrals.sql
   trackerapp_referrals: ['referrer_did', 'handle', 'referrals'],
-  // sql/022_time_substrate.sql (a materialized view)
+  // sql/022_time_substrate.sql (a materialized view; sql/025_units.sql
+  // re-creates it with the same columns)
   trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by'],
   // sql/023_game_substrate.sql
   trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals'],

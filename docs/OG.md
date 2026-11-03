@@ -8,8 +8,10 @@ links point):
 - **`api/og.js`**: a Vercel **Edge Function** that renders a 1200×630 PNG with
   `@vercel/og` (Satori). Query params drive the card: `kind`
   (`challenge|log|goal|record|streak|referral|profile|invite`), `title`,
-  `subtitle`, `value`, `unit`, `handle`. `hue` is still accepted from older
-  links and ignored. Cached a day. Served at `/api/og?…`.
+  `subtitle`, `value`, `unit`, `handle`. `value` and `unit` arrive formatted
+  in the sharer's units (D-25: a run shared on imperial reads in miles); the
+  card and `/s` convert nothing. `hue` is still accepted from older links
+  and ignored. Cached a day. Served at `/api/og?…`.
 - **`api/share.js`**: a landing page served at **`/s`** (via the `vercel.json`
   rewrite `"/s" → "/api/share"`, placed *before* the SPA catch-all). It returns
   route-specific `og:*` / `twitter:*` meta (so a pasted link unfurls anywhere:

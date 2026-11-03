@@ -27,6 +27,8 @@
 import { fromStored, toStored } from './scale.js'
 import { dayKey } from './dates.js'
 import { dayIso, dayOf, hasTarget, phaseOf } from './groups.js'
+import { displayToStoredNumber, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay, storedToDisplayNumber } from './figures.js'
+import { goalFigureOpts, goalStoredScale, goalTyped } from './figureHelpers.js'
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 const clamp6 = (s) => Math.max(0, Math.min(6, Math.trunc(Number(s) || 0)))
@@ -52,16 +54,34 @@ export function othersJoined(count, ownerIn = false) {
   return Math.max(0, Math.trunc(n) - (ownerIn ? 1 : 0))
 }
 
+// A measured target's figures opts (D-24): a number template that measures,
+// or a dataset goal on a measured column or rollup; null for free text. The
+// template has no uri, so it reads in the viewer's own system, never a pin.
+function measuredOpts(v) {
+  const t = tplOf(v)
+  if (v?.substrate === 'number') return isMeasured(t) ? {} : null
+  if (v?.substrate === 'dataset') return goalFigureOpts(t, v.goal)
+  return null
+}
+
 /**
  * The target as the field shows it: `{ kind: 'amount'|'hours'|'count',
  * value, unit, step }` (a real number: km, hours, entries), or null when the
- * goal has none to edit (a race to the most, a streak).
+ * goal has none to edit (a race to the most, a streak). A measured target
+ * is in the viewer's unit at its places ("62.14" mi).
  */
 export function targetField(v) {
   if (!hasTarget(v)) return null
   const g = v.goal
   const raw = Number(g.targetValue)
   if (v.substrate === 'time') return { kind: 'hours', value: Math.round((raw / 3600) * 100) / 100, unit: 'hours', step: 0.5 }
+  const o = measuredOpts(v)
+  if (o) {
+    const t = tplOf(v)
+    // A number goal is stored at the template's scale; a dataset goal at its column's (a rollup's at 0).
+    const shown = (v.substrate === 'number' ? storedToDisplayNumber(t, raw) : recordToDisplay(t, fromStored(raw, goalStoredScale(t, g)), o)) ?? 0
+    return { kind: 'amount', value: Number(shown.toFixed(figureDecimals(t, o))), unit: figureUnit(t, o), step: figureStep(t, o) }
+  }
   if (v.substrate === 'list' || v.substrate === 'dataset' || g.basis === 'count') {
     return { kind: 'count', value: Math.trunc(raw), unit: v.substrate === 'dataset' ? 'rows' : 'entries', step: 1 }
   }
@@ -69,11 +89,16 @@ export function targetField(v) {
   return { kind: 'amount', value: fromStored(raw, scale), unit: String(tplOf(v).unit || '').trim(), step: scale ? 1 / 10 ** Math.min(scale, 2) : 1 }
 }
 
-/** A real target as the record stores it (seconds, a whole count, or scaled). */
+/**
+ * A real target as the record stores it (seconds, a whole count, or scaled;
+ * a measured one typed in the viewer's unit, stored in the base unit).
+ */
 export function targetToStored(v, real) {
   const t = Number(real)
   if (!Number.isFinite(t) || t <= 0) return null
   if (v?.substrate === 'time') return Math.round(t * 3600)
+  const o = measuredOpts(v)
+  if (o) return v.substrate === 'dataset' ? goalTyped(tplOf(v), v.goal, t) : displayToStoredNumber(tplOf(v), t)
   if (v?.substrate === 'list' || v?.substrate === 'dataset' || v?.goal?.basis === 'count') return Math.trunc(t)
   return toStored(t, clamp6(tplOf(v).scale))
 }
@@ -155,7 +180,11 @@ export function editFields(challenge, draft = {}, model = editModel(challenge)) 
     return fail('start', 'The start is after the end.')
   }
 
-  if (model.target?.editable && draft.target !== undefined && draft.target !== null && draft.target !== '') {
+  // A measured target left as it was shown writes nothing: read back from
+  // the viewer's unit it would not be the stored figure (62.14 mi is not
+  // 100 km to the metre).
+  const untouched = !!measuredOpts(v) && model.target && Number(draft.target) === Number(model.target.value)
+  if (model.target?.editable && !untouched && draft.target !== undefined && draft.target !== null && draft.target !== '') {
     const stored = targetToStored(v, draft.target)
     if (stored == null) return fail('target', 'Give it a target above 0.')
     if (stored !== Number(v.goal?.targetValue)) fields.goal = { ...v.goal, targetValue: stored }

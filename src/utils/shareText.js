@@ -13,6 +13,7 @@
 import { externalEmbed, POST_MAX_GRAPHEMES } from './richtext.js'
 import { ogImageUrl, shareUrl } from './og.js'
 import { rankDescriptor } from './challenge.js'
+import { figureUnit } from './figures.js'
 import { pluralize } from './format.js'
 import { isSpaceUri } from './spaceUri.js'
 import { APP_NAME, APP_TAGLINE as TAGLINE } from '../constants/app.js'
@@ -278,7 +279,8 @@ export function challengeInvitePayload({ challenge, mentions = [], session = nul
   const link = shareUrl({ ...og, ref: refOf(session), to: to || challengeSharePath(challenge) })
   return {
     kind: 'challenge',
-    message: challengeInviteMessage({ challengeName: v.name, unit: v.template?.unit, goalType: v.goal?.type }),
+    // Composed once for everyone, in the inviter's units (D-25): "the most mi".
+    message: challengeInviteMessage({ challengeName: v.name, unit: figureUnit(v.template || {}), goalType: v.goal?.type }),
     mentions: cleanMentions(mentions),
     embed: challengeInviteEmbed({ link, challengeName: v.name, description: v.description }),
     link,

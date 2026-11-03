@@ -15,6 +15,12 @@
 //   - every message in `errors` is a sentence a person can act on (spec §7);
 //   - a spec without a visibility line parses to `visibility: undefined`
 //     (the account default, D-6), not 'unlisted'.
+//   - Units (D-24, P8.1): a tracker that measures says so (`measures:
+//     distance`, and `unit pin: mi` for its owner's pin), and so does a
+//     column (`Weight - number g (1 dp) measures mass pin lb`). Its figures
+//     stay in the base unit the record holds ("unit: m", "decimals: 3"), so
+//     a pasted spec stores exactly what was copied; a measure line makes the
+//     unit and decimals the dimension's whatever else the spec says.
 // Known lossy (data-map §7.1): games, projects, share details beyond the
 // trigger, and the entry guardrails other than min, max and step.
 //
@@ -24,7 +30,8 @@
 //
 //   name, about, substrate (number|time|list|dataset|game|project),
 //   input (toggle|counter|value|rating|clock|note|composer|choice|form|scorecard),
-//   unit, label (a colour id, or none), decimals (0..6), rating (low-high),
+//   unit, measures (a dimension id), unit pin (one of its units),
+//   label (a colour id, or none), decimals (0..6), rating (low-high),
 //   bounds (min n · max n · step n), saved in (read-only), visibility
 //   (public|unlisted), engagement (everyone|followers|following|mutuals|nobody|default),
 //   share (off · every n logs · on goal|record|streak, optionally ", name only"),
@@ -44,8 +51,17 @@ import { INPUT_METHOD_META, SUBSTRATE_ORDER } from '../constants/kinds.js'
 import { LABEL_IDS, labelOf } from './labels.js'
 import { dateToIso } from './dates.js'
 import { goalLine } from './goalText.js'
+import { DIMENSIONS, DIMENSION_ORDER, isDimension, isUnitOf } from './units.js'
 
 export { goalLine }
+
+// A typed measure ("distance", "Weight", "mass") → its dimension id, or null.
+function dimensionOf(word) {
+  const low = String(word || '').trim().toLowerCase()
+  if (!low) return null
+  return DIMENSION_ORDER.find((id) => id === low || DIMENSIONS[id].label.toLowerCase() === low) || null
+}
+const MEASURE_WORDS = DIMENSION_ORDER.join(', ').replace(/, (\w+)$/, ' or $1')
 
 const COLUMN_TYPES = ['number', 'text', 'choice', 'rating', 'duration', 'toggle']
 const FREQUENCIES = ['daily', 'weekly', 'monthly', 'yearly']
@@ -88,6 +104,10 @@ function columnLine(f) {
   const bits = [`${f.label || f.key} - ${f.type || 'number'}`]
   if (f.unit) bits.push(f.unit)
   if (f.scale) bits.push(`(${f.scale} dp)`)
+  if ((!f.type || f.type === 'number') && isDimension(f.dimension)) {
+    bits.push(`measures ${f.dimension}`)
+    if (isUnitOf(f.unitOverride, f.dimension)) bits.push(`pin ${f.unitOverride}`)
+  }
   if (f.type === 'rating') bits.push(`[${f.min ?? 1}-${f.max ?? 5}]`)
   if (f.type === 'choice' && (f.vocabulary || []).length) bits.push(`[${f.vocabulary.join(' | ')}]`)
   if (f.required) bits.push('required')
@@ -123,6 +143,10 @@ export function serializeSpec(tracker, substrateHint) {
   put('substrate', substrate)
   put('input', v.inputMethod)
   put('unit', v.unit)
+  if (substrate === 'number' && isDimension(v.dimension)) {
+    put('measures', v.dimension)
+    if (isUnitOf(v.unitOverride, v.dimension)) put('unit pin', v.unitOverride)
+  }
   put('label', labelOf(v.color))
   if (substrate === 'number' && v.scale) put('decimals', String(v.scale))
   if (v.rating) put('rating', `${v.rating.min ?? 1}-${v.rating.max ?? 5}`)
@@ -225,7 +249,11 @@ function parseColumn(text, errors) {
   let unit = ''
   let required = false
   let type = ''
-  for (const w of rest.split(/\s+/).filter(Boolean)) {
+  let measures = null
+  let pin = null
+  const words = rest.split(/\s+/).filter(Boolean)
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]
     const low = w.toLowerCase()
     if (!type && COLUMN_TYPES.includes(low)) {
       type = low
@@ -233,6 +261,14 @@ function parseColumn(text, errors) {
     }
     if (low === 'required') {
       required = true
+      continue
+    }
+    if (low === 'measures' && words[i + 1]) {
+      measures = words[++i]
+      continue
+    }
+    if (low === 'pin' && words[i + 1]) {
+      pin = words[++i]
       continue
     }
     if (!unit) unit = w
@@ -247,6 +283,21 @@ function parseColumn(text, errors) {
     if (unit) field.unit = unit
     field.scale = scale
   }
+  if (measures != null) {
+    const dim = type === 'number' ? dimensionOf(measures) : null
+    if (type !== 'number') errors.push(`Column "${label}" is a ${type}, and only a number column measures.`)
+    else if (!dim) errors.push(`Column "${label}": "${measures}" is not something this app measures. Use ${MEASURE_WORDS}.`)
+    else {
+      // Its figures are in the base unit at the dimension's scale.
+      field.dimension = dim
+      field.unit = DIMENSIONS[dim].base
+      field.scale = DIMENSIONS[dim].scale
+      if (pin != null) {
+        if (isUnitOf(pin, dim)) field.unitOverride = pin
+        else errors.push(`Column "${label}": "${pin}" is not a unit of ${DIMENSIONS[dim].label.toLowerCase()}.`)
+      }
+    }
+  } else if (pin != null) errors.push(`Column "${label}": only a column that measures can pin a unit.`)
   if (type === 'rating') {
     const r = inner.match(/(-?\d+)\s*[-–]\s*(-?\d+)/)
     field.min = r ? parseInt(r[1], 10) : 1
@@ -431,6 +482,8 @@ const SINGLE_KEYS = [
   'substrate',
   'input',
   'unit',
+  'measures',
+  'unit pin',
   'label',
   'colour',
   'color',
@@ -497,12 +550,46 @@ export function parseSpec(text) {
   if (!substrate && many.column.length) substrate = 'dataset'
   if (!substrate) errors.push('No kind of tracker yet. Add a substrate: or an input: line.')
 
+  // A measure resolves first: its figures are in the base unit at the
+  // dimension's scale, whatever the unit and decimals lines say.
+  let dimension = null
+  if (single.measures) {
+    dimension = dimensionOf(single.measures)
+    if (!dimension) errors.push(`Measures: "${single.measures}" is not something this app measures. Use ${MEASURE_WORDS}.`)
+    else if (substrate && substrate !== 'number') {
+      errors.push(`Measures: a ${substrate} tracker doesn't measure; its columns can.`)
+      dimension = null
+    } else if (inputMethod && inputMethod !== 'value') {
+      errors.push('Measures: only an amount (input: value) measures.')
+      dimension = null
+    } else if (single.connection) {
+      // A connection's figures are in the source's own units.
+      errors.push("Measures: a tracker that counts another app's records doesn't measure.")
+      dimension = null
+    }
+  }
+  if (single['unit pin'] && !dimension) errors.push('Unit pin: only a tracker that measures can pin a unit.')
+
   // Decimals resolve before any number is read: every value in a spec is real.
   const scaleRaw = single.decimals ?? single.scale
-  const scale = scaleRaw != null && isNum(scaleRaw) ? Math.max(0, Math.min(6, Math.floor(Number(scaleRaw)))) : 0
+  const scale = dimension
+    ? DIMENSIONS[dimension].scale
+    : scaleRaw != null && isNum(scaleRaw)
+      ? Math.max(0, Math.min(6, Math.floor(Number(scaleRaw))))
+      : 0
 
   const config = {}
-  if (single.unit) config.unit = single.unit
+  if (dimension) {
+    const base = DIMENSIONS[dimension].base
+    if (single.unit && single.unit !== base) errors.push(`Unit: a tracker that measures ${DIMENSIONS[dimension].label.toLowerCase()} keeps its figures in ${base}, so "${single.unit}" was left out.`)
+    config.unit = base
+    config.dimension = dimension
+    const pin = single['unit pin']
+    if (pin) {
+      if (isUnitOf(pin, dimension)) config.unitOverride = pin
+      else errors.push(`Unit pin: "${pin}" is not a unit of ${DIMENSIONS[dimension].label.toLowerCase()}.`)
+    }
+  } else if (single.unit) config.unit = single.unit
   const labelRaw = (single.label ?? single.colour ?? single.color ?? '').trim().toLowerCase()
   if (labelRaw && labelRaw !== 'none' && labelRaw !== 'grey' && labelRaw !== 'gray') {
     if (LABEL_IDS.includes(labelRaw)) config.color = labelRaw

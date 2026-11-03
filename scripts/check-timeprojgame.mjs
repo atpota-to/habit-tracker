@@ -20,6 +20,7 @@ import { buildFields, serializeMilestones } from '../src/utils/trackerDraft.js'
 import { stepsInOrder } from '../src/utils/project.js'
 import { trackerCsv } from '../src/utils/exportData.js'
 import { readFileSync } from 'node:fs'
+import * as U from '../src/utils/units.js'
 
 let failures = 0
 let checks = 0
@@ -456,6 +457,29 @@ group('projects: the CSV reads a linked step as the page does', () => {
   ok(lines[2] === 'Second,true,', `in the page's order: ${lines[2]}`)
   const bare = trackerCsv(project, []).split('\n')
   ok(bare[1].startsWith('Run 5 a week,,'), 'without the trackers, a linked step stores no done (as before)')
+})
+
+group('projects: a step linked to a measured Run reads in the reader’s units (P8.1)', () => {
+  // Distance stored in metres at scale 3 (D-24); the goal label converts, the line reads it as before.
+  const run = {
+    substrate: 'number',
+    uri: 'at://did:plc:me/to.atpota.tracker.number/mrun',
+    value: { ...RUN.value, unit: 'm', scale: 3, dimension: 'distance', goal: { ...RUN.value.goal, targetValue: 20000000 } },
+  }
+  const project = { substrate: 'project', uri: 'at://did:plc:me/to.atpota.tracker.project/m', value: { name: 'Base', milestones: [{ id: 'r', title: 'Run it', order: 0, trackerUri: run.uri }] } }
+  const entries = { [run.uri]: [{ value: { date: '2026-10-15', value: 8000000 } }, { value: { date: '2026-10-17', value: 6100000 } }] }
+  const lineIn = (system, did) => {
+    U.setUnitsViewer({ system, did })
+    try {
+      return P.stepsModel(project, { trackers: [run], entriesByTracker: entries, now: NOW }).rows[0].note
+    } finally {
+      U.setUnitsViewer({ system: null, did: null })
+    }
+  }
+  ok(lineIn('metric', 'did:plc:me') === 'Linked to Run · 14.10 of 20 km', `metric: ${lineIn('metric', 'did:plc:me')}`)
+  ok(lineIn('imperial', 'did:plc:me') === 'Linked to Run · 8.76 of 12.43 mi', `imperial: ${lineIn('imperial', 'did:plc:me')}`)
+  const ftLine = P.stepsModel(PROJECT, { trackers: [RUN], entriesByTracker: { [RUN.uri]: [{ value: { date: '2026-10-15', value: 80 } }, { value: { date: '2026-10-17', value: 61 } }] }, now: NOW }).rows[2].note
+  ok(ftLine === 'Linked to Run · 14.1 of 20 km', `a free-text Run reads as before: ${ftLine}`)
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

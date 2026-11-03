@@ -1,7 +1,10 @@
 // The goal (D9 "Want a goal?"): no goal, a streak, an amount to reach, a
 // range or a limit, as ChoiceCards, with the chosen one's settings inside its
 // card. Every edit emits a whole `#goal` (hooks/useGoalForm.js over
-// utils/goalForm.js); a form's goal first says which column it measures.
+// utils/goalForm.js); a form's goal first says what it is on (Goal on: the
+// row count, a column or a total).
+// A measured amount or column (D-24) sets its goal in its owner's unit, at
+// that unit's step and places; the goal is stored in the base unit.
 import { useCallback, useId, useMemo, useRef } from 'react'
 import { ChoiceCard, ChoiceGroup, FieldLabel, Segmented, Select, Stepper } from '../../../ui'
 import { useGoalForm } from '../../../hooks/useGoalForm.js'
@@ -9,6 +12,8 @@ import { GOAL_KIND_WORDS, bindingId, bindingOptions, goalContext, goalKindsFor, 
 import { defaultGoal, goalLineFor, shapeOf } from '../../../utils/trackerForm.js'
 import { formatNum } from '../../../utils/format.js'
 import { toStored } from '../../../utils/scale.js'
+import { displayToRecord } from '../../../utils/figures.js'
+import { formatNumberIn } from '../../../utils/units.js'
 import s from './Form.module.css'
 
 const AGG_WORDS = { sum: 'in total', mean: 'on average', latest: 'latest one' }
@@ -53,11 +58,20 @@ export function startGoal(type, shape) {
     if (!opt) return null
     const bind = { basis: opt.basis, ...(opt.key ? { key: opt.key } : {}) }
     const sc = opt.scale || 0
-    if (type === 'reach') return opt.basis === 'count' ? { type, ...bind, targetValue: 10 } : { type, ...bind, aggregation: 'sum', direction: 'increase', targetValue: toStored(10, sc), period: 'week', scope: 'current' }
-    if (type === 'range') return { type, ...bind, min: toStored(1, sc), max: toStored(10, sc) }
-    return { type, ...bind, targetValue: toStored(10, sc), direction: 'decrease', cadence: { frequency: 'daily' } }
+    // A measured column or total starts in its owner's unit (10 kg, or 10 lb), stored in base at the goal's scale.
+    const real = (n) => (opt.figure ? toStored(displayToRecord({ fields: shape.fields, rollups: shape.rollups }, n, { ...opt.figure, owner: true }) ?? 0, sc) : toStored(n, sc))
+    if (type === 'reach') return opt.basis === 'count' ? { type, ...bind, targetValue: 10 } : { type, ...bind, aggregation: 'sum', direction: 'increase', targetValue: real(10), period: 'week', scope: 'current' }
+    if (type === 'range') return { type, ...bind, min: real(1), max: real(10) }
+    return { type, ...bind, targetValue: real(10), direction: 'decrease', cadence: { frequency: 'daily' } }
   }
   return defaultGoal(type, shape) || { type }
+}
+
+// A measured goal's stepper (D-24): its unit's step and places, the figure
+// trimmed ("20 km", not "20.00 km"); null for a free-text one.
+function measuredStepper(ctx) {
+  if (!ctx.measured) return null
+  return { step: ctx.step, decimals: ctx.decimals, format: (v) => formatNumberIn(v, ctx.unit, { trim: true }) }
 }
 
 function Amount({ gf, ctx, label }) {
@@ -77,7 +91,8 @@ function Amount({ gf, ctx, label }) {
     )
   }
   const unit = isCount ? (ctx.substrate === 'game' ? 'games' : ctx.substrate === 'dataset' ? 'rows' : 'entries') : ctx.unit || undefined
-  const step = isCount || !ctx.scale ? 1 : ctx.bounds ? 0.5 : 0.5
+  const m = !isCount && measuredStepper(ctx)
+  const step = m ? m.step : isCount || !ctx.scale ? 1 : ctx.bounds ? 0.5 : 0.5
   const value = Number(form.targetValue) || 0
   return (
     <div className={s.stepperRow}>
@@ -85,10 +100,11 @@ function Amount({ gf, ctx, label }) {
         label={label}
         value={value}
         step={step}
+        decimals={m ? m.decimals : undefined}
         min={ctx.bounds ? ctx.bounds.min : step}
         max={ctx.bounds ? ctx.bounds.max : undefined}
         unit={unit}
-        format={fmt}
+        format={m ? m.format : fmt}
         {...nudges(step, unit)}
         onChange={(v) => set({ targetValue: String(v) })}
       />
@@ -98,7 +114,7 @@ function Amount({ gf, ctx, label }) {
 
 function GoalParams({ type, goal, onChange, onNormalize, shape }) {
   const binding = shape.substrate === 'dataset' && type !== 'streak' ? resolveBinding(goal, shape.fields, shape.rollups) : null
-  const ctx = goalContext({ type, substrate: shape.substrate, inputMethod: shape.inputMethod, scale: shape.scale, unit: shape.unit, rating: shape.rating, binding })
+  const ctx = goalContext({ type, substrate: shape.substrate, inputMethod: shape.inputMethod, scale: shape.scale, unit: shape.unit, rating: shape.rating, binding, spec: shape })
   // The form emits the goal it read as soon as it mounts: a stored goal in
   // the form's own words (a default scope, an explicit direction). That first
   // emit is not an edit, so settings can take it as the baseline.
@@ -120,10 +136,12 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
   // A goal bound to a column or a total that is gone shows "Choose", so
   // picking any option (the first included) rebinds it.
   const bound = bindOpts.some((o) => o.id === bindingId(binding))
+  // "Goal on", not "Measures": Measures is the column's own select, what it
+  // measures (D-24), and both can say "Weight" on one page.
   const bind = ctx.needsBinding && bindOpts.length > 0 && (
     <Select
-      label="What it measures"
-      lead="Measures"
+      label="Goal on"
+      lead="Goal on"
       look="outline"
       value={bound ? bindingId(binding) : ''}
       options={[...(bound ? [] : [{ value: '', label: 'Choose one', disabled: true }]), ...bindOpts.map((o) => ({ value: o.id, label: o.label }))]}
@@ -176,18 +194,20 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
   }
 
   if (type === 'range') {
-    const step = ctx.scale ? 0.5 : 1
+    const m = measuredStepper(ctx)
+    const step = m ? m.step : ctx.scale ? 0.5 : 1
+    const look = m ? { decimals: m.decimals, format: m.format } : { format: fmt }
     return (
       <div className={s.params}>
         {bind}
         <div className={s.stepperPair}>
           <div>
             <span className={s.miniLabel}>From</span>
-            <Stepper label="The lowest" value={Number(form.min) || 0} step={step} min={ctx.bounds ? ctx.bounds.min : 0} max={ctx.bounds ? ctx.bounds.max : undefined} unit={ctx.unit || undefined} format={fmt} {...nudges(step, ctx.unit)} onChange={(v) => set({ min: String(v), max: String(Math.max(v, Number(form.max) || 0)) })} />
+            <Stepper label="The lowest" value={Number(form.min) || 0} step={step} {...look} min={ctx.bounds ? ctx.bounds.min : 0} max={ctx.bounds ? ctx.bounds.max : undefined} unit={ctx.unit || undefined} {...nudges(step, ctx.unit)} onChange={(v) => set({ min: String(v), max: String(Math.max(v, Number(form.max) || 0)) })} />
           </div>
           <div>
             <span className={s.miniLabel}>To</span>
-            <Stepper label="The highest" value={Number(form.max) || 0} step={step} min={Number(form.min) || 0} max={ctx.bounds ? ctx.bounds.max : undefined} unit={ctx.unit || undefined} format={fmt} {...nudges(step, ctx.unit)} onChange={(v) => set({ max: String(v) })} />
+            <Stepper label="The highest" value={Number(form.max) || 0} step={step} {...look} min={Number(form.min) || 0} max={ctx.bounds ? ctx.bounds.max : undefined} unit={ctx.unit || undefined} {...nudges(step, ctx.unit)} onChange={(v) => set({ max: String(v) })} />
           </div>
         </div>
       </div>

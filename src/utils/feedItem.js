@@ -25,6 +25,8 @@ import { buildFeed } from './feed.js'
 import { spaceOfUri } from './spaceUri.js'
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { RESULT_WORD } from './game.js'
+import { measuredFigureStored } from './figures.js'
+import { itemTracker } from './figureHelpers.js'
 
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -72,6 +74,9 @@ export function feedEntryText(item) {
   if (item.substrate === 'game') return words(item.result ? RESULT_WORD[item.result] || item.result : 'A match', 20)
   if (item.substrate === 'project') return words(item.title || 'A step', 24)
   if (item.inputMethod === 'toggle') return (item.value || 0) >= 1 ? 'Done' : 'Not done'
+  // A measured amount reads in the reader's units ("3.25 mi", D-25).
+  const m = measuredFigureStored(itemTracker(item), item.value || 0)
+  if (m != null) return m
   const real = Math.round(fromStored(item.value || 0, item.scale || 0) * 1000) / 1000
   return formatReading(real, item.unit)
 }
@@ -81,8 +86,9 @@ export function feedDetailText(item) {
   if (!item) return ''
   if (isTextPayload(item)) {
     if (item.substrate === 'dataset') {
+      const holder = itemTracker(item)
       const parts = (item.fields || [])
-        .map((f) => f?.text || f?.choice || (f?.value != null ? String(f.value) : ''))
+        .map((f) => f?.text || f?.choice || (f?.value != null ? (measuredFigureStored(holder, f.value, { field: f.key }) ?? String(f.value)) : ''))
         .filter(Boolean)
       return [item.note, parts.join(' · ')].filter(Boolean).join(' · ')
     }
@@ -160,6 +166,20 @@ export function feedItemFor(tracker, entry) {
     images: ev.images || [],
     scale: tracker.value?.scale || 0,
     unit: tracker.value?.unit || '',
+    ...measureKeys(tracker.value),
+  }
+}
+
+/**
+ * A measured tracker's `dimension` and `unitOverride` for an item, only the
+ * ones it has (D-24); none for a connected tracker, which never measures
+ * (utils/units.js#measureOf).
+ */
+function measureKeys(v) {
+  if (!v || v.connection) return {}
+  return {
+    ...(v.dimension ? { dimension: v.dimension } : {}),
+    ...(v.unitOverride ? { unitOverride: v.unitOverride } : {}),
   }
 }
 
@@ -200,6 +220,7 @@ export function feedItemFromRecords(entry, tracker, profile, { did = null, rkey 
     color: tv.color || '',
     unit: tv.unit || '',
     scale: tv.scale || 0,
+    ...measureKeys(tv),
     goal: tv.goal || null,
     rating: tv.rating || null,
     fieldSchema: Array.isArray(tv.fields) ? tv.fields : null,
@@ -271,6 +292,7 @@ export function myFeedItems(
         icon: it.icon || '',
         unit: it.unit || '',
         scale: it.scale || 0,
+        ...measureKeys(it),
         color: t.value?.color || null,
         date: it.date,
         createdAt: it.createdAt,

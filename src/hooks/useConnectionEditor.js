@@ -17,6 +17,8 @@ import {
   sourceLocked,
 } from '../utils/connectionForm.js'
 import { shortDate } from '../utils/dates.js'
+import { isMeasured, storedToDisplayNumber } from '../utils/figures.js'
+import { toStored } from '../utils/scale.js'
 
 // The device's connection, as the store reads it (an import needs the network).
 const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false
@@ -59,6 +61,8 @@ const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== 
  *                           resolve without waiting for it (`backfilling`
  *                           runs on), so focus can move to the summary;
  *                           onSaved(connection, fields) hears what was written
+ *                           (a measured amount's goal re-written out of its
+ *                           base unit rides `fields.goal`, D-24)
  *   disconnect()            stop auto-tracking; logged data stays
  *   backfill()              bring in past history now
  *   saving, backfilling     in flight
@@ -79,7 +83,10 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
   const count = entries ? entries.length : Number(entryCount) || 0
   const handCount = entries ? entries.filter((e) => !e?.value?.auto).length : count
   const kept = entries ? keptDays(entries, connected ? connection : null) : count
-  const storedScale = Number(tracker?.value?.scale) || 0
+  // A measured amount (D-24) stores its base unit's scale, which means nothing
+  // for the source's records: connecting it starts from whole numbers.
+  const measured = isMeasured(tracker)
+  const storedScale = measured ? 0 : Number(tracker?.value?.scale) || 0
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(null)
   const [importPast, setImportPast] = useState(false)
@@ -103,7 +110,7 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
     // Counting records starts in the source's words, not the old unit's.
     setUnitState(connected ? tracker?.value?.unit || '' : '')
     setUnitTyped(false)
-    setScale(Number(tracker?.value?.scale) || 0)
+    setScale(isMeasured(tracker) ? 0 : Number(tracker?.value?.scale) || 0)
     setImportPast(false)
     setEditing(true)
   }, [connection, connected, tracker])
@@ -166,7 +173,7 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
     // How it is counted, written with a first connection (or a new source
     // with nothing counted, or another way of counting): a number of records
     // in their own words, at the precision the kept days allow.
-    const fields = shapes ? { inputMethod: 'value', unit: unit.trim(), scale: saveScale } : null
+    let fields = shapes ? { inputMethod: 'value', unit: unit.trim(), scale: saveScale } : null
     setSaving(true)
     try {
       const cur = trackerByUri(tracker.uri) || tracker
@@ -176,6 +183,33 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
         if ((v.inputMethod || 'value') !== fields.inputMethod) patch.inputMethod = fields.inputMethod
         if ((v.unit || '') !== fields.unit) patch.unit = fields.unit || undefined
         if ((Number(v.scale) || 0) !== fields.scale) patch.scale = fields.scale
+        // A measured amount stops measuring (D-24): its figures will be the
+        // source's, so what it stored in the base unit keeps the figure its
+        // owner read ("20 km" a week becomes 20 a week) at the new
+        // precision: the goal, the quick picks and the daily bounds.
+        if (isMeasured(cur)) {
+          patch.dimension = undefined
+          patch.unitOverride = undefined
+          const read = (stored) => toStored(storedToDisplayNumber(cur, stored, { owner: true }) ?? 0, fields.scale)
+          const g = v.goal
+          if (g?.type && g.basis !== 'count') {
+            const goal = { ...g }
+            for (const k of ['targetValue', 'min', 'max', 'startValue']) {
+              if (g[k] != null && Number.isFinite(Number(g[k]))) goal[k] = read(g[k])
+            }
+            patch.goal = goal
+            fields = { ...fields, goal }
+          }
+          // An add pick is a step: it moves as a difference (a °F step is right).
+          if (Array.isArray(v.presets) && v.presets.length) {
+            patch.presets = v.presets.map((p) => (p?.value == null ? p : { ...p, value: p.op === 'add' ? read(p.value) - read(0) : read(p.value) }))
+          }
+          if (v.entry && (v.entry.min != null || v.entry.max != null)) {
+            const entry = { ...v.entry }
+            for (const k of ['min', 'max']) if (v.entry[k] != null && Number.isFinite(Number(v.entry[k]))) entry[k] = read(v.entry[k])
+            patch.entry = entry
+          }
+        }
         if (Object.keys(patch).length) await updateTracker(cur, patch)
       }
       await connectTracker(trackerByUri(tracker.uri) || cur, c)

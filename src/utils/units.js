@@ -29,6 +29,8 @@
 // function takes an explicit `system` (and `owner`) when a caller has one;
 // the registry is only the default. scripts/check-units.mjs asserts it.
 
+import { isSpaceUri, parseSpaceUri } from './spaceUri.js'
+
 /** The two measurement systems (D-24). */
 export const SYSTEMS = ['metric', 'imperial']
 
@@ -241,13 +243,19 @@ export function systemFromPreference(pref) {
 
 // ---- a measure -----------------------------------------------------------------
 
+// Whose record a uri names: its author. A public uri's authority is its repo,
+// but a space record's authority is whoever made the space; its author is the
+// DID after the skey (spaceUri.js), so a member's pin in someone else's group
+// space reads as theirs and not the group creator's.
 function didOfUri(uri) {
   const s = String(uri || '')
-  if (s.startsWith('at://')) {
-    const authority = s.slice(5).split('/')[0]
-    return authority.startsWith('did:') ? authority : null
+  if (!s.startsWith('at://')) return null
+  if (isSpaceUri(s)) {
+    const author = parseSpaceUri(s)?.did || ''
+    return author.startsWith('did:') ? author : null
   }
-  return null
+  const authority = s.slice(5).split('/')[0]
+  return authority.startsWith('did:') ? authority : null
 }
 
 /**

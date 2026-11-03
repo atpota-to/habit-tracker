@@ -44,7 +44,9 @@ import * as completions from '../src/utils/completions.js'
 
 import { deriveGoalStatus } from '../src/utils/goals.js'
 import * as connM from '../src/utils/connection.js'
-import { PRESETS, buildPresetFields } from '../src/constants/onboardingPresets.js'
+import { PRESETS, buildPresetFields, presetBaseStored, presetPickedUnit } from '../src/constants/onboardingPresets.js'
+import { IDEAS } from '../src/utils/firstRunIdeas.js'
+import * as U from '../src/utils/units.js'
 import { TRACKER_COLLECTIONS as C } from '../src/services/trackerService.js'
 
 let failures = 0
@@ -1194,19 +1196,26 @@ group('tracker draft', () => {
   {
     const stamp = new Date()
     const strip = (f) => JSON.parse(JSON.stringify(f, (k, v) => (k === 'id' || k === 'connectedAt' || k === 'startDate' || k === 'deadline' ? undefined : v)))
-    let checked = 0
-    for (const p of Object.values(PRESETS)) {
-      const legacy = strip(buildPresetFields(p))
-      if (p.substrate === 'number' && p.inputMethod === 'toggle') legacy.scale = 0
-      if (p.substrate === 'project') legacy.milestones = legacy.milestones.map((m) => ({ done: false, ...m }))
-      const fresh = draftM.presetFields(p, { now: stamp })
-      ok(deq(strip(fresh), legacy), `presetFields(${p.id}) is buildPresetFields: ${JSON.stringify(strip(fresh)).slice(0, 160)}`)
-      const lg = buildPresetFields(p).goal
-      if (lg?.deadline) ok(Math.abs(Date.parse(fresh.goal.deadline) - Date.parse(lg.deadline)) < 60000, `presetFields(${p.id}) dates its deadline from now`)
-      if (p.connection) ok(fresh.connection.connectedAt === stamp.toISOString(), `presetFields(${p.id}) connects from now`)
-      checked++
+    // On either system (P8.1): a measuring preset is built for its owner's units by both.
+    for (const system of ['metric', 'imperial']) {
+      U.setUnitsViewer({ system })
+      let checked = 0
+      for (const p of Object.values(PRESETS)) {
+        const legacy = strip(buildPresetFields(p))
+        if (p.substrate === 'number' && p.inputMethod === 'toggle') legacy.scale = 0
+        if (p.substrate === 'project') legacy.milestones = legacy.milestones.map((m) => ({ done: false, ...m }))
+        const fresh = draftM.presetFields(p, { now: stamp })
+        ok(deq(strip(fresh), legacy), `${system}: presetFields(${p.id}) is buildPresetFields: ${JSON.stringify(strip(fresh)).slice(0, 160)}`)
+        ok(deq(strip(draftM.presetFields(p, { now: stamp, system })), legacy), `${system}: presetFields(${p.id}) with the system passed`)
+        ok(deq(strip(buildPresetFields(p, { system })), strip(buildPresetFields(p))), `${system}: buildPresetFields(${p.id}) with the system passed`)
+        const lg = buildPresetFields(p).goal
+        if (lg?.deadline) ok(Math.abs(Date.parse(fresh.goal.deadline) - Date.parse(lg.deadline)) < 60000, `presetFields(${p.id}) dates its deadline from now`)
+        if (p.connection) ok(fresh.connection.connectedAt === stamp.toISOString(), `presetFields(${p.id}) connects from now`)
+        checked++
+      }
+      ok(checked >= 60, `the whole catalogue (${checked} presets)`)
     }
-    ok(checked >= 60, `the whole catalogue (${checked} presets)`)
+    U.setUnitsViewer({ system: null })
     const d = draftM.draftFromPreset(PRESETS['reader-shelf'])
     ok(d.substrate === 'dataset' && d.inputMethod === 'form' && d.config.fields.every((f) => f.id) && d.presetId === 'multifield', 'a preset becomes an editable draft')
     ok(draftM.draftFromPreset(null) === null && draftM.presetFields({}) === null, 'no preset, no draft')
@@ -1300,6 +1309,224 @@ await groupAsync('entry actions and time entry', async () => {
   ok(st.durationSeconds === 3600 && st.startedAt === new Date(2026, 8, 19, 23, 0).toISOString() && st.endedAt === new Date(2026, 8, 20, 0, 0).toISOString(), 'a session past midnight belongs to its start day')
   ok(timeEntry.sessionTimes('nope', 0, 10) === null, 'no day, no times')
   ok(same(timeEntry.categoryOptions(['A', 'B'], 'Old'), ['Old', 'A', 'B']) && same(timeEntry.categoryOptions(['A'], 'A'), ['A']), 'a removed category stays pickable')
+})
+
+/* ==========================================================================
+   12b. Units (P8.1, D-24, D-25): the draft model, columns, rollups, presets
+   ========================================================================== */
+
+group('units: columns, rollups, drafts and presets', () => {
+  const pin = (system, did = null) => U.setUnitsViewer({ system, did })
+  try {
+    // ---- a rollup's dimension is inferred, never chosen ----
+    const cols = [
+      { key: 'lift', type: 'text' },
+      { key: 'sets', type: 'number' },
+      { key: 'reps', type: 'number', scale: 0 },
+      { key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 },
+      { key: 'dist', type: 'number', dimension: 'distance' },
+      { key: 'temp', dimension: 'temperature' },
+      { key: 'mins', type: 'duration', dimension: 'mass' },
+    ]
+    const inf = (e) => dataset.inferRollupDimension(e, cols)
+    ok(inf('reps * weight') === 'mass' && inf('sets * reps * weight') === 'mass', 'reps × weight is a weight')
+    ok(inf('weight') === 'mass' && inf('2 * weight') === 'mass' && inf('-weight') === 'mass' && inf('weight / 2') === 'mass' && inf('(reps + 1) * weight') === 'mass', 'one measured column times numbers and plain columns')
+    ok(inf('weight / reps') === null && inf('reps / weight') === null, 'a division by a column, or by the measure, is not one figure of it')
+    ok(inf('weight + 5') === null && inf('weight - reps') === null && inf('weight * dist') === null && inf('weight * weight') === null, 'a sum with a measure, or two measures multiplied, is none')
+    ok(inf('reps * sets') === null && inf('temp * 2') === null && inf('mins * 2') === null, 'no measured column, temperature (affine), a duration with a dimension: none')
+    ok(inf('reps *') === null && inf('') === null && inf('nope * weight') === null && dataset.inferRollupDimension('reps * weight', []) === null, 'nothing that parses against the columns, none')
+    ok(dataset.inferRollupDimension('reps * weight', [{ key: '', label: 'Reps', type: 'number' }, { key: '', label: 'Weight', type: 'number', dimension: 'mass' }]) === 'mass', 'draft rows, keyed by their names')
+
+    // ---- serializeFields ⇄ fieldsToRows for a measured column ----
+    const row = (extra) => ({ id: 'w', key: '', label: 'Weight', type: 'number', unit: '', scale: 1, rating: { min: 1, max: 5, labels: [] }, vocabulary: [], required: true, ...extra })
+    for (const [system, pick, pinned] of [['metric', 'kg', null], ['metric', 'lb', 'lb'], ['imperial', 'lb', null], ['imperial', 'kg', 'kg'], ['metric', 'oz', 'oz']]) {
+      const ser = dataset.serializeFields([row({ dimension: 'mass', unitPick: pick, unit: 'kg', scale: 3 })], { system })
+      const want = { key: 'weight', label: 'Weight', type: 'number', required: true, dimension: 'mass', unit: 'g', scale: 1 }
+      if (pinned) want.unitOverride = pinned
+      ok(deq(ser, [want]), `${system} · ${pick}: serializeFields writes the base unit${pinned ? ' and the pin' : ''}: ${JSON.stringify(ser)}`)
+      const back = dataset.fieldsToRows(ser, () => 'r', { system })
+      ok(back[0].dimension === 'mass' && back[0].unitPick === pick && back[0].unit === '' && back[0].scale === U.decimalsFor(pick), `${system} · ${pick}: fieldsToRows reads the pick back: ${JSON.stringify(back[0])}`)
+      ok(same(dataset.serializeFields(back, { system }), ser), `${system} · ${pick}: fields → rows → fields round-trips`)
+    }
+    pin('imperial')
+    ok(dataset.fieldsToRows([{ key: 'w', label: 'W', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }], () => 'r')[0].unitPick === 'lb', 'the viewer system is the default')
+    pin('metric')
+    ok(dataset.fieldsToRows([{ key: 'w', label: 'W', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }], () => 'r')[0].unitPick === 'kg', 'on either system')
+    const freeRows = dataset.fieldsToRows([{ key: 'w', label: 'W', type: 'number', unit: 'kg', scale: 1 }], () => 'r')
+    ok(same(Object.keys(freeRows[0]), ['id', 'key', 'label', 'type', 'unit', 'scale', 'rating', 'vocabulary', 'required']), 'a free-text column gains no key')
+    ok(same(dataset.serializeFields([row({ dimension: 'area', unit: 'm2', scale: 0 })]), [{ key: 'weight', label: 'Weight', type: 'number', required: true, unit: 'm2', scale: 0 }]), 'an unknown dimension is free text')
+    ok(same(dataset.serializeFields([row({ type: 'duration', dimension: 'mass', unitPick: 'kg', unit: '', scale: 0 })]), [{ key: 'weight', label: 'Weight', type: 'duration', required: true, scale: 0 }]), 'only a number column measures')
+    ok(!('dimension' in dataset.fieldsToRows([{ key: 'm', type: 'duration', dimension: 'mass' }], () => 'r')[0]), 'a stored duration with a dimension reads as it was')
+    ok(dataset.detailOf(row({ dimension: 'mass', unitPick: 'lb' })) === 'lb · required' && dataset.detailOf(row({ dimension: 'distance', unitPick: 'km', required: false })) === 'km · optional', 'detailOf a measured row: its unit, no step')
+    ok(dataset.detailOf({ type: 'number', unit: 'kg', scale: 1, required: true }) === 'kg · step 0.1 · required', 'a free-text one as before')
+
+    // ---- rollups ----
+    const fields = [
+      { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
+      { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 },
+    ]
+    const rolled = dataset.serializeRollups([{ label: 'Volume', expr: 'reps * weight', unit: 'kg', scale: 2 }, { label: 'Odd', expr: 'weight + 5', unit: 'kg' }], ['reps', 'weight'], fields)
+    ok(same(rolled, [{ key: 'volume', expr: 'reps * weight', label: 'Volume', dimension: 'mass', unit: 'g' }, { key: 'odd', expr: 'weight + 5', label: 'Odd', unit: 'kg' }]), `a measured rollup writes its dimension and the base unit, no typed unit or scale: ${JSON.stringify(rolled)}`)
+    ok(same(dataset.serializeRollups([{ label: 'Volume', expr: 'reps * weight' }], ['reps', 'weight']), [{ key: 'volume', expr: 'reps * weight', label: 'Volume' }]), 'without its columns, as before')
+    const rr = dataset.rollupsToRows(rolled, () => 'r')
+    ok(same(rr[0], { id: 'r', key: 'volume', label: 'Volume', expr: 'reps * weight' }) && rr[1].unit === 'kg', `a measured rollup's base unit stays out of its row: ${JSON.stringify(rr)}`)
+    ok(same(dataset.serializeRollups([{ ...rr[0], expr: 'weight + reps' }], ['reps', 'weight'], fields), [{ key: 'volume', expr: 'weight + reps', label: 'Volume' }]), 'edited so it no longer measures, it writes no "g"')
+    ok(same(dataset.serializeRollups(rr, ['reps', 'weight'], fields), rolled), 'rollups round-trip')
+
+    // ---- the composer and the printers (a ride, 5230 m) ----
+    const rides = tracker('dataset', 'rides', {
+      name: 'Rides',
+      inputMethod: 'form',
+      fields: [
+        { key: 'route', label: 'Route', type: 'text' },
+        { key: 'dist', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3, required: true },
+        { key: 'laps', label: 'Laps', type: 'number', scale: 0 },
+      ],
+      rollups: [{ key: 'total', label: 'Total', expr: 'laps * dist', dimension: 'distance', unit: 'm' }],
+    })
+    const F = rides.value.fields
+    const e1 = entry(rides, { date: day(-5), fields: [{ key: 'route', text: 'Hill loop' }, { key: 'dist', value: 5230000 }, { key: 'laps', value: 2 }] })
+    const e2 = entry(rides, { date: day(-3), fields: [{ key: 'route', text: 'Long way' }, { key: 'dist', value: 10000000 }] })
+    const R = {
+      metric: { fig: '5.23', unit: 'km', typed: '5.23', best: '10.00 km' },
+      imperial: { fig: '3.25', unit: 'mi', typed: '3.25', best: '6.21 mi' },
+    }
+    for (const system of ['metric', 'imperial']) {
+      pin(system)
+      const r = R[system]
+      ok(dataset.fieldDisplay(F[1], e1.value.fields[1], rides) === `${r.fig} ${r.unit}`, `${system}: fieldDisplay reads ${r.unit}: ${dataset.fieldDisplay(F[1], e1.value.fields[1], rides)}`)
+      ok(dataset.fieldFigure(F[1], e1.value.fields[1], rides) === r.fig, `${system}: fieldFigure is bare`)
+      ok(dataset.fieldHead(F[1], rides) === `Distance (${r.unit})` && dataset.fieldKeyLine(F[1], rides) === `Distance (${r.unit}) *`, `${system}: the head and the label name the reader's unit`)
+      ok(dataset.rowLine(F, e1, { tracker: rides }) === `Hill loop · ${r.fig} ${r.unit} · 2`, `${system}: rowLine: ${dataset.rowLine(F, e1, { tracker: rides })}`)
+      ok(dataset.fieldDisplay(F[2], e1.value.fields[2], rides) === '2' && dataset.fieldHead(F[2], rides) === 'Laps', `${system}: a free-text column beside it as before`)
+      const d = dataset.rowToDraft(F, e1, { tracker: rides })
+      ok(same(d, { route: 'Hill loop', dist: r.typed, laps: '2' }), `${system}: rowToDraft in the reader's unit: ${JSON.stringify(d)}`)
+      ok(same(dataset.draftToFields(F, d, { tracker: rides, seed: e1 }), e1.value.fields), `${system}: saved unchanged, 5230 m stays 5230 m`)
+      ok(same(dataset.missingRequired(F, { route: 'x', dist: '' }, { tracker: rides }), [{ key: 'dist', label: 'Distance' }]) && same(dataset.missingRequired(F, d, { tracker: rides }), []), `${system}: missingRequired`)
+      ok(same(dataset.bestPerField(F, [e1, e2], rides), [`Distance ${r.best}`]), `${system}: bestPerField: ${dataset.bestPerField(F, [e1, e2], rides)}`)
+      const bn = dataset.bestByName(F, [e1, e2], { tracker: rides })
+      ok(bn.length === 2 && bn[0].startsWith(`Long way ${r.best} (`) && bn[1].startsWith(`Hill loop ${r.fig} ${r.unit} (`), `${system}: bestByName compares stored figures: ${JSON.stringify(bn)}`)
+    }
+    pin('imperial')
+    ok(dataset.draftToFields(F, { dist: '3.3' }, { tracker: rides, seed: e1 })[0].value === 5310835, 'imperial: a typed 3.3 mi stores 5310835 (mm)')
+    ok(dataset.draftToFields(F, { dist: '3.25' }, { tracker: rides })[0].value === 5230368, 'without the seed, 3.25 mi is 5230.368 m')
+    pin('metric')
+    ok(dataset.draftToFields(F, { dist: '5.23' }, { tracker: rides, seed: e1 })[0].value === 5230000, 'metric: 5.23 km')
+    // Without a tracker (or for a free-text column): exactly the old words.
+    ok(dataset.fieldDisplay(F[1], e1.value.fields[1]) === '5,230 m' && dataset.fieldHead(F[1]) === 'Distance (m)' && dataset.rowToDraft(F, e1).dist === '5230', 'no tracker, the record as it is')
+    ok(same(dataset.draftToFields(F, { dist: '5230' }), [{ key: 'dist', value: 5230000 }]), 'and typed in its own unit')
+    // The owner's pin: only the owner reads it.
+    const lifts = tracker('dataset', 'lifts', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }] })
+    const lv = { key: 'weight', value: 800000 }
+    pin('metric', 'did:plc:test')
+    ok(dataset.fieldDisplay(lifts.value.fields[0], lv, lifts) === '176.4 lb' && dataset.fieldHead(lifts.value.fields[0], lifts) === 'Weight (lb)', 'the owner reads their pin')
+    pin('metric', 'did:plc:someone')
+    ok(dataset.fieldDisplay(lifts.value.fields[0], lv, lifts) === '80.0 kg', 'everyone else their own system (D-25)')
+    pin('imperial', 'did:plc:someone')
+    ok(dataset.fieldDisplay(lifts.value.fields[0], lv, lifts) === '176.4 lb', 'on either side')
+    U.setUnitsViewer({ did: null })
+    // The headline measure says how to print itself.
+    const hm = dataset.headlineMeasure(F, rides.value.rollups)
+    ok(hm.kind === 'rollup' && same(hm.opts, { field: { rollup: 'total' } }) && same(dataset.headlineMeasure(F, []).opts, { field: 'dist' }), 'headlineMeasure carries its figures opts')
+
+    // ---- quick picks and buildFields for a measured amount ----
+    const km = U.measureOfSpec({ dimension: 'distance' })
+    for (const unit of ['km', 'mi', 'm', 'yd']) {
+      const rows = draftM.deserializePresets([{ id: 'a', label: 'Easy', value: 5000000, op: 'set' }, { id: 'b', value: 1234567, op: 'add' }], 3, { measure: km, unit })
+      const back = draftM.serializePresets(rows, 3, { measure: km, unit })
+      ok(same(back.map((p) => p.value), [5000000, 1234567]) && back[0].label === 'Easy', `${unit}: picks read in the unit and come back to the same integer: ${JSON.stringify(rows.map((r) => r.value))}`)
+    }
+    ok(draftM.deserializePresets([{ value: 5000000 }], 3, { measure: km, unit: 'km' })[0].value === '5', 'a pick in km: "5"')
+    ok(same(draftM.serializePresets([{ id: 'x', value: '30' }], 1), [{ id: 'x', value: 300, op: 'set' }]), 'without a measure, as before')
+    const runDraft = (config, extra = {}) => ({ ...draftM.EMPTY_DRAFT, substrate: 'number', inputMethod: 'value', name: 'Run', config, ...extra })
+    const mc = { dimension: 'distance', unitPick: 'mi', unit: 'km', scale: 2, presets: [{ id: 'p', label: 'Easy', value: '3.1', op: 'set' }] }
+    const imp = draftM.buildFields(runDraft(mc), { now: NOW, system: 'imperial' })
+    ok(deq(imp, { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, presets: [{ id: 'p', value: 4988966, op: 'set', label: 'Easy' }] }), `imperial, picked mi: no pin, picks in metres: ${JSON.stringify(imp)}`)
+    const met = draftM.buildFields(runDraft(mc), { now: NOW, system: 'metric' })
+    ok(met.unitOverride === 'mi' && met.unit === 'm' && met.scale === 3 && met.presets[0].value === 4988966, `metric, picked mi: pinned: ${JSON.stringify(met)}`)
+    const nopick = draftM.buildFields(runDraft({ dimension: 'distance', unitPick: 'kg', presets: [{ id: 'p', value: '5', op: 'set' }] }), { now: NOW, system: 'metric' })
+    ok(!('unitOverride' in nopick) && nopick.presets[0].value === 5000000, 'a pick that is not a unit of it falls back to the system\'s')
+    const conn = draftM.buildFields(runDraft(mc, { connection: { collection: 'app.bsky.feed.post', metric: 'count' } }), { now: NOW, system: 'metric' })
+    ok(!('dimension' in conn) && conn.unit === 'km' && conn.scale === 2, 'a connected draft never measures')
+    for (const im of ['counter', 'toggle', 'rating']) ok(!('dimension' in draftM.buildFields(runDraft(mc, { inputMethod: im }), { now: NOW })), `a ${im} never measures`)
+    const freeRun = draftM.buildFields(runDraft({ unit: ' km ', scale: '1', presets: [{ id: 'p', value: '3', op: 'set' }] }), { now: NOW })
+    ok(same(freeRun, { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, presets: [{ id: 'p', value: 30, op: 'set' }] }), 'a free-text amount as before')
+    const dsRec = draftM.buildFields(
+      { ...draftM.EMPTY_DRAFT, substrate: 'dataset', name: 'Lifts', config: { fields: [{ label: 'Reps', type: 'number' }, row({ dimension: 'mass', unitPick: 'kg' })], rollups: [{ label: 'Volume', expr: 'reps * weight' }] } },
+      { now: NOW, system: 'imperial' },
+    )
+    ok(deq(dsRec.fields[1], { key: 'weight', label: 'Weight', type: 'number', required: true, dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'kg' }) && same(dsRec.rollups, [{ key: 'volume', expr: 'reps * weight', label: 'Volume', dimension: 'mass', unit: 'g' }]), `a form's measured column and its rollup: ${JSON.stringify(dsRec)}`)
+
+    // ---- the read-backs ----
+    pin('imperial')
+    const goalRun = runDraft({ dimension: 'distance', unitPick: 'mi' }, { goal: { type: 'reach', aggregation: 'sum', targetValue: 100000000 } })
+    ok(draftM.previewReading(goalRun) === '62.14 mi' && draftM.summaryLine(goalRun) === 'Run · mi · reach 62.14', `imperial read-backs: ${draftM.previewReading(goalRun)} / ${draftM.summaryLine(goalRun)}`)
+    ok(draftM.previewReading({ ...goalRun, config: { dimension: 'distance', unitPick: 'km' } }) === '100 km', 'in the pick')
+    const rbk = draftM.specReadBack({ ...goalRun, config: { ...goalRun.config, presets: [{ id: 'a', value: '3.1', op: 'set' }] } })
+    ok(rbk.find(([k]) => k === 'unit')[1] === 'mi · distance' && rbk.find(([k]) => k === 'quick picks')[1] === '3.1', `specReadBack: ${JSON.stringify(rbk)}`)
+    const lgoal = { ...draftM.EMPTY_DRAFT, substrate: 'dataset', name: 'Lifts', config: { fields: [{ label: 'Reps', type: 'number' }, row({ dimension: 'mass', unitPick: 'kg' })], rollups: [{ label: 'Volume', expr: 'reps * weight' }] }, goal: { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', targetValue: 4535924 } }
+    ok(draftM.previewReading(lgoal) === '10,000 lb', `a measured rollup goal reads in the owner's unit: ${draftM.previewReading(lgoal)}`)
+    pin('metric')
+
+    // ---- a pasted spec carries the measure ----
+    const mrun = tracker('number', 'mrun', { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, unitOverride: 'mi', presets: [{ id: 'a', label: 'Easy', value: 5000000, op: 'set' }], goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 100000000 } })
+    const txt = spec.serializeSpec(mrun)
+    ok(/\nmeasures: distance\n/.test(txt) && /\nunit pin: mi\n/.test(txt) && /\npreset: Easy = 5000\n/.test(txt), `the spec names the measure, figures in the base unit:\n${txt}`)
+    const parsed = spec.parseSpec(txt)
+    ok(parsed.ok && parsed.errors.length === 0 && parsed.value.config.dimension === 'distance' && parsed.value.config.unitOverride === 'mi', `it parses back: ${JSON.stringify(parsed.errors)}`)
+    for (const system of ['metric', 'imperial']) {
+      const dd = draftM.draftFromSpec(parsed, { system })
+      ok(dd.config.dimension === 'distance' && dd.config.unitPick === 'mi' && !('unit' in dd.config), `${system}: a measured draft in the pin: ${JSON.stringify(dd.config)}`)
+      const rebuilt = draftM.buildFields(dd, { now: NOW, system })
+      const want = { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, presets: [{ value: 5000000, op: 'set', label: 'Easy' }] }
+      if (system === 'metric') want.unitOverride = 'mi'
+      ok(deq({ ...rebuilt, presets: rebuilt.presets.map(({ id, ...p }) => p), goal: undefined, visibility: undefined }, { ...want, goal: undefined, visibility: undefined }) && rebuilt.goal.targetValue === 100000000, `${system}: and rebuilds the record: ${JSON.stringify(rebuilt)}`)
+    }
+    const mcolTxt = spec.serializeSpec(tracker('dataset', 'l', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }] }))
+    ok(mcolTxt.includes('column: Weight - number g (1 dp) measures mass pin lb'), `a measured column's line: ${mcolTxt}`)
+    const mcol = spec.parseSpec(mcolTxt).value.config.fields[0]
+    ok(deq(mcol, { key: 'weight', label: 'Weight', type: 'number', unit: 'g', scale: 1, dimension: 'mass', unitOverride: 'lb' }), `and it parses back: ${JSON.stringify(mcol)}`)
+    const dsd = draftM.draftFromSpec(spec.parseSpec(mcolTxt), { system: 'metric' })
+    ok(dsd.config.fields[0].dimension === 'mass' && dsd.config.fields[0].unitPick === 'lb', 'a measured column comes back as a measured row')
+    const bad = spec.parseSpec('name: x\ninput: value\nmeasures: area\nunit pin: mi').errors
+    ok(bad.length === 2 && bad.every((e) => /^[A-Z]/.test(e) && noEmDash(e)), `an unknown measure is a sentence: ${JSON.stringify(bad)}`)
+    ok(spec.parseSpec('name: x\ninput: counter\nmeasures: distance').errors.length === 1 && !('dimension' in spec.parseSpec('name: x\ninput: counter\nmeasures: distance').value.config), 'only an amount measures')
+    ok(spec.parseSpec('name: x\ninput: value\nmeasures: weight\nunit: kg\ndecimals: 0\npreset: a = 5').value.config.presets[0].value === 50, 'a measure fixes the unit and decimals (weight: grams at 1 place)')
+    ok(spec.parseSpec('column: Feel - rating measures mass').errors.length === 1, 'a rating column never measures')
+    const connected = spec.parseSpec('name: x\ninput: value\nmeasures: distance\nunit: km\nconnection: app.bsky.feed.post count')
+    ok(connected.errors.length === 1 && !('dimension' in connected.value.config) && connected.value.config.unit === 'km', 'a connected one never measures')
+
+    // ---- presets: the explicit ones, on both systems ----
+    for (const system of ['metric', 'imperial']) {
+      pin(system)
+      const runF = draftM.presetFields(PRESETS['athlete-run'], { now: NOW })
+      ok(runF.dimension === 'distance' && runF.unit === 'm' && runF.scale === 3 && runF.goal.targetValue === 100000000 && !('unitOverride' in runF), `${system}: athlete-run: m at 3, 100 km stored in metres: ${JSON.stringify(runF)}`)
+      const rain = draftM.presetFields(PRESETS['farmer-rain'], { now: NOW })
+      ok(rain.dimension === 'length' && rain.unit === 'm' && rain.scale === 4 && (system === 'metric' ? rain.unitOverride === 'mm' : !('unitOverride' in rain)), `${system}: farmer-rain: millimetres pinned on metric only: ${JSON.stringify(rain)}`)
+      const harvest = draftM.presetFields(PRESETS['farmer-harvest'], { now: NOW })
+      ok(harvest.dimension === 'mass' && harvest.unit === 'g' && harvest.scale === 1 && harvest.goal.targetValue === 5000000 && harvest.name === 'Harvest 500 kg', `${system}: farmer-harvest: 500 kg in grams, its name as written`)
+      ok(draftM.presetFields(PRESETS['gardener-harvest'], { now: NOW }).dimension === 'mass', `${system}: gardener-harvest`)
+      const str = draftM.presetFields(PRESETS['athlete-strength'], { now: NOW })
+      const w = str.fields.find((f) => f.key === 'weight')
+      ok(deq(w, { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }), `${system}: athlete-strength's weight column: ${JSON.stringify(w)}`)
+      ok(same(str.rollups, [{ key: 'volume', expr: 'reps * weight', label: 'Volume', dimension: 'mass', unit: 'g' }]), `${system}: its volume is a weight`)
+      ok(str.goal.basis === 'rollup' && str.goal.targetValue === 10000000, `${system}: its 10,000 kg target in grams at scale 0: ${str.goal.targetValue}`)
+      const d = draftM.draftFromPreset(PRESETS['athlete-run'], { now: NOW })
+      ok(d.config.dimension === 'distance' && d.config.unitPick === (system === 'metric' ? 'km' : 'mi') && !('unit' in d.config), `${system}: athlete-run's draft is measured in the owner's unit`)
+      const ideaRun = draftM.draftFromPreset(IDEAS.find((i) => i.key === 'running').preset, { now: NOW })
+      const pickRows = ideaRun.config.presets
+      ok(same(pickRows.map((r) => r.label), ['5 km', '10 km']), `${system}: Running's labels stay as written`)
+      ok(system === 'metric' ? same(pickRows.map((r) => r.value), ['5', '10']) : Math.abs(Number(pickRows[0].value) - 3.10686) < 1e-4, `${system}: its picks read in the owner's unit: ${JSON.stringify(pickRows.map((r) => r.value))}`)
+      ok(same(draftM.buildFields(ideaRun, { now: NOW }).presets.map((p) => p.value), [5000000, 10000000]), `${system}: and store in metres`)
+      for (const id of ['gen-sleep', 'gen-steps', 'writer-words', 'athlete-rhr', 'cook-grocery', 'musician-minutes', 'music-artists']) {
+        ok(!('dimension' in draftM.presetFields(PRESETS[id], { now: NOW })), `${system}: ${id} keeps its own word`)
+      }
+    }
+    ok(presetPickedUnit(PRESETS['farmer-rain'], 'imperial') === 'in' && presetPickedUnit(PRESETS['athlete-run'], 'metric') === 'km' && presetPickedUnit(PRESETS['gen-sleep']) === null, 'presetPickedUnit')
+    ok(presetBaseStored(100, PRESETS['athlete-run']) === 100000000 && presetBaseStored(500, PRESETS['farmer-harvest']) === 5000000, 'presetBaseStored')
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
 })
 
 /* ==========================================================================

@@ -12,6 +12,8 @@
 // it says the standings load when you're online, and coming back online
 // reads them again; a read that didn't come back says so, with Try again.
 // A streak, or a board of days logged, counts days, never the template's unit.
+// A measured challenge (D-24, D-25) reads in the viewer's unit: its figures
+// convert where they print (utils/challengeView.js#readingFormat, groups.js).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, Loading, PrivacyNote, RowIcon, SkeletonRow, Standings } from '../../ui'
@@ -24,8 +26,8 @@ import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { challengeLifecycle } from '../../utils/challenge.js'
-import { challengeWindow, valueFormatter, whenText } from '../../utils/challengeView.js'
-import { challengeColor, fmtFor, rankOrder } from '../../utils/groups.js'
+import { challengeWindow, readingFormat, whenText } from '../../utils/challengeView.js'
+import { challengeColor, challengeMeasured, challengeUnit, fmtFor, rankOrder } from '../../utils/groups.js'
 import { daysFmt, rankLine, whenAsked } from '../../utils/homeModel.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
@@ -72,10 +74,12 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const tracker = trackerByUri(participation.value?.tracker)
   const color = challengeColor(challenge, tracker)
   const status = challengeSelfProgress(challenge)
-  const fmt = valueFormatter(v.substrate, status)
-  // Your figure on a streak is days; on a reach or a limit, the template's unit.
+  const f = readingFormat(v, status)
+  const fmt = f.fmt
+  // Your figure on a streak is days; on a reach or a limit, the template's
+  // unit (a measured one's in the viewer's, even before your status reads).
   const streak = v.goal?.type === 'streak'
-  const unit = streak ? '' : status?.unit || v.template?.unit || ''
+  const unit = streak ? '' : (f.unit ?? (challengeMeasured(v) ? challengeUnit(v) : status?.unit || v.template?.unit || ''))
   const space = spaceOf(challenge)
   const { session } = useAuth()
   const appView = useFriendsAppView()

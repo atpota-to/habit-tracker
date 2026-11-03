@@ -9,6 +9,10 @@
 // ledger is transposed (one row per tracker), keeps the legacy per-day kept
 // count (`ledgerDays`), adds the "This week" column (`weekSummary`) and says
 // its cells in the spec's voice ("1h 06m", "Nothing", "Still to come tonight").
+//
+// A measured amount (D-24, P8.1) prints in its reader's units through the
+// figures adapter (utils/figures.js); what is kept, the pace and the sums stay
+// record numbers in the base unit. A free-text unit prints as it always has.
 
 import { fromStored } from './scale.js'
 import { habitTarget } from './metrics.js'
@@ -17,6 +21,8 @@ import { dayKey, dayName, parseDayKey } from './dates.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { projectSteps } from './project.js'
+import { isMeasured, measuredFigure } from './figures.js'
+import { measuredChange, measuredOf } from './figureHelpers.js'
 
 const scaleOf = (t) => t?.value?.scale || 0
 
@@ -164,6 +170,9 @@ function cellFor(tracker, list) {
     const word = ratingWordOf(tracker, real)
     return { mark: 'figure', figure, text: `${word ? `${word} · ` : ''}${figure}` }
   }
+  // A measured amount: the figure on the tint in its reader's units ("8.76"), its words with the unit.
+  const m = measuredFigure(tracker, real)
+  if (m != null) return { mark: 'figure', figure: measuredFigure(tracker, real, { bare: true }), text: m }
   return { mark: 'figure', figure, text: withUnit(figure, unit) }
 }
 
@@ -247,7 +256,9 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
   const unit = isTime ? '' : tracker.value?.unit || ''
   const input = isTime ? 'clock' : inputMethodOf(tracker) || 'value'
   const values = within.map((e) => realOf(e, scale)).filter((v) => v != null)
-  const fmt = (n) => (isTime ? formatDurationPadded(n) : withUnit(fmtShort(n, scale), unit))
+  // A measured amount reads in its reader's units; the sums stay record numbers.
+  const measured = !isTime && isMeasured(tracker)
+  const fmt = (n) => (isTime ? formatDurationPadded(n) : measured ? measuredFigure(tracker, n, { trim: true }) : withUnit(fmtShort(n, scale), unit))
   const sum = values.reduce((a, b) => a + b, 0)
 
   if (input === 'rating') {
@@ -257,6 +268,7 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
   if (g?.type === 'reach' && g.targetValue != null && input !== 'toggle') {
     const target = fromStored(Number(g.targetValue) || 0, scale)
     if (freq === 'weekly' && g.aggregation === 'sum') {
+      if (measured) return measuredOf(tracker, sum, target)
       return isTime ? `${formatDurationPadded(sum)} of ${formatDurationPadded(target)}` : withUnit(`${fmtFigure(sum, scale)} of ${fmtShort(target, scale)}`, unit)
     }
     if (freq === 'daily') {
@@ -271,11 +283,18 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
   }
   if (!values.length) return ''
   if (input === 'value' && !isTime) {
+    if (measured) {
+      if (values.length === 1) return measuredFigure(tracker, values[0])
+      // The change its reader reads: nothing when it prints as nothing (20 g is "0.0 kg").
+      const ch = measuredChange(tracker, values[0], values[values.length - 1])
+      return ch.zero ? 'No change' : `${ch.sign}${ch.text}`
+    }
     if (values.length === 1) return withUnit(fmtFigure(values[0], scale), unit)
     const diff = Math.round((values[values.length - 1] - values[0]) * 10 ** scale) / 10 ** scale
     if (diff === 0) return 'No change'
     return withUnit(`${diff > 0 ? '+' : '−'}${fmtFigure(Math.abs(diff), scale)}`, unit)
   }
+  if (measured) return measuredFigure(tracker, sum)
   return isTime ? formatDurationPadded(sum) : withUnit(fmtFigure(sum, scale), unit)
 }
 

@@ -306,6 +306,12 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       color: t.color || tr.color || '',
       unit: t.unit || tr.unit || '',
       scale: t.scale || tr.scale || 0,
+      // A measured amount converts for each reader (D-24, D-25), read from the
+      // record: a select naming a column sql/025 adds would fail (42703) until
+      // it deploys, and every card would lose its tracker's name and colour.
+      // A connected tracker never measures (utils/units.js#measureOf).
+      ...(tr.dimension && !tr.connection ? { dimension: tr.dimension } : {}),
+      ...(tr.unitOverride && !tr.connection ? { unitOverride: tr.unitOverride } : {}),
       goal: tr.goal || null, // a counter's daily target ("Water 8 of 8")
       rating: tr.rating || null, // the rating's own words
       date: e.entry_date,

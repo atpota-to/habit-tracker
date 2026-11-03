@@ -6,7 +6,11 @@
  * utils/exportData.js (Download my data and one tracker's CSV, P6.17),
  * utils/agentInstructions.js#loggableTrackers (which trackers Agent access
  * names) and hooks/useYouBack.js#backParent (where a page under You says
- * Back goes).
+ * Back goes). Units (D-24, D-25, P8.1): the Units row's words and choices,
+ * utils/measureRecord.js#cleanMeasure (a measure only where it measures),
+ * a measured guardrail's message, a measured tracker's CSV and its Agent
+ * access guidance, and the store's units actions (setUnits, a create, a
+ * connect, a challenge clone), each with the units viewer pinned.
  *
  * Runs against the preview fixture (scripts/preview/fixture.mjs, Alex
  * Rivera's account) at the artboards' moment, Sunday 18 October 2026, 20:20,
@@ -16,6 +20,8 @@
  *   node scripts/check-you.mjs     → exits 0, prints a line per check
  */
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 if (process.env.CHECK_YOU_CHILD !== '1') {
@@ -54,6 +60,9 @@ const { exportDocument, trackerCsv } = await import('../src/utils/exportData.js'
 const N = await import('../src/utils/youNotifications.js')
 const B = await import('../src/hooks/useYouBack.js')
 const AI = await import('../src/utils/agentInstructions.js')
+const U = await import('../src/utils/units.js')
+const M = await import('../src/utils/measureRecord.js')
+const G = await import('../src/utils/guardrails.js')
 
 let failed = 0
 let passed = 0
@@ -148,6 +157,9 @@ check('no em dashes and no exclamation marks in any copy', () => {
     Y.agentTrackersWords(7),
     Y.agentSpaceWords(1),
     Y.agentSpaceWords(2),
+    ...Y.unitsChoices().flatMap((c) => [c.title, c.description]),
+    Y.unitsWord('metric'),
+    Y.unitsWord('imperial'),
   ]
   for (const t of texts) {
     ok(!/[—!]/.test(t), `"${t}"`)
@@ -433,6 +445,405 @@ check('a failed version check never says "latest"', () => {
   ok(/Couldn’t check/.test(Y.updateCheckWords(null)) && !/latest/.test(Y.updateCheckWords(null)))
   ok(!/everything/i.test(Y.YOUR_DATA_WORDS) && /replies/i.test(Y.YOUR_DATA_WORDS), 'Your data says what the file holds, and what it doesn\'t')
 })
+
+// ---------------------------------------------------------------- units (D-24, D-25, P8.1)
+// Each block pins whose units it reads in (utils/units.js#setUnitsViewer) and
+// resets it after, as check-units does: unpinned, Node's own locale decides.
+const pinUnits = (system, did = PREVIEW_DID) => U.setUnitsViewer({ system, did })
+const unpinUnits = () => U.setUnitsViewer({ system: null, did: null })
+const NUM = `at://${PREVIEW_DID}/to.atpota.tracker.number`
+const measuredRun = (extra = {}) => ({ substrate: 'number', uri: `${NUM}/run`, value: { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, ...extra } })
+
+check('the Units row: Metric or Imperial, the device’s region until the account chooses (D-24)', () => {
+  eq(Y.unitsOf({ units: 'imperial' }), 'imperial')
+  eq(Y.unitsOf({ units: 'metric' }), 'metric')
+  eq(Y.unitsOf({}), U.systemFromPreference(undefined), 'not chosen: the device’s region')
+  eq(Y.unitsOf(null), U.systemFromPreference(undefined), 'no record yet: the device’s region')
+  eq(Y.unitsOf({ units: 'furlongs' }), U.systemFromPreference(undefined), 'a word it doesn’t know: the device’s region')
+  ok(U.SYSTEMS.includes(Y.unitsOf(prefs)), `the fixture reads a system (${Y.unitsOf(prefs)})`)
+  eq(Y.unitsWord('metric'), 'Metric')
+  eq(Y.unitsWord('imperial'), 'Imperial')
+  eq(Y.unitsWord('nonsense'), 'Metric')
+  eq(Y.unitsChoices(), [
+    { value: 'metric', title: 'Metric', description: 'km, kg, °C' },
+    { value: 'imperial', title: 'Imperial', description: 'mi, lb, °F' },
+  ])
+  eq(Y.unitsChoices().map((c) => c.value), U.SYSTEMS, 'one choice per system, in its order')
+  for (const c of Y.unitsChoices()) {
+    const sys = c.value
+    const shown = c.description.split(', ')
+    eq(shown, [U.DIMENSIONS.distance[sys], U.DIMENSIONS.mass[sys], U.DIMENSIONS.temperature[sys]], `${c.title} names the units it reads in`)
+  }
+})
+
+check('the Units row sits after Theme on You and Settings; its sheet writes through setUnits, and until chosen a press on the shown default writes it', () => {
+  const src = readFileSync(new URL('../src/screens/settings/SettingsRows.jsx', import.meta.url), 'utf8')
+  const at = (id) => src.indexOf(`{ id: '${id}', group:`)
+  ok(at('theme') > 0 && at('theme') < at('units') && at('units') < at('keys'), 'between Theme and Keyboard shortcuts, in the same group')
+  ok(/\{ id: 'units', group: 'device', title: 'Units', value: when\(unitsWord\(unitsOf\(p\)\)\), \.\.\.opens\('units'\) \}/.test(src), 'its value is blank until the first load, then Metric or Imperial')
+  ok(/<UnitsSheet open=\{sheet === 'units'\} onClose=\{close\} preferences=\{p\} \/>/.test(src), 'the Units row opens its sheet')
+  ok(/function UnitsSheet\(/.test(src) && /title="Units"\s+footer=/.test(src) && /<ChoiceGroup legend="Units" hideLegend value=\{shown\} onChange=\{\(v\) => setUnits\(v\)\}>/.test(src), 'the sheet: no description, no note; a choice writes')
+  ok(/const chosen = options\.some\(\(o\) => o\.value === preferences\?\.units\)/.test(src) && /const pick = !chosen && o\.value === shown \? \(\) => setUnits\(o\.value\) : undefined/.test(src) && /onKeyUp=\{pick && \(\(e\) => e\.key === ' ' && pick\(\)\)\}/.test(src), 'until chosen, a press (a click or Space) on the shown default writes it; nothing else does')
+})
+
+check('cleanMeasure: a measure only where it measures (P8.1 rule 3)', () => {
+  const water = { name: 'Water', inputMethod: 'counter', unit: 'glasses', scale: 0 }
+  ok(M.cleanMeasure('number', water) === water, 'a free-text counter: the same object')
+  const sleep = { name: 'Sleep', inputMethod: 'value', unit: 'hrs', scale: 1 }
+  ok(M.cleanMeasure('number', sleep) === sleep, 'a free-text amount: the same object')
+  const run = measuredRun().value
+  ok(M.cleanMeasure('number', run) === run, 'a clean measure: the same object')
+  const pool = { ...run, unitOverride: 'yd' }
+  ok(M.cleanMeasure('number', pool) === pool, 'a pin of its own dimension stays')
+  ok(M.cleanMeasure('number', { dimension: 'distance', unit: 'm', scale: 3 }).dimension === 'distance', 'no input method (a seed, a paste) still measures')
+  eq(M.cleanMeasure('number', { ...run, unit: 'km', scale: 2 }), run, 'the base unit and scale are forced')
+  const bad = { ...run, unitOverride: 'kg' }
+  eq(M.cleanMeasure('number', bad), run, 'a pin from another dimension is dropped')
+  ok(bad.unitOverride === 'kg', 'the input is never changed')
+  eq(M.cleanMeasure('number', { ...run, inputMethod: 'counter', unitOverride: 'mi' }), { name: 'Run', inputMethod: 'counter', unit: 'm', scale: 3 }, 'a counter drops both keys')
+  for (const input of ['toggle', 'rating']) ok(!('dimension' in M.cleanMeasure('number', { ...run, inputMethod: input })), `a ${input} never measures`)
+  const connected = M.cleanMeasure('number', { ...run, unitOverride: 'mi', connection: { collection: 'app.bsky.feed.post', metric: 'count' } })
+  ok(!('dimension' in connected) && !('unitOverride' in connected) && connected.connection.collection === 'app.bsky.feed.post', 'a connection drops both and keeps the connection')
+  eq(M.cleanMeasure('number', { inputMethod: 'value', dimension: 'parsecs', unitOverride: 'pc', unit: 'pc', scale: 0 }), { inputMethod: 'value', unit: 'pc', scale: 0 }, 'an unknown dimension drops both')
+
+  const lift = {
+    name: 'Lift',
+    inputMethod: 'form',
+    fields: [
+      { key: 'exercise', type: 'text' },
+      { key: 'weight', type: 'number', dimension: 'mass', unit: 'kg', scale: 2, unitOverride: 'lb' },
+      { key: 'reps', type: 'number', unit: 'reps', scale: 0 },
+      { key: 'time', type: 'duration', dimension: 'distance', unitOverride: 'km' },
+      { key: 'load', dimension: 'mass', unit: 'g', scale: 1 },
+    ],
+    rollups: [
+      { key: 'volume', expr: 'reps * weight', dimension: 'mass', unitOverride: 'lb' },
+      { key: 'odd', expr: 'reps', dimension: 'parsecs' },
+      { key: 'sets', expr: 'reps' },
+    ],
+  }
+  const c = M.cleanMeasure('dataset', lift)
+  eq(c.fields[1], { key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }, 'a number column: base unit and scale, its pin kept')
+  ok(c.fields[0] === lift.fields[0] && c.fields[2] === lift.fields[2], 'free-text columns untouched')
+  eq(c.fields[3], { key: 'time', type: 'duration' }, 'a duration column never measures')
+  ok(c.fields[4] === lift.fields[4], 'a column with no type is a number column')
+  eq(c.rollups, [{ key: 'volume', expr: 'reps * weight', dimension: 'mass' }, { key: 'odd', expr: 'reps' }, { key: 'sets', expr: 'reps' }], 'a rollup never pins, and only a known dimension stays')
+  ok(c.rollups[2] === lift.rollups[2], 'an untouched rollup is the same object')
+  const plain = { name: 'Lift', inputMethod: 'form', fields: [{ key: 'reps', type: 'number', unit: 'reps', scale: 0 }], rollups: [{ key: 'sets', expr: 'reps' }] }
+  ok(M.cleanMeasure('dataset', plain) === plain, 'a free-text form: the same object')
+  eq(M.cleanMeasure('dataset', { ...plain, dimension: 'mass' }), plain, 'a form measures by its columns, never at the top')
+
+  const darts = { name: 'Darts', roundFields: [{ key: 'points', type: 'number', dimension: 'mass', unitOverride: 'lb' }, { key: 'darts', type: 'number' }] }
+  const g = M.cleanMeasure('game', darts)
+  eq(g.roundFields, [{ key: 'points', type: 'number' }, { key: 'darts', type: 'number' }], 'a game’s round columns never measure')
+  ok(g.roundFields[1] === darts.roundFields[1], '…and the untouched one is the same object')
+  for (const sub of ['time', 'list', 'project']) {
+    const v = { name: 'X', unit: 'min' }
+    ok(M.cleanMeasure(sub, v) === v, `${sub}: nothing to drop, the same object`)
+    eq(M.cleanMeasure(sub, { ...v, dimension: 'distance', unitOverride: 'mi' }), v, `${sub}: never measures`)
+  }
+  ok(M.cleanMeasure(undefined, run) === run && M.cleanMeasure('number', null) === null, 'no substrate or no record: as given')
+})
+
+check('a guardrail says a measured bound in the reader’s unit; the bound stays a stored base integer', () => {
+  const run = measuredRun({ entry: { min: 2000000, max: 50000000 } })
+  const e = run.value.entry
+  try {
+    pinUnits('metric')
+    eq(G.checkGuardrail(e, 1000000, 3, 'm', run), { ok: false, message: 'Below the minimum of 2 km' })
+    eq(G.checkGuardrail(e, 60000000, 3, 'm', run), { ok: false, message: 'Over the daily cap of 50 km' })
+    eq(G.checkGuardrail(e, 2000000, 3, 'm', run), { ok: true }, 'exactly the minimum passes: compared on stored integers')
+    eq(G.checkGuardrail(e, 50000000, 3, 'm', run), { ok: true }, 'exactly the cap passes')
+    pinUnits('imperial')
+    eq(G.checkGuardrail(e, 1000000, 3, 'm', run), { ok: false, message: 'Below the minimum of 1.24 mi' })
+    eq(G.checkGuardrail(e, 60000000, 3, 'm', run), { ok: false, message: 'Over the daily cap of 31.07 mi' })
+    const pool = measuredRun({ unitOverride: 'yd', entry: { max: 1508760 } })
+    eq(G.checkGuardrail(pool.value.entry, 2000000, 3, 'm', pool), { ok: false, message: 'Over the daily cap of 1,650 yd' }, 'the owner reads their pin')
+    // Free text is word for word what it was, with or without the tracker.
+    const sleep = { uri: `${NUM}/sleep`, value: { name: 'Sleep', inputMethod: 'value', unit: 'hrs', scale: 1, entry: { min: 40, max: 120 } } }
+    for (const t of [undefined, null, sleep]) {
+      eq(G.checkGuardrail(sleep.value.entry, 130, 1, 'hrs', t), { ok: false, message: 'Over the daily cap of 12 hrs' })
+      eq(G.checkGuardrail(sleep.value.entry, 30, 1, 'hrs', t), { ok: false, message: 'Below the minimum of 4 hrs' })
+      eq(G.checkGuardrail({ max: 5 }, 6, 0, '', t), { ok: false, message: 'Over the daily cap of 5' }, 'no unit, no trailing space')
+    }
+    eq(G.checkGuardrail(null, 99, 0, '', run), { ok: true })
+  } finally {
+    unpinUnits()
+  }
+})
+
+check('a measured tracker’s CSV is in the exporter’s units, the unit in each head (D-25)', () => {
+  const entries = [
+    { value: { date: '2026-10-15', value: 5230000, note: 'easy, 5k' } },
+    { value: { date: '2026-10-16', value: 10000000, auto: false } },
+  ]
+  try {
+    pinUnits('metric')
+    let lines = trackerCsv(measuredRun(), entries).split('\n')
+    eq(lines[0], 'date,value (km),unit,note,auto,backfill')
+    eq(lines[1], '2026-10-15,5.23,km,"easy, 5k",,', 'metres become km, the note as written')
+    eq(lines[2], '2026-10-16,10,km,,,', 'no padding to the screen’s places')
+    pinUnits('imperial')
+    lines = trackerCsv(measuredRun(), entries).split('\n')
+    eq(lines[0], 'date,value (mi),unit,note,auto,backfill')
+    eq(lines[1], '2026-10-15,3.2497713354,mi,"easy, 5k",,', 'miles, at full precision less float noise')
+    pinUnits('metric')
+    lines = trackerCsv(measuredRun({ unitOverride: 'yd' }), entries).split('\n')
+    eq(lines[0], 'date,value (yd),unit,note,auto,backfill', 'the exporter owns it: their pin')
+    eq(lines[1], '2026-10-15,5719.59755031,yd,"easy, 5k",,')
+    // Free text: as stored, the head as it was.
+    eq(trackerCsv({ substrate: 'number', uri: `${NUM}/w`, value: { name: 'Run', scale: 1, unit: 'km' } }, [{ value: { date: '2026-10-15', value: 80 } }]), 'date,value,unit,note,auto,backfill\n2026-10-15,8,km,,,')
+
+    const lift = {
+      substrate: 'dataset',
+      uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`,
+      value: {
+        name: 'Lift',
+        inputMethod: 'form',
+        fields: [
+          { key: 'exercise', type: 'text' },
+          { key: 'reps', type: 'number', unit: 'reps', scale: 0 },
+          { key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 },
+        ],
+      },
+    }
+    const rows = [{ value: { date: '2026-10-17', createdAt: '2026-10-17T07:30:00.000Z', fields: [{ key: 'exercise', text: 'Squat' }, { key: 'reps', value: 5 }, { key: 'weight', value: 1005000 }] } }]
+    pinUnits('metric')
+    lines = trackerCsv(lift, rows).split('\n')
+    eq(lines[0], 'date,time,exercise,reps,weight (kg),note', 'a measured column names its unit')
+    eq(lines[1], '2026-10-17,08:30:00,Squat,5,100.5,')
+    pinUnits('imperial')
+    lines = trackerCsv(lift, rows).split('\n')
+    eq(lines[0], 'date,time,exercise,reps,weight (lb),note')
+    eq(lines[1], '2026-10-17,08:30:00,Squat,5,221.564573496,')
+  } finally {
+    unpinUnits()
+  }
+})
+
+check('agent access says what a measured tracker or column stores, from utils/units.js', () => {
+  const did = 'did:plc:x'
+  const T = (substrate, rkey, value) => ({ substrate, uri: `at://${did}/to.atpota.tracker.${substrate}/${rkey}`, value })
+  const ts = [
+    T('number', 'run', { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }),
+    T('number', 'swim', { name: 'Swim', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, unitOverride: 'yd' }),
+    T('number', 'temp', { name: 'Temperature', inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2 }),
+    T('number', 'water', { name: 'Water', inputMethod: 'value', unit: 'glasses', scale: 1 }),
+    T('number', 'cups', { name: 'Cups', inputMethod: 'counter', unit: 'cups' }),
+    T('dataset', 'lift', { name: 'Lift', inputMethod: 'form', fields: [{ key: 'exercise', type: 'text' }, { key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }, { key: 'reps', type: 'number' }] }),
+    T('dataset', 'notes', { name: 'Notes', inputMethod: 'form', fields: [{ key: 'reps', type: 'number' }] }),
+  ]
+  const row = (doc, name) => doc.split('\n').find((l) => l.startsWith(`| ${name} |`)) || ''
+  try {
+    pinUnits('imperial', did)
+    const doc = AI.buildAgentInstructions({ handle: 'x.test', did, trackers: ts })
+    const run = row(doc, 'Run')
+    ok(/measures distance: `value` = round\(m × 1000\), metres \(`m`\) at scale 3/.test(run), `Run says what it stores: ${run}`)
+    ok(run.includes('1 km = 1000 m, 1 mi = 1609.344 m, 1 yd = 0.9144 m'), 'each unit it takes, with its factor')
+    ok(run.includes('e.g. 2.5 mi → 4023360'), 'an example in the unit the owner reads')
+    ok(/ask which/.test(run) && !/unitOverride/.test(run), 'ask for a missing unit; no pin to mention')
+    const swim = row(doc, 'Swim')
+    ok(swim.includes('e.g. 2.5 yd → 2286') && swim.includes('`unitOverride` (yd) is only how I read it, never what is stored'), `a pin is how I read it, never what is stored: ${swim}`)
+    ok(row(doc, 'Temperature').includes('°C = (°F − 32) ÷ 1.8'), 'temperature is affine')
+    eq(row(doc, 'Water'), '| Water | number | value | `at://did:plc:x/to.atpota.tracker.number/water` | scaled integer = round(value × 10) (scale 1, unit glasses; e.g. 2.5 glasses → 25) |', 'a free-text amount keeps today’s sentence')
+    eq(row(doc, 'Cups').split(' | ').at(-1), "the day's count — a non-negative integer (e.g. 1, 2, 3…); `0` clears it (scale 0) |", 'a counter keeps today’s sentence')
+    const lift = row(doc, 'Lift')
+    ok(lift.includes('`weight` measures weight: grams (`g`) at scale 1, e.g. 2.5 lb → 11340') && !lift.includes('`reps` measures'), `the measured column is named: ${lift}`)
+    eq(row(doc, 'Notes').split(' | ').at(-1), 'append a row (TID rkey); **omit `value`** — the data goes in `fields[]`; see the dataset section |', 'a free-text form keeps today’s sentence')
+    ok(doc.includes('### Measured trackers and columns'), 'the measured paragraph')
+    ok(doc.includes('`distance` and `elevation`: `m` at scale 3') && doc.includes('`length`: `m` at scale 4') && doc.includes('`mass`: `g` at scale 1') && doc.includes('`temperature`: `°C` at scale 2') && doc.includes('`speed`: `m/s` at scale 3'), 'every base and scale')
+    for (const id of U.DIMENSION_ORDER) for (const u of U.DIMENSIONS[id].units) if (u !== U.DIMENSIONS[id].base) ok(doc.includes(`${u} `), `the paragraph converts ${u}`)
+    ok(doc.includes('"value": 1005 }') && !doc.includes('1005000'), 'the example row stays a free-text one: nothing there claims a column measures')
+    ok(doc.includes('(the example above has none). On Lift, `weight` measures weight: grams (`g`) at scale 1, e.g. 2.5 lb → 11340'), 'the dataset section names the account’s own measured column')
+    const free = AI.buildAgentInstructions({ did, trackers: ts.filter((t) => ['Water', 'Notes'].includes(t.value.name)) })
+    ok(free.includes('  toggle is 1/0).\n- `text` columns') && !free.includes('the example above has none'), 'with no measured column the dataset section reads as before')
+    pinUnits('metric', did)
+    ok(row(AI.buildAgentInstructions({ did, trackers: ts }), 'Run').includes('e.g. 2.5 km → 2500000'), 'on metric the example is in km')
+    ok(row(AI.buildAgentInstructions({ did, trackers: ts }), 'Swim').includes('e.g. 2.5 yd → 2286'), 'the owner’s pin wins on any system')
+  } finally {
+    unpinUnits()
+  }
+})
+
+// The store's units actions, run for real: bundled (esbuild, as check-shell
+// does) with its outbox in memory and its toasts recorded, signed in as the
+// fixture's account against an agent that answers every read empty.
+{
+  let esbuild = null
+  try {
+    esbuild = await import('esbuild')
+  } catch {
+    esbuild = null
+  }
+  if (!esbuild) console.log('skip  the store’s units actions  (esbuild is not installed)')
+  else {
+    const ROOT = fileURLToPath(new URL('..', import.meta.url))
+    const stubs = {
+      'src/state/outbox.js': `
+const ops = (globalThis.__youOps = new Map())
+export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
+export async function addOp(op) { ops.set(op.key, op) }
+export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
+export async function deleteOp(key) { ops.delete(key) }
+export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
+export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
+export async function getOp(key) { return ops.get(key) }
+export async function countOps(did) { return (await getOps(did)).length }`,
+      'src/state/toastStore.js': `
+const T = (globalThis.__youToasts = [])
+let n = 0
+export function pushToast(message, type = 'info') { const id = ++n; T.push({ id, message, type }); return id }
+export function dismissToast(id) { const i = T.findIndex((t) => t.id === id); if (i >= 0) T.splice(i, 1) }
+export function toastShowing(id) { return T.some((t) => t.id === id) }
+export const useToasts = () => T`,
+    }
+    const custom = Object.fromEntries(Object.entries(stubs).map(([k, v]) => [path.join(ROOT, k), v]))
+    let store = null
+    try {
+      const out = await esbuild.build({
+        stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-you-store.js' },
+        bundle: true,
+        write: false,
+        format: 'esm',
+        platform: 'node',
+        logLevel: 'silent',
+        define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+        plugins: [
+          {
+            name: 'store-stubs',
+            setup(build) {
+              build.onResolve({ filter: /^\./ }, async (args) => {
+                if (args.pluginData?.skip) return undefined
+                const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+                return custom[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+              })
+              build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: custom[a.path], loader: 'js' }))
+            },
+          },
+        ],
+      })
+      store = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+    } catch (e) {
+      check('the store bundles', () => {
+        throw e
+      })
+    }
+    if (store) {
+      const ops = globalThis.__youOps
+      const toasts = globalThis.__youToasts
+      const nav0 = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+      Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, language: 'en-GB' }, configurable: true, writable: true })
+      const settle = () => new Promise((r) => setTimeout(r, 30))
+      const empty = async () => ({ data: { records: [], collections: [] } })
+      // A first run: every singleton reads as absent (the PDS's own words).
+      const none = async () => {
+        throw Object.assign(new Error('Could not locate record'), { status: 400, error: 'RecordNotFound' })
+      }
+      const ok200 = async () => ({ data: {} })
+      // What reached the PDS, last write wins: a record as the drain sent it.
+      const written = new Map()
+      const putRecord = async (a) => {
+        written.set(`${a.collection}::${a.rkey}`, a.record)
+        return { data: {} }
+      }
+      const repo = { listRecords: empty, describeRepo: empty, getRecord: none, putRecord, deleteRecord: ok200, createRecord: putRecord }
+      const agent = { com: { atproto: { repo, space: { putRecord, deleteRecord: ok200 } } } }
+      // A write still queued is newer than the last one the PDS took.
+      const put = (collection, rkey) => ops.get(`${PREVIEW_DID}::to.atpota.tracker.${collection}::${rkey}`)?.record || written.get(`to.atpota.tracker.${collection}::${rkey}`)
+      try {
+        store.initTrackers(agent, PREVIEW_DID, 'alex.test')
+        await settle()
+        const results = []
+        const step = async (name, fn) => {
+          try {
+            await fn()
+            results.push([name, null])
+          } catch (e) {
+            results.push([name, e])
+          }
+        }
+
+        await step('setUnits writes preferences.units, and only a system it knows', async () => {
+          await store.setUnits('furlongs')
+          eq(store.getTrackerState().preferences?.value?.units, undefined, 'an unknown system writes nothing')
+          await store.setUnits('imperial')
+          eq(store.getTrackerState().preferences.value.units, 'imperial')
+          await store.flush()
+          eq(put('preferences', 'self')?.units, 'imperial', 'it reaches the PDS through the outbox')
+        })
+
+        let run = null
+        await step('a created tracker keeps a measure only where it measures', async () => {
+          run = await store.createTracker('number', { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'km', scale: 2, unitOverride: 'yd', entry: { max: 50000000 } })
+          const v = put('number', run.rkey)
+          eq([v.dimension, v.unit, v.scale, v.unitOverride], ['distance', 'm', 3, 'yd'], 'the base unit and scale; the owner’s pin kept')
+          const cups = await store.createTracker('number', { name: 'Cups', inputMethod: 'counter', unit: 'cups', dimension: 'volume' })
+          ok(!('dimension' in put('number', cups.rkey)), 'a counter never measures')
+          const water = await store.createTracker('number', { name: 'Water', inputMethod: 'value', unit: 'glasses', scale: 0 })
+          eq(Object.keys(put('number', water.rkey)).sort(), ['$type', 'createdAt', 'inputMethod', 'name', 'scale', 'unit', 'updatedAt', 'visibility'], 'a free-text tracker: no new key')
+        })
+
+        await step('a guardrail toast reads the owner’s pin, then the bound stays in metres', async () => {
+          toasts.length = 0
+          const res = await store.logNumber(run, 60000000)
+          eq(res, { ok: false })
+          eq(toasts.map((t) => t.message), ['Over the daily cap of 54,681 yd'], 'the owner reads their pin (50 km in yards)')
+          await store.updateTracker(run, { unitOverride: undefined })
+          toasts.length = 0
+          await store.editDay(store.getTrackerState().trackers.find((t) => t.uri === run.uri), '2026-10-17', 60000000)
+          eq(toasts.map((t) => t.message), ['Over the daily cap of 31.07 mi'], 'unpinned, the account’s Imperial')
+        })
+
+        await step('connecting a tracker, or making it a counter, drops its measure', async () => {
+          await store.updateTracker(run, { unitOverride: 'yd' })
+          eq(put('number', run.rkey).unitOverride, 'yd')
+          await store.updateTracker(run, { name: 'Long run' })
+          eq([put('number', run.rkey).dimension, put('number', run.rkey).unitOverride], ['distance', 'yd'], 'an unrelated edit keeps it')
+          await store.updateTracker(run, { connection: { collection: 'app.bsky.feed.post', metric: 'count' } })
+          let v = put('number', run.rkey)
+          ok(!('dimension' in v) && !('unitOverride' in v) && v.connection, 'connected: no dimension, no pin')
+          const ride = await store.createTracker('number', { name: 'Ride', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 })
+          await store.updateTracker(ride, { inputMethod: 'counter' })
+          v = put('number', ride.rkey)
+          ok(!('dimension' in v) && v.inputMethod === 'counter', 'a counter: no dimension')
+          const water = store.getTrackerState().trackers.find((t) => t.value.name === 'Water')
+          const before = JSON.stringify({ ...put('number', water.rkey), updatedAt: 0 })
+          await store.updateTracker(water, { name: 'Water' })
+          eq(JSON.stringify({ ...put('number', water.rkey), updatedAt: 0 }), before, 'a free-text tracker writes what it wrote')
+        })
+
+        await step('joining by a clone copies the dimension, never a pin', async () => {
+          const ch = (template, substrate = 'number') => ({
+            uri: `at://did:plc:mira/to.atpota.tracker.challenge/${substrate}${Object.keys(template).length}`,
+            rkey: 'c',
+            value: { name: '100 km in November', substrate, goal: { type: 'reach', targetValue: 100000000, aggregation: 'sum' }, template },
+          })
+          const t = await store.joinChallengeByClone(ch({ inputMethod: 'value', dimension: 'distance', unit: 'km', scale: 1, unitOverride: 'mi' }), 'Alex')
+          const v = put('number', t.rkey)
+          eq([v.dimension, v.unit, v.scale, v.unitOverride, v.goal.targetValue], ['distance', 'm', 3, undefined, 100000000], 'base unit and scale, no pin, the target already in base')
+          const counted = await store.joinChallengeByClone(ch({ inputMethod: 'counter', dimension: 'distance', unit: 'laps', scale: 0 }), 'Alex')
+          const k = put('number', counted.rkey)
+          eq([k.unit, k.scale, 'dimension' in k], ['laps', 0, false], 'a counter template never measures, its unit as written')
+          const free = await store.joinChallengeByClone(ch({ inputMethod: 'value', unit: 'km', scale: 1 }), 'Alex')
+          const f = put('number', free.rkey)
+          eq([f.unit, f.scale, 'dimension' in f], ['km', 1, false], 'a free-text template as today')
+          const form = await store.joinChallengeByClone(ch({ inputMethod: 'form', dimension: 'mass', fields: [{ key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }] }, 'dataset'), 'Alex')
+          const d = put('dataset', form.rkey)
+          eq([d.dimension, d.fields[0].dimension, d.fields[0].unitOverride], [undefined, 'mass', undefined], 'a form’s columns keep their dimension and lose any pin')
+        })
+
+        for (const [name, err] of results)
+          check(`store · ${name}`, () => {
+            if (err) throw err
+          })
+      } finally {
+        store.resetTrackers?.()
+        if (nav0) Object.defineProperty(globalThis, 'navigator', nav0)
+        else delete globalThis.navigator
+      }
+    }
+  }
+}
 
 // ---------------------------------------------------------------- notifications
 check('a notification row: short title, the reply\'s words under it, then when', () => {

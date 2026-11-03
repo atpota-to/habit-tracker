@@ -5,14 +5,18 @@
 import { SUBSTRATE_ORDER, isChallengeEligible, substrateOf } from '../constants/kinds.js'
 import { spaceOfUri } from './spaceUri.js'
 import { astVars, rollupAstsFor } from './dataset.js'
+import { isDimension, measureFields } from './units.js'
+import { figureUnit, isMeasured, measureFor } from './figures.js'
 
 // A short human label for how a challenge ranks participants, derived from its
-// substrate + goal (parallels src/utils/goals.js goal types).
+// substrate + goal (parallels src/utils/goals.js goal types). A measured
+// template's unit is the reader's ("Most km", "Most mi"): its template is a
+// bare spec with no uri, so nobody reads a pin.
 export function rankDescriptor(value) {
   if (!value) return 'Shared'
   if (value.substrate === 'project') return 'Most milestones'
   const goal = value.goal
-  const unit = value.template?.unit || ''
+  const unit = figureUnit(value.template || {})
   const t = goal?.type
   if (!t) return 'Track together'
   if (t === 'streak') return 'Longest streak'
@@ -98,8 +102,12 @@ export function rankParticipants(rows) {
  * tracker also carries that tracker's `icon` (see `buildTemplate`): the
  * lexicon's `#template` does not declare it, but `joinChallengeByClone` reads
  * `template.icon` when the challenge has no icon of its own.
+ *
+ * A measured one (D-24) names its `dimension`, with the base `unit` and
+ * `scale`, and never a pin (`unitOverride`): everyone reads it in their own
+ * units (D-25), on the template and on its columns and totals alike.
  */
-export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']
+export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']
 
 /**
  * The substrates a new challenge may use: `isChallengeEligible` minus `game`,
@@ -108,10 +116,23 @@ export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'rating', 'vocabul
  */
 export const CHALLENGE_SUBSTRATES = SUBSTRATE_ORDER.filter((s) => s !== 'game' && isChallengeEligible({ substrate: s }))
 
+// A column or total without its owner's pin.
+const unpinned = (x) => {
+  if (!x || typeof x !== 'object' || x.unitOverride === undefined) return x
+  const { unitOverride: _pin, ...rest } = x
+  return rest
+}
+
 function pickTemplate(v) {
   const tpl = {}
   for (const k of TEMPLATE_KEYS) {
     if (v?.[k] !== undefined) tpl[k] = v[k]
+  }
+  // A dimension only where it measures (an amount, not counting another
+  // app's records); the pins stay the owner's (unitOverride is not a key).
+  if (tpl.dimension !== undefined && !(isDimension(tpl.dimension) && isMeasured(v))) delete tpl.dimension
+  for (const k of ['fields', 'rollups']) {
+    if (Array.isArray(tpl[k]) && tpl[k].some((x) => x?.unitOverride !== undefined)) tpl[k] = tpl[k].map(unpinned)
   }
   return tpl
 }
@@ -158,53 +179,69 @@ const METRIC_NUMERIC_TYPES = ['number', 'rating', 'duration', 'toggle']
 
 /**
  * The active metric a challenge is built around:
- * `{ substrate, inputMethod, scale (0..6), unit, rating, fields, rollups }`.
+ * `{ substrate, inputMethod, scale (0..6), unit, rating, fields, rollups }`,
+ * plus `dimension` when it measures (D-24), its unit and scale then the
+ * dimension's base ones whatever the source says (and never a pin).
  *
  * The source is the first of `tracker` (from a tracker), `challenge` (an
  * existing challenge's stored template; its substrate is fixed once created)
  * or `draft` (from scratch: `{ substrate, inputMethod, config }`). The draft's
  * dataset columns and rollups go through `serializeFields(fields)` and
- * `serializeRollups(rollups, numericKeys)` (the dataset serializers, passed in;
- * without them the draft rows are used as they are).
+ * `serializeRollups(rollups, numericKeys, fields)` (the dataset serializers,
+ * passed in; without them the draft rows are used as they are).
  */
 export function metricFor({ tracker = null, challenge = null, draft = null } = {}, { serializeFields, serializeRollups } = {}) {
+  const measured = (out, dim) => {
+    if (!dim) return out
+    const base = measureFields(dim)
+    return { ...out, scale: base.scale, unit: base.unit, dimension: base.dimension }
+  }
   if (tracker) {
     const v = tracker.value || {}
-    return {
-      substrate: substrateOf(tracker),
-      inputMethod: v.inputMethod || null,
-      scale: clampScale(v.scale),
-      unit: v.unit || '',
-      rating: v.rating || null,
-      fields: v.fields || [],
-      rollups: v.rollups || [],
-    }
+    return measured(
+      {
+        substrate: substrateOf(tracker),
+        inputMethod: v.inputMethod || null,
+        scale: clampScale(v.scale),
+        unit: v.unit || '',
+        rating: v.rating || null,
+        fields: v.fields || [],
+        rollups: v.rollups || [],
+      },
+      measureFor(tracker)?.dimension,
+    )
   }
   if (challenge) {
     const t = challenge.value?.template || {}
-    return {
-      substrate: challenge.value?.substrate,
-      inputMethod: t.inputMethod || null,
-      scale: clampScale(t.scale),
-      unit: t.unit || '',
-      rating: t.rating || null,
-      fields: t.fields || [],
-      rollups: t.rollups || [],
-    }
+    return measured(
+      {
+        substrate: challenge.value?.substrate,
+        inputMethod: t.inputMethod || null,
+        scale: clampScale(t.scale),
+        unit: t.unit || '',
+        rating: t.rating || null,
+        fields: t.fields || [],
+        rollups: t.rollups || [],
+      },
+      challenge.value?.substrate === 'number' ? measureFor(t)?.dimension : null,
+    )
   }
   const d = draft || {}
   const cfg = d.config || {}
   const fields = serializeFields ? serializeFields(cfg.fields || []) : cfg.fields || []
   const numericKeys = fields.filter((f) => METRIC_NUMERIC_TYPES.includes(f?.type)).map((f) => f.key)
-  return {
-    substrate: d.substrate,
-    inputMethod: d.inputMethod,
-    scale: clampScale(cfg.scale),
-    unit: cfg.unit || '',
-    rating: cfg.rating || null,
-    fields,
-    rollups: (serializeRollups ? serializeRollups(cfg.rollups || [], numericKeys) : cfg.rollups) || [],
-  }
+  return measured(
+    {
+      substrate: d.substrate,
+      inputMethod: d.inputMethod,
+      scale: clampScale(cfg.scale),
+      unit: cfg.unit || '',
+      rating: cfg.rating || null,
+      fields,
+      rollups: (serializeRollups ? serializeRollups(cfg.rollups || [], numericKeys, fields) : cfg.rollups) || [],
+    },
+    d.inputMethod === 'value' && isDimension(cfg.dimension) ? cfg.dimension : null,
+  )
 }
 
 // ---- joining with a tracker you already have (decision D-3) ----
@@ -254,11 +291,19 @@ function ratingSpan(r) {
   return `${min}..${max}`
 }
 
+// What a number column measures (D-24), or null for a free-text one.
+const dimOf = (f) => ((f?.type || 'number') === 'number' && isDimension(f?.dimension) ? f.dimension : null)
+
 // Two dataset fields store the same thing: same type, unit and scale (and the
-// same rating span for a rating field).
+// same rating span for a rating field). Two measured columns match on what
+// they measure (both store its base unit and scale; a pin is only the
+// owner's reading); a measured column never matches a free-text one.
 function sameField(a, b) {
   if (!a || !b) return false
   if ((a.type || 'number') !== (b.type || 'number')) return false
+  const da = dimOf(a)
+  const db = dimOf(b)
+  if (da || db) return da === db
   if (unitKey(a.unit) !== unitKey(b.unit)) return false
   if (clampScale(a.scale) !== clampScale(b.scale)) return false
   if ((a.type || 'number') === 'rating' && ratingSpan(a.rating) !== ratingSpan(b.rating)) return false
@@ -304,13 +349,17 @@ function carriesBound(tv, tpl, bound) {
  *   counter and value read as one (both write an amount) and every list input
  *   as one (each writes one entry); a rating also spans the same min to max;
  * - writes the same unit (trimmed, case-insensitive) and the same scale, so
- *   its stored integers mean what the challenge's do;
+ *   its stored integers mean what the challenge's do; or, when either
+ *   measures (D-24), measures the same: two measured ones both store the
+ *   dimension's base unit and scale, whatever unit each owner reads or pins,
+ *   and a measured tracker never fits a free-text template (nor the reverse);
  * - aggregates the same way: when both the challenge goal and the tracker's
  *   own goal are reach goals, their aggregations match (a "most km" sum
  *   can't be scored from a tracker set up as a latest reading);
  * - carries the field or rollup a dataset challenge's goal is bound to, and
  *   it means the same: a field with the template field's type, unit and
- *   scale; a rollup with the same expression over such fields;
+ *   scale (or the same dimension); a rollup with the same expression over
+ *   such fields;
  * - lives in the same repo as the challenge (`sameRepo`): for a public
  *   challenge it is in no space and is itself public; for a challenge inside
  *   a group space it is in that same space (visibility is moot there, and a
@@ -332,6 +381,7 @@ export function compatibleTrackers(challenge, trackers, spaceOf = defaultSpaceOf
   const here = spaceOf(challenge) || null
   const bound = goal && (goal.basis === 'field' || goal.basis === 'rollup') && goal.key ? goal : null
   const tplInput = inputFamily(tpl.inputMethod, substrate)
+  const tplDim = measureFor(tpl)?.dimension || null
   return (trackers || []).filter((t) => {
     const tv = t?.value || {}
     if (tv.archivedAt) return false
@@ -341,8 +391,13 @@ export function compatibleTrackers(challenge, trackers, spaceOf = defaultSpaceOf
       if (input !== tplInput) return false
       if (input === 'rating' && ratingSpan(tv.rating) !== ratingSpan(tpl.rating)) return false
     }
-    if (unitKey(tv.unit) !== unitKey(tpl.unit)) return false
-    if (clampScale(tv.scale) !== clampScale(tpl.scale)) return false
+    const dim = measureFor(t)?.dimension || null
+    if (tplDim || dim) {
+      if (tplDim !== dim) return false
+    } else {
+      if (unitKey(tv.unit) !== unitKey(tpl.unit)) return false
+      if (clampScale(tv.scale) !== clampScale(tpl.scale)) return false
+    }
     const have = goalAggregation(tv.goal, substrate)
     if (want && have && want !== have) return false
     if (bound && !carriesBound(tv, tpl, bound)) return false

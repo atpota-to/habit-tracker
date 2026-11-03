@@ -10,6 +10,11 @@
 // `title?`, `config`). Both live in the public repo, so a chart naming a
 // tracker in a private space would publish it (the sameRepo rule): refused,
 // with the reason.
+//
+// A measured amount or column (D-24, P8.1) prints its figures in its reader's
+// units through the figures adapter (utils/figures.js); a chart's values, its
+// bounds and its goal stay record numbers (the base unit), so only the words
+// change with the Units setting. A shared board's words are its sharer's.
 
 import { CHARTABLE, NO_ENTRIES, capBars, cellTint, computeStat, datasetSources, projectSeries, sourceOf, widgetConfig, widgetModel } from './charts.js'
 import { dailyItemCounts, localKey, maxValue, withinRange } from './analytics.js'
@@ -19,6 +24,7 @@ import { loggedPeriodCount, successCount } from './metrics.js'
 import { sameRepo } from './spaceUri.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
+import { measuredFigure } from './figures.js'
 
 /** The default board's value in the Board Select: every tracker, as built (P4.2). */
 export const DEFAULT_BOARD = ''
@@ -524,18 +530,20 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES, now = new Date
   }
   const substrate = substrateOf(tracker)
   const isTime = substrate === 'time'
-  const fmt = isTime ? formatDurationPadded : formatNum
   const unitOf = (u) => (isTime ? '' : u || '')
 
   // The lead figure, over the chart's own range (a figure chart reads all time).
   const raw = entries || NO_ENTRIES
   const projected = projectSeries(substrate, raw, tracker, cfg)
+  // A measured series reads in its reader's units at its unit's places ("5.23"); its `unit` is theirs ("km").
+  const measure = projected.measure
+  const fmt = measure ? (v) => measuredFigure(tracker, v, { ...measure, bare: true }) : isTime ? formatDurationPadded : formatNum
   const range = type === 'stat' || type === 'distribution' ? 0 : Number(cfg.rangeDays) || 0
   const pts = withinRange(projected.entries, range, now)
   const streakEntries = isTime ? dailyItemCounts(raw) : projected.entries
   const stat = leadStat(tracker, type, cfg)
-  // An average reads to one decimal ("3.3"), a total as logged.
-  const statFmt = stat === 'average' && !isTime ? (v) => formatNum(Math.round(v * 10) / 10) : fmt
+  // An average reads to one decimal ("3.3"), a total as logged; a measured one at its unit's places.
+  const statFmt = stat === 'average' && !isTime && !measure ? (v) => formatNum(Math.round(v * 10) / 10) : fmt
   // How often the goal was met is the goal engine's, per period, never a count of days with anything logged.
   const head = stat === 'rate' ? rateFigure(tracker, raw, now) : computeStat(stat, pts, projected.scale, unitOf(projected.unit), tracker, statFmt, streakEntries, now)
   const scope = RANGE_WORD(range)
@@ -548,7 +556,8 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES, now = new Date
   const b = m.body
   // A rate is a percentage on any tracker, a time one too.
   const unit = stat === 'rate' ? head.unit : unitOf(head.unit)
-  const withUnit = (v) => `${fmt(v)}${unit ? ` ${unit}` : ''}`
+  // A chart's figure in words; a measured one always with its reader's unit ("5.23 km"), whatever the lead.
+  const withUnit = measure ? (v) => measuredFigure(tracker, v, measure) : (v) => `${fmt(v)}${unit ? ` ${unit}` : ''}`
   let chart = null
   let alt = ''
   let meta = ''
@@ -583,8 +592,10 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES, now = new Date
     const values = rows.map((x) => (x.empty || !(x.value > 0) ? null : x.value))
     const top = Math.max(b.goal || 0, ...values.map((v) => v || 0), 1e-9)
     chart = { kind: 'bars', values, max: top, goalTop: b.goal != null ? barGoalTop(b.goal, top) : null, labels: rows.map((x) => x.label) }
+    // A count of entries is a count, never a measured figure.
+    const barWords = measure && cfg.aggregation === 'count' ? (v) => formatNum(v) : withUnit
     alt = `${EACH[b.period] || 'Each week'}, ${AGGREGATIONS.find((a) => a.value === (cfg.aggregation || 'sum'))?.label.toLowerCase() || 'total'}: ${rows
-      .map((x, i) => `${x.label} ${values[i] == null ? 'nothing' : withUnit(values[i])}`)
+      .map((x, i) => `${x.label} ${values[i] == null ? 'nothing' : barWords(values[i])}`)
       .join(', ')}${b.goal != null ? `. Goal ${withUnit(b.goal)}` : ''}`
     meta = EACH[b.period] || 'Each week'
     wide = true

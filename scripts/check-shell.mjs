@@ -1088,6 +1088,7 @@ else if (bundled) {
       ['addMilestone', () => store.addMilestone(reno, 'Tile'), OK_NO],
       // The singletons and the check-ins were already refused with no account.
       ['savePreferences', () => store.savePreferences({ theme: 'dark' }), undefined],
+      ['setUnits', () => store.setUnits('imperial'), undefined],
       ['saveProfile', () => store.saveProfile({ displayName: 'Alex' }), OK_NO],
       ['recordReferral', () => store.recordReferral(MIRA), { ok: false, reason: 'signedOut' }],
       ['createCheckin', () => store.createCheckin({ name: 'Evening' }), null],

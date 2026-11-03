@@ -28,6 +28,11 @@
 //   asked      false when a check-in can't ask it (it counts itself, or a
 //              project), so it stays on Trackers
 //
+// An idea that measures (Running, Weight, Workouts' weight) names its
+// `dimension` and its figures in the metric `unit`, as the catalogue does
+// (constants/onboardingPresets.js): its owner gets their own unit, its labels
+// stay as written (D-24, D-25).
+//
 // No React, no store: scripts/check-welcome.mjs covers it.
 
 import { PERSONAS, PRESETS } from '../constants/onboardingPresets.js'
@@ -45,12 +50,12 @@ export const IDEAS = [
       substrate: 'number',
       inputMethod: 'value',
       name: 'Running',
+      dimension: 'distance',
       unit: 'km',
-      scale: 1,
       color: 'brick',
       presets: [
-        { id: 'easy', label: '5 km', value: 50, op: 'set' },
-        { id: 'long', label: '10 km', value: 100, op: 'set' },
+        { id: 'easy', label: '5 km', value: 5, op: 'set' },
+        { id: 'long', label: '10 km', value: 10, op: 'set' },
       ],
     },
   },
@@ -103,9 +108,9 @@ export const IDEAS = [
         { key: 'exercise', label: 'Exercise', type: 'text', required: true },
         { key: 'sets', label: 'Sets', type: 'number', scale: 0 },
         { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
-        { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
+        { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'kg' },
       ],
-      rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight' }],
+      rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', dimension: 'mass' }],
     },
   },
   {
@@ -121,7 +126,7 @@ export const IDEAS = [
     prompt: 'What did you weigh this morning?',
     slot: 'morning',
     sensitive: 'weight',
-    preset: { substrate: 'number', inputMethod: 'value', name: 'Weight', unit: 'kg', scale: 1 },
+    preset: { substrate: 'number', inputMethod: 'value', name: 'Weight', dimension: 'mass', unit: 'kg' },
   },
   {
     key: 'journal',

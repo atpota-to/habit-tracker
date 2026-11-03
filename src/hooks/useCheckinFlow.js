@@ -73,6 +73,8 @@ import { letGoContext } from '../utils/homeLetGo.js'
 import { useSync } from '../state/syncStore.js'
 import { substrateOf } from '../constants/kinds.js'
 import { toStored } from '../utils/scale.js'
+import { isMeasured } from '../utils/figures.js'
+import { typedToStored } from '../utils/figureHelpers.js'
 import { dayKey, isPaused, normalizeSchedule, readOccurrence } from '../utils/checkin.js'
 import { useMinute } from './useMinute.js'
 import {
@@ -478,6 +480,9 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
   /**
    * Answer the card for `item`. `payload` by kind:
    *   rating, amount, count: { value } (a real number); yesno: { value: 1 | 0 }
+   *     a measured amount's value is a display number (km or miles), with
+   *     `stored` when it is a figure the card offered as it was (its start,
+   *     a pick): that integer is written as it is
    *   note: { text }; choice: { choice }; workout: { rows: fields[][] }
    *   time: { seconds, category } | { start: true, category } | { stop: true }
    *   project: { milestoneId }
@@ -492,7 +497,14 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
         const editing = before.answered && before.entries.length > 0
         if (NUMBER_KINDS.includes(kind)) {
           const prev = before.entries[0] || dayEntry(entriesFor(t.uri), date)
-          const value = toStored(Number(payload.value) || 0, t.value?.scale || 0)
+          // A measured amount: the figure the card offered, else the typed
+          // display number in the base unit (the day's own value, saved as
+          // it read, keeps its stored integer).
+          const value = Number.isInteger(payload.stored)
+            ? payload.stored
+            : kind === 'amount' && isMeasured(t)
+              ? typedToStored(t, Number(payload.value) || 0, { seeds: prev && Number.isInteger(Number(prev.value?.value)) ? [{ stored: Number(prev.value.value) }] : [] })
+              : toStored(Number(payload.value) || 0, t.value?.scale || 0)
           // The day's total, never a delta (spec §5): a day already logged is
           // rewritten in place (keeping createdAt and its own visibility),
           // an empty one is logged.

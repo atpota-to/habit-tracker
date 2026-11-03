@@ -6,6 +6,7 @@ import { substrateOf } from '../constants/kinds.js'
 import { gameSessionTotal } from './analytics.js'
 import { cricketState } from './cricket.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
+import { figureUnit, isMeasured, storedToDisplayNumber } from './figures.js'
 
 export function downloadFile(filename, mime, content) {
   const blob = new Blob([content], { type: mime })
@@ -35,6 +36,10 @@ function csvCell(v) {
 // column (a local civil date) and every timestamp shown in the app.
 const localTime = (iso) => (iso ? new Date(iso).toTimeString().slice(0, 8) : '')
 
+// A measured figure in the exporter's unit (D-25), float noise stripped but
+// never rounded to the screen's places: a spreadsheet keeps the precision.
+const csvNum = (n) => (n == null ? '' : Number(Number(n).toPrecision(12)))
+
 // The decimals a game's score is stored at: the scored round field's own
 // scale, 0 for a round count (trackerStore#scoringScale, utils/game.js#scoreScale).
 function gameScale(v) {
@@ -51,7 +56,10 @@ function gameScale(v) {
 // from the rounds, the round count); Project lists its milestones (there are
 // no entries — the milestones ARE the data), in the order they are drawn, a
 // linked step's `done` derived from its tracker's goal (never stored) when
-// `ctx` ({ trackers, entriesByTracker }) is given. Pure: returns the CSV text.
+// `ctx` ({ trackers, entriesByTracker }) is given. A measured tracker or
+// column (D-24, D-25) is in the exporter's units (their own pin, else their
+// system's), the unit named in its column head; a free-text one is as stored.
+// The JSON exports below are the raw records. Pure: returns the CSV text.
 export function trackerCsv(tracker, entries, ctx = null) {
   const substrate = substrateOf(tracker)
   const v = tracker.value || {}
@@ -74,14 +82,15 @@ export function trackerCsv(tracker, entries, ctx = null) {
     const fields = v.fields || []
     const keys = fields.map((f) => f.key)
     const scaleByKey = Object.fromEntries(fields.map((f) => [f.key, f.scale || 0]))
-    head = ['date', 'time', ...keys, 'note']
+    const measured = new Set(keys.filter((k) => isMeasured(tracker, { field: k })))
+    head = ['date', 'time', ...keys.map((k) => (measured.has(k) ? `${k} (${figureUnit(tracker, { field: k })})` : k)), 'note']
     rows = (entries || []).map((e) => {
       const ev = e.value || {}
       const byKey = Object.fromEntries((ev.fields || []).map((fv) => [fv.key, fv]))
       const cells = keys.map((k) => {
         const fv = byKey[k]
         if (!fv) return ''
-        if (fv.value != null) return fromStored(fv.value, scaleByKey[k] || 0)
+        if (fv.value != null) return measured.has(k) ? csvNum(storedToDisplayNumber(tracker, fv.value, { field: k })) : fromStored(fv.value, scaleByKey[k] || 0)
         return fv.text ?? fv.choice ?? ''
       })
       return [ev.date, localTime(ev.createdAt), ...cells, ev.note || '']
@@ -112,6 +121,14 @@ export function trackerCsv(tracker, entries, ctx = null) {
     // A linked step stores no `done` (the store strips it): read it as the page does.
     const steps = ctx ? resolveMilestones(tracker, ctx.trackers || [], ctx.entriesByTracker || {}, ctx.now) : v.milestones || []
     rows = stepsInOrder(steps).map((m) => [m.title || '', m.done ? 'true' : '', m.trackerUri || ''])
+  } else if (isMeasured(tracker)) {
+    // a measured number: the exporter owns it, so their pin applies
+    const u = figureUnit(tracker)
+    head = ['date', `value (${u})`, 'unit', 'note', 'auto', 'backfill']
+    rows = (entries || []).map((e) => {
+      const ev = e.value || {}
+      return [ev.date, csvNum(storedToDisplayNumber(tracker, ev.value || 0)), u, ev.note || '', ev.auto ? 'true' : '', ev.backfill ? 'true' : '']
+    })
   } else {
     // number
     const scale = v.scale || 0

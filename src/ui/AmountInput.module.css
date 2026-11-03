@@ -1,5 +1,6 @@
 /* AmountInput (D2b on a card, D4b on a page). */
 .root {
+  --num-fs: 96px;
   --num-c: var(--l-on-solid);
   --nudge-bg: var(--on-solid-wash);
   --nudge-c: var(--l-on-solid);
@@ -11,6 +12,7 @@
 }
 
 .root[data-surface-tone='page'] {
+  --num-fs: 76px;
   --num-c: var(--ink);
   --nudge-bg: var(--fill);
   --nudge-c: var(--ink);
@@ -60,16 +62,28 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* The figure's slot, which a long figure fits (--fit-len, below). */
+  container-type: inline-size;
 }
 
+/*
+ * The figure is the tone's full size unless that would clip it under a
+ * nudge ("157.4 lb" or "10.00 km" on a phone's card): then it steps down to
+ * fit its slot. --fit-len is the figure's (or the typed draft's) width in
+ * digits, a point or comma counting half, set inline by AmountInput.jsx; 1
+ * until then, which is always full size. A digit is 0.538em of Gabarito 800
+ * at the tight tracking, so 0.55em each leaves a little to spare. The line
+ * height holds, so the dial never jumps as the figure grows.
+ */
 .number,
 .field {
+  --fit-len: 1;
   width: 100%;
   min-height: 100px;
   border-radius: var(--r-choice);
   color: var(--num-c);
   font-family: var(--font-display);
-  font-size: 96px;
+  font-size: min(var(--num-fs), 100cqi / (max(var(--fit-len), 1) * 0.55));
   line-height: 100px;
   font-weight: var(--fw-heavy);
   letter-spacing: var(--ls-tighter);
@@ -106,7 +120,6 @@
 .root[data-surface-tone='page'] .number,
 .root[data-surface-tone='page'] .field {
   min-height: 80px;
-  font-size: 76px;
   line-height: 80px;
 }
 

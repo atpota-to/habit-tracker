@@ -33,6 +33,7 @@ const E = await import('../src/utils/challengeEdit.js')
 const { challengeProgressFor } = await import('../src/utils/challenge.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
+const U = await import('../src/utils/units.js')
 
 let failed = 0
 let passed = 0
@@ -492,6 +493,112 @@ check('from scratch', () => {
   const y = G.challengeFields({ ...d, kind: 'yesno', unit: 'ignored', win: 'daily' })
   eq(y.template, { inputMethod: 'toggle' })
   eq(G.ruleLine(y), 'Every day in October')
+})
+
+/* ---- a measured challenge (D-24, D-25, P8.1) ---- */
+
+// Each block pins the reader's system (and who they are), then lets it go.
+function inUnits(system, fn) {
+  U.setUnitsViewer({ system, did: PREVIEW_DID })
+  try {
+    return fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+const BASE_KM = { inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance' }
+// Autumn kilometres, measured: the template in metres, Reach 100 km stored in base.
+const measuredAutumn = { ...autumn, value: { ...autumn.value, template: BASE_KM } }
+const measuredNov = { ...november, value: { ...november.value, template: BASE_KM, goal: { ...november.value.goal, targetValue: 100000000 } } }
+const mRun = { ...run, uri: run.uri.replace(/[^/]+$/, 'mrun'), value: { ...run.value, unit: 'm', scale: 3, dimension: 'distance', unitOverride: 'mi' } }
+
+check('measured: what it counts, and how it is won', () =>
+  inUnits('metric', () => {
+    const fromRun = G.metricOf({ source: 'tracker', trackerUri: mRun.uri }, [mRun])
+    eq(fromRun, { substrate: 'number', inputMethod: 'value', unit: 'm', scale: 3, rating: null, dimension: 'distance' }, 'a measured tracker’s metric is the base, never its pin')
+    const scratch = G.metricOf({ source: 'scratch', kind: 'amount', unit: 'km', scale: 1, dimension: 'distance' })
+    eq(scratch, { substrate: 'number', inputMethod: 'value', unit: 'm', scale: 3, rating: null, dimension: 'distance' })
+    eq(G.metricOf({ source: 'scratch', kind: 'count', unit: 'glasses', dimension: 'distance' }), { substrate: 'number', inputMethod: 'counter', unit: 'glasses', scale: 0, rating: null }, 'a count never measures')
+    eq(G.metricOf({ source: 'scratch', kind: 'amount', unit: 'km', scale: 1, dimension: null }), { substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1, rating: null }, 'Something else: no key')
+    eq(G.winOptions(scratch).map((w) => w.title), ['Most km', 'Reach a target', 'Every day'])
+    eq(G.metricTarget(scratch), { unit: 'km', step: 0.1, decimals: 2 })
+    eq(G.metricTarget({ substrate: 'number', unit: 'km', scale: 1 }), { unit: 'km', step: 0.1, decimals: null }, 'free text: its own unit')
+    eq(G.goalForWin('reach', scratch, 100), { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 100000000 }, '100 km in metres at scale 3')
+    eq(G.scratchTemplate(scratch), BASE_KM, 'the template names the dimension, never a pin')
+    const d = { ...G.emptyDraft(now), source: 'scratch', kind: 'amount', dimension: 'distance', win: 'reach', target: '100', name: 'Autumn kilometres', start: '2026-11-01', end: '2026-11-30' }
+    const f = G.challengeFields(d)
+    eq([f.template, f.goal.targetValue], [BASE_KM, 100000000])
+    eq(G.ruleLine(f), 'Reach 100 km between 1 and 30 November')
+    eq(G.emptyDraft(now).dimension, null, 'a new draft measures nothing')
+  }),
+)
+
+check('measured: in miles on imperial, typed and read', () =>
+  inUnits('imperial', () => {
+    const scratch = G.metricOf({ source: 'scratch', kind: 'amount', dimension: 'distance' })
+    eq(G.winOptions(scratch)[0].title, 'Most mi')
+    eq(G.metricTarget(scratch), { unit: 'mi', step: 0.1, decimals: 2 })
+    eq(G.goalForWin('reach', scratch, 100).targetValue, 160934400, '100 mi stored in metres')
+    eq(G.whatWords(measuredNov.value), 'Reach 62.14 mi', 'the target in the reader’s unit, trimmed')
+    eq(G.ruleLine(measuredAutumn.value), 'Most mi in October')
+    eq(G.whatWords({ ...measuredAutumn.value, goal: { ...measuredAutumn.value.goal, direction: 'decrease' } }), 'Least mi')
+    eq(G.boardNote(measuredAutumn.value), 'Totals in mi, from each person’s tracker for this challenge.')
+    eq(G.challengeUnit(measuredAutumn.value), 'mi')
+    eq(G.challengeUnit(autumn.value), 'km', 'a free-text unit is never converted')
+    eq(G.fmtFor(measuredAutumn.value, 'reach')(14100), '8.76')
+    eq(G.fmtFor(measuredAutumn.value, 'streak')(5), '5', 'days stay days')
+    eq(G.joinSentence({ uri: november.uri, value: measuredNov.value }), 'Joining is public: your name and November mi show on the board. Leave any time; what you log stays yours.')
+  }),
+)
+
+check('measured: your standing and the board in the reader’s unit', () => {
+  const status = { type: 'reach', current: 14100, target: 100000, unit: 'm' }
+  inUnits('metric', () => {
+    eq(G.standingFor({ v: measuredNov.value, status, now }), { strong: '14.10', rest: 'of 100 km', kind: 'target' })
+    eq(G.standingFor({ v: measuredAutumn.value, status: { ...status, target: null }, now }), { strong: '14.10', rest: 'km', kind: 'total' })
+    eq(G.boardValue(measuredAutumn.value, status), '14.10')
+    eq(G.togetherWords([{ current: 14100 }, { current: 200000 }], measuredAutumn.value), '214 km together')
+    eq(G.gapWords(G.rankRows([{ id: 'a', current: 18500 }, { id: 'b', current: 14100, you: true }], measuredAutumn.value), measuredAutumn.value), '4.40 km to 1st')
+    eq(G.gapWords(G.rankRows([{ id: 'a', current: 14100 }, { id: 'b', current: 14100, you: true }], measuredAutumn.value), measuredAutumn.value), 'Level with 1st', 'level is the record figures’')
+  })
+  inUnits('imperial', () => {
+    eq(G.standingFor({ v: measuredNov.value, status, now }), { strong: '8.76', rest: 'of 62.14 mi', kind: 'target' })
+    eq(G.togetherWords([{ current: 14100 }, { current: 200000 }], measuredAutumn.value), '133 mi together')
+    eq(G.gapWords(G.rankRows([{ id: 'a', current: 18500 }, { id: 'b', current: 14100, you: true }], measuredAutumn.value), measuredAutumn.value), '2.73 mi to 1st')
+    // °F is affine: a gap is the difference of what each reads, never a base gap converted.
+    const temp = { substrate: 'number', goal: { type: 'reach', aggregation: 'mean' }, template: { inputMethod: 'value', unit: '°C', scale: 2, dimension: 'temperature' } }
+    eq(G.gapWords(G.rankRows([{ id: 'a', current: 20 }, { id: 'b', current: 18, you: true }], temp), temp), '3.6 °F to 1st', 'a 2 °C gap reads 3.6 °F')
+    // A limit of 0 counts days clean, never an amount.
+    const clean = { ...measuredAutumn.value, goal: { type: 'limit', targetValue: 0 } }
+    eq(G.standingFor({ v: clean, status: { type: 'limit', current: 12, target: 0, unit: 'days' }, now }), { strong: '12', rest: 'days', kind: 'total' })
+    eq(G.boardValue(clean, { type: 'limit', current: 12, unit: 'days' }), '12')
+  })
+})
+
+check('measured: joining matches on what it measures', () =>
+  inUnits('metric', () => {
+    const c = { uri: november.uri, value: measuredNov.value }
+    eq(G.qualifyWords(c, mRun), 'What you log in Run from 1 November counts, so you log once. It’s public and measures distance, so it qualifies.')
+    eq(G.joinModel(c, [mRun, run]).options.map((o) => o.value), [mRun.uri], 'a measured tracker with its own pin fits; a free-text km one doesn’t')
+    eq(G.joinModel(november, [mRun, run]).options.map((o) => o.value), [run.uri], 'and a free-text challenge takes only free text')
+  }),
+)
+
+check('measured: the owner’s edit, in the reader’s unit', () => {
+  const m = E.editModel(measuredNov, { now, others: 0 })
+  inUnits('imperial', () => {
+    const t = E.editModel(measuredNov, { now, others: 0 }).target
+    eq([t.kind, t.value, t.unit, t.step], ['amount', 62.14, 'mi', 0.1])
+    const mi = E.editModel(measuredNov, { now, others: 0 })
+    const base = { name: measuredNov.value.name, start: '2026-11-01', end: '2026-11-30' }
+    eq(E.editFields(measuredNov, { ...base, target: String(t.value) }, mi).fields.goal, undefined, 'an untouched 62.14 mi writes nothing (it would store 100004 m)')
+    eq(E.editFields(measuredNov, { ...base, target: '50' }, mi).fields.goal.targetValue, 80467200, '50 mi stored in metres')
+    eq(E.targetToStored(measuredNov.value, 50), 80467200)
+  })
+  inUnits('metric', () => {
+    eq(E.editModel(measuredNov, { now, others: 0 }).target.value, 100)
+    eq(m.target.kind, 'amount')
+  })
 })
 
 /* ---- naming groups to choose one (Start something together, step 3) ---- */

@@ -10,6 +10,7 @@ import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { fromStored } from './scale.js'
 import { formatReading } from './format.js'
 import { formatDurationPadded } from './duration.js'
+import { measuredFigureStored } from './figures.js'
 
 const round3 = (n) => Math.round(n * 1000) / 1000
 
@@ -140,5 +141,5 @@ export function readingOf(tracker, entry, { milestone = false } = {}) {
   if (substrate === 'time') return formatDurationPadded(value || 0)
   if (substrate === 'list' || substrate === 'dataset') return ''
   if (inputMethodOf(tracker) === 'toggle') return value >= 1 ? 'Done' : 'Not done'
-  return formatReading(round3(fromStored(value || 0, tracker?.value?.scale || 0)), tracker?.value?.unit || '')
+  return measuredFigureStored(tracker, value || 0) ?? formatReading(round3(fromStored(value || 0, tracker?.value?.scale || 0)), tracker?.value?.unit || '')
 }

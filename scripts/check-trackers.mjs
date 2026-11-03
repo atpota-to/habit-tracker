@@ -430,5 +430,270 @@ await group('states and loose ends (P6.18)', async () => {
   eq(tp.monthModel(T('Run'), [{ value: { date: '2026-09-02', value: 50 } }], now, now).meta, 'Nothing yet', 'an empty month of a tracker with history still says so')
 })
 
+/* ===================================================================== units (P8.1) */
+
+// Units (D-24, D-25): the shared helpers over utils/figures.js, then a
+// measured Run read through every figure its page prints. Each block pins
+// the viewer (the Node default is the machine's region) and clears it after.
+const U = await import('../src/utils/units.js')
+const FG = await import('../src/utils/figures.js')
+const H = await import('../src/utils/figureHelpers.js')
+const R = await import('../src/utils/readings.js')
+const GT = await import('../src/utils/goalText.js')
+const EA = await import('../src/utils/entryActions.js')
+const ME = 'did:plc:me'
+const THEM = 'did:plc:them'
+function viewing(system, did, fn) {
+  U.setUnitsViewer({ system, did })
+  try {
+    return fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+const RUN_GOAL = { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 20000000, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } }
+const mRun = (extra = {}, did = ME) => ({
+  uri: `at://${did}/to.atpota.tracker.number/run`,
+  substrate: 'number',
+  value: { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, goal: RUN_GOAL, ...extra },
+})
+// The fixture's km entries (scale 1) in metres at scale 3: 6.1 km is 6,100,000.
+const runEntries = E('Run').map((e) => ({ ...e, value: { ...e.value, value: e.value.value * 100000 } }))
+const mass = (extra = {}) => ({ uri: `at://${ME}/to.atpota.tracker.number/w`, substrate: 'number', value: { inputMethod: 'value', dimension: 'mass', unit: 'g', scale: 1, ...extra } })
+const temp = { uri: `at://${ME}/to.atpota.tracker.number/t`, substrate: 'number', value: { inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2 } }
+const lifts = {
+  uri: `at://${ME}/to.atpota.tracker.dataset/lifts`,
+  substrate: 'dataset',
+  value: {
+    name: 'Lifts',
+    inputMethod: 'form',
+    fields: [
+      { key: 'sets', label: 'Sets', type: 'number', scale: 0 },
+      { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
+      { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 },
+    ],
+    rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', dimension: 'mass', unit: 'g', scale: 0 }],
+  },
+}
+const glasses = { uri: `at://${ME}/to.atpota.tracker.number/g`, substrate: 'number', value: { inputMethod: 'value', unit: 'glasses', scale: 0, goal: { type: 'reach', targetValue: 8 } } }
+
+await group('figureHelpers: measuredOf and measuredChange', () => {
+  viewing('metric', ME, () => {
+    eq(H.measuredOf(mRun(), 14100, 20000), '14.10 of 20 km', 'metric: a running figure of a trimmed target')
+    eq(H.measuredOf(glasses, 5, 8), null, 'free text: null, the caller keeps its own words')
+    const c = H.measuredChange(mRun(), 14100, 20000)
+    ok(c && c.zero === false && c.sign === '+' && c.text === '5.90 km' && Math.abs(c.display - 5.9) < 1e-9, `a change up: ${JSON.stringify(c)}`)
+    const down = H.measuredChange(mRun(), 20000, 14100)
+    ok(down.sign === '−' && down.text === '5.90 km', `a change down signs with U+2212: ${JSON.stringify(down)}`)
+    ok(H.measuredChange(mass(), 82400, 82420).zero === true, 'a 20 g change reads 0.0 kg: zero')
+    ok(H.measuredChange(mass(), 82400, 82400).zero === true, 'no change: zero')
+    eq(H.measuredChange(glasses, 1, 2), null, 'free text: null')
+    eq(H.measuredChange(temp, 20, 21).text, '1.0 °C', 'a degree up in °C')
+  })
+  viewing('imperial', ME, () => {
+    eq(H.measuredOf(mRun(), 14100, 20000), '8.76 of 12.43 mi', 'imperial: miles')
+    // A °F change is a difference of display numbers (1 °C is 1.8 °F, never 33.8 °F).
+    const f = H.measuredChange(temp, 20, 21)
+    ok(f.text === '1.8 °F' && f.sign === '+' && !f.zero, `a degree up in °F: ${JSON.stringify(f)}`)
+    eq(H.measuredChange(temp, 21, 20).sign, '−', 'and down')
+  })
+  // Whose units (D-25): the owner reads their pin, everyone else its counterpart.
+  const pinned = mRun({ unitOverride: 'mi' })
+  viewing('metric', ME, () => eq(H.measuredOf(pinned, 14100, 20000), '8.76 of 12.43 mi', 'the owner reads their pin on metric'))
+  viewing('metric', THEM, () => eq(H.measuredOf(pinned, 14100, 20000), '14.10 of 20 km', 'someone else on metric reads its counterpart'))
+  viewing('imperial', THEM, () => eq(H.measuredOf(pinned, 14100, 20000), '8.76 of 12.43 mi', 'someone else on imperial reads miles'))
+  viewing('imperial', ME, () => eq(H.measuredOf(mRun({ unitOverride: 'km' }), 14100, 20000), '14.10 of 20 km', 'a km pin on imperial, for its owner'))
+  eq(H.measuredOf(mRun(), 14100, 20000, { system: 'metric', owner: false }), '14.10 of 20 km', 'opts override the viewer')
+})
+
+await group('figureHelpers: feed items, goal figures, typed figures', () => {
+  // A feed item: its tracker record when it has one, else a spec under the tracker's uri.
+  const rec = mRun()
+  ok(H.itemTracker({ tracker: rec, value: 5 }) === rec, 'an item with its tracker record reads the record')
+  const spec = H.itemTracker({ trackerUri: rec.uri, uri: 'at://x/entry/1', value: 6100000, inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance', unitOverride: 'mi' })
+  ok(spec.uri === rec.uri && spec.value.dimension === 'distance' && spec.value.unitOverride === 'mi' && spec.value.scale === 3, `a spec under the tracker's uri: ${JSON.stringify(spec)}`)
+  viewing('metric', THEM, () => eq(FG.measuredFigureStored(spec, 6100000), '6.10 km', "someone else's pinned item reads its counterpart"))
+  viewing('metric', ME, () => eq(FG.measuredFigureStored(spec, 6100000), '3.79 mi', 'its owner reads the pin'))
+  const free = H.itemTracker({ trackerUri: 'at://x/n/1', value: 3, unit: 'glasses' })
+  ok(free.value.unit === 'glasses' && free.value.scale === 0 && !FG.isMeasured(free), 'a free-text item is not measured')
+
+  // Which goal figures convert.
+  ok(H.goalFigureOpts(mRun()) && Object.keys(H.goalFigureOpts(mRun())).length === 0, 'a reach on a measured amount: {}')
+  eq(H.goalFigureOpts(mRun({ goal: { type: 'streak', cadence: { frequency: 'daily' } } })), null, 'a streak: null')
+  eq(H.goalFigureOpts(glasses), null, 'free text: null')
+  eq(H.goalFigureOpts(lifts, { type: 'reach', basis: 'count', targetValue: 3 }), null, 'a count of rows: null')
+  eq(JSON.stringify(H.goalFigureOpts(lifts, { type: 'reach', basis: 'field', key: 'weight' })), '{"field":"weight"}', 'a measured column')
+  eq(H.goalFigureOpts(lifts, { type: 'reach', basis: 'field', key: 'reps' }), null, 'an unmeasured column: null')
+  eq(JSON.stringify(H.goalFigureOpts(lifts, { type: 'limit', basis: 'rollup', key: 'volume' })), '{"field":{"rollup":"volume"}}', 'a measured rollup')
+  eq(H.goalFigureOpts(mRun({ goal: undefined })), null, 'no goal: null')
+  eq(JSON.stringify(H.statusFigureOpts(mRun(), { type: 'reach', unit: 'm' })), '{}', 'a reach status converts')
+  eq(H.statusFigureOpts(mRun(), { type: 'streak' }), null, 'a streak status: null')
+  eq(H.statusFigureOpts(mRun({ goal: { type: 'limit', targetValue: 0 } }), { type: 'limit', unit: 'days' }), null, 'days clean: null')
+  eq(H.statusFigureOpts(mRun(), { type: 'reach', unit: '%' }), null, 'a percentage: null')
+  eq(H.statusFigureOpts(mRun(), null), null, 'no status: null')
+
+  // The scale a goal is stored at (trackerSettings.js#goalScaleOf's rule).
+  eq(H.goalStoredScale(mRun(), RUN_GOAL), 3, "the tracker's scale")
+  eq(H.goalStoredScale(lifts, { basis: 'field', key: 'weight' }), 1, "a column's")
+  eq(H.goalStoredScale(lifts, { basis: 'rollup', key: 'volume' }), 0, 'a rollup at 0')
+  eq(H.goalStoredScale(lifts, { basis: 'count' }), 0, 'a count at 0')
+
+  // A rollup goal is stored at scale 0 (grams), whatever the dimension's scale.
+  const vol = { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', targetValue: 10000000 }
+  viewing('metric', ME, () => {
+    eq(H.goalFigure(mRun(), RUN_GOAL, 20000000, { trim: true }), '20 km', 'a goal figure, trimmed')
+    eq(H.goalFigure(glasses, glasses.value.goal, 8), null, 'free text: null')
+    eq(H.goalFigure(lifts, vol, 10000000, { trim: true }), '10,000 kg', 'a rollup goal at scale 0: 10,000,000 g is 10,000 kg')
+    eq(H.goalFigure(lifts, { type: 'reach', basis: 'field', key: 'weight', targetValue: 1000000 }, 1000000), '100.0 kg', 'a column goal at its scale (100,000 g at scale 1)')
+    eq(H.goalTyped(mRun(), RUN_GOAL, 20), 20000000, '20 km typed stores 20,000,000')
+    eq(H.goalTyped(lifts, vol, 10000), 10000000, '10,000 kg on a rollup stores grams at scale 0')
+    eq(H.goalTyped(mRun(), RUN_GOAL, ''), null, 'nothing typed: null')
+    eq(H.goalTyped(glasses, glasses.value.goal, 8), null, 'free text: null')
+  })
+  viewing('imperial', ME, () => {
+    eq(H.goalFigure(mRun(), RUN_GOAL, 20000000, { trim: true }), '12.43 mi', 'imperial: miles')
+    eq(H.goalFigure(lifts, vol, 10000000, { trim: true }), '22,046.2 lb', 'a rollup goal in pounds')
+    ok(Math.abs(H.goalTyped(mRun(), RUN_GOAL, 12.4274238447) - 20000000) <= 1, '12.43 mi typed stores 20 km in metres')
+  })
+
+  // Typed figures.
+  viewing('metric', ME, () => {
+    eq(H.inputText(mRun(), 1650.123), '1650.12', 'ungrouped, at the unit places')
+    eq(H.inputText(mRun(), 3.1), '3.1', 'no trailing zeros')
+    eq(H.inputText(mRun(), ''), '', 'nothing: empty')
+    eq(H.inputText(mRun(), null), '', 'null: empty')
+    eq(H.typedToStored(mRun(), 5.23, { seeds: [{ stored: 5230400 }] }), 5230400, 'a seed read and saved unchanged keeps its stored figure')
+    eq(H.typedToStored(mRun(), 5.24, { seeds: [{ stored: 5230400 }] }), 5240000, 'a changed figure stores what was typed')
+    eq(H.typedToStored(mRun(), 5.24), 5240000, 'no seeds')
+    eq(H.typedToStored(mRun(), ''), null, 'nothing typed: null')
+    eq(H.typedToStored(mRun(), 2, { seeds: [{ stored: 'x' }, { stored: 1999000, display: 2 }] }), 1999000, 'a seed with its own display')
+    eq(H.storedDelta(mRun(), 0.5), 500000, 'an add of 0.5 km')
+  })
+  viewing('imperial', ME, () => {
+    eq(H.typedToStored(mRun(), 3.25, { seeds: [{ stored: 5230000 }] }), 5230000, '5230 m read as 3.25 mi and saved unchanged stays 5230 m')
+    eq(H.typedToStored(mRun(), 3.25), 5230368, 'typed fresh, 3.25 mi is 5230.368 m')
+    eq(H.storedDelta(temp, 1.8), 100, 'an add of 1.8 °F is 1 °C, not an absolute 1.8 °F')
+    eq(H.typedToStored(temp, 68), 2000, '68 °F typed stores 20 °C')
+  })
+  eq(H.storedDelta(glasses, 2), 2, 'free text: the plain difference')
+  eq(H.typedToStored(glasses, 3, { seeds: [{ stored: 3 }] }), 3, 'free text: as typed')
+})
+
+await group('a measured Run: readings, the page, goals and words', () => {
+  const run = mRun()
+  const es = runEntries
+  viewing('metric', ME, () => {
+    eq(R.trackerReading(run, es, now), '14.10 of 20 km', 'the reading (km at two places)')
+    const h = tp.heroModel(run, es, { now, ctx })
+    eq(`${h.label}|${h.value}|${h.unit}|${h.note}`, 'This week|14.10|of 20 km|5.90 km to go this week.', 'the head')
+    ok(h.progress && h.progress.value === 14100 && h.progress.max === 20000, `the bar stays in record numbers: ${JSON.stringify(h.progress)}`)
+    eq(tp.monthModel(run, es, now, now).meta, '47.60 km · 7 days', 'the month total')
+    eq(tp.weekStats(run, es, now).map((r) => r.value).join(' | '), '14.10 km | 8.00 km | 2 of 7', 'the week: total, best day, days logged')
+    eq(
+      tp.historyItems(run, es, { now, limit: 2 }).map((x) => `${x.day} ${x.reading}`).join(' | '),
+      'Yesterday 6.10 km | Thu 15 8.00 km',
+      'history',
+    )
+    eq(EA.readingOf(run, es[es.length - 1]), '6.10 km', 'an entry read up close')
+    eq(R.figureFor(run, es[es.length - 1]), '6.10 km', 'one entry figure')
+    const st = deriveGoalStatus(run, es, { now })
+    ok(st.label === '14.10 / 20 km' && st.unit === 'm' && st.current === 14100 && st.target === 20000, `the goal: a measured label, record numbers and unit: ${JSON.stringify(st)}`)
+    eq(GT.goalClause(run), 'goal 20 km a week', 'the goal clause')
+    eq(tp.goalRowWords(run), '20 km a week', 'the goal row')
+    eq(GT.goalWords(run), 'Reach 20 km · in total · every week', 'the goal in a settings row')
+    eq(GT.paceWords(run, run.value.goal), '2.86 km a day', 'a sum goal per day')
+    eq(GT.specLine(run, { goal: false }), 'Number · an amount · km', 'the spec line names the reader’s unit')
+    const sum = R.runningTotal(run, es, '2026-10-17', now)
+    eq(sum.text, '14.10 of 20 this week', 'a running total keeps its unitless shape')
+    const solo = R.soloFigure(run, es, now)
+    eq(`${solo.fig} ${solo.sub}`, '14.10 of 20 km this week', 'a solo head')
+    // The foot: an unlabelled pick reads in the reader's units, a written label never changes.
+    const picks = [{ id: 'a', value: 5000000, op: 'set' }]
+    eq(tp.mainAction(mRun({ presets: picks }), es, null, { now }).quick.label, '5 km', 'an unlabelled pick')
+    eq(tp.mainAction(mRun({ presets: [{ id: 'b', value: 500000, op: 'add' }] }), es, null, { now }).quick.label, '+0.5 km', 'an add pick')
+    eq(tp.mainAction(mRun({ presets: [{ id: 'c', label: '5 km loop', value: 5000000, op: 'set' }] }), es, null, { now }).quick.label, '5 km loop', 'a written label stays')
+    // Open: a latest reading and its month, a limit and a range.
+    const w = mass({ name: 'Weight' })
+    const we = E('Weight').map((e) => ({ ...e, value: { ...e.value, value: e.value.value * 1000 } }))
+    const hw = tp.heroModel(w, we, { now })
+    eq(`${hw.label}|${hw.value}|${hw.unit}`, 'Latest|71.4|kg', 'a reading: the latest, bare, the unit beside it')
+    eq(hw.note, '−0.6 kg this month.', 'its month (as the free-text Weight reads)')
+    eq(tp.weekStats(w, we, now)[1].value, '71.4 to 71.9 kg', 'lowest to highest')
+    eq(tp.monthModel(w, we, now, now).meta, 'Average 71.9 kg · 18 days', 'the month’s average')
+    eq(R.trackerReading(w, we, now), '71.4 kg today', 'its reading')
+    eq(tp.weekStats(w, we, now)[0].value, R.weekNumberFigures(w, we, weekWindowOf(now), now).mean, 'the week’s average is the figures’ mean')
+    const lim = mRun({ goal: { type: 'limit', targetValue: 10000000, cadence: { frequency: 'weekly' } } })
+    const hl = tp.heroModel(lim, es, { now })
+    eq(`${hl.value}|${hl.unit}|${hl.note}`, '14.10|of 10 km|Over by 4.10 km this week.', 'a limit over')
+    const rng = mRun({ goal: { type: 'range', min: 5000000, max: 7000000 } })
+    const hr = tp.heroModel(rng, es, { now })
+    eq(`${hr.value}|${hr.unit}`, '6.10|km', 'a range: the latest and the unit')
+    eq(deriveGoalStatus(rng, es, { now }).label, '6.10 km (5–7)', 'a range label')
+    const down = mRun({ goal: { type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 5000000 } })
+    eq(tp.heroModel(down, es, { now }).note, '1.10 km to lose.', 'a reading to come down to')
+    eq(tp.heroModel(mRun({ goal: { type: 'streak', cadence: { frequency: 'daily' } } }), [...es, { value: { date: '2026-10-18', value: 3000000 } }], { now }).note, '3.00 km today.', 'a streak notes today')
+  })
+  viewing('imperial', ME, () => {
+    eq(R.trackerReading(run, es, now), '8.76 of 12.43 mi', 'the reading in miles')
+    const h = tp.heroModel(run, es, { now, ctx })
+    eq(`${h.value}|${h.unit}|${h.note}`, '8.76|of 12.43 mi|3.67 mi to go this week.', 'the head in miles')
+    eq(tp.monthModel(run, es, now, now).meta, '29.58 mi · 7 days', 'the month in miles')
+    eq(tp.historyItems(run, es, { now, limit: 1 })[0].reading, '3.79 mi', 'history in miles')
+    eq(GT.goalClause(run), 'goal 12.43 mi a week', 'the goal clause in miles')
+    eq(deriveGoalStatus(run, es, { now }).label, '8.76 / 12.43 mi', 'the goal label in miles')
+    eq(tp.mainAction(mRun({ presets: [{ id: 'a', value: 5000000, op: 'set' }] }), es, null, { now }).quick.label, '3.11 mi', 'a pick in miles')
+    eq(GT.specLine(run, { goal: false }), 'Number · an amount · mi', 'the spec line in miles')
+    const w = mass({ name: 'Weight' })
+    const we = E('Weight').map((e) => ({ ...e, value: { ...e.value, value: e.value.value * 1000 } }))
+    const hw = tp.heroModel(w, we, { now })
+    eq(`${hw.value}|${hw.unit}|${hw.note}`, '157.4|lb|−1.3 lb this month.', 'a reading in pounds, its change a difference of pounds')
+  })
+  // The owner's pin: the owner reads it, someone else its counterpart.
+  const pinned = mRun({ unitOverride: 'mi' })
+  viewing('metric', ME, () => {
+    eq(tp.heroModel(pinned, es, { now, ctx }).unit, 'of 12.43 mi', 'the owner reads their pin')
+    eq(GT.goalClause(pinned), 'goal 12.43 mi a week', 'and their goal in it')
+  })
+  viewing('metric', THEM, () => {
+    const theirs = { ...pinned }
+    eq(tp.heroModel(theirs, es, { now, ctx }).unit, 'of 20 km', 'someone else on metric reads kilometres')
+    eq(R.trackerReading(theirs, es, now), '14.10 of 20 km', 'and its reading')
+  })
+  // Track this too drops the owner's pins; Duplicate (copyTracker) keeps them.
+  const copy = tp.foreignCopy({ ...pinned.value, fields: [{ key: 'w', dimension: 'mass', unitOverride: 'oz', unit: 'g', scale: 1 }, { key: 'n', type: 'text' }] })
+  ok(!('unitOverride' in copy) && copy.dimension === 'distance' && copy.unit === 'm' && copy.scale === 3, `a foreign copy drops the pin, keeps the measure: ${JSON.stringify(copy)}`)
+  ok(!('unitOverride' in copy.fields[0]) && copy.fields[0].dimension === 'mass' && copy.fields[1].key === 'n', 'and every column’s pin')
+  const plain = tp.foreignCopy({ name: 'X', fields: [{ key: 'a' }] })
+  ok(plain.fields[0].key === 'a' && Object.keys(plain).join(',') === 'name,fields', 'a copy with no pins is untouched')
+})
+
+await group('a measured column and free text untouched', () => {
+  viewing('metric', ME, () => {
+    // Free text still prints exactly as before.
+    eq(R.trackerReading(T('Run'), E('Run'), now), '14.1 of 20 km', 'a free-text Run reads as before')
+    eq(GT.goalClause(T('Run')), 'goal 20 km a week', 'and its goal')
+    eq(EA.readingOf(T('Weight'), E('Weight').at(-1)), '71.4 kg', 'a free-text reading up close')
+  })
+  viewing('imperial', ME, () => {
+    eq(R.trackerReading(T('Run'), E('Run'), now), '14.1 of 20 km', 'free text never converts, on imperial too')
+    eq(tp.historyItems(T('Strength'), E('Strength'), { now, limit: 1 })[0].reading, 'Bench 5×5 · 55 kg', 'a free-text column too')
+  })
+  // A feed item read through itemTracker.
+  viewing('imperial', THEM, () => {
+    eq(R.itemReading({ substrate: 'number', inputMethod: 'value', value: 6100000, unit: 'm', scale: 3, dimension: 'distance', trackerUri: mRun().uri }), '3.79 mi', "someone else's feed item in the viewer's units")
+    eq(R.itemReading({ substrate: 'number', inputMethod: 'value', value: 61, unit: 'km', scale: 1 }), '6.1 km', 'a free-text feed item as before')
+  })
+})
+
+function weekWindowOf(d) {
+  const day = (d.getDay() + 6) % 7
+  const cols = []
+  for (let i = 0; i < 7; i++) {
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day + i)
+    cols.push({ key: `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` })
+  }
+  return { cols }
+}
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 process.exit(failures ? 1 : 0)

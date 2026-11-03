@@ -21,7 +21,17 @@
 // instead (the owner's call, 2026-10-20). Editing a past day from History
 // always sets it.
 //
-// Pure: `now` is an argument (scripts/check-trackers.mjs).
+// Units (D-24, D-25, P8.1): a measured amount (a km run, a kg weigh-in)
+// plans in DISPLAY numbers (km or miles, the reader's own) through the
+// figures adapter, and every figure the plan offers carries the stored
+// integer it came from (`existingStored`, `initialStored`, a pick's
+// `stored`), so a figure saved as shown writes that integer back unchanged
+// (5230 m read as 3.25 mi stays 5230 m) and the pick that reaches the goal
+// writes exactly what is left of it. A free-text amount takes the path it
+// always took, with none of those keys.
+//
+// Pure: `now` is an argument (scripts/check-trackers.mjs,
+// scripts/check-checkin-flow.mjs).
 
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
 import { fromStored, toStored } from './scale.js'
@@ -32,6 +42,19 @@ import { valuesByDate } from './metrics.js'
 import { hasConnection } from './connection.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { goalScopeOf, heroModel, sourceName, visibilityOf } from './trackerPage.js'
+import {
+  displayNumberText,
+  figureDecimals,
+  figureStep,
+  figureUnit,
+  isMeasured,
+  measuredFigure,
+  measuredFigureStored,
+  recordScale,
+  recordToDisplay,
+  storedToDisplayNumber,
+} from './figures.js'
+import { inputText, storedDelta, typedToStored } from './figureHelpers.js'
 
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
 const round = (n, d = 6) => Math.round(n * 10 ** d) / 10 ** d
@@ -132,6 +155,7 @@ export function amountPlan(tracker, entries = [], date, { now = new Date(), edit
   const mode = !edit && kind === 'amount' && sums ? 'add' : 'set'
   const byDate = valuesByDate(entries || [])
   const day = date || dayKey(now)
+  if (kind === 'amount' && isMeasured(tracker)) return measuredPlan(tracker, entries, day, { now, edit, mode, g, sums, byDate })
   const existing = byDate[day] == null ? null : fromStored(Number(byDate[day]) || 0, scale)
   const existingNote = (entries || []).find((e) => e?.value?.date === day)?.value?.note || ''
   const cfg = v.entry || {}
@@ -178,6 +202,113 @@ export function amountPlan(tracker, entries = [], date, { now = new Date(), edit
   return { mode, existing, existingNote, initial: round(initial, decimalsOf(step) || 0), step, min, max, unit, scale, picks, hint, target, left }
 }
 
+const roundTo = (n, d) => Number(Number(n).toFixed(Math.max(0, Math.min(6, d))))
+
+/**
+ * amountPlan for a measured amount (P8.1): the same plan in DISPLAY numbers
+ * (km or miles, the reader's own), every figure at the unit's places
+ * (`decimals`: km keeps 2, so 5.23 stays 5.23 though the picker steps by
+ * 0.1). Whether a goal is left to reach is decided on record numbers; the
+ * reaching pick writes exactly the target less what the period holds
+ * (stored integers), and each pick, the day's value and the start carry
+ * the stored integer they came from (numberWrite's seeds).
+ */
+function measuredPlan(tracker, entries, day, { now, edit, mode, g, sums, byDate }) {
+  const v = tracker?.value || {}
+  const rs = recordScale(tracker)
+  const decimals = figureDecimals(tracker)
+  const step = figureStep(tracker)
+  const unit = figureUnit(tracker)
+  const rec = (stored) => fromStored(Number(stored) || 0, rs)
+  const shown = (stored) => roundTo(storedToDisplayNumber(tracker, Number(stored) || 0), decimals)
+  const sameShown = (a, b) => inputText(tracker, a) === inputText(tracker, b)
+  const existingStored = byDate[day] == null ? null : Number(byDate[day]) || 0
+  const existing = existingStored == null ? null : storedToDisplayNumber(tracker, existingStored)
+  const existingNote = (entries || []).find((e) => e?.value?.date === day)?.value?.note || ''
+  const cfg = v.entry || {}
+  const min = Number.isFinite(cfg.min) ? storedToDisplayNumber(tracker, cfg.min) : 0
+  const max = Number.isFinite(cfg.max) ? storedToDisplayNumber(tracker, cfg.max) : undefined
+
+  // The goal this amount works toward, and what is left of it (the current period).
+  let target = null
+  let left = null
+  let leftRecord = null
+  let targetRecord = null
+  let reachStored = null
+  if (sums && g.targetValue != null && day === dayKey(now)) {
+    targetRecord = rec(g.targetValue)
+    const sumStored = periodEntries(entries, g, now).reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+    const sumRecord = rec(sumStored)
+    leftRecord = round(targetRecord - sumRecord)
+    target = recordToDisplay(tracker, targetRecord)
+    left = roundTo(target - recordToDisplay(tracker, sumRecord), decimals)
+    reachStored = (Number(g.targetValue) || 0) - sumStored
+  }
+
+  const picks = []
+  for (const p of v.presets || []) {
+    if (!p || p.value == null || picks.length >= 3) continue
+    const stored = Number(p.value) || 0
+    picks.push({ value: shown(stored), label: p.label || measuredFigureStored(tracker, stored, { trim: true }), stored })
+  }
+  if (mode === 'add' && leftRecord > 0 && left > 0) {
+    // A pick that reads the same as what is left writes exactly what is left.
+    const same = picks.find((p) => p.stored === reachStored || sameShown(p.value, left))
+    if (same) same.stored = reachStored
+    else {
+      picks.push({
+        value: left,
+        label: `${displayNumberText(tracker, left, { trim: true })} ${unit}`,
+        sub: `reaches ${measuredFigure(tracker, targetRecord, { trim: true, bare: true })}`,
+        stored: reachStored,
+      })
+    }
+  }
+  picks.sort((a, b) => a.value - b.value)
+
+  const last = [...(entries || [])].filter((e) => e?.value?.date && e.value.value != null).pop()
+  const lastStored = last ? Number(last.value.value) || 0 : null
+  const lastShown = last ? storedToDisplayNumber(tracker, lastStored) : null
+  let initial
+  let initialStored = null
+  const from = (display, stored) => {
+    initial = display
+    initialStored = stored
+  }
+  if (mode === 'add' && leftRecord > 0 && left > 0) from(left, reachStored)
+  else if (mode === 'set' && existing != null) from(existing, existingStored)
+  else if (last) from(lastShown, lastStored)
+  else if (picks[0]) from(picks[0].value, picks[0].stored)
+  else from(0, null)
+  if (initial < min) from(min, Number.isFinite(cfg.min) ? cfg.min : null)
+  if (max != null && initial > max) from(max, cfg.max)
+
+  let hint = ''
+  if (existing != null) {
+    const fig = measuredFigure(tracker, rec(existingStored))
+    if (mode === 'add') hint = `${dayWord(day, now)} has ${fig} already. This adds to it.`
+    else if (!edit) hint = `${dayWord(day, now)} has ${fig} already. Saving changes it.`
+  }
+  return {
+    mode,
+    existing,
+    existingNote,
+    initial: roundTo(initial, decimals),
+    step,
+    min,
+    max,
+    unit,
+    scale: decimals,
+    decimals,
+    picks,
+    hint,
+    target,
+    left,
+    existingStored,
+    initialStored: Number.isInteger(initialStored) ? initialStored : null,
+  }
+}
+
 // The entries a summing goal counts now, scoped as the goal engine scopes
 // them (trackerPage.js#goalScopeOf): a Monday week, a month, a day, or
 // everything.
@@ -216,13 +347,37 @@ function periodEntries(entries, g, now) {
 export function numberWrite(tracker, plan, date, real, note = '', { seededNote = false } = {}) {
   const scale = tracker?.value?.scale || 0
   const typed = String(note || '').trim()
+  const measured = logKindOf(tracker) === 'amount' && isMeasured(tracker)
   if (plan.mode === 'add') {
     const keep = typed || plan.existingNote || undefined
-    return { call: 'logNumber', value: toStored(real, scale), opts: { date, op: 'add', note: keep } }
+    return { call: 'logNumber', value: measured ? addedStored(tracker, plan, real) : toStored(real, scale), opts: { date, op: 'add', note: keep } }
   }
-  const value = toStored(real, scale)
+  const value = measured ? setStored(tracker, plan, real) : toStored(real, scale)
   if (plan.existing != null) return { call: 'editDay', date, value, opts: { note: seededNote ? typed : typed || undefined } }
   return { call: 'logNumber', value, opts: { date, op: 'set', note: typed || undefined } }
+}
+
+// A measured amount SET as the day: the figure it was seeded from (the
+// start, a pick, the day's own value) when it still reads the same, so a
+// figure saved as shown writes its stored integer back unchanged; else the
+// typed display number in the base unit.
+function setStored(tracker, plan, real) {
+  const seeds = [
+    { display: plan.initial, stored: plan.initialStored },
+    ...(plan.picks || []).map((p) => ({ display: p.value, stored: p.stored })),
+    { display: plan.existing, stored: plan.existingStored },
+  ].filter((x) => x.display != null && Number.isInteger(x.stored))
+  return typedToStored(tracker, real, { seeds })
+}
+
+// A measured amount ADDED to the day: the pick (or the start) it reads as,
+// whose stored figure is exact (the reaching pick meets the goal to the
+// unit), else the typed amount as a stored delta.
+function addedStored(tracker, plan, real) {
+  const typed = inputText(tracker, real)
+  const seeds = [{ display: plan.initial, stored: plan.initialStored }, ...(plan.picks || []).map((p) => ({ display: p.value, stored: p.stored }))]
+  const hit = seeds.find((x) => x.display != null && Number.isInteger(x.stored) && inputText(tracker, x.display) === typed)
+  return hit ? hit.stored : storedDelta(tracker, real)
 }
 
 /**
@@ -241,13 +396,17 @@ export function presetWrite(tracker, preset) {
 
 /**
  * The sheet's primary button: "Log 5.9 km", "Set to 6 glasses", "Log Good",
- * "Log done", "Log 45m", "Log it".
+ * "Log done", "Log 45m", "Log it". `tracker`: a measured amount's `value` is
+ * a display number, read at its unit's places ("Log 5.23 km", "Log 3.25 mi").
  */
-export function logLabel(kind, { value, unit = '', scale = 0, plan = null, word = '', yes = null, seconds = null, edit = false } = {}) {
+export function logLabel(kind, { value, unit = '', scale = 0, plan = null, word = '', yes = null, seconds = null, edit = false, tracker = null } = {}) {
   const verb = edit ? 'Save' : 'Log'
   if (kind === 'amount' || kind === 'count') {
     if (value == null || !Number.isFinite(Number(value))) return verb
-    const fig = withUnit(kind === 'count' ? formatNum(Number(value)) : fmtReal(Number(value), scale), unit)
+    const measured = kind === 'amount' && tracker && isMeasured(tracker)
+    const fig = measured
+      ? `${displayNumberText(tracker, Number(value))} ${figureUnit(tracker)}`
+      : withUnit(kind === 'count' ? formatNum(Number(value)) : fmtReal(Number(value), scale), unit)
     if (!edit && plan?.mode === 'set' && plan?.existing != null) return `Set to ${fig}`
     return `${verb} ${fig}`
   }

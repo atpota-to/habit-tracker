@@ -57,6 +57,10 @@
 // Nothing is dated after `now`: a record whose createdAt (or a session's
 // endedAt, an occurrence's finishedAt) is later is left out, and so is what
 // hangs off it, so `--now 2026-10-18T12:00` shows the morning only.
+//
+// Built on a `measured` base fixture (--variant measured, P8.1), every
+// person's km is measured too (fixture.mjs#toMeasured): the same figures in
+// metres, so the km challenges' standings keep everyone.
 
 import {
   BLOCKED,
@@ -72,6 +76,7 @@ import {
   fakeCid,
   plusMin,
   tidAt,
+  toMeasured,
 } from './fixture.mjs'
 
 /** The fake PDS every person's DID document points at (socialNet.mjs serves it). */
@@ -894,6 +899,18 @@ export function buildSocialFixture(base, now, opts = {}) {
     const when = at(now, off, 21, 5)
     ownPut(BSKY_FOLLOW, tidAt(when.getTime(), 900 + i), { $type: BSKY_FOLLOW, subject, createdAt: iso(when) })
   })
+
+  // ============================================ measured (P8.1, D-24, D-25)
+  // A base fixture built with the `measured` variant has Run, Weight and
+  // Autumn kilometres in base units; everyone else's km follows, or sql/025's
+  // rule (a tracker counts only toward a challenge of its own dimension)
+  // would drop the friends' free-text runs from the measured standings. The
+  // friends' runs, Rowan's Cycling, Night walks, the crowd's clones and
+  // saves with their entries, and the km challenges (November, Sundays);
+  // names, descriptions, notes and replies as written. Alex's repo is the
+  // base fixture's, already converted.
+  const measured = String(base.variant || '').split(',').map((s) => s.trim()).includes('measured')
+  if (measured) toMeasured(Object.entries(repos).filter(([d]) => d !== base.did).map(([, r]) => r))
 
   // Alex's repo as the AppView and the other hosts see it: the base records
   // plus `own` (a copy: base.records itself is left alone).

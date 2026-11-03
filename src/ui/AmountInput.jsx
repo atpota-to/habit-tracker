@@ -5,6 +5,11 @@ import { Icons } from './icons.jsx'
 import { labelAttr } from './labels.js'
 import s from './AmountInput.module.css'
 
+// How wide a figure is, in digits (a point or comma is half as wide), which
+// its size steps down by in a narrow slot (AmountInput.module.css), so a
+// "157.4" or "10.00" on a phone's card is never clipped under a nudge.
+const fitLen = (text) => ({ '--fit-len': [...String(text)].reduce((n, c) => n + (c === '.' || c === ',' ? 0.5 : 1), 0) })
+
 const decimalsOf = (step) => {
   const t = String(step)
   if (t.includes('e-')) return Number(t.split('e-')[1])
@@ -34,6 +39,12 @@ const decimalsOf = (step) => {
  *   value, onChange(number)   a plain number (the caller scales it)
  *   step              from the tracker's scale (0.1 for one decimal); also
  *                     the nudge and drag step. min (0) and max clamp.
+ *   decimals          the places the value keeps and reads at (default: the
+ *                     step's own). Given, a value rounds to those places and
+ *                     never to the step: a measured km amount steps by 0.1
+ *                     but keeps 2 places, so 5.23 stays 5.23, and a cm one
+ *                     steps by 0.5 but keeps a typed 82.3. The nudges' names
+ *                     keep the step's places ("0.1 km less").
  *   unit              "km"; label: the slider's and field's name
  *                     ("Distance in km")
  *   picks             [{ value, label, sub? }] for PickGroup ("5.9 km",
@@ -53,6 +64,7 @@ const AmountInput = forwardRef(function AmountInput({
   value,
   onChange,
   step = 1,
+  decimals: decimalsProp,
   min = 0,
   max,
   unit,
@@ -72,13 +84,22 @@ const AmountInput = forwardRef(function AmountInput({
   dragPx = 8,
   className,
 }, ref) {
-  const decimals = decimalsOf(step)
+  const stepDecimals = decimalsOf(step)
+  const decimals = decimalsProp ?? stepDecimals
   const fmt = format || ((v) => Number(v ?? 0).toFixed(decimals))
+  // The nudges name the step at its own places ("0.1 km less").
+  const stepText = decimals === stepDecimals ? fmt(step) : Number(step).toFixed(stepDecimals)
   const current = Number.isFinite(value) ? value : 0
   const unitText = unit ? ` ${unit}` : ''
+  // Given `decimals` (a measured figure's places), a value is never snapped
+  // to the step: a typed 82.3 cm or 333 ml (stepping by 0.5 and 10) is kept
+  // as typed, and so is a pick or a nudge off the step's grid.
+  const onGrid = decimalsProp == null
   const clamp = (v) => {
-    // Round to the step without float drift (7.35 / 0.1 is 73.4999...).
-    let x = Math.round(Number((v / step).toFixed(6))) * step
+    // Round to the step (or else to the places) without float drift
+    // (7.35 / 0.1 is 73.4999...).
+    const q = onGrid ? step : 10 ** -decimals
+    let x = Math.round(Number((v / q).toFixed(6))) * q
     x = Number(x.toFixed(decimals))
     if (min != null) x = Math.max(min, x)
     if (max != null) x = Math.min(max, x)
@@ -186,8 +207,8 @@ const AmountInput = forwardRef(function AmountInput({
     }
   }
 
-  const less = lessLabel ?? `${fmt(step)}${unitText} less`
-  const more = moreLabel ?? `${fmt(step)}${unitText} more`
+  const less = lessLabel ?? `${stepText}${unitText} less`
+  const more = moreLabel ?? `${stepText}${unitText} more`
   const atMin = min != null && current <= min
   const atMax = max != null && current >= max
 
@@ -205,6 +226,7 @@ const AmountInput = forwardRef(function AmountInput({
                 setRef(el)
               }}
               className={s.field}
+              style={fitLen(draft)}
               type="text"
               inputMode="decimal"
               autoComplete="off"
@@ -234,6 +256,7 @@ const AmountInput = forwardRef(function AmountInput({
                 setRef(el)
               }}
               className={s.number}
+              style={fitLen(fmt(current))}
               role="slider"
               tabIndex={0}
               aria-label={label}

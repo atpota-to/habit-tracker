@@ -36,6 +36,7 @@ const { PRESETS } = await import('../src/constants/onboardingPresets.js')
 const { dayKey, weekWindow } = await import('../src/utils/dates.js')
 const R = await import('../src/utils/readings.js')
 const { readOccurrence } = await import('../src/utils/checkin.js')
+const U = await import('../src/utils/units.js')
 
 let failed = 0
 let passed = 0
@@ -248,10 +249,40 @@ group('plan · seed items through the New tracker producer', () => {
   const get = (id) => items.find((x) => x.id === id).fields
   ok(get('idea:running').visibility === 'public' && get('idea:mood').visibility === 'unlisted', 'the chosen visibility is written')
   ok(get('idea:water').visibility === undefined, 'no choice leaves it to createTracker (the account default)')
-  ok(get('idea:running').prompt === 'How far did you run?' && get('idea:running').scale === 1 && get('idea:running').presets.length === 2, 'Running: the question, a tenth of a km, two picks')
+  ok(get('idea:running').prompt === 'How far did you run?' && get('idea:running').presets.length === 2, 'Running: the question, two picks')
   eq(get('idea:mood').rating, { min: 1, max: 5, labels: ['Awful', 'Low', 'Okay', 'Good', 'Great'] }, 'Mood: five words')
   ok(get('idea:bluesky').connection?.collection === 'app.bsky.feed.post' && get('idea:bluesky').connection.connectedAt === now.toISOString(), 'Bluesky posts counts from now on')
   ok(items.every((x) => x.fields.name && !x.fields.$type && !x.fields.createdAt), 'fields only; createTracker stamps the rest')
+})
+
+// Units (D-24, D-25, P8.1): Running, Weight and Workouts' weight measure.
+// Whoever makes them, the record holds the base unit (metres, grams) at the
+// dimension's scale, the picks are 5 and 10 km in metres, the labels stay as
+// written, and neither system pins anything (km and mi are each system's own).
+group('plan · the ideas that measure, on both systems', () => {
+  const now = new Date(2026, 9, 18, 20, 20)
+  try {
+    for (const system of ['metric', 'imperial']) {
+      U.setUnitsViewer({ system })
+      const items = F.seedItemsFor([by.running, by.weight, by.workouts, by.steps, by.sleep], {}, { now })
+      const get = (id) => items.find((x) => x.id === id).fields
+      const run = get('idea:running')
+      ok(run.dimension === 'distance' && run.unit === 'm' && run.scale === 3 && !('unitOverride' in run), `${system}: Running is a distance in metres at 3 places, no pin (${JSON.stringify(run)})`)
+      eq(run.presets.map((p) => p.value), [5000000, 10000000], `${system}: its picks are 5 and 10 km, stored in metres`)
+      eq(run.presets.map((p) => p.label), ['5 km', '10 km'], `${system}: their labels stay as written (D-25)`)
+      const w = get('idea:weight')
+      ok(w.dimension === 'mass' && w.unit === 'g' && w.scale === 1 && !('unitOverride' in w), `${system}: Weight is a mass in grams at 1 place (${JSON.stringify(w)})`)
+      const wo = get('idea:workouts')
+      const col = wo.fields.find((f) => f.key === 'weight')
+      ok(col.dimension === 'mass' && col.unit === 'g' && col.scale === 1 && !('unitOverride' in col), `${system}: Workouts' weight column is a mass (${JSON.stringify(col)})`)
+      ok(wo.fields.filter((f) => f.key !== 'weight').every((f) => !('dimension' in f)), `${system}: its other columns don't measure`)
+      eq(wo.rollups, [{ key: 'volume', expr: 'sets * reps * weight', label: 'Volume', dimension: 'mass', unit: 'g' }], `${system}: its volume is a mass too`)
+      ok(!('dimension' in get('idea:steps')) && get('idea:steps').unit === 'steps', `${system}: Steps keeps its own word`)
+      ok(!('dimension' in get('idea:sleep')) && get('idea:sleep').unit === 'hrs' && get('idea:sleep').scale === 1, `${system}: Sleep keeps hours`)
+    }
+  } finally {
+    U.setUnitsViewer({ system: null })
+  }
 })
 
 group('plan · check-in writes never make a second Evening', () => {

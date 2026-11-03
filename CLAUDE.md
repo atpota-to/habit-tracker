@@ -87,13 +87,15 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `src/collections.js`). Not Vercel: a long-running host, deployed in the social phase.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
-  `clear_day`; number, time, list and dataset trackers).
-- `sql/`: Supabase migrations `001` to `024`: `001`/`002` the BFF session tables
+  `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
+  a `unit` on a measured tracker or column and convert it to the base, and
+  `get_entries` reads base units, `src/units.js` a copy of `src/utils/units.js`).
+- `sql/`: Supabase migrations `001` to `025`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
-  supporters, `021` moderation, `022` time, `023` game) and the private tables
-  only the backend touches (`021`'s reports, `024`'s push reminders). All objects
-  live in a dedicated **`trackerapp` Postgres schema** (see Conventions); what is
-  applied where: `docs/SETUP.md`.
+  supporters, `021` moderation, `022` time, `023` game, `025` units) and the
+  private tables only the backend touches (`021`'s reports, `024`'s push
+  reminders). All objects live in a dedicated **`trackerapp` Postgres schema**
+  (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
   `design/` (`check-tokens.mjs`, `check-controls.mjs`, `shoot-gallery.mjs`,
@@ -125,7 +127,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-groups`, `check-spaces`, `check-moderation`, `check-sharing`,
   `check-referrals` (and supporters), `check-you` (You, settings, achievements),
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard),
-  `check-welcome` (landing, first run); the harness's fakes `check-preview-social`.
+  `check-welcome` (landing, first run); units `check-units` (units, figures,
+  and their MCP, consumer and SQL copies); the harness's fakes
+  `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery) and `cd backend && npm run check`
@@ -136,7 +140,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `checkin:evening`, `person:Mira`, `board:<title>`); steps run in order
   (`--click`, `--type`, `--press`, `--goto <path>` without a reload, `--absent`).
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
-  `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`, …),
+  `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
+  `measured`, …), `--units metric|imperial` (the account's system;
+  `device:<s>` for the device alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle and
   Enter as steps make the round trip), `--booting`, `--spaces`, `--social` (a
@@ -243,7 +249,10 @@ cover number, time, list and dataset, not game or project.
   the SQL `collection` filters. Literal copies also sit in `backend/lib/config.js`
   (the `space:` scopes), `backend/lib/push.js`, `src/utils/notifications.js`,
   `src/utils/landingSample.js`, the preview fixtures and the check scripts, so
-  renaming `to.atpota.tracker.*` touches those too. (The base OAuth scope is the blanket
+  renaming `to.atpota.tracker.*` touches those too. Two more parity contracts
+  copy `src/utils/units.js` (Units, below): the dimension set in
+  `jetstream-consumer/src/collections.js` and the factor table in
+  `mcp/src/units.js`; change one, change all three. (The base OAuth scope is the blanket
   `atproto transition:generic`; with `ENABLE_SPACES` the backend adds two `space:`
   grants naming the space types; granular `repo:<nsid>` scopes are for later. See
   `backend/lib/config.js`.)
@@ -255,6 +264,7 @@ cover number, time, list and dataset, not game or project.
   `.rpc('trackerapp_*')` resolve there. The schema must be added to the project's
   API "Exposed schemas" for PostgREST to serve it (a dashboard step, not SQL).
 - **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type.
+  A measured tracker's are in its dimension's base unit (Units, below).
 - **Entries.** `number` entries upsert one datapoint/day via the deterministic per-day
   rkey (`utils/tid.js#deterministicEntryRkey`). **`time`, `list`, `dataset` and
   `game` are the exception:** they append with fresh TID rkeys (many per day). A
@@ -360,7 +370,7 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
-to D-28) is being built.
+to D-28) is being built, units (P8.1) first.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -580,6 +590,35 @@ one, or End;
 cricket scorecard fix once matches exist, `utils/gameScorecard.js#gameLocks`);
 `utils/game.js`, `utils/cricket.js`.
 
+**Units** (P8.1, D-24, D-25). A number amount (`inputMethod: 'value'`, not
+connected) or a dataset number column may name a `dimension` (distance,
+elevation, length, mass, volume, temperature, speed: `utils/units.js`). Its
+record then stores the base unit at a fixed scale (`unit`/`scale`: metres at 3
+for a distance, grams at 1 for a mass…), so any reader gets a true figure, and
+the owner may pin a display unit (`unitOverride`, display only, never a stored
+figure). Computation (goals, sums, streaks, series, guardrails, standings) runs
+on the stored numbers; only printing and typing convert, through
+`utils/figures.js` and `utils/figureHelpers.js`, and a free-text tracker takes
+its old path untouched (`measuredFigure(...) ?? <the old code>`). Each viewer
+reads their own system (`preferences.units`, else the device's region); the
+store keeps the units viewer current (`setUnitsViewer` inside `set()`), and an
+owner's pin reads only for the owner. Written text is never rewritten; text
+composed once (posts, OG cards, invites) is in the composer's units. Every
+create and update passes `utils/measureRecord.js#cleanMeasure`, so connecting a
+tracker drops its measure. UI: the Units row (`trackerStore.setUnits`,
+`utils/youSettings.js#unitsOf`); Measures and Unit in How you log it and New
+tracker (`utils/trackerForm.js#draftMeasure`/`setMeasure`/`setColumnMeasure`,
+"Measure as …" from `units.recogniseUnit`, never applied silently), locked
+once logged (`locksFor`'s `dimension`; the pin stays open); a form column's
+pair, a total's dimension inferred (`utils/dataset.js#inferRollupDimension`).
+Challenges match on the template's `dimension`, never a pin
+(`utils/challenge.js#compatibleTrackers`, `joinChallengeByClone`); the AppView
+carries `dimension`/`unit_override` and the leaderboard scores only matching
+dimensions (`sql/025_units.sql`: deploy it BEFORE the consumer, as
+Moderation says for `021`). The MCP server's `log` (and `log_row` on a measured column) takes a
+`unit`; Track this too drops a pin, Duplicate keeps it; a CSV export is in the
+exporter's units.
+
 **Boards (custom dashboards).** A `to.atpota.tracker.dashboard` record holds a
 title and an **ordered array of widget AT-URIs** (the folder pattern); each
 `to.atpota.tracker.dashboard.widget` backlinks to its `dashboard` and the
@@ -676,7 +715,7 @@ field clears it; the blob is uploaded first, then the record rides the outbox),
 others' profiles through `hooks/useUserProfile.js`, and first run's profile step.
 
 **Settings and preferences.** A singleton `…preferences` record (rkey `self`,
-consumer-ignored) holds `theme`, `haptics`, `defaultVisibility`,
+consumer-ignored) holds `theme`, `haptics`, `units`, `defaultVisibility`,
 `defaultEngagement`, `showStreak`, `onboardedAt` and `autoShareEnabled` (the
 store writes it; the lexicon doesn't declare it yet), written through
 `trackerStore.savePreferences` (merge, outbox). Local storage is only the
@@ -689,7 +728,7 @@ handedness, tab-order or colour-scheme setting. Keyboard shortcuts are per devic
 following, the level card and badges, then the settings rows) and `/settings`
 share `screens/settings/SettingsRows.jsx` (Check-ins, Pause check-ins, New
 trackers start as, Who can like and reply, Show my streak on my profile, Private
-spaces, Theme, Keyboard shortcuts, Notifications, Blocked accounts, Your data,
+spaces, Theme, Units, Keyboard shortcuts, Notifications, Blocked accounts, Your data,
 Support the app, You were invited, Invite friends, Sign out; a row with nothing
 behind it is left out, and You shows Private spaces only where spaces work);
 Settings adds Post to Bluesky as you log, Vibrate on a tap (where the device can),
@@ -921,7 +960,7 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`): apply the
-SQL through `sql/024`, the VAPID keys + `CRON_SECRET` + a scheduler for
+SQL through `sql/025`, the VAPID keys + `CRON_SECRET` + a scheduler for
 reminders, `ENABLE_SPACES` for spaces, and the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner

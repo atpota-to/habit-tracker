@@ -17,10 +17,17 @@
 // This mirrors the app's own MCP server, whose tools are `log` (number, by
 // inputMethod), `log_session` (time session append), `log_note` (list append),
 // and `log_row` (dataset row append).
+//
+// Units (D-24): a measured tracker or column stores its dimension's base unit
+// at a fixed scale, whatever unit its owner reads it in, which is what the MCP
+// server enforces (mcp/src/units.js). Every unit, factor and scale printed
+// here comes from utils/units.js, the source of truth; nothing is a hand table.
 
 import { NS, TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { isSpaceUri } from './spaceUri.js'
+import { DIMENSIONS, DIMENSION_ORDER, UNITS, displayToStored, measureOfSpec, unitWords } from './units.js'
+import { figureUnit, measureFor } from './figures.js'
 
 // Substrates that keep `entry` records: `number` (one per day, deterministic
 // rkey upsert), `time` (many clock sessions per day, TID rkey), `list` (many
@@ -49,6 +56,102 @@ export function spaceTrackersLeftOut(trackers = []) {
   return (trackers || []).filter((t) => loggable(t) && inSpace(t))
 }
 
+// ---- units (D-24) ----------------------------------------------------------
+// A figure with no float noise: 1609.344, 0.277777777778.
+const fig = (n) => String(Number(Number(n).toPrecision(12)))
+// "metres (`m`)", or the id alone where it has no words ("`m/s`").
+function baseWords(dim) {
+  const w = unitWords(dim.base)
+  return w && w !== dim.base ? `${w} (\`${dim.base}\`)` : `\`${dim.base}\``
+}
+// One unit to its base: "1 mi = 1609.344 m", or temperature's affine
+// "°C = (°F − 32) ÷ 1.8".
+function toBaseWords(unitId, base) {
+  const u = UNITS[unitId]
+  const zero = u.fromBase(0)
+  if (Math.abs(u.toBase(0)) > 1e-9) return `${base} = (${unitId} − ${fig(zero)}) ÷ ${fig(u.fromBase(1) - zero)}`
+  return `1 ${unitId} = ${fig(u.toBase(1))} ${base}`
+}
+// Every unit a dimension accepts, other than its base, to the base.
+const conversions = (dim) => dim.units.filter((u) => u !== dim.base).map((u) => toBaseWords(u, dim.base))
+// "2.5 mi → 4023360": an example in the unit the owner reads it in.
+function example(measure, unit) {
+  return `2.5 ${unit} → ${displayToStored(2.5, measure, { unit })}`
+}
+
+// What a measured number tracker stores, in one table cell.
+function measuredGuidance(t, m) {
+  const dim = DIMENSIONS[m.dimension]
+  const reading = figureUnit(t, { owner: true })
+  const pin = m.override ? ` \`unitOverride\` (${m.override}) is only how I read it, never what is stored.` : ''
+  return (
+    `measures ${dim.label.toLowerCase()}: \`value\` = round(${dim.base} × ${10 ** dim.scale}), ${baseWords(dim)} at scale ${dim.scale}, whatever unit I say it in. ` +
+    `Convert first: ${conversions(dim).join(', ')} (e.g. ${example(m, reading)}).${pin} ` +
+    'If a figure comes without a unit, ask which'
+  )
+}
+
+// A dataset's measured columns, named: "`weight` measures weight: grams (`g`) at scale 1, e.g. 2.5 kg → 25000".
+function measuredColumns(t) {
+  return (t.value?.fields || [])
+    .filter((f) => f && f.key && measureFor(t, { field: f.key }))
+    .map((f) => {
+      const m = measureFor(t, { field: f.key })
+      const dim = DIMENSIONS[m.dimension]
+      return `\`${f.key}\` measures ${dim.label.toLowerCase()}: ${baseWords(dim)} at scale ${dim.scale}, e.g. ${example(m, figureUnit(t, { field: f.key, owner: true }))}`
+    })
+}
+
+// The dataset section's note on measured columns, naming the account's own
+// first one ("On Strength, `weight` measures weight: …"). The section's
+// example row stays a free-text one, so an account with no measured column
+// reads exactly as before and nothing there claims a column measures.
+function measuredColumnNote(trackers) {
+  for (const t of loggableTrackers(trackers)) {
+    if (substrateOf(t) !== 'dataset') continue
+    const [col] = measuredColumns(t)
+    if (!col) continue
+    const name = String(t.value?.name || '').trim() || '(unnamed)'
+    return ` A \`number\` column with a \`dimension\` stores its
+  base unit instead (the example above has none). On ${name}, ${col}
+  (see Measured trackers and columns).`
+  }
+  return ''
+}
+
+// The general paragraph: each dimension's base and scale, and every factor.
+function measuredSection() {
+  const groups = []
+  for (const id of DIMENSION_ORDER) {
+    const d = DIMENSIONS[id]
+    const g = groups.find((x) => x.base === d.base && x.scale === d.scale)
+    if (g) g.ids.push(id)
+    else groups.push({ base: d.base, scale: d.scale, ids: [id] })
+  }
+  const bases = groups.map((g) => `${g.ids.map((id) => `\`${id}\``).join(' and ')}: \`${g.base}\` at scale ${g.scale}`).join('; ')
+  const seen = new Set()
+  const factors = []
+  for (const id of DIMENSION_ORDER) {
+    const d = DIMENSIONS[id]
+    for (const u of d.units) {
+      if (u === d.base || seen.has(u)) continue
+      seen.add(u)
+      factors.push(toBaseWords(u, d.base))
+    }
+  }
+  const km = measureOfSpec({ dimension: 'distance' })
+  return `### Measured trackers and columns
+
+A number tracker with input \`value\`, or a dataset \`number\` column, can name
+a \`dimension\`. Its figures are then **always stored in that dimension's base
+unit at a fixed scale**, whatever unit I say them in, and the record's own
+\`unit\` and \`scale\` already hold that base: ${bases}. Convert a figure to the
+base first, then scale it (5 km is 5000 m → \`${displayToStored(5, km, { unit: 'km' })}\`): ${factors.join(', ')}.
+\`unitOverride\` is only the unit I read it in, never what is stored. If I give
+a figure without a unit, ask which.
+`
+}
+
 // One-line description of what to write for a tracker's entry, so the agent
 // knows what integer (or payload) to send. Branches on substrate, then — for
 // the `number` substrate — on the input method that flavors it.
@@ -65,7 +168,8 @@ function valueGuidance(t) {
     return `append a page (TID rkey); \`value\` is always \`1\` — the payload is \`note\`${choice ? ' / `choice`' : ' (+ optional `title`)'} (+ up to 4 images); see the list section`
   }
   if (substrate === 'dataset') {
-    return 'append a row (TID rkey); **omit `value`** — the data goes in `fields[]`; see the dataset section'
+    const measured = measuredColumns(t)
+    return `append a row (TID rkey); **omit \`value\`** — the data goes in \`fields[]\`; see the dataset section${measured.length ? `; ${measured.join('; ')}` : ''}`
   }
 
   // number substrate — flavored by inputMethod
@@ -82,7 +186,9 @@ function valueGuidance(t) {
     const hi = r.max ?? 5
     return `a plain integer from ${lo} to ${hi} (rating)`
   }
-  // value → scaled integer
+  // value → scaled integer; a measured one in its dimension's base unit (D-24)
+  const m = measureFor(t)
+  if (m) return measuredGuidance(t, m)
   const scale = v.scale || 0
   const unit = v.unit ? ` ${v.unit}` : ''
   const factor = 10 ** scale
@@ -108,6 +214,7 @@ export function buildAgentInstructions(ctx = {}) {
   const did = ctx.did || 'did:plc:...'
   const pds = ctx.pdsEndpoint || null
   const rows = trackerRows(ctx.trackers || [])
+  const measuredNote = measuredColumnNote(ctx.trackers || [])
   const entryCollection = TRACKER_COLLECTIONS.entry
 
   const pdsLine = pds
@@ -355,7 +462,7 @@ matching that column's \`type\` on the tracker record (\`fields[]\`):
 
 - \`number\` / \`duration\` / \`rating\` / \`toggle\` columns → \`value\` (a scaled
   integer: \`round(real × 10^scale)\` using **that field's own \`scale\`**;
-  toggle is 1/0).
+  toggle is 1/0).${measuredNote}
 - \`text\` columns → \`text\`.
 - \`choice\` columns → \`choice\` (one of the field's \`vocabulary\`).
 
@@ -363,6 +470,7 @@ Read the tracker record's \`fields\` first to learn each column's \`key\`, \`typ
 \`scale\`, and \`vocabulary\`. Editing/deleting a row = \`putRecord\`/\`deleteRecord\`
 on its existing rkey (never the day rkey).
 
+${measuredSection()}
 ## Reading my data
 
 - **List trackers:** \`listRecords\` the \`${TRACKER_COLLECTIONS.number}\`,

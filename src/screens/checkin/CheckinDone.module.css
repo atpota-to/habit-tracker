@@ -87,6 +87,25 @@
    the row's third part (leading, text, value, chevron). */
 .row > :first-child > :nth-child(3) {
   max-width: 72%;
+  /* When the name and the reading can't both have their room, the reading
+     gives way first, wrapping down to its widest piece that can't break
+     (the nowrap figure: its min-content, the default floor); only then does
+     the name break inside a word. Flex shrinks each part by its factor times
+     its size, so the large factor gives the value the whole shortfall until
+     it reaches that floor, and the name the rest. */
+  flex-shrink: 100000;
+}
+
+/* The name starts from its longest word (its flex basis), so "Run" stays
+   whole beside a long reading (imperial "3.67 mi · 12.43 of 12.43 this
+   week") and grows into what the reading leaves, as ListRow's text does;
+   beside a figure that can't wrap ("Same as Thursday") a one-word name
+   still breaks inside the word. */
+.row > :first-child > :nth-child(2) {
+  flex: 1 1 auto;
+  width: min-content;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .strongWords {

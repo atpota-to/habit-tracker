@@ -21,6 +21,8 @@ deferred to the social phase) — plus **Supabase**.
 - ▢ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, `sql/024`, the cron (§8).
+- ▢ **Before the consumer deploys**: apply the AppView migrations through
+  `sql/025_units.sql`, in filename order (§1, §6).
 
 The consumer / AppView (§6) stays deferred until the social phase.
 
@@ -39,7 +41,19 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/012_challenge_allowlist.sql` | adds `allowlist`/`visibility` cols to `…_challenge_records`; rebuilds `…_challenge_leaderboard` to enforce the allowlist | (alters existing) |
 | `sql/013_notification_tables.sql` | `trackerapp_comment_records`, `trackerapp_notifications` (consumer-derived) | on + public SELECT |
 | `sql/014_social_graph_engagement.sql` | `trackerapp_follow_records`, `trackerapp_like_records` (+ feed indexes on `…_entry_records`): the follow graph and likes behind Friends | on + public SELECT |
+| `sql/014_tracker_discovery.sql` | adds `source_uri`/`source_did` to `…_tracker_records`; the `trackerapp_tracker_discovery` view (Discover, save counts) | (alters existing); public SELECT on the view |
+| `sql/015_entry_auto_backfill.sql` | adds `auto`/`backfill` to `…_entry_records` (+ the feed's partial index): connected trackers' entries and imported history | (alters existing) |
+| `sql/016_supporters.sql` | `trackerapp_supporters` (Stripe supporters; a public badge, `docs/SUPPORTERS.md`) | on + public SELECT |
+| `sql/017_leveling.sql` | `trackerapp_progress_records`; the `trackerapp_levels` view (XP, a parity contract with `src/utils/leveling.js`) | on + public SELECT |
+| `sql/017_logbook.sql` | adds `title` to `…_entry_records` | (alters existing) |
+| `sql/018_referrals.sql` | `trackerapp_referral_records`, the `trackerapp_referrals` view; re-creates `…_levels` | on + public SELECT |
+| `sql/019_substrate_recut.sql` | the substrates' promoted columns on `…_tracker_records` and `…_entry_records`; re-creates `…_levels`; **truncates** both tables so the consumer re-indexes them | (alters existing) |
+| `sql/020_challenge_goal_rework.sql` | adds `substrate`/`goal`/`template` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` (goal-driven) | (alters existing) |
+| `sql/021_moderation.sql` | `trackerapp_block_records`; `trackerapp_reports` (private reports, `docs/MODERATION.md`); adds `engagement` to `…_tracker_records` | blocks on + public SELECT; reports on, **no policies**, revoked from anon/authenticated |
+| `sql/022_time_substrate.sql` | adds `categories` to `…_tracker_records` and `started_at`/`ended_at` to `…_entry_records`; re-creates `…_levels`; rebuilds `…_challenge_leaderboard` (time joins it) | (alters existing) |
+| `sql/023_game_substrate.sql` | adds `format`/`round_fields`/`scoring` to `…_tracker_records` and `rounds`/`opponent`/`result` to `…_entry_records`; re-creates `…_levels` | (alters existing) |
 | `sql/024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (check-in reminders, §8) — **not applied yet** | on, **no policies**, revoked from anon/authenticated → service-role only (they hold device times) |
+| `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25). **Not applied yet** | (alters existing) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -51,6 +65,13 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > frontend to read them. The
 > `…_challenge_leaderboard` matview needs a `REFRESH` (or pg_cron) once participant
 > data exists.
+
+> **`014_tracker_discovery` and `015` to `023` aren't recorded here as
+> applied, and `024` and `025` are not applied.** Each is idempotent: apply
+> them in filename order before the consumer deploys (§6). `019` truncates
+> the tracker and entry tables, so run it before the consumer has indexed
+> anything. `025` must be in place before the consumer that promotes its
+> columns.
 
 ### Expose the schema — ▢ required before launch
 
@@ -178,15 +199,21 @@ After login works, sanity-check the backend wrote a session row (service-role on
 ## 6. AppView / consumer (social phase — later)
 
 The `jetstream-consumer/` is authored (registry points at the `trackerapp_` tables)
-but not deployed. The AppView tables already exist (§1), so when social lands:
+but not deployed. When social lands:
 
-1. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
+1. Apply the SQL first: every AppView migration through `sql/025_units.sql`,
+   in filename order (§1). The consumer writes the columns they add, and
+   `db.js` treats a missing column as a real upsert error: deployed before
+   `025`, every number tracker and challenge it indexes fails (the columns
+   `dimension` and `unit_override`). `021` has the same rule for blocks and
+   `engagement` (`docs/MODERATION.md`).
+2. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
    WebSocket), set `SUPABASE_URL` + `SUPABASE_KEY` (service role) and run it with
    `DRY_RUN=true` first to validate column mappings, then for real.
-2. Sanity check native JSONB:
+3. Sanity check native JSONB:
    `select record->>'name' from trackerapp.trackerapp_tracker_records` returns the
    bare name (not a quoted string).
-3. Backfill pre-existing public records by replaying `listRecords` through the same
+4. Backfill pre-existing public records by replaying `listRecords` through the same
    row mapper (one-shot), then leave the consumer running on the firehose.
 
 See `jetstream-consumer/README.md` for the systemd unit and details.

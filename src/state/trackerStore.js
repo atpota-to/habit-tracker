@@ -22,7 +22,8 @@ import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { setUnitsViewer, systemFromPreference } from '../utils/units.js'
+import { DIMENSIONS, SYSTEMS, isDimension, setUnitsViewer, systemFromPreference } from '../utils/units.js'
+import { cleanMeasure } from '../utils/measureRecord.js'
 import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
 import * as shareStore from './shareStore.js'
@@ -1514,6 +1515,13 @@ export function isAutoShareEnabled() {
 export function setHaptics(enabled) {
   return savePreferences({ haptics: !!enabled })
 }
+// Metric or imperial (D-24; synced via preferences). set() re-points the
+// units viewer from preferences.units before listeners run, so every screen
+// re-renders its figures in the new system. Absent, the device's region rules.
+export function setUnits(system) {
+  if (!SYSTEMS.includes(system)) return Promise.resolve()
+  return savePreferences({ units: system })
+}
 // Open the composer with a sample accountability post for this tracker (so the
 // user can see/tweak/publish it now). Doesn't touch the auto-post cadence or
 // the first-run flag. `share` is the settings' draft (the message and
@@ -1554,7 +1562,7 @@ export async function logNumber(tracker, value, opts = {}) {
   }
   // Guardrails: block a day's datapoint that falls outside the tracker's bounds
   // (a hard cap / daily limit) before it ever hits local state or the outbox.
-  const guard = checkGuardrail(tracker.value?.entry, next, tracker.value?.scale || 0, tracker.value?.unit)
+  const guard = checkGuardrail(tracker.value?.entry, next, tracker.value?.scale || 0, tracker.value?.unit, tracker)
   if (!guard.ok) {
     pushToast(guard.message)
     return { ok: false }
@@ -1622,7 +1630,7 @@ export async function editDay(tracker, date, value, opts = {}) {
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, date)
   const existing = (state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)
-  const guard = checkGuardrail(tracker.value?.entry, value, tracker.value?.scale || 0, tracker.value?.unit)
+  const guard = checkGuardrail(tracker.value?.entry, value, tracker.value?.scale || 0, tracker.value?.unit, tracker)
   if (!guard.ok) {
     pushToast(guard.message)
     return { ok: false }
@@ -2685,7 +2693,9 @@ export async function createTracker(substrate, fields, opts = {}) {
   const space = opts.space || null
   const rkey = generateRkey()
   const t0 = nowIso()
-  const record = { $type: collection, ...fields, createdAt: t0, updatedAt: t0 }
+  // Units (D-24, P8.1 rule 3): a measure only where it measures, with its base
+  // unit and scale, whoever built the fields (a copy, a clone, a seed).
+  const record = { $type: collection, ...cleanMeasure(substrate, fields), createdAt: t0, updatedAt: t0 }
   // No visibility from the caller → the account default (D-6): absent means
   // unlisted, "Off your profile". A caller that passes one (a challenge clone
   // is always public) keeps it.
@@ -2765,7 +2775,10 @@ export async function updateTracker(tracker, fields) {
   if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS[substrateOf(tracker)]
   const cur = currentTracker(tracker.uri) || tracker
-  const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
+  // Units (D-24, P8.1 rule 3): connecting a tracker, or making an amount a
+  // counter, toggle or rating, drops its measure (a connection's figures are
+  // in the source's own units); a free-text record comes back as it was.
+  const record = cleanMeasure(substrateOf(cur) || substrateOf(tracker), { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() })
   if ('prompt' in fields) cleanPrompt(record)
   // The leak rule, as in createTracker.
   const space = spaceOf(cur)
@@ -3031,8 +3044,22 @@ export async function joinChallengeByClone(challenge, displayName) {
     record.inputMethod =
       tpl.inputMethod || (substrate === 'dataset' ? 'form' : substrate === 'time' ? 'clock' : 'value')
   }
-  for (const k of ['unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups']) {
+  for (const k of ['unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups']) {
     if (tpl[k] !== undefined) record[k] = tpl[k]
+  }
+  // Units (D-24, D-25): a measured template's tracker stores the dimension's
+  // base unit at its scale (the goal's target is already in it), and never
+  // carries a pin: each joiner reads their own system.
+  if (substrate === 'number' && record.inputMethod === 'value' && isDimension(tpl.dimension)) {
+    record.unit = DIMENSIONS[tpl.dimension].base
+    record.scale = DIMENSIONS[tpl.dimension].scale
+  } else delete record.dimension
+  if (Array.isArray(record.fields) && record.fields.some((f) => f && f.unitOverride !== undefined)) {
+    record.fields = record.fields.map((f) => {
+      if (!f || f.unitOverride === undefined) return f
+      const { unitOverride, ...keep } = f
+      return keep
+    })
   }
   if (substrate === 'project') {
     // A cloned project starts fresh — manual milestones reset to not-done.

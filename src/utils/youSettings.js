@@ -12,6 +12,7 @@ import { ENGAGEMENT_OPTIONS, engagementLabel } from './engagement.js'
 import { BADGES, TITLES, XP } from './leveling.js'
 import { levelWords } from './levelText.js'
 import { VISIBILITY } from './trackerForm.js'
+import { SYSTEM_WORDS, systemFromPreference } from './units.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 const validDate = (d) => d instanceof Date && !Number.isNaN(d.getTime())
@@ -125,6 +126,20 @@ export function themeChoices() {
     { value: 'system', title: 'System', description: 'Follows this device’s light or dark setting.' },
     { value: 'light', title: 'Light', description: 'Always light.' },
     { value: 'dark', title: 'Dark', description: 'Always dark.' },
+  ]
+}
+
+/**
+ * Units (D-24): Metric or Imperial, synced (preferences.units). Until the
+ * account chooses, the device's region decides, and that is what shows
+ * selected; nothing is written until a choice is made.
+ */
+export const unitsOf = (preferences) => systemFromPreference(preferences?.units)
+export const unitsWord = (system) => SYSTEM_WORDS[system] || SYSTEM_WORDS.metric
+export function unitsChoices() {
+  return [
+    { value: 'metric', title: 'Metric', description: 'km, kg, °C' },
+    { value: 'imperial', title: 'Imperial', description: 'mi, lb, °F' },
   ]
 }
 

@@ -4,12 +4,16 @@
 // D1 and DD1 (Sunday 20:20), D1b (Monday 07:30 after a finished evening with
 // Garden log put off), and the states the artboards don't draw (nothing due,
 // a random moment waiting, a weekly count, no check-ins at all, done for the
-// day). Pure Node, no browser: `node scripts/check-home.mjs`.
+// day), and a measured Run and Weight in each viewer's units (P8.1, D-24,
+// D-25). Pure Node, no browser: `node scripts/check-home.mjs`.
 import assert from 'node:assert/strict'
 import { buildFixture, PREVIEW_DID, CHECKIN_DEVICE_KEYS } from './preview/fixture.mjs'
 import * as H from '../src/utils/homeModel.js'
 import * as G from '../src/utils/trackerGlyph.js'
 import { fmtFor, rankRows } from '../src/utils/groups.js'
+import * as K from '../src/utils/kept.js'
+import * as U from '../src/utils/units.js'
+import { weekWindow } from '../src/utils/dates.js'
 
 let passed = 0
 let failed = 0
@@ -599,6 +603,134 @@ check('model is total on empty input', () => {
   eq(H.weekLedger({ now }).empty, true)
   eq(H.friendsToday(null, now), [])
   eq(H.homeCheckins({ config: null, now: new Date('nope') }).hasCheckins, false)
+})
+
+/* ---- a measured amount in each viewer's units (P8.1) ---- */
+
+// The fixture's Run and Weight made measured (D-24): the record's unit and
+// scale become the dimension's base ones and every stored figure converts
+// with them (km at scale 1 → metres at scale 3, ×100000; kg at scale 1 →
+// grams at scale 1, ×1000). `patch` adds to a tracker's record.
+const MEASURE = { Run: { dimension: 'distance', factor: 1e5 }, Weight: { dimension: 'mass', factor: 1e3 } }
+function measuredState(st, patch = {}) {
+  const spec = (t) => MEASURE[t.value.name]
+  const trackers = st.trackers.map((t) => {
+    if (!spec(t)) return t
+    const g = t.value.goal
+    const goal = g?.targetValue != null ? { ...g, targetValue: g.targetValue * spec(t).factor } : g
+    return { ...t, value: { ...t.value, ...U.measureFields(spec(t).dimension, null, 'metric'), ...(goal ? { goal } : {}), ...(patch[t.value.name] || {}) } }
+  })
+  const entriesByTracker = { ...st.entriesByTracker }
+  for (const t of st.trackers) if (spec(t)) entriesByTracker[t.uri] = (st.entriesByTracker[t.uri] || []).map((e) => ({ ...e, value: { ...e.value, value: e.value.value * spec(t).factor } }))
+  return { ...st, trackers, entriesByTracker }
+}
+// Pin who reads (the Node default is this machine's region), then forget it.
+function asViewer(system, did, fn) {
+  U.setUnitsViewer({ system, did })
+  try {
+    fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+
+check('a measured Run and Weight: So far today, the rows and the week in the viewer’s units', () => {
+  const read = (system) => {
+    let out
+    asViewer(system, PREVIEW_DID, () => {
+      const st = measuredState(stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20'))
+      const t = (n) => st.trackers.find((x) => x.value.name === n)
+      const m = modelOf(st)
+      const ctx = { trackers: st.trackers, entriesByTracker: st.entriesByTracker }
+      const win = weekWindow(st.now, st.now)
+      out = {
+        day: H.dayWords(t('Weight'), st.entriesByTracker[t('Weight').uri], '2026-10-18').text,
+        soFar: m.soFar.find((x) => x.name === 'Weight').value,
+        run: [rowOf(m.ledger, 'Run').summary, rowOf(m.ledger, 'Run').cells.map((c) => c.text).filter(Boolean)],
+        weight: [rowOf(m.ledger, 'Weight').summary, rowOf(m.ledger, 'Weight').cells.map((c) => c.text).filter(Boolean).at(-1)],
+        cells: K.ledgerRows([t('Run')], st.entriesByTracker, { window: win, now: st.now })[0].cells.filter((c) => c.figure).map((c) => [c.figure, c.text]),
+        last: H.trackerSubtitle(t('Weight'), st.entriesByTracker[t('Weight').uri], new Date('2026-10-19T09:00'), ctx),
+        free: H.dayWords(t('Water'), st.entriesByTracker[t('Water').uri], '2026-10-18')?.text,
+      }
+    })
+    return out
+  }
+  const metric = read('metric')
+  eq(metric.day, '71.4 kg')
+  eq(metric.soFar, '71.4 kg · 07:05')
+  eq(metric.run, ['14.10 of 20 km', ['8.00', '6.10']], 'km at its two places')
+  eq(metric.weight, ['−0.4 kg', '71.4'])
+  eq(metric.cells, [['8.00', '8.00 km'], ['6.10', '6.10 km']], 'a cell’s figure and its words')
+  eq(metric.last, 'Last 71.4 kg yesterday')
+  const imperial = read('imperial')
+  eq(imperial.day, '157.4 lb')
+  eq(imperial.soFar, '157.4 lb · 07:05')
+  eq(imperial.run, ['8.76 of 12.43 mi', ['4.97', '3.79']])
+  eq(imperial.weight, ['−0.9 lb', '157.4'], 'the change its reader reads')
+  eq(imperial.cells, [['4.97', '4.97 mi'], ['3.79', '3.79 mi']])
+  eq(imperial.last, 'Last 157.4 lb yesterday')
+  eq(imperial.free, metric.free, 'a free-text unit never converts')
+})
+
+check('a measured week: "A new week", a daily target and no change', () => {
+  for (const [system, run, daily] of [
+    ['metric', '0 of 20 km · last week 20.00', '7 days at 70'],
+    ['imperial', '0 of 12.43 mi · last week 12.43', '7 days at 154.3'],
+  ]) {
+    asViewer(system, PREVIEW_DID, () => {
+      const d1b = measuredState(stateOf('evening:done', '2026-10-18T21:14', '2026-10-19T07:30'))
+      eq(H.newWeekReadings(d1b).map((x) => [x.name, x.value]), [['Run', run], ['Strength', '0 of 3 · last week 3']], `${system}: A new week`)
+      // 70 kg a day (a latest reading): the ledger drops the unit as for free text.
+      const st = measuredState(stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20'), { Weight: { goal: { type: 'reach', aggregation: 'latest', targetValue: 700000, cadence: { frequency: 'daily' } } } })
+      eq(rowOf(modelOf(st).ledger, 'Weight').summary, daily, `${system}: a daily target`)
+      // A 20 g change prints as nothing at the unit's places.
+      const w = st.trackers.find((x) => x.value.name === 'Weight')
+      const two = [{ value: { date: '2026-10-17', value: 714000 } }, { value: { date: '2026-10-18', value: 714200 } }]
+      eq(K.weekSummary({ ...w, value: { ...w.value, goal: undefined } }, two, { window: weekWindow(st.now, st.now), now: st.now }), 'No change', `${system}: 20 g`)
+    })
+  }
+  // weekFigure strips the unit the summary printed, the reader's.
+  const st = measuredState(stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20'), { Weight: { goal: { type: 'reach', aggregation: 'latest', targetValue: 700000, cadence: { frequency: 'daily' } } } })
+  const w = st.trackers.find((x) => x.value.name === 'Weight')
+  const win = weekWindow(st.now, st.now)
+  asViewer('imperial', PREVIEW_DID, () => {
+    eq(H.weekFigure(w, [], 'No days at 154.3 lb', win, st.now), '0 days at 154.3')
+    eq(H.weekFigure(w, [], 'No days at 70 kg', win, st.now), '0 days at 70 kg', 'another unit stays')
+  })
+})
+
+check('friends today: someone else’s measured run in your units, their pin as its counterpart', () => {
+  const now = new Date('2026-10-18T20:20')
+  const MIRA = 'did:plc:mirafriend'
+  const item = (extra = {}) => ({
+    actorDid: MIRA,
+    actorName: 'Mira',
+    createdAt: '2026-10-18T18:00',
+    trackerUri: `at://${MIRA}/to.atpota.tracker.number/run`,
+    name: 'Run',
+    substrate: 'number',
+    inputMethod: 'value',
+    value: 8400000, // 8.4 km: metres at scale 3
+    scale: 3,
+    unit: 'm',
+    dimension: 'distance',
+    ...extra,
+  })
+  const what = (extra) => H.friendsToday([item(extra)], now, PREVIEW_DID)[0].what
+  const free = { value: 84, scale: 1, unit: 'km', dimension: undefined }
+  asViewer('metric', PREVIEW_DID, () => {
+    eq(what(), 'Run 8.40 km')
+    eq(what({ unitOverride: 'yd' }), 'Run 8,400 m', 'yards read as metres on metric')
+    eq(what({ unitOverride: 'mi' }), 'Run 8.40 km', 'a mile pin reads as km')
+    eq(what(free), 'Run 8.4 km', 'free text as written')
+  })
+  asViewer('imperial', PREVIEW_DID, () => {
+    eq(what(), 'Run 5.22 mi')
+    eq(what({ unitOverride: 'yd' }), 'Run 9,186 yd')
+    eq(what(free), 'Run 8.4 km', 'free text never converts')
+  })
+  // Their own pin, read by them.
+  asViewer('metric', MIRA, () => eq(what({ unitOverride: 'yd' }), 'Run 9,186 yd', 'the owner reads the pin'))
 })
 
 /* ---- Let it go reaches the check-in route (D1b) ---- */

@@ -11,7 +11,7 @@ Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
 - `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
-  D-23); only D-14, the app name, is still open.
+  D-28); only D-14, the app name, is still open.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -516,8 +516,9 @@ sign-in and create account; the running clock and a time tracker's page;
 projects; games; journals with photos; boards and their charts;
 auto-tracking ("From another app"); folders; private spaces and groups;
 notifications; moderation; achievements and the leaderboard; the Bluesky
-composer; supporters and invites; export. Dark mode is §3.3a. What was
-decided while building them is below.
+composer; supporters and invites; export; units (the Units row and the
+Measures control, P8.1). Dark mode is §3.3a. What was decided while building
+them is below.
 
 **Amounts outside a check-in** (decided while building P3.8): when a tracker's
 goal adds up (a sum goal, such as 20 km a week), logging an amount adds it to
@@ -612,6 +613,44 @@ Just you).
   on Bluesky anyway, and a tracker in a space prints the hard stop instead.
   From another app: what it counts and since when, Change, Bring in past
   history, and Disconnect (what it counted stays).
+- **Units** (D-24, D-25, P8.1). No artboard draws these controls: they are
+  built from Select, Field and Button, with the read row and lock line How
+  you log it already uses.
+  - **Measures.** An amount, in New tracker's details, the one page and How
+    you log it, has a Measures select before its unit: Something else, then
+    Distance, Weight, Volume, Length, Elevation, Temperature and Speed, in
+    that order. It is a field-look select with its label above (FieldLabel),
+    like the Unit and How precise beside it. Something else is the
+    free-text Unit and How precise, as before. A dimension replaces both
+    with a Unit select of that dimension's units (Distance: km, mi, m, yd),
+    a field-look select in the free-text Unit's place with your system's
+    unit picked; the unit sets the places, so there is no How precise.
+    While a dimension is chosen and the tracker (or column) is not yet
+    logged, the label reads "Measures · fixed once you log", as How precise
+    does for a typed unit. A unit typed under Something else that the app
+    knows offers one button, "Measure as distance" ("Measure as weight" for
+    kg), which switches Measures with that unit picked; taking it moves
+    focus to Measures. Nothing is measured silently. Only an amount you log
+    by hand measures (and a form's number column, below): an amount from
+    another app never does, and connecting one drops what it measured.
+  - **Locks.** What an amount measures is fixed once you log: How you log
+    it shows "How it's logged" and "Measures · Distance" as two read rows
+    over the one lock line ("Fixed once you log: 12 entries already use it.
+    Duplicate the tracker to start fresh."), then the open Unit select,
+    since the unit you read in never changes a stored figure. A free-text
+    amount with entries shows no Measures: it can't become measured.
+  - **Form columns.** A number column has the same Measures and Unit pair.
+    Once it holds data, Type and Measures are read rows over one lock line,
+    "Type and what it measures are fixed once you log", and its Unit stays
+    open. A total's dimension is worked out from its sum, never chosen: one
+    measured column times columns or numbers that measure nothing (reps ×
+    weight is a weight); anything else measures nothing.
+  - **Start something together.** An amount from scratch has the same
+    Measures select and the same offer. A measured challenge has no Unit
+    and no precision, its target is typed in your unit, and it carries a
+    dimension, never a unit of its own, so everyone reads it in theirs.
+  - **Exports.** A CSV is in your units, the unit named in each column
+    head; the JSON is the records as stored.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
@@ -773,6 +812,16 @@ Just you).
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
 - Units after values ("5.9 km"); durations as "1h 06m"; times and dates follow
   the user's locale (the artboards show 24-hour en-GB).
+- **Whose units** (D-25). A figure that measures something reads in the
+  viewer's own units (the Units row, §10.15): a friend's 5 km run reads
+  "3.11 mi" on imperial, and a challenge's target and standings read in
+  each viewer's units. A unit an owner pins on a tracker (a swimmer's yards)
+  is theirs alone; everyone else reads its counterpart in their own system
+  (metres on metric). Only figures convert: what someone wrote (a name, a
+  note, a quick pick's label, a challenge's title) stays as written. Text
+  composed once for everyone (a Bluesky post and its OG card, an invite,
+  the check-in summary's share) is in the units of whoever composed it. A
+  free-text unit (glasses, pages, $) never converts.
 - A setting that can't change says why ("fixed once you log").
 - Keep copy that changes what you do; cut copy that explains the design.
 
@@ -1140,11 +1189,21 @@ accessibility, product and privacy, a first-time user) led to:
     folders and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
-    (where spaces work), Theme, Keyboard shortcuts (§10.8), Notifications,
-    Support the app (where it is set up, or you support it), You were
-    invited (while an invite waits), Invite friends and Sign out, then an
-    All settings link. Pause check-ins and Show my streak come with the
-    first check-in.
+    (where spaces work), Theme, Units, Keyboard shortcuts (§10.8),
+    Notifications, Support the app (where it is set up, or you support it),
+    You were invited (while an invite waits), Invite friends and Sign out,
+    then an All settings link. Pause check-ins and Show my streak come with
+    the first check-in. **Units** (D-24, P8.1; not drawn) sits under Theme
+    on You and Settings and works as Theme does: "Units · Metric" (or
+    "Imperial") opens a sheet titled Units with Metric ("km, kg, °C") and
+    Imperial ("mi, lb, °F"), and a choice applies at once. Until the account
+    chooses, the device's region shows selected (imperial in the US and its
+    territories, Liberia and Myanmar, metric elsewhere) and nothing is
+    written; a choice writes the preferences record, so every device follows
+    it. Pressing the option already shown, by click or Space, is a choice
+    too, so the region's default can become the account's; opening and
+    closing the sheet write nothing. The row has no note, and like the other account rows it prints no
+    value before the first load lands.
 16. **Who can like and reply.** D16's "Who can like and reply · People you
     follow" keeps its words, with "For new trackers" under it: the default
     only reaches trackers made after it changes (owner, 2026-10-20;
@@ -1230,3 +1289,28 @@ accessibility, product and privacy, a first-time user) led to:
       Done. No walk found a stop under it (the summary rarely scrolls), but
       a long one could put a focused row there.
     - **Selected and current fills** (item 20) wait on the owner.
+26. **Units** (P8.1; §6 "Units", §7 "Whose units", §10.15). What they leave
+    open:
+    - **No artboard** draws the Units sheet or the Measures control; both
+      are built from the primitives and wait on an owner review.
+    - **Below zero.** An amount floors at 0 (the log sheet, the check-in's
+      card and a goal's range), so a temperature below zero can't be typed.
+      Open for the owner.
+    - **The landing's sample week** is free text, so a visitor on imperial
+      reads km there.
+    - **Two systems don't fit everyone** (D-24's known limit): a UK runner
+      pins miles on their own run, but friends' runs still read in km.
+    - **A tracker already in a challenge** can still be given a measure
+      before its first entry (the lock waits on an entry), and then no longer
+      matches a free-text challenge it joined: the public board leaves it out
+      (`sql/025`) while your own reading on Home prints its stored metres
+      ("47,600 m") rather than the challenge's km. Joining
+      refuses the pairing (`utils/challenge.js#compatibleTrackers`); locking
+      Measures on a tracker in a challenge is open for the owner.
+    - **Goal on.** A form's goal binding select reads "Goal on · Weight"
+      (it was "Measures", with the accessible name "What it measures"),
+      because Measures now names what a column measures (D-24) and both
+      could read "Weight" on one page. Open for the owner.
+    - **A total divided by a column** (`weight / reps`) measures nothing
+      (`utils/dataset.js#inferRollupDimension`); `weight / 2` still measures.
+      Open for the owner if a per-rep weight should read in kg.

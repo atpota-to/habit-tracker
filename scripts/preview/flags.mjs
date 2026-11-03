@@ -1,10 +1,10 @@
 // The harness's run-wide flags beyond the fixture (README.md "Flags"): the
 // file-name suffix they add, the fake BFF's answers they change, the writes
-// they record, --pds's people's PDS failing, and the `choose:` and `--absent`
-// steps and the settle after a step; and signed out (--logged-out, P6.19)
-// the names, screen keys and addresses the gate decides, the BFF's 401s and
-// the fake /oauth/login with its sign-in nonce. Kept out of shoot.mjs so
-// that file only gains the calls.
+// they record, --pds's people's PDS failing, --units's systems, and the
+// `choose:` and `--absent` steps and the settle after a step; and signed out
+// (--logged-out, P6.19) the names, screen keys and addresses the gate
+// decides, the BFF's 401s and the fake /oauth/login with its sign-in nonce.
+// Kept out of shoot.mjs so that file only gains the calls.
 
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -153,6 +153,26 @@ export function parsePds(spec) {
   const m = /^([a-z]+)(?::(.+))?$/.exec(String(spec || '').trim())
   if (!m || !PDS_MODES.includes(m[1])) throw new Error(`--pds ${spec}: want ${PDS_MODES.join(' | ')}, optionally :<who> (--pds error, --pds hold:mira)`)
   return { mode: m[1], who: m[2]?.trim() || null }
+}
+
+/**
+ * --units <mode> (P8.1, D-24): which system the figures are read in.
+ *   metric | imperial   the account's choice, preferences.units in the
+ *                       fixture (signed out, where no account is read, the
+ *                       device's language says it instead: en-GB, en-US);
+ *   device:metric | device:imperial
+ *                       only the device's language (en-GB, en-US), the
+ *                       account's preferences.units left unset, so the app
+ *                       reads the device's region (the Units row shows its
+ *                       default and nothing is written).
+ * `{ system, device }`.
+ */
+export const UNITS_MODES = ['metric', 'imperial', 'device:metric', 'device:imperial']
+export function parseUnits(spec) {
+  const text = String(spec || '').trim()
+  if (!UNITS_MODES.includes(text)) throw new Error(`--units ${spec}: want metric | imperial | device:metric | device:imperial`)
+  const device = text.startsWith('device:')
+  return { system: device ? text.slice('device:'.length) : text, device }
 }
 
 // ------------------------------------------------------------- signed out
@@ -375,7 +395,9 @@ export function absentName(arg) {
  * -unread, -referral, -referrals-<n>, -stripe-<mode>, -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
- * the default, sent), -share-<tracker>[-<trigger>]. '' when none is on.
+ * the default, sent), -share-<tracker>[-<trigger>], and last
+ * -units-<system> or -units-device-<system> (--units), so every suffix
+ * before it reads as it did. '' when none is on.
  */
 export function flagSuffix(sc = {}) {
   const words = (s) => String(s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
@@ -384,6 +406,7 @@ export function flagSuffix(sc = {}) {
   const share = sc.share && ['share', words(sc.share.name), sc.share.trigger !== 'cadence' && sc.share.trigger].filter(Boolean).join('-')
   const pds = sc.pds && ['pds', sc.pds.mode, sc.pds.who && words(sc.pds.who)].filter(Boolean).join('-')
   const load = sc.firstLoad ? `first-load-${sc.firstLoad}${sc.cold ? '' : '-warm'}` : sc.cold && 'cold'
+  const units = sc.units && ['units', sc.units.device && 'device', sc.units.system].filter(Boolean).join('-')
   return [
     sc.social && 'social',
     sc.appview && `appview-${sc.appview}`,
@@ -398,6 +421,7 @@ export function flagSuffix(sc = {}) {
     fail,
     report,
     share,
+    units,
   ]
     .filter(Boolean)
     .map((w) => `-${w}`)

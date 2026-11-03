@@ -27,7 +27,7 @@ PNG.
 | File | What it is |
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
-| `fixture.mjs` | `buildFixture(did, now, { theme, variant })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now)` is the permissioned side for `--spaces`. Deterministic: same `did`, `now` and `variant` give identical output. |
+| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units), shared with the social and space fixtures. Deterministic: same `did`, `now` and `variant` give identical output. |
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture; under `--pds` that PDS fails or holds its reads. |
@@ -295,6 +295,11 @@ accessibility tree).
 --share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log)
                      and preferences.autoShareEnabled is true, so logging it opens the first
                      post's preview; trig is cadence (default) | goal | record | streak (below)
+--units <s>          the system figures are read in (below): metric | imperial (the account's
+                     preferences.units in the fixture; signed out, where no account is read,
+                     the device's language instead) | device:metric | device:imperial (only
+                     the device's language, en-GB or en-US, the account's left unset). The
+                     file name ends -units-<s> (-units-imperial, -units-device-imperial)
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
                      configured (no subscription) or supporter (an active one)
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
@@ -588,8 +593,14 @@ consumer, because its field is assembled from the three member repos through
 `POST /spaces/read` rather than from an index. The two tracks fold into the
 ordinary load (`trackerStore.mergeSpaceData`).
 
+With `--variant measured` the three **Crew km** tracks and the league's
+template measure distance (metres at scale 3: the goal 400 km is 400000000,
+Rowan's 14.0 km 14000000), so the group board reads in each viewer's units;
+Resting pulse (bpm) stays as it is.
+
 ```
 node scripts/preview/shoot.mjs --spaces --size both "space:Resting pulse" /settings
+node scripts/preview/shoot.mjs --spaces --variant measured --units imperial /friends/groups
 ```
 
 ## `--social` (the AppView lit up)
@@ -613,9 +624,13 @@ real state until the consumer deploys. `--social` lights it up:
   defines them: `trackerapp_levels` (sql/023's sum; the named people carry
   their artboard level, Alex's is the sum over Alex's own indexed rows, which
   is exactly `deriveLeveling`, 4160, less the one like below),
-  `trackerapp_challenge_leaderboard` (sql/022, which sql/023 leaves alone:
+  `trackerapp_challenge_leaderboard` (sql/022 as sql/025 re-creates it:
   number, time and list, allowlists enforced, entries counted whatever their
-  visibility), `trackerapp_tracker_discovery` (public, not archived,
+  visibility, and a participant whose tracker's `dimension` differs from the
+  challenge's left out, `IS NOT DISTINCT FROM` over the consumer's promoted
+  columns: a free-text run on a measured challenge, a measured one on a
+  free-text challenge, and a tracker not indexed yet on a measured one),
+  `trackerapp_tracker_discovery` (public, not archived,
   `save_count` from the copies' `source_uri`) and `trackerapp_referrals`.
   Someone else's row the consumer wouldn't have indexed by `now` (its time
   plus the few seconds' lag) isn't there; Alex's own rows are indexed as the
@@ -748,6 +763,11 @@ builds it from `getFollows`), and Notifications, which names people
 | D16 | Settings ends at Your data | also Theme, Keyboard shortcuts, Notifications, All settings, Support the app, Invite friends, Sign out | `screens/you/You.jsx` (every settings row, data-map §6.12) |
 
 `--social` combines with everything else (`--spaces`, `--variant`, `--all`).
+With `--variant measured` every person's km is measured too (their runs,
+Rowan's Cycling, Night walks, the crowd's clones and saves, with their
+entries, and the km challenges: 100 km in November, Sunday long runs), so
+Autumn kilometres keeps all six runners, its totals in metres (Jonas
+58300000, read 58.30 km or 36.23 mi); see "`--units`".
 
 ## `--referral <who>` (an invite)
 
@@ -793,6 +813,52 @@ before anything is shot.
 node scripts/preview/shoot.mjs --share Stretch /trackers --click "Mark Stretch done today" --wait 1200 --size both --theme both
 node scripts/preview/shoot.mjs --share Run:goal log:Run --click "Log 5.9 km" --tag goal
 ```
+
+## `--units <metric|imperial|device:metric|device:imperial>` (P8.1)
+
+Which system the figures are read in (D-24, D-25), for the units screens and
+for every measured figure. The app reads the account's `preferences.units`,
+else the device's region (`src/utils/units.js#systemFromPreference`, over
+`navigator.language`):
+
+- **`metric`, `imperial`**: the account's choice, written to the fixture's
+  `preferences.units` (the fake PDS and the cold paint alike). Signed out
+  (`--logged-out`) a visitor has no account to read, so the device's
+  language says it instead (`en-GB`, `en-US`).
+- **`device:metric`, `device:imperial`**: only the device's language
+  (`navigator.language` and `languages`, set before the app runs), the
+  account's `preferences.units` left unset: the Units row shows the device's
+  default chosen, and nothing is written until a choice is made.
+
+The browser context's own locale stays `en-GB` either way, so dates format as
+they always do. Without `--units` there is no `units` key and the en-GB
+browser reads metric. The file name ends `-units-<s>` (`-units-imperial`,
+`-units-device-imperial`), after every other suffix.
+
+The default fixture is all free text (km and kg as words), so `--units` alone
+moves only the Units row. Pair it with `--variant measured` (Run, Weight,
+Strength's weight and Autumn kilometres in base units; see "Variants"): on
+metric it reads as the default does, allowing for each unit's own places
+(km at two: "14.10 of 20 km"; kg at one: "80.0 kg") and thousands grouping on
+measured figures; on imperial it reads miles and pounds.
+
+```
+node scripts/preview/shoot.mjs --variant measured --units metric / /trackers detail:Run detail:Strength --size both   # as the default, km at two places
+node scripts/preview/shoot.mjs --variant measured --units imperial / /trackers detail:Run detail:Weight --size both  # miles and pounds
+node scripts/preview/shoot.mjs --units imperial /settings                                  # the Units row, Imperial chosen
+node scripts/preview/shoot.mjs --units device:imperial /settings                           # the device's default chosen, nothing written
+node scripts/preview/shoot.mjs --variant measured settings:Run/input                       # Measures: Distance (locked: Run has entries)
+node scripts/preview/shoot.mjs --variant measured --social --units imperial /friends "challenge:Autumn kilometres"
+node scripts/preview/shoot.mjs --logged-out --units imperial --variant measured person:me  # a visitor on an en-US device
+node scripts/preview/shoot.mjs /trackers/new --click "Km run, kg, money" --click Next --click Unit --type km   # the "Measure as distance" offer
+node scripts/preview/shoot.mjs /trackers/new --click "Km run, kg, money" --click Next --click "choose:Measures=Distance"  # measured: the Unit select, no precision
+node scripts/preview/shoot.mjs /trackers/new --click "Workouts, meals" --click Next          # a form's columns, each with Measures
+```
+
+New tracker's amount kind is reached by its description ("Km run, kg,
+money"); `--click "An amount"` times out on the radio's own name. After a
+`--type` the harness waits two frames, so what the typing shows (the offer)
+is in the shot.
 
 ## `--stripe <off|configured|supporter>`
 
@@ -1258,7 +1324,9 @@ Mira Okafor, Jonas Berg and Sam Lee, and two blocks (D16 "Blocked accounts
 `preferences` singleton has `theme` (whatever `--theme` asked for),
 `defaultVisibility: 'unlisted'`, `defaultEngagement: 'following'` and
 `showStreak: false` (D16), plus `autoShareEnabled: false` and
-`haptics: false`; `progress.claimedLevel` is 99 so no level-up toast lands on
+`haptics: false`; no `units` unless `--units metric|imperial` puts one there,
+so the app reads in the device's system (the harness browser is en-GB:
+metric); `progress.claimedLevel` is 99 so no level-up toast lands on
 a shot; `profile` names Alex. No running clock. The whole account derives
 **4160 XP**: Level 9, Committed, 340 XP to 10 (D16). Adding or removing a
 record moves that, so check `deriveLeveling(snapshot).xp` after a change
@@ -1287,6 +1355,7 @@ states the artboards draw; comma-separate to combine.
 | `no-trackers` | onboarded (`onboardedAt` set, so first run doesn't open) with nothing to track: no trackers, entries, folders, boards, challenges, joins, occurrences or clock. Deleting a tracker takes it out of every check-in, so the check-ins record stays with Morning, Evening and Mood each naming none (the check-in route reads "Nothing to ask in this check-in", Check-ins "No trackers"), and this device keeps its times. Follows, blocks, the profile and the singletons stay; with `connected`, so do the other apps' records | P6.18: Home's "Nothing to track yet", the log sheet's empty picker, Trackers' "No trackers yet" list and board |
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
+| `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
 `legacy-extra`, `depth`, `double-stop`, `journal` and `dashboards` (which add

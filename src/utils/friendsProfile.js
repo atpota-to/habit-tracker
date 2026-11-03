@@ -14,6 +14,8 @@ import { weekWindow } from './dates.js'
 import { levelWords } from './levelText.js'
 import { levelingFromXp } from './leveling.js'
 import { streak as checkinStreak } from './checkin.js'
+import { figureUnit, isMeasured, measuredFigure } from './figures.js'
+import { goalFigure } from './figureHelpers.js'
 
 /* ==========================================================================
    Tabs
@@ -245,16 +247,22 @@ function weekTile(row, entries, now) {
     return { ...base, value: fmt(mean, 1), unit: Number.isFinite(max) ? `of ${max}` : '', note: 'average this week' }
   }
   const agg = v.goal?.type === 'reach' ? v.goal.aggregation || 'latest' : null
-  const unit = v.unit || row?.unit || ''
+  // A measured amount reads in the reader's units (D-25): the row's uri says
+  // whose tracker it is, so its owner reads their pin and everyone else their
+  // own system. A free-text amount prints as it always has.
+  const t = { uri: row?.uri, value: v }
+  const measured = isMeasured(t)
+  const show = (real) => (measured ? measuredFigure(t, real, { bare: true }) : fmt(real, scale))
+  const unit = measured ? figureUnit(t) : v.unit || row?.unit || ''
   if (agg === 'sum') {
-    return { ...base, value: fmt(vals.reduce((a, b) => a + b, 0), scale), unit, note: 'this week' }
+    return { ...base, value: show(vals.reduce((a, b) => a + b, 0)), unit, note: 'this week' }
   }
   if (agg === 'mean') {
-    return { ...base, value: fmt(vals.reduce((a, b) => a + b, 0) / vals.length, scale), unit, note: 'average this week' }
+    return { ...base, value: show(vals.reduce((a, b) => a + b, 0) / vals.length), unit, note: 'average this week' }
   }
   const latest = latestEntry(week)
   const note = latest.value.date === wk.to ? 'today' : 'last logged'
-  return { ...base, value: fmt(fromStored(Number(latest.value?.value) || 0, scale), scale), unit, note }
+  return { ...base, value: show(fromStored(Number(latest.value?.value) || 0, scale)), unit, note }
 }
 
 /* ==========================================================================
@@ -306,10 +314,18 @@ export function goalPhrase(row) {
   const time = substrate === 'time'
   const scale = substrate === 'number' ? v.scale || 0 : 0
   const unit = substrate === 'number' ? v.unit || row?.unit || '' : ''
+  // A measured amount's goal reads in the reader's units, trimmed as a target
+  // is ("20 km a week", "12.43 mi a week"); the row's uri names its owner.
+  const t = { uri: row?.uri, value: v }
   const amount = (raw) => {
     if (time) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
+    if (substrate === 'list' || g.basis === 'count') {
+      const n = fmt(fromStored(Number(raw) || 0, scale), scale).replace(/\.0+$/, '')
+      return `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
+    }
+    const m = substrate === 'number' ? goalFigure(t, g, Number(raw) || 0, { trim: true }) : null
+    if (m != null) return m
     const n = fmt(fromStored(Number(raw) || 0, scale), scale).replace(/\.0+$/, '')
-    if (substrate === 'list' || g.basis === 'count') return `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
     return unit ? `${n} ${unit}` : n
   }
   const freq = g.cadence?.frequency || 'daily'

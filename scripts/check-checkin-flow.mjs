@@ -25,11 +25,14 @@
 process.env.TZ = 'Europe/London'
 
 import { buildFixture } from './preview/fixture.mjs'
+import * as U from '../src/utils/units.js'
+import * as lg from '../src/utils/trackerPageLog.js'
 import { progressFor, queueFor, streak } from '../src/utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../src/utils/checkinFlowMerge.js'
 import {
   CARD_KINDS,
   amountPicks,
+  amountSeed,
   amountStart,
   answerReading,
   cardKindFor,
@@ -549,6 +552,164 @@ group('the streak, with its rule (D3, spec §10.11)', () => {
   eq(streakWords(D.checkin('evening'), { length: 0, unit: 'day' }), null, 'no streak, no card')
   const res0 = streak(A.checkin('evening'), A.s.checkinRecords, NOW, { device: A.fx.device.settings.evening })
   eq(res0.length, 23, 'before tonight: 23 (D1)')
+})
+
+/* ---- Units (D-24, D-25, P8.1) ---------------------------------------------
+   A measured Run (distance: metres at scale 3) and Strength's weight column
+   (mass: grams at scale 1), built from the artboard fixture with every stored
+   figure converted to the base unit. Each block pins the units viewer and
+   resets it after, so nothing else in this file reads a system. */
+
+// Read as `system` by `did` (the owner unless said otherwise); reset after.
+function viewing(system, did, fn) {
+  U.setUnitsViewer({ system, did })
+  try {
+    return fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+const KM = 100000 // 59 (5.9 km at scale 1) → 5,900,000 (5900 m at scale 3)
+const ownerOf = (t) => String(t.uri).slice(5).split('/')[0]
+const mEntries = (list, f = KM) => list.map((e) => ({ ...e, value: { ...e.value, value: e.value.value * f } }))
+// The fixture's Run, measured: no pick labels (so the picks read in the
+// reader's unit) and, with `prompt: ''`, the question worded from its unit.
+function mRunOf(t, extra = {}) {
+  const v = t.value
+  return {
+    ...t,
+    value: {
+      ...v,
+      dimension: 'distance',
+      unit: 'm',
+      scale: 3,
+      presets: v.presets.map(({ label, ...p }) => ({ ...p, value: p.value * KM })),
+      goal: { ...v.goal, targetValue: v.goal.targetValue * KM },
+      ...extra,
+    },
+  }
+}
+const mRun = mRunOf(run)
+const mRunE = mEntries(A.entries(run))
+const ME = ownerOf(run)
+// An open distance (no goal, no picks) whose last entry is 5230 m.
+const mOpen = { ...mRun, value: { ...mRun.value, presets: [], goal: undefined, prompt: '' } }
+const openE = [{ rkey: 'a', value: { date: '2026-10-16', value: 5230000, trackerKind: 'number' } }]
+
+group('units: the check-in card (P8.1)', () => {
+  viewing('metric', ME, () => {
+    eq(questionFor({ ...mRun, value: { ...mRun.value, prompt: '' } }), 'How many km today?', 'a measured amount asks in the reader’s unit')
+    eq(questionFor(mRun), 'How far did you run?', 'a tracker’s own prompt is never rewritten')
+    eq(stepFor(mRun), 0.1, 'km steps by 0.1')
+    eq(amountPicks(mRun, mRunE, TODAY), [
+      { value: 5, label: '5 km', stored: 5000000 },
+      { value: 5.9, label: '5.9 km', sub: 'reaches 20', stored: 5900000 },
+      { value: 10, label: '10 km', stored: 10000000 },
+    ], 'the picks read as the free-text Run’s, each with its stored figure')
+    eq(amountStart(mRun, mRunE, TODAY), 5.9, 'it opens on the reaching pick')
+    eq(amountSeed(mRun, mRunE, TODAY), { display: 5.9, stored: 5900000 }, 'with its exact stored figure')
+    eq(amountStart(mOpen, openE, TODAY), 5.23, 'the last value at km’s two places (not 5.2)')
+    eq(cardMeta(mRun, 'amount', mRunE, TODAY), 'This week: 14.10 of 20 km', 'the header at km’s places')
+    eq(cardMeta(mOpen, 'amount', openE, TODAY), null, 'an open distance says nothing')
+    const daily = { ...mOpen, value: { ...mOpen.value, goal: { type: 'reach', aggregation: 'latest', targetValue: 5000000 } } }
+    eq(cardMeta(daily, 'amount', openE, TODAY), 'Goal 5 km', 'a day’s own target, trimmed')
+    const D = load('evening:done')
+    const dRun = mRunOf(D.byName('Run'))
+    const dE = mEntries(D.entries(D.byName('Run')))
+    const r = answerReading(dRun, 'amount', { status: 'answered', entries: [dE.find((e) => e.value.date === TODAY)], allEntries: dE, date: TODAY, today: TODAY })
+    eq([r.value, r.extra], ['5.90 km', '20.00 of 20 this week'], 'the summary row')
+    eq(amountPicks(dRun, dE, TODAY)[1], { value: 5.9, label: '5.9 km', sub: 'reaches 20', stored: 5900000 }, 'the reaching pick leaves today out')
+    eq(amountSeed(dRun, dE, TODAY), { display: 5.9, stored: 5900000 }, 'a changed answer starts at the answer, with its stored figure')
+  })
+  viewing('imperial', ME, () => {
+    eq(questionFor({ ...mRun, value: { ...mRun.value, prompt: '' } }), 'How many mi today?', 'imperial asks in miles')
+    eq(stepFor(mRun), 0.1, 'miles step by 0.1')
+    eq(amountPicks(mRun, mRunE, TODAY), [
+      { value: 3.11, label: '3.11 mi', stored: 5000000 },
+      { value: 3.67, label: '3.67 mi', sub: 'reaches 12.43', stored: 5900000 },
+      { value: 6.21, label: '6.21 mi', stored: 10000000 },
+    ], 'the picks in miles; the reaching one writes exactly what is left')
+    eq(amountStart(mRun, mRunE, TODAY), 3.67, 'it opens on 3.67 mi')
+    eq(amountSeed(mRun, mRunE, TODAY), { display: 3.67, stored: 5900000 }, 'whose stored figure is the 5.9 km left')
+    eq(amountSeed(mOpen, openE, TODAY), { display: 3.25, stored: 5230000 }, '5230 m opens on 3.25 mi and keeps 5230 m')
+    eq(cardMeta(mRun, 'amount', mRunE, TODAY), 'This week: 8.76 of 12.43 mi', 'the header in miles')
+    const D = load('evening:done')
+    const dRun = mRunOf(D.byName('Run'))
+    const dE = mEntries(D.entries(D.byName('Run')))
+    const r = answerReading(dRun, 'amount', { status: 'answered', entries: [dE.find((e) => e.value.date === TODAY)], allEntries: dE, date: TODAY, today: TODAY })
+    eq([r.strip, r.extra], ['3.67 mi', '12.43 of 12.43 this week'], 'the summary row in miles')
+    const pinned = { ...mRun, value: { ...mRun.value, prompt: '', unitOverride: 'mi' } }
+    eq(questionFor(pinned), 'How many mi today?', 'the owner reads their pin')
+    eq(amountPicks(run, A.entries(run), TODAY), [
+      { value: 5, label: '5 km' },
+      { value: 5.9, label: '5.9 km', sub: 'reaches 20' },
+      { value: 10, label: '10 km' },
+    ], 'a free-text km Run is untouched on imperial')
+    eq(amountSeed(run, A.entries(run), TODAY), null, 'a free-text amount has no seed')
+    eq(questionFor({ ...run, value: { ...run.value, prompt: '' } }), 'How many km today?', 'nor is its question')
+  })
+  viewing('metric', 'did:plc:someone-else', () => {
+    const pinned = { ...mRun, value: { ...mRun.value, prompt: '', unitOverride: 'mi' } }
+    eq(questionFor(pinned), 'How many km today?', 'anyone else reads a pin’s counterpart')
+  })
+})
+
+group('units: a workout row (P8.1)', () => {
+  const G = 1000 // 800 (80 kg at scale 1) → 800,000 (80,000 g at scale 1)
+  const fields = strength.value.fields.map((f) => (f.key === 'weight' ? { ...f, dimension: 'mass', unit: 'g', scale: 1 } : f))
+  const mStrength = { ...strength, value: { ...strength.value, fields } }
+  const prev = lastSessionBefore(A.entries(strength), TODAY)
+  const rows = prev.rows.map((e) => ({ ...e, value: { ...e.value, fields: e.value.fields.map((fv) => (fv.key === 'weight' ? { ...fv, value: fv.value * G } : fv)) } }))
+  viewing('metric', ME, () => {
+    eq(rowDetail(fields, rows[0], { tracker: mStrength }), 'Squat · 5 × 5 · 80.0 kg', 'a measured column at kg’s places')
+    eq(sessionRows(mStrength, rows).map((r) => r.detail), ['5 × 5 · 80.0 kg', '5 × 5 · 55.0 kg'], 'the repeat rows')
+  })
+  viewing('imperial', ME, () => {
+    eq(rowDetail(fields, rows[0], { tracker: mStrength }), 'Squat · 5 × 5 · 176.4 lb', 'in pounds on imperial')
+    eq(rowDetail(strength.value.fields, prev.rows[0]), 'Squat · 5 × 5 · 80 kg', 'a free-text column is untouched')
+  })
+})
+
+group('units: the log sheet (P8.1)', () => {
+  const now = NOW
+  viewing('metric', ME, () => {
+    const p = lg.amountPlan(mRun, mRunE, TODAY, { now })
+    eq([p.mode, p.initial, p.step, p.decimals, p.scale, p.unit, p.target, p.left, p.initialStored], ['add', 5.9, 0.1, 2, 2, 'km', 20, 5.9, 5900000], 'the plan in km')
+    eq(p.picks.map((x) => `${x.label}${x.sub ? ` (${x.sub})` : ''}`).join(', '), '5 km, 5.9 km (reaches 20), 10 km', 'the picks (D4b)')
+    eq(lg.logLabel('amount', { value: p.initial, unit: p.unit, scale: p.scale, plan: p, tracker: mRun }), 'Log 5.90 km', 'Log 5.90 km')
+    eq(lg.logLabel('amount', { value: 5.9, unit: 'km', scale: 1, plan: p }), 'Log 5.9 km', 'without the tracker the free-text words stand')
+    const past = lg.amountPlan(mRun, mRunE, '2026-10-17', { now })
+    ok(past.hint === 'Yesterday has 6.10 km already. This adds to it.' && !past.picks.some((x) => x.sub), `a past day: ${past.hint}`)
+    const open = lg.amountPlan(mOpen, openE, TODAY, { now })
+    eq([open.mode, open.initial, open.initialStored], ['set', 5.23, 5230000], '5230 m opens on 5.23 (not 5.2)')
+    const w = lg.numberWrite(mRun, p, TODAY, 5.9, '')
+    ok(w.call === 'logNumber' && w.value === 5900000 && w.opts.op === 'add', `adds 5,900,000 (5.9 km): ${JSON.stringify(w)}`)
+  })
+  viewing('imperial', ME, () => {
+    const p = lg.amountPlan(mRun, mRunE, TODAY, { now })
+    eq([p.mode, p.initial, p.step, p.decimals, p.unit, p.left, p.initialStored], ['add', 3.67, 0.1, 2, 'mi', 3.67, 5900000], 'the plan in miles')
+    eq(p.picks.map((x) => `${x.label}${x.sub ? ` (${x.sub})` : ''}`).join(', '), '3.11 mi, 3.67 mi (reaches 12.43), 6.21 mi', 'the picks in miles')
+    eq(p.picks.map((x) => x.stored), [5000000, 5900000, 10000000], 'each pick with its stored figure')
+    eq(lg.logLabel('amount', { value: 3.67, unit: p.unit, scale: p.scale, plan: p, tracker: mRun }), 'Log 3.67 mi', 'Log 3.67 mi')
+    const reach = lg.numberWrite(mRun, p, TODAY, 3.67, '')
+    eq(reach.value, 5900000, 'the reaching pick writes exactly what is left (not 3.67 mi = 5906 m)')
+    const week = mRunE.filter((e) => e.value.date >= '2026-10-12' && e.value.date <= TODAY).reduce((n, e) => n + e.value.value, 0)
+    eq(week + reach.value, mRun.value.goal.targetValue, 'so the week meets 20 km exactly')
+    eq(lg.numberWrite(mRun, p, TODAY, 3.11, '').value, 5000000, 'a preset writes its own stored figure')
+    eq(lg.numberWrite(mRun, p, TODAY, 1, '').value, 1609344, 'a typed mile adds 1609.344 m')
+    const open = lg.amountPlan(mOpen, openE, TODAY, { now })
+    eq([open.initial, open.initialStored], [3.25, 5230000], '5230 m opens on 3.25 mi')
+    eq(lg.numberWrite(mOpen, open, TODAY, 3.25, '').value, 5230000, 'saved as shown, 5230 m stays 5230 m')
+    eq(lg.numberWrite(mOpen, open, TODAY, 3.3, '').value, 5310835, 'a changed figure converts (3.3 mi)')
+    const dayE = [...openE, { rkey: 'b', value: { date: TODAY, value: 5230000, trackerKind: 'number' } }]
+    const edit = lg.amountPlan(mOpen, dayE, TODAY, { now, edit: true })
+    eq([edit.mode, edit.initial, edit.existingStored], ['set', 3.25, 5230000], 'History’s edit opens on the day in miles')
+    const ew = lg.numberWrite(mOpen, edit, TODAY, 3.25, '', { seededNote: true })
+    ok(ew.call === 'editDay' && ew.value === 5230000, `the day saved unchanged keeps 5230 m: ${JSON.stringify(ew)}`)
+    const plain = lg.amountPlan(run, A.entries(run), TODAY, { now })
+    eq([plain.initial, plain.unit, 'decimals' in plain, 'initialStored' in plain, plain.picks.some((x) => 'stored' in x)], [5.9, 'km', false, false, false], 'a free-text Run plans as before on imperial')
+    eq(lg.numberWrite(run, plain, TODAY, 5.9, '').value, 59, 'and writes as before')
+  })
 })
 
 if (failures) {

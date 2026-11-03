@@ -67,7 +67,7 @@ import { useProfiles } from '../../hooks/useProfiles.js'
 import { useGroup, useGroupBoard } from '../../hooks/useGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { parseSpaceUri } from '../../utils/spaceUri.js'
-import { challengeColor, colorTrackerFor, memberWords, phaseOf } from '../../utils/groups.js'
+import { challengeColor, challengeUnit, colorTrackerFor, memberWords, phaseOf } from '../../utils/groups.js'
 import { GROUP_NAME_MAX, boardLine, deleteGroupWords, groupBoardRows, groupPlace, trackersInSpace } from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
@@ -101,7 +101,8 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
   const color = challengeColor(challenge, colorTrackerFor(challenge, yours, trackers, spaceOf))
   const rows = groupBoardRows(board.ranked, v, { hrefFor: memberHref })
   const place = groupPlace(board.ranked)
-  const unit = v.substrate === 'time' ? '' : String(v.template?.unit || '').trim()
+  // The viewer's unit for a measured challenge ("km", "mi"), else the template's words.
+  const unit = v.substrate === 'time' ? '' : challengeUnit(v)
   const counted = rows.some((r) => r.value)
   let foot
   if (!reading) {

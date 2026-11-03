@@ -11,7 +11,9 @@ pass) for what P7.3 changed: the title hooks, the toast store and the
 Toaster, the focus helpers and the autofocus guard (§1.3, §4.1, §5.3,
 §5.7). The rest was surveyed at `0be6772` (2026-10-20, after P6.18 and
 P7.2), and the signed-out public pages (P6.19, D-22: §5.7 and the "Signed
-out" rows in §6) at `2614341`. When you change an export, update its row
+out" rows in §6) at `2614341`. Units (P8.1, D-24, D-25: §1.4, §2.4, §2.16,
+§4.6, §6.7, §6.8, §6.12, §10) were written with the code that built them,
+after `985b40e`. When you change an export, update its row
 here in the same PR. Every name here exists in the code, except the deleted
 legacy files that §4.3, §7 and §8 keep as a record; a proposal says it is
 one.
@@ -47,7 +49,10 @@ one.
    like or reply subject or a permalink.
 5. Scaled integers in, scaled integers out. Convert with
    `utils/scale.js#toStored(real, scale)` and `fromStored(stored, scale)`.
-   Time values are whole seconds (scale 0).
+   Time values are whole seconds (scale 0). A measured tracker's integers
+   are in its dimension's base unit (metres, grams…): compute on them as
+   they are, and print or take a typed figure only through
+   `utils/figures.js` (§4.6), never by hand.
 6. Substrates and input methods are code words. Never print them (spec §2.6).
    The plain words are in the tables below.
 
@@ -200,12 +205,28 @@ challenge's clone draws through `draftAsTracker(draft)` and
 
 | Substrate | Input methods, with plain words | Extra `value` fields |
 |---|---|---|
-| `number` | `toggle` (yes or no), `counter` (a count), `value` (an amount), `rating` (a rating); `timer` only in old records, never offer it | `unit?`, `scale` 0..6, `rating?: { min, max, labels? }`, `presets?: [{ id, label, value, op: 'set'\|'add', note? }]` (max 12), `entry?: { min?, max?, step?, method?: 'manual'\|'slider'\|'dropdown'\|'cycle', options?: [{ label?, value }] }` (min/max are the guardrails, step the counter step; `method` and `options` (max 24) are declared but read by no code), `connection?` (§2.13) |
+| `number` | `toggle` (yes or no), `counter` (a count), `value` (an amount), `rating` (a rating); `timer` only in old records, never offer it | `unit?`, `scale` 0..6, `dimension?`, `unitOverride?` (an amount only, below), `rating?: { min, max, labels? }`, `presets?: [{ id, label, value, op: 'set'\|'add', note? }]` (max 12), `entry?: { min?, max?, step?, method?: 'manual'\|'slider'\|'dropdown'\|'cycle', options?: [{ label?, value }] }` (min/max are the guardrails, step the counter step; `method` and `options` (max 24) are declared but read by no code), `connection?` (§2.13) |
 | `time` | `clock` (a timer) | `categories: string[]` (max 64, 40 graphemes each) |
 | `list` | `note` (a line), `composer` (a page with a title and photos), `choice` (pick a word) | `vocabulary?: string[]` |
-| `dataset` | `form` (rows of fields, e.g. a workout) | `fields: [{ key, label, type: 'number'\|'text'\|'choice'\|'rating'\|'duration'\|'toggle', unit?, scale?, min?, max?, labels?, vocabulary?, required? }]` (1 to 32), `rollups?: [{ key, label, expr, unit?, scale? }]` (max 16) |
+| `dataset` | `form` (rows of fields, e.g. a workout) | `fields: [{ key, label, type: 'number'\|'text'\|'choice'\|'rating'\|'duration'\|'toggle', unit?, scale?, dimension?, unitOverride?, min?, max?, labels?, vocabulary?, required? }]` (1 to 32; `dimension` and `unitOverride` on a number column only), `rollups?: [{ key, label, expr, unit?, scale?, dimension? }]` (max 16) |
 | `game` | `scorecard` (a game or match) | `format: 'solo'\|'versus'`, `entryMode?: 'generic'\|'cricket'`, `roundFields: #field[]`, `scoring?: { key, aggregation: 'sum'\|'last'\|'count'\|'mean', direction: 'high'\|'low' }`, `resultMode?: 'derived'\|'manual'\|'none'`, `rollups?` |
 | `project` | none (steps) | `milestones: [{ id, title, done?, doneAt?, trackerUri?, weight?, dueDate?, order }]` (a linked row never carries `done`), `startDate?`, `targetDate?`; no goal, no entries |
+
+**Units** (D-24, D-25, P8.1). An amount (`number` with `inputMethod: 'value'`
+and no `connection`) or a dataset number column may name a `dimension`
+(`distance`, `elevation`, `length`, `mass`, `volume`, `temperature`,
+`speed`: `utils/units.js#DIMENSIONS`, picker order `DIMENSION_ORDER`).
+Then its `unit` and `scale` are the dimension's base unit and scale
+(distance and elevation `m` at 3, length `m` at 4, mass `g` at 1, volume
+`ml` at 1, temperature `°C` at 2, speed `m/s` at 3), and every stored
+figure (entries, the goal, picks, guardrails) is in that base. `unitOverride`
+is the owner's display pin, one of the dimension's units; it never changes
+a stored figure. A rollup's `dimension` is inferred on save
+(`utils/dataset.js#inferRollupDimension`), never chosen or pinned. Absent,
+the unit is free text and nothing converts. The store's backstop
+`utils/measureRecord.js#cleanMeasure` keeps both keys only where they mean
+something (a connected tracker, a counter or a pin from another dimension
+loses them).
 
 `goal` (the shared `#goal`; numbers are scaled ints):
 
@@ -252,14 +273,14 @@ A "No X today" is never an entry (D-2); it lives on the check-in occurrence (§2
 | Record | Fields |
 |---|---|
 | folder | `name, description?, members: uri[], color?, icon?, visibility, archivedAt?` |
-| challenge | `name, description?, substrate: 'number'\|'time'\|'list'\|'dataset'\|'project'` (no `game`, §2.14), `goal?, template?: { inputMethod, unit, scale, rating, vocabulary, categories, fields, rollups, milestones }, startDate, endDate, allowlist?: did[], icon?, visibility`. The template has no `icon` (the lexicon doesn't declare one and the legacy builders never write one; `joinChallengeByClone` reads `v.icon` first and `template.icon` only as a fallback) |
+| challenge | `name, description?, substrate: 'number'\|'time'\|'list'\|'dataset'\|'project'` (no `game`, §2.14), `goal?, template?: { inputMethod, unit, scale, dimension?, rating, vocabulary, categories, fields, rollups, milestones }, startDate, endDate, allowlist?: did[], icon?, visibility`. A measured template's `unit` and `scale` are its dimension's base ones and it never carries `unitOverride`; its goal is stored in base. The template has no `icon` (the lexicon doesn't declare one and the legacy builders never write one; `joinChallengeByClone` reads `v.icon` first and `template.icon` only as a fallback) |
 | challengeParticipant | `challenge, tracker, trackerKind` (same five values, no `game`), `joinedVia?: 'clone'\|'bind', displayName?` |
 | follow, block | `subject: did` |
 | like | `subject: uri, subjectDid?, subjectCollection?` |
 | comment | `subject, subjectDid?, subjectCollection?, text, visibility` (never kept in the store) |
 | dashboard | `title, description?, widgets: widgetUri[], color?, icon?, visibility, archivedAt?` |
 | dashboard.widget | `dashboard, tracker?, type: 'heatmap'\|'line'\|'area'\|'bar'\|'stat'` (the chart sheet also writes the undeclared `'distribution'`, a list's or a time tracker's split: `utils/charts.js#TYPE_WORDS`), `title?, config?: { rangeDays, period, aggregation, stat, showGoal, color, basis?, fieldKey? }` (`basis` and `fieldKey`, a dataset chart's source, are undeclared too: `charts.js#widgetConfig`; §9.5) |
-| preferences | `hand, theme: 'system'\|'light'\|'dark', scheme, uiStyle, quickLog?, navOrder?, onboardedAt?, defaultEngagement?, defaultVisibility?, showStreak?, haptics?, autoShareEnabled?` (`autoShareEnabled` is written by the store but not declared in the lexicon, §9.5) |
+| preferences | `hand, theme: 'system'\|'light'\|'dark', scheme, uiStyle, quickLog?, navOrder?, onboardedAt?, defaultEngagement?, defaultVisibility?, showStreak?, haptics?, units?: 'metric'\|'imperial', autoShareEnabled?` (`units` absent: the device's region, §2.16; `autoShareEnabled` is written by the store but not declared in the lexicon, §9.5) |
 | checkins | `checkins: [{ id, name, trackers: uri[], schedule: { kind, count?, period?, days? }, paused?, pauses? }], pausedUntil?, pauses?: [{ start, end? }]` (rkey `self`, §2.7) |
 | checkin | `checkin, date, n, answered?: uri[], skipped?: uri[], entries?: uri[]` (D-19), `startedAt, finishedAt?` (rkey `<id>-<YYYY-MM-DD>-<n>`) |
 | progress | `equippedBadge?, claimedLevel?` |
@@ -378,8 +399,8 @@ publishes its history.
 | Call | Does |
 |---|---|
 | `createTracker(substrate, fields, { space? })` async → tracker | TID rkey; record `{ $type, ...fields, createdAt, updatedAt }`. Visibility left undefined takes `preferences.defaultVisibility` (`getDefaultVisibility()`, absent: unlisted, D-6); a space forces unlisted. Stamps `engagement` from `preferences.defaultEngagement` unless set or `'everyone'`. Clamps `prompt`; drops a `source` the destination can't reference and unlinks a step whose tracker it can't reference (the step stays, plain and not done: the leak rule, `keepReachableLinks`). `fields` must already be lexicon-shaped: build them with `utils/trackerDraft.js#buildFields(draft)` (`draftFromPreset(preset)` for a preset) |
-| `copyTracker(substrate, record, source { uri, did?, handle? }, { space?, visibility? })` async | Track this too, Duplicate, Discover save: strips timestamps, archive and the source's visibility, so the copy takes the account default (D-20; `visibility` overrides), resets manual milestones (and strips `done` off linked ones), re-stamps `connection.connectedAt` and drops `backfilledAt`, adds `source`; keeps `share`, `engagement` and `goal` as they were. Track this too passes someone else's record through `utils/trackerPage.js#foreignCopy` first, which drops their `share` and `engagement` and unlinks their linked steps (`screens/friends/trackToo.js#trackThisToo`, `screens/tracker/RemoteTracker.jsx`); Duplicate passes the tracker's own value with a renamed copy |
-| `updateTracker(t, fields)` async | merge; a key set to `undefined` is removed. Name, description, icon, color (`undefined` for grey), prompt, unit, presets, rating labels, counter step, categories, vocabulary, fields, rollups |
+| `copyTracker(substrate, record, source { uri, did?, handle? }, { space?, visibility? })` async | Track this too, Duplicate, Discover save: strips timestamps, archive and the source's visibility, so the copy takes the account default (D-20; `visibility` overrides), resets manual milestones (and strips `done` off linked ones), re-stamps `connection.connectedAt` and drops `backfilledAt`, adds `source`; keeps `share`, `engagement` and `goal` as they were. Track this too passes someone else's record through `utils/trackerPage.js#foreignCopy` first, which drops their `share`, `engagement` and unit pin (`unitOverride`, on the record and on each column: the copy reads in its new owner's system, D-25) and unlinks their linked steps (`screens/friends/trackToo.js#trackThisToo`, `screens/tracker/RemoteTracker.jsx`); Duplicate passes the tracker's own value with a renamed copy, its `dimension` and pin kept |
+| `updateTracker(t, fields)` async | merge; a key set to `undefined` is removed. Name, description, icon, color (`undefined` for grey), prompt, unit, `dimension` and `unitOverride` (§1.4), presets, rating labels, counter step, categories, vocabulary, fields, rollups. Every create and update passes through `utils/measureRecord.js#cleanMeasure`, so connecting a tracker or making an amount a count, a yes or no or a rating drops its `dimension` and `unitOverride` (the settings' connection editor also moves its goal back out of base units) |
 | `toggleArchive(t)` | reads the passed object's `archivedAt` |
 | `setVisibility(t, 'public' \| 'unlisted')` | |
 | `setTrackerEngagement(t, mode \| '')` | `''` clears it, and viewers then read everyone (the account default is never inherited). Tracker settings save a real mode instead: `updateTracker(t, { engagement: utils/engagement.js#engagementToSave(mode) })` |
@@ -388,16 +409,20 @@ publishes its history.
 | `deleteTracker(t)` async | deletes the record and **every entry** (bulk), removes it from folders and from every check-in's `trackers` (past occurrences keep the URI), cancels a clock running on it, and forgets a refusal noted for it. It doesn't clean linked milestones, widgets or participations: readers skip unknown URIs |
 
 Locked once entries exist (print why, spec §7: "fixed once you log"):
-`inputMethod`, number `scale`, `rating.min/max`, dataset field `type` and
-`scale`, a rating column's range, and for a game once matches exist the
-format, a cricket scorecard, a score column's type and precision once it holds
-data, and the column the score adds up (`utils/gameScorecard.js#gameLocks`,
+`inputMethod`, number `scale` and `dimension` (`utils/trackerForm.js#locksFor`'s
+`dimension`: a free-text amount with entries can't become measured, and a
+measured one keeps its base unit and scale), `rating.min/max`, dataset field
+`type`, `scale` and `dimension`, a rating column's range, and for a game
+once matches exist the format, a cricket scorecard, a score column's type
+and precision once it holds data, and the column the score adds up
+(`utils/gameScorecard.js#gameLocks`,
 `screens/tracker/settings/GameEditor.jsx`). Reason text:
 `utils/trackerSettings.js#lockNote(count, what)`. Fixed at create: the
-destination (public repo or a space). Never locked: everything else. Gaps to
+destination (public repo or a space). Never locked: everything else,
+`unitOverride` included (a pin changes only what its owner reads). Gaps to
 know: `polarity` (build or break a habit) is never stored, it only seeds the
-default goal; changing `scale` with zero entries does not rescale stored
-presets or the goal; renaming a category or choice word does not rewrite past
+default goal; changing `scale` with zero entries re-reads the quick picks
+and the goal at the new precision (`trackerForm.js#setPrecision`); renaming a category or choice word does not rewrite past
 entries; guardrails (`entry.min/max`) have no editor.
 
 ### 2.5 Goals
@@ -596,7 +621,7 @@ why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlock
 | `createChallenge(fields, { space? })` async | default public (unlisted in a space); `fields.template` from `utils/challenge.js#templateFromTracker` (New challenge builds the whole record with `utils/groups.js#challengeFields`) |
 | `updateChallenge(c, fields)`, `deleteChallenge(c)` async | substrate and template are fixed after create |
 | `joinChallenge({ challengeUri, trackerUri, substrate, joinedVia?, displayName? })` async → participation \| null | bind your tracker; deterministic rkey (rejoining upserts); written into the challenge's space if it has one; a tracker kept anywhere but where the challenge is is refused (null, toast, §2.23) |
-| `joinChallengeByClone(challenge, displayName?)` async → tracker \| null | copy the template (`inputMethod`, `unit`, `scale`, `rating`, `vocabulary`, `categories`, `fields`, `rollups`; a project's milestones reset with `startDate` now) plus the challenge goal into a new public (or in-space, unlisted) tracker named after the challenge, back-link it with `source: { uri: challenge }`, and join with `joinedVia: 'clone'`. `null` when the challenge has no `substrate` |
+| `joinChallengeByClone(challenge, displayName?)` async → tracker \| null | copy the template (`inputMethod`, `unit`, `scale`, `dimension` (a measured amount then stores the dimension's base unit and scale), `rating`, `vocabulary`, `categories`, `fields`, `rollups`, never a `unitOverride`; a project's milestones reset with `startDate` now) plus the challenge goal into a new public (or in-space, unlisted) tracker named after the challenge, back-link it with `source: { uri: challenge }`, and join with `joinedVia: 'clone'`. `null` when the challenge has no `substrate` |
 | `leaveChallenge(challengeUri)` async | keeps the tracker |
 | `participationForChallenge(uri)` → record \| null | |
 | `challengeSelfProgress(challenge)` → status \| null | your standing, windowed to the challenge dates (project: manual milestones only) |
@@ -604,7 +629,13 @@ why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlock
 D-3: default to your existing tracker when it is compatible (same substrate,
 unit, scale and aggregation, public, and `sameRepo` with the challenge),
 otherwise the copy; the other option is one tap away:
-`utils/challenge.js#compatibleTrackers(challenge, trackers, spaceOf)`. A joined
+`utils/challenge.js#compatibleTrackers(challenge, trackers, spaceOf)`. Units
+(D-25): a template with a `dimension` matches a tracker of the same
+dimension, whatever unit either owner reads or pins (unit and scale are then
+the base ones); a free-text template matches as before, and a measured
+tracker never matches a free-text template, or the reverse. The public
+board leaves out a participant whose tracker's dimension differs from the
+challenge's (`sql/025_units.sql`). A joined
 challenge you didn't create is read with `getRecordFromPds(ownerDid,
 collection, rkey)` (PDS) through `hooks/useChallengeRecord.js`. Public
 cross-user standings come from `services/challengeService.js#loadChallengeStandings`
@@ -664,8 +695,9 @@ rather than offer a control that is refused.
 
 | Call | Does |
 |---|---|
-| `savePreferences(fields)` async | merge-write the singleton (theme, haptics, defaultEngagement, defaultVisibility, showStreak, onboardedAt, autoShareEnabled) |
+| `savePreferences(fields)` async | merge-write the singleton (theme, haptics, units, defaultEngagement, defaultVisibility, showStreak, onboardedAt, autoShareEnabled) |
 | `setHaptics(bool)` | |
+| `setUnits('metric' \| 'imperial')` | the Units row (D-24): `savePreferences({ units })`. Nothing writes `units` until someone chooses; absent, the device's region decides (`utils/units.js#systemFromPreference`). The store keeps the units viewer (`utils/units.js#setUnitsViewer`: the system and the session's DID) current inside `set()`, before listeners run, so every subscribed screen re-renders in the new system; add no other viewer mechanism |
 | `setDefaultVisibility(v)`, `getDefaultVisibility()` | the visibility new trackers and copies get (D-6, D-20) |
 | `setShowStreak(bool)`, `getShowStreak()` | "Show my streak on my profile" on the public preferences record, so other people's clients can honour it (D-10, D-16) |
 | `saveProfile(fields)` async → `{ ok }` | merge; a `null` field deletes the key; upload blobs first with `utils/images.js#uploadBlobImage(oauthClient, file)` (NET); refused (toast) when the record isn't known on this device and can't be read now |
@@ -1042,12 +1074,20 @@ and the cold activity mapper `feedItemFromRecords`):
 ```js
 { id, uri /* entry at-uri = like and reply subject */, actorDid, actorHandle, actorName, actorAvatar,
   actorXp, actorFlair, actorSupporter, trackerUri, engagement /* null = everyone (the tracker sets none) */,
-  substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, goal, rating /* the tracker's, from its record */, date, value,
+  substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, dimension?, unitOverride? /* a measured amount's, D-24 */,
+  goal, rating /* the tracker's, from its record */, date, value,
   title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* cursor */,
   likeCount, likedByMe, commentCount }
 // myFeedItems adds: result, type ('entry'|'milestone'), rkey, total, mine: true, tracker, entry
 // runningItem: { id: `${uri}:live`, live: true, ... } (no record: no like, no reply; no caller)
 ```
+
+A measured item's `dimension` and `unitOverride` come from the tracker's
+`record` jsonb, which `enrichEntries` already selects: it adds no select
+column, so the read keeps working before `sql/025` is applied (a connected
+tracker's are dropped). Read an item's figures through
+`utils/figureHelpers.js#itemTracker(item)` (§4.6), which carries the
+author's DID so their pin reads only for them.
 
 Spec §5 `FeedCard` groups items by check-in ("Evening check-in · 20:12"), but
 check-in occurrences are consumer-ignored (D-2), so the AppView knows nothing
@@ -1130,7 +1170,7 @@ hidden rather than claim nobody you follow is here. Through
 | `utils/connection.js` | `hasConnection`, `getByPath`, `recordLocalDate`, `localDateOf`, `FILTER_OPS`, `matchesFilters`, `flattenPaths`, `deriveEntries`, `cleanConnection`, `summarizeEntries`, `summarizePreview`, `looksLikeNsid`, `previewWindowStart` | the form's rules are `utils/connectionForm.js` (P6.9): `KNOWN_SOURCES` (from `connection.js`, with `knownSource`, `usualDateField`, `countsRecords`, `unitFor`), `sourceOf`, `sourceChoices`, `typedError` and `hiddenWhy` (never this app's own or one-per-account records), `namePlaceholderFor`, `metricOptions`, `metricTitle`, `fieldChoices`, `dateChoices`, `editableConnection`, `chooseSource`, `chooseMetric`, the condition editors, `connectionBlocker`, `readyConnection`, `followUnit`, `withSource`, `withMetric`, `previewFacts`, `previewWords`, `last7Label`, and for a tracker's settings `connectOffer` (nothing logged yet, not a rating), `sourceLocked` (once it has counted), `definitionChanged`, `recountWords`, `checkinStopWords`, `summaryRows` (`scripts/check-connection.mjs`) |
 | `utils/spaceUri.js` | `buildSpaceUri`, `buildSpaceRecordUri`, `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri`, `shortSpaceLabel`, `sameRepo` | parse space URIs only with this |
 | `utils/tid.js` | `generateTid`, `generateRkey`, `deterministicEntryRkey` (async), `deterministicRkey` (async) | `crypto.subtle`: HTTPS or localhost only. Over a LAN IP on http, number logging breaks, and so do follow, like, block and joining a challenge (their rkeys come from `deterministicRkey`) |
-| `utils/guardrails.js` | `checkGuardrail`, `hasGuardrail` | the store enforces; the UI shows hints |
+| `utils/guardrails.js` | `checkGuardrail(entry, finalScaled, scale, unit, tracker)`, `hasGuardrail` | the store enforces on the stored integers; the UI shows hints; with the tracker, a measured bound prints in the reader's units (§4.6) |
 | `utils/engagement.js` | §2.15, plus `ENGAGEMENT_MODES`, `DEFAULT_ENGAGEMENT` (`'everyone'`), `needsViewerEdge`, `FOLLOWS_UNKNOWN`, `FOLLOW_WAITS`, `likeCountWithLocal` | |
 | `utils/profile.js` | `effectiveProfile`, `DISPLAY_NAME_MAX`, `BIO_MAX` | |
 | `utils/images.js` | §3.14 | NET |
@@ -1147,7 +1187,7 @@ hidden rather than claim nobody you follow is here. Through
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
 | `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
 | `constants/kinds.js` | `SUBSTRATES` (`NUMBER` … `PROJECT`), `SUBSTRATE_ORDER` (six, game included), `SUBSTRATE_META`, `INPUT_METHODS`, `INPUT_METHOD_META`, `GOAL_TYPES`, `GOALS_FOR_INPUT`, `REACH_AGG_FOR_INPUT`, `PRESET_CATALOG`, `substrateOf`, `inputMethodOf`, `goalOf`, `hasActiveGoal`, `usesDayRkey`, `usesTidRkey`, `isConnectable`, `isChallengeEligible`, `canAttachImages`, `goalsForInput` | `PRESET_CATALOG` has no list-note preset (it is `utils/trackerDraft.js#NOTE_PRESET`); `isChallengeEligible` admits `game`, which the challenge lexicons don't (§2.14); `goalsForInput('project')` is `[]`, and an unknown pair is `['none']` |
-| `constants/onboardingPresets.js` | `PERSONAS`, `ESSENTIALS`, `PRESETS`, `getPersona(id)`, `getPreset(id)`, `buildPresetFields(preset)` | `PERSONAS` and `PRESETS` feed `utils/firstRunIdeas.js`; `buildPresetFields` is superseded by `trackerDraft.js#draftFromPreset` and no longer called (§2.17) |
+| `constants/onboardingPresets.js` | `PERSONAS`, `ESSENTIALS`, `PRESETS`, `getPersona(id)`, `getPreset(id)`, `buildPresetFields(preset)` | `PERSONAS` and `PRESETS` feed `utils/firstRunIdeas.js`; `buildPresetFields` is superseded by `trackerDraft.js#draftFromPreset` and no longer called by the app (§2.17); check-tracker-models keeps it as the parity reference, units included |
 | `constants/app.js` | `APP_NAME` (`'[App name]'` until D-14), `APP_SHORT_NAME`, `APP_TAGLINE`, `APP_DESCRIPTION` | no imports, plain values: the manifest (`vite.config.js`), `index.html`'s title, description and `apple-mobile-web-app-title` (the `appWords` plugin fills `%APP_NAME%` and `%APP_DESCRIPTION%`), `api/og.js` and `api/share.js` import it; `app/Shell.jsx` passes it to the sidebar; screens read the name through `screens/auth/Brand.jsx`, and `screens/auth/authWords.js` (for `app/nav.js`) and `utils/shareText.js` re-export it. Naming the app is an edit here |
 | `constants/spaces.js` | `SPACE_TYPES`, `PERSONAL_SKEY`, `SPACE_COLLECTIONS`, `spaceAcceptsCollection`, `POLICY`, `APP_ACCESS`, `policyLabel`, `DESTINATION`, `SPACE_COPY` | must match the two space lexicons byte for byte |
 | `constants/gamePresets.js` | `GAME_TEMPLATES`, `toDraftRoundFields` | emits the legacy field-builder draft row (`dataset.js#newField` keeps that shape); New tracker and `settings/GameEditor.jsx` start from it |
@@ -1221,6 +1261,36 @@ through a hook of the same area.
 | You, settings, social | `youSettings.js` (`levelCardProps`, `badgeGallery`, `agentSpaceWords`), `youNotifications.js`, `notifications.js`, `levelText.js`, `referrals.js`, `moderation.js` (`reportSubject`, `reportFailure`, `personWords`, `blockWords`), `shareCompose.js`, `shareBoard.js`, `shareLog.js`, `shareTriggers.js` |
 | First run, the landing | `firstRun.js`, `firstRunIdeas.js`, `firstRunProfile.js`, `onboarding.js` (`needsOnboarding`, `looksFirstRun`), `landingModel.js`, `landingSample.js` |
 | Every screen's glyph and colour | `trackerGlyph.js` (§1.4, `scripts/check-glyphs.mjs`) |
+
+### 4.6 Units: the figures adapter (P8.1, D-24, D-25)
+
+The data stays in base units (§1.4) and every computation (goals, sums,
+streaks, analytics series, standings, guardrails) runs on the stored numbers
+as before. Only printing and typing convert, and only through these. Each
+returns `null` (or the number unchanged) for a free-text tracker, and the
+caller keeps its old path for it, so nothing a free-text tracker printed
+changes: `const m = measuredFigure(t, real, opts); return m ?? <the old code>`.
+
+| Module | Key exports | Notes |
+|---|---|---|
+| `utils/units.js` | `SYSTEMS`, `SYSTEM_WORDS`, `UNITS`, `DIMENSIONS`, `DIMENSION_ORDER`, `isDimension`, `isUnitOf`, `unitsForDimension`, `setUnitsViewer`, `viewerSystem`, `viewerDid`, `defaultSystem`, `resolveSystem`, `systemFromPreference`, `measureOf`, `measureOfSpec`, `displayUnit`, `toDisplay`, `toBase`, `storedToDisplay`, `displayToStored`, `storedToBase`, `baseToStored`, `decimalsFor`, `stepFor`, `unitWords`, `formatNumberIn`, `formatMeasure`, `formatStoredMeasure`, `paceUnit`, `formatPace`, `formatSpeed`, `measureFields`, `pickedUnit`, `recogniseUnit` | the model: dimensions, units and their factors, whose unit a reader sees (`displayUnit`: the owner's pin for the owner, its counterpart for everyone else), what a save writes (`measureFields(dimension, picked, system)`), and the offer behind "Measure as …" (`recogniseUnit`, never applied). Pure but for the viewer registry, which the store fills (§2.16). Source of truth for two parity copies: the dimension set in `jetstream-consumer/src/collections.js` and the factor table in `mcp/src/units.js` |
+| `utils/figures.js` | `measureFor`, `isMeasured`, `recordScale`, `figureUnit`, `figureDecimals`, `figureStep`, `recordToDisplay`, `displayToRecord`, `storedToDisplayNumber`, `displayToStoredNumber`, `measuredFigure`, `measuredFigureStored`, `displayNumberText` | the one adapter every screen and model uses. Three kinds of number, never mixed: stored (the record's integer), record (stored / 10^scale: the base unit when measured) and display (km or mi). `opts`: `{ field, system, owner, trim, bare }`; `field` names a dataset column key or `{ rollup: key }`. Ownership comes from the record's `uri`, so pass the record, not its `value`; a draft has no uri, so draft code passes `{ owner: true }`. `displayToStoredNumber` is the one way a typed figure enters a record |
+| `utils/figureHelpers.js` | `measuredOf`, `measuredChange`, `itemTracker`, `goalFigureOpts`, `statusFigureOpts`, `goalStoredScale`, `goalFigure`, `goalTyped`, `inputText`, `typedToStored`, `storedDelta` | the shapes several screens share over `figures.js`: "14.10 of 20 km", a change, a feed item's tracker (`itemTracker`), a goal's figures at its own stored scale (a rollup goal stays at scale 0), an input's text and a typed figure back to stored |
+| `utils/measureRecord.js` | `cleanMeasure(substrate, value)` | the store's backstop on every create and update (§2.4); returns the same object for free text |
+
+Who prints and types through them, one line per area:
+
+| Area | Through |
+|---|---|
+| Home, the Trackers list and board, kept weeks, boards and charts (values, axes, tooltips) | `homeModel.js`, `boardTiles.js`, `kept.js`, `charts.js`, `dashboard.js` over `measuredFigure*` and `recordToDisplay` |
+| A tracker's page, History, goal words | `readings.js`, `trackerPage.js`, `goalText.js`, `goals.js`'s status figures, `entryActions.js` over `figureHelpers.js` |
+| The log sheet, the check-in's cards and summary, the workout card | `trackerPageLog.js#amountPlan` (display numbers for a measured tracker), `checkinFlow.js`; `ui/AmountInput` and `ui/Stepper` take a `decimals` prop (`figureDecimals`); a typed figure goes in through `typedToStored` / `displayToStoredNumber` |
+| New tracker, How you log it, goals, quick picks, guardrails | `trackerForm.js` (`draftMeasure`, `columnMeasure`, `setMeasure`, `setMeasureUnit`, `setColumnMeasure`, `locksFor`), `goalForm.js`, `trackerDraft.js#buildFields(draft, { system })` (writes `units.measureFields`), §6.7 and §6.8 |
+| Form rows and columns | `dataset.js` (`fieldDisplay`, `fieldFigure`, `fieldHead`, `rowLine`, `rowToDraft`, `draftToFields`, each with `{ tracker }`; `inferRollupDimension`) |
+| Friends, profiles, public tiles, someone else's tracker | `feedItem.js`, `friendsFeed.js`, `friendsProfile.js`, `friendsGroups.js` over `itemTracker(item)` |
+| Challenges, groups, standings, New challenge | `challenge.js`, `groups.js` (`challengeUnit`, `metricTarget`), `challengeView.js#readingFormat`; a challenge's figures read through its template (no uri: the viewer's system, never a pin) |
+| Posts, OG params, share text, invites | `shareText.js`, `shareLog.js`: composed once, in the composing viewer's units (the adapter's default) |
+| Exports, Agent access | `exportData.js#trackerCsv` (the exporter's units, the unit in each column head; JSON raw), `agentInstructions.js` (a measured tracker is stored in its base unit at its scale) |
 
 ---
 
@@ -1315,7 +1385,7 @@ signed out and during first run included; homes follow `architecture.md`
 |---|---|
 | `app/effects/RouterBridge.jsx` | registers `navigate` and `location` in `state/router.js` for non-component code |
 | `ScrollRestoration`, `app/useRouteFocus.js` | scroll: top on a push, restored on Back. Focus (`useRouteFocus`, in Shell, FocusLayout, PublicLayout, the sign-in frame and the landing): after a route change focus moves to the new screen's `<main id="main">` unless the screen put it inside itself; Back to a page puts it on the control that opened the page you are leaving, else on `<main>`; the first page of a visit is left alone (the skip link) |
-| `app/effects/PreferencesSync.jsx` | applies `preferences` to the page, skipping repeats: theme (`app/theme.js#setTheme`), haptics (`setHapticsEnabled`) |
+| `app/effects/PreferencesSync.jsx` | applies `preferences` to the page, skipping repeats: theme (`app/theme.js#setTheme`), haptics (`setHapticsEnabled`). Not units: the store sets the units viewer itself, before its listeners run (§2.16) |
 | `app/effects/Toaster.jsx` + `ui/Toast` | `role="status" aria-live="polite"` in a region named "Messages", a close button, one action button (it runs, then the toast goes), error tone with an icon and words; a toast that goes with focus in it puts focus on `<main>` (an open sheet keeps it). Its timer waits while focus or the pointer is in it (`toastStore.holdToast`); one with an action lives at least 8s (`ACTION_TTL`). Above the tab bar on a phone (above a page's own foot, `--tabbar-h`, and a sticky Save), bottom right on desktop, in the band right of a column marked `data-column="main"` (`--toast-band`, at least 280px); at the top while a sheet is open on a phone; on the check-in's page, under its bar on a phone and top right beside its column on desktop. A toast pushed with `{ dismissible: false }` (`effects/useStateToast.js`: `SignInPrompt`, `LoadErrorPrompt`) has no close button and stays; while one is up the Toaster publishes their height plus the region's gap on `<html>` as `--toast-hold`, which moves the check-in's page (its sync line, then the card) down on a phone, and elsewhere `--toast-room` (from the window's bottom edge to its top, and a 16px gap; on desktop only while it reaches over the main column), which the shell's and FocusLayout's end and scroll padding take and a phone foot grows by (`--toast-foot-room`); a control focused under it is scrolled clear (`app/useFocusClear.js`) (spec §10.5) |
 | `app/OverlayHost.jsx` | draws the app-wide overlays (`app/overlays.js` kinds `compose`, `log`, `report`) and registers the composer hand-off with `state/uiStore.js`; a held one (asked for during a check-in, or over another overlay) opens at the first moment nothing holds it. An error boundary (`OverlayBoundary`) closes a sheet that fails to load (its chunk not cached, offline) or throws while drawing, with a toast ("That needs a connection the first time. Try again when you're back online." offline, else "Couldn't open that. Try again."), rather than taking the screen under it to the route's error page. Signed out (`useSignedOut`) all three kinds need an account (`NEEDS_ACCOUNT`): one asked for is never drawn and is closed at once (held ones are released first, then closed), so it holds nothing else back |
 | `app/effects/LevelWatcher.jsx` | waits 1500 ms for the level to settle and adopts silently (`markLevelClaimed`) only after a complete load (`loadedAt`); a rise toasts `Level N · <title>` with "See it" → achievements, then `markLevelClaimed`; never lowers `claimedLevel` |
@@ -1726,13 +1796,14 @@ viewer makes too, with no viewer DID.
 | Folders (same repo), new folder | `toggleFolderMember`, `createFolder` | OFF |
 | How it's logged (read-only; fixed once you log) | `utils/trackerSettings.js#lockNote` | |
 | Amount: unit (max 16), how precise (fixed once you log), quick picks | `updateTracker({ unit, scale, presets })` through `hooks/useTrackerSettings.js` (`trackerForm.js#settingsPatch`; `trackerDraft.js#serializePresets`, `deserializePresets`, `emptyPreset`) | OFF |
+| Amount: Measures (Something else or a dimension) and its Unit select, in place of the free-text unit and how precise; "Measure as …" for a typed unit the app knows; what it measures fixed once you log, its unit open (spec §6 "Units") | `screens/tracker/settings/InputFields.jsx` (`FieldsEditor.jsx#MeasuresSelect`, `MeasuredUnit`, `MeasureOffer`): `trackerForm.js#draftMeasure`, `setMeasure`, `setMeasureUnit`, `locksFor` (`dimension`); `units.recogniseUnit`, `unitsForDimension`, `pickedUnit`, `DIMENSION_ORDER`; saved as `units.measureFields` (dimension, base unit and scale, a `unitOverride` only when the pick isn't the owner's system's) through `buildFields` and `settingsPatch`, the goal and picks moved with it; going back to Something else removes those keys | OFF |
 | Count: unit, each tap, quick picks | `updateTracker({ entry: { ...entry, step } })` | OFF |
 | Rating: range (fixed once you log), step names | `updateTracker({ rating })`; `trackerDraft.js#cleanRating` (at most 16 named steps) | OFF |
 | Timer categories: add, rename, remove, reorder, this week's split | `updateTracker({ categories })`; the category rules in `utils/timeTracking.js` (`categoryIssues`, `renameCategory`, `moveCategory`) and `trackerDraft.js#cleanCategories`; `trackerSettings.js#categoryRows` | OFF |
 | Choice words | `updateTracker({ vocabulary })` | OFF |
-| Dataset fields and rollups (type and precision fixed once you log; at least one field) | `updateTracker({ fields, rollups })`; `utils/dataset.js` (`serializeFields`, `serializeRollups`, `FIELD_TYPES`). Reading the stored tracker again keeps the column rows' ids (`utils/trackerForm.js#keepRowIds`), so a stored change doesn't remount the rows or move focus (games' columns too) | OFF |
+| Dataset fields and rollups (type and precision fixed once you log; at least one field; a number column's Measures and Unit, type and what it measures fixed once you log; a total's dimension inferred) | `updateTracker({ fields, rollups })`; `utils/dataset.js` (`serializeFields(rows, { system })`, `serializeRollups(rows, fieldKeys, fields)`, `inferRollupDimension(expr, fields)`, `FIELD_TYPES`); `trackerForm.js#columnMeasure`, `setColumnMeasure`. Reading the stored tracker again keeps the column rows' ids (`utils/trackerForm.js#keepRowIds`), so a stored change doesn't remount the rows or move focus (games' columns too) | OFF |
 | Game settings: what it starts from, against someone, the score columns, the scored column, who wins, who decides the result (format, a cricket scorecard and the scored column fixed once matches exist) | `updateTracker`; `screens/tracker/settings/GameEditor.jsx` over `utils/gameScorecard.js` (`gameLocks`, `resultModes`, `scoreFieldOptions`) | OFF |
-| Goal: add, change, remove; last periods; Save only when changed | §2.5 | OFF |
+| Goal: add, change, remove; last periods; Save only when changed (a measured tracker's or column's target typed in your unit, stored in base) | §2.5; `utils/figureHelpers.js#goalFigure`, `goalTyped` (§4.6) | OFF |
 | Who can see it (Public, Off your profile; a space shows the not-encrypted sentence and locks it) | `setVisibility` | OFF |
 | Who can like and reply ("Likes and replies from": one of the five modes, your default marked; choosing a narrower one says the likes and replies it has stay) | `updateTracker({ engagement: engagementToSave(mode) })` | OFF |
 | Auto-share to Bluesky: on, trigger, every N (1 to 365), include the figure, message (max 200), preview; space and connected show why not | §2.19 | OFF write, NET post |
@@ -1740,7 +1811,7 @@ viewer makes too, with no viewer DID.
 | Spec text and copy spec | dropped with paste-a-spec (`utils/spec.js` is unreferenced, §7.4) | |
 | Duplicate (stays in the same repo) | `copyTracker(substrate, value, undefined, { space: spaceOf(t) })` | OFF |
 | Archive, unarchive | `toggleArchive` | OFF |
-| Export CSV or JSON (disabled with no entries) | `exportTrackerCsv`, `exportTrackerJson`, `downloadFile` (`settings/MoreSection.jsx`) | |
+| Export CSV or JSON (disabled with no entries; a measured CSV in the exporter's units, the unit in its column head; the JSON as stored) | `exportTrackerCsv`, `exportTrackerJson`, `downloadFile` (`settings/MoreSection.jsx`) | |
 | Delete, saying how many entries go with it | `deleteTracker` | OFF |
 | Hidden or listed on Mark | dropped (Mark is gone) | |
 
@@ -1752,6 +1823,7 @@ viewer makes too, with no viewer DID.
 | Name with a placeholder per kind | `trackerDraft.js#namePlaceholder` (`connectionForm.js#namePlaceholderFor` for another app) | |
 | Build or break a habit (seeds the default goal) | `trackerForm.js#setPolarity`, `trackerDraft.js#withDefaultGoal` | |
 | Per-kind setup (the §6.7 rows), game templates (darts, racket, cards, golf; cricket mode) | `constants/gamePresets.js#GAME_TEMPLATES` | |
+| An amount's Measures and Unit, and a form column's, as in §6.7; a draft is measured by `config.dimension` + `config.unitPick` (a column row by `dimension` + `unitPick`), its free-text unit and scale kept hidden; a free-text draft gains no key | `trackerForm.js#draftMeasure`, `setMeasure`, `setMeasureUnit`, `setColumnMeasure` (a goal on the column moves with it, and so does a goal on a total whose inferred dimension it changes); written by `trackerDraft.js#buildFields(draft, { system })`. Presets and first-run ideas that measure (a run's distance, a weight, a harvest) name a dimension and a metric unit, and build in the owner's unit (`constants/onboardingPresets.js`, `utils/firstRunIdeas.js`) | |
 | Project steps, linked steps, due date | `trackerDraft.js#serializeMilestones`, `projectSteps.js#linkCandidates`; linked targets need a goal and the same repo | |
 | Label, emoji (suggested from the name), description, the check-in question | `utils/emojiSearch.js#suggestEmojis` | |
 | Where it's saved (public or a space; fixed at create) | `useSpaces`, `ensurePersonalSpace` (NET) | |
@@ -1815,6 +1887,7 @@ viewer makes too, with no viewer DID.
 | Notes on a challenge | `hooks/useChallengeNotes.js`: everyone's from the AppView (`loadEngagement`, public) or across the group (`readAcrossMembers`, space), yours at once (`postComment({ subjectCollection: TRACKER_COLLECTIONS.challenge })`); `utils/groupsNotes.js` | OFF, AV, BFF |
 | Report a challenge | `openReport` | BFF |
 | Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; `createChallenge`; `useActorSearch` | OFF |
+| Units: a scratch amount's Measures (no Unit, no precision; the target typed in your unit); a template carries `dimension` (copied from a measured tracker), never a pin; every figure in the viewer's units | `groups.js#challengeUnit`, `metricTarget`, `challengeView.js#readingFormat`; `units.recogniseUnit` for the offer; `compatibleTrackers` matches on dimension (§2.14) | OFF |
 | Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
 | Bound tracker not public: say past entries keep their old visibility | §2.3 note | |
 | Signed out (a public page, both addresses): the hero, Standings (honest while the AppView is dark), the people it invites and the invite-only line, the notes read only (no field, no per-note More, no line under them). No Share, More, sync words, foot, Invite or "Join it to add a note.", and none of its sheets. On a phone the page no longer fills the screen (the public foot follows it); on desktop a rail holding only Invited takes that card's heading as its name. A challenge that can't be shown offers "What is [App name]?" (left out where the back slot is that link) in a visitor's words, never Remove; one in a space says it can't be shown. The tab: "<name> · [App name]" ("Challenge · [App name]" until it shows) | `useChallengeBoard`; `Notes` (`poster` false); `JoinSheet`, `InviteSheet`, `EditSheet` and the confirm sheet not mounted; the maker's `useProfiles` read (only for Report's words) skipped, and the loading test doesn't wait on the store; `.screen` dropped; `usePublicBack(null)` handed to `SolidHero` as it comes; `Unavailable`, `UnresolvedLink`; `useChallengeRecord`'s `members`; `useDocumentTitle` | PDS, AV |
@@ -1836,6 +1909,7 @@ viewer makes too, with no viewer DID.
 | Show my streak on my profile (D-10) | `setShowStreak` (`preferences.showStreak`, D-16) | OFF |
 | Keyboard shortcuts on or off (spec §8) | `checkinDevice.setKeyboardShortcuts` (this device, D-17) | device |
 | Theme: System, Light, Dark | `hooks/useSettingsTheme.js`: `setTheme`, `savePreferences({ theme })` | OFF |
+| Units: Metric (km, kg, °C) or Imperial (mi, lb, °F); the device's region selected until chosen, nothing written until then (D-24, spec §10.15) | `settings/SettingsRows.jsx#UnitsSheet` (ChoiceSheet's look; until chosen, a press on the shown default, by click or Space, writes it): `utils/youSettings.js#unitsOf(preferences)`, `unitsWord(system)`, `unitsChoices()`; `setUnits(system)` (`preferences.units`, §2.16) | OFF |
 | Haptics (where supported) | `setHaptics`, `isHapticsSupported` | OFF |
 | Blocked accounts (a row's shape while a snapshot's load is on its way and it holds no blocks; "Your blocks didn't load" after a failed load) | `blocks`, `getProfiles`, `unblockUser`, `useOwnRecords` | OFF |
 | Private spaces and groups (`/settings/spaces`: which gate failed, check again, your personal space and its trackers, your groups) | §2.20; `settings/Spaces.jsx`, `hooks/useSpaceSettings.js`, `utils/spacesView.js` | NET |
@@ -1962,7 +2036,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useGoalForm(ctx)` | re-init on `type`, `basis`, `key`, `scale`; every edit emits a whole goal | `GoalParamsForm.jsx` |
 | `useNumberEntry(tracker, entries)` (unreferenced, §7.4) | the amount picker state and the sum-goal write | `NumberEntryBar.jsx` |
 | `useArmedClock()` (unreferenced, §7.4) | running, else last used, else the only time tracker | `TracksTransport.jsx`, `ClockBar.jsx`, `ChooserPage.jsx` |
-| `useConnectionEditor(tracker, { onSaved, entryCount })` | `editableConnection` on begin, `connectOffer`/`sourceLocked`, `connectionBlocker` (`blocker`), `cleanConnection`, `updateTracker` (a first connection's input method, unit and precision), `connectTracker`, then `backfillWithFeedback`; `useConnectionForm({ connection, scale, connectedAt })` is the form's reads (repo collections, sample fields, the debounced preview) | `TrackerSettings.jsx` |
+| `useConnectionEditor(tracker, { onSaved, entryCount })` | connecting a measured amount patches `dimension`/`unitOverride` away and converts its goal, quick picks and `entry` min/max out of the base unit (the goal also rides `onSaved`'s `fields.goal`, which `useTrackerSettings.adoptConnection` follows); `editableConnection` on begin, `connectOffer`/`sourceLocked`, `connectionBlocker` (`blocker`), `cleanConnection`, `updateTracker` (a first connection's input method, unit and precision), `connectTracker`, then `backfillWithFeedback`; `useConnectionForm({ connection, scale, connectedAt })` is the form's reads (repo collections, sample fields, the debounced preview) | `TrackerSettings.jsx` |
 | `useCricketTurn(session)` | pending marks to field values, thrower swap | `CricketGrid.jsx` |
 | `useStableRowIds(list)` | stable row ids for string arrays | `VocabularyEditor.jsx`, `CategoryEditor` |
 | `useElementWidth(ref)` | ResizeObserver width | `charts/useChartWidth.js` |
@@ -2460,7 +2534,9 @@ and flags its README lists: the `--click`, `--type`, `--press`, `choose:`,
 `--theme`, `--os`, `--now`, `--clock`, `--tz`, `--variant`, `--all`,
 `--expect`, `--expect-path` (the address a target must end at, compared
 decoded), `--list` (print the names, paths and screen keys without
-shooting), `--tag`, `--out`, `--keep`, `--verbose`; and state flags such as
+shooting), `--tag`, `--out`, `--keep`, `--verbose`; `--units
+metric|imperial|device:<s>` (P8.1: the system figures are read in, §10.3);
+and state flags such as
 `--logged-out`, `--booting`, `--offline`, `--preload`, `--cold`,
 `--first-load`, `--appview`, `--pds error|hold[:<who>]` (the people's PDS
 failing or held), `--fail-writes`, `--report`, `--stripe`, `--referral`,
@@ -2508,6 +2584,10 @@ The flags this section asked for exist: `--now <iso>` (anchors
 `buildFixture(did, now)` and pins the browser clock; the artboards' default
 moment is `2026-10-18T20:20`), `--clock <iso>` (the browser clock only, for
 D1b), `--variant <name>` (§10.4), `--theme` with the theme in the file name,
+`--units metric|imperial` beside it (P8.1: the fixture account's
+`preferences.units`; `device:metric` or `device:imperial` leaves it unset and
+sets only `navigator.language`, so the device's region decides; the file
+name ends `-units-<s>` or `-units-device-<s>`),
 `--size wide` (1440×960 full page, as the DD renders), `--social`, and the
 no-horizontal-scroll check. `--tz` sets the time zone for the fixture and the
 browser context alike.
@@ -2552,7 +2632,7 @@ answered and skipped sets matching the entries; no forgiven rest day inside
 either run; generate them from the entries. Device state (the §2.7 keys):
 morning 07:00, evening 20:30, mood window 10:00 to 20:00, Later empty.
 
-Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`):
+Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`, `measured`):
 
 | Variant | Records | Shoots |
 |---|---|---|
@@ -2563,6 +2643,7 @@ Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest
 | `random-due`, `count` | mood unpaused with one waiting; a "Weigh in, twice a week" count check-in | P3.2 |
 | `first-run` | no `onboardedAt`, no trackers, no check-ins | D0a, D0b |
 | `legacy-extra` | plus Cribbage and a running clock on Reading | P6.4, P6.6 |
+| `measured` | Run and Weight measure (distance in metres at scale 3, mass in grams at scale 1), Strength's weight column and its volume total measure mass, and the km challenges' templates measure distance, with every figure converted to base units (no `unitOverride` anywhere); names, notes and pick labels stay as written. Applied after every other variant's builder, so it combines with them, and with `--social` and `--spaces` | P8.1, with `--units`: on metric it matches the default but for the unit's own places (km at two: "14.10 of 20 km"; "80.0 kg"), thousands grouping and a tile's figure size; on imperial it reads miles and pounds |
 
 The fixture keeps `preferences.autoShareEnabled: false` and
 `progress.claimedLevel: 99` (keeps the level-up toast off shots), and carries
@@ -2615,7 +2696,10 @@ The check scripts now: `scripts/check-checkin.mjs`, `check-checkin-flow.mjs`,
 `check-groups.mjs`, `check-spaces.mjs`, `check-moderation.mjs`,
 `check-sharing.mjs`, `check-referrals.mjs`, `check-reminders.mjs`,
 `check-welcome.mjs`, `check-you.mjs`, `check-glyphs.mjs`,
-`check-social-models.mjs`, `check-preview-social.mjs`, `check-shell.mjs`, and
+`check-social-models.mjs`, `check-preview-social.mjs`, `check-shell.mjs`,
+`check-units.mjs` (P8.1: `utils/units.js` and the `utils/figures.js`
+adapter, free text untouched, and the parity copies in `mcp/src/units.js`,
+the consumer and `sql/025`), and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
 themes, no hex outside `tokens.css`, the pre-paint script in step) and
 `check-controls.mjs` (keyboard, focus and targets in the gallery). There is

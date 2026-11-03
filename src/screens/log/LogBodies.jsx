@@ -22,6 +22,7 @@ import { fmtShort } from '../../utils/readings.js'
 import { fmtMin, parseMin, spanMinutes, crossesMidnight, categoryOptions } from '../../utils/timeEntry.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { resultModeOf } from '../../utils/game.js'
+import { figureUnit } from '../../utils/figures.js'
 import s from './LogSheet.module.css'
 
 const decimalsOf = (step) => {
@@ -31,7 +32,8 @@ const decimalsOf = (step) => {
 
 export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) {
   const unit = plan.unit
-  const d = decimalsOf(plan.step)
+  // A measured amount keeps its unit's places (km: 2), more than its step's.
+  const d = plan.decimals ?? decimalsOf(plan.step)
   return (
     <div className={s.tight}>
       <AmountInput
@@ -39,6 +41,7 @@ export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) 
         value={value}
         onChange={onChange}
         step={plan.step}
+        {...(plan.decimals != null ? { decimals: plan.decimals } : {})}
         min={plan.min}
         max={plan.max}
         unit={unit}
@@ -157,7 +160,7 @@ export function Photos({ images, noun = 'entry' }) {
   )
 }
 
-function FieldControl({ f, value, onChange }) {
+function FieldControl({ f, value, onChange, tracker }) {
   const name = f.label || f.key
   const req = f.required && f.type !== 'toggle' ? 'required' : undefined
   const labelId = useId()
@@ -177,7 +180,9 @@ function FieldControl({ f, value, onChange }) {
       </div>
     )
   }
-  return <Field label={name} note={req} type="number" unit={f.unit} value={value ?? ''} onChange={(e) => onChange(e.target.value)} required={!!req} />
+  // A measured column is typed in the reader's unit ("lb"); any other keeps its own.
+  const unit = tracker ? figureUnit(tracker, { field: f.key }) : f.unit
+  return <Field label={name} note={req} type="number" unit={unit || undefined} value={value ?? ''} onChange={(e) => onChange(e.target.value)} required={!!req} />
 }
 
 export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, images, edit, missing }) {
@@ -193,7 +198,7 @@ export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, imag
         </div>
       )}
       {fields.map((f) => (
-        <FieldControl key={f.key} f={f} value={draft[f.key]} onChange={(v) => setDraft({ ...draft, [f.key]: v })} />
+        <FieldControl key={f.key} f={f} tracker={tracker} value={draft[f.key]} onChange={(v) => setDraft({ ...draft, [f.key]: v })} />
       ))}
       {missing.length > 0 && (
         <p className={s.error} id={errId} role="alert">

@@ -43,6 +43,7 @@ import {
   readingText,
   paceLine,
   valueFormatter,
+  readingFormat,
   challengeCount,
   whenText,
 } from '../src/utils/challengeView.js'
@@ -112,6 +113,7 @@ import { pluralize } from '../src/utils/format.js'
 import { formatDuration, formatDurationPadded } from '../src/utils/duration.js'
 import { formatNum } from '../src/utils/format.js'
 import { ownRecordsState } from '../src/utils/ownRecords.js'
+import * as U from '../src/utils/units.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -386,7 +388,7 @@ group('challengeView · pinned', () => {
    ========================================================================== */
 
 group('challenge · templates and the metric', () => {
-  ok(same(TEMPLATE_KEYS, ['inputMethod', 'unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']), 'the template keys')
+  ok(same(TEMPLATE_KEYS, ['inputMethod', 'unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']), 'the template keys')
   ok(same(CHALLENGE_SUBSTRATES, ['number', 'time', 'list', 'dataset', 'project']), `no game challenges ${show(CHALLENGE_SUBSTRATES)}`)
   ok(same(templateFromTracker(run), { inputMethod: 'value', unit: 'km', scale: 1 }), 'a tracker template keeps the metric only')
   ok(same(templateFromTracker(lifts), { inputMethod: 'form', fields: lifts.value.fields, rollups: lifts.value.rollups }), 'a dataset template')
@@ -521,6 +523,78 @@ group('challenge · compatibleTrackers compares the input', () => {
   const oldTpl = ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'sum' }, template: { inputMethod: 'form' } })
   ok(compatibleTrackers(oldTpl, all).length === all.length, 'a template that does not define the field can only check the key')
   ok(compatibleTrackers(ch({ substrate: 'project', template: {} }), [shed]).length === 1, 'a project takes no input to compare')
+})
+
+group('challenge · measured templates (D-24, D-25)', () => {
+  // Pinned per block: the viewer's system decides the words.
+  U.setUnitsViewer({ system: 'metric', did: DID })
+  try {
+    const ch = (value) => ({ uri: `at://${MIRA}/${NS}.challenge/m1`, value: { name: 'Autumn kilometres', visibility: 'public', ...value } })
+    const ids = (list) => list.map((t) => t.rkey)
+    const measured = (rkey, extra = {}) => T('number', rkey, { name: rkey, inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, ...extra })
+    const mrun = measured('mrun')
+    const pinned = measured('yards', { unitOverride: 'yd' })
+    const miles = measured('miles', { unitOverride: 'mi' })
+    const kms = measured('kms', { unit: 'km', scale: 1 }) // a hand-made record: the dimension's base decides
+    const lift = measured('lift', { dimension: 'mass', unit: 'g', scale: 1 })
+    // Templates: the dimension with the base unit and scale, never a pin.
+    const base = { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }
+    ok(same(templateFromTracker(mrun), base), `a measured tracker's template ${show(templateFromTracker(mrun))}`)
+    ok(same(templateFromTracker(pinned), base), 'a pinned tracker’s template carries no pin')
+    ok(same(templateFromTracker(T('number', 'conn', { ...mrun.value, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })), { inputMethod: 'value', unit: 'm', scale: 3 }), 'a connected tracker never measures, so no dimension')
+    ok(same(templateFromTracker(T('number', 'odd', { ...mrun.value, dimension: 'furlongs' })), { inputMethod: 'value', unit: 'm', scale: 3 }), 'an unknown dimension is left off')
+    const pinnedCols = T('dataset', 'pc', {
+      inputMethod: 'form',
+      fields: [{ key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }],
+      rollups: [{ key: 'vol', label: 'Volume', expr: 'weight * 2', dimension: 'mass', unit: 'g' }],
+    })
+    const pcTpl = templateFromTracker(pinnedCols)
+    ok(same(pcTpl.fields, [{ key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }]) && pcTpl.rollups === pinnedCols.value.rollups, `a column's pin stays the owner's ${show(pcTpl)}`)
+    const fromDraft = templateFromDraft({ substrate: 'number', inputMethod: 'value' }, () => ({ inputMethod: 'value', ...U.measureFields('distance', 'yd', 'metric') }))
+    ok(same(fromDraft, base), `a measured draft's template names the dimension, not the pin ${show(fromDraft)}`)
+    // The metric.
+    const m = metricFor({ tracker: kms })
+    ok(m.dimension === 'distance' && m.unit === 'm' && m.scale === 3, `a measured tracker's metric is the base ${show(m)}`)
+    ok(metricFor({ tracker: run }).dimension === undefined, 'a free-text metric has no dimension key')
+    ok(metricFor({ challenge: ch({ substrate: 'number', template: base }) }).dimension === 'distance', 'a stored measured template')
+    const dm = metricFor({ draft: { substrate: 'number', inputMethod: 'value', config: { dimension: 'mass', unit: 'kg', scale: 1 } } })
+    ok(dm.dimension === 'mass' && dm.unit === 'g' && dm.scale === 1, `a measured draft ${show(dm)}`)
+    ok(metricFor({ draft: { substrate: 'number', inputMethod: 'counter', config: { dimension: 'mass' } } }).dimension === undefined, 'a counter never measures')
+    // Compatible: the same dimension, whatever unit each owner reads or pins.
+    const km = ch({ substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 100000000 }, template: base })
+    ok(same(ids(compatibleTrackers(km, [mrun, pinned, miles, kms, lift, run])), ['mrun', 'yards', 'miles', 'kms']), `measured fits measured, pins aside ${show(ids(compatibleTrackers(km, [mrun, pinned, miles, kms, lift, run])))}`)
+    const freeKm = ch({ substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 }, template: { inputMethod: 'value', unit: 'km', scale: 1 } })
+    ok(same(ids(compatibleTrackers(freeKm, [mrun, kms, run])), ['run']), 'a free-text km template never takes a measured tracker')
+    ok(same(ids(compatibleTrackers(km, [run])), []), 'a measured template never takes a free-text km tracker')
+    // Dataset columns: two measured columns match on what they measure.
+    const col = (extra) => ({ key: 'weight', label: 'Weight', type: 'number', ...extra })
+    const fieldCh = ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'sum' }, template: { inputMethod: 'form', fields: [col({ dimension: 'mass', unit: 'g', scale: 1 })] } })
+    const dsT = (rkey, c) => T('dataset', rkey, { name: rkey, inputMethod: 'form', fields: [c] })
+    const pool = [dsT('kg', col({ dimension: 'mass', unit: 'g', scale: 1 })), dsT('lbpin', col({ dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' })), dsT('free', col({ unit: 'g', scale: 1 })), dsT('dist', col({ dimension: 'distance', unit: 'm', scale: 3 }))]
+    ok(same(ids(compatibleTrackers(fieldCh, pool)), ['kg', 'lbpin']), `a measured column: the same dimension ${show(ids(compatibleTrackers(fieldCh, pool)))}`)
+    // The reading (challengeView): figures convert, the status stays the record's.
+    const st = { type: 'reach', current: 14100, target: 100000, unit: 'm' }
+    const f = readingFormat(km.value, st)
+    ok(readingText(st, f.fmt, f) === '14.10 of 100 km', `the reading in km (${readingText(st, f.fmt, f)})`)
+    ok(same(heroReading(st, f.fmt, f), { big: '14.10 of 100', unit: 'km', paired: true }), 'the hero: the target trimmed, the unit the reader’s')
+    ok(valueFormatter('number', st, km.value.template)(14100) === '14.10', 'valueFormatter given the template')
+    const free = { type: 'reach', current: 14.1, target: 400, unit: 'km' }
+    const ff = readingFormat(freeKm.value, free)
+    ok(ff.unit === undefined && ff.target === ff.fmt && readingText(free, ff.fmt, ff) === readingText(free, valueFormatter('number', free)), 'free text reads exactly as before')
+    ok(readingFormat(km.value, { type: 'streak', current: 5, unit: 'days' }).unit === undefined, 'a streak never converts')
+    ok(readingFormat({ ...km.value, goal: { type: 'limit', targetValue: 0 } }, { type: 'limit', current: 12, target: 0, unit: 'days' }).unit === undefined, 'nor days clean')
+    // The words: each reader's own system.
+    ok(rankDescriptor(km.value) === 'Most km' && rankDescriptor(freeKm.value) === 'Most km', 'Most km on metric')
+    U.setUnitsViewer({ system: 'imperial' })
+    ok(rankDescriptor(km.value) === 'Most mi', `Most mi on imperial (${rankDescriptor(km.value)})`)
+    ok(rankDescriptor(freeKm.value) === 'Most km', 'a free-text unit is never converted')
+    const fi = readingFormat(km.value, st)
+    ok(readingText(st, fi.fmt, fi) === '8.76 of 62.14 mi', `the reading in miles (${readingText(st, fi.fmt, fi)})`)
+    const p = challengeInvitePayload({ challenge: { uri: km.uri, value: { ...km.value, name: '100 mile November' } }, session: { did: DID, handle: 'alex.test' } })
+    ok(p.message === 'I started a challenge on [App name]: “100 mile November”. Come compete for the most mi.', `the invite is in the inviter's units, its name as written (${p.message})`)
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
 })
 
 /* ==========================================================================

@@ -133,7 +133,11 @@ export const CHECKIN_DEVICE_KEYS = {
 //   all-archived  every tracker archived a few minutes before `now`: P6.18
 //   reminders-off this device's check-in settings say remind: false for
 //                 every check-in, so no "This device will remind you": P6.18
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off']
+//   measured      Run and Weight measured (distance in metres at scale 3, mass
+//                 in grams at scale 1), Strength's weight column and volume
+//                 rollup mass, Autumn kilometres' template distance; every
+//                 figure converted to base, names and labels as written: P8.1
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured']
 
 // The variants no-trackers and all-archived can't go with: ones that add or
 // answer trackers (no-trackers would strip them again), and each other.
@@ -230,7 +234,7 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off'].includes(f)) {
+    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured'].includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
@@ -242,13 +246,202 @@ function parseVariant(variant) {
   return { flags, evening }
 }
 
+// -------------------------------------------------------------------- measured
+// The `measured` variant (P8.1, D-24): the fixture's km and kg figures as a
+// measured tracker stores them, in its dimension's BASE unit at that
+// dimension's fixed scale. Run's 6.1 km (stored 61 at scale 1) becomes 6100 m
+// (stored 6100000 at scale 3), Weight's 71.4 kg (714) 71400 g (714000), so on
+// metric the screens read as the default does and on imperial they read
+// miles and pounds. Only the figures move: names, descriptions, notes and
+// pick labels ("5 km") stay as written.
+//
+// A copy, not an import (this file stays plain Node with no app imports):
+// src/utils/units.js is the source of truth, DIMENSIONS for each dimension's
+// base unit and scale and UNITS for a unit's size in that base
+// (UNITS.km.toBase(1) = 1000). check-preview-social.mjs asserts they agree.
+export const MEASURED = {
+  // A free-text unit the variant measures: its dimension, and its size in the base unit.
+  units: {
+    km: { dimension: 'distance', factor: 1000 },
+    kg: { dimension: 'mass', factor: 1000 },
+  },
+  // What each dimension stores: its base unit and fixed scale.
+  dimensions: {
+    distance: { base: 'm', scale: 3 },
+    mass: { base: 'g', scale: 1 },
+  },
+}
+
+const GOAL_FIGURES = ['targetValue', 'min', 'max', 'startValue']
+const isFigure = (n) => typeof n === 'number' && Number.isFinite(n)
+const times = (n, f) => Math.round(n * f)
+
+/** × this turns a stored figure in `unit` at `scale` into the measured one; null for a unit the variant leaves alone. */
+function measuredFactor(unit, scale) {
+  const u = MEASURED.units[unit]
+  if (!u) return null
+  const s = Number.isFinite(Number(scale)) ? Number(scale) : 0
+  return u.factor * 10 ** (MEASURED.dimensions[u.dimension].scale - s)
+}
+
+// `obj` rewritten in place: `dimension` just before `unit`, the base unit,
+// then the base scale (none when `scale` is null: a rollup's), every other
+// key where it was. The shape the app's units.js#measureFields writes.
+function measureInPlace(obj, dimension, unit, scale) {
+  const out = []
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'scale' || k === 'dimension' || k === 'unitOverride') continue
+    if (k !== 'unit') out.push([k, v])
+    else {
+      out.push(['dimension', dimension], ['unit', unit])
+      if (scale != null) out.push(['scale', scale])
+    }
+  }
+  for (const k of Object.keys(obj)) delete obj[k]
+  for (const [k, v] of out) obj[k] = v
+}
+
+// A goal's figures × `factor` (a fresh object; a count goal and one with no
+// figure come back as they were).
+function measuredGoal(goal, factor) {
+  if (!goal || typeof goal !== 'object' || !factor || goal.basis === 'count') return goal
+  if (!GOAL_FIGURES.some((k) => isFigure(goal[k]))) return goal
+  const out = { ...goal }
+  for (const k of GOAL_FIGURES) if (isFigure(out[k])) out[k] = times(out[k], factor)
+  return out
+}
+
+// One number tracker's record value, in place: an unconnected amount in km
+// or kg becomes measured, with its picks, goal and guardrails in base. The
+// factor its entries take, or null when it doesn't measure. Nested objects
+// are replaced, never changed, since a copy (Track this too) can share them.
+function measureNumber(value) {
+  if (!value || value.dimension || value.connection) return null
+  if (value.inputMethod && value.inputMethod !== 'value') return null
+  const factor = measuredFactor(value.unit, value.scale)
+  if (!factor) return null
+  const { dimension } = MEASURED.units[value.unit]
+  const { base, scale } = MEASURED.dimensions[dimension]
+  measureInPlace(value, dimension, base, scale)
+  if (Array.isArray(value.presets)) value.presets = value.presets.map((p) => (p && isFigure(p.value) ? { ...p, value: times(p.value, factor) } : p))
+  if (value.goal) value.goal = measuredGoal(value.goal, factor)
+  if (value.entry && (isFigure(value.entry.min) || isFigure(value.entry.max))) {
+    const entry = { ...value.entry }
+    for (const k of ['min', 'max']) if (isFigure(entry[k])) entry[k] = times(entry[k], factor)
+    value.entry = entry
+  }
+  return factor
+}
+
+// One dataset's record value, in place: each number column in km or kg
+// measured, and each rollup in km or kg that reads one of them (its figure
+// is then the base unit's, still at scale 0, with no scale of its own). The
+// columns' factors by key, for the rows; empty when nothing measures.
+function measureDataset(value) {
+  const columns = new Map()
+  if (!value || !Array.isArray(value.fields)) return columns
+  value.fields = value.fields.map((fd) => {
+    if (!fd || fd.dimension || (fd.type && fd.type !== 'number')) return fd
+    const factor = measuredFactor(fd.unit, fd.scale)
+    if (!factor) return fd
+    const { dimension } = MEASURED.units[fd.unit]
+    const { base, scale } = MEASURED.dimensions[dimension]
+    const copy = { ...fd }
+    measureInPlace(copy, dimension, base, scale)
+    columns.set(fd.key, factor)
+    return copy
+  })
+  const rollups = new Map()
+  if (columns.size && Array.isArray(value.rollups)) {
+    const reads = (expr) => [...columns.keys()].some((k) => new RegExp(`\\b${k}\\b`).test(String(expr || '')))
+    value.rollups = value.rollups.map((r) => {
+      const u = r && !r.dimension && MEASURED.units[r.unit]
+      if (!u || !reads(r.expr)) return r
+      const copy = { ...r }
+      measureInPlace(copy, u.dimension, MEASURED.dimensions[u.dimension].base, null)
+      rollups.set(r.key, u.factor)
+      return copy
+    })
+  }
+  const g = value.goal
+  if (g && g.basis === 'field' && columns.has(g.key)) value.goal = measuredGoal(g, columns.get(g.key))
+  else if (g && g.basis === 'rollup' && rollups.has(g.key)) value.goal = measuredGoal(g, rollups.get(g.key))
+  return columns
+}
+
+// One challenge's record value, in place: a number template entered as an
+// amount in km or kg measures (a template never carries a pin), and the
+// goal's figures move with it.
+function measureChallenge(value) {
+  const t = value?.template
+  if (!t || t.dimension || (value.substrate && value.substrate !== 'number')) return
+  if (t.inputMethod && t.inputMethod !== 'value') return
+  const factor = measuredFactor(t.unit, t.scale)
+  if (!factor) return
+  const { dimension } = MEASURED.units[t.unit]
+  const { base, scale } = MEASURED.dimensions[dimension]
+  const template = { ...t }
+  measureInPlace(template, dimension, base, scale)
+  value.template = template
+  if (value.goal) value.goal = measuredGoal(value.goal, factor)
+}
+
+/**
+ * The `measured` variant's pass over whole repos, in place: every number
+ * tracker entered as an amount in km or kg (and not connected) measured,
+ * every dataset's km and kg number columns and the rollups that read them,
+ * every number challenge's km or kg template; then each entry of a converted
+ * tracker (a number's `value`, a row's converted `fields[]`). `repos` is a
+ * list of `{ [collection]: rows }`, rows `{ uri, value }`; `uriOf(collection,
+ * row)` names a row that carries no `uri` (the space fixture's). Mutates the
+ * record values themselves (the snapshot shares them) and never converts a
+ * record twice. Returns how many trackers and challenges it turned.
+ */
+export function toMeasured(repos, { uriOf = (collection, row) => row.uri } = {}) {
+  const numbers = new Map()
+  const datasets = new Map()
+  let challenges = 0
+  for (const repo of repos) {
+    for (const row of repo?.[C.number] || []) {
+      const factor = measureNumber(row.value)
+      if (factor) numbers.set(uriOf(C.number, row), factor)
+    }
+    for (const row of repo?.[C.dataset] || []) {
+      const columns = measureDataset(row.value)
+      if (columns.size) datasets.set(uriOf(C.dataset, row), columns)
+    }
+    for (const row of repo?.[C.challenge] || []) {
+      const before = row.value?.template
+      measureChallenge(row.value)
+      if (row.value?.template !== before) challenges++
+    }
+  }
+  for (const repo of repos) {
+    for (const row of repo?.[C.entry] || []) {
+      const v = row.value
+      const factor = numbers.get(v?.tracker)
+      if (factor && isFigure(v.value)) v.value = times(v.value, factor)
+      const columns = datasets.get(v?.tracker)
+      if (columns && Array.isArray(v.fields)) v.fields = v.fields.map((fv) => (fv && columns.has(fv.key) && isFigure(fv.value) ? { ...fv, value: times(fv.value, columns.get(fv.key)) } : fv))
+    }
+  }
+  return { trackers: numbers.size + datasets.size, challenges }
+}
+
+// What `opts.units` (shoot.mjs --units) may put on the preferences record.
+const UNIT_SYSTEMS = ['metric', 'imperial']
+
 // -------------------------------------------------------------------- builders
 
 export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // `theme` ('light' | 'dark' | 'system', default light) rides the preferences
   // record, so `shoot.mjs --theme dark` is not undone by PreferencesSync
-  // applying a light record to the page once the store loads.
+  // applying a light record to the page once the store loads. `units`
+  // ('metric' | 'imperial', shoot.mjs --units) rides it too, as
+  // preferences.units; absent (the default), the record has no `units` key
+  // and the app reads in the device's system.
   const themePref = ['light', 'dark', 'system'].includes(opts.theme) ? opts.theme : 'light'
+  const unitsPref = UNIT_SYSTEMS.includes(opts.units) ? opts.units : null
   const variant = parseVariant(opts.variant)
   const has = (f) => variant.flags.has(f)
   const nowMs = now.getTime()
@@ -1213,6 +1406,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     $type: C.preferences,
     hand: 'right',
     theme: themePref,
+    ...(unitsPref ? { units: unitsPref } : {}),
     scheme: 'sky',
     uiStyle: 'default',
     navOrder: ['insights', 'challenges', 'feed', 'profile', 'trackers'],
@@ -1318,6 +1512,15 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     const row = push(C.block, rkey, value)
     blocks.push({ uri: row.uri, cid: row.cid, rkey, value })
   })
+
+  // ======================================================= measured only
+  // P8.1: Run and Weight, Strength's weight column and volume rollup, and
+  // Autumn kilometres' template measured, every figure in base units (see
+  // toMeasured). After every builder, so tonight's answers, the variants'
+  // extra trackers and their entries are converted too; before the take-away
+  // variants, which may empty it all again. The record values are the
+  // snapshot's own, so both change.
+  if (has('measured')) toMeasured([records])
 
   // ---------------------------------------------------- variants: take away
   let checkins = { uri: checkinsRow.uri, cid: checkinsRow.cid, rkey: 'self', value: checkinsRow.value }
@@ -1465,7 +1668,11 @@ export const SPACE_MEMBERS = [
   { did: 'did:plc:preview7member7imani', handle: 'imani.tracker.test', displayName: 'Imani' },
 ]
 
-export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
+// `opts.variant` (shoot.mjs passes the run's --variant): with `measured` in
+// it, every member's Crew km and the league's template measure (distance,
+// metres at scale 3; toMeasured), so a group board reads in each viewer's
+// units. Without it the output is what it always was.
+export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const iso = (d) => new Date(d).toISOString()
   const groupSkey = tidAt(at(now, 30, 9).getTime())
   const personalUri = `at://${did}/space/${SPACE_NS.personal}/self`
@@ -1592,6 +1799,21 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
         updatedAt: iso(when),
       })
     }
+  }
+
+  // ---- measured: the Crew km tracks, their entries and the league's
+  //      template in metres (a row here carries no uri: it is named by
+  //      where it sits, space/repo/collection/rkey, as `put` returned it)
+  if (String(opts.variant || '').split(',').map((s) => s.trim()).includes('measured')) {
+    const uris = new Map()
+    const all = []
+    for (const [space, byRepo] of Object.entries(repos)) {
+      for (const [repo, byCollection] of Object.entries(byRepo)) {
+        all.push(byCollection)
+        for (const [collection, rows] of Object.entries(byCollection)) for (const row of rows) uris.set(row, `${space}/${repo}/${collection}/${row.rkey}`)
+      }
+    }
+    toMeasured(all, { uriOf: (collection, row) => uris.get(row) })
   }
 
   return {

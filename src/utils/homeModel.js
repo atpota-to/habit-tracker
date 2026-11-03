@@ -8,6 +8,9 @@
 // runs it under plain Node against the preview fixture). The check-in maths is
 // utils/checkin.js; this file only decides which of its answers Home shows and
 // in what words (spec §7: sentence case, no em dashes, durations "1h 06m").
+// A measured amount (D-24, P8.1) prints in its reader's units through the
+// figures adapter (utils/figures.js), a friend's in yours (D-25); a free-text
+// unit prints as it always has.
 //
 // Inputs (named, so a caller can't swap two arrays):
 //   config            state.checkins (the setup Singleton) or null
@@ -56,6 +59,8 @@ import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
 import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
 import { reminderEligibility } from './reminders.js'
+import { figureUnit, measuredFigure, measuredFigureStored } from './figures.js'
+import { itemTracker } from './figureHelpers.js'
 
 /** An upcoming check-in this close (minutes) reads as the hero's "6 to go" (D1 at 20:20, asking at 20:30). */
 export const SOON_MINUTES = 60
@@ -601,7 +606,7 @@ export function dayWords(tracker, entries, key) {
   if (input === 'toggle') return { text: real > 0 ? 'Done' : 'Not done', clock: true }
   if (input === 'rating') return { text: ratingWord(tracker, real) || figure(real, scale), clock: true }
   const unit = tracker.value?.unit || ''
-  return { text: `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }
+  return { text: measuredFigure(tracker, real) ?? `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }
 }
 
 // Trackers in the user's check-in order (each once), then the rest in store order.
@@ -787,8 +792,13 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
         }
         const target = fromStored(Number(g.targetValue) || 0, scale)
         // This week's figure as the tracker's row reads it ("0", "5.0"); the
-        // target as short as it is true ("20").
-        value = zeroOf(`${figure(sum(thisWeek), scale)} of ${short(target)}${unit ? ` ${unit}` : ''}`) + ` · last week ${figure(sum(lastWeek), scale)}`
+        // target as short as it is true ("20"). A measured one in its reader's units.
+        const bare = (n) => measuredFigure(t, n, { bare: true })
+        const of = measuredFigure(t, target, { trim: true })
+        value =
+          of != null
+            ? zeroOf(`${bare(sum(thisWeek))} of ${of}`) + ` · last week ${bare(sum(lastWeek))}`
+            : zeroOf(`${figure(sum(thisWeek), scale)} of ${short(target)}${unit ? ` ${unit}` : ''}`) + ` · last week ${figure(sum(lastWeek), scale)}`
       }
     }
     if (value) out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value })
@@ -846,7 +856,8 @@ export function weekFigure(tracker, entries, summary, win, now) {
     ).size
     return `${days} of ${per}`
   }
-  const unit = tracker?.value?.unit
+  // The unit the summary printed (a measured one's in its reader's units).
+  const unit = figureUnit(tracker)
   // Zero reads as the phone's "A new week" does: "0 days at 8", "0 of 20 km".
   let out = zeroOf(String(summary || '').replace(/^No days at /, '0 days at '))
   if (unit && /^\d+ days? at /.test(out) && out.endsWith(` ${unit}`)) out = out.slice(0, -unit.length - 1)
@@ -985,6 +996,9 @@ export function friendsToday(items, now, myDid = null) {
         if (first.substrate === 'time') return `${name} ${formatDurationPadded(its.reduce((n, x) => n + (Number(x.value) || 0), 0))}`
         if (first.substrate === 'number' && (first.inputMethod || 'value') === 'value' && first.value != null) {
           const last = its[its.length - 1]
+          // A measured amount in your units, whatever theirs (D-25).
+          const m = measuredFigureStored(itemTracker(last), last.value)
+          if (m) return `${name} ${m}`
           const real = fromStored(Number(last.value) || 0, last.scale || 0)
           return `${name} ${(last.scale || 0) > 0 ? real.toFixed(Math.min(last.scale, 3)) : formatReading(real, '', '')}${last.unit ? ` ${last.unit}` : ''}`
         }
