@@ -21,6 +21,7 @@
 // amount reads as it always did.
 
 import { substrateOf, inputMethodOf, goalOf, usesDayRkey } from '../constants/kinds.js'
+import { SPACE_COPY } from '../constants/spaces.js'
 import { fromStored } from './scale.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
@@ -1130,9 +1131,11 @@ const listWords = (names) => (names.length <= 1 ? names.join('') : `${names.slic
  * A form whose columns have a visibility of their own (P8.3, D-26) names
  * them, as "<tracker>’s <column>": an off-your-profile column of a public
  * tracker joins the off-your-profile names, and a private column says it is
- * kept in your private space:
+ * kept in your private space, and then the not-encrypted sentence follows
+ * (SPACE_COPY.notEncrypted, as the log sheet's line does):
  *   "Mood and Ride’s Calories are off your profile, and Ride’s Heart rate is
- *    kept in your private space. The rest is public."
+ *    kept in your private space. The rest is public. A space limits who can
+ *    ask for the data. It isn’t encrypted: …"
  * A tracker with none reads as before. null with no trackers.
  */
 export function privacySentence(trackers = []) {
@@ -1180,7 +1183,9 @@ function columnPrivacySentence(list) {
   const keptPart = kept.length ? `${named(kept, 'columns')} ${be(kept.length)} kept in your private space` : ''
   if (!offPart && !keptPart) return { kind: 'public', text: list.length === 1 ? `${nameOf(list[0])} is public.` : 'Your answers are public.' }
   const head = cap([offPart, keptPart].filter(Boolean).join(', and '))
-  return { kind: allOff ? 'off-profile' : 'public', text: `${head}.${allOff ? '' : ' The rest is public.'}` }
+  // A column kept in your private space: the not-encrypted sentence follows.
+  const notEncrypted = kept.length ? ` ${SPACE_COPY.notEncrypted}` : ''
+  return { kind: allOff ? 'off-profile' : 'public', text: `${head}.${allOff ? '' : ' The rest is public.'}${notEncrypted}` }
 }
 
 /**

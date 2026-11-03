@@ -357,6 +357,11 @@
   grid-column: span 2;
 }
 
+/* A locked input takes the whole line on desktop too, so its reason reads. */
+.wForm[data-layout='desktop'] .wField[data-locked] {
+  grid-column: 1 / -1;
+}
+
 .wLabel {
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);

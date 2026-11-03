@@ -188,7 +188,7 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
                 if (lock) {
                   // Spec §8's lock: read only and empty, still focusable, the reason under it (a whole line, so it reads).
                   return (
-                    <div key={f.key} className={s.wField} data-wide="">
+                    <div key={f.key} className={s.wField} data-wide="" data-locked="">
                       <label className={s.wLabel} htmlFor={fid}>
                         {label}
                       </label>

@@ -870,8 +870,10 @@ Just you).
     its head counts both ("1 tracker and 1 column").
   - **The check-in summary's privacy line** names a form's own columns: "Mood
     and Ride’s Calories are off your profile, and Ride’s Heart rate is kept
-    in your private space. The rest is public." (more than three: "four
-    columns"). A check-in with no column visibility reads as before.
+    in your private space. The rest is public." then the not-encrypted
+    sentence when a column is private, as the log sheet's line does (more
+    than three: "four columns"). A check-in with no column visibility reads
+    as before.
   - **Others.** Someone else's tracker and the public page show the
     off-your-profile columns (it is the tracker's page), never a private
     column's values, and no tile for a metric that reads a private input.

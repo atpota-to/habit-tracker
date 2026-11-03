@@ -404,8 +404,8 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
-to D-28) is being built in order: units (P8.1) and metrics on a tracker
-(P8.2) are built, private fields (P8.3) are next.
+to D-28) is being built in order: units (P8.1), metrics on a tracker (P8.2)
+and private fields (P8.3) are built, Areas (P8.4) are next.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -730,7 +730,8 @@ visibility; Track this too and a challenge's template drop it. Nothing server
 side: the consumer, SQL and AppView only ever see the entry. UI: Who can see
 it ends each form column's card (`settings/WhoFields.jsx#ColumnVisibility` in
 `FieldsEditor.jsx`, over `utils/trackerForm.js#COLUMN_VISIBILITY`,
-`columnVisibilityChoice` and `pickColumnVisibility`), a metric's reading line
+`columnVisibilityChoice`, `pickColumnVisibility`, `columnChoiceWords` and
+`columnMovedNote`), a metric's reading line
 (`MetricsEditor.jsx`, `utils/metricForm.js#metricPrivacyLine`), the locked
 inputs in the log sheet, History's edit and the workout card, locked with
 their reason where the part can't be written (`hooks/usePrivateInputLocks.js`,
@@ -743,8 +744,13 @@ form's columns (`checkinFlow.js#privacySentence`), someone else's view
 (`RemoteTracker.jsx`), the broadcast surfaces
 (`utils/feedItem.js#broadcastItemFields`, `friendsFeed.js`,
 `shareText.js#datasetShareLine`, `shareBoard.js#chartHeldBack`), Settings →
-Private spaces counting the forms it keeps columns for
-(`utils/spacesView.js#personalWords`), Agent access, Your data's `entryParts`
+Private spaces listing and counting the forms whose private columns it keeps
+(`utils/spacesView.js#formsWithPrivateColumns`, `personalWords`), goals,
+linked steps, Export and Your data waiting for the parts
+(`trackerStore#getPartsState`, `usePartsState`, `utils/project.js#goalPartsHold`,
+`completions.js#completionSnapshot`, `exportData.js#accountPartsHold`), the
+tracker page's column line (`trackerPageLog.js#columnPrivacyNote`), Agent
+access, Your data's `entryParts`
 and the MCP server. `docs/SPACES.md` "Private fields" has the rest. Preview:
 `--variant private-fields` (brings metrics; with `--spaces`, or `--spaces off`
 for a device where spaces don't work).

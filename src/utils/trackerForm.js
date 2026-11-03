@@ -72,6 +72,7 @@ import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure
 import { goalFigure } from './figureHelpers.js'
 import { isBrokenMetric } from './trackerMetrics.js'
 import { FIELD_PRIVACY_NOTES, FIELD_VISIBILITY_WORDS, fieldVisibility, ownFieldVisibility, visibilityChoicesFor } from './fieldPrivacy.js'
+import { SPACE_COPY } from '../constants/spaces.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -1318,6 +1319,63 @@ export function pickColumnVisibility(row, v, privacy = {}) {
     if (fieldVisibility(columnHolder(was, privacy), was) === v) return was
   }
   return withColumnVisibility(row, v)
+}
+
+/** Said under a logged column moved between Public and Off your profile: every value stays in the public record. */
+export const COLUMN_MOVED_NOTE = 'Rows already logged keep their values where they are.'
+// Where it came from isn't known (no `from`): nothing more can be said.
+export const COLUMN_MOVED_UNKNOWN = 'Rows already logged keep their values where they are until you edit one.'
+
+/**
+ * Said under a column whose rows are logged once its Who can see it changes,
+ * from its own visibility as stored (`from`) to the one chosen (`to`). A
+ * row's values move only when the row is edited (an edit splits it by the
+ * column's choice then), so a move into or out of A private space says where
+ * the logged values stay, how many rows that is (`rows`, the tracker's
+ * entries; left out when not known), and what editing one does, by the
+ * column's name (`name`):
+ *
+ *   into it    "The 15 rows already logged keep their Distance in the public
+ *              record. Editing a row moves its Distance to your private space."
+ *   out of it  "The 15 rows already logged keep their Heart rate in your
+ *              private space. Editing a row puts its Heart rate in the public
+ *              record."
+ *   between Public and Off your profile   COLUMN_MOVED_NOTE
+ *   from unknown (no `from`)              COLUMN_MOVED_UNKNOWN
+ */
+export function columnMovedNote(from, to, { rows = 0, name = '' } = {}) {
+  const into = to === 'private' && from !== 'private'
+  const out = from === 'private' && to !== 'private'
+  if (!into && !out) return from === 'public' || from === 'unlisted' ? COLUMN_MOVED_NOTE : COLUMN_MOVED_UNKNOWN
+  const n = Number(rows) > 0 ? Math.floor(Number(rows)) : 0
+  const label = String(name || '').trim()
+  const one = n === 1
+  const what = label || (one ? 'value' : 'values')
+  const its = label || 'value'
+  const kept = into ? 'in the public record' : 'in your private space'
+  const lead = one ? `The row already logged keeps its ${what}` : `${n ? `The ${n} rows` : 'Rows'} already logged keep their ${what}`
+  const edit = `Editing ${one ? 'it' : 'a row'} ${into ? `moves its ${its} to your private space` : `puts its ${its} in the public record`}.`
+  return `${lead} ${kept}. ${edit}`
+}
+
+/** Said under a column kept in a private space where spaces don't work. */
+export const COLUMN_UNAVAILABLE_NOTE = 'Private spaces aren’t available here, so its values can’t be logged on this device.'
+
+/**
+ * What a column's choice card says (`id`, a COLUMN_VISIBILITY key). Every
+ * form column carries a Who can see it, so a card says what it means only
+ * once chosen (spec §7: one privacy sentence, where the decision is made):
+ * Off your profile that its values are still in the public record, A
+ * private space that its name and goal stay there. Public, the tracker's
+ * own word, needs none. A private space always carries the not-encrypted
+ * sentence, chosen or not, since it is offered beside it (CLAUDE.md,
+ * Privacy). '' for an unknown id.
+ */
+export function columnChoiceWords(id, chosen = false) {
+  const words = COLUMN_VISIBILITY[id]
+  if (!words) return ''
+  if (id === 'private') return chosen ? `${words.description} ${SPACE_COPY.notEncrypted}` : SPACE_COPY.notEncrypted
+  return id === 'unlisted' && chosen ? words.description : ''
 }
 
 /**

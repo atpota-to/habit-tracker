@@ -35,6 +35,7 @@ import { mergeOccurrenceValues, sameOccurrence } from '../src/utils/checkinFlowM
 import { heldDraft, lockedKeys, lockedOnce, seedWith, unlockedDefs, withoutLocked } from '../src/utils/rowLocks.js'
 import { PRIVATE_LOCK_WORDS, joinPart, privateInputLocks } from '../src/utils/fieldPrivacy.js'
 import { blankDraft, draftToFields, missingRequired, rowToDraft } from '../src/utils/dataset.js'
+import { SPACE_COPY } from '../src/constants/spaces.js'
 import {
   CARD_KINDS,
   amountPicks,
@@ -553,17 +554,23 @@ group('the summary’s words (D3)', () => {
     { key: 'calories', label: 'Calories', type: 'number', visibility: 'unlisted' },
   ]
   const ride = { uri: 'at://did:plc:me/to.atpota.tracker.dataset/ride', value: { name: 'Ride', substrate: 'dataset', visibility: 'public', fields: rideCols } }
-  eq(privacySentence([ride]).text, 'Ride’s Calories is off your profile, and Ride’s Heart rate is kept in your private space. The rest is public.', 'one form: its columns named')
-  eq(privacySentence([mood, water, ride]), { kind: 'public', text: 'Mood and Ride’s Calories are off your profile, and Ride’s Heart rate is kept in your private space. The rest is public.' }, 'with an off-your-profile tracker')
+  // A column kept in your private space: the not-encrypted sentence follows, as on the log sheet.
+  const NE = SPACE_COPY.notEncrypted
+  eq(privacySentence([ride]).text, `Ride’s Calories is off your profile, and Ride’s Heart rate is kept in your private space. The rest is public. ${NE}`, 'one form: its columns named')
+  eq(privacySentence([mood, water, ride]), { kind: 'public', text: `Mood and Ride’s Calories are off your profile, and Ride’s Heart rate is kept in your private space. The rest is public. ${NE}` }, 'with an off-your-profile tracker')
   const onlyKept = { ...ride, value: { ...ride.value, fields: rideCols.filter((f) => f.key !== 'calories') } }
-  eq(privacySentence([water, onlyKept]).text, 'Ride’s Heart rate is kept in your private space. The rest is public.', 'only a private column')
+  eq(privacySentence([water, onlyKept]).text, `Ride’s Heart rate is kept in your private space. The rest is public. ${NE}`, 'only a private column')
   const offRide = { ...ride, value: { ...ride.value, visibility: 'unlisted' } }
-  eq(privacySentence([mood, offRide]), { kind: 'off-profile', text: 'Your answers are off your profile, and Ride’s Heart rate is kept in your private space.' }, 'every tracker off: no rest, the private column still named')
-  eq(privacySentence([offRide]).text, 'Ride is off your profile, and Ride’s Heart rate is kept in your private space.', 'an unlisted form: its unlisted column is the tracker’s already')
+  eq(privacySentence([mood, offRide]), { kind: 'off-profile', text: `Your answers are off your profile, and Ride’s Heart rate is kept in your private space. ${NE}` }, 'every tracker off: no rest, the private column still named')
+  eq(privacySentence([offRide]).text, `Ride is off your profile, and Ride’s Heart rate is kept in your private space. ${NE}`, 'an unlisted form: its unlisted column is the tracker’s already')
   const publicCols = { ...ride, value: { ...ride.value, fields: [{ ...rideCols[0], visibility: 'public' }] } }
   eq(privacySentence([water, publicCols]).text, 'Your answers are public.', 'every column public: as before')
   const many = { ...ride, value: { ...ride.value, fields: ['a', 'b', 'c', 'd'].map((k) => ({ key: k, label: k.toUpperCase(), type: 'number', visibility: 'private' })) } }
-  eq(privacySentence([water, many]).text, 'Four columns are kept in your private space. The rest is public.', 'four or more: counted')
+  eq(privacySentence([water, many]).text, `Four columns are kept in your private space. The rest is public. ${NE}`, 'four or more: counted')
+  // Only off your profile: no space is named, so no not-encrypted sentence.
+  const offOnly = { ...ride, value: { ...ride.value, fields: rideCols.filter((f) => f.key !== 'hr') } }
+  eq(privacySentence([water, offOnly]).text, 'Ride’s Calories is off your profile. The rest is public.', 'off your profile alone: no not-encrypted sentence')
+  ok([privacySentence([ride]), privacySentence([offRide]), privacySentence([water, many])].every((p) => p.text.endsWith(NE) && p.text.split(NE).length === 2), 'a kept column: the sentence once, last')
   eq(privacySentence(ev), { kind: 'public', text: 'Mood is off your profile. The rest is public.' }, 'no column visibility: the old sentence, unchanged')
 })
 

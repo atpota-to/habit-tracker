@@ -10,7 +10,15 @@ import { useId, useRef } from 'react'
 import { Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, PrivacyNote, Select } from '../../../ui'
 import { SPACE_COPY } from '../../../constants/spaces.js'
 import { effectiveEngagement, engagementOptions } from '../../../utils/engagement.js'
-import { COLUMN_VISIBILITY, VISIBILITY, checkinTitle, checkinWhen } from '../../../utils/trackerForm.js'
+import {
+  COLUMN_UNAVAILABLE_NOTE,
+  COLUMN_VISIBILITY,
+  VISIBILITY,
+  checkinTitle,
+  checkinWhen,
+  columnChoiceWords,
+  columnMovedNote,
+} from '../../../utils/trackerForm.js'
 import s from './Form.module.css'
 
 /**
@@ -96,74 +104,20 @@ export function VisibilityChoice({ value, onChange, fallback = 'unlisted', space
   )
 }
 
-/** Said under a logged column moved between Public and Off your profile: every value stays in the public record. */
-export const COLUMN_MOVED_NOTE = 'Rows already logged keep their values where they are.'
-// Where it came from isn't known (no `from`): nothing more can be said.
-const COLUMN_MOVED_UNKNOWN = 'Rows already logged keep their values where they are until you edit one.'
-
-/**
- * Said under a column whose rows are logged once its Who can see it changes,
- * from its own visibility as stored (`from`) to the one chosen (`to`). A
- * row's values move only when the row is edited (an edit splits it by the
- * column's choice then), so a move into or out of A private space says where
- * the logged values stay, how many rows that is (`rows`, the tracker's
- * entries; left out when not known), and what editing one does, by the
- * column's name (`name`):
- *
- *   into it    "The 15 rows already logged keep their Distance in the public
- *              record. Editing a row moves its Distance to your private space."
- *   out of it  "The 15 rows already logged keep their Heart rate in your
- *              private space. Editing a row puts its Heart rate in the public
- *              record."
- *   between Public and Off your profile   COLUMN_MOVED_NOTE
- */
-export function columnMovedNote(from, to, { rows = 0, name = '' } = {}) {
-  const into = to === 'private' && from !== 'private'
-  const out = from === 'private' && to !== 'private'
-  if (!into && !out) return from === 'public' || from === 'unlisted' ? COLUMN_MOVED_NOTE : COLUMN_MOVED_UNKNOWN
-  const n = Number(rows) > 0 ? Math.floor(Number(rows)) : 0
-  const label = String(name || '').trim()
-  const one = n === 1
-  const what = label || (one ? 'value' : 'values')
-  const its = label || 'value'
-  const kept = into ? 'in the public record' : 'in your private space'
-  const lead = one ? `The row already logged keeps its ${what}` : `${n ? `The ${n} rows` : 'Rows'} already logged keep their ${what}`
-  const edit = `Editing ${one ? 'it' : 'a row'} ${into ? `moves its ${its} to your private space` : `puts its ${its} in the public record`}.`
-  return `${lead} ${kept}. ${edit}`
-}
-/** Said under a column kept in a private space where spaces don't work. */
-export const COLUMN_UNAVAILABLE_NOTE = 'Private spaces aren’t available here, so its values can’t be logged on this device.'
-
-/**
- * What a column's choice card says. Every form column carries a Who can see
- * it, so a card says what it means only once chosen (spec §7: one privacy
- * sentence, where the decision is made): Off your profile that its values
- * are still in the public record, A private space that its name and goal
- * stay there. Public, the tracker's own word, needs none. A private space
- * always carries the not-encrypted sentence, chosen or not, since it is
- * offered beside it (CLAUDE.md, Privacy).
- */
-export function columnChoiceWords(id, chosen = false) {
-  const words = COLUMN_VISIBILITY[id]
-  if (!words) return ''
-  if (id === 'private') return chosen ? `${words.description} ${SPACE_COPY.notEncrypted}` : SPACE_COPY.notEncrypted
-  return id === 'unlisted' && chosen ? words.description : ''
-}
-
 /**
  * A form column's Who can see it (D-26, P8.3): one ChoiceCard per option
  * (`options` from trackerForm.columnVisibilityChoice: never more than the
  * tracker shows, A private space only where spaces work), in the tracker's
  * three words; the chosen card says what it means for a column, and A
  * private space always carries the not-encrypted sentence
- * (columnChoiceWords). Its cards are outlined, as the column card's fields
+ * (trackerForm.columnChoiceWords). Its cards are outlined, as the column card's fields
  * are. No Default badge and no space to pick (a column only ever goes to
  * your own private space). `moved`: the column holds rows and its choice
  * changed, so say where the rows' values stay and what an edit does
- * (columnMovedNote: `from`, its own visibility as stored; `rows`, how many
- * are logged; `name`, the column's name); `unavailable`: it is kept in a
- * private space this device can't reach, so say its values can't be logged
- * here.
+ * (trackerForm.columnMovedNote: `from`, its own visibility as stored;
+ * `rows`, how many are logged; `name`, the column's name); `unavailable`: it
+ * is kept in a private space this device can't reach, so say its values
+ * can't be logged here (trackerForm.COLUMN_UNAVAILABLE_NOTE).
  */
 export function ColumnVisibility({ value, options = [], onChange, moved = false, from, rows = 0, name = '', unavailable = false }) {
   const noteId = useId()

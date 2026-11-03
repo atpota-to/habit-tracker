@@ -20,6 +20,7 @@ import * as G from '../src/utils/goalForm.js'
 import * as U from '../src/utils/units.js'
 import { rowReading, tileModel } from '../src/utils/boardTiles.js'
 import { dayKey } from '../src/utils/dates.js'
+import { SPACE_COPY } from '../src/constants/spaces.js'
 
 let failures = 0
 let checks = 0
@@ -1362,6 +1363,35 @@ group('private fields: what a column offers and shows (columnVisibilityChoice, P
   c = F.columnVisibilityChoice(row('private'), { visibility: 'unlisted', inSpace: false, privateOffered: true })
   ok(c.value === 'private' && same(ids(c), ['unlisted', 'private']), 'private on an unlisted tracker')
   ok(F.columnVisibilityChoice(null, pub) === null && F.columnVisibilityChoice(row(), null) === null, 'nothing to read: null')
+})
+
+group('private fields: what a column\'s card and its note say (columnChoiceWords, columnMovedNote, P8.3)', () => {
+  const NE = SPACE_COPY.notEncrypted
+  // The card: a word for what it means only once chosen; A private space always the not-encrypted sentence.
+  ok(F.columnChoiceWords('public', true) === '' && F.columnChoiceWords('public', false) === '', 'Public: the tracker\'s own word, no words')
+  ok(F.columnChoiceWords('unlisted', true) === F.COLUMN_VISIBILITY.unlisted.description, `Off your profile, chosen: its values are still in the public record (${F.columnChoiceWords('unlisted', true)})`)
+  ok(/still in the public record/.test(F.columnChoiceWords('unlisted', true)), '…which it says')
+  ok(F.columnChoiceWords('unlisted', false) === '', 'Off your profile, not chosen: no words')
+  ok(F.columnChoiceWords('private', true) === `${F.COLUMN_VISIBILITY.private.description} ${NE}`, `A private space, chosen: its name and goal stay public, then the not-encrypted sentence (${F.columnChoiceWords('private', true)})`)
+  ok(F.columnChoiceWords('private', true).endsWith(NE) && F.columnChoiceWords('private', true).split(NE).length === 2, '…once, last')
+  ok(F.columnChoiceWords('private', false) === NE, 'A private space, not chosen: the not-encrypted sentence alone')
+  ok(F.columnChoiceWords('space', true) === '' && F.columnChoiceWords(undefined) === '', 'an unknown id: nothing')
+  // The note under a logged column whose choice changed.
+  ok(F.columnMovedNote('public', 'private', { rows: 15, name: 'Distance' }) === 'The 15 rows already logged keep their Distance in the public record. Editing a row moves its Distance to your private space.', `into A private space, 15 rows (${F.columnMovedNote('public', 'private', { rows: 15, name: 'Distance' })})`)
+  ok(F.columnMovedNote('unlisted', 'private', { rows: 15, name: 'Distance' }) === F.columnMovedNote('public', 'private', { rows: 15, name: 'Distance' }), 'into it from Off your profile: the same')
+  ok(F.columnMovedNote('private', 'public', { rows: 15, name: 'Heart rate' }) === 'The 15 rows already logged keep their Heart rate in your private space. Editing a row puts its Heart rate in the public record.', `out of it, 15 rows (${F.columnMovedNote('private', 'public', { rows: 15, name: 'Heart rate' })})`)
+  ok(F.columnMovedNote('private', 'unlisted', { rows: 15, name: 'Heart rate' }) === F.columnMovedNote('private', 'public', { rows: 15, name: 'Heart rate' }), 'out of it to Off your profile: the same')
+  ok(F.columnMovedNote('public', 'private', { rows: 1, name: 'Distance' }) === 'The row already logged keeps its Distance in the public record. Editing it moves its Distance to your private space.', `into it, one row (${F.columnMovedNote('public', 'private', { rows: 1, name: 'Distance' })})`)
+  ok(F.columnMovedNote('private', 'public', { rows: 1, name: 'Heart rate' }) === 'The row already logged keeps its Heart rate in your private space. Editing it puts its Heart rate in the public record.', 'out of it, one row')
+  ok(F.columnMovedNote('public', 'private', { name: 'Distance' }) === 'Rows already logged keep their Distance in the public record. Editing a row moves its Distance to your private space.', 'how many not known: no count')
+  ok(F.columnMovedNote('public', 'private', { rows: 15 }) === 'The 15 rows already logged keep their values in the public record. Editing a row moves its value to your private space.', 'a column without a name: values')
+  ok(F.columnMovedNote('public', 'private', { rows: 1 }) === 'The row already logged keeps its value in the public record. Editing it moves its value to your private space.', 'one row, no name: its value')
+  ok(F.columnMovedNote('public', 'private', { rows: '15', name: '  Distance  ' }) === F.columnMovedNote('public', 'private', { rows: 15, name: 'Distance' }), 'a count as text and a padded name read the same')
+  ok(F.columnMovedNote('public', 'unlisted', { rows: 15, name: 'Calories' }) === 'Rows already logged keep their values where they are.' && F.columnMovedNote('unlisted', 'public', { rows: 15 }) === F.COLUMN_MOVED_NOTE, 'between Public and Off your profile: every value stays in the public record')
+  ok(F.columnMovedNote(undefined, 'unlisted', { rows: 15 }) === 'Rows already logged keep their values where they are until you edit one.' && F.COLUMN_MOVED_UNKNOWN === F.columnMovedNote(undefined, 'public'), 'where it came from not known: nothing more can be said')
+  ok(F.COLUMN_UNAVAILABLE_NOTE === 'Private spaces aren’t available here, so its values can’t be logged on this device.', 'a private column where spaces don\'t work')
+  const said = [F.COLUMN_MOVED_NOTE, F.COLUMN_MOVED_UNKNOWN, F.COLUMN_UNAVAILABLE_NOTE, F.columnMovedNote('public', 'private', { rows: 15, name: 'Distance' }), F.columnMovedNote('private', 'public', { rows: 1 })]
+  ok(said.every((t) => !/—/.test(t) && !/encrypt/i.test(t)), 'no em dash, and never "encrypted" outside the one sentence')
 })
 
 group('private fields: a choice made, and the draft\'s private columns (P8.3)', () => {

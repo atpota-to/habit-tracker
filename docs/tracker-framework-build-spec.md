@@ -812,11 +812,15 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   space record; `isPartRow(part, { did })` accepts only a part in a personal
   space naming a public entry with its own rkey.
 - **The split** (`splitRow(tracker, fields, { partKeys })` → `{ entryFields,
-  partFields }`). `addRow`, `editRow` and `deleteRow` are the only writers of
-  a form row. The entry gets the public and unlisted values, the part the
-  private ones, by each column's visibility at write time; with no private
-  column `entryFields` is the same array and no part is written, so a tracker
-  with no private column writes byte-identical records. Both go through the
+  partFields }`). `addRow`, `editRow` and `deleteRow` write a form row, and
+  two more re-put one as it was stored, never re-split: `restoreEntry` (Undo,
+  a check-in's revert) puts back the public entry and then its part, and
+  `setEntryVisibility` puts the stored public entry with its new visibility,
+  its part untouched. An add or an edit splits the row: the entry gets the
+  public and unlisted values, the part the private ones, by each column's
+  visibility at write time; with no private column `entryFields` is the same
+  array and no part is written, so a tracker with no private column writes
+  byte-identical records. Both go through the
   outbox: the entry under `did::to.atpota.tracker.entry::rkey`, the part under
   `did::<personal space>::to.atpota.tracker.entryPart::rkey`
   (`enqueuePut(C.entryPart, rkey, part, space)`), where
