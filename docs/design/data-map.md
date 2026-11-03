@@ -503,10 +503,11 @@ exactly what a folder always did.
 | `createArea({ name, description?, members }, { quiet? })` async → folder | an area: the name trimmed and held to the lexicon (100 graphemes, 200 bytes), no icon; a member that can't be in an area here (`areas.js#canJoinArea`: a tracker in a group's space, or one in the personal space where no part can be written) is left out, and said unless `quiet` (first run) |
 | `seedArea({ name, description?, draft, system? })` async → `{ folder, created }` | a template's area: the ticked new trackers one at a time through `createTracker` (`areas.js#templateSeedItems`), then `createArea` holding them and the ones you had in the template's order (`templateFolderMembers`), then the first sync of a connected one |
 | `setAreaMembers(folder, order)` async → `{ ok, refused }` | **the** write of an area's whole ordered member list: `order` holds its public members and its personal-space trackers (start from `areaMembersOf(folder).order`, which keeps the members a screen doesn't draw in their slots). `areas.js#splitMembers` by `privatePartSpace()`: the folder gets the public subsequence (written only when it changed), the part the whole order (when it changed and `areaGateFor` is `'ready'`; its own outbox op, keyed `did::space::folderPart::rkey`), a part held is deleted once no member is private, and with no part space (`'keep'`) only the folder is written and the part is left as it is. A personal-space tracker added while the gate is `'loading'` or `'unavailable'` is left out and toasted (`areas.js#privateUnsavedWords`, its name in `refused`), a group-space one with `LEAK_REFUSED.folder`. A folder in a space (a descriptor) is written as before |
-| `updateFolder(folder, fields)` async | an area's `members` in `fields` are its whole order (setAreaMembers' write, the name and description with it); without them only the folder is written and the part is untouched. An emptied description is taken off |
-| `toggleFolderMember(folder, uri)` | toggled in the joined order (a new one at the end), so the part's trackers keep their places; a tracker's settings and New tracker choose its areas through it |
-| `deleteFolder(folder)` async → `{ folder, part }` | the folder and its part: the one held, else, where the personal space is reachable, a delete of one this device hasn't read (one that isn't there is no failure). Its trackers stay. The result is the Undo's |
-| `restoreArea({ folder, part })` async → folder | Undo of a delete: the folder back at its rkey (createdAt kept), its part where one was held and the personal space can be written, each put under the key its delete was queued with |
+| `updateFolder(folder, fields)` async → `{ ok, refused }` for an area written through the split | an area's `members` in `fields` are its whole order (setAreaMembers' write, the name and description with it; a plain area given no space member is written as a folder always was); without them only the folder is written and the part is untouched, unless the folder was written before the leak rule and names a personal-space tracker: then its whole order goes through the split, moving it to the part where the gate is `'ready'`, else the edit is refused and said (`privateUnsavedWords`). An emptied description is taken off |
+| `toggleFolderMember(folder, uri)` | toggled in the joined order (a new one at the end), so the part's trackers keep their places; a tracker's settings and New tracker choose its areas through it. A plain area (no part held, no space named) given a public member keeps the raw write it had before P8.4 (a gone tracker or a board it lists keeps its place) |
+| `deleteFolder(folder)` async → `{ folder, part }` | the folder and its part, only where `areaGateFor` is `'ready'`: the one held, else (the parts read whole this session) a delete of one made on another device (one that isn't there is no failure). Before the parts are read no part delete is queued (the sweep after a whole load deletes it), and where spaces don't work only this device's copy is dropped. Its trackers stay. The result is the Undo's |
+| `restoreArea({ folder, part })` async → folder | Undo of a delete: the folder back at its rkey (createdAt kept), its part where one was held and the personal space can be written, each put under the key its delete was queued with; where spaces don't work the copy held here comes back, never queued |
+| `deleteTracker`, `deleteChallenge`, `leaveChallenge` | take the tracker or challenge out of every area holding it (`trackerStore#dropFromAreas`; `leaveChallenge` only for someone else's challenge, since one of yours stays in your areas): a plain area by its raw members as before P8.4, any other through `setAreaMembers`' split |
 | `folderPartOf(folder)` | the part row the store holds (`state.folderParts`), or null |
 | `areaGateFor(folder)` | may its part be written now (`areas.js#areaPartGate`): `'ready'` (a part held, or the parts read whole this session), `'loading'` (the personal space exists, but neither), `'unavailable'` (no part space here) |
 | `areaMembersOf(folder, { challenges? })` | the join (`areas.js#areaMembers` over the store's trackers and `privateRead`): `{ members, order, missing, unavailable, partUnavailable, hasPart }` |
@@ -532,8 +533,10 @@ as none), and where spaces turn out not to work here the held parts stay too;
 where spaces work and there is no personal space, the parts read whole as
 none. After a whole load, a part whose folder is gone
 (`areas.js#partsOfGoneFolders`) is deleted, once a session. Leveling, the
-first-run gate and Your data's `folders` read the public records alone (XP
-never counts a part); Your data carries the parts as `folderParts`.
+first-run gate and Your data's `folders` read `state.folders` (the public
+folders, plus the group descriptors, which leveling scores as "Groups you
+named"), never a part (XP never counts a part); Your data carries the parts as
+`folderParts`.
 
 **Backstops.** `enqueuePut` refuses a public folder naming a space URI and a
 part that isn't its own folder's, in the personal space, naming nothing kept
@@ -557,11 +560,17 @@ and 200 bytes, the description 1000 and 2000), and `deleteFolder` with
 your live trackers and public challenges not in it, by Trackers' search, a
 personal-space tracker only while the gate is `'ready'`. The head's count is
 `areas.js#areaReading`, the lock line `privateMembersLine` with
-`SPACE_COPY.notEncrypted` (`ui/PrivacyNote`), the set-aside line
-`AREA_PRIVATE_WORDS`. Members draw through `screens/trackers/TrackerListRow.jsx`
-(its ctx carries `usePartsState()`) and `screens/groups/Groups.jsx#ChallengeRow`
-/ `UnreadRow` (standings through `useChallengeBoard`, dark until the AppView
-answers). A missing or failed area is `utils/trackerPage.js#missingState`
+`SPACE_COPY.notEncrypted` (`ui/PrivacyNote`), the set-aside line counted
+(`areas.js#areaPrivateWords`: "1 private tracker hasn’t loaded yet." while
+the personal space is reachable and its trackers weren't read whole, else
+"…isn’t available here."). The page's edits start from the join, never the
+raw folder. Members draw through `screens/trackers/TrackerListRow.jsx` (its
+ctx carries `usePartsState()`) and `screens/groups/Groups.jsx#ChallengeRow`
+/ `UnreadRow` with `compact` (ListRow's `density="tracker"` and a 36px
+`RowIcon`, TrackerRow's measure; standings through `useChallengeBoard`,
+dark until the AppView answers). Open on Trackers goes to Trackers grouped
+by area with `state.area` (the folder's URI): the list brings that group
+into view and focuses its heading link once, then drops the state. A missing or failed area is `utils/trackerPage.js#missingState`
 over `screens/shared/MissingRecord.jsx`, a stale refresh `LoadNotice`.
 
 **Templates** (`constants/areaTemplates.js`): `AREA_TEMPLATES`, 15 frozen
@@ -581,7 +590,11 @@ Start empty, then `app/nav.js#openArea(folder)`.
 **Trackers grouped by area**: `utils/boardGroups.js#folderGroups(trackers,
 folders, { withEmpty, parts, privateRead, partsLoading })` over
 `hooks/useTrackerGroups.js` (the parts joined, so a private tracker draws
-under its area), each heading a link to `areas.js#areaPath(folder)`. The
+under its area), each heading a link to `areas.js#areaPath(folder)`. An
+area with no live tracker carries meta '' or its challenge count ("1
+challenge") and a line: "Nothing in it yet.", "Its trackers are archived.",
+"No trackers in it yet." (challenges only) or the counted private words
+(`areaPrivateWords`); there is no "Empty" meta. The
 record has no order field, so areas keep the store's order among
 themselves. The pure model is §4.8.
 
@@ -1548,7 +1561,7 @@ folder with no private member gets what it always had.
 
 | Group | Exports | Notes |
 |---|---|---|
-| Words | `AREA_WORDS` (`one` Area, `many` Areas, `an` an area, `noun`, `nouns`, `none` In no area, `newArea` New area), `AREA_PRIVATE_WORDS` (`unavailable` "Its private trackers aren’t available here.", `loading` "Its private trackers haven’t loaded yet.") | the UI's nouns; the record stays `folder` |
+| Words | `AREA_WORDS` (`one` Area, `many` Areas, `an` an area, `noun`, `nouns`, `none` In no area, `newArea` New area), `AREA_PRIVATE_WORDS` (the uncounted form: `unavailable` "Its private trackers aren’t available here.", `loading` "Its private trackers haven’t loaded yet."), `areaPrivateWords(count, reason)` (counted, what the screens print: "1 private tracker isn’t available here.", "N private trackers haven’t loaded yet."; '' for none) | the UI's nouns; the record stays `folder` |
 | Which folders | `isAreaFolder(folder, { did })`, `areaFolders(folders, { did })`, `areaPath(folderOrUri)` | a public folder (in `did`'s repo when given); never a group's descriptor or any folder in a space; `areaPath` is null for anything else |
 | The part | `isFolderPartRow(part, { did })`, `folderPartOf(parts, folder)`, `folderPartUri(partSpace, folder)`, `folderPartFor(folder, members, { now, prior })`, `partsOfGoneFolders(parts, folders, { did })` | a part lives in its folder owner's personal space with the folder's rkey and names its folder; `folderPartFor` is null when no member is private; the sweep is for a whole load only |
 | The join | `joinedOrder(folder, part)`, `areaMembers(folder, part, { trackers, challenges, privateRead })`, `areasWith(uri, folders, parts)` | `areaMembers` → `{ members: [{ uri, kind, record, private }], order, missing, unavailable, partUnavailable, hasPart }`; archived trackers stay, every challenge stays |
@@ -2107,7 +2120,7 @@ call is §2.6's.
 | Edit (the page's mode): Move up, Move down, Remove with Undo; Add trackers and challenges (a sheet with Trackers' search; a personal-space tracker only while its part can be written) | `useArea`'s `move` (`utils/folders.js#moveMember`), `remove`, `add`, `candidates` (`areas.js#areaCandidates`); `setAreaMembers` | OFF |
 | More: Edit details (Name, Description), Open on Trackers, Delete area (a confirm saying its trackers stay; Undo) | `useArea`'s `saveDetails` (`updateFolder`, `cleanDetails`), `deleteArea` (`deleteFolder`, `restoreArea`) | OFF |
 | Empty: "Add trackers to this area" with Add | `useArea`'s `drawn`, `model.unavailable` | |
-| Private trackers: drawn like the rest, with the lock line and `SPACE_COPY.notEncrypted`; those this device can't draw set aside with "Its private trackers haven’t loaded yet." or "…aren’t available here." | `areas.js#privateMembersLine`, `AREA_PRIVATE_WORDS`; `useArea`'s `gate` (`areaGateFor`); `ui/PrivacyNote` | OFF |
+| Private trackers: drawn like the rest, with the lock line and `SPACE_COPY.notEncrypted`; those this device can't draw set aside with one counted line ("1 private tracker hasn’t loaded yet." or "2 private trackers aren’t available here.") | `areas.js#privateMembersLine`, `areas.js#areaPrivateWords`; `useAreaPartsState()` (`reachable && !privateRead`: still loading); `ui/PrivacyNote` | OFF |
 | Missing, failed or not on this device yet (rule 9); someone else's folder opens their profile; a handle that didn't resolve | `utils/trackerPage.js#missingState`, `screens/shared/MissingRecord.jsx`, `useLoadErrorCard`; `screens/tracker/Tracker.jsx#isMine`; `useRecordUriState` | |
 | A refresh that failed: "This area may be out of date." | `screens/shared/LoadNotice.jsx#loadNotice` | |
 
@@ -3003,7 +3016,7 @@ Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest
 | `legacy-extra` | plus Cribbage and a running clock on Reading | P6.4, P6.6 |
 | `measured` | Run and Weight measure (distance in metres at scale 3, mass in grams at scale 1), Strength's weight column and its volume total measure mass, and the km challenges' templates measure distance, with every figure converted to base units (no `unitOverride` anywhere); names, notes and pick labels stay as written. Applied after every other variant's builder, so it combines with them, and with `--social` and `--spaces` | P8.1, with `--units`: on metric it matches the default but for the unit's own places (km at two: "14.10 of 20 km"; "80.0 kg"), thousands grouping and a tile's figure size; on imperial it reads miles and pounds |
 | `metrics` | metrics on Run ("This month"; "Longest day", at least 10 km), Strength ("This week’s volume", "Heaviest") and Reading ("Fiction this week"), plus Ride, a dataset (a distance column in metres, a moving time in minutes, five weeks of rows) with four: "This week’s distance" (at least 60 km), "Longest ride", "Speed" (all time, at least 25 km/h) and "Pace" (this month, at most 2:30 /km). With `--social` Mira's Run carries two, with `--spaces` Crew km. Combines with `measured` (the targets convert with their tracker) and `legacy-extra` (the running clock) | P8.2: a tracker's tiles (`detail:Ride`), the list's lines, the inspector, someone else's and the public page, settings' Metrics (`settings:Run/metrics`) |
-| `areas` | with `--spaces`, Body (an area) also holds Resting pulse, the personal space's tracker, after Weight: the public folder can't name it, so Body's whole order is its private part, a `to.atpota.tracker.folderPart` with Body's rkey in the personal space, served and in the snapshot; with `--spaces off` only the snapshot holds it (no space served: "Its private trackers aren’t available here."); with neither the variant changes nothing. No public record changes. `area:Body` opens the page; combines with the rest (`areas,private-fields`) | P8.4: the area page with a private member and its lock line, Trackers grouped by area with Resting pulse under Body, Resting pulse's settings with Body ticked |
+| `areas` | with `--spaces`, Body (an area) also holds Resting pulse, the personal space's tracker, after Weight: the public folder can't name it, so Body's whole order is its private part, a `to.atpota.tracker.folderPart` with Body's rkey in the personal space, served and in the snapshot; with `--spaces off` only the snapshot holds it (no space served: "1 private tracker isn’t available here."); with neither the variant changes nothing. No public record changes. `area:Body` opens the page; combines with the rest (`areas,private-fields`) | P8.4: the area page with a private member and its lock line, Trackers grouped by area with Resting pulse under Body, Resting pulse's settings with Body ticked |
 | `private-fields` | brings `metrics`, and needs `--spaces` (or `--spaces off`). Ride gains a private Heart rate column (bpm; its values only in each row's part, a `to.atpota.tracker.entryPart` with the entry's rkey in the personal space) and an off-your-profile Calories column, with "Average heart rate" and "Calories this week"; Ride joins the evening check-in last. Strength gains an off-your-profile RPE column. "Easy rides", a public challenge Ride joined, reads Heart rate, so Ride has stopped counting there (`challenge:Easy rides`). The snapshot holds the parts and the joined rows, none under `--spaces off`. With `--social` Mira has a form, Swim (`detail:Mira/Swim`): a private Heart rate (no part served: it would be in her space) and an off-her-profile Calories | P8.3: settings' Who can see it (`settings:Ride/input`), the locked input (`--spaces off`), the metric's reading line, the tracker's page, a friend's view and the Friends feed with no private or off-your-profile value on a broadcast surface, the summary's share and the stopped challenge |
 
 The fixture keeps `preferences.autoShareEnabled: false` and

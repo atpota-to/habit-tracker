@@ -310,8 +310,14 @@ group('readings and lines', () => {
   eq(A.AREA_WORDS.an, 'an area', 'an area')
   eq(A.AREA_WORDS.none, 'In no area', 'In no area')
   eq(A.AREA_WORDS.newArea, 'New area', 'New area')
+  eq(A.areaPrivateWords(0), '', 'counted private words: none')
+  eq(A.areaPrivateWords(1), '1 private tracker isn’t available here.', 'counted: one, unavailable')
+  eq(A.areaPrivateWords(2), '2 private trackers aren’t available here.', 'counted: two, unavailable')
+  eq(A.areaPrivateWords(1, 'loading'), '1 private tracker hasn’t loaded yet.', 'counted: one, loading')
+  eq(A.areaPrivateWords(3, 'loading'), '3 private trackers haven’t loaded yet.', 'counted: three, loading')
   ok(Object.isFrozen(A.AREA_WORDS) && Object.isFrozen(A.AREA_PRIVATE_WORDS), 'frozen')
-  const all = [...Object.values(A.AREA_WORDS), ...Object.values(A.AREA_PRIVATE_WORDS)]
+  const counted = [1, 2].flatMap((n) => [A.areaPrivateWords(n), A.areaPrivateWords(n, 'loading')])
+  const all = [...Object.values(A.AREA_WORDS), ...Object.values(A.AREA_PRIVATE_WORDS), ...counted]
   ok(all.every((w) => !/—|!/.test(w)), 'no em dashes, no exclamation marks')
 })
 
@@ -327,6 +333,10 @@ group('area templates: every persona, named for what it holds', () => {
     eq(t.persona, t.id, `${t.id}: from its persona`)
     ok(t.presetIds.every((id) => PRESETS[id]), `${t.id}: every preset exists`)
     ok(typeof t.blurb === 'string' && t.blurb && !/&|—/.test(t.blurb), `${t.id}: a plain blurb (${t.blurb})`)
+    // Spec §7: a row is never restated, so a blurb never repeats a word of its name.
+    const nameWords = t.name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && w !== 'and')
+    const blurbWords = new Set(t.blurb.toLowerCase().split(/[^a-z]+/))
+    ok(!nameWords.some((w) => blurbWords.has(w)), `${t.id}: its blurb doesn't repeat its name (${t.name}: ${t.blurb})`)
     const keys = t.presetIds.map((id) => `${PRESETS[id].substrate}:${PRESETS[id].name.toLowerCase()}`)
     ok(new Set(keys).size === keys.length, `${t.id}: no two presets share a kind and a name`)
   }

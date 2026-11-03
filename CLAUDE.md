@@ -417,8 +417,9 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
-to D-28) is being built in order: units (P8.1), metrics on a tracker (P8.2),
-private fields (P8.3) and Areas (P8.4) are built, workouts (P8.5) are next.
+to D-28) is being built in order: units (P8.1), metrics on a tracker (P8.2)
+and private fields (P8.3) are built, Areas (P8.4) are built and being
+verified (plan.md ticks it then), workouts (P8.5) come next.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -793,18 +794,20 @@ by `privatePartSpace()`: the folder gets the public subsequence, the part the
 whole order when any member is private; with none the part held is deleted;
 with no part space only the folder is written and the part is kept), the gate
 (`areaPartGate`: `ready`, or `loading` before this session has read the parts,
-`unavailable` where they can't be: no part write until `ready`), the words, the
-templates' checklist and first run's areas. The store routes it:
+`unavailable` where they can't be: no part write until `ready`, except a new
+area's, put with its folder), the words, the templates' checklist and first
+run's areas. The store routes it:
 `state.folderParts` (persisted on the owner's device only, kept where spaces
 stop working) and `state.folderPartsAt` (never persisted), read from the
 personal space with the other space data (`spaceService.loadSpaceBundle`,
 `mergeSpaceData`); `setAreaMembers(folder, order)` is the one members write,
 and `createFolder`, `createArea`, `seedArea`, `updateFolder`,
-`toggleFolderMember`, `deleteTracker` and first run go through its split; edits
-start from `areaMembersOf(folder).order`; `folderPartOf`, `areaGateFor`,
-`areasContaining`, `useAreaPartsState`. Deleting an area deletes its part (Undo
-through `restoreArea`), a whole load sweeps parts whose folder is gone, and
-enqueue refuses a folder naming a space URI or a part bound anywhere but the
+`toggleFolderMember`, `deleteTracker`, `deleteChallenge`, `leaveChallenge`
+(someone else's; those three through `dropFromAreas`) and first run go through
+its split; edits start from `areaMembersOf(folder).order`; `folderPartOf`,
+`areaGateFor`, `areasContaining`, `useAreaPartsState`. Deleting an area deletes
+its part where the gate is `ready` (Undo through `restoreArea`), a whole load
+sweeps parts whose folder is gone, and enqueue refuses a folder naming a space URI or a part bound anywhere but the
 personal space. XP counts folders, never a part. Nothing server side: the
 consumer, SQL, AppView and MCP only ever see the folder. Templates:
 `constants/areaTemplates.js` (`AREA_TEMPLATES`, one per first-run persona but
@@ -980,8 +983,8 @@ the landing on a phone), and the bar's Sign in returning to the page.
 
 **Leveling.** XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
 store's own records to XP with the `XP` weight table (manual and auto entries,
-active days, completed milestones, trackers, folders (areas, never their
-parts), challenges made and joined,
+active days, completed milestones, trackers, folders (areas, and the group
+descriptors as "Groups you named"; never a part), challenges made and joined,
 follows, likes, referrals), then to a level on `cumulativeXpForLevel = 50·L·(L-1)`
 (each level costs 100 XP more than the last). Backfilled entries score nothing;
 time, list, dataset and game score **per active day** (de-duped

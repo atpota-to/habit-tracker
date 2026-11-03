@@ -412,14 +412,18 @@ The part (`lexicons/to.atpota.tracker.folderPart.json`,
 updatedAt? }`: `folder` the public folder's at:// URI, and `members` the
 area's **whole** ordered member list (at most 1000, as the folder's), public
 and personal-space URIs together, since a private record may name a public
-one. Its rkey is the folder's (key `any`, as `entryPart`'s). It lives only
+one. Its rkey is the folder's (key `any`, as `entryPart`'s, though a
+folder's key is `tid`: an owner question, plan.md's Known gaps). It lives only
 in the owner's personal space: `SPACE_COLLECTIONS[personal]` and the
 personal declaration's `collections` end with it, after `entryPart`, and the
 group declaration doesn't list it (`validate-lexicons.js` checks the shape,
 both declarations, and that the folder lexicon has no field naming a part).
 **The folder never names its part.** `utils/areas.js#isFolderPartRow`
 ignores a part kept outside its folder owner's personal space, under another
-rkey, or naming anything but a public folder.
+rkey, or naming anything but a public folder. The folder lexicon's schema is
+unchanged; its description gained two sentences (the app calls a folder an
+area; a public folder never lists a record kept in a space, and an area's
+private part names its folder, never the reverse), also an owner question.
 
 ### The join
 
@@ -432,11 +436,18 @@ order. Never a URI in any other space. A tracker that is gone leaves the
 order; a personal-space tracker the store doesn't hold keeps its slot,
 unseen, until this session has read the personal space's trackers whole (a
 failed read is never read as gone). A personal-space URI that an old public
-folder lists is read as the part's, so the next save moves it there.
+folder lists (one written before the leak rule) is read as the part's: where
+the part can be written (the gate's `'ready'`), a rename or any other edit
+of that area moves it into the part and writes the folder without it.
+Elsewhere an edit that would drop it is refused whole and said
+(`areas.js#privateUnsavedWords`: "Resting pulse wasn’t saved in the area:
+it’s kept in your private space, which hasn’t loaded yet."), so nothing is
+lost.
 
 **A reorder made where the part couldn't be read is lost where it can be.**
 There, an edit writes only the folder (below), so only the public members'
-order changes; where the part is read, its own order wins.
+order changes on the host; the copy this device holds follows it, but where
+the part is read, its own order wins.
 
 ### Writes
 
@@ -483,19 +494,32 @@ personal space, no part can exist, so the parts read whole as none.
 `folderPartsAt` is not. The parts are never joined into `folders`:
 `areaMembersOf(folder)` joins an area's two records when a screen asks.
 
-**Before the parts are read** (the gate's `'loading'`), a private tracker an
-area holds isn't drawn yet: the area page says "Its private trackers
-haven’t loaded yet.", Trackers grouped by area says the same under an area
-that holds nothing else (where "Nothing in it yet." would go), and an edit
-leaves the part alone.
+**Before the parts are read**, a private tracker an area holds isn't drawn
+yet. The words go by what the personal space's trackers are, not by the
+gate: while the personal space can be reached and its trackers weren't read
+whole this session (`getAreaPartsState`: `reachable && !privateRead`), the
+area page says, under its members, how many it set aside ("1 private
+tracker hasn’t loaded yet."), and Trackers grouped by area says the same
+under an area that holds nothing else (where "Nothing in it yet." would
+go). The line is counted (`areas.js#areaPrivateWords`), so the head's count
+and the line add up to what the area holds. An edit before the parts are
+read (the gate's `'loading'`) leaves the part alone.
 
 ### Deletes and the sweep
 
-Deleting an area deletes its part: the one held, else, where the personal
-space can be reached, a blind delete (a part that isn't there is no
-failure). Undo (`restoreArea`) puts both back, each under the key its delete
-was queued with. Deleting a tracker kept in the personal space takes it out
-of every area whose part lists it (`areasContaining`). After a whole load, a
+Deleting an area deletes its part only where the gate is `'ready'`: the
+part held, else, once the parts were read whole this session, a blind
+delete (a part that isn't there is no failure). Before the parts are read
+(`'loading'`) no part delete is queued, since Undo couldn't put back a part
+this device hasn't seen; the sweep after a whole load (below) deletes it
+once its folder is gone. Where spaces don't work (`'unavailable'`) only the
+copy this device holds is dropped, and Undo puts it back here, never
+queued. Undo (`restoreArea`) puts the folder back under the key its delete
+was queued with, and re-puts a held part, under its delete's key, where the
+personal space can be written. Deleting a tracker kept in the personal
+space takes it out of every area whose part lists it (`areasContaining`),
+and deleting a challenge, or leaving someone else's, takes it out of every
+area that holds it (`trackerStore#dropFromAreas`). After a whole load, a
 part whose folder is gone (a folder deleted on another device:
 `areas.js#partsOfGoneFolders`) is deleted, once a session.
 
@@ -506,8 +530,12 @@ On another device, a host without spaces, or with `ENABLE_SPACES` off,
 offered to an area, and a personal-space tracker's settings say "Your
 private space isn’t available here, so this tracker can’t join an area."
 The store **keeps the parts it already held**, so an area there shows its
-public members and one line, "Its private trackers aren’t available here."
-Edits there write only the folder and keep the held part untouched; the
+public members and one counted line, "1 private tracker isn’t available
+here." (`areas.js#areaPrivateWords`; on Trackers grouped by area, under an
+area that holds nothing else). Edits there write only the folder and never
+the part on the host, but the part copy this device holds follows the
+edit's order (never queued, its stamps kept), so a move shows here. A load
+that reads the part replaces the copy, and there the part's order wins; the
 part's next writer, where it can be read, reconciles by the join rule.
 
 ### What others and the AppView see

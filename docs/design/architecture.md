@@ -259,7 +259,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `areaMembersOf(folder).order`, never `folder.value.members`, so the
     members a screen doesn't draw keep their slots; no edit writes a part
     this session hasn't read (`areaGateFor`; deleting an area deletes its
-    part, read or not), and the folder never names its part. A
+    part where the gate is `'ready'`, and a whole load's sweep deletes a
+    part whose folder is gone), and the folder never names its part. A
     screen reads which folders are areas, the join and the words from
     `utils/areas.js`, frozen with the rule 11 cores (`check-areas`); a
     group's descriptor folder is never an area.

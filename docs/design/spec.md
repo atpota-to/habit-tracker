@@ -631,8 +631,10 @@ Just you).
     list marks it), and each challenge as Groups and challenges draws it
     (its standing, which waits for the AppView as it does there; one that
     can't be read is "A challenge you joined" or "A challenge that’s gone",
-    opening the challenge). On a phone the sync words take their own line
-    under the head, since the back row holds Back, Edit and More; on desktop
+    opening the challenge), drawn to TrackerRow's measure (its 36px tile,
+    its name's weight, 58px: ListRow's `density="tracker"`). On a phone the
+    sync words take their own line under the head, since the back row holds
+    Back, Edit and More; on desktop
     the head and the list keep Trackers' 760px measure, the list on a
     surface card.
   - **Edit** is the page's own mode, as a project's Edit steps is: Edit
@@ -648,9 +650,13 @@ Just you).
     while the area's private part can be written, a challenge marked
     "Challenge", and "Everything you have is in this area." when nothing is
     left; Add counts what it adds ("Add 2"; "Add", not pressable, with
-    nothing ticked). Every edit is saved at once.
+    nothing ticked), and after it the status names what was added ("Added
+    Run and Swim to Body."; past three, "Added Run, Swim, Ride and 2 more to
+    Body."). Every edit is saved at once.
   - **More** holds Edit details (Name and Description, optional; an empty
-    name says "Give the area a name"), Open on Trackers, and Delete area,
+    name says "Give the area a name"), Open on Trackers (Trackers grouped by
+    area, with this area's heading brought into view and focused; no smooth
+    scroll under reduced motion), and Delete area,
     which asks "Delete the Body area?" ("Its 3 trackers stay, with
     everything logged. Only the area goes.", the count including private
     trackers this device can't draw; Keep it and Delete area), goes
@@ -663,8 +669,9 @@ Just you).
     kept in your private space. The area’s name is in the public record."
     ("The area’s name and description are…" when it has a description),
     then the not-encrypted sentence. A private tracker this device can't
-    draw keeps its place unseen, with one line instead: "Its private
-    trackers haven’t loaded yet." while they may still be read, else "Its
+    draw keeps its place unseen, with one counted line instead, so the
+    head's count and the line add up to what the area holds: "1 private
+    tracker hasn’t loaded yet." while they may still be read, else "2
     private trackers aren’t available here." (an area holding only those
     draws no count). Adding one before the area's private part can be
     written toasts "Resting pulse wasn’t saved in the area: it’s kept in
@@ -680,15 +687,20 @@ Just you).
     heading's own words), the trackers in none come last under "In no
     area", and New area sits in the tools row (at the list's end on a
     phone). An area with nothing live in it keeps its heading with "Nothing
-    in it yet." or "Its trackers are archived.". The headings have no ⋯:
+    in it yet." or "Its trackers are archived."; one holding only challenges
+    counts them beside its heading ("1 challenge") with "No trackers in it
+    yet.", and one whose only trackers are private ones this device can't
+    draw says how many ("1 private tracker isn’t available here."). The
+    headings have no ⋯:
     the name, the members and Delete are on the page. The board's headings
     stay plain.
   - **New area** is a sheet in two steps. Start from: Start empty, or a
     template, each its name and blurb (Training, Writing, Art, Engineering,
     Family, Study, Garden, Farm, Kitchen, Music, Reading, Film and TV,
     Listening, Tasting, Games: first run's personas, named for what they
-    hold); a tap goes on at once, the arrow keys only choose and Next goes
-    on. Then Name (the template's, to change) and, for a template, Its
+    hold; each template carries its own blurb, which never repeats the
+    area's name); a choice only chooses (a tap or the arrow keys) and Next
+    goes on, as New tracker's What kind does. Then Name (the template's, to change) and, for a template, Its
     trackers, every one ticked: one you already have reads "You have
     Water: it joins the area." instead of a second being made. Back, and
     Make the area, which makes the ticked new trackers one at a time, then
@@ -700,14 +712,23 @@ Just you).
     group's space says "A tracker in a group’s space can’t be in an area.",
     and one headed for your private space where an area's private part
     can't be written "Your private space isn’t available here, so this
-    tracker can’t join an area."
+    tracker can’t join an area." One headed for or kept in your private
+    space that can join an area reads, under the choices, "An area’s name
+    is in the public record. Which areas this tracker is in stays in your
+    private space."
   - **First run** makes an area for each template two of the picked ideas
     come from, and says so once, on its last step under the times: "They go
     in two areas: Training and Reading." ("Two of them go in one area:
     Training." when some picks go in none). Nothing else in first run names
     an area.
   - **Elsewhere** Achievements' XP line reads Areas and Your data's file
-    lists areas.
+    lists areas. Deleting a challenge, or leaving someone else's, takes it
+    out of your areas.
+  - **XP.** Every folder record still scores `XP.folder`, unchanged. The
+    breakdown separates the areas ("Areas · 2 areas × 8 XP", group
+    descriptors left out, as Trackers leaves them out) from "Groups you
+    named" ("1 group named × 8 XP"), the descriptor folders naming the
+    groups you made (§10.29).
 - **Tracker settings.** More: Duplicate, Archive or Unarchive, Export (CSV,
   JSON), and Delete, which says how many entries go with it. Sharing: who
   sees it, who can like and reply (the five modes, your default marked) and
@@ -1745,9 +1766,9 @@ accessibility, product and privacy, a first-time user) led to:
       challenges' challenge rows, the screen header, Menu, Empty and
       PrivacyNote) and wait on an owner review, the words with them ("5
       trackers and 1 challenge", "Add trackers to this area", the lock line,
-      "Its private trackers aren’t available here.", "You have Water: it
-      joins the area.", first run's "They go in two areas: Training and
-      Reading.").
+      the counted "1 private tracker hasn’t loaded yet." and "2 private
+      trackers aren’t available here.", "You have Water: it joins the
+      area.", first run's "They go in two areas: Training and Reading.").
     - **Someone else's areas.** Signed in, someone else's folder permalink
       opens their profile, and signed out an area's address is the
       sign-in (D-22): whether another person's public area becomes a page
@@ -1763,3 +1784,12 @@ accessibility, product and privacy, a first-time user) led to:
     - **First run on a replay** puts its picks in the area that already has
       the template's name rather than making a second; an area left with
       fewer than two of the picks is not made.
+    - **An area's heading on Trackers** is a link whose words are the
+      heading's own, underlined only on hover (`Trackers.module.css`
+      `.groupLink`); whether it needs a mark at rest is open for the owner.
+    - **The group descriptors' XP.** Each descriptor folder (a group's name,
+      in its space) still scores `XP.folder` on this device, now as its own
+      "Groups you named" line, though the levels view never counts a space
+      record and space activity otherwise earns none. Open for the owner.
+      The part's record key and the folder lexicon's added sentences are in
+      `docs/SPACES.md` "Areas".

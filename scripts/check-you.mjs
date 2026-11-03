@@ -397,6 +397,18 @@ check('XP never counts an area’s private part (space activity earns none)', ()
   // A group owner's descriptor folder still counts, as it always did.
   const descriptor = { uri: `at://${PREVIEW_DID}/space/to.atpota.tracker.group/3crew/${PREVIEW_DID}/to.atpota.tracker.folder/3crew`, rkey: '3crew', space: `at://${PREVIEW_DID}/space/to.atpota.tracker.group/3crew`, value: { name: 'Crew', members: [] } }
   eq(deriveStats({ ...state, folders: [...state.folders, descriptor], now }).folders, state.folders.length + 1, 'every folder record counts, a descriptor too')
+  // With the descriptor: its own line, "Groups you named", and the Areas line counts only areas.
+  const withDescriptor = { ...state, folders: [...state.folders, descriptor], now }
+  const dStats = deriveStats(withDescriptor)
+  eq(dStats.groupNames, 1, 'one group named')
+  eq(dStats.folders, state.folders.length + 1, 'and the folders count holds it')
+  const dLeveling = deriveLeveling(withDescriptor)
+  eq(dLeveling.xp, leveling.xp + 8, 'a descriptor scores XP.folder, as it always did')
+  const dRows = Y.xpRows(dLeveling.sources)
+  eq(dRows.find((r) => r.key === 'folder')?.detail, '2 areas × 8 XP', 'the Areas line counts the areas alone')
+  const g = dRows.find((r) => r.key === 'groupFolder')
+  eq(g && { title: g.title, detail: g.detail, xp: g.xp }, { title: 'Groups you named', detail: '1 group named × 8 XP', xp: 8 }, 'the descriptor’s own line')
+  eq(Y.xpRowsTotal(dRows), dLeveling.xp, 'the rows add up')
 })
 
 // ---------------------------------------------------------------- sign out

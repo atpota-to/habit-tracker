@@ -131,6 +131,24 @@
   flex: none;
 }
 
+/* ------------------------------------------------- TrackerRow's density */
+
+/* A row among TrackerRows (an area's challenges): its 58px, 7px 6px, and
+   its name's weight with or without a subtitle (ui/TrackerRow.module.css). */
+.trackerDensity .main {
+  min-height: 58px;
+  padding: 7px 6px;
+}
+
+.trackerDensity .text {
+  padding: 0;
+}
+
+.trackerDensity .title,
+.trackerDensity.hasSub .title {
+  font-weight: var(--fw-bold);
+}
+
 /* ---------------------------------------------------------------- card */
 
 .card {
@@ -162,6 +180,17 @@
   width: 32px;
   height: 32px;
   border-radius: var(--r-cell);
+}
+
+.icon36 {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+}
+
+.icon36 :where(svg) {
+  width: 20px;
+  height: 20px;
 }
 
 .icon40 {

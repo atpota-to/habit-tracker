@@ -9,8 +9,8 @@
 // where areas are made (FolderTools: New area), each area's heading links to
 // its page (where its trackers, order, name and Delete are changed), and an
 // empty area keeps its heading here, under "Every tracker is archived" too.
-import { useId, useMemo, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Disclosure, Empty, Icons, Loading, PageBody, Select, SkeletonRow } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
 import { NEW_TRACKER_PATH } from '../../app/nav.js'
@@ -25,6 +25,7 @@ import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks, matchesQuery } from '../../utils/trackers.js'
 import { areaPath } from '../../utils/areas.js'
+import { prefersReducedMotion } from '../../utils/geom.js'
 import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
 import TrackerListRow from './TrackerListRow.jsx'
 import { NewFolderButton } from './FolderTools.jsx'
@@ -186,6 +187,30 @@ function GroupSection({ group: g, titleId, rowProps }) {
   )
 }
 
+/**
+ * Arriving from an area's Open on Trackers (`state.area`, the folder's URI)
+ * grouped by area: bring that area's group into view once (no smooth scroll
+ * under reduced motion) and focus its heading link, then drop the state, so
+ * Back or a refresh doesn't do it again. It waits while the store is still
+ * drawing the groups, and lets go once a load has settled without it.
+ */
+function useAreaArrival({ byFolder, groups, status, titleId }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const area = byFolder && typeof location.state?.area === 'string' ? location.state.area : null
+  const has = !!area && groups.some((g) => g.kind === 'folder' && g.key === area)
+  useEffect(() => {
+    if (!area || (!has && status !== 'ready' && status !== 'error')) return
+    const link = has ? document.getElementById(`${titleId}-${area}`)?.querySelector('a') : null
+    if (link) {
+      link.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+      link.focus({ preventScroll: true })
+    }
+    const { area: _done, ...rest } = location.state || {}
+    navigate(`${location.pathname}${location.search}`, { replace: true, preventScrollReset: true, state: Object.keys(rest).length ? rest : null })
+  }, [area, has, status, titleId, location.pathname, location.search, location.state, navigate])
+}
+
 function Rows({ list, store, now, running, liveFor }) {
   const partsState = usePartsState()
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
@@ -237,6 +262,7 @@ export default function Trackers() {
   // headings (each the way to its page, which may hold challenges too),
   // each saying why it draws no rows ("Its trackers are archived.").
   const archivedAreas = allArchived && byFolder ? groups.filter((g) => g.kind === 'folder') : []
+  useAreaArrival({ byFolder, groups, status: store.status, titleId })
   const archivedFold = archived.length > 0 && (
     <Disclosure
       key={searching ? 'archived-search' : 'archived'}

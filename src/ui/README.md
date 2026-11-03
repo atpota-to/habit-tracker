@@ -416,8 +416,9 @@ A display chip, not a control. Artboards: D1, D2, D8, D10, D11, D15.
 
 #### ListRow, List, RowIcon (`ListRow.jsx`)
 A row in a list, 50 to 64px. Artboards: D1, D12, D16, DD3.
-- Props: `ListRow: forwardRef({ title, subtitle, value, leading, trailing, chevron, href, linkAs, onClick, size = 'auto', current = false, variant = 'plain', as = 'li', className, titleId, ...rest })`; `List({ label, labelledBy, plain = false, className, children })`; `RowIcon({ icon, color, size = 40, tone = 'solid', className })`
+- Props: `ListRow: forwardRef({ title, subtitle, value, leading, trailing, chevron, href, linkAs, onClick, size = 'auto', current = false, variant = 'plain', density = 'default', as = 'li', className, titleId, ...rest })`; `List({ label, labelledBy, plain = false, className, children })`; `RowIcon({ icon, color, size = 40, tone = 'solid', className })`
   - `size`: `'auto'` (64 with a subtitle, else 50) · `'sm'` 50 · `'md'` 56 · `'lg'` 64; `variant = 'card'` is the outlined card link (D1, D16); a `<strong>` in `value` is ink 800 ("3rd of 6").
+  - `density = 'tracker'` draws the row to `TrackerRow`'s measure (58px, 7px 6px, the name at its weight with or without a subtitle), for a row among TrackerRows (an area's challenges); lead it with `RowIcon size={36}`, TrackerRow's tile. `RowIcon`'s sizes are 32, 36 and 40.
 - States: static, link (`href`), button (`onClick`), hover, `current` (`--fill-on`). A title or subtitle too long for its line wraps inside the text column (`overflow-wrap: anywhere`), never running under the value; a handle can break before each dot with `<wbr>` (the challenge's Invited rail), the wrap then the fallback for one part too long.
 - Accessibility: `List` is a `<ul role="list">`. `trailing` sits outside the link or button (a Follow button). `current` sets `aria-current` (a string value is used as given). Real spaces sit between the title, subtitle and value (the flex boxes draw none), so the row's words read apart. Rules separate rows, none after the last.
 

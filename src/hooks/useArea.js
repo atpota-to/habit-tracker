@@ -194,8 +194,10 @@ export function useArea(uri, { now = new Date(), did = null } = {}) {
       const { name, description } = cleanDetails(details)
       if (!cur || !name) return false
       // An emptied description is taken off the record (the store drops the key).
-      await updateFolder(cur.folder, { name, description })
-      return true
+      // Refused (a legacy area's private tracker can't be moved here): the
+      // store has said why, and the details stay open.
+      const res = await updateFolder(cur.folder, { name, description })
+      return res?.ok !== false
     },
     [current],
   )

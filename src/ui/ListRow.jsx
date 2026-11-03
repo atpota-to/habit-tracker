@@ -26,11 +26,14 @@
 //   size        'auto' (64 with a subtitle, else 50) | 'sm' 50 | 'md' 56 | 'lg' 64
 //   current     marks the row aria-current (the tracker in the inspector)
 //   variant     'plain' (default) | 'card' (outlined, 20px radius, D1 and D16)
+//   density     'default' | 'tracker': drawn to TrackerRow's measure (58px,
+//               7px 6px, its name's weight), for a row among TrackerRows (an
+//               area's challenges); lead it with a 36px RowIcon
 //   as          'li' (default) | 'div'
 //
-// RowIcon({ icon, color, size: 32 | 40, tone: 'solid' | 'neutral' }): the
-// rounded square a row leads with, in the tracker's solid (D1, D12) or
-// neutral (D12's groups).
+// RowIcon({ icon, color, size: 32 | 36 | 40, tone: 'solid' | 'neutral' }):
+// the rounded square a row leads with, in the tracker's solid (D1, D12) or
+// neutral (D12's groups); 36 is TrackerRow's tile.
 //
 // List({ label, labelledBy, plain, className, children }): the <ul>.
 import { forwardRef } from 'react'
@@ -40,6 +43,7 @@ import s from './ListRow.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 const SIZES = { sm: s.sm, md: s.md, lg: s.lg }
+const ICON_SIZES = { 32: s.icon32, 36: s.icon36, 40: s.icon40 }
 
 export function List({ label, labelledBy, plain = false, className, children }) {
   return (
@@ -52,7 +56,7 @@ export function List({ label, labelledBy, plain = false, className, children }) 
 export function RowIcon({ icon, color, size = 40, tone = 'solid', className }) {
   return (
     <span
-      className={cx(s.rowIcon, size === 32 ? s.icon32 : s.icon40, tone === 'neutral' ? s.neutral : s.solid, className)}
+      className={cx(s.rowIcon, ICON_SIZES[size] || s.icon40, tone === 'neutral' ? s.neutral : s.solid, className)}
       data-label={labelAttr(color, 'RowIcon')}
       aria-hidden="true"
     >
@@ -75,6 +79,7 @@ const ListRow = forwardRef(function ListRow(
     size = 'auto',
     current = false,
     variant = 'plain',
+    density = 'default',
     as: Wrapper = 'li',
     className,
     titleId,
@@ -131,7 +136,7 @@ const ListRow = forwardRef(function ListRow(
   }
 
   return (
-    <Wrapper className={cx(s.row, variant === 'card' && s.card, interactive && s.interactive, subtitle && s.hasSub, className)}>
+    <Wrapper className={cx(s.row, variant === 'card' && s.card, density === 'tracker' && s.trackerDensity, interactive && s.interactive, subtitle && s.hasSub, className)}>
       {main}
       {trailing && <span className={s.trailing}>{trailing}</span>}
     </Wrapper>

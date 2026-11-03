@@ -402,6 +402,7 @@ const SOURCE_NOUNS = {
   milestone: ['step finished', 'steps finished'],
   tracker: ['tracker', 'trackers'],
   folder: ['area', 'areas'],
+  groupFolder: ['group named', 'groups named'],
   challengeCreated: ['challenge started', 'challenges started'],
   challengeJoined: ['challenge joined', 'challenges joined'],
   follow: ['person followed', 'people followed'],
@@ -415,6 +416,7 @@ const SOURCE_TITLES = {
   milestone: 'Projects',
   tracker: 'Trackers',
   folder: 'Areas',
+  groupFolder: 'Groups you named',
   challengeCreated: 'Challenges you started',
   challengeJoined: 'Challenges you joined',
   follow: 'Following',
@@ -431,7 +433,8 @@ export function xpRows(sources = []) {
     .filter((r) => r && r.count > 0)
     .map((r) => {
       const [one, many] = SOURCE_NOUNS[r.key] || ['time', 'times']
-      const each = XP[r.key]
+      // A source whose key isn't in XP (groupFolder) carries its own weight.
+      const each = XP[r.key] ?? r.each
       return {
         key: r.key,
         title: SOURCE_TITLES[r.key] || r.label || 'Other',

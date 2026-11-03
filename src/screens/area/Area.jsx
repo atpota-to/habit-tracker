@@ -40,7 +40,7 @@ import { useArea } from '../../hooks/useArea.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
-import { AREA_PRIVATE_WORDS, AREA_WORDS, areaReading, isAreaFolder, privateMembersLine } from '../../utils/areas.js'
+import { AREA_WORDS, areaPrivateWords, areaReading, isAreaFolder, privateMembersLine } from '../../utils/areas.js'
 import { missingState } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { namesWords } from '../../utils/spacesView.js'
@@ -226,8 +226,9 @@ function AreaPage({ uri, did, back }) {
   const { running, liveFor } = useTrackerClock()
   const area = useArea(uri, { now, did })
   const { folder, model, drawn, items } = area
-  // Private trackers set aside: still loading where the personal space can
-  // be read on this device, else not available here (Trackers' rule).
+  // Private trackers set aside, counted: still loading where the personal
+  // space can be read on this device, else not available here (Trackers'
+  // rule and words, utils/areas.js#areaPrivateWords).
   const areaParts = useAreaPartsState()
   const partsLoading = !!areaParts?.reachable && !areaParts?.privateRead
   const [editing, setEditing] = useState(false)
@@ -400,7 +401,7 @@ function AreaPage({ uri, did, back }) {
               {privateMembersLine(privateNames, { description: !!description })}
             </PrivacyNote>
           )}
-          {model.unavailable.length > 0 && <p className={s.line}>{partsLoading ? AREA_PRIVATE_WORDS.loading : AREA_PRIVATE_WORDS.unavailable}</p>}
+          {model.unavailable.length > 0 && <p className={s.line}>{areaPrivateWords(model.unavailable.length, partsLoading ? 'loading' : 'unavailable')}</p>}
           <p className="sr" role="status">
             {said}
           </p>

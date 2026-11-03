@@ -21,7 +21,7 @@ import { Button, Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, Respons
 import { createArea, seedArea, useTrackers } from '../../state/trackerStore.js'
 import { openArea } from '../../app/nav.js'
 import { AREA_TEMPLATES, getAreaTemplate } from '../../constants/areaTemplates.js'
-import { AREA_WORDS, templateDraft } from '../../utils/areas.js'
+import { AREA_WORDS, areaFolders, templateDraft } from '../../utils/areas.js'
 import { clampText } from '../../utils/trackerDraft.js'
 import { isTouchDevice } from '../../utils/device.js'
 import s from './Trackers.module.css'
@@ -39,7 +39,9 @@ const cleanName = (name) => clampText(String(name || '').trim(), NAME_MAX, NAME_
  * @param {{ open: boolean, onClose: () => void }} props
  */
 export default function NewAreaSheet({ open, onClose }) {
-  const { trackers } = useTrackers()
+  const { trackers, folders } = useTrackers()
+  // The example name only while there is no area yet, as FolderChoice shows it.
+  const hasAreas = useMemo(() => areaFolders(folders).length > 0, [folders])
   const [step, setStep] = useState('from') // 'from' | 'area'
   const [from, setFrom] = useState(EMPTY) // EMPTY or a template's id
   const [seeded, setSeeded] = useState(null) // the choice the name and the checklist were made from
@@ -188,7 +190,7 @@ export default function NewAreaSheet({ open, onClose }) {
               label="Name"
               value={name}
               maxLength={NAME_MAX}
-              placeholder="Body"
+              placeholder={hasAreas ? undefined : 'Body'}
               autoComplete="off"
               error={tried && blocker ? blocker : undefined}
               onChange={(e) => setName(e.target.value)}

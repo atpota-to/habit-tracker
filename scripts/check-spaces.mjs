@@ -34,7 +34,11 @@
  *     write of an area's members between the folder and its part
  *     (createFolder, setAreaMembers, toggleFolderMember, updateFolder,
  *     deleteTracker, createArea, seedArea), deletes and restores it with its
- *     area, sweeps the parts of gone folders after a whole load, refuses a
+ *     area (and, where the part can't be written, never queues it), moves a
+ *     legacy folder's private tracker to the part or refuses the edit, takes
+ *     a deleted or left challenge out of your areas, keeps a plain area's
+ *     raw writes as they were, sweeps the parts of gone folders after a
+ *     whole load, refuses a
  *     part anywhere but the personal space and a public folder naming a
  *     space, and refuses everything with no account;
  *   - no copy here carries an em dash, "PDS", "encrypted" or the word
@@ -1340,6 +1344,11 @@ async function runAreaCases(store) {
   const PULSE = `${PERS}/${ME}/${N}/pulse`
   const CREW = `${GRP}/${ME}/${N}/crew`
   const DESCRIPTOR = `${GRP}/${ME}/${TC.folder}/d1`
+  const LEGACY = `at://${ME}/${TC.folder}/legacy`
+  const MINE = `at://${ME}/${TC.challenge}/mine`
+  const THEIRS = `at://did:plc:someoneelse/${TC.challenge}/theirs`
+  const GONE = `at://${ME}/${N}/gone`
+  const DASH = `at://${ME}/${TC.dashboard}/d1`
   const READY = { status: 'ready', supported: true, reason: null, personal: PERS, groups: [{ uri: GRP, authority: ME, skey: 'g1', mine: true }] }
   const OFF = { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] }
   const NOPERS = { status: 'ready', supported: true, reason: null, personal: null, groups: [] }
@@ -1347,7 +1356,13 @@ async function runAreaCases(store) {
   const folderRec = (name, members) => ({ $type: TC.folder, visibility: 'unlisted', members, name, createdAt: T0, updatedAt: T0 })
   let pub = {}
   let spaces = {}
-  const world = ({ orphan = false } = {}) => {
+  // `legacy`: a folder written before the leak rule, naming a personal-space
+  // tracker itself. `challenges`: a challenge of yours (in Body, its part and
+  // Home) and one of someone else's you joined (in Home). `odd`: Home holds a
+  // tracker that is gone and a board, as a folder always could.
+  const world = ({ orphan = false, legacy = false, challenges = false, odd = false } = {}) => {
+    const bodyMembers = challenges ? [RUN, WALK, MINE] : [RUN, WALK]
+    const homeMembers = challenges ? [SWIM, MINE, THEIRS] : odd ? [SWIM, GONE, DASH] : [SWIM]
     pub = {
       [N]: [
         ['run', num('Run')],
@@ -1355,9 +1370,19 @@ async function runAreaCases(store) {
         ['swim', num('Swim')],
       ],
       [TC.folder]: [
-        ['body', folderRec('Body', [RUN, WALK])],
-        ['home', folderRec('Home', [SWIM])],
+        ['body', folderRec('Body', bodyMembers)],
+        ['home', folderRec('Home', homeMembers)],
+        ...(legacy ? [['legacy', folderRec('Old', [RUN, RESTING])]] : []),
       ],
+      ...(challenges
+        ? {
+            [TC.challenge]: [['mine', { $type: TC.challenge, name: 'Mine', visibility: 'public', createdAt: T0, updatedAt: T0 }]],
+            [TC.challengeParticipant]: [
+              ['p1', { $type: TC.challengeParticipant, challenge: MINE, tracker: RUN, joinedAt: T0, createdAt: T0 }],
+              ['p2', { $type: TC.challengeParticipant, challenge: THEIRS, tracker: SWIM, joinedAt: T0, createdAt: T0 }],
+            ],
+          }
+        : {}),
     }
     spaces = {
       [PERS]: {
@@ -1365,7 +1390,7 @@ async function runAreaCases(store) {
           ['resting', num('Resting', 'unlisted')],
           ['pulse', num('Pulse', 'unlisted')],
         ],
-        [TC.folderPart]: [['body', folderPartRec('body', [RUN, RESTING, WALK, PULSE])], ...(orphan ? [['old', folderPartRec('old', [RESTING])]] : [])],
+        [TC.folderPart]: [['body', folderPartRec('body', challenges ? [RUN, RESTING, WALK, PULSE, MINE] : [RUN, RESTING, WALK, PULSE])], ...(orphan ? [['old', folderPartRec('old', [RESTING])]] : [])],
       },
       [GRP]: {
         [N]: [['crew', num('Crew km', 'unlisted')]],
@@ -1622,6 +1647,70 @@ async function runAreaCases(store) {
     A.noPersLoaded = await signIn(NOPERS)
     A.noPers = { read: S().folderPartsAt != null, parts: S().folderParts.length, gate: store.areaGateFor(home()), privateRead: store.getAreaPartsState().privateRead }
 
+    // ---- deleting an area before its parts are read: the part on the host kept
+    world()
+    mem.clear()
+    pds.failFolderParts = true
+    await signIn()
+    A.loadDelGate = store.areaGateFor(folderOf(BODY))
+    A.loadDel = await run(() => store.deleteFolder(folderOf(BODY)))
+    A.loadUndo = await run(() => store.restoreArea(A.loadDel.got))
+    A.loadPartLeft = (spaces[PERS][TC.folderPart] || []).map(([k, v]) => [k, v.members])
+    pds.failFolderParts = false
+
+    // ---- spaces off with a part held: the copy here follows a move; delete and Undo never queue it
+    world()
+    mem.clear()
+    await signIn()
+    await signIn(OFF)
+    A.offMoveGate = store.areaGateFor(folderOf(BODY))
+    A.offMove = await run(() => store.setAreaMembers(folderOf(BODY), [WALK, RESTING, RUN, PULSE]))
+    A.offMoveCopy = store.folderPartOf(folderOf(BODY))?.value || null
+    A.offDel = await run(() => store.deleteFolder(folderOf(BODY)))
+    A.offDelHeld = S().folderParts.some((p) => p.rkey === 'body')
+    A.offUndo = await run(() => store.restoreArea(A.offDel.got))
+    A.offUndoCopy = store.folderPartOf(folderOf(BODY))?.value?.members || null
+    A.offPartLeft = (spaces[PERS][TC.folderPart] || []).map(([k, v]) => [k, v.members])
+
+    // ---- a folder from before the leak rule naming a personal-space tracker
+    world({ legacy: true })
+    mem.clear()
+    await signIn()
+    A.legacyGate = store.areaGateFor(folderOf(LEGACY))
+    A.legacyRename = await run(() => store.updateFolder(folderOf(LEGACY), { name: 'Older' }))
+    world({ legacy: true })
+    mem.clear()
+    pds.failFolderParts = true
+    await signIn()
+    A.legacyLoadingGate = store.areaGateFor(folderOf(LEGACY))
+    A.legacyLoading = await run(() => store.toggleFolderMember(folderOf(LEGACY), SWIM))
+    pds.failFolderParts = false
+    world({ legacy: true })
+    mem.clear()
+    await signIn(OFF)
+    A.legacyOffGate = store.areaGateFor(folderOf(LEGACY))
+    A.legacyOff = await run(() => store.toggleFolderMember(folderOf(LEGACY), SWIM))
+
+    // ---- a challenge deleted or left goes from your areas
+    world({ challenges: true })
+    mem.clear()
+    await signIn()
+    A.chLoaded = { mine: S().challenges.some((c) => c.uri === MINE), parts: S().participations.map((p) => p.value?.challenge).sort() }
+    A.chDel = await run(() => store.deleteChallenge(S().challenges.find((c) => c.uri === MINE)))
+    world({ challenges: true })
+    mem.clear()
+    await signIn()
+    A.chLeaveMine = await run(() => store.leaveChallenge(MINE))
+    A.chLeaveTheirs = await run(() => store.leaveChallenge(THEIRS))
+
+    // ---- a plain area keeps what a folder always kept (a gone tracker, a board)
+    world({ odd: true })
+    mem.clear()
+    await signIn()
+    A.oddBefore = folderOf(HOME)?.value || null
+    A.oddToggle = await run(() => store.toggleFolderMember(folderOf(HOME), RUN))
+    A.oddDel = await run(() => store.deleteTracker(trackerOf(SWIM)))
+
     // ---- a queued part survives a load
     world()
     mem.clear()
@@ -1693,7 +1782,7 @@ async function runAreaCases(store) {
       else delete globalThis[k]
     }
   }
-  Object.assign(A, { RUN, WALK, SWIM, BODY, HOME, RESTING, PULSE, CREW, DESCRIPTOR })
+  Object.assign(A, { RUN, WALK, SWIM, BODY, HOME, RESTING, PULSE, CREW, DESCRIPTOR, LEGACY, MINE, THEIRS, GONE, DASH })
 }
 
 if (storeSkipped) console.log(`- the store’s private parts  (skipped: ${storeSkipped})`)
@@ -1976,7 +2065,7 @@ if (!storeSkipped) {
   })
 }
 if (!storeSkipped) {
-  const { RUN, WALK, SWIM, BODY, HOME, RESTING, PULSE, CREW, DESCRIPTOR } = A
+  const { RUN, WALK, SWIM, BODY, HOME, RESTING, PULSE, CREW, DESCRIPTOR, LEGACY, MINE, THEIRS, GONE, DASH } = A
   const LEAK = 'A change that would have made private space data public wasn’t saved.'
   const GROUP_WORDS = 'A tracker in a group’s space can’t be in an area.'
   const ops = (r) => (r?.queued || []).map((o) => [o.type, o.collection, o.rkey, o.space || null])
@@ -2209,6 +2298,100 @@ if (!storeSkipped) {
     check('spaces work and there is no personal space: no part can exist, read whole', () => {
       eq(A.noPersLoaded, true)
       eq(A.noPers, { read: true, parts: 0, gate: 'unavailable', privateRead: true })
+    })
+  })
+
+  group('the store: deleting an area where its part can’t be written (docs/SPACES.md “Areas”)', () => {
+    check('before the parts are read (no part held): only the folder’s delete, and Undo only the folder’s put', () => {
+      eq(A.loadDelGate, 'loading')
+      eq(ops(A.loadDel), [['delete', F, 'body', null]])
+      eq(A.loadDel.got?.part, null)
+      eq(ops(A.loadUndo), [['put', F, 'body', null]])
+      eq(A.loadPartLeft, [['body', [RUN, RESTING, WALK, PULSE]]], 'the part on the host is intact')
+    })
+    check('spaces off, a part held: a move queues only the folder, and the copy here takes the order (its stamps kept)', () => {
+      eq(A.offMoveGate, 'unavailable')
+      eq(A.offMove.got, { ok: true, refused: [] })
+      eq(ops(A.offMove), [['put', F, 'body', null]])
+      eq(at(A.offMove, F).record.members, [WALK, RUN])
+      eq(A.offMoveCopy?.members, [WALK, RESTING, RUN, PULSE])
+      eq([A.offMoveCopy?.createdAt, A.offMoveCopy?.updatedAt], [T0, T0])
+    })
+    check('…its delete queues no part delete, and Undo puts the copy back without queuing it', () => {
+      eq(ops(A.offDel), [['delete', F, 'body', null]])
+      eq(A.offDelHeld, false)
+      eq(A.offDel.got?.part?.value?.members, [WALK, RESTING, RUN, PULSE])
+      eq(ops(A.offUndo), [['put', F, 'body', null]])
+      eq(A.offUndoCopy, [WALK, RESTING, RUN, PULSE])
+      eq(A.offPartLeft, [['body', [RUN, RESTING, WALK, PULSE]]], 'the part on the host never touched')
+    })
+  })
+
+  group('the store: a folder from before the leak rule that names a private tracker', () => {
+    check('a rename where the part can be written moves it to the part', () => {
+      eq(A.legacyGate, 'ready')
+      eq(ops(A.legacyRename), [
+        ['put', F, 'legacy', null],
+        ['put', FP, 'legacy', PERS],
+      ])
+      eq([at(A.legacyRename, F).record.name, at(A.legacyRename, F).record.members], ['Older', [RUN]])
+      eq(at(A.legacyRename, FP).record.members, [RUN, RESTING])
+      ok(noSpaceInPublic(A.legacyRename), 'no space URI in a public write')
+    })
+    check('before the parts are read: an edit that would drop it is refused, said, nothing queued', () => {
+      eq(A.legacyLoadingGate, 'loading')
+      eq(A.legacyLoading.got, { ok: false, refused: [RESTING] })
+      eq(ops(A.legacyLoading), [])
+      eq(A.legacyLoading.said, ['Resting wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.'])
+    })
+    check('spaces off: refused the same way, with the unavailable words', () => {
+      eq(A.legacyOffGate, 'unavailable')
+      eq(A.legacyOff.got, { ok: false, refused: [RESTING] })
+      eq(ops(A.legacyOff), [])
+      eq(A.legacyOff.said, ['A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here.'])
+    })
+  })
+
+  group('the store: a challenge deleted or left goes from your areas (dropFromAreas)', () => {
+    check('the challenges loaded', () => eq(A.chLoaded, { mine: true, parts: [MINE, THEIRS].sort() }))
+    check('deleteChallenge: the challenge, then a plain area by its raw members, and an area with a part through the split', () => {
+      const q = ops(A.chDel)
+      eq(q.filter((o) => o[1] === TC.challenge), [['delete', TC.challenge, 'mine', null]])
+      eq(q.filter((o) => o[1] === F || o[1] === FP).sort(), [
+        ['put', F, 'body', null],
+        ['put', F, 'home', null],
+        ['put', FP, 'body', PERS],
+      ].sort())
+      const folderAt = (rkey) => (A.chDel.queued || []).find((o) => o.collection === F && o.rkey === rkey)?.record
+      eq(folderAt('home')?.members, [SWIM, THEIRS])
+      eq(folderAt('body')?.members, [RUN, WALK])
+      eq(at(A.chDel, FP).record.members, [RUN, RESTING, WALK, PULSE])
+      ok(noSpaceInPublic(A.chDel), 'no space URI in a public write')
+    })
+    check('leaving your own challenge leaves your areas as they are', () => {
+      eq(ops(A.chLeaveMine), [['delete', TC.challengeParticipant, 'p1', null]])
+    })
+    check('leaving someone else’s takes it out of the area holding it', () => {
+      eq(ops(A.chLeaveTheirs), [
+        ['delete', TC.challengeParticipant, 'p2', null],
+        ['put', F, 'home', null],
+      ])
+      eq(at(A.chLeaveTheirs, F).record.members, [SWIM, MINE])
+    })
+  })
+
+  group('the store: a plain area’s raw writes, as before areas (68360fd)', () => {
+    const shape = (before, members) => JSON.stringify({ ...before, members, $type: F, updatedAt: 'T' })
+    const asWritten = (r) => JSON.stringify({ ...at(r, F).record, updatedAt: 'T' })
+    check('toggleFolderMember keeps a gone tracker and a board, the new one at the end', () => {
+      eq(ops(A.oddToggle), [['put', F, 'home', null]])
+      eq(at(A.oddToggle, F).record.members, [SWIM, GONE, DASH, RUN])
+      eq(asWritten(A.oddToggle), shape(A.oddBefore, [SWIM, GONE, DASH, RUN]), 'byte for byte the old record')
+    })
+    check('deleteTracker takes only the deleted tracker out', () => {
+      eq(ops(A.oddDel).filter((o) => o[1] === F || o[1] === FP), [['put', F, 'home', null]])
+      eq(at(A.oddDel, F).record.members, [GONE, DASH, RUN])
+      eq(asWritten(A.oddDel), shape({ ...A.oddBefore, members: [SWIM, GONE, DASH, RUN] }, [GONE, DASH, RUN]), 'byte for byte the old record')
     })
   })
 
