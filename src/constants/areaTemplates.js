@@ -10,7 +10,7 @@
 //
 // `persona` is the persona a template came from (its id), so first run can
 // keep to persona templates (utils/areas.js#firstRunAreas); a template
-// added later that comes from no persona (P8.7: Running, Cycling) carries
+// that comes from no persona (P8.7: Running, Cycling) carries
 // `persona: null` and goes in EXTRA, after the persona ones.
 //
 // `blurb` is the template's own: what a picker prints under the name, so it
@@ -43,9 +43,15 @@ const AREAS = Object.freeze({
   gamer: { name: 'Games', blurb: 'Play, scores and backlog' },
 })
 
-// Templates from no persona, appended after the persona ones (P8.7 adds
-// Running and Cycling here): { id, name, blurb, presetIds, persona: null }.
-const EXTRA = []
+// Templates from no persona, appended after the persona ones:
+// { id, name, blurb, presetIds, persona: null }. P8.7 (D-28): Running and
+// Cycling, each a workout (constants/onboardingPresets.js workout-run,
+// workout-ride) with what goes beside it: resting heart rate and sleep for
+// recovery, and a race plan or the bike's upkeep.
+const EXTRA = [
+  { id: 'running', name: 'Running', blurb: 'Distance, recovery and race day', presetIds: ['workout-run', 'athlete-rhr', 'gen-sleep', 'athlete-race'] },
+  { id: 'cycling', name: 'Cycling', blurb: 'Rides, recovery and bike upkeep', presetIds: ['workout-ride', 'athlete-rhr', 'gen-sleep', 'cycling-maintenance'] },
+]
 
 const freeze = (t) => Object.freeze({ ...t, presetIds: Object.freeze([...t.presetIds]) })
 

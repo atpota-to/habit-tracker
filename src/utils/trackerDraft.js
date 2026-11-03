@@ -44,7 +44,14 @@
 //     blank name saves as the name it offered (`suggestedLabel`). None, or
 //     none left, writes no `metrics` key (never `metrics: []`). New tracker's
 //     drafts, presets and first-run seeds never carry the key, so what they
-//     create is unchanged (EMPTY_DRAFT has no `metrics`).
+//     create is unchanged (EMPTY_DRAFT has no `metrics`), except a workout
+//     preset's (below).
+//   - Workouts (D-28, P8.5): a form's draft may hold `config.entryMode`
+//     ('workout') and `config.sport`; `buildFields` writes them, after
+//     `inputMethod`, only for a workout (a plain form's record is what it
+//     was), and a stored sport this app doesn't know rides through a save.
+//     A workout preset (constants/onboardingPresets.js) becomes a draft
+//     with its mode, sport, columns and its sport's default `metrics`.
 //   - Private fields (D-26, P8.3): a form column's draft row may hold
 //     `visibility` ('unlisted' or 'private'; absent is public), set by its
 //     Who can see it (trackerForm.withColumnVisibility). `buildFields`
@@ -334,6 +341,12 @@ export function buildFields(draft, { now = new Date(), system = U.viewerSystem()
       if (vocab.length) base.vocabulary = vocab
     }
   } else if (substrate === 'dataset') {
+    // A workout (D-28): its mode and its sport, fixed keys a plain form never gains.
+    if (config.entryMode === 'workout') {
+      base.entryMode = 'workout'
+      const sport = typeof config.sport === 'string' ? config.sport.trim() : ''
+      if (/^[a-z][a-z0-9-]{0,31}$/.test(sport)) base.sport = sport
+    }
     // A column's Who can see it (P8.3), never in a space: every column is private there already.
     const fields = serializeFields(config.fields || [], { system, withVisibility: !draft.space })
     base.fields = fields
@@ -746,6 +759,11 @@ export function draftFromPreset(p, { now = new Date(), system = U.viewerSystem()
     if (Array.isArray(p.vocabulary) && p.vocabulary.length) config.vocabulary = p.vocabulary
   } else if (substrate === 'dataset') {
     inputMethod = 'form'
+    // A workout preset (D-28): its mode and sport ride the config, as a game's entryMode does.
+    if (p.entryMode === 'workout') {
+      config.entryMode = 'workout'
+      if (p.sport) config.sport = p.sport
+    }
     config.fields = toDraftRoundFields(p.fields || []).map((row, i) => {
       const col = (p.fields || [])[i]
       if (!col || (col.type && col.type !== 'number') || !U.isDimension(col.dimension)) return row
@@ -783,6 +801,8 @@ export function draftFromPreset(p, { now = new Date(), system = U.viewerSystem()
     config,
     connection: substrate === 'number' && p.connection ? p.connection : null,
     goal: goal || null,
+    // Only a preset that carries metrics (a workout's defaults) gains the key.
+    ...(Array.isArray(p.metrics) && p.metrics.length ? { metrics: p.metrics.map((m) => ({ ...m })) } : {}),
   }
 }
 

@@ -109,6 +109,16 @@
           ],
           "description": "how the metric is entered; absent for project (milestones only)"
         },
+        "entryMode": {
+          "type": "string",
+          "knownValues": ["generic", "workout"],
+          "description": "for dataset: the form's entryMode (decision D-28), so a challenge made from a workout clones a workout. Absent = generic."
+        },
+        "sport": {
+          "type": "string",
+          "knownValues": ["run", "ride", "swim", "walk", "hike", "row"],
+          "description": "for a workout template: its sport"
+        },
         "unit": {
           "type": "string",
           "maxLength": 32

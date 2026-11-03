@@ -138,6 +138,37 @@ function fail(what) {
     if (carries) fail(`${n}: its #field copy carries visibility, which only the dataset's #field takes`)
   }
 }
+// Workouts (D-28, P8.5): a form's `entryMode` (generic, workout) and a
+// workout's `sport`, open sets (knownValues, never an enum); the challenge's
+// #template carries the same two so a challenge made from a workout clones a
+// workout. No other tracker takes a sport, and only the dataset and the game
+// an entryMode (the game's is its own closed set: generic, cricket).
+{
+  const MODES = ['generic', 'workout']
+  const SPORTS = ['run', 'ride', 'swim', 'walk', 'hike', 'row']
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  const open = (where, prop, values, { def = undefined } = {}) => {
+    if (prop?.type !== 'string' || !same(prop?.knownValues, values)) fail(`${where} must be a string with knownValues ${values.join(', ')}`)
+    else if (prop.enum !== undefined) fail(`${where} takes no enum (knownValues stays open)`)
+    else if (prop.default !== def) fail(`${where} default must be ${def === undefined ? 'absent' : def}`)
+    else return true
+    return false
+  }
+  const ds = readLexicon('dataset')?.defs?.main?.record?.properties || {}
+  const tpl = readLexicon('challenge')?.defs?.template?.properties || {}
+  let ok = open('dataset: record.properties.entryMode', ds.entryMode, MODES, { def: 'generic' })
+  ok = open('dataset: record.properties.sport', ds.sport, SPORTS) && ok
+  ok = open('challenge: #template.entryMode', tpl.entryMode, MODES) && ok
+  ok = open('challenge: #template.sport', tpl.sport, SPORTS) && ok
+  for (const n of ['number', 'time', 'list', 'game', 'project']) {
+    const props = readLexicon(n)?.defs?.main?.record?.properties || {}
+    if (props.sport) fail(`${n}: carries sport, which only a dataset (and a challenge's template) takes`)
+    if (n !== 'game' && props.entryMode) fail(`${n}: carries entryMode, which only the dataset and the game take`)
+  }
+  const game = readLexicon('game')?.defs?.main?.record?.properties?.entryMode
+  if (!same(game?.enum, ['generic', 'cricket'])) fail('game: entryMode must stay its own enum (generic, cricket)')
+  if (ok) console.log('✓ dataset entryMode (generic, workout) and sport (run, ride, swim, walk, hike, row); the challenge template matches')
+}
 // Areas (D-27, P8.4): an area's private part (`folderPart`, only in the
 // personal space) holds its whole order; the public folder never names it.
 {

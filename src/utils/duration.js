@@ -70,3 +70,38 @@ export function hmsToSeconds({ hours, minutes, seconds } = {}) {
   const s = Math.floor(Number(seconds)) || 0
   return Math.max(0, h * 3600 + m * 60 + s)
 }
+
+// Seconds → an unpadded clock: 'M:SS' under an hour, 'H:MM:SS' from an hour
+// up ('52:10', '5:30', '1:02:05'); '' for none (0, null, NaN, negative).
+// A workout's moving time and a pace print this way (formatClock, the
+// ticking stopwatch, pads minutes: '05:30').
+export function clockText(seconds) {
+  const n = Math.round(Number(seconds))
+  if (!Number.isFinite(n) || n <= 0) return ''
+  const h = Math.floor(n / 3600)
+  const mm = Math.floor((n % 3600) / 60)
+  const ss = n % 60
+  return h > 0 ? `${h}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`
+}
+
+// Typed clock text → whole seconds, or null: whole or decimal minutes ('52',
+// '52.5'), 'M:SS' or 'MM:SS' ('5:30', '05:30', '52:10'), 'H:MM:SS'
+// ('1:02:05'). Seconds past a colon are under 60, and so are minutes after
+// hours; nothing (or nothing above zero) is null. clockText's and
+// formatClock's output read back.
+export function parseClock(text) {
+  const s = String(text ?? '').trim()
+  if (!s) return null
+  if (/^\d+(?:\.\d+)?$/.test(s)) {
+    const min = Number(s)
+    return min > 0 ? Math.round(min * 60) : null
+  }
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})$/.exec(s)
+  if (!m) return null
+  const h = Number(m[1] || 0)
+  const mm = Number(m[2])
+  const ss = Number(m[3])
+  if (ss >= 60 || (m[1] != null && mm >= 60)) return null
+  const total = h * 3600 + mm * 60 + ss
+  return total > 0 ? total : null
+}

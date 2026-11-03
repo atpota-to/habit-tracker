@@ -179,6 +179,65 @@ group('pace and speed are worked out, per km or per mile', () => {
   ok(U.formatSpeed(3600, 30000, { system: 'imperial' }) === '18.6 mph', '…and 18.6 mph')
 })
 
+group('pace per a workout’s distance (P8.5): per 100 m, 100 yd or 500 m with a count', () => {
+  ok(U.formatPace(112, 100, { per: 'm', count: 100 }) === '1:52 /100 m', 'a swim: 1:52 /100 m')
+  ok(U.formatPace(112, 100, { per: 'yd', count: 100 }) === '1:42 /100 yd', '…and 1:42 /100 yd')
+  ok(U.formatPace(125, 500, { per: 'm', count: 500 }) === '2:05 /500 m', 'a row: 2:05 /500 m')
+  ok(U.formatPace(125, 500, { per: 'm', count: 500, bare: true }) === '2:05', 'bare drops the per')
+  ok(U.formatPace(1650, 5000, { system: 'metric', count: 1 }) === '5:30 /km' && U.formatPace(1650, 5000, { system: 'imperial', per: 'mi' }) === '8:51 /mi', 'a count of 1 (or none) reads as before')
+  ok(U.formatPace(1650, 5000, { system: 'metric', per: 'furlong' }) === '5:30 /km', 'an unknown per falls back to the system’s')
+  ok(U.formatPace(1650, 5000, { system: 'metric', count: 0 }) === '5:30 /km' && U.formatPace(1650, 5000, { system: 'metric', count: 'x' }) === '5:30 /km', 'a count that isn’t one is 1')
+})
+
+group('a workout’s distance (D-28): a swim or a row in metres or yards for every viewer, trimmed', () => {
+  const work = (did, sport, extra = {}, mode = 'workout') => ({
+    uri: `at://${did}/to.atpota.tracker.dataset/3kw`,
+    value: {
+      ...(mode ? { entryMode: mode } : {}),
+      sport,
+      fields: [
+        { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3, ...extra },
+        { key: 'elevation', label: 'Elevation gain', type: 'number', dimension: 'elevation', unit: 'm', scale: 3 },
+        { key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 },
+      ],
+    },
+  })
+  ok(JSON.stringify(U.SPORT_DISTANCE_UNITS) === JSON.stringify({ swim: { metric: 'm', imperial: 'yd' }, row: { metric: 'm', imperial: 'yd' } }) && Object.isFrozen(U.SPORT_DISTANCE_UNITS), 'the table: a swim and a row read metres or yards')
+  for (const sport of ['swim', 'row']) {
+    const theirs = U.measureOf(work(THEM, sport), 'distance')
+    const mine = U.measureOf(work(ME, sport), 'distance')
+    ok(JSON.stringify(theirs.reads) === JSON.stringify({ metric: 'm', imperial: 'yd' }) && theirs.trim === true, `${sport}: the column says how it reads`)
+    ok(U.displayUnit(theirs, { system: 'metric' }) === 'm' && U.displayUnit(theirs, { system: 'imperial' }) === 'yd', `${sport}: metres on metric, yards on imperial, for others`)
+    ok(U.displayUnit(mine, { system: 'metric', owner: true }) === 'm' && U.displayUnit(mine, { system: 'imperial', owner: true }) === 'yd', `${sport}: and for the owner`)
+    const pinned = U.measureOf(work(ME, sport, { unitOverride: 'km' }), 'distance')
+    ok(U.displayUnit(pinned, { system: 'imperial', owner: true }) === 'km', `${sport}: the owner’s pin still wins for the owner (D-25)`)
+    ok(U.displayUnit(pinned, { system: 'imperial', owner: false }) === 'mi' && U.displayUnit(pinned, { system: 'metric', owner: false }) === 'km', `${sport}: others read the pin’s counterpart`)
+    ok(U.formatStoredMeasure(1500000, theirs, { system: 'metric' }) === '1,500 m' && U.formatStoredMeasure(1500000, theirs, { system: 'imperial' }) === '1,640 yd', `${sport}: 1,500 m reads 1,640 yd`)
+    ok(U.displayToStored(1500, theirs, { system: 'metric' }) === 1500000 && U.displayToStored(1640, theirs, { system: 'imperial' }) === 1499616, `${sport}: typed in the unit it reads`)
+    ok(F.figureUnit(work(THEM, sport), { field: 'distance', system: 'imperial' }) === 'yd' && F.figureDecimals(work(THEM, sport), { field: 'distance', system: 'metric' }) === 0, `${sport}: the figures adapter follows`)
+  }
+  for (const sport of ['run', 'ride', 'walk', 'hike', undefined, 'kayak']) {
+    const m = U.measureOf(work(THEM, sport), 'distance')
+    ok(!('reads' in m) && m.trim === true, `${sport ?? 'no sport'}: no reads of its own, trimmed`)
+    ok(U.displayUnit(m, { system: 'metric' }) === 'km' && U.displayUnit(m, { system: 'imperial' }) === 'mi', `${sport ?? 'no sport'}: km or mi`)
+  }
+  const run = U.measureOf(work(THEM, 'run'), 'distance')
+  ok(U.formatStoredMeasure(10200000, run, { system: 'metric' }) === '10.2 km' && U.formatStoredMeasure(10000000, run, { system: 'metric' }) === '10 km', 'a workout’s distance drops trailing zeros')
+  ok(U.formatStoredMeasure(10250000, run, { system: 'metric' }) === '10.25 km' && U.formatStoredMeasure(10200000, run, { system: 'metric', trim: false }) === '10.20 km', 'keeps its places, and opts.trim still decides')
+  ok(F.displayNumberText(work(THEM, 'run'), 27.5, { field: 'distance', system: 'metric' }) === '27.5' && F.displayNumberText(work(THEM, 'run'), 27.5, { field: 'distance', system: 'metric', trim: false }) === '27.50', 'displayNumberText trims it too')
+  // Nothing else moves: elevation, a plain form's distance, a game, an amount.
+  const elev = U.measureOf(work(THEM, 'swim'), 'elevation')
+  ok(JSON.stringify(elev) === JSON.stringify(U.measureOfSpec({ dimension: 'elevation' }, THEM)), 'a workout’s elevation is an ordinary measure')
+  ok(U.measureOf(work(THEM, 'swim'), 'moving') === null, 'its moving time measures nothing')
+  for (const mode of ['generic', null, 'cricket']) {
+    const m = U.measureOf(work(THEM, 'swim', {}, mode), 'distance')
+    ok(JSON.stringify(m) === JSON.stringify(U.measureOfSpec({ dimension: 'distance' }, THEM)), `a form with entryMode ${mode ?? '(none)'}: the distance measure is what it was`)
+    ok(U.formatStoredMeasure(10200000, m, { system: 'metric' }) === '10.20 km', `entryMode ${mode ?? '(none)'}: still prints its places`)
+  }
+  const swimAmount = { uri: `at://${THEM}/to.atpota.tracker.number/3ka`, value: { entryMode: 'workout', sport: 'swim', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 } }
+  ok(JSON.stringify(U.measureOf(swimAmount)) === JSON.stringify(U.measureOfSpec({ dimension: 'distance' }, THEM)), 'a tracker-level measure never reads a sport')
+})
+
 group('the device default and the account choice', () => {
   ok(U.defaultSystem('en-US') === 'imperial', 'en-US is imperial')
   ok(U.defaultSystem('en-GB') === 'metric', 'en-GB is metric')

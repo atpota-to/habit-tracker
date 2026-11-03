@@ -23,6 +23,14 @@
 // A free-text unit (glasses, pages, $) has no dimension and never converts;
 // `measureOf` returns null for it and callers keep their old path.
 //
+// Workouts (D-28, P8.5): a workout's distance column (a form with
+// `entryMode: 'workout'`) reads by its SPORT, not a pin: a swim's or a row's
+// in metres or yards for every viewer (by their system), every other
+// sport's in km or mi, and all of them print with trailing zeros dropped
+// ("10.2 km", "5 km"). `measureOf` says so on that column alone (`reads`,
+// `trim`), so every other measure is what it was. An owner's pin still wins
+// for the owner (D-25), and others read its counterpart.
+//
 // Pure, except the viewer registry (`setUnitsViewer`), which the app fills
 // from the preferences record and the session the way `utils/haptics.js`'s
 // `setHapticsEnabled` is filled: app/effects/PreferencesSync.jsx. Every
@@ -259,6 +267,17 @@ function didOfUri(uri) {
 }
 
 /**
+ * The units a workout's distance reads in, by sport, where it isn't the
+ * dimension's own (km or mi): a swim's and a row's in metres or yards. The
+ * same table as utils/workout.js's SPORTS[*].distanceDisplay (this file must
+ * not import that one; scripts/check-workouts.mjs asserts they agree).
+ */
+export const SPORT_DISTANCE_UNITS = Object.freeze({
+  swim: Object.freeze({ metric: 'm', imperial: 'yd' }),
+  row: Object.freeze({ metric: 'm', imperial: 'yd' }),
+})
+
+/**
  * What a tracker (or one of its form columns) measures, or null when it has a
  * free-text unit. `tracker` is a store record ({ uri, value }) or its value;
  * `fieldKey` picks a dataset column, a rollup (`{ rollup: key }`) or nothing.
@@ -267,6 +286,10 @@ function didOfUri(uri) {
  *
  * `base`/`scale` are the dimension's, whatever the record says, so a hand-made
  * record with a wrong scale still reads as the contract says it is stored.
+ * A workout's distance column (D-28) adds `trim: true` (its figures drop
+ * trailing zeros) and, for a swim or a row, `reads` ({ metric, imperial }:
+ * the units its viewers read without a pin, SPORT_DISTANCE_UNITS); no other
+ * measure carries either key.
  */
 export function measureOf(tracker, fieldKey = null) {
   if (!tracker) return null
@@ -279,6 +302,12 @@ export function measureOf(tracker, fieldKey = null) {
     holder = (value.fields || []).find((f) => f && f.key === fieldKey) || null
     // Only a number column measures; a duration, a rating or a toggle never does.
     if (holder && holder.type && holder.type !== 'number') return null
+    const m = measureOfSpec(holder, ownerDid)
+    if (m && m.dimension === 'distance' && value.entryMode === 'workout') {
+      const reads = SPORT_DISTANCE_UNITS[value.sport]
+      return reads ? { ...m, reads, trim: true } : { ...m, trim: true }
+    }
+    return m
   } else {
     // A tracker measures only as an amount (input `value`), and never while it
     // counts another app's records: a connection's figures are in the source's
@@ -313,8 +342,10 @@ export function displayUnit(measure, opts = {}) {
   const owner = typeof opts.owner === 'boolean' ? opts.owner : !!measure.ownerDid && measure.ownerDid === viewerDid()
   const pin = measure.override
   if (pin && owner) return pin
-  if (pin) return UNITS[pin].system === system ? pin : dim.counterpart[pin] || dim[system]
-  return dim[system]
+  // A workout's sport may read its distance in its own units (a swim's metres).
+  const own = (measure.reads && UNITS[measure.reads[system]] && measure.reads[system]) || dim[system]
+  if (pin) return UNITS[pin].system === system ? pin : dim.counterpart[pin] || own
+  return own
 }
 
 // ---- converting ----------------------------------------------------------------
@@ -406,12 +437,14 @@ export function formatNumberIn(realDisplay, unitId, { trim = false } = {}) {
 /**
  * A REAL base figure (metres, grams…) as the reader reads it: "5.23 km",
  * "3.25 mi", "82.4 kg". opts: system, owner, unit (force one), trim,
- * bare (no unit).
+ * bare (no unit). A measure that says `trim` (a workout's distance) trims
+ * unless opts.trim says otherwise ("10.2 km").
  */
 export function formatMeasure(realBase, measure, opts = {}) {
   if (!measure || realBase == null || !Number.isFinite(Number(realBase))) return ''
   const unit = opts.unit || displayUnit(measure, opts)
-  const s = formatNumberIn(toDisplay(realBase, unit), unit, opts)
+  const trim = opts.trim != null ? !!opts.trim : !!measure.trim
+  const s = formatNumberIn(toDisplay(realBase, unit), unit, { trim })
   return opts.bare ? s : `${s} ${unit}`
 }
 
@@ -430,18 +463,22 @@ export function paceUnit(system = viewerSystem()) {
 /**
  * A pace from a time and a distance: "5:30 /km", "8:51 /mi". `seconds` and
  * `metres` are REAL base figures; '' when either is missing or zero.
+ * `opts.per` reads it per another unit and `opts.count` per that many of it
+ * (a swim's "1:52 /100 m", a row's "2:05 /500 m"); without them it is per km
+ * or mi by the system.
  */
 export function formatPace(seconds, metres, opts = {}) {
   const s = Number(seconds)
   const m = Number(metres)
   if (!Number.isFinite(s) || !Number.isFinite(m) || s <= 0 || m <= 0) return ''
-  const per = opts.per || paceUnit(SYSTEMS.includes(opts.system) ? opts.system : viewerSystem())
-  const secs = Math.round(s / (m / UNITS[per].toBase(1)))
+  const per = (UNITS[opts.per] && opts.per) || paceUnit(SYSTEMS.includes(opts.system) ? opts.system : viewerSystem())
+  const count = Number.isFinite(Number(opts.count)) && Number(opts.count) > 0 ? Number(opts.count) : 1
+  const secs = Math.round(s / (m / (UNITS[per].toBase(1) * count)))
   const h = Math.floor(secs / 3600)
   const mm = Math.floor((secs % 3600) / 60)
   const ss = secs % 60
   const clock = h > 0 ? `${h}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`
-  return opts.bare ? clock : `${clock} /${per}`
+  return opts.bare ? clock : `${clock} /${count !== 1 ? `${count} ` : ''}${per}`
 }
 
 /** A speed from a time and a distance: "24.3 km/h", "15.1 mph". */

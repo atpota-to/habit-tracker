@@ -349,6 +349,45 @@ group('area templates: every persona, named for what it holds', () => {
   ok(!/from 'react'|\/state\/|\/hooks\//.test(readFileSync(`${root}src/constants/areaTemplates.js`, 'utf8')), 'no React, no store')
 })
 
+group('area templates from no persona (P8.7): Running and Cycling, after the persona ones', () => {
+  const extra = AREA_TEMPLATES.filter((t) => !t.persona)
+  eq(extra.map((t) => t.id), ['running', 'cycling'], 'Running and Cycling')
+  const firstExtra = AREA_TEMPLATES.findIndex((t) => !t.persona)
+  ok(firstExtra === PERSONAS.length && AREA_TEMPLATES.slice(firstExtra).every((t) => !t.persona), 'after every persona template, in that order')
+  eq(extra.map((t) => t.persona), [null, null], 'from no persona')
+  eq(getAreaTemplate('running')?.presetIds, ['workout-run', 'athlete-rhr', 'gen-sleep', 'athlete-race'], 'Running: the Running workout, resting heart rate, sleep and a race plan')
+  eq(getAreaTemplate('cycling')?.presetIds, ['workout-ride', 'athlete-rhr', 'gen-sleep', 'cycling-maintenance'], 'Cycling: the Cycling workout, resting heart rate, sleep and bike maintenance')
+  ok(!PERSONAS.some((p) => p.id === 'running' || p.id === 'cycling'), 'no persona id is taken')
+  for (const t of extra) {
+    ok(t.presetIds.every((id) => PRESETS[id]), `${t.id}: every preset exists`)
+    ok(typeof t.blurb === 'string' && t.blurb && !/&|—/.test(t.blurb), `${t.id}: a plain blurb (${t.blurb})`)
+    const nameWords = t.name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && w !== 'and')
+    const blurbWords = new Set(t.blurb.toLowerCase().split(/[^a-z]+/))
+    ok(!nameWords.some((w) => blurbWords.has(w)), `${t.id}: its blurb doesn't repeat its name (${t.name}: ${t.blurb})`)
+    const keys = t.presetIds.map((id) => `${PRESETS[id].substrate}:${PRESETS[id].name.toLowerCase()}`)
+    ok(new Set(keys).size === keys.length, `${t.id}: no two presets share a kind and a name`)
+    ok(Object.isFrozen(t) && Object.isFrozen(t.presetIds), `${t.id}: frozen`)
+  }
+  eq([PRESETS['workout-run'].entryMode, PRESETS['workout-run'].sport, PRESETS['workout-ride'].sport], ['workout', 'run', 'ride'], 'each starts from its workout')
+  eq([PRESETS['cycling-maintenance'].substrate, PRESETS['cycling-maintenance'].inputMethod, PRESETS['cycling-maintenance'].name], ['list', 'composer', 'Bike maintenance'], 'Bike maintenance is a journal')
+  // First run never makes them, whatever is kept: they come from no persona.
+  const everything = Object.keys(PRESETS).map((id) => `preset:${id}`)
+  ok(!A.firstRunAreas(everything).some((a) => a.templateId === 'running' || a.templateId === 'cycling'), 'first run never makes Running or Cycling')
+  eq(A.presetIdOfIdea('idea:running'), null, 'and its Running chip still stands for no preset')
+  // You have Running: a workout named Running joins; a number Run never does.
+  const mine = [tracker('dataset', '3krun', 'Running'), tracker('number', '3kr2', 'Run')]
+  const rows = A.templateDraft('running', { trackers: mine })
+  eq(rows.map((r) => r.presetId), getAreaTemplate('running').presetIds, "the template's order")
+  eq(rows[0].existing?.uri, mine[0].uri, 'your Running (a form of that name) joins')
+  eq(rows[0].description, 'You have Running: it joins the area.', 'and says so')
+  ok(rows.slice(1).every((r) => r.existing === null), 'nothing else matches (a number Run is another tracker)')
+  const items = A.templateSeedItems(A.templateDraft('cycling'), { now: NOW })
+  eq(items.map((x) => x.id), getAreaTemplate('cycling').presetIds, 'Cycling makes all four')
+  for (const x of items) eq(x.fields, presetFields(PRESETS[x.id], { now: NOW }), `${x.id}: the fields New tracker writes`)
+  const ride = items[0].fields
+  eq([ride.entryMode, ride.sport, ride.inputMethod, ride.metrics.length], ['workout', 'ride', 'form', 4], 'the Cycling workout is a ride, with its metrics')
+})
+
 group('a template’s checklist: a tracker you already have joins', () => {
   const mine = [
     tracker('number', '3kw', 'water'), // the farm's Water, by name, case aside

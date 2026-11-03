@@ -21,6 +21,7 @@ import * as U from '../src/utils/units.js'
 import { rowReading, tileModel } from '../src/utils/boardTiles.js'
 import { dayKey } from '../src/utils/dates.js'
 import { SPACE_COPY } from '../src/constants/spaces.js'
+import { defaultMetrics } from '../src/utils/workout.js'
 
 let failures = 0
 let checks = 0
@@ -967,10 +968,15 @@ group('metrics: read back, patch and Save', () => {
     // New tracker never gains the key.
     ok(!('metrics' in EMPTY_DRAFT), 'EMPTY_DRAFT has no metrics')
     for (const k of [...F.KINDS.map((x) => x.id), 'auto']) ok(!('metrics' in F.pickKind(EMPTY_DRAFT, k)), `pickKind ${k}: no metrics`)
+    // Except a workout preset (D-28, P8.5): it carries its sport's default metrics.
     for (const [id, p] of Object.entries(PRESETS)) {
       const f = presetFields(p, { now: NOW_M, system: 'metric' })
-      if (f) ok(!('metrics' in f), `presetFields ${id}: no metrics`)
       const idea = F.draftFromIdea(p)
+      if (p.entryMode === 'workout') {
+        ok(same(f.metrics, defaultMetrics(p.sport)) && same(buildFields(idea).metrics, defaultMetrics(p.sport)), `presetFields ${id}: its sport's default metrics`)
+        continue
+      }
+      if (f) ok(!('metrics' in f), `presetFields ${id}: no metrics`)
       if (idea) ok(!('metrics' in idea) && !('metrics' in buildFields(idea)), `draftFromIdea ${id}: no metrics`)
     }
     ok(!('metrics' in F.setMeasure(amountDraft(), 'distance', 'km')) && !('metrics' in F.setPrecision(amountDraft(), 2)), 'the setters never add the key to a draft without it')

@@ -36,12 +36,24 @@
 // figures to the dimension's base unit at its scale. Names, labels and the
 // blurb stay as written (D-25). Hours, minutes, words, steps, bpm and money
 // are not measures: they keep a free-text unit.
+//
+// Workouts (D-28, P8.5, P8.7): a workout preset (`workout-run` …
+// `workout-row`) is a dataset with `entryMode: 'workout'` and a `sport`, its
+// columns the sport's default workout columns (utils/workout.js, in this
+// file's preset shape: a measured column names its dimension and no unit, so
+// its owner never gets a pin) and its `metrics` the sport's defaults
+// (workout.defaultMetrics, already as trackerMetrics.cleanMetrics writes
+// them). No goal: a weekly distance goal needs a period a preset's goal
+// can't carry (New tracker's Goal step suggests one). In no persona, so first
+// run never offers them; New tracker's sport step and the Running and
+// Cycling areas (constants/areaTemplates.js) use them.
 
 import { toStored } from '../utils/scale.js'
 import { generateRkey } from '../utils/tid.js'
 import { cleanConnection } from '../utils/connection.js'
 import { LABEL_IDS } from '../utils/labels.js'
 import { DIMENSIONS, isDimension, isUnitOf, measureFields, toBase, viewerSystem } from '../utils/units.js'
+import { SPORT_IDS, defaultMetrics, getSport, workoutColumns } from '../utils/workout.js'
 
 /**
  * The unit a measuring preset (or one of its columns) is read in for an owner
@@ -189,6 +201,8 @@ export function buildPresetFields(p, { system = viewerSystem() } = {}) {
     const fields = {
       ...base,
       inputMethod: 'form',
+      // A workout (D-28): its mode and sport, right after the input method.
+      ...(p.entryMode === 'workout' ? { entryMode: 'workout', ...(p.sport ? { sport: p.sport } : {}) } : {}),
       fields: (p.fields || []).map((f) => {
         if (!measured[f.key]) return { ...f }
         // A measuring column: what serializeFields writes for its owner's pick.
@@ -223,6 +237,8 @@ export function buildPresetFields(p, { system = viewerSystem() } = {}) {
       goal = buildGoal(g, 0, (x) => toBase(x, unit))
     } else goal = buildGoal(g, clampScale(g?.scale))
     if (goal) fields.goal = goal
+    // A workout's sport's default metrics (P8.2), as a record writes them.
+    if (Array.isArray(p.metrics) && p.metrics.length) fields.metrics = p.metrics.map((m) => ({ ...m }))
     return fields
   }
 
@@ -259,6 +275,41 @@ export function buildPresetFields(p, { system = viewerSystem() } = {}) {
     startDate: isoNow(),
   }
 }
+
+// A workout preset's columns: the sport's default columns in this file's
+// preset shape (a measured column's dimension, never its base unit, which
+// presetPickedUnit would read as a pinned "m").
+function workoutPresetColumns(sport) {
+  return workoutColumns(sport).map((f) => {
+    if (!isDimension(f.dimension)) return f
+    const { unit, scale, ...rest } = f
+    return rest
+  })
+}
+
+// The workout presets (D-28, P8.7), one per sport, in the sports' order.
+const WORKOUT_LOOK = {
+  run: { icon: '🏃', color: 'brick', blurb: 'Distance, time and pace for every run' },
+  ride: { icon: '🚴', color: 'mustard', blurb: 'Bike rides with distance, time and speed' },
+  swim: { icon: '🏊', color: 'slate', blurb: 'Laps and lengths with distance, time and pace' },
+  walk: { icon: '🚶', color: 'moss', blurb: 'Distance and time for every walk' },
+  hike: { icon: '🥾', color: 'kraft', blurb: 'Trails with distance, time and climbing' },
+  row: { icon: '🚣', color: 'plum', blurb: 'Erg or boat with distance, time and split' },
+}
+const WORKOUT_PRESETS = Object.fromEntries(
+  SPORT_IDS.map((sport) => [
+    `workout-${sport}`,
+    {
+      substrate: 'dataset',
+      entryMode: 'workout',
+      sport,
+      name: getSport(sport).name,
+      ...WORKOUT_LOOK[sport],
+      fields: workoutPresetColumns(sport),
+      metrics: defaultMetrics(sport),
+    },
+  ]),
+)
 
 // ---- preset catalog (id -> definition) ----
 // Shared "essentials" (gen-*) are referenced by multiple personas so selecting,
@@ -490,6 +541,20 @@ const RAW_PRESETS = {
   'athlete-timer': { substrate: 'time', name: 'Workout timer', icon: '⏱️', categories: ['Strength', 'Cardio', 'Mobility', 'Sport'], goal: { type: 'streak', frequency: 'daily' }, blurb: 'Clock each session by type' },
   'musician-timer': { substrate: 'time', name: 'Practice timer', icon: '⏱️', categories: ['Scales', 'Repertoire', 'Technique', 'Improv'], goal: { type: 'streak', frequency: 'daily' }, blurb: 'Time your practice, by focus' },
   'engineer-focus-timer': { substrate: 'time', name: 'Focus timer', icon: '⏱️', categories: ['Deep work', 'Meetings', 'Admin', 'Learning'], blurb: 'Where your day actually goes' },
+
+  // --- workouts (D-28, P8.7): Running, Cycling, Swimming, Walking, Hiking, Rowing ---
+  ...WORKOUT_PRESETS,
+
+  // --- the Cycling area's (D-27, P8.7) ---
+  'cycling-maintenance': {
+    substrate: 'list',
+    inputMethod: 'composer',
+    name: 'Bike maintenance',
+    icon: '🚲',
+    color: 'kraft',
+    description: 'Chains, tyres, brakes: what you did to the bike and when.',
+    blurb: 'Every repair and service',
+  },
 }
 
 

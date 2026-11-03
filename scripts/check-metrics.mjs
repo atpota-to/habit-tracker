@@ -629,6 +629,85 @@ group('the names offered', () => {
   eq(one(ride(), [], metric({ label: '  ', basis: 'field', field: 'distance' })).label, 'This week’s distance', 'a blank label reads its suggestion')
 })
 
+// A workout (D-28, P8.5): a form with entryMode 'workout' and a sport, its
+// moving time in whole seconds.
+const workout = (sport, name, extra = {}) => ({
+  uri: `at://${ME}/to.atpota.tracker.dataset/3k${sport}`,
+  substrate: 'dataset',
+  value: {
+    name,
+    inputMethod: 'form',
+    entryMode: 'workout',
+    ...(sport ? { sport } : {}),
+    fields: [
+      { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+      { key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 },
+      { key: 'hr', label: 'Average heart rate', type: 'number', unit: 'bpm', scale: 0 },
+    ],
+    ...extra,
+  },
+})
+const lap = (date, metres, secs) => ({ rkey: `${date}${metres}`, value: { date, createdAt: `${date}T07:00:00Z`, fields: [{ key: 'distance', value: metres * 1000 }, { key: 'moving', value: secs }] } })
+const wpace = metric({ key: 'pace', basis: 'ratio', field: 'moving', over: 'distance', aggregation: 'sum', period: 'week' })
+
+group('workouts (P8.5): a swim’s pace per 100 m or 100 yd, a row’s per 500 m, the sport’s names', () => {
+  const swim = workout('swim', 'Pool swims')
+  const swims = [lap('2026-10-12', 1500, 1680), lap('2026-10-14', 2000, 2400), lap('2026-10-18', 1000, 1150)]
+  eq([one(swim, swims, wpace, M).text, one(swim, swims, wpace, I).text], ['1:56 /100 m', '1:46 /100 yd'], 'this week’s pace per 100 m, per 100 yd')
+  eq([one(swim, swims, wpace, M).figure, one(swim, swims, wpace, M).unit], ['1:56', '/100 m'], 'split for a tile')
+  eq(one(swim, [swims[0]], { ...wpace, period: 'all' }, M).text, '1:52 /100 m', '1,500 m in 28:00 is 1:52 /100 m')
+  const wk = metric({ basis: 'field', field: 'distance', period: 'week' })
+  eq([one(swim, swims, wk, M).text, one(swim, swims, wk, I).text], ['4,500 m', '4,921 yd'], 'a swim’s distance reads metres or yards')
+  const row = workout('row', 'Rowing')
+  const rows = [lap('2026-10-16', 5000, 1250)]
+  eq([one(row, rows, wpace, M).text, one(row, rows, wpace, I).text], ['2:05 /500 m', '2:05 /500 m'], 'a row: per 500 m in both systems')
+  eq(one(row, rows, wk, I).text, '5,468 yd', 'and its distance in yards on imperial')
+  const runner = workout('run', 'Running')
+  const runs = [lap('2026-10-13', 10200, 3130)]
+  eq([one(runner, runs, wpace, M).text, one(runner, runs, wpace, I).text], ['5:07 /km', '8:14 /mi'], 'a run per km or mi')
+  eq(one(runner, runs, wk, M).text, '10.2 km', 'a workout’s distance drops a trailing zero')
+  eq(one(ride(), [trip('2026-10-13', 10.2, 52)], wk, M).text, '10.20 km', 'a plain form’s keeps its places')
+  // Targets per 100 m or 500 m, stored in seconds per metre.
+  eq(X.metricTargetSpec(swim, wpace, M), { kind: 'pace', unit: '/100 m', per: 'm', count: 100, step: 5, decimals: 0, scale: 6, direction: 'decrease' }, 'a swim’s pace target is typed per 100 m')
+  eq(X.metricTargetSpec(swim, wpace, I), { kind: 'pace', unit: '/100 yd', per: 'yd', count: 100, step: 5, decimals: 0, scale: 6, direction: 'decrease' }, '…per 100 yd on imperial')
+  eq(X.metricTargetSpec(row, wpace, I).unit, '/500 m', 'a row’s per 500 m')
+  eq(X.metricTargetSpec(runner, wpace, M), { kind: 'pace', unit: '/km', per: 'km', step: 5, decimals: 0, scale: 6, direction: 'decrease' }, 'a run’s per km, no count')
+  eq([X.metricTargetToStored(swim, wpace, '1:50', M), X.metricTargetToStored(swim, wpace, '1:50 /100 m', M), X.metricTargetToStored(swim, wpace, 110, M)], [1100000, 1100000, 1100000], '1:50 /100 m → 1.1 s/m x 10^6')
+  eq(X.metricTargetToStored(swim, wpace, '1:40', I), 1093613, '1:40 /100 yd → s/m')
+  eq(X.metricTargetToStored(row, wpace, '2:00', M), 240000, '2:00 /500 m → 0.24 s/m')
+  ok(near(X.metricTargetToDisplay(swim, wpace, 1100000, M), 110) && near(X.metricTargetToDisplay(row, wpace, 240000, I), 120), 'stored → seconds per 100 m, per 500 m')
+  eq([X.metricTargetText(swim, wpace, 1100000, M), X.metricTargetText(swim, wpace, 1093613, I), X.metricTargetText(row, wpace, 240000, M)], ['1:50 /100 m', '1:40 /100 yd', '2:00 /500 m'], 'read back')
+  eq([X.metricTargetInputText(swim, wpace, 1100000, M), X.metricTargetInputText(swim, wpace, 1100000, I)], ['1:50', '1:41'], 'an input’s text in the viewer’s distance')
+  eq(X.metricTargetToStored(swim, wpace, '1:41', { ...I, seed: 1100000 }), 1100000, 'an untouched target keeps its stored figure')
+  const g = { ...wpace, goal: { type: 'reach', targetValue: 1100000, direction: 'decrease' } }
+  eq([one(swim, swims, g, M).targetWords, one(swim, swims, g, M).status.met], ['at most 1:50 /100 m', false], 'a target on it')
+  eq(['1:52 /100 m', '1:42 /100 yd', '2:05 per 500 m', '2:05/500m', '1:52 per 100 metres'].map(X.parsePace), [112, 102, 125, 125, 112], 'parsePace reads a per-100 and a per-500')
+  // The sport's names.
+  const L = (t, over) => X.suggestedLabel(t, metric(over))
+  eq(L(runner, { basis: 'field', field: 'distance', aggregation: 'max', period: 'all' }), 'Longest run', 'a workout’s longest is its sport’s, not its name’s')
+  eq(L(swim, { basis: 'field', field: 'distance', aggregation: 'min', period: 'month' }), 'Shortest swim this month', 'the shortest')
+  eq(L(runner, { basis: 'count', aggregation: 'count', period: 'week' }), 'Runs this week', 'its count')
+  eq(L(row, { basis: 'count', aggregation: 'count', period: 'all' }), 'Rows', 'a row’s count')
+  eq(L(runner, { basis: 'field', field: 'hr', aggregation: 'count', period: 'all' }), 'Runs with average heart rate', 'rows with a value')
+  eq(L(runner, { basis: 'field', field: 'moving', aggregation: 'max', period: 'all' }), 'Longest moving time', 'its longest time')
+  eq(L(runner, { basis: 'field', field: 'hr', aggregation: 'max', period: 'week' }), 'Highest average heart rate this week', 'its highest heart rate')
+  eq(L(runner, { basis: 'field', field: 'hr', aggregation: 'mean', period: 'week' }), 'Average heart rate this week', 'an average heart rate averaged')
+  eq(L(runner, { basis: 'field', field: 'distance', period: 'week' }), 'This week’s distance', 'its week')
+  eq(L(runner, wpace), 'Pace this week', 'its pace')
+  eq(L(workout('kayak', 'Kayak'), { basis: 'field', field: 'distance', aggregation: 'max', period: 'all' }), 'Longest workout', 'a sport it doesn’t know')
+  eq(L(workout(null, 'Training'), { basis: 'count', aggregation: 'count', period: 'week' }), 'Workouts this week', 'or none')
+  for (const t of [runner, swim, row]) {
+    for (const o of X.metricOptions(t)) {
+      for (const agg of o.aggregations.length ? o.aggregations : [o.aggregation]) {
+        for (const period of X.METRIC_PERIODS) {
+          const words = X.suggestedLabel(t, { ...o, aggregation: agg, period })
+          ok(words && words[0] === words[0].toUpperCase() && !/—|undefined|null|\s\s/.test(words), `${t.value.name} ${o.id} ${agg} ${period}: "${words}"`)
+        }
+      }
+    }
+  }
+})
+
 group('readings that don’t add up, and targets at or below zero', () => {
   // A temperature (°C, base at scale 2): its scale is affine, so a Total of
   // readings means nothing and would misprint in °F (the 32° offset once,

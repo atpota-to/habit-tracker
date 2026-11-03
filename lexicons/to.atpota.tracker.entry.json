@@ -49,12 +49,12 @@
           "startedAt": {
             "type": "string",
             "format": "datetime",
-            "description": "time substrate: when the session's clock started. With endedAt, defines the interval a timeline renders."
+            "description": "time substrate: when the session's clock started. With endedAt, defines the interval a timeline renders. A workout row (a dataset with entryMode workout, decision D-28) may carry it too: when it started, for a log that asks a start time or an imported workout."
           },
           "endedAt": {
             "type": "string",
             "format": "datetime",
-            "description": "time substrate: when the session's clock stopped. endedAt - startedAt should equal `value` (whole seconds)."
+            "description": "time substrate: when the session's clock stopped. endedAt - startedAt should equal `value` (whole seconds). A workout row may carry it with startedAt (an imported workout); its moving time stays its own column."
           },
           "fields": {
             "type": "array",

@@ -47,6 +47,7 @@ import * as connM from '../src/utils/connection.js'
 import { PRESETS, buildPresetFields, presetBaseStored, presetPickedUnit } from '../src/constants/onboardingPresets.js'
 import { IDEAS } from '../src/utils/firstRunIdeas.js'
 import * as U from '../src/utils/units.js'
+import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
 import { TRACKER_COLLECTIONS as C } from '../src/services/trackerService.js'
 
 let failures = 0
@@ -1259,6 +1260,41 @@ group('tracker draft', () => {
     ok(d.substrate === 'dataset' && d.inputMethod === 'form' && d.config.fields.every((f) => f.id) && d.presetId === 'multifield', 'a preset becomes an editable draft')
     ok(draftM.draftFromPreset(null) === null && draftM.presetFields({}) === null, 'no preset, no draft')
     ok(!('visibility' in draftM.presetFields(PRESETS['gen-water'])), 'a seeded tracker takes the account default visibility')
+    // Workouts (D-28, P8.5, P8.7): one preset per sport, a form in workout
+    // mode, its sport's columns and default metrics, no totals, no goal, and
+    // never a pin on its distance, on either system.
+    const sports = ['run', 'ride', 'swim', 'walk', 'hike', 'row']
+    ok(JSON.stringify(sports.map((x) => PRESETS[`workout-${x}`]?.name)) === JSON.stringify(['Running', 'Cycling', 'Swimming', 'Walking', 'Hiking', 'Rowing']), 'a workout preset per sport, named for it')
+    for (const system of ['metric', 'imperial']) {
+      for (const x of sports) {
+        const p = PRESETS[`workout-${x}`]
+        const f = draftM.presetFields(p, { now: stamp, system })
+        ok(f.inputMethod === 'form' && f.entryMode === 'workout' && f.sport === x, `${system}: ${p.id} is a ${x} workout`)
+        ok(JSON.stringify(f.fields) === JSON.stringify(workoutColumns(x)), `${system}: ${p.id} writes its sport's columns exactly`)
+        const dist = f.fields.find((c) => c.key === 'distance')
+        ok(dist.dimension === 'distance' && dist.unit === 'm' && dist.scale === 3 && !('unitOverride' in dist), `${system}: ${p.id}'s distance in metres at scale 3, no pin`)
+        ok(f.fields.every((c) => !('unitOverride' in c) && !('visibility' in c)), `${system}: ${p.id}: no column is pinned or hidden`)
+        ok(JSON.stringify(f.metrics) === JSON.stringify(defaultMetrics(x)), `${system}: ${p.id} carries its sport's default metrics`)
+        ok(!('rollups' in f) && !('goal' in f), `${system}: ${p.id}: no totals and no goal`)
+        const d = draftM.draftFromPreset(p, { now: stamp, system })
+        ok(d.config.entryMode === 'workout' && d.config.sport === x && d.metrics.length === 4 && d.presetId === 'multifield', `${system}: ${p.id}'s draft holds its mode, sport and metrics`)
+        const pick = d.config.fields.find((c) => c.key === 'distance').unitPick
+        ok(pick === (system === 'imperial' ? 'mi' : 'km'), `${system}: ${p.id}'s distance row picks the system's own unit (${pick}), so no pin is written`)
+      }
+    }
+    const shelf = draftM.draftFromPreset(PRESETS['reader-shelf'])
+    ok(!('entryMode' in shelf.config) && !('sport' in shelf.config) && !('metrics' in shelf), 'a plain form preset carries no mode, sport or metrics')
+    ok(!('entryMode' in draftM.presetFields(PRESETS['athlete-strength'])) && !('sport' in draftM.presetFields(PRESETS['athlete-strength'])), 'nor does what it writes')
+    const bike = PRESETS['cycling-maintenance']
+    ok(bike.substrate === 'list' && bike.inputMethod === 'composer' && bike.name === 'Bike maintenance' && bike.color === 'kraft', 'Bike maintenance is a journal')
+    ok(JSON.stringify(Object.keys(draftM.presetFields(bike)).sort()) === JSON.stringify(['color', 'description', 'icon', 'inputMethod', 'name']) && draftM.presetFields(bike).inputMethod === 'composer', 'with its description, as the garden log is made')
+    // buildFields writes a workout's mode and sport, after the input method, only for a workout.
+    const wd = draftM.draftFromPreset(PRESETS['workout-run'])
+    ok(JSON.stringify(Object.keys(draftM.buildFields(wd)).slice(0, 7)) === JSON.stringify(['name', 'icon', 'color', 'inputMethod', 'entryMode', 'sport', 'fields']), 'a workout record reads name, icon, colour, input, mode, sport, columns')
+    ok(draftM.buildFields({ ...wd, config: { ...wd.config, sport: 'kayak' } }).sport === 'kayak', 'a sport this app doesn’t know rides through a save')
+    ok(!('sport' in draftM.buildFields({ ...wd, config: { ...wd.config, sport: 'Not a sport!' } })), 'one that isn’t a sport’s id is never written')
+    ok(!('entryMode' in draftM.buildFields({ ...wd, config: { ...wd.config, entryMode: 'generic' } })), 'a generic form writes no mode')
+    ok(!('sport' in draftM.buildFields({ ...shelf, config: { ...shelf.config, sport: 'run' } })), 'a plain form never writes a sport')
   }
 
   // A pasted spec without a visibility line inherits the account default.

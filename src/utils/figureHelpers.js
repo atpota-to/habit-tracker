@@ -72,6 +72,9 @@ export function measuredChange(t, fromRecord, toRecord, opts = {}) {
  * carries one, else a spec built from the item's denormalised tracker
  * fields under the tracker's uri (whose DID is the owner). Never pass the
  * item itself to the figures adapter: its `value` is the entry's figure.
+ * A workout's item (D-28) carries `entryMode` and `sport`, so its holder
+ * does too (a swim's distance reads metres; utils/workout.js reads it);
+ * nothing else gains a key.
  */
 export function itemTracker(item) {
   if (item?.tracker?.value) return item.tracker
@@ -84,6 +87,7 @@ export function itemTracker(item) {
       dimension: item?.dimension,
       unitOverride: item?.unitOverride,
       fields: item?.fieldSchema || undefined,
+      ...(item?.entryMode === 'workout' ? { entryMode: 'workout', ...(item.sport ? { sport: item.sport } : {}) } : {}),
     },
   }
 }

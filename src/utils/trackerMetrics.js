@@ -65,6 +65,14 @@
 // ignore a pin), counts as whole numbers, anything else in the tracker's own
 // free-text voice. This file never sets the units viewer.
 //
+// WORKOUTS (D-28, P8.5): a workout (a form with entryMode 'workout',
+// utils/workout.js) reads its pace per its sport's distance
+// (workout.paceDistanceFor: per km or mi; a swim's per 100 m or 100 yd, a
+// row's per 500 m), so a pace prints "1:52 /100 m" and its target is typed
+// per 100 m; the stored figure is still seconds per metre. Its names use
+// the sport's noun ("Longest run", "Runs this week"). Everything else is as
+// it was.
+//
 // Pure (architecture rule 10): no state, hooks, ui or app. `now` is always a
 // parameter. scripts/check-metrics.mjs asserts it.
 
@@ -76,10 +84,12 @@ import { dayKey, parseDayKey, shortDate, weekWindow, weekdayName } from './dates
 import { formatDurationPadded } from './duration.js'
 import { displayToRecord, figureDecimals, figureStep, figureUnit, isMeasured, measureFor, measuredFigure, recordScale, recordToDisplay } from './figures.js'
 import { inputText } from './figureHelpers.js'
-import { DIMENSIONS, SYSTEMS, UNITS, decimalsFor, formatPace, formatSpeed, paceUnit, stepFor, toBase, toDisplay, viewerSystem } from './units.js'
+import { DIMENSIONS, SYSTEMS, UNITS, decimalsFor, formatPace, formatSpeed, stepFor, toBase, toDisplay, viewerSystem } from './units.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { unitFor } from './connection.js'
 import { substrateOf } from '../constants/kinds.js'
+import { clockText, parseClock } from './duration.js'
+import { isWorkout, paceDistanceFor, sportOf } from './workout.js'
 
 // ---- the vocabulary ------------------------------------------------------------
 
@@ -515,12 +525,14 @@ function printerOf(tracker, metric, kind, opts = {}) {
     return { text: f, bare: f, trim: f, ...unitBag('', 's') }
   }
   if (kind === 'pace') {
-    const per = paceUnit(system)
+    // Per km or mi; a workout's sport may read it per 100 m or 500 m.
+    const { unit: per, count } = paceDistanceFor(tracker, system)
+    const po = { system, per, count }
     return {
-      text: (n) => formatPace(n, 1, { system }),
-      bare: (n) => formatPace(n, 1, { system, bare: true }),
-      trim: (n) => formatPace(n, 1, { system }),
-      ...unitBag(`/${per}`, 's/m'),
+      text: (n) => formatPace(n, 1, po),
+      bare: (n) => formatPace(n, 1, { ...po, bare: true }),
+      trim: (n) => formatPace(n, 1, po),
+      ...unitBag(paceWords(per, count), 's/m'),
     }
   }
   if (kind === 'speed') {
@@ -564,6 +576,9 @@ function unitBag(unit, base) {
   return { unit: () => unit, base }
 }
 
+// A pace's unit words: "/km", "/100 m".
+const paceWords = (per, count = 1) => `/${count !== 1 ? `${count} ` : ''}${per}`
+
 // ---- targets ---------------------------------------------------------------------------
 
 /**
@@ -576,8 +591,10 @@ function unitBag(unit, base) {
  * elevation). The display number by kind: the figure in the viewer's unit
  * (measure, number, speed, ratio), whole seconds (duration: type hours and
  * minutes, duration.hmsToSeconds), seconds per km or mi (pace, `per`; or the
- * typed text through parsePace), a whole number (count). null when the
- * metric's basis is unknown.
+ * typed text through parsePace), a whole number (count). A workout's pace
+ * may be per `count` of `per` (a swim's 100 m: unit "/100 m", count 100;
+ * the key is there only when it isn't 1). null when the metric's basis is
+ * unknown.
  */
 export function metricTargetSpec(tracker, metric, opts = {}) {
   const kind = metricKind(tracker, metric)
@@ -588,7 +605,10 @@ export function metricTargetSpec(tracker, metric, opts = {}) {
   const direction = kind === 'pace' ? 'decrease' : 'increase'
   if (kind === 'count') return { kind, unit: '', step: 1, decimals: 0, scale, direction }
   if (kind === 'duration') return { kind, unit: '', step: 60, decimals: 0, scale, direction }
-  if (kind === 'pace') return { kind, unit: `/${paceUnit(system)}`, per: paceUnit(system), step: 5, decimals: 0, scale, direction }
+  if (kind === 'pace') {
+    const { unit: per, count } = paceDistanceFor(tracker, system)
+    return { kind, unit: paceWords(per, count), per, ...(count !== 1 ? { count } : {}), step: 5, decimals: 0, scale, direction }
+  }
   if (kind === 'speed') {
     const unit = DIMENSIONS.speed[system]
     return { kind, unit, step: stepFor(unit), decimals: decimalsFor(unit), scale, direction }
@@ -613,7 +633,7 @@ export function metricTargetToDisplay(tracker, metric, stored, opts = {}) {
   if (!spec) return null
   const record = fromStored(n, spec.scale)
   if (spec.kind === 'count' || spec.kind === 'duration' || spec.kind === 'ratio' || spec.kind === 'number') return record
-  if (spec.kind === 'pace') return record * UNITS[spec.per].toBase(1)
+  if (spec.kind === 'pace') return record * UNITS[spec.per].toBase(1) * (spec.count || 1)
   if (spec.kind === 'speed') return toDisplay(record, spec.unit)
   return recordToDisplay(tracker, record, { ...metricFigureOpts(metric), ...viewerOpts(opts) })
 }
@@ -661,7 +681,7 @@ export function metricTargetToStored(tracker, metric, display, opts = {}) {
     if (typedText(tracker, metric, spec, metricTargetToDisplay(tracker, metric, stored, opts), opts) === typed) return stored
   }
   if (spec.kind === 'count' || spec.kind === 'duration') return Math.round(n)
-  if (spec.kind === 'pace') return n > 0 ? Math.round((n / UNITS[spec.per].toBase(1)) * 10 ** RATIO_SCALE) : null
+  if (spec.kind === 'pace') return n > 0 ? Math.round((n / (UNITS[spec.per].toBase(1) * (spec.count || 1))) * 10 ** RATIO_SCALE) : null
   if (spec.kind === 'speed') return toStored(toBase(n, spec.unit), RATIO_SCALE)
   if (spec.kind === 'ratio' || spec.kind === 'number') return toStored(n, spec.scale)
   const record = displayToRecord(tracker, n, { ...metricFigureOpts(metric), ...viewerOpts(opts) })
@@ -678,38 +698,24 @@ export function metricTargetText(tracker, metric, stored, opts = {}) {
 }
 
 /**
- * A typed pace → seconds per km or mi, or null: "5:30", "1:05:30", "5:30 /km",
- * or whole or decimal minutes ("5", "5.5"). Seconds past a colon are under 60.
+ * A typed pace → seconds per km or mi (or per a workout's 100 m, 100 yd or
+ * 500 m), or null: "5:30", "1:05:30", "5:30 /km", "1:52 /100 m", "2:05
+ * per 500 m", or whole or decimal minutes ("5", "5.5"). Seconds past a
+ * colon are under 60 (duration.parseClock's grammar).
  */
 export function parsePace(text) {
   const s = String(text ?? '')
     .trim()
     .toLowerCase()
     .replace(/\s*(?:min\s*)?(?:\/|per)\s*(?:km|mi|mile|kilometre|kilometer)s?\.?$/, '')
+    .replace(/\s*(?:min\s*)?(?:\/|per)\s*\d+\s*(?:m|metre|meter|yd|yard)s?\.?$/, '')
     .trim()
-  if (!s) return null
-  if (/^\d+(?:\.\d+)?$/.test(s)) {
-    const min = Number(s)
-    return min > 0 ? Math.round(min * 60) : null
-  }
-  const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})$/.exec(s)
-  if (!m) return null
-  const h = Number(m[1] || 0)
-  const mm = Number(m[2])
-  const ss = Number(m[3])
-  if (ss >= 60 || (m[1] != null && mm >= 60)) return null
-  const total = h * 3600 + mm * 60 + ss
-  return total > 0 ? total : null
+  return parseClock(s)
 }
 
 /** Seconds per km or mi as a pace's clock text ("5:30", "1:02:05"); '' for none. */
 export function paceText(seconds) {
-  const n = Math.round(Number(seconds))
-  if (!Number.isFinite(n) || n <= 0) return ''
-  const h = Math.floor(n / 3600)
-  const mm = Math.floor((n % 3600) / 60)
-  const ss = n % 60
-  return h > 0 ? `${h}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`
+  return clockText(seconds)
 }
 
 // ---- status ----------------------------------------------------------------------------
@@ -1064,12 +1070,15 @@ export function suggestedLabel(tracker, metric) {
     if (kind === 'speed') return inPeriod('Speed')
     return capFirst(inPeriod(`${colLabel(m.field) || 'Ratio'} per ${lowerFirst(colLabel(m.over)) || 'row'}`))
   }
+  // A workout counts its sport's nouns: "Runs this week", "Rides with cadence".
+  const sport = isWorkout(tracker) ? sportOf(tracker) : null
+  const rows = sport ? capFirst(sport.plural) : 'Rows'
   if (kind === 'count') {
     if (substrate === 'number') return inPeriod('Days logged')
     if (substrate === 'time') return inPeriod(choice ? `${choice} sessions` : 'Sessions')
-    if (m.basis === 'count') return inPeriod('Rows')
+    if (m.basis === 'count') return inPeriod(rows)
     const what = m.basis === 'rollup' ? rollupOf(tracker, m.field)?.label || m.field : colLabel(m.field)
-    return capFirst(inPeriod(`Rows with ${lowerFirst(what) || 'a value'}`))
+    return capFirst(inPeriod(`${rows} with ${lowerFirst(what) || 'a value'}`))
   }
 
   const dim = dimensionOf(tracker, m, kind)
@@ -1085,6 +1094,8 @@ export function suggestedLabel(tracker, metric) {
     return `${POSSESSIVE[period]} ${noun}`
   }
   if (agg === 'mean') {
+    // A workout's "Average heart rate" averaged is still "Average heart rate".
+    if (sport && /^average /.test(noun)) return capFirst(inPeriod(noun))
     if (substrate === 'number') return inPeriod('Daily average')
     if (substrate === 'time') return inPeriod(choice ? `Average ${noun} session` : 'Average session')
     return inPeriod(`Average ${noun}`)
@@ -1096,6 +1107,9 @@ export function suggestedLabel(tracker, metric) {
   }
   // max, min
   const most = agg === 'max'
+  // A workout's own words: "Longest run" for its distance, the column's for
+  // the rest ("Longest moving time", "Most elevation gain", "Highest cadence").
+  if (sport && m.basis === 'field') return capFirst(inPeriod(workoutSuperlative(m.field, most, sport, noun)))
   const sup = (most ? SUP_MAX : SUP_MIN)[dim]
   let words
   if (substrate === 'number') words = !sup ? (most ? 'Best day' : 'Lowest day') : ALONE.has(dim) ? sup : `${sup} day`
@@ -1108,6 +1122,17 @@ export function suggestedLabel(tracker, metric) {
     words = /^[A-Za-z]+$/.test(name) && name.length <= 16 ? `${sup} ${name.toLowerCase()}` : `${sup} ${noun}`
   }
   return capFirst(inPeriod(words))
+}
+
+// A workout column's superlative: its distance in the sport's noun, its time
+// longest or shortest, its climb and calories most or least, its heart rates
+// and cadence highest or lowest.
+function workoutSuperlative(key, most, sport, noun) {
+  if (key === 'distance') return `${most ? 'Longest' : 'Shortest'} ${sport.noun}`
+  if (key === 'moving') return `${most ? 'Longest' : 'Shortest'} ${noun}`
+  if (key === 'elevation' || key === 'calories') return `${most ? 'Most' : 'Least'} ${noun}`
+  if (key === 'hr' || key === 'hrMax' || key === 'cadence') return `${most ? 'Highest' : 'Lowest'} ${noun}`
+  return `${most ? 'Most' : 'Least'} ${noun}`
 }
 
 /** A key made from a label ("This week’s distance" → "this-weeks-distance"), at most 64 characters. */

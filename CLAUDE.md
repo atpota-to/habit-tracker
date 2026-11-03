@@ -146,7 +146,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   owner's join, what each audience reads, a metric's and a total's most
   private input); areas `check-areas` (which folders are areas, the
   private part and its join, the split, what Add offers, the templates and
-  first run's areas); the harness's fakes `check-preview-social`.
+  first run's areas); workouts `check-workouts` (the sports and their words,
+  the workout columns, moving time, a pace per sport, a row's figure, the
+  default metrics, the lexicon's `entryMode` and `sport`, the workout
+  presets and the Running and Cycling areas, a plain form untouched); the
+  harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery) and `cd backend && npm run check`

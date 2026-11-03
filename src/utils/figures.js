@@ -148,12 +148,16 @@ export function pickName(tracker, pick, opts = {}) {
   return FIGURE_TEXT.test(label) ? null : label
 }
 
-/** A display number at the reader's places, no unit ("5.23"); '' for nothing. */
+/**
+ * A display number at the reader's places, no unit ("5.23"); '' for nothing.
+ * A workout's distance (its measure says `trim`, D-28) trims unless
+ * opts.trim says otherwise, as utils/units.js#formatMeasure does.
+ */
 export function displayNumberText(tracker, display, opts = {}) {
   const n = Number(display)
   if (display == null || !Number.isFinite(n)) return ''
   const m = measureFor(tracker, opts)
-  if (m) return U.formatNumberIn(n, U.displayUnit(m, opts), opts)
+  if (m) return U.formatNumberIn(n, U.displayUnit(m, opts), m.trim && opts.trim == null ? { ...opts, trim: true } : opts)
   const d = figureDecimals(tracker, opts)
   let s = n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
   if (opts.trim && s.includes('.')) s = s.replace(/\.?0+$/, '')

@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A structured tracker: each entry is a typed, multi-field row rather than a single value — a workout (exercise · sets · reps · weight), a meal (item · calories), a mood log (feeling · energy · note). The record defines the schema: an ordered array of `fields` (each with its own type — number/text/choice/rating/duration/toggle — plus unit/scale/vocabulary/required), and optional computed `rollups` (e.g. volume = reps * weight) that charts and goals can target. Shares List's plumbing: each row is a to.atpota.tracker.entry record with trackerKind 'dataset', a TID rkey (many rows per day), and the per-field values in the entry's `fields` array. `inputMethod` is always 'form' (a multi-field composer). An optional embedded `goal` (#goal) binds to a numeric field or rollup key, or to the count of rows; omit for an open dataset.",
+      "description": "A structured tracker: each entry is a typed, multi-field row rather than a single value — a workout (exercise · sets · reps · weight), a meal (item · calories), a mood log (feeling · energy · note). The record defines the schema: an ordered array of `fields` (each with its own type — number/text/choice/rating/duration/toggle — plus unit/scale/vocabulary/required), and optional computed `rollups` (e.g. volume = reps * weight) that charts and goals can target. Shares List's plumbing: each row is a to.atpota.tracker.entry record with trackerKind 'dataset', a TID rkey (many rows per day), and the per-field values in the entry's `fields` array. `inputMethod` is always 'form' (a multi-field composer). An optional embedded `goal` (#goal) binds to a numeric field or rollup key, or to the count of rows; omit for an open dataset. With `entryMode` 'workout' (decision D-28) the form is a run, ride, swim, walk, hike or row (`sport`) on the known workout columns.",
       "key": "tid",
       "record": {
         "type": "object",
@@ -38,6 +38,17 @@
             ],
             "default": "form",
             "description": "the multi-field composer sheet (one control per field)"
+          },
+          "entryMode": {
+            "type": "string",
+            "knownValues": ["generic", "workout"],
+            "default": "generic",
+            "description": "how the form is entered and read (decision D-28). generic = the owner's own columns. workout = a run, ride, swim, walk, hike or row (`sport`): its columns are the known workout fields with fixed keys and types (distance, moving, elevation, hr, hrMax, cadence, calories), each optional; distance and elevation are measured (D-24: metres at scale 3), moving is a duration in whole seconds (unit s, scale 0); no rollups (its figures are `metrics`). Fixed at create. Absent = generic."
+          },
+          "sport": {
+            "type": "string",
+            "knownValues": ["run", "ride", "swim", "walk", "hike", "row"],
+            "description": "entryMode workout only: what the workout is. It sets the words, whether a pace or a speed is read and the columns offered; it never changes a stored figure, so it may be edited."
           },
           "fields": {
             "type": "array",
