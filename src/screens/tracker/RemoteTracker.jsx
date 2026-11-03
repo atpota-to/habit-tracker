@@ -45,12 +45,13 @@
 // and out (MetricTiles over utils/trackerPage.js#metricTiles), worked out
 // from its entries read off the owner's PDS, or through the space for one in
 // a space (hooks/useRemoteEntries). Only a record carrying metrics reads its
-// entries. Each figure is in the viewer's units: the owner's pinned unit
-// applies only to the owner (the tracker keeps its own uri), never signed
-// out. While the entries load the tiles hold blocks for their figures; a
-// read that failed or stopped short says the figures didn't load, with Try
-// again, and offline that they load once back online (never "Nothing",
-// architecture rule 9). Track this too copies the metrics (foreignCopy).
+// entries, and only once the block read has answered with no block. Each
+// figure is in the viewer's units: the owner's pinned unit applies only to
+// the owner (the tracker keeps its own uri), never signed out. While the
+// entries load the tiles hold blocks for their figures; a read that failed
+// or stopped short says the figures didn't load, with Try again, and offline
+// that they load once back online (never "Nothing", architecture rule 9).
+// Track this too copies the metrics (foreignCopy).
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, SolidHero, SolidPanel } from '../../ui'
@@ -150,9 +151,10 @@ export default function RemoteTracker({ uri }) {
   useDocumentTitle(signedOut ? `${shown ? record.value.name || 'Untitled' : 'Tracker'} · ${APP_NAME}` : null)
   // Its metrics' figures need its entries: read only for a record carrying
   // metrics (no other remote or public page reads more than it did), and
-  // never across a block.
+  // never across a block: not until the block read has answered (known is
+  // true at once for your own and signed out), nor once it says blocked.
   const wants = !!substrate && metricsOf({ uri, substrate, space, value: record?.value }).length > 0
-  const remote = useRemoteEntries(p?.did, uri, { space, enabled: wants && !blocked && !blockedBy })
+  const remote = useRemoteEntries(p?.did, uri, { space, enabled: wants && !blocked && !blockedBy && by.known })
   const now = useMinute()
   // Until its entries are read the tiles wait (metricTiles' pending, for null).
   const ready = remote.status === 'ready'

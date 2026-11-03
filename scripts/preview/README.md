@@ -446,7 +446,10 @@ under `evening:done`), but a settings section of the same word doesn't count
 apart from the plain run's `tracker-run-edit-metrics`), and `--spaces` adds `-with-spaces` (`settings-with-spaces`;
 `/settings/spaces` is `settings-spaces` without the flag and
 `settings-spaces-with-spaces` with it; a space record's own name already
-starts `space-`). The run-wide flags add theirs, in this
+starts `space-`). Signed out, a public page's name carries no variant
+(`--logged-out --variant metrics detail:Run` is `public-tracker-run`, as
+without it), so a signed-out run with a variant needs its own `--out`. The
+run-wide flags add theirs, in this
 order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referral`, `-referrals-<n>`,
 `-stripe-<mode>`, `-bsky-profile`, `-offline`, `-cold` (alone) or
 `-first-load-<mode>[-warm]` (`-warm` with `--no-cold`), `-fail-writes-<kind>[-<collection>]`,

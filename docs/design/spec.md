@@ -708,13 +708,17 @@ Just you).
   - **A broken metric**, one naming a column, total or category that is
     gone, computes nothing: the page and the list leave it out, its row in
     settings says why ("Its column is gone", "Its total is gone", "Its
-    category is gone") and a save keeps it. Removing a column or a total a
+    category is gone", "A temperature doesn’t add up", among others) and a
+    save keeps it. Removing a column or a total a
     metric reads adds "<names> stop counting." to the confirm ("Heaviest
     stops counting.").
   - **Settings.** Metrics comes after Goal, for amounts, counts, time and
     forms; not for yes or no, ratings, journals, games or projects (at
     `/edit/metrics` on those: "Metrics are for amounts, counts, time and
-    forms."). Each metric is a row that opens, its name beside its reading
+    forms."). A tracker of another kind whose record already holds metrics
+    (from another app) still shows the section, each row saying "This
+    tracker doesn’t take metrics", with Remove and no Add a metric, so they
+    can be taken off. Each metric is a row that opens, its name beside its reading
     now ("12.1 km all time"; the period left out when the name says it, as
     on the page, so "This month" reads "47.6 km"), with Move up and Move
     down beside it. Open, it
@@ -722,7 +726,8 @@ Just you).
     logged; time: Time, Sessions, each with a Category or Any category; a
     form: each number column, each total, Rows, and Pace and Speed when it
     has a duration column and a distance column); How (Total, Average, Most,
-    Least, Latest; hidden for counts, pace and speed); Over (Today, This
+    Least, Latest; hidden for counts, pace and speed; no Total for a
+    temperature, since readings don't add up); Over (Today, This
     week, This month, This year, All time); and Target (No target, At
     least, At most, then the amount in your units, as the Goal section
     types it: Hours and Minutes for a time, Minutes and Seconds for a pace

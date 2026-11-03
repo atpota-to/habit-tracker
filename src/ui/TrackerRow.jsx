@@ -36,8 +36,8 @@ import s from './TrackerRow.module.css'
  *              each its label, its figure and an optional target ("This
  *              month 47.6 km", "Longest day 12.1 km · at least 10 km"), then
  *              `more` ("and 2 more") when lines are folded. A static list
- *              outside the link and the action: no focus stop, nothing new
- *              in the accessibility tree. A pointer's tap on the lines opens
+ *              outside the link and the action: no focus stop and no new
+ *              control (the lines are read as a plain list). A pointer's tap on the lines opens
  *              the row as a tap on its name does (the link's own click, so a
  *              router link navigates and onOpen runs), unless it ends a text
  *              selection there. Left out (or no lines), the row is exactly

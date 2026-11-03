@@ -256,7 +256,7 @@ export default function MetricsEditor({ metrics = [], onChange, spec, entries = 
     onChange(cur.map((m, j) => (j === i ? next : m)))
   }
   const add = () => {
-    const res = addMetric(spec, latest.current)
+    const res = addMetric(spec, latest.current, { entries, now })
     if (!res) return
     onChange(res.metrics)
     toggle(rowKeys(res.metrics)[res.metrics.length - 1], true)
