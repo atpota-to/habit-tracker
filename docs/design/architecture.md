@@ -257,7 +257,12 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     split): the folder takes the public members, the private part in the
     personal space the whole order. An edit starts from
     `areaMembersOf(folder).order`, never `folder.value.members`, so the
-    members a screen doesn't draw keep their slots; no edit writes a part
+    members a screen doesn't draw keep their slots (the one exception is a
+    plain area, with no part held and no space URI in its members: the
+    store's own toggles and delete cascades keep its raw members and write
+    it exactly as a folder always was, so `updateFolder` and
+    `toggleFolderMember` reach the split only when a space member or a part
+    is involved); no edit writes a part
     this session hasn't read (`areaGateFor`; deleting an area deletes its
     part where the gate is `'ready'`, and a whole load's sweep deletes a
     part whose folder is gone), and the folder never names its part. A

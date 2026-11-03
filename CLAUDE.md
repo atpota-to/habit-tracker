@@ -417,9 +417,9 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
-to D-28) is being built in order: units (P8.1), metrics on a tracker (P8.2)
-and private fields (P8.3) are built, Areas (P8.4) are built and being
-verified (plan.md ticks it then), workouts (P8.5) come next.
+to D-28) is being built in order: units (P8.1), metrics on a tracker (P8.2),
+private fields (P8.3) and Areas (P8.4) are built, workouts (P8.5) are
+next.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;

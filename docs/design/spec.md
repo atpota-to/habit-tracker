@@ -1560,7 +1560,7 @@ accessibility, product and privacy, a first-time user) led to:
     and who,
     so the count reads "1 of 3". A replay with a profile and no invite skips
     the middle step. It opens when a whole online load finds no trackers, no
-    areas and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
+    folders (an area, or the name of a group you made) and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
     (where spaces work), Theme, Units, Keyboard shortcuts (§10.8),
