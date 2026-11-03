@@ -51,7 +51,9 @@
 //     `inputMethod`, only for a workout (a plain form's record is what it
 //     was), and a stored sport this app doesn't know rides through a save.
 //     A workout preset (constants/onboardingPresets.js) becomes a draft
-//     with its mode, sport, columns and its sport's default `metrics`.
+//     with its mode, sport, columns and its sport's default `metrics`. The
+//     read-backs say a workout's distance goal in its sport's units (a
+//     swim's "5,000 m a week").
 //   - Private fields (D-26, P8.3): a form column's draft row may hold
 //     `visibility` ('unlisted' or 'private'; absent is public), set by its
 //     Who can see it (trackerForm.withColumnVisibility). `buildFields`
@@ -870,6 +872,13 @@ function measuredGoal(draft, system = U.viewerSystem()) {
   if (g.basis === 'field') {
     const row = rows.find((r) => r && (String(r.key || '').trim() || slugOf(r.label)) === g.key)
     if (!row || (row.type && row.type !== 'number') || !U.isDimension(row.dimension)) return null
+    // A workout's distance (D-28) reads in its sport's units (a swim's
+    // metres or yards), its owner's pin winning: the record's own reading.
+    if (draft.config?.entryMode === 'workout') {
+      const holder = { entryMode: 'workout', sport: draft.config.sport, fields: serializeFields(rows, { system }) }
+      const measure = U.measureOf(holder, g.key)
+      if (measure) return { measure, unit: U.displayUnit(measure, { owner: true, system }), scale: measure.scale }
+    }
     const unit = U.isUnitOf(row.unitPick, row.dimension) ? row.unitPick : U.DIMENSIONS[row.dimension][system === 'imperial' ? 'imperial' : 'metric']
     return { measure: U.measureOfSpec({ dimension: row.dimension }), unit, scale: U.DIMENSIONS[row.dimension].scale }
   }

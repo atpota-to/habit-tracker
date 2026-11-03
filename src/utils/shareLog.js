@@ -27,11 +27,14 @@
 //
 // Private fields (P8.3, D-26): a form posts no figure here, and its share
 // triggers are cadence only, so nothing a column off your profile or in a
-// private space holds can reach a post. TRAP for P8.5 (workouts): a form's
-// figure must read only public inputs (fieldPrivacy.js#metricOnBroadcast,
-// #goalOnBroadcast, #fieldOnBroadcast) from public values
-// (#broadcastRows: the owner's `entries` are joined with their private
-// parts), and so must any trigger that fires on one (a goal met, a record).
+// private space holds can reach a post. A workout (P8.5, D-28) is a form and
+// posts no figure here either ("Logged Running"); the check-in summary's
+// workout line is shareText.js#datasetShareLine's, from public columns only.
+// TRAP for any later figure: a form's must read only public inputs
+// (fieldPrivacy.js#metricOnBroadcast, #goalOnBroadcast, #fieldOnBroadcast)
+// from public values (#broadcastRows: the owner's `entries` are joined with
+// their private parts), and so must any trigger that fires on one (a goal
+// met, a record).
 
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from './goals.js'

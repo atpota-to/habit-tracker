@@ -15,6 +15,7 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { mainAction } from '../../utils/trackerPage.js'
 import { presetWrite } from '../../utils/trackerPageLog.js'
 import { lastSession } from '../../utils/dataset.js'
+import { sportOf } from '../../utils/workout.js'
 import { privateInputLocks } from '../../utils/fieldPrivacy.js'
 import { lockedOnce } from '../../utils/rowLocks.js'
 import { toStored } from '../../utils/scale.js'
@@ -58,7 +59,10 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
       const locks = privateInputLocks(tracker, { writable: !!privatePartSpace() })
       const rows = lockedOnce(last.rows.map((row) => row.value.fields), locks)
       for (const fields of rows) await addRow(tracker, { fields })
-      if (last.rows.length) pushToast(`Logged the same ${last.rows.length === 1 ? 'row' : `${last.rows.length} rows`} again`, 'success', 2500)
+      // A workout's in its sport's nouns: "Logged the same run again", "… 2 runs again".
+      const sport = sportOf(tracker)
+      const [one, many] = sport ? [sport.noun, sport.plural] : ['row', 'rows']
+      if (last.rows.length) pushToast(`Logged the same ${last.rows.length === 1 ? one : `${last.rows.length} ${many}`} again`, 'success', 2500)
     } else if (quick.kind === 'sheet') openLogSheet(tracker.uri)
   }
 

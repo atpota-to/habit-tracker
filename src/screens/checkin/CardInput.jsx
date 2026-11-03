@@ -49,6 +49,7 @@ import { fmtShort } from '../../utils/readings.js'
 import { figureDecimals, figureUnit, isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
 import { inputText, typedToStored } from '../../utils/figureHelpers.js'
 import { viewerSystem } from '../../utils/units.js'
+import { sportOf } from '../../utils/workout.js'
 import WorkoutForm from './WorkoutForm.jsx'
 import s from './Checkin.module.css'
 
@@ -330,8 +331,10 @@ const WorkoutCard = forwardRef(function WorkoutCard({ t, entries, answered, date
   const wrap = useRef(null)
   const focusAfter = useFocusAfter(editing)
   // Each draft keeps the row it came from (`seeds`), so a measured cell left
-  // as it read writes its stored figure back unchanged.
+  // as it read writes its stored figure back unchanged. A workout's moving
+  // time drafts as its clock ("52:10"); Same again logs the stored seconds.
   const drafts = prev ? prev.rows.map((e) => rowToDraft(fields, e, { tracker: t })) : []
+  const sport = sportOf(t)
   const log = (rows) => !busy && onAnswer({ rows })
   if (editing) {
     return (
@@ -353,6 +356,7 @@ const WorkoutCard = forwardRef(function WorkoutCard({ t, entries, answered, date
         busy={busy}
         layout={layout}
         focusOnMount={!!prev}
+        sport={sport}
       />
     )
   }

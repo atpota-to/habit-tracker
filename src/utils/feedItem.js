@@ -28,6 +28,11 @@
 // store's `entry` (joined) for Edit, Delete and Undo; nothing prints from it.
 // A schema with no column visibility gives back the same fields (rule 1).
 //
+// A workout (P8.5, D-28) is a form whose item carries `entryMode` and `sport`
+// (only a workout's does), so its row reads in the sport's words over its
+// public columns (utils/workout.js#rowFigure: "10.2 km · 52:10 · 5:07 /km";
+// a pace only when distance and moving time are both public).
+//
 // Nothing here reads a store, a service or the DOM, and nothing knows a pixel.
 
 import { fromStored } from './scale.js'
@@ -40,6 +45,7 @@ import { RESULT_WORD } from './game.js'
 import { measuredFigureStored } from './figures.js'
 import { itemTracker } from './figureHelpers.js'
 import { broadcastFields, broadcastValue } from './fieldPrivacy.js'
+import { isWorkout, rowFigure, sportOf } from './workout.js'
 
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -96,15 +102,27 @@ function shownFields(item) {
   return broadcastFields({ uri: holder?.uri || null, space: holder?.space || null, value: { fields: schema } }, list)
 }
 
+// A workout item's row in its sport's words, over its public columns only
+// ("10.2 km · 52:10 · 5:07 /km"); '' when none of them reads; null for an
+// item that isn't a workout's.
+function workoutItemFigure(item) {
+  const holder = itemTracker(item)
+  if (item?.substrate !== 'dataset' || !isWorkout(holder)) return null
+  return rowFigure(holder, { value: { fields: shownFields(item) } }) || ''
+}
+
 /**
  * What was logged, as a figure with its unit ("8.4 km") or the first words of
- * the note. Readings are never compacted.
+ * the note; a workout's row in its sport's words ("10.2 km · 52:10 · 5:07
+ * /km"), else "A run". Readings are never compacted.
  */
 export function feedEntryText(item) {
   if (!item) return ''
   if (item.type === 'milestone') return words(item.title || 'Step done', 26)
   if (item.substrate === 'time') return formatDurationPadded(item.value || 0)
   if (item.substrate === 'list') return words(item.choice || item.title || item.note || 'A note', 26)
+  const workout = workoutItemFigure(item)
+  if (workout != null) return workout || `A ${sportOf(itemTracker(item)).noun}`
   if (item.substrate === 'dataset') {
     const f = shownFields(item).find((x) => x && (x.text || x.choice))
     return words(f?.text || f?.choice || 'A row', 24)
@@ -119,10 +137,12 @@ export function feedEntryText(item) {
   return formatReading(real, item.unit)
 }
 
-/** The quiet second line: the category, the note, a row's words. */
+/** The quiet second line: the category, the note, a row's words (a workout's in its sport's, "A run" with none public). */
 export function feedDetailText(item) {
   if (!item) return ''
   if (isTextPayload(item)) {
+    const workout = workoutItemFigure(item)
+    if (workout != null) return [item.note, workout || `A ${sportOf(itemTracker(item)).noun}`].filter(Boolean).join(' · ')
     if (item.substrate === 'dataset') {
       const holder = itemTracker(item)
       const parts = shownFields(item)
@@ -262,6 +282,8 @@ export function feedItemFromRecords(entry, tracker, profile, { did = null, rkey 
     goal: tv.goal || null,
     rating: tv.rating || null,
     fieldSchema: Array.isArray(tv.fields) ? tv.fields : null,
+    // A workout's mode and sport (P8.5), as feedService.enrichEntries carries them.
+    ...(tv.entryMode === 'workout' ? { entryMode: 'workout', ...(tv.sport ? { sport: tv.sport } : {}) } : {}),
     date: ev.date,
     value: ev.value,
     title: ev.title || '',

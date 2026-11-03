@@ -18,6 +18,15 @@
 // (the bars, the trend, what is left) stay record numbers in the base unit.
 // A free-text unit keeps its own formatting, byte for byte.
 //
+// A workout (P8.5, D-28: a form with `entryMode: 'workout'`) reads its week
+// through trackerPage.js#workoutWeek, the reading its page's head prints:
+// the row "27.5 km this week" (its weekly distance goal "17.3 of 40 km this
+// week", its weekly streak "2 of 3 runs this week", "3 runs this week" with
+// distance off, nothing while a private distance waits for its parts), the
+// tile the week's distance over its last day's rows, each as
+// workout.js#rowFigure prints it ("10.2 km · 52:10 · 5:07 /km"). Every other
+// form reads as before.
+//
 // Pure: `now` is always an argument (scripts/check-trackers.mjs,
 // scripts/check-journalboard.mjs).
 
@@ -35,10 +44,11 @@ import { countsRecords, hasConnection, unitFor } from './connection.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession } from './dataset.js'
 import { matchRecord, recordLine } from './game.js'
-import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords } from './trackerPage.js'
+import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords, workoutWeek } from './trackerPage.js'
 import { deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
+import { countWords, isWorkout, rowFigure as workoutRowFigure, sportOf } from './workout.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -181,6 +191,8 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
       summary: `${name}, last ${w.one} ${dayWord(last.value.date, now)}: ${text}`,
     }
   }
+
+  if (isWorkout(tracker)) return workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base, win })
 
   if (substrate === 'dataset') {
     const sessions = new Set(week.map((e) => e.value?.date)).size
@@ -429,6 +441,81 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
   }
 }
 
+/* ==========================================================================
+   A workout (P8.5, D-28)
+   ========================================================================== */
+
+/**
+ * A workout's week as its list row says it, the same reading its page's head
+ * prints (trackerPage.js#workoutWeek), so figureSpec 'row' (the week's
+ * distance, else its count) describes it: "27.5 km this week"; under a
+ * weekly distance reach "17.3 of 40 km this week"; under a weekly streak "2
+ * of 3 runs this week"; with the distance column off "3 runs this week";
+ * never logged "No runs yet"; '' while a private distance waits for its
+ * parts (never a 0 that reads as none, architecture rule 9). null for any
+ * tracker that isn't a workout. Home's rows (homeModel.js#rowReading) and
+ * the log sheet's picker read it too.
+ *
+ * @param {{ now?: Date, ctx?: object }} [opts]  `ctx.partsState` is the store's
+ */
+export function workoutRowWords(tracker, entries = [], { now = new Date(), ctx } = {}) {
+  const w = workoutWeek(tracker, entries || [], { now, ctx })
+  if (!w) return null
+  const sport = sportOf(tracker)
+  if (w.streak) return `${w.streak.done} of ${countWords(w.streak.of, sport)} this week`
+  if (w.held) return ''
+  if (w.goal) return `${w.goal.current} of ${w.goal.target} this week`
+  if (!w.lastDate) return `No ${sport.plural} yet`
+  if (w.distance) return `${w.distance.text} this week`
+  return `${w.countText} this week`
+}
+
+// tileModel's workout branch: the week's figure over the last day's rows
+// up to the week shown, each in workout.js#rowFigure's words ("10.2 km ·
+// 52:10 · 5:07 /km"); the count in the sport's nouns as its meta ("3 runs
+// this week"). The form's 'session' drawing, so the tile keeps its footprint.
+function workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base, win }) {
+  const sport = sportOf(tracker)
+  const w = workoutWeek(tracker, entries || [], { now, weekOffset, ctx })
+  const meta = w.streak ? `${w.streak.done} of ${countWords(w.streak.of, sport)} ${scope}` : `${w.countText} ${scope}`
+  const end = win.cols[6].key
+  const last = lastSession((entries || []).filter((e) => e?.value?.date && e.value.date <= end))
+  if (!last.rows.length) return { ...base, meta, note: `No ${sport.plural} yet`, summary: `${name}, no ${sport.plural} yet` }
+  // The figure: the week's distance, against its goal when it has one; none
+  // under a streak (the meta says it) or while a private distance waits.
+  let value = ''
+  let unit = ''
+  let said = meta
+  let compact
+  if (w.streak) {
+    compact = { value: String(w.streak.done), unit: `of ${countWords(w.streak.of, sport)} ${scope}` }
+  } else if (!w.held && w.goal) {
+    value = w.goal.current
+    unit = `of ${w.goal.target}`
+    said = `${w.goal.current} of ${w.goal.target} ${scope}, ${w.countText}`
+    compact = { value, unit: `${unit} ${scope}` }
+  } else if (!w.held && w.distance) {
+    value = w.distance.value
+    unit = w.distance.unit
+    said = `${w.distance.text} ${scope}, ${w.countText}`
+    compact = { value, unit: `${unit} ${scope}` }
+  } else {
+    compact = { value: String(w.count), unit: `${w.count === 1 ? sport.noun : sport.plural} ${scope}` }
+  }
+  const rows = last.rows.slice(0, 3).map((e) => workoutRowFigure(tracker, e) || `A ${sport.noun}`)
+  const day = dayWord(last.date, now)
+  return {
+    ...base,
+    kind: 'session',
+    value,
+    unit,
+    meta,
+    compact: { ...compact, caption: `Last ${sport.noun} ${day}` },
+    chart: { when: capWord(day), rows },
+    summary: `${name}, ${said}. Last ${sport.noun} ${day}: ${rows.join(', ')}`,
+  }
+}
+
 /**
  * The line under a tracker's name in a list row (D4): a figure with its unit
  * and its scope, then who can see it when that is not public ("Not rated
@@ -515,6 +602,7 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
     const w = listWords(tracker)
     return last ? `Last ${w.one} ${dayWord(last, now)}` : w.none.replace(/\.$/, '')
   }
+  if (isWorkout(tracker)) return workoutRowWords(tracker, entries, { now, ctx })
   if (substrate === 'dataset') {
     const sessions = new Set(week.map((e) => e.value?.date)).size
     const g = goalOf(tracker)

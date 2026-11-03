@@ -320,6 +320,10 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       // A connected tracker never measures (utils/units.js#measureOf).
       ...(tr.dimension && !tr.connection ? { dimension: tr.dimension } : {}),
       ...(tr.unitOverride && !tr.connection ? { unitOverride: tr.unitOverride } : {}),
+      // A workout's mode and sport (P8.5, D-28), off the record (no column
+      // of their own): its row reads as the sport's ("10.2 km · 52:10 · 5:07
+      // /km", a swim's metres or yards). Nothing for any other tracker.
+      ...(tr.entryMode === 'workout' ? { entryMode: 'workout', ...(tr.sport ? { sport: tr.sport } : {}) } : {}),
       goal: tr.goal || null, // a counter's daily target ("Water 8 of 8")
       rating: tr.rating || null, // the rating's own words
       date: e.entry_date,

@@ -1,7 +1,7 @@
 // The log sheet's inputs, one per kind of tracker (D4b; spec §10.3 for the
 // kinds the artboards don't draw). Each is controlled: the sheet
 // (LogSheet.jsx) holds the state and writes through the store.
-import { useId, useRef } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   AmountInput,
   Button,
@@ -17,6 +17,7 @@ import {
   YesNoInput,
 } from '../../ui'
 import { ratingOptions, SELECT_AT } from '../../utils/dataset.js'
+import { isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
 import { paceFor } from '../../utils/kept.js'
 import { fmtShort } from '../../utils/readings.js'
 import { fmtMin, parseMin, spanMinutes, crossesMidnight, categoryOptions } from '../../utils/timeEntry.js'
@@ -235,6 +236,72 @@ export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, imag
         </p>
       )}
       {!edit && <Photos images={images} noun="row" />}
+    </div>
+  )
+}
+
+/**
+ * A workout's row (D-28, P8.5): its columns in the workout's order
+ * (workout.orderedColumns: Distance and Moving time first, then the others
+ * it has on), Same as Thursday, the required line and photos, as a form's.
+ * Distance is typed in the reader's unit (km or mi; a swim's or a row's m or
+ * yd); Moving time is one text field taking h:mm:ss, mm:ss or minutes, its
+ * `error` (dataset.js#movingError) shown once it is left or a save is tried
+ * (`tried`), and `movingRef` its input (a refused save focuses it). `locks`
+ * as FormBody's; a locked moving time shows its clock.
+ */
+export function WorkoutBody({ tracker, draft, setDraft, locks, edit, error = '', tried = false, movingRef, onRepeat, repeatLabel, images, missing = [] }) {
+  const sport = sportOf(tracker)
+  const columns = orderedColumns(tracker)
+  const errId = useId()
+  const [left, setLeft] = useState(false)
+  const set = (key) => (v) => setDraft({ ...draft, [key]: v })
+  return (
+    <div className={s.stack}>
+      {onRepeat && (
+        <div className={s.row}>
+          <Button variant="secondary" size="sm" onClick={onRepeat}>
+            {repeatLabel}
+          </Button>
+        </div>
+      )}
+      <div className={s.grid}>
+        {columns.map((f) => {
+          const lock = locks?.[f.key]
+          if (!isMovingField(tracker, f)) {
+            const control = <FieldControl f={f} tracker={tracker} value={draft[f.key]} onChange={set(f.key)} lock={lock} held={!!edit} />
+            // Another client's words, choices or yes/no take the whole line.
+            return ['number', 'duration', undefined].includes(f.type) ? (
+              <div key={f.key}>{control}</div>
+            ) : (
+              <div key={f.key} className={s.wide}>
+                {control}
+              </div>
+            )
+          }
+          if (lock) return <Field key={f.key} label="Moving time" value={edit ? draft[f.key] || '' : ''} readOnly aria-disabled="true" hint={lock} />
+          return (
+            <Field
+              key={f.key}
+              ref={movingRef}
+              label="Moving time"
+              placeholder="h:mm:ss"
+              autoComplete="off"
+              value={draft[f.key] ?? ''}
+              onChange={(e) => set(f.key)(e.target.value)}
+              onBlur={() => setLeft(true)}
+              error={error && (left || tried) ? error : undefined}
+            />
+          )
+        })}
+      </div>
+      {missing.length > 0 && (
+        <p className={s.error} id={errId} role="alert">
+          <Icons.alert size={16} />
+          {`Fill in ${missing.map((m) => m.label).join(' and ')} to log this ${sport?.noun || 'row'}.`}
+        </p>
+      )}
+      {!edit && images && <Photos images={images} noun={sport?.noun || 'row'} />}
     </div>
   )
 }

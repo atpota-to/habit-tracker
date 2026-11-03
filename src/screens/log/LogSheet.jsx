@@ -18,6 +18,13 @@
 // logs nothing of it, and an edit, seeded from the joined row so the owner
 // sees their private values, passes it on whole for the store to keep where
 // it already is.
+//
+// A workout (D-28, P8.5) is a form logged in its sport's words ("Log a run",
+// "Log the run", "Logged a run"): its columns in the workout's order, its
+// moving time one field taking h:mm:ss (read and written through
+// utils/dataset.js, so the row stores whole seconds), and a time that
+// doesn't read refuses the save with its reason. It asks no start time, so
+// its row is a form row (addRow) like any other.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, DayPicker, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonRow } from '../../ui'
@@ -57,7 +64,8 @@ import { inputText, storedDelta, typedToStored } from '../../utils/figureHelpers
 import { viewerSystem } from '../../utils/units.js'
 import { dayKey } from '../../utils/dates.js'
 import { valuesByDate } from '../../utils/metrics.js'
-import { blankDraft, draftToFields, lastSession, missingRequired, namingField, rowToDraft } from '../../utils/dataset.js'
+import { blankDraft, draftToFields, lastSession, missingRequired, movingError, namingField, rowToDraft } from '../../utils/dataset.js'
+import { sportOf } from '../../utils/workout.js'
 import { heldDraft, lockedKeys, seedWith, unlockedDefs, withoutLocked } from '../../utils/rowLocks.js'
 import { seedFor, sessionTimes, spanMinutes, timeLocked } from '../../utils/timeEntry.js'
 import { rowReading } from '../../utils/boardTiles.js'
@@ -77,7 +85,7 @@ import {
 } from '../../utils/trackerPageLog.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
-import { AmountBody, CountBody, FormBody, MatchBody, RatingBody, SessionBody, YesNoBody, ratingChoices } from './LogBodies.jsx'
+import { AmountBody, CountBody, FormBody, MatchBody, RatingBody, SessionBody, WorkoutBody, YesNoBody, ratingChoices } from './LogBodies.jsx'
 import s from './LogSheet.module.css'
 
 const NUMBER_KINDS = ['amount', 'count', 'rating', 'yesno']
@@ -122,13 +130,13 @@ function emptyWords(reason, trackers, { online = true } = {}) {
  * first row, so a session of several rows names that row ("Same as
  * Thursday’s Squat"); one row is the session ("Same as Thursday").
  */
-function repeatWords(defs, last, today) {
+function repeatWords(defs, last, today, sport = null) {
   const day = weekdayName(last.date || today)
   if (last.rows.length < 2) return `Same as ${day}`
   const namer = namingField(defs)
   const fv = (last.rows[0].value?.fields || []).find((x) => x.key === namer?.key)
   const name = String(fv?.text || fv?.choice || '').trim()
-  return name ? `Same as ${day}’s ${name}` : `Same as ${day}’s first row`
+  return name ? `Same as ${day}’s ${name}` : `Same as ${day}’s first ${sport?.noun || 'row'}`
 }
 
 /** Words for a polite status, filled just after it mounts so they are read once (as ui/Empty's `live`). */
@@ -247,6 +255,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const entries = (tracker && store.entriesByTracker[tracker.uri]) || []
   const entry = rkey ? entries.find((e) => e.rkey === rkey) || null : null
   const kind = logKindOf(tracker)
+  // A workout's sport (P8.5): its words, and its body; null for anything else.
+  const sport = kind === 'form' ? sportOf(tracker) : null
   // A form's private columns that can't be written here, with their reason.
   const locks = usePrivateInputLocks(tracker, kind === 'form' ? entry : null)
   const color = tracker ? colorIdOf(tracker) : 'grey'
@@ -258,6 +268,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const inputRef = useRef(null)
   const noteRef = useRef(null)
   const stepRef = useRef(null)
+  // A workout's moving time, focused when a save is refused because it doesn't read.
+  const movingRef = useRef(null)
 
   // ---- which day
   const today = dayKey(now)
@@ -303,7 +315,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // goes to the public repo's blobs and is shown by a public URL.
   const listKind = ['note', 'composer', 'choice'].includes(kind)
   const inSpace = !!spaceOf(tracker)
-  const images = useImageDrafts({ noun: kind === 'form' ? 'a row' : 'an entry', disabled: edit || listKind || inSpace })
+  const images = useImageDrafts({ noun: kind === 'form' ? `a ${sport?.noun || 'row'}` : 'an entry', disabled: edit || listKind || inSpace })
   const photos = useJournalPhotos({ entry: listKind ? entry : null, disabled: !listKind || inSpace })
   useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && (touched || images.drafts.length > 0 || photos.changed))
   const touch = (set) => (...args) => {
@@ -406,6 +418,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // The required check and "anything to save" skip a locked column.
   const openDefs = unlockedDefs(defs, locks)
   const missing = kind === 'form' ? missingRequired(openDefs, draft, { tracker, seed: draftSeed }) : []
+  // A workout's moving time that doesn't read refuses the save, with its reason.
+  const movingErr = sport ? movingError(openDefs, draft, { tracker }) : ''
   const sessionSecs = spanMinutes(session.startMin, session.endMin) * 60
   let canSave = !!tracker && !refusal && !!date && !busy
   if (kind === 'rating') canSave = canSave && rating != null
@@ -415,7 +429,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // (composerBlocker under the words); more than four photos can't save.
   const blocker = listKind ? composerBlocker(kind, { text, choice }) : ''
   if (listKind) canSave = canSave && photos.total <= JOURNAL_LIMITS.photos
-  if (kind === 'form') canSave = canSave && draftToFields(openDefs, draft, { tracker, seed: draftSeed }).length > 0
+  // A moving time typed so it doesn't read keeps the button live, so pressing it says why.
+  if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, { tracker, seed: draftSeed }).length > 0 || !!movingErr)
   if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '')
   if (kind === 'session') canSave = canSave && (timeLocked(!!entry, session.touched) || sessionSecs > 0)
 
@@ -439,6 +454,10 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const save = async () => {
     setTried(true)
     if (!canSave) return
+    if (kind === 'form' && movingErr) {
+      movingRef.current?.focus()
+      return
+    }
     if (kind === 'form' && missing.length) return
     if (blocker) {
       noteRef.current?.focus()
@@ -481,14 +500,14 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
         const fields = draftToFields(defs, draft, { tracker, seed: draftSeed })
         if (entry) {
           const res = await editRow(tracker, entry, { fields, note })
-          if (res?.ok) done('Saved the row')
+          if (res?.ok) done(sport ? `Saved the ${sport.noun}` : 'Saved the row')
         } else {
           const imgs = await images.upload()
           // A new row logs nothing of a locked column: there is nothing held to keep.
           const res = await addRow(tracker, { fields: withoutLocked(fields, locks), date, note, images: imgs })
           if (res?.ok) {
             images.clear()
-            done(`Logged ${name}`)
+            done(sport ? `Logged a ${sport.noun}` : `Logged ${name}`)
           }
         }
       } else if (kind === 'session') {
@@ -653,7 +672,32 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               photosLocked={inSpace ? SPACE_PHOTOS : ''}
             />
           )}
-          {kind === 'form' && (
+          {kind === 'form' && sport && (
+            <WorkoutBody
+              tracker={tracker}
+              draft={draft}
+              setDraft={touch(setDraft)}
+              images={images}
+              edit={!!entry}
+              missing={tried ? missing : []}
+              error={movingErr}
+              tried={tried}
+              movingRef={movingRef}
+              locks={locks}
+              onRepeat={
+                !entry && lastSession(entries).rows.length
+                  ? () => {
+                      const row = lastSession(entries).rows[0]
+                      setDraftSeed(row)
+                      // A locked column stays empty: the new row logs nothing of it.
+                      touch(setDraft)(heldDraft(rowToDraft(defs, row, { tracker }), blankDraft(defs), locks))
+                    }
+                  : null
+              }
+              repeatLabel={repeatWords(defs, lastSession(entries), today, sport)}
+            />
+          )}
+          {kind === 'form' && !sport && (
             <FormBody
               tracker={tracker}
               draft={draft}

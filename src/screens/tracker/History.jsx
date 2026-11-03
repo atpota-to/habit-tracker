@@ -14,7 +14,9 @@
 // available here."), never rows that read as if nothing was logged there
 // (architecture rule 9; hooks/usePrivateInputLocks.js#usePrivatePartsHold).
 // On the page the line is left to a metric tile that reads a private
-// column, which says it already (one fact, one place).
+// column, which says it already (one fact, one place). A workout's row
+// reads as one line (trackerPage.js#historyItems, workout.js#rowFigure:
+// "10.2 km · 52:10 · 5:07 /km"), breaking only between its parts.
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Menu, Section } from '../../ui'
@@ -40,6 +42,7 @@ import { metricReadsPrivate } from '../../utils/fieldPrivacy.js'
 import { isBrokenMetric, metricsOf } from '../../utils/trackerMetrics.js'
 import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
 import { refusalFor } from '../../utils/trackerPageLog.js'
+import { countWords, isWorkout, sportOf } from '../../utils/workout.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import EntryImages from './EntryImages.jsx'
 import { focusRowAt } from './focusRow.js'
@@ -49,6 +52,14 @@ import Journal from './journal/Journal.jsx'
 import s from './Tracker.module.css'
 
 const ACTIONS = { clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession, toggleMilestone, restoreEntry }
+
+// A workout's line breaks only between its parts ("10.2 km · 52:10 ·" then
+// "5:07 /km"), never inside one, so a pace's "/km" never stands alone.
+const keepParts = (text) =>
+  String(text)
+    .split(' · ')
+    .map((part) => part.replace(/ /g, '\u00a0'))
+    .join(' · ')
 
 // The line under History's head while a form's private values aren't in
 // its rows is utils/trackerPage.js#privateHistoryNote (check-trackers).
@@ -100,6 +111,7 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
   // says why.
   const canChange = editable && !(substrateOf(tracker) === 'number' && hasConnection(tracker))
   const substrate = substrateOf(tracker)
+  const workout = isWorkout(tracker)
   const remove = async (it, index) => {
     const entry = it.entry
     const list = listRef.current
@@ -134,7 +146,7 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
             </span>
             <span className={s.what}>
               {it.title && <span className={s.entryTitle}>{it.title}</span>}
-              {it.reading && <span className={s.reading}>{it.reading}</span>}
+              {it.reading && <span className={s.reading}>{workout ? keepParts(it.reading) : it.reading}</span>}
               {it.text && <span className={s.text}>{compact && it.text.length > 120 ? `${it.text.slice(0, 119)}…` : it.text}</span>}
               {it.flag && <span className={s.flag}>{it.flag}</span>}
               {!compact && it.images.length > 0 && <EntryImages did={did} images={it.images} />}
@@ -206,8 +218,10 @@ export function FullHistory({ tracker, entries, now, headingLevel = 2 }) {
   // No entries: the line alone (the page's title is History), not "0 entries" over it.
   if (!all.length) return <p className={s.note}>Nothing logged yet.</p>
   const held = privateHistoryNote(tracker, partsHold)
+  // A workout counts in its sport's nouns ("11 runs").
+  const title = isWorkout(tracker) ? countWords(all.length, sportOf(tracker)) : `${all.length} ${all.length === 1 ? 'entry' : 'entries'}`
   return (
-    <Section title={`${all.length} ${all.length === 1 ? 'entry' : 'entries'}`} headingLevel={headingLevel}>
+    <Section title={title} headingLevel={headingLevel}>
       {held && <p className={s.note}>{held}</p>}
       <div ref={wrapRef}>
         <HistoryList tracker={tracker} items={items} />

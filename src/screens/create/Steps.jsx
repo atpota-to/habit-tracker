@@ -8,11 +8,17 @@
 // so when step 4 makes it Public the line under Who can see it names the
 // columns that go public with it (`ColumnsFollowNote`), which their cards,
 // two steps back, can't show from here.
-import { useId, useMemo, useState } from 'react'
+//
+// A workout (D-28, P8.5; no artboard, built from ChoiceGroup and ChoiceCard
+// as the kinds are) asks its sport in step 1, under the kinds (`SportGrid`:
+// the six as tiles, words only), so there are still four steps; choosing
+// one seeds the sport's template (trackerForm.pickSport).
+import { useEffect, useId, useMemo, useState } from 'react'
 import { ChoiceCard, ChoiceGroup, Icons, List, ListRow, RowIcon, SearchField } from '../../ui'
 import { focusSearch, useShortcuts } from '../../app/keyboard.js'
 import { PRESETS } from '../../constants/onboardingPresets.js'
-import { AUTO_KIND, KINDS, columnsFollowWords, columnsFollowingTracker, draftFromIdea, ideaWords, kindById, kindOf, pickKind, searchIdeas } from '../../utils/trackerForm.js'
+import { AUTO_KIND, KINDS, columnsFollowWords, columnsFollowingTracker, draftFromIdea, ideaWords, kindById, kindOf, pickKind, pickSport, searchIdeas } from '../../utils/trackerForm.js'
+import { SPORTS } from '../../utils/workout.js'
 import { colorIdOf, draftAsTracker } from '../../utils/trackerGlyph.js'
 import { ColourField, NameField, PromptField } from '../tracker/settings/DetailsFields.jsx'
 import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
@@ -52,8 +58,33 @@ export function KindGrid({ c, legend = 'Kind of tracker', ...rest }) {
   )
 }
 
+/**
+ * A workout's sport (D-28), after A workout is chosen: the six as tiles, in
+ * words, one row high (no icon to sit over). Choosing one seeds its template
+ * (name, columns, metrics); choosing another later re-seeds them, keeping a
+ * name that was typed. It appears under the kinds, so while none is chosen
+ * it is brought into view as it appears (clear of the foot: the page's
+ * scroll-padding), never moving focus.
+ */
+export function SportGrid({ c, legend = 'Sport', ...rest }) {
+  const sport = c.draft.config?.sport ?? null
+  useEffect(() => {
+    if (sport) return
+    document.querySelector('[data-sport-grid]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    // Only as it appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return (
+    <ChoiceGroup legend={legend} layout="grid" className={s.sportGrid} value={sport} onChange={(id) => c.setDraft((d) => pickSport(d, id))} data-sport-grid="" {...rest}>
+      {SPORTS.map((sp) => (
+        <ChoiceCard key={sp.id} layout="tile" value={sp.id} title={sp.label} className={s.sportTile} />
+      ))}
+    </ChoiceGroup>
+  )
+}
+
 /** Step 1 (D7): what to track, in plain words, or an idea to start from. */
-export function KindStep({ c, onIdea, kindProps }) {
+export function KindStep({ c, onIdea, kindProps, sportProps }) {
   const [query, setQuery] = useState('')
   const ideasId = useId()
   const ideas = useMemo(() => searchIdeas(query, PRESETS, 6), [query])
@@ -104,6 +135,7 @@ export function KindStep({ c, onIdea, kindProps }) {
         </section>
       )}
       <KindGrid c={c} {...kindProps} />
+      {kindOf(c.draft) === 'workout' && <SportGrid c={c} {...sportProps} />}
     </>
   )
 }
@@ -164,7 +196,7 @@ export function folderProps(c) {
  * step 4 draws what it did. The rule is trackerForm.columnsFollowingTracker.
  */
 export function followingColumns(c) {
-  const rows = kindOf(c?.draft) === 'form' ? c.draft.config?.fields : []
+  const rows = ['form', 'workout'].includes(kindOf(c?.draft)) ? c.draft.config?.fields : []
   return columnsFollowingTracker(rows, { visibility: c?.defaultVisibility, inSpace: false, privateOffered: !!c?.form?.privacy?.privateOffered })
 }
 

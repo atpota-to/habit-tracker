@@ -58,6 +58,7 @@ import {
 } from './figures.js'
 import { inputText, storedDelta, typedToStored } from './figureHelpers.js'
 import { fieldVisibility, hasFieldVisibility, trackerVisibility } from './fieldPrivacy.js'
+import { sportOf } from './workout.js'
 import { SPACE_COPY } from '../constants/spaces.js'
 
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -401,7 +402,8 @@ export function presetWrite(tracker, preset) {
 /**
  * The sheet's primary button: "Log 5.9 km", "Set to 6 glasses", "Log Good",
  * "Log done", "Log 45m", "Log it". `tracker`: a measured amount's `value` is
- * a display number, read at its unit's places ("Log 5.23 km", "Log 3.25 mi").
+ * a display number, read at its unit's places ("Log 5.23 km", "Log 3.25 mi");
+ * a workout's row is its sport's ("Log the run", "Save the run", P8.5).
  */
 export function logLabel(kind, { value, unit = '', scale = 0, plan = null, word = '', yes = null, seconds = null, edit = false, tracker = null } = {}) {
   const verb = edit ? 'Save' : 'Log'
@@ -418,15 +420,20 @@ export function logLabel(kind, { value, unit = '', scale = 0, plan = null, word 
   if (kind === 'yesno') return yes == null ? verb : `${verb} ${yes ? 'done' : 'not done'}`
   if (kind === 'session') return seconds ? `${verb} ${formatDurationPadded(seconds)}` : verb
   if (kind === 'match') return edit ? 'Save' : 'Log the match'
-  if (kind === 'form') return edit ? 'Save the row' : 'Log the row'
+  if (kind === 'form') {
+    const noun = sportOf(tracker)?.noun || 'row'
+    return edit ? `Save the ${noun}` : `Log the ${noun}`
+  }
   return edit ? 'Save' : 'Log it'
 }
 
 // The sheet's title, in the words of the control that opened it (the list's
-// Rate and Note, the page's Add past): "Log Run", "Rate Mood", "Add a note to
-// Garden log".
+// Rate and Note, the page's Add past, a workout's "Log a run"): "Log Run",
+// "Rate Mood", "Add a note to Garden log".
 function titleFor(tracker, name) {
   const kind = logKindOf(tracker)
+  const noun = kind === 'form' ? sportOf(tracker)?.noun : null
+  if (noun) return `Log a ${noun}`
   if (kind === 'rating') return `Rate ${name}`
   if (kind === 'note') return `Add a note to ${name}`
   if (kind === 'composer') return `Write in ${name}`

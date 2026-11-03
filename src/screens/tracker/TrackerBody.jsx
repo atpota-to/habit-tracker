@@ -1,12 +1,13 @@
 // A tracker's body (P4.3; D6, the DD3 inspector): its metrics (P8.2, D-26),
 // the month of days logged, where it is asked and who can see it, the part
-// that fits what it tracks (a week in figures, today's sessions, the last
-// workout, the record of a game, a project's steps) and its history. The
-// page (Tracker.jsx) draws it under the coloured head; the board's inspector
-// draws it compact under a light figure. A metric tile that prints what
-// the head prints is left out, and the month's total and the week's figures
-// a tile prints yield to it (one fact, one place: metricTiles,
-// metricYields); a tracker with no metrics draws exactly as before. A
+// that fits what it tracks (a week in figures, today's sessions, a form's
+// last session, a workout's best (WorkoutParts, P8.5), the record of a game,
+// a project's steps) and its history. The page (Tracker.jsx) draws it under
+// the coloured head; the board's inspector draws it compact under a light
+// figure. A metric tile that prints what the head prints is left out, and
+// the month's total and the week's figures a tile prints yield to it (one
+// fact, one place: metricTiles, metricYields); a tracker with no metrics
+// draws exactly as before. A
 // metric reading a private column (P8.3, D-26) waits, its figure a block,
 // until this session has read the private parts (state.partsAt) or the rows
 // already carry them (the snapshot's), so it never says "Nothing this week"
@@ -46,6 +47,7 @@ import {
   weekStats,
 } from '../../utils/trackerPage.js'
 import { metricsOf } from '../../utils/trackerMetrics.js'
+import { isWorkout } from '../../utils/workout.js'
 import { metricReadsPrivate } from '../../utils/fieldPrivacy.js'
 import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
 import { dayKey, shortDate } from '../../utils/dates.js'
@@ -59,6 +61,7 @@ import TimeParts, { TimeTop } from './time/TimeParts.jsx'
 import GameParts, { GameTop } from './game/GameParts.jsx'
 import ProjectSteps from './project/ProjectSteps.jsx'
 import MetricTiles from './MetricTiles.jsx'
+import WorkoutParts from './WorkoutParts.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
@@ -85,11 +88,11 @@ export function TrackerFigure({ tracker, entries, now, ctx, liveSeconds }) {
   )
 }
 
-function MonthSection({ tracker, entries, now, compact, headingLevel, withoutTotal = false }) {
+function MonthSection({ tracker, entries, now, compact, headingLevel, withoutTotal = false, ctx }) {
   const [anchor, setAnchor] = useState(() => now)
   // Only the month a tile reads (this one) leaves its total to the tile.
   const thisMonth = dayKey(anchor).slice(0, 7) === dayKey(now).slice(0, 7)
-  const m = monthModel(tracker, entries, anchor, now, { withoutTotal: withoutTotal && thisMonth })
+  const m = monthModel(tracker, entries, anchor, now, { withoutTotal: withoutTotal && thisMonth, ctx })
   const current = m.key === dayKey(now).slice(0, 7)
   const title = `${m.name}${m.year !== now.getFullYear() ? ` ${m.year}` : ''}`
   return (
@@ -253,6 +256,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   const partsState = usePartsState()
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   const substrate = substrateOf(tracker)
+  const workout = isWorkout(tracker)
   const props = { tracker, entries, now, headingLevel, compact }
   // The running clock counts toward a time tracker's metrics, in its category.
   const liveSeconds = liveFor(tracker.uri)
@@ -268,7 +272,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
         ? metricTiles(tracker, entries, {
             now,
             live,
-            skip: figureSpec(tracker, entries, { now, where: 'head', liveSeconds }),
+            skip: figureSpec(tracker, entries, { now, where: 'head', liveSeconds, ctx }),
             wait: partsHold === 'loading' ? readsPrivate : null,
             unavailable: partsHold === 'unavailable' ? readsPrivate : null,
           })
@@ -286,11 +290,11 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
       {substrate === 'game' && <GameTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
       {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
       <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
-      {substrate !== 'project' && <MonthSection {...props} withoutTotal={yields.monthTotal} />}
+      {substrate !== 'project' && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} />}
       <AboutRows tracker={tracker} editable={editable} />
       {substrate === 'number' && !compact && <NumberWeek {...props} without={yields.weekRows} />}
       {substrate === 'time' && <TimeParts {...props} />}
-      {substrate === 'dataset' && !compact && <DatasetParts {...props} tiles={tiles} />}
+      {substrate === 'dataset' && !compact && (workout ? <WorkoutParts {...props} tiles={tiles} ctx={ctx} /> : <DatasetParts {...props} tiles={tiles} />)}
       {substrate === 'game' && <GameParts {...props} />}
       {history && substrate !== 'project' && <History tracker={tracker} entries={entries} now={now} compact={compact} headingLevel={headingLevel} />}
     </div>

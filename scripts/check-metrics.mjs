@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url'
 import * as X from '../src/utils/trackerMetrics.js'
 import { deriveGoalStatus } from '../src/utils/goals.js'
 import { TEMPLATE_KEYS, templateFromTracker } from '../src/utils/challenge.js'
-import { metricTiles } from '../src/utils/trackerPage.js'
+import { figureSpec, metricTiles, metricYields, repeatsFigure } from '../src/utils/trackerPage.js'
+import { defaultMetrics } from '../src/utils/workout.js'
 import { metricShownToOthers, viewerRows } from '../src/utils/fieldPrivacy.js'
 import { setUnitsViewer } from '../src/utils/units.js'
 
@@ -705,6 +706,37 @@ group('workouts (P8.5): a swim’s pace per 100 m or 100 yd, a row’s per 500 m
         }
       }
     }
+  }
+})
+
+group('workouts on the page (P8.5): the head’s two figures, the month’s distance', () => {
+  // A workout's head prints this week's distance and its count (trackerPage
+  // figureSpec, an array), so its default tiles for those yield and Pace
+  // this month and the longest show; a month's distance tile takes the
+  // month heading's total (metricYields). check-trackers has the rest.
+  setUnitsViewer({ system: 'metric', did: ME })
+  try {
+    const runner = workout('run', 'Running', { metrics: defaultMetrics('run') })
+    const runs = [lap('2026-10-13', 10200, 3130), lap('2026-10-15', 7300, 2190), lap('2026-10-05', 21100, 6600)]
+    const head = figureSpec(runner, runs, { now: NOW, where: 'head' })
+    eq(head, [
+      { basis: 'field', field: 'distance', aggregation: 'sum', period: 'week', choice: null },
+      { basis: 'count', aggregation: 'count', period: 'week', choice: null },
+    ], 'the head: the week’s distance and its count')
+    eq(figureSpec(runner, runs, { now: NOW, where: 'row' }), head[0], 'the row: the week’s distance')
+    const byKey = Object.fromEntries(runner.value.metrics.map((m) => [m.key, m]))
+    eq(Object.keys(byKey).map((k) => repeatsFigure(head, byKey[k])), [true, false, false, true], 'the distance and count defaults repeat it; pace and the longest don’t')
+    ok(!repeatsFigure(head[0], { basis: 'field', field: 'hr', aggregation: 'sum', period: 'week' }), 'another column never repeats a column’s figure')
+    ok(repeatsFigure(head[1], { basis: 'count', period: 'week' }), 'a count of rows is a count whatever its aggregation says')
+    const tiles = metricTiles(runner, runs, { now: NOW, skip: head })
+    eq(tiles.map((t) => [t.key, t.text]), [['pace-this-month', one(runner, runs, byKey['pace-this-month']).text], ['longest-run', '21.1 km']], 'the tiles left')
+    eq(metricYields(runner, tiles), { monthTotal: false, weekRows: [] }, 'the defaults leave the month heading whole')
+    const month = { key: 'km-month', label: 'This month’s distance', basis: 'field', field: 'distance', aggregation: 'sum', period: 'month' }
+    const withMonth = workout('run', 'Running', { metrics: [...defaultMetrics('run'), month] })
+    eq(metricYields(withMonth, metricTiles(withMonth, runs, { now: NOW, skip: head })).monthTotal, true, 'a month’s distance tile takes its total')
+    eq(metricYields(ride(), metricTiles(ride(), [], { now: NOW })).monthTotal, false, 'a plain form’s heading has no total to give')
+  } finally {
+    setUnitsViewer({ system: null, did: null })
   }
 })
 

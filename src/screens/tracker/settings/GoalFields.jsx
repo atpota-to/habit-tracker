@@ -5,6 +5,8 @@
 // row count, a column or a total).
 // A measured amount or column (D-24) sets its goal in its owner's unit, at
 // that unit's step and places; the goal is stored in the base unit.
+// A workout's (D-28) counts its sport's nouns ("Runs", "10 runs") and its
+// Reach starts on a weekly distance (trackerForm.defaultGoal).
 import { useCallback, useId, useMemo, useRef } from 'react'
 import { ChoiceCard, ChoiceGroup, FieldLabel, Segmented, Select, Stepper } from '../../../ui'
 import { useGoalForm } from '../../../hooks/useGoalForm.js'
@@ -14,6 +16,7 @@ import { formatNum } from '../../../utils/format.js'
 import { toStored } from '../../../utils/scale.js'
 import { displayToRecord } from '../../../utils/figures.js'
 import { formatNumberIn } from '../../../utils/units.js'
+import { isWorkout, sportOf } from '../../../utils/workout.js'
 import s from './Form.module.css'
 
 const AGG_WORDS = { sum: 'in total', mean: 'on average', latest: 'latest one' }
@@ -51,16 +54,24 @@ export function nudges(step, unit) {
   return { lessLabel: `${one} less`, moreLabel: `${one} more` }
 }
 
-/** A goal of `type` to start on, for this tracker's shape (a form's binds its first number). */
+// What a form's figures read against: its columns and totals, and a
+// workout's mode and sport (its distance in the sport's units, D-28).
+const figureSpec = (shape) => (isWorkout(shape) ? { entryMode: 'workout', sport: shape.sport, fields: shape.fields, rollups: shape.rollups } : { fields: shape.fields, rollups: shape.rollups })
+
+/** A goal of `type` to start on, for this tracker's shape (a form's binds its first number; a workout's Reach, a weekly distance). */
 export function startGoal(type, shape) {
   if (type === 'none') return null
+  if (shape.substrate === 'dataset' && type === 'reach' && isWorkout(shape)) {
+    const weekly = defaultGoal('reach', shape)
+    if (weekly) return weekly
+  }
   if (shape.substrate === 'dataset' && type !== 'streak') {
-    const opt = bindingOptions(shape.fields, shape.rollups, type)[0]
+    const opt = bindingOptions(shape.fields, shape.rollups, type, shape)[0]
     if (!opt) return null
     const bind = { basis: opt.basis, ...(opt.key ? { key: opt.key } : {}) }
     const sc = opt.scale || 0
     // A measured column or total starts in its owner's unit (10 kg, or 10 lb), stored in base at the goal's scale.
-    const real = (n) => (opt.figure ? toStored(displayToRecord({ fields: shape.fields, rollups: shape.rollups }, n, { ...opt.figure, owner: true }) ?? 0, sc) : toStored(n, sc))
+    const real = (n) => (opt.figure ? toStored(displayToRecord(figureSpec(shape), n, { ...opt.figure, owner: true }) ?? 0, sc) : toStored(n, sc))
     if (type === 'reach') return opt.basis === 'count' ? { type, ...bind, targetValue: 10 } : { type, ...bind, aggregation: 'sum', direction: 'increase', targetValue: real(10), period: 'week', scope: 'current' }
     if (type === 'range') return { type, ...bind, min: real(1), max: real(10) }
     return { type, ...bind, targetValue: real(10), direction: 'decrease', cadence: { frequency: 'daily' } }
@@ -76,7 +87,10 @@ export function measuredStepper(ctx) {
   return { step: ctx.step, decimals: ctx.decimals, format: (v) => formatNumberIn(v, ctx.unit, { trim: true }) }
 }
 
-function Amount({ gf, ctx, label }) {
+// What a count of rows counts: a workout's sport's nouns ("runs"), else rows.
+const rowNoun = (shape) => (isWorkout(shape) ? sportOf(shape).plural : 'rows')
+
+function Amount({ gf, ctx, label, rowsUnit = 'rows' }) {
   const { form, set, isCount, isTime } = gf
   if (isTime) {
     return (
@@ -92,7 +106,7 @@ function Amount({ gf, ctx, label }) {
       </div>
     )
   }
-  const unit = isCount ? (ctx.substrate === 'game' ? 'games' : ctx.substrate === 'dataset' ? 'rows' : 'entries') : ctx.unit || undefined
+  const unit = isCount ? (ctx.substrate === 'game' ? 'games' : ctx.substrate === 'dataset' ? rowsUnit : 'entries') : ctx.unit || undefined
   const m = !isCount && measuredStepper(ctx)
   const step = m ? m.step : isCount || !ctx.scale ? 1 : ctx.bounds ? 0.5 : 0.5
   const value = Number(form.targetValue) || 0
@@ -115,7 +129,7 @@ function Amount({ gf, ctx, label }) {
 }
 
 function GoalParams({ type, goal, onChange, onNormalize, shape }) {
-  const binding = shape.substrate === 'dataset' && type !== 'streak' ? resolveBinding(goal, shape.fields, shape.rollups) : null
+  const binding = shape.substrate === 'dataset' && type !== 'streak' ? resolveBinding(goal, shape.fields, shape.rollups, shape) : null
   const ctx = goalContext({ type, substrate: shape.substrate, inputMethod: shape.inputMethod, scale: shape.scale, unit: shape.unit, rating: shape.rating, binding, spec: shape })
   // The form emits the goal it read as soon as it mounts: a stored goal in
   // the form's own words (a default scope, an explicit direction). That first
@@ -133,7 +147,8 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
   const gf = useGoalForm(ctx, goal, emit)
   const { form, set } = gf
   const freqId = useId()
-  const bindOpts = ctx.needsBinding ? bindingOptions(shape.fields, shape.rollups, type) : []
+  const bindOpts = ctx.needsBinding ? bindingOptions(shape.fields, shape.rollups, type, shape) : []
+  const rowsUnit = rowNoun(shape)
 
   // A goal bound to a column or a total that is gone shows "Choose", so
   // picking any option (the first included) rebinds it.
@@ -180,7 +195,7 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
     return (
       <div className={s.params}>
         {bind}
-        <Amount gf={gf} ctx={ctx} label="The amount to reach" />
+        <Amount gf={gf} ctx={ctx} label="The amount to reach" rowsUnit={rowsUnit} />
         {!gf.isCount && agg === 'sum' && (
           <Segmented kind="radio" label="Over" surface="sunken" value={form.sumPeriod || 'all'} items={gf.isTime ? SUM_PERIODS.filter((p) => p.value !== 'all') : SUM_PERIODS} onChange={(sumPeriod) => set({ sumPeriod })} />
         )}
@@ -220,7 +235,7 @@ function GoalParams({ type, goal, onChange, onNormalize, shape }) {
   return (
     <div className={s.params}>
       {bind}
-      <Amount gf={gf} ctx={ctx} label="The most" />
+      <Amount gf={gf} ctx={ctx} label="The most" rowsUnit={rowsUnit} />
       <div className={s.group}>
         <FieldLabel id={freqId}>Each</FieldLabel>
         <Segmented kind="radio" labelledBy={freqId} surface="sunken" value={form.frequency} items={FREQ_ITEMS} onChange={(frequency) => set({ frequency })} />
@@ -240,7 +255,7 @@ export default function GoalFields({ draft, goal, onChange, onNormalize, legend 
   const kinds = goalKindsFor(shape.substrate, shape.inputMethod)
   if (!kinds.length) return <p className={s.note}>A project's goal is to finish its steps, so it needs no other.</p>
   const type = goal?.type || 'none'
-  const canBind = (k) => shape.substrate !== 'dataset' || k === 'none' || k === 'streak' || bindingOptions(shape.fields, shape.rollups, k).length > 0
+  const canBind = (k) => shape.substrate !== 'dataset' || k === 'none' || k === 'streak' || bindingOptions(shape.fields, shape.rollups, k, shape).length > 0
   return (
     <ChoiceGroup
       legend={legend}

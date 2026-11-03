@@ -13,6 +13,8 @@
 // A measured amount (D-24, P8.1) prints in its reader's units through the
 // figures adapter (utils/figures.js); what is kept, the pace and the sums stay
 // record numbers in the base unit. A free-text unit prints as it always has.
+// A workout (P8.5, D-28) is a form whose rows are counted in its sport's
+// nouns ("Done, 2 runs", "3 runs": utils/workout.js#countWords).
 
 import { fromStored } from './scale.js'
 import { habitTarget } from './metrics.js'
@@ -23,6 +25,7 @@ import { formatDurationPadded } from './duration.js'
 import { projectSteps } from './project.js'
 import { isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
+import { countWords, isWorkout, sportOf } from './workout.js'
 
 const scaleOf = (t) => t?.value?.scale || 0
 
@@ -158,7 +161,11 @@ function cellFor(tracker, list) {
   }
   const n = list.length
   if (substrate === 'list') return { mark: 'note', figure: '', text: n === 1 ? 'A note' : plural(n, 'note', 'notes') }
-  if (substrate === 'dataset') return { mark: 'done', figure: '', text: n === 1 ? 'Done' : `Done, ${plural(n, 'row', 'rows')}` }
+  if (substrate === 'dataset') {
+    // A workout's rows are its sport's ("Done, 2 runs").
+    const rows = isWorkout(tracker) ? countWords(n, sportOf(tracker)) : plural(n, 'row', 'rows')
+    return { mark: 'done', figure: '', text: n === 1 ? 'Done' : `Done, ${rows}` }
+  }
   if (substrate !== 'number') return { mark: 'figure', figure: `${n}`, text: `${n} played` }
   const scale = scaleOf(tracker)
   const unit = tracker.value?.unit || ''
@@ -212,6 +219,7 @@ function dailyRun(tracker, entries, now, ctx) {
  *   an amount or a time, no goal   the total: "21 glasses", "4h 31m"
  *   a list                         "2 notes", "No notes"
  *   a dataset, no count goal       "2 sessions"
+ *   a workout, no count goal       "3 runs" (its rows, in its sport's nouns)
  *   a game                         "3 played · 1 won"
  *   a project                      "2 of 4 steps" (linked steps from `ctx`)
  *   any other goal                 "4 of 6 days"
@@ -247,6 +255,8 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
     if (g?.type === 'reach' && g.basis === 'count' && freq === 'weekly' && g.targetValue != null) {
       return `${within.length} of ${fmtShort(Number(g.targetValue) || 0)}`
     }
+    // A workout counts its rows in its sport's nouns ("3 runs"), as its row does.
+    if (isWorkout(tracker)) return within.length ? countWords(within.length, sportOf(tracker)) : ''
     const sessions = new Set(within.map((e) => e.value?.date)).size
     return sessions ? plural(sessions, 'session', 'sessions') : ''
   }

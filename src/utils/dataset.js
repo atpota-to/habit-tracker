@@ -47,6 +47,17 @@
 // before. `fieldsToRows` carries a stored 'unlisted' or 'private' onto the
 // row and nothing else, so a row without it keeps today's shape; `newField`
 // never has the key. What the visibility means is utils/fieldPrivacy.js.
+//
+// Workouts (D-28, P8.5): a workout's moving time (workout.js#isMovingField:
+// its `moving` duration column) is typed and read as a clock ("52:10",
+// "1:02:05"), never as "3,130 s". This file is its one chokepoint:
+// `rowToDraft` gives the clock text (workout.movingText), `draftToFields`
+// reads it back with workout.parseMoving, `movingError` says when it
+// doesn't read, and `fieldDisplay`, `fieldFigure`, `fieldHead`,
+// `fieldKeyLine` and `bestPerField` print it without a unit. Every one of
+// them takes the tracker for it, as for a measured column; without one, and
+// for every column that isn't a workout's moving time (a plain form's 's'
+// duration included), they read exactly as before.
 
 import { fromStored, toStored } from './scale.js'
 import { formatNum } from './format.js'
@@ -56,6 +67,7 @@ import { generateRkey } from './tid.js'
 import { DIMENSIONS, decimalsFor, isDimension, isUnitOf, measureFields, pickedUnit, viewerSystem } from './units.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, storedToDisplayNumber } from './figures.js'
 import { inputText, typedToStored } from './figureHelpers.js'
+import { isMovingField, movingText, parseMoving } from './workout.js'
 
 /** The field types a rollup or a goal can read as a number. */
 export const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration', 'toggle']
@@ -80,6 +92,16 @@ const round2 = (n) => Math.round(n * 100) / 100
 
 // The column visibilities a record writes (P8.3): absent means public.
 const HIDDEN_VISIBILITIES = new Set(['unlisted', 'private'])
+
+// A workout's moving time (P8.5) is whole seconds (unit s, scale 0); another
+// client's column in minutes or hours still reads and writes true.
+const SECONDS_PER = { s: 1, sec: 1, secs: 1, second: 1, seconds: 1, min: 60, mins: 60, minute: 60, minutes: 60, h: 3600, hr: 3600, hrs: 3600, hour: 3600, hours: 3600 }
+const secondsPer = (f) => SECONDS_PER[String(f?.unit || 's').trim().toLowerCase()] ?? 1
+const movingSeconds = (f, stored) => fromStored(Number(stored) || 0, f?.scale || 0) * secondsPer(f)
+const movingStored = (f, seconds) => toStored(seconds / secondsPer(f), f?.scale || 0)
+
+/** The words under a moving time that doesn't read (movingError). */
+export const MOVING_ERROR = 'Moving time needs h:mm:ss, mm:ss or minutes.'
 
 /** A field's stored key from its name: lowercase, underscores, at most 64 characters. */
 export function slug(s) {
@@ -355,7 +377,8 @@ export function blankDraft(fields = []) {
 /**
  * A stored row → the composer draft (figures as real-valued strings). A
  * measured column's figure is in the reader's unit at its places (`tracker`
- * holds the column), ungrouped so it reads back as a number.
+ * holds the column), ungrouped so it reads back as a number. A workout's
+ * moving time is its clock text ("52:10", "1:02:05").
  */
 export function rowToDraft(fields = [], entry, { tracker = null } = {}) {
   const byKey = {}
@@ -367,6 +390,7 @@ export function rowToDraft(fields = [], entry, { tracker = null } = {}) {
     else if (f.type === 'text') d[f.key] = fv?.text || ''
     else if (f.type === 'choice') d[f.key] = fv?.choice || ''
     else if (fv?.value == null) d[f.key] = ''
+    else if (isMovingField(tracker, f)) d[f.key] = movingText(movingSeconds(f, fv.value))
     else if (isMeasured(tracker, { field: f.key })) {
       d[f.key] = inputText(tracker, storedToDisplayNumber(tracker, fv.value, { field: f.key }), { field: f.key })
     } else d[f.key] = String(fromStored(Number(fv.value) || 0, f.scale || 0))
@@ -379,13 +403,22 @@ export function rowToDraft(fields = [], entry, { tracker = null } = {}) {
  * choices and blank figures are left out; a yes/no is always 0 or 1. A
  * measured column's figure is typed in the reader's unit and stored in the
  * base unit (`tracker` holds the column); `seed` is the entry the draft came
- * from, so a figure left as it read keeps its exact stored value.
+ * from, so a figure left as it read keeps its exact stored value. A
+ * workout's moving time is read with workout.parseMoving ("52:10" → 3130
+ * seconds) and left out when it doesn't read (movingError says so).
  */
 export function draftToFields(fields = [], draft = {}, { tracker = null, seed = null } = {}) {
   const out = []
   for (const f of fields) {
     const val = draft[f.key]
-    if (f.type === 'toggle') out.push({ key: f.key, value: val ? 1 : 0 })
+    if (isMovingField(tracker, f)) {
+      const secs = parseMoving(val)
+      if (secs == null) continue
+      const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
+      // A time left as it read keeps its exact stored figure (another client's minutes).
+      const kept = seedFv && seedFv.value != null && movingText(movingSeconds(f, seedFv.value)) === String(val).trim() ? Number(seedFv.value) : null
+      out.push({ key: f.key, value: kept ?? movingStored(f, secs) })
+    } else if (f.type === 'toggle') out.push({ key: f.key, value: val ? 1 : 0 })
     else if (f.type === 'text') {
       if (String(val ?? '').trim()) out.push({ key: f.key, text: String(val).trim() })
     } else if (f.type === 'choice') {
@@ -414,14 +447,31 @@ export function missingRequired(fields = [], draft = {}, opts = {}) {
     .map((f) => ({ key: f.key, label: f.label || f.key }))
 }
 
-// The unit a column's head names: the reader's for a measured column, else its own.
+/**
+ * A workout's moving time typed so it doesn't read ("5:75", "fast"):
+ * MOVING_ERROR; '' when it reads, is blank, or the tracker isn't a workout
+ * (`tracker` holds the column, as draftToFields).
+ */
+export function movingError(fields = [], draft = {}, { tracker = null } = {}) {
+  for (const f of fields || []) {
+    if (!isMovingField(tracker, f)) continue
+    const text = String(draft?.[f.key] ?? '').trim()
+    if (text && parseMoving(text) == null) return MOVING_ERROR
+  }
+  return ''
+}
+
+// The unit a column's head names: the reader's for a measured column, none
+// for a workout's moving time (it reads as a clock), else its own.
 function columnUnit(field, tracker) {
+  if (isMovingField(tracker, field)) return ''
   return isMeasured(tracker, { field: field.key }) ? figureUnit(tracker, { field: field.key }) : field.unit
 }
 
 /**
  * One stored `#fieldValue` as text with its unit ("82.5 kg", "Yes"); '' when
- * unset. A measured column reads in the reader's unit (`tracker` holds it).
+ * unset. A measured column reads in the reader's unit (`tracker` holds it),
+ * a workout's moving time as a clock ("52:10").
  */
 export function fieldDisplay(field, fv, tracker = null) {
   if (!fv) return ''
@@ -429,6 +479,7 @@ export function fieldDisplay(field, fv, tracker = null) {
   if (field.type === 'text') return fv.text || ''
   if (field.type === 'choice') return fv.choice || ''
   if (fv.value == null) return ''
+  if (isMovingField(tracker, field)) return movingText(movingSeconds(field, fv.value))
   const m = measuredFigureStored(tracker, fv.value, { field: field.key })
   if (m != null) return m
   const real = fromStored(Number(fv.value) || 0, field.scale || 0)
@@ -442,6 +493,7 @@ export function fieldFigure(field, fv, tracker = null) {
   if (field.type === 'text') return fv.text || ''
   if (field.type === 'choice') return fv.choice || ''
   if (fv.value == null) return ''
+  if (isMovingField(tracker, field)) return movingText(movingSeconds(field, fv.value))
   const m = measuredFigureStored(tracker, fv.value, { field: field.key, bare: true })
   if (m != null) return m
   return formatNum(round2(fromStored(Number(fv.value) || 0, field.scale || 0)))
@@ -537,6 +589,11 @@ export function bestPerField(fields = [], entries = [], tracker = null) {
       }
     }
     if (best == null) continue
+    // A workout's moving time: its longest, as a clock ("Moving time 1:02:05").
+    if (isMovingField(tracker, f)) {
+      out.push(`${f.label || f.key} ${movingText(best * secondsPer(f))}`)
+      continue
+    }
     const m = measuredFigure(tracker, best, { field: f.key })
     out.push(`${f.label || f.key} ${m ?? `${formatNum(round2(best))}${f.unit ? ` ${f.unit}` : ''}`}`)
   }

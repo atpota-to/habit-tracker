@@ -44,6 +44,21 @@
 //     space where its area's private part can be written; never one in a
 //     group's space), the kind of space it is in (`areaSpaceKind`) and the
 //     words when it can't be in one (`AREA_CHOICE_NOTES`).
+//   - workouts (D-28, P8.5): A workout is the tenth kind, after A form (a
+//     form with `config.entryMode: 'workout'` and a `config.sport`, read
+//     by `kindOf` from the mode, never from the preset). Picking it asks
+//     the sport first (`pickSport`, still inside step 1: Next waits for
+//     one), which seeds the sport's template (constants/onboardingPresets
+//     `workout-<sport>`): its name, its default columns measured in the
+//     owner's system and its default metrics. Its columns are the known
+//     workout fields, turned on and off (`workoutColumnChoices`,
+//     `setWorkoutColumn`), never retyped, renamed or added to; it has no
+//     totals. In settings the sport stays editable (`setSport`: it changes
+//     words, the pace or speed figure and an unlogged cadence's unit, never
+//     a stored figure), and `entryMode` is fixed at create (`locksFor`).
+//     Its count reads in the sport's nouns ("10 runs in all"), its Reach
+//     starts on a weekly distance (`defaultGoal`) and its preview reads
+//     the week's distance in the sport's units (a swim's metres).
 
 import { INPUT_METHODS, substrateOf } from '../constants/kinds.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
@@ -79,6 +94,24 @@ import { isBrokenMetric } from './trackerMetrics.js'
 import { FIELD_PRIVACY_NOTES, FIELD_VISIBILITY_WORDS, fieldVisibility, isPersonalSpaceUri, ownFieldVisibility, visibilityChoicesFor } from './fieldPrivacy.js'
 import { SPACE_COPY } from '../constants/spaces.js'
 import { areaFolders, canJoinArea } from './areas.js'
+import { getPreset } from '../constants/onboardingPresets.js'
+import {
+  SPORTS,
+  WORKOUT_FIELDS,
+  WORKOUT_KEYS,
+  columnsOffered,
+  countWords,
+  defaultMetrics,
+  getSport,
+  isSport,
+  isWorkout,
+  isWorkoutKey,
+  metricsForSport,
+  orderedColumns,
+  storedSportOf,
+  weeklyDistanceGoal,
+  workoutField,
+} from './workout.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -90,7 +123,10 @@ const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 /**
  * What New tracker offers, in the words D7 draws. `presetId` is the
  * `trackerDraft` preset a pick applies; `icon` is a key of `ui/icons.jsx`.
- * The substrate and input method stay behind the words.
+ * The substrate and input method stay behind the words. A workout (D-28)
+ * is a form with a mode and a sport, its own kind after A form, wearing
+ * the run glyph (never an emoji); its preset is the sport's template,
+ * picked in step 1 (`pickSport`).
  */
 export const KINDS = [
   { id: 'yesno', title: 'Yes or no', sub: 'Meditated, vitamins', icon: 'yesNo', presetId: 'yesno' },
@@ -99,7 +135,8 @@ export const KINDS = [
   { id: 'rating', title: 'A rating', sub: 'Mood, energy, pain', icon: 'rating', presetId: 'rating' },
   { id: 'time', title: 'Time spent', sub: 'Sleep, practice, a clock', icon: 'time', presetId: 'stopwatch' },
   { id: 'notes', title: 'Notes', sub: 'A garden log, a journal', icon: 'notes', presetId: 'note' },
-  { id: 'form', title: 'A form', sub: 'Workouts, meals', icon: 'form', presetId: 'multifield' },
+  { id: 'form', title: 'A form', sub: 'Lifts, meals', icon: 'form', presetId: 'multifield' },
+  { id: 'workout', title: 'A workout', sub: 'Runs, rides, swims', icon: 'run', presetId: 'workout' },
   { id: 'project', title: 'A project', sub: 'Steps to a finish line', icon: 'project', presetId: 'project' },
   { id: 'game', title: 'A game', sub: 'Darts, tennis, golf', icon: 'trophy', presetId: 'game' },
 ]
@@ -132,7 +169,8 @@ export function kindOf(draft) {
   }
   if (substrate === 'time') return 'time'
   if (substrate === 'list') return 'notes'
-  if (substrate === 'dataset') return 'form'
+  // A workout by its mode (D-28), never by the preset it came from.
+  if (substrate === 'dataset') return draft.config?.entryMode === 'workout' ? 'workout' : 'form'
   if (substrate === 'project') return 'project'
   if (substrate === 'game') return 'game'
   return null
@@ -169,8 +207,14 @@ function blankField() {
  * keeping the name, colour and question.
  */
 export function pickKind(draft, kindId) {
-  const d = draft || EMPTY_DRAFT
-  if (kindOf(d) === kindId) return d
+  const d0 = draft || EMPTY_DRAFT
+  if (kindOf(d0) === kindId) return d0
+  // A workout's metrics are its sport's defaults: another kind drops them
+  // (its mode and sport go with its config).
+  const d = kindOf(d0) === 'workout' ? withoutMetrics(d0) : d0
+  // A workout asks its sport next (pickSport), so it starts with none: no
+  // columns (never seedConfig's blank one) and no metrics yet.
+  if (kindId === 'workout') return { ...withoutMetrics(applyPreset(d, presetFor('dataset', 'form'))), config: { entryMode: 'workout' } }
   if (kindId === 'auto') {
     // Counting records is an amount a day, whatever the draft was before; a
     // connection's figures are in the source's own units, so it measures
@@ -196,11 +240,158 @@ function presetById(id) {
     stopwatch: ['time', 'clock'],
     note: ['list', 'note'],
     multifield: ['dataset', 'form'],
+    workout: ['dataset', 'form'],
     project: ['project', null],
     game: ['game', 'scorecard'],
   }
   const p = pairs[id]
   return p ? presetFor(p[0], p[1]) : null
+}
+
+// A draft without the `metrics` key (the same draft when it has none).
+function withoutMetrics(d) {
+  if (!d || !('metrics' in d)) return d
+  const { metrics: _m, ...rest } = d
+  return rest
+}
+
+/* ==========================================================================
+   Workouts (D-28, P8.5): the sport and the known columns
+   ========================================================================== */
+
+// What stops a workout draft before anything else ('' when nothing): a
+// sport to pick (step 1), then a column to log (Details: `columns`, so
+// turning the last one off there never sends you back to step 1).
+function workoutBlocker(d, { columns = true } = {}) {
+  if (!isWorkout(d)) return ''
+  if (!storedSportOf(d)) return 'Pick a sport to continue'
+  if (columns && !serializeFields(d.config?.fields || []).length) return 'Pick a column to continue'
+  return ''
+}
+
+/**
+ * New tracker's sport (step 1, after A workout): the sport's template
+ * (constants/onboardingPresets `workout-<sport>`, through draftFromPreset)
+ * seeds the draft: its default columns, distance and elevation measured in
+ * the owner's `system` unit (km or mi, m or ft: never a pin, D-25), no
+ * totals, and its default metrics. A name left blank, or still another
+ * sport's template name, becomes this one's ("Running", "Swimming"); a typed
+ * one is kept, as are the question, emoji and description; the colour is
+ * kept, else the template's; a goal stays while what it is on is still a
+ * column. Only on a workout draft and a sport the app knows; the same sport
+ * returns the same draft.
+ */
+export function pickSport(draft, sport, { system = U.viewerSystem() } = {}) {
+  if (!isWorkout(draft) || !isSport(sport)) return draft
+  if (draft.config?.sport === sport) return draft
+  const preset = getPreset(`workout-${sport}`)
+  const seeded = preset ? draftFromPreset(preset, { system }) : null
+  if (!seeded) return draft
+  const fields = seeded.config.fields || []
+  const keys = new Set(fields.map((r) => r?.key).filter(Boolean))
+  const g = draft.goal
+  const goal = g?.type && (g.basis === 'field' || g.basis === 'rollup') && !keys.has(g.key) ? null : g || null
+  const name = String(draft.name || '').trim()
+  const template = !name || SPORTS.some((x) => x.name === name)
+  return {
+    ...draft,
+    name: template ? seeded.name : draft.name,
+    color: draft.color || seeded.color || '',
+    config: { entryMode: 'workout', sport, fields, rollups: [] },
+    goal,
+    metrics: defaultMetrics(sport),
+  }
+}
+
+/**
+ * A workout's sport changed in its settings (Details): the words, the
+ * figure a row reads (a pace or a speed) and the defaults offered follow
+ * it; no stored figure changes. A cadence column not logged yet (not in
+ * `locks.fieldKeys`) takes the new sport's unit (a ride's rpm); a logged one
+ * keeps its own, and a swim (no cadence of its own) leaves it as it is, so
+ * it can still be turned off. Its metrics that are still exactly the old
+ * sport's defaults are re-worded for the new one (workout.metricsForSport:
+ * a pace becomes a speed, its target dropped); one edited by hand is kept.
+ * The goal is untouched. Only on a workout draft and a sport the app knows.
+ */
+export function setSport(draft, sport, { locks = null } = {}) {
+  if (!isWorkout(draft) || !isSport(sport)) return draft
+  const from = draft.config?.sport ?? null
+  if (from === sport) return draft
+  const unit = getSport(sport).cadenceUnit
+  const logged = locks?.fieldKeys instanceof Set ? locks.fieldKeys : new Set()
+  const rows = draft.config?.fields || []
+  let moved = false
+  const fields = rows.map((r) => {
+    if (!unit || r?.key !== 'cadence' || logged.has('cadence') || (r.type || 'number') !== 'number' || r.unit === unit) return r
+    moved = true
+    return { ...r, unit }
+  })
+  const config = { ...(draft.config || {}), sport, ...(moved ? { fields } : {}) }
+  return { ...draft, config, ...(Array.isArray(draft.metrics) ? { metrics: metricsForSport(draft.metrics, from, sport) } : {}) }
+}
+
+/**
+ * A workout's columns as its editor lists them: `[{ key, label, on }]` in
+ * WORKOUT_KEYS order, the fixed words for each (never renamed). Each column
+ * the sport offers (a swim has no cadence), and any it doesn't that is on
+ * (a swim's stored cadence, so it can be turned off) or stored (`storedKeys`,
+ * settings: so the box stays under the finger once it is turned off).
+ * Another client's own columns are not listed (they ride through a Save).
+ */
+export function workoutColumnChoices(draft, { storedKeys = null } = {}) {
+  if (!isWorkout(draft)) return []
+  const rows = draft.config?.fields || []
+  const on = new Set(rows.map((r) => r?.key).filter(Boolean))
+  const offered = new Set(columnsOffered(draft.config?.sport ?? null))
+  const kept = storedKeys instanceof Set ? storedKeys : new Set()
+  return WORKOUT_FIELDS.filter((f) => offered.has(f.key) || on.has(f.key) || kept.has(f.key)).map((f) => ({ key: f.key, label: f.label, on: on.has(f.key) }))
+}
+
+const workoutRank = (key) => {
+  const i = WORKOUT_KEYS.indexOf(key)
+  return i < 0 ? WORKOUT_KEYS.length : i
+}
+
+/**
+ * Turn a workout column on or off. On inserts the known column at its place
+ * in WORKOUT_KEYS order (dataset.fieldsToRows of workout.workoutField, so a
+ * measured one reads in the owner's `system`): in settings a stored column
+ * turned back on is its stored self (`storedFields`, else its stored
+ * visibility from `storedVisibility`), so off then on saves nothing (but an
+ * unlogged cadence, not in `locks.fieldKeys`, counts in the sport's unit, as
+ * setSport has it). Off
+ * removes it. Both go through setColumns (a goal on it, its metrics' targets).
+ * In New tracker (`create`) its metrics are the sport's defaults less those
+ * the columns now break (no distance: no pace), so a column turned off and
+ * on again brings them back; in settings metrics are never touched (Save
+ * says what stops counting). Every other row keeps its id.
+ */
+export function setWorkoutColumn(draft, key, on, { create = false, storedVisibility = null, storedFields = null, locks = null, system = U.viewerSystem() } = {}) {
+  if (!isWorkout(draft) || !isWorkoutKey(key)) return draft
+  const sport = draft.config?.sport ?? null
+  const rows = draft.config?.fields || []
+  const has = rows.some((r) => r?.key === key)
+  if (!!on === has) return draft
+  let next
+  if (on) {
+    const stored = Array.isArray(storedFields) ? storedFields.find((f) => f && f.key === key) : null
+    const def = stored || workoutField(key, sport)
+    if (!def) return draft
+    let row = fieldsToRows([def], undefined, { system })[0]
+    const unit = key === 'cadence' && stored && !(locks?.fieldKeys instanceof Set && locks.fieldKeys.has(key)) ? getSport(sport)?.cadenceUnit : null
+    if (unit && row.unit !== unit) row = { ...row, unit }
+    const was = !stored && storedVisibility instanceof Map ? storedVisibility.get(key) : undefined
+    if (was === 'unlisted' || was === 'private') row = { ...row, visibility: was }
+    const at = rows.findIndex((r) => workoutRank(r?.key) > workoutRank(key))
+    next = at < 0 ? [...rows, row] : [...rows.slice(0, at), row, ...rows.slice(at)]
+  } else {
+    next = rows.filter((r) => r?.key !== key)
+  }
+  const d = setColumns(draft, next, { system })
+  if (!create) return d
+  const holder = { substrate: 'dataset', value: buildFields({ ...d, metrics: undefined }, { system }) }
+  return { ...d, metrics: defaultMetrics(sport).filter((m) => !isBrokenMetric(holder, m)) }
 }
 
 /** How a list is written, in words (the Notes kind's three inputs). */
@@ -551,6 +742,9 @@ export function rescaleGoal(goal, from, to) {
  * with nothing to count).
  */
 export function createBlocker(d) {
+  // A workout: its sport, then a column, before anything else.
+  const w = workoutBlocker(d)
+  if (w) return w
   // From another app: where it counts from comes first on its step (choosing
   // one names it), so it is asked before the name, in the form's own words.
   if (kindOf(d) === 'auto') {
@@ -888,7 +1082,8 @@ export function pathForStep(id) {
 
 /** What stops a step's Next ('' when nothing). The goal and the last step never block. */
 export function stepBlocker(stepId, d) {
-  if (stepId === 'kind') return d?.substrate ? '' : 'Pick a kind to continue'
+  // A workout's sport is asked in step 1 too (its columns are Details').
+  if (stepId === 'kind') return d?.substrate ? workoutBlocker(d, { columns: false }) : 'Pick a kind to continue'
   if (stepId === 'details') return createBlocker(d)
   return ''
 }
@@ -905,9 +1100,13 @@ export function reachableStep(stepId, d) {
   return stepId
 }
 
-/** The words under a done step ("An amount", "Run", "20 km a week, in total", "Off your profile"). */
+/** The words under a done step ("An amount", "A workout · Run", "Run", "20 km a week, in total", "Off your profile"). */
 export function stepValue(stepId, d, { visibility, space } = {}) {
-  if (stepId === 'kind') return kindById(kindOf(d))?.title || ''
+  if (stepId === 'kind') {
+    const title = kindById(kindOf(d))?.title || ''
+    const sport = kindOf(d) === 'workout' ? getSport(d.config?.sport) : null
+    return sport ? `${title} · ${sport.label}` : title
+  }
   if (stepId === 'details') return (d?.name || '').trim()
   if (stepId === 'goal') return d?.goal?.type ? goalLineFor(d.goal, shapeOf(d)) : 'No goal'
   if (stepId === 'who') return space ? 'A private space' : VISIBILITY[visibility || d?.visibility || 'unlisted']?.title || ''
@@ -1008,7 +1207,16 @@ export function shapeOf(d) {
     // A measured amount (D-24): what it measures and the owner's pin, as the record will hold them.
     ...(v.dimension ? { dimension: v.dimension } : {}),
     ...(v.unitOverride ? { unitOverride: v.unitOverride } : {}),
+    // A workout (D-28): its mode and sport, which its words and its distance's units read.
+    ...(v.entryMode === 'workout' ? { entryMode: 'workout', ...(v.sport ? { sport: v.sport } : {}) } : {}),
   }
+}
+
+// A workout shape's distance unit as its owner reads it ("km", "mi"; a swim's
+// or a row's "m" or "yd"), whether or not its distance column is on.
+function workoutDistanceUnit(s) {
+  const fields = (s.fields || []).some((f) => f?.key === 'distance') ? s.fields : [...(s.fields || []), workoutField('distance', s.sport ?? null)]
+  return figureUnit({ entryMode: 'workout', sport: s.sport, fields }, { field: 'distance', owner: true })
 }
 
 /**
@@ -1024,6 +1232,8 @@ export function questionFor(shape) {
     unit: figureUnit(shape || {}, { owner: true }),
     inputMethod: shape?.inputMethod || undefined,
     vocabulary: shape?.vocabulary || [],
+    // A workout asks in its sport's words ("Did you run today?").
+    ...(shape?.entryMode === 'workout' ? { entryMode: 'workout', ...(shape.sport ? { sport: shape.sport } : {}) } : {}),
   }
   return cardQuestion({ substrate: shape?.substrate, value })
 }
@@ -1095,6 +1305,12 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
     card = { kind: 'form', rows: (s.fields || []).slice(0, 4).map((f) => f.label) }
     action = 'Log'
     tile = { value: '0', unit: 'this week', chart: 'session' }
+  } else if (k === 'workout') {
+    // Its columns in the order every screen draws them; the board reads the
+    // week's distance in the sport's units ("0 km this week", a swim's "m").
+    card = { kind: 'form', rows: orderedColumns(s).slice(0, 4).map((f) => f.label) }
+    action = 'Log'
+    tile = { value: '0', unit: `${workoutDistanceUnit(s)} this week`, chart: 'bars' }
   } else if (k === 'game') {
     card = { kind: 'game', rows: (s.fields || []).slice(0, 3).map((f) => f.label) }
     action = 'Open'
@@ -1179,13 +1395,17 @@ export function goalLineFor(goal, shape = {}) {
   const scale = shape.substrate === 'dataset' ? goalScaleOf({ fields: shape.fields }, goal) : goal.basis === 'count' ? 0 : shape.scale || 0
   let unit = time ? '' : shape.unit || ''
   if (shape.substrate === 'dataset' && goal.basis === 'field') unit = (shape.fields || []).find((f) => f.key === goal.key)?.unit || ''
+  // A workout (D-28) reads its distance in its sport's units (a swim's metres).
+  const workout = isWorkout(shape)
   // A measured amount or column reads in its owner's unit ("20 km a week",
   // "12.43 mi a week", "7 to 9 km"); goalFigure is null for free text.
   const spec =
     shape.substrate === 'number'
       ? shape
       : shape.substrate === 'dataset' && goal.basis === 'field'
-        ? { fields: shape.fields }
+        ? workout
+          ? { entryMode: 'workout', sport: shape.sport, fields: shape.fields }
+          : { fields: shape.fields }
         : shape.substrate === 'dataset' && goal.basis === 'rollup'
           ? { rollups: shape.rollups }
           : null
@@ -1211,6 +1431,8 @@ export function goalLineFor(goal, shape = {}) {
   // reach
   if (goal.basis === 'count' || shape.substrate === 'list' || shape.substrate === 'game') {
     const n = Math.max(0, Math.floor(Number(goal.targetValue) || 0))
+    // A workout counts in its sport's nouns ("10 runs in all").
+    if (workout) return `${countWords(n, shape.sport ?? null)} in all`
     const noun = shape.substrate === 'game' ? (n === 1 ? 'game' : 'games') : shape.substrate === 'dataset' ? (n === 1 ? 'row' : 'rows') : n === 1 ? 'entry' : 'entries'
     return `${formatNum(n)} ${noun} in all`
   }
@@ -1245,7 +1467,8 @@ export function defaultGoal(type, shape = {}) {
     if (sub === 'time') return { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 5 * 3600, period: 'week', scope: 'current' }
     if (isRating) return null
     if (shape.inputMethod === 'toggle') return { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 5, period: 'week', scope: 'current' }
-    if (sub === 'dataset') return null
+    // A workout with a distance: a weekly distance in its owner's units (20 km, 12 mi, a swim's 5,000 m).
+    if (sub === 'dataset') return isWorkout(shape) && (shape.fields || []).some((f) => f?.key === 'distance') ? weeklyDistanceGoal(shape.sport ?? null, U.viewerSystem()) : null
     return { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: real(shape.inputMethod === 'counter' ? 8 : 10), period: shape.inputMethod === 'counter' ? 'day' : 'week', scope: 'current' }
   }
   if (type === 'range') {
@@ -1524,6 +1747,11 @@ export function draftFromTracker(tracker) {
   } else if (substrate === 'list') {
     config.vocabulary = [...(v.vocabulary || [])]
   } else if (substrate === 'dataset') {
+    // A workout's mode and sport (D-28); a plain form's config never gains them.
+    if (v.entryMode === 'workout') {
+      config.entryMode = 'workout'
+      if (typeof v.sport === 'string' && v.sport) config.sport = v.sport
+    }
     config.fields = fieldsToRows(v.fields, undefined, { system: U.viewerSystem() })
     config.rollups = rollupsToRows(v.rollups)
   } else if (substrate === 'game') {
@@ -1592,7 +1820,8 @@ export function keepRowIds(prev, next) {
  * in its free-text unit), a rating's range, and the type, precision and
  * measure of a dataset column that already holds data. The unit a measured
  * one is read in (its pin) never changes a stored figure, so it stays open.
- * `count` is how many entries fix them (0 frees everything).
+ * `count` is how many entries fix them (0 frees everything). A form's
+ * `entryMode` (a workout's, D-28) is fixed at create, whatever the count.
  */
 export function locksFor(tracker, count = 0) {
   const n = Math.max(0, Number(count) || 0)
@@ -1601,6 +1830,7 @@ export function locksFor(tracker, count = 0) {
   const on = n > 0
   return {
     count: n,
+    entryMode: substrate === 'dataset',
     inputMethod: on,
     scale: on && substrate === 'number',
     dimension: on && substrate === 'number',
@@ -1668,6 +1898,8 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (NOT_IN_PATCH.has(k)) continue
     if (locks.game && GAME_KEYS.has(k)) continue
+    // A form's mode (a workout's) is fixed at create; its sport is not.
+    if (k === 'entryMode' && locks.entryMode) continue
     if (sameValue(a[k], b[k])) continue
     if (k === 'inputMethod' && locks.inputMethod) continue
     if (k === 'scale' && locks.scale) continue

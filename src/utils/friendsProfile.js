@@ -5,7 +5,9 @@
 // from what is public: a tracker row from the AppView's discovery view
 // (`feedService.loadPublicTrackers`, data-map §3.15) and the entries their
 // public activity carries (`feedItem.entriesFromItems`), so a tile only ever
-// sums what anyone could read.
+// sums what anyone could read. A workout (P8.5, D-28) reads its week's
+// public distance as its page's head does (trackerPage.js#workoutWeek), in
+// the reader's units, else its count in its sport's nouns ("3 runs").
 
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
@@ -16,6 +18,9 @@ import { levelingFromXp } from './leveling.js'
 import { streak as checkinStreak } from './checkin.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { goalFigure } from './figureHelpers.js'
+import { fieldOnBroadcast } from './fieldPrivacy.js'
+import { workoutWeek } from './trackerPage.js'
+import { isWorkout, sportOf } from './workout.js'
 
 /* ==========================================================================
    Tabs
@@ -170,7 +175,10 @@ function fmt(real, scale) {
  *   or "last logged" when that was an earlier day this week);
  * - a rating: the week's average ("3.4", "of 5");
  * - a yes/no: the days done this week ("5", "days this week");
- * - a list: its latest note as a quote; a workout: the rows this week;
+ * - a list: its latest note as a quote; a form: the rows this week; a
+ *   workout: the week's distance ("27.5", "km", "this week") when its
+ *   distance column is public, else its rows in its sport's nouns ("3",
+ *   "runs", "this week");
  * - a project: the steps done ("5", "of 9 steps").
  * With nothing to read, the tile shows the tracker's description, if any.
  *
@@ -226,6 +234,7 @@ function weekTile(row, entries, now) {
     }
     return { ...base, value: formatDurationPadded(secs), note: 'this week' }
   }
+  if (substrate === 'dataset' && isWorkout({ substrate, value: v })) return workoutTile(row, v, entries, week, now, base)
   if (substrate === 'dataset') {
     return { ...base, value: String(week.length), unit: week.length === 1 ? 'row' : 'rows', note: 'this week' }
   }
@@ -265,6 +274,24 @@ function weekTile(row, entries, now) {
   return { ...base, value: show(fromStored(Number(latest.value?.value) || 0, scale)), unit, note }
 }
 
+// weekTile's workout branch: the week's public distance (its page's
+// reading, in the reader's units: a swim's metres or yards), only when the
+// distance column is public (an unlisted or private one never reads on a
+// profile, whatever an entry holds); else the week's rows in the sport's
+// nouns (also when none of them says how far). The entries are public ones
+// already.
+function workoutTile(row, v, entries, week, now, base) {
+  const t = { uri: row?.uri, substrate: 'dataset', value: v }
+  const sport = sportOf(t)
+  const col = (Array.isArray(v.fields) ? v.fields : []).find((f) => f && f.key === 'distance')
+  const far = week.some((e) => (e?.value?.fields || []).some((f) => f && f.key === 'distance' && f.value != null))
+  if (col && far && fieldOnBroadcast(t, col)) {
+    const w = workoutWeek(t, entries || [], { now })
+    if (w?.distance) return { ...base, value: w.distance.value, unit: w.distance.unit, note: 'this week' }
+  }
+  return { ...base, value: String(week.length), unit: week.length === 1 ? sport.noun : sport.plural, note: 'this week' }
+}
+
 /* ==========================================================================
    Discover
    ========================================================================== */
@@ -279,7 +306,7 @@ export function kindWords(row) {
     case 'list':
       return 'Notes'
     case 'dataset':
-      return 'A form'
+      return isWorkout({ substrate, value: v }) ? 'A workout' : 'A form'
     case 'project':
       return 'A project'
     case 'game':

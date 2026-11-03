@@ -38,6 +38,7 @@ import * as O from '../src/utils/friendsOccurrences.js'
 import * as B from '../src/utils/friendsBluesky.js'
 import { PROFILE_TABS as ROUTED_TABS, parseRecordRoute } from '../src/utils/permalinks.js'
 import { notificationTitle } from '../src/utils/youNotifications.js'
+import * as W from '../src/utils/workout.js'
 
 let passed = 0
 let failed = 0
@@ -1063,6 +1064,123 @@ check('the AppView\'s rows carry only the public columns (feedService#enrichEntr
   // publicValueOf, never the joined value, for anything built off your rows.
   const r = rideRow('3kride00000c1', { route: 'Canal loop', distance: 184, hr: 152 })
   ok(!publicValueOf(r).fields.some((f) => f.key === 'hr'), 'the public value has no heart rate')
+})
+
+/* ---- a workout (P8.5, D-28): its row in its sport's words, public columns only ---- */
+
+const workoutOf = (owner, sport, name, vis = {}, extra = {}) => ({
+  uri: `at://${owner}/${TRACKER_COLLECTIONS.dataset}/${sport}`,
+  substrate: 'dataset',
+  value: { name, inputMethod: 'form', entryMode: 'workout', sport, color: 'brick', visibility: 'public', fields: W.workoutColumns(sport).map((f) => (vis[f.key] ? { ...f, visibility: vis[f.key] } : f)), ...extra },
+})
+const workoutEntry = (t, rkey, fields, at = '2026-10-18T07:40:00') => ({
+  uri: buildAtUri(didOfUri(t.uri), TRACKER_COLLECTIONS.entry, rkey),
+  rkey,
+  value: { $type: TRACKER_COLLECTIONS.entry, tracker: t.uri, trackerKind: 'dataset', date: at.slice(0, 10), fields, visibility: 'public', createdAt: at },
+})
+function didOfUri(uri) {
+  return String(uri).slice(5).split('/')[0]
+}
+const RUN_FIELDS = [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }, { key: 'hr', value: 148 }]
+
+check('workouts: enrichEntries and feedItemFromRecords carry entryMode and sport for a workout only', () => {
+  const src = readFileSync(new URL('../src/services/feedService.js', import.meta.url), 'utf8')
+  ok(/\.\.\.\(tr\.entryMode === 'workout' \? \{ entryMode: 'workout', \.\.\.\(tr\.sport \? \{ sport: tr\.sport \} : \{\}\) \} : \{\}\)/.test(src), 'enrichEntries: off the record, only a workout’s')
+  ok(!/entry_mode|\.select\([^)]*sport/.test(src), 'no column of its own (no SQL)')
+  const run = workoutOf(mira.did, 'run', 'Running')
+  const it = feedItemFromRecords(workoutEntry(run, '3kwrun0000001', RUN_FIELDS), run, { handle: mira.handle })
+  eq([it.entryMode, it.sport], ['workout', 'run'])
+  const noSport = workoutOf(mira.did, 'run', 'Running')
+  delete noSport.value.sport
+  const it2 = feedItemFromRecords(workoutEntry(noSport, '3kwrun0000002', RUN_FIELDS), noSport, null)
+  ok(it2.entryMode === 'workout' && !('sport' in it2), 'no sport: no key')
+  // Anything else: not a key more than before.
+  const strength = byName('Strength')
+  const e = (S.entriesByTracker[strength.uri] || [])[0]
+  for (const t of [strength, { ...strength, value: { ...strength.value, entryMode: 'generic' } }, RIDE]) {
+    const plain = feedItemFromRecords({ ...e, uri: buildAtUri(ME, TRACKER_COLLECTIONS.entry, e.rkey) }, t, null)
+    ok(!('entryMode' in plain) && !('sport' in plain), `${t.value.name} (${t.value.entryMode || 'no mode'}): no entryMode or sport`)
+  }
+})
+
+check('workouts: itemNote is the row in its sport’s words, from public columns only', () => {
+  asViewer('metric', ME, () => {
+    const run = workoutOf(mira.did, 'run', 'Running')
+    const item = (t) => feedItemFromRecords(workoutEntry(t, '3kwrun0000010', RUN_FIELDS), t, { handle: mira.handle })
+    eq(F.itemNote(item(run)), '10.2 km · 52:10 · 5:07 /km')
+    eq(F.itemNote({ ...item(run), note: 'Canal loop' }), '10.2 km · 52:10 · 5:07 /km · Canal loop', 'then the note')
+    eq(F.itemNote(item(workoutOf(mira.did, 'run', 'Running', { moving: 'unlisted' }))), '10.2 km', 'moving time off their profile: no time, no pace')
+    eq(F.itemNote(item(workoutOf(mira.did, 'run', 'Running', { distance: 'private' }))), '52:10', 'a private distance: no distance, no pace')
+    eq(F.itemNote(item(workoutOf(mira.did, 'run', 'Running', { distance: 'private', moving: 'unlisted' }))), 'Average heart rate 148 bpm', 'neither: its public columns')
+    eq(F.itemNote(item(workoutOf(mira.did, 'run', 'Running', { distance: 'private', moving: 'unlisted', hr: 'private' }))), '', 'nothing public to read')
+    // Defence in depth: an item that still holds a value its schema keeps off a broadcast.
+    const raw = { ...item(run), fieldSchema: workoutOf(mira.did, 'run', 'Running', { moving: 'private' }).value.fields, fields: RUN_FIELDS }
+    eq(F.itemNote(raw), '10.2 km', 'whatever the item holds')
+    const [card] = F.clusterItems([item(run)])
+    const w = F.cardWords(card, NOW)
+    eq(w.chips.map((c) => c.text), ['Running'], 'the chip stays the name')
+    eq(w.notes.map((n) => n.text), ['10.2 km · 52:10 · 5:07 /km'])
+    eq(feedEntryText(item(run)), '10.2 km · 52:10 · 5:07 /km')
+    eq(feedDetailText(item(run)), '10.2 km · 52:10 · 5:07 /km')
+    eq(feedEntryText(item(workoutOf(mira.did, 'run', 'Running', { distance: 'private', moving: 'unlisted', hr: 'unlisted' }))), 'A run', 'nothing public: A run')
+    eq(feedDetailText(item(workoutOf(mira.did, 'run', 'Running', { distance: 'private', moving: 'unlisted', hr: 'unlisted' }))), 'A run')
+    // Your own workout over a joined row (its private distance in its part): the public value only.
+    const mine = workoutOf(ME, 'run', 'Running', { distance: 'private' })
+    const pubFields = RUN_FIELDS.filter((f) => f.key !== 'distance')
+    const entry = workoutEntry(mine, '3kwrun0000020', pubFields)
+    const part = { uri: partRecordUri(PERSONAL, ME, entry.rkey), rkey: entry.rkey, space: PERSONAL, value: { $type: TRACKER_COLLECTIONS.entryPart, entry: entry.uri, tracker: mine.uri, fields: [RUN_FIELDS[0]], createdAt: entry.value.createdAt } }
+    const joined = joinPart(entry, part, mine)
+    ok(joined.value.fields.some((f) => f.key === 'distance'), 'the owner reads the distance')
+    const [own] = myFeedItems([mine], { [mine.uri]: [joined] }, { did: ME, now: NOW })
+    eq(F.itemNote(F.decorateOwnItem({ ...own, id: entry.uri }, mine, 'everyone')), '52:10', 'your card: no private distance, no pace')
+  })
+})
+
+check('workouts: decorateOwnItem keeps the sport; a friend’s swim reads in your metres or yards', () => {
+  const swim = workoutOf(ME, 'swim', 'Pool swims')
+  const bare = { id: 'x', uri: 'at://x/e/1', substrate: 'dataset', trackerUri: swim.uri, fields: [{ key: 'distance', value: 1500000 }, { key: 'moving', value: 1680 }] }
+  const d = F.decorateOwnItem(bare, swim)
+  eq([d.entryMode, d.sport], ['workout', 'swim'])
+  eq(F.decorateOwnItem({ ...bare, entryMode: 'workout', sport: 'swim' }, swim).sport, 'swim', 'a carried sport stays')
+  ok(!('entryMode' in F.decorateOwnItem({ id: 'y' }, RIDE)) && !('sport' in F.decorateOwnItem({ id: 'y' }, RIDE)), 'any other form: nothing added')
+  const theirs = workoutOf(mira.did, 'swim', 'Pool swims')
+  const it = feedItemFromRecords(workoutEntry(theirs, '3kwswim000001', bare.fields), theirs, { handle: mira.handle })
+  asViewer('metric', ME, () => eq(F.itemNote(it), '1,500 m · 28:00 · 1:52 /100 m'))
+  asViewer('imperial', ME, () => eq(F.itemNote(it), '1,640 yd · 28:00 · 1:42 /100 yd'))
+  // Off the AppView (feedService's shape: the tracker's #field[] as fieldSchema, the mode and sport off the record).
+  const app = { ...row(mira, { name: 'Pool swims', substrate: 'dataset', inputMethod: 'form', at: '2026-10-18T08:00:00', fields: bare.fields, fieldSchema: theirs.value.fields }), entryMode: 'workout', sport: 'swim' }
+  asViewer('imperial', ME, () => eq(F.itemNote(app), '1,640 yd · 28:00 · 1:42 /100 yd'))
+  const ride = workoutOf(mira.did, 'ride', 'Cycling')
+  const rideItem = feedItemFromRecords(workoutEntry(ride, '3kwride000001', [{ key: 'distance', value: 24300000 }, { key: 'moving', value: 3600 }]), ride, null)
+  asViewer('metric', ME, () => eq(F.itemNote(rideItem), '24.3 km · 1:00:00 · 24.3 km/h', 'a ride reads a speed'))
+})
+
+check('workouts: a profile tile reads the week’s public distance, else its count in nouns', () => {
+  const run = workoutOf(mira.did, 'run', 'Running')
+  const rowOfT = (t) => ({ uri: t.uri, kind: 'dataset', name: t.value.name, record: t.value })
+  const week = [workoutEntry(run, '3kwp1', RUN_FIELDS, '2026-10-13T07:40:00'), workoutEntry(run, '3kwp2', [{ key: 'distance', value: 7100000 }, { key: 'moving', value: 2220 }], '2026-10-15T07:40:00'), workoutEntry(run, '3kwp3', RUN_FIELDS, '2026-10-17T07:40:00')]
+  asViewer('metric', ME, () => {
+    const tile = P.trackerTile(rowOfT(run), week, NOW)
+    eq([tile.value, tile.unit, tile.note], ['27.5', 'km', 'this week'])
+    eq(P.tileLabel(tile), 'Running, 27.5 km this week')
+    eq(P.trackerTile(rowOfT(run), week, NOW, { partial: true }).note, 'lately')
+    for (const vis of ['unlisted', 'private']) {
+      const t = workoutOf(mira.did, 'run', 'Running', { distance: vis })
+      const x = P.trackerTile(rowOfT(t), week, NOW)
+      eq([x.value, x.unit, x.note], ['3', 'runs', 'this week'], `a distance ${vis}: the count, whatever the entries hold`)
+    }
+    const off = workoutOf(mira.did, 'ride', 'Cycling')
+    off.value.fields = off.value.fields.filter((f) => f.key !== 'distance')
+    eq(P.trackerTile(rowOfT(off), week.slice(0, 1), NOW).unit, 'ride', 'one ride, distance off')
+    const noDistance = week.map((e) => ({ ...e, value: { ...e.value, fields: e.value.fields.filter((f) => f.key !== 'distance') } }))
+    eq(P.trackerTile(rowOfT(run), noDistance, NOW).unit, 'runs', 'no row says how far: the count')
+  })
+  asViewer('imperial', ME, () => eq(P.trackerTile(rowOfT(run), week, NOW).unit, 'mi'))
+  eq(P.kindWords(rowOfT(run)), 'A workout')
+  eq(P.discoverLine(rowOfT(run)), 'A workout')
+  eq(P.kindWords({ kind: 'dataset', record: { fields: [] } }), 'A form', 'a form is still a form')
+  eq(P.kindWords({ kind: 'dataset', record: { entryMode: 'generic' } }), 'A form')
+  ok(P.matchesKind(rowOfT(run), 'dataset'), 'Discover finds a workout under A form')
 })
 
 console.log(`check-friends: ${passed} passed, ${failed} failed`)

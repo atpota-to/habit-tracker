@@ -2,8 +2,11 @@
 // (P4.5, D-15): each a Section (an h2 and its rows) over the shared form.
 // Metrics (D-26, P8.2) is a section of a tracker's settings only, after
 // Goal (settings/MetricsSection.jsx): New tracker's one page offers none.
+// A workout's Details carry its sport in a tracker's settings (D-28; New
+// tracker asks it in step 1).
 import { Section } from '../../../ui'
-import { ColourField, DescriptionField, EmojiField, NameField, PromptField } from './DetailsFields.jsx'
+import { kindOf } from '../../../utils/trackerForm.js'
+import { ColourField, DescriptionField, EmojiField, NameField, PromptField, SportField } from './DetailsFields.jsx'
 import InputFields, { HowLogged } from './InputFields.jsx'
 import GoalFields from './GoalFields.jsx'
 import { CheckinChoice, FolderChoice } from './WhoFields.jsx'
@@ -46,6 +49,7 @@ export function DetailsSection({ form, withEmoji = false, folders = null, headin
     <SectionWrap bare={bare} title={SECTION_TITLES.details} headingLevel={headingLevel}>
       <Body>
         <NameField form={form} />
+        {form.mode === 'settings' && kindOf(form.draft) === 'workout' && <SportField form={form} />}
         <PromptField form={form} />
         <DescriptionField form={form} />
         <ColourField form={form} />

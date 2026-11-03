@@ -51,7 +51,10 @@
 // entries load the tiles hold blocks for their figures; a read that failed
 // or stopped short says the figures didn't load, with Try again, and offline
 // that they load once back online (never "Nothing", architecture rule 9).
-// Track this too copies the metrics (foreignCopy).
+// Track this too copies the metrics (foreignCopy). A workout (P8.5) reads
+// what it tracks in its sport's plural ("Runs"), and with no head here its
+// tiles are all its metrics (a new one's four defaults); its copy keeps its
+// entryMode and sport.
 //
 // Private fields (P8.3, D-26): a form column kept in its owner's private
 // space never shows here, the owner's own public page included. Its rows are
@@ -87,6 +90,7 @@ import { spaceOfUri } from '../../utils/spaceUri.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { foreignCopy, goalRowWords, metricTiles } from '../../utils/trackerPage.js'
 import { metricsOf } from '../../utils/trackerMetrics.js'
+import { isWorkout, sportOf } from '../../utils/workout.js'
 import { metricShownToOthers, viewerRows } from '../../utils/fieldPrivacy.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { personWords } from '../../utils/moderation.js'
@@ -244,7 +248,8 @@ export default function RemoteTracker({ uri }) {
   const tracker = { uri, substrate, space, value: record.value }
   const v = record.value
   const name = v.name || 'Untitled'
-  const what = substrate === 'number' ? INPUT_WORDS[v.inputMethod] || 'an amount' : KIND_WORDS[substrate] || ''
+  // A workout tracks its sport's plural ("Runs", P8.5); its tiles are its metrics, with no head to yield to.
+  const what = substrate === 'number' ? INPUT_WORDS[v.inputMethod] || 'an amount' : isWorkout(tracker) ? sportOf(tracker).plural : KIND_WORDS[substrate] || ''
   const goal = goalRowWords(tracker)
   // In a space, a copy goes into the same group (never out of it), so only
   // where you can write there: a group you're in whose type takes trackers.

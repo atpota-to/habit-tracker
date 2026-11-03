@@ -75,8 +75,10 @@ const shareOf = (t) => {
  * when it can't be).
  *
  *   form            { draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys,
- *                   storedRollupKeys, storedVisibility, privacy }: `storedVisibility` maps a
- *                   form's stored columns to their own visibility, `privacy` is what a
+ *                   storedRollupKeys, storedVisibility, storedFields, privacy }: `storedVisibility`
+ *                   maps a form's stored columns to their own visibility, `storedFields` are
+ *                   its stored columns (a workout's column turned off and on again is its
+ *                   stored self, D-28), `privacy` is what a
  *                   column's Who can see it reads ({ visibility: the draft's, inSpace,
  *                   privateOffered: spaces work here }; D-26, P8.3)
  *   locks           `trackerForm.locksFor` (what is fixed once you log)
@@ -175,6 +177,8 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
 
   const locks = useMemo(() => locksFor(tracker, entryCount), [tracker, entryCount])
   const storedKeys = useMemo(() => new Set(((tracker?.value?.fields || tracker?.value?.roundFields) || []).map((f) => f.key)), [tracker])
+  // A workout's stored columns (D-28): one turned off and on again is its stored self.
+  const storedFields = tracker?.substrate === 'dataset' ? tracker.value?.fields || null : null
   const storedRollupKeys = useMemo(() => new Set((tracker?.value?.rollups || []).map((r) => r.key)), [tracker])
   // A form's stored columns' own visibility (P8.3): key → 'public' | 'unlisted' | 'private'.
   const storedVisibility = useMemo(() => {
@@ -221,8 +225,8 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   const privateOffered = !!spaces.supported
   const privacy = useMemo(() => ({ visibility: draftVisibility, inSpace, privateOffered }), [draftVisibility, inSpace, privateOffered])
   const form = useMemo(
-    () => ({ draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys, storedRollupKeys, storedVisibility, privacy }),
-    [draft, patch, patchConfig, locks, storedKeys, storedRollupKeys, storedVisibility, privacy],
+    () => ({ draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys, storedRollupKeys, storedVisibility, storedFields, privacy }),
+    [draft, patch, patchConfig, locks, storedKeys, storedRollupKeys, storedVisibility, storedFields, privacy],
   )
 
   const changes = useMemo(() => {

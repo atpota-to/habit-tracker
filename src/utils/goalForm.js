@@ -23,6 +23,9 @@
 //     full precision (the stepper rounds on screen), and a figure left as it
 //     was read keeps its stored value, so opening and saving never rewrites
 //     a target. A free-text one is untouched.
+//   - a workout's goal (D-28, P8.5) binds as a form's does, but counts its
+//     sport's nouns ("Runs", "runs"), names its columns by their fixed
+//     words and offers no totals; its distance reads in the sport's units.
 //
 // Kind labels follow the new-tracker artboard (D9).
 
@@ -33,6 +36,7 @@ import { hmsToSeconds, formatDurationPadded } from './duration.js'
 import { REACH_AGG_FOR_INPUT, goalsForInput } from '../constants/kinds.js'
 import { dateToIso, isoToDate } from './dates.js'
 import { formatNum } from './format.js'
+import { WORKOUT_FALLBACK, isWorkout, sportOf, storedSportOf } from './workout.js'
 
 /** Days in each period, for the per-day pace a sum goal implies. */
 export const PER_DAY = { day: 1, week: 7, month: 30.4, year: 365 }
@@ -97,27 +101,35 @@ export function defaultAgg(substrate, inputMethod, bounds = null) {
 
 // A binding to a column or a total that measures (D-24): its figures opts
 // (`figure`, utils/figures.js) and the unit its owner reads it in. A
-// free-text one is returned as it was.
-function measuredBinding(binding, fields, rollups, figure) {
-  const spec = { fields: fields || [], rollups: rollups || [] }
+// free-text one is returned as it was. A workout's (`workout`, D-28) reads
+// its distance in its sport's units (a swim's metres).
+function measuredBinding(binding, fields, rollups, figure, workout = null) {
+  const spec = { fields: fields || [], rollups: rollups || [], ...(workout ? { entryMode: 'workout', sport: workout.sport } : {}) }
   if (!isMeasured(spec, figure)) return binding
   return { ...binding, unit: figureUnit(spec, { ...figure, owner: true }), figure }
 }
+
+// A workout's (D-28) count in its sport's nouns: "Runs" as an option, "runs" as a unit.
+const workoutOf = (tracker) => (isWorkout(tracker) ? { sport: storedSportOf(tracker), plural: (sportOf(tracker) || WORKOUT_FALLBACK).plural } : null)
+const capFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 
 /**
  * A stored dataset goal's binding: `{ basis, key, scale, unit }` (the bound
  * field's own decimals and unit; a goal stores at that scale, a total's at
  * 0), or null when the goal binds nothing. One that measures also carries
- * `figure`, its figures opts, and reads in its owner's unit.
+ * `figure`, its figures opts, and reads in its owner's unit. `tracker` (a
+ * shape, a draft or a record) says when it is a workout's (D-28): its count
+ * is in the sport's nouns ("runs") and its distance in the sport's units.
  */
-export function resolveBinding(goal, fields = [], rollups = []) {
+export function resolveBinding(goal, fields = [], rollups = [], tracker = null) {
   if (!goal?.basis) return null
-  if (goal.basis === 'count') return { basis: 'count', key: null, scale: 0, unit: 'rows' }
+  const w = workoutOf(tracker)
+  if (goal.basis === 'count') return { basis: 'count', key: null, scale: 0, unit: w ? w.plural : 'rows' }
   if (goal.basis === 'field') {
     const f = (fields || []).find((x) => x.key === goal.key)
-    return measuredBinding({ basis: 'field', key: goal.key, scale: f?.scale || 0, unit: f?.unit || '' }, fields, rollups, { field: goal.key })
+    return measuredBinding({ basis: 'field', key: goal.key, scale: f?.scale || 0, unit: f?.unit || '' }, fields, rollups, { field: goal.key }, w)
   }
-  if (goal.basis === 'rollup') return measuredBinding({ basis: 'rollup', key: goal.key, scale: 0, unit: '' }, fields, rollups, { field: { rollup: goal.key } })
+  if (goal.basis === 'rollup') return measuredBinding({ basis: 'rollup', key: goal.key, scale: 0, unit: '' }, fields, rollups, { field: { rollup: goal.key } }, w)
   return null
 }
 
@@ -126,16 +138,20 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
 /**
  * What a dataset goal of `goalType` can measure: the row count (reach only),
  * each numeric field and each rollup. `[{ id, basis, key, label, scale, unit }]`;
- * the first is the default when nothing is chosen yet.
+ * the first is the default when nothing is chosen yet. A workout's
+ * (`tracker`, D-28) counts its sport's nouns ("Runs"), names its columns by
+ * their fixed words and has no totals.
  */
-export function bindingOptions(fields = [], rollups = [], goalType) {
+export function bindingOptions(fields = [], rollups = [], goalType, tracker = null) {
+  const w = workoutOf(tracker)
   const opts = []
-  if (goalType === 'reach') opts.push({ id: 'count::', basis: 'count', key: null, label: 'Row count', scale: 0, unit: 'rows' })
+  if (goalType === 'reach') opts.push({ id: 'count::', basis: 'count', key: null, label: w ? capFirst(w.plural) : 'Row count', scale: 0, unit: w ? w.plural : 'rows' })
   for (const f of fields || []) {
     if (BINDABLE.includes(f.type)) {
-      opts.push(measuredBinding({ id: `field:${f.key}`, basis: 'field', key: f.key, label: f.label || f.key, scale: f.scale || 0, unit: f.unit || '' }, fields, rollups, { field: f.key }))
+      opts.push(measuredBinding({ id: `field:${f.key}`, basis: 'field', key: f.key, label: f.label || f.key, scale: f.scale || 0, unit: f.unit || '' }, fields, rollups, { field: f.key }, w))
     }
   }
+  if (w) return opts
   for (const r of rollups || []) {
     opts.push(measuredBinding({ id: `rollup:${r.key}`, basis: 'rollup', key: r.key, label: r.label || r.key, scale: 0, unit: '' }, fields, rollups, { field: { rollup: r.key } }))
   }

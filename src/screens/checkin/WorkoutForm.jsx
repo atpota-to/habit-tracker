@@ -10,9 +10,18 @@
 // this device, hooks/usePrivateInputLocks.js) is locked on every row: read
 // only and empty, still focusable, with its reason under it. Its rows log
 // nothing of it, and the required check skips it.
+//
+// A workout (D-28, P8.5; `sport`, workout.js#sportOf) is the same form in its
+// sport's words: each row is a run ("Run", "Run 2", "Add another run", "Log
+// the run", "Log 2 runs"), its columns in the workout's order (Distance and
+// Moving time first), and its moving time one text field taking h:mm:ss,
+// mm:ss or minutes (read and written through utils/dataset.js, so a row
+// stores whole seconds); a time that doesn't read stops the log with its
+// reason. Lifts and plain forms are drawn as they were.
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertIcon, Button, IconButton, Icons } from '../../ui'
-import { blankDraft, draftToFields, missingRequired, namingField, ratingOptions, rowToDraft } from '../../utils/dataset.js'
+import { blankDraft, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft } from '../../utils/dataset.js'
+import { countWords, isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
 import { figureUnit, isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
 import { inputText, typedToStored } from '../../utils/figureHelpers.js'
 import { viewerSystem } from '../../utils/units.js'
@@ -39,8 +48,22 @@ const rowId = () => `r${++seq}`
  *               field on desktop and to the form on a phone (a field there
  *               would open the keyboard over the rows)
  *   layout      'phone' | 'desktop' (desktop sets each row on one line)
+ *   sport       a workout's sport (workout.js#sportOf; CardInput passes it):
+ *               its words and its columns' order; null for any other form
  */
-export default function WorkoutForm({ tracker = null, fields = [], drafts = [], seeds = [], onLog, onCancel, logWord = 'Log', busy = false, focusOnMount = false, layout = 'phone' }) {
+export default function WorkoutForm({
+  tracker = null,
+  fields = [],
+  drafts = [],
+  seeds = [],
+  onLog,
+  onCancel,
+  logWord = 'Log',
+  busy = false,
+  focusOnMount = false,
+  layout = 'phone',
+  sport = sportOf(tracker),
+}) {
   const id = useId()
   // The card's rows are new answers, or this check-in's own answered again:
   // a locked column stays empty on each (nothing of it is written here).
@@ -54,8 +77,12 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
     (drafts.length ? drafts : [blankDraft(fields)]).map((d, i) => ({ id: rowId(), draft: heldDraft({ ...d }, blankDraft(fields), locks), seed: (drafts.length && seeds[i]) || null })),
   )
   const [error, setError] = useState(null)
+  // The row whose moving time didn't read (P8.5), marked invalid until it changes.
+  const [badMoving, setBadMoving] = useState(null)
   const formRef = useRef(null)
   const namer = namingField(fields)
+  // A workout draws its columns in its own order; any other form in the record's.
+  const columns = sport ? orderedColumns(tracker) : fields
 
   // A change of system while the form is up (a resync bringing the account's
   // Units choice) moves each measured cell into it through its stored integer
@@ -128,6 +155,7 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
 
   const setValue = (rid, key, value) => {
     setError(null)
+    setBadMoving(null)
     setRows((list) => list.map((r) => (r.id === rid ? { ...r, draft: { ...r.draft, [key]: value } } : r)))
   }
   const addRow = () => {
@@ -144,7 +172,7 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
     })
   }
 
-  const rowName = (r, i) => String((namer && r.draft[namer.key]) || '').trim() || `Row ${i + 1}`
+  const rowName = (r, i) => String((namer && r.draft[namer.key]) || '').trim() || (sport ? (i ? `${sport.label} ${i + 1}` : sport.label) : `Row ${i + 1}`)
   // A locked column is skipped: never written, never required.
   const openDefs = unlockedDefs(fields, locks)
   const fieldsOf = (r) => draftToFields(openDefs, r.draft, { tracker, seed: r.seed })
@@ -153,6 +181,16 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
   const submit = (e) => {
     e.preventDefault()
     if (busy) return
+    // A moving time that doesn't read (a workout's): nothing is logged until it does.
+    for (let i = 0; sport && i < rows.length; i++) {
+      const r = rows[i]
+      const bad = movingError(openDefs, r.draft, { tracker })
+      if (!bad) continue
+      setError(rows.length > 1 ? `${rowName(r, i)}: ${bad}` : bad)
+      setBadMoving(r.id)
+      formRef.current?.querySelector(`[data-row="${r.id}"] [name="moving"]`)?.focus()
+      return
+    }
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
       if (!fieldsOf(r).length) continue
@@ -171,17 +209,32 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
   }
 
   const n = filled.length
+  const errId = `${id}-error`
+  // "Log the run", "Log 2 runs"; a form's "Log 1 row", "Log 2 rows".
+  const submitLabel = sport ? (n <= 1 ? `${logWord} the ${sport.noun}` : `${logWord} ${countWords(n, sport)}`) : n === 0 ? logWord : n === 1 ? `${logWord} 1 row` : `${logWord} ${n} rows`
   return (
-    <form ref={formRef} className={s.wForm} data-layout={layout} onSubmit={submit} noValidate tabIndex={-1} aria-label="Change the rows">
+    <form
+      ref={formRef}
+      className={s.wForm}
+      data-layout={layout}
+      data-mode={sport ? 'workout' : undefined}
+      onSubmit={submit}
+      noValidate
+      tabIndex={-1}
+      aria-label={sport ? `Change the ${sport.plural}` : 'Change the rows'}
+    >
       <div className={s.wRows}>
         {rows.map((r, i) => (
           <fieldset key={r.id} className={s.wRow} data-row={r.id}>
-            <legend className={namer ? 'sr' : s.wLegend}>{rowName(r, i)}</legend>
+            {/* A workout's one row needs no name over it: the card's question is its heading. */}
+            <legend className={namer || (sport && rows.length < 2) ? 'sr' : s.wLegend}>{rowName(r, i)}</legend>
             <div className={s.wGrid}>
-              {fields.map((f) => {
+              {columns.map((f) => {
                 const fid = `${id}-${r.id}-${f.key}`
-                const unit = tracker ? figureUnit(tracker, { field: f.key }) : f.unit
-                const label = `${f.label || f.key}${unit ? ` (${unit})` : ''}`
+                const moving = isMovingField(tracker, f)
+                // Moving time reads as a clock, so it names no unit.
+                const unit = moving ? '' : tracker ? figureUnit(tracker, { field: f.key }) : f.unit
+                const label = moving ? 'Moving time' : `${f.label || f.key}${unit ? ` (${unit})` : ''}`
                 const v = r.draft[f.key]
                 const wide = f.type === 'text' || f.type === 'choice'
                 const lock = locks[f.key]
@@ -223,6 +276,20 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
                           </option>
                         ))}
                       </select>
+                    ) : moving ? (
+                      <input
+                        id={fid}
+                        name={f.key}
+                        className={s.wInput}
+                        type="text"
+                        autoComplete="off"
+                        placeholder="h:mm:ss"
+                        value={v ?? ''}
+                        aria-required={f.required || undefined}
+                        aria-invalid={badMoving === r.id || undefined}
+                        aria-describedby={badMoving === r.id ? errId : undefined}
+                        onChange={(e) => setValue(r.id, f.key, e.target.value)}
+                      />
                     ) : (
                       <input
                         id={fid}
@@ -253,10 +320,10 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
         ))}
       </div>
       <Button variant="on-solid-outline" size="sm" icon={<Icons.plus size={18} />} onClick={addRow} data-add="">
-        Add a row
+        {sport ? `Add another ${sport.noun}` : 'Add a row'}
       </Button>
       {error && (
-        <p className={s.wError} role="alert">
+        <p id={sport ? errId : undefined} className={s.wError} role="alert">
           <AlertIcon />
           {error}
         </p>
@@ -268,7 +335,7 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
           </Button>
         )}
         <Button variant="on-solid" type="submit" full busy={busy}>
-          {n === 0 ? logWord : n === 1 ? `${logWord} 1 row` : `${logWord} ${n} rows`}
+          {submitLabel}
         </Button>
       </div>
     </form>

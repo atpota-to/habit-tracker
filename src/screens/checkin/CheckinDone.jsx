@@ -17,7 +17,9 @@
 // row's comparison with last time, and only from a public naming column, read
 // from each row's public value: a naming column off your profile or in a
 // private space posts the count ("3 rows", utils/shareText.js
-// #datasetShareLine, P8.3). The rows on screen are yours and read whole.
+// #datasetShareLine, P8.3). A workout's says how far ("Ran 10.2 km in
+// 52:10", P8.5) from its public columns only, else the count ("2 runs").
+// The rows on screen are yours and read whole.
 // When nothing public was answered it is
 // still offered, as the check-in alone, and the composer says your answers
 // are left out. It isn't offered when nothing was answered, nor while
@@ -458,7 +460,8 @@ function challengeLine(challenge, part, st, rank = null) {
 // its row shows it, and the streak when you show it on your profile (D-10).
 // A dataset's row reads "Same as Thursday", which means nothing to someone on
 // Bluesky, so its line is what the rows are ("Squat, Bench press"), from a
-// public naming column only, else the count ("3 rows": datasetShareLine).
+// public naming column only, else the count ("3 rows": datasetShareLine);
+// a workout's is how far ("Ran 10.2 km in 52:10"), from public columns only.
 // checkinSummaryPayload keeps only the public answers (the check-in alone
 // when none is); null when nothing was answered.
 function summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session }) {

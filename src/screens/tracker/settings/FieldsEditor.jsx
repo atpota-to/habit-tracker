@@ -191,10 +191,6 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
   const timeUnit = measures && row.type === 'duration'
   const durationUnit = String(row.unit || '').trim()
   const lockedUnit = locked && timeUnit && durationUnit !== ''
-  // Who can see its values (a form's; `stored`: what the column holds now, in settings).
-  const seen = privacy ? { ...privacy, stored } : null
-  const who = seen ? columnVisibilityChoice(row, seen) : null
-  const moved = !!who && locked && stored !== undefined && ownFieldVisibility(row) !== stored
   // The list item stays a list item (a list holds items); the group inside
   // it names its fields by the column ("Exercise, Name").
   return (
@@ -299,20 +295,37 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
           <WordsEditor label="Choices" addLabel="Add a choice" words={row.vocabulary || []} onChange={(vocabulary) => set({ vocabulary })} placeholder={['Squat', 'Bench', 'Deadlift', 'Row']} />
         )}
         <Checkbox label="Required" description="A row can't be logged without it." checked={!!row.required} onChange={(e) => set({ required: e.target.checked })} />
-        {who && (
-          <ColumnVisibility
-            value={who.value}
-            options={who.options}
-            moved={moved}
-            from={stored}
-            rows={rows}
-            name={row.label?.trim() || ''}
-            unavailable={who.unavailable}
-            onChange={(v) => onChange(pickColumnVisibility(row, v, seen))}
-          />
-        )}
+        <ColumnWho row={row} privacy={privacy} stored={stored} locked={locked} rows={rows} onChange={onChange} />
       </div>
     </li>
+  )
+}
+
+/**
+ * A form column's Who can see it (P8.3), last in its card: what
+ * trackerForm.columnVisibilityChoice offers for the column, read against
+ * `privacy` and what it holds now (`stored`, settings), saying where logged
+ * rows' values stay once it moves (`locked`: it holds rows, `rows` of them);
+ * nothing when it offers no choice. A workout's cards (WorkoutEditor.jsx)
+ * draw it the same way. `onChange` gets the column row with its choice.
+ */
+export function ColumnWho({ row, privacy = null, stored, locked = false, rows = 0, onChange }) {
+  // Who can see its values (a form's; `stored`: what the column holds now, in settings).
+  const seen = privacy ? { ...privacy, stored } : null
+  const who = seen ? columnVisibilityChoice(row, seen) : null
+  if (!who) return null
+  const moved = locked && stored !== undefined && ownFieldVisibility(row) !== stored
+  return (
+    <ColumnVisibility
+      value={who.value}
+      options={who.options}
+      moved={moved}
+      from={stored}
+      rows={rows}
+      name={row.label?.trim() || ''}
+      unavailable={who.unavailable}
+      onChange={(v) => onChange(pickColumnVisibility(row, v, seen))}
+    />
   )
 }
 

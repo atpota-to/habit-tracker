@@ -10,7 +10,7 @@ process.env.TZ = 'Europe/London'
 
 import { readFileSync } from 'node:fs'
 import * as F from '../src/utils/trackerForm.js'
-import { EMPTY_DRAFT, buildFields, presetFields } from '../src/utils/trackerDraft.js'
+import { EMPTY_DRAFT, buildFields, presetFields, previewReading } from '../src/utils/trackerDraft.js'
 import * as MF from '../src/utils/metricForm.js'
 import * as TM from '../src/utils/trackerMetrics.js'
 import { PRESETS } from '../src/constants/onboardingPresets.js'
@@ -21,6 +21,7 @@ import * as U from '../src/utils/units.js'
 import { rowReading, tileModel } from '../src/utils/boardTiles.js'
 import { dayKey } from '../src/utils/dates.js'
 import { SPACE_COPY } from '../src/constants/spaces.js'
+import * as W from '../src/utils/workout.js'
 import { defaultMetrics } from '../src/utils/workout.js'
 
 let failures = 0
@@ -46,7 +47,13 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const SUBSTRATE_WORDS = /\b(substrate|number|dataset|list|toggle|counter|scorecard|composer|inputMethod)\b/i
 
 group('kinds: plain words, each maps to one substrate and input', () => {
-  ok(F.KINDS.length === 9, 'nine kinds plus From another app')
+  ok(F.KINDS.length === 10, 'ten kinds plus From another app')
+  // A workout (D-28, P8.5) is the tenth, right after A form, whose words stop saying workouts.
+  const formAt = F.KINDS.findIndex((k) => k.id === 'form')
+  ok(F.KINDS[formAt + 1]?.id === 'workout', 'A workout follows A form')
+  ok(!/workout/i.test(F.KINDS[formAt].sub), `the form's sub no longer says workouts ("${F.KINDS[formAt].sub}")`)
+  ok(F.kindById('workout')?.title === 'A workout' && F.kindById('workout').sub === 'Runs, rides, swims' && F.kindById('workout').icon === 'run', 'A workout: Runs, rides, swims, the run glyph')
+  ok(!/\p{Extended_Pictographic}/u.test(F.KINDS.map((k) => k.icon).join('')), 'no kind wears an emoji')
   for (const k of [...F.KINDS, F.AUTO_KIND]) {
     ok(!SUBSTRATE_WORDS.test(`${k.title} ${k.sub}`), `no code words in "${k.title}: ${k.sub}"`)
     ok(!/—/.test(`${k.title} ${k.sub}`), `no em dash in ${k.title}`)
@@ -59,9 +66,11 @@ group('kinds: plain words, each maps to one substrate and input', () => {
     time: ['time', 'clock'],
     notes: ['list', 'note'],
     form: ['dataset', 'form'],
+    workout: ['dataset', 'form'],
     project: ['project', null],
     game: ['game', 'scorecard'],
   }
+  ok(same(Object.keys(want).sort(), F.KINDS.map((k) => k.id).sort()), 'every kind is checked')
   for (const [id, [sub, input]] of Object.entries(want)) {
     const d = F.pickKind(EMPTY_DRAFT, id)
     ok(d.substrate === sub && (d.inputMethod || null) === input, `${id} → ${sub}/${input} (got ${d.substrate}/${d.inputMethod})`)
@@ -1516,6 +1525,257 @@ group('private fields: the columns that follow the tracker to Public (columnsFol
   ok(words(['A', 'B', 'C'], 'public') === 'A, B and C will be public too.', 'three names')
   ok(words(['A', 'B', 'C', 'D'], 'public') === 'Four columns will be public too.', 'more than three: counted')
   ok(words(['A'], 'unlisted') === '' && words(['A'], 'space') === '' && words([], 'public') === '', 'nothing unless Public is chosen and a column follows')
+})
+
+/* ---- workouts (D-28, P8.5): New tracker's tenth kind and a workout's settings ---- */
+
+const WD = { did: 'did:plc:workout', now: new Date('2026-11-03T12:00:00Z') }
+// A workout made through New tracker (pickKind → pickSport → buildFields), stored.
+// The store stamps a visibility at create, so a stored one always has one.
+function madeWorkout(sport, { system = 'metric', rkey = 'w1', patch = null } = {}) {
+  const d = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), sport, { system })
+  const value = { visibility: 'public', ...buildFields(d, { system, now: WD.now }), ...(patch || {}) }
+  return { uri: `at://${WD.did}/to.atpota.tracker.dataset/${rkey}`, substrate: 'dataset', value }
+}
+const keysOf = (rows) => (rows || []).map((r) => r.key)
+// These groups read as an owner on the metric system unless they say otherwise.
+function wgroup(name, fn) {
+  group(name, () => {
+    U.setUnitsViewer({ system: 'metric' })
+    try {
+      fn()
+    } finally {
+      U.setUnitsViewer({ system: null })
+    }
+  })
+}
+
+wgroup('workouts: A workout asks its sport first, in step 1 (D-28, P8.5)', () => {
+  const w = F.pickKind(EMPTY_DRAFT, 'workout')
+  ok(w.substrate === 'dataset' && w.inputMethod === 'form' && F.kindOf(w) === 'workout', 'a form, read back as A workout')
+  ok(same(w.config, { entryMode: 'workout' }), `no sport, no columns yet, never seedConfig's blank column (${JSON.stringify(w.config)})`)
+  ok(!('metrics' in w), 'no metrics key until a sport is picked')
+  ok(F.kindOf({ substrate: 'dataset', config: { entryMode: 'workout' } }) === 'workout' && F.kindOf({ substrate: 'dataset', presetId: 'workout', config: {} }) === 'form', 'kindOf reads the mode, never the preset')
+  ok(F.stepBlocker('kind', w) === 'Pick a sport to continue' && F.createBlocker(w) === 'Pick a sport to continue', 'Next and Create wait for a sport')
+  ok(F.settingsBlocker({ ...w, name: 'Running' }) === 'Pick a sport to save', 'and Save, should a stored one have none')
+  ok(F.reachableStep('goal', w) === 'kind' && F.reachableStep('details', w) === 'kind', 'a cold link past step 1 starts there')
+  ok(F.stepValue('kind', w) === 'A workout', 'the step list before a sport')
+  ok(F.pickKind(w, 'workout') === w, 're-picking A workout keeps the draft')
+  ok(F.pickSport(F.pickKind(EMPTY_DRAFT, 'form'), 'run') !== undefined && F.kindOf(F.pickSport(F.pickKind(EMPTY_DRAFT, 'form'), 'run')) === 'form', 'pickSport only on a workout draft')
+  ok(F.pickSport(w, 'ski') === w && F.pickSport(w, '') === w, 'a sport the app does not know is refused')
+})
+
+wgroup('workouts: each sport seeds its template, on either system', () => {
+  for (const system of ['metric', 'imperial']) {
+    for (const sp of W.SPORTS) {
+      const d = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), sp.id, { system })
+      ok(d.name === sp.name, `${system} ${sp.id}: named ${sp.name} (${d.name})`)
+      ok(same(keysOf(d.config.fields), W.WORKOUT_KEYS.filter((k) => sp.defaultColumns.includes(k))), `${sp.id}: its default columns in WORKOUT_KEYS order (${keysOf(d.config.fields)})`)
+      ok(d.config.fields.every((r) => r.id), `${sp.id}: every column is an editor row`)
+      ok(same(d.config.rollups, []), `${sp.id}: no totals`)
+      for (const r of d.config.fields.filter((x) => x.dimension)) ok(r.unitPick === U.DIMENSIONS[r.dimension][system], `${system} ${sp.id} ${r.key}: picked in the system's unit (${r.unitPick})`)
+      ok(F.stepBlocker('kind', d) === '' && F.stepValue('kind', d) === `A workout · ${sp.label}`, `${sp.id}: Next goes on; the step list says "A workout · ${sp.label}"`)
+      const b = buildFields(d, { system })
+      ok(b.entryMode === 'workout' && b.sport === sp.id && b.inputMethod === 'form', `${sp.id}: buildFields writes its mode and sport`)
+      ok(same(b.fields, W.workoutColumns(sp.id)), `${system} ${sp.id}: its columns are workoutColumns (${JSON.stringify(b.fields)})`)
+      ok(!('rollups' in b) && b.fields.every((f) => !('unitOverride' in f)), `${system} ${sp.id}: no totals and no pin`)
+      ok(same(b.metrics, W.defaultMetrics(sp.id)), `${system} ${sp.id}: its sport's default metrics`)
+      const keys = Object.keys(b)
+      ok(keys.indexOf('entryMode') === keys.indexOf('inputMethod') + 1 && keys.indexOf('sport') === keys.indexOf('entryMode') + 1, `${sp.id}: entryMode and sport right after inputMethod (${keys.join(',')})`)
+      ok(F.createBlocker(d) === '', `${sp.id}: nothing stops Create`)
+      ok(F.pickSport(d, sp.id, { system }) === d, `${sp.id}: the same sport returns the same draft`)
+    }
+  }
+  const run = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), 'run', { system: 'metric' })
+  const typed = { ...run, name: 'Lunch loops', color: 'moss', prompt: 'How far today?', icon: '🏃', description: 'At lunch' }
+  const ride = F.pickSport(typed, 'ride', { system: 'metric' })
+  ok(ride.name === 'Lunch loops' && ride.color === 'moss' && ride.prompt === 'How far today?' && ride.icon === '🏃' && ride.description === 'At lunch', 'a typed name, colour, question, emoji and description survive a sport switch')
+  ok(same(keysOf(ride.config.fields), ['distance', 'moving', 'elevation', 'hr', 'cadence']) && ride.config.fields.find((r) => r.key === 'cadence').unit === 'rpm', 'and the columns are the new sport\'s (a ride\'s cadence in rpm)')
+  ok(F.pickSport(run, 'swim').name === 'Swimming' && F.pickSport({ ...run, name: '  ' }, 'swim').name === 'Swimming', 'a template name, or none, follows the sport')
+  ok(F.pickSport({ ...run, color: '' }, 'swim').color === 'slate', 'no colour: the template\'s')
+  const goal = W.weeklyDistanceGoal('run', 'metric')
+  ok(same(F.pickSport({ ...run, goal }, 'swim').goal, goal), 'a goal on the distance stays (a swim has one)')
+  ok(F.pickSport({ ...run, goal: { type: 'reach', basis: 'field', key: 'elevation', targetValue: 1 } }, 'swim').goal === null, 'a goal on a column the new sport lacks goes')
+  ok(same(F.pickSport({ ...run, goal: { type: 'streak', cadence: { frequency: 'weekly' } } }, 'swim').goal, { type: 'streak', cadence: { frequency: 'weekly' } }), 'a streak stays')
+  const form = F.pickKind(run, 'form')
+  ok(F.kindOf(form) === 'form' && !('entryMode' in form.config) && !('sport' in form.config) && !('metrics' in form), 'A form from a workout drops its mode, sport and metrics')
+  ok(form.config.fields.length === 1 && !form.config.fields[0].label, 'and starts with one column to fill in')
+  ok(!('metrics' in F.pickKind(run, 'auto')) && !('metrics' in F.pickKind(run, 'amount')), 'any other kind drops the metrics')
+  ok(!('metrics' in F.pickKind(F.pickKind(run, 'form'), 'workout')), 'a workout picked again starts without them')
+})
+
+wgroup('workouts: the preview, the goal and the ideas read the sport', () => {
+  const run = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), 'run', { system: 'metric' })
+  const m = F.previewModel(run)
+  ok(m.question === 'Did you run today?', `the check-in's question in the sport's words (${m.question}: checkinFlow.questionFor)`)
+  ok(m.card.kind === 'form' && same(m.card.rows, ['Distance', 'Moving time', 'Elevation gain', 'Average heart rate']) && m.row.action === 'Log', 'the card lists its columns; the row logs')
+  ok(same(m.tile, { value: '0', unit: 'km this week', chart: 'bars' }), `the tile reads the week's distance (${JSON.stringify(m.tile)})`)
+  try {
+    U.setUnitsViewer({ system: 'imperial' })
+    const swim = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), 'swim', { system: 'imperial' })
+    ok(F.previewModel(swim).tile.unit === 'yd this week' && F.previewModel(F.pickSport(swim, 'run', { system: 'imperial' })).tile.unit === 'mi this week', 'a swim in yards, a run in miles')
+    const g = F.defaultGoal('reach', F.shapeOf(swim))
+    ok(same(g, W.weeklyDistanceGoal('swim', 'imperial')), `a swim's Reach starts on its weekly distance (${JSON.stringify(g)})`)
+    ok(F.goalLineFor(g, F.shapeOf(swim)) === '5,000 yd a week, in total', `in the sport's units (${F.goalLineFor(g, F.shapeOf(swim))})`)
+    ok(previewReading({ ...swim, goal: g }) === '5,000 yd a week', `the preview's line too (${previewReading({ ...swim, goal: g })})`)
+  } finally {
+    U.setUnitsViewer({ system: 'metric' })
+  }
+  const swim = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), 'swim', { system: 'metric' })
+  ok(F.previewModel(swim).tile.unit === 'm this week' && F.previewModel({ ...swim, config: { ...swim.config, fields: [] } }).tile.unit === 'm this week', 'a swim in metres, its distance on or off')
+  ok(same(F.defaultGoal('reach', F.shapeOf(run)), W.weeklyDistanceGoal('run', U.viewerSystem())), 'defaultGoal reach is weeklyDistanceGoal')
+  ok(F.defaultGoal('reach', F.shapeOf({ ...run, config: { ...run.config, fields: run.config.fields.filter((r) => r.key !== 'distance') } })) === null, 'no distance: no default reach')
+  ok(F.defaultGoal('reach', F.shapeOf(F.pickKind(EMPTY_DRAFT, 'form'))) === null, 'a plain form still has none')
+  ok(F.goalLineFor({ type: 'reach', basis: 'count', targetValue: 10 }, F.shapeOf(run)) === '10 runs in all', 'a count in the sport\'s nouns')
+  ok(F.goalLineFor({ type: 'reach', basis: 'count', targetValue: 1 }, F.shapeOf(F.pickSport(run, 'ride'))) === '1 ride in all', 'one ride')
+  ok(F.goalLineFor({ type: 'reach', basis: 'count', targetValue: 10 }, { substrate: 'dataset' }) === '10 rows in all', 'a plain form still counts rows')
+  const shape = F.shapeOf(run)
+  ok(shape.entryMode === 'workout' && shape.sport === 'run', 'shapeOf carries a workout\'s mode and sport')
+  ok(!('entryMode' in F.shapeOf(F.pickKind(EMPTY_DRAFT, 'form'))) && !('sport' in F.shapeOf(F.pickKind(EMPTY_DRAFT, 'form'))), 'and a plain form\'s none')
+  // The goal form: a workout counts its sport's nouns and has no totals.
+  const opts = G.bindingOptions(shape.fields, [{ key: 'x', label: 'X', expr: 'distance * 2' }], 'reach', shape)
+  ok(opts[0].label === 'Runs' && opts[0].unit === 'runs' && opts.every((o) => o.basis !== 'rollup'), `Goal on: Runs, its columns, no totals (${opts.map((o) => o.label).join(', ')})`)
+  ok(same(opts.slice(1).map((o) => o.label), ['Distance', 'Moving time', 'Elevation gain', 'Average heart rate']), 'its columns by their fixed words')
+  ok(G.resolveBinding({ type: 'reach', basis: 'count', targetValue: 10 }, shape.fields, [], shape).unit === 'runs', 'a count binding reads runs')
+  ok(G.bindingOptions(shape.fields, [], 'reach')[0].label === 'Row count' && G.resolveBinding({ basis: 'count' }, [], []).unit === 'rows', 'a plain form still reads rows')
+  const swimShape = F.shapeOf(swim)
+  ok(G.bindingOptions(swimShape.fields, [], 'range', swimShape).find((o) => o.key === 'distance').unit === 'm', 'a swim\'s distance goal is set in metres')
+  // The ideas: the workout templates are in the search.
+  ok(F.ideaWords(PRESETS['workout-run']) === 'A workout', `a workout idea's row (${F.ideaWords(PRESETS['workout-run'])})`)
+  const ideas = F.searchIdeas('run', PRESETS)
+  ok(ideas.filter((p) => p.name === 'Running').length === 1 && ideas.find((p) => p.name === 'Running').id === 'workout-run', `"run" lists Running once, the workout (${ideas.map((p) => p.name).join(', ')})`)
+  const idea = F.draftFromIdea(PRESETS['workout-run'])
+  ok(F.kindOf(idea) === 'workout' && idea.config.sport === 'run' && same(keysOf(idea.config.fields), W.SPORTS[0].defaultColumns) && same(idea.metrics, W.defaultMetrics('run')), 'picking it carries its sport, columns and metrics')
+  ok(F.stepBlocker('kind', idea) === '' && F.reachableStep('details', idea) === 'details', 'so it goes straight to Details')
+})
+
+wgroup('workouts: the columns turn on and off, never retyped (setWorkoutColumn)', () => {
+  const run = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), 'run', { system: 'metric' })
+  const ch = F.workoutColumnChoices(run)
+  ok(same(ch.map((c) => c.key), W.WORKOUT_KEYS) && same(ch.filter((c) => c.on).map((c) => c.key), ['distance', 'moving', 'elevation', 'hr']), 'every column a run offers, its defaults on')
+  ok(same(ch.map((c) => c.label), W.WORKOUT_FIELDS.map((f) => f.label)), 'in their fixed words')
+  const swim = F.pickSport(run, 'swim')
+  ok(!F.workoutColumnChoices(swim).some((c) => c.key === 'cadence'), 'a swim offers no cadence')
+  const swimCad = { ...swim, config: { ...swim.config, fields: [...swim.config.fields, { id: 'c', key: 'cadence', label: 'Cadence', type: 'number', unit: 'spm', scale: 0 }] } }
+  ok(F.workoutColumnChoices(swimCad).find((c) => c.key === 'cadence')?.on === true, 'but a swim\'s cadence that is on stays listed, to turn off')
+  const swimOff = F.setWorkoutColumn(swimCad, 'cadence', false)
+  ok(!F.workoutColumnChoices(swimOff).some((c) => c.key === 'cadence') && F.workoutColumnChoices(swimOff, { storedKeys: new Set(['cadence']) }).find((c) => c.key === 'cadence')?.on === false, 'off, it goes, unless it is stored (the box stays under the finger)')
+  ok(F.setWorkoutColumn(swim, 'cadence', true) === swim, 'a swim never takes a cadence it doesn\'t offer')
+  ok(F.setWorkoutColumn(run, 'speed', true) === run && F.setWorkoutColumn(run, 'distance', true) === run && F.setWorkoutColumn(run, 'cadence', false) === run, 'an unknown key, or no change: the same draft')
+  ok(F.setWorkoutColumn(F.pickKind(EMPTY_DRAFT, 'form'), 'distance', true).config.fields.length === 1, 'never on a plain form')
+  // Order and ids.
+  const ids = new Map(run.config.fields.map((r) => [r.key, r.id]))
+  const plus = F.setWorkoutColumn(run, 'cadence', true, { create: true })
+  ok(same(keysOf(plus.config.fields), ['distance', 'moving', 'elevation', 'hr', 'cadence']), 'cadence goes in its place')
+  const hrMax = F.setWorkoutColumn(plus, 'hrMax', true, { create: true })
+  ok(same(keysOf(hrMax.config.fields), ['distance', 'moving', 'elevation', 'hr', 'hrMax', 'cadence']), 'Maximum heart rate between average heart rate and cadence')
+  ok(hrMax.config.fields.filter((r) => ids.has(r.key)).every((r) => r.id === ids.get(r.key)), 'every other row keeps its id')
+  ok(new Set(hrMax.config.fields.map((r) => r.id)).size === hrMax.config.fields.length, 'a new row gets an id of its own')
+  const back = F.setWorkoutColumn(F.setWorkoutColumn(run, 'elevation', false, { create: true }), 'elevation', true, { create: true })
+  ok(same(keysOf(back.config.fields), keysOf(run.config.fields)), 'off and on: back in its place')
+  ok(same(buildFields(back, { system: 'metric' }).fields, buildFields(run, { system: 'metric' }).fields), 'and the record writes the same column')
+  const cad = buildFields(plus, { system: 'metric' }).fields.find((f) => f.key === 'cadence')
+  ok(same(cad, W.workoutField('cadence', 'run')), 'a column turned on is the known one (spm for a run)')
+  // New tracker: the metrics follow the columns.
+  const noDist = F.setWorkoutColumn(run, 'distance', false, { create: true })
+  ok(same(noDist.metrics.map((x) => x.key), ['runs-this-week']), `no distance: only the count is left (${noDist.metrics.map((x) => x.key)})`)
+  const noMoving = F.setWorkoutColumn(run, 'moving', false, { create: true })
+  ok(same(noMoving.metrics.map((x) => x.key), ['this-weeks-distance', 'longest-run', 'runs-this-week']), 'no moving time: no pace')
+  ok(same(F.setWorkoutColumn(noDist, 'distance', true, { create: true }).metrics, W.defaultMetrics('run')), 'on again: they come back')
+  ok(same(F.setWorkoutColumn(run, 'distance', false).metrics, run.metrics), 'in settings the metrics are never touched')
+  // Every column off.
+  let none = run
+  for (const k of W.WORKOUT_KEYS) none = F.setWorkoutColumn(none, k, false, { create: true })
+  ok(none.config.fields.length === 0, 'every column off')
+  ok(F.createBlocker({ ...none, name: 'Running' }) === 'Pick a column to continue' && F.stepBlocker('details', none) === 'Pick a column to continue', 'Details waits for a column')
+  ok(F.stepBlocker('kind', none) === '' && F.reachableStep('details', none) === 'details', 'but step 1 never sends you back for one')
+  ok(F.settingsBlocker({ ...none, name: 'Running' }) === 'Pick a column to save', 'and Save says so')
+  // Who can see a column (P8.3) rides along.
+  const privacy = { visibility: 'public', inSpace: false, privateOffered: true }
+  const hrRow = run.config.fields.find((r) => r.key === 'hr')
+  ok(F.columnVisibilityChoice(hrRow, privacy)?.value === 'public', 'heart rate starts Public, like every column')
+  const priv = F.setColumns(run, run.config.fields.map((r) => (r.key === 'hr' ? F.withColumnVisibility(r, 'private') : r)))
+  ok(same(F.privateColumns(priv).map((f) => f.key), ['hr']), 'a workout\'s private column is kept in the personal space')
+  ok(same(F.columnsFollowingTracker(run.config.fields, { visibility: 'unlisted', inSpace: false, privateOffered: true }), ['Distance', 'Moving time', 'Elevation gain', 'Average heart rate']), 'a workout\'s columns follow its tracker as a form\'s do')
+})
+
+wgroup('workouts: settings read a workout back, keep its mode, and switch its sport (setSport)', () => {
+  for (const system of ['metric', 'imperial']) {
+    try {
+      U.setUnitsViewer({ system })
+      for (const sp of W.SPORTS) {
+        const t = madeWorkout(sp.id, { system })
+        const d = F.draftFromTracker(t)
+        ok(d.config.entryMode === 'workout' && d.config.sport === sp.id && F.kindOf(d) === 'workout', `${system} ${sp.id}: its draft is a workout`)
+        const back = buildFields(d, { system, now: WD.now })
+        ok(same(Object.keys(back).sort(), Object.keys(t.value).sort()) && F.sameValue(back, t.value), `${system} ${sp.id}: buildFields(draftFromTracker(t)) reads back the record`)
+        ok(same(F.settingsPatch(d, d, t, F.locksFor(t, 0)), {}) && same(F.settingsPatch(d, d, t, F.locksFor(t, 5)), {}), `${sp.id}: nothing changed, nothing to save`)
+        ok(!F.draftChanged(d, F.draftFromTracker(t)), `${sp.id}: read again, unchanged`)
+      }
+    } finally {
+      U.setUnitsViewer({ system: 'metric' })
+    }
+  }
+  const strength = { uri: `at://${WD.did}/to.atpota.tracker.dataset/s1`, substrate: 'dataset', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }] } }
+  const sd = F.draftFromTracker(strength)
+  ok(!('entryMode' in sd.config) && !('sport' in sd.config) && F.kindOf(sd) === 'form', 'a plain form\'s draft has no mode or sport')
+  ok(!('entryMode' in buildFields(sd)) && !('sport' in buildFields(sd)), 'and its record gains none')
+  ok(F.locksFor(strength, 0).entryMode === true && F.locksFor(strength, 0).game === false, 'a form\'s mode is fixed at create, not folded into the game\'s locks')
+  const run = madeWorkout('run')
+  ok(F.locksFor(run, 0).entryMode === true && F.locksFor(run, 3).entryMode === true, 'a workout\'s mode is fixed whatever the count')
+  ok(F.locksFor({ substrate: 'number', value: {} }, 3).entryMode === false && F.locksFor({ substrate: 'game', value: {} }, 3).entryMode === false, 'nothing else carries it')
+  const d = F.draftFromTracker(run)
+  // The mode never moves, even if a draft says otherwise.
+  const generic = { ...d, config: { ...d.config, entryMode: 'generic' } }
+  ok(!('entryMode' in F.settingsPatch(d, generic, run, F.locksFor(run, 0))), 'settingsPatch never carries entryMode')
+  // The sport: words and defaults, never a stored figure.
+  const ride = F.setSport(d, 'ride', { locks: F.locksFor(run, 0) })
+  const p = F.settingsPatch(d, ride, run, F.locksFor(run, 0))
+  ok(p.sport === 'ride', 'a sport change patches the sport')
+  ok(same(Object.keys(p).sort(), ['metrics', 'sport']), `and the re-worded defaults, nothing else (${Object.keys(p)})`)
+  const keys = (ms) => ms.map((m) => `${m.key}:${m.label}`)
+  ok(same(keys(p.metrics), ['this-weeks-distance:This week’s distance', 'pace-this-month:Speed this month', 'longest-run:Longest ride', 'runs-this-week:Rides this week']), `the defaults re-worded, their keys kept (${keys(p.metrics)})`)
+  ok(p.metrics[1].basis === 'ratio' && p.metrics[1].field === 'distance' && p.metrics[1].over === 'moving', 'pace became speed')
+  ok(same(F.setSport(d, 'run'), d) && F.setSport(d, 'ski') === d && F.setSport(sd, 'run') === sd, 'the same sport, an unknown one, or a plain form: unchanged')
+  // A hand-edited metric is kept.
+  const renamed = { ...d, metrics: d.metrics.map((m) => (m.key === 'longest-run' ? { ...m, label: 'My longest' } : m)) }
+  ok(F.setSport(renamed, 'ride').metrics.find((m) => m.key === 'longest-run').label === 'My longest', 'a renamed metric keeps its name')
+  const targeted = { ...d, metrics: d.metrics.map((m) => (m.key === 'pace-this-month' ? { ...m, goal: { direction: 'decrease', targetValue: 300 } } : m)) }
+  ok(F.setSport(targeted, 'swim').metrics.find((m) => m.key === 'pace-this-month').goal?.targetValue === 300 && !F.setSport(targeted, 'ride').metrics.find((m) => m.key === 'pace-this-month').goal, 'a pace target stays a pace\'s, and goes when it becomes a speed')
+  // Cadence: an unlogged one takes the new sport's unit; a logged one keeps its own.
+  const withCad = madeWorkout('run', { patch: { fields: [...run.value.fields, W.workoutField('cadence', 'run')] } })
+  const cd = F.draftFromTracker(withCad)
+  const fresh = F.setSport(cd, 'ride', { locks: F.locksFor(withCad, 0) })
+  ok(fresh.config.fields.find((r) => r.key === 'cadence').unit === 'rpm', 'an unlogged cadence becomes rpm on a ride')
+  const fp = F.settingsPatch(cd, fresh, withCad, F.locksFor(withCad, 0))
+  ok(fp.fields?.find((f) => f.key === 'cadence')?.unit === 'rpm' && same(Object.keys(fp).sort(), ['fields', 'metrics', 'sport']), `which the patch carries (${Object.keys(fp)})`)
+  const logged = F.setSport(cd, 'ride', { locks: F.locksFor(withCad, 4) })
+  ok(logged.config.fields.find((r) => r.key === 'cadence').unit === 'spm', 'a logged cadence keeps spm')
+  ok(!('fields' in F.settingsPatch(cd, logged, withCad, F.locksFor(withCad, 4))), 'so nothing about the columns is saved')
+  ok(F.setSport(cd, 'swim').config.fields.find((r) => r.key === 'cadence').unit === 'spm' && F.workoutColumnChoices(F.setSport(cd, 'swim')).find((c) => c.key === 'cadence')?.on, 'a swim leaves a cadence as it is, listed to turn off')
+  ok(same(F.setSport({ ...cd, goal: W.weeklyDistanceGoal('run', 'metric') }, 'ride').goal, W.weeklyDistanceGoal('run', 'metric')), 'the goal is untouched')
+  // A stored column off and on again saves nothing, its visibility and pin included.
+  const pinned = madeWorkout('run', { patch: { fields: run.value.fields.map((f) => (f.key === 'distance' ? { ...f, unitOverride: 'mi' } : f.key === 'hr' ? { ...f, visibility: 'private' } : f)) } })
+  const pd = F.draftFromTracker(pinned)
+  const storedVisibility = new Map(pinned.value.fields.map((f) => [f.key, f.visibility || 'public']))
+  const opts = { storedVisibility, storedFields: pinned.value.fields }
+  for (const k of ['distance', 'hr', 'elevation']) {
+    const again = F.setWorkoutColumn(F.setWorkoutColumn(pd, k, false, opts), k, true, opts)
+    ok(same(F.settingsPatch(pd, again, pinned, F.locksFor(pinned, 3)), {}), `${k}: off then on saves nothing`)
+  }
+  // A stored cadence, unlogged, follows the sport when turned back on; a logged one is its stored self.
+  const rideCd = F.setSport(cd, 'ride', { locks: F.locksFor(withCad, 0) })
+  const cadOpts = (n) => ({ storedFields: withCad.value.fields, locks: F.locksFor(withCad, n) })
+  ok(F.setWorkoutColumn(F.setWorkoutColumn(rideCd, 'cadence', false, cadOpts(0)), 'cadence', true, cadOpts(0)).config.fields.find((r) => r.key === 'cadence').unit === 'rpm', 'an unlogged stored cadence comes back in the sport\'s unit')
+  ok(F.setWorkoutColumn(F.setWorkoutColumn(cd, 'cadence', false, cadOpts(4)), 'cadence', true, cadOpts(4)).config.fields.find((r) => r.key === 'cadence').unit === 'spm', 'a logged one as it was stored')
+  const onlyVis = F.setWorkoutColumn(F.setWorkoutColumn(pd, 'hr', false), 'hr', true, { storedVisibility })
+  ok(onlyVis.config.fields.find((r) => r.key === 'hr').visibility === 'private', 'its stored visibility, from storedVisibility alone')
+  // Removing a stored column: Save names it, and what stops counting.
+  const noElev = F.setWorkoutColumn(d, 'elevation', false)
+  ok(same(F.removedParts(run, noElev), { columns: ['Elevation gain'], totals: [], metrics: [] }), `removedParts names a removed stored column (${JSON.stringify(F.removedParts(run, noElev))})`)
+  const noDist = F.setWorkoutColumn(d, 'distance', false)
+  ok(same(F.removedParts(run, noDist), { columns: ['Distance'], totals: [], metrics: ['This week’s distance', 'Pace this month', 'Longest run'] }), `and the metrics it breaks (${JSON.stringify(F.removedParts(run, noDist).metrics)})`)
+  ok(F.settingsPatch(d, noDist, run, F.locksFor(run, 3)).fields?.length === 3, 'Save removes it')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

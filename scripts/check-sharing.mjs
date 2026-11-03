@@ -26,6 +26,12 @@
  *                          does, or a column kept in a row's part is held back
  *                          and named (shareBoard#chartHeldBack); a form with
  *                          no column visibility posts exactly as before
+ *   workouts (P8.5)        the summary's workout line says how far in the
+ *                          sport's past ("Ran 10.2 km in 52:10", "Ran 15.2
+ *                          km across 2 runs"), from public columns only: a
+ *                          moving time not public drops "in 52:10", a
+ *                          distance not public (or in a space) posts the
+ *                          count ("2 runs"); an auto-share posts no figure
  *   app/Composer.jsx       only a post says yes to a first-run preview (no
  *                          markTrackerShared on any other way out)
  *   services/postService   a composed post: mentions become facets at the right
@@ -65,6 +71,7 @@ const { joinPart, partRecordUri } = await import('../src/utils/fieldPrivacy.js')
 const { buildSpaceUri } = await import('../src/utils/spaceUri.js')
 const { SPACE_TYPES, PERSONAL_SKEY } = await import('../src/constants/spaces.js')
 const { TRACKER_COLLECTIONS, buildAtUri } = await import('../src/services/trackerService.js')
+const Wk = await import('../src/utils/workout.js')
 
 let failed = 0
 let passed = 0
@@ -504,6 +511,100 @@ await check('private fields: every fixture chart and summary posts exactly as be
     if (t) ok(!B.chartHeldBack(w, t, st.entriesByTracker[t.uri] || []), `${t.value.name}'s ${w.value.type}: not held back`)
   }
   eq(T.datasetShareLine(strength, []), '', 'nothing')
+})
+
+/* ------------------------------------------------- workouts (D-28, P8.5) */
+
+const workoutOf = (sport, name, vis = {}, extra = {}) => ({
+  uri: `at://${PREVIEW_DID}/${TRACKER_COLLECTIONS.dataset}/${sport}`,
+  substrate: 'dataset',
+  value: { name, inputMethod: 'form', entryMode: 'workout', sport, visibility: 'public', fields: Wk.workoutColumns(sport).map((f) => (vis[f.key] ? { ...f, visibility: vis[f.key] } : f)), ...extra },
+  ...(extra.space ? { space: extra.space } : {}),
+})
+const wEntry = (t, rkey, fields, at = '2026-10-18T07:40:00') => ({
+  uri: buildAtUri(PREVIEW_DID, TRACKER_COLLECTIONS.entry, rkey),
+  rkey,
+  value: { $type: TRACKER_COLLECTIONS.entry, tracker: t.uri, trackerKind: 'dataset', date: at.slice(0, 10), fields, visibility: 'public', createdAt: at },
+})
+// The owner's row once `keys` are private: those values in its part, joined.
+const wJoined = (t, e, keys) => {
+  const held = e.value.fields.filter((f) => keys.includes(f.key))
+  const entry = { ...e, value: { ...e.value, fields: e.value.fields.filter((f) => !keys.includes(f.key)) } }
+  const part = { uri: partRecordUri(PERSONAL, PREVIEW_DID, e.rkey), rkey: e.rkey, space: PERSONAL, value: { $type: TRACKER_COLLECTIONS.entryPart, entry: e.uri, tracker: t.uri, fields: held, createdAt: e.value.createdAt } }
+  return joinPart(entry, part, t)
+}
+const TEN = [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }, { key: 'hr', value: 148 }]
+const FIVE = [{ key: 'distance', value: 5000000 }, { key: 'moving', value: 1500 }, { key: 'hr', value: 151 }]
+const asOwner = (system, fn) => {
+  U.setUnitsViewer({ system, did: PREVIEW_DID })
+  try {
+    fn()
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
+}
+
+await check('datasetShareLine: a workout says how far, in its sport\'s past', () => {
+  asOwner('metric', () => {
+    const r = workoutOf('run', 'Running')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN)]), 'Ran 10.2 km in 52:10')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN), wEntry(r, '3kw2', FIVE)]), 'Ran 15.2 km across 2 runs', 'several: the summed distance')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN), wEntry(r, '3kw2', FIVE.slice(1))]), 'Ran 10.2 km across 2 runs', 'a row with no distance still counts')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN.slice(1))]), '1 run', 'no row says how far')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN.slice(0, 1))]), 'Ran 10.2 km', 'no moving time')
+    eq(T.datasetShareLine(r, []), '', 'no rows')
+    const swim = workoutOf('swim', 'Pool swims')
+    eq(T.datasetShareLine(swim, [wEntry(swim, '3kw3', [{ key: 'distance', value: 1500000 }, { key: 'moving', value: 1680 }])]), 'Swam 1,500 m in 28:00')
+    const ride = workoutOf('ride', 'Cycling')
+    eq(T.datasetShareLine(ride, [wEntry(ride, '3kw4', [{ key: 'distance', value: 24300000 }, { key: 'moving', value: 3600 }])]), 'Rode 24.3 km in 1:00:00')
+    const other = workoutOf('kayak', 'Kayaking')
+    eq(T.datasetShareLine(other, [wEntry(other, '3kw5', TEN)]), '10.2 km · 52:10 · 5:07 /km', 'a sport this app doesn\'t know: its row')
+    eq(T.datasetShareLine(other, [wEntry(other, '3kw5', TEN), wEntry(other, '3kw6', FIVE)]), '15.2 km across 2 workouts')
+  })
+  asOwner('imperial', () => {
+    const r = workoutOf('run', 'Running')
+    eq(T.datasetShareLine(r, [wEntry(r, '3kw1', TEN)]), 'Ran 6.34 mi in 52:10', 'in the composer\'s units')
+  })
+})
+
+await check('datasetShareLine: a workout posts only what is public', () => {
+  asOwner('metric', () => {
+    const two = (t) => [wEntry(t, '3kw1', TEN), wEntry(t, '3kw2', FIVE)]
+    const unlisted = workoutOf('run', 'Running', { moving: 'unlisted' })
+    eq(T.datasetShareLine(unlisted, two(unlisted).slice(0, 1)), 'Ran 10.2 km', 'moving time off your profile: no time')
+    const pm = workoutOf('run', 'Running', { moving: 'private' })
+    eq(T.datasetShareLine(pm, two(pm).slice(0, 1).map((e) => wJoined(pm, e, ['moving']))), 'Ran 10.2 km', 'a private moving time in the part: no time')
+    for (const vis of ['unlisted', 'private']) {
+      const t = workoutOf('run', 'Running', { distance: vis })
+      const rows = vis === 'private' ? two(t).map((e) => wJoined(t, e, ['distance'])) : two(t)
+      ok(vis !== 'private' || rows.every((e) => e.part && e.value.fields.some((f) => f.key === 'distance')), 'the owner\'s rows are joined')
+      eq(T.datasetShareLine(t, rows), '2 runs', `a distance ${vis}: the count`)
+      eq(T.datasetShareLine(t, rows.slice(0, 1)), '1 run')
+    }
+    const spaced = workoutOf('run', 'Running', {}, { space: PERSONAL })
+    eq(T.datasetShareLine(spaced, [wEntry(spaced, '3kw1', TEN), wEntry(spaced, '3kw2', FIVE)]), '2 runs', 'in a space: the count')
+    // Distance made public after rows were written: their distances are in the parts.
+    const flipped = workoutOf('run', 'Running')
+    eq(T.datasetShareLine(flipped, two(flipped).map((e) => wJoined(flipped, e, ['distance']))), '2 runs', 'nothing from a part')
+    // Through the summary's payload: nothing private in the post, the card, the link or the OG image.
+    const t = workoutOf('run', 'Running', { moving: 'private' })
+    const mine = two(t).map((e) => wJoined(t, e, ['moving']))
+    const line = T.datasetShareLine(t, mine)
+    const p = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker: t, text: line, entries: mine }], session })
+    eq(p.message, 'Evening check-in done.\nRunning: Ran 15.2 km across 2 runs')
+    const everything = `${words(p)}\n${decodeURIComponent(p.link)}\n${decodeURIComponent(p.ogImageUrl)}`
+    ok(!/52:10|25:00|148|151|bpm/.test(everything), `no moving time or heart rate anywhere (${everything})`)
+    ok(!/\/space\//.test(JSON.stringify(p)), 'no part uri anywhere')
+  })
+})
+
+await check('shareLog: a workout posts no figure (auto-share stays "Logged Running")', () => {
+  asOwner('metric', () => {
+    const r = workoutOf('run', 'Running', {}, { goal: Wk.weeklyDistanceGoal('run', 'metric') })
+    const fig = L.logShareFigure(r, [wEntry(r, '3kw1', TEN)], { now })
+    eq(fig, { valueText: '', period: '', total: false, streak: 0 })
+    eq(T.accountabilityPost({ name: 'Running', substrate: 'dataset', figure: fig }).message, 'Logged Running')
+  })
 })
 
 /* ------------------------------------------------------------ the composer */

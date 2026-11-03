@@ -20,6 +20,12 @@
  * And utils/rowLocks.js (P8.3, D-26): a private column locked where it can't
  * be written is skipped by the required check and the write, and a form with
  * no private column reads exactly as it did.
+ * And workouts (P8.5, D-28): the card worded by its sport ("Did you run
+ * today?", "No run today", "Each run is saved on its own"), its rows read
+ * as their figure and counted in its nouns, its header's weekly distance,
+ * and moving time typed and read as a clock through utils/dataset.js
+ * ("52:10" ↔ 3130 seconds), with a plain form's duration column and
+ * Strength's words as they were.
  *
  *   node scripts/check-checkin-flow.mjs     → exits 0, prints a line per group
  */
@@ -34,7 +40,8 @@ import { progressFor, queueFor, streak } from '../src/utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../src/utils/checkinFlowMerge.js'
 import { heldDraft, lockedKeys, lockedOnce, seedWith, unlockedDefs, withoutLocked } from '../src/utils/rowLocks.js'
 import { PRIVATE_LOCK_WORDS, joinPart, privateInputLocks } from '../src/utils/fieldPrivacy.js'
-import { blankDraft, draftToFields, missingRequired, rowToDraft } from '../src/utils/dataset.js'
+import { MOVING_ERROR, bestPerField, blankDraft, draftToFields, fieldDisplay, fieldFigure, fieldHead, fieldKeyLine, missingRequired, movingError, rowToDraft } from '../src/utils/dataset.js'
+import * as W from '../src/utils/workout.js'
 import { SPACE_COPY } from '../src/constants/spaces.js'
 import {
   CARD_KINDS,
@@ -55,6 +62,7 @@ import {
   dayWord,
   footHintFor,
   hintFor,
+  isLiftForm,
   laterWords,
   lastNoteBefore,
   lastSessionBefore,
@@ -822,6 +830,136 @@ group('a row’s locked inputs: utils/rowLocks.js (P8.3, D-26)', () => {
   eq(once[2], [{ key: 'distance', value: 3 }, { key: 'kcal', value: 400 }], 'later rows leave the locked value out')
   const clean = [[{ key: 'distance', value: 1 }], [{ key: 'kcal', value: 4 }]]
   ok(lockedOnce(clean, off) === clean, 'rows holding no locked value: the same list')
+})
+
+group('a workout: its card and its moving time (P8.5, D-28)', () => {
+  const owner = 'did:plc:workout7check7owner7zz'
+  const mk = (sport, extra = {}) => ({
+    uri: `at://${owner}/to.atpota.tracker.dataset/3m${sport}`,
+    rkey: `3m${sport}`,
+    substrate: 'dataset',
+    value: { name: W.getSport(sport).name, inputMethod: 'form', entryMode: 'workout', sport, visibility: 'public', fields: W.workoutColumns(sport), ...extra },
+  })
+  const wRun = mk('run')
+  const wSwim = mk('swim')
+  const wRide = mk('ride')
+  const rowE = (rkey, date, fields) => ({ rkey, value: { date, trackerKind: 'dataset', fields } })
+  const tenK = rowE('3w1', '2026-10-15', [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }])
+  const fiveK = rowE('3w2', '2026-10-15', [{ key: 'distance', value: 5000000 }, { key: 'moving', value: 1500 }])
+
+  // The card's words.
+  eq(cardKindFor(wRun), 'workout', 'a workout is a workout card, as every form')
+  eq(questionFor(wRun), 'Did you run today?', 'the sport’s question')
+  eq(questionFor(wRun, 'workout', { day: 'yesterday' }), 'Did you run yesterday?', 'last night’s catch-up asks about its day')
+  eq(questionFor(wSwim, 'workout', { day: 'Thursday' }), 'Did you swim on Thursday?', 'a weekday reads "on Thursday"')
+  eq(questionFor({ ...wRun, value: { ...wRun.value, prompt: 'Out on the roads today?' } }), 'Out on the roads today?', 'an own prompt still wins')
+  eq(questionFor({ ...wRun, value: { ...wRun.value, prompt: 'Out on the roads today?' } }, 'workout', { day: 'yesterday' }), 'Out on the roads yesterday?', 'and follows the day')
+  const shape = { substrate: 'dataset', value: { name: 'Running', unit: '', inputMethod: undefined, vocabulary: [], entryMode: 'workout', sport: 'run' } }
+  eq(questionFor(shape), 'Did you run today?', 'the shape trackerForm.questionFor passes (New tracker’s preview)')
+  eq(questionFor({ substrate: 'dataset', value: { name: 'Rowing', vocabulary: [], entryMode: 'workout', sport: 'row' } }), 'Did you row today?', 'a row')
+  eq(questionFor({ substrate: 'dataset', value: { name: 'Track', entryMode: 'workout', sport: 'skate' } }), 'Did you work out today?', 'another client’s sport reads as a workout')
+  eq(questionFor({ substrate: 'dataset', value: { name: 'Track', entryMode: 'workout' } }), 'Did you work out today?', 'and so does none')
+  eq(noLabelFor(wRun), 'No run today', 'the sport’s real no')
+  eq(noLabelFor(wSwim, 'workout', { day: 'Thursday' }), 'No swim on Thursday', 'a weekday')
+  eq(noLabelFor(wRide, 'workout', { day: 'yesterday' }), 'No ride yesterday', 'yesterday')
+  eq(answerReading(wRun, 'workout', { status: 'skipped', date: '2026-10-17', today: TODAY }).value, 'No run yesterday', 'the summary of last night says it too')
+  eq(footHintFor('workout', wRun, { rows: 2 }), 'Each run is saved on its own', 'two runs on the card')
+  eq(footHintFor('workout', wSwim, { rows: 3 }), 'Each swim is saved on its own', 'three swims')
+  eq(footHintFor('workout', wRun, { rows: 1 }), null, 'one run needs no line')
+  // A form of lifts and a plain form keep their words (rule 1).
+  ok(isLiftForm(strength) && !isLiftForm(wRun) && !isLiftForm({ ...wRun, value: { ...wRun.value, fields: [...wRun.value.fields, { key: 'sets', label: 'Sets', type: 'number' }] } }), 'Strength is a form of lifts; a workout never is')
+  eq(noLabelFor(strength), 'No training today', 'Strength still says training')
+  eq(footHintFor('workout', strength, { rows: 2 }), 'Each lift is saved as its own row', 'and saves each lift as its own row')
+  const ride = load('metrics').byName('Ride')
+  eq([noLabelFor(ride), footHintFor('workout', ride, { rows: 2 }), questionFor({ ...ride, value: { ...ride.value, prompt: '' } })], ['No ride today', 'Each row is saved on its own', 'Ride today?'], 'the metrics variant’s Ride (a plain form) reads as before')
+
+  // Its rows: the sport's names, the row figure, a count in its nouns.
+  viewing('metric', owner, () => {
+    eq(sessionRows(wRun, [tenK, fiveK]).map(({ id, name, detail }) => ({ id, name, detail })), [
+      { id: '3w1', name: 'Run', detail: '10.2 km · 52:10 · 5:07 /km' },
+      { id: '3w2', name: 'Run 2', detail: '5 km · 25:00 · 5:00 /km' },
+    ], 'Same again’s rows: the sport’s names and rowFigure')
+    eq(sessionRows(wSwim, [rowE('3s', '2026-10-15', [{ key: 'distance', value: 1500000 }, { key: 'moving', value: 1680 }])])[0].detail, '1,500 m · 28:00 · 1:52 /100 m', 'a swim reads in metres, per 100 m')
+    eq(answerReading(wRun, 'workout', { entries: [tenK] }).value, '10.2 km · 52:10 · 5:07 /km', 'one row reads its figure')
+    eq(answerReading(wRun, 'workout', { entries: [tenK, fiveK] }), { strip: '2 runs', value: '2 runs', extra: null }, 'two are counted in its nouns')
+    eq(answerReading(wRun, 'workout', { entries: [tenK], previous: { date: '2026-10-15', rows: [tenK] }, date: TODAY, today: TODAY }).value, 'Same as Thursday', 'the same as last time reads so, as a form’s')
+    eq(answerReading(wRide, 'workout', { entries: [rowE('3r', TODAY, [{ key: 'distance', value: 24300000 }, { key: 'moving', value: 3600 }])] }).value, '24.3 km · 1:00:00 · 24.3 km/h', 'a ride reads its speed')
+  })
+  viewing('imperial', owner, () => {
+    eq(sessionRows(wRun, [tenK])[0].detail, '6.34 mi · 52:10 · 8:14 /mi', 'imperial: miles, per mile')
+  })
+  // Strength's rows read as they did.
+  eq(sessionRows(strength, A.entries(strength).slice(0, 1)).map((r) => r.name), [String(A.entries(strength)[0].value.fields.find((f) => f.key === 'exercise')?.text || 'Row 1')], 'Strength’s rows keep their names')
+
+  // The header: a weekly distance goal reads its week before the card's day.
+  const goal = { ...wRun, value: { ...wRun.value, goal: W.weeklyDistanceGoal('run', 'metric') } }
+  const week = [rowE('a', '2026-10-12', [{ key: 'distance', value: 10200000 }]), rowE('b', '2026-10-14', [{ key: 'distance', value: 7100000 }]), rowE('c', TODAY, [{ key: 'distance', value: 5000000 }]), rowE('d', '2026-10-11', [{ key: 'distance', value: 9000000 }])]
+  viewing('metric', owner, () => {
+    eq(cardMeta(goal, 'workout', week, TODAY), 'This week: 17.3 of 20 km', 'the week so far, leaving out the card’s own day and last week')
+    eq(cardMeta(wRun, 'workout', week, TODAY), null, 'no goal, no header words')
+    const priv = { ...goal, value: { ...goal.value, fields: goal.value.fields.map((f) => (f.key === 'distance' ? { ...f, visibility: 'private' } : f)) } }
+    eq(cardMeta(priv, 'workout', week, TODAY), null, 'a private distance says nothing (its values may wait in parts)')
+    const swimGoal = { ...wSwim, value: { ...wSwim.value, goal: W.weeklyDistanceGoal('swim', 'metric') } }
+    eq(cardMeta(swimGoal, 'workout', [rowE('s', '2026-10-13', [{ key: 'distance', value: 3500000 }])], TODAY), 'This week: 3,500 of 5,000 m', 'a swim’s, in metres')
+  })
+  viewing('imperial', owner, () => eq(cardMeta(goal, 'workout', week, TODAY), 'This week: 10.75 of 12.43 mi', 'imperial reads miles'))
+  eq(cardMeta(strength, 'workout', A.entries(strength), TODAY), '2 of 3 this week', 'Strength’s header as before')
+
+  // Moving time typed and read: utils/dataset.js, the one chokepoint.
+  const cols = wRun.value.fields
+  const moving = cols.find((f) => f.key === 'moving')
+  viewing('metric', owner, () => {
+    const d = rowToDraft(cols, tenK, { tracker: wRun })
+    eq(d, { distance: '10.2', moving: '52:10', elevation: '', hr: '' }, 'a row reads its moving time as a clock')
+    eq(draftToFields(cols, d, { tracker: wRun, seed: tenK }), tenK.value.fields, 'and writes it back as it was')
+    eq(draftToFields(cols, { ...blankDraft(cols), distance: '10.2', moving: '52:10' }, { tracker: wRun }), [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }], 'typed: 10.2 km and 52:10 → 10,200,000 and 3130 seconds')
+    eq(rowToDraft(cols, rowE('x', TODAY, [{ key: 'moving', value: 3725 }]), { tracker: wRun }).moving, '1:02:05', 'over an hour: h:mm:ss')
+    eq(draftToFields(cols, { moving: '1:02:05' }, { tracker: wRun }), [{ key: 'moving', value: 3725 }], 'and reads back')
+    eq(draftToFields(cols, { moving: '52' }, { tracker: wRun }), [{ key: 'moving', value: 3120 }], 'a bare number is minutes')
+    eq(draftToFields(cols, { moving: '5:75' }, { tracker: wRun }), [], 'a time that doesn’t read is left out')
+    eq(movingError(cols, { moving: '5:75' }, { tracker: wRun }), MOVING_ERROR, 'and says so')
+    eq(MOVING_ERROR, 'Moving time needs h:mm:ss, mm:ss or minutes.', 'in these words')
+    eq([movingError(cols, { moving: '' }, { tracker: wRun }), movingError(cols, { moving: '  ' }, { tracker: wRun }), movingError(cols, { moving: '52:10' }, { tracker: wRun }), movingError(cols, {}, { tracker: wRun })], ['', '', '', ''], 'blank or reading: no error')
+    eq(movingError(cols, { moving: '5:75' }), '', 'without the tracker nothing is a workout')
+    eq(missingRequired(cols, { moving: '5:75' }, { tracker: wRun }), [], 'no workout column is required')
+    eq([fieldDisplay(moving, { key: 'moving', value: 3130 }, wRun), fieldFigure(moving, { key: 'moving', value: 3130 }, wRun), fieldHead(moving, wRun), fieldKeyLine(moving, wRun)], ['52:10', '52:10', 'Moving time', 'Moving time'], 'printed as a clock, with no "(s)"')
+    eq(bestPerField(cols, [tenK, fiveK], wRun), ['Distance 10.2 km', 'Moving time 52:10'], 'its longest moving time as a clock')
+    const minutes = { ...wRun, value: { ...wRun.value, fields: cols.map((f) => (f.key === 'moving' ? { ...f, unit: 'min' } : f)) } }
+    const minCol = minutes.value.fields.find((f) => f.key === 'moving')
+    eq(rowToDraft([minCol], rowE('m', TODAY, [{ key: 'moving', value: 52 }]), { tracker: minutes }).moving, '52:00', 'another client’s minutes read true')
+    eq(draftToFields([minCol], { moving: '52:00' }, { tracker: minutes, seed: rowE('m', TODAY, [{ key: 'moving', value: 52 }]) }), [{ key: 'moving', value: 52 }], 'and keep their stored figure')
+  })
+  // A plain form's duration column reads as it always has (rule 1).
+  const plainDur = { key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 }
+  const plainForm = { uri: `at://${owner}/to.atpota.tracker.dataset/3p`, value: { name: 'Laps', fields: [plainDur] } }
+  eq([fieldDisplay(plainDur, { key: 'moving', value: 3130 }, plainForm), fieldHead(plainDur, plainForm), fieldKeyLine(plainDur, plainForm)], ['3,130 s', 'Moving time (s)', 'Moving time (s)'], 'a plain form’s ’s’ column: 3,130 s')
+  eq(rowToDraft([plainDur], rowE('p', TODAY, [{ key: 'moving', value: 3130 }]), { tracker: plainForm }).moving, '3130', 'and drafts its figure')
+  eq(draftToFields([plainDur], { moving: '52:10' }, { tracker: plainForm }), [], 'a clock in a plain form is still no number')
+  eq(movingError([plainDur], { moving: '52:10' }, { tracker: plainForm }), '', 'and no moving error')
+  const rideMin = ride.value.fields.find((f) => f.key === 'moving')
+  eq(fieldDisplay(rideMin, { key: 'moving', value: 61 }, ride), '61 min', 'the metrics Ride (a plain form) reads its minutes as before')
+
+  // P8.3's locks on a workout's private column.
+  const pRun = { ...wRun, value: { ...wRun.value, fields: cols.map((f) => (f.key === 'hr' || f.key === 'moving' ? { ...f, visibility: 'private' } : f)) } }
+  const pCols = pRun.value.fields
+  const unavailable = PRIVATE_LOCK_WORDS.unavailable
+  const offW = privateInputLocks(pRun, { writable: false })
+  eq(offW, { moving: unavailable, hr: unavailable }, 'spaces off: the private moving time and heart rate are locked')
+  eq(unlockedDefs(pCols, offW).map((f) => f.key), ['distance', 'elevation'], 'what is checked and written skips them')
+  eq(movingError(unlockedDefs(pCols, offW), { moving: '5:75' }, { tracker: pRun }), '', 'a locked moving time is never an error')
+  viewing('metric', owner, () => {
+    const whole = draftToFields(pCols, { distance: '10.2', moving: '52:10', hr: '151' }, { tracker: pRun })
+    eq(withoutLocked(whole, offW), [{ key: 'distance', value: 10200000 }], 'a new run logs nothing of a locked column')
+    const part = { rkey: tenK.rkey, value: { fields: [{ key: 'moving', value: 3130 }, { key: 'hr', value: 148 }] } }
+    const joined = joinPart({ ...tenK, value: { ...tenK.value, fields: [{ key: 'distance', value: 10200000 }] } }, part, pRun)
+    const held = rowToDraft(pCols, joined, { tracker: pRun })
+    eq([held.moving, held.hr], ['52:10', '148'], 'the joined row shows the owner their private moving time as a clock')
+    eq(heldDraft(held, blankDraft(pCols), offW).moving, '', 'Same again on a new run leaves a locked moving time empty')
+  })
+  ok(privateInputLocks(wRun, { writable: false }) === privateInputLocks(strength, { writable: false }), 'a workout with no private column locks nothing (the one frozen {})')
+
+  // The log sheet's words for it (utils/trackerPageLog.js, the page group's).
+  eq([lg.logLabel('form', { tracker: wRun }), lg.logLabel('form', { tracker: wRun, edit: true }), lg.logLabel('form', { tracker: strength })], ['Log the run', 'Save the run', 'Log the row'], 'the sheet’s button: the sport’s, and a form’s as before')
 })
 
 if (failures) {

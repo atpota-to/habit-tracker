@@ -19,6 +19,13 @@
 // from (`stored`, amountSeed), so a figure logged as shown writes that
 // integer and the pick that reaches the goal meets it exactly. A free-text
 // amount reads as it always did.
+//
+// Workouts (D-28, P8.5): a form with `entryMode: 'workout'` is still a
+// 'workout' card (every form is), worded by its sport (utils/workout.js):
+// "Did you run today?", "No run today", "Each run is saved on its own",
+// its rows read as their one-line figure ("10.2 km · 52:10 · 5:07 /km")
+// and counted in its nouns ("2 runs"). A form of lifts keeps its own words
+// (isLiftForm: "No training today"), and every other form reads as before.
 
 import { substrateOf, inputMethodOf, goalOf, usesDayRkey } from '../constants/kinds.js'
 import { SPACE_COPY } from '../constants/spaces.js'
@@ -41,6 +48,7 @@ import {
 } from './figures.js'
 import { measuredOf } from './figureHelpers.js'
 import { isSpaceUri } from './spaceUri.js'
+import { countWords, isWorkout, rowFigure, sportOf } from './workout.js'
 import { hasConnection } from './connection.js'
 import { fieldVisibility, hasFieldVisibility, trackerVisibility } from './fieldPrivacy.js'
 import {
@@ -126,8 +134,9 @@ export function ratingWord(tracker, value) {
   return opt ? opt.label : formatNum(Number(value))
 }
 
-/** A dataset that reads like a workout (it counts sets or reps). */
-export function isWorkout(tracker) {
+/** A form of lifts (it counts sets or reps): "No training today". Never a workout (utils/workout.js#isWorkout). */
+export function isLiftForm(tracker) {
+  if (isWorkout(tracker)) return false
   const keys = (tracker?.value?.fields || []).map((f) => String(f?.key || '').toLowerCase())
   return keys.includes('sets') || keys.includes('reps')
 }
@@ -151,6 +160,8 @@ export function questionFor(tracker, kind = cardKindFor(tracker), { day = null }
   const when = !day || day === 'today' ? 'today' : /^[a-z]/.test(day) ? day : `on ${day}`
   const own = String(tracker?.value?.prompt || '').trim()
   if (own) return when === 'today' ? own : own.replace(/\btoday\b/gi, (w) => (w[0] === 'T' ? cap(when) : when))
+  // A workout asks in its sport's words: "Did you run today?", "Did you swim on Thursday?".
+  if (kind === 'workout' && isWorkout(tracker)) return sportOf(tracker).question.replace(/\btoday\b/, when)
   const name = nameOf(tracker)
   // A measured amount asks in the reader's unit ("How many mi today?").
   const unit = isMeasured(tracker) ? figureUnit(tracker) : String(tracker?.value?.unit || '').trim()
@@ -186,7 +197,9 @@ export function noLabelFor(tracker, kind = cardKindFor(tracker), { day = null } 
     case 'time':
       return `No ${name} ${when}`
     case 'workout':
-      return isWorkout(tracker) ? `No training ${when}` : `No ${name} ${when}`
+      // A workout's real no is its sport's ("No run today", "No swim on Thursday").
+      if (isWorkout(tracker)) return `No ${sportOf(tracker).noun} ${when}`
+      return isLiftForm(tracker) ? `No training ${when}` : `No ${name} ${when}`
     case 'game':
       return `No game ${when}`
     case 'note':
@@ -236,7 +249,10 @@ export function keysLine({ rating = 0, note = true, reviewing = false, later = t
 /** The line under the card on a phone (D2b, D2c), or null. */
 export function footHintFor(kind, tracker, { rows = 0 } = {}) {
   if (kind === 'amount') return 'Drag the number, or tap it to type'
-  if (kind === 'workout' && rows > 1) return isWorkout(tracker) ? 'Each lift is saved as its own row' : 'Each row is saved on its own'
+  if (kind === 'workout' && rows > 1) {
+    if (isWorkout(tracker)) return `Each ${sportOf(tracker).noun} is saved on its own`
+    return isLiftForm(tracker) ? 'Each lift is saved as its own row' : 'Each row is saved on its own'
+  }
   return null
 }
 
@@ -632,8 +648,16 @@ export function rowDetail(fields = [], entry, { skipKey = null, tracker = null }
   return [...words, plain.join(' × '), ...rest].filter(Boolean).join(' · ')
 }
 
-/** Rows for RepeatForm: [{ id, name, detail, entry }] in the order written. */
+/**
+ * Rows for RepeatForm: [{ id, name, detail, entry }] in the order written. A
+ * workout's rows are named by its sport ("Run", "Run 2") and read as their
+ * one-line figure ("10.2 km · 52:10 · 5:07 /km", workout.rowFigure).
+ */
 export function sessionRows(tracker, entries) {
+  if (isWorkout(tracker)) {
+    const label = sportOf(tracker).label
+    return (entries || []).map((e, i) => ({ id: e.rkey || `row-${i}`, name: i ? `${label} ${i + 1}` : label, detail: rowFigure(tracker, e) || '', entry: e }))
+  }
   const fields = tracker?.value?.fields || []
   const namer = namingField(fields)
   return (entries || []).map((e, i) => {
@@ -722,6 +746,8 @@ export function cardMeta(tracker, kind, entries, date, { locale } = {}) {
     return n > 1 ? `${n}-day streak` : null
   }
   if (kind === 'workout') {
+    const distance = workoutWeekDistance(tracker, entries, date)
+    if (distance) return `This week: ${distance}`
     const per = Number(g?.cadence?.timesPerPeriod)
     const from = weekStart(date)
     const days = new Set((entries || []).map((e) => e?.value?.date).filter((d) => d && d >= from && d < date))
@@ -742,6 +768,33 @@ export function cardMeta(tracker, kind, entries, date, { locale } = {}) {
     return `${ms.filter((m) => m?.done).length} of ${ms.length} steps`
   }
   return null
+}
+
+/**
+ * A workout's weekly distance goal (workout.weeklyDistanceGoal's reach: the
+ * distance column summed over the Monday-start week) as its card's header
+ * reads it, the week before the card's day as an amount's does: "17.3 of 40
+ * km", "3,500 of 5,000 m". null for anything else, and while the distance
+ * column is private (its values may sit in parts this device hasn't read).
+ */
+function workoutWeekDistance(tracker, entries, date) {
+  if (!isWorkout(tracker)) return null
+  const g = goalOf(tracker)
+  if (g?.type !== 'reach' || g.aggregation !== 'sum' || g.targetValue == null || (g.basis || 'field') !== 'field' || g.key !== 'distance') return null
+  if (!(g.period === 'week' || (!g.period && g.cadence?.frequency === 'weekly'))) return null
+  const col = (tracker.value?.fields || []).find((f) => f?.key === 'distance')
+  if (!col || !isMeasured(tracker, { field: 'distance' }) || fieldVisibility(tracker, col) === 'private') return null
+  const from = weekStart(date)
+  if (!from) return null
+  let sum = 0
+  for (const e of entries || []) {
+    const d = e?.value?.date
+    if (!d || d < from || d >= date) continue
+    const n = Number((e.value.fields || []).find((fv) => fv?.key === 'distance')?.value)
+    if (Number.isFinite(n)) sum += n
+  }
+  const scale = col.scale || 0
+  return measuredOf(tracker, fromStored(sum, scale), fromStored(Number(g.targetValue) || 0, scale), { field: 'distance' })
 }
 
 /** Days in a row kept (value above 0) up to the day before `date`, plus `date` when kept. */
@@ -885,6 +938,12 @@ export function answerReading(tracker, kind, answer = {}) {
       const w = dayWord(previous.date, today || date, locale)
       const text = w ? `same as ${w}` : 'same as last time'
       return { strip: text, value: cap(text), extra: null }
+    }
+    if (isWorkout(tracker)) {
+      // One row reads its figure ("10.2 km · 52:10 · 5:07 /km"), more are counted ("2 runs").
+      const sport = sportOf(tracker)
+      const text = entries.length === 1 ? rowFigure(tracker, entries[0]) || sport.label : countWords(entries.length, sport)
+      return { strip: text, value: text, extra: null }
     }
     const rows = sessionRows(tracker, entries)
     const text = rows.length === 1 ? rows[0].name : `${rows.length} rows`

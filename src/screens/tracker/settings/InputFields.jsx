@@ -37,6 +37,7 @@ import StepsEditor from './StepsEditor.jsx'
 import WordsEditor from './WordsEditor.jsx'
 import CategoryEditor from './CategoryEditor.jsx'
 import GameEditor from './GameEditor.jsx'
+import WorkoutEditor from './WorkoutEditor.jsx'
 import { ConnectionDraftFields, autoUnitHint } from './ConnectionFields.jsx'
 import s from './Form.module.css'
 
@@ -270,8 +271,10 @@ function PolarityConfig({ form }) {
 /**
  * The kind's own settings, after the unit and the picks: a yes or no's
  * direction (create only), a rating's range and words, a timer's categories,
- * a list's style and words, a form's columns and totals, a project's steps
- * and due date, a game's scorecard, and what another app counts.
+ * a list's style and words, a form's columns and totals, a workout's known
+ * columns turned on and off (D-28: never FieldsEditor, so no retyping,
+ * renaming, columns of its own, totals or a unit pin), a project's steps and
+ * due date, a game's scorecard, and what another app counts.
  */
 export function KindConfig({ form, linkedName }) {
   const { draft, setDraft, patchConfig, mode, locks } = form
@@ -308,6 +311,7 @@ export function KindConfig({ form, linkedName }) {
       />
     )
   }
+  if (k === 'workout') return <WorkoutEditor form={form} />
   if (k === 'project') {
     return (
       <div className={s.stack}>

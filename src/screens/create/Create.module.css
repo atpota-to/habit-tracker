@@ -267,6 +267,12 @@ div.body {
   grid-column: 1 / -1;
 }
 
+/* A workout's sports (D-28): tiles of a word each, so a row high, not a
+   kind's icon-over-words height. */
+.sportGrid .sportTile > label {
+  min-height: var(--row-h);
+}
+
 /* Ideas found by the search, as a list of rows. */
 .ideas {
   display: flex;
