@@ -24,9 +24,23 @@
  *     called a refusal;
  *   - a member's tracker in a group marks Friends, and its cloned goal
  *     reads as a total ("400 km in all");
+ *   - the private parts of form rows (D-26, P8.3): the bundle reads them
+ *     from the personal space only, and the store joins, splits, sweeps
+ *     and refuses them;
+ *   - the private part of an area (D-27, P8.4: to.atpota.tracker.folderPart):
+ *     the bundle reads `folderParts` from the personal space only (never
+ *     through `folders`), and the store holds them (snapshot, a failed read,
+ *     spaces off), joins them (areaMembersOf, areasContaining), splits every
+ *     write of an area's members between the folder and its part
+ *     (createFolder, setAreaMembers, toggleFolderMember, updateFolder,
+ *     deleteTracker, createArea, seedArea), deletes and restores it with its
+ *     area, sweeps the parts of gone folders after a whole load, refuses a
+ *     part anywhere but the personal space and a public folder naming a
+ *     space, and refuses everything with no account;
  *   - no copy here carries an em dash, "PDS", "encrypted" or the word
- *     "private" outside "A private space" / "private space(s)" and the
- *     group's own noun ("A private group", D12's "Private groups").
+ *     "private" outside "A private space" / "private space(s)", the
+ *     group's own noun ("A private group", D12's "Private groups"), a form's
+ *     private columns and an area's private trackers.
  *
  *   node scripts/check-spaces.mjs     → exits 0, prints a line per group
  */
@@ -576,10 +590,22 @@ group('the space declarations, item for item', () => {
     ok(SPACE_COLLECTIONS[SPACE_TYPES.personal].includes(TC.entryPart), 'personal')
     ok(!SPACE_COLLECTIONS[SPACE_TYPES.group].includes(TC.entryPart), 'group')
   })
+  check('the personal space keeps an area’s part (folderPart, after entryPart); a group space never does', () => {
+    const pers = SPACE_COLLECTIONS[SPACE_TYPES.personal]
+    ok(pers.includes(TC.folderPart), 'personal')
+    eq(pers.indexOf(TC.folderPart), pers.indexOf(TC.entryPart) + 1, 'right after entryPart')
+    ok(!SPACE_COLLECTIONS[SPACE_TYPES.group].includes(TC.folderPart), 'group')
+    const lex = (type) => JSON.parse(fs.readFileSync(path.join(ROOT, 'lexicons', `${type}.json`), 'utf8')).defs.main.collections
+    ok(lex(SPACE_TYPES.personal).includes(TC.folderPart) && !lex(SPACE_TYPES.group).includes(TC.folderPart), 'the declarations themselves')
+  })
 })
 
-// loadSpaceBundle against a fake agent that logs what it is asked.
-function bundleAgent({ failParts = false } = {}) {
+// loadSpaceBundle against a fake agent that logs what it is asked: a row's
+// part (r1) and an area's part (body) in whichever space is asked.
+const BODY_FOLDER = `at://${ME}/${TC.folder}/body`
+const RESTING_IN = (space) => `${space}/${ME}/${TC.number}/resting`
+const folderPartRec = (rkey, members) => ({ $type: TC.folderPart, folder: `at://${ME}/${TC.folder}/${rkey}`, members, createdAt: T0, updatedAt: T0 })
+function bundleAgent({ failParts = false, failFolderParts = false } = {}) {
   const asked = []
   const agent = {
     com: {
@@ -587,6 +613,10 @@ function bundleAgent({ failParts = false } = {}) {
         space: {
           listRecords: async ({ space, collection }) => {
             asked.push(collection)
+            if (collection === TC.folderPart) {
+              if (failFolderParts) throw xrpcError(502, 'Bad gateway')
+              return { data: { records: [{ rkey: 'body', cid: 'cb', collection, value: folderPartRec('body', [`at://${ME}/${TC.number}/run`, RESTING_IN(space)]) }] } }
+            }
             if (collection !== TC.entryPart) return { data: { records: [] } }
             if (failParts) throw xrpcError(502, 'Bad gateway')
             return { data: { records: [{ rkey: 'r1', cid: 'c1', collection, value: partRec('r1', [{ key: 'hr', value: 150 }]) }] } }
@@ -607,6 +637,8 @@ const Bn = {}
   Bn.groupAsked = g.asked
   const f = bundleAgent({ failParts: true })
   Bn.failed = await spaceSvc.loadSpaceBundle(f.agent, ME, PERS)
+  const ff = bundleAgent({ failFolderParts: true })
+  Bn.folderFailed = await spaceSvc.loadSpaceBundle(ff.agent, ME, PERS)
 }
 
 group('a space bundle reads the parts from the personal space only', () => {
@@ -623,6 +655,31 @@ group('a space bundle reads the parts from the personal space only', () => {
   check('a failed read is named, never read as none', () => {
     eq(Bn.failed.failed, [TC.entryPart])
     eq(Bn.failed.parts, [])
+  })
+})
+
+group('a space bundle reads an area’s parts from the personal space only (D-27)', () => {
+  check('the personal space: one read of folderParts, as rows', () => {
+    eq(Bn.personalAsked.filter((c) => c === TC.folderPart).length, 1)
+    eq(
+      Bn.personal.folderParts.map((p) => [p.uri, p.cid, p.rkey, p.space, p.value.folder, p.value.members]),
+      [[`${PERS}/${ME}/${TC.folderPart}/body`, 'cb', 'body', PERS, BODY_FOLDER, [`at://${ME}/${TC.number}/run`, RESTING_IN(PERS)]]],
+    )
+    eq(Object.keys(Bn.personal.folderParts[0]), ['uri', 'cid', 'rkey', 'space', 'value'])
+  })
+  check('never through `folders` (a row there would be a folder in the space, a descriptor)', () => {
+    eq(Bn.personal.folders, [])
+    eq(Bn.personalAsked.filter((c) => c === TC.folder).length, 1, 'the folders read is its own')
+  })
+  check('`parts` stays the rows’ parts', () => eq(Bn.personal.parts.map((p) => p.rkey), ['r1']))
+  check('a group space: no folderPart request, none, nothing failed', () => {
+    ok(!Bn.groupAsked.includes(TC.folderPart), Bn.groupAsked.join(', '))
+    eq([Bn.group.folderParts, Bn.group.failed], [[], []])
+  })
+  check('a failed read is named in `failed`, never read as none', () => {
+    eq(Bn.folderFailed.failed, [TC.folderPart])
+    eq(Bn.folderFailed.folderParts, [])
+    eq(Bn.folderFailed.parts.map((p) => p.rkey), ['r1'], 'the rows’ parts still read')
   })
 })
 
@@ -709,8 +766,13 @@ try {
 } catch {
   esbuild = null
 }
+// The store itself, as it is, with one export added for the checks: its
+// enqueuePut, so the backstops can be asked directly (no writer of its own
+// passes them a part bound anywhere but the personal space).
+const STORE_PATH = path.join(ROOT, 'src/state/trackerStore.js')
+const STORE_WITH_ENQUEUE = `${fs.readFileSync(STORE_PATH, 'utf8')}\nexport { enqueuePut as __checkEnqueuePut }\n`
 async function bundleStore() {
-  const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB, 'src/state/spaceStore.js': SPACES_STUB }
+  const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB, 'src/state/spaceStore.js': SPACES_STUB, 'src/state/trackerStore.js': STORE_WITH_ENQUEUE }
   const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
   const out = await esbuild.build({
     stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-spaces-store.js' },
@@ -729,7 +791,7 @@ async function bundleStore() {
             const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
             return customAbs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
           })
-          build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js' }))
+          build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js', resolveDir: path.dirname(a.path) }))
         },
       },
     ],
@@ -737,8 +799,20 @@ async function bundleStore() {
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
 }
 
+// ---- areas (D-27, P8.4): an area's private part ------------------------------
+//
+// A third world, whose fake PDS applies what it is sent: Run, Walk and Swim
+// public; Body (Run, Walk) and Home (Swim) public folders; the personal space
+// holds Resting and Pulse and Body's part (Run, Resting, Walk, Pulse), and,
+// for the sweep, Old's part (its folder gone); a group space holds Crew km
+// and its descriptor folder.
+const { deriveLeveling } = await import('../src/utils/leveling.js')
+const { exportDocument } = await import('../src/utils/exportData.js')
+const AR = await import('../src/utils/areas.js')
+
 const P = {} // what the store cases saw, asserted below
 const Q = {} // what the second world's cases saw (runPartCases), asserted below
+const A = {} // what the areas world saw (runAreaCases), asserted below
 let storeSkipped = null
 if (!esbuild) storeSkipped = 'esbuild is not installed'
 else {
@@ -750,6 +824,7 @@ else {
   }
   if (st) await runStoreCases(st)
   if (st) await runPartCases(st)
+  if (st) await runAreaCases(st)
 }
 
 // A second world, whose fake PDS applies what it is sent (so a reload reads
@@ -1254,6 +1329,373 @@ async function runStoreCases(store) {
   P.partKey = partKey
 }
 
+async function runAreaCases(store) {
+  const N = TC.number
+  const RUN = `at://${ME}/${N}/run`
+  const WALK = `at://${ME}/${N}/walk`
+  const SWIM = `at://${ME}/${N}/swim`
+  const BODY = `at://${ME}/${TC.folder}/body`
+  const HOME = `at://${ME}/${TC.folder}/home`
+  const RESTING = `${PERS}/${ME}/${N}/resting`
+  const PULSE = `${PERS}/${ME}/${N}/pulse`
+  const CREW = `${GRP}/${ME}/${N}/crew`
+  const DESCRIPTOR = `${GRP}/${ME}/${TC.folder}/d1`
+  const READY = { status: 'ready', supported: true, reason: null, personal: PERS, groups: [{ uri: GRP, authority: ME, skey: 'g1', mine: true }] }
+  const OFF = { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] }
+  const NOPERS = { status: 'ready', supported: true, reason: null, personal: null, groups: [] }
+  const num = (name, visibility = 'public') => ({ $type: N, name, inputMethod: 'value', visibility, createdAt: T0, updatedAt: T0 })
+  const folderRec = (name, members) => ({ $type: TC.folder, visibility: 'unlisted', members, name, createdAt: T0, updatedAt: T0 })
+  let pub = {}
+  let spaces = {}
+  const world = ({ orphan = false } = {}) => {
+    pub = {
+      [N]: [
+        ['run', num('Run')],
+        ['walk', num('Walk')],
+        ['swim', num('Swim')],
+      ],
+      [TC.folder]: [
+        ['body', folderRec('Body', [RUN, WALK])],
+        ['home', folderRec('Home', [SWIM])],
+      ],
+    }
+    spaces = {
+      [PERS]: {
+        [N]: [
+          ['resting', num('Resting', 'unlisted')],
+          ['pulse', num('Pulse', 'unlisted')],
+        ],
+        [TC.folderPart]: [['body', folderPartRec('body', [RUN, RESTING, WALK, PULSE])], ...(orphan ? [['old', folderPartRec('old', [RESTING])]] : [])],
+      },
+      [GRP]: {
+        [N]: [['crew', num('Crew km', 'unlisted')]],
+        [TC.folder]: [['d1', { $type: TC.folder, name: 'Crew', members: [], visibility: 'unlisted', createdAt: T0, updatedAt: T0 }]],
+      },
+    }
+  }
+  const pds = { failFolderParts: false, failPublic: null, failOnce: new Set(), writes: [] }
+  const notFound = async () => {
+    throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
+  }
+  const upsert = (list, rkey, value) => {
+    const i = list.findIndex(([k]) => k === rkey)
+    if (i >= 0) list[i] = [rkey, value]
+    else list.push([rkey, value])
+  }
+  const agent = {
+    com: {
+      atproto: {
+        repo: {
+          listRecords: async ({ collection }) => {
+            if (pds.failPublic === collection) throw xrpcError(502, 'Bad gateway')
+            return { data: { records: (pub[collection] || []).map(([rkey, value]) => ({ uri: `at://${ME}/${collection}/${rkey}`, cid: `c-${rkey}`, value })) } }
+          },
+          getRecord: notFound,
+          describeRepo: async () => ({ data: { collections: [] } }),
+          putRecord: async (a) => (pds.writes.push({ kind: 'put', space: null, ...a }), upsert((pub[a.collection] ||= []), a.rkey, a.record), { data: {} }),
+          createRecord: async (a) => (pds.writes.push({ kind: 'put', space: null, ...a }), { data: {} }),
+          deleteRecord: async (a) => (pds.writes.push({ kind: 'delete', space: null, ...a }), (pub[a.collection] = (pub[a.collection] || []).filter(([k]) => k !== a.rkey)), { data: {} }),
+        },
+        space: {
+          listRecords: async ({ space, collection }) => {
+            if (pds.failFolderParts && collection === TC.folderPart) throw xrpcError(502, 'Bad gateway')
+            if (pds.failOnce.delete(`${space}::${collection}`)) throw xrpcError(502, 'Bad gateway')
+            return { data: { records: (spaces[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
+          },
+          putRecord: async (a) => {
+            pds.writes.push({ kind: 'put', ...a })
+            spaces[a.space] ||= {}
+            upsert((spaces[a.space][a.collection] ||= []), a.rkey, a.record)
+            return { data: {} }
+          },
+          deleteRecord: async (a) => {
+            pds.writes.push({ kind: 'delete', ...a })
+            if (spaces[a.space]?.[a.collection]) spaces[a.space][a.collection] = spaces[a.space][a.collection].filter(([k]) => k !== a.rkey)
+            return { data: {} }
+          },
+          getRecord: notFound,
+        },
+      },
+    },
+  }
+
+  const saved = {}
+  for (const k of ['navigator', 'localStorage']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+  const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+  const net = { onLine: true }
+  put('navigator', net)
+  const mem = new Map()
+  put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+  const ops = globalThis.__checkOps
+  const toasts = globalThis.__checkToasts
+  const tick = () => new Promise((r) => setTimeout(r, 20))
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const until = async (fn, ms = 3000) => {
+    const t0 = Date.now()
+    while (!fn()) {
+      if (Date.now() - t0 > ms) return false
+      await tick()
+    }
+    return true
+  }
+  const S = () => store.getTrackerState()
+  const folderOf = (uri) => S().folders.find((f) => f.uri === uri) || null
+  const trackerOf = (uri) => S().trackers.find((t) => t.uri === uri) || null
+  const fpOps = () => [...ops.values()].filter((o) => o.collection === TC.folderPart).map((o) => [o.type, o.rkey, o.space])
+  const signIn = async (sp = READY) => {
+    globalThis.__checkSpaces = sp
+    net.onLine = true
+    store.resetTrackers()
+    store.initTrackers(agent, ME, 'me.test')
+    return until(() => S().settledAt)
+  }
+  // One call offline (its ops stay queued, to read), then drained online.
+  const run = async (call) => {
+    net.onLine = false
+    toasts.length = 0
+    ops.clear()
+    const got = await call()
+    const queued = [...ops.values()].sort((a, b) => a.ts - b.ts).map((o) => ({ key: o.key, type: o.type, collection: o.collection, rkey: o.rkey, space: o.space, ts: o.ts, record: o.record }))
+    const said = toasts.map((t) => t.message)
+    pds.writes.length = 0
+    net.onLine = true
+    await store.flush()
+    const sent = [...pds.writes]
+    net.onLine = false
+    said.forEach(keep)
+    return { got, queued, sent, said }
+  }
+
+  try {
+    // ---- the sweep: a part whose folder is gone, only after a whole load
+    world({ orphan: true })
+    mem.clear()
+    pds.failPublic = TC.folder
+    ops.clear()
+    await signIn()
+    await tick()
+    A.sweepPartial = fpOps()
+    pds.failPublic = null
+    pds.failFolderParts = true
+    ops.clear()
+    await signIn()
+    await tick()
+    A.sweepUnread = fpOps()
+    pds.failFolderParts = false
+    ops.clear()
+    await signIn()
+    await until(() => ops.size > 0, 1000)
+    A.sweepWhole = fpOps()
+    A.sweepHeld = S().folderParts.map((p) => p.rkey).sort()
+    net.onLine = true
+    await store.flush()
+    A.sweepLeft = (spaces[PERS][TC.folderPart] || []).map(([k]) => k).sort()
+
+    // ---- a whole load: the join, the snapshot, the selectors
+    world()
+    mem.clear()
+    A.loaded = await signIn()
+    const body = () => folderOf(BODY)
+    const home = () => folderOf(HOME)
+    const bodyModel = store.areaMembersOf(body())
+    A.load = {
+      parts: S().folderParts.map((p) => [p.uri, p.rkey, p.space]),
+      partsAt: S().folderPartsAt,
+      folders: S().folders.map((f) => f.uri).sort(),
+      noPartFolder: S().folders.every((f) => !String(f.uri).includes(TC.folderPart)),
+      bodyMembers: body()?.value?.members,
+      order: bodyModel.order,
+      priv: bodyModel.members.filter((m) => m.private).map((m) => m.uri),
+      unavailable: bodyModel.unavailable,
+      partOf: store.folderPartOf(body())?.uri,
+      homePart: store.folderPartOf(home()),
+      gates: [store.areaGateFor(body()), store.areaGateFor(home())],
+      containing: [RESTING, RUN, SWIM, CREW].map((u) => store.areasContaining(u).map((f) => f.uri)),
+      foldersContaining: store.foldersContaining(RESTING).map((f) => f.uri),
+      partsState: { ...store.getAreaPartsState() },
+      stable: store.getAreaPartsState() === store.getAreaPartsState(),
+      frozen: Object.isFrozen(store.getAreaPartsState()),
+      used: !!store.useAreaPartsState && !!store.useTrackers,
+    }
+    A.cache = JSON.parse(mem.get(`tracker-cache-v2-${ME}`) || 'null')
+    A.level = [JSON.stringify(deriveLeveling(S())), JSON.stringify(deriveLeveling({ ...S(), folderParts: [] }))]
+    A.export = exportDocument(S(), new Date(T0))
+    A.exportParts = S().folderParts
+
+    // A cold start paints the snapshot's parts; folderPartsAt waits.
+    net.onLine = false
+    store.resetTrackers()
+    store.initTrackers(agent, ME, 'me.test')
+    A.cold = { parts: S().folderParts.map((p) => p.rkey), partsAt: S().folderPartsAt }
+    await signIn()
+
+    // ---- writes
+    A.create = await run(() => store.createFolder({ name: 'Mix', members: [RUN, RESTING] }))
+    A.createPublic = await run(() => store.createFolder({ name: 'Legs', members: [RUN, WALK] }))
+    A.createGroup = await run(() => store.createFolder({ name: 'Crew too', members: [RUN, CREW] }))
+    A.reorder = await run(() => store.setAreaMembers(body(), [WALK, RESTING, RUN, PULSE]))
+    A.partOnly = await run(() => store.setAreaMembers(body(), [WALK, RUN, RESTING, PULSE]))
+    A.same = await run(() => store.setAreaMembers(body(), store.areaMembersOf(body()).order))
+    A.toggle = await run(() => store.toggleFolderMember(body(), SWIM))
+    A.rename = await run(() => store.updateFolder(body(), { name: '  Body and mind  ' }))
+    A.withGroup = await run(() => store.setAreaMembers(body(), [...store.areaMembersOf(body()).order, CREW]))
+    A.both = await run(() => store.updateFolder(body(), { name: 'Body', members: [WALK, RUN, RESTING, PULSE, SWIM] }))
+    A.lastPrivate = await run(() => store.setAreaMembers(body(), [WALK, RUN, SWIM]))
+    A.lastPrivateHeld = store.folderPartOf(body())
+    A.descriptor = await run(() => store.setAreaMembers(folderOf(DESCRIPTOR), []))
+
+    // ---- deleting an area, and its Undo
+    world()
+    mem.clear()
+    await signIn()
+    A.del = await run(() => store.deleteFolder(body()))
+    A.delAfter = { folder: !!body(), part: S().folderParts.some((p) => p.rkey === 'body') }
+    world()
+    mem.clear()
+    await signIn()
+    const bodyBefore = body()
+    A.undo = await run(async () => store.restoreArea(await store.deleteFolder(body())))
+    A.undoAfter = { members: body()?.value?.members, createdAt: body()?.value?.createdAt, part: store.folderPartOf(body())?.value }
+    A.undoBefore = bodyBefore
+    A.blind = await run(() => store.deleteFolder(home()))
+
+    // ---- deleting a tracker: through the area's part
+    world()
+    mem.clear()
+    await signIn()
+    A.delResting = await run(() => store.deleteTracker(trackerOf(RESTING)))
+    A.delWalk = await run(() => store.deleteTracker(trackerOf(WALK)))
+    A.delWalkPart = store.folderPartOf(body())?.value?.members
+
+    // ---- making an area, and one from a template
+    world()
+    mem.clear()
+    await signIn()
+    A.area = await run(() => store.createArea({ name: '  Mind  ', description: '  ', members: [RUN, RESTING, CREW, RUN] }))
+    A.areaQuiet = await run(() => store.createArea({ name: 'Quiet', members: [RUN, CREW] }, { quiet: true }))
+    A.areaDescribed = await run(() => store.createArea({ name: 'Pool', description: ' Lengths ', members: [SWIM] }))
+    await run(() => store.createTracker('number', { name: 'coffee ', inputMethod: 'counter' }))
+    const coffee = S().trackers.find((t) => t.value?.name === 'coffee ')
+    const draft = AR.templateDraft('taster', { trackers: S().trackers })
+    A.seedDraft = draft.map((r) => [r.presetId, r.existing?.uri || null])
+    A.seedCoffee = coffee?.uri
+    A.seed = await run(() => store.seedArea({ name: 'Tasting', draft, system: 'metric' }))
+
+    // ---- the parts not read this session: the 'loading' gate
+    world()
+    mem.clear()
+    pds.failFolderParts = true
+    A.loadingLoaded = await signIn()
+    A.loading = { gate: store.areaGateFor(home()), partsAt: S().folderPartsAt, loadedAt: S().loadedAt != null, partsState: { ...store.getAreaPartsState() } }
+    A.loadingAdd = await run(() => store.setAreaMembers(home(), [SWIM, RESTING]))
+    A.loadingCreate = await run(() => store.createFolder({ name: 'New', members: [SWIM, RESTING] }))
+    pds.failFolderParts = false
+
+    // ---- a failed part read holds the parts, never counted in the streak
+    world()
+    mem.clear()
+    await signIn()
+    const partsAt0 = S().folderPartsAt
+    const loadedAt0 = S().loadedAt
+    await sleep(5)
+    pds.failFolderParts = true
+    await store.refresh()
+    A.held = { parts: S().folderParts.map((p) => p.rkey), partsAt: S().folderPartsAt === partsAt0, moved: S().loadedAt > loadedAt0, gate: store.areaGateFor(body()) }
+    for (let i = 0; i < 4; i++) await store.refresh()
+    A.streakBefore = { resting: !!trackerOf(RESTING), loadedAt: S().loadedAt }
+    await sleep(5)
+    pds.failOnce.add(`${PERS}::${N}`)
+    await store.refresh()
+    A.streakAfter = { resting: !!trackerOf(RESTING), loadedAt: S().loadedAt }
+    pds.failFolderParts = false
+    await store.refresh()
+
+    // ---- spaces off on this device: the held parts, the part never touched
+    A.offLoaded = await signIn(OFF)
+    const offModel = store.areaMembersOf(body())
+    A.off = { parts: S().folderParts.map((p) => p.rkey), partsAt: S().folderPartsAt, unavailable: offModel.unavailable, order: offModel.order, gate: store.areaGateFor(body()), partsState: { ...store.getAreaPartsState() } }
+    A.offSet = await run(() => store.setAreaMembers(body(), store.areaMembersOf(body()).order.filter((u) => u !== WALK)))
+    A.offAdd = await run(() => store.setAreaMembers(home(), [SWIM, RESTING]))
+    A.offCreate = await run(() => store.createFolder({ name: 'Off', members: [RUN, RESTING] }))
+
+    // ---- spaces work, no personal space: no part can exist
+    A.noPersLoaded = await signIn(NOPERS)
+    A.noPers = { read: S().folderPartsAt != null, parts: S().folderParts.length, gate: store.areaGateFor(home()), privateRead: store.getAreaPartsState().privateRead }
+
+    // ---- a queued part survives a load
+    world()
+    mem.clear()
+    await signIn()
+    net.onLine = false
+    toasts.length = 0
+    ops.clear()
+    await store.setAreaMembers(home(), [SWIM, RESTING])
+    await sleep(250)
+    net.onLine = true
+    await store.load()
+    A.survives = { part: store.folderPartOf(home())?.value?.members, queued: fpOps() }
+    await store.flush()
+
+    // ---- the drain drops a stray part op with no space
+    net.onLine = false
+    toasts.length = 0
+    ops.clear()
+    ops.set(`${ME}::${TC.folderPart}::zz`, { key: `${ME}::${TC.folderPart}::zz`, id: 'stray-fp', did: ME, type: 'put', collection: TC.folderPart, rkey: 'zz', record: folderPartRec('zz', [RESTING]), space: null, ts: Date.now() })
+    pds.writes.length = 0
+    net.onLine = true
+    await store.flush()
+    A.drained = { sent: pds.writes.filter((w) => w.collection === TC.folderPart).length, said: toasts.map((t) => t.message), left: ops.size }
+    await until(() => S().status === 'ready')
+
+    // ---- the enqueue backstops
+    const enq = store.__checkEnqueuePut
+    const bodyPart = folderPartRec('body', [RUN, RESTING])
+    A.refuse = {
+      nullSpace: await run(() => enq(TC.folderPart, 'body', bodyPart, null)),
+      group: await run(() => enq(TC.folderPart, 'body', bodyPart, GRP)),
+      wrongRkey: await run(() => enq(TC.folderPart, 'home', bodyPart, PERS)),
+      noMembers: await run(() => enq(TC.folderPart, 'body', { ...bodyPart, members: undefined }, PERS)),
+      otherSpace: await run(() => enq(TC.folderPart, 'body', folderPartRec('body', [RUN, CREW]), PERS)),
+      fine: await run(() => enq(TC.folderPart, 'body', bodyPart, PERS)),
+      publicFolder: await run(() => enq(TC.folder, 'body', folderRec('Body', [RUN, RESTING]), null)),
+      descriptor: await run(() => enq(TC.folder, 'd1', folderRec('Crew', [CREW]), GRP)),
+    }
+    A.leakCreate = await run(() => store.createFolder({ name: 'Leak', description: RESTING, members: [RUN] }))
+    A.leakCreateKept = S().folders.some((f) => f.value?.name === 'Leak')
+
+    // ---- no account: every new action refuses, nothing queued or said
+    store.resetTrackers()
+    ops.clear()
+    toasts.length = 0
+    const f0 = { uri: BODY, rkey: 'body', cid: null, value: folderRec('Body', [RUN]) }
+    A.noAccount = {
+      set: await store.setAreaMembers(f0, [RUN, WALK]),
+      create: await store.createArea({ name: 'X', members: [RUN] }),
+      seed: await store.seedArea({ name: 'Reading', draft: AR.templateDraft('reader') }),
+      restore: await store.restoreArea({ folder: f0, part: null }),
+      toggle: await store.toggleFolderMember(f0, WALK),
+      del: await store.deleteFolder(f0),
+      partOf: store.folderPartOf(f0),
+      containing: store.areasContaining(RUN),
+      members: store.areaMembersOf(f0).members.length,
+      partSpace: store.getAreaPartsState().partSpace,
+      gate: store.areaGateFor(f0),
+      ops: ops.size,
+      said: toasts.length,
+    }
+  } catch (e) {
+    A.threw = e?.stack || String(e)
+  } finally {
+    store.resetTrackers()
+    globalThis.__checkSpaces = undefined
+    for (const [k, d] of Object.entries(saved)) {
+      if (d) Object.defineProperty(globalThis, k, d)
+      else delete globalThis[k]
+    }
+  }
+  Object.assign(A, { RUN, WALK, SWIM, BODY, HOME, RESTING, PULSE, CREW, DESCRIPTOR })
+}
+
 if (storeSkipped) console.log(`- the store’s private parts  (skipped: ${storeSkipped})`)
 else {
   const fieldsOf = P.fieldsOf
@@ -1533,6 +1975,273 @@ if (!storeSkipped) {
     })
   })
 }
+if (!storeSkipped) {
+  const { RUN, WALK, SWIM, BODY, HOME, RESTING, PULSE, CREW, DESCRIPTOR } = A
+  const LEAK = 'A change that would have made private space data public wasn’t saved.'
+  const GROUP_WORDS = 'A tracker in a group’s space can’t be in an area.'
+  const ops = (r) => (r?.queued || []).map((o) => [o.type, o.collection, o.rkey, o.space || null])
+  const at = (r, collection) => (r?.queued || []).find((o) => o.collection === collection) || null
+  const noSpaceInPublic = (r) => [...(r?.queued || []), ...(r?.sent || [])].filter((o) => !o.space).every((o) => !JSON.stringify(o.record || {}).includes('/space/'))
+  const partKey = (rkey) => `${ME}::${PERS}::${TC.folderPart}::${rkey}`
+  const FP = TC.folderPart
+  const F = TC.folder
+
+  group('the store: an area’s part is read with the space data, held, and swept (D-27)', () => {
+    check('it ran', () => eq(A.threw, undefined))
+    check('a whole load: the part in folderParts, read whole this session, never in folders', () => {
+      eq(A.loaded, true)
+      eq(A.load.parts, [[`${PERS}/${ME}/${FP}/body`, 'body', PERS]])
+      ok(Number.isFinite(A.load.partsAt), String(A.load.partsAt))
+      eq(A.load.folders, [DESCRIPTOR, BODY, HOME].sort())
+      eq(A.load.noPartFolder, true)
+      eq(A.load.bodyMembers, [RUN, WALK], 'the folder stays the public record')
+    })
+    check('areaMembersOf joins the two: the part’s order, the private ones marked', () => {
+      eq(A.load.order, [RUN, RESTING, WALK, PULSE])
+      eq(A.load.priv, [RESTING, PULSE])
+      eq(A.load.unavailable, [])
+    })
+    check('folderPartOf and areaGateFor', () => {
+      eq([A.load.partOf, A.load.homePart], [`${PERS}/${ME}/${FP}/body`, null])
+      eq(A.load.gates, ['ready', 'ready'], 'Home has no part, but the parts were read whole')
+    })
+    check('areasContaining finds a private tracker through the part; a group’s tracker in none; foldersContaining as before', () => {
+      eq(A.load.containing, [[BODY], [BODY], [HOME], []])
+      eq(A.load.foldersContaining, [])
+    })
+    check('a group’s descriptor is never an area', () => ok(!A.load.containing.flat().includes(DESCRIPTOR)))
+    check('getAreaPartsState: where parts go, read, reachable, the private trackers read; one frozen object', () => {
+      eq(A.load.partsState, { partSpace: PERS, read: true, reachable: true, privateRead: true })
+      eq([A.load.stable, A.load.frozen, A.load.used], [true, true, true])
+    })
+    check('the snapshot keeps folderParts, never folderPartsAt', () => {
+      eq((A.cache.folderParts || []).map((p) => p.rkey), ['body'])
+      eq('folderPartsAt' in A.cache, false)
+    })
+    check('a cold start paints the snapshot’s parts; folderPartsAt waits for this session', () => eq(A.cold, { parts: ['body'], partsAt: null }))
+    check('deriveLeveling is unchanged by parts (folders only)', () => eq(A.level[0], A.level[1]))
+    check('the export carries folderParts, after entryParts', () => {
+      eq(A.export.folderParts, A.exportParts)
+      const keys = Object.keys(A.export)
+      eq(keys.indexOf('folderParts'), keys.indexOf('entryParts') + 1)
+      eq(A.export.folders.map((f) => f.uri).sort(), A.load.folders, 'folders are the public records (and the descriptor)')
+    })
+    check('a partial load (the folders didn’t read) sweeps no part', () => eq(A.sweepPartial, []))
+    check('a load whose part read failed sweeps no part', () => eq(A.sweepUnread, []))
+    check('a whole load deletes the orphan (its folder gone), never Body’s', () => {
+      eq(A.sweepWhole, [['delete', 'old', PERS]])
+      eq(A.sweepHeld, ['body'])
+      eq(A.sweepLeft, ['body'])
+    })
+    check('a failed part read holds the parts, keeps folderPartsAt, and the load still lands', () => eq(A.held, { parts: ['body'], partsAt: true, moved: true, gate: 'ready' }))
+    check('after four loads whose part read failed, one failed space tracker read holds the tracker and loadedAt (never in the streak)', () => {
+      eq([A.streakBefore.resting, A.streakAfter.resting], [true, true])
+      eq(A.streakAfter.loadedAt, A.streakBefore.loadedAt)
+    })
+    check('a queued part survives a load (LIST_SLICE)', () => {
+      eq(A.survives.part, [SWIM, RESTING])
+      eq(A.survives.queued, [['put', 'home', PERS]])
+    })
+  })
+
+  group('the store: an area’s members split between the folder and its part', () => {
+    check('createFolder with Resting: the folder lists Run, the part the whole order, after it', () => {
+      const f = at(A.create, F)
+      const p = at(A.create, FP)
+      eq(ops(A.create), [
+        ['put', F, f.rkey, null],
+        ['put', FP, f.rkey, PERS],
+      ])
+      eq(f.record.members, [RUN])
+      eq(p.key, partKey(f.rkey))
+      ok(p.ts > f.ts, `part ${p.ts}, folder ${f.ts}`)
+      eq(p.record, { $type: FP, folder: `at://${ME}/${F}/${f.rkey}`, members: [RUN, RESTING], createdAt: f.record.createdAt, updatedAt: f.record.createdAt })
+      eq(A.create.sent.map((w) => [w.kind, w.collection, w.space || null]), [
+        ['put', F, null],
+        ['put', FP, PERS],
+      ])
+      ok(noSpaceInPublic(A.create), 'no space URI in a public write')
+    })
+    check('an all-public createFolder writes exactly today’s bytes, and no part', () => {
+      eq(ops(A.createPublic).length, 1)
+      const r = at(A.createPublic, F).record
+      eq(Object.keys(r), ['$type', 'visibility', 'members', 'name', 'createdAt', 'updatedAt'])
+      eq([r.$type, r.visibility, r.members, r.name, r.createdAt === r.updatedAt], [F, 'unlisted', [RUN, WALK], 'Legs', true])
+    })
+    check('a group’s tracker is left out of the folder, said once', () => {
+      eq(at(A.createGroup, F).record.members, [RUN])
+      eq(ops(A.createGroup).length, 1)
+      eq(A.createGroup.said, [GROUP_WORDS])
+    })
+    check('setAreaMembers: the public subsequence to the folder, the whole order to the part', () => {
+      eq(A.reorder.got, { ok: true, refused: [] })
+      eq(ops(A.reorder), [
+        ['put', F, 'body', null],
+        ['put', FP, 'body', PERS],
+      ])
+      eq(at(A.reorder, F).record.members, [WALK, RUN])
+      eq(at(A.reorder, FP).key, partKey('body'))
+      eq(at(A.reorder, FP).record.members, [WALK, RESTING, RUN, PULSE])
+      eq(at(A.reorder, FP).record.createdAt, T0, 'the part’s createdAt kept')
+      ok(at(A.reorder, FP).record.updatedAt > T0, 'updatedAt stamped')
+      ok(noSpaceInPublic(A.reorder))
+    })
+    check('only the private trackers moved: the part alone, no folder churn', () => {
+      eq(ops(A.partOnly), [['put', FP, 'body', PERS]])
+      eq(at(A.partOnly, FP).record.members, [WALK, RUN, RESTING, PULSE])
+    })
+    check('the same order again writes nothing', () => eq([A.same.got, ops(A.same)], [{ ok: true, refused: [] }, []]))
+    check('toggleFolderMember on an area: in the joined order, at the end, the private trackers kept', () => {
+      eq(at(A.toggle, F).record.members, [WALK, RUN, SWIM])
+      eq(at(A.toggle, FP).record.members, [WALK, RUN, RESTING, PULSE, SWIM])
+    })
+    check('updateFolder without members: the folder only (the name trimmed), the part untouched', () => {
+      eq(ops(A.rename), [['put', F, 'body', null]])
+      eq(at(A.rename, F).record.name, 'Body and mind')
+      eq(at(A.rename, F).record.members, [WALK, RUN, SWIM])
+    })
+    check('updateFolder with a name and members (New area’s shape): one folder write, the part as it was', () => {
+      eq(ops(A.both), [['put', F, 'body', null]])
+      eq(at(A.both, F).record.name, 'Body')
+    })
+    check('a group’s tracker added to an area: left out, said, nothing else changes', () => eq([A.withGroup.got, ops(A.withGroup), A.withGroup.said], [{ ok: true, refused: [] }, [], [GROUP_WORDS]]))
+    check('removing the last private tracker deletes the part it held', () => {
+      eq(ops(A.lastPrivate), [['delete', FP, 'body', PERS]])
+      eq(A.lastPrivateHeld, null)
+    })
+    check('a group’s descriptor keeps the raw path, in its space', () => eq(ops(A.descriptor), [['put', F, 'd1', GRP]]))
+  })
+
+  group('the store: deleting an area, its Undo, and deleting its trackers', () => {
+    check('deleteFolder deletes the folder and the part it held, and returns both for Undo', () => {
+      eq(ops(A.del), [
+        ['delete', F, 'body', null],
+        ['delete', FP, 'body', PERS],
+      ])
+      eq([A.del.got?.folder?.uri, A.del.got?.part?.rkey], [BODY, 'body'])
+      eq(A.delAfter, { folder: false, part: false })
+    })
+    check('with no part held, a blind delete in the personal space', () => {
+      eq(ops(A.blind), [
+        ['delete', F, 'home', null],
+        ['delete', FP, 'home', PERS],
+      ])
+      eq(A.blind.got?.part, null)
+    })
+    check('restoreArea puts both back over the queued deletes (same keys): createdAt kept, updatedAt now', () => {
+      eq(ops(A.undo), [
+        ['put', F, 'body', null],
+        ['put', FP, 'body', PERS],
+      ])
+      const f = at(A.undo, F).record
+      eq([f.members, f.createdAt, f.name], [[RUN, WALK], T0, 'Body'])
+      ok(f.updatedAt > T0)
+      eq(at(A.undo, FP).key, partKey('body'))
+      eq([at(A.undo, FP).record.members, at(A.undo, FP).record.createdAt], [[RUN, RESTING, WALK, PULSE], T0])
+      eq([A.undoAfter.members, A.undoAfter.createdAt, A.undoAfter.part?.members], [[RUN, WALK], T0, [RUN, RESTING, WALK, PULSE]])
+    })
+    check('deleteTracker(Resting): dropped from the part, the folder untouched', () => {
+      eq(ops(A.delResting).filter((o) => o[1] === F || o[1] === FP), [['put', FP, 'body', PERS]])
+      eq(at(A.delResting, FP).record.members, [RUN, WALK, PULSE])
+    })
+    check('deleteTracker(Walk), a public member: the folder without it, and the part kept', () => {
+      eq(ops(A.delWalk).filter((o) => o[1] === F || o[1] === FP), [
+        ['put', F, 'body', null],
+        ['put', FP, 'body', PERS],
+      ])
+      eq(at(A.delWalk, F).record.members, [RUN])
+      eq(A.delWalkPart, [RUN, PULSE])
+    })
+  })
+
+  group('the store: making an area, and one from a template', () => {
+    check('createArea: trimmed, no description or icon, each member once, the group’s left out and said', () => {
+      const f = at(A.area, F)
+      eq(Object.keys(f.record), ['$type', 'visibility', 'members', 'name', 'createdAt', 'updatedAt'])
+      eq([f.record.name, f.record.members], ['Mind', [RUN]])
+      eq(at(A.area, FP).record.members, [RUN, RESTING])
+      eq(A.area.said, [GROUP_WORDS])
+    })
+    check('quiet: left out without a word', () => eq([at(A.areaQuiet, F).record.members, A.areaQuiet.said], [[RUN], []]))
+    check('a description, trimmed', () => eq([at(A.areaDescribed, F).record.description, ops(A.areaDescribed).length], ['Lengths', 1]))
+    check('seedArea: the new trackers, then the area in the template’s order, the one you had joining', () => {
+      eq(A.seedDraft, [
+        ['wine-journal', null],
+        ['coffee-cups', A.seedCoffee],
+        ['coffee-log', null],
+      ])
+      const made = A.seed.got.created.map((t) => t.uri)
+      eq(A.seed.got.created.map((t) => t.value.name), ['Wine journal', 'Coffee log'])
+      eq(ops(A.seed).map((o) => o[1]), [TC.dataset, TC.dataset, F])
+      eq(at(A.seed, F).record.members, [made[0], A.seedCoffee, made[1]])
+      eq(A.seed.got.folder.value.name, 'Tasting')
+    })
+  })
+
+  group('the store: where an area’s part can’t be written', () => {
+    check('parts not read this session: the gate is loading', () => {
+      eq(A.loadingLoaded, true)
+      eq([A.loading.gate, A.loading.partsAt, A.loading.loadedAt], ['loading', null, true], 'a failed part read never marks the load partial')
+      eq([A.loading.partsState.read, A.loading.partsState.partSpace], [false, PERS])
+    })
+    check('…a private tracker added is refused, with the words, and nothing written', () => {
+      eq(A.loadingAdd.got, { ok: true, refused: [RESTING] })
+      eq(ops(A.loadingAdd), [])
+      eq(A.loadingAdd.said, ['Resting wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.'])
+    })
+    check('…but a new area never waits (a new rkey has no part anywhere)', () => eq(ops(A.loadingCreate).map((o) => o[1]), [F, FP]))
+    check('spaces off: the held part, its trackers unavailable in their slots, the gate unavailable', () => {
+      eq(A.offLoaded, true)
+      eq([A.off.parts, A.off.partsAt, A.off.gate], [['body'], null, 'unavailable'])
+      eq(A.off.unavailable, [RESTING, PULSE])
+      eq(A.off.order, [RUN, RESTING, WALK, PULSE])
+      eq(A.off.partsState, { partSpace: null, read: false, reachable: false, privateRead: false })
+    })
+    check('…an edit writes only the folder; the part is never put or deleted', () => {
+      eq(ops(A.offSet), [['put', F, 'body', null]])
+      eq(at(A.offSet, F).record.members, [RUN])
+      eq(ops(A.offAdd), [])
+      eq(A.offAdd.got.refused, [RESTING])
+      eq(A.offAdd.said, ['A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here.'])
+      eq(ops(A.offCreate), [['put', F, ops(A.offCreate)[0]?.[2], null]])
+      eq(at(A.offCreate, F).record.members, [RUN])
+    })
+    check('spaces work and there is no personal space: no part can exist, read whole', () => {
+      eq(A.noPersLoaded, true)
+      eq(A.noPers, { read: true, parts: 0, gate: 'unavailable', privateRead: true })
+    })
+  })
+
+  group('the store: an area’s part backstops', () => {
+    check('a part with no space, or a group’s: refused with the leak words, nothing queued', () => {
+      for (const k of ['nullSpace', 'group']) eq([ops(A.refuse[k]), A.refuse[k].said], [[], [LEAK]], k)
+    })
+    check('a part naming another folder, without members, or naming another space: refused', () => {
+      for (const k of ['wrongRkey', 'noMembers', 'otherSpace']) eq([ops(A.refuse[k]), A.refuse[k].said], [[], [LEAK]], k)
+    })
+    check('a well-formed part in the personal space is queued', () => eq([ops(A.refuse.fine), A.refuse.fine.said], [[['put', FP, 'body', PERS]], []]))
+    check('a public folder naming a space URI: refused, nothing queued', () => eq([ops(A.refuse.publicFolder), A.refuse.publicFolder.said], [[], [LEAK]]))
+    check('a descriptor in its group’s space is not refused', () => eq(ops(A.refuse.descriptor), [['put', F, 'd1', GRP]]))
+    check('createFolder with a space URI in another field: refused before anything changes', () => {
+      eq([A.leakCreate.got, ops(A.leakCreate), A.leakCreate.said], [null, [], [LEAK]])
+      eq(A.leakCreateKept, false)
+    })
+    check('the drain drops a stray part op with no space, never sends it', () => {
+      eq([A.drained.sent, A.drained.left], [0, 0])
+      ok(A.drained.said.includes(LEAK), JSON.stringify(A.drained.said))
+    })
+  })
+
+  group('the store: signed out, every area action refuses', () => {
+    check('setAreaMembers, createArea, seedArea, restoreArea, toggleFolderMember, deleteFolder', () => {
+      eq([A.noAccount.set, A.noAccount.create, A.noAccount.seed, A.noAccount.restore, A.noAccount.toggle, A.noAccount.del], [{ ok: false, refused: [] }, null, { folder: null, created: [] }, null, { ok: false, refused: [] }, undefined])
+    })
+    check('the readers read nothing', () => {
+      eq([A.noAccount.partOf, A.noAccount.containing, A.noAccount.members, A.noAccount.partSpace, A.noAccount.gate], [null, [], 0, null, 'unavailable'])
+    })
+    check('nothing queued, nothing said', () => eq([A.noAccount.ops, A.noAccount.said], [0, 0]))
+  })
+}
 group('copy (spec §7, the honesty rule)', () => {
   check('no em dash, no PDS, never encrypted', () => {
     for (const t of said) {
@@ -1541,9 +2250,9 @@ group('copy (spec §7, the honesty rule)', () => {
       ok(!/encrypt/i.test(t), `encryption claim in: ${t}`)
     }
   })
-  check('"private" only as a private space (or a private group, or a form’s private columns)', () => {
+  check('"private" only as a private space (or a private group, a form’s private columns, or an area’s private trackers, D-27)', () => {
     for (const t of said) {
-      const stripped = t.replace(/private (spaces?|groups?|columns)/gi, '')
+      const stripped = t.replace(/private (spaces?|groups?|columns|trackers?)/gi, '')
       ok(!/private/i.test(stripped), `"private" outside a space in: ${t}`)
     }
   })

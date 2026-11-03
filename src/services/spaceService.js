@@ -367,7 +367,11 @@ export async function loadSpaceEntriesByTracker(agent, did, space) {
   return byTracker
 }
 
-/** The user's folders in one space. Throws on a failed read. */
+/**
+ * The user's folders in one space. Throws on a failed read. Never an area's
+ * private part (to.atpota.tracker.folderPart): a row here is a folder in the
+ * space (a group's descriptor), and loadSpaceBundle reads parts on their own.
+ */
 export async function loadSpaceFolders(agent, did, space) {
   const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.folder)
   return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
@@ -395,6 +399,13 @@ async function loadOwnSpaceCollection(agent, did, space, collection) {
  * as a list of their own, never through loadSpaceEntriesByTracker: a part's
  * `tracker` names a PUBLIC tracker, so grouping parts by it would replace
  * that tracker's public entries.
+ *
+ * `folderParts` is the private parts of areas (D-27, P8.4:
+ * to.atpota.tracker.folderPart, the same row shape), read the same way: only
+ * from a space whose type declares the collection (the personal space), a
+ * group space making no request and returning [], a failed read named in
+ * `failed`. Never through loadSpaceFolders: a part is not a folder, and a
+ * row there would become a folder in the space (a group's descriptor).
  */
 export async function loadSpaceBundle(agent, did, space) {
   const failed = []
@@ -404,8 +415,11 @@ export async function loadSpaceBundle(agent, did, space) {
       return empty
     })
   const PART = TRACKER_COLLECTIONS.entryPart
-  const readsParts = spaceAcceptsCollection(parseSpaceUri(space)?.type, PART)
-  const [trackers, entriesByTracker, folders, challenges, participations, parts] = await Promise.all([
+  const FOLDER_PART = TRACKER_COLLECTIONS.folderPart
+  const type = parseSpaceUri(space)?.type
+  const readsParts = spaceAcceptsCollection(type, PART)
+  const readsFolderParts = spaceAcceptsCollection(type, FOLDER_PART)
+  const [trackers, entriesByTracker, folders, challenges, participations, parts, folderParts] = await Promise.all([
     loadSpaceTrackers(agent, did, space, {
       onError: (substrate) => {
         failed.push(TRACKER_COLLECTIONS[substrate])
@@ -420,8 +434,9 @@ export async function loadSpaceBundle(agent, did, space) {
     read(TRACKER_COLLECTIONS.challenge, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challenge), []),
     read(TRACKER_COLLECTIONS.challengeParticipant, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challengeParticipant), []),
     readsParts ? read(PART, loadOwnSpaceCollection(agent, did, space, PART), []) : [],
+    readsFolderParts ? read(FOLDER_PART, loadOwnSpaceCollection(agent, did, space, FOLDER_PART), []) : [],
   ])
-  return { space, trackers, entriesByTracker, folders, challenges, participations, parts, failed: [...new Set(failed)] }
+  return { space, trackers, entriesByTracker, folders, challenges, participations, parts, folderParts, failed: [...new Set(failed)] }
 }
 
 /**

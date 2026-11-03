@@ -36,6 +36,9 @@ export const TRACKER_COLLECTIONS = {
   // owner's personal space, same rkey as its entry, never named by it.
   entryPart: `${NS}.entryPart`,
   folder: `${NS}.folder`,
+  // The private part of an area (D-27, P8.4): only ever in the owner's
+  // personal space, same rkey as its folder, never named by it.
+  folderPart: `${NS}.folderPart`,
   challenge: `${NS}.challenge`,
   challengeParticipant: `${NS}.challengeParticipant`,
   comment: `${NS}.comment`,

@@ -9,8 +9,8 @@
 //
 // Kept public permalinks (shared in posts, OG cards and referral links):
 // /profile, /profile/:actor[/:tab], /profile/:actor/:nsid/:rkey[/…] and its
-// /space/… form (app/RecordRoute.jsx dispatches a tracker, a challenge or an
-// entry), /activity/:did/:rkey, /trackers/new, /settings (Stripe's return),
+// /space/… form (app/RecordRoute.jsx dispatches a tracker, a challenge, an
+// entry or an area), /activity/:did/:rkey, /trackers/new, /settings (Stripe's return),
 // /sign-in and /create-account (OAuth lands there; signed in they go to /).
 // The /s share route is served by api/share.js before the app loads.
 import { Navigate } from 'react-router-dom'

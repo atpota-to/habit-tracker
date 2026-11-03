@@ -193,12 +193,16 @@ function publicEntries(byTracker) {
 // the running clock included (data-map §4.2 listed them missing). Each entry
 // is its public record, and a form row's private part (D-26, P8.3) is in
 // `entryParts` beside them, as the store reads it from the personal space.
+// `folders` are the public folder records (an area's public members), and an
+// area's private part (D-27, P8.4: its whole order, trackers kept in the
+// personal space included) is in `folderParts`, read from there too.
 export function exportDocument(state = {}, now = new Date()) {
   return {
     exportedAt: now.toISOString(),
     trackers: state.trackers || [],
     entriesByTracker: publicEntries(state.entriesByTracker),
     entryParts: state.entryParts || [],
+    folderParts: state.folderParts || [],
     folders: state.folders || [],
     challenges: state.challenges || [],
     participations: state.participations || [],

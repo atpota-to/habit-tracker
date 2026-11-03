@@ -138,6 +138,40 @@ function fail(what) {
     if (carries) fail(`${n}: its #field copy carries visibility, which only the dataset's #field takes`)
   }
 }
+// Areas (D-27, P8.4): an area's private part (`folderPart`, only in the
+// personal space) holds its whole order; the public folder never names it.
+{
+  const part = readLexicon('folderPart')?.defs?.main
+  const rec = part?.record || {}
+  const req = rec.required || []
+  const props = rec.properties || {}
+  const folder = readLexicon('folder')?.defs?.main
+  if (part?.type !== 'record') fail('folderPart: defs.main must be a record')
+  else {
+    for (const k of ['folder', 'members', 'createdAt']) {
+      if (!req.includes(k)) fail(`folderPart: record.required must include ${k}`)
+    }
+    if (props.folder?.type !== 'string' || props.folder?.format !== 'at-uri') fail('folderPart: folder must be an at-uri string')
+    if (props.members?.type !== 'array' || props.members?.items?.type !== 'string' || props.members?.items?.format !== 'at-uri') {
+      fail('folderPart: members must be an array of at-uri strings')
+    }
+    const folderMax = folder?.record?.properties?.members?.maxLength
+    if (props.members?.maxLength !== folderMax) fail(`folderPart: members.maxLength must match the folder's (${folderMax})`)
+    for (const k of ['createdAt', 'updatedAt']) {
+      if (props[k]?.type !== 'string' || props[k]?.format !== 'datetime') fail(`folderPart: ${k} must be a datetime`)
+    }
+    // Its rkey is its folder's, whatever key that folder was written under.
+    if (part.key !== 'any') fail('folderPart: key must be "any" (its rkey is its folder\'s rkey)')
+    else console.log('✓ folderPart (folder, members, createdAt; the folder\'s rkey)')
+  }
+  const folderProps = Object.keys(folder?.record?.properties || {})
+  const names = folderProps.filter((k) => /part/i.test(k))
+  if (names.length) fail(`folder: a public folder never names its part (found ${names.join(', ')})`)
+  const personal = readLexicon('personal')?.defs?.main?.collections || []
+  const groupList = readLexicon('group')?.defs?.main?.collections || []
+  if (!personal.includes('to.atpota.tracker.folderPart')) fail('personal: collections must include to.atpota.tracker.folderPart')
+  if (groupList.includes('to.atpota.tracker.folderPart')) fail('group: collections must not include to.atpota.tracker.folderPart (parts live only in the personal space)')
+}
 // The in-app copy of the space declarations (constants/spaces.js) agrees with
 // the lexicons, item for item and in order. Read as text so this script stays
 // free of the app's module graph.

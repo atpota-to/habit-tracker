@@ -59,7 +59,7 @@ import GroupPage from './GroupPage.jsx'
 import OwnUnknown from './OwnUnknown.jsx'
 import s from './Groups.module.css'
 
-function ChallengeRow({ item, now, myDid }) {
+export function ChallengeRow({ item, now, myDid }) {
   const { challenge, tracker, participation } = item
   const v = challenge.value || {}
   // The same board the challenge's page draws, so the row and the hero agree ("3rd of 6").
@@ -96,7 +96,7 @@ function ChallengeRow({ item, now, myDid }) {
 
 // A challenge you joined whose record isn't here: gone (open it to take it
 // off your list) or not reachable just now (open it to try again).
-function UnreadRow({ item, online }) {
+export function UnreadRow({ item, online }) {
   const gone = item.state === 'missing'
   return (
     <ListRow

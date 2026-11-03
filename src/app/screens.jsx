@@ -18,6 +18,7 @@ const LOADERS = {
   CheckinSetup: () => import('../screens/checkins/CheckinSetup.jsx'),
   Trackers: () => import('../screens/trackers/Trackers.jsx'),
   Board: () => import('../screens/trackers/Board.jsx'),
+  Area: () => import('../screens/area/Area.jsx'),
   Tracker: () => import('../screens/tracker/Tracker.jsx'),
   TrackerSettings: () => import('../screens/tracker/TrackerSettings.jsx'),
   NewTracker: () => import('../screens/create/NewTracker.jsx'),

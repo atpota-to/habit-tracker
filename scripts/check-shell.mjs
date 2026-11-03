@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Checks the new shell's pure parts (plan P2.8 to P2.11):
 //   app/nav.js        recordKind, the path builders, recordTarget (the
-//                     record permalink dispatch), tabForPath, publicPageOf
+//                     record permalink dispatch: a folder is an area's page,
+//                     P8.4), openArea, tabForPath, publicPageOf
 //                     (the addresses a visitor reads signed out, P6.19, and
 //                     the crafted ones that aren't), isPushed / canGoBack /
 //                     goBack (a cold Back's parent is still the visit's first
@@ -135,6 +136,28 @@ await group('nav · paths', () => {
   ok(nav.activityPath(null) === '/friends', 'no entry falls back to Friends')
   ok(nav.challengePath(CH) === '/challenge/did%3Aplc%3Ajonas/c1', 'a challenge')
   ok(nav.challengePath('x') === '/friends/groups', 'a bad challenge uri falls back to Groups')
+  ok(nav.AREAS_PATH === '/trackers?group=folder', 'AREAS_PATH is Trackers grouped by area')
+})
+
+await group('nav · openArea (an area’s page, P8.4)', () => {
+  const calls = []
+  routerBridge.setNavigator((to, o) => calls.push([to, o]))
+  try {
+    const F = `at://${ME}/${NS}.folder/f1`
+    ok(nav.openArea(F) === true && eq(calls.pop(), [`/profile/${ME}/${NS}.folder/f1`, { replace: false, state: undefined }]), 'from the at-uri: its permalink')
+    nav.openArea({ uri: F, rkey: 'f1', value: { name: 'Body', members: [] } }, { replace: true })
+    ok(eq(calls.pop(), [`/profile/${ME}/${NS}.folder/f1`, { replace: true, state: undefined }]), 'from the folder, replacing the page')
+    nav.openArea(`at://${ME}/space/${NS}.group/g1/${ME}/${NS}.folder/f2`)
+    ok(eq(calls.pop(), ['/trackers?group=folder', { replace: false, state: undefined }]), 'a folder in a space is no area: Trackers grouped by area')
+    nav.openArea(RUN)
+    ok(eq(calls.pop(), ['/trackers?group=folder', { replace: false, state: undefined }]), 'a tracker is no area: Trackers grouped by area')
+    nav.openArea(null)
+    ok(eq(calls.pop(), ['/trackers?group=folder', { replace: false, state: undefined }]), 'nothing: Trackers grouped by area')
+  } finally {
+    routerBridge.setNavigator(null)
+  }
+  routerBridge.setNavigator(null)
+  ok(nav.openArea(`at://${ME}/${NS}.folder/f1`) === false, 'before the router is up: false')
 })
 
 await group('nav · recordTarget (the kept permalinks)', () => {
@@ -150,7 +173,12 @@ await group('nav · recordTarget (the kept permalinks)', () => {
   ok(nav.recordTarget(`/profile/did:plc:jonas/${NS}.challenge/c1`).screen === 'Challenge', 'an old challenge link')
   ok(nav.recordTarget(`/profile/did:plc:jonas/${NS}.challenge/c1/edit`).screen === 'NotFound', 'a challenge has no settings page')
   ok(nav.recordTarget(`/profile/did:plc:mira/${NS}.entry/e1`).screen === 'Activity', 'an entry')
-  ok(nav.recordTarget(`/profile/${ME}/${NS}.folder/f1`).redirect === '/trackers?group=folder', 'a folder goes to Trackers by folder')
+  ok(eq(nav.recordTarget(`/profile/${ME}/${NS}.folder/f1`), { screen: 'Area' }), 'a folder is an area’s page (D-27)')
+  ok(eq(nav.recordTarget(`/profile/alice.bsky.social/${NS}.folder/f1`), { screen: 'Area' }), 'an area with a handle in the link (the screen sends someone else’s to their profile)')
+  for (const suffix of ['edit', 'edit/details', 'history', 'log', 'bogus'])
+    ok(eq(nav.recordTarget(`/profile/${ME}/${NS}.folder/f1/${suffix}`), { screen: 'NotFound' }), `a folder’s /${suffix} is not found`)
+  ok(eq(nav.recordTarget(`/space/${ME}/${NS}.group/g1/${ME}/${NS}.folder/f2`), { screen: 'NotFound' }), 'a folder in a group space (its descriptor) is never an area')
+  ok(eq(nav.recordTarget(`/space/${ME}/${NS}.personal/self/${ME}/${NS}.folder/f3`), { screen: 'NotFound' }), 'a folder kept in the personal space is never an area')
   ok(nav.recordTarget(`/profile/${ME}/app.bsky.feed.post/x`).screen === 'NotFound', 'another lexicon')
   ok(nav.recordTarget(`/profile/${ME}`).screen === 'NotFound', 'a profile is not a record')
 })
@@ -314,6 +342,7 @@ await group('pageTransition · which way a route change moves', async () => {
   const { transitionFor, sameScreen, NEW_TRACKER_STEPS } = await load('src/app/pageTransition.js')
   const run = nav.trackerPath(RUN)
   const mira = `/profile/did:plc:mira/${NS}.number/m1`
+  const area = `/profile/${ME}/${NS}.folder/f1`
   const cases = [
     // Another place: a crossfade, from its own page or from deep in another.
     ['/', '/trackers', 'PUSH', 'tab'],
@@ -354,6 +383,10 @@ await group('pageTransition · which way a route change moves', async () => {
     ['/profile/did:plc:mira', '/profile/did:plc:mira/badges', 'PUSH', null],
     ['/profile/did:plc:mira/check-ins', '/profile/did:plc:mira', 'POP', null],
     [`${run}/edit`, `${run}/edit/goal`, 'REPLACE', null],
+    // An area's page is a page further in from Trackers grouped by area (P8.4).
+    ['/trackers?group=folder', area, 'PUSH', 'forward'],
+    [area, '/trackers?group=folder', 'POP', 'back'],
+    [area, run, 'PUSH', 'forward'],
     // Nothing to go on.
     ['/trackers', null, 'PUSH', null],
   ]
@@ -1039,6 +1072,8 @@ else if (bundled) {
     const from = '2026-10-20T08:00:00.000Z'
     const to = '2026-10-20T08:30:00.000Z'
     const OK_NO = { ok: false }
+    // What the area actions (P8.4, the store's) hand back for a refusal.
+    const AREA_REFUSED = { setAreaMembers: { ok: false, refused: [] }, createArea: null, seedArea: { folder: null, created: [] }, restoreArea: null }
     const calls = [
       // The social controls a public page shows signed in.
       ['followUser', () => store.followUser(MIRA), undefined],
@@ -1064,6 +1099,11 @@ else if (bundled) {
       ['createFolder', () => store.createFolder({ name: 'Body' }), null],
       ['updateFolder', () => store.updateFolder(folder, { name: 'Legs' }), undefined],
       ['deleteFolder', () => store.deleteFolder(folder), undefined],
+      // An area's own actions (P8.4): its members, a new one, a template's, an Undo.
+      ['setAreaMembers', () => store.setAreaMembers(folder, [run.uri, reading.uri]), AREA_REFUSED.setAreaMembers],
+      ['createArea', () => store.createArea({ name: 'Body', members: [run.uri] }), AREA_REFUSED.createArea],
+      ['seedArea', () => store.seedArea({ name: 'Training', draft: [{ presetId: 'athlete-run', name: 'Run', substrate: 'number', existing: null, checked: true, description: null }] }), AREA_REFUSED.seedArea],
+      ['restoreArea', () => store.restoreArea({ folder, part: null }), AREA_REFUSED.restoreArea],
       ['createDashboard', () => store.createDashboard({ title: 'Running' }), null],
       ['updateDashboard', () => store.updateDashboard(dashboard, { title: 'Runs' }), undefined],
       ['deleteDashboard', () => store.deleteDashboard(dashboard), undefined],

@@ -5,13 +5,15 @@
 // Two halves:
 //   - paths (pure): what a link's href is. `trackerPath(uri)`,
 //     `checkinPath(id)`, `profilePath(did)`, `activityPath(did, rkey)`,
-//     `challengePath(uri)` and friends; `recordKind(nsid)` and
+//     `challengePath(uri)` and friends (an area's page is its folder's
+//     permalink, utils/areas.js#areaPath); `recordKind(nsid)` and
 //     `tabForPath(pathname, { did, handle })` for the route table and the shell;
 //     `publicPageOf(pathname)`, the addresses a visitor who is not signed in
 //     can read (P6.19, D-22).
 //   - movers: open* functions any code can call (a store callback, a toast
 //     action), through the navigate() RouterBridge registers in
-//     state/router.js; `goBack(fallback)` and the `useBack(fallback)` hook
+//     state/router.js (`openArea(folder)`: an area's page, P8.4);
+//     `goBack(fallback)` and the `useBack(fallback)` hook
 //     for the way out of a sub-page, and `usePublicBack(parent)` for a
 //     public page signed out.
 //
@@ -31,6 +33,7 @@ import { parseRecordRoute, recordPathForUri, splitAtUri } from '../utils/permali
 import { profileTab } from '../utils/friendsProfile.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 import { APP_NAME, returnPathFor } from '../screens/auth/authWords.js'
+import { areaPath } from '../utils/areas.js'
 
 /* ==========================================================================
    Paths
@@ -41,7 +44,8 @@ const TRACKER_NSIDS = new Set(SUBSTRATE_ORDER.map((s) => C[s]).filter(Boolean))
 /**
  * What a record collection opens as: 'tracker' (the six tracker lexicons),
  * 'challenge', 'entry' (one logged entry: the activity screen), 'folder'
- * (no screen of its own, D-13), or null.
+ * (an area: its page, D-27; the UI says Area, the code keeps folder), or
+ * null.
  */
 export function recordKind(nsid) {
   if (TRACKER_NSIDS.has(nsid)) return 'tracker'
@@ -55,6 +59,8 @@ const enc = encodeURIComponent
 
 export const HOME_PATH = '/'
 export const TRACKERS_PATH = '/trackers'
+/** Trackers grouped by area (D-13, D-27): where an area's page goes back to. */
+export const AREAS_PATH = `${TRACKERS_PATH}?group=folder`
 export const BOARD_PATH = '/trackers/board'
 export const NEW_TRACKER_PATH = '/trackers/new'
 export const FRIENDS_PATH = '/friends'
@@ -124,15 +130,21 @@ export function challengePath(uri) {
  *   { screen: 'Tracker', props: { suffix } }    a tracker; suffix null | 'history' | 'log'
  *   { screen: 'TrackerSettings', props: { section } }   …/edit[/:section]
  *   { screen: 'Challenge' } | { screen: 'Activity' }     a challenge, an entry
- *   { redirect: '/trackers?group=folder' }      a folder (no screen of its own, D-13)
+ *   { screen: 'Area' }                          a folder: an area's page (D-27);
+ *                                               the screen sends someone else's
+ *                                               to their profile
  *   { screen: 'NotFound' }                      anything else, or an unknown suffix
+ *                                               (a folder's /edit, /history…), and
+ *                                               a folder in the /space/… form (a
+ *                                               group's descriptor, or one kept in a
+ *                                               space: never an area)
  */
 export function recordTarget(pathname) {
   const rr = parseRecordRoute(pathname)
   if (!rr || rr.kind === 'profile') return { screen: 'NotFound' }
   const kind = recordKind(rr.nsid)
   const plain = rr.kind === 'record' && !rr.suffix
-  if (kind === 'folder') return { redirect: `${TRACKERS_PATH}?group=folder` }
+  if (kind === 'folder') return plain && !rr.space ? { screen: 'Area' } : { screen: 'NotFound' }
   if (kind === 'challenge' && plain) return { screen: 'Challenge' }
   if (kind === 'entry' && plain) return { screen: 'Activity' }
   if (kind === 'tracker') {
@@ -169,7 +181,8 @@ function decodeSeg(seg) {
  *   'activity'   /activity/:did/:rkey, or an entry's record permalink
  *   null         /profile and /profile/edit (in any case: the router's
  *                match is), a tracker's /log (it opens the log sheet) and
- *                /edit[/:section], a folder, the /space/… form (a space read
+ *                /edit[/:section], an area (a folder: D-22, D-27 keep it
+ *                behind the sign-in), the /space/… form (a space read
  *                needs a session), any other lexicon, an unknown tab or
  *                suffix, an empty segment inside the path or a malformed
  *                escape in one, and every other route
@@ -304,6 +317,15 @@ export const openAchievements = () => go('/achievements')
 export const openLeaderboard = () => go('/leaderboard')
 export const openEditProfile = () => go('/profile/edit')
 export const openBlockedAccounts = () => go('/settings/blocked')
+
+/**
+ * An area's page (its folder's permalink, P8.4), from the folder or its
+ * at-uri; Trackers grouped by area for anything that isn't an area.
+ * `replace` swaps the current page for it.
+ */
+export function openArea(folderOrUri, { replace = false } = {}) {
+  return go(areaPath(folderOrUri) || AREAS_PATH, { replace })
+}
 
 /** A tracker's page. `replace` swaps the current page for it (a duplicate opened from settings). */
 export function openTracker(uri, { replace = false, suffix } = {}) {

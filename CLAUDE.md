@@ -141,7 +141,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   lexicon's `#metric`); private fields `check-private-fields` (a form
   column's visibility, the split into an entry and its private part, the
   owner's join, what each audience reads, a metric's and a total's most
-  private input); the harness's fakes `check-preview-social`.
+  private input); areas `check-areas` (which folders are areas, the
+  private part and its join, the split, what Add offers, the templates and
+  first run's areas); the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery) and `cd backend && npm run check`
