@@ -278,6 +278,7 @@ accessibility tree).
                      two bands iOS would cover
 --logged-out         nobody signed in: the landing, the public pages, the sign-in (below)
 --booting            the boot screen (below)
+--updating           a new build installing behind the boot screen (below)
 --spaces             serve atproto Spaces (below)
 --social             light the AppView up with the social fixture (below)
 --appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
@@ -560,6 +561,22 @@ seeded) that is the shell's chrome around the loading screen
 
 ```
 node scripts/preview/shoot.mjs / --booting --size both --theme both
+```
+
+## `--updating` (a new build installing at launch)
+
+An init script gives the page a fake service worker that controls it and
+whose update starts installing and never finishes, so the real launch update
+gate (`src/utils/updateGate.js`) holds the boot screen; the shot waits until
+it says "Updating the app" (after 1.5s; the gate's install budget, 10s, is
+the window). The gate's loop guard is cleared per document, so every target
+holds. Signed in, the shell's chrome around the page's loading shape, the
+words where its sync words go; with `--logged-out`, the plain page with the
+words centred. It doesn't go with `--all`.
+
+```
+node scripts/preview/shoot.mjs / /profile detail:Run --updating --size both --theme both
+node scripts/preview/shoot.mjs / --updating --logged-out
 ```
 
 ## `--spaces` (atproto Spaces)

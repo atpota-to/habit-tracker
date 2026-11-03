@@ -19,7 +19,10 @@
 //                   and it says so when the device is offline. A
 //                   flow's address (a check-in opened from its reminder, New
 //                   tracker) boots in FocusLayout, never inside the tabs,
-//                   once someone may be signed in (a plain page before)
+//                   once someone may be signed in (a plain page before);
+//                   or the launch update gate holds it (utils/updateGate.js:
+//                   asking for a new build, or one installing, which then
+//                   reloads behind this screen)
 //      signed-out   the landing at / (P6.1), Create an account at
 //                   /create-account, a public page (a profile, a tracker, a
 //                   challenge, a check-in: P6.19) through the routes, which
@@ -29,7 +32,7 @@
 //                   (utils/onboarding.js: only after a complete online load)
 //                   or a replay is open
 //      ready        the routes: <Outlet/>, inside Shell or FocusLayout
-import { lazy, useEffect } from 'react'
+import { lazy, useEffect, useSyncExternalStore } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
 import { hadSession, useAuth } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
@@ -40,6 +43,7 @@ import { useOnboarding } from '../state/onboardingStore.js'
 import useIsoLayoutEffect from '../ui/useIsoLayoutEffect.js'
 import { installKeyboard } from './keyboard.js'
 import { overlaysBusy, useOverlays } from './overlays.js'
+import { isUpdateHeld, sealUpdateGate, subscribeUpdateGate } from '../utils/updateGate.js'
 import RouterBridge from './effects/RouterBridge.jsx'
 import PageTransitions from './effects/PageTransitions.jsx'
 import PreferencesSync from './effects/PreferencesSync.jsx'
@@ -65,6 +69,11 @@ const Landing = lazy(() => import('../screens/landing/Landing.jsx'))
 function Gate({ phase, auth, store, sync }) {
   const { pathname } = useLocation()
   if (phase === 'booting') {
+    // Signed out and still booting: only the launch update gate holds that
+    // (gatePhase reads signed-out at once), and the address's own shape
+    // would be the signed-in app's, so the page is plain, as the signed-out
+    // screens' own loading is.
+    if (auth.isReady && !auth.isAuthenticated) return <BootScreen shape="neutral" />
     // The shell's chrome while a returning user's session resolves, and
     // signed in once the account is known to be set up (its preferences
     // say so, which the load publishes first: gate.js#bootChrome). Before
@@ -116,7 +125,8 @@ export default function AppRoot() {
   const sync = useSync()
   const { open: onboardingOpen } = useOnboarding()
   const overlays = useOverlays()
-  const phase = gatePhase({ auth, store, sync, onboardingOpen })
+  const updateHeld = useSyncExternalStore(subscribeUpdateGate, isUpdateHeld, isUpdateHeld)
+  const phase = updateHeld ? 'booting' : gatePhase({ auth, store, sync, onboardingOpen })
 
   useBoot()
   useForegroundResync()
@@ -128,6 +138,11 @@ export default function AppRoot() {
   const booted = phase !== 'booting'
   useEffect(() => {
     if (booted) preloadScreens()
+  }, [booted])
+  // Once the app is drawn a late update waits for versionService, which
+  // never reloads over a flow, first run or a draft.
+  useEffect(() => {
+    if (booted) sealUpdateGate()
   }, [booted])
   useAppUpdater({ firstRun: phase === 'onboarding', busy: overlaysBusy(overlays) })
 

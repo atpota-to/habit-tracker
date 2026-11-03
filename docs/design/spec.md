@@ -983,7 +983,13 @@ accessibility, product and privacy, a first-time user) led to:
      once, but Syncing and "3 changes to sync" only once changes have waited
      3s, so a write that lands at once never moves the page; the sidebar's
      show at once. The offline loading screen shows it only for changes
-     still to sync, since its title already says offline.
+     still to sync, since its title already says offline. While a new build
+     of the app installs behind the loading screen (the launch update gate)
+     and has taken 1.5s, it reads "Updating the app" with the dot, in the
+     same places (the loading shapes draw it where their pages do: You under
+     its head, a profile in its back row, a tracker's hero beside the back),
+     signed out too, on the plain loading page centred; the loading screen's
+     status label says the same for a screen reader.
    - **Loading** is a skeleton of the page's first shape, in its own layout
      at both sizes (`app/BootPlaces.jsx` for the boot screen): Home's date,
      greeting and head buttons over the ink hero (its blocks in the chip

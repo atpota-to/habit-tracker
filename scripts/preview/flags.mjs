@@ -417,6 +417,7 @@ export function flagSuffix(sc = {}) {
     sc.stripe && `stripe-${sc.stripe}`,
     sc.bskyProfile && 'bsky-profile',
     sc.offline && 'offline',
+    sc.updating && 'updating',
     load,
     fail,
     report,

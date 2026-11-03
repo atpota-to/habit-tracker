@@ -1182,7 +1182,8 @@ hidden rather than claim nobody you follow is here. Through
 | `utils/emojiSearch.js` | `searchEmojis`, `suggestEmojis` | |
 | `utils/feed.js` | `buildFeed(trackers, entriesByTracker)` → `[{ date, items }]` | excludes backfill but not unlisted |
 | `utils/haptics.js` (`haptic(kind)`, `setHapticsEnabled`, `isHapticsSupported`), `utils/geom.js` (`prefersReducedMotion`; `haptics.js` imports it), `utils/device.js` (`isTouchDevice`, `isWakeLockSupported`), `utils/mobileAutofocus.js` (`initMobileAutofocusGuard`, `autoFocusedField(node, active)`, `opensKeyboard(el)`) | | haptics exist only where the Vibration API does (not iOS). The guard (`main.jsx`, touch devices only) blurs a field that arrives on the page already focused and would open the on-screen keyboard (a text input, a textarea, a contenteditable), so the keyboard opens only on a tap. It leaves alone a field a tap brought into being, which carries `data-tap-focus` or sits in a wrapper that does (AmountInput's typing field, the check-in's note sheet, the log sheet's journal field, New board and Rename, Find people's search, a condition Add a condition just made), and an input that opens no keyboard (radio, checkbox, button-like, range, colour, file, hidden) or a picker (time, date, datetime-local, month, week). The decision is pure over fake elements, asserted by check-shell |
-| `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `hasPendingReload`, `reloadForUpdate`, `applyPendingReload` | busy flag: §5.5 |
+| `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `hasPendingReload`, `reloadForUpdate`, `applyPendingReload`, `deferNextUpdate` | busy flag: §5.5 |
+| `utils/updateGate.js` | `startUpdateGate`, `isUpdateHeld`, `isUpdateAnnounced`, `updateGateState`, `subscribeUpdateGate`, `sealUpdateGate`, `UPDATE_GATE_TIMINGS` | the launch update gate: §5.5 |
 | `utils/agentInstructions.js` | `loggableTrackers`, `spaceTrackersLeftOut`, `buildAgentInstructions`, `buildSkillFile` | excludes game, archived and connected trackers, and any in a space (the leak rule: an agent writes public entries) |
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
 | `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
@@ -1302,7 +1303,7 @@ Who prints and types through them, one line per area:
 |---|---|---|
 | 1 | `index.html` | `<html data-app="booting">`; the two `theme-color` metas (light and dark page colours, as `rgb()`); the favicon and apple-touch icon; the iOS metas (`black-translucent`, `viewport-fit=cover`); the title, description and `apple-mobile-web-app-title`, filled from `constants/app.js` by `vite.config.js`'s `appWords` plugin; the pre-paint script (a copy of `app/theme.js#PREPAINT_SCRIPT`, checked by `check-tokens.mjs`), which reads `ui-theme`, resolves System through `prefers-color-scheme` and sets `data-theme`, `color-scheme` and both metas before first paint. The type is self-hosted (`ui/fonts.css`) |
 | 2 | `main.jsx` | `captureRefFromUrl()` first (before the router and before OAuth strips params) |
-| 3 | `main.jsx` | `initTheme()` (the System listener), `initMobileAutofocusGuard()`, `versionService.init()` |
+| 3 | `main.jsx` | `initTheme()` (the System listener), `initMobileAutofocusGuard()`, `versionService.init()`, `startUpdateGate()` (§5.5) |
 | 4 | `main.jsx` | `createBrowserRouter(routes)` over `app/routes.jsx`, under StrictMode: every `init*` stays idempotent (StrictMode double effects) |
 | 5 | `app/AppRoot.jsx` | the app-wide effects (§5.3), then the gate (§5.2) |
 
@@ -1329,7 +1330,9 @@ itself, signed in or out (§5.7).
   moment its one read lands, before the rest, while there is no snapshot;
   `onboardedAt` means first run never opens); anyone else sees it bare, so
   no tabs show before first run. The loading screen itself is the page's
-  own shape (`app/BootPlaces.jsx`, spec §10.5).
+  own shape (`app/BootPlaces.jsx`, spec §10.5). AppRoot also holds booting
+  while the launch update gate does (`utils/updateGate.js`, §5.5), whatever
+  `gatePhase` says.
 - **signed-out**: nobody is signed in; `gate.js#signedOutView(pathname)` says
   what the address draws: `'landing'` at `/`, `'create-account'` at
   `/create-account`, `'public'` for a public page (`nav.js#publicPageOf`,
@@ -1463,12 +1466,35 @@ with the legacy CSS.
   runtime caching.
 - `public/sw-push.js` (the reminders' push and notificationclick handlers) is
   imported by the generated worker (`importScripts`).
+- The launch update gate (`utils/updateGate.js`, started in `main.jsx`): on
+  a cold open the worker serves the last build this device saw, so the gate
+  forces `registration.update()` beside the session check, and AppRoot keeps
+  `html[data-app]` at booting while it asks (4s at most) and while a new
+  build it found installs (10s), then reloads behind the boot screen when
+  that build takes control; the old build is never drawn. It stands down at
+  once with no worker, an uncontrolled page (a first visit or a hard reload),
+  offline, on the OAuth trip's way back (`readCallbackQuery`), or within a
+  minute of a reload it made (sessionStorage `tracker-update-reload`), and it
+  is sealed once the app is drawn. A download that outlasts the budget draws
+  the old build and `deferNextUpdate()` makes that update wait like a busy
+  one. Workbox precaches one file at a time and a deploy changes about 100 of
+  the 175 entries (every chunk imports the entry chunk by its hashed name), so
+  the hold is about a round trip per file. The hold starts when the new
+  worker appears (`updatefound`), not when `update()` answers: the browser's
+  own check on navigation is often running already, and `update()` queues
+  behind it until that install is done. Once a hold has lasted 1.5s
+  (`ANNOUNCE_MS`, through the reload too, which waits about a second on the
+  worker activating) `isUpdateAnnounced()` is true: the sync words read
+  "Updating the app" (`app/syncWords.js`, `SyncStatus`, signed out too) and
+  BootScreen's status label says it. Signed out, a held boot is the neutral
+  page (AppRoot's Gate), with the words centred. Harness: `--updating`.
 - `versionService` reloads on a new worker unless busy. Busy
   (`hooks/useAppUpdater.js`): auth not ready, a flow path
   (`utils/permalinks.js#isFlowPath`: New tracker, a check-in and its summary,
   check-in setup, `/profile/edit`, New challenge, New group, a record's
   `/edit`), first run, or an overlay holding a draft (`app/overlays.js#overlaysBusy`).
-- `define` constants `__APP_VERSION__`, `__COMMIT_SHORT__`,
+  A deferred reload goes on a path change, when the app is put away or
+  reopened (`visibilitychange`, `focus`), or once busy clears.- `define` constants `__APP_VERSION__`, `__COMMIT_SHORT__`,
   `__BUILD_TIMESTAMP__` feed `getVersionInfo()` (Settings → About).
 
 ### 5.6 Routes and public URLs

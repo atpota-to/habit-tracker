@@ -539,6 +539,16 @@
   min-width: 0;
 }
 
+/* You's sync row (screens/you: .syncRow), on a phone. */
+.youSync {
+  display: flex;
+  padding: 0 var(--gutter) 0 var(--gutter-title);
+}
+
+.youSync:not(:empty) > :last-child {
+  margin-top: var(--s-3);
+}
+
 .youHead {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -657,6 +667,15 @@
 /* ---- Someone's profile (screens/profile/Profile.module.css) ---- */
 
 .profilePage {
+  min-width: 0;
+}
+
+/* The back row's tools (screens/profile: .backTools): the sync words, More. */
+.profileTools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
   min-width: 0;
 }
 

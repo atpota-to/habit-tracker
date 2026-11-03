@@ -95,7 +95,8 @@ src/
                         homeModel.js, trackerGlyph.js, trackerPage.js,
                         ownRecords.js, ...); a few kept modules touch the
                         device or the network (images.js, versionService.js,
-                        didResolver.js, plcDirectoryService.js, haptics.js, ...)
+                        updateGate.js, didResolver.js, plcDirectoryService.js,
+                        haptics.js, ...)
   state/                the store (trackerStore.js) and its outbox, and small
                         stores: syncStore, toastStore, checkinDevice,
                         celebrationStore, loadErrorStore, notificationStore,

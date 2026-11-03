@@ -36,6 +36,15 @@
 //                     against a fake window and backend: a `?session=&did=`
 //                     is taken only back from a sign-in this browser started
 //   api/share.js      /s never forwards the OAuth trip's params
+//   utils/updateGate.js  the launch update gate over a fake service worker:
+//                     when it stands down at once, holds while it asks and
+//                     while a new build installs, reloads when that build
+//                     takes control, fails open on every budget (a download
+//                     it gave up on waits for a calm moment), and never
+//                     holds once sealed
+//   utils/versionService.js  deferNextUpdate: that update waits like a busy
+//                     one (pending, applied by applyPendingReload), over a
+//                     fake window and service worker
 //   state/trackerStore.js  signed out, every guarded mutation (the ones a
 //                     public page can reach and the rest: folders,
 //                     dashboards, widgets) refuses before any optimistic
@@ -88,6 +97,7 @@ const routerBridge = await load('src/state/router.js')
 const youBack = await load('src/hooks/useYouBack.js')
 const oauth = await load('oauth-client-backend.js')
 const share = await load('api/share.js')
+const updateGate = await load('src/utils/updateGate.js')
 
 const ME = 'did:plc:me'
 const NS = 'to.atpota.tracker'
@@ -650,6 +660,9 @@ await group('keyboard · layers', () => {
 })
 
 await group('syncWords', () => {
+  ok(syncWords({ updating: true }) === 'Updating the app', 'a new build installing behind the boot screen')
+  ok(syncWords({ updating: true, online: false, pending: 3, syncing: true }) === 'Updating the app', 'updating wins: the page reloads after it')
+  ok(syncShown({ updating: true }), 'updating is drawn at once (it is only set once the hold has lasted)')
   ok(syncWords({ online: true, pending: 0, syncing: false }) === '', 'synced says nothing')
   ok(syncWords({ online: false, pending: 0 }) === 'Offline', 'offline')
   ok(syncWords({ online: false, pending: 3 }) === 'Offline · 3 changes to sync', 'offline with a queue')
@@ -1388,6 +1401,335 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
   ok(got === '/profile/did:plc:mira?tab=1&ref=jonas', `session, did, signin and error dropped, the rest kept (${got})`)
   ok((await dest('/challenge/did:plc:jonas/c1')) === '/challenge/did:plc:jonas/c1', 'a plain address passes')
 })
+
+{
+  // A fake ServiceWorkerContainer, registration and worker: just the events
+  // and fields the gate reads.
+  class Target {
+    constructor() {
+      this.l = {}
+    }
+    addEventListener(t, f) {
+      ;(this.l[t] ||= new Set()).add(f)
+    }
+    removeEventListener(t, f) {
+      this.l[t]?.delete(f)
+    }
+    emit(t) {
+      for (const f of [...(this.l[t] || [])]) f()
+    }
+    count(t) {
+      return this.l[t]?.size || 0
+    }
+  }
+  class Worker extends Target {
+    constructor(state = 'installing') {
+      super()
+      this.state = state
+    }
+    to(state) {
+      this.state = state
+      this.emit('statechange')
+    }
+  }
+  class Reg extends Target {
+    constructor() {
+      super()
+      this.installing = null
+      this.waiting = null
+      this.updates = 0
+      this.onUpdate = async () => {}
+    }
+    update() {
+      this.updates++
+      return this.onUpdate()
+    }
+    arrive(w = new Worker()) {
+      this.installing = w
+      this.emit('updatefound')
+      return w
+    }
+  }
+  class Container extends Target {
+    constructor() {
+      super()
+      this.controller = {}
+      this.reg = new Reg()
+      this.asked = 0
+    }
+    getRegistration() {
+      this.asked++
+      return Promise.resolve(this.reg)
+    }
+  }
+  const T = updateGate.UPDATE_GATE_TIMINGS
+  const real = { ...T }
+  Object.assign(T, { CHECK_MS: 40, FOUND_GRACE_MS: 10, INSTALL_MS: 120, FINISH_MS: 60, ANNOUNCE_MS: 40 })
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  const memory = () => {
+    const m = new Map()
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m }
+  }
+  // A fresh gate over `sw`; `reloads` counts its reloads.
+  const begin = (over = {}) => {
+    updateGate.__resetUpdateGate()
+    const run = { reloads: 0, defers: 0, changes: 0, storage: over.storage || memory() }
+    updateGate.subscribeUpdateGate(() => run.changes++)
+    updateGate.startUpdateGate({ search: '', online: true, storage: run.storage, reload: () => run.reloads++, defer: () => run.defers++, ...over })
+    return run
+  }
+  const held = () => updateGate.isUpdateHeld()
+  const st = () => updateGate.updateGateState()
+
+  await group('updateGate · stands down at once', async () => {
+    begin({ sw: null })
+    ok(!held() && st() === 'clear', 'no service worker: clear, never held')
+    let sw = new Container()
+    sw.controller = null
+    begin({ sw })
+    ok(!held() && sw.asked === 0, 'an uncontrolled page (a first visit, a hard reload) is already the newest: clear, nothing asked')
+    sw = new Container()
+    begin({ sw, online: false })
+    ok(!held() && sw.asked === 0, 'offline: clear')
+    for (const q of ['?signin=n1&session=t&did=did:plc:me', '?error=access_denied', '?tab=1&signin=n1'])
+      begin({ sw, search: q }), ok(!held() && sw.asked === 0, `the OAuth trip’s way back stands down (${q})`)
+    const storage = memory()
+    storage.setItem('tracker-update-reload', String(Date.now() - 10_000))
+    begin({ sw, storage })
+    ok(!held() && sw.asked === 0, 'within a minute of a reload it made: clear (the loop guard)')
+    storage.setItem('tracker-update-reload', String(Date.now() - 120_000))
+    begin({ sw, storage })
+    ok(held() && st() === 'checking', 'a stale mark doesn’t stop it')
+    await wait(T.CHECK_MS + T.FOUND_GRACE_MS + 30)
+  })
+
+  await group('updateGate · no update', async () => {
+    let sw = new Container()
+    const r = begin({ sw })
+    ok(held() && st() === 'checking', 'holds the boot screen while it asks')
+    await wait(T.FOUND_GRACE_MS + 30)
+    ok(!held() && st() === 'clear' && sw.reg.updates === 1 && r.reloads === 0, 'clear once the check finds nothing, one forced check, no reload')
+    ok(r.changes >= 2, 'subscribers hear checking and clear')
+
+    sw = new Container()
+    sw.reg.onUpdate = () => Promise.reject(new TypeError('Failed to fetch'))
+    begin({ sw })
+    await wait(T.FOUND_GRACE_MS + 30)
+    ok(!held() && st() === 'clear', 'a check that fails (offline after all) clears')
+
+    sw = new Container()
+    sw.reg.onUpdate = () => new Promise(() => {})
+    begin({ sw })
+    await wait(T.CHECK_MS / 2)
+    ok(held(), 'a check still out holds')
+    await wait(T.CHECK_MS / 2 + T.FOUND_GRACE_MS + 30)
+    ok(!held() && st() === 'clear', 'a check that never answers clears at CHECK_MS')
+
+    sw = new Container()
+    const r2 = begin({ sw })
+    updateGate.startUpdateGate({ sw, search: '', online: true, reload: () => r2.reloads++ })
+    await wait(T.FOUND_GRACE_MS + 30)
+    updateGate.startUpdateGate({ sw, search: '', online: true, reload: () => r2.reloads++ })
+    ok(sw.reg.updates === 1 && st() === 'clear', 'starts once: later calls change nothing')
+  })
+
+  await group('updateGate · a new build installs behind the boot screen', async () => {
+    const sw = new Container()
+    let worker = null
+    sw.reg.onUpdate = async () => {
+      worker = sw.reg.arrive()
+    }
+    const r = begin({ sw })
+    await wait(5)
+    ok(held() && st() === 'holding', `holds while it installs (${st()})`)
+    ok(r.storage.getItem('tracker-update-reload') != null, 'the loop guard is stamped before any reload')
+    worker.to('installed')
+    worker.to('activating')
+    ok(held() && r.reloads === 0, 'still holding while it activates')
+    sw.emit('controllerchange')
+    ok(r.reloads === 1 && st() === 'reloading' && held(), 'reloads when it takes control, the boot screen still up')
+    sw.emit('controllerchange')
+    ok(r.reloads === 1, 'once')
+    ok(sw.count('controllerchange') === 0 && sw.reg.count('updatefound') === 0 && worker.count('statechange') === 0, 'its listeners are gone')
+  })
+
+  await group('updateGate · the words, once a hold has lasted', async () => {
+    const said = () => updateGate.isUpdateAnnounced()
+    let sw = new Container()
+    sw.reg.onUpdate = () => new Promise(() => {})
+    const check = T.CHECK_MS
+    T.CHECK_MS = T.ANNOUNCE_MS * 4
+    begin({ sw })
+    await wait(T.ANNOUNCE_MS + 20)
+    ok(updateGate.isUpdateHeld() && !said(), 'never while it only asks')
+    await wait(T.CHECK_MS)
+    T.CHECK_MS = check
+
+    sw = new Container()
+    let w = null
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    let r = begin({ sw })
+    await wait(5)
+    ok(st() === 'holding' && !said(), 'a hold starts without words (a quick update says nothing)')
+    const before = r.changes
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(said() && r.changes > before, 'after ANNOUNCE_MS it says so, and subscribers hear it')
+    w.to('activated')
+    sw.emit('controllerchange')
+    ok(said() && r.reloads === 1, 'it keeps saying so through the reload')
+
+    sw = new Container()
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    r = begin({ sw })
+    await wait(5)
+    w.to('installed')
+    w.to('activated')
+    sw.emit('controllerchange')
+    ok(r.reloads === 1 && !said(), 'a quick reload has no words yet')
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(said(), 'but one still on its way when the clock runs out says so (the reload waits on the worker activating)')
+
+    sw = new Container()
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    r = begin({ sw })
+    await wait(5)
+    w.to('redundant')
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(r.reloads === 0 && !said(), 'a hold that gives up first never says it')
+
+    sw = new Container()
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    r = begin({ sw })
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(said(), 'saying so')
+    w.to('redundant')
+    ok(!said() && st() === 'clear', 'a hold that gives up (the old build is drawn) stops saying so')
+  })
+
+  await group('updateGate · its update() queued behind the browser’s own check', async () => {
+    // update() resolves only once the browser's install has finished; the
+    // hold (and its words' clock) starts when the worker arrives.
+    const sw = new Container()
+    const check = T.CHECK_MS
+    T.CHECK_MS = 400
+    sw.reg.onUpdate = () => new Promise((r) => setTimeout(r, 300))
+    begin({ sw })
+    setTimeout(() => sw.reg.arrive(), 10)
+    await wait(40)
+    ok(st() === 'holding', `holding as soon as the worker arrives, not when update() answers (${st()})`)
+    await wait(T.ANNOUNCE_MS + 10)
+    ok(updateGate.isUpdateAnnounced(), 'and its words come ANNOUNCE_MS after that')
+    T.CHECK_MS = check
+    updateGate.__resetUpdateGate()
+    await wait(300)
+  })
+
+  await group('updateGate · a worker the browser was already installing', async () => {
+    const sw = new Container()
+    const worker = new Worker('installing')
+    sw.reg.installing = worker
+    const r = begin({ sw })
+    await wait(5)
+    ok(st() === 'holding' && sw.reg.updates === 0, 'holds without asking again')
+    worker.to('activated')
+    sw.emit('controllerchange')
+    ok(r.reloads === 1, 'and reloads when it takes control')
+  })
+
+  await group('updateGate · fails open', async () => {
+    let sw = new Container()
+    sw.reg.onUpdate = async () => void sw.reg.arrive()
+    let r = begin({ sw })
+    await wait(T.INSTALL_MS + 30)
+    ok(!held() && st() === 'clear' && r.reloads === 0, 'a download past INSTALL_MS: clear, the old build is drawn')
+    ok(r.storage.getItem('tracker-update-reload') == null, 'and the loop guard is taken back, so the next launch gates it')
+    ok(r.defers === 1, 'and that update, still downloading, is left to wait for a calm moment')
+
+    sw = new Container()
+    let w = null
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    r = begin({ sw })
+    await wait(5)
+    w.to('redundant')
+    ok(!held() && r.reloads === 0, 'an install that fails (redundant): clear at once')
+    ok(r.defers === 0, 'nothing left to defer')
+
+    sw = new Container()
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    r = begin({ sw })
+    await wait(T.INSTALL_MS - 30)
+    w.to('installed')
+    await wait(50)
+    ok(held(), 'once downloaded, the install budget no longer applies')
+    w.to('activated')
+    await wait(T.FINISH_MS)
+    ok(r.reloads === 1 && r.defers === 0, 'activated without claiming the page: reload anyway at FINISH_MS')
+
+    sw = new Container()
+    sw.reg.onUpdate = async () => void (w = sw.reg.arrive())
+    r = begin({ sw })
+    await wait(5)
+    w.to('installed')
+    await wait(T.FINISH_MS + 20)
+    ok(!held() && r.reloads === 0 && r.defers === 1, 'installed but never activating: clear at FINISH_MS, the update deferred')
+  })
+
+  await group('updateGate · a late worker, and the seal', async () => {
+    let sw = new Container()
+    let r = begin({ sw })
+    await wait(T.FOUND_GRACE_MS + 30)
+    ok(st() === 'clear' && sw.reg.count('updatefound') === 1, 'after an empty check it keeps watching')
+    const w = sw.reg.arrive()
+    ok(st() === 'holding' && held(), 'a worker arriving before the app is drawn holds the boot screen again')
+    w.to('activated')
+    sw.emit('controllerchange')
+    ok(r.reloads === 1, 'and reloads behind it')
+
+    sw = new Container()
+    r = begin({ sw })
+    await wait(T.FOUND_GRACE_MS + 30)
+    updateGate.sealUpdateGate()
+    ok(sw.reg.count('updatefound') === 0, 'sealed: the watcher is gone')
+    sw.reg.arrive()
+    ok(st() === 'clear' && !held() && r.reloads === 0, 'a worker after the app is drawn never brings the boot screen back')
+
+    sw = new Container()
+    sw.reg.onUpdate = async () => {
+      sw.reg.installing = new Worker()
+    }
+    r = begin({ sw })
+    await wait(5)
+    ok(st() === 'holding', 'a worker found without updatefound still holds')
+  })
+
+  updateGate.__resetUpdateGate()
+  Object.assign(T, real)
+
+  await group('versionService · an update the gate gave up on waits', async () => {
+    const version = await load('src/utils/versionService.js')
+    const names = ['window', 'document', 'navigator']
+    const saved = Object.fromEntries(names.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
+    const sw = new Container()
+    let reloads = 0
+    const define = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+    try {
+      define('navigator', { serviceWorker: Object.assign(sw, { ready: new Promise(() => {}) }) })
+      define('document', new Target())
+      define('window', Object.assign(new Target(), { location: { reload: () => reloads++ } }))
+      version.init()
+      version.deferNextUpdate()
+      sw.emit('controllerchange')
+      ok(reloads === 0 && version.hasPendingReload(), 'the new build taking control waits, pending')
+      version.applyPendingReload()
+      ok(reloads === 1, 'and goes at the next calm moment (a page change, the app put away or reopened)')
+    } finally {
+      for (const [k, d] of Object.entries(saved)) {
+        if (d) Object.defineProperty(globalThis, k, d)
+        else delete globalThis[k]
+      }
+    }
+  })
+}
 
 if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join('\n'))

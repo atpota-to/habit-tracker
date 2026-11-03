@@ -6,6 +6,17 @@
   gap: var(--s-4);
 }
 
+/* The neutral page (no header to carry the sync words) while a new build
+   installs: "Updating the app", centred. */
+.neutralStatus {
+  position: fixed;
+  inset: var(--safe-top) var(--gutter) var(--safe-bottom);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
 /* A check-in: the card's place on the check-in page, where the check-in
    draws it while its occurrence opens (screens/checkin: .loading). */
 .checkin {
