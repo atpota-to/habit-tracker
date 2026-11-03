@@ -35,6 +35,7 @@ const G = await import('../src/utils/trackerGlyph.js')
 const bt = await import('../src/utils/boardTiles.js')
 const bg = await import('../src/utils/boardGroups.js')
 const lg = await import('../src/utils/trackerPageLog.js')
+const { SPACE_COPY } = await import('../src/constants/spaces.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 
 let failures = 0
@@ -211,6 +212,59 @@ await group('the log sheet (D4b)', () => {
   eq(lg.logKindOf(T('Reading')), 'session', 'Reading is a session')
   eq(lg.privacyFor(T('Run')).text, 'Run is public, so this entry and its note will be too.', 'the public sentence (D4b)')
   ok(/off your profile.*looked up/.test(lg.privacyFor(T('Mood')).text), 'off your profile, honestly')
+  {
+    // A form's own column visibility (P8.3) is named after the tracker's sentence.
+    const NE = SPACE_COPY.notEncrypted
+    const ride = (vis = 'public', cols = { hr: 'private', kcal: 'unlisted' }, extra = {}) => ({
+      uri: 'at://did:plc:t/to.atpota.tracker.dataset/ride',
+      substrate: 'dataset',
+      value: {
+        name: 'Ride',
+        inputMethod: 'form',
+        visibility: vis,
+        fields: [
+          { key: 'km', label: 'Distance', type: 'number', ...(cols.km ? { visibility: cols.km } : {}) },
+          { key: 'hr', label: 'Heart rate', type: 'number', ...(cols.hr ? { visibility: cols.hr } : {}) },
+          { key: 'kcal', label: 'Calories', type: 'number', ...(cols.kcal ? { visibility: cols.kcal } : {}) },
+        ],
+        ...extra,
+      },
+    })
+    const pub = lg.privacyFor(ride())
+    eq(pub.text, `Calories is off your profile but can still be looked up, and Heart rate is kept in your private space. The rest of this entry and its note will be public. ${NE}`, 'a public form names its off-your-profile and private columns')
+    eq(pub.kind, 'public', '…and stays public')
+    const unl = lg.privacyFor(ride('unlisted'))
+    eq(unl.text, `Heart rate is kept in your private space. The rest of this entry is off your profile and can still be looked up. ${NE}`, 'an unlisted form names only the private columns')
+    eq(unl.kind, 'off-profile', '…and stays off your profile')
+    eq(lg.privacyFor(ride('unlisted', { kcal: 'unlisted' })).text, 'Ride is off your profile, so this entry is too. It can still be looked up.', 'an unlisted form whose only column choice is unlisted: the old sentence')
+    eq(lg.privacyFor(ride('public', { kcal: 'unlisted' })).text, 'Calories is off your profile but can still be looked up. The rest of this entry and its note will be public.', 'only an off-your-profile column: no not-encrypted sentence')
+    const four = {
+      ...ride('public', {}),
+      value: { ...ride().value, fields: ['a', 'b', 'c', 'd'].map((k) => ({ key: k, label: k.toUpperCase(), type: 'number', visibility: 'private' })) },
+    }
+    ok(lg.privacyFor(four).text.startsWith('Four columns are kept in your private space.'), `more than three are counted (${lg.privacyFor(four).text})`)
+    eq(JSON.stringify(lg.privacyFor(ride('public', {}))), JSON.stringify({ kind: 'public', text: 'Ride is public, so this entry and its note will be too.' }), 'a form with no column visibility: as before')
+    const inSpace = { ...ride(), uri: 'at://did:plc:t/space/to.atpota.tracker.personal/self/did:plc:t/to.atpota.tracker.dataset/ride', space: 'at://did:plc:t/space/to.atpota.tracker.personal/self' }
+    eq(lg.privacyFor(inSpace).kind, 'space', 'a tracker in a space: the space sentence')
+    ok(!lg.privacyFor(inSpace).text.includes('Heart rate'), '…naming no column')
+    const game = { uri: 'at://did:plc:t/to.atpota.tracker.game/g', substrate: 'game', value: { name: 'Darts', visibility: 'public', roundFields: [{ key: 's', label: 'Score', type: 'number', visibility: 'private' }] } }
+    eq(lg.privacyFor(game).text, 'Darts is public, so this entry and its note will be too.', 'a game’s round column never reads a visibility')
+    // The page's one line under Who can see it (columnPrivacyNote).
+    eq(JSON.stringify(lg.columnPrivacyNote(ride())), JSON.stringify({ kind: 'space', text: 'Calories is off your profile but can still be looked up, and Heart rate is kept in your private space.' }), 'the page names both, under a lock')
+    eq(JSON.stringify(lg.columnPrivacyNote(ride('public', { kcal: 'unlisted' }))), JSON.stringify({ kind: 'off-profile', text: 'Calories is off your profile but can still be looked up.' }), 'only off your profile: the eye')
+    eq(lg.columnPrivacyNote(ride('unlisted', { kcal: 'unlisted' })), null, 'an unlisted form whose columns read as it does: nothing')
+    eq(lg.columnPrivacyNote(ride('public', {})), null, 'no column visibility: nothing (the page draws what it did)')
+    eq(lg.columnPrivacyNote(inSpace), null, 'in a space: the space note only')
+    eq(lg.columnPrivacyNote(game), null, 'a game: nothing')
+    ok(S.trackers.every((t) => lg.columnPrivacyNote(t) === null), 'none of the default fixture’s trackers draws it')
+    // History's line while the private values aren't in the rows (privateHistoryNote).
+    eq(tp.privateHistoryNote(ride(), 'unavailable'), 'Heart rate is kept in your private space, which isn’t available here.', 'History says where Heart rate is')
+    eq(tp.privateHistoryNote(ride(), 'loading'), 'Heart rate is kept in your private space, which hasn’t loaded yet.', '…and while it loads')
+    eq(tp.privateHistoryNote(ride('public', { hr: 'private', km: 'private' }), 'loading'), 'Distance and Heart rate are kept in your private space, which hasn’t loaded yet.', 'two private columns')
+    eq(tp.privateHistoryNote(ride(), null), null, 'nothing waits: no line')
+    eq(tp.privateHistoryNote(ride(), 'later'), null, 'an unknown hold: no line')
+    eq(tp.privateHistoryNote(ride('public', { kcal: 'unlisted' }), 'loading'), null, 'no private column: no line')
+  }
   eq(lg.sheetHeading(T('Run'), E('Run'), { now, ctx }).description, 'This week: 14.1 of 20 km', 'the line under the title')
   ok(/project/.test(lg.refusalFor(T('Kitchen reno'))), 'a project is ticked on its page')
   eq(lg.loggableTrackers(S.trackers).length, 9, 'the picker leaves the project out')

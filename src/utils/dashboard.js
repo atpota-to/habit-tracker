@@ -25,6 +25,7 @@ import { sameRepo } from './spaceUri.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { measuredFigure } from './figures.js'
+import { fieldVisibility, goalReadsPrivate, rollupVisibility } from './fieldPrivacy.js'
 
 /** The default board's value in the Board Select: every tracker, as built (P4.2). */
 export const DEFAULT_BOARD = ''
@@ -440,6 +441,24 @@ const NOTE = {
 }
 
 /** The figure a non-figure chart leads with: a streak for a streak goal, an average for a rating or a measure, else the total. */
+/**
+ * Does a chart's figure read a value a row keeps in its private part (D-26,
+ * P8.3)? Its source (a form's `config.basis` and `fieldKey`,
+ * charts.js#projectSeries) is a private column or a total over one, or it
+ * leads with how often the goal was met (`leadStat` 'rate') while the goal
+ * reads one. A count of rows, and the goal's line (its target is in the
+ * tracker record), read none. false for a missing widget or tracker.
+ */
+export function widgetReadsPrivate(widget, tracker) {
+  if (!widget || !tracker) return false
+  const type = widget.value?.type || 'line'
+  const cfg = widget.value?.config || {}
+  const basis = cfg.basis || 'count'
+  if (basis === 'field' && cfg.fieldKey && fieldVisibility(tracker, cfg.fieldKey) === 'private') return true
+  if (basis === 'rollup' && cfg.fieldKey && rollupVisibility(tracker, cfg.fieldKey).visibility === 'private') return true
+  return leadStat(tracker, type, cfg) === 'rate' && goalReadsPrivate(tracker)
+}
+
 export function leadStat(tracker, type, cfg = {}) {
   if (type === 'stat') return cfg.stat || 'total'
   const substrate = substrateOf(tracker)

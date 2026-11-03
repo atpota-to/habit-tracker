@@ -474,6 +474,21 @@ export function privacyFor(tracker, what = 'entry and its note') {
   return { kind, text: [cols.said, rest, cols.kept ? SPACE_COPY.notEncrypted : ''].filter(Boolean).join(' ') }
 }
 
+/**
+ * A form's own column visibility, said once under its page's Who can see it
+ * (P8.3): `{ kind, text }` with `kind` 'space' when a column is kept in your
+ * private space (the screen adds SPACE_COPY.notEncrypted) else
+ * 'off-profile', and `text` the columns as privacyFor names them ("Calories
+ * is off your profile but can still be looked up, and Heart rate is kept in
+ * your private space."). null for a tracker in a space and for every form
+ * whose columns read as the tracker does, so their page draws what it did.
+ */
+export function columnPrivacyNote(tracker) {
+  if (visibilityOf(tracker).kind === 'space') return null
+  const cols = columnPrivacy(tracker)
+  return cols ? { kind: cols.kept ? 'space' : 'off-profile', text: cols.said } : null
+}
+
 const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 // Up to three columns by name, else counted ("four columns").

@@ -7,7 +7,7 @@
 // not a toggle button (ui/TrackerRow's rule): its name says what a press
 // does, and done keeps the pressed look (data-done) without aria-pressed.
 import { Button, Pick } from '../../ui'
-import { addRow, logNumber, privatePartSpace, stepCounter, tapToggle, toggleArchive, toggleMilestone, useTrackers } from '../../state/trackerStore.js'
+import { addRow, logNumber, privatePartSpace, stepCounter, tapToggle, toggleArchive, toggleMilestone, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { openLogSheet } from '../../app/overlays.js'
 import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
@@ -29,7 +29,8 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
   const now = useMinute()
   const { running } = useTrackerClock()
   const entries = store.entriesByTracker[tracker.uri] || []
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+  const partsState = usePartsState()
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   const { main, quick, reason } = mainAction(tracker, entries, running, { ctx, now })
   const name = tracker.value?.name || 'Tracker'
   const color = colorIdOf(tracker)

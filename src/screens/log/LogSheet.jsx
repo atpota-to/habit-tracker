@@ -34,6 +34,7 @@ import {
   spaceOf,
   toggleArchive,
   useCheckinsKnown,
+  usePartsState,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -251,7 +252,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const color = tracker ? colorIdOf(tracker) : 'grey'
   const name = tracker?.value?.name || 'Tracker'
   const refusal = tracker ? refusalFor(tracker) : ''
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+  const partsState = usePartsState()
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   const privacyId = useId()
   const inputRef = useRef(null)
   const noteRef = useRef(null)

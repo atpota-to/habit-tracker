@@ -44,7 +44,12 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
   const id = useId()
   // The card's rows are new answers, or this check-in's own answered again:
   // a locked column stays empty on each (nothing of it is written here).
-  const locks = usePrivateInputLocks(tracker)
+  // Answered again (Save), the rows are stored ones, so an edit before this
+  // session has read the private parts locks a private column with "…which
+  // hasn’t loaded yet.", as the log sheet's edit does: a row without its
+  // part decides (its private values may be in a part not read yet).
+  const edited = logWord === 'Save' ? seeds.find((e) => e && !e.part) || seeds.find(Boolean) || null : null
+  const locks = usePrivateInputLocks(tracker, edited)
   const [rows, setRows] = useState(() =>
     (drafts.length ? drafts : [blankDraft(fields)]).map((d, i) => ({ id: rowId(), draft: heldDraft({ ...d }, blankDraft(fields), locks), seed: (drafts.length && seeds[i]) || null })),
   )
@@ -97,9 +102,12 @@ export default function WorkoutForm({ tracker = null, fields = [], drafts = [], 
     const opened = was.filter((k) => !locks[k])
     setRows((list) =>
       list.map((r) => {
-        const back = opened.length && r.seed ? heldDraft(r.draft, rowToDraft(fields, r.seed, { tracker }), null, opened) : r.draft
+        // The row as the store holds it now (joined with its part once read), else the one it was read from.
+        const seed = r.seed ? seeds.find((e) => e?.rkey && e.rkey === r.seed.rkey) || r.seed : null
+        const back = opened.length && seed ? heldDraft(r.draft, rowToDraft(fields, seed, { tracker }), null, opened) : r.draft
         const draft = heldDraft(back, blank, locks)
-        return draft === r.draft ? r : { ...r, draft }
+        const nextSeed = opened.length ? seed : r.seed
+        return draft === r.draft && nextSeed === r.seed ? r : { ...r, draft, seed: nextSeed }
       }),
     )
     // Only when the locks change.

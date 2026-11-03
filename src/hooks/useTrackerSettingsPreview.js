@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useTrackers } from '../state/trackerStore.js'
+import { usePartsState, useTrackers } from '../state/trackerStore.js'
 import { metricLines, rowReading, tileModel } from '../utils/boardTiles.js'
 import { amountStart, dayEntry, realValue } from '../utils/checkinFlow.js'
 import { dayKey } from '../utils/dates.js'
@@ -42,11 +42,12 @@ export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
   // the units viewer current before this renders).
   const units = preferences?.value?.units
   const partsHold = usePrivatePartsHold(tracker, entries)
+  const partsState = usePartsState()
   return useMemo(() => {
     if (!tracker || !draft) return null
     const t = previewTracker(tracker, draft, fields)
     const now = new Date()
-    const ctx = { trackers, entriesByTracker }
+    const ctx = { trackers, entriesByTracker, partsState }
     const list = entries || []
     return {
       tile: tileModel(t, list, { now, ctx }),
@@ -58,7 +59,7 @@ export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
     }
     // `units`: the figures read the viewer's system, which the store sets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tracker, draft, fields, entries, trackers, entriesByTracker, units, partsHold])
+  }, [tracker, draft, fields, entries, trackers, entriesByTracker, units, partsHold, partsState])
 }
 
 export default useTrackerSettingsPreview

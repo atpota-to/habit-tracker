@@ -585,5 +585,37 @@ group('board tiles: a measured amount, a trend and a row in each viewer’s unit
   })
 })
 
+group('private fields: a chart whose figure reads a private value (widgetReadsPrivate, P8.3)', () => {
+  const ride = T('dataset', 'Ride', {
+    inputMethod: 'form',
+    visibility: 'public',
+    fields: [
+      { key: 'km', label: 'Distance', type: 'number' },
+      { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' },
+      { key: 'kcal', label: 'Calories', type: 'number', visibility: 'unlisted' },
+    ],
+    rollups: [
+      { key: 'beats', label: 'Beats', expr: 'km * hr' },
+      { key: 'load', label: 'Load', expr: 'km * kcal' },
+    ],
+    goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 2 } },
+  })
+  const rideHrGoal = { ...ride, value: { ...ride.value, goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', direction: 'decrease', targetValue: 140 } } }
+  const w = (type, config = {}) => ({ value: { type, config } })
+  ok(D.widgetReadsPrivate(w('line', { basis: 'field', fieldKey: 'hr' }), ride) === true, 'a chart of Heart rate (private)')
+  ok(D.widgetReadsPrivate(w('bar', { basis: 'rollup', fieldKey: 'beats' }), ride) === true, 'a chart of a total over Heart rate')
+  ok(D.widgetReadsPrivate(w('line', { basis: 'field', fieldKey: 'km' }), ride) === false, 'a chart of Distance (public)')
+  ok(D.widgetReadsPrivate(w('line', { basis: 'field', fieldKey: 'kcal' }), ride) === false, 'off your profile is still the owner’s to see: not private')
+  ok(D.widgetReadsPrivate(w('bar', { basis: 'rollup', fieldKey: 'load' }), ride) === false, 'a total over public and off-your-profile columns')
+  ok(D.widgetReadsPrivate(w('heatmap'), ride) === false, 'a count of rows reads none')
+  ok(D.widgetReadsPrivate(w('stat', { stat: 'rate' }), rideHrGoal) === true, 'how often a goal over Heart rate was met')
+  ok(D.widgetReadsPrivate(w('stat', { stat: 'rate' }), ride) === false, 'how often a goal that reads no column was met')
+  ok(D.widgetReadsPrivate(w('stat', { stat: 'total' }), rideHrGoal) === false, 'a goal over Heart rate, but a count’s figure')
+  ok(D.widgetReadsPrivate(null, ride) === false && D.widgetReadsPrivate(w('line'), null) === false, 'no widget or no tracker: false')
+  for (const t of [run, mood, water, weight, reading, garden, strength, kitchen]) {
+    ok(['line', 'bar', 'heatmap', 'area', 'stat'].every((type) => D.widgetReadsPrivate(w(type, { basis: 'field', fieldKey: 'reps', stat: 'rate' }), t) === false), `${t.value.name}: no column visibility, never private`)
+  }
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) process.exit(1)

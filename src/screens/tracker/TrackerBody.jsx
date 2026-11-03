@@ -26,7 +26,7 @@ import {
   Section,
 } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
+import { useCheckinConfig, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
@@ -51,6 +51,7 @@ import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
 import { dayKey, shortDate } from '../../utils/dates.js'
 import { lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
+import { columnPrivacyNote } from '../../utils/trackerPageLog.js'
 import { hasConnection } from '../../utils/connection.js'
 import { sourceOf } from '../../utils/connectionForm.js'
 import History from './History.jsx'
@@ -141,6 +142,9 @@ function AboutRows({ tracker, editable }) {
   const goal = goalRowWords(tracker)
   const vis = visibilityOf(tracker)
   const VisIcon = VIS_ICON[vis.kind]
+  // A form's own column visibility (P8.3): which columns aren't as visible
+  // as the tracker, said once under the list; null for every other tracker.
+  const cols = columnPrivacyNote(tracker)
   const link = (href) => (editable ? { href, linkAs: Link } : {})
   // A project's finish-by date, set or not, opens the settings where it is set.
   const finishBy = substrateOf(tracker) === 'project' ? finishByWords(tracker) : null
@@ -179,6 +183,11 @@ function AboutRows({ tracker, editable }) {
         // "A private space" always comes with the not-encrypted sentence (spec §7, D-8).
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>
           {`Only the space's members can ask for ${tracker.value?.name || 'this tracker'}.`}
+        </PrivacyNote>
+      )}
+      {cols && (
+        <PrivacyNote kind={cols.kind} notEncrypted={cols.kind === 'space' ? SPACE_COPY.notEncrypted : undefined} className={s.note}>
+          {cols.text}
         </PrivacyNote>
       )}
     </>
@@ -241,7 +250,8 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   const now = useMinute()
   const { running, liveFor } = useTrackerClock()
   const entries = store.entriesByTracker[tracker.uri] || []
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+  const partsState = usePartsState()
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   const substrate = substrateOf(tracker)
   const props = { tracker, entries, now, headingLevel, compact }
   // The running clock counts toward a time tracker's metrics, in its category.

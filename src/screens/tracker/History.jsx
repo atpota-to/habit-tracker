@@ -35,8 +35,8 @@ import { substrateOf } from '../../constants/kinds.js'
 import { deleteEntry } from '../../utils/entryActions.js'
 import { photosOf } from '../../utils/journal.js'
 import { hasConnection } from '../../utils/connection.js'
-import { historyItems, listWords } from '../../utils/trackerPage.js'
-import { metricReadsPrivate, privateFieldKeys } from '../../utils/fieldPrivacy.js'
+import { historyItems, listWords, privateHistoryNote } from '../../utils/trackerPage.js'
+import { metricReadsPrivate } from '../../utils/fieldPrivacy.js'
 import { isBrokenMetric, metricsOf } from '../../utils/trackerMetrics.js'
 import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
 import { refusalFor } from '../../utils/trackerPageLog.js'
@@ -50,26 +50,8 @@ import s from './Tracker.module.css'
 
 const ACTIONS = { clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession, toggleMilestone, restoreEntry }
 
-const joinNames = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
-const HOLD_WHY = { loading: 'which hasn’t loaded yet', unavailable: 'which isn’t available here' }
-
-/**
- * The line under History's head while a form's private values aren't in its
- * rows (`hold`, usePrivatePartsHold's 'loading' or 'unavailable'): "Heart
- * rate is kept in your private space, which isn’t available here." ("Heart
- * rate and Power are kept …"), by the private columns' names. Null when
- * nothing waits.
- */
-export function privateHistoryNote(tracker, hold) {
-  const why = HOLD_WHY[hold]
-  if (!why) return null
-  const fields = Array.isArray(tracker?.value?.fields) ? tracker.value.fields : []
-  const names = privateFieldKeys(tracker)
-    .map((k) => String(fields.find((f) => f?.key === k)?.label || '').trim())
-    .filter(Boolean)
-  if (!names.length) return null
-  return `${joinNames(names)} ${names.length === 1 ? 'is' : 'are'} kept in your private space, ${why}.`
-}
+// The line under History's head while a form's private values aren't in
+// its rows is utils/trackerPage.js#privateHistoryNote (check-trackers).
 
 /** Open the log sheet on one entry: a number day by its date, anything else by its rkey. */
 export function editEntry(tracker, entry) {

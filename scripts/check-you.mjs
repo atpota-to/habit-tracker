@@ -63,7 +63,7 @@ const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixt
 if (ARTBOARD_NOW !== PINNED_AT) throw new Error(`check-you pins the clock at ${PINNED_AT}, but the fixture's moment is ${ARTBOARD_NOW}: update PINNED_AT`)
 const Y = await import('../src/utils/youSettings.js')
 const { deriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
-const { exportDocument, trackerCsv, trackerJsonDocument } = await import('../src/utils/exportData.js')
+const { accountExportNote, accountPartsHold, exportDocument, trackerCsv, trackerJsonDocument } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
 const B = await import('../src/hooks/useYouBack.js')
 const AI = await import('../src/utils/agentInstructions.js')
@@ -720,6 +720,25 @@ const rideEntry = {
 const ridePartValue = FP.partFor(rideEntry, [{ key: 'hr', value: 148 }], { did: PDID, trackerUri: rideOf().uri, now: new Date('2026-10-17T07:30:00.000Z') })
 const ridePart = { uri: FP.partRecordUri(PERSONAL, PDID, RIDE_RKEY), rkey: RIDE_RKEY, space: PERSONAL, value: ridePartValue }
 const rideJoined = FP.joinPart(rideEntry, ridePart, rideOf())
+
+check('Your data waits for the private parts, or says what it leaves out (D-26)', () => {
+  const st = (entries) => ({ trackers: [rideOf()], entriesByTracker: { [rideOf().uri]: entries } })
+  const loading = accountPartsHold(st([rideEntry]), { read: false, reachable: true })
+  eq(loading, { hold: 'loading', names: ['Ride’s Heart rate'] }, 'parts not read: the file waits')
+  eq(accountExportNote(loading), 'The file waits for Ride’s Heart rate: it’s kept in your private space, which hasn’t loaded yet.')
+  const off = accountPartsHold(st([rideEntry]), { read: false, reachable: false })
+  eq(accountExportNote(off), 'The file won’t have Ride’s Heart rate: it’s kept in your private space, which isn’t available here.', 'can’t be read here: downloads without it')
+  eq(accountPartsHold(st([rideEntry]), { read: true, reachable: true }), null, 'read whole this session: nothing waits')
+  eq(accountPartsHold(st([rideJoined]), { read: false, reachable: true }), null, 'a row joined with its part (the snapshot’s): nothing waits')
+  eq(accountPartsHold(st([]), { read: false, reachable: true }), null, 'nothing logged: nothing waits')
+  eq(accountPartsHold({ trackers: [rideOf(false)], entriesByTracker: { [rideOf().uri]: [rideEntry] } }, { read: false, reachable: true }), null, 'no private column: nothing waits')
+  eq(accountPartsHold({ trackers: [{ ...rideOf(), space: PERSONAL }], entriesByTracker: { [rideOf().uri]: [rideEntry] } }, { read: false, reachable: true }), null, 'a tracker in a space: whole already')
+  eq(accountPartsHold(state, { read: false, reachable: true }), null, 'the default fixture: nothing waits')
+  const many = { hold: 'loading', names: ['A’s a', 'B’s b', 'C’s c', 'D’s d'] }
+  eq(accountExportNote(many), 'The file waits for four columns: they’re kept in your private space, which hasn’t loaded yet.', 'more than three: counted')
+  eq(accountExportNote(null), '')
+  for (const t of [accountExportNote(loading), accountExportNote(off)]) ok(!/—/.test(t) && !/encrypt/i.test(t), 'no em dash, never "encrypted"')
+})
 
 check('agent access leaves a private column out, and says so (D-26)', () => {
   const T = (substrate, rkey, value) => ({ substrate, uri: `at://${PDID}/to.atpota.tracker.${substrate}/${rkey}`, value })

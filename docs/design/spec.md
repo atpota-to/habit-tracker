@@ -752,18 +752,28 @@ Just you).
   - **Who can see it** ends each form column's card (How you log it, New
     tracker's details and the one page), after Required: a ChoiceGroup of
     outlined ChoiceCards (the column card is sunken already) in the
-    tracker's three words. Public: "On your profile and in the feed. Like a
-    Bluesky post, anyone can read it." Off your profile: "Kept out of the
-    feed, off your profile and out of posts. Its values are still in the
-    public record." A private space: "Kept in your private space. Its name
-    and goal stay in the public record." and then the not-encrypted
-    sentence. No Default badge and no space to pick: a column only goes to
+    tracker's three words. Only the chosen card says what it means: Off your
+    profile "Kept out of the feed, off your profile and out of posts. Its
+    values are still in the public record."; A private space "Kept in your
+    private space. Its name and goal stay in the public record." and then
+    the not-encrypted sentence. Public, the tracker's own word, says
+    nothing. A private space carries the not-encrypted sentence whether
+    chosen or not, since it is offered beside it. A card with a title alone
+    is centred. No Default badge and no space to pick: a column only goes to
     your own private space. A game's columns never show it.
   - **Never more visible than its tracker.** A public tracker offers all
     three. An unlisted tracker offers only Off your profile and A private
     space (a column stored public reads Off your profile); unlisted where
     spaces don't work draws nothing, since one choice is no choice. A
-    tracker in a space draws nothing: every column is private already.
+    tracker in a space draws nothing: every column is private already. A
+    column with no choice of its own follows its tracker: one that read Off
+    your profile only because the tracker did goes public with it, and the
+    tracker's Who can see it says which while Public is chosen ("Calories
+    will be public too.", up to three by name, then "Four columns"), a status
+    line in the settings note style, in New tracker's When and who and in
+    Sharing (option (b) of the review, still to be confirmed by the owner).
+    The one page needs none: the columns' cards are on the same page and
+    redraw with the choice.
   - **A private space only where spaces work**, as for a tracker, with the
     not-encrypted sentence in its card. Where they don't, it isn't offered;
     a column already private keeps the choice, marked unavailable, with
@@ -776,8 +786,15 @@ Just you).
   - **What each says.** Off your profile says its values are still in the
     public record; A private space says its name and goal stay in the public
     record. A column's choice stays open once you log: on a column that
-    holds rows, a changed choice adds "Rows already logged keep their values
-    where they are." under the cards.
+    holds rows, a changed choice adds where the rows' values stay and what
+    editing one does, under the cards, by its direction, the row count and
+    the column's name. Into A private space: "The 15 rows already logged
+    keep their Distance in the public record. Editing a row moves its
+    Distance to your private space." Out of it: "The 15 rows already logged
+    keep their Heart rate in your private space. Editing a row puts its
+    Heart rate in the public record." ("The row already logged keeps its …"
+    for one.) Between Public and Off your profile: "Rows already logged keep
+    their values where they are."
   - **Logging.** In the log sheet, History's edit and the check-in's workout
     card, a private column whose value can't be written here is read only,
     still focusable, with its reason as the one line under it: "Kept in your
@@ -789,25 +806,68 @@ Just you).
     nothing on a new row; on the workout card it is a read-only, empty
     input a full row wide on a quieter on-solid outline, the words under
     it. A new row logs nothing of it, its "required" note goes and the
-    required check skips it; an edit keeps its value where it is. A value
-    that still can't be kept
-    toasts "Heart rate wasn’t saved: it’s kept in your private space, which
-    isn’t available here." ("… weren’t saved: they’re kept …" for several),
-    said once when a whole session is logged again.
+    required check skips it; an edit keeps its value where it is. The
+    workout card answered again reads its stored rows, so an edit before
+    the parts are read locks the private input with the loading words, as
+    the log sheet's edit does. A value that still can't be kept toasts
+    "Heart rate wasn’t saved: it’s kept in your private space, which isn’t
+    available here." (or "…, which hasn’t loaded yet." for an edit before
+    the parts are read; "… weren’t saved: they’re kept …" for several), said
+    once when a whole session is logged again.
+  - **The log sheet's privacy line** (and History's edit's) names a form's
+    own columns: "Calories is off your profile but can still be looked up,
+    and Heart rate is kept in your private space. The rest of this entry and
+    its note will be public." then the not-encrypted sentence when a column
+    is private. On an unlisted form only the private ones differ: "Heart rate
+    is kept in your private space. The rest of this entry is off your
+    profile and can still be looked up." More than three are counted ("Four
+    columns are …"). A form with no column visibility reads as before.
   - **Metrics.** On a form where a column has a visibility of its own, each
     open metric ends its choices with one reading line saying what makes it
     public or private: "Pace uses Distance and Moving time, and both are
     public."; "Average heart rate uses Heart rate, which is private.";
     "Pace uses Distance and Moving time, and Moving time is private, so it
-    is too."; "Rows this week counts rows, which are public." A metric
-    can't be hidden on its own while its inputs are public. Every other
-    tracker's editor draws what it did.
+    is too."; "Rows this week counts rows, which are public." A metric that
+    reads a private value ends its line with "Its name and target stay in
+    the public record.", and its first target (At least or At most) starts
+    from the default, never from its reading. A metric can't be hidden on
+    its own while its inputs are public. Every other tracker's editor draws
+    what it did.
   - **Your tracker's page** shows every column and metric. A tile that reads
     a private column waits, a block where its figure goes, until this
     session has read your private parts, never "Nothing this week"; where
     they can't be read on this device it draws no figure and says "Kept in
     your private space, which isn’t available here." In Trackers, such a
-    metric's line is left out until the parts are read.
+    metric's line is left out until the parts are read. Under About, Who
+    can see it keeps the tracker's word and one line names the columns that
+    aren't as visible ("Calories is off your profile but can still be
+    looked up, and Heart rate is kept in your private space.", with a lock
+    and the not-encrypted sentence when one is private; the eye when they
+    are only off your profile). History at …/history says it once under its
+    head ("Heart rate is kept in your private space, which isn’t available
+    here." / "…which hasn’t loaded yet."); on the page the History section
+    says it only when no metric tile reading a private column does. A
+    board's chart, and the chart sheet's picture, whose figure reads a
+    private column, a total over one or a goal rate over such a goal, waits,
+    a block for its figure, while the parts may still be read, and where
+    they can't be it draws no figure and no chart and says "Kept in your
+    private space, which isn’t available here."
+  - **Goals, linked steps and Export wait for the parts.** A goal over a
+    private column, and a project step linked to one, is neither met nor
+    not met until the parts are read (no celebration when they arrive): the
+    step reads "Linked, still loading", or "Linked to Ride, kept in your
+    private space, which isn’t available here" where they can't be read. A
+    tracker's Export waits ("Export waits for Heart rate: it’s kept in your
+    private space, which hasn’t loaded yet.") or exports without them ("A
+    file of its 15 entries, saved to this device, without Heart rate: it’s
+    kept in your private space, which isn’t available here."); so does Your
+    data ("The file waits for Ride’s Heart rate: it’s kept in your private
+    space, which hasn’t loaded yet." / "The file won’t have Ride’s Heart
+    rate: it’s kept in your private space, which isn’t available here.").
+  - **Private spaces in Settings.** Just you lists, under its trackers, the
+    forms whose private columns it keeps ("Columns only you can open": Ride,
+    "Heart rate"), each opening its tracker, also when it holds no tracker;
+    its head counts both ("1 tracker and 1 column").
   - **The check-in summary's privacy line** names a form's own columns: "Mood
     and Ride’s Calories are off your profile, and Ride’s Heart rate is kept
     in your private space. The rest is public." (more than three: "four
@@ -829,7 +889,11 @@ Just you).
     a form's rows, never a column). One already counting whose column went
     private shows no figure, only "Heart rate is private now, so Ride
     doesn’t count here." on the challenge, Home's challenge card and the
-    check-in summary.
+    check-in summary. On the challenge page a stopped tracker is treated as
+    one that is gone: no figure, the line followed by "Join again to count
+    with another." when it can be joined, the foot offering Join again in
+    place of the log action, and the desktop rail's card reading "Joined
+    with".
   - **Copies.** Duplicate keeps each column's visibility; Track this too
     and a challenge's template drop it, so the copy's columns start public
     within the copy's own visibility (§10.28).
@@ -1533,9 +1597,27 @@ accessibility, product and privacy, a first-time user) led to:
       compact alternative, but the not-encrypted sentence must stay visible
       beside A private space, which a Select's options can't carry. Open
       for the owner.
-    - **The exact words** (the three descriptions, the rows-already-logged
-      and unavailable notes, the two lock lines, the reading lines and the
-      stopped line) await the owner.
+    - **The not-encrypted sentence repeats** beside every column's A
+      private space (five times on Strength's How you log it), because it
+      must follow every offer of a space (CLAUDE.md, Privacy). The other
+      descriptions now show only on the chosen card, which keeps the rest
+      of §7's one-sentence rule. A Select per column, or one note for the
+      screen, is open for the owner.
+    - **The exact words** (the three descriptions, the directional notes
+      under a moved column, "The 15 rows already logged keep their Distance
+      in the public record. Editing a row moves its Distance to your private
+      space." and "… keep their Heart rate in your private space. Editing a
+      row puts its Heart rate in the public record.", the unavailable note,
+      the two lock lines, the reading lines and "Its name and target stay in
+      the public record.", the log sheet's and the page's column lines, the
+      columns-follow line, the export and Your data notes, the linked step's
+      note, and the stopped line with "Join again to count with another."
+      and the rail's "Joined with") await the owner.
+    - **Columns follow their tracker to Public** (option (b) of the
+      review): a column with no choice of its own goes public with its
+      tracker, and the tracker's Who can see it names it. Giving every
+      column its own stored choice at create (option (a)) would keep it off
+      your profile instead. Open for the owner.
     - **Track this too drops a column's visibility**, as D-20 has a copy
       follow the copier's default for the tracker's, so a copier without
       spaces never gets a column locked to a space they can't write; but

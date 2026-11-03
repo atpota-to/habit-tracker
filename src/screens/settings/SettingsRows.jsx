@@ -58,6 +58,7 @@ import {
   setUnits,
   useCheckinConfig,
   useCheckinsKnown,
+  usePartsState,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { setKeyboardShortcuts, useCheckinDevice } from '../../state/checkinDevice.js'
@@ -65,7 +66,7 @@ import { unreadCount, useNotifications } from '../../state/notificationStore.js'
 import { openOnboarding } from '../../state/onboardingStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { exportAllJson } from '../../utils/exportData.js'
+import { accountExportNote, accountPartsHold, exportAllJson } from '../../utils/exportData.js'
 import { effectiveEngagement } from '../../utils/engagement.js'
 import { isHapticsSupported } from '../../utils/haptics.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
@@ -336,6 +337,11 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   // Your data's Try again (NotLoadedNote): once the trackers land, focus goes to Download.
   const dataRef = useRef(null)
   const dataAgain = useLoadRetry('data', sheet === 'data' && !ready, { target: () => dataRef.current })
+  // A form's private values (D-26): the file waits for the parts while they
+  // may still be read, and says which columns it leaves out where they can't.
+  const partsState = usePartsState()
+  const dataHeld = useMemo(() => accountPartsHold(store, partsState), [store.trackers, store.entriesByTracker, partsState]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dataWaits = dataHeld?.hold === 'loading'
   // Support that came through Patreon is changed there, not in Stripe's portal.
   const manageOnPatreon = support.isSupporter && support.supporter?.source === 'patreon' && !!support.patreonUrl
   // Whether the sheet has anything to press (a supporter with Stripe off has only Done).
@@ -365,7 +371,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   }
 
   const download = () => {
-    if (!ready) return
+    if (!ready || dataWaits) return
     try {
       exportAllJson(store)
       pushToast('Saved tracker-data.json to this device.')
@@ -489,7 +495,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
-            <Button ref={dataRef} full onClick={download} disabled={!ready}>
+            <Button ref={dataRef} full onClick={download} disabled={!ready || dataWaits}>
               Download
             </Button>
           </>
@@ -497,6 +503,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
       >
         <div className={s.sheetExtra}>
           {!ready && <NotLoadedNote what="the file" again={dataAgain} />}
+          {ready && dataHeld && <p className={s.sheetNote}>{accountExportNote(dataHeld)}</p>}
           <p className={s.sheetNote}>For one tracker as a spreadsheet, export it from that tracker’s settings.</p>
         </div>
       </ResponsiveSheet>

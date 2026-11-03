@@ -13,7 +13,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Button, Disclosure, Empty, Icons, Loading, PageBody, Select, SkeletonRow } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
 import { NEW_TRACKER_PATH } from '../../app/nav.js'
-import { useTrackers } from '../../state/trackerStore.js'
+import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { openOnboarding } from '../../state/onboardingStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
@@ -140,7 +140,8 @@ export function ListState({ status, total, query, onClear, online = true, phone 
 }
 
 function Rows({ list, store, now, running, liveFor }) {
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+  const partsState = usePartsState()
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   return list.map((t) => (
     <TrackerListRow
       key={t.uri}

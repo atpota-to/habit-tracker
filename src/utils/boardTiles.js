@@ -116,7 +116,7 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
   const todayKey = dayKey(now)
 
   if (substrate === 'project') {
-    const rows = stepsInOrder(resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now))
+    const rows = stepsInOrder(resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState }))
     if (!rows.length) return { ...base, note: 'No steps yet', summary: `${name}, no steps yet` }
     const done = rows.filter((m) => m.done).length
     const next = rows.find((m) => !m.done)
@@ -500,7 +500,7 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
   const week = weekEntries(entries, win)
 
   if (substrate === 'project') {
-    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState })
     return rows.length ? `${rows.filter((m) => m.done).length} of ${rows.length} steps` : 'No steps yet'
   }
   if (substrate === 'time') {

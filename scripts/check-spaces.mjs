@@ -44,7 +44,7 @@ if (process.env.CHECK_SPACES_CHILD !== '1') {
 const V = await import('../src/utils/spacesView.js')
 const C = await import('../src/utils/spacesCreate.js')
 const { SPACE_COPY } = await import('../src/constants/spaces.js')
-const { buildSpaceFixture, PREVIEW_DID, ARTBOARD_NOW } = await import('./preview/fixture.mjs')
+const { buildFixture, buildSpaceFixture, PREVIEW_DID, ARTBOARD_NOW } = await import('./preview/fixture.mjs')
 const { challengeProgressFor, rankParticipants } = await import('../src/utils/challenge.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
@@ -636,6 +636,40 @@ group('Just you counts the forms whose private columns it keeps', () => {
     eq(V.personalWords({ exists: true, count: 1, forms: 0 }), '1 tracker')
   })
   check('not made yet is still not made yet', () => eq(V.personalWords({ exists: false, forms: 2 }), 'Not made yet'))
+  check('counted by column, as Just you lists them under their forms', () => {
+    eq(keep(V.personalWords({ exists: true, count: 0, columns: 1 })), '1 column')
+    eq(keep(V.personalWords({ exists: true, count: 2, columns: 3 })), '2 trackers and 3 columns')
+    eq(V.personalWords({ exists: true, count: 1, columns: 0 }), '1 tracker')
+    eq(V.personalWords({ exists: true, count: 0, columns: 0, forms: 2 }), 'Nothing in it yet', 'columns wins over forms')
+    eq(V.personalWords({ exists: false, columns: 2 }), 'Not made yet')
+  })
+  check('names in a list', () => {
+    eq(V.namesWords(['A']), 'A')
+    eq(V.namesWords(['A', 'B']), 'A and B')
+    eq(V.namesWords(['A', 'B', 'C']), 'A, B and C')
+    eq(keep(V.namesWords(['A', 'B', 'C', 'D', 'E'])), 'A, B, C and 2 more')
+    eq(V.namesWords([]), '')
+  })
+  check('the forms whose private columns it keeps (formsWithPrivateColumns)', () => {
+    const sp = 'at://did:x/space/to.atpota.tracker.personal/self'
+    const form = (uri, name, fields, space = null) => ({ uri, substrate: 'dataset', space, value: { name, inputMethod: 'form', visibility: 'public', fields } })
+    const ts = [
+      form('z', 'Zen', [{ key: 'calm', label: 'Calm', type: 'number', visibility: 'private' }]),
+      form('s', 'Space form', [{ key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }], sp),
+      form('p', 'Plain', [{ key: 'km', label: 'Distance', type: 'number' }]),
+      form('u', 'Unlisted', [{ key: 'kcal', label: 'Calories', type: 'number', visibility: 'unlisted' }]),
+      form('a', 'Arm', [{ key: 'w', label: 'Weight', type: 'number', visibility: 'private' }, { key: 'pw', label: '', type: 'number', visibility: 'private' }]),
+    ]
+    const got = V.formsWithPrivateColumns(ts, (t) => t.space || null)
+    eq(got.map((f) => [f.uri, f.name, f.columns, f.subtitle]), [
+      ['a', 'Arm', ['Weight', 'pw'], 'Weight and pw'],
+      ['z', 'Zen', ['Calm'], 'Calm'],
+    ])
+    ok(got[0].tracker === ts[4], 'each row carries its tracker')
+    const fx = buildFixture(PREVIEW_DID, new Date(ARTBOARD_NOW), { variant: 'private-fields' })
+    const trackers = Object.entries(fx.records).filter(([c]) => c === TC.dataset).flatMap(([, rows]) => rows.map((r) => ({ uri: r.uri, substrate: 'dataset', value: r.value })))
+    eq(V.formsWithPrivateColumns(trackers, () => null).map((f) => ({ name: f.name, columns: f.columns, subtitle: f.subtitle })), [{ name: 'Ride', columns: ['Heart rate'], subtitle: 'Heart rate' }], 'the fixture’s Ride')
+  })
 })
 
 // The store end to end, bundled (it reads import.meta.env) as check-shell
@@ -704,6 +738,7 @@ async function bundleStore() {
 }
 
 const P = {} // what the store cases saw, asserted below
+const Q = {} // what the second world's cases saw (runPartCases), asserted below
 let storeSkipped = null
 if (!esbuild) storeSkipped = 'esbuild is not installed'
 else {
@@ -714,6 +749,261 @@ else {
     storeSkipped = `the bundle threw: ${e?.message || e}`
   }
   if (st) await runStoreCases(st)
+  if (st) await runPartCases(st)
+}
+
+// A second world, whose fake PDS applies what it is sent (so a reload reads
+// it back): Ride (Distance public, Heart rate private, a goal on Heart rate),
+// a project linked to it, a space tracker (Resting), and parts for r1 and r2,
+// r9 (its entry gone, its tracker here) and g1 (its tracker gone). r3 was
+// logged while Heart rate was public; r4 and r5 hold no Heart rate at all.
+async function runPartCases(store) {
+  const PROJ = `at://${ME}/${TC.project}/p1`
+  const GONE = `at://${ME}/${TC.dataset}/gone`
+  const SECRET = `${PERS}/${ME}/${TC.dataset}/secret`
+  const READY = { status: 'ready', supported: true, reason: null, personal: PERS, groups: [] }
+  const OFF = { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] }
+  const LEAK = 'A change that would have made private space data public wasn’t saved.'
+  const rideRec = {
+    $type: TC.dataset,
+    name: 'Ride',
+    inputMethod: 'form',
+    visibility: 'public',
+    fields: [
+      { key: 'km', label: 'Distance', type: 'number' },
+      { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' },
+    ],
+    goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', direction: 'decrease', targetValue: 140 },
+    createdAt: T0,
+    updatedAt: T0,
+  }
+  const secretRec = { $type: TC.dataset, name: 'Resting', inputMethod: 'form', visibility: 'unlisted', fields: [{ key: 'bpm', label: 'Resting', type: 'number' }], createdAt: T0, updatedAt: T0 }
+  const projRec = { $type: TC.project, name: 'Base', milestones: [{ id: 'm1', title: 'Easy', trackerUri: RIDE }], createdAt: T0 }
+  const entry = (fields, d) => ({ $type: TC.entry, tracker: RIDE, trackerKind: 'dataset', date: d, fields, visibility: 'public', createdAt: `${d}T08:00:00.000Z` })
+  const pub = {
+    [TC.dataset]: [['ride', rideRec]],
+    [TC.project]: [['p1', projRec]],
+    [TC.entry]: [
+      ['r1', entry([{ key: 'km', value: 10 }], '2026-10-01')],
+      ['r2', entry([{ key: 'km', value: 12 }], '2026-10-02')],
+      ['r3', entry([{ key: 'km', value: 8 }, { key: 'hr', value: 120 }], '2026-10-03')],
+      ['r4', entry([{ key: 'km', value: 70 }], '2026-10-04')],
+      ['r5', entry([{ key: 'km', value: 50 }], '2026-10-05')],
+    ],
+  }
+  const spaces = {
+    [PERS]: {
+      [TC.dataset]: [['secret', secretRec]],
+      [TC.entryPart]: [
+        ['r1', partRec('r1', [{ key: 'hr', value: 150 }])],
+        ['r2', partRec('r2', [{ key: 'hr', value: 160 }])],
+        ['r9', partRec('r9', [{ key: 'hr', value: 98 }])],
+        ['g1', partRec('g1', [{ key: 'hr', value: 99 }], GONE)],
+      ],
+    },
+  }
+  const pds = { failParts: false, failOnce: new Set(), failPublic: null, writes: [] }
+  const notFound = async () => {
+    throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
+  }
+  const upsert = (list, rkey, value) => {
+    const i = list.findIndex(([k]) => k === rkey)
+    if (i >= 0) list[i] = [rkey, value]
+    else list.push([rkey, value])
+  }
+  const agent = {
+    com: {
+      atproto: {
+        repo: {
+          listRecords: async ({ collection }) => {
+            if (pds.failPublic === collection) throw xrpcError(502, 'Bad gateway')
+            return { data: { records: (pub[collection] || []).map(([rkey, value]) => ({ uri: `at://${ME}/${collection}/${rkey}`, cid: `c-${rkey}`, value })) } }
+          },
+          getRecord: async ({ collection, rkey }) => {
+            const hit = (pub[collection] || []).find(([k]) => k === rkey)
+            return hit ? { data: { uri: `at://${ME}/${collection}/${rkey}`, cid: `c-${rkey}`, value: hit[1] } } : notFound()
+          },
+          describeRepo: async () => ({ data: { collections: [] } }),
+          putRecord: async (a) => (pds.writes.push({ kind: 'put', space: null, ...a }), upsert((pub[a.collection] ||= []), a.rkey, a.record), { data: {} }),
+          createRecord: async (a) => (pds.writes.push({ kind: 'put', space: null, ...a }), { data: {} }),
+          deleteRecord: async (a) => (pds.writes.push({ kind: 'delete', space: null, ...a }), (pub[a.collection] = (pub[a.collection] || []).filter(([k]) => k !== a.rkey)), { data: {} }),
+        },
+        space: {
+          listRecords: async ({ space, collection }) => {
+            if (pds.failParts && collection === TC.entryPart) throw xrpcError(502, 'Bad gateway')
+            const once = `${space}::${collection}`
+            if (pds.failOnce.delete(once)) throw xrpcError(502, 'Bad gateway')
+            return { data: { records: (spaces[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
+          },
+          putRecord: async (a) => {
+            pds.writes.push({ kind: 'put', ...a })
+            spaces[a.space] ||= {}
+            upsert((spaces[a.space][a.collection] ||= []), a.rkey, a.record)
+            return { data: {} }
+          },
+          deleteRecord: async (a) => {
+            pds.writes.push({ kind: 'delete', ...a })
+            if (spaces[a.space]?.[a.collection]) spaces[a.space][a.collection] = spaces[a.space][a.collection].filter(([k]) => k !== a.rkey)
+            return { data: {} }
+          },
+          getRecord: notFound,
+        },
+      },
+    },
+  }
+
+  const saved = {}
+  for (const k of ['navigator', 'localStorage']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+  const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+  const net = { onLine: true }
+  put('navigator', net)
+  const mem = new Map()
+  put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+  const ops = globalThis.__checkOps
+  const toasts = globalThis.__checkToasts
+  const tick = () => new Promise((r) => setTimeout(r, 20))
+  const until = async (fn, ms = 3000) => {
+    const t0 = Date.now()
+    while (!fn()) {
+      if (Date.now() - t0 > ms) return false
+      await tick()
+    }
+    return true
+  }
+  const S = () => store.getTrackerState()
+  const rowOf = (rkey) => (S().entriesByTracker[RIDE] || []).find((e) => e.rkey === rkey) || null
+  const ride = () => S().trackers.find((t) => t.uri === RIDE)
+  const snapRow = (rkey) => JSON.parse(mem.get(`tracker-cache-v2-${ME}`) || 'null')?.entriesByTracker?.[RIDE]?.find((e) => e.rkey === rkey) || null
+  const partOps = () => [...ops.values()].filter((o) => o.collection === TC.entryPart).map((o) => [o.type, o.rkey, o.space])
+  const signIn = async (sp = READY) => {
+    globalThis.__checkSpaces = sp
+    net.onLine = true
+    store.resetTrackers()
+    store.initTrackers(agent, ME, 'me.test')
+    return until(() => S().settledAt)
+  }
+  const run = async (call) => {
+    net.onLine = false
+    toasts.length = 0
+    ops.clear()
+    const got = await call()
+    const queued = [...ops.values()].map((o) => ({ type: o.type, collection: o.collection, rkey: o.rkey, space: o.space, ts: o.ts, record: o.record }))
+    const said = toasts.map((t) => t.message)
+    pds.writes.length = 0
+    net.onLine = true
+    await store.flush()
+    const sent = [...pds.writes]
+    net.onLine = false
+    said.forEach(keep)
+    return { got, queued, sent, said }
+  }
+  const fieldsOf = (o) => o?.record?.fields || null
+
+  try {
+    // ---- the sweep: a part whose tracker is gone (finding 3)
+    pds.failPublic = TC.dataset
+    ops.clear()
+    await signIn()
+    await tick()
+    Q.sweepPartial = partOps()
+    pds.failPublic = null
+    pds.failParts = true
+    ops.clear()
+    await signIn()
+    await tick()
+    Q.sweepUnread = partOps()
+    pds.failParts = false
+    ops.clear()
+    await signIn()
+    await until(() => ops.size > 0, 1000)
+    Q.sweepWhole = partOps()
+    Q.sweepHeld = S().entryParts.map((p) => p.rkey).sort()
+    net.onLine = true
+    await store.flush()
+    Q.sweepLeft = (spaces[PERS][TC.entryPart] || []).map(([k]) => k).sort()
+
+    // ---- a row's part is queued after its entry
+    await signIn()
+    Q.order = await run(() => store.addRow(ride(), { fields: [{ key: 'km', value: 1 }, { key: 'hr', value: 141 }], date: '2026-10-06' }))
+
+    // ---- an edit that can't keep a typed private value says so (a new
+    // device: no snapshot, so no joined row stands in for the parts)
+    pds.failParts = true
+    mem.clear()
+    await signIn()
+    Q.typedUnread = await run(() => store.editRow(ride(), rowOf('r3'), { fields: [{ key: 'km', value: 9 }, { key: 'hr', value: 999 }] }))
+    Q.heldBack = await run(() => store.editRow(ride(), rowOf('r3'), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 120 }] }))
+    Q.leftOut = await run(() => store.editRow(ride(), rowOf('r3'), { fields: [{ key: 'km', value: 11 }] }))
+    // ---- a linked step whose goal reads a private column waits
+    Q.stepUnread = store.projectMilestoneStatus(S().trackers.find((t) => t.uri === PROJ))[0]
+    Q.partsUnread = store.getPartsState()
+    pds.failParts = false
+    await signIn(OFF)
+    Q.typedOff = await run(() => store.editRow(ride(), rowOf('r2'), { fields: [{ key: 'km', value: 13 }, { key: 'hr', value: 170 }] }))
+    Q.stepOff = store.projectMilestoneStatus(S().trackers.find((t) => t.uri === PROJ))[0]
+    Q.partsOff = store.getPartsState()
+    await signIn()
+    Q.typedRead = await run(() => store.editRow(ride(), rowOf('r2'), { fields: [{ key: 'km', value: 13 }, { key: 'hr', value: 171 }] }))
+    Q.stepRead = store.projectMilestoneStatus(S().trackers.find((t) => t.uri === PROJ))[0]
+    Q.partsStable = store.getPartsState() === store.getPartsState()
+
+    // ---- a part read that keeps failing never accepts a one-off tracker failure (finding 4)
+    pds.failParts = true
+    await signIn()
+    for (let i = 0; i < 4; i++) await store.refresh()
+    Q.streakBefore = { secret: S().trackers.some((t) => t.uri === SECRET), loadedAt: S().loadedAt }
+    await new Promise((r) => setTimeout(r, 5))
+    pds.failOnce.add(`${PERS}::${TC.dataset}`)
+    await store.refresh()
+    Q.streakAfter = { secret: S().trackers.some((t) => t.uri === SECRET), loadedAt: S().loadedAt }
+    pds.failParts = false
+
+    // ---- spaces off: a write from a stale copy is refused before anything changes
+    await signIn(OFF)
+    const legacy = { ...pub[TC.entry].find(([k]) => k === 'r4')[1] }
+    const withHr = [{ key: 'km', value: 70 }, { key: 'hr', value: 120 }]
+    const stale = { rkey: 'r4', value: { ...legacy, fields: withHr }, part: { rkey: 'r4', space: null, value: { fields: [] }, entryFields: withHr } }
+    const storeBefore = JSON.stringify(rowOf('r4'))
+    const snapBefore = JSON.stringify(snapRow('r4'))
+    Q.staleEdit = await run(() => store.editRow(ride(), stale, { fields: [{ key: 'km', value: 71 }, { key: 'hr', value: 120 }] }))
+    Q.staleEditKept = [JSON.stringify(rowOf('r4')) === storeBefore, JSON.stringify(snapRow('r4')) === snapBefore]
+    Q.staleVis = await run(() => store.setEntryVisibility(ride(), stale, 'unlisted'))
+    Q.staleVisKept = JSON.stringify(rowOf('r4')) === storeBefore
+    // A bare copy carrying Heart rate the store's row doesn't hold: no refusal, and no Heart rate.
+    const bare = { rkey: 'r4', value: { ...legacy, fields: withHr } }
+    Q.bareEdit = await run(() => store.editRow(ride(), bare, { fields: [{ key: 'km', value: 72 }, { key: 'hr', value: 120 }] }))
+
+    // ---- a check-in's revert: delete the edited row, put back the one before
+    await signIn()
+    const before5 = rowOf('r5')
+    await run(() => store.editRow(ride(), before5, { fields: [{ key: 'km', value: 55 }, { key: 'hr', value: 160 }] }))
+    Q.revertAdded = { edited: !!rowOf('r5')?.part }
+    Q.revert = await run(async () => {
+      await store.deleteRow(ride(), rowOf('r5'))
+      return store.restoreEntry(ride(), before5)
+    })
+    Q.revertRow = rowOf('r5')
+    Q.revertBefore = before5
+    // A revert to a version whose Heart rate was public, after an edit moved it to the part.
+    const before3 = rowOf('r3')
+    Q.legacyBefore = { fields: before3?.value?.fields, part: !!before3?.part }
+    await run(() => store.editRow(ride(), before3, { fields: [{ key: 'km', value: 75 }, { key: 'hr', value: 120 }] }))
+    Q.legacyRevert = await run(async () => {
+      await store.deleteRow(ride(), rowOf('r3'))
+      return store.restoreEntry(ride(), before3)
+    })
+    Q.legacyRow = rowOf('r3')
+    Q.LEAK = LEAK
+  } catch (e) {
+    Q.threw = e?.stack || String(e)
+  } finally {
+    store.resetTrackers()
+    globalThis.__checkSpaces = undefined
+    for (const [k, d] of Object.entries(saved)) {
+      if (d) Object.defineProperty(globalThis, k, d)
+      else delete globalThis[k]
+    }
+  }
 }
 
 async function runStoreCases(store) {
@@ -1133,7 +1423,8 @@ else {
     check('…and a value already public stays exactly as it was stored (the backstop lets it pass)', () => {
       eq(P.unknownLegacy.queued.map((o) => o.collection), [TC.entry])
       eq(P.unknownLegacy.queued[0].record.fields, [{ key: 'km', value: 72 }, { key: 'hr', value: 120 }])
-      eq(P.unknownLegacy.said, [])
+      // The typed 999 can't be kept: the store says so, once (the value sent is the stored 120).
+      eq(P.unknownLegacy.said, ['Heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.'])
     })
     check('spaces off: no destination', () => eq([P.offLoaded, P.offDest], [true, null]))
     check('spaces off: the entry without Heart rate, no part, and the toast names it', () => {
@@ -1150,6 +1441,98 @@ else {
   })
 }
 
+if (!storeSkipped) {
+  const pf = (r) => (r?.queued || []).map((o) => [o.type, o.collection, o.rkey, o.space || null])
+  const fieldsAt = (r, collection) => (r?.queued || []).find((o) => o.collection === collection)?.record?.fields
+  group('the store: a whole load deletes the parts of trackers that are gone', () => {
+    check('it ran', () => eq(Q.threw, undefined))
+    check('a partial load (a tracker read failed) deletes none', () => eq(Q.sweepPartial, []))
+    check('a load whose part read failed deletes none', () => eq(Q.sweepUnread, []))
+    check('a whole load deletes g1 (its tracker gone), never r9 (its tracker here, its entry not)', () => eq(Q.sweepWhole, [['delete', 'g1', PERS]]))
+    check('…leaves it out of the store, and the personal space no longer holds it', () => {
+      eq(Q.sweepHeld, ['r1', 'r2', 'r9'])
+      eq(Q.sweepLeft, ['r1', 'r2', 'r9'])
+    })
+  })
+  group('the store: a row’s part is queued after its entry', () => {
+    check('the part’s op is later than its entry’s', () => {
+      const e = Q.order.queued.find((o) => o.collection === TC.entry)
+      const p = Q.order.queued.find((o) => o.collection === TC.entryPart)
+      ok(e && p && p.ts > e.ts, `part ${p?.ts}, entry ${e?.ts}`)
+    })
+    check('and the entry reaches the server first', () => eq(Q.order.sent.map((w) => w.collection), [TC.entry, TC.entryPart]))
+  })
+  group('the store: an edit that can’t keep a typed private value says so', () => {
+    check('parts not read: the loading words, the stored value kept where it was', () => {
+      eq(Q.typedUnread.said, ['Heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.'])
+      eq(fieldsAt(Q.typedUnread, TC.entry), [{ key: 'km', value: 9 }, { key: 'hr', value: 120 }])
+    })
+    check('a held value sent back as it was says nothing', () => eq(Q.heldBack.said, []))
+    check('a locked input left out says nothing (its value is kept)', () => {
+      eq(Q.leftOut.said, [])
+      eq(fieldsAt(Q.leftOut, TC.entry), [{ key: 'km', value: 11 }, { key: 'hr', value: 120 }])
+    })
+    check('spaces off: the unavailable words, and Heart rate in no public write', () => {
+      eq(Q.typedOff.said, ['Heart rate wasn’t saved: it’s kept in your private space, which isn’t available here.'])
+      eq(pf(Q.typedOff), [['put', TC.entry, 'r2', null]])
+      eq(fieldsAt(Q.typedOff, TC.entry), [{ key: 'km', value: 13 }])
+    })
+    check('parts read: the part takes it, nothing said', () => {
+      eq(Q.typedRead.said, [])
+      eq(fieldsAt(Q.typedRead, TC.entryPart), [{ key: 'hr', value: 171 }])
+    })
+  })
+  group('the store: a linked step whose goal reads a private column waits (projectMilestoneStatus)', () => {
+    check('parts not read: indeterminate, held loading, never done', () => {
+      eq([Q.stepUnread?.done, Q.stepUnread?.indeterminate, Q.stepUnread?.held], [false, true, 'loading'])
+      eq(Q.partsUnread, { read: false, reachable: true })
+    })
+    check('spaces off: held unavailable', () => {
+      eq([Q.stepOff?.done, Q.stepOff?.indeterminate, Q.stepOff?.held], [false, true, 'unavailable'])
+      eq(Q.partsOff, { read: false, reachable: false })
+    })
+    check('parts read: the whole rows decide, no hold', () => eq([Q.stepRead?.indeterminate, 'held' in (Q.stepRead || {}), Q.stepRead?.goalStatus?.current], [false, false, 145.5]))
+    check('getPartsState is one object until it changes', () => eq(Q.partsStable, true))
+  })
+  group('the store: a part read that keeps failing never accepts a tracker failure', () => {
+    check('after four loads whose parts failed, one failed space tracker read holds the tracker', () => eq([Q.streakBefore.secret, Q.streakAfter.secret], [true, true]))
+    check('…and loadedAt doesn’t move', () => eq(Q.streakAfter.loadedAt, Q.streakBefore.loadedAt))
+  })
+  group('the store: a refused write changes nothing on the device', () => {
+    check('spaces off, an edit from a stale joined copy whose public fields held Heart rate: the leak words, { ok: false }, nothing queued', () => {
+      eq(Q.staleEdit.said, [Q.LEAK])
+      eq([Q.staleEdit.got, Q.staleEdit.queued], [{ ok: false }, []])
+    })
+    check('…the store’s row and the snapshot as they were', () => eq(Q.staleEditKept, [true, true]))
+    check('setEntryVisibility from that copy: { ok: false }, the row as it was', () => {
+      eq([Q.staleVis.got, Q.staleVis.queued, Q.staleVisKept], [{ ok: false }, [], true])
+    })
+    check('a stale bare copy carrying Heart rate the stored row doesn’t hold: no refusal, the entry without it', () => {
+      ok(!Q.bareEdit.said.includes(Q.LEAK), JSON.stringify(Q.bareEdit.said))
+      eq(Q.bareEdit.got, { ok: true })
+      eq(fieldsAt(Q.bareEdit, TC.entry), [{ key: 'km', value: 72 }])
+    })
+  })
+  group('the store: a check-in’s revert (deleteRow, then restoreEntry)', () => {
+    check('puts back the fields before the edit, and the part the edit added stays deleted', () => {
+      eq(Q.revertAdded.edited, true)
+      eq(Q.revertRow?.value?.fields, Q.revertBefore?.value?.fields)
+      eq('part' in (Q.revertRow || {}), false)
+      eq(pf(Q.revert), [
+        ['put', TC.entry, 'r5', null],
+        ['delete', TC.entryPart, 'r5', PERS],
+      ])
+    })
+    check('to a version whose Heart rate was public, after an edit moved it: the leak words, and the edited row comes back', () => {
+      eq(Q.legacyBefore, { fields: [{ key: 'km', value: 11 }, { key: 'hr', value: 120 }], part: false })
+      eq(Q.legacyRevert.said, [Q.LEAK])
+      eq(fieldsAt(Q.legacyRevert, TC.entry), [{ key: 'km', value: 75 }])
+      eq(fieldsAt(Q.legacyRevert, TC.entryPart), [{ key: 'hr', value: 120 }])
+      eq([Q.legacyRow?.part?.value?.fields, Q.legacyRow?.part?.entryFields], [[{ key: 'hr', value: 120 }], [{ key: 'km', value: 75 }]])
+      ok(!JSON.stringify(Q.legacyRevert.queued.filter((o) => !o.space)).includes('"hr"'), 'Heart rate in no public write')
+    })
+  })
+}
 group('copy (spec §7, the honesty rule)', () => {
   check('no em dash, no PDS, never encrypted', () => {
     for (const t of said) {

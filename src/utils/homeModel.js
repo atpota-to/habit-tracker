@@ -890,7 +890,7 @@ export function visibilitySentence(rows) {
  * out (a space has its own sentence, P6.10). Returns the ui/Ledger props:
  * { caption, days, groups, footnote, footnoteKind, words, empty }.
  */
-export function weekLedger({ trackers = [], entriesByTracker = {}, config = null, order = [], pending = new Set(), pendingWord = 'tonight', now, hrefFor = () => undefined }) {
+export function weekLedger({ trackers = [], entriesByTracker = {}, config = null, order = [], pending = new Set(), pendingWord = 'tonight', now, hrefFor = () => undefined, partsState }) {
   if (!validDate(now)) return { caption: '', days: [], groups: [], footnote: '', footnoteKind: 'public', words: {}, empty: true }
   const win = weekWindow(now, now)
   const days = win.cols.map((c) => {
@@ -905,7 +905,7 @@ export function weekLedger({ trackers = [], entriesByTracker = {}, config = null
   const ids = [...order.filter((id) => list.some((c) => c.id === id)), ...list.map((c) => c.id).filter((id) => !order.includes(id))]
   const used = new Set()
   const pendingWords = `Still to come ${pendingWord}`
-  const ctx = { trackers, entriesByTracker }
+  const ctx = { trackers, entriesByTracker, partsState }
   const rowsFor = (ts) =>
     ledgerRows(ts, entriesByTracker, { window: win, now, ctx }).map((r, i) => ({
       id: r.id,

@@ -17,7 +17,8 @@ import * as G from '../src/utils/gameScorecard.js'
 import * as F from '../src/utils/trackerForm.js'
 import * as GM from '../src/utils/game.js'
 import { buildFields, serializeMilestones } from '../src/utils/trackerDraft.js'
-import { stepsInOrder } from '../src/utils/project.js'
+import { stepsInOrder, goalPartsHold, linkedNote, projectProgress, projectSteps, resolveMilestones } from '../src/utils/project.js'
+import { completionEvents, completionSnapshot } from '../src/utils/completions.js'
 import { trackerCsv } from '../src/utils/exportData.js'
 import { readFileSync } from 'node:fs'
 import * as U from '../src/utils/units.js'
@@ -481,6 +482,70 @@ group('projects: a step linked to a measured Run reads in the reader’s units (
   const ftLine = P.stepsModel(PROJECT, { trackers: [RUN], entriesByTracker: { [RUN.uri]: [{ value: { date: '2026-10-15', value: 80 } }, { value: { date: '2026-10-17', value: 61 } }] }, now: NOW }).rows[2].note
   ok(ftLine === 'Linked to Run · 14.1 of 20 km', `a free-text Run reads as before: ${ftLine}`)
 })
+
+// ---- private fields (D-26, P8.3): a goal over a private column waits for the parts
+
+{
+  const ME = 'did:plc:me'
+  const RIDE = `at://${ME}/to.atpota.tracker.dataset/ride`
+  const RUN_URI = `at://${ME}/to.atpota.tracker.number/run`
+  const now = new Date('2026-10-08T12:00:00')
+  const ride = { uri: RIDE, substrate: 'dataset', value: { name: 'Ride', fields: [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }], goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', direction: 'decrease', targetValue: 140 } } }
+  const rideKm = { ...ride, value: { ...ride.value, goal: { type: 'reach', basis: 'field', key: 'km', aggregation: 'sum', targetValue: 5 } } }
+  const run = { uri: RUN_URI, substrate: 'number', value: { name: 'Run', inputMethod: 'value', goal: { type: 'reach', aggregation: 'sum', targetValue: 1 } } }
+  const e = (rkey, fields, d) => ({ rkey, value: { tracker: RIDE, trackerKind: 'dataset', date: d, fields, createdAt: `${d}T08:00:00.000Z` } })
+  const rows = [e('r1', [{ key: 'km', value: 10 }], '2026-10-05'), e('r3', [{ key: 'km', value: 8 }, { key: 'hr', value: 120 }], '2026-10-07')]
+  const joined = [{ ...rows[0], value: { ...rows[0].value, fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }] }, part: { rkey: 'r1', value: { fields: [{ key: 'hr', value: 150 }] }, entryFields: [{ key: 'km', value: 10 }] } }, rows[1]]
+  const project = (uri) => ({ uri: 'at://did:plc:me/to.atpota.tracker.project/p', substrate: 'project', value: { milestones: [{ id: 'm', title: 'x', trackerUri: uri }] } })
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  const READ = { read: true, reachable: true }
+  const OFF = { read: false, reachable: false }
+
+  group('private fields: whether a goal waits for its private parts (goalPartsHold)', () => {
+    ok(goalPartsHold(ride, rows) === 'loading', 'no partsState and no joined row: loading (a caller that doesn’t say waits)')
+    ok(goalPartsHold(ride, rows, OFF) === 'unavailable', 'can’t be read here: unavailable')
+    ok(goalPartsHold(ride, rows, READ) === null, 'read whole this session: no hold')
+    ok(goalPartsHold(ride, joined) === null, 'a row carries its part (the snapshot’s joined rows): no hold')
+    ok(goalPartsHold(ride, []) === null && goalPartsHold(ride, undefined) === null, 'nothing logged, or not loaded (the goal engine says indeterminate): no hold')
+    ok(goalPartsHold(rideKm, rows) === null, 'a goal over a public column: no hold')
+    ok(goalPartsHold(run, [{ value: { value: 1 } }]) === null, 'a number tracker: no hold')
+  })
+
+  group('private fields: a linked step whose goal reads a private column (resolveMilestones `held`)', () => {
+    let [m] = resolveMilestones(project(RIDE), [ride], { [RIDE]: rows }, now)
+    ok(same([m.done, m.indeterminate, m.broken, m.held], [false, true, false, 'loading']), `held: indeterminate, never done (${JSON.stringify([m.done, m.indeterminate, m.broken, m.held])})`)
+    ok(linkedNote(m, [ride]) === 'Linked, still loading', 'its note while loading')
+    ;[m] = resolveMilestones(project(RIDE), [ride], { [RIDE]: rows }, now, { partsState: OFF })
+    ok(m.held === 'unavailable' && linkedNote(m, [ride]) === 'Linked to Ride, kept in your private space, which isn’t available here', `its note where the parts can’t be read (${linkedNote(m, [ride])})`)
+    ;[m] = resolveMilestones(project(RIDE), [ride], { [RIDE]: rows }, now, { partsState: READ })
+    ok(same([m.done, m.indeterminate, 'held' in m], [true, false, false]), 'read whole: the rows decide (r3’s 120 is the only Heart rate, under 140)')
+    ;[m] = resolveMilestones(project(RUN_URI), [run], { [RUN_URI]: [{ rkey: 'a', value: { value: 1, date: '2026-10-07' } }] }, now)
+    ok(same(Object.keys(m), ['id', 'title', 'trackerUri', 'done', 'linked', 'goalStatus', 'broken', 'indeterminate']), 'a step with no private goal keeps its exact keys (no held)')
+    ok(projectProgress(project(RIDE), [ride], { [RIDE]: rows }).indeterminate === true, 'projectProgress: a held step is indeterminate')
+    ok(projectProgress(project(RIDE), [ride], { [RIDE]: rows }, { partsState: READ }).indeterminate === false, 'projectProgress: partsState passes through')
+    ok(projectSteps(project(RIDE), { trackers: [ride], entriesByTracker: { [RIDE]: rows } }).done === 0, 'projectSteps: held is not done')
+    ok(projectSteps(project(RIDE), { trackers: [ride], entriesByTracker: { [RIDE]: rows }, partsState: READ }).done === 1, 'projectSteps: ctx.partsState passes through')
+    const model = P.stepsModel(project(RIDE), { trackers: [ride], entriesByTracker: { [RIDE]: rows }, now, partsState: OFF })
+    ok(model.rows[0].note === 'Linked to Ride, kept in your private space, which isn’t available here' && model.done === 0, `stepsModel: ctx.partsState reaches the step’s line (${model.rows[0].note})`)
+    ok(P.stepsModel(project(RIDE), { trackers: [ride], entriesByTracker: { [RIDE]: rows }, now, partsState: READ }).done === 1, 'stepsModel: read whole, done')
+  })
+
+  group('private fields: a held goal is neither complete nor incomplete (completionSnapshot)', () => {
+    const met = [{ ...rows[1] }] // 120 under 140: met once read
+    const a = completionSnapshot([ride], { [RIDE]: met })
+    ok(!a.met.has(RIDE), 'held with nothing before it: left out')
+    const b = completionSnapshot([ride], { [RIDE]: met }, { partsState: READ, prev: a })
+    ok(b.met.get(RIDE) === true && completionEvents(a, b, [ride]).length === 0, 'the parts read: met, and never celebrated as just made')
+    const c = completionSnapshot([ride], { [RIDE]: met }, { prev: b })
+    ok(c.met.get(RIDE) === true, 'held again: keeps what the snapshot before said')
+    const pa = completionSnapshot([ride, project(RIDE)], { [RIDE]: met })
+    ok(!pa.met.has(project(RIDE).uri), 'a project with a held step: left out')
+    const pb = completionSnapshot([ride, project(RIDE)], { [RIDE]: met }, { partsState: READ, prev: pa })
+    ok(pb.met.get(project(RIDE).uri) === true && completionEvents(pa, pb, [ride, project(RIDE)]).length === 0, 'its parts read: complete, no celebration')
+    const plain = completionSnapshot([rideKm], { [RIDE]: rows })
+    ok(plain.met.get(RIDE) === true, 'a goal over a public column reads as before')
+  })
+}
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) process.exit(1)

@@ -19,7 +19,7 @@
 import { useCallback, useMemo } from 'react'
 import { useAuth } from './useAuth.js'
 import { useMinute } from './useMinute.js'
-import { useCheckinConfig, useCheckinOccurrences, useCheckinsKnown, useTrackers } from '../state/trackerStore.js'
+import { useCheckinConfig, useCheckinOccurrences, useCheckinsKnown, usePartsState, useTrackers } from '../state/trackerStore.js'
 import { clearLater, deviceSettingsFor, laterFor, letGoSet, setLater, setLetGo, useCheckinDevice } from '../state/checkinDevice.js'
 import { substrateOf } from '../constants/kinds.js'
 import { trackerPath } from '../app/nav.js'
@@ -52,6 +52,8 @@ export function useHomeModel() {
   const records = useCheckinOccurrences()
   const store = useTrackers()
   const { trackers, entriesByTracker, status, loadedAt } = store
+  // Whether the private parts are read (D-26): a goal over a private column waits for them.
+  const partsState = usePartsState()
   const checkinsKnown = useCheckinsKnown()
   const device = useCheckinDevice()
   const letGoKeys = letGoSet(device)
@@ -64,7 +66,7 @@ export function useHomeModel() {
   const units = `${viewerSystem()}|${viewerDid() || ''}`
 
   const model = useMemo(() => {
-    const base = { config, records, trackers, entriesByTracker, now }
+    const base = { config, records, trackers, entriesByTracker, now, partsState }
     const checkins = homeCheckins({ ...base, deviceFor: deviceSettingsFor, laterFor, letGo: letGoKeys, remindersLive })
     const order = [checkins.hero, checkins.upcoming, ...checkins.others].filter(Boolean).map((d) => d.id)
     return {
@@ -76,7 +78,7 @@ export function useHomeModel() {
     }
     // `device` is the snapshot deviceSettingsFor and laterFor read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, records, trackers, entriesByTracker, device, letGoKeys, now, remindersLive, units])
+  }, [config, records, trackers, entriesByTracker, device, letGoKeys, now, remindersLive, units, partsState])
 
   // Let last night's leftover go: a Later card leaves Later; an unfinished
   // occurrence is remembered as let go on this device. Returns the undo.

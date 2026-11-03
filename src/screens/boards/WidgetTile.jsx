@@ -18,8 +18,8 @@
 import { Link } from 'react-router-dom'
 import { Icons, Skeleton, Tile } from '../../ui'
 import { trackerPath } from '../../app/nav.js'
-import { leadStat, widgetTile } from '../../utils/dashboard.js'
-import { PRIVATE_LOCK_WORDS, fieldVisibility, goalReadsPrivate, rollupVisibility } from '../../utils/fieldPrivacy.js'
+import { widgetReadsPrivate, widgetTile } from '../../utils/dashboard.js'
+import { PRIVATE_LOCK_WORDS } from '../../utils/fieldPrivacy.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
 import { visibilityOf } from '../../utils/trackerPage.js'
@@ -27,23 +27,8 @@ import { colorIdOf } from '../../utils/trackerGlyph.js'
 import ChartPicture from './ChartPicture.jsx'
 import s from './Boards.module.css'
 
-/**
- * Does this chart's figure read a value a row keeps in its private part? Its
- * source (a form's `config.basis` and `fieldKey`, utils/charts.js#projectSeries)
- * is a private column or a total over one, or it leads with how often the
- * goal was met while the goal reads one. A count of rows, and the goal's
- * line (its target is in the tracker record), read none.
- */
-export function chartReadsPrivate(widget, tracker) {
-  if (!widget || !tracker) return false
-  const type = widget.value?.type || 'line'
-  const cfg = widget.value?.config || {}
-  const basis = cfg.basis || 'count'
-  if (basis === 'field' && cfg.fieldKey && fieldVisibility(tracker, cfg.fieldKey) === 'private') return true
-  if (basis === 'rollup' && cfg.fieldKey && rollupVisibility(tracker, cfg.fieldKey).visibility === 'private') return true
-  return leadStat(tracker, type, cfg) === 'rate' && goalReadsPrivate(tracker)
-}
-
+// Whether a chart's figure reads a value a row keeps in its private part is
+// utils/dashboard.js#widgetReadsPrivate (asserted by check-journalboard).
 /**
  * @param {{ widget, tracker, entries, phone, onEdit?: Function, as?: string, preview?: boolean, span?: 1|2 }} props
  *   `preview` is the chart sheet's live picture: no link and no action.
@@ -55,7 +40,7 @@ export default function WidgetTile({ widget, tracker, entries, phone, onEdit, as
   const m = widgetTile(widget, tracker, entries, now)
   // null for anything but a form with a private column whose parts aren't in its rows.
   const partsHold = usePrivatePartsHold(tracker, entries)
-  const held = partsHold && !m.missing && chartReadsPrivate(widget, tracker) ? partsHold : null
+  const held = partsHold && !m.missing && widgetReadsPrivate(widget, tracker) ? partsHold : null
   const waiting = held === 'loading'
   const name = tracker?.value?.name || 'the tracker'
   const linked = !preview && !!tracker

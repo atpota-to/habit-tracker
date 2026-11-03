@@ -4,7 +4,10 @@
 //   const m = useSpaceSettings()
 //   m.gate       utils/spacesView.js#spaceGate: 'checking' | 'ready' | 'off' (+ words)
 //   m.personal   { uri, exists, trackers, forms, words }  your own space ("Just you";
-//                `forms`: the forms outside it whose private columns it keeps, D-26)
+//                `forms`: the forms outside it whose private columns it keeps, D-26,
+//                as rows { uri, name, columns, subtitle, tracker }
+//                (spacesView#formsWithPrivateColumns); `words` counts the
+//                trackers and those columns: "1 tracker and 1 column")
 //   m.groups     useGroupRows' rows (name, members, mine), yours first
 //   m.recheck()  re-probe both gates (refreshSpaces({ force: true })), then
 //                say what changed in `m.said` ({ text, quiet }: recheckWords;
@@ -19,8 +22,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { ensurePersonalSpace, getSpaceState, refreshSpaces, useSpaces } from '../state/spaceStore.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
-import { personalWords, recheckWords, spaceGate, trackersInSpace } from '../utils/spacesView.js'
-import { hasPrivateColumns } from '../utils/fieldPrivacy.js'
+import { formsWithPrivateColumns, personalWords, recheckWords, spaceGate, trackersInSpace } from '../utils/spacesView.js'
 import { useGroupRows } from './useGroups.js'
 import { useMinute } from './useMinute.js'
 
@@ -40,8 +42,9 @@ export function useSpaceSettings() {
   const gate = spaceGate(sp, { online })
   const personal = useMemo(() => {
     const list = trackersInSpace(trackers, sp.personal, spaceOf).sort((a, b) => String(a.value?.name || '').localeCompare(String(b.value?.name || '')))
-    const forms = (trackers || []).filter((t) => !spaceOf(t) && hasPrivateColumns(t)).length
-    return { uri: sp.personal || null, exists: !!sp.personal, trackers: list, forms, words: personalWords({ exists: !!sp.personal, count: list.length, forms }) }
+    const forms = formsWithPrivateColumns(trackers, spaceOf)
+    const columns = forms.reduce((n, f) => n + f.columns.length, 0)
+    return { uri: sp.personal || null, exists: !!sp.personal, trackers: list, forms, words: personalWords({ exists: !!sp.personal, count: list.length, columns }) }
   }, [trackers, sp.personal])
   const groups = useMemo(() => [...rows.groups].sort((a, b) => Number(b.mine) - Number(a.mine)), [rows.groups])
 

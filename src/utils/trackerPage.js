@@ -42,7 +42,7 @@ import { liveMatchRkey, matchReading, matchWho } from './game.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale } from './figures.js'
 import { measuredChange } from './figureHelpers.js'
 import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
-import { PRIVATE_LOCK_WORDS, stripForTemplate } from './fieldPrivacy.js'
+import { PRIVATE_LOCK_WORDS, privateFieldKeys, stripForTemplate } from './fieldPrivacy.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -118,6 +118,28 @@ export function sourceName(collection) {
 /** Is the tracker in a space (a permissioned repo)? */
 export function inSpace(tracker) {
   return !!tracker?.space || isSpaceUri(tracker?.uri)
+}
+
+const joinNames = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+const HOLD_WHY = { loading: 'which hasn’t loaded yet', unavailable: 'which isn’t available here' }
+
+/**
+ * The line under History's head while a form's private values aren't in its
+ * rows (D-26, P8.3; `hold`, usePrivatePartsHold's 'loading' or
+ * 'unavailable'): "Heart rate is kept in your private space, which isn’t
+ * available here." ("Heart rate and Power are kept …"), by the private
+ * columns' names. null when nothing waits (no hold, an unknown one, or no
+ * named private column).
+ */
+export function privateHistoryNote(tracker, hold) {
+  const why = HOLD_WHY[hold]
+  if (!why) return null
+  const fields = Array.isArray(tracker?.value?.fields) ? tracker.value.fields : []
+  const names = privateFieldKeys(tracker)
+    .map((k) => String(fields.find((f) => f?.key === k)?.label || '').trim())
+    .filter(Boolean)
+  if (!names.length) return null
+  return `${joinNames(names)} ${names.length === 1 ? 'is' : 'are'} kept in your private space, ${why}.`
 }
 
 /**
@@ -320,7 +342,7 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   const empty = { label: '', value: null, unit: '', progress: null, note: '' }
 
   if (substrate === 'project') {
-    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState })
     if (!rows.length) return { ...empty, label: 'Steps', note: 'No steps yet.' }
     const done = rows.filter((m) => m.done).length
     const sorted = stepsInOrder(rows)
@@ -1111,7 +1133,7 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   }
   if (substrate === 'game') return { main: { kind: 'sheet', label: 'Log a match' }, quick: null, reason: '' }
   if (substrate === 'project') {
-    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now, { partsState: ctx?.partsState })
     const next = stepsInOrder(rows).find((m) => !m.done && !m.linked)
     // Every step done or linked, or none yet (the page's Steps section adds the first): no foot.
     return next ? { main: { kind: 'milestone', label: `Mark ${next.title || 'the next step'} done`, milestoneId: next.id }, quick: null, reason: '' } : none

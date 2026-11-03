@@ -172,7 +172,7 @@ function withType(row, type, { timeUnit = false } = {}) {
   return out
 }
 
-function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, noun, measures = false, onMeasure, privacy = null, stored }) {
+function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, noun, measures = false, onMeasure, privacy = null, stored, rows = 0 }) {
   const headId = useId()
   const measuresRef = useRef(null)
   const hasPrecision = row.type === 'number' || row.type === 'duration'
@@ -299,7 +299,18 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
           <WordsEditor label="Choices" addLabel="Add a choice" words={row.vocabulary || []} onChange={(vocabulary) => set({ vocabulary })} placeholder={['Squat', 'Bench', 'Deadlift', 'Row']} />
         )}
         <Checkbox label="Required" description="A row can't be logged without it." checked={!!row.required} onChange={(e) => set({ required: e.target.checked })} />
-        {who && <ColumnVisibility value={who.value} options={who.options} moved={moved} unavailable={who.unavailable} onChange={(v) => onChange(pickColumnVisibility(row, v, seen))} />}
+        {who && (
+          <ColumnVisibility
+            value={who.value}
+            options={who.options}
+            moved={moved}
+            from={stored}
+            rows={rows}
+            name={row.label?.trim() || ''}
+            unavailable={who.unavailable}
+            onChange={(v) => onChange(pickColumnVisibility(row, v, seen))}
+          />
+        )}
       </div>
     </li>
   )
@@ -383,7 +394,9 @@ function Total({ row, index, onChange, onRemove, keys, keepKey }) {
  *   inSpace, privateOffered }` (trackerForm.columnVisibilityChoice), none
  *   for a game; storedVisibility: a Map of each stored column's key to its
  *   visibility now (settings), so a choice made and undone saves nothing
- *   and a column holding rows says they stay where they are
+ *   and a column holding rows says they stay where they are; loggedRows:
+ *   how many rows are logged (settings only; 0 in New tracker), so that
+ *   note can count them ("The 15 rows already logged keep their …")
  */
 export default function FieldsEditor({
   fields = [],
@@ -401,6 +414,7 @@ export default function FieldsEditor({
   onMeasure,
   privacy = null,
   storedVisibility = null,
+  loggedRows = 0,
 }) {
   const keys = useMemo(() => numericFieldKeys(fields), [fields])
   const named = useMemo(() => serializeFields(fields), [fields])
@@ -424,6 +438,7 @@ export default function FieldsEditor({
             onMeasure={onMeasure}
             privacy={privacy}
             stored={row.key && storedVisibility?.has(row.key) ? storedVisibility.get(row.key) : undefined}
+            rows={loggedRows}
           />
         ))}
       </ul>

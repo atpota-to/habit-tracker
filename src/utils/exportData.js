@@ -7,7 +7,7 @@ import { gameSessionTotal } from './analytics.js'
 import { cricketState } from './cricket.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { figureUnit, isMeasured, storedToDisplayNumber } from './figures.js'
-import { publicRow, publicValueOf, unjoinRow } from './fieldPrivacy.js'
+import { privateFieldKeys, privatePartsHold, publicRow, publicValueOf, unjoinRow } from './fieldPrivacy.js'
 
 export function downloadFile(filename, mime, content) {
   const blob = new Blob([content], { type: mime })
@@ -122,7 +122,7 @@ export function trackerCsv(tracker, entries, ctx = null) {
   } else if (substrate === 'project') {
     head = ['title', 'done', 'linkedTrackerUri']
     // A linked step stores no `done` (the store strips it): read it as the page does.
-    const steps = ctx ? resolveMilestones(tracker, ctx.trackers || [], ctx.entriesByTracker || {}, ctx.now) : v.milestones || []
+    const steps = ctx ? resolveMilestones(tracker, ctx.trackers || [], ctx.entriesByTracker || {}, ctx.now, { partsState: ctx.partsState }) : v.milestones || []
     rows = stepsInOrder(steps).map((m) => [m.title || '', m.done ? 'true' : '', m.trackerUri || ''])
   } else if (isMeasured(tracker)) {
     // a measured number: the exporter owns it, so their pin applies
@@ -217,6 +217,53 @@ export function exportDocument(state = {}, now = new Date()) {
     checkins: state.checkins ?? null,
     checkinRecords: state.checkinRecords || [],
   }
+}
+
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+const andNames = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+/**
+ * Whether Your data's file holds every private value (D-26, P8.3): null when
+ * nothing waits (no form outside a space with a private column and rows, or
+ * the parts read), else `{ hold, names }`: `hold` 'loading' while this
+ * session may still read the parts (the download waits), 'unavailable'
+ * where they can't be read on this device (it downloads without them), and
+ * `names` the columns held back, by their form ("Ride’s Heart rate").
+ * `partsState` is trackerStore#getPartsState's `{ read, reachable }`.
+ */
+export function accountPartsHold(state = {}, partsState = undefined) {
+  let hold = null
+  const names = []
+  for (const t of state.trackers || []) {
+    const entries = state.entriesByTracker?.[t?.uri]
+    if (!Array.isArray(entries) || !entries.length) continue
+    const h = privatePartsHold(t, entries, partsState)
+    if (!h) continue
+    if (hold !== 'loading') hold = h
+    const name = String(t.value?.name || '').trim() || 'Untitled'
+    for (const k of privateFieldKeys(t)) {
+      const label = String((t.value?.fields || []).find((f) => f?.key === k)?.label || '').trim() || k
+      names.push(`${name}’s ${label}`)
+    }
+  }
+  return hold && names.length ? { hold, names } : null
+}
+
+/**
+ * Your data's note while the file can't hold every private value
+ * (`accountPartsHold`): "The file waits for Ride’s Heart rate: it’s kept in
+ * your private space, which hasn’t loaded yet." or "The file won’t have
+ * Ride’s Heart rate: it’s kept in your private space, which isn’t
+ * available here." (more than three columns are counted); '' otherwise.
+ */
+export function accountExportNote(held) {
+  if (!held?.names?.length) return ''
+  const n = held.names.length
+  const list = n <= 3 ? andNames(held.names) : `${COUNT_WORDS[n] || n} columns`
+  const they = n === 1 ? 'it’s' : 'they’re'
+  return held.hold === 'loading'
+    ? `The file waits for ${list}: ${they} kept in your private space, which hasn’t loaded yet.`
+    : `The file won’t have ${list}: ${they} kept in your private space, which isn’t available here.`
 }
 
 // Everything the store holds, for a whole-account local backup.

@@ -304,6 +304,7 @@ export function KindConfig({ form, linkedName }) {
         onMeasure={(rowId, dimension, unit) => setDraft((d) => setColumnMeasure(d, rowId, dimension, unit))}
         privacy={form.privacy}
         storedVisibility={form.storedVisibility}
+        loggedRows={mode === 'settings' ? locks?.count || 0 : 0}
       />
     )
   }

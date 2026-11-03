@@ -110,6 +110,7 @@ import {
   toggleMilestone,
   updateChallenge,
   updateTracker,
+  usePartsState,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
@@ -609,9 +610,10 @@ function Page({ challenge }) {
 
   // The main action for the tracker you count it with, worked out once, so the
   // foot and whether the tab bar steps aside agree.
+  const partsState = usePartsState()
   let act = { main: null, reason: '' }
   if (joined && tracker && !stopped && phase !== 'ended') {
-    const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+    const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
     act = mainAction(tracker, store.entriesByTracker[tracker.uri] || [], running, { ctx, now })
   }
   const main = act.main

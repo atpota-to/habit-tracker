@@ -255,6 +255,14 @@ writes exactly what it always did.
   anywhere else without sending it. A host that answers a space write with
   a 501 (or `MethodNotImplemented`) is permanent too: no retry changes it, so
   the op is dropped like a 4xx rather than holding every op queued behind it.
+  The form-row writers (`addRow`, `editRow`, `setEntryVisibility`,
+  `restoreEntry`) ask the backstop before they change anything on the
+  device: a refused write leaves the store's row and the snapshot as they
+  were, so a retry is measured against what is actually stored, and a
+  refused Undo or revert puts back the row as last stored instead.
+- **The part is queued after its entry** (its op's `ts` is later), so the
+  drain sends the entry first and a part never names an entry the server
+  hasn't been sent.
 - **Edits re-split by the current visibility** (`resplitRow`): the part is
   put when its values change and deleted when the edit leaves none. A column
   whose visibility changes applies to rows written from then on; a row
@@ -290,6 +298,21 @@ never from `row.value`.
 
 - A part whose entry is gone is ignored. A failed part read keeps the parts
   the store held, never marks the load partial and never stamps `partsAt`.
+- A part read never counts toward a space's fail streak (`SPACE_FAIL_LIMIT`):
+  a part read that keeps failing (a declaration not yet republished, a grant
+  from before the collection) can't turn a one-off failure of the space's
+  trackers into an accepted absence, so that tracker is held and `loadedAt`
+  doesn't move.
+- A whole load (every tracker read, and the parts read this session) deletes
+  the parts whose tracker is gone (one deleted on a device where the
+  personal space couldn't be reached), and leaves them out of the store. A
+  partial load, or one whose part read failed, deletes none: a tracker not
+  read is never a tracker gone.
+- What the owner's goals may assume is `getPartsState()` (`{ read,
+  reachable }`, a stable frozen object, and `usePartsState()`): a goal over a
+  private column, a project step linked to one, and a tracker's Export and
+  Your data wait while the parts may still be read, and say what they leave
+  out where they can't be (`utils/project.js#goalPartsHold`).
 - `entryParts` and the joined rows are in the snapshot on the owner's device
   only; `partsAt` is not.
 

@@ -12,8 +12,7 @@ import { useId, useMemo, useState } from 'react'
 import { ChoiceCard, ChoiceGroup, Icons, List, ListRow, RowIcon, SearchField } from '../../ui'
 import { focusSearch, useShortcuts } from '../../app/keyboard.js'
 import { PRESETS } from '../../constants/onboardingPresets.js'
-import { AUTO_KIND, KINDS, draftFromIdea, ideaWords, kindById, kindOf, pickKind, searchIdeas } from '../../utils/trackerForm.js'
-import { ownFieldVisibility } from '../../utils/fieldPrivacy.js'
+import { AUTO_KIND, KINDS, columnsFollowWords, columnsFollowingTracker, draftFromIdea, ideaWords, kindById, kindOf, pickKind, searchIdeas } from '../../utils/trackerForm.js'
 import { colorIdOf, draftAsTracker } from '../../utils/trackerGlyph.js'
 import { ColourField, NameField, PromptField } from '../tracker/settings/DetailsFields.jsx'
 import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
@@ -152,33 +151,29 @@ export function folderProps(c) {
   return { folders: c.folders, value: c.folderIds, onChange: c.setFolderIds, newFolder: c.newFolder, onNewFolder: c.setNewFolder, inSpace: c.inSpace }
 }
 
-const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
-const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
-
 /**
  * The form columns that follow the tracker's Who can see it (P8.3): named
  * columns with no choice of their own, when step 2 drew their choice capped
  * (the account default isn't Public and the choice was offered, so they read
  * Off your profile there). [] for anything else, so every other tracker's
- * step 4 draws what it did.
+ * step 4 draws what it did. The rule is trackerForm.columnsFollowingTracker.
  */
 export function followingColumns(c) {
-  if (kindOf(c?.draft) !== 'form' || c.defaultVisibility === 'public' || !c.form?.privacy?.privateOffered) return []
-  const rows = Array.isArray(c.draft.config?.fields) ? c.draft.config.fields : []
-  return rows.filter((r) => r && ownFieldVisibility(r) === 'public' && String(r.label || '').trim()).map((r) => String(r.label).trim())
+  const rows = kindOf(c?.draft) === 'form' ? c.draft.config?.fields : []
+  return columnsFollowingTracker(rows, { visibility: c?.defaultVisibility, inSpace: false, privateOffered: !!c?.form?.privacy?.privateOffered })
 }
 
 /**
  * The line under the tracker's Who can see it: "Calories will be public
  * too." ("Calories and Notes", "Four columns") while it is Public, and
- * nothing otherwise. A status, so choosing Public says it. Drawn only for
- * a form whose columns follow it (`followingColumns`).
+ * nothing otherwise (trackerForm.columnsFollowWords). A status, so choosing
+ * Public says it. Drawn only for a form whose columns follow it
+ * (`followingColumns`).
  */
 export function ColumnsFollowNote({ c }) {
   const names = followingColumns(c)
   if (!names.length) return null
-  const who = names.length <= 3 ? andList(names) : `${COUNT_WORDS[names.length] || names.length} columns`
-  const words = c.visibility === 'public' ? `${who} will be public too.` : ''
+  const words = columnsFollowWords(names, c.visibility)
   return (
     <p role="status" className={words ? f.note : 'sr'}>
       {words}

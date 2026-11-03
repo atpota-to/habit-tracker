@@ -12,7 +12,7 @@ import { Board as Grid, Button, Empty, Inspector, Loading, PageBody, RowIcon, Se
 import { Screen } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { TRACKERS_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
-import { useTrackers } from '../../state/trackerStore.js'
+import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -105,7 +105,8 @@ export default function Board() {
   const total = countTrackers(groups)
   const archivedCount = useMemo(() => archivedTracks(store.trackers).length, [store.trackers])
   const shown = filterGroups(groups, view.query)
-  const ctx = useMemo(() => ({ trackers: store.trackers, entriesByTracker: store.entriesByTracker }), [store.trackers, store.entriesByTracker])
+  const partsState = usePartsState()
+  const ctx = useMemo(() => ({ trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }), [store.trackers, store.entriesByTracker, partsState])
   const board = useDashboardBoard()
   const controls = useBoardControls({ phone, board })
   const dashboard = board.dashboard

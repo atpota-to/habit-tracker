@@ -32,7 +32,7 @@ import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
-import { useTrackers } from '../../state/trackerStore.js'
+import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -247,6 +247,7 @@ function Page({ tracker }) {
   useReconcileArrival()
   const phone = useIsMobile()
   const store = useTrackers()
+  const partsState = usePartsState()
   const { online } = useSync()
   const now = useMinute()
   const { liveFor, running } = useTrackerClock()
@@ -254,7 +255,7 @@ function Page({ tracker }) {
   const entries = store.entriesByTracker[tracker.uri] || []
   // Only a refresh that failed: a failed first load is the app's toast.
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'These figures may be out of date.' }) : null
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   const h = heroModel(tracker, entries, { now, ctx, liveSeconds: liveFor(tracker.uri) })
   const name = tracker.value?.name || 'Untitled'
   // On a phone the foot is the page's bottom bar (D6), so the tab bar steps

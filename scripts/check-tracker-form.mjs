@@ -1396,12 +1396,12 @@ group('private fields: the metric\'s reading line (metricPrivacyLine, P8.3)', ()
   const ahr = m({ key: 'ahr', label: 'Average heart rate', field: 'hr', aggregation: 'mean' })
   const ride = rideOf()
   ok(MF.metricPrivacyLine(ride, pace) === 'Pace uses Distance and Moving time, and both are public.', `D-26's public one (${MF.metricPrivacyLine(ride, pace)})`)
-  ok(MF.metricPrivacyLine(ride, ahr) === 'Average heart rate uses Heart rate, which is private.', `D-26's private one (${MF.metricPrivacyLine(ride, ahr)})`)
+  ok(MF.metricPrivacyLine(ride, ahr) === 'Average heart rate uses Heart rate, which is private. Its name and target stay in the public record.', `D-26's private one (${MF.metricPrivacyLine(ride, ahr)})`)
   const mixed = rideOf({ hr: 'private', moving: 'private' })
-  ok(MF.metricPrivacyLine(mixed, pace) === 'Pace uses Distance and Moving time, and Moving time is private, so it is too.', `the mixed form (${MF.metricPrivacyLine(mixed, pace)})`)
+  ok(MF.metricPrivacyLine(mixed, pace) === 'Pace uses Distance and Moving time, and Moving time is private, so it is too. Its name and target stay in the public record.', `the mixed form (${MF.metricPrivacyLine(mixed, pace)})`)
   ok(MF.metricPrivacyLine(ride, m({ key: 'rows', label: 'Rides', basis: 'count', aggregation: 'count' })) === 'Rides counts rows, which are public.', 'the count form')
   const withTotal = rideOf({ hr: 'private' }, { rollups: [{ key: 'beats', label: 'Beats', expr: 'moving * hr' }] })
-  ok(MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' })) === 'Beats uses Moving time and Heart rate, and Heart rate is private, so it is too.', `a total's inputs (${MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' }))})`)
+  ok(MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' })) === 'Beats uses Moving time and Heart rate, and Heart rate is private, so it is too. Its name and target stay in the public record.', `a total's inputs (${MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' }))})`)
   ok(MF.metricPrivacyLine(ride, pace, 'My pace').startsWith('My pace uses'), 'the row\'s name')
   ok(MF.metricPrivacyLine(rideOf({}), pace) === '', 'no column visibility: no line (every other form draws as it did)')
   ok(MF.metricPrivacyLine({ ...ride, space: 'at://did:plc:me/space/to.atpota.tracker.personal/self' }, pace) === '', 'in a space: no line')
@@ -1411,6 +1411,49 @@ group('private fields: the metric\'s reading line (metricPrivacyLine, P8.3)', ()
   const run = { substrate: 'number', uri: 'at://did:plc:me/to.atpota.tracker.number/run', value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1 } }
   ok(MF.metricPrivacyLine(run, { key: 'w', label: 'Week', basis: 'value', aggregation: 'sum', period: 'week' }) === '', 'not a form: no line')
   for (const line of [MF.metricPrivacyLine(ride, pace), MF.metricPrivacyLine(ride, ahr)]) ok(!/—/.test(line) && !/encrypt/i.test(line), 'no em dash, never "encrypted"')
+  ok(MF.METRIC_PRIVATE_NOTE === 'Its name and target stay in the public record.', 'what a private metric says stays public (METRIC_PRIVATE_NOTE)')
+  ok(MF.metricPrivacyLine(ride, pace).endsWith('public.') && !MF.metricPrivacyLine(unlisted, pace).includes(MF.METRIC_PRIVATE_NOTE), 'only a metric reading a private value adds it (the public and off-your-profile lines unchanged)')
+})
+
+group('private fields: a private metric\'s first target starts from the default, never its reading (startTarget, P8.3)', () => {
+  const now = new Date('2026-10-08T12:00:00')
+  const ahr = { key: 'ahr', label: 'Average heart rate', basis: 'field', field: 'hr', aggregation: 'mean', period: 'week' }
+  const kcal = { key: 'kc', label: 'Calories', basis: 'field', field: 'kcal', aggregation: 'sum', period: 'week' }
+  const at = (rkey, d, fields, partFields) => ({
+    rkey,
+    value: { tracker: RIDE_URI, trackerKind: 'dataset', date: d, fields, createdAt: `${d}T08:00:00.000Z` },
+    ...(partFields ? { part: { rkey, value: { fields: partFields }, entryFields: fields.filter((f) => !partFields.some((p) => p.key === f.key)) } } : {}),
+  })
+  // The owner's joined rows: Heart rate held in each row's part.
+  const joined = [at('r1', '2026-10-06', [{ key: 'hr', value: 130 }, { key: 'kcal', value: 400 }], [{ key: 'hr', value: 130 }]), at('r2', '2026-10-07', [{ key: 'hr', value: 134 }, { key: 'kcal', value: 500 }], [{ key: 'hr', value: 134 }])]
+  const bare = joined.map(({ part, ...r }) => r)
+  const target = (spec, rows, metric, dir = 'decrease') => MF.startTarget(spec, rows, metric, dir, { now, system: 'metric' })?.goal?.targetValue
+  ok(target(rideOf(), joined, ahr) === 1, `a metric over a private column: the default (1), never the rounded reading (got ${target(rideOf(), joined, ahr)})`)
+  ok(target(rideOf({ kcal: 'unlisted' }), joined, ahr) === 1, 'Heart rate made public in the draft, its values still in the rows\' parts: still the default')
+  ok(target(rideOf({ kcal: 'unlisted' }), bare, ahr) === 132, `the same rows without parts: the reading (got ${target(rideOf({ kcal: 'unlisted' }), bare, ahr)})`)
+  ok(target(rideOf(), joined, kcal, 'increase') === 900, `an off-your-profile column still starts from its reading (got ${target(rideOf(), joined, kcal, 'increase')})`)
+})
+
+group('private fields: the columns that follow the tracker to Public (columnsFollowingTracker, columnsFollowWords, P8.3)', () => {
+  const hr = { id: 'a', key: 'hr', label: 'Heart rate', type: 'number' }
+  const cal = { id: 'b', key: 'cal', label: 'Calories', type: 'number', visibility: 'unlisted' }
+  const pw = { id: 'c', key: 'pw', label: 'Power', type: 'number', visibility: 'private' }
+  const blank = { id: 'd', key: '', label: '  ', type: 'number' }
+  const on = { visibility: 'unlisted', inSpace: false, privateOffered: true }
+  const follow = F.columnsFollowingTracker
+  ok(same(follow([hr, cal, pw, blank], on), ['Heart rate']), 'only a named column with no choice of its own, drawn Off your profile by the tracker')
+  ok(same(follow([hr], { ...on, privateOffered: false }), []), 'none where the choice wasn\'t drawn (one choice is no choice)')
+  ok(same(follow([hr], { ...on, visibility: 'public' }), []), 'none on a tracker drawn Public')
+  ok(same(follow([hr], { ...on, inSpace: true }), []) && same(follow([hr], { ...on, visibility: 'space' }), []), 'none in a space')
+  ok(same(follow([hr], { ...on, visibility: undefined }), ['Heart rate']), 'no visibility reads off your profile')
+  ok(same(follow(null, on), []) && same(follow([hr], null), []), 'none for no rows or no privacy')
+  ok(same(follow([F.pickColumnVisibility({ ...hr, visibility: 'private' }, 'unlisted', { ...on, stored: 'private' })], on), []), 'a column moved to Off your profile has a choice of its own')
+  const words = F.columnsFollowWords
+  ok(words(['Heart rate'], 'public') === 'Heart rate will be public too.', 'one name')
+  ok(words(['Heart rate', 'Calories'], 'public') === 'Heart rate and Calories will be public too.', 'two names')
+  ok(words(['A', 'B', 'C'], 'public') === 'A, B and C will be public too.', 'three names')
+  ok(words(['A', 'B', 'C', 'D'], 'public') === 'Four columns will be public too.', 'more than three: counted')
+  ok(words(['A'], 'unlisted') === '' && words(['A'], 'space') === '' && words([], 'public') === '', 'nothing unless Public is chosen and a column follows')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)
