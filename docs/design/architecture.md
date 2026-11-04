@@ -267,8 +267,13 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     figure worked out from them); someone else's view of a tracker reads
     `viewerRows` and `metricShownToOthers`. Every write that re-puts a row
     starts from `publicValueOf` or `unjoinRow`, never `row.value`, and no
-    public record ever names a part. `fieldPrivacy.js` is frozen with the
-    rule 11 cores (`check-private-fields`).
+    public record ever names a part. A private value is never lost: the
+    drain sends a part only after the public write it follows and drops it
+    with a refused one (`trackerStore#drainOrder`, `partsRiding`), a row's
+    delete takes only a part the store holds (never blind), and a part
+    whose entry is gone is kept, read by nothing (there is no sweep).
+    `fieldPrivacy.js` is frozen with the rule 11 cores
+    (`check-private-fields`).
 13. **An area's members are written through the store's split.** The UI
     says Area; the record is a folder (D-27, P8.4). A public folder never
     names a space tracker, so an area's whole ordered member list goes
@@ -285,7 +290,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     is involved); no edit writes a part
     this session hasn't read (`areaGateFor`; deleting an area deletes its
     part where the gate is `'ready'`, and a whole load's sweep deletes a
-    part whose folder is gone), and the folder never names its part. A
+    part whose folder is gone), the drain sends a part only after its
+    folder's write (and drops it with a refused one), and the folder never
+    names its part. A
     screen reads which folders are areas, the join and the words from
     `utils/areas.js`, frozen with the rule 11 cores (`check-areas`); a
     group's descriptor folder is never an area.

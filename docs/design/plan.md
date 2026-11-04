@@ -88,7 +88,11 @@ the plan can schedule:
   (`checkinFlow.js#sessionRows`); the Totals note under How you log it lists
   column keys, not names; a form's "Last session" repeats History's first
   row; axe notes heading-order (a column's h3 under the page's h1) on How
-  you log it.
+  you log it. Kept on purpose (never lose a private value): a row deleted on
+  a device that doesn't hold its private part (spaces off there, or the
+  parts not read yet) leaves the part in the personal space, private and
+  read by nothing (no sweep deletes it); deleting the tracker removes it
+  where the parts are read.
 - P8.4's (spec §10.29): no artboard draws the area page, New area or a
   tracker's Areas choice, so they and their words wait on an owner review,
   as do a template's matching rule (the same kind and the same name, never
@@ -103,7 +107,11 @@ the plan can schedule:
   space record and space activity otherwise earns none). Left as built: a
   reorder made where the part can't be read is lost where it can be
   (`docs/SPACES.md` "Areas"), and first run on a replay puts its picks in
-  the area that already has the template's name.
+  the area that already has the template's name. Delete area where the
+  part isn't read yet keeps the part, and another device's whole load
+  meanwhile may sweep it (its folder gone): the area's Undo then brings it
+  back with its public members, and its private members would need adding
+  again.
 
 **How the build was run.** Each item was one group with file ownership: a
 builder (or a few, each owning its files), then reviewers by lens (looks and

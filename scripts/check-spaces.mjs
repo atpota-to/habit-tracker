@@ -26,12 +26,14 @@
  *   - a member's tracker in a group marks Friends, and its cloned goal
  *     reads as a total ("400 km in all");
  *   - the private parts of form rows (D-26, P8.3): the bundle reads them
- *     from the personal space only, and the store joins, splits, sweeps
- *     and refuses them; a row deleted with the parts unread leaves its
- *     part (an Undo finds it), and a whole load's sweep deletes a part
- *     whose entry the host confirms gone (sweepPartsOfGoneRows: getRecord
- *     finding it or failing keeps it; once a sign-in, never a row deleted
- *     here this session);
+ *     from the personal space only, and the store joins, splits and
+ *     refuses them; a part whose entry is gone is kept and ignored after
+ *     a whole load (never joined, never deleted: there is no sweep), and
+ *     deleteRow deletes only a part it holds (an Undo puts it back), never
+ *     one blind; the drain sends every part after the public write it
+ *     follows (its entry and its tracker; an area's part after its folder)
+ *     whatever its op's age, none while that write keeps failing, and a
+ *     refused entry or folder write takes its part ops with it;
  *   - the private part of an area (D-27, P8.4: to.atpota.tracker.folderPart):
  *     the bundle reads `folderParts` from the personal space only (never
  *     through `folders`), and the store holds them (snapshot, a failed read,
@@ -54,8 +56,8 @@
  *     rkey (a hand note and the old backfill flag kept, a stale part
  *     deleted), an rkey another tracker holds skipped, a note-only edit,
  *     a delete and its Undo, a delete leaving the part while the parts are
- *     unread and an import's blind part delete then (never for Public
- *     routes), the route backstop at enqueue (priorRoute
+ *     unread (or no part held) and an import's blind part delete then
+ *     (never for Public routes), the route backstop at enqueue (priorRoute
  *     keeps an old public route where it was), and never the full track,
  *     a post or a haptic;
  *   - no copy here carries an em dash, "PDS", "encrypted" or the word
@@ -820,11 +822,13 @@ try {
 } catch {
   esbuild = null
 }
-// The store itself, as it is, with one export added for the checks: its
+// The store itself, as it is, with two exports added for the checks: its
 // enqueuePut, so the backstops can be asked directly (no writer of its own
-// passes them a part bound anywhere but the personal space).
+// passes them a part bound anywhere but the personal space), and a way to
+// set the rows as a stale copy might leave them (a part held only in the
+// parts list, not joined into its row).
 const STORE_PATH = path.join(ROOT, 'src/state/trackerStore.js')
-const STORE_WITH_ENQUEUE = `${fs.readFileSync(STORE_PATH, 'utf8')}\nexport { enqueuePut as __checkEnqueuePut }\n`
+const STORE_WITH_ENQUEUE = `${fs.readFileSync(STORE_PATH, 'utf8')}\nexport { enqueuePut as __checkEnqueuePut }\nexport function __checkSetRows(entriesByTracker) { set({ entriesByTracker }) }\n`
 async function bundleStore() {
   const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB, 'src/state/spaceStore.js': SPACES_STUB, 'src/state/trackerStore.js': STORE_WITH_ENQUEUE }
   const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
@@ -888,13 +892,16 @@ else {
   if (st) await runSweepCases(st)
 }
 
-// The sweep of parts whose entry is gone while their tracker stays
-// (trackerStore#sweepPartsOfGoneRows), against a fake PDS that applies what
-// it is sent: Ride (Heart rate private) with r1 and r2 and their parts, and
-// Cycling (a workout whose routes are private, no private column) with c1
-// and its route-only part. `hideEntries` leaves entries out of a listing
-// while getRecord still finds them (another device's put landing between
-// the two reads); `failGet` makes every entry read a 502.
+// The parts whose entry is gone while their tracker stays (kept, never
+// joined, never deleted: there is no sweep), a row deleted where its part
+// isn't held, and the drain's order (trackerStore#drainOrder) and its
+// refusals (partsRiding), against a fake PDS that applies what it is sent:
+// Ride (Heart rate private) with r1 and r2 and their parts, and Cycling (a
+// workout whose routes are private, no private column) with c1 and its
+// route-only part. `hideEntries` leaves entries out of a listing while
+// getRecord still finds them (another device's put landing between the two
+// reads); `failGet` makes every entry read a 502; `fail` maps a public
+// collection to the status its puts and deletes fail with.
 async function runSweepCases(store) {
   const CYC = `at://${ME}/${TC.dataset}/cyc`
   const READY = { status: 'ready', supported: true, reason: null, personal: PERS, groups: [] }
@@ -924,7 +931,7 @@ async function runSweepCases(store) {
       },
     }
   }
-  const pds = { failParts: false, failGet: false, hideEntries: [], asked: [], writes: [] }
+  const pds = { failParts: false, failGet: false, hideEntries: [], asked: [], writes: [], tried: [], fail: {} }
   const notFound = async () => {
     throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
   }
@@ -932,6 +939,14 @@ async function runSweepCases(store) {
     const i = list.findIndex(([k]) => k === rkey)
     if (i >= 0) list[i] = [rkey, value]
     else list.push([rkey, value])
+  }
+  // A public write the fake PDS turns down (`pds.fail[collection]`: 502 is
+  // retried, 400 refused for good), noted in `tried`, never in `writes`.
+  const refuse = (kind, a) => {
+    const status = pds.fail[a.collection]
+    if (!status) return
+    pds.tried.push([kind, a.collection, a.rkey, status])
+    throw xrpcError(status, status >= 500 ? 'Bad gateway' : 'InvalidRecord')
   }
   const agent = {
     com: {
@@ -945,9 +960,9 @@ async function runSweepCases(store) {
             return hit ? { data: { uri: `at://${ME}/${collection}/${rkey}`, cid: `c-${rkey}`, value: hit[1] } } : notFound()
           },
           describeRepo: async () => ({ data: { collections: [] } }),
-          putRecord: async (a) => (pds.writes.push(['put', null, a.collection, a.rkey]), upsert((pub[a.collection] ||= []), a.rkey, a.record), { data: {} }),
+          putRecord: async (a) => (refuse('put', a), pds.writes.push(['put', null, a.collection, a.rkey]), upsert((pub[a.collection] ||= []), a.rkey, a.record), { data: {} }),
           createRecord: async (a) => (pds.writes.push(['put', null, a.collection, a.rkey]), { data: {} }),
-          deleteRecord: async (a) => (pds.writes.push(['delete', null, a.collection, a.rkey]), (pub[a.collection] = (pub[a.collection] || []).filter(([k]) => k !== a.rkey)), { data: {} }),
+          deleteRecord: async (a) => (refuse('delete', a), pds.writes.push(['delete', null, a.collection, a.rkey]), (pub[a.collection] = (pub[a.collection] || []).filter(([k]) => k !== a.rkey)), { data: {} }),
         },
         space: {
           listRecords: async ({ space, collection }) => {
@@ -1026,45 +1041,62 @@ async function runSweepCases(store) {
     pds.hideEntries = []
     pds.asked = []
     pds.writes.length = 0
+    pds.tried.length = 0
+    pds.fail = {}
+  }
+  // What a call queued, offline: [type, collection, rkey, space].
+  const queuedBy = async (call) => {
+    net.onLine = false
+    ops.clear()
+    await call()
+    return [...ops.values()].map((o) => [o.type, o.collection, o.rkey, o.space || null])
+  }
+  const hrOf = (row) => row?.value?.fields?.find((f) => f.key === 'hr')?.value ?? null
+  const hostPart = (rkey) => (spaces[PERS][TC.entryPart] || []).find(([k]) => k === rkey)?.[1] || null
+  const hostEntry = (rkey) => (pub[TC.entry] || []).find(([k]) => k === rkey)?.[1] || null
+  // A write sent to the fake PDS for one rkey, in order: [kind, collection].
+  const sentFor = (rkey) => pds.writes.filter((w) => w[3] === rkey).map((w) => [w[0], w[2]])
+  // An op as the outbox holds it, for the drain's order (whatever queued it).
+  let opN = 0
+  const rawOp = (type, collection, rkey, ts, { space = null, record } = {}) => {
+    const key = space ? `${ME}::${space}::${collection}::${rkey}` : `${ME}::${collection}::${rkey}`
+    return { key, id: `raw-${++opN}`, did: ME, type, collection, rkey, ...(type === 'put' ? { record } : {}), space, ts }
+  }
+  const queueRaw = (...list) => {
+    net.onLine = false
+    for (const op of list) ops.set(op.key, op)
   }
 
   try {
-    // ---- the race: r2's entry left out of the listing, but getRecord finds it: the part stays
+    // ---- r2's entry left out of the listing (another device's put, not listed yet): the part stays, unasked
     begin()
     pds.hideEntries = ['r2']
     await signIn()
     await drain()
     SW.race = { asked: [...pds.asked], writes: partWrites(), onHost: onHost('r2'), held: held('r2'), joined: rowOf(RIDE, 'r2')?.part != null }
 
-    // ---- a read that fails proves nothing: the part stays, asked again on the next load
+    // ---- entries gone on the host (deleted elsewhere), their parts left: kept, never joined, never deleted
     begin()
-    pub[TC.entry] = pub[TC.entry].filter(([k]) => k !== 'r2' && k !== 'c1') // deleted elsewhere, their parts left
-    pds.failGet = true
+    pub[TC.entry] = pub[TC.entry].filter(([k]) => k !== 'r2' && k !== 'c1')
     await signIn()
     await drain()
-    SW.failed = { asked: [...pds.asked].sort(), writes: partWrites(), onHost: [onHost('r2'), onHost('c1')], held: [held('r2'), held('c1')] }
-    pds.failGet = false
-    pds.asked = []
-    pds.writes.length = 0
+    SW.gone = { asked: [...pds.asked].sort(), writes: partWrites(), onHost: [onHost('r2'), onHost('c1')], held: [held('r2'), held('c1')], rows: [rowOf(RIDE, 'r2'), rowOf(CYC, 'c1')].map(Boolean), partsAt: S().partsAt != null }
     await reload()
-    SW.next = { asked: [...pds.asked].sort(), writes: partWrites().sort(), onHost: [onHost('r2'), onHost('c1')], held: [held('r2'), held('c1')], kept: [onHost('r1'), held('r1')] }
-    pds.asked = []
     await reload()
-    SW.third = { asked: [...pds.asked] }
-    // A second sign-in on this device asks again (each part asked once a session, not once a page).
-    begin()
-    pub[TC.entry] = pub[TC.entry].filter(([k]) => k !== 'r2')
+    SW.goneLater = { asked: [...pds.asked].sort(), writes: partWrites(), onHost: [onHost('r2'), onHost('c1')], held: [held('r2'), held('c1')], kept: [onHost('r1'), held('r1'), rowOf(RIDE, 'r1')?.part != null] }
+    // A second sign-in on this device, and a cold one (no snapshot): the same.
     await signIn()
     await drain()
-    SW.firstSession = { asked: [...pds.asked], onHost: onHost('r2') }
-    spaces[PERS][TC.entryPart].push(['r2', partRec('r2', [{ key: 'hr', value: 160 }])]) // put back, as another device would
-    pds.asked = []
-    pds.writes.length = 0
+    mem.clear()
     await signIn()
     await drain()
-    SW.secondSession = { asked: [...pds.asked], writes: partWrites(), onHost: onHost('r2') }
+    SW.goneSessions = { asked: [...pds.asked], writes: partWrites(), onHost: [onHost('r2'), onHost('c1')], held: [held('r2'), held('c1')] }
+    // The entry back (another device's Undo landing late): the part joins it again, its value whole.
+    pub[TC.entry].push(['r2', ent(RIDE, [{ key: 'km', value: 12 }], '2026-10-02')])
+    await reload()
+    SW.goneBack = { joined: rowOf(RIDE, 'r2')?.part != null, hr: hrOf(rowOf(RIDE, 'r2')) }
 
-    // ---- a row deleted here this session, its parts unread: never swept this session; Undo joins it again
+    // ---- a row deleted here with the parts unread: no part delete; Undo joins it again
     begin()
     pds.failParts = true
     await signIn()
@@ -1081,9 +1113,9 @@ async function runSweepCases(store) {
     await drain()
     await reload()
     const back = rowOf(RIDE, 'r1')
-    SW.hereUndo = { joined: back?.part != null, hr: back?.value?.fields?.find((f) => f.key === 'hr')?.value ?? null, onHost: onHost('r1') }
+    SW.hereUndo = { joined: back?.part != null, hr: hrOf(back), onHost: onHost('r1') }
     // The same delete with no Undo, on a device that never saw the part (no
-    // snapshot): the next session's sweep deletes it.
+    // snapshot): the part stays, this session and the next.
     pds.failParts = true
     mem.clear()
     await signIn()
@@ -1099,6 +1131,150 @@ async function runSweepCases(store) {
     await signIn()
     await drain()
     SW.nextSession = { asked: [...pds.asked], writes: partWrites(), onHost: onHost('r1'), held: held('r1') }
+
+    // ---- the parts read whole, then a row logged on another device whose part this one doesn't hold
+    // (its part read failed on the load that brought the entry): deleteRow queues the entry's delete alone
+    begin()
+    await signIn()
+    pub[TC.entry].push(['r7', ent(RIDE, [{ key: 'km', value: 30 }], '2026-10-07')])
+    spaces[PERS][TC.entryPart].push(['r7', partRec('r7', [{ key: 'hr', value: 171 }])])
+    pds.failParts = true
+    await reload()
+    const r7 = rowOf(RIDE, 'r7')
+    SW.notHeld = { partsAt: S().partsAt != null, row: !!r7, joined: r7?.part != null, held: held('r7') }
+    SW.notHeldDel = await queuedBy(() => store.deleteRow(trackerOf(RIDE), r7))
+    await drain()
+    SW.notHeldHost = { entry: !!hostEntry('r7'), part: hostPart('r7')?.fields || null }
+    SW.notHeldUndo = await queuedBy(() => store.restoreEntry(trackerOf(RIDE), r7))
+    await drain()
+    pds.failParts = false
+    await reload()
+    SW.notHeldBack = { joined: rowOf(RIDE, 'r7')?.part != null, hr: hrOf(rowOf(RIDE, 'r7')) }
+    // A part the store holds only in its list (not joined into the row it
+    // was given): deleted with the row, and its Undo puts it back.
+    // The store's own row as its public entry alone, its part still listed.
+    const r2bare = FPv.publicRow(rowOf(RIDE, 'r2'))
+    const stateRows = S().entriesByTracker
+    store.__checkSetRows({ ...stateRows, [RIDE]: (stateRows[RIDE] || []).map((e) => (e.rkey === 'r2' ? r2bare : e)) })
+    SW.listed = { joined: rowOf(RIDE, 'r2')?.part != null, held: held('r2'), fields: rowOf(RIDE, 'r2')?.value?.fields?.map((f) => f.key) }
+    SW.listedDel = await queuedBy(() => store.deleteRow(trackerOf(RIDE), r2bare))
+    SW.listedUndo = await queuedBy(() => store.restoreEntry(trackerOf(RIDE), r2bare))
+    await drain()
+    await reload()
+    SW.listedBack = { joined: rowOf(RIDE, 'r2')?.part != null, hr: hrOf(rowOf(RIDE, 'r2')), host: hostPart('r2')?.fields || null }
+
+    // ---- the drain: an entry before its part, even when the part's op is older
+    begin()
+    await signIn()
+    net.onLine = false
+    ops.clear()
+    const added = await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 40 }, { key: 'hr', value: 177 }], date: '2026-10-08' })
+    const partKey = `${ME}::${PERS}::${TC.entryPart}::${added.rkey}`
+    const partBefore = ops.get(partKey)
+    await new Promise((r) => setTimeout(r, 5))
+    await store.editRow(trackerOf(RIDE), rowOf(RIDE, added.rkey), { note: 'Windy' })
+    const entryOp = ops.get(`${ME}::${TC.entry}::${added.rkey}`)
+    SW.olderPart = { same: ops.get(partKey)?.id === partBefore?.id, older: (ops.get(partKey)?.ts || 0) < (entryOp?.ts || 0) }
+    // The entry's put keeps failing (retried): no part is sent, twice over.
+    pds.fail = { [TC.entry]: 502 }
+    pds.writes.length = 0
+    await drain()
+    await drain()
+    SW.failing = { sent: sentFor(added.rkey), tried: pds.tried.filter((t) => t[2] === added.rkey).length >= 2, left: [...ops.values()].filter((o) => o.rkey === added.rkey).map((o) => o.collection).sort(), onHost: !!hostPart(added.rkey) }
+    pds.fail = {}
+    pds.writes.length = 0
+    await drain()
+    SW.landed = { sent: sentFor(added.rkey), hr: hostPart(added.rkey)?.fields || null, note: hostEntry(added.rkey)?.note || null, left: ops.size }
+    // The same with ops as any writer might have queued them: a part older
+    // than its entry's op and than its tracker's put, an area's part older
+    // than its folder's put. Everything else keeps its place.
+    const FOLDER = `at://${ME}/${TC.folder}/home`
+    const fpRec = { $type: TC.folderPart, folder: FOLDER, members: [RIDE], createdAt: T0 }
+    begin()
+    await signIn()
+    pds.writes.length = 0
+    queueRaw(
+      rawOp('put', TC.entryPart, 'q1', 1000, { space: PERS, record: partRec('q1', [{ key: 'hr', value: 131 }]) }),
+      rawOp('put', TC.folderPart, 'home', 1001, { space: PERS, record: fpRec }),
+      rawOp('put', TC.entry, 'q1', 1002, { record: ent(RIDE, [{ key: 'km', value: 5 }], '2026-10-09') }),
+      rawOp('put', TC.dataset, 'ride', 1003, { record: rideRec }),
+      rawOp('put', TC.folder, 'home', 1004, { record: { $type: TC.folder, name: 'Home', visibility: 'unlisted', members: [RIDE], createdAt: T0, updatedAt: T0 } }),
+      rawOp('put', TC.entry, 'q2', 1005, { record: ent(RIDE, [{ key: 'km', value: 6 }], '2026-10-09') }),
+    )
+    await drain()
+    SW.rawOrder = pds.writes.map((w) => [w[2], w[3]])
+    // An area's part never goes while its folder's put keeps failing.
+    begin()
+    await signIn()
+    pds.writes.length = 0
+    pds.fail = { [TC.folder]: 502 }
+    queueRaw(
+      rawOp('put', TC.folderPart, 'home', 1000, { space: PERS, record: fpRec }),
+      rawOp('put', TC.folder, 'home', 1001, { record: { $type: TC.folder, name: 'Home', visibility: 'unlisted', members: [RIDE], createdAt: T0, updatedAt: T0 } }),
+    )
+    await drain()
+    await drain()
+    SW.folderFailing = { sent: pds.writes.map((w) => [w[2], w[3]]), left: [...ops.values()].map((o) => o.collection).sort() }
+    pds.fail = {}
+    await drain()
+    SW.folderLanded = { sent: pds.writes.map((w) => [w[2], w[3]]), left: ops.size }
+
+    // ---- a refused write never lands half
+    // A new row whose entry put is refused (a 400): its part op goes with it.
+    begin()
+    await signIn()
+    net.onLine = false
+    ops.clear()
+    const lost = await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 41 }, { key: 'hr', value: 178 }], date: '2026-10-10' })
+    pds.fail = { [TC.entry]: 400 }
+    pds.writes.length = 0
+    await drain()
+    pds.fail = {}
+    await settle()
+    SW.refusedNew = { sent: sentFor(lost.rkey), left: ops.size, onHost: [!!hostEntry(lost.rkey), !!hostPart(lost.rkey)], row: !!rowOf(RIDE, lost.rkey), held: held(lost.rkey) }
+    // An edit of r1 with a new private value, refused: the part keeps the stored value.
+    net.onLine = false
+    ops.clear()
+    await store.editRow(trackerOf(RIDE), rowOf(RIDE, 'r1'), { fields: [{ key: 'km', value: 11 }, { key: 'hr', value: 199 }] })
+    pds.fail = { [TC.entry]: 400 }
+    pds.writes.length = 0
+    await drain()
+    pds.fail = {}
+    await settle()
+    SW.refusedEdit = { sent: sentFor('r1'), left: ops.size, host: hostPart('r1')?.fields || null, hr: hrOf(rowOf(RIDE, 'r1')) }
+    // A delete of r1 refused: its part's delete goes with it, and the row comes back whole.
+    net.onLine = false
+    ops.clear()
+    await store.deleteRow(trackerOf(RIDE), rowOf(RIDE, 'r1'))
+    pds.fail = { [TC.entry]: 400 }
+    pds.writes.length = 0
+    await drain()
+    pds.fail = {}
+    await settle()
+    SW.refusedDel = { sent: sentFor('r1'), left: ops.size, onHost: [!!hostEntry('r1'), !!hostPart('r1')], joined: rowOf(RIDE, 'r1')?.part != null, hr: hrOf(rowOf(RIDE, 'r1')) }
+    // A part op queued BEFORE the refused entry put (it may follow an entry
+    // that already landed) is not taken with it.
+    pds.writes.length = 0
+    queueRaw(
+      rawOp('put', TC.entryPart, 'r2', 1000, { space: PERS, record: partRec('r2', [{ key: 'hr', value: 165 }]) }),
+      rawOp('put', TC.entry, 'r2', 1001, { record: ent(RIDE, [{ key: 'km', value: 13 }], '2026-10-02') }),
+    )
+    pds.fail = { [TC.entry]: 400 }
+    await drain()
+    pds.fail = {}
+    await settle()
+    SW.refusedOlder = { sent: sentFor('r2'), host: hostPart('r2')?.fields || null }
+    // A refused folder put takes its area's part op with it.
+    pds.writes.length = 0
+    queueRaw(
+      rawOp('put', TC.folder, 'home', 2000, { record: { $type: TC.folder, name: 'Home', visibility: 'unlisted', members: [RIDE], createdAt: T0, updatedAt: T0 } }),
+      rawOp('put', TC.folderPart, 'home', 2001, { space: PERS, record: fpRec }),
+    )
+    pds.fail = { [TC.folder]: 400 }
+    await drain()
+    pds.fail = {}
+    await settle()
+    SW.refusedFolder = { sent: pds.writes.filter((w) => w[3] === 'home').map((w) => [w[2], w[3]]), left: [...ops.values()].filter((o) => o.rkey === 'home').length, onHost: (spaces[PERS][TC.folderPart] || []).some(([k]) => k === 'home') }
   } catch (e) {
     SW.threw = e?.stack || String(e)
   } finally {
@@ -1274,8 +1450,9 @@ async function runPartCases(store) {
     pds.failParts = false
     ops.clear()
     await signIn()
-    // g1's delete is queued with the load; r9's after its entry's getRecord.
-    await until(() => partOps().length >= 2, 1000)
+    // g1's delete is queued with the load; r9 (its entry gone) is kept.
+    await until(() => partOps().length >= 1, 1000)
+    await tick()
     Q.sweepWhole = partOps()
     Q.sweepHeld = S().entryParts.map((p) => p.rkey).sort()
     net.onLine = true
@@ -1285,20 +1462,26 @@ async function runPartCases(store) {
     // ---- a row's part is queued after its entry
     await signIn()
     Q.order = await run(() => store.addRow(ride(), { fields: [{ key: 'km', value: 1 }, { key: 'hr', value: 141 }], date: '2026-10-06' }))
-    // …and stays after it when an edit or a visibility flip re-queues the
-    // entry and leaves the private values as they were: logged offline, then
-    // edited and flipped before anything drains (the final review's race: a
-    // part put first and left alone on the host is another device's sweep's).
+    // …and is still sent after it when an edit or a visibility flip
+    // re-queues the entry and leaves the private values as they were:
+    // logged offline, then edited and flipped before anything drains. The
+    // part's op is left as it was (older than the entry's now): the drain
+    // puts it after the entry (drainOrder).
     {
       net.onLine = false
       ops.clear()
       await store.addRow(ride(), { fields: [{ key: 'km', value: 2 }, { key: 'hr', value: 142 }], date: '2026-10-07' })
       const fresh = (S().entriesByTracker[RIDE] || []).find((e) => (e.value?.fields || []).some((f) => f.key === 'hr' && f.value === 142))
-      const sorted = () => [...ops.values()].sort((a, b) => a.ts - b.ts).filter((o) => o.rkey === fresh?.rkey).map((o) => o.collection)
+      const partOf = () => [...ops.values()].find((o) => o.collection === TC.entryPart && o.rkey === fresh?.rkey)
+      const entryOf = () => [...ops.values()].find((o) => o.collection === TC.entry && o.rkey === fresh?.rkey)
+      const partId = partOf()?.id
+      const kept = () => ({ same: partOf()?.id === partId, older: (partOf()?.ts || 0) < (entryOf()?.ts || 0) })
+      await new Promise((r) => setTimeout(r, 5))
       await store.editRow(ride(), fresh, { fields: [{ key: 'km', value: 3 }, { key: 'hr', value: 142 }], note: 'windy' })
-      Q.orderAfterEdit = sorted()
+      Q.orderAfterEdit = kept()
+      await new Promise((r) => setTimeout(r, 5))
       await store.setEntryVisibility(ride(), rowOf(fresh?.rkey), 'public')
-      Q.orderAfterFlip = sorted()
+      Q.orderAfterFlip = kept()
       pds.writes.length = 0
       net.onLine = true
       await store.flush()
@@ -1517,13 +1700,13 @@ async function runStoreCases(store) {
   const fieldsOf = (op) => (op?.record?.fields || []).map((f) => f.key)
 
   try {
-    // ---- a load: joined by rkey; the orphan r9 (its entry not found on the
-    // host, its tracker here) swept, the snapshot keeping the rest
+    // ---- a load: joined by rkey; the orphan r9 (its entry gone, its
+    // tracker here) kept and joined to nothing, never deleted
     P.signedOut = store.privatePartSpace()
     ops.clear()
     pds.writes.length = 0
     P.loaded = await signIn()
-    await until(() => !S().entryParts.some((p) => p.rkey === 'r9'), 1000)
+    await new Promise((r) => setTimeout(r, 300))
     P.swept = [
       ...[...ops.values()].filter((o) => o.collection === TC.entryPart).map((o) => [o.type, o.rkey, o.space]),
       ...pds.writes.filter((w) => w.collection === TC.entryPart).map((w) => [w.kind, w.rkey, w.space]),
@@ -1612,8 +1795,8 @@ async function runStoreCases(store) {
     await until(() => S().settledAt)
     P.drained = { sent: pds.writes.filter((w) => w.collection === TC.entryPart).length, said: toasts.map((t) => t.message), left: ops.size }
 
-    // ---- deleting a tracker: its parts, the orphan included (its entry
-    // read failing, so the load's sweep kept it: a failed read proves nothing)
+    // ---- deleting a tracker: its parts, the orphan included (a part whose
+    // entry is gone is kept, so deleting its tracker is what removes it)
     pds.failGet = true
     await signIn()
     P.orphanKept = S().entryParts.some((p) => p.rkey === 'r9')
@@ -2399,7 +2582,7 @@ async function runRouteCases(store) {
     RT.checkingPublic = await run(() => store.importWorkouts(trackerOf(RUNNING), [wo(rk('gpx:k', '2026-10-18T07:00:00.000Z'), '2026-10-18T07:00:00.000Z', [{ key: 'distance', value: 4000000 }], PUB('b'))], { now: at('2026-10-20T09:00:00Z') }))
     globalThis.__checkSpaces = READY
 
-    // ---- the parts not read this session: deleteRow and deleteTracker delete blind (never for Public routes)
+    // ---- the parts not read this session: deleteRow leaves the part; an import and deleteTracker delete blind (never for Public routes)
     pds.failParts = true
     mem.clear()
     await signIn()
@@ -2455,19 +2638,19 @@ else {
       eq([P.r1.part.space, P.r1.part.rkey], [PERS, 'r1'])
     })
     check('a row with no part has no part key', () => eq(['part' in P.r2, 'part' in P.l1], [false, false]))
-    check('the orphan part joins nothing; its entry not found on the host, it is swept', () => {
+    check('the orphan part joins nothing and is kept: its entry gone, it is never deleted', () => {
       eq(P.rows.includes('r9'), false)
-      eq(P.parts.map(([k]) => k).sort(), ['r1'])
-      eq(P.swept, [['delete', 'r9', PERS]])
+      eq(P.parts.map(([k]) => k).sort(), ['r1', 'r9'])
+      eq(P.swept, [])
     })
     check('read whole this session: partsAt is set', () => ok(Number.isFinite(P.partsAt), String(P.partsAt)))
     check('the snapshot keeps the parts and the joined rows, never partsAt', () => {
-      eq(P.cache.entryParts.map((p) => p.rkey).sort(), ['r1'])
+      eq(P.cache.entryParts.map((p) => p.rkey).sort(), ['r1', 'r9'])
       eq(P.cache.entriesByTracker[RIDE].find((e) => e.rkey === 'r1').value.fields.map((f) => f.key), ['km', 'hr', 'kcal'])
       eq('partsAt' in P.cache, false)
     })
     check('a failed part read holds the parts and the join, and the load still lands', () => {
-      eq(P.held.parts.sort(), ['r1'])
+      eq(P.held.parts.sort(), ['r1', 'r9'])
       eq([P.held.joined, P.held.partsAt === P.partsAt, P.held.moved], [true, true, true])
     })
     check('a cold start paints the joined rows; partsAt waits for this session', () => {
@@ -2582,7 +2765,7 @@ else {
   })
 
   group('the store: deleting a tracker deletes its parts', () => {
-    check('the parts, the orphan included (its entry read failed, so it was kept), in the personal space', () => {
+    check('the parts, the orphan included (kept while its tracker stood), in the personal space', () => {
       eq(P.orphanKept, true)
       const parts = P.delTracker.queued.filter(isPart)
       eq(parts.map((o) => [o.type, o.rkey, o.space]).sort(), [
@@ -2636,14 +2819,10 @@ if (!storeSkipped) {
     check('it ran', () => eq(Q.threw, undefined))
     check('a partial load (a tracker read failed) deletes none', () => eq(Q.sweepPartial, []))
     check('a load whose part read failed deletes none', () => eq(Q.sweepUnread, []))
-    check('a whole load deletes g1 (its tracker gone), then r9 (its tracker here, its entry not found on the host)', () =>
-      eq(Q.sweepWhole, [
-        ['delete', 'g1', PERS],
-        ['delete', 'r9', PERS],
-      ]))
-    check('…leaves them out of the store, and the personal space no longer holds them', () => {
-      eq(Q.sweepHeld, ['r1', 'r2'])
-      eq(Q.sweepLeft, ['r1', 'r2'])
+    check('a whole load deletes g1 (its tracker gone), never r9 (its tracker here, its entry gone)', () => eq(Q.sweepWhole, [['delete', 'g1', PERS]]))
+    check('…leaves g1 out of the store and the personal space, r9 kept in both', () => {
+      eq(Q.sweepHeld, ['r1', 'r2', 'r9'])
+      eq(Q.sweepLeft, ['r1', 'r2', 'r9'])
     })
   })
   group('the store: a row’s part is queued after its entry', () => {
@@ -2653,8 +2832,8 @@ if (!storeSkipped) {
       ok(e && p && p.ts > e.ts, `part ${p?.ts}, entry ${e?.ts}`)
     })
     check('and the entry reaches the server first', () => eq(Q.order.sent.map((w) => w.collection), [TC.entry, TC.entryPart]))
-    check('an edit keeping the private values queues the held part after the entry again', () => eq(Q.orderAfterEdit, [TC.entry, TC.entryPart]))
-    check('so does a visibility flip', () => eq(Q.orderAfterFlip, [TC.entry, TC.entryPart]))
+    check('an edit keeping the private values leaves the held part’s op as it was (older than the entry’s now)', () => eq(Q.orderAfterEdit, { same: true, older: true }))
+    check('so does a visibility flip', () => eq(Q.orderAfterFlip, { same: true, older: true }))
     check('the entry is sent first, and the part keeps its private value', () => {
       eq(Q.orderSent, [TC.entry, TC.entryPart])
       ok(Q.orderPartKept, 'the part on the host still holds hr 142')
@@ -3307,7 +3486,7 @@ if (!storeSkipped) {
       eq(puts(RT.oldNote)[0].record.note, 'Hilly')
       eq(puts(RT.oldVis)[0].record.visibility, 'unlisted')
       eq(RT.oldRow?.value?.route, RT.oldRoute)
-      eq(RT.oldDel.queued.map((o) => [o.type, o.collection, o.space]).sort(), [['delete', E, null], ['delete', PT, PERS]].sort(), 'private routes now: the delete reaches for a part blind')
+      eq(RT.oldDel.queued.map((o) => [o.type, o.collection, o.space]), [['delete', E, null]], 'private routes now, no part held: the entry’s delete alone (never blind)')
     })
     check('a copy carrying a route the stored entry never had is refused, and nothing changes', () => {
       eq(RT.forged.got, { ok: false })
@@ -3354,7 +3533,7 @@ if (!storeSkipped) {
     })
   })
 
-  group('the store: parts not read this session (blind deletes, never for Public routes)', () => {
+  group('the store: parts not read this session (deleteRow never blind; an import’s and deleteTracker’s blind deletes, never for Public routes)', () => {
     check('the parts were not read, c2 not joined', () => eq([RT.unread.partsAt, RT.unread.c2part], [null, false]))
     check('deleteRow with the parts unread leaves the part (an Undo finds it); on Public routes never', () => {
       eq(dels(RT.blindRow), [])
@@ -3416,37 +3595,79 @@ if (!storeSkipped) {
   })
 }
 if (!storeSkipped) {
-  const del = (rkey) => ['delete', PERS, TC.entryPart, rkey]
-  group('the store: a whole load sweeps the parts whose entry is gone (sweepPartsOfGoneRows)', () => {
+  const E = TC.entry
+  const PT = TC.entryPart
+  group('the store: a part whose entry is gone is kept and ignored (there is no sweep)', () => {
     check('it ran', () => eq(SW.threw, undefined))
-    check('getRecord finds the entry (another device’s put, not listed yet): the part is kept', () => {
-      eq(SW.race.asked, ['r2'])
+    check('an entry not listed yet (another device’s put): its part is kept, and no entry is asked about', () => {
+      eq(SW.race.asked, [])
       eq(SW.race.writes, [])
-      eq([SW.race.onHost, SW.race.held], [true, true])
+      eq([SW.race.onHost, SW.race.held, SW.race.joined], [true, true, false])
     })
-    check('getRecord fails (a 502): nothing deleted, the parts kept', () => {
-      eq(SW.failed.asked, ['c1', 'r2'])
-      eq(SW.failed.writes, [])
-      eq([SW.failed.onHost, SW.failed.held], [[true, true], [true, true]])
+    check('entries gone on the host: after a whole load their parts are kept, never joined, never deleted (a route-only part too)', () => {
+      eq(SW.gone, { asked: [], writes: [], onHost: [true, true], held: [true, true], rows: [false, false], partsAt: true })
     })
-    check('…and asked again on the next load, which deletes both (a route-only part too)', () => {
-      eq(SW.next.asked, ['c1', 'r2'])
-      eq(SW.next.writes, [del('c1'), del('r2')])
-      eq([SW.next.onHost, SW.next.held], [[false, false], [false, false]])
-      eq(SW.next.kept, [true, true], 'r1, whose entry is here, untouched')
-    })
-    check('a third load asks nothing', () => eq(SW.third.asked, []))
-    check('each part is asked once a session, not once a page: a second sign-in sweeps it again', () => {
-      eq([SW.firstSession.asked, SW.firstSession.onHost], [['r2'], false])
-      eq(SW.secondSession, { asked: ['r2'], writes: [del('r2')], onHost: false })
-    })
-    check('a row deleted here with the parts unread: no part delete, never swept this session', () => {
+    check('…and after more whole loads, r1 (its entry here) still joined', () =>
+      eq(SW.goneLater, { asked: [], writes: [], onHost: [true, true], held: [true, true], kept: [true, true, true] }))
+    check('…and in the next session, and on a cold sign-in', () => eq(SW.goneSessions, { asked: [], writes: [], onHost: [true, true], held: [true, true] }))
+    check('the entry back (another device’s Undo, landing late): the part joins it, its value whole', () => eq(SW.goneBack, { joined: true, hr: 160 }))
+    check('a row deleted here with the parts unread: no part delete, the part kept', () => {
       eq(SW.hereUnread, { partsAt: null, joined: false })
       eq(SW.hereSame, { partsAt: true, asked: [], writes: [], onHost: true })
       eq(SW.hereSame2, { asked: [], onHost: true })
     })
     check('…so its Undo finds the part joined again', () => eq(SW.hereUndo, { joined: true, hr: 150, onHost: true }))
-    check('…and the next session’s sweep deletes it once the entry is gone', () => eq(SW.nextSession, { asked: ['r1'], writes: [del('r1')], onHost: false, held: false }))
+    check('…and with no Undo, the next session keeps it too', () => eq(SW.nextSession, { asked: [], writes: [], onHost: true, held: true }))
+  })
+  group('the store: deleteRow deletes only a part it holds (never blind)', () => {
+    check('the parts read whole, a row whose part this device doesn’t hold', () => eq(SW.notHeld, { partsAt: true, row: true, joined: false, held: false }))
+    check('deleteRow queues only the entry’s delete', () => eq(SW.notHeldDel, [['delete', E, 'r7', null]]))
+    check('…the host keeps the part', () => eq(SW.notHeldHost, { entry: false, part: [{ key: 'hr', value: 171 }] }))
+    check('…so Undo puts the entry back alone, and a whole load joins the part, its value whole', () => {
+      eq(SW.notHeldUndo, [['put', E, 'r7', null]])
+      eq(SW.notHeldBack, { joined: true, hr: 171 })
+    })
+    check('a part held only in the parts list (its row the public entry alone): deleted with the row', () => {
+      eq(SW.listed, { joined: false, held: true, fields: ['km'] })
+      eq(SW.listedDel.sort(), [['delete', E, 'r2', null], ['delete', PT, 'r2', PERS]].sort())
+    })
+    check('…and its Undo puts that part back', () => {
+      eq(SW.listedUndo.sort(), [['put', E, 'r2', null], ['put', PT, 'r2', PERS]].sort())
+      eq(SW.listedBack, { joined: true, hr: 160, host: [{ key: 'hr', value: 160 }] })
+    })
+  })
+  group('the store: the drain sends a part only after the write it follows', () => {
+    check('a note-only edit leaves the part’s op as it was, older than the entry’s now', () => eq(SW.olderPart, { same: true, older: true }))
+    check('while the entry’s put keeps failing, no part is sent and both wait', () =>
+      eq(SW.failing, { sent: [], tried: true, left: [E, PT], onHost: false }))
+    check('then the entry is sent first, the part after it, the private value whole', () => {
+      eq(SW.landed.sent, [['put', E], ['put', PT]])
+      eq([SW.landed.hr, SW.landed.note, SW.landed.left], [[{ key: 'hr', value: 177 }], 'Windy', 0])
+    })
+    check('ops queued in any order: a part after its entry and its tracker, an area’s part after its folder, the rest in place', () =>
+      eq(SW.rawOrder, [
+        [E, 'q1'],
+        [TC.dataset, 'ride'],
+        [PT, 'q1'],
+        [TC.folder, 'home'],
+        [TC.folderPart, 'home'],
+        [E, 'q2'],
+      ]))
+    check('an area’s part never goes while its folder’s put keeps failing', () => {
+      eq(SW.folderFailing, { sent: [], left: [TC.folder, TC.folderPart] })
+      eq(SW.folderLanded, { sent: [[TC.folder, 'home'], [TC.folderPart, 'home']], left: 0 })
+    })
+  })
+  group('the store: a refused write never lands half', () => {
+    check('a new row’s entry put refused: its part op is dropped too, nothing on the host or in the store', () =>
+      eq(SW.refusedNew, { sent: [], left: 0, onHost: [false, false], row: false, held: false }))
+    check('an edit refused: the new private value is not sent, the part keeps the stored one', () =>
+      eq(SW.refusedEdit, { sent: [], left: 0, host: [{ key: 'hr', value: 150 }], hr: 150 }))
+    check('a delete refused: its part’s delete is dropped, and the row comes back whole', () =>
+      eq(SW.refusedDel, { sent: [], left: 0, onHost: [true, true], joined: true, hr: 150 }))
+    check('a part op queued before the refused entry put (it may follow an entry that landed) is still sent', () =>
+      eq(SW.refusedOlder, { sent: [['put', PT]], host: [{ key: 'hr', value: 165 }] }))
+    check('a refused folder put drops its area’s part op', () => eq(SW.refusedFolder, { sent: [], left: 0, onHost: false }))
   })
 }
 group('copy (spec §7, the honesty rule)', () => {

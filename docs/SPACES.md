@@ -275,9 +275,22 @@ writes exactly what it always did.
   device: a refused write leaves the store's row and the snapshot as they
   were, so a retry is measured against what is actually stored, and a
   refused Undo or revert puts back the row as last stored instead.
-- **The part is queued after its entry** (its op's `ts` is later), so the
-  drain sends the entry first and a part never names an entry the server
-  hasn't been sent.
+- **The part is sent after its entry, always.** It is queued after it (its
+  op's `ts` is later), and the drain enforces the order itself whatever
+  queued the ops (`trackerStore#drainOrder`): a part op (put or delete)
+  goes after every queued op on its public entry (the same rkey) and, for a
+  put, on the tracker it names, however old the part's op is (an edit or a
+  visibility flip that re-queues the entry leaves the part's op as it was).
+  The drain stops at a retried failure, so a part is never sent while its
+  entry's write is unsent.
+- **A refused write never lands half.** When the server turns an entry's
+  put or delete down for good (a 4xx) and the drain drops it, the same
+  rkey's part ops queued at or after it are dropped too (an older part op
+  may follow an entry that already landed, so it stays; and none are
+  dropped while a newer write of that entry is queued, which they then
+  follow). The reload then shows the row as stored: a refused edit's new
+  private value is never put beside the old entry, and a refused delete
+  never takes the part from the entry still there.
 - **Imports split the same way** (`trackerStore#importWorkouts`, P8.6):
   each workout read from a GPX or FIT file is a form row with its own
   deterministic rkey, split by `splitRow(tracker, fields, { route,
@@ -324,7 +337,12 @@ without one has no `part` key. Every write that re-puts a row, and every
 broadcast surface, starts from `publicValueOf(row)` or `unjoinRow(row)`,
 never from `row.value`.
 
-- A part whose entry is gone joins nothing. A failed part read keeps the parts
+- A part whose entry is gone joins nothing, and is never deleted for it:
+  it stays in the personal space and in `state.entryParts`, read by
+  nothing (the owner's rule is never to lose a private value; an orphaned
+  part is private and harmless, and its entry may still come: another
+  device's Undo, or an entry write on its way). Deleting its tracker
+  removes it. A failed part read keeps the parts
   the store held, never marks the load partial and never stamps `partsAt`.
 - A part read never counts toward a space's fail streak (`SPACE_FAIL_LIMIT`):
   a part read that keeps failing (a declaration not yet republished, a grant
@@ -336,15 +354,6 @@ never from `row.value`.
   personal space couldn't be reached), and leaves them out of the store. A
   partial load, or one whose part read failed, deletes none: a tracker not
   read is never a tracker gone.
-- After a whole load, a part whose tracker is here but whose entry isn't (a
-  row deleted where its part couldn't be reached, or before the parts were
-  read) is checked with the host (`com.atproto.repo.getRecord` on the
-  entry): a part is put after its entry, so an entry not found once the part
-  was read is gone, not on its way from another device. Only then is the
-  part left out of the store and deleted (`trackerStore#sweepPartsOfGoneRows`),
-  never for a row with a write of this device's still in flight or one
-  deleted here this session (its Undo may yet come), each part asked about
-  once a session, a few a load. A read that fails proves nothing.
 - What the owner's goals may assume is `getPartsState()` (`{ read,
   reachable }`, a stable frozen object, and `usePartsState()`): a goal over a
   private column, a project step linked to one, and a tracker's Export and
@@ -355,16 +364,16 @@ never from `row.value`.
 
 ### Deletes
 
-Deleting a row deletes its part: the one joined in or listed, else, for a
-form with a private column (or a workout whose routes are private), once
-the parts were read whole this session, a blind delete in the personal
-space (a part that isn't there is no failure). Undo puts both back as they
-were stored. Before that read no part delete is queued, since Undo couldn't
-put back a part this device hasn't seen: the part stays where it is, so an
-Undo (or a check-in's revert) finds it joined again, and the sweep below
-deletes it once its entry is gone. Deleting a tracker deletes every part
-naming it, orphans included, and while the parts aren't read whole this
-session, a blind delete for each of its other rows.
+Deleting a row deletes its part only when the store holds it (joined into
+the row, or in `state.entryParts`), and remembers it with the row, so Undo
+puts both back as they were stored. A part the store doesn't hold is never
+deleted blind, since Undo could put back only a part this device has seen:
+where spaces don't work here, before the parts are read whole this
+session, or for a part made on another device since, the part stays where
+it is, so an Undo (or a check-in's revert) finds it joined again. With no
+Undo it is an orphan (above), kept and read by nothing. Deleting a tracker
+deletes every part naming it, orphans included, and while the parts aren't
+read whole this session, a blind delete for each of its other rows.
 
 ### Where spaces stop working
 
@@ -542,6 +551,12 @@ the part is read, its own order wins.
   anywhere else, are refused before anything changes ("A change that would
   have made private space data public wasn’t saved."), and the drain drops
   either if one is ever queued.
+- **The part is sent after its folder, always** (`trackerStore#drainOrder`):
+  a part op goes after every queued op on its folder (the same rkey),
+  whatever their stamps, and never while the folder's write keeps failing.
+  A folder write refused for good (a 4xx) takes the part ops queued at or
+  after it with it, so the area is never half written; the reload shows it
+  as stored.
 
 ### Reads
 
@@ -583,7 +598,11 @@ space takes it out of every area whose part lists it (`areasContaining`),
 and deleting a challenge, or leaving someone else's, takes it out of every
 area that holds it (`trackerStore#dropFromAreas`). After a whole load, a
 part whose folder is gone (a folder deleted on another device:
-`areas.js#partsOfGoneFolders`) is deleted, once a session.
+`areas.js#partsOfGoneFolders`) is deleted, once a session. A known gap: an
+area deleted where its part isn't read yet keeps the part, and another
+device's whole load meanwhile may sweep it, so an Undo after that brings
+the area back with its public members only (its private trackers would
+need adding again; the trackers themselves are untouched).
 
 ### Where spaces stop working
 

@@ -400,7 +400,7 @@ means it returns a Promise. Every write is OFF unless marked NET.
 | `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
 | `load()` async | reads every collection in parallel. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles, resolves a pending referrer and forward-syncs connected trackers. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load (pull to refresh) | NET |
-| `flush()` → Promise | drains the outbox oldest `ts` first; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
+| `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good drops its part ops queued at or after it; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
 | `syncConnectedTracker(t, { history = false })` async → `{ ok, capped?, changed? }` | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker | NET |
 | `startForegroundResync()`, `useForegroundResync()` | §1.3 | |
 
@@ -551,7 +551,7 @@ exactly what a folder always did.
 | `setAreaMembers(folder, order)` async → `{ ok, refused }` | **the** write of an area's whole ordered member list: `order` holds its public members and its personal-space trackers (start from `areaMembersOf(folder).order`, which keeps the members a screen doesn't draw in their slots). `areas.js#splitMembers` by `privatePartSpace()`: the folder gets the public subsequence (written only when it changed), the part the whole order (when it changed and `areaGateFor` is `'ready'`; its own outbox op, keyed `did::space::folderPart::rkey`), a part held is deleted once no member is private, and with no part space (`'keep'`) only the folder is written and the part is left as it is. A personal-space tracker added while the gate is `'loading'` or `'unavailable'` is left out and toasted (`areas.js#privateUnsavedWords`, its name in `refused`), a group-space one with `LEAK_REFUSED.folder`. A folder in a space (a descriptor) is written as before |
 | `updateFolder(folder, fields)` async → `{ ok, refused }` for an area written through the split | an area's `members` in `fields` are its whole order (setAreaMembers' write, the name and description with it; a plain area given no space member is written as a folder always was); without them only the folder is written and the part is untouched, unless the folder was written before the leak rule and names a personal-space tracker: then its whole order goes through the split, moving it to the part where the gate is `'ready'`, else the edit is refused and said (`privateUnsavedWords`). An emptied description is taken off |
 | `toggleFolderMember(folder, uri)` | toggled in the joined order (a new one at the end), so the part's trackers keep their places; a tracker's settings and New tracker choose its areas through it. A plain area (no part held, no space named) given a public member keeps the raw write it had before P8.4 (a gone tracker or a board it lists keeps its place) |
-| `deleteFolder(folder)` async → `{ folder, part }` | the folder and its part, only where `areaGateFor` is `'ready'`: the one held, else (the parts read whole this session) a delete of one made on another device (one that isn't there is no failure). Before the parts are read no part delete is queued (the sweep after a whole load deletes it), and where spaces don't work only this device's copy is dropped. Its trackers stay. The result is the Undo's |
+| `deleteFolder(folder)` async → `{ folder, part }` | the folder and its part, only where `areaGateFor` is `'ready'`: the one held, else (the parts read whole this session) a delete of one made on another device (one that isn't there is no failure). Before the parts are read no part delete is queued (the sweep after a whole load deletes it once its folder is gone: an Undo after that brings the area back with its public members only, a known gap), and where spaces don't work only this device's copy is dropped. Its trackers stay. The result is the Undo's |
 | `restoreArea({ folder, part })` async → folder | Undo of a delete: the folder back at its rkey (createdAt kept), its part where one was held and the personal space can be written, each put under the key its delete was queued with; where spaces don't work the copy held here comes back, never queued |
 | `deleteTracker`, `deleteChallenge`, `leaveChallenge` | take the tracker or challenge out of every area holding it (`trackerStore#dropFromAreas`; `leaveChallenge` only for someone else's challenge, since one of yours stays in your areas): a plain area by its raw members as before P8.4, any other through `setAreaMembers`' split |
 | `folderPartOf(folder)` | the part row the store holds (`state.folderParts`), or null |
@@ -753,19 +753,19 @@ splits:
   when its values change, deletes it when none are left. Only when writable
   (`privatePartSpace()` set, and the row carries its part or `state.partsAt`
   is set); otherwise every private value stays where it was.
-- `deleteRow` deletes the part it knows (joined in or listed); `restoreEntry`
-  (Undo) puts both back. For a form with a private column (or a workout whose
-  routes are private) whose part isn't known, the blind delete in the
-  personal space happens only once the parts were read whole this session
-  (`state.partsAt`); before that no part delete is queued, so the part stays
-  where it is and `restoreEntry` and a check-in's revert find it joined
-  again. After a whole load, a part whose tracker is here and whose entry
-  isn't is confirmed with the host (`com.atproto.repo.getRecord` on the
-  entry) and only then left out and deleted
-  (`trackerStore#sweepPartsOfGoneRows`: never a row with a write in flight or
-  one deleted here this session; a read that fails proves nothing and is
-  asked again on a later load). `deleteTracker` deletes every part naming
-  the tracker.
+- `deleteRow` deletes a part only when the store holds it (joined in or
+  listed) and remembers it with the row; `restoreEntry` (Undo) puts both
+  back. A part the store doesn't hold is never deleted blind: it stays where
+  it is, so `restoreEntry` and a check-in's revert find it joined again. A
+  part whose entry is gone is kept after a whole load, never joined and
+  never deleted (no sweep: an orphaned part is private and read by
+  nothing). `deleteTracker` deletes every part naming the tracker.
+- The drain (`trackerStore#drainOrder`) sends a part op after every queued
+  op on its public entry and on the tracker it names (an area's part after
+  its folder's), whatever their stamps, and never while that write keeps
+  failing; an entry (or folder) write refused for good drops its part ops
+  queued at or after it (`partsRiding`), and the reload shows the row as
+  stored.
 - A form with no private column, and a tracker in a space, writes exactly as
   before. The backstops: enqueue refuses a part bound anywhere but the
   personal space, and an entry gaining a private value its stored entry
