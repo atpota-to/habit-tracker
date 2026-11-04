@@ -9,7 +9,13 @@
  * part, what a broadcast surface and someone else read, a total's and a
  * metric's most private input and the editor's reading line, challenges,
  * templates, cleaning a record, the input locks, and rule 1 (a tracker with
- * no column visibility comes back untouched, the same objects).
+ * no column visibility comes back untouched, the same objects). Then a
+ * workout's routes (P8.6, D-28): where they go in effect, a new row's route
+ * placed by the split (public in the entry, trimmed; private in the part;
+ * none where the part can't be written, with a flag), the part that holds
+ * one, the join that never puts it in the row's value, an edit that never
+ * moves it, what a broadcast surface and someone else read, the enqueue
+ * backstop, the hold, and rule 1 for a workout without routes.
  *
  *   node scripts/check-private-fields.mjs     → exits 0, prints a line per group
  */
@@ -19,6 +25,8 @@ import * as P from '../src/utils/fieldPrivacy.js'
 import { SPACE_TYPES, SPACE_COLLECTIONS, PERSONAL_SKEY, spaceAcceptsCollection } from '../src/constants/spaces.js'
 import { TRACKER_COLLECTIONS } from '../src/services/trackerService.js'
 import { buildSpaceUri, buildSpaceRecordUri, isSpaceUri } from '../src/utils/spaceUri.js'
+import * as R from '../src/utils/route.js'
+import { ROUTE_VISIBILITIES } from '../src/utils/workout.js'
 
 let failures = 0
 let checks = 0
@@ -603,6 +611,379 @@ group('the owner’s figures over private columns: read, waiting or unavailable 
   eq(P.privatePartsHold(strength, [entryRow(strength, '3ks', [])], { reachable: false }), null, 'no private column: nothing')
   eq(P.privatePartsHold(spaceRide, [], { reachable: false }), null, 'a tracker in a space: nothing')
   eq(P.privatePartsHold(null, null, { reachable: false }), null, 'no tracker yet: nothing')
+})
+
+// ---- routes (P8.6, D-28) ----------------------------------------------------------------------------------------------
+
+const WCOLS = [
+  { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 },
+  { key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 },
+  { key: 'hr', label: 'Average heart rate', type: 'number', unit: 'bpm', scale: 0 },
+]
+const HR_PRIVATE = WCOLS.map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f))
+// A Running workout whose routes are `routes` ('public', 'private', or null: off).
+const workout = (routes, over = {}, valueOver = {}) => ({
+  substrate: 'dataset',
+  uri: `at://${ME}/to.atpota.tracker.dataset/3kwrun`,
+  ...over,
+  value: {
+    $type: 'to.atpota.tracker.dataset',
+    name: 'Running',
+    inputMethod: 'form',
+    entryMode: 'workout',
+    sport: 'run',
+    ...(routes ? { routes: { visibility: routes } } : {}),
+    visibility: 'public',
+    fields: WCOLS,
+    createdAt: '2026-10-01T08:00:00Z',
+    ...valueOver,
+  },
+})
+const dsUri = (rkey) => `at://${ME}/to.atpota.tracker.dataset/${rkey}`
+const pubRun = workout('public', { uri: dsUri('3kwpub') })
+const privRun = workout('private')
+const offRun = workout(null, { uri: dsUri('3kwoff') })
+const unknownRun = workout(null, { uri: dsUri('3kwunk') }, { routes: { visibility: 'friends' } })
+// Private routes and a private column (heart rate); public routes and one.
+const privHrRun = workout('private', { uri: `at://${ME}/to.atpota.tracker.dataset/3kwhr` }, { fields: HR_PRIVATE })
+const pubHrRun = workout('public', { uri: `at://${ME}/to.atpota.tracker.dataset/3kwph` }, { fields: HR_PRIVATE })
+const spaceRun = workout('public', { uri: buildSpaceRecordUri(GROUP, ME, 'to.atpota.tracker.dataset', '3kswrun'), space: GROUP })
+// A plain form that says it keeps routes: never (routes are a workout's).
+const routedRide = tracker({}, { routes: { visibility: 'public' } })
+
+// An 8.5 km loop, every point with its time, height and heart rate (what a
+// parsed file holds in memory, and nothing here may store).
+const TRACK = Array.from({ length: 401 }, (_, i) => {
+  const a = (i / 400) * 2 * Math.PI
+  return { lat: 51.5 + 0.012 * Math.sin(a), lon: -0.12 + 0.02 * (1 - Math.cos(a)), ele: 20 + (i % 7), hr: 140 + (i % 11), time: new Date(Date.UTC(2026, 10, 2, 7, 0, i * 7)).toISOString() }
+})
+const PUB = R.storedRoute(TRACK, 'public')
+const PRIV = R.storedRoute(TRACK, 'private')
+const runFields = (n = 1) => [
+  { key: 'distance', value: 8541000 + n },
+  { key: 'moving', value: 2700 + n },
+  { key: 'hr', value: 150 + n },
+]
+const publicRunFields = (n = 1) => runFields(n).filter((fv) => fv.key !== 'hr')
+// A part as the store writes it, through partFor (a route-only one has fields: []).
+const routePartRow = (t, rkey, fields, route) => ({
+  uri: buildSpaceRecordUri(PERSONAL, ME, P.PART_COLLECTION, rkey),
+  cid: `pcid-${rkey}`,
+  rkey,
+  space: PERSONAL,
+  value: P.partFor({ rkey }, fields, { did: ME, trackerUri: t.uri, now: '2026-11-02T18:00:00.000Z', route }),
+})
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
+const holds = (x, route) => JSON.stringify(x ?? null).includes(route.polyline)
+const withoutRoute = (v) => {
+  const { route: _r, ...rest } = v
+  return rest
+}
+
+group('routes: where a workout’s go, in effect (P8.6)', () => {
+  const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.${n}.json`, 'utf8'))
+  eq(ROUTE_VISIBILITIES, ['public', 'private'], 'two places a route may go')
+  eq(lex('dataset').defs.routeSettings.properties.visibility.knownValues, ROUTE_VISIBILITIES, 'the dataset #routeSettings knownValues are the model’s')
+  eq(lex('entryPart').defs.main.record.properties.route.ref, 'to.atpota.tracker.entry#route', 'the part’s route is the entry’s #route')
+  ok(lex('entryPart').defs.main.record.required.includes('fields'), 'a part still requires fields (one holding only a route writes [])')
+  eq(Object.keys(lex('entry').defs.route.properties), ['polyline', 'trimmed'], 'the #route def takes only the line and what was cut')
+
+  eq(P.routeVisibility(pubRun), 'public', 'public routes')
+  eq(P.routeVisibility(privRun), 'private', 'private routes')
+  eq(P.routeVisibility(offRun), null, 'absent: off')
+  eq(P.routeVisibility(unknownRun), null, 'a setting the app doesn’t know reads off')
+  eq(P.routeVisibility(routedRide), null, 'a plain form never keeps routes')
+  eq(P.routeVisibility(run), null, 'a number tracker')
+  eq(P.routeVisibility(spaceRun), null, 'a tracker in a space: routes aren’t offered there')
+  eq(P.routeVisibility({ substrate: 'dataset', space: null, value: { ...pubRun.value, visibility: 'space' } }), null, 'a draft headed for a space')
+  eq(P.routeVisibility({ ...pubRun, value: { ...pubRun.value, visibility: 'unlisted' } }), 'public', 'an unlisted workout’s public routes still ride the public entry')
+  eq(P.routeVisibility(null), null, 'no tracker')
+
+  ok(P.hasPrivateRoutes(privRun) && P.hasPrivateRoutes(privHrRun), 'private routes')
+  ok(![pubRun, offRun, unknownRun, spaceRun, routedRide, strength, null].some(P.hasPrivateRoutes), 'nothing else keeps routes in the parts')
+  ok(!P.hasPrivateColumns(privRun), 'private routes are not a private column (History, metric tiles and exports read that)')
+  ok([privRun, privHrRun, pubHrRun, ride].every(P.writesParts), 'a private column or private routes: rows may have parts')
+  ok(![pubRun, offRun, spaceRun, strength, run].some(P.writesParts), 'routes off or public and no private column: no part, never a blind part delete')
+
+  eq(Object.keys(P.ROUTE_HOLD_WORDS), ['unavailable', 'loading'], 'the two reasons a private route isn’t there')
+  ok(/no route is saved/.test(P.ROUTE_HOLD_WORDS.unavailable), 'where the part can’t be written, it says no route is saved')
+  for (const s of Object.values(P.ROUTE_HOLD_WORDS)) {
+    ok(!/—/.test(s) && !/encrypt/i.test(s), `no em dash, never encrypted: ${s}`)
+    ok(/^[A-Z]/.test(s) && /\.$/.test(s) && s.slice(1) === s.slice(1).toLowerCase(), `a sentence, sentence case: ${s}`)
+  }
+})
+
+group('a split places a new row’s route by its tracker’s routes', () => {
+  ok(isObj(PUB) && isObj(PRIV), 'the loop keeps a route both ways')
+  eq(Object.keys(PUB), ['polyline', 'trimmed'], 'a public route: the line and what was cut, nothing else')
+  eq(Object.keys(PRIV), ['polyline'], 'a private route: the line alone')
+  const f = runFields(1)
+  for (const t of [pubRun, privRun, offRun, privHrRun, spaceRun]) {
+    eq(Object.keys(P.splitRow(t, f)), ['entryFields', 'partFields'], `no route given: P8.3’s two keys (${t.uri})`)
+    eq(Object.keys(P.splitRow(t, f, { route: null })), ['entryFields', 'partFields'], `route null: the same (${t.uri})`)
+    eq(Object.keys(P.splitRow(t, f, { route: undefined, partWritable: false })), ['entryFields', 'partFields'], `route undefined: the same (${t.uri})`)
+  }
+
+  const pub = P.splitRow(pubRun, f, { route: PUB })
+  eq(pub, { entryFields: f, partFields: [], entryRoute: PUB }, 'public: the trimmed route rides the entry')
+  ok(pub.entryFields === f, 'no private column: the fields as they came')
+  ok(pub.entryRoute !== PUB, 'the route is copied, never the caller’s object')
+  eq(P.splitRow(pubRun, f, { route: PRIV }), { entryFields: f, partFields: [], routeDropped: 'untrimmed' }, 'public and a route that isn’t trimmed: never written public')
+  eq(P.splitRow(pubRun, f, { route: { polyline: PUB.polyline, trimmed: 100 } }).routeDropped, 'untrimmed', 'cut less than 500 m: never written public')
+  eq(P.splitRow(privRun, f, { route: PRIV }), { entryFields: f, partFields: [], partRoute: PRIV }, 'private: the part gets it, the entry none')
+  eq(P.splitRow(privRun, f, { route: PRIV, partWritable: false }), { entryFields: f, partFields: [], routeDropped: 'unavailable' }, 'private where the part can’t be written: no route anywhere, and a flag to word')
+  eq(P.splitRow(privRun, f, { route: PUB, partWritable: false }).routeDropped, 'unavailable', 'never falls back to the public entry, even with a trimmed route')
+  eq(P.splitRow(offRun, f, { route: PUB }).routeDropped, 'off', 'off: no route')
+  eq(P.splitRow(unknownRun, f, { route: PUB }).routeDropped, 'off', 'a setting the app doesn’t know: no route')
+  eq(P.splitRow(routedRide, rideFields(1), { route: PUB }).routeDropped, 'off', 'a plain form: no route')
+  eq(P.splitRow(spaceRun, f, { route: PUB }).routeDropped, 'space', 'a tracker in a space: no route')
+  eq(P.splitRow({ ...pubRun, value: { ...pubRun.value, visibility: 'space' } }, f, { route: PUB }).routeDropped, 'space', 'a draft headed for a space: no route')
+
+  const bad = [
+    ['a full track’s points', { ...PUB, points: TRACK }],
+    ['its times', { polyline: PRIV.polyline, times: TRACK.map((p) => p.time) }],
+    ['a point count', { polyline: PRIV.polyline, count: 401 }],
+    ['a malformed line', { polyline: 'x', trimmed: 500 }],
+    ['a line that isn’t a string', { polyline: 42 }],
+    ['a negative trim', { polyline: PUB.polyline, trimmed: -1 }],
+    ['a fractional trim', { polyline: PUB.polyline, trimmed: 500.5 }],
+    ['a line too long for the lexicon', { polyline: '_p~iF~ps|U'.repeat(800) }],
+    ['a string', PUB.polyline],
+  ]
+  for (const [why, route] of bad) {
+    const s = P.splitRow(pubRun, f, { route })
+    eq(s.routeDropped, 'invalid', `not a route’s shape, ${why}: dropped`)
+    ok(!('entryRoute' in s) && !('partRoute' in s), `nor placed anywhere (${why})`)
+    eq(P.splitRow(privRun, f, { route }).routeDropped, 'invalid', `nor in the part (${why})`)
+  }
+
+  const both = P.splitRow(privHrRun, f, { route: PRIV })
+  eq(both.entryFields.map((x) => x.key), ['distance', 'moving'], 'private routes and a private column: the entry’s values')
+  eq(both.partFields.map((x) => x.key), ['hr'], 'the part’s values')
+  eq(both.partRoute, PRIV, 'and the part’s route')
+  ok(!('entryRoute' in both) && !holds(both.entryFields, PRIV), 'the entry gets none of it')
+  const pubHr = P.splitRow(pubHrRun, f, { route: PUB })
+  eq([pubHr.entryFields.map((x) => x.key), pubHr.partFields.map((x) => x.key), pubHr.entryRoute], [['distance', 'moving'], ['hr'], PUB], 'public routes and a private column: the route in the entry, the value in the part')
+
+  for (const s of [pub, both, pubHr, P.splitRow(privRun, f, { route: PRIV, partWritable: false }), P.splitRow(offRun, f, { route: PUB })]) {
+    ok(Object.values(s).every((v) => v != null), `never a null-valued key: ${Object.keys(s).join(', ')}`)
+  }
+
+  // The trim, measured on the DECODED stored line against the original track.
+  const dec = R.decodePolyline(pub.entryRoute.polyline)
+  const start = TRACK[0]
+  const end = TRACK[TRACK.length - 1]
+  ok(dec.length >= 2 && dec.every((p) => R.haversine(p, start) >= R.ROUTE_TRIM_METRES && R.haversine(p, end) >= R.ROUTE_TRIM_METRES), 'no stored point of the public route is within 500 m of the track’s start or end')
+  ok(!holds(pub, { polyline: PRIV.polyline }), 'the public route is not the whole line')
+  ok(!JSON.stringify([pub, both, pubHr]).includes(TRACK[0].time), 'no time of the track is in any split')
+})
+
+group('the part record carries a private route', () => {
+  const rkey = '3kwr1'
+  const entry = entryRow(privRun, rkey, publicRunFields(1))
+  const at = { did: ME, trackerUri: privRun.uri, now: NOW }
+  const only = P.partFor({ rkey, value: entry.value }, [], { ...at, route: PRIV })
+  eq(Object.keys(only), ['$type', 'entry', 'tracker', 'fields', 'route', 'createdAt'], 'fields, then the route, then createdAt')
+  eq(only.fields, [], 'a part holding only a route writes fields: [] (the lexicon requires the key)')
+  eq(only.route, PRIV, 'the private route, whole')
+  ok(only.route !== PRIV, 'copied, never the caller’s object')
+  eq([only.entry, only.tracker, only.createdAt], [`at://${ME}/${ENTRY}/${rkey}`, privRun.uri, NOW.toISOString()], 'it names its public entry and tracker')
+  ok(!namesSpace(only), 'and no space')
+  const asRow = { uri: buildSpaceRecordUri(PERSONAL, ME, P.PART_COLLECTION, rkey), rkey, space: PERSONAL, value: only }
+  ok(P.isPartRow(asRow, { did: ME }), 'a route-only part is a well-formed part')
+  eq(Object.keys(P.partFor({ rkey, value: entry.value }, [{ key: 'hr', value: 151 }], { ...at, route: PRIV })), ['$type', 'entry', 'tracker', 'fields', 'route', 'createdAt'], 'values and a route: the same order')
+  eq(Object.keys(P.partFor({ rkey, value: entry.value }, [{ key: 'hr', value: 151 }], at)), ['$type', 'entry', 'tracker', 'fields', 'createdAt'], 'no route: P8.3’s part, key for key')
+  eq(P.partFor({ rkey, value: entry.value }, [], at), null, 'no values and no route: no part')
+  eq(P.partFor({ rkey, value: entry.value }, [], { ...at, route: null }), null, 'route null and no values: no part')
+  eq(P.partFor({ rkey, value: entry.value }, [], { ...at, route: { ...PRIV, times: [TRACK[0].time] } }), null, 'a route carrying the track’s times is never written')
+  eq(P.partFor({ rkey, value: entry.value }, [], { ...at, trackerUri: spaceRun.uri, route: PRIV }), null, 'a part never names a space tracker')
+
+  const edited = P.partFor({ rkey, value: entry.value }, [], { ...at, now: LATER, prior: only })
+  eq(edited.route, PRIV, 'an edit keeps the prior part’s route (it never moves)')
+  eq([edited.createdAt, edited.updatedAt], [only.createdAt, LATER.toISOString()], 'keeping createdAt and stamping updatedAt')
+  eq(Object.keys(edited), ['$type', 'entry', 'tracker', 'fields', 'route', 'createdAt', 'updatedAt'], 'in the record’s order')
+  eq(P.partFor({ rkey, value: entry.value }, [{ key: 'hr', value: 152 }], { ...at, prior: only }).route, PRIV, 'an edit with values keeps it too')
+  eq(P.partFor({ rkey, value: entry.value }, [], { ...at, prior: only, route: null }), null, 'route null drops it: with no values, no part')
+  ok(!('route' in P.partFor({ rkey, value: entry.value }, [{ key: 'hr', value: 152 }], { ...at, prior: only, route: null })), 'route null with values: the part without it')
+  eq(P.partFor({ rkey, value: entry.value }, [], { ...at, prior: { ...only, route: { polyline: 'x' } } }), null, 'a malformed prior route is never carried')
+})
+
+group('joining: a private route stays on the part, never in the row’s value', () => {
+  const rkey = '3kwr1'
+  const entry = entryRow(privRun, rkey, publicRunFields(1))
+  const part = routePartRow(privRun, rkey, [], PRIV)
+  const joined = P.joinPart(entry, part, privRun)
+  ok(joined.value === entry.value, 'a part with no values: the value is the entry’s own, the same object')
+  ok(!('route' in joined.value), 'the private route never enters the row’s value')
+  eq(joined.part.entryFields, entry.value.fields, 'the part carries the entry’s own fields')
+  eq(P.routeOf(joined), PRIV, 'the owner reads it through routeOf')
+  ok(P.routeIsPrivate(joined), 'and knows it is the private one')
+  eq(P.publicValueOf(joined), entry.value, 'publicValueOf: the stored public record')
+  eq(P.unjoinRow(joined), { entry: entry.value, part: part.value }, 'unjoinRow: both records, the route in the part')
+  eq(P.publicRow(joined), entry, 'publicRow: the entry alone')
+  ok(!holds(P.publicRow(joined), PRIV) && !holds(P.publicValueOf(joined), PRIV), 'no point of it in the public row')
+
+  const hrEntry = entryRow(privHrRun, '3kwr2', publicRunFields(2))
+  const hrPart = routePartRow(privHrRun, '3kwr2', [{ key: 'hr', value: 152 }], PRIV)
+  const hrJoined = P.joinPart(hrEntry, hrPart, privHrRun)
+  eq(hrJoined.value.fields.map((x) => x.key), ['distance', 'moving', 'hr'], 'a private value is merged as before')
+  ok(!('route' in hrJoined.value), 'its route still isn’t')
+  eq(P.routeOf(hrJoined), PRIV, 'routeOf')
+  eq(P.publicValueOf(hrJoined), hrEntry.value, 'publicValueOf')
+
+  const pubEntry = entryRow(pubRun, '3kwr3', runFields(3), { route: PUB })
+  eq(P.routeOf(pubEntry), PUB, 'a public route is the entry’s own')
+  ok(!P.routeIsPrivate(pubEntry), 'and not the private one')
+  ok(P.publicValueOf(pubEntry) === pubEntry.value, 'a row with no part: its value as it is')
+  eq(P.routeOf(entryRow(offRun, '3kwr4', runFields(4))), null, 'no route: null')
+  eq(P.routeOf({ value: { route: { polyline: 'x' } } }), null, 'a malformed route: null')
+  eq(P.routeOf(null), null, 'no row')
+
+  const plain = entryRow(strength, '3ks', [])
+  const ebt = { [privRun.uri]: [entry], [pubRun.uri]: [pubEntry], [strength.uri]: [plain] }
+  const trackers = [privRun, pubRun, strength]
+  const out = P.joinEntryParts(ebt, [part], { did: ME, trackers })
+  eq(out[privRun.uri][0], joined, 'joinEntryParts joins a route-only part')
+  ok(out[pubRun.uri] === ebt[pubRun.uri] && out[strength.uri] === ebt[strength.uri], 'lists no part touches: the same objects')
+  eq(P.joinEntryParts(out, [part], { did: ME, trackers }), out, 'joining again: the same rows')
+  eq(P.joinEntryParts(out, [], { did: ME, trackers })[privRun.uri][0], entry, 'a part no longer held: back to the public row')
+  ok(Object.values(out).flat().every((r) => !holds(P.publicValueOf(r), PRIV)), 'no public value holds the private route')
+  const spaced = { [spaceRun.uri]: [entryRow(spaceRun, rkey, runFields(1))] }
+  ok(P.joinEntryParts(spaced, [routePartRow(privRun, rkey, [], PRIV)], { did: ME, trackers: [spaceRun] }) === spaced, 'a tracker in a space never joins')
+})
+
+group('an edit never moves a route', () => {
+  const entry = entryRow(privRun, '3kwr1', publicRunFields(1))
+  const part = routePartRow(privRun, '3kwr1', [], PRIV)
+  const joined = P.joinPart(entry, part, privRun)
+  const edited = publicRunFields(2)
+  eq(P.resplitRow(privRun, edited, joined, { writable: true }), { entryFields: edited, partFields: [], part: 'keep' }, 'a route-only part is kept, never deleted')
+  eq(P.resplitRow(privRun, edited, joined, { writable: false }), { entryFields: edited, partFields: [], part: 'keep' }, 'nor where it can’t be written')
+  eq(P.resplitRow(privRun, undefined, joined, { writable: true }).part, 'keep', 'a note edit keeps it')
+  for (const t of [pubRun, offRun]) eq(P.resplitRow(t, edited, joined, { writable: true }).part, 'keep', `routes ${P.routeVisibility(t) || 'off'} since: the route stays in the part`)
+
+  // A private value and a private route; the column made public since.
+  const hrEntry = entryRow(privHrRun, '3kwr2', publicRunFields(2))
+  const hrPart = routePartRow(privHrRun, '3kwr2', [{ key: 'hr', value: 152 }], PRIV)
+  const hrJoined = P.joinPart(hrEntry, hrPart, privHrRun)
+  const madePublic = workout('private', { uri: privHrRun.uri })
+  const re = P.resplitRow(madePublic, runFields(2), hrJoined, { writable: true })
+  eq(re, { entryFields: runFields(2), partFields: [], part: 'put' }, 'the value moves public; the part is put with fields [] (it holds a route)')
+  const put = P.partFor({ rkey: '3kwr2', value: P.publicValueOf(hrJoined) }, re.partFields, { did: ME, trackerUri: privHrRun.uri, prior: hrPart.value, now: LATER })
+  eq([put.fields, put.route], [[], PRIV], 'and partFor keeps its route')
+  eq(P.resplitRow(privHrRun, runFields(3), hrJoined, { writable: true }).part, 'put', 'still private: put with its value')
+  const p83 = P.joinPart(hrEntry, partRow(privHrRun, '3kwr2', [{ key: 'hr', value: 152 }]), privHrRun)
+  eq(P.resplitRow(madePublic, runFields(2), p83, { writable: true }).part, 'delete', 'a part with no route whose last value goes public: deleted, as before')
+
+  // The entry re-put starts from publicValueOf.
+  const rePut = { ...P.publicValueOf(joined), fields: edited }
+  ok(!('route' in rePut) && !holds(rePut, PRIV), 'the entry re-put never holds the private route')
+  ok(!P.refusesEntryRoute(privRun, rePut), 'and the backstop has nothing to refuse')
+  const old = entryRow(privRun, '3kwr5', runFields(5), { route: PUB })
+  const oldPut = { ...P.publicValueOf(old), fields: runFields(6) }
+  eq(oldPut.route, PUB, 'an old public route stays where it was (routes private since)')
+  ok(!P.refusesEntryRoute(privRun, oldPut, { prior: old.value.route }), 'the backstop lets it pass with its prior')
+  ok(P.refusesEntryRoute(privRun, oldPut), 'never without it')
+})
+
+group('broadcast surfaces and someone else read a route only while routes are public', () => {
+  const pubEntry = entryRow(pubRun, '3kwr3', runFields(3), { route: PUB })
+  ok(P.broadcastValue(pubRun, pubEntry) === pubEntry.value, 'public routes: the entry as it is')
+  eq(P.broadcastRoute(pubRun, pubEntry), PUB, 'broadcastRoute: the public route')
+  for (const [t, why] of [[privRun, 'private since'], [offRun, 'off since'], [unknownRun, 'a setting the app doesn’t know'], [spaceRun, 'in a space'], [routedRide, 'not a workout'], [null, 'no tracker']]) {
+    const v = P.broadcastValue(t, pubEntry)
+    ok(!('route' in v) && !holds(v, PUB), `${why}: an old public route stays off the broadcast surfaces`)
+    eq(P.broadcastRoute(t, pubEntry), null, `${why}: broadcastRoute null`)
+  }
+  eq(P.broadcastValue(privRun, pubEntry), withoutRoute(pubEntry.value), 'the rest of the record as it was')
+  eq(pubEntry.value.route, PUB, 'the row itself untouched')
+  const untrimmed = entryRow(pubRun, '3kwr6', runFields(6), { route: PRIV })
+  ok(!('route' in P.broadcastValue(pubRun, untrimmed)), 'a route that isn’t trimmed never broadcasts, whatever the setting')
+  eq(P.broadcastRoute(pubRun, untrimmed), null, 'nor through broadcastRoute')
+
+  const joined = P.joinPart(entryRow(privRun, '3kwr1', publicRunFields(1)), routePartRow(privRun, '3kwr1', [], PRIV), privRun)
+  for (const t of [privRun, pubRun]) {
+    ok(!holds(P.broadcastValue(t, joined), PRIV), 'the owner’s joined row: nothing of its part on a broadcast surface')
+    eq(P.broadcastRoute(t, joined), null, 'broadcastRoute never reads the part')
+  }
+  // A part whose line happens to be trimmed, its tracker’s routes public since: still the part’s, never broadcast.
+  const trimmedPart = P.joinPart(entryRow(pubRun, '3kwr8', publicRunFields(8)), routePartRow(pubRun, '3kwr8', [], PUB), pubRun)
+  eq(P.routeOf(trimmedPart), PUB, 'the owner reads the part’s line')
+  eq([P.broadcastRoute(pubRun, trimmedPart), P.viewerRoute(pubRun, trimmedPart)], [null, null], 'a broadcast surface and someone else never do, even trimmed and public now')
+  ok(!holds(P.broadcastValue(pubRun, trimmedPart), PUB) && !holds(P.viewerRows(pubRun, [trimmedPart]), PUB), 'nor any value they read')
+
+  const rows = [pubEntry]
+  ok(P.broadcastRows(pubRun, rows) === rows, 'broadcastRows, public routes: the same list')
+  ok(!('route' in P.broadcastRows(privRun, rows)[0].value), 'broadcastRows, private since: no route')
+  const bj = P.broadcastRows(privRun, [joined])[0]
+  ok(!('part' in bj) && !holds(bj, PRIV), 'broadcastRows of a joined row: no part, no private route')
+
+  const both = entryRow(pubHrRun, '3kwr7', runFields(7), { route: PUB })
+  const bv = P.broadcastValue(pubHrRun, both)
+  eq([bv.fields.map((x) => x.key), bv.route], [['distance', 'moving'], PUB], 'a private column drops, the public route stays')
+  ok(P.broadcastFields(pubRun, pubEntry.value.fields) === pubEntry.value.fields, 'broadcastFields is about columns alone')
+
+  ok(P.viewerRows(pubRun, rows) === rows, 'someone else, public routes: the same list')
+  eq(P.viewerRows(privRun, rows)[0].value, withoutRoute(pubEntry.value), 'someone else, private since: no route')
+  ok(P.viewerRows(privRun, rows, { owner: true }) === rows, 'the owner reads every row as it is')
+  const vb = P.viewerRows(pubHrRun, [both])[0].value
+  eq([vb.fields.map((x) => x.key), vb.route], [['distance', 'moving'], PUB], 'someone else: no private value, the public route')
+  const vj = P.viewerRows(privRun, [joined])[0]
+  ok(!('part' in vj) && !holds(vj, PRIV), 'someone else never reads a part’s route')
+  const hrEntry = entryRow(privHrRun, '3kwr2', publicRunFields(2))
+  const hrJoined = P.joinPart(hrEntry, routePartRow(privHrRun, '3kwr2', [{ key: 'hr', value: 152 }], PRIV), privHrRun)
+  eq(P.viewerRows(workout('private', { uri: privHrRun.uri }), [hrJoined])[0].value, hrEntry.value, 'a joined row, its column public since: someone else reads only the stored public record')
+  eq(P.viewerRoute(privRun, joined, { owner: true }), PRIV, 'the owner’s page draws the private route')
+  eq(P.viewerRoute(privRun, joined), null, 'nobody else ever does')
+  eq([P.viewerRoute(pubRun, pubEntry), P.viewerRoute(privRun, pubEntry), P.viewerRoute(privRun, pubEntry, { owner: true })], [PUB, null, PUB], 'a public route: everyone while public, the owner always')
+})
+
+group('the backstop: a public entry never gains a route it may not carry', () => {
+  const rec = (route) => entryRecord(pubRun, 'x', runFields(1), route === undefined ? {} : { route })
+  ok(!P.refusesEntryRoute(pubRun, rec(PUB)), 'a trimmed route on a public-routes workout passes')
+  ok(!P.refusesEntryRoute(privRun, rec()), 'no route: nothing to refuse')
+  ok(!P.refusesEntryRoute(strength, entryRecord(strength, 'x', [])), 'a plain form’s entry')
+  ok(!P.refusesEntryRoute(privRun, null), 'no record')
+  for (const [t, why] of [[privRun, 'private routes'], [offRun, 'routes off'], [unknownRun, 'a setting the app doesn’t know'], [routedRide, 'not a workout'], [spaceRun, 'in a space'], [null, 'the tracker unknown']]) {
+    ok(P.refusesEntryRoute(t, rec(PUB)), `refused: ${why}`)
+  }
+  for (const [route, why] of [[PRIV, 'not trimmed'], [{ ...PUB, trimmed: 100 }, 'cut less than 500 m'], [{ ...PUB, points: [] }, 'a full track’s keys'], [{ polyline: 'x', trimmed: 500 }, 'malformed'], [null, 'null']]) {
+    ok(P.refusesEntryRoute(pubRun, rec(route)), `refused: ${why}`)
+  }
+  ok(!P.refusesEntryRoute(privRun, rec(PUB), { prior: { ...PUB } }), 'the route its stored entry already carried passes (kept where it was)')
+  ok(P.refusesEntryRoute(privRun, rec(PUB), { prior: { polyline: PRIV.polyline, trimmed: 500 } }), 'a different one doesn’t')
+  ok(P.refusesEntryRoute(privRun, rec(PRIV), { prior: PUB }), 'a private route never replaces a public one')
+})
+
+group('the owner’s private routes: read, waiting or unavailable here', () => {
+  const entry = entryRow(privRun, '3kwr1', publicRunFields(1))
+  const joined = P.joinPart(entry, routePartRow(privRun, '3kwr1', [], PRIV), privRun)
+  eq(P.routeHold(privRun, [entry]), 'loading', 'not read yet: wait')
+  eq(P.routeHold(privRun, null), 'loading', 'no entries yet: wait')
+  eq(P.routeHold(privRun, [entry], { read: true }), null, 'read whole this session')
+  eq(P.routeHold(privRun, [entry, joined]), null, 'a row already carries its part')
+  eq(P.routeHold(privRun, [entry], { reachable: false }), 'unavailable', 'spaces don’t work here: unavailable')
+  for (const t of [pubRun, offRun, spaceRun, strength, ride, null]) eq(P.routeHold(t, [entry], { reachable: false }), null, `nothing to wait for (${t?.uri || 'no tracker'})`)
+  eq(P.privatePartsHold(privRun, [entry], { reachable: false }), null, 'privatePartsHold stays the columns’: a metric tile never waits on a route')
+  eq(P.privatePartsHold(privHrRun, [entry]), 'loading', 'a private column still waits')
+})
+
+group('rule 1: a workout with routes off, and a public route, come back untouched', () => {
+  const f = runFields(1)
+  const off = entryRow(offRun, '3kwo', f)
+  const pubEntry = entryRow(pubRun, '3kwp', f, { route: PUB })
+  for (const [t, row] of [[offRun, off], [pubRun, pubEntry]]) {
+    const ebt = { [t.uri]: [row] }
+    const what = P.routeVisibility(t) || 'off'
+    ok(P.splitRow(t, f).entryFields === f, `splitRow (${what})`)
+    ok(P.joinEntryParts(ebt, [], { did: ME, trackers: [t] }) === ebt, `joinEntryParts (${what})`)
+    ok(P.broadcastRows(t, ebt[t.uri]) === ebt[t.uri], `broadcastRows (${what})`)
+    ok(P.viewerRows(t, ebt[t.uri]) === ebt[t.uri], `viewerRows (${what})`)
+    ok(P.publicValueOf(row) === row.value && P.publicRow(row) === row, `publicValueOf and publicRow (${what})`)
+    const re = P.resplitRow(t, f, row, { writable: true })
+    ok(re.entryFields === f && re.part === 'none', `resplitRow (${what})`)
+    ok(!P.refusesEntryRoute(t, row.value, { prior: row.value.route ?? null }), `the backstop (${what})`)
+  }
 })
 
 // ---- rule 1 -------------------------------------------------------------------------------------------------------------

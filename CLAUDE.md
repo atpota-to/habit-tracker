@@ -154,8 +154,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   first run's areas); workouts `check-workouts` (the sports and their words,
   the workout columns, moving time, a pace per sport, a row's figure, the
   default metrics, the lexicon's `entryMode` and `sport`, the workout
-  presets and the Running and Cycling areas, a plain form untouched); the
-  harness's fakes `check-preview-social`.
+  presets and the Running and Cycling areas, a plain form untouched); routes
+  `check-routes` (the encoded polyline, simplify, the trim measured on the
+  decoded line against the original track, the stored route, the OG card's
+  coarse line, the drawing's projection, the GPX and FIT readers and a
+  workout's summary, the import's source id and rkey, a workout's routes
+  setting and its imported row); the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery) and `cd backend && npm run check`

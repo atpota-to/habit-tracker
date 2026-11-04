@@ -25,8 +25,13 @@
 // THE TRIM is measured ALONG THE PATH (the decided rule, D-28), on a path
 // filtered of GPS wander (a point counts only once it is ROUTE_JITTER_METRES
 // from the last one counted, from each end in turn), which only ever cuts
-// more than the raw path would. It is not a distance as the crow flies: a
-// loop that passes the door again mid-way still shows that pass.
+// more than the raw path would. Then the cut goes on from each end until the
+// line is also clear of a ROUTE_TRIM_METRES circle round the original start
+// and end (`clearOfEnds`): a watch left at the door while it finds its
+// satellites wanders tens of metres there, and along the path that wander
+// counts as distance, so the along-path cut alone could stop near the door.
+// Both only ever cut more. Neither hides a loop that passes the door again
+// mid-way: that pass still shows (an open question for the owner).
 //
 // IMPORT. `parseWorkoutFile` reads a GPX file (`parseGpx`, a small tokenizer,
 // no DOMParser) or a FIT file (`parseFit`, a minimal decoder) into
@@ -338,6 +343,9 @@ export function isPublicRoute(route) {
   return isRouteShape(route) && route.trimmed >= ROUTE_TRIM_METRES
 }
 
+// Does a polyline go anywhere (not every point at one place, once rounded)?
+const hasLength = (polyline) => pathDistance(decodeStrict(polyline) || []) > 0
+
 // The polyline of at most ROUTE_MAX_POINTS points (fewer if needed) that fits
 // ROUTE_MAX_CHARS, or null.
 function fitPolyline(pts) {
@@ -351,18 +359,41 @@ function fitPolyline(pts) {
 }
 
 /**
+ * A path's points with more cut from each end until its first and last are
+ * at least `metres` (as the crow flies) from every point of `ends` (the
+ * original start and end): the path's own points, contiguous; [] when fewer
+ * than two are left. A pass near an end mid-way is kept.
+ */
+export function clearOfEnds(points, ends, metres = ROUTE_TRIM_METRES) {
+  const pts = positions(points)
+  const marks = positions(ends)
+  const near = (p) => marks.some((e) => haversine(p, e) < metres)
+  let i = 0
+  let j = pts.length - 1
+  while (i <= j && near(pts[i])) i++
+  while (j >= i && near(pts[j])) j--
+  return j - i >= 1 ? pts.slice(i, j + 1) : []
+}
+
+/**
  * THE route a workout writes, from its FULL track (points with lat and lon;
  * nothing else is read), for the tracker's routes setting:
  *
  *   'public'   { polyline, trimmed: ROUTE_TRIM_METRES }: the track cut
  *              ROUTE_TRIM_METRES + ROUTE_TRIM_MARGIN along the path from each
- *              end (trimEnds, on the original points, wander filtered), then
- *              simplified, then encoded; checked after encoding, so each
- *              decoded end is still at least ROUTE_TRIM_METRES along the path
- *              from the original start and end. null when the track is too
- *              short to keep anything (about 1 km or less).
+ *              end (trimEnds, on the original points, wander filtered), and
+ *              on until it is that far from the original start and end as
+ *              the crow flies (clearOfEnds), then simplified, then encoded;
+ *              checked after encoding, so each decoded end is still at least
+ *              ROUTE_TRIM_METRES from the original start and end, along the
+ *              path and as the crow flies. null when the track is too short
+ *              to keep anything (about 1 km or less, or a loop that never
+ *              goes 500 m from its start).
  *   'private'  { polyline }: the whole track simplified and encoded.
  *   anything else (off)  null.
+ *
+ * null too for a track with no length (every point at one place: an
+ * indoor workout's, or a watch that never moved).
  *
  * The only producer of a route a caller writes: never build one by hand.
  */
@@ -372,17 +403,22 @@ export function storedRoute(points, visibility) {
   if (full.length < 2) return null
   if (visibility === 'private') {
     const polyline = fitPolyline(full)
-    return polyline ? { polyline } : null
+    return polyline && hasLength(polyline) ? { polyline } : null
   }
   const cut = ROUTE_TRIM_METRES + ROUTE_TRIM_MARGIN
-  const kept = trimEnds(full, cut, { jitter: ROUTE_JITTER_METRES })
+  const ends = [full[0], full[full.length - 1]]
+  const kept = clearOfEnds(trimEnds(full, cut, { jitter: ROUTE_JITTER_METRES }), ends, cut)
   if (kept.length < 2) return null
   const polyline = fitPolyline(kept)
   const dec = polyline ? decodeStrict(polyline) : null
-  if (!dec || dec.length < 2) return null
-  // Each decoded end is the kept end rounded; it must stay past the trim.
-  if (cut - haversine(dec[0], kept[0]) < ROUTE_TRIM_METRES) return null
-  if (cut - haversine(dec[dec.length - 1], kept[kept.length - 1]) < ROUTE_TRIM_METRES) return null
+  if (!dec || dec.length < 2 || !(pathDistance(dec) > 0)) return null
+  // Each decoded end is the kept end rounded; it must stay past the trim,
+  // along the path and from the original ends.
+  const first = dec[0]
+  const last = dec[dec.length - 1]
+  if (cut - haversine(first, kept[0]) < ROUTE_TRIM_METRES) return null
+  if (cut - haversine(last, kept[kept.length - 1]) < ROUTE_TRIM_METRES) return null
+  if (ends.some((e) => haversine(first, e) < ROUTE_TRIM_METRES || haversine(last, e) < ROUTE_TRIM_METRES)) return null
   return { polyline, trimmed: ROUTE_TRIM_METRES }
 }
 
@@ -512,8 +548,11 @@ function decodeEntities(s) {
   })
 }
 
+const ATTR_RES = new Map()
 const attrOf = (attrs, name) => {
-  const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs)
+  let re = ATTR_RES.get(name)
+  if (!re) ATTR_RES.set(name, (re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`)))
+  const m = re.exec(attrs)
   return m ? (m[1] ?? m[2]) : null
 }
 
@@ -743,7 +782,10 @@ function readField(view, u8, p, size, base, little) {
   return v === invalid ? null : v
 }
 
-const fitTime = (s) => (isNum(s) ? (s + FIT_EPOCH) * 1000 : null)
+// A FIT date_time in ms, or null: a value below 0x10000000 is seconds since
+// the device powered on (the profile's min), not a date.
+const FIT_MIN_DATE = 0x10000000
+const fitTime = (s) => (isNum(s) && s >= FIT_MIN_DATE ? (s + FIT_EPOCH) * 1000 : null)
 const scaled = (v, scale, offset = 0) => (isNum(v) ? v / scale - offset : null)
 
 /**
@@ -973,16 +1015,25 @@ const SPORT_CODES = Object.freeze({ 1: 'run', 2: 'ride', 5: 'swim', 11: 'walk', 
 const SPORT_NAMES = Object.freeze({
   run: 'run',
   running: 'run',
+  trail_run: 'run',
   trail_running: 'run',
+  virtual_run: 'run',
+  treadmill_running: 'run',
   ride: 'ride',
   cycling: 'ride',
   biking: 'ride',
   road_biking: 'ride',
   mountain_biking: 'ride',
+  mountain_bike_ride: 'ride',
+  gravel_ride: 'ride',
+  e_bike_ride: 'ride',
+  virtual_ride: 'ride',
+  indoor_cycling: 'ride',
   swim: 'swim',
   swimming: 'swim',
   lap_swimming: 'swim',
   open_water_swimming: 'swim',
+  pool_swimming: 'swim',
   walk: 'walk',
   walking: 'walk',
   hike: 'hike',
@@ -993,14 +1044,21 @@ const SPORT_NAMES = Object.freeze({
 })
 
 /**
- * A FIT sport code (or its profile name, or a GPX type's word) → the app's
- * sport: 1 running → run, 2 cycling → ride, 5 swimming → swim, 11 walking →
- * walk, 17 hiking → hike, 15 rowing → row; anything else null.
+ * A FIT sport code (or its profile name, or a GPX type's word: "running",
+ * Strava's "TrailRun") → the app's sport: 1 running → run, 2 cycling → ride,
+ * 5 swimming → swim, 11 walking → walk, 17 hiking → hike, 15 rowing → row;
+ * anything else null (generic, training, a sport the app has no words for).
  */
 export function sportFromFit(code) {
   if (typeof code === 'number') return SPORT_CODES[code] || null
   if (typeof code !== 'string') return null
-  return SPORT_NAMES[code.trim().toLowerCase().replace(/[\s-]+/g, '_')] || null
+  const word = code
+    .trim()
+    .replace(/([a-z])([A-Z])/g, '$1_$2')
+    .replace(/^E([A-Z])/, 'E_$1')
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+  return SPORT_NAMES[word] || null
 }
 
 // Cadence a minute in the file → the sport's: a run's, walk's and hike's is
@@ -1090,8 +1148,10 @@ function movingFromPoints(points) {
  * hrMax (bpm), cadence and cadenceUnit ('spm' for a run, walk, hike or row,
  * a run's from strides doubled; 'rpm' for a ride; none for a swim, by the
  * source's sport, else `sport`, the tracker's), calories (kcal), points (how
- * many have a position) }. A figure the source doesn't hold is null; nothing
- * is rounded (workout.js#importFields rounds into the record).
+ * many have a position), sportNamed (did the source name a sport at all,
+ * known or not: workout.js#importSportLine) }. A figure the source doesn't
+ * hold is null; nothing is rounded (workout.js#importFields rounds into the
+ * record).
  */
 export function summarise(track, { sport = null } = {}) {
   const pts = Array.isArray(track?.points) ? track.points : []
@@ -1114,7 +1174,15 @@ export function summarise(track, { sport = null } = {}) {
   const src = track?.sport || null
   const { cadence, cadenceUnit } = cadenceFor(isNum(tot.cadence) && tot.cadence > 0 ? tot.cadence : mean(cads), src || sport || null)
   const calories = isNum(tot.calories) && tot.calories > 0 ? tot.calories : null
-  return { sport: src, startedAt, endedAt, distance, moving, elevation, hr, hrMax, cadence, cadenceUnit, calories, points: positions(pts).length }
+  return { sport: src, sportNamed: !!src || sportNamedBy(track?.sourceSport), startedAt, endedAt, distance, moving, elevation, hr, hrMax, cadence, cadenceUnit, calories, points: positions(pts).length }
+}
+
+// Did the source name a sport (one the app may have no words for: a FIT
+// session's transition or training)? Not FIT's generic (0), nor a GPX type
+// that is only a number (an app's own code, meaning unknown).
+function sportNamedBy(code) {
+  if (typeof code === 'number') return Number.isInteger(code) && code > 0 && code !== 0xff
+  return typeof code === 'string' && !!code.trim() && !/^\d+$/.test(code.trim())
 }
 
 /** Why a summarised workout can't be imported: 'no-start' (no time to key it by), 'no-figures' (no distance and no time), or null. */
@@ -1165,7 +1233,8 @@ export function sourceIdOf(parsed, workout = parsed?.workouts?.[0]) {
 }
 
 /**
- * An imported workout's rkey: a valid TID from its start (microseconds) and
+ * An imported workout's rkey: a valid TID from its start (an ISO string, a
+ * Date or ms; to the millisecond, as microseconds) and
  * a 10-bit clock id from its source id's hash, so the same workout always
  * gets the same rkey (importing it again upserts it) and imports sort by
  * their start. null without a source id or a start. The companion app keys
@@ -1173,7 +1242,7 @@ export function sourceIdOf(parsed, workout = parsed?.workouts?.[0]) {
  */
 export function importRkey(sourceId, startedAt) {
   if (typeof sourceId !== 'string' || !sourceId) return null
-  const ms = Date.parse(startedAt)
+  const ms = startedAt instanceof Date ? startedAt.getTime() : typeof startedAt === 'number' ? startedAt : Date.parse(startedAt)
   if (!Number.isFinite(ms) || ms < 0) return null
   return tidFrom(Math.trunc(ms) * 1000, hash32(sourceId) & 0x3ff)
 }

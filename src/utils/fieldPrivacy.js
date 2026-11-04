@@ -64,17 +64,18 @@
 //
 // ROUTES (P8.6, D-28). A workout whose routes are on keeps each workout's
 // route by its tracker's setting, in effect `routeVisibility` (workout.js's
-// routesOf, null in a space: routes aren't offered there). Public: in the
-// public entry (`route`, trimmed by utils/route.js#storedRoute). Private:
-// in the row's part (`route` beside its `fields`, which a part holding only
-// a route writes as []), never in the entry. `splitRow`'s `route` option and
-// `partFor`'s place it; an edit never moves a route (`resplitRow` keeps a
-// part that holds one); joining puts NOTHING of the part's route into
-// `row.value`: `row.value.route` is only ever the public entry's own, the
-// owner reads `routeOf(row)` (the part's first), a broadcast surface
-// `broadcastRoute` and someone else `viewerRoute`, both only while the
-// tracker's routes are Public in effect, as a column made private later
-// stays off them. `refusesEntryRoute` is the store's enqueue backstop.
+// routesOf, null in a space or a draft headed for one: routes aren't
+// offered there). Public: in the public entry (`route`, trimmed by
+// utils/route.js#storedRoute). Private: in the row's part (`route` beside
+// its `fields`, which a part holding only a route writes as []), never in
+// the entry. `splitRow`'s `route` option and `partFor`'s place it; an
+// edit never moves a route (`resplitRow` keeps a part that holds one);
+// joining puts NOTHING of the part's route into `row.value`:
+// `row.value.route` is only ever the public entry's own, the owner reads
+// `routeOf(row)` (the part's first), a broadcast surface `broadcastRoute`
+// and someone else `viewerRoute`, both only while the tracker's routes are
+// Public in effect, as a column made private later stays off them.
+// `refusesEntryRoute` is the store's enqueue backstop.
 //
 // Pure (architecture rule 10): no state, hooks, ui or app; `now` is a
 // parameter. Frozen after P8.3's core with units.js, figures.js and
@@ -222,10 +223,11 @@ export function hasPrivateColumns(tracker) {
 /**
  * Where a workout's routes go IN EFFECT: 'public' (the public entry, trimmed),
  * 'private' (the row's part) or null (off, not a workout, or a tracker in a
- * space, where routes aren't offered). Every route decision reads this.
+ * space or a draft headed for one, where routes aren't offered). Every route
+ * decision reads this.
  */
 export function routeVisibility(tracker) {
-  if (inSpace(tracker)) return null
+  if (trackerVisibility(tracker) === 'private') return null
   return routesOf(tracker)
 }
 
@@ -323,7 +325,7 @@ const routeCopy = (r) => (r.trimmed === undefined ? { polyline: r.polyline } : {
 
 function routeSplit(tracker, route, partWritable) {
   if (!isRouteShape(route)) return { routeDropped: 'invalid' }
-  if (inSpace(tracker)) return { routeDropped: 'space' }
+  if (trackerVisibility(tracker) === 'private') return { routeDropped: 'space' }
   const v = routeVisibility(tracker)
   if (v === 'public') return isPublicRoute(route) ? { entryRoute: routeCopy(route) } : { routeDropped: 'untrimmed' }
   if (v === 'private') return partWritable ? { partRoute: routeCopy(route) } : { routeDropped: 'unavailable' }

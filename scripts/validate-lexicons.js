@@ -189,6 +189,7 @@ function fail(what) {
   if (JSON.stringify(Object.keys(rp).sort()) !== JSON.stringify(['polyline', 'trimmed'])) bad(`entry: #route takes only polyline and trimmed, never the full track: no times, elevation or heart rate (found ${Object.keys(rp).join(', ')})`)
   const er = entry.main?.record?.properties?.route
   if (er?.type !== 'ref' || er?.ref !== '#route') bad('entry: record.properties.route must be a ref to #route')
+  if ((entry.main?.record?.required || []).includes('route')) bad('entry: route is optional (only a workout whose routes are Public carries one)')
   const part = readLexicon('entryPart')?.defs?.main?.record || {}
   if (part.properties?.route?.type !== 'ref' || part.properties?.route?.ref !== 'to.atpota.tracker.entry#route') bad('entryPart: record.properties.route must be a ref to to.atpota.tracker.entry#route')
   if (!(part.required || []).includes('fields')) bad('entryPart: fields stays required (a part holding only a route writes fields: [])')
@@ -196,6 +197,7 @@ function fail(what) {
   const ds = readLexicon('dataset')?.defs || {}
   const dr = ds.main?.record?.properties?.routes
   if (dr?.type !== 'ref' || dr?.ref !== '#routeSettings') bad('dataset: record.properties.routes must be a ref to #routeSettings')
+  if ((ds.main?.record?.required || []).includes('routes')) bad('dataset: routes is optional (absent = off)')
   const rs = ds.routeSettings
   const vis = rs?.properties?.visibility
   if (rs?.type !== 'object' || !(rs.required || []).includes('visibility')) bad('dataset: #routeSettings must be an object requiring visibility')

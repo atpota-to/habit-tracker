@@ -39,7 +39,8 @@
 // { visibility: 'public' | 'private' }` on the record (absent = off).
 // `routesOf` is the one reading of it; `cleanRoutes` the write's backstop;
 // `importFields` maps an imported workout's figures (utils/route.js#summarise)
-// onto the tracker's columns. Where a route goes (the public entry, trimmed,
+// onto the tracker's columns, `importSportLine` says when a file's workout is
+// another sport, and `routeLabel` names a route's drawing. Where a route goes (the public entry, trimmed,
 // or the private part) is utils/fieldPrivacy.js's; the line itself is
 // utils/route.js's.
 //
@@ -686,6 +687,38 @@ export function cleanRoutes(substrate, record, { inSpace = false } = {}) {
   }
   const { routes: _routes, ...rest } = record
   return rest
+}
+
+/**
+ * The line an import sheet shows under a workout found in a file whose
+ * source says it is another sport than the tracker's (the row starts
+ * unchecked): "This is a ride." when it names a sport the app knows,
+ * "This isn’t a run." when it names one the app has no words for (a FIT
+ * transition). null when it is the tracker's sport, names none, or the
+ * tracker's own sport is one this app doesn't know (nothing to compare).
+ * `summary` is utils/route.js#summarise's ({ sport, sportNamed }).
+ */
+export function importSportLine(t, summary) {
+  const own = getSport(storedSportOf(t))
+  if (!own || !isObj(summary)) return null
+  const other = getSport(summary.sport)
+  if (other) return other.id === own.id ? null : `This is a ${other.noun}.`
+  return summary.sportNamed ? `This isn’t a ${own.noun}.` : null
+}
+
+/**
+ * A route drawing's accessible name: "Route of the run on Saturday, 10.2 km"
+ * ("Route of the ride today"; "Route of the workout" for a sport the app
+ * doesn't know). `day` is the day's words as a screen prints them (a weekday,
+ * a date, or Today or Yesterday, which read without "on"); `distance` the
+ * row's distance as printed. `t` is a tracker or a sport id.
+ */
+export function routeLabel(t, { day = '', distance = '' } = {}) {
+  const s = sportEntry(t)
+  const d = String(day || '').trim()
+  const km = String(distance || '').trim()
+  const when = !d ? '' : /^(today|yesterday)$/i.test(d) ? ` ${d.toLowerCase()}` : ` on ${d}`
+  return `Route of the ${s.noun}${when}${km ? `, ${km}` : ''}`
 }
 
 const realOf = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
