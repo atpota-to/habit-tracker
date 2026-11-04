@@ -20,6 +20,7 @@
 //                          tile and Home all read it)
 //   workoutBestRows(...)   a workout's Best: the longest and the fastest
 //   noWorkoutsYet(t, es)   a workout with nothing logged: no metric tile or line
+//   latestRoute(...)       a workout's newest route, for its page's head (P8.6, D-28)
 //
 // The glyph and colour a tracker wears are utils/trackerGlyph.js's, as on
 // every other screen.
@@ -47,8 +48,8 @@ import { liveMatchRkey, matchReading, matchWho } from './game.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale } from './figures.js'
 import { measuredChange } from './figureHelpers.js'
 import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
-import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, stripForTemplate } from './fieldPrivacy.js'
-import { countWords, isWorkout, rowFigure, sportOf, workoutBests } from './workout.js'
+import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
+import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -227,12 +228,16 @@ function bareCheckinName(name) {
  * within the copy's own visibility), so a copier without spaces never gets
  * a column locked to a private space it can't write. Duplicating your own
  * tracker (copyTracker) keeps it.
+ *
+ * A workout's `routes` (P8.6, D-28) goes as well: where the owner's routes
+ * go is their choice, so the copy starts with routes off until the copier
+ * turns them on. Duplicate keeps it.
  */
 export function foreignCopy(record) {
   // `unitOverride` is the owner's own pin (a swimmer's yards, D-25): the copy
   // reads in the copier's system, so it goes, here and on every column.
   // Duplicating your own tracker (copyTracker) keeps it.
-  const { share: _share, engagement: _engagement, unitOverride: _pin, ...rest } = record || {}
+  const { share: _share, engagement: _engagement, unitOverride: _pin, routes: _routes, ...rest } = record || {}
   if (Array.isArray(rest.fields) && rest.fields.some((f) => f && f.unitOverride != null)) {
     rest.fields = rest.fields.map((f) => {
       if (!f || f.unitOverride == null) return f
@@ -1276,16 +1281,23 @@ function sortNewest(entries) {
  * text, flag, images }]`. `reading` is the figure or the summary ("6.1 km",
  * "Done", "45m · Fiction · 21:05 to 21:50", "Squat · 5 · 5 · 80 kg",
  * "Won · vs Sam"); `text` the note; `flag` "Imported" or "Automatic" for
- * entries the app did not get by hand. `time` is the clock time the line
+ * entries the app did not get by hand (a workout's `auto` rows came from a
+ * file: "Imported"). `time` is the clock time the line
  * shows (none where the reading carries it); `at` the one that tells two
  * entries of a day apart in a control's name ("Thu 15, 20:41"), none for a
  * number (one entry a day).
+ *
+ * A workout's row that carries a route (P8.6: the owner's reading,
+ * fieldPrivacy.js#routeOf, the part's first) also has `route: { polyline,
+ * label, private }`, its drawing's line and name ("Route of the run on Thu
+ * 15, 10.2 km"); every other line has no `route` key at all.
  */
 export function historyItems(tracker, entries = [], { now = new Date(), limit = Infinity } = {}) {
   const substrate = substrateOf(tracker)
   const fields = tracker?.value?.fields || []
   // The match in play reads "In play · 73–73", never like a finished one.
   const liveRkey = substrate === 'game' ? liveMatchRkey(entries) : null
+  const workout = isWorkout(tracker)
   const out = []
   for (const e of sortNewest(entries)) {
     if (out.length >= limit) break
@@ -1309,21 +1321,51 @@ export function historyItems(tracker, entries = [], { now = new Date(), limit = 
     } else if (substrate === 'game') {
       reading = [matchReading(tracker, e, { liveRkey }), matchWho(tracker, e)].filter(Boolean).join(' · ')
     }
+    const day = dayWords(v.date, now)
+    const route = workout ? routeOf(e) : null
     out.push({
       id: e.rkey || `${v.date}`,
       entry: e,
       date: v.date,
-      day: dayWords(v.date, now),
+      day,
       time,
       at,
       reading,
       title: v.title || '',
       text: v.note || '',
-      flag: v.backfill ? 'Imported' : v.auto ? 'Automatic' : '',
+      flag: v.backfill || (v.auto && workout) ? 'Imported' : v.auto ? 'Automatic' : '',
       images: Array.isArray(v.images) ? v.images : [],
+      ...(route ? { route: routeItem(tracker, e, route, day) } : {}),
     })
   }
   return out
+}
+
+// A routed row's drawing: its line, its name and whether it is the private one.
+function routeItem(tracker, e, route, day) {
+  const distance = workoutRowReading(tracker, e)?.distanceText || ''
+  return { polyline: route.polyline, label: routeLabel(tracker, { day, distance }), private: routeIsPrivate(e) }
+}
+
+/**
+ * A workout's newest route, for the head of its page (P8.6, D-28 decision
+ * 3): `{ entry, polyline, label, private }` from the newest row carrying the
+ * owner's route (fieldPrivacy.js#routeOf: a private one from its part), or
+ * null when routes are off (workout.js#routesOf), the tracker isn't a
+ * workout, or no row has one. The owner's reading: never for someone
+ * else's rows.
+ */
+export function latestRoute(tracker, entries = [], { now = new Date() } = {}) {
+  if (!isWorkout(tracker) || !routesOf(tracker)) return null
+  for (const e of sortNewest(entries)) {
+    const v = e?.value || {}
+    if (!v.date) continue
+    const route = routeOf(e)
+    if (!route) continue
+    const { polyline, label, private: priv } = routeItem(tracker, e, route, dayWords(v.date, now))
+    return { entry: e, polyline, label, private: priv }
+  }
+  return null
 }
 
 /* ==========================================================================

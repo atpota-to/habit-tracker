@@ -1,0 +1,286 @@
+// Import from a file (pure, D-28 decision 4, P8.6): what the import sheet
+// (screens/tracker/workout/ImportSheet.jsx) lists and writes, from the
+// previews its files were read into (services/routeFiles.js#readWorkoutFiles,
+// in a Web Worker over utils/route.js#previewWorkouts: figures, keys and the
+// stored-shape route, never a point or a time series).
+//
+//   importCandidates(tracker, files, { held, rows, trackersByUri, now })
+//     → { found, problems }: one line per workout found, in file order, with
+//       its day, its row's figure, the one note it needs (another sport,
+//       already here, already in another tracker) and whether it starts
+//       checked; one line per file or workout that can't be imported.
+//   importRows(tracker, picked) → the store's input
+//       (trackerStore#importWorkouts): rkey, times, the columns the tracker
+//       has on, and the route as the tracker's routes say (none when off, a
+//       trimmed one when Public, the whole line when private).
+//   importPrivacyLine(writeState) → the sheet's one privacy sentence.
+//
+// "Already here" is a hint read from what this device holds (the snapshot
+// included): a workout read as new is never called new (architecture rule
+// 9), and re-importing one upserts the same rkey anyway, never a duplicate.
+//
+// Pure (architecture rule 10): no DOM, state or clock (`now` is a
+// parameter). scripts/check-workout-import.mjs asserts it.
+
+import { dayKey, dayName, hhmm, parseDayKey } from './dates.js'
+import { fileProblemLine, importTimes, isPublicRoute, isRouteShape, sameWorkout } from './route.js'
+import { countWords, importFields, importSportLine, isWorkout, routeLabel, rowFigure, rowReading, sportOf, WORKOUT_FALLBACK } from './workout.js'
+import { routeVisibility } from './fieldPrivacy.js'
+import { ROUTES_UNAVAILABLE_NOTE, routePublicWords } from './trackerForm.js'
+import { SPACE_COPY } from '../constants/spaces.js'
+
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** A workout tracker's sport words (the fallback's for one the app doesn't know). */
+const sportWords = (tracker) => sportOf(tracker) || WORKOUT_FALLBACK
+
+/**
+ * A day as History names it (utils/trackerPage.js#historyItems): Today,
+ * Yesterday, "Sat 14" this month, else "Sat 14 Sep" (with the year when it
+ * isn't this one).
+ */
+export function importDayWords(key, now = new Date()) {
+  if (!key) return ''
+  const today = dayKey(now)
+  if (key === today) return 'Today'
+  const y = new Date(now)
+  y.setDate(y.getDate() - 1)
+  if (key === dayKey(y)) return 'Yesterday'
+  if (String(key).slice(0, 7) === today.slice(0, 7)) return dayName(key)
+  const d = parseDayKey(String(key))
+  const year = d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''
+  return `${dayName(key)} ${MONTH_SHORT[d.getMonth()]}${year}`
+}
+
+// ---- the words ---------------------------------------------------------------------
+
+/** The sheet's title: "Import runs" ("Import workouts" for a sport the app doesn't know). */
+export function importTitle(tracker) {
+  return `Import ${sportWords(tracker).plural}`
+}
+
+/** The list's legend: "2 runs found". */
+export function foundWords(n, tracker) {
+  return `${countWords(n, sportWords(tracker))} found`
+}
+
+/** The commit button: "Import 2 runs" ("Import runs" with none picked, when it is disabled). */
+export function commitWords(k, tracker) {
+  return k > 0 ? `Import ${countWords(k, sportWords(tracker))}` : importTitle(tracker)
+}
+
+/** The polite status while files are read: "Reading 1 file", "Reading 3 files". */
+export function readingWords(n) {
+  const k = Math.max(1, Math.round(Number(n) || 0))
+  return `Reading ${k} ${k === 1 ? 'file' : 'files'}`
+}
+
+/** The toast once they are written: "Imported 2 runs". */
+export function importedWords(k, tracker) {
+  return `Imported ${countWords(k, sportWords(tracker))}`
+}
+
+/** The chooser's words: "Choose files", then "Choose more files". */
+export function chooseWords(hasFiles) {
+  return hasFiles ? 'Choose more files' : 'Choose files'
+}
+
+/** The sheet's description: what it takes. */
+export const IMPORT_DESCRIPTION = 'GPX or FIT files, several at once.'
+
+/** Said while routes wait for the private space (the commit waits too). */
+export const IMPORT_WAITING_WORDS = 'Waiting for your private space.'
+
+/** Said when the store wrote nothing (every workout skipped). */
+export const IMPORT_NOTHING_WORDS = 'Nothing was imported. Try again.'
+
+// A workout in a file that can't be imported, by importProblem's code.
+const WORKOUT_PROBLEMS = Object.freeze({
+  'no-start': ['it has no start time', 'they have no start time'],
+  'no-figures': ['it has no distance or time', 'they have no distance or time'],
+})
+
+/**
+ * The line for the workouts of one file that can't be imported:
+ * "Couldn’t import a workout in plan.gpx: it has no start time.",
+ * "Couldn’t import 2 workouts in rides.fit: they have no distance or time."
+ */
+export function workoutProblemLine(name, code, n = 1) {
+  const why = WORKOUT_PROBLEMS[code] || WORKOUT_PROBLEMS['no-figures']
+  const who = String(name || '').trim() || 'this file'
+  const k = Math.max(1, Math.round(Number(n) || 1))
+  return k === 1 ? `Couldn’t import a workout in ${who}: ${why[0]}.` : `Couldn’t import ${k} workouts in ${who}: ${why[1]}.`
+}
+
+/**
+ * The sheet's one privacy sentence, as a PrivacyNote takes it: { kind,
+ * text, notEncrypted? }, or null (routes off, or a tracker in a space: no
+ * route is written, so the sheet says nothing). `writeState` is
+ * trackerStore#routeWriteState's: 'public', 'private', 'unavailable'
+ * (private routes where the part can't be written: none is saved),
+ * 'loading' (waiting for the private space), null. `kind` 'note' is a plain
+ * line, no icon.
+ */
+export function importPrivacyNote(writeState) {
+  if (writeState === 'public') return { kind: 'public', text: routePublicWords() }
+  if (writeState === 'private') return { kind: 'space', text: 'Routes are kept in your private space.', notEncrypted: SPACE_COPY.notEncrypted }
+  if (writeState === 'unavailable') return { kind: 'note', text: ROUTES_UNAVAILABLE_NOTE }
+  if (writeState === 'loading') return { kind: 'note', text: IMPORT_WAITING_WORDS }
+  return null
+}
+
+/** importPrivacyNote's words as one string (the not-encrypted sentence after a private one), or null. */
+export function importPrivacyLine(writeState) {
+  const n = importPrivacyNote(writeState)
+  if (!n) return null
+  return n.notEncrypted ? `${n.text} ${n.notEncrypted}` : n.text
+}
+
+// ---- the list -----------------------------------------------------------------------
+
+// A row's figures as sameWorkout compares them: its start and its distance in metres.
+function rowShape(tracker, row) {
+  const v = row?.value || {}
+  if (!v.startedAt) return null
+  const r = rowReading(tracker, row)
+  return { startedAt: v.startedAt, distance: r?.distance ?? null }
+}
+
+// A Map of rkey → tracker uri from what the store holds (heldEntryRkeys), or an object of the same.
+function holderOf(held, rkey) {
+  if (!rkey || !held) return null
+  if (typeof held.get === 'function') return held.get(rkey) ?? null
+  if (isObj(held)) return held[rkey] ?? null
+  return null
+}
+
+function nameOf(trackersByUri, uri) {
+  const t = !trackersByUri ? null : typeof trackersByUri.get === 'function' ? trackersByUri.get(uri) : trackersByUri[uri]
+  return String(t?.value?.name || '').trim() || 'another tracker'
+}
+
+/**
+ * The workouts the files hold, as the sheet lists them. `files` is
+ * readWorkoutFiles's answer: [{ name, workouts?: previewWorkouts's [{
+ * summary, sourceId, rkey, problem, route }], problem?: a FILE_PROBLEMS
+ * code }]. opts: { held (trackerStore#heldEntryRkeys: Map<rkey,
+ * trackerUri>), rows (this tracker's rows as the store holds them), trackersByUri
+ * (for the name of the tracker another workout is already in), now }.
+ *
+ * → { found: [{ id (the rkey), fileName, day, time, label, figure, note,
+ *     already: 'here' | 'elsewhere' | null, elsewhereName?, checked,
+ *     disabled, route?: { polyline, trimmed?, label }, summary, startedAt,
+ *     endedAt }], problems: [line] }
+ *
+ * `note` is the one line a row needs: "Already in Cycling." (held by another
+ * tracker: disabled, never written here), else the sport's line ("This is a
+ * ride.", workout.js#importSportLine), else "Already here." (this tracker
+ * holds its rkey, or a row of it with a start is the same workout,
+ * route.js#sameWorkout: within 60 s and 2 %); a row with a note starts
+ * unchecked. `label` is the day, with the start time when two found share
+ * it. A workout found twice (the same file chosen again) is listed once.
+ * `route` is the drawing's, only when the preview carries one.
+ */
+export function importCandidates(tracker, files, { held = null, rows = [], trackersByUri = null, now = new Date() } = {}) {
+  const found = []
+  const problems = []
+  if (!isWorkout(tracker)) return { found, problems }
+  const own = tracker?.uri || null
+  const shapes = (Array.isArray(rows) ? rows : []).map((r) => rowShape(tracker, r)).filter(Boolean)
+  const ownRkeys = new Set((Array.isArray(rows) ? rows : []).map((r) => r?.rkey).filter(Boolean))
+  const seen = new Set()
+  for (const file of Array.isArray(files) ? files : []) {
+    if (!isObj(file)) continue
+    const name = String(file.name || '').trim()
+    if (file.problem) {
+      problems.push(fileProblemLine(name, file.problem))
+      continue
+    }
+    const cant = new Map()
+    for (const w of Array.isArray(file.workouts) ? file.workouts : []) {
+      if (!isObj(w)) continue
+      const times = w.problem ? null : importTimes(w.summary, { now })
+      if (w.problem || !times || !w.rkey) {
+        const code = w.problem || 'no-start'
+        cant.set(code, (cant.get(code) || 0) + 1)
+        continue
+      }
+      if (seen.has(w.rkey)) continue
+      seen.add(w.rkey)
+      const fields = importFields(tracker, w.summary)
+      const figure = rowFigure(tracker, { value: { fields } }) || ''
+      const holder = holderOf(held, w.rkey)
+      let already = null
+      let elsewhereName
+      if (holder && holder !== own) {
+        already = 'elsewhere'
+        elsewhereName = nameOf(trackersByUri, holder)
+      } else if ((holder && holder === own) || ownRkeys.has(w.rkey) || shapes.some((s) => sameWorkout(s, { startedAt: times.startedAt, distance: w.summary?.distance }))) {
+        already = 'here'
+      }
+      const sportLine = importSportLine(tracker, w.summary)
+      const note = already === 'elsewhere' ? `Already in ${elsewhereName}.` : sportLine || (already === 'here' ? 'Already here.' : null)
+      const day = importDayWords(times.date, now)
+      const item = {
+        id: w.rkey,
+        fileName: name,
+        date: times.date,
+        day,
+        time: hhmm(times.startedAt),
+        label: day,
+        figure,
+        note,
+        already,
+        checked: !note,
+        disabled: already === 'elsewhere',
+        summary: w.summary,
+        startedAt: times.startedAt,
+        endedAt: times.endedAt,
+      }
+      if (already === 'elsewhere') item.elsewhereName = elsewhereName
+      if (isRouteShape(w.route)) {
+        const distance = rowReading(tracker, { value: { fields } })?.distanceText || ''
+        item.route = { polyline: w.route.polyline, ...(w.route.trimmed !== undefined ? { trimmed: w.route.trimmed } : {}), label: routeLabel(tracker, { day, distance }) }
+      }
+      found.push(item)
+    }
+    for (const [code, n] of cant) problems.push(workoutProblemLine(name, code, n))
+  }
+  // Two found on one day are told apart by their start.
+  const perDay = new Map()
+  for (const f of found) perDay.set(f.date, (perDay.get(f.date) || 0) + 1)
+  for (const f of found) if (perDay.get(f.date) > 1 && f.time) f.label = `${f.day}, ${f.time}`
+  return { found, problems }
+}
+
+/**
+ * The store's input for the workouts picked (importCandidates's `found`
+ * items, or previews with { rkey, summary, route }): [{ rkey, startedAt,
+ * endedAt, fields, route? }], `fields` only the columns the tracker has on
+ * (workout.js#importFields: no `value`), `route` exactly { polyline,
+ * trimmed? } as the tracker's routes say now (fieldPrivacy.js#routeVisibility):
+ * none when off or in a space, a trimmed one (route.js#isPublicRoute) when
+ * Public, the whole line when private. A disabled item (already in another
+ * tracker) and one with no start or no figure are left out.
+ */
+export function importRows(tracker, picked) {
+  if (!isWorkout(tracker)) return []
+  const rv = routeVisibility(tracker)
+  const out = []
+  for (const p of Array.isArray(picked) ? picked : []) {
+    if (!isObj(p) || p.disabled) continue
+    const rkey = p.rkey || p.id
+    const times = importTimes(p.summary || { startedAt: p.startedAt, endedAt: p.endedAt })
+    if (typeof rkey !== 'string' || !rkey || !times) continue
+    const fields = importFields(tracker, p.summary)
+    if (!fields.length) continue
+    const row = { rkey, startedAt: times.startedAt, endedAt: times.endedAt, fields }
+    const r = p.route
+    const route = isObj(r) ? { polyline: r.polyline, ...(r.trimmed !== undefined ? { trimmed: r.trimmed } : {}) } : null
+    if (rv === 'public' && route && isPublicRoute(route)) row.route = route
+    else if (rv === 'private' && route && isRouteShape({ polyline: route.polyline })) row.route = { polyline: route.polyline }
+    out.push(row)
+  }
+  return out
+}

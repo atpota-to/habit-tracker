@@ -16,7 +16,10 @@
 // On the page the line is left to a metric tile that reads a private
 // column, which says it already (one fact, one place). A workout's row
 // reads as one line (trackerPage.js#historyItems, workout.js#rowFigure:
-// "10.2 km · 52:10 · 5:07 /km"), breaking only between its parts.
+// "10.2 km · 52:10 · 5:07 /km"), breaking only between its parts, and a row
+// that carries a route (P8.6) draws it small under the line (the owner's: a
+// private one from its part), on the page and at …/history, never in the
+// inspector.
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Menu, Section } from '../../ui'
@@ -45,6 +48,7 @@ import { refusalFor } from '../../utils/trackerPageLog.js'
 import { countWords, isWorkout, sportOf } from '../../utils/workout.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import EntryImages from './EntryImages.jsx'
+import RouteFigure from '../shared/RouteFigure.jsx'
 import { focusRowAt } from './focusRow.js'
 import MatchSheet from './game/MatchSheet.jsx'
 import DeletePhotosSheet from './journal/DeletePhotosSheet.jsx'
@@ -147,6 +151,7 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
             <span className={s.what}>
               {it.title && <span className={s.entryTitle}>{it.title}</span>}
               {it.reading && <span className={s.reading}>{workout ? keepParts(it.reading) : it.reading}</span>}
+              {!compact && it.route && <RouteFigure size="sm" tone="surface" tracker={tracker} polyline={it.route.polyline} label={it.route.label} className={s.itemRoute} />}
               {it.text && <span className={s.text}>{compact && it.text.length > 120 ? `${it.text.slice(0, 119)}…` : it.text}</span>}
               {it.flag && <span className={s.flag}>{it.flag}</span>}
               {!compact && it.images.length > 0 && <EntryImages did={did} images={it.images} />}

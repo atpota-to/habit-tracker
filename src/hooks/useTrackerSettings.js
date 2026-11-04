@@ -20,7 +20,8 @@ import {
 } from '../utils/trackerForm.js'
 import { clampText } from '../utils/trackerDraft.js'
 import { effectiveEngagement, engagementToSave } from '../utils/engagement.js'
-import { ownFieldVisibility } from '../utils/fieldPrivacy.js'
+import { ownFieldVisibility, routeOf } from '../utils/fieldPrivacy.js'
+import { routesOf } from '../utils/workout.js'
 import { areasWith, canJoinArea } from '../utils/areas.js'
 
 const NO_METRICS = Object.freeze([])
@@ -70,17 +71,20 @@ const shareOf = (t) => {
  * and reply (a real mode, stamped: `utils/engagement.js#engagementToSave`), the share config (`saveShareConfig`'s
  * rule) and a project's steps (done steps stay done); then each check-in
  * whose membership flipped (`toggleCheckinTracker`). A Save that makes a
- * form's column private (P8.3) first makes sure your private space exists
- * (`readyPrivateSpace`: made on demand, never offline; nothing is written
- * when it can't be).
+ * form's column private (P8.3), or a workout's routes (P8.6), first makes
+ * sure your private space exists (`readyPrivateSpace`: made on demand, never
+ * offline; nothing is written when it can't be).
  *
  *   form            { draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys,
- *                   storedRollupKeys, storedVisibility, storedFields, privacy }: `storedVisibility`
+ *                   storedRollupKeys, storedVisibility, storedFields, privacy, storedRoutes,
+ *                   routedCount }: `storedVisibility`
  *                   maps a form's stored columns to their own visibility, `storedFields` are
  *                   its stored columns (a workout's column turned off and on again is its
  *                   stored self, D-28), `privacy` is what a
  *                   column's Who can see it reads ({ visibility: the draft's, inSpace,
- *                   privateOffered: spaces work here }; D-26, P8.3)
+ *                   privateOffered: spaces work here }; D-26, P8.3), `storedRoutes` a
+ *                   workout's routes as stored ('public', 'private', or null for off)
+ *                   and `routedCount` how many of its rows hold one (P8.6)
  *   locks           `trackerForm.locksFor` (what is fixed once you log)
  *   goal, setGoal, normalizeGoal   the goal editor's value, edits and first read
  *   checkinIds, setCheckinIds
@@ -134,7 +138,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   const [folderPick, setFolderPick] = useState(null) // null: as stored
   const [newFolder, setNewFolder] = useState('')
   const [saving, setSaving] = useState(false)
-  const { folders: allFolders, folderParts } = useTrackers()
+  const { folders: allFolders, folderParts, entriesByTracker } = useTrackers()
   const spaces = useSpaces()
   const { online } = useSync()
   const openedFor = useRef(tracker ? uri : null)
@@ -185,6 +189,12 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     if (tracker?.substrate !== 'dataset') return NO_VISIBILITY
     return new Map((tracker.value?.fields || []).filter((f) => f?.key).map((f) => [f.key, ownFieldVisibility(f)]))
   }, [tracker])
+  // A workout's routes as stored (P8.6: 'public', 'private' or null, off),
+  // and how many of its rows hold one, read over the joined rows (a private
+  // route is in its part), so Routes can say where the saved ones stay.
+  const storedRoutes = routesOf(tracker)
+  const rowsHere = uri ? entriesByTracker?.[uri] : null
+  const routedCount = useMemo(() => (storedRoutes && Array.isArray(rowsHere) ? rowsHere.filter((r) => routeOf(r)).length : 0), [storedRoutes, rowsHere])
   const stored = useMemo(() => checkinsWith(checkins, uri), [checkins, uri])
   const checkinIds = ids ?? stored
   // Its areas (D-27): where a part goes is read each render (the space
@@ -225,8 +235,8 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   const privateOffered = !!spaces.supported
   const privacy = useMemo(() => ({ visibility: draftVisibility, inSpace, privateOffered }), [draftVisibility, inSpace, privateOffered])
   const form = useMemo(
-    () => ({ draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys, storedRollupKeys, storedVisibility, storedFields, privacy }),
-    [draft, patch, patchConfig, locks, storedKeys, storedRollupKeys, storedVisibility, storedFields, privacy],
+    () => ({ draft, setDraft, patch, patchConfig, locks, mode: 'settings', storedKeys, storedRollupKeys, storedVisibility, storedFields, privacy, storedRoutes, routedCount }),
+    [draft, patch, patchConfig, locks, storedKeys, storedRollupKeys, storedVisibility, storedFields, privacy, storedRoutes, routedCount],
   )
 
   const changes = useMemo(() => {
@@ -280,7 +290,9 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
       // A column made private (P8.3) needs your private space first, made on demand.
       const wasPrivate = new Set((cur.value?.fields || []).filter((f) => ownFieldVisibility(f) === 'private').map((f) => f.key))
       const newlyPrivate = !cur.space && Array.isArray(p.fields) && p.fields.some((f) => f?.visibility === 'private' && !wasPrivate.has(f.key))
-      if (!(await readyPrivateSpace(newlyPrivate, { online }))) return false
+      // So does a workout's routes moved there (P8.6), before any is written.
+      const routesNewlyPrivate = !cur.space && p.routes?.visibility === 'private' && routesOf(cur) !== 'private'
+      if (!(await readyPrivateSpace(newlyPrivate || routesNewlyPrivate, { online }))) return false
       if (Object.keys(p).length) await updateTracker(cur, p)
       for (const id of changes.toggles) await toggleCheckinTracker(id, uri)
       for (const f of changes.folderToggles) {

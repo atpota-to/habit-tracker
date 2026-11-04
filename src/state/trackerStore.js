@@ -33,9 +33,10 @@ import { accountabilityPost } from '../utils/shareText.js'
 import { logShareFigure } from '../utils/shareLog.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
-import { cleanFieldPrivacy, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, resplitRow, splitRow, stripForTemplate, unjoinRow } from '../utils/fieldPrivacy.js'
+import { cleanFieldPrivacy, hasPrivateColumns, hasPrivateRoutes, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
 import { challengeProgressFor } from '../utils/challenge.js'
-import { SPORT_IDS, defaultMetrics } from '../utils/workout.js'
+import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
+import { importTimes } from '../utils/route.js'
 import { areaMembers, areaPartGate, areasWith, canJoinArea, folderPartFor, folderPartOf as partOfFolder, folderPartUri, isAreaFolder, joinedOrder, partsOfGoneFolders, privateUnsavedWords, splitMembers, templateFolderMembers, templateSeedItems } from '../utils/areas.js'
 import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
 import * as spaceSvc from '../services/spaceService.js'
@@ -163,6 +164,18 @@ function readCache(d) {
     return null
   }
 }
+// The snapshot holds the owner's rows as the store does (P8.3's precedent):
+// a workout's public route in its entry and a private route in its part
+// (D-28, P8.6), each a simplified polyline of at most 7200 characters; the
+// full track (its points, times, heights and heart rates) never reaches the
+// store, so never this. The localStorage quota trap: an origin gets about
+// 5 MB, and an archive of many routed workouts can pass it. setItem then
+// throws, the catch below swallows it and the LAST snapshot that fit stays
+// (a stale cold paint until the load lands; the outbox, in IndexedDB, is
+// untouched). Never strip routes from the snapshot to make it fit: an edit
+// made from a cold paint re-puts the row it holds (editRow spreads the
+// entry, partFor keeps the part's route), so a stripped route would be
+// written away.
 function persist() {
   if (!did) return // signed out: nothing to snapshot, and no key to write it under
   try {
@@ -1493,13 +1506,21 @@ function inferSpace(collection, record) {
 // never names a space (its writers split the members first: this is the
 // backstop). A folder written into its space (a group's descriptor) is not a
 // public folder.
-const enqueuePut = (collection, rkey, record, space = null, { prior, after = false } = {}) => {
+//
+// A workout's route (D-28, P8.6) on a PUBLIC entry passes only while its
+// tracker's routes are Public in effect and the route is a trimmed one
+// (utils/fieldPrivacy.js#refusesEntryRoute), unless it is exactly the route
+// the stored entry already carried (`priorRoute`, storedPublicRoute: an old
+// public route stays where it was when routes went private or off and the
+// row is edited). An unknown tracker refuses a route. A record without
+// `route` passes exactly as it did before routes.
+const enqueuePut = (collection, rkey, record, space = null, { prior, priorRoute, after = false } = {}) => {
   const dest = space || inferSpace(collection, record)
-  if (refusePrivateLeak(collection, record, space, dest, prior, rkey)) return Promise.resolve()
+  if (refusePrivateLeak(collection, record, space, dest, prior, rkey, priorRoute)) return Promise.resolve()
   return enqueue({ key: outbox.opKey(did, collection, rkey, dest), did, type: 'put', collection, rkey, record, space: dest, ts: Date.now() + (after ? 1 : 0) })
 }
 const PRIVATE_LEAK_WORDS = 'A change that would have made private space data public wasn’t saved.'
-function refusePrivateLeak(collection, record, space, dest, prior, rkey = null) {
+function refusePrivateLeak(collection, record, space, dest, prior, rkey = null, priorRoute = null) {
   const refused =
     collection === C_.entryPart
       ? !isPersonalSpaceUri(space, did)
@@ -1507,9 +1528,14 @@ function refusePrivateLeak(collection, record, space, dest, prior, rkey = null) 
         ? !isFolderPartRecordFor(record, space, rkey)
         : collection === C_.folder
           ? !dest && namesSpace(record)
-          : collection === C_.entry && !dest && carriesPrivateValue(record, prior)
+          : collection === C_.entry && !dest && (carriesPrivateValue(record, prior) || carriesRefusedRoute(record, priorRoute))
   if (refused) pushToast(PRIVATE_LEAK_WORDS, 'error')
   return refused
+}
+// Does a public entry carry a route it may not (see enqueuePut)?
+function carriesRefusedRoute(record, priorRoute) {
+  if (record?.route === undefined) return false
+  return refusesEntryRoute(currentTracker(record.tracker), record, { prior: priorRoute ?? null })
 }
 // May `record` be put as the area part `rkey` in `space`: this account's
 // personal space, naming its own public folder with the same rkey, its
@@ -1524,8 +1550,8 @@ function isFolderPartRecordFor(record, space, rkey) {
 // refused write leaves the store's row and the snapshot exactly as they
 // were. Were its record kept, it would become the `prior` a retry (or any
 // later write of that row) is measured against, and that write would pass.
-function refusesPublicRow(record, prior) {
-  return refusePrivateLeak(C_.entry, record, null, inferSpace(C_.entry, record), prior)
+function refusesPublicRow(record, prior, priorRoute = null) {
+  return refusePrivateLeak(C_.entry, record, null, inferSpace(C_.entry, record), prior, null, priorRoute)
 }
 const sameFieldValue = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 // Does a public form row hold a private column's value its stored entry didn't?
@@ -1540,6 +1566,40 @@ function carriesPrivateValue(record, prior) {
 }
 const enqueueDelete = (collection, rkey, space = null) =>
   enqueue({ key: outbox.opKey(did, collection, rkey, space), did, type: 'delete', collection, rkey, space, ts: Date.now() })
+// An import's batch (D-28, P8.6): its puts and deletes in ONE IndexedDB
+// transaction and one pending-count refresh (per-op enqueues re-read the
+// whole outbox to count it, so an archive of hundreds of workouts would be
+// quadratic). Each put passes the same backstop as enqueuePut, each op is
+// the shape enqueuePut and enqueueDelete queue, and an `after` op (a row's
+// part, put or deleted) is stamped a millisecond later so the drain puts
+// the entries first.
+async function enqueueBatch(items) {
+  if (!did || !items?.length) return
+  const t = Date.now()
+  const ops = []
+  for (const it of items) {
+    const ts = t + (it.after ? 1 : 0)
+    if (it.type === 'delete') {
+      const space = it.space || null
+      ops.push({ key: outbox.opKey(did, it.collection, it.rkey, space), id: newOpId(), did, type: 'delete', collection: it.collection, rkey: it.rkey, space, ts })
+      continue
+    }
+    const dest = it.space || inferSpace(it.collection, it.record)
+    if (refusePrivateLeak(it.collection, it.record, it.space || null, dest, it.prior, it.rkey, it.priorRoute)) continue
+    ops.push({ key: outbox.opKey(did, it.collection, it.rkey, dest), id: newOpId(), did, type: 'put', collection: it.collection, rkey: it.rkey, record: it.record, space: dest, ts })
+  }
+  if (!ops.length) return
+  ops.forEach(journalWrite)
+  try {
+    await outbox.addOps(ops)
+  } catch {
+    ops.forEach(journalForget)
+    pushToast('Couldn’t queue an offline change.', 'error')
+    return
+  }
+  await bumpPending()
+  scheduleFlush()
+}
 // Bulk variant: one IndexedDB transaction + one pending-count refresh, for
 // cascades (deleting a tracker enqueues an op per entry record).
 async function enqueueDeletes(collection, rkeys, space = null) {
@@ -1711,6 +1771,15 @@ function storedPublicFields(stored, row = null) {
   if (!from) return undefined
   const v = publicValueOf(from)
   return Array.isArray(v?.fields) ? v.fields : []
+}
+// The route backstop's `priorRoute` (D-28, P8.6), the twin of
+// storedPublicFields: the route a row's stored public entry carries (its
+// public value's, never a part's), null when it carries none; undefined when
+// the store holds neither its own row nor one carrying its part.
+function storedPublicRoute(stored, row = null) {
+  const from = stored || (row?.part ? row : null)
+  if (!from) return undefined
+  return publicValueOf(from)?.route ?? null
 }
 // The row an edit of a split form row starts from: the store's own when it
 // carries the part, else the caller's when that does, else the store's (what
@@ -2678,10 +2747,16 @@ export async function editRow(tracker, entry, { fields, note } = {}) {
     if (body) record.note = body
     else delete record.note
   }
+  // A workout's route (D-28, P8.6) rides along as it was stored: an edit
+  // never adds, moves or re-trims one (nor drops `auto`, startedAt or
+  // endedAt). `priorRoute` lets an old public route stay where it is after
+  // routes went private or off; asked before anything changes.
+  const priorRoute = storedPublicRoute(stored, row)
+  if (record.route !== undefined && refusesPublicRow(record, undefined, priorRoute)) return { ok: false }
   const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: record } : e))
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
   persist()
-  await enqueuePut(collection, entry.rkey, record)
+  await enqueuePut(collection, entry.rkey, record, null, { priorRoute })
   return { ok: true }
 }
 
@@ -2714,7 +2789,8 @@ async function editSplitRow(tracker, cur, entry, stored, row, { fields, note }) 
   // `prior`: the public entry as stored, so a value kept where it was passes.
   // Asked before anything changes: a refused edit leaves the row as it was.
   const prior = storedPublicFields(stored, row)
-  if (refusesPublicRow(record, prior)) return { ok: false }
+  const priorRoute = storedPublicRoute(stored, row)
+  if (refusesPublicRow(record, prior, priorRoute)) return { ok: false }
   // A private value typed where the part can't be written (spaces off here,
   // or the parts not read yet) stays where it was, and the toast says so,
   // as addRow's does. A held value sent back as it was says nothing.
@@ -2729,15 +2805,16 @@ async function editSplitRow(tracker, cur, entry, stored, row, { fields, note }) 
   const entryParts = put ? withPartRow(state.entryParts, nextPart) : dropSpace ? withoutPartRow(state.entryParts, rkey, dropSpace) : null
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list }, ...(entryParts ? { entryParts } : {}) })
   persist()
-  await enqueuePut(collection, rkey, record, null, { prior })
+  await enqueuePut(collection, rkey, record, null, { prior, priorRoute })
   if (put) await enqueuePut(C_.entryPart, rkey, put, space, { after: true })
   else if (dropSpace && isPersonalSpaceUri(dropSpace, did)) await enqueueDelete(C_.entryPart, rkey, dropSpace)
   return { ok: true }
 }
 
 // Deleting a row deletes its part: the one joined in or listed, else, for a
-// form with a private column whose parts may not all be known yet, a blind
-// delete in the personal space (one that isn't there is no failure).
+// form with a private column (or a workout whose routes are private, D-28)
+// whose parts may not all be known yet, a blind delete in the personal space
+// (one that isn't there is no failure). Never for routes off or public.
 export async function deleteRow(tracker, entry) {
   if (noAccount()) return
   if (!entry?.rkey) return
@@ -2746,15 +2823,224 @@ export async function deleteRow(tracker, entry) {
   const stored = (state.entriesByTracker[tracker.uri] || []).find((e) => e.rkey === entry.rkey)
   const part = knownPart(tracker.uri, stored?.part ? stored : entry)
   const partSpace = part && isPersonalSpaceUri(spaceOf(part), did) ? spaceOf(part) : null
-  const blind = !partSpace && !spaceOf(cur) && hasPrivateColumns(cur) ? privatePartSpace() : null
-  // Only a row the store held (or one carrying its part) stands for what was stored.
+  const blind = !partSpace && !spaceOf(cur) && (hasPrivateColumns(cur) || hasPrivateRoutes(cur)) ? privatePartSpace() : null
+  // Only a row the store held (or one carrying its part) stands for what was
+  // stored. A row with a public route is remembered too, so its Undo puts
+  // that route back even after routes went private or off.
   const held = stored || (entry.part ? entry : null)
-  if (held && (part || hasPrivateColumns(cur))) rememberDeletedRow(tracker.uri, held)
+  if (held && (part || hasPrivateColumns(cur) || routeVisibility(cur) === 'private' || held.value?.route !== undefined)) rememberDeletedRow(tracker.uri, held)
   const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) }
   set(part ? { entriesByTracker, entryParts: withoutPartRow(state.entryParts, entry.rkey, spaceOf(part)) } : { entriesByTracker })
   persist()
   await enqueueDelete(collection, entry.rkey, spaceOf(tracker))
   if (partSpace || blind) await enqueueDelete(C_.entryPart, entry.rkey, partSpace || blind)
+}
+
+// ---- imported workouts and their routes (D-28, P8.6) ----
+// A workout's page imports GPX and FIT files (the import sheet parses them
+// in memory, utils/route.js#previewWorkouts). Each workout found is a form
+// row with a deterministic rkey (route.js#importRkey: the same workout
+// always gets the same one, so importing it again upserts, never
+// duplicates), `auto: true` (as a connected entry's), `backfill: true` when
+// it started more than 48 hours before the import (so an archive never
+// floods the feeds), its start and end, the columns the tracker has on, and
+// its route as the tracker's routes say: none when they are off, the trimmed
+// route in the public entry when Public, the route in the row's private part
+// when private (utils/fieldPrivacy.js#splitRow places it). The full track
+// never reaches the store: a caller passes only the stored route
+// (route.js#storedRoute), and the record copies exactly { polyline, trimmed? }.
+
+// A TID (13 base32-sortable chars, the top bit clear): what an import rkey is.
+const TID_RE = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/
+
+/**
+ * Where a workout's routes are written now (D-28, P8.6): null (not a
+ * workout, routes off, or a tracker in a space: fieldPrivacy.js#routeVisibility),
+ * 'public' (the trimmed route in the public entry), 'private' (in the row's
+ * part: the personal space can be written here), 'unavailable' (private,
+ * and spaces are known not to work here or there is no personal space: no
+ * route is saved anywhere) or 'loading' (private, and the space check hasn't
+ * settled: an import waits). Reads the tracker as given (a settings draft's
+ * routes too); one given by its uri alone is read from the store.
+ */
+export function routeWriteState(tracker) {
+  const cur = tracker?.value ? tracker : (tracker?.uri && currentTracker(tracker.uri)) || tracker
+  const rv = routeVisibility(cur)
+  if (rv == null) return null
+  if (rv === 'public') return 'public'
+  if (privatePartSpace()) return 'private'
+  return partsUnreachable(getSpaceState()) ? 'unavailable' : 'loading'
+}
+/** `routeWriteState(tracker)`, re-rendering when the store or the space state changes it. */
+export function useRouteWriteState(tracker) {
+  const get = () => routeWriteState(tracker)
+  return useSyncExternalStore(subscribePartsState, get, get)
+}
+
+let _heldRkeys = { source: null, map: new Map() }
+/**
+ * Every entry rkey the store holds, and the tracker whose row it is
+ * (Map<rkey, trackerUri>): entry rkeys are repo-wide, so an import whose
+ * rkey another tracker holds is that tracker's workout ("Already in Run").
+ * The same Map until the entries change.
+ */
+export function heldEntryRkeys() {
+  const src = state.entriesByTracker
+  if (_heldRkeys.source === src) return _heldRkeys.map
+  const map = new Map()
+  for (const [uri, list] of Object.entries(src || {})) {
+    for (const e of Array.isArray(list) ? list : []) if (e?.rkey && !map.has(e.rkey)) map.set(e.rkey, uri)
+  }
+  _heldRkeys = { source: src, map }
+  return map
+}
+
+// One imported cell as a workout column stores it ({ key, value }, a whole
+// number at the column's scale), or null.
+function importCell(fv, keys) {
+  if (!fv || typeof fv.key !== 'string' || !keys.has(fv.key)) return null
+  return Number.isSafeInteger(fv.value) ? { key: fv.key, value: fv.value } : null
+}
+
+/**
+ * Import workouts read from files into a workout tracker (D-28 decision 4).
+ * `workouts`: [{ rkey (route.js#importRkey), startedAt, endedAt?, fields
+ * (workout.js#importFields), route? (route.js#storedRoute, as
+ * previewWorkouts gives it; never points) }]. Returns { ok, written: [rkey],
+ * skipped: [{ rkey, reason: 'elsewhere' | 'invalid', trackerUri? }], routes:
+ * 'kept' | 'none' | 'unavailable' | 'loading' }: 'kept' when every route
+ * given was written (in the entry or the part), 'none' when none was given
+ * or routes are off, 'unavailable' when routes are private and the part
+ * can't be written here (no route anywhere, never a public one), 'loading'
+ * when that isn't known yet (nothing is written). One state change and one
+ * snapshot for the whole batch; never a post, a haptic or a toast per row.
+ * A held row of this tracker keeps its hand-added note, title and photos,
+ * and its own backfill flag; an rkey another tracker holds is skipped.
+ */
+export async function importWorkouts(tracker, workouts, { now = new Date() } = {}) {
+  const refused = (routes = 'none') => ({ ok: false, written: [], skipped: [], routes })
+  if (noAccount()) return refused()
+  if (!tracker?.uri || refuseArchived(tracker)) return refused()
+  const cur = currentTracker(tracker.uri) || tracker
+  if (!isWorkout(cur)) return refused()
+  const rv = routeVisibility(cur)
+  if (rv === 'private' && routeWriteState(cur) === 'loading') return refused('loading')
+  const collection = C_.entry
+  const partSpace = privatePartSpace()
+  const partWritable = !!partSpace
+  const keys = new Set(orderedColumns(cur).map((f) => f?.key).filter(Boolean))
+  const holders = heldEntryRkeys()
+  const own = state.entriesByTracker[cur.uri] || []
+  const partsUnread = state.partsAt == null && writesParts(cur)
+  const writes = []
+  const skipped = []
+  const seen = new Set()
+  const lost = new Set()
+  let given = 0
+  let kept = 0
+  for (const w of Array.isArray(workouts) ? workouts : []) {
+    const rkey = w?.rkey
+    if (typeof rkey !== 'string' || !TID_RE.test(rkey)) {
+      skipped.push({ rkey: typeof rkey === 'string' ? rkey : null, reason: 'invalid' })
+      continue
+    }
+    if (seen.has(rkey)) continue // the same workout twice in one batch: once
+    const holder = holders.get(rkey)
+    if (holder && holder !== cur.uri) {
+      skipped.push({ rkey, reason: 'elsewhere', trackerUri: holder })
+      continue
+    }
+    const times = importTimes({ startedAt: w.startedAt, endedAt: w.endedAt }, { now })
+    const fields = []
+    for (const fv of Array.isArray(w.fields) ? w.fields : []) {
+      const cell = importCell(fv, keys)
+      if (cell && !fields.some((f) => f.key === cell.key)) fields.push(cell)
+    }
+    if (!times || !fields.length) {
+      skipped.push({ rkey, reason: 'invalid' })
+      continue
+    }
+    const held = own.find((e) => e.rkey === rkey) || null
+    const heldValue = held ? publicValueOf(held) || {} : null
+    const kp = knownPart(cur.uri, held || { rkey })
+    const route = w.route ?? null
+    const split = splitRow(cur, fields, { route, partWritable })
+    // The record, key for key as the harness fixture writes it.
+    const record = { $type: collection, tracker: cur.uri, trackerKind: 'dataset', date: times.date, startedAt: times.startedAt }
+    if (times.endedAt) record.endedAt = times.endedAt
+    record.fields = split.entryFields
+    if (split.entryRoute) record.route = split.entryRoute
+    record.visibility = cur.value?.visibility || 'unlisted'
+    record.auto = true
+    if (held ? heldValue.backfill === true : times.backfill) record.backfill = true
+    record.createdAt = times.createdAt
+    // What was added by hand to a row imported before stays (never from the
+    // file: a GPX name can name a place).
+    if (heldValue?.note) record.note = heldValue.note
+    if (heldValue?.title) record.title = heldValue.title
+    if (Array.isArray(heldValue?.images) && heldValue.images.length) record.images = heldValue.images
+    let part = null
+    if (partWritable && (split.partFields.length || split.partRoute)) {
+      part = partFor({ rkey, value: record }, split.partFields, { did, trackerUri: cur.uri, now: record.createdAt, route: split.partRoute ?? null, prior: kp?.value })
+    }
+    const partRow = part ? partRowFor(partSpace, rkey, part, kp && spaceOf(kp) === partSpace ? kp.cid ?? null : null) : null
+    // A part this row had that isn't rewritten goes (where parts can be
+    // written; elsewhere it is kept as it is). One that may exist unread is
+    // deleted blind, as deleteRow's.
+    const kpSpace = kp ? spaceOf(kp) : null
+    const dropPart = partWritable && kp && (!partRow || kpSpace !== partSpace) && isPersonalSpaceUri(kpSpace, did) ? kpSpace : null
+    const keepPart = !partRow && !dropPart && kp ? kp : null
+    const blind = partWritable && !kp && !partRow && partsUnread ? partSpace : null
+    if (!record.fields.length && !partRow && !record.route && !keepPart) {
+      skipped.push({ rkey, reason: 'invalid' })
+      continue
+    }
+    // Asked before anything changes: the batch writes only what passes.
+    const prior = storedPublicFields(held)
+    const priorRoute = storedPublicRoute(held)
+    if (refusesPublicRow(record, prior, priorRoute)) {
+      skipped.push({ rkey, reason: 'invalid' })
+      continue
+    }
+    // Private values with nowhere to go are not saved (never public); a part
+    // kept as it is that holds them as read keeps them.
+    if (!partRow) {
+      for (const fv of split.partFields) {
+        if (!(keepPart?.value?.fields || []).some((k) => k?.key === fv.key && cellOf(k) === cellOf(fv))) lost.add(fv.key)
+      }
+    }
+    const base = held ? { ...publicRow(held), value: record } : { rkey, value: record }
+    const row = partRow ? joinPart(base, partRow, cur) : keepPart ? joinPart(base, keepPart, cur) : base
+    if (route != null) {
+      given++
+      if (record.route || part?.route) kept++
+    }
+    seen.add(rkey)
+    writes.push({ rkey, record, row, partRow, dropPart, blind, prior, priorRoute })
+  }
+  const routes = rv == null ? 'none' : rv === 'private' && !partWritable ? 'unavailable' : given && kept === given ? 'kept' : 'none'
+  if (lost.size) sayUnsavedPrivate(unsavedPrivateWords(cur, [...lost]))
+  if (!writes.length) return { ok: false, written: [], skipped, routes }
+  const byRkey = new Map(writes.map((x) => [x.rkey, x.row]))
+  const list = [...own.filter((e) => !byRkey.has(e.rkey)), ...byRkey.values()].sort(byEntryTime)
+  let entryParts = state.entryParts
+  for (const x of writes) {
+    if (x.dropPart) entryParts = withoutPartRow(entryParts, x.rkey, x.dropPart)
+    if (x.partRow) entryParts = withPartRow(entryParts, x.partRow)
+  }
+  set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: list }, ...(entryParts !== state.entryParts ? { entryParts } : {}) })
+  persist()
+  // One outbox transaction: each entry, then (a millisecond later) its part
+  // put, or the stale or unread part deleted.
+  const items = []
+  for (const x of writes) {
+    items.push({ type: 'put', collection, rkey: x.rkey, record: x.record, prior: x.prior, priorRoute: x.priorRoute })
+    if (x.partRow) items.push({ type: 'put', collection: C_.entryPart, rkey: x.rkey, record: x.partRow.value, space: x.partRow.space, after: true })
+    const drop = x.dropPart || x.blind
+    if (drop) items.push({ type: 'delete', collection: C_.entryPart, rkey: x.rkey, space: drop, after: true })
+  }
+  await enqueueBatch(items)
+  return { ok: true, written: writes.map((x) => x.rkey), skipped, routes }
 }
 
 // ---- Game sessions (score matches; many per day; TID rkey; live round edits) ----
@@ -2987,6 +3273,11 @@ export async function restoreEntry(tracker, entry) {
   const cur = currentTracker(tracker.uri) || tracker
   const remembered = _deletedRows.get(`${tracker.uri}::${entry.rkey}`) || null
   if (entry.part || remembered?.part || (entry.value.trackerKind === 'dataset' && hasPrivateColumns(cur))) return restoreSplitRow(tracker, entry, remembered, list)
+  // A workout's public route (D-28, P8.6) comes back as it was stored: the
+  // remembered row's is its `priorRoute`, so an Undo passes after routes
+  // went private or off. Asked before anything changes.
+  const priorRoute = storedPublicRoute(remembered, entry)
+  if (entry.value.route !== undefined && refusesPublicRow(entry.value, undefined, priorRoute)) return
   const next = [...list, entry].sort((a, b) =>
     String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)),
   )
@@ -2995,7 +3286,7 @@ export async function restoreEntry(tracker, entry) {
   const timed = entry.value?.trackerKind === 'time'
   set(timed ? { entriesByTracker, timerConflicts: findSessionConflicts(entriesByTracker) } : { entriesByTracker })
   persist()
-  await enqueuePut(collection, entry.rkey, entry.value)
+  await enqueuePut(collection, entry.rkey, entry.value, null, { priorRoute })
 }
 async function restoreSplitRow(tracker, entry, remembered, list) {
   const collection = svc.TRACKER_COLLECTIONS.entry
@@ -3008,13 +3299,15 @@ async function restoreSplitRow(tracker, entry, remembered, list) {
   // fields of the version put back when it carries its part (exact), else of
   // the row the store last held. Asked before anything changes.
   let prior = storedPublicFields(row.part ? row : remembered, row)
-  if (refusesPublicRow(publicValueOf(row), prior)) {
+  let priorRoute = storedPublicRoute(row.part ? row : remembered, row)
+  if (refusesPublicRow(publicValueOf(row), prior, priorRoute)) {
     // That version would publish a private value, so it isn't put back. The
     // row comes back as the store last held it instead (its own public
     // fields its prior), so a refused Undo or revert never loses the row.
     if (!remembered || row === remembered) return { ok: false }
     row = remembered
     prior = storedPublicFields(remembered, row)
+    priorRoute = storedPublicRoute(remembered, row)
   }
   const { entry: publicRecord, part } = unjoinRow(row)
   const partSpace = part ? spaceOf(row.part) : null
@@ -3022,7 +3315,7 @@ async function restoreSplitRow(tracker, entry, remembered, list) {
   const next = [...list, row].sort((a, b) => String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)))
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: next }, ...(partRow ? { entryParts: withPartRow(state.entryParts, partRow) } : {}) })
   persist()
-  await enqueuePut(collection, entry.rkey, publicRecord, null, { prior })
+  await enqueuePut(collection, entry.rkey, publicRecord, null, { prior, priorRoute })
   // Back where it was stored; enqueuePut refuses any place but the personal space.
   if (part) await enqueuePut(C_.entryPart, entry.rkey, part, partSpace, { after: true })
   return { ok: true }
@@ -3048,20 +3341,24 @@ export async function setEntryVisibility(tracker, entry, visibility) {
     const record = { ...pub, visibility: vis }
     // Asked before anything changes: a refused flip leaves the row as it was.
     const prior = storedPublicFields(stored, row)
-    if (refusesPublicRow(record, prior)) return { ok: false }
+    const priorRoute = storedPublicRoute(stored, row)
+    if (refusesPublicRow(record, prior, priorRoute)) return { ok: false }
     const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: { ...e.value, visibility: vis } } : e))
     set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
     persist()
-    await enqueuePut(svc.TRACKER_COLLECTIONS.entry, entry.rkey, record, null, { prior })
+    await enqueuePut(svc.TRACKER_COLLECTIONS.entry, entry.rkey, record, null, { prior, priorRoute })
     return { ok: true }
   }
   if ((entry.value.visibility || 'unlisted') === vis) return { ok: true }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const record = { ...entry.value, visibility: vis }
+  // A workout's stored public route (D-28, P8.6) stays as it was.
+  const priorRoute = storedPublicRoute(stored, row)
+  if (record.route !== undefined && refusesPublicRow(record, undefined, priorRoute)) return { ok: false }
   const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: record } : e))
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
   persist()
-  await enqueuePut(collection, entry.rkey, record)
+  await enqueuePut(collection, entry.rkey, record, null, { priorRoute })
   return { ok: true }
 }
 
@@ -3306,7 +3603,9 @@ export async function createTracker(substrate, fields, opts = {}) {
   // unit and scale, whoever built the fields (a copy, a clone, a seed).
   // Private fields (D-26): a column's visibility only where it means
   // something (a form outside a space), never 'public' (absent means it).
-  const record = { $type: collection, ...cleanFieldPrivacy(substrate, cleanMeasure(substrate, fields), { inSpace: !!space }), createdAt: t0, updatedAt: t0 }
+  // Routes (D-28, P8.6): kept only on a workout outside a space, as exactly
+  // { visibility } (utils/workout.js#cleanRoutes; deletes only).
+  const record = cleanRoutes(substrate, { $type: collection, ...cleanFieldPrivacy(substrate, cleanMeasure(substrate, fields), { inSpace: !!space }), createdAt: t0, updatedAt: t0 }, { inSpace: !!space })
   // No visibility from the caller → the account default (D-6): absent means
   // unlisted, "Off your profile". A caller that passes one (a challenge clone
   // is always public) keeps it.
@@ -3376,6 +3675,10 @@ export async function copyTracker(substrate, record, source, opts = {}) {
     if (source.did) fields.source.did = source.did
     if (source.handle) fields.source.handle = source.handle
   }
+  // A workout's routes setting (D-28, P8.6) is its owner's: Track this too
+  // (someone else's tracker) starts with routes off, as a challenge's clone
+  // does; Duplicate (your own) keeps it.
+  if (source?.did && source.did !== did && 'routes' in fields) delete fields.routes
   // `opts.space` sends the copy to the same permissioned repo as its original.
   // Duplicating a track saved in a space must not quietly produce a PUBLIC
   // track with the same name, unit and schema on the firehose.
@@ -3392,7 +3695,7 @@ export async function updateTracker(tracker, fields) {
   const substrate = substrateOf(cur) || substrateOf(tracker)
   const space = spaceOf(cur)
   // Private fields (D-26), as in createTracker: deletes only.
-  const record = cleanFieldPrivacy(substrate, cleanMeasure(substrate, { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }), { inSpace: !!space })
+  let record = cleanFieldPrivacy(substrate, cleanMeasure(substrate, { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }), { inSpace: !!space })
   if ('prompt' in fields) cleanPrompt(record)
   // A form's entry mode is fixed at create (D-28): a workout stays one and a
   // plain form never becomes one, whatever an update says (its settings never
@@ -3401,6 +3704,10 @@ export async function updateTracker(tracker, fields) {
     if (cur.value?.entryMode === undefined) delete record.entryMode
     else record.entryMode = cur.value.entryMode
   }
+  // Routes (D-28, P8.6), after that lock: kept only on a workout outside a
+  // space; turning them off (`routes: undefined`) leaves no `routes` key at
+  // all (an undefined key would ride the outbox op: IndexedDB keeps it).
+  record = cleanRoutes(substrate, record, { inSpace: !!space })
   // The leak rule, as in createTracker.
   if (record.source?.uri && !canReference(space, record.source.uri)) delete record.source
   if ('milestones' in fields && Array.isArray(record.milestones)) record.milestones = stripLinkedDone(keepReachableLinks(record.milestones, space))
@@ -3463,7 +3770,8 @@ export async function deleteTracker(tracker) {
   // Its rows' private parts (D-26) go too, orphans included: every part that
   // names it, and any joined in; while the parts aren't read whole this
   // session, a blind delete for each other row of a form with a private
-  // column (one that isn't there is no failure).
+  // column, or of a workout whose routes are private (D-28), one that isn't
+  // there being no failure.
   const cur = currentTracker(tracker.uri) || tracker
   const parts = new Map() // space -> Set of rkeys
   const addPart = (sp, rkey) => {
@@ -3474,7 +3782,7 @@ export async function deleteTracker(tracker) {
   const ownParts = (state.entryParts || []).filter((p) => p?.value?.tracker === tracker.uri)
   for (const p of ownParts) addPart(spaceOf(p), partRkey(p))
   for (const e of entries) if (e?.part) addPart(spaceOf(e.part), e.rkey)
-  const blind = !space && hasPrivateColumns(cur) && state.partsAt == null ? privatePartSpace() : null
+  const blind = !space && writesParts(cur) && state.partsAt == null ? privatePartSpace() : null
   if (blind) for (const e of entries) if (!e?.part) addPart(blind, e.rkey)
   set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE, ...(ownParts.length ? { entryParts: state.entryParts.filter((p) => !ownParts.includes(p)) } : {}) })
   persist()

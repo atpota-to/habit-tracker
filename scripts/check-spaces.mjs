@@ -41,6 +41,17 @@
  *     whole load, refuses a
  *     part anywhere but the personal space and a public folder naming a
  *     space, and refuses everything with no account;
+ *   - an imported workout's route (D-28, P8.6: trackerStore#importWorkouts):
+ *     a Public route trimmed in the entry, a private one only in the row's
+ *     part (fields: [] when it holds nothing else) queued and sent after
+ *     its entry, no route anywhere where the part can't be written, nothing
+ *     while the space check hasn't settled, a re-import upserting the same
+ *     rkey (a hand note and the old backfill flag kept, a stale part
+ *     deleted), an rkey another tracker holds skipped, a note-only edit,
+ *     a delete and its Undo, blind part deletes while the parts are unread
+ *     (never for Public routes), the route backstop at enqueue (priorRoute
+ *     keeps an old public route where it was), and never the full track,
+ *     a post or a haptic;
  *   - no copy here carries an em dash, "PDS", "encrypted" or the word
  *     "private" outside "A private space" / "private space(s)", the
  *     group's own noun ("A private group", D12's "Private groups"), a form's
@@ -813,10 +824,14 @@ async function bundleStore() {
 const { deriveLeveling } = await import('../src/utils/leveling.js')
 const { exportDocument } = await import('../src/utils/exportData.js')
 const AR = await import('../src/utils/areas.js')
+const RO = await import('../src/utils/route.js')
+const WK = await import('../src/utils/workout.js')
+const FPv = await import('../src/utils/fieldPrivacy.js')
 
 const P = {} // what the store cases saw, asserted below
 const Q = {} // what the second world's cases saw (runPartCases), asserted below
 const A = {} // what the areas world saw (runAreaCases), asserted below
+const RT = {} // what the routes world saw (runRouteCases), asserted below
 let storeSkipped = null
 if (!esbuild) storeSkipped = 'esbuild is not installed'
 else {
@@ -829,6 +844,7 @@ else {
   if (st) await runStoreCases(st)
   if (st) await runPartCases(st)
   if (st) await runAreaCases(st)
+  if (st) await runRouteCases(st)
 }
 
 // A second world, whose fake PDS applies what it is sent (so a reload reads
@@ -1785,6 +1801,308 @@ async function runAreaCases(store) {
   Object.assign(A, { RUN, WALK, SWIM, BODY, HOME, RESTING, PULSE, CREW, DESCRIPTOR, LEGACY, MINE, THEIRS, GONE, DASH })
 }
 
+// ---- routes (D-28, P8.6): an imported workout's route ---------------------------
+//
+// A fourth world, whose fake PDS applies what it is sent: Running (routes
+// Public), Cycling (routes in A private space, Heart rate a private column)
+// and Lift (a plain form); a Running row imported before with a public route
+// (rOld), a Cycling row imported before with a hand-added note, backfill and
+// a part in the personal space holding its Heart rate and route (c1), and a
+// Running row whose rkey a Cycling import would compute (rElse).
+// A loop of `km` round a start, every point carrying a time, a height and a
+// heart rate (the FULL track, as a file holds it: none of it may be stored).
+function routeTrack(km, { lat0 = 51.5, lon0 = -0.12, n = 600, t0 = '2026-10-10T07:00:00Z' } = {}) {
+  const r = (km * 1000) / (2 * Math.PI)
+  const start = Date.parse(t0)
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const a = (2 * Math.PI * i) / n
+    return {
+      lat: lat0 + (r * Math.sin(a)) / 111320,
+      lon: lon0 + (r * (1 - Math.cos(a))) / (111320 * Math.cos((lat0 * Math.PI) / 180)),
+      time: new Date(start + i * 6000).toISOString(),
+      ele: 20 + 5 * Math.sin(a * 3),
+      hr: 140 + (i % 9),
+    }
+  })
+}
+async function runRouteCases(store) {
+  const RUNNING = `at://${ME}/${TC.dataset}/running`
+  const CYCLING = `at://${ME}/${TC.dataset}/cycling`
+  const LIFT = `at://${ME}/${TC.dataset}/lift`
+  const READY = { status: 'ready', supported: true, reason: null, personal: PERS, groups: [] }
+  const OFF = { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] }
+  const CHECKING = { status: 'checking', supported: false, reason: null, personal: null, groups: [] }
+  const tracks = {
+    a: routeTrack(10.2, { t0: '2026-10-10T07:00:00Z' }),
+    b: routeTrack(8.4, { lat0: 51.52, t0: '2026-10-11T07:00:00Z' }),
+    c: routeTrack(24.3, { lat0: 51.6, t0: '2026-10-12T07:00:00Z' }),
+    d: routeTrack(31.1, { lat0: 51.4, t0: '2026-10-13T07:00:00Z' }),
+    old: routeTrack(6.1, { lat0: 51.45, t0: '2026-09-20T07:00:00Z' }),
+  }
+  const PUB = (k) => RO.storedRoute(tracks[k], 'public')
+  const PRIV = (k) => RO.storedRoute(tracks[k], 'private')
+  const at = (iso) => new Date(iso)
+  const rk = (src, iso) => RO.importRkey(src, iso)
+  const RK = {
+    rOld: rk('gpx:old', '2026-09-20T07:00:00.000Z'),
+    rElse: rk('fit:else', '2026-10-09T07:00:00.000Z'),
+    c1: rk('fit:c1', '2026-10-05T07:00:00.000Z'),
+    r2: rk('gpx:a', '2026-10-10T07:00:00.000Z'),
+    r3: rk('gpx:b', '2026-10-11T07:00:00.000Z'),
+    c2: rk('fit:c', '2026-10-12T07:00:00.000Z'),
+    c3: rk('fit:d', '2026-10-13T07:00:00.000Z'),
+  }
+  const runningRec = { $type: TC.dataset, name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', visibility: 'public', routes: { visibility: 'public' }, fields: WK.workoutColumns('run'), share: { enabled: true, every: 1 }, createdAt: T0, updatedAt: T0 }
+  const rideCols = WK.workoutColumns('ride').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f))
+  const cyclingRec = { $type: TC.dataset, name: 'Cycling', inputMethod: 'form', entryMode: 'workout', sport: 'ride', visibility: 'public', routes: { visibility: 'private' }, fields: rideCols, share: { enabled: true, every: 1 }, createdAt: T0, updatedAt: T0 }
+  const liftRec = { $type: TC.dataset, name: 'Lift', inputMethod: 'form', visibility: 'public', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], createdAt: T0, updatedAt: T0 }
+  const OLD_ROUTE = PUB('old')
+  const C1_ROUTE = PRIV('c')
+  const imported = (tracker, date, startedAt, fields, extra = {}) => ({ $type: TC.entry, tracker, trackerKind: 'dataset', date, startedAt, fields, ...extra, visibility: 'public', auto: true, createdAt: startedAt })
+  const pub = {
+    [TC.dataset]: [['running', runningRec], ['cycling', cyclingRec], ['lift', liftRec]],
+    [TC.entry]: [
+      [RK.rOld, imported(RUNNING, '2026-09-20', '2026-09-20T07:00:00.000Z', [{ key: 'distance', value: 6100000 }, { key: 'moving', value: 1900 }], { route: OLD_ROUTE })],
+      [RK.rElse, imported(RUNNING, '2026-10-09', '2026-10-09T07:00:00.000Z', [{ key: 'distance', value: 5000000 }])],
+      [RK.c1, { ...imported(CYCLING, '2026-10-05', '2026-10-05T07:00:00.000Z', [{ key: 'distance', value: 24300000 }, { key: 'moving', value: 3720 }]), backfill: true, note: 'Felt strong' }],
+    ],
+  }
+  const c1Part = { $type: TC.entryPart, entry: `at://${ME}/${TC.entry}/${RK.c1}`, tracker: CYCLING, fields: [{ key: 'hr', value: 151 }], route: C1_ROUTE, createdAt: '2026-10-05T07:00:00.000Z' }
+  const spaces = { [PERS]: { [TC.entryPart]: [[RK.c1, c1Part]] } }
+  const pds = { failParts: false, writes: [] }
+  const notFound = async () => {
+    throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
+  }
+  const upsert = (list, rkey, value) => {
+    const i = list.findIndex(([k]) => k === rkey)
+    if (i >= 0) list[i] = [rkey, value]
+    else list.push([rkey, value])
+  }
+  const agent = {
+    com: {
+      atproto: {
+        repo: {
+          listRecords: async ({ collection }) => ({ data: { records: (pub[collection] || []).map(([rkey, value]) => ({ uri: `at://${ME}/${collection}/${rkey}`, cid: `c-${rkey}`, value })) } }),
+          getRecord: async ({ collection, rkey }) => {
+            const hit = (pub[collection] || []).find(([k]) => k === rkey)
+            return hit ? { data: { uri: `at://${ME}/${collection}/${rkey}`, cid: `c-${rkey}`, value: hit[1] } } : notFound()
+          },
+          describeRepo: async () => ({ data: { collections: [] } }),
+          putRecord: async (a) => (pds.writes.push({ kind: 'put', space: null, ...a }), upsert((pub[a.collection] ||= []), a.rkey, a.record), { data: {} }),
+          createRecord: async (a) => (pds.writes.push({ kind: 'put', space: null, ...a }), { data: {} }),
+          deleteRecord: async (a) => (pds.writes.push({ kind: 'delete', space: null, ...a }), (pub[a.collection] = (pub[a.collection] || []).filter(([k]) => k !== a.rkey)), { data: {} }),
+        },
+        space: {
+          listRecords: async ({ space, collection }) => {
+            if (pds.failParts && collection === TC.entryPart) throw xrpcError(502, 'Bad gateway')
+            return { data: { records: (spaces[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
+          },
+          putRecord: async (a) => {
+            pds.writes.push({ kind: 'put', ...a })
+            spaces[a.space] ||= {}
+            upsert((spaces[a.space][a.collection] ||= []), a.rkey, a.record)
+            return { data: {} }
+          },
+          deleteRecord: async (a) => {
+            pds.writes.push({ kind: 'delete', ...a })
+            if (spaces[a.space]?.[a.collection]) spaces[a.space][a.collection] = spaces[a.space][a.collection].filter(([k]) => k !== a.rkey)
+            return { data: {} }
+          },
+          getRecord: notFound,
+        },
+      },
+    },
+  }
+  const saved = {}
+  for (const k of ['navigator', 'localStorage']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+  const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+  const vibrations = []
+  const net = { onLine: true, vibrate: (...a) => (vibrations.push(a), true) }
+  put('navigator', net)
+  const mem = new Map()
+  put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+  const ops = globalThis.__checkOps
+  const toasts = globalThis.__checkToasts
+  const tick = () => new Promise((r) => setTimeout(r, 20))
+  const until = async (fn, ms = 3000) => {
+    const t0 = Date.now()
+    while (!fn()) {
+      if (Date.now() - t0 > ms) return false
+      await tick()
+    }
+    return true
+  }
+  const S = () => store.getTrackerState()
+  const trackerOf = (uri) => S().trackers.find((t) => t.uri === uri)
+  const rowOf = (uri, rkey) => (S().entriesByTracker[uri] || []).find((e) => e.rkey === rkey) || null
+  const signIn = async (sp = READY) => {
+    globalThis.__checkSpaces = sp
+    net.onLine = true
+    store.resetTrackers()
+    store.initTrackers(agent, ME, 'me.test')
+    const ok = await until(() => S().settledAt)
+    await tick()
+    return ok
+  }
+  const allOps = []
+  const run = async (call) => {
+    net.onLine = false
+    toasts.length = 0
+    ops.clear()
+    const got = await call()
+    const queued = [...ops.values()].map((o) => ({ key: o.key, type: o.type, collection: o.collection, rkey: o.rkey, space: o.space, ts: o.ts, record: o.record }))
+    allOps.push(...queued)
+    const said = toasts.map((t) => t.message)
+    pds.writes.length = 0
+    net.onLine = true
+    await store.flush()
+    const sent = pds.writes.map((w) => ({ kind: w.kind, space: w.space || null, collection: w.collection, rkey: w.rkey, record: w.record }))
+    net.onLine = false
+    said.forEach(keep)
+    return { got, queued, sent, said }
+  }
+  const fieldsC = (extra = []) => [{ key: 'distance', value: 24300000 }, { key: 'moving', value: 3720 }, ...extra]
+  const wo = (rkey, startedAt, fields, route, endedAt) => ({ rkey, startedAt, ...(endedAt ? { endedAt } : {}), fields, ...(route !== undefined ? { route } : {}) })
+  const shareKey = `tracker-share-${ME}`
+
+  try {
+    await signIn()
+    RT.loaded = { running: !!trackerOf(RUNNING), cycling: !!trackerOf(CYCLING), partsAt: S().partsAt != null, c1Part: !!rowOf(CYCLING, RK.c1)?.part }
+    RT.states = { running: store.routeWriteState(trackerOf(RUNNING)), cycling: store.routeWriteState(trackerOf(CYCLING)), lift: store.routeWriteState(trackerOf(LIFT)), byUri: store.routeWriteState({ uri: CYCLING }), none: store.routeWriteState(null) }
+    const h1 = store.heldEntryRkeys()
+    RT.held = { same: h1 === store.heldEntryRkeys(), else: h1.get(RK.rElse), c1: h1.get(RK.c1), size: h1.size }
+
+    // ---- a public import: the trimmed route in the entry, no part
+    RT.pub = await run(() => store.importWorkouts(trackerOf(RUNNING), [wo(RK.r2, '2026-10-10T07:00:00.000Z', [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }, { key: 'hr', value: 148 }, { key: 'cadence', value: 170 }], PUB('a'), '2026-10-10T08:00:00.000Z')], { now: at('2026-10-10T09:00:00Z') }))
+    RT.pubRoute = PUB('a')
+    RT.pubRow = rowOf(RUNNING, RK.r2)
+    RT.heldAfter = { changed: store.heldEntryRkeys() !== h1, r2: store.heldEntryRkeys().get(RK.r2) }
+    RT.shareAfterImport = mem.get(shareKey) ?? null
+    // ---- a private import: the entry without the route, the part with it
+    RT.priv = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(RK.c2, '2026-10-12T07:00:00.000Z', fieldsC([{ key: 'hr', value: 139 }]), PRIV('c'), '2026-10-12T08:10:00.000Z'), wo(RK.c3, '2026-10-13T07:00:00.000Z', fieldsC(), PRIV('d'))], { now: at('2026-10-20T09:00:00Z') }))
+    RT.privRoutes = { c: PRIV('c'), d: PRIV('d') }
+    RT.privRow = rowOf(CYCLING, RK.c2)
+    RT.privRow3 = rowOf(CYCLING, RK.c3)
+    RT.snapshot = mem.get(`tracker-cache-v2-${ME}`) || ''
+    RT.vibrations = vibrations.length
+    RT.shareAfterPrivate = mem.get(shareKey) ?? null
+    // The detector works: a hand log on Running is a fresh datapoint, eligible for auto-share.
+    RT.handLog = await run(() => store.addRow(trackerOf(RUNNING), { fields: [{ key: 'distance', value: 3000000 }], date: '2026-10-14' }))
+    await tick()
+    RT.shareAfterHandLog = mem.get(shareKey) ?? null
+    // ---- skipped: an rkey another tracker holds, and invalid ones
+    RT.skip = await run(() => store.importWorkouts(trackerOf(CYCLING), [
+      wo(RK.rElse, '2026-10-09T07:00:00.000Z', fieldsC(), PRIV('c')),
+      wo('not-a-tid', '2026-10-09T07:00:00.000Z', fieldsC()),
+      wo(rk('fit:x', '2026-10-15T07:00:00.000Z'), 'yesterday', fieldsC()),
+      wo(rk('fit:y', '2026-10-16T07:00:00.000Z'), '2026-10-16T07:00:00.000Z', [{ key: 'reps', value: 3 }, { key: 'value', value: 1 }, { key: 'distance', value: 1.5 }, { key: 'moving', text: '52:10' }]),
+    ], { now: at('2026-10-20T09:00:00Z') }))
+    // ---- a route of the wrong shape (a full track's keys riding along): no route anywhere
+    RT.fullTrack = await run(() => store.importWorkouts(trackerOf(CYCLING), [{ ...wo(rk('fit:z', '2026-10-17T07:00:00.000Z'), '2026-10-17T07:00:00.000Z', fieldsC(), { ...PRIV('c'), points: tracks.c, times: tracks.c.map((p) => p.time) }), points: tracks.c }], { now: at('2026-10-20T09:00:00Z') }))
+    // ---- a re-import: the same rkey, upserted; the part replaced (createdAt kept)
+    RT.reimport = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(RK.c2, '2026-10-12T07:00:00.000Z', fieldsC([{ key: 'hr', value: 139 }]), PRIV('c'), '2026-10-12T08:10:00.000Z')], { now: at('2026-10-21T09:00:00Z') }))
+    RT.reimportRows = (S().entriesByTracker[CYCLING] || []).filter((e) => e.rkey === RK.c2).length
+    // ---- a re-import of c1 (a hand note, backfill, a part) after routes went Public and Heart rate public:
+    // the entry keeps the note and its backfill flag, takes the trimmed route, and the stale part goes.
+    RT.c1Before = { note: rowOf(CYCLING, RK.c1)?.value?.note, part: !!rowOf(CYCLING, RK.c1)?.part }
+    await store.updateTracker(trackerOf(CYCLING), { routes: { visibility: 'public' }, fields: rideCols.map((f) => (f.key === 'hr' ? { ...f, visibility: undefined } : f)) })
+    RT.stale = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(RK.c1, '2026-10-05T07:00:00.000Z', fieldsC([{ key: 'hr', value: 151 }]), PUB('c'))], { now: at('2026-10-05T08:00:00Z') }))
+    RT.staleRoute = PUB('c')
+    RT.staleRow = rowOf(CYCLING, RK.c1)
+    RT.staleParts = (S().entryParts || []).filter((p) => p.rkey === RK.c1).length
+    await store.updateTracker(trackerOf(CYCLING), { routes: { visibility: 'private' }, fields: rideCols })
+
+    // ---- a note-only edit of a row with a route-only or a value part keeps the part
+    RT.noteEdit = await run(() => store.editRow(trackerOf(CYCLING), rowOf(CYCLING, RK.c3), { note: 'Windy' }))
+    RT.noteRow = rowOf(CYCLING, RK.c3)
+    // ---- deleteRow deletes the part; Undo restores both
+    const c3Row = rowOf(CYCLING, RK.c3)
+    RT.del = await run(() => store.deleteRow(trackerOf(CYCLING), c3Row))
+    RT.undo = await run(() => store.restoreEntry(trackerOf(CYCLING), c3Row))
+    RT.undoRow = rowOf(CYCLING, RK.c3)
+    RT.undoRoute = RT.privRoutes.d
+
+    // ---- the backstop, asked directly (no writer of the store's sends these)
+    const enq = store.__checkEnqueuePut
+    const rec = (tracker, route, extra = {}) => ({ $type: TC.entry, tracker, trackerKind: 'dataset', date: '2026-10-18', fields: [{ key: 'distance', value: 1000000 }], ...(route !== undefined ? { route } : {}), visibility: 'public', createdAt: '2026-10-18T07:00:00.000Z', ...extra })
+    const UNTRIMMED = { polyline: PUB('a').polyline }
+    const SHORT = { polyline: PUB('a').polyline, trimmed: 400 }
+    // Each at its own start, a day no import uses (an rkey is repo-wide).
+    let bsN = 0
+    const bs = (record, opts) => run(() => enq(TC.entry, rk(`bs:${++bsN}`, `2026-11-${String(++bsN).padStart(2, '0')}T07:00:00.000Z`), record, null, opts))
+    RT.bs = {
+      privateRoutes: await bs(rec(CYCLING, PUB('a'))),
+      offRoutes: await bs(rec(LIFT, PUB('a'))),
+      unknown: await bs(rec(`at://${ME}/${TC.dataset}/nope`, PUB('a'))),
+      untrimmed: await bs(rec(RUNNING, UNTRIMMED)),
+      short: await bs(rec(RUNNING, SHORT)),
+      privateRoute: await bs(rec(RUNNING, PRIV('a'))),
+      publicOk: await bs(rec(RUNNING, PUB('a'))),
+      priorHeld: await bs(rec(CYCLING, OLD_ROUTE), { priorRoute: OLD_ROUTE }),
+      priorOther: await bs(rec(CYCLING, PUB('a')), { priorRoute: OLD_ROUTE }),
+      noRoute: await bs(rec(CYCLING, undefined)),
+      noRouteLift: await bs(rec(LIFT, undefined)),
+    }
+
+    // ---- an old public route after routes went private: an edit, a flip and an Undo keep it
+    await store.updateTracker(trackerOf(RUNNING), { routes: { visibility: 'private' } })
+    RT.oldNote = await run(() => store.editRow(trackerOf(RUNNING), rowOf(RUNNING, RK.rOld), { note: 'Hilly' }))
+    RT.oldVis = await run(() => store.setEntryVisibility(trackerOf(RUNNING), rowOf(RUNNING, RK.rOld), 'unlisted'))
+    const oldRow = rowOf(RUNNING, RK.rOld)
+    RT.oldDel = await run(() => store.deleteRow(trackerOf(RUNNING), oldRow))
+    RT.oldUndo = await run(() => store.restoreEntry(trackerOf(RUNNING), oldRow))
+    RT.oldRow = rowOf(RUNNING, RK.rOld)
+    RT.oldRoute = OLD_ROUTE
+    // A screen's copy carrying a route the stored entry never had: refused, nothing changes.
+    const before = JSON.stringify(rowOf(RUNNING, RK.rOld))
+    RT.forged = await run(() => store.editRow(trackerOf(RUNNING), { ...rowOf(RUNNING, RK.rOld), value: { ...rowOf(RUNNING, RK.rOld).value, route: PUB('b') } }, { note: 'Forged' }))
+    RT.forgedKept = JSON.stringify(rowOf(RUNNING, RK.rOld)) === before
+    await store.updateTracker(trackerOf(RUNNING), { routes: { visibility: 'public' } })
+
+    // ---- where spaces don't work: no route anywhere, Heart rate not saved, said once
+    await signIn(OFF)
+    RT.offStates = { cycling: store.routeWriteState(trackerOf(CYCLING)), running: store.routeWriteState(trackerOf(RUNNING)) }
+    RT.off = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(rk('fit:o1', '2026-10-18T07:00:00.000Z'), '2026-10-18T07:00:00.000Z', fieldsC([{ key: 'hr', value: 141 }]), PRIV('c')), wo(rk('fit:o2', '2026-10-19T07:00:00.000Z'), '2026-10-19T07:00:00.000Z', fieldsC([{ key: 'hr', value: 142 }]), PRIV('d'))], { now: at('2026-10-20T09:00:00Z') }))
+    // ---- a space check not settled: nothing written
+    await signIn()
+    globalThis.__checkSpaces = CHECKING
+    RT.checkingState = store.routeWriteState(trackerOf(CYCLING))
+    RT.checking = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(rk('fit:k', '2026-10-18T07:00:00.000Z'), '2026-10-18T07:00:00.000Z', fieldsC(), PRIV('c'))], { now: at('2026-10-20T09:00:00Z') }))
+    RT.checkingPublic = await run(() => store.importWorkouts(trackerOf(RUNNING), [wo(rk('gpx:k', '2026-10-18T07:00:00.000Z'), '2026-10-18T07:00:00.000Z', [{ key: 'distance', value: 4000000 }], PUB('b'))], { now: at('2026-10-20T09:00:00Z') }))
+    globalThis.__checkSpaces = READY
+
+    // ---- the parts not read this session: deleteRow and deleteTracker delete blind (never for Public routes)
+    pds.failParts = true
+    mem.clear()
+    await signIn()
+    RT.unread = { partsAt: S().partsAt, c2part: !!rowOf(CYCLING, RK.c2)?.part }
+    RT.blindRow = await run(() => store.deleteRow(trackerOf(CYCLING), rowOf(CYCLING, RK.c2)))
+    RT.publicRow = await run(() => store.deleteRow(trackerOf(RUNNING), rowOf(RUNNING, RK.r2)))
+    RT.blindImport = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(rk('fit:u', '2026-10-19T07:00:00.000Z'), '2026-10-19T07:00:00.000Z', fieldsC(), null)], { now: at('2026-10-20T09:00:00Z') }))
+    RT.cyclingRkeys = (S().entriesByTracker[CYCLING] || []).map((e) => e.rkey)
+    RT.runningRkeys = (S().entriesByTracker[RUNNING] || []).map((e) => e.rkey)
+    RT.delPublicTracker = await run(() => store.deleteTracker(trackerOf(RUNNING)))
+    RT.delTracker = await run(() => store.deleteTracker(trackerOf(CYCLING)))
+    pds.failParts = false
+
+    // ---- signed out and archived: refused, nothing queued
+    store.resetTrackers()
+    RT.signedOut = await run(() => store.importWorkouts({ uri: CYCLING, value: cyclingRec }, [wo(RK.c2, '2026-10-12T07:00:00.000Z', fieldsC(), PRIV('c'))]))
+    RT.allOps = allOps
+    RT.tracks = tracks
+  } catch (e) {
+    RT.threw = e?.stack || String(e)
+  } finally {
+    store.resetTrackers()
+    globalThis.__checkSpaces = undefined
+    for (const [k, d] of Object.entries(saved)) {
+      if (d) Object.defineProperty(globalThis, k, d)
+      else delete globalThis[k]
+    }
+  }
+  Object.assign(RT, { RUNNING, CYCLING, LIFT, RK, C1_ROUTE, OLD_ROUTE, c1Part })
+}
+
 if (storeSkipped) console.log(`- the store’s private parts  (skipped: ${storeSkipped})`)
 else {
   const fieldsOf = P.fieldsOf
@@ -2423,6 +2741,294 @@ if (!storeSkipped) {
       eq([A.noAccount.partOf, A.noAccount.containing, A.noAccount.members, A.noAccount.partSpace, A.noAccount.gate], [null, [], 0, null, 'unavailable'])
     })
     check('nothing queued, nothing said', () => eq([A.noAccount.ops, A.noAccount.said], [0, 0]))
+  })
+}
+if (!storeSkipped) {
+  const E = TC.entry
+  const PT = TC.entryPart
+  const entryKey = (rkey) => `${ME}::${E}::${rkey}`
+  const partKey = (rkey) => `${ME}::${PERS}::${PT}::${rkey}`
+  const puts = (r, c = E) => r.queued.filter((o) => o.type === 'put' && o.collection === c)
+  const dels = (r, c = PT) => r.queued.filter((o) => o.type === 'delete' && o.collection === c)
+  const PINNED = ['$type', 'tracker', 'trackerKind', 'date', 'startedAt', 'endedAt', 'fields', 'route', 'visibility', 'auto', 'backfill', 'createdAt']
+  const inPinnedOrder = (rec) => {
+    const keys = Object.keys(rec)
+    const order = keys.map((k) => PINNED.indexOf(k))
+    return order.every((i) => i >= 0) && order.every((i, n) => n === 0 || i > order[n - 1])
+  }
+  const LEAK = 'A change that would have made private space data public wasn’t saved.'
+  // The least distance along the original track from either of its ends to
+  // where the stored line's first or last point lies (the trim, measured).
+  const alongFromEnds = (track, polyline) => {
+    const pts = RO.decodePolyline(polyline)
+    const cum = [0]
+    for (let i = 1; i < track.length; i++) cum.push(cum[i - 1] + RO.haversine(track[i - 1], track[i]))
+    const total = cum[cum.length - 1]
+    const nearestAlong = (p) => {
+      let best = Infinity
+      let at = 0
+      for (let i = 0; i < track.length; i++) {
+        const d = RO.haversine(track[i], p)
+        if (d < best) (best = d), (at = cum[i])
+      }
+      return Math.min(at, total - at)
+    }
+    return Math.min(nearestAlong(pts[0]), nearestAlong(pts[pts.length - 1]))
+  }
+
+  group('the store: an imported workout’s route (D-28, P8.6)', () => {
+    check('it ran', () => eq(RT.threw, undefined))
+    check('the world loaded: Running, Cycling, the parts read, c1 joined with its part', () => eq(RT.loaded, { running: true, cycling: true, partsAt: true, c1Part: true }))
+    check('routeWriteState: public, private, none for a plain form; by uri; null for nothing', () => eq(RT.states, { running: 'public', cycling: 'private', lift: null, byUri: 'private', none: null }))
+    check('heldEntryRkeys: every rkey and its tracker, the same Map until the entries change', () => {
+      eq([RT.held.same, RT.held.else, RT.held.c1, RT.held.size], [true, RT.RUNNING, RT.CYCLING, 3])
+      eq(RT.heldAfter, { changed: true, r2: RT.RUNNING })
+    })
+  })
+
+  group('the store: a public import puts the trimmed route in the entry', () => {
+    const r = RT.pub
+    const rec = puts(r)[0]?.record
+    check('one entry put at the import rkey, nothing else', () => {
+      eq(r.got, { ok: true, written: [RT.RK.r2], skipped: [], routes: 'kept' })
+      eq(r.queued.map((o) => o.key), [entryKey(RT.RK.r2)])
+    })
+    check('the record, key for key as pinned', () => {
+      eq(Object.keys(rec), ['$type', 'tracker', 'trackerKind', 'date', 'startedAt', 'endedAt', 'fields', 'route', 'visibility', 'auto', 'createdAt'])
+      eq([rec.tracker, rec.trackerKind, rec.date, rec.startedAt, rec.endedAt, rec.visibility, rec.auto, rec.createdAt], [RT.RUNNING, 'dataset', '2026-10-10', '2026-10-10T07:00:00.000Z', '2026-10-10T08:00:00.000Z', 'public', true, '2026-10-10T07:00:00.000Z'])
+      ok(!('backfill' in rec), 'started two hours before the import: not backfill')
+      ok(!('value' in rec) && !('note' in rec) && !('images' in rec), 'no value (R15), no note, no photos')
+    })
+    check('the columns the tracker has on (Running has no cadence)', () => eq(rec.fields, [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }, { key: 'hr', value: 148 }]))
+    check('the route is exactly { polyline, trimmed: 500 }, the trim held against the full track', () => {
+      eq(rec.route, RT.pubRoute)
+      eq(Object.keys(rec.route), ['polyline', 'trimmed'])
+      eq(rec.route.trimmed, 500)
+      ok(alongFromEnds(RT.tracks.a, rec.route.polyline) >= 500, `nearest stored point to an end, along the path: ${alongFromEnds(RT.tracks.a, rec.route.polyline)}`)
+      ok(RO.decodePolyline(rec.route.polyline).length <= 500, 'at most 500 points')
+    })
+    check('the store holds it; the PDS gets it', () => {
+      eq(RT.pubRow?.value, rec)
+      eq(r.sent.map((w) => [w.kind, w.collection, w.rkey]), [['put', E, RT.RK.r2]])
+    })
+  })
+
+  group('the store: a private import puts the route only in the part, after the entry', () => {
+    const r = RT.priv
+    check('both written, routes kept', () => eq(r.got, { ok: true, written: [RT.RK.c2, RT.RK.c3], skipped: [], routes: 'kept' }))
+    check('the entries carry no route and no Heart rate; a part each at did::personal::entryPart::rkey', () => {
+      eq(r.queued.map((o) => o.key).sort(), [entryKey(RT.RK.c2), entryKey(RT.RK.c3), partKey(RT.RK.c2), partKey(RT.RK.c3)].sort())
+      for (const o of puts(r)) {
+        ok(!('route' in o.record), `no route in entry ${o.rkey}`)
+        ok(!o.record.fields.some((f) => f.key === 'hr'), `no Heart rate in entry ${o.rkey}`)
+        ok(inPinnedOrder(o.record), `pinned key order: ${Object.keys(o.record)}`)
+        eq(o.record.backfill, true, 'started more than 48 hours before the import: backfill')
+      }
+      eq(Object.keys(puts(r).find((o) => o.rkey === RT.RK.c3).record), ['$type', 'tracker', 'trackerKind', 'date', 'startedAt', 'fields', 'visibility', 'auto', 'backfill', 'createdAt'], 'no endedAt when the file has none')
+    })
+    check('each part: its private values and its route; a route-only part has fields: []', () => {
+      const p2 = puts(r, PT).find((o) => o.rkey === RT.RK.c2)
+      const p3 = puts(r, PT).find((o) => o.rkey === RT.RK.c3)
+      eq([p2.space, p3.space], [PERS, PERS])
+      eq(Object.keys(p2.record), ['$type', 'entry', 'tracker', 'fields', 'route', 'createdAt'])
+      eq([p2.record.entry, p2.record.tracker, p2.record.fields, p2.record.route], [`at://${ME}/${E}/${RT.RK.c2}`, RT.CYCLING, [{ key: 'hr', value: 139 }], RT.privRoutes.c])
+      eq([p3.record.fields, p3.record.route], [[], RT.privRoutes.d])
+      ok(!('trimmed' in p2.record.route), 'a private route is whole (simplified), not trimmed')
+    })
+    check('each part is queued after its entry, and sent after it', () => {
+      for (const rkey of [RT.RK.c2, RT.RK.c3]) {
+        const e = r.queued.find((o) => o.key === entryKey(rkey))
+        const pt = r.queued.find((o) => o.key === partKey(rkey))
+        ok(pt.ts > e.ts, `ts ${pt.ts} > ${e.ts}`)
+        const ei = r.sent.findIndex((w) => w.collection === E && w.rkey === rkey)
+        const pi = r.sent.findIndex((w) => w.collection === PT && w.rkey === rkey)
+        ok(ei >= 0 && pi > ei, `sent order ${ei} then ${pi}`)
+        eq(r.sent[pi].space, PERS)
+      }
+    })
+    check('the store joins them: the owner reads the route through the part, never in the value', () => {
+      eq(FPv.routeOf(RT.privRow), RT.privRoutes.c)
+      ok(!('route' in RT.privRow.value), 'the value has no route')
+      eq(RT.privRow.value.fields.map((f) => f.key), ['distance', 'moving', 'hr'])
+      eq(FPv.routeOf(RT.privRow3), RT.privRoutes.d)
+    })
+    check('the snapshot holds the private route only in a part (P8.3’s precedent)', () => {
+      const snap = JSON.parse(RT.snapshot)
+      const entries = JSON.stringify(Object.values(snap.entriesByTracker).flat().map((e) => e.value))
+      ok(!entries.includes(RT.privRoutes.c.polyline), 'no entry value holds it')
+      ok(snap.entryParts.some((p) => p.value?.route?.polyline === RT.privRoutes.c.polyline), 'a part does')
+    })
+    check('never a post, a composer or a haptic; one hand log is (the detector works)', () => {
+      eq([RT.shareAfterImport, RT.shareAfterPrivate, RT.vibrations], [null, null, 0])
+      ok(RT.shareAfterHandLog != null, 'a hand log bumps the auto-share cadence')
+      eq([RT.pub.said, RT.priv.said], [[], []], 'no toast')
+    })
+  })
+
+  group('the store: what an import skips', () => {
+    const r = RT.skip
+    check('an rkey another tracker holds: elsewhere, naming it; bad rkeys, days and fields: invalid', () => {
+      eq(r.got.ok, false)
+      eq(r.got.written, [])
+      eq(r.got.skipped.map((x) => [x.reason, x.trackerUri ?? null]), [['elsewhere', RT.RUNNING], ['invalid', null], ['invalid', null], ['invalid', null]])
+      eq(r.got.skipped[0].rkey, RT.RK.rElse)
+      eq(r.got.skipped[1].rkey, 'not-a-tid')
+    })
+    check('nothing queued for any of them', () => eq(r.queued, []))
+    check('a route of the wrong shape (a full track riding along) is written nowhere', () => {
+      const f = RT.fullTrack
+      eq([f.got.ok, f.got.routes], [true, 'none'])
+      eq(puts(f, PT), [], 'no part: nothing private to keep')
+      ok(!puts(f).some((o) => 'route' in o.record || 'points' in o.record), 'no route, no points in the entry')
+    })
+  })
+
+  group('the store: a re-import upserts the same rkey', () => {
+    check('the same rkey, one row; the part put again, its createdAt kept', () => {
+      const r = RT.reimport
+      eq(r.got, { ok: true, written: [RT.RK.c2], skipped: [], routes: 'kept' })
+      eq(r.queued.map((o) => o.key).sort(), [entryKey(RT.RK.c2), partKey(RT.RK.c2)].sort())
+      eq(RT.reimportRows, 1)
+      const p = puts(r, PT)[0].record
+      eq([p.createdAt, p.updatedAt, p.route], ['2026-10-12T07:00:00.000Z', '2026-10-12T07:00:00.000Z', RT.privRoutes.c])
+      eq(puts(r)[0].record.backfill, true, 'the held row keeps its own flag')
+    })
+    check('after routes went Public: the trimmed route in the entry, the hand note and old backfill kept, the stale part deleted', () => {
+      const r = RT.stale
+      eq(RT.c1Before, { note: 'Felt strong', part: true })
+      eq(r.got, { ok: true, written: [RT.RK.c1], skipped: [], routes: 'kept' })
+      const rec = puts(r)[0].record
+      eq([rec.note, rec.backfill, rec.route], ['Felt strong', true, RT.staleRoute])
+      eq(Object.keys(rec), ['$type', 'tracker', 'trackerKind', 'date', 'startedAt', 'fields', 'route', 'visibility', 'auto', 'backfill', 'createdAt', 'note'], 'the note appended after the pinned keys')
+      eq(dels(r).map((o) => [o.rkey, o.space]), [[RT.RK.c1, PERS]])
+      eq(puts(r, PT), [])
+      eq([RT.staleParts, !!RT.staleRow?.part], [0, false])
+      ok(!JSON.stringify(r.queued).includes(RT.C1_ROUTE.polyline), 'the old private route is in no op')
+    })
+  })
+
+  group('the store: edits, deletes and Undo of a routed row', () => {
+    check('a note-only edit keeps the part (no part op), the entry carries no route', () => {
+      const r = RT.noteEdit
+      eq(r.got, { ok: true })
+      eq(r.queued.map((o) => [o.type, o.collection]), [['put', E]])
+      eq(r.queued[0].record.note, 'Windy')
+      ok(!('route' in r.queued[0].record), 'no route')
+      eq(FPv.routeOf(RT.noteRow), RT.privRoutes.d, 'the store row keeps its part’s route')
+    })
+    check('deleteRow deletes the part with the entry; Undo puts both back, the route in the part', () => {
+      eq(RT.del.queued.map((o) => [o.type, o.collection, o.space]).sort(), [['delete', E, null], ['delete', PT, PERS]].sort())
+      eq(RT.undo.queued.map((o) => [o.type, o.collection, o.space]).sort(), [['put', E, null], ['put', PT, PERS]].sort())
+      eq(puts(RT.undo, PT)[0].record.route, RT.undoRoute)
+      ok(!('route' in puts(RT.undo)[0].record), 'the entry comes back without it')
+      eq(FPv.routeOf(RT.undoRow), RT.undoRoute)
+    })
+    check('an old public route after routes went private: an edit, a flip, a delete and its Undo keep it as stored', () => {
+      for (const [what, r] of [['edit', RT.oldNote], ['flip', RT.oldVis], ['undo', RT.oldUndo]]) {
+        const o = puts(r)[0]
+        ok(o && JSON.stringify(o.record.route) === JSON.stringify(RT.oldRoute), `${what}: the route as stored (${JSON.stringify(o?.record?.route)?.slice(0, 40)})`)
+        eq(r.said, [], `${what}: no refusal`)
+      }
+      eq(puts(RT.oldNote)[0].record.note, 'Hilly')
+      eq(puts(RT.oldVis)[0].record.visibility, 'unlisted')
+      eq(RT.oldRow?.value?.route, RT.oldRoute)
+      eq(RT.oldDel.queued.map((o) => [o.type, o.collection, o.space]).sort(), [['delete', E, null], ['delete', PT, PERS]].sort(), 'private routes now: the delete reaches for a part blind')
+    })
+    check('a copy carrying a route the stored entry never had is refused, and nothing changes', () => {
+      eq(RT.forged.got, { ok: false })
+      eq(RT.forged.queued, [])
+      eq(RT.forged.said, [LEAK])
+      ok(RT.forgedKept, 'the store row is as it was')
+    })
+  })
+
+  group('the store: the route backstop at enqueue', () => {
+    const queuedOne = (r) => puts(r).length === 1 && r.said.length === 0
+    const refused = (r) => r.queued.length === 0 && r.said.includes(LEAK)
+    check('a public entry carrying a route is refused on private routes, routes off, or an unknown tracker', () => {
+      for (const k of ['privateRoutes', 'offRoutes', 'unknown']) ok(refused(RT.bs[k]), k)
+    })
+    check('…and on Public routes unless it is trimmed by at least 500 m', () => {
+      for (const k of ['untrimmed', 'short', 'privateRoute']) ok(refused(RT.bs[k]), k)
+      ok(queuedOne(RT.bs.publicOk), 'a trimmed route passes')
+    })
+    check('the route the stored entry already carried passes (priorRoute); another one does not', () => {
+      ok(queuedOne(RT.bs.priorHeld), 'held')
+      ok(refused(RT.bs.priorOther), 'other')
+    })
+    check('a record without a route passes exactly as before', () => {
+      ok(queuedOne(RT.bs.noRoute), 'Cycling')
+      ok(queuedOne(RT.bs.noRouteLift), 'Lift')
+    })
+  })
+
+  group('the store: where the part can’t be written, no route anywhere', () => {
+    check('spaces off: Cycling’s routes are unavailable, Running’s still public', () => eq(RT.offStates, { cycling: 'unavailable', running: 'public' }))
+    check('both rows written without a route and without Heart rate; routes unavailable', () => {
+      const r = RT.off
+      eq([r.got.ok, r.got.written.length, r.got.routes], [true, 2, 'unavailable'])
+      eq(r.queued.map((o) => o.collection), [E, E])
+      for (const o of r.queued) ok(!('route' in o.record) && !o.record.fields.some((f) => f.key === 'hr'), `nothing private in ${o.rkey}`)
+    })
+    check('said once for the batch, naming the column', () => eq(RT.off.said, ['Average heart rate wasn’t saved: it’s kept in your private space, which isn’t available here.']))
+    check('a space check not settled: nothing written, routes loading; Public routes still import', () => {
+      eq(RT.checkingState, 'loading')
+      eq(RT.checking.got, { ok: false, written: [], skipped: [], routes: 'loading' })
+      eq(RT.checking.queued, [])
+      eq([RT.checkingPublic.got.ok, RT.checkingPublic.got.routes, puts(RT.checkingPublic).length], [true, 'kept', 1])
+    })
+  })
+
+  group('the store: parts not read this session (blind deletes, never for Public routes)', () => {
+    check('the parts were not read, c2 not joined', () => eq([RT.unread.partsAt, RT.unread.c2part], [null, false]))
+    check('deleteRow on private routes deletes the part blind; on Public routes never', () => {
+      eq(dels(RT.blindRow).map((o) => [o.rkey, o.space]), [[RT.RK.c2, PERS]])
+      eq(dels(RT.publicRow), [])
+    })
+    check('an import with no part to put, its parts unread, deletes one blind', () => {
+      const r = RT.blindImport
+      eq([r.got.ok, r.got.routes], [true, 'none'])
+      eq(dels(r).map((o) => o.space), [PERS])
+    })
+    check('deleteTracker: a blind part delete for each of Cycling’s rows, none for Running’s', () => {
+      eq(dels(RT.delTracker).map((o) => o.rkey).sort(), [...RT.cyclingRkeys].sort())
+      ok(dels(RT.delTracker).every((o) => o.space === PERS), 'in the personal space')
+      eq(dels(RT.delPublicTracker), [], 'Public routes: no part to reach for')
+      eq(dels(RT.delPublicTracker, E).length, RT.runningRkeys.length, 'its entries go')
+    })
+    check('signed out: refused, nothing queued', () => {
+      eq(RT.signedOut.got, { ok: false, written: [], skipped: [], routes: 'none' })
+      eq(RT.signedOut.queued, [])
+    })
+  })
+
+  group('the store: the full track never leaves memory', () => {
+    const all = RT.allOps || []
+    check('every op ran through these cases', () => ok(all.length > 30, `${all.length} ops`))
+    check('no op carries a time, height, heart-rate or points array, nor a lat/lon', () => {
+      for (const o of all) {
+        const j = JSON.stringify(o.record || {})
+        ok(!/"(time|times|ele|elevation|hr|points|lat|lon|track)":\s*\[/.test(j), `${o.key}: an array of the track`)
+        ok(!/"(lat|lon)":/.test(j), `${o.key}: a position`)
+      }
+    })
+    check('no route in any op decodes to more than 500 points, and every public one is trimmed', () => {
+      for (const o of all) {
+        const route = o.record?.route
+        if (!route) continue
+        ok(RO.decodePolyline(route.polyline).length <= 500, `${o.key}: ${RO.decodePolyline(route.polyline).length} points`)
+        if (o.collection === E) ok(route.trimmed >= 500, `${o.key}: a public route trimmed`)
+        else eq(o.space, PERS, 'a private route only in the personal space')
+      }
+    })
+    check('nor does the snapshot (the store never held one)', () => {
+      ok(RT.snapshot.length > 0, 'a snapshot was written')
+      ok(!/"(time|times|ele|points|track)":\s*\[/.test(RT.snapshot) && !/"(lat|lon)":/.test(RT.snapshot), 'no track in the snapshot')
+    })
+    check('no private route in any public record', () => {
+      const privs = [RT.privRoutes.c.polyline, RT.privRoutes.d.polyline, RT.C1_ROUTE.polyline]
+      for (const o of all.filter((x) => !x.space)) for (const pl of privs) ok(!JSON.stringify(o.record || {}).includes(pl), `${o.key} carries a private route`)
+    })
   })
 }
 group('copy (spec §7, the honesty rule)', () => {

@@ -59,6 +59,17 @@
 //     Its count reads in the sport's nouns ("10 runs in all"), its Reach
 //     starts on a weekly distance (`defaultGoal`) and its preview reads
 //     the week's distance in the sport's units (a swim's metres).
+//   - routes (D-28, P8.6): off until a workout's owner turns them on in its
+//     settings (How you log it; New tracker offers none), then Public or A
+//     private space (`routeChoice`, `setRoutes`; `config.routes` is the
+//     record's `{ visibility }`), never offered on a tracker in a space.
+//     Public says it is for good and that the ends are cut, in the
+//     reader's units (`routePublicWords`); A private space carries the
+//     not-encrypted sentence. A change applies to workouts written from
+//     then on, so it is never fixed once you log, and the routes already
+//     saved stay where they are (`routesMovedNote`). Stored private where
+//     spaces don't work, it keeps A private space, marked unavailable
+//     (`ROUTES_UNAVAILABLE_NOTE`), so it never reads as public.
 
 import { INPUT_METHODS, substrateOf } from '../constants/kinds.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
@@ -112,7 +123,10 @@ import {
   storedSportOf,
   weeklyDistanceGoal,
   workoutField,
+  ROUTE_VISIBILITIES,
+  routesOf,
 } from './workout.js'
+import { ROUTE_TRIM_METRES } from './route.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -1691,6 +1705,116 @@ export function columnsFollowWords(names, visibility) {
 }
 
 /* ==========================================================================
+   A workout's routes (D-28, P8.6)
+   ========================================================================== */
+
+/**
+ * The Routes choice's three options, by the lexicon's values (`off` is no
+ * `routes` at all), in the tracker's own words: Public and A private space.
+ */
+export const ROUTE_CHOICES = Object.freeze({
+  off: { title: 'Off' },
+  public: { title: VISIBILITY.public.title },
+  private: { title: VISIBILITY.space.title },
+})
+
+/**
+ * The trim (utils/route.js#ROUTE_TRIM_METRES) in the reader's units: "500 m",
+ * or "0.3 mi" on the imperial system. One place at most, rounded down, so
+ * the words never say more is cut than is.
+ */
+export function routeTrimWords(system = U.viewerSystem()) {
+  const unit = system === 'imperial' ? 'mi' : 'm'
+  const shown = Math.floor(U.toDisplay(ROUTE_TRIM_METRES, unit) * 10 + 1e-9) / 10
+  return `${U.formatNumberIn(shown, unit, { trim: true })} ${unit}`
+}
+
+/**
+ * What Public means for a route, the one thing the choice can't show: once
+ * written it is on the firehose for good, and its ends are cut before it is.
+ */
+export function routePublicWords(system = U.viewerSystem()) {
+  const trim = routeTrimWords(system)
+  return `Routes are public for good once saved. The first and last ${trim} are cut off before saving.`
+}
+
+/** What A private space means for a route (the card adds SPACE_COPY.notEncrypted). */
+export const ROUTE_PRIVATE_WORDS = 'Kept in your private space.'
+
+/** Said under Routes kept in a private space where spaces don't work. */
+export const ROUTES_UNAVAILABLE_NOTE = 'Private spaces aren’t available here, so no route is saved on this device.'
+
+/** Said under Routes moved off where they were: the routes already saved stay there. */
+export const ROUTES_MOVED_NOTES = Object.freeze({
+  public: 'Routes already saved stay in the public record.',
+  private: 'Routes already saved stay in your private space.',
+})
+
+// A workout draft outside a space (a settings draft's `space`, New tracker's 'space').
+const isWorkoutDraft = (d) => d?.substrate === 'dataset' && d.config?.entryMode === 'workout'
+const draftInSpace = (d, privacy) => !!(d?.space || d?.visibility === 'space' || privacy?.inSpace)
+
+/**
+ * A workout's Routes (D-28, P8.6), or null when it isn't offered: a draft
+ * that isn't a workout, or one in a space (routes are not offered there;
+ * workout.js#cleanRoutes drops them). `{ value, options, unavailable }`:
+ * `value` is 'off', 'public' or 'private' (the draft's `config.routes`);
+ * `options` are `[{ id, title, description?, unavailable? }]`, Off and
+ * Public always, A private space where spaces work (`privacy.privateOffered`)
+ * with the not-encrypted sentence, chosen or not. Routes stored private
+ * (`stored`, workout.js#routesOf of the stored tracker) where spaces don't
+ * work keep A private space, marked `unavailable`, and `unavailable` is true
+ * while it is the value, so a private setting never reads as public.
+ */
+export function routeChoice(draft, privacy, { stored = null } = {}) {
+  if (!isWorkoutDraft(draft) || draftInSpace(draft, privacy)) return null
+  const value = routesOf(draft.config) || 'off'
+  const spacesWork = !!privacy?.privateOffered
+  const options = [
+    { id: 'off', title: ROUTE_CHOICES.off.title },
+    { id: 'public', title: ROUTE_CHOICES.public.title, description: routePublicWords() },
+  ]
+  if (spacesWork || stored === 'private' || value === 'private') {
+    options.push({
+      id: 'private',
+      title: ROUTE_CHOICES.private.title,
+      description: `${ROUTE_PRIVATE_WORDS} ${SPACE_COPY.notEncrypted}`,
+      ...(spacesWork ? {} : { unavailable: true }),
+    })
+  }
+  return { value, options, unavailable: value === 'private' && !spacesWork }
+}
+
+/**
+ * A Routes choice made (`v`: 'off', 'public' or 'private'): `config.routes`
+ * as `{ visibility }`, removed for Off. The same draft when nothing changes,
+ * for a draft that isn't a workout, or for a value it doesn't know.
+ */
+export function setRoutes(draft, v) {
+  if (!isWorkoutDraft(draft)) return draft
+  const cur = draft.config.routes
+  if (ROUTE_VISIBILITIES.includes(v)) {
+    if (isObject(cur) && cur.visibility === v && Object.keys(cur).length === 1) return draft
+    return { ...draft, config: { ...draft.config, routes: { visibility: v } } }
+  }
+  if (v !== 'off' || !('routes' in draft.config)) return draft
+  const { routes: _routes, ...config } = draft.config
+  return { ...draft, config }
+}
+
+/**
+ * Said under Routes once they move off where they were stored (`from`, the
+ * stored setting, 'off' for none; `to`, the one chosen) and some are saved
+ * (`routed`, how many of its rows hold a route): the ones saved stay where
+ * they are, since a change applies to workouts written from then on. ''
+ * otherwise, and from Off (nothing was kept anywhere).
+ */
+export function routesMovedNote(from, to, { routed = 0 } = {}) {
+  if (!(Number(routed) > 0) || from === to) return ''
+  return ROUTES_MOVED_NOTES[from] || ''
+}
+
+/* ==========================================================================
    Check-ins
    ========================================================================== */
 
@@ -1757,6 +1881,8 @@ export function draftFromTracker(tracker) {
     if (v.entryMode === 'workout') {
       config.entryMode = 'workout'
       if (typeof v.sport === 'string' && v.sport) config.sport = v.sport
+      // Its routes (P8.6), once turned on; one this app doesn't know rides through a save untouched.
+      if (isObject(v.routes) && ROUTE_VISIBILITIES.includes(v.routes.visibility)) config.routes = { visibility: v.routes.visibility }
     }
     config.fields = fieldsToRows(v.fields, undefined, { system: U.viewerSystem() })
     config.rollups = rollupsToRows(v.rollups)

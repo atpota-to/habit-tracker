@@ -148,6 +148,15 @@
   color: var(--l-ink);
 }
 
+/* A drawing after the notes (a public route): the card's width, a route's
+   start ring holed in the card's own surface. */
+.media {
+  --route-hole: var(--surface);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .actions {
   display: flex;
   gap: 4px;

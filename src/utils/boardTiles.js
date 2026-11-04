@@ -48,7 +48,8 @@ import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWord
 import { deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
-import { countWords, isWorkout, rowFigure as workoutRowFigure, sportOf } from './workout.js'
+import { countWords, isWorkout, routeLabel, routesOf, rowFigure as workoutRowFigure, rowReading as workoutRowReading, sportOf } from './workout.js'
+import { routeOf } from './fieldPrivacy.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -504,6 +505,11 @@ function workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base
   }
   const rows = last.rows.slice(0, 3).map((e) => workoutRowFigure(tracker, e) || `A ${sport.noun}`)
   const day = dayWord(last.date, now)
+  // With routes on (P8.6), the newest row's route (the owner's, a private
+  // one from its part) is the tile's drawing in place of the rows; the
+  // summary's words stay the rows'.
+  const newest = last.rows[last.rows.length - 1]
+  const route = routesOf(tracker) ? routeOf(newest) : null
   return {
     ...base,
     kind: 'session',
@@ -511,7 +517,11 @@ function workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base
     unit,
     meta,
     compact: { ...compact, caption: `Last ${sport.noun} ${day}` },
-    chart: { when: capWord(day), rows },
+    chart: {
+      when: capWord(day),
+      rows,
+      ...(route ? { route: { polyline: route.polyline, label: routeLabel(tracker, { day, distance: workoutRowReading(tracker, newest)?.distanceText || '' }) } } : {}),
+    },
     summary: `${name}, ${said}. Last ${sport.noun} ${day}: ${rows.join(', ')}`,
   }
 }

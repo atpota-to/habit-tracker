@@ -6,6 +6,8 @@
 // A form column's Who can see it (D-26, P8.3; no artboard): the tracker's
 // own pattern, a ChoiceGroup of ChoiceCards in the same three words
 // (`ColumnVisibility`), drawn last in each column's card (FieldsEditor).
+// A workout's Routes (D-28, P8.6) is the same pattern (`RoutesChoice`),
+// drawn after its column cards (WorkoutEditor).
 import { useId, useRef } from 'react'
 import { Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, PrivacyNote, Select } from '../../../ui'
 import { SPACE_COPY } from '../../../constants/spaces.js'
@@ -14,6 +16,7 @@ import {
   AREA_CHOICE_NOTES,
   COLUMN_UNAVAILABLE_NOTE,
   COLUMN_VISIBILITY,
+  ROUTES_UNAVAILABLE_NOTE,
   VISIBILITY,
   checkinTitle,
   checkinWhen,
@@ -138,6 +141,38 @@ export function ColumnVisibility({ value, options = [], onChange, moved = false,
       {said && (
         <p id={noteId} className={s.note}>
           {[unavailable && COLUMN_UNAVAILABLE_NOTE, moved && columnMovedNote(from, value, { rows, name })].filter(Boolean).join(' ')}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * A workout's Routes (D-28, P8.6; no artboard: the tracker's own pattern, a
+ * ChoiceGroup of ChoiceCards): Off, Public, A private space, from
+ * trackerForm.routeChoice (`choice`: its `value` and `options`, each with
+ * what it means; A private space only where spaces work, with the
+ * not-encrypted sentence). Not outlined: it sits on the page, after a
+ * workout's column cards. One note under it, pointed to from the group:
+ * `unavailable`, routes kept in a private space this device can't reach,
+ * so none is saved here (trackerForm.ROUTES_UNAVAILABLE_NOTE); `moved`,
+ * where the routes already saved stay (trackerForm.routesMovedNote; '' for
+ * none).
+ */
+export function RoutesChoice({ choice, onChange, moved = '', unavailable = false }) {
+  const noteId = useId()
+  if (!choice) return null
+  const note = [unavailable && ROUTES_UNAVAILABLE_NOTE, moved].filter(Boolean).join(' ')
+  return (
+    <div className={s.tight}>
+      <ChoiceGroup legend="Routes" value={choice.value} onChange={onChange} aria-describedby={note ? noteId : undefined}>
+        {choice.options.map((o) => (
+          <ChoiceCard key={o.id} value={o.id} title={o.title} description={o.description || undefined} align={o.description ? 'start' : 'center'} />
+        ))}
+      </ChoiceGroup>
+      {note && (
+        <p id={noteId} className={s.note}>
+          {note}
         </p>
       )}
     </div>

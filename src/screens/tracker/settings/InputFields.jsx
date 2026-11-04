@@ -274,7 +274,8 @@ function PolarityConfig({ form }) {
  * a list's style and words, a form's columns and totals, a workout's known
  * columns turned on and off (D-28: never FieldsEditor, so no retyping,
  * renaming, columns of its own or totals; the owner's Unit pin for a
- * measured column is in WorkoutEditor's column cards, in settings), a
+ * measured column is in WorkoutEditor's column cards, and its Routes after
+ * them, both in settings), a
  * project's steps and due date, a game's scorecard, and what another app
  * counts.
  */

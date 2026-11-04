@@ -24,13 +24,31 @@
 // read a 25 m pool in metres. The unit the sport reads on their system is
 // no pin. New tracker starts on the owner's system (trackerForm.pickSport)
 // and keeps its step a checklist.
+//
+// In settings only, Routes ends it (D-28, P8.6; WhoFields#RoutesChoice):
+// off until its owner turns them on, then Public (for good, its ends cut)
+// or A private space (where spaces work). Not offered on a tracker in a
+// space, nor in New tracker. A change applies to workouts written from then
+// on, so it is never fixed once you log; once routes are saved, the note
+// under it says where they stay (trackerForm.routesMovedNote).
 import { useId, useMemo } from 'react'
 import { Checkbox, CheckboxList, FieldLabel, Select } from '../../../ui'
-import { columnVisibilityChoice, setColumnMeasure, setColumns, setWorkoutColumn, shapeOf, workoutColumnChoices } from '../../../utils/trackerForm.js'
+import {
+  columnVisibilityChoice,
+  routeChoice,
+  routesMovedNote,
+  setColumnMeasure,
+  setColumns,
+  setRoutes,
+  setWorkoutColumn,
+  shapeOf,
+  workoutColumnChoices,
+} from '../../../utils/trackerForm.js'
 import { figureUnit } from '../../../utils/figures.js'
 import { DIMENSIONS, isDimension, viewerSystem } from '../../../utils/units.js'
 import { sportOf, workoutField } from '../../../utils/workout.js'
 import { ColumnWho } from './FieldsEditor.jsx'
+import { RoutesChoice } from './WhoFields.jsx'
 import s from './Form.module.css'
 
 // The unit its owner reads beside a column's box: a measured one through
@@ -129,6 +147,8 @@ export default function WorkoutEditor({ form }) {
   const anyUnit = cards.some((c) => c.unit)
   const anyWho = cards.some((c) => c.who)
   const listName = anyUnit ? (anyWho ? 'Each column’s unit and who can see it' : 'Each column’s unit') : 'Who can see each column'
+  // Its routes (P8.6), in settings only: none offered in a space.
+  const routes = settings ? routeChoice(draft, privacy, { stored: form.storedRoutes ?? null }) : null
   return (
     <div className={s.stack}>
       <CheckboxList legend="Columns">
@@ -153,6 +173,14 @@ export default function WorkoutEditor({ form }) {
             />
           ))}
         </ul>
+      )}
+      {routes && (
+        <RoutesChoice
+          choice={routes}
+          onChange={(v) => setDraft((d) => setRoutes(d, v))}
+          moved={routesMovedNote(form.storedRoutes ?? 'off', routes.value, { routed: form.routedCount || 0 })}
+          unavailable={routes.unavailable}
+        />
       )}
     </div>
   )

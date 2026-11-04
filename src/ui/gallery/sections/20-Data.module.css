@@ -116,8 +116,10 @@
   color: var(--checkin-dim);
 }
 
-/* A surface panel, like the desktop inspector. */
+/* A surface panel, like the desktop inspector. A route's start ring is
+   holed in it (RouteLine's --route-hole). */
 .surface {
+  --route-hole: var(--surface);
   padding: 18px 20px;
   border-radius: var(--r-card);
   background: var(--surface);
@@ -167,4 +169,20 @@
 /* A metric tile's figure while it loads: a block at the value line's height. */
 .pendingFigure {
   margin: 4px 0;
+}
+
+/* A History row's route (RouteLine sm): the line, then the thumbnail. */
+.routeRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+}
+
+.routeWhat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-heavy);
 }

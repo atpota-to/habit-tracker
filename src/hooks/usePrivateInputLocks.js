@@ -15,7 +15,7 @@
 import { useMemo } from 'react'
 import { useSpaces } from '../state/spaceStore.js'
 import { privatePartSpace, usePartsState, useTrackers } from '../state/trackerStore.js'
-import { privateInputLocks, privatePartsHold } from '../utils/fieldPrivacy.js'
+import { privateInputLocks, privatePartsHold, routeHold } from '../utils/fieldPrivacy.js'
 
 export function usePrivateInputLocks(tracker, row = null) {
   // Both stores re-render this when what it reads changes: the space state
@@ -38,6 +38,16 @@ export function usePrivatePartsHold(tracker, entries) {
   // The store's one copy of { read, reachable } (trackerStore#getPartsState):
   // read whole this session, and whether they can be read on this device.
   return privatePartsHold(tracker, entries, usePartsState())
+}
+
+/**
+ * Whether the owner's private routes (a workout whose routes go to A
+ * private space, P8.6) can be drawn yet: null, 'loading' or 'unavailable',
+ * over utils/fieldPrivacy.js#routeHold. A tracker's page holds the route's
+ * box while they load and draws nothing where they can't be read.
+ */
+export function useRouteHold(tracker, entries) {
+  return routeHold(tracker, entries, usePartsState())
 }
 
 export default usePrivateInputLocks

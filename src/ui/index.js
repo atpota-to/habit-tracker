@@ -71,6 +71,7 @@ export { default as Ring } from './charts/Ring.jsx'
 export { default as TrendLine } from './charts/TrendLine.jsx'
 export { default as MonthGrid } from './charts/MonthGrid.jsx'
 export { default as HBar } from './charts/HBar.jsx'
+export { default as RouteLine } from './charts/RouteLine.jsx'
 export { default as ProgressBar } from './ProgressBar.jsx'
 
 // Trackers and data

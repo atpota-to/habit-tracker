@@ -1443,6 +1443,132 @@ await group('workouts: nothing logged yet shows no tiles and no lines (P8.5)', a
   ok(bt.metricLines(plainForm, [], { now })?.lines?.length > 0, '…and its lines')
 })
 
+/* ===================================================================== routes (P8.6) */
+
+// D-28 decisions 2 and 3: a workout's route on its own page. History's lines
+// gain `route` only on a row that carries one (the owner's reading: a
+// private route from its part first), every other line keeps its shape; an
+// imported row reads "Imported"; the head draws the newest route while
+// routes are on (latestRoute); Track this too starts with routes off; Same
+// again carries no route. Routes from utils/route.js#storedRoute, the only
+// producer, over a made-up 10 km loop.
+const RT = await import('../src/utils/route.js')
+await group("routes on a workout's page (P8.6)", () => {
+  const json = (x) => JSON.stringify(x)
+  const loop = (km, n = 400) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = (2 * Math.PI * i) / (n - 1)
+      const r = (km * 1000) / (2 * Math.PI)
+      return { lat: 10 + (r * Math.sin(a)) / 111320, lon: 20 + (r * (1 - Math.cos(a))) / (111320 * Math.cos((10 * Math.PI) / 180)) }
+    })
+  const pub = RT.storedRoute(loop(10), 'public')
+  const priv = RT.storedRoute(loop(24), 'private')
+  ok(RT.isPublicRoute(pub) && RT.isRouteShape(priv) && !RT.isPublicRoute(priv), 'the routes are a trimmed public one and a whole private one')
+  const wo = (sport, name, extra = {}) => ({
+    uri: `at://${ME}/to.atpota.tracker.dataset/${sport}r`,
+    substrate: 'dataset',
+    value: { name, inputMethod: 'form', entryMode: 'workout', sport, visibility: 'public', fields: WO.workoutColumns(sport), metrics: WO.defaultMetrics(sport), ...extra },
+  })
+  const run = wo('run', 'Running', { routes: { visibility: 'public' } })
+  const off = wo('run', 'Running')
+  const ride = wo('ride', 'Cycling', { routes: { visibility: 'private' } })
+  const row = (rkey, date, km, secs, more = {}) => ({
+    rkey,
+    value: {
+      tracker: run.uri,
+      trackerKind: 'dataset',
+      date,
+      startedAt: `${date}T07:00:00.000Z`,
+      fields: [{ key: 'distance', value: Math.round(km * 1e6) }, { key: 'moving', value: secs }],
+      ...more,
+      createdAt: `${date}T07:00:00.000Z`,
+    },
+  })
+  const rows = [
+    row('3m6aaaaaaaa22', '2026-10-13', 10.2, 3130, { route: pub, auto: true, backfill: true }),
+    row('3m6aaaaaaab22', '2026-10-15', 7.3, 2190),
+    row('3m6aaaaaaac22', '2026-10-17', 10, 3000, { route: pub, auto: true }),
+    row('3m6aaaaaaad22', '2026-10-18', 5, 1500),
+  ]
+  const stripped = rows.map((e) => {
+    const { route: _r, ...value } = e.value
+    return { ...e, value }
+  })
+  const shape = (it) => {
+    const { entry: _e, route: _r, ...rest } = it
+    return json(rest)
+  }
+
+  viewing('metric', ME, () => {
+    // ---- History: a route only on a routed row
+    const items = tp.historyItems(run, rows, { now })
+    const plain = tp.historyItems(run, stripped, { now })
+    eq(items.length, 4, 'four lines')
+    eq(items.map((it) => ('route' in it ? 'R' : '-')).join(''), '-R-R', 'a route on the routed rows only, newest first')
+    ok(items.every((it, i) => shape(it) === shape(plain[i])), 'every line otherwise as it was without routes')
+    ok([0, 2].every((i) => json(Object.keys(items[i])) === json(Object.keys(plain[i]))), "a line with no route keeps its keys: no route key")
+    eq(json(items[1].route), json({ polyline: pub.polyline, label: 'Route of the run yesterday, 10 km', private: false }), "yesterday's route, its words")
+    eq(items[3].route.label, 'Route of the run on Tue 13, 10.2 km', "an older day's route: on its day")
+    eq(items[3].route.polyline, pub.polyline, '…its own line')
+    // ---- the flag: an import reads Imported, a hand log none
+    eq(items.map((it) => it.flag).join('|'), '|Imported||Imported', 'imported rows read Imported (auto on a workout, or backfill)')
+    eq(tp.historyItems(off, rows, { now }).map((it) => ('route' in it ? 'R' : '-')).join(''), '-R-R', 'routes turned off later: the rows already written still draw theirs')
+    const formAuto = { rkey: 'f1', value: { date: '2026-10-17', trackerKind: 'dataset', fields: [{ key: 'reps', value: 5 }], auto: true, createdAt: '2026-10-17T07:00:00.000Z' } }
+    eq(tp.historyItems(T('Strength'), [formAuto], { now })[0].flag, 'Automatic', "a plain form's auto row: still Automatic")
+    eq(tp.historyItems(T('Strength'), [{ ...formAuto, value: { ...formAuto.value, route: pub } }], { now })[0].route, undefined, 'a plain form never gains a route')
+    const numAuto = { rkey: '2026-10-17', value: { date: '2026-10-17', trackerKind: 'number', value: 3, auto: true, createdAt: '2026-10-17T07:00:00.000Z' } }
+    eq(tp.historyItems(T('Water'), [numAuto], { now })[0].flag, 'Automatic', 'a connected number: Automatic')
+    eq(tp.historyItems(T('Water'), [{ ...numAuto, value: { ...numAuto.value, backfill: true } }], { now })[0].flag, 'Imported', '…its backfilled days: Imported')
+
+    // ---- latestRoute: the newest routed row, routes on
+    const latest = tp.latestRoute(run, rows, { now })
+    eq(latest?.entry?.rkey, '3m6aaaaaaac22', 'the newest routed row (the newest row has none)')
+    eq(json({ polyline: latest.polyline, label: latest.label, private: latest.private }), json({ polyline: pub.polyline, label: 'Route of the run yesterday, 10 km', private: false }), "…its line and words")
+    eq(tp.latestRoute(off, rows, { now }), null, 'routes off: none at the head')
+    eq(tp.latestRoute(run, stripped, { now }), null, 'no routed row: none')
+    eq(tp.latestRoute(run, [], { now }), null, 'no rows: none')
+    eq(tp.latestRoute(T('Strength'), rows, { now }), null, 'a plain form: none')
+    eq(tp.latestRoute(T('Run'), E('Run'), { now }), null, 'a number tracker: none')
+
+    // ---- a private route: the owner's, from the part
+    const part = (rkey, route) => ({ uri: `at://${ME}/space/to.atpota.tracker.personal/self/${ME}/to.atpota.tracker.entryPart/${rkey}`, value: { entry: `at://${ME}/to.atpota.tracker.entry/${rkey}`, tracker: ride.uri, fields: [], route, createdAt: '2026-10-16T17:00:00.000Z' } })
+    const rideRows = [
+      { ...row('3m6bbbbbbbb22', '2026-10-16', 24.3, 3600, { auto: true }), part: part('3m6bbbbbbbb22', priv) },
+      row('3m6bbbbbbbc22', '2026-10-11', 30, 4300, { auto: true }),
+    ]
+    const rl = tp.latestRoute(ride, rideRows, { now })
+    eq(json({ rkey: rl?.entry?.rkey, polyline: rl?.polyline, private: rl?.private }), json({ rkey: '3m6bbbbbbbb22', polyline: priv.polyline, private: true }), "a private route: the part's, marked private")
+    eq(rl.label, 'Route of the ride on Fri 16, 24.3 km', "…a ride's words")
+    const rideItems = tp.historyItems(ride, rideRows, { now })
+    eq(json(rideItems[0].route), json({ polyline: priv.polyline, label: 'Route of the ride on Fri 16, 24.3 km', private: true }), "History: the part's route, private")
+    ok(!('route' in rideItems[1]), '…the row without a part: no route')
+    ok(rideItems[0].entry.value.route === undefined, "the joined row's public value carries no route")
+    eq(tp.latestRoute(ride, rideRows.map(({ part: _p, ...e }) => e), { now }), null, 'the parts not read: no private route to draw')
+    // A part whose route was dropped, its entry still carrying an old public route: the public one.
+    const mixed = [{ ...row('3m6ccccccccc2', '2026-10-17', 10, 3000, { route: pub, auto: true }), part: { value: { fields: [{ key: 'hr', value: 150 }] } } }]
+    eq(tp.latestRoute(run, mixed, { now })?.private, false, "a part without a route: the entry's own")
+  })
+
+  // ---- Track this too: routes off for the copier
+  const copy = tp.foreignCopy(run.value)
+  ok(!('routes' in copy), `foreignCopy drops routes: ${json(Object.keys(copy))}`)
+  ok(copy.entryMode === 'workout' && copy.sport === 'run', '…and keeps what makes it a workout')
+  eq(json(tp.foreignCopy(off.value)), json(copy), 'a record without routes copies as the same record less routes would')
+  eq(json(tp.foreignCopy(T('Strength').value)), json(tp.foreignCopy({ ...T('Strength').value })), 'a plain form copies as before')
+  ok(!('routes' in tp.foreignCopy({ ...T('Strength').value, routes: undefined })), 'an undefined routes key is dropped too')
+
+  // ---- Same again: the repeat carries the columns, never a route
+  viewing('metric', ME, () => {
+    const routedLast = [row('3m6dddddddd22', '2026-10-18', 10, 3000, { route: pub, auto: true })]
+    const m = tp.mainAction(run, routedLast, null, { ctx, now })
+    eq(m.quick?.kind, 'repeat', 'a routed last session still offers Same again')
+    ok(!json(m).includes('polyline') && !('route' in (m.quick || {})), `…which names no route: ${json(m.quick)}`)
+    const { lastSession } = DS
+    const repeated = lastSession(routedLast).rows.map((r) => r.value.fields)
+    ok(repeated.every((fs) => fs.every((fv) => !('route' in fv) && !('polyline' in fv))), 'the fields Same again writes hold no route')
+  })
+})
+
 // The 'metrics' variant's records (scripts/preview/fixture.mjs), or the same
 // metrics made by hand over the default fixture until the variant lands,
 // with the strings each pins.

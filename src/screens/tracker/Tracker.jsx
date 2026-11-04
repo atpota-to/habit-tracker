@@ -24,14 +24,18 @@
 // sit in the head's back row, since the page has no ScreenHeader to carry
 // them (as RemoteTracker does); on desktop they are in the sidebar. Arriving
 // from the "stopped on two devices" toast (`state.focus = 'reconcile'`,
-// app/effects/ReconcileTimerWatcher), focus goes to that card.
+// app/effects/ReconcileTimerWatcher), focus goes to that card. A workout of
+// yours that isn't archived has Import beside Edit in the head's back row
+// (D-28 decision 4, P8.6: GPX and FIT files, app/overlays.js#openImportSheet),
+// a workout in a space too (its figures, no route); RemoteTracker never has
+// it.
 import { useEffect, useId, useRef } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button, PageBody, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
-import { openLogSheet } from '../../app/overlays.js'
+import { openImportSheet, openLogSheet } from '../../app/overlays.js'
 import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
@@ -55,6 +59,7 @@ import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { isWorkout, sportOf } from '../../utils/workout.js'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Tracker.module.css'
 
@@ -266,6 +271,8 @@ function Page({ tracker }) {
   useFootHeight(footRef, phone && hasFoot)
   // On desktop a double stop comes before the foot, so Start is not the first thing under the head.
   const time = substrateOf(tracker) === 'time'
+  // A workout's Import (P8.6): its name starts with the word it shows (WCAG 2.5.3).
+  const sport = isWorkout(tracker) && !tracker.value?.archivedAt ? sportOf(tracker) : null
   return (
     <Screen name="tracker" labelledBy={titleId} data-tabbar={phone && hasFoot ? 'off' : undefined}>
       <div className={s.page}>
@@ -275,6 +282,11 @@ function Page({ tracker }) {
           backActions={
             <>
               {phone && <SyncStatus layout="phone" surface="solid" />}
+              {sport && (
+                <Button variant="text" size="sm" onClick={() => openImportSheet(tracker.uri)} aria-label={`Import ${sport.plural} from a file`}>
+                  Import
+                </Button>
+              )}
               <Button variant="text" size="sm" href={trackerSettingsPath(tracker.uri)} linkAs={Link} aria-label={`Edit ${name}`}>
                 Edit
               </Button>

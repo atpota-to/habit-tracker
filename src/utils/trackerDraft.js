@@ -62,6 +62,13 @@
 //     with `draft.space` set, where every column is private already).
 //     Presets, first-run seeds and pasted specs never carry visibility, so
 //     what they create is unchanged.
+//   - Routes (D-28, P8.6): a workout's settings draft may hold
+//     `config.routes` ({ visibility: 'public' | 'private' }; absent is
+//     off), set by its Routes choice (trackerForm.setRoutes). `buildFields`
+//     writes it last, after `metrics`, only for a workout with routes on
+//     outside a space (routes are not offered there). New tracker's drafts,
+//     presets and first-run seeds never carry it, so what they create is
+//     unchanged.
 
 import { INPUT_METHODS, INPUT_METHOD_META, PRESET_CATALOG, isConnectable } from '../constants/kinds.js'
 import { cleanConnection } from './connection.js'
@@ -77,6 +84,7 @@ import { utf8Len } from './richtext.js'
 import * as U from './units.js'
 import { presetBaseStored, presetPickedUnit } from '../constants/onboardingPresets.js'
 import { cleanMetrics, suggestedLabel } from './trackerMetrics.js'
+import { ROUTE_VISIBILITIES } from './workout.js'
 
 /**
  * A fresh draft. `config` holds the per-kind settings as the editors keep
@@ -376,6 +384,11 @@ export function buildFields(draft, { now = new Date(), system = U.viewerSystem()
   if (draft.goal && draft.goal.type) base.goal = draft.goal
   const metrics = draftMetrics(draft, base)
   if (metrics.length) base.metrics = metrics
+  // A workout's routes (D-28, P8.6), last: only once turned on, never in a space.
+  if (base.entryMode === 'workout' && !draft.space && draft.visibility !== 'space') {
+    const rv = config.routes?.visibility
+    if (ROUTE_VISIBILITIES.includes(rv)) base.routes = { visibility: rv }
+  }
   return base
 }
 

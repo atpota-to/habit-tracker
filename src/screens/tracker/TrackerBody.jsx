@@ -14,6 +14,11 @@
 // meanwhile (architecture rule 9); where the parts can't be read on this
 // device, it says so in the input lock's words instead of waiting for ever
 // (hooks/usePrivateInputLocks.js#usePrivatePartsHold).
+//
+// A workout with routes on (P8.6, D-28) draws its newest route first, under
+// the head, with no heading of its own (RouteHead): a private one once the
+// parts are read, a block of the same size while they load. A workout
+// without a route draws exactly as before; the inspector draws none.
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -21,10 +26,12 @@ import {
   Icons,
   List,
   ListRow,
+  Loading,
   MonthGrid,
   PrivacyNote,
   ProgressBar,
   Section,
+  Skeleton,
 } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useCheckinConfig, usePartsState, useTrackers } from '../../state/trackerStore.js'
@@ -38,6 +45,7 @@ import {
   formBests,
   goalRowWords,
   heroModel,
+  latestRoute,
   metricTiles,
   metricYields,
   monthModel,
@@ -49,7 +57,7 @@ import {
 import { metricsOf } from '../../utils/trackerMetrics.js'
 import { isWorkout } from '../../utils/workout.js'
 import { metricReadsPrivate } from '../../utils/fieldPrivacy.js'
-import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
+import { usePrivatePartsHold, useRouteHold } from '../../hooks/usePrivateInputLocks.js'
 import { dayKey, shortDate } from '../../utils/dates.js'
 import { lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
@@ -62,6 +70,7 @@ import GameParts, { GameTop } from './game/GameParts.jsx'
 import ProjectSteps from './project/ProjectSteps.jsx'
 import MetricTiles from './MetricTiles.jsx'
 import WorkoutParts from './WorkoutParts.jsx'
+import RouteFigure from '../shared/RouteFigure.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
@@ -212,6 +221,31 @@ function NumberWeek({ tracker, entries, now, headingLevel, without = NO_ROWS }) 
   )
 }
 
+// The route's box on the page: RouteFigure's lg height (ui/charts/RouteLine).
+const ROUTE_HEIGHT = 180
+
+/**
+ * A workout's newest route under its head (latestRoute: the owner's, a
+ * private one from its part). While the private parts load and the tracker
+ * has an imported row (imports are the only rows that carry a route), a
+ * block of the same box holds its place (rule 9); where they can't be read
+ * here nothing is drawn (settings and the import sheet say why).
+ */
+function RouteHead({ tracker, entries, now }) {
+  const hold = useRouteHold(tracker, entries)
+  const waits = hold === 'loading' && entries.some((e) => e?.value?.auto)
+  const route = useMemo(() => (waits ? null : latestRoute(tracker, entries, { now })), [waits, tracker, entries, now])
+  if (waits) {
+    return (
+      <Loading label="Loading the route">
+        <Skeleton height={ROUTE_HEIGHT} radius="var(--r-card)" />
+      </Loading>
+    )
+  }
+  if (!route) return null
+  return <RouteFigure size="lg" tone="surface" tracker={tracker} polyline={route.polyline} label={route.label} className={s.pageRoute} />
+}
+
 function DatasetParts({ tracker, entries, headingLevel, tiles }) {
   const fields = tracker.value?.fields || []
   const last = lastSession(entries)
@@ -289,6 +323,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
       {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} conflicts={conflicts} />}
       {substrate === 'game' && <GameTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
       {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
+      {workout && !compact && <RouteHead tracker={tracker} entries={entries} now={now} />}
       <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
       {substrate !== 'project' && <MonthSection {...props} withoutTotal={yields.monthTotal} ctx={ctx} />}
       <AboutRows tracker={tracker} editable={editable} />

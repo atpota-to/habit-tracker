@@ -244,7 +244,7 @@ export function buildServer(getRepo) {
     'get_entries',
     {
       title: 'Get recent datapoints',
-      description: 'Read recent datapoints for a tracker (unscaled values), newest first. Number trackers return a numeric value per day; time trackers return sessions (whole seconds + category/startedAt/endedAt); list trackers return text entries; dataset trackers return per-field row values. A measured tracker\'s values (and a measured field\'s) are in its base unit, named in unit. Entries hold only what the public entry holds, never the values a dataset\'s private fields keep in the user\'s private space (which this server can\'t read); those fields are named in privateFields.',
+      description: 'Read recent datapoints for a tracker (unscaled values), newest first. Number trackers return a numeric value per day; time trackers return sessions (whole seconds + category/startedAt/endedAt); list trackers return text entries; dataset trackers return per-field row values. A measured tracker\'s values (and a measured field\'s) are in its base unit, named in unit. Entries hold only what the public entry holds, never the values a dataset\'s private fields keep in the user\'s private space (which this server can\'t read); those fields are named in privateFields. A workout row with a public route carries it as route: Google’s encoded polyline (precision 5) with its first and last 500 m already cut off; a route kept in the user’s private space is never returned.',
       inputSchema: {
         tracker: z.string().describe('The tracker name or AT-URI.'),
         limit: z.number().int().min(1).max(365).optional().describe('Max datapoints to return (default 30).'),

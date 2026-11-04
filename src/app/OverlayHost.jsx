@@ -8,7 +8,8 @@
 // on every route change and every overlay change.
 //
 // Signed out (a public page, P6.19) the kinds that need an account (the
-// composer posts, the log sheet logs, a report is sent as you) never open:
+// composer posts, the log sheet logs, a report is sent as you, an import
+// writes workouts: overlays.js#OVERLAY_NEEDS_ACCOUNT) never open:
 // one asked for is closed at once, before it draws, so a stray control can't
 // put a sheet over a page that writes nothing.
 import { Component, Suspense, lazy, useEffect, useState } from 'react'
@@ -16,11 +17,12 @@ import { useLocation } from 'react-router-dom'
 import { useSignedOut } from '../hooks/useSignedOut.js'
 import { setBskyComposeHandler } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { closeOverlay, composeHandler, getOverlays, holdsCompose, releaseHeld, useOverlays } from './overlays.js'
+import { OVERLAY_NEEDS_ACCOUNT, closeOverlay, composeHandler, getOverlays, holdsCompose, releaseHeld, useOverlays } from './overlays.js'
 import Composer from './Composer.jsx'
 
 const LogSheet = lazy(() => import('../screens/log/LogSheet.jsx'))
 const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
+const ImportSheet = lazy(() => import('../screens/tracker/workout/ImportSheet.jsx'))
 
 // Long enough for the sheet's exit (--dur-sink, 280ms) before it unmounts.
 const EXIT_MS = 320
@@ -57,10 +59,15 @@ const KINDS = {
       <ReportSheet open={open} target={payload?.target} onClose={onClose} />
     </Suspense>
   ),
+  import: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <ImportSheet open={open} trackerUri={payload?.trackerUri ?? null} onClose={onClose} />
+    </Suspense>
+  ),
 }
 
 // Every kind drawn today writes or acts as the account.
-const NEEDS_ACCOUNT = new Set(['compose', 'log', 'report'])
+const NEEDS_ACCOUNT = new Set(OVERLAY_NEEDS_ACCOUNT)
 
 function Overlay({ overlay }) {
   const [open, setOpen] = useState(true)

@@ -459,6 +459,10 @@ export class TrackerRepo {
           if (v.choice) row.choice = v.choice
         } else if (t.kind === 'dataset') {
           row.fields = Array.isArray(v.fields) ? v.fields.map((fv) => unscaleFieldValue(fv, schema)) : []
+          // A workout's public route (D-28, P8.6), the encoded polyline as
+          // stored (its first and last 500 m already cut off). Only the public
+          // repo is read here: a route kept in a private space never is.
+          if (v.route && typeof v.route.polyline === 'string') row.route = v.route.polyline
         }
         return row
       })

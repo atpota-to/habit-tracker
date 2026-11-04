@@ -8,8 +8,10 @@
 //   const { open, held } = useOverlays()
 //
 // Kinds: 'compose' (the Bluesky composer, app/Composer.jsx), 'log' (the log
-// sheet) and 'report' (openReport). All three act as the account, so signed
-// out (a public page, D-22) OverlayHost closes one at once. A group's members
+// sheet), 'report' (openReport) and 'import' (a workout's Import from a
+// file, openImportSheet, P8.6). All four act as the account
+// (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
+// closes one at once. A group's members
 // are a block on the group page (screens/groups/GroupPage.jsx, whose sheets
 // for adding people and naming the group are its own), and the double-stop
 // resolver is a card on the tracker's page
@@ -25,7 +27,10 @@
 // `holdsCompose` decides; OverlayHost releases.
 //
 // An overlay holding a draft says so with `setOverlayBusy(id, true)`, and the
-// root defers a pending app update while any is busy (data-map §5.5).
+// root defers a pending app update while any is busy (data-map §5.5). The
+// import sheet is an overlay for that reason: while it holds the workouts
+// read from files, a waiting update never reloads over them. A sheet drawn
+// without its id finds its own overlay by kind and payload (`findOverlay`).
 
 import { useSyncExternalStore } from 'react'
 
@@ -67,6 +72,16 @@ export function openLogSheet(trackerUri = null, { date = null } = {}) {
 }
 
 /**
+ * Import workouts from GPX and FIT files into a workout tracker (D-28
+ * decision 4, P8.6): the sheet that reads the files in memory, lists the
+ * workouts found and writes the ones picked. Drawn by
+ * screens/tracker/workout/ImportSheet.jsx.
+ */
+export function openImportSheet(trackerUri) {
+  return openOverlay('import', { trackerUri })
+}
+
+/**
  * Report a person, a tracker, an entry, a reply or a challenge (data-map
  * §6.15). `target` is { type: 'account'|'tracker'|'entry'|'comment'|'challenge',
  * did, uri?, collection?, handle?, name?, trackerName? }. Drawn by
@@ -74,6 +89,24 @@ export function openLogSheet(trackerUri = null, { date = null } = {}) {
  */
 export function openReport(target) {
   return openOverlay('report', { target })
+}
+
+/**
+ * The kinds that act as the account (they post, log, report or import as
+ * you): signed out (a public page, D-22) OverlayHost closes one at once.
+ */
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import'])
+
+/**
+ * The newest open overlay of `kind` whose payload `same(payload)` accepts
+ * and whose id isn't in `taken` (a Set of ids other sheets have claimed),
+ * else null: how a sheet drawn without its id finds its own overlay
+ * (hooks/useLogSheetBusy.js, hooks/useWorkoutImport.js).
+ */
+export function findOverlay(kind, same = () => true, { taken = null, s = state } = {}) {
+  const open = s.open.filter((o) => o.kind === kind && !(taken && taken.has(o.id)))
+  for (let i = open.length - 1; i >= 0; i--) if (same(open[i].payload || {})) return open[i].id
+  return null
 }
 
 /** Close one overlay (no-op when it is already gone). */

@@ -932,6 +932,118 @@ check('a workout’s CSV: moving time in seconds, a swim’s distance in m or yd
   }
 })
 
+// ---- routes (D-28, P8.6): Your data, the CSV and the MCP server ----------------
+const R = await import('../src/utils/route.js')
+// A synthetic loop of `km` round a start, every point carrying a time, a
+// height and a heart rate (the full track, as a file holds it).
+function routeLoop(km, { lat0 = 51.5, lon0 = -0.12, n = 400 } = {}) {
+  const r = (km * 1000) / (2 * Math.PI)
+  const t0 = Date.parse('2026-10-17T07:30:00Z')
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const a = (2 * Math.PI * i) / n
+    return {
+      lat: lat0 + (r * Math.sin(a)) / 111320,
+      lon: lon0 + (r * (1 - Math.cos(a))) / (111320 * Math.cos((lat0 * Math.PI) / 180)),
+      time: new Date(t0 + i * 8000).toISOString(),
+      ele: 20 + 5 * Math.sin(a * 3),
+      hr: 140 + (i % 9),
+    }
+  })
+}
+const PUBLIC_ROUTE = R.storedRoute(routeLoop(10.2), 'public')
+const PRIVATE_ROUTE = R.storedRoute(routeLoop(24.3, { lat0: 51.6 }), 'private')
+const routedRun = workoutOf('running', 'run', { name: 'Running', routes: { visibility: 'public' } })
+const routedRide = workoutOf('cycling', 'ride', { name: 'Cycling', routes: { visibility: 'private' } })
+const RUN_RKEY = R.importRkey('gpx:run', '2026-10-17T07:30:00.000Z')
+const RIDE_IMPORT_RKEY = R.importRkey('fit:ride', '2026-10-16T07:30:00.000Z')
+const runEntry = {
+  uri: `at://${PDID}/to.atpota.tracker.entry/${RUN_RKEY}`,
+  rkey: RUN_RKEY,
+  value: { $type: 'to.atpota.tracker.entry', tracker: routedRun.uri, trackerKind: 'dataset', date: '2026-10-17', startedAt: '2026-10-17T07:30:00.000Z', endedAt: '2026-10-17T08:22:10.000Z', fields: [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }], route: PUBLIC_ROUTE, visibility: 'public', auto: true, createdAt: '2026-10-17T07:30:00.000Z' },
+}
+const runManual = { uri: `at://${PDID}/to.atpota.tracker.entry/3m4runmanual2`, rkey: '3m4runmanual2', value: { $type: 'to.atpota.tracker.entry', tracker: routedRun.uri, trackerKind: 'dataset', date: '2026-10-15', fields: [{ key: 'distance', value: 5000000 }], visibility: 'public', createdAt: '2026-10-15T07:30:00.000Z' } }
+const rideImport = {
+  uri: `at://${PDID}/to.atpota.tracker.entry/${RIDE_IMPORT_RKEY}`,
+  rkey: RIDE_IMPORT_RKEY,
+  value: { $type: 'to.atpota.tracker.entry', tracker: routedRide.uri, trackerKind: 'dataset', date: '2026-10-16', startedAt: '2026-10-16T07:30:00.000Z', fields: [{ key: 'distance', value: 24300000 }, { key: 'moving', value: 3720 }], visibility: 'public', auto: true, backfill: true, createdAt: '2026-10-16T07:30:00.000Z' },
+}
+const rideRoutePart = { uri: FP.partRecordUri(PERSONAL, PDID, RIDE_IMPORT_RKEY), rkey: RIDE_IMPORT_RKEY, space: PERSONAL, value: FP.partFor(rideImport, [], { did: PDID, trackerUri: routedRide.uri, now: new Date(rideImport.value.createdAt), route: PRIVATE_ROUTE }) }
+const rideRouteJoined = FP.joinPart(rideImport, rideRoutePart, routedRide)
+
+check('routes: the fixtures are a trimmed public route and a whole private one (D-28)', () => {
+  ok(R.isPublicRoute(PUBLIC_ROUTE), 'public: trimmed')
+  ok(R.isRouteShape(PRIVATE_ROUTE) && PRIVATE_ROUTE.trimmed === undefined, 'private: a route, untrimmed')
+  ok(PUBLIC_ROUTE.polyline !== PRIVATE_ROUTE.polyline, 'two different lines')
+  eq(rideRoutePart.value.fields, [], 'a part holding only a route has fields: []')
+  eq(rideRoutePart.value.route, PRIVATE_ROUTE)
+  eq(rideRouteJoined.value, rideImport.value, 'the join leaves the route out of the value')
+  eq(FP.routeOf(rideRouteJoined), PRIVATE_ROUTE, 'the owner reads it through the part')
+})
+
+check('Your data: public routes in the entries, private ones only in entryParts (D-28)', () => {
+  const st = {
+    trackers: [routedRun, routedRide],
+    entriesByTracker: { [routedRun.uri]: [runManual, runEntry], [routedRide.uri]: [rideRouteJoined] },
+    entryParts: [rideRoutePart],
+  }
+  const doc = exportDocument(st, new Date('2026-10-18T20:20:00Z'))
+  const entries = JSON.stringify(doc.entriesByTracker)
+  eq(doc.entriesByTracker[routedRun.uri].map((e) => e.value.route ?? null), [null, PUBLIC_ROUTE], 'each entry’s own public route, as stored')
+  eq(doc.entriesByTracker[routedRide.uri].map((e) => e.value), [rideImport.value], 'the ride’s entry is its public record: no route')
+  ok(!entries.includes(PRIVATE_ROUTE.polyline), 'the private route is in no entry')
+  ok(!('part' in doc.entriesByTracker[routedRide.uri][0]), 'no joined part rides in an entry')
+  eq(doc.entryParts.map((p) => p.value.route), [PRIVATE_ROUTE], 'the private route is in its part')
+  const all = JSON.stringify(doc)
+  for (const k of ['"time"', '"ele"', '"hr":14', '"points"']) ok(!all.includes(k), `nothing of the full track (${k})`)
+  // The one-tracker file, the same way.
+  const run = trackerJsonDocument(routedRun, [runManual, runEntry], new Date('2026-10-18T20:20:00Z'))
+  eq(run.entries.map((e) => e.value.route ?? null), [null, PUBLIC_ROUTE])
+  ok(!('parts' in run), 'a public route needs no parts')
+  const ride = trackerJsonDocument(routedRide, [rideRouteJoined], new Date('2026-10-18T20:20:00Z'))
+  eq(ride.entries.map((e) => e.value), [rideImport.value], 'the entry alone')
+  eq(ride.parts, [{ rkey: RIDE_IMPORT_RKEY, value: rideRoutePart.value }], 'the part beside it, with its route')
+})
+
+check('a workout’s CSV is the same with routes and without (D-28)', () => {
+  const strip = (rows) => rows.map((r) => {
+    const { route: _r, ...value } = r.value
+    return { ...r, value }
+  })
+  try {
+    pinUnits('metric', PDID)
+    const rows = [runManual, runEntry]
+    eq(trackerCsv(routedRun, rows), trackerCsv(routedRun, strip(rows)), 'a public route changes nothing')
+    const { routes: _routes, ...plain } = routedRun.value
+    eq(trackerCsv(routedRun, rows), trackerCsv({ ...routedRun, value: plain }, strip(rows)), 'nor does the routes setting')
+    eq(trackerCsv(routedRide, [rideRouteJoined]), trackerCsv(routedRide, [rideImport]), 'nor a private route in the part')
+    ok(!trackerCsv(routedRun, rows).includes(PUBLIC_ROUTE.polyline), 'no polyline in the CSV')
+    eq(trackerCsv(routedRun, rows).split('\n')[0], 'date,time,distance (km),moving (seconds),elevation (m),hr,note', 'the heads as before')
+  } finally {
+    unpinUnits()
+  }
+})
+
+check('Your data waits for a workout’s private routes, naming them (D-28)', () => {
+  const st = (entries, t = routedRide) => ({ trackers: [t], entriesByTracker: { [t.uri]: entries } })
+  const loading = accountPartsHold(st([rideImport]), { read: false, reachable: true })
+  eq(loading, { hold: 'loading', names: ['Cycling’s routes'] }, 'imported rows, parts not read: the file waits')
+  eq(accountExportNote(loading), 'The file waits for Cycling’s routes: they’re kept in your private space, which hasn’t loaded yet.')
+  const off = accountPartsHold(st([rideImport]), { read: false, reachable: false })
+  eq(accountExportNote(off), 'The file won’t have Cycling’s routes: they’re kept in your private space, which isn’t available here.')
+  eq(accountPartsHold(st([rideImport]), { read: true, reachable: true }), null, 'read whole this session')
+  eq(accountPartsHold(st([rideRouteJoined]), { read: false, reachable: true }), null, 'a row carrying its part')
+  const manual = { ...rideImport, value: { ...rideImport.value, auto: undefined } }
+  eq(accountPartsHold(st([manual]), { read: false, reachable: true }), null, 'no imported row: no route to wait for')
+  eq(accountPartsHold(st([rideImport], routedRun), { read: false, reachable: true }), null, 'public routes: nothing waits')
+  const off2 = { ...routedRide, value: { ...routedRide.value, routes: undefined } }
+  eq(accountPartsHold(st([rideImport], off2), { read: false, reachable: true }), null, 'routes off: nothing waits')
+  eq(accountPartsHold(st([rideImport], { ...routedRide, space: PERSONAL }), { read: false, reachable: true }), null, 'a tracker in a space: no routes')
+  // Beside a private column, both named.
+  const both = { ...routedRide, value: { ...routedRide.value, fields: routedRide.value.fields.map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f)) } }
+  eq(accountPartsHold(st([rideImport], both), { read: false, reachable: true }), { hold: 'loading', names: ['Cycling’s Average heart rate', 'Cycling’s routes'] })
+  for (const t of [accountExportNote(loading), accountExportNote(off)]) ok(!/—/.test(t) && !/encrypt/i.test(t), 'no em dash, never "encrypted"')
+})
+
 check('mcp/src/privacy.js: a private column is marked, and log_row refuses it with its key', () => {
   eq(MP.columnPrivacy({ key: 'hr', visibility: 'private' }), { visibility: 'private', loggable: false })
   eq(MP.columnPrivacy({ key: 'calories', visibility: 'unlisted' }), { visibility: 'unlisted' })
@@ -1021,6 +1133,33 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       eq(r.entries[0].fields.map((f) => f.key), ['distance', 'moving', 'calories'])
       const plainRepo = new TrackerRepo({ com: { atproto: { repo: { ...agent.com.atproto.repo, listRecords: async ({ collection }) => ({ data: { records: collection === 'to.atpota.tracker.dataset' ? [{ uri: rideOf().uri, value: rideOf(false).value }] : records[collection] || [] } }) } } } }, PDID)
       ok(!('privateFields' in (await plainRepo.getEntries({ tracker: 'Ride' }))), 'no private column: no privateFields key')
+    })
+    await run('get_entries returns a public route as stored, only where the entry has one, never a part’s (D-28)', async () => {
+      const partUri = FP.partRecordUri(PERSONAL, PDID, RIDE_IMPORT_RKEY)
+      const routed = {
+        'to.atpota.tracker.dataset': [{ uri: routedRun.uri, cid: 'c', value: routedRun.value }, { uri: routedRide.uri, cid: 'c', value: routedRide.value }],
+        'to.atpota.tracker.entry': [runManual, runEntry, rideImport].map((e) => ({ uri: e.uri, cid: 'c', value: e.value })),
+        // A part is never in the public repo; were one listed there, it is never read.
+        'to.atpota.tracker.entryPart': [{ uri: partUri, cid: 'c', value: rideRoutePart.value }],
+      }
+      const asked = []
+      const rr = new TrackerRepo({ com: { atproto: { repo: { listRecords: async ({ collection }) => (asked.push(collection), { data: { records: routed[collection] || [] } }) } } } }, PDID, { timezone: 'Europe/London' })
+      const run = await rr.getEntries({ tracker: 'Running' })
+      eq(run.entries.map((e) => e.route ?? null), [PUBLIC_ROUTE.polyline, null], 'the newest carries its polyline; the manual one has no route key')
+      ok(!('route' in run.entries[1]), 'no route key where the entry has none')
+      eq(typeof run.entries[0].route, 'string', 'the polyline alone, as stored')
+      const ride = await rr.getEntries({ tracker: 'Cycling' })
+      ok(!('route' in ride.entries[0]), 'a private route (in the part) is never returned')
+      ok(!JSON.stringify([run, ride]).includes(PRIVATE_ROUTE.polyline), 'nothing of the private route anywhere')
+      ok(!asked.includes('to.atpota.tracker.entryPart'), 'the part collection is never read')
+      // A malformed route (no polyline string) returns nothing.
+      const bad = new TrackerRepo({ com: { atproto: { repo: { listRecords: async ({ collection }) => ({ data: { records: collection === 'to.atpota.tracker.entry' ? [{ uri: runEntry.uri, value: { ...runEntry.value, route: { polyline: 7 } } }] : routed[collection] || [] } }) } } } }, PDID, { timezone: 'Europe/London' })
+      ok(!('route' in (await bad.getEntries({ tracker: 'Running' })).entries[0]), 'a route without a polyline string: none')
+      // The tool's words say what it returns.
+      const server = readFileSync(new URL('../mcp/src/server.js', import.meta.url), 'utf8')
+      const readme = readFileSync(new URL('../mcp/README.md', import.meta.url), 'utf8')
+      ok(server.includes('A workout row with a public route carries it as route: Google’s encoded polyline (precision 5) with its first and last 500 m already cut off; a route kept in the user’s private space is never returned.'), 'get_entries’ description')
+      ok(/\| `get_entries` \|[^\n]*public route carries it as `route`[^\n]*never returned\./.test(readme), 'the README’s get_entries row')
     })
     for (const [name, err] of results)
       check(`mcp · ${name}`, () => {

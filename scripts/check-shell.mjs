@@ -12,7 +12,10 @@
 //                     push, back, another place, into or out of a flow, a
 //                     step), and the routes that are one screen
 //   app/overlays.js   the overlay store and holdsCompose (the composer never
-//                     interrupts a check-in)
+//                     interrupts a check-in); the import sheet's overlay
+//                     (openImportSheet, P8.6: it holds an app update while
+//                     busy, needs an account, and is found by kind and
+//                     tracker, findOverlay)
 //   app/keyboard.js   keyName, isTextTarget, the layer stack (newest wins,
 //                     `false` passes down, character keys off with the setting)
 //   app/syncWords.js  the sync status words, and when a page draws them
@@ -547,6 +550,39 @@ await group('overlays · store and holdsCompose', () => {
   overlays.closeOverlay('nope')
   ok(overlays.getOverlays().open.length === 1, 'closing an unknown id is a no-op')
   overlays.closeAllOverlays()
+})
+
+await group('overlays · the import sheet (P8.6)', async () => {
+  overlays.closeAllOverlays()
+  const RUNS = `at://${ME}/${NS}.dataset/running`
+  const RIDES = `at://${ME}/${NS}.dataset/cycling`
+  const a = overlays.openImportSheet(RUNS)
+  const o = overlays.getOverlays().open.find((x) => x.id === a)
+  ok(o?.kind === 'import' && eq(o.payload, { trackerUri: RUNS }), 'openImportSheet opens an import overlay for the tracker')
+  ok(!overlays.overlaysBusy(), 'not busy while it holds nothing')
+  overlays.setOverlayBusy(a, true)
+  ok(overlays.overlaysBusy(), 'busy once it holds workouts read from files, so an app update waits')
+  ok(isFlowPath('/profile/did:plc:me/to.atpota.tracker.dataset/running', { busy: overlays.overlaysBusy() }), 'the updater reads it as a flow (isFlowPath with busy)')
+  overlays.setOverlayBusy(a, false)
+  ok(!overlays.overlaysBusy(), 'and lets it go')
+  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['compose', 'import', 'log', 'report']), 'every kind drawn needs an account, the import sheet too')
+  ok(Object.isFrozen(overlays.OVERLAY_NEEDS_ACCOUNT), 'the list is frozen')
+  // Found by kind and tracker (the sheet is drawn without its id), newest first, skipping claimed ones.
+  const b = overlays.openImportSheet(RIDES)
+  const c = overlays.openImportSheet(RUNS)
+  overlays.openLogSheet(RUNS)
+  const same = (uri) => (p) => p.trackerUri === uri
+  ok(overlays.findOverlay('import', same(RUNS)) === c, 'the newest for the tracker')
+  ok(overlays.findOverlay('import', same(RUNS), { taken: new Set([c]) }) === a, 'one already claimed is skipped')
+  ok(overlays.findOverlay('import', same(RIDES)) === b, 'another tracker’s')
+  ok(overlays.findOverlay('import', same('at://nope')) === null, 'none for a tracker with no sheet')
+  ok(overlays.findOverlay('log', same(RUNS)) !== c && overlays.findOverlay('log', same(RUNS)) !== null, 'a log sheet is never an import sheet')
+  ok(!overlays.holdsCompose('/', { open: [], held: [] }) && overlays.holdsCompose('/'), 'an open import sheet holds the composer, as any overlay does')
+  overlays.closeAllOverlays()
+  const { readFileSync } = await import('node:fs')
+  const host = readFileSync(path.join(ROOT, 'src/app/OverlayHost.jsx'), 'utf8')
+  ok(/lazy\(\(\) => import\('\.\.\/screens\/tracker\/workout\/ImportSheet\.jsx'\)\)/.test(host), 'OverlayHost draws it lazily')
+  ok(/new Set\(OVERLAY_NEEDS_ACCOUNT\)/.test(host), 'and closes it signed out (OVERLAY_NEEDS_ACCOUNT)')
 })
 
 await group('uiStore · the composer registry', () => {

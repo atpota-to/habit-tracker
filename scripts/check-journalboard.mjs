@@ -20,6 +20,8 @@ import * as E from '../src/utils/entryActions.js'
 import * as U from '../src/utils/units.js'
 import * as C from '../src/utils/charts.js'
 import * as B from '../src/utils/boardTiles.js'
+import * as RT from '../src/utils/route.js'
+import * as WO from '../src/utils/workout.js'
 
 let failures = 0
 let checks = 0
@@ -623,6 +625,59 @@ group('board tiles: a measured amount, a trend and a row in each viewer’s unit
     // The free-text Run (km at scale 1) is untouched in imperial.
     const ft = B.tileModel(run, [day(12, 5.5, 1), day(14, 8, 1), day(16, 0.6, 1)], { now })
     ok(ft.value === '14.1' && ft.unit === 'of 20 km' && ft.note === '5.9 km to go', `free text: ${ft.value} ${ft.unit}, ${ft.note}`)
+  })
+})
+
+group('board tiles: a workout with routes draws its newest route (P8.6)', () => {
+  const now = new Date(2026, 9, 18, 20, 20)
+  // A made-up 10 km loop, stored as utils/route.js#storedRoute stores it.
+  const loop = Array.from({ length: 400 }, (_, i) => {
+    const a = (2 * Math.PI * i) / 399
+    const r = 10000 / (2 * Math.PI)
+    return { lat: 10 + (r * Math.sin(a)) / 111320, lon: 20 + (r * (1 - Math.cos(a))) / (111320 * Math.cos((10 * Math.PI) / 180)) }
+  })
+  const pub = RT.storedRoute(loop, 'public')
+  const priv = RT.storedRoute(loop, 'private')
+  ok(RT.isPublicRoute(pub) && RT.isRouteShape(priv), 'the routes are stored routes')
+  const fields = WO.workoutColumns('run')
+  const workout = (extra = {}) => T('dataset', 'Running', { inputMethod: 'form', entryMode: 'workout', sport: 'run', visibility: 'public', color: 'brick', fields, ...extra })
+  const on = workout({ routes: { visibility: 'public' } })
+  const off = workout()
+  const onPriv = workout({ routes: { visibility: 'private' } })
+  const form = T('dataset', 'Log', { inputMethod: 'form', visibility: 'public', fields })
+  const row = (d, km, secs, more = {}) => ({
+    rkey: `r${d}`,
+    value: { date: `2026-10-${pad(d)}`, fields: [{ key: 'distance', value: Math.round(km * 1e6) }, { key: 'moving', value: secs }], ...more, createdAt: new Date(2026, 9, d, 7).toISOString() },
+  })
+  const routed = [row(13, 10.2, 3130, { route: pub, auto: true }), row(15, 7.3, 2190), row(17, 10, 3000, { route: pub, auto: true })]
+  const bare = routed.map((e) => {
+    const { route: _r, ...value } = e.value
+    return { ...e, value }
+  })
+  asViewer('metric', () => {
+    const tOn = B.tileModel(on, routed, { now })
+    const tOff = B.tileModel(off, routed, { now })
+    ok(tOn.kind === 'session', `routes on: still a session tile (${tOn.kind})`)
+    ok(same(tOn.chart.route, { polyline: pub.polyline, label: 'Route of the run yesterday, 10 km' }), `…its chart gains the newest row's route: ${JSON.stringify(tOn.chart.route?.label)}`)
+    const { route: _route, ...onChart } = tOn.chart
+    ok(same({ ...tOn, chart: onChart }, tOff), 'less the route, the tile is the routes-off one: words and summary unchanged')
+    ok(!('route' in tOff.chart), 'routes off: no route on the tile')
+    ok(same(tOff, B.tileModel(off, bare, { now })), "routes off: the rows' routes change nothing")
+    // Pinned: a routes-off workout's tile as P8.5 draws it.
+    ok(tOff.value === '27.5' && tOff.unit === 'km' && tOff.meta === '3 runs this week', `the routes-off tile: ${tOff.value} ${tOff.unit}, ${tOff.meta}`)
+    ok(same(tOff.chart, { when: 'Yesterday', rows: ['10 km · 50:00 · 5:00 /km'] }), `…its rows: ${JSON.stringify(tOff.chart)}`)
+    ok(tOff.summary === 'Running, 27.5 km this week, 3 runs. Last run yesterday: 10 km · 50:00 · 5:00 /km', `…its summary: ${tOff.summary}`)
+    // The newest row without a route: the rows, not an older route.
+    const lastBare = [...routed, row(18, 5, 1500)]
+    ok(!('route' in B.tileModel(on, lastBare, { now }).chart), "the newest row has no route: the tile draws the rows")
+    // A private route: the owner's, from the part.
+    const parted = [row(17, 10, 3000, { auto: true })].map((e) => ({ ...e, part: { value: { fields: [], route: priv } } }))
+    ok(B.tileModel(onPriv, parted, { now }).chart.route?.polyline === priv.polyline, "routes private: the part's route")
+    ok(!('route' in B.tileModel(onPriv, parted.map(({ part: _p, ...e }) => e), { now }).chart), '…none while the part isn’t joined')
+    // A plain form is untouched, whatever its rows carry.
+    ok(same(B.tileModel(form, routed, { now }), B.tileModel(form, bare, { now })), "a plain form's tile: the same with or without routes on its rows")
+    ok(same(B.tileModel({ ...form, value: { ...form.value, routes: { visibility: 'public' } } }, routed, { now }), B.tileModel(form, bare, { now })), '…even with a stray routes setting')
+    plain(tOn.chart.route.label, 'the route’s label')
   })
 })
 

@@ -7,7 +7,7 @@ import { gameSessionTotal } from './analytics.js'
 import { cricketState } from './cricket.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { figureUnit, isMeasured, storedToDisplayNumber } from './figures.js'
-import { privateFieldKeys, privatePartsHold, publicRow, publicValueOf, unjoinRow } from './fieldPrivacy.js'
+import { privateFieldKeys, privatePartsHold, publicRow, publicValueOf, routeHold, unjoinRow } from './fieldPrivacy.js'
 import { isMovingField } from './workout.js'
 
 export function downloadFile(filename, mime, content) {
@@ -238,21 +238,33 @@ const andNames = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join
  * session may still read the parts (the download waits), 'unavailable'
  * where they can't be read on this device (it downloads without them), and
  * `names` the columns held back, by their form ("Ride’s Heart rate").
- * `partsState` is trackerStore#getPartsState's `{ read, reachable }`.
+ * A workout whose routes are private (D-28, P8.6) and that has imported
+ * rows (`auto`: only an import carries a route) waits the same way, named
+ * "Cycling’s routes". `partsState` is trackerStore#getPartsState's
+ * `{ read, reachable }`.
  */
 export function accountPartsHold(state = {}, partsState = undefined) {
   let hold = null
   const names = []
+  const held = (h) => {
+    if (h && hold !== 'loading') hold = h
+  }
   for (const t of state.trackers || []) {
     const entries = state.entriesByTracker?.[t?.uri]
     if (!Array.isArray(entries) || !entries.length) continue
-    const h = privatePartsHold(t, entries, partsState)
-    if (!h) continue
-    if (hold !== 'loading') hold = h
     const name = String(t.value?.name || '').trim() || 'Untitled'
-    for (const k of privateFieldKeys(t)) {
-      const label = String((t.value?.fields || []).find((f) => f?.key === k)?.label || '').trim() || k
-      names.push(`${name}’s ${label}`)
+    const h = privatePartsHold(t, entries, partsState)
+    if (h) {
+      held(h)
+      for (const k of privateFieldKeys(t)) {
+        const label = String((t.value?.fields || []).find((f) => f?.key === k)?.label || '').trim() || k
+        names.push(`${name}’s ${label}`)
+      }
+    }
+    const r = entries.some((e) => e?.value?.auto) ? routeHold(t, entries, partsState) : null
+    if (r) {
+      held(r)
+      names.push(`${name}’s routes`)
     }
   }
   return hold && names.length ? { hold, names } : null
@@ -263,13 +275,15 @@ export function accountPartsHold(state = {}, partsState = undefined) {
  * (`accountPartsHold`): "The file waits for Ride’s Heart rate: it’s kept in
  * your private space, which hasn’t loaded yet." or "The file won’t have
  * Ride’s Heart rate: it’s kept in your private space, which isn’t
- * available here." (more than three columns are counted); '' otherwise.
+ * available here." (more than three columns are counted; a workout's
+ * "Cycling’s routes: they’re kept…"); '' otherwise.
  */
 export function accountExportNote(held) {
   if (!held?.names?.length) return ''
   const n = held.names.length
   const list = n <= 3 ? andNames(held.names) : `${COUNT_WORDS[n] || n} columns`
-  const they = n === 1 ? 'it’s' : 'they’re'
+  // One column is "it"; a workout's routes (D-28) are "they".
+  const they = n === 1 && !held.names[0].endsWith('’s routes') ? 'it’s' : 'they’re'
   return held.hold === 'loading'
     ? `The file waits for ${list}: ${they} kept in your private space, which hasn’t loaded yet.`
     : `The file won’t have ${list}: ${they} kept in your private space, which isn’t available here.`

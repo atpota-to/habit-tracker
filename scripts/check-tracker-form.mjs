@@ -1798,5 +1798,193 @@ wgroup('workouts: settings read a workout back, keep its mode, and switch its sp
   ok(F.settingsPatch(d, noDist, run, F.locksFor(run, 3)).fields?.length === 3, 'Save removes it')
 })
 
+// ---- routes (D-28, P8.6) -------------------------------------------------------
+
+wgroup('routes: draftFromTracker reads them on a workout only, buildFields writes them last (P8.6)', () => {
+  const run = madeWorkout('run')
+  ok(!('routes' in run.value) && !('routes' in F.draftFromTracker(run).config), 'a workout made in New tracker keeps no routes')
+  for (const v of ['public', 'private']) {
+    const t = madeWorkout('run', { patch: { routes: { visibility: v } } })
+    const d = F.draftFromTracker(t)
+    ok(same(d.config.routes, { visibility: v }), `${v}: read into config.routes`)
+    const back = buildFields(d, { now: WD.now })
+    const keys = Object.keys(back)
+    ok(F.sameValue(back, t.value) && same(Object.keys(back).sort(), Object.keys(t.value).sort()), `${v}: buildFields(draftFromTracker(t)) reads back the record`)
+    ok(keys[keys.length - 1] === 'routes' && keys.indexOf('metrics') >= 0 && keys.indexOf('metrics') < keys.indexOf('routes'), `${v}: written last, after metrics (${keys.join(',')})`)
+    const offKeys = Object.keys(buildFields(F.setRoutes(d, 'off'), { now: WD.now }))
+    ok(same(keys.filter((k) => k !== 'routes'), offKeys), `${v}: every other key in the order it had (${offKeys.join(',')})`)
+    ok(same(back.routes, { visibility: v }), `${v}: exactly { visibility }`)
+  }
+  // Anything else is left out: an unknown visibility, extra keys, a plain form, another substrate.
+  const unknown = madeWorkout('run', { patch: { routes: { visibility: 'friends' } } })
+  const ud = F.draftFromTracker(unknown)
+  ok(!('routes' in ud.config), 'an unknown visibility is left out of the draft')
+  ok(same(F.settingsPatch(ud, ud, unknown, F.locksFor(unknown, 3)), {}), 'so it rides through a save untouched')
+  ok(same(F.settingsPatch(ud, F.setRoutes(ud, 'off'), unknown, F.locksFor(unknown, 3)), {}), 'Off on it saves nothing either')
+  ok(same(F.settingsPatch(ud, F.setRoutes(ud, 'public'), unknown, F.locksFor(unknown, 3)), { routes: { visibility: 'public' } }), 'Public replaces it')
+  const extra = madeWorkout('run', { patch: { routes: { visibility: 'public', note: 'x' } } })
+  ok(same(F.draftFromTracker(extra).config.routes, { visibility: 'public' }), 'extra keys are dropped: exactly { visibility }')
+  const strength = { uri: `at://${WD.did}/to.atpota.tracker.dataset/s2`, substrate: 'dataset', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }], routes: { visibility: 'public' } } }
+  const sd = F.draftFromTracker(strength)
+  ok(!('routes' in sd.config), 'a plain form\'s draft never gains routes')
+  ok(!('routes' in buildFields({ ...sd, config: { ...sd.config, routes: { visibility: 'public' } } })), 'nor does its record, even from a draft carrying them')
+  const num = { uri: `at://${WD.did}/to.atpota.tracker.number/n1`, substrate: 'number', value: { name: 'Steps', inputMethod: 'counter', scale: 0, routes: { visibility: 'public' } } }
+  ok(!('routes' in F.draftFromTracker(num).config), 'nor a number tracker\'s')
+  ok(!('routes' in buildFields({ ...F.draftFromTracker(num), config: { ...F.draftFromTracker(num).config, routes: { visibility: 'public' } } })), 'nor its record')
+  // Never for a space draft: a settings draft in a space, New tracker's 'space'.
+  const on = F.setRoutes(F.draftFromTracker(run), 'public')
+  ok(same(buildFields(on).routes, { visibility: 'public' }), 'on: written')
+  ok(!('routes' in buildFields({ ...on, space: 'at://did:plc:workout/space/to.atpota.tracker.personal/self' })), 'never for a draft in a space')
+  ok(!('routes' in buildFields({ ...on, visibility: 'space' })), 'nor for one headed for a space')
+  ok(!('routes' in buildFields(F.setRoutes(F.draftFromTracker(run), 'off'))), 'off: no key')
+})
+
+wgroup('routes: EMPTY_DRAFT, New tracker\'s kinds, every sport and every preset are unchanged (P8.6)', () => {
+  ok(!('routes' in EMPTY_DRAFT) && !('routes' in (EMPTY_DRAFT.config || {})), 'EMPTY_DRAFT has no routes')
+  ok(!('routes' in buildFields(EMPTY_DRAFT)), 'nor does its record')
+  for (const k of F.KINDS) {
+    const d = F.pickKind(EMPTY_DRAFT, k.id)
+    ok(!('routes' in (d.config || {})) && !('routes' in buildFields({ ...d, name: 'X' })), `${k.id}: no routes`)
+  }
+  for (const system of ['metric', 'imperial']) {
+    for (const sp of W.SPORTS) {
+      const d = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), sp.id, { system })
+      ok(!('routes' in d.config) && !('routes' in buildFields(d, { system, now: WD.now })), `${system} ${sp.id}: pickSport keeps no routes`)
+    }
+  }
+  for (const p of Object.values(PRESETS)) {
+    const f = presetFields(p, { now: WD.now, system: 'metric' })
+    ok(!f || !('routes' in f), `${p.id}: its record has no routes`)
+  }
+  // A New tracker draft (no storedRoutes, no settings) is never offered Routes by
+  // WorkoutEditor; routeChoice itself would still read Off for a workout draft.
+  ok(F.routeChoice(F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), 'run'), { privateOffered: true })?.value === 'off', 'a workout draft reads Off')
+})
+
+wgroup('routes: Save patches them, never fixed once you log (settingsPatch, P8.6)', () => {
+  const run = madeWorkout('run')
+  const d = F.draftFromTracker(run)
+  for (const n of [0, 5]) {
+    const locks = F.locksFor(run, n)
+    ok(same(F.settingsPatch(d, F.setRoutes(d, 'public'), run, locks), { routes: { visibility: 'public' } }), `${n} logged: Off to Public patches { routes: { visibility: 'public' } }`)
+    ok(same(F.settingsPatch(d, F.setRoutes(d, 'private'), run, locks), { routes: { visibility: 'private' } }), `${n} logged: Off to A private space`)
+    ok(same(F.settingsPatch(d, F.setRoutes(F.setRoutes(d, 'public'), 'off'), run, locks), {}), `${n} logged: there and back saves nothing`)
+  }
+  const pub = madeWorkout('run', { patch: { routes: { visibility: 'public' } } })
+  const pd = F.draftFromTracker(pub)
+  const off = F.settingsPatch(pd, F.setRoutes(pd, 'off'), pub, F.locksFor(pub, 5))
+  ok('routes' in off && off.routes === undefined && Object.keys(off).length === 1, `Off: routes undefined, so the store drops it (${JSON.stringify(Object.keys(off))})`)
+  ok(same(F.settingsPatch(pd, F.setRoutes(pd, 'private'), pub, F.locksFor(pub, 5)), { routes: { visibility: 'private' } }), 'Public to A private space')
+  ok(same(F.settingsPatch(pd, pd, pub, F.locksFor(pub, 5)), {}) && same(F.settingsPatch(pd, F.setRoutes(pd, 'public'), pub, F.locksFor(pub, 5)), {}), 'unchanged: nothing')
+  ok(F.draftChanged(pd, F.setRoutes(pd, 'off')) && !F.draftChanged(pd, F.setRoutes(pd, 'public')), 'draftChanged follows')
+  ok(F.previewTracker(pub, F.setRoutes(pd, 'off'), off).value.routes === undefined, 'the preview reads it off')
+  const lk = F.locksFor(pub, 5)
+  ok(!Object.values(lk).some((x) => x === 'routes') && !('routes' in lk), 'locksFor holds nothing about routes')
+  // In a space no routes are offered, so a draft there patches none.
+  const inSpace = { ...pub, space: 'at://did:plc:workout/space/to.atpota.tracker.personal/self', uri: 'at://did:plc:workout/space/to.atpota.tracker.personal/self/did:plc:workout/to.atpota.tracker.dataset/w9', value: { ...pub.value, routes: undefined } }
+  const sd = F.draftFromTracker(inSpace)
+  ok(same(F.settingsPatch(sd, F.setRoutes(sd, 'public'), inSpace, F.locksFor(inSpace, 0)), {}), 'a tracker in a space: Public patches nothing')
+})
+
+wgroup('routes: setSport, setColumns and setWorkoutColumn keep them; setRoutes (P8.6)', () => {
+  const pub = madeWorkout('run', { patch: { routes: { visibility: 'private' } } })
+  const d = F.draftFromTracker(pub)
+  const want = { visibility: 'private' }
+  ok(same(F.setSport(d, 'ride').config.routes, want), 'setSport keeps them')
+  ok(same(F.setSport(d, 'ride', { locks: F.locksFor(pub, 4) }).config.routes, want), 'setSport, logged, keeps them')
+  ok(same(F.setColumns(d, d.config.fields).config.routes, want), 'setColumns keeps them')
+  ok(same(F.setWorkoutColumn(d, 'elevation', false).config.routes, want) && same(F.setWorkoutColumn(F.setWorkoutColumn(d, 'elevation', false), 'elevation', true).config.routes, want), 'setWorkoutColumn off and on keeps them')
+  ok(same(F.setWorkoutColumn(d, 'calories', true, { storedFields: pub.value.fields }).config.routes, want), 'setWorkoutColumn on a new column keeps them')
+  ok(same(buildFields(F.setSport(d, 'ride')).routes, want), 'and the record still carries them')
+  // setRoutes
+  ok(F.setRoutes(d, 'private') === d, 'the same draft when nothing changes')
+  ok(F.setRoutes(d, 'nearby') === d && F.setRoutes(d, undefined) === d, 'an unknown value changes nothing')
+  const offD = F.setRoutes(d, 'off')
+  ok(!('routes' in offD.config) && F.setRoutes(offD, 'off') === offD, 'Off removes the key, and Off again is the same draft')
+  ok(same(F.setRoutes(offD, 'public').config.routes, { visibility: 'public' }), 'Public sets { visibility }')
+  ok(same(Object.keys(F.setRoutes(d, 'public').config), Object.keys(d.config)), 'the rest of the config is untouched')
+  const strength = F.draftFromTracker({ uri: `at://${WD.did}/to.atpota.tracker.dataset/s3`, substrate: 'dataset', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }] } })
+  ok(F.setRoutes(strength, 'public') === strength, 'it acts only on a workout')
+  ok(F.setRoutes(EMPTY_DRAFT, 'public') === EMPTY_DRAFT && F.setRoutes(null, 'public') === null, 'nor on an empty draft')
+})
+
+wgroup('routes: what Routes offers, by privacy (routeChoice, P8.6)', () => {
+  const run = madeWorkout('run')
+  const d = F.draftFromTracker(run)
+  const spaces = { visibility: 'public', inSpace: false, privateOffered: true }
+  const none = { visibility: 'public', inSpace: false, privateOffered: false }
+  const c = F.routeChoice(d, spaces, { stored: null })
+  ok(c && c.value === 'off' && c.unavailable === false, 'Off as stored')
+  ok(same(c.options.map((o) => o.id), ['off', 'public', 'private']), `Off, Public, A private space where spaces work (${c.options.map((o) => o.id)})`)
+  ok(same(c.options.map((o) => o.title), ['Off', F.VISIBILITY.public.title, F.VISIBILITY.space.title]), 'in the tracker\'s words')
+  ok(same(F.ROUTE_CHOICES, { off: { title: 'Off' }, public: { title: 'Public' }, private: { title: 'A private space' } }), 'ROUTE_CHOICES')
+  ok(!c.options[0].description, 'Off says nothing more')
+  ok(c.options[1].description === F.routePublicWords('metric'), 'Public says it is for good and its ends are cut')
+  ok(c.options[2].description === `${F.ROUTE_PRIVATE_WORDS} ${SPACE_COPY.notEncrypted}`, 'A private space carries the not-encrypted sentence')
+  ok(!c.options.some((o) => o.unavailable), 'none unavailable where spaces work')
+  ok(F.routeChoice(F.setRoutes(d, 'private'), spaces).options[2].description === c.options[2].description, 'chosen or not')
+  ok(F.routeChoice(F.setRoutes(d, 'public'), spaces).value === 'public' && F.routeChoice(F.setRoutes(d, 'private'), spaces).value === 'private', 'value follows the draft')
+  // Where spaces don't work: no private space, unless the routes are stored there.
+  const n = F.routeChoice(d, none, { stored: null })
+  ok(same(n.options.map((o) => o.id), ['off', 'public']) && !n.unavailable, 'spaces off: Off and Public only')
+  ok(same(F.routeChoice(F.setRoutes(d, 'public'), none, { stored: 'public' }).options.map((o) => o.id), ['off', 'public']), 'stored public, spaces off: the same')
+  const priv = madeWorkout('run', { patch: { routes: { visibility: 'private' } } })
+  const pd = F.draftFromTracker(priv)
+  const kept = F.routeChoice(pd, none, { stored: 'private' })
+  ok(kept.value === 'private' && kept.unavailable === true, 'stored private, spaces off: still A private space, unavailable')
+  ok(kept.options.find((o) => o.id === 'private')?.unavailable === true && same(kept.options.map((o) => o.id), ['off', 'public', 'private']), 'its option kept, marked unavailable')
+  const movedOff = F.routeChoice(F.setRoutes(pd, 'off'), none, { stored: 'private' })
+  ok(movedOff.value === 'off' && !movedOff.unavailable && movedOff.options.some((o) => o.id === 'private' && o.unavailable), 'moved to Off: the private option stays (unavailable), the note goes')
+  ok(F.routeChoice(pd, spaces, { stored: 'private' }).unavailable === false, 'stored private where spaces work: available')
+  // Not offered: not a workout, or in a space.
+  ok(F.routeChoice(F.draftFromTracker({ uri: 'at://x/to.atpota.tracker.dataset/s', substrate: 'dataset', value: { name: 'S', inputMethod: 'form', fields: [] } }), spaces) === null, 'a plain form: null')
+  ok(F.routeChoice(F.draftFromTracker({ uri: 'at://x/to.atpota.tracker.number/n', substrate: 'number', value: { name: 'N', inputMethod: 'toggle' } }), spaces) === null, 'a number tracker: null')
+  ok(F.routeChoice({ ...d, space: 'at://did:plc:workout/space/to.atpota.tracker.personal/self' }, spaces) === null, 'a tracker in a space: null')
+  ok(F.routeChoice(d, { ...spaces, inSpace: true }) === null && F.routeChoice({ ...d, visibility: 'space' }, spaces) === null, 'privacy in a space, or a draft headed for one: null')
+  ok(F.routeChoice(null, spaces) === null && F.routeChoice(EMPTY_DRAFT, spaces) === null, 'no draft: null')
+  ok(same(F.routeChoice(d, null).options.map((o) => o.id), ['off', 'public']), 'no privacy read: as where spaces don\'t work')
+})
+
+group('routes: the words, metric and imperial, and the moved note (P8.6)', () => {
+  const metric = 'Routes are public for good once saved. The first and last 500 m are cut off before saving.'
+  const imperial = 'Routes are public for good once saved. The first and last 0.3 mi are cut off before saving.'
+  ok(F.routePublicWords('metric') === metric, `metric: "${F.routePublicWords('metric')}"`)
+  ok(F.routePublicWords('imperial') === imperial, `imperial: "${F.routePublicWords('imperial')}"`)
+  ok(F.routeTrimWords('metric') === '500 m' && F.routeTrimWords('imperial') === '0.3 mi', 'the trim in each system')
+  try {
+    U.setUnitsViewer({ system: 'imperial' })
+    ok(F.routePublicWords() === imperial, 'the viewer\'s system by default (imperial)')
+    const d = F.draftFromTracker(madeWorkout('run'))
+    ok(F.routeChoice(d, { privateOffered: true }).options[1].description === imperial, 'and Routes reads it')
+    U.setUnitsViewer({ system: 'metric' })
+    ok(F.routePublicWords() === metric, 'the viewer\'s system by default (metric)')
+  } finally {
+    U.setUnitsViewer({ system: null })
+  }
+  // The figure is worked out, never typed: the trim's own constant.
+  const code = `${F.routeTrimWords}\n${F.routePublicWords}\n${F.routeChoice}`
+  ok(!/0\.3\b|0\.31\b|\b500\b|\bmi\b(?!')|\bm\b(?!')/.test(code.replace(/'mi'|'m'/g, '')), 'no hardcoded figure in the words: worked out from route.js#ROUTE_TRIM_METRES')
+  ok(F.ROUTE_PRIVATE_WORDS === 'Kept in your private space.', 'ROUTE_PRIVATE_WORDS')
+  ok(F.ROUTES_UNAVAILABLE_NOTE === 'Private spaces aren’t available here, so no route is saved on this device.', 'ROUTES_UNAVAILABLE_NOTE')
+  // routesMovedNote
+  ok(F.routesMovedNote('public', 'off', { routed: 3 }) === 'Routes already saved stay in the public record.', 'public to off, routes saved')
+  ok(F.routesMovedNote('public', 'private', { routed: 1 }) === 'Routes already saved stay in the public record.', 'public to private')
+  ok(F.routesMovedNote('private', 'public', { routed: 2 }) === 'Routes already saved stay in your private space.', 'private to public')
+  ok(F.routesMovedNote('private', 'off', { routed: 2 }) === 'Routes already saved stay in your private space.', 'private to off')
+  ok(F.routesMovedNote('off', 'public', { routed: 4 }) === '' && F.routesMovedNote('off', 'private', { routed: 4 }) === '', 'from off: nothing')
+  ok(F.routesMovedNote('public', 'public', { routed: 4 }) === '' && F.routesMovedNote('private', 'private', { routed: 4 }) === '', 'unchanged: nothing')
+  ok(F.routesMovedNote('public', 'off', { routed: 0 }) === '' && F.routesMovedNote('public', 'off') === '', 'none saved: nothing')
+  const words = [metric, imperial, F.ROUTE_PRIVATE_WORDS, F.ROUTES_UNAVAILABLE_NOTE, ...Object.values(F.ROUTES_MOVED_NOTES), ...Object.values(F.ROUTE_CHOICES).map((c) => c.title)]
+  for (const w of words) ok(!/—|–/.test(w), `no em or en dash: "${w}"`)
+  for (const w of words) ok(w.split(/(?<=\.)\s+/).every((x) => /^[A-Z0-9][^A-Z]*$/.test(x)), `sentence case: "${w}"`)
+  // RoutesChoice's group is named Routes (spec §8), its note pointed to from the group.
+  const who = readFileSync(new URL('../src/screens/tracker/settings/WhoFields.jsx', import.meta.url), 'utf8')
+  const rc = who.slice(who.indexOf('export function RoutesChoice'), who.indexOf('export function SpaceVisibility'))
+  ok(/legend="Routes"/.test(rc) && /aria-describedby=\{note \? noteId : undefined\}/.test(rc) && /id=\{noteId\}/.test(rc), 'RoutesChoice: legend Routes, its note described-by')
+  ok(!/\boutline\b(?!\s*:)/.test(rc.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').replace(/Not outlined/g, '')), 'its cards are not outlined')
+  const we = readFileSync(new URL('../src/screens/tracker/settings/WorkoutEditor.jsx', import.meta.url), 'utf8')
+  ok(/const routes = settings \? routeChoice\(/.test(we), 'WorkoutEditor offers Routes in settings only')
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) process.exit(1)

@@ -2498,6 +2498,129 @@ export function subscribeSpaces() { return () => {} }
         }
       }
     })
+
+    /* Routes (D-28, P8.6): a workout's `routes` setting is kept only on a
+       workout outside a space, as exactly { visibility } (workout.js#cleanRoutes,
+       run by createTracker and, after the entryMode lock, updateTracker).
+       Duplicate keeps it; a challenge's template, and so its clone, never
+       carries it; turning routes off leaves no `routes` key at all; a
+       workout without routes writes what it always did. */
+    await groupAsync('routes · the store keeps routes only on a workout (D-28)', async () => {
+      const ME = 'did:plc:rtme'
+      const PERS = `at://${ME}/space/to.atpota.tracker.personal/self`
+      const notFound = async () => {
+        throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
+      }
+      const agent = { com: { atproto: { repo: { listRecords: async () => ({ data: { records: [] } }), getRecord: notFound, describeRepo: async () => ({ data: { collections: [] } }), putRecord: async () => ({ data: {} }), createRecord: async () => ({ data: {} }), deleteRecord: async () => ({ data: {} }) } } } }
+      const saved = {}
+      for (const k of ['navigator', 'localStorage']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+      const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+      const net = { onLine: true }
+      put('navigator', net)
+      const mem = new Map()
+      put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+      const ops = globalThis.__wkOps
+      const S = () => store.getTrackerState()
+      const until = async (fn, ms = 3000) => {
+        const t0 = Date.now()
+        while (!fn()) {
+          if (Date.now() - t0 > ms) return false
+          await new Promise((r) => setTimeout(r, 20))
+        }
+        return true
+      }
+      const opFor = (t, collection = C.dataset) => [...ops.values()].find((o) => o.type !== 'delete' && o.collection === collection && o.rkey === t.rkey) || null
+      const sentFor = (t, collection) => opFor(t, collection)?.record || null
+      const valueOf = (t) => S().trackers.find((x) => x.uri === t.uri)?.value || null
+      const workout = (extra = {}) => ({ name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: workoutColumns('run'), metrics: defaultMetrics('run'), visibility: 'public', ...extra })
+      try {
+        store.resetTrackers()
+        store.initTrackers(agent, ME, 'rt.test')
+        ok(await until(() => S().settledAt), 'the store loads against the empty PDS')
+        net.onLine = false
+
+        // ---- createTracker: kept on a workout, as exactly { visibility }
+        const pub = await store.createTracker('dataset', workout({ routes: { visibility: 'public' } }))
+        ok(same(pub.value.routes, { visibility: 'public' }) && same(sentFor(pub)?.routes, { visibility: 'public' }), `a workout keeps Public routes, and the outbox sends them: ${JSON.stringify(sentFor(pub)?.routes)}`)
+        const priv = await store.createTracker('dataset', workout({ name: 'Cycling', sport: 'ride', fields: workoutColumns('ride'), routes: { visibility: 'private' } }))
+        ok(same(priv.value.routes, { visibility: 'private' }), 'and A private space')
+        const extra = await store.createTracker('dataset', workout({ routes: { visibility: 'public', trimmed: 900, points: [1, 2] } }))
+        ok(same(extra.value.routes, { visibility: 'public' }), `anything beside the visibility goes: ${JSON.stringify(extra.value.routes)}`)
+        const keysOf = (o) => Object.keys(o || {})
+        ok(keysOf(pub.value).indexOf('routes') === keysOf(pub.value).indexOf('visibility') + 1, `kept where the caller put it: ${JSON.stringify(keysOf(pub.value))}`)
+
+        // ---- …and dropped everywhere else
+        const dropped = [
+          ['a plain form', 'dataset', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public', routes: { visibility: 'public' } }, {}],
+          ['a number tracker', 'number', { name: 'Steps', inputMethod: 'value', visibility: 'public', routes: { visibility: 'public' } }, {}],
+          ['a time tracker', 'time', { name: 'Focus', inputMethod: 'clock', visibility: 'public', routes: { visibility: 'private' } }, {}],
+          ['a workout in a space', 'dataset', workout({ routes: { visibility: 'private' } }), { space: PERS }],
+          ['an unknown visibility', 'dataset', workout({ routes: { visibility: 'friends' } }), {}],
+          ['a routes that isn’t an object', 'dataset', workout({ routes: 'public' }), {}],
+          ['an undefined routes key', 'dataset', workout({ routes: undefined }), {}],
+        ]
+        for (const [what, substrate, fields, opts] of dropped) {
+          const t = await store.createTracker(substrate, fields, opts)
+          const sent = sentFor(t, C[substrate])
+          ok(t && !('routes' in t.value) && sent && !('routes' in sent), `no routes on ${what}: ${JSON.stringify({ state: t?.value?.routes, sent: sent?.routes })}`)
+        }
+
+        // ---- a workout without routes writes the record it always did
+        const fields = buildPresetFields(PRESETS['workout-run'])
+        const plainWk = await store.createTracker('dataset', { ...fields, visibility: 'public' })
+        const expected = { $type: C.dataset, ...fields, visibility: 'public', createdAt: null, updatedAt: null }
+        ok(same({ ...sentFor(plainWk), createdAt: null, updatedAt: null }, expected), `a workout without routes: the record as built, nothing added: ${JSON.stringify(keysOf(sentFor(plainWk)))}`)
+        ok(!('routes' in plainWk.value), 'no routes key')
+
+        // ---- Duplicate keeps it; a copy into a space drops it
+        const dup = await store.copyTracker('dataset', { ...pub.value, name: 'Running copy' })
+        ok(same(dup.value.routes, { visibility: 'public' }) && same(sentFor(dup)?.routes, { visibility: 'public' }), 'Duplicate keeps Public routes')
+        const dupPriv = await store.copyTracker('dataset', { ...priv.value, name: 'Cycling copy' })
+        ok(same(dupPriv.value.routes, { visibility: 'private' }), 'and private ones')
+        const own = await store.copyTracker('dataset', { ...pub.value, name: 'Running copy' }, { uri: pub.uri, did: ME })
+        ok(same(own.value.routes, { visibility: 'public' }), 'a copy naming your own tracker keeps them')
+        const theirs = await store.copyTracker('dataset', { ...pub.value, name: 'Running' }, { uri: 'at://did:plc:mira/to.atpota.tracker.dataset/run', did: 'did:plc:mira' }, { visibility: 'public' })
+        ok(!('routes' in theirs.value) && !('routes' in (sentFor(theirs) || {})) && theirs.value.entryMode === 'workout', 'Track this too (someone else’s workout): a workout with routes off')
+        const intoSpace = await store.copyTracker('dataset', { ...priv.value, name: 'Cycling copy' }, undefined, { space: PERS })
+        ok(!('routes' in intoSpace.value) && !('routes' in (sentFor(intoSpace) || {})), 'a copy kept in a space has none (routes aren’t offered there)')
+
+        // ---- a challenge's template, and its clone, carry none
+        const tpl = buildTemplate({ tracker: pub })
+        ok(!('routes' in tpl), `the template has no routes: ${JSON.stringify(Object.keys(tpl))}`)
+        const ch = { uri: 'at://did:plc:mira/to.atpota.tracker.challenge/' + rk(), value: { name: 'Autumn miles', substrate: 'dataset', visibility: 'public', goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, template: tpl } }
+        const clone = await store.joinChallengeByClone(ch, 'Alex')
+        ok(clone && !('routes' in (valueOf(clone) || {})) && !('routes' in (sentFor(clone) || {})), 'the clone keeps no routes (off for the joiner)')
+        // An older template that says routes: the clone's whitelist never takes it.
+        const dirty = await store.joinChallengeByClone({ ...ch, uri: 'at://did:plc:mira/to.atpota.tracker.challenge/' + rk(), value: { ...ch.value, template: { ...tpl, routes: { visibility: 'public' } } } }, 'Alex')
+        ok(dirty && !('routes' in (valueOf(dirty) || {})), 'nor from a template that names them')
+
+        // ---- updateTracker: on, moved, off (no key), never on a plain form
+        const wk = await store.createTracker('dataset', workout({ name: 'Walks', sport: 'walk', fields: workoutColumns('walk') }))
+        await store.updateTracker(wk, { routes: { visibility: 'public' } })
+        ok(same(valueOf(wk).routes, { visibility: 'public' }) && same(sentFor(wk)?.routes, { visibility: 'public' }), 'turned on: Public')
+        await store.updateTracker(wk, { routes: { visibility: 'private', extra: 1 } })
+        ok(same(valueOf(wk).routes, { visibility: 'private' }) && same(sentFor(wk)?.routes, { visibility: 'private' }), 'moved: exactly { visibility }')
+        await store.updateTracker(wk, { routes: undefined })
+        const offOp = opFor(wk)
+        ok(!('routes' in valueOf(wk)) && offOp && !('routes' in offOp.record), `turned off: no routes key in the store or the op (never undefined): ${JSON.stringify(Object.keys(offOp?.record || {}))}`)
+        await store.updateTracker(wk, { routes: { visibility: 'secret' } })
+        ok(!('routes' in valueOf(wk)), 'an unknown visibility: off')
+        await store.updateTracker(wk, { name: 'Walking', entryMode: 'generic', routes: { visibility: 'public' } })
+        ok(valueOf(wk).entryMode === 'workout' && same(valueOf(wk).routes, { visibility: 'public' }), 'the entryMode lock holds, then routes are cleaned against it')
+        const lifts = await store.createTracker('dataset', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' })
+        await store.updateTracker(lifts, { entryMode: 'workout', routes: { visibility: 'public' } })
+        ok(!('routes' in valueOf(lifts)) && !('entryMode' in valueOf(lifts)) && !('routes' in (sentFor(lifts) || {})), 'a plain form never gains routes, even with an entryMode in the same update')
+        const beforeOff = JSON.stringify({ ...valueOf(plainWk), updatedAt: null })
+        await store.updateTracker(plainWk, { name: plainWk.value.name })
+        ok(JSON.stringify({ ...valueOf(plainWk), updatedAt: null }) === beforeOff, 'an update of a workout without routes writes the record as before')
+      } finally {
+        store.resetTrackers()
+        for (const [k, d] of Object.entries(saved)) {
+          if (d) Object.defineProperty(globalThis, k, d)
+          else delete globalThis[k]
+        }
+      }
+    })
   }
 } else console.log('workouts · the store  (skipped: esbuild is not installed)')
 
