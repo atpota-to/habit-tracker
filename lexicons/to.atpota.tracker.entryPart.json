@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "The private part of a public dataset row (decision D-26): the values of the tracker's private columns (#field visibility private), which never go into the public to.atpota.tracker.entry. Written only into the owner's personal space (to.atpota.tracker.personal, skey self), never into the public repo, so it is not on the firehose and no relay, AppView or other app crawls it. Its rkey is the public entry's rkey, and it names that entry and its tracker; the public entry never names its part (the leak rule: a private record may name a public one, never the reverse). The owner's app joins the two by rkey; deleting the entry deletes its part, and a part whose entry is gone is ignored. Everyone else, and the AppView, only ever see the entry. A space is access control, NOT encryption: the PDS and any app the owner signs in to read this record in the clear.",
+      "description": "The private part of a public dataset row (decision D-26): the values of the tracker's private columns (#field visibility private) and, for a workout whose tracker keeps routes in A private space (decision D-28), its route, which never go into the public to.atpota.tracker.entry. Written only into the owner's personal space (to.atpota.tracker.personal, skey self), never into the public repo, so it is not on the firehose and no relay, AppView or other app crawls it. Its rkey is the public entry's rkey, and it names that entry and its tracker; the public entry never names its part (the leak rule: a private record may name a public one, never the reverse). The owner's app joins the two by rkey; deleting the entry deletes its part, and a part whose entry is gone is ignored. Everyone else, and the AppView, only ever see the entry. A space is access control, NOT encryption: the PDS and any app the owner signs in to read this record in the clear.",
       "key": "any",
       "record": {
         "type": "object",
@@ -27,7 +27,12 @@
               "type": "ref",
               "ref": "to.atpota.tracker.entry#fieldValue"
             },
-            "description": "the row's private values, keyed by the tracker's #field keys, in the entry's #fieldValue shape. A key here is never also written to the public entry."
+            "description": "the row's private values, keyed by the tracker's #field keys, in the entry's #fieldValue shape. A key here is never also written to the public entry. A part that holds only a route (a workout with no private column) has an empty array."
+          },
+          "route": {
+            "type": "ref",
+            "ref": "to.atpota.tracker.entry#route",
+            "description": "a workout row's route when its tracker keeps routes in A private space (decision D-28): the simplified line, whole (not trimmed, so no `trimmed`). The public entry then carries no route."
           },
           "createdAt": {
             "type": "string",
