@@ -878,6 +878,43 @@ check('a workout: a count reads in the sport’s nouns, never rows', () => {
   eq(E.targetField(count(lifts, reach12)).unit, 'rows', 'a plain form’s rows')
 })
 
+check('a workout: starting one from it offers the sport’s nouns, the record as it was', () => {
+  const base = { substrate: 'dataset', inputMethod: 'form', unit: '', scale: 0, rating: null }
+  const m = G.metricOf({ source: 'tracker', trackerUri: mineRunning.uri }, [mineRunning])
+  eq(m, { ...base, entryMode: 'workout', sport: 'run' }, 'its mode and sport ride the metric')
+  eq(G.winOptions(m).map((w) => w.title), ['Most runs', 'Reach a target', 'Every day'])
+  const swim = workoutOf('wswim', 'swim')
+  eq(G.winOptions(G.metricOf({ source: 'tracker', trackerUri: swim.uri }, [swim]))[0].title, 'Most swims')
+  const noSport = workoutOf('wnone', undefined)
+  eq(G.metricOf({ source: 'tracker', trackerUri: noSport.uri }, [noSport]), { ...base, entryMode: 'workout' }, 'no sport: no key')
+  const lifts = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
+  const lm = G.metricOf({ source: 'tracker', trackerUri: lifts.uri }, [lifts])
+  eq(lm, base, 'a plain form’s metric as it was')
+  eq(Object.keys(lm), ['substrate', 'inputMethod', 'unit', 'scale', 'rating'])
+  eq(G.winOptions(lm).map((w) => w.title), ['Most rows', 'Reach a target', 'Every day'])
+  const generic = { ...lifts, value: { ...lifts.value, entryMode: 'generic' } }
+  eq(G.metricOf({ source: 'tracker', trackerUri: generic.uri }, [generic]), base, 'a form saying generic: no key')
+  // The words change; the challenge it writes doesn't (challengeFields reads
+  // the substrate and goalForWin, which neither key moves).
+  const bare = { ...m }
+  delete bare.entryMode
+  delete bare.sport
+  for (const [win, target, goal] of [
+    ['most', '', { type: 'reach', basis: 'count' }],
+    ['reach', '12', { type: 'reach', basis: 'count', targetValue: 12 }],
+    ['daily', '', { type: 'streak', cadence: { frequency: 'daily' } }],
+  ]) {
+    eq(G.goalForWin(win, m, target), G.goalForWin(win, bare, target), `${win}: the same goal`)
+    const draft = { ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win, target, name: 'Autumn runs', invitees: [{ did: 'did:plc:mira' }] }
+    const f = G.challengeFields(draft, { trackers: [mineRunning], myDid: PREVIEW_DID })
+    eq(Object.keys(f), ['name', 'substrate', 'startDate', 'endDate', 'goal', 'template', 'icon', 'allowlist'], `${win}: its keys`)
+    eq(f.goal, goal, `${win}: its goal`)
+    eq(f.template, { inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: W.workoutColumns('run') }, `${win}: its template`)
+    eq([f.name, f.substrate, f.icon, f.allowlist], ['Autumn runs', 'dataset', '🏃', [PREVIEW_DID, 'did:plc:mira']])
+  }
+  eq(G.draftRule({ ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'most', name: 'Autumn runs', start: '2026-11-01', end: '2026-11-30' }, { trackers: [mineRunning] }), 'Most runs in November', 'the summary agrees with the rules step')
+})
+
 check('a workout: a goal on its moving time reads and is typed as a time, never seconds', () => {
   const tplOf = (t) => G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: t.uri, win: 'most' }, { trackers: [t] }).template
   const on = (t, goal) => ({ substrate: 'dataset', template: tplOf(t), goal: { basis: 'field', key: 'moving', ...goal }, startDate: '2026-10-01', endDate: '2026-10-31' })

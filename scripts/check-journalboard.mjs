@@ -47,7 +47,8 @@ const plain = (s, what) => ok(!String(s).includes('—'), `${what}: no em dash (
 const pad = (n) => String(n).padStart(2, '0')
 const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const NOW = new Date()
-const ago = (n, h = 20, m = 0) => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - n, h, m)
+const agoFrom = (at, n, h = 20, m = 0) => new Date(at.getFullYear(), at.getMonth(), at.getDate() - n, h, m)
+const ago = (n, h = 20, m = 0) => agoFrom(NOW, n, h, m)
 const DID = 'did:plc:checkjournal'
 const uri = (coll, rkey) => `at://${DID}/to.atpota.tracker.${coll}/${rkey}`
 
@@ -97,7 +98,8 @@ group('journal: days, items, paging', () => {
   const names = J.journalDays(sameTime, { now: NOW, locale: 'en-GB' }).days.flatMap((d) => d.items.map((i) => i.name))
   ok(new Set(names).size === names.length, `distinct names: ${names.join(' | ')}`)
   ok(names[0] === '“Cloudy” from today, 07:00' && names[1] === '“Cloudy” from yesterday, 07:00', `a word, then the day: ${names[0]}`)
-  ok(/^the entry from \w+ \d+ \w+, 07:00$/.test(names[2]), `an untitled entry: ${names[2]}`)
+  // Another year's day carries its year ("Tuesday, 29 December 2026" early in January).
+  ok(/^the entry from \w+,? \d+ \w+(?: \d{4})?, 07:00$/.test(names[2]), `an untitled entry: ${names[2]}`)
   ok(J.entryName({ title: 'Bean rows', choice: 'Rain', time: '20:47' }, 'Tuesday 13 October') === '“Bean rows” from Tuesday 13 October, 20:47', 'a title wins over a word')
   for (const n of names) plain(n, 'entry name')
 })
@@ -211,7 +213,7 @@ const kitchen = T('project', 'Kitchen', { milestones: [] })
 const pulse = { ...T('number', 'Resting pulse', { inputMethod: 'value', unit: 'bpm', scale: 0 }), space: 'at://did:plc:x/space/to.atpota.tracker.personal/self' }
 const archived = T('number', 'Old', { inputMethod: 'value', archivedAt: '2026-01-01T00:00:00Z' })
 
-const numEntries = (vals, scale = 0) => vals.map((v, i) => (v == null ? null : { rkey: `n${i}`, value: { date: key(ago(vals.length - 1 - i)), value: Math.round(v * 10 ** scale), createdAt: ago(vals.length - 1 - i).toISOString() } })).filter(Boolean)
+const numEntries = (vals, scale = 0, at = NOW) => vals.map((v, i) => (v == null ? null : { rkey: `n${i}`, value: { date: key(agoFrom(at, vals.length - 1 - i)), value: Math.round(v * 10 ** scale), createdAt: agoFrom(at, vals.length - 1 - i).toISOString() } })).filter(Boolean)
 
 group('charts: which trackers, on which board (the sameRepo rule)', () => {
   const pick = D.chartPickList([run, mood, kitchen, pulse, archived, garden]).map((t) => t.value.name)
@@ -466,8 +468,11 @@ const strengthM = T('dataset', 'Lifts', {
   ],
   rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', dimension: 'mass' }],
 })
+// The measured tiles' moment: a Tuesday evening, after the day's entries, so
+// the week buckets hold the same days whatever day the check runs.
+const MEASURED_AT = new Date(2026, 9, 20, 21)
 // 100 kg a lift (100000 g at scale 1), 5 × 5: a 2,500 kg volume a row.
-const liftE = [0, 2].map((n) => ({ rkey: `l${n}`, value: { date: key(ago(n)), fields: [{ key: 'sets', value: 5 }, { key: 'reps', value: 5 }, { key: 'weight', value: 1000000 }], createdAt: ago(n).toISOString() } }))
+const liftE = [0, 2].map((n) => ({ rkey: `l${n}`, value: { date: key(agoFrom(MEASURED_AT, n)), fields: [{ key: 'sets', value: 5 }, { key: 'reps', value: 5 }, { key: 'weight', value: 1000000 }], createdAt: agoFrom(MEASURED_AT, n).toISOString() } }))
 const asViewer = (system, fn) => {
   U.setUnitsViewer({ system, did: DID })
   try {
@@ -499,47 +504,48 @@ group('charts: a measured series names its measure; free text and counts do not'
 
 group('charts: a measured tile reads in each viewer’s units; its geometry never moves', () => {
   // Run: 10 km every other day for 60 days, in metres.
-  const runE = numEntries(Array.from({ length: 60 }, (_, i) => (i % 2 ? 10000 : null)), 3)
+  const at = MEASURED_AT
+  const runE = numEntries(Array.from({ length: 60 }, (_, i) => (i % 2 ? 10000 : null)), 3, at)
   const barsW = { value: { type: 'bar', tracker: runM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'sum', showGoal: true } } }
-  const wE = numEntries([72000, 71800, null, 71500], 1)
+  const wE = numEntries([72000, 71800, null, 71500], 1, at)
   const lineW = { value: { type: 'line', tracker: weightM.uri, config: { rangeDays: 30 } } }
   let metric
   asViewer('metric', () => {
-    const bars = D.widgetTile(barsW, runM, runE)
+    const bars = D.widgetTile(barsW, runM, runE, at)
     metric = bars
     ok(bars.value === '300.00' && bars.unit === 'km' && bars.note === 'total, the last 90 days', `metric lead: ${bars.value} ${bars.unit}, ${bars.note}`)
     ok(bars.alt.includes('Goal 20.00 km') && bars.alt.includes(' 10.00 km'), `bars alt in km: ${bars.alt.slice(-60)}`)
-    const wl = D.widgetTile(lineW, weightM, wE)
+    const wl = D.widgetTile(lineW, weightM, wE, at)
     ok(wl.value === '71.5' && wl.unit === 'kg' && wl.note === 'latest', `latest in kg: ${wl.value} ${wl.unit}`)
     ok(wl.alt === 'Line of each day over the last 30 days: from 72.0 kg to 71.5 kg', `line alt: ${wl.alt}`)
     ok(wl.chart.min === 71500 && wl.chart.max === 72000, `bounds stay grams: ${wl.chart.min} ${wl.chart.max}`)
-    const avg = D.widgetTile({ value: { type: 'stat', tracker: weightM.uri, config: { stat: 'average' } } }, weightM, wE)
+    const avg = D.widgetTile({ value: { type: 'stat', tracker: weightM.uri, config: { stat: 'average' } } }, weightM, wE, at)
     ok(avg.value === '71.8' && avg.unit === 'kg', `an average at the unit's places: ${avg.value} ${avg.unit}`)
-    const vol = D.widgetTile({ value: { type: 'bar', tracker: strengthM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'sum', basis: 'rollup', fieldKey: 'volume' } } }, strengthM, liftE)
+    const vol = D.widgetTile({ value: { type: 'bar', tracker: strengthM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'sum', basis: 'rollup', fieldKey: 'volume' } } }, strengthM, liftE, at)
     ok(vol.value === '5,000.0' && vol.unit === 'kg' && vol.alt.endsWith('2,500.0 kg'), `a measured rollup: ${vol.value} ${vol.unit}, ${vol.alt.slice(-20)}`)
-    const best = D.widgetTile({ value: { type: 'stat', tracker: strengthM.uri, config: { stat: 'best', basis: 'field', fieldKey: 'weight' } } }, strengthM, liftE)
+    const best = D.widgetTile({ value: { type: 'stat', tracker: strengthM.uri, config: { stat: 'best', basis: 'field', fieldKey: 'weight' } } }, strengthM, liftE, at)
     ok(best.value === '100.0' && best.unit === 'kg', `a measured column: ${best.value} ${best.unit}`)
-    const m = C.widgetModel({ value: { type: 'stat', tracker: weightM.uri, config: { stat: 'current' } } }, weightM, wE)
+    const m = C.widgetModel({ value: { type: 'stat', tracker: weightM.uri, config: { stat: 'current' } } }, weightM, wE, at)
     ok(m.headline.value === '71.5' && m.headline.unit === 'kg' && m.share.valueText === '71.5 kg', `the headline and its share text: ${m.share.valueText}`)
     // A count of entries per week stays a count.
-    const counts = D.widgetTile({ value: { type: 'bar', tracker: runM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'count' } } }, runM, runE)
+    const counts = D.widgetTile({ value: { type: 'bar', tracker: runM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'count' } } }, runM, runE, at)
     ok(counts.alt.startsWith('Each week, days logged:') && !/ km\b/.test(counts.alt) && / \d,/.test(counts.alt), `counted bars carry no unit: ${counts.alt.slice(0, 90)}`)
     for (const t of [bars, wl, avg, vol, best]) plain(t.alt, `measured tile ${t.heading}`)
   })
   asViewer('imperial', () => {
-    const bars = D.widgetTile(barsW, runM, runE)
+    const bars = D.widgetTile(barsW, runM, runE, at)
     ok(bars.value === '186.41' && bars.unit === 'mi', `imperial lead: ${bars.value} ${bars.unit}`)
     ok(bars.alt.includes('Goal 12.43 mi') && bars.alt.includes(' 6.21 mi'), `bars alt in miles: ${bars.alt.slice(-60)}`)
     ok(same(bars.chart, metric.chart), 'the bars, their top and the goal line are the same picture')
-    const wl = D.widgetTile(lineW, weightM, wE)
+    const wl = D.widgetTile(lineW, weightM, wE, at)
     ok(wl.value === '157.6' && wl.unit === 'lb', `latest in lb: ${wl.value} ${wl.unit}`)
     ok(wl.alt === 'Line of each day over the last 30 days: from 158.7 lb to 157.6 lb', `line alt: ${wl.alt}`)
-    const vol = D.widgetTile({ value: { type: 'bar', tracker: strengthM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'sum', basis: 'rollup', fieldKey: 'volume' } } }, strengthM, liftE)
+    const vol = D.widgetTile({ value: { type: 'bar', tracker: strengthM.uri, config: { rangeDays: 90, period: 'week', aggregation: 'sum', basis: 'rollup', fieldKey: 'volume' } } }, strengthM, liftE, at)
     ok(vol.value === '11,023.1' && vol.unit === 'lb', `a rollup in lb: ${vol.value} ${vol.unit}`)
-    const best = D.widgetTile({ value: { type: 'stat', tracker: strengthM.uri, config: { stat: 'best', basis: 'field', fieldKey: 'weight' } } }, strengthM, liftE)
+    const best = D.widgetTile({ value: { type: 'stat', tracker: strengthM.uri, config: { stat: 'best', basis: 'field', fieldKey: 'weight' } } }, strengthM, liftE, at)
     ok(best.value === '220.5' && best.unit === 'lb', `a column in lb: ${best.value} ${best.unit}`)
     // Free text never converts, whatever the viewer reads in.
-    const ft = D.widgetTile({ value: { type: 'line', tracker: weight.uri, config: { rangeDays: 30 } } }, weight, numEntries([72.0, 71.8, null, 71.5], 1))
+    const ft = D.widgetTile({ value: { type: 'line', tracker: weight.uri, config: { rangeDays: 30 } } }, weight, numEntries([72.0, 71.8, null, 71.5], 1, at), at)
     ok(ft.value === '71.5' && ft.unit === 'kg', `free text in imperial: ${ft.value} ${ft.unit}`)
   })
 })

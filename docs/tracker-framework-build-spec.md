@@ -953,8 +953,7 @@ asserted contract. Routes and GPX or FIT import (P8.6) are not part of it.
   (`trackerPage.js#foreignCopy`) keep `entryMode` and `sport`. A workout is
   never connected (a form isn't connectable).
 - **MCP** (`mcp/src/server.js`, `atproto.js`). `list_trackers` reports a
-  dataset's `entryMode` and a workout's `sport`, and its `moving` column as
-  `unit: s`; `log_row` takes `distance` and `elevation` with a `unit` and
+  workout's `entryMode` and `sport` (and its moving column as `unit: s`); `log_row` takes `distance` and `elevation` with a `unit` and
   `moving` in whole seconds, never converted.
 - **Templates (P8.7).** `constants/onboardingPresets.js` gains
   `workout-run`, `workout-ride`, `workout-swim`, `workout-walk`,

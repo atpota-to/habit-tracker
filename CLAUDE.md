@@ -98,8 +98,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `loggable: false` (an off-your-profile one `visibility: unlisted`), `log_row`
   refuses a private column before writing anything, and `get_entries` returns
   only the public entry and names private columns in `privateFields`,
-  `src/privacy.js`; `list_trackers` reports a dataset's `entryMode` and a
-  workout's `sport` (D-28) and its `moving` column as `unit: s`, and
+  `src/privacy.js`; `list_trackers` reports a workout's `entryMode` and
+  `sport` (D-28) and its `moving` column as `unit: s`, and
   `log_row` takes a workout's `moving` time in whole seconds, its `distance`
   and `elevation` with a `unit`).
 - `sql/`: Supabase migrations `001` to `025`: `001`/`002` the BFF session tables
@@ -898,8 +898,8 @@ and a workout's distance drops trailing zeros ("10 km"). UI
 ("Runs, rides, swims", the run glyph; A form's line is "Lifts, meals"),
 whose sport is asked inside step 1 (`screens/create/Steps.jsx#SportGrid`,
 `trackerForm.js#pickSport`, seeding the `workout-<sport>` template's name,
-columns and metrics; the typed idea search leaves the templates out,
-`onboardingPresets.js#SEARCH_PRESETS`), so there are still four steps; the columns checklist
+columns and metrics; the typed idea search leaves the templates and Bike
+maintenance out, `onboardingPresets.js#SEARCH_PRESETS`), so there are still four steps; the columns checklist
 (`settings/WorkoutEditor.jsx`, `trackerForm.js#workoutColumnChoices`,
 `setWorkoutColumn`) with each column's Who can see it; a Reach starting on
 a weekly distance; Sport in a tracker's Details (`DetailsFields.jsx#SportField`,
@@ -917,15 +917,17 @@ lines, Same again, "Add another run", "Log 2 runs". Elsewhere it reads as a
 form in its sport's words: Trackers' row, the board tile and Home "27.5 km
 this week" (`boardTiles.js#workoutRowWords`), the Friends card and Activity
 from public columns only, the summary's post "Ran 10.2 km in 52:10"
-(`shareText.js#datasetShareLine`), a CSV's "moving (seconds)". A
+(`shareText.js#datasetShareLine`), a CSV's "moving (seconds)", and
+Discover's A workout after A form (`friendsProfile.js#DISCOVER_KINDS`). A
 challenge's template keeps `entryMode` and `sport`, its clone gets the
 sport's default metrics (`challenge.js#templateFromTracker`,
 `joinChallengeByClone`), joining with yours takes a workout of its sport
-(`compatibleTrackers`), a count reads "Most runs" and a goal on the moving
+(`compatibleTrackers`), a count reads "Most runs" (`groups.js#metricOf`
+carries the mode and sport to the rules step) and a goal on the moving
 time reads and is typed as a time, "Reach 5h" (`groups.js`,
 `challengeEdit.js`, `trackerForm.js#goalLineFor`, `GoalFields.jsx`);
 Duplicate and Track this too keep both; it is never connected. The MCP
-server's `list_trackers` reports `entryMode` and
+server's `list_trackers` reports a workout's `entryMode` and
 `sport` and `log_row` takes `moving` in whole seconds; Agent access names
 a workout's sport. Templates (P8.7): `workout-run` to `workout-row` in
 `constants/onboardingPresets.js` (no goal; first run's Athlete persona is

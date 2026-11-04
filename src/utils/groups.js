@@ -31,7 +31,7 @@ import { fromStored, toStored } from './scale.js'
 import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
 import { spaceOfUri } from './spaceUri.js'
 import { DIMENSIONS, isDimension, measureFields } from './units.js'
-import { countWords, isMovingField, sportOf } from './workout.js'
+import { countWords, isMovingField, isWorkout, sportOf, storedSportOf } from './workout.js'
 import {
   displayNumberText,
   displayToStoredNumber,
@@ -826,7 +826,8 @@ export function sourceTrackers(trackers) {
  * from the tracker it is built from or the kind picked from scratch; null
  * until one is chosen. A measured one (D-24) also names its `dimension`, and
  * its unit and scale are the dimension's base ones (what the template
- * stores); the key is there only when it measures.
+ * stores); the key is there only when it measures. One built from a workout
+ * (D-28) also names `entryMode: 'workout'` and its `sport` (when it has one).
  */
 export function metricOf(draft, trackers = []) {
   const d = draft || {}
@@ -841,6 +842,13 @@ export function metricOf(draft, trackers = []) {
       out.unit = base.unit
       out.scale = base.scale
       out.dimension = dim
+    }
+    // A workout's count reads in its sport's nouns ("Most runs"); only the
+    // words read these, never the record (challengeFields' template does).
+    if (isWorkout(t)) {
+      out.entryMode = 'workout'
+      const sport = storedSportOf(t)
+      if (sport) out.sport = sport
     }
     return out
   }

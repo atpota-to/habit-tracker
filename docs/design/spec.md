@@ -1050,9 +1050,9 @@ Just you).
     columns and its default metrics; choosing another sport swaps them,
     keeping a name that was typed. The done step reads "A workout · Run".
     The one page draws the sports under the kinds in What it tracks, and
-    its other sections wait for one. The idea search leaves the six
-    templates out (they are A workout's sports), so a typed word finds
-    what it found before.
+    its other sections wait for one. The idea search leaves out the six
+    workout templates and Bike maintenance (found through A workout and
+    New area's Cycling), so a typed word finds what it found before.
   - **Details** is the form's: Name (the sport's template name as its
     example), the check-in question, the colour, then Columns: a checkbox
     for each known column the sport offers, in one fixed order (Distance,
@@ -1170,7 +1170,9 @@ Just you).
     columns are a form's, the moving time in whole seconds under "moving
     (seconds)" and the distance in the exporter's units ("distance (km)", a
     swim's "distance (m)"). Start something together names a workout "A
-    workout · km".
+    workout · km". Discover narrows to A workout, after A form (which no
+    longer lists workouts), and a workout's tile reads "A workout" where a
+    form's reads "A form".
   - **Units.** A swim's and a row's distance reads in metres or yards for
     every viewer, by their own system ("1,500 m", "1,640 yd"); the other
     sports in km or mi. This is the sport's, not a pin; an owner may pin
@@ -1186,8 +1188,12 @@ Just you).
     workout still counts for a plain form's challenge), and a challenge
     made from one clones a workout (its mode, its sport and the sport's
     default metrics); a count of its rows reads in the sport's nouns
-    ("Most runs", "Reach 12 runs", "of 12 runs"), never rows; XP per
-    active day.
+    ("Most runs", "Reach 12 runs", "of 12 runs"), never rows, from the
+    rules step of Start something together on; a challenge on a workout's
+    moving time reads and is typed as a time, as a time challenge does
+    ("Reach 5h", "Most time", "Under 1h a day", standings as durations,
+    totals in hours and minutes), its target typed in hours and stored in
+    whole seconds; XP per active day.
     Duplicate and Track this too keep the mode and the sport. It is never
     connected (a form isn't). Heart rate starts Public, as every column
     does, and its owner may change it (§10.30).
