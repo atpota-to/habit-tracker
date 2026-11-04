@@ -852,20 +852,53 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   joins them by tracker and rkey after the outbox overlay. A joined row is `{
   ...entry, value: { ...entry.value, fields: <merged> }, part: { ...partRow,
   entryFields } }`; a row without a part has no `part` key. An orphan (a
-  part whose entry isn't here) joins nothing, and one whose tracker is here
-  and whose entry the host confirms gone (`getRecord` on the entry, after a
-  whole load: `trackerStore#sweepPartsOfGoneRows`) is deleted; malformed
-  parts and space trackers are ignored; a row whose part is gone goes back
-  to its public row. `publicValueOf(row)`, `publicRow(row)` and
+  part whose entry isn't here) joins nothing and is never deleted for it
+  (there is no sweep: its entry may still come, another device's Undo or
+  an entry write on its way, and an orphan is private and read by
+  nothing); a part whose tracker is gone is deleted after a whole load;
+  malformed parts and space trackers are ignored; a row whose part is gone
+  goes back to its public row. `publicValueOf(row)`, `publicRow(row)` and
   `unjoinRow(row)` give the stored records back: every re-put and every
   broadcast surface starts there.
-- **Deletes.** `deleteRow` deletes the known part, else, once `partsAt` is
-  set (the parts read whole this session), a blind delete in the personal
-  space for a form with a private column (or a workout whose routes are
-  private); before that no part delete is queued, so the part stays and
-  Undo restores both as stored (the sweep above deletes it once its entry
-  is gone). `deleteTracker` deletes every part naming it, orphans
-  included, and blind deletes while `partsAt` is null.
+- **Deletes.** `deleteRow` deletes a part only when the store holds it
+  (joined into the row, or in `state.entryParts`) and remembers it with the
+  row, so Undo puts both back; it never deletes blind, and neither does
+  `importWorkouts`: a part the store doesn't hold (spaces off here, the
+  parts not read this session, one made on another device since) is left
+  where it is, an orphan kept and ignored, which joins this rkey's entry
+  again if one is written. `deleteTracker` deletes every part naming it,
+  orphans included, and blind deletes while `partsAt` is null (a tracker's
+  delete has no Undo).
+- **The drain** (`trackerStore#_drainOutbox`). The rule is never to lose a
+  private value; a stale part (an old value left beside the entry the host
+  still has) or an orphan is the accepted cost.
+  - *Order* (`drainOrder`): a part op (put or delete) goes after every
+    queued op on its public entry (same rkey) and, for a put, on the
+    tracker it names; an area's part after its folder's; however old the
+    part's op. The drain stops at a retried failure, so a part is never
+    sent while the write it follows is unsent.
+  - *`since`*: an entry, folder or part op carries the stamp of the oldest
+    write it stands for that hasn't reached the server (its own, strictly
+    later than the last stamped, or, when enqueue replaces a queued op
+    under the same key, `prev.since ?? prev.ts`), stored with the op. An
+    entry or folder op replacing one a drain pass in this tab already took
+    (it may land; `_sent`, which a second tab's pass doesn't reach) starts
+    its own; a part op always carries what it replaced (0 when the queue
+    can't be read).
+  - *A refusal* (a 4xx) of a public entry or folder write
+    (`partsRiding`), from the pass's snapshot of that rkey's part ops in
+    the personal space: every part delete is dropped, whatever its age; a
+    part put is dropped when its own `since` is at or after the refused
+    op's (every write it carries rode with refused writes), and sent
+    otherwise (it carries an older write, one whose entry landed: dropping
+    it would lose that value). When a newer write of that record is queued
+    (it replaced the refused op in flight), the pass neither sends nor
+    drops those part ops; the next pass orders them after that write,
+    whose landing or refusal decides them. The part ops are deleted from
+    the outbox before the refused op, with no early return between: a run
+    stopped part-way (a sign-out, a closed tab, an outbox delete that
+    fails) leaves the refused op queued, so it is sent again, refused
+    again and decides its parts then.
 - **Audiences.** The owner reads joined rows. Someone else reads the entry
   less any private column's values (`viewerRows`) and a metric only when it
   reads no private input (`metricShownToOthers`). A broadcast surface reads

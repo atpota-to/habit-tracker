@@ -283,14 +283,39 @@ writes exactly what it always did.
   visibility flip that re-queues the entry leaves the part's op as it was).
   The drain stops at a retried failure, so a part is never sent while its
   entry's write is unsent.
-- **A refused write never lands half.** When the server turns an entry's
-  put or delete down for good (a 4xx) and the drain drops it, the same
-  rkey's part ops queued at or after it are dropped too (an older part op
-  may follow an entry that already landed, so it stays; and none are
-  dropped while a newer write of that entry is queued, which they then
-  follow). The reload then shows the row as stored: a refused edit's new
-  private value is never put beside the old entry, and a refused delete
-  never takes the part from the entry still there.
+- **A refused write never takes a private value with it.** When the
+  server turns an entry's put or delete down for good (a 4xx) and the
+  drain drops it, the host keeps the entry as it was, so the part beside
+  it must stay too (`trackerStore#partsRiding`, deciding from the pass's
+  snapshot of that rkey's part ops):
+  - every part **delete** is dropped, however old: dropping one can only
+    leave a stale part beside the entry, never lose a value;
+  - a part **put** is dropped when every write it carries rode with the
+    refused writes: each entry, folder and part op carries `since`, the
+    stamp of the oldest write it stands for that hasn't reached the
+    server (kept when an edit coalesces into a queued op under the same
+    key, stored with the op), and the put goes when its own `since` is at
+    or after the refused op's. One carrying an older write (its entry
+    landed, then the part's own write failed and an edit coalesced into
+    it) is still sent: dropping it would lose that value. An entry op
+    that replaces one a drain pass in this tab had already taken (it may
+    land) starts its own `since`, so a part riding with a write that
+    landed is not taken by a later refusal (a second tab draining the
+    same outbox at that moment isn't seen, so there it still could be);
+  - while a newer write of that entry is queued (an edit made while the
+    refused put was in flight), the pass neither sends nor drops them:
+    the next pass sends them after that write, whose landing or refusal
+    decides them;
+  - they are taken out of the outbox before the refused op, with nothing
+    returning between: a sign-out or a closed tab part-way leaves the
+    refused op queued, so it is sent again, refused again and decides its
+    parts then, never a part delete left to go alone.
+
+  The reload then shows the row as the host has it: a refused edit's new
+  private value is usually not put beside the old entry, and a refused
+  delete never takes the part from the entry still there. What can remain
+  is a stale part (an old value, or a refused edit's part put sent in the
+  cases above), not a lost value, but for the two tabs above.
 - **Imports split the same way** (`trackerStore#importWorkouts`, P8.6):
   each workout read from a GPX or FIT file is a form row with its own
   deterministic rkey, split by `splitRow(tracker, fields, { route,
@@ -300,7 +325,11 @@ writes exactly what it always did.
   rewrites the same part, and a route already saved stays where it is
   whatever the setting says now (in the entry, or in the part, put again
   with it; never deleted); a held row whose part hasn't been read this
-  session gets no route and no part write. An edit by hand never adds,
+  session gets no route and no part write. An import deletes only a part
+  the store holds (one its rewrite no longer needs), never one blind: a
+  part that may be on the host unread (a row not held here, the parts not
+  read this session) is left where it is, an orphan kept and ignored,
+  which joins the row again once it is read. An edit by hand never adds,
   moves or re-trims a route.
 - **Edits re-split by the current visibility** (`resplitRow`): the part is
   put when its values change and deleted when the edit leaves none (a part
@@ -554,9 +583,13 @@ the part is read, its own order wins.
 - **The part is sent after its folder, always** (`trackerStore#drainOrder`):
   a part op goes after every queued op on its folder (the same rkey),
   whatever their stamps, and never while the folder's write keeps failing.
-  A folder write refused for good (a 4xx) takes the part ops queued at or
-  after it with it, so the area is never half written; the reload shows it
-  as stored.
+  A folder write refused for good (a 4xx) decides its part ops as an
+  entry's does (`partsRiding`, under Private fields): every part delete
+  is dropped, a part put is dropped when every write it carries rode with
+  the refused ones (its `since`) and sent otherwise, none is decided while
+  a newer write of the folder is queued, and all before the refused op
+  leaves the outbox; the reload shows the area as the host has it, at
+  worst with a stale part.
 
 ### Reads
 

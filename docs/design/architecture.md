@@ -267,10 +267,16 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     figure worked out from them); someone else's view of a tracker reads
     `viewerRows` and `metricShownToOthers`. Every write that re-puts a row
     starts from `publicValueOf` or `unjoinRow`, never `row.value`, and no
-    public record ever names a part. A private value is never lost: the
-    drain sends a part only after the public write it follows and drops it
-    with a refused one (`trackerStore#drainOrder`, `partsRiding`), a row's
-    delete takes only a part the store holds (never blind), and a part
+    public record ever names a part. A private value is never lost (but
+    for two tabs draining one outbox at once, `docs/SPACES.md`); a stale
+    part or an orphan can remain, the accepted cost: the drain sends
+    a part only after the public write it follows, and a refusal of that
+    write drops only what rode with it (every part delete, and a part put
+    whose writes all came at or after the refused op's oldest: `since`; the
+    rest is sent, decided on a later pass while a newer write is queued,
+    and always before the refused op leaves the outbox:
+    `trackerStore#drainOrder`, `partsRiding`); a row's delete and an
+    import take only a part the store holds (never blind), and a part
     whose entry is gone is kept, read by nothing (there is no sweep).
     `fieldPrivacy.js` is frozen with the rule 11 cores
     (`check-private-fields`).
