@@ -311,6 +311,8 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _folderPartsSwept.clear()
   _sent.clear()
   _tried.clear()
+  _queuedHere.clear()
+  _ambiguous.clear()
   _landed.clear()
   _refusedSince.clear()
   _dropped = { id: 0, count: 0, uris: [] }
@@ -1463,7 +1465,7 @@ function partDecision(versions, since, status, collection = C_.entryPart) {
 function refusedPartOp(live, op) {
   const versions = versionsOf(live)
   const status = (tag) => tagStatus(op.key, tag)
-  const since = sinceOf(op)
+  const since = sinceOf(op) + (mayHaveLanded(op) ? 1 : 0)
   const target = partDecision(versions, since, status, live.collection)
   const removed = versions.some((v) => (v.tag || 0) >= since || status(v.tag || 0) === 'refused')
   if (!target) return null
@@ -1625,6 +1627,7 @@ async function _drainOutbox() {
       // 501 (or MethodNotImplemented), which no retry will change: holding
       // it would hold every op queued behind it, so it is dropped like a 4xx.
       if (retryable(e) && !(op.space && notImplemented(e))) {
+        if (SENT_MARKED.has(op.collection)) _ambiguous.add(op.id)
         stop(i + 1)
         return // leave this and the rest queued; we'll retry on reconnect
       }
@@ -1638,7 +1641,7 @@ async function _drainOutbox() {
       // are neither sent nor changed here: the next pass sends them after
       // that write, whose landing or refusal decides them. An outbox that
       // can't be read or written stops the pass the same way.
-      if (partCollectionOf(op)) _refusedSince.add(tagKey(op.key, sinceOf(op)))
+      if (partCollectionOf(op) && !mayHaveLanded(op)) _refusedSince.add(tagKey(op.key, sinceOf(op)))
       let decided = null
       try {
         decided = await underOutboxLock(() => decideRefused(op, gen))
@@ -1716,11 +1719,14 @@ const PARENT_COLLECTIONS = new Set([C_.entry, C_.folder])
 const SENT_MARKED = PARENT_COLLECTIONS
 const _sent = new Map() // op key -> the id of the op of that key a drain pass last took
 const _tried = new Map() // op key -> the id of the op of that key whose request last left (kept until sign-out)
+const _queuedHere = new Set() // ids of entry and folder ops this page queued
+const _ambiguous = new Set() // ids of entry and folder ops whose request left and got no answer (a retried failure)
+const mayHaveLanded = (op) => _ambiguous.has(op.id) || !_queuedHere.has(op.id)
 let _lastSince = 0
 const ownSince = (op) => (_lastSince = Math.max(op.ts || 0, _lastSince + 1))
 function sinceFor(op, prev) {
   if (!prev || prev.did !== op.did) return ownSince(op)
-  if (_sent.get(op.key) === prev.id || _tried.get(op.key) === prev.id) return ownSince(op)
+  if (_sent.get(op.key) === prev.id || _tried.get(op.key) === prev.id || !_queuedHere.has(prev.id)) return ownSince(op)
   return sinceOf(prev)
 }
 const isPartOp = (op) => op.collection === C_.entryPart || op.collection === C_.folderPart
@@ -1736,6 +1742,7 @@ function stampOps(list, queued) {
   for (const op of list) {
     if (!PARENT_COLLECTIONS.has(op.collection) || op.space) continue
     op.since = sinceFor(op, queued.get(op.key) || null)
+    _queuedHere.add(op.id)
     queued.set(op.key, op)
     parents.set(op.key, op)
   }
