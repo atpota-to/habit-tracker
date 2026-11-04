@@ -266,7 +266,7 @@ store's backstop `cleanFieldPrivacy(substrate, value, { inSpace })` runs on
 every create and update and only deletes keys. No other substrate, and no
 challenge or game `#field`, carries it.
 
-**Workouts** (D-28, P8.5 and P8.7; being built, not yet verified). A
+**Workouts** (D-28, P8.5 and P8.7). A
 workout is a dataset with `entryMode: 'workout'` (knownValues `generic`,
 `workout`; absent is generic, as a game's `entryMode` is its own) and a
 `sport` (knownValues `run`, `ride`, `swim`, `walk`, `hike`, `row`; another
@@ -1616,7 +1616,7 @@ area); `screens/trackers/NewArea.jsx`; `app/nav.js#openArea` over
 settings, New tracker), `hooks/useTrackerSettings.js` over `areasWith`;
 `utils/firstRun.js#areaWrites` and `screens/onboarding/FirstRun.jsx`.
 
-### 4.9 Workouts: a form's workout mode (P8.5 and P8.7, D-28; being built)
+### 4.9 Workouts: a form's workout mode (P8.5 and P8.7, D-28)
 
 `utils/workout.js` holds the sports and every workout rule (pure; it imports
 only `scale.js`, `format.js`, `duration.js`, `figures.js` and `units.js`;
@@ -2240,7 +2240,7 @@ call is §2.6's.
 | Your tracker missing from the store: gone, didn't load, offline, or refused | `missingState(store, online)`; `wasRefused(uri)` (§1.2); `screens/shared/MissingRecord.jsx`, whose `useRefusedCard(uri, active)` claims the refusal (`useClaimRefused`) and dismisses the made toast that New tracker, Duplicate or Track this too passed as navigation state (`madeState(toastId)`) | OFF |
 | Keep awake on a live match | `useWakeLock` (`game/GameParts.jsx`); focus mode dropped | |
 
-### 6.6a A workout (P8.5 and P8.7, D-28; being built)
+### 6.6a A workout (P8.5 and P8.7, D-28)
 
 A form with `entryMode: 'workout'` and a `sport` (§1.4); every call is a
 form's, through the §4.9 models. Spec §6 "Workouts" has the words.

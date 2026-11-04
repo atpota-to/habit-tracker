@@ -26,7 +26,7 @@ Single source of truth for downstream implementation agents. Supersedes all draf
 > (`docs/design/architecture.md`; what each reads and calls:
 > `docs/design/data-map.md`). Units (P8.1, D-24, D-25), Metrics (P8.2,
 > D-26) and Private fields (P8.3, D-26) came later and are §7 to §9 at the
-> end; Workouts (P8.5 and P8.7, D-28, being built) are §10.
+> end; Workouts (P8.5 and P8.7, D-28) are §10.
 
 ## 0. Contradictions resolved (read first)
 
@@ -877,7 +877,7 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   a part is in a permissioned repo and never on the firehose, so they only
   ever see the entry.
 
-## 10. Workouts (P8.5 and P8.7, D-28; being built, not yet verified)
+## 10. Workouts (P8.5 and P8.7, D-28)
 
 Added after Private fields; `docs/design/decisions.md` D-28 is the decision
 (a mode of the form kind, as Cricket is a mode of games), `src/utils/workout.js`

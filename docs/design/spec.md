@@ -528,8 +528,8 @@ challenge rows, the screen header, Menu, Empty and PrivacyNote; New area
 from ResponsiveSheet, ChoiceGroup and CheckboxList); private spaces and groups;
 notifications; moderation; achievements and the leaderboard; the Bluesky
 composer; supporters and invites; export; units (the Units row and the
-Measures control, P8.1); metrics on a tracker (P8.2); workouts (P8.5,
-being built: the sport from ChoiceGroup and ChoiceCard, the columns from
+Measures control, P8.1); metrics on a tracker (P8.2); workouts (P8.5:
+the sport from ChoiceGroup and ChoiceCard, the columns from
 CheckboxList and Checkbox, the page, log body and card from a form's).
 Dark mode is §3.3a. What was decided while building
 them is below.
@@ -1022,7 +1022,7 @@ Just you).
   - **Copies.** Duplicate keeps each column's visibility; Track this too
     and a challenge's template drop it, so the copy's columns start public
     within the copy's own visibility (§10.28).
-- **Workouts** (D-28, P8.5 and P8.7; being built, not yet verified). A
+- **Workouts** (D-28, P8.5 and P8.7). A
   workout is a form (a dataset with `entryMode: "workout"` and a `sport`), so
   everything a form does it does, in its sport's words, with the known
   workout columns and its figures from P8.2's metrics. No artboard draws
@@ -2002,7 +2002,7 @@ accessibility, product and privacy, a first-time user) led to:
       record and space activity otherwise earns none. Open for the owner.
       The part's record key and the folder lexicon's added sentences are in
       `docs/SPACES.md` "Areas".
-30. **Workouts** (P8.5 and P8.7, being built; §6 "Workouts", §7 "Workout
+30. **Workouts** (P8.5 and P8.7; §6 "Workouts", §7 "Workout
     words"). What they leave open:
     - **No artboard** draws New tracker's sport, a workout's columns, its
       page, its log body or its check-in card; they are built from the

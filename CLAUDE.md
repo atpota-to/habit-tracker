@@ -435,9 +435,8 @@ Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is being built in order: units (P8.1), metrics on a tracker (P8.2),
-private fields (P8.3) and Areas (P8.4) are built, and workouts with their
-templates (P8.5 and P8.7) are being built, not yet verified; routes (P8.6)
-come after them.
+private fields (P8.3), Areas (P8.4), and workouts with their templates
+(P8.5 and P8.7) are built; routes and GPX/FIT import (P8.6) are next.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -858,7 +857,7 @@ first run makes one area per template two of its picks come from
 "Areas" has the rest. Preview: `--variant areas` with `--spaces` (Body holds
 Resting pulse through its part; `area:Body`).
 
-**Workouts** (P8.5 and P8.7, D-28; in progress, not yet verified). A
+**Workouts** (P8.5 and P8.7, D-28). A
 workout is a FORM, not a kind of its own: a `to.atpota.tracker.dataset` with
 `entryMode: 'workout'` (knownValues `generic`, `workout`; absent = generic)
 and a `sport` (knownValues `run`, `ride`, `swim`, `walk`, `hike`, `row`), as
