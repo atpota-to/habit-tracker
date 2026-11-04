@@ -403,7 +403,7 @@ from the personal space lists them, with its whole order, in a `…folderPart`
 there, off the firehose, while its name, description and public members stay
 in the public folder.
 
-**A workout's route** (P8.6, D-28; being built) is off until its owner turns
+**A workout's route** (P8.6, D-28) is off until its owner turns
 routes on. Public means the entry carries a simplified line with the first
 and last 500 m cut off, on the firehose for good once written; A private
 space keeps the whole line only in the row's `…entryPart`, as private
@@ -483,9 +483,9 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app and an accessibility pass.
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
-to D-28) is being built in order: units (P8.1), metrics on a tracker (P8.2),
-private fields (P8.3), Areas (P8.4), and workouts with their templates
-(P8.5 and P8.7) are built; routes and GPX/FIT import (P8.6) are being built.
+to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
+fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
+and routes with GPX and FIT import (P8.6).
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -884,7 +884,7 @@ Essentials, named for what it holds, Training to Games, then its `EXTRA`
 list, `persona: null`, so first run never makes them: Running, the Running
 workout with Resting heart rate, Sleep and Race training plan, and Cycling,
 the Cycling workout with Resting heart rate, Sleep and Bike maintenance, a
-new journal preset, `cycling-maintenance`; P8.7, being built;
+new journal preset, `cycling-maintenance`; P8.7;
 `getAreaTemplate`).
 UI: the area page at your own folder's permalink (`screens/area/Area.jsx`,
 `AreaSheets.jsx`, `hooks/useArea.js`; through `app/RecordRoute.jsx`, a page
@@ -984,7 +984,7 @@ unchanged) and the Running and Cycling areas (Areas, above).
 `docs/tracker-framework-build-spec.md` §10 has the record. Preview:
 `--variant workouts` (Running, Cycling and Pool swims; `detail:Running`).
 
-**Routes** (P8.6, D-28 decisions 2 to 4; being built). A workout keeps no
+**Routes** (P8.6, D-28 decisions 2 to 4). A workout keeps no
 route until its owner turns routes on in How you log it (Routes: Off,
 Public, A private space; `settings/WorkoutEditor.jsx`,
 `WhoFields.jsx#RoutesChoice`, `trackerForm.js#routeChoice`, `setRoutes`,
@@ -1014,8 +1014,10 @@ either end), `inTimeOrder`, `clearOfEnds`, the polyline codec,
 `coarseRoute` (the OG card's), `projectRoute`, `importRkey` (a TID from the
 start and the source's hash, `tid.js#tidFrom`), `importTimes`,
 `sameWorkout` and `sameDistance`; the readers are `utils/routeParse.js`
-(pure, its only import `route.js`, loaded only by the import's worker and
-its fallback, so the app's first chunk never carries them): the GPX
+(pure, its only import `route.js`, imported only by the import: its
+worker, the worker's fallback in `services/routeFiles.js`, and
+`workoutImport.js` for a file's line, `fileProblemLine`; so the app's first
+chunk never carries them): the GPX
 tokenizer and the FIT decoder (`parseGpx`, `parseFit`), `summarise` (a
 row's figures in base units), `sourceIdOf`, `sportFromFit`,
 `previewWorkouts` and `FILE_PROBLEMS`. The public trim drops the bad fixes
@@ -1043,7 +1045,8 @@ another tracker holds is skipped, `heldEntryRkeys`), `auto: true`,
 `backfill: true` when it started more than 48 h before, `startedAt` and
 `endedAt`, `createdAt` = `startedAt`, only the columns the tracker has on
 (`workout.js#importFields`), the route as the tracker's routes say; a
-held row keeps its hand-added note, title and photos. Drawing, no
+held row keeps its hand-added note, title and photos, and its route where
+it is (a re-import never moves or deletes a saved route). Drawing, no
 basemap: `ui/charts/RouteLine.jsx` through `screens/shared/RouteFigure.jsx`
 (an SVG line in the tracker's colour, a ring at the start and a dot at the
 end, `role="img"` named "Route of the run on Saturday, 10.2 km"; no tiles,

@@ -231,7 +231,7 @@ never names its part (no URI, no flag, no count of private values).
 `isPartRow` ignores one that does, one kept outside a personal space, or one
 whose rkey isn't its entry's.
 
-**A workout's private route** (D-28, P8.6; being built) is in the part too.
+**A workout's private route** (D-28, P8.6) is in the part too.
 A workout whose routes go to A private space (the dataset's `routes: {
 visibility: 'private' }`) keeps each imported row's route only in its
 part, as `route` (`to.atpota.tracker.entry#route`: `{ polyline }`, the
@@ -284,8 +284,11 @@ writes exactly what it always did.
   partWritable })`, which places a route in exactly one place: the entry
   (`entryRoute`, Public and trimmed), the part (`partRoute`, private and
   the part writable) or nowhere (`routeDropped`). Re-importing a workout
-  rewrites the same part. An edit by hand never adds, moves or re-trims a
-  route.
+  rewrites the same part, and a route already saved stays where it is
+  whatever the setting says now (in the entry, or in the part, put again
+  with it; never deleted); a held row whose part hasn't been read this
+  session gets no route and no part write. An edit by hand never adds,
+  moves or re-trims a route.
 - **Edits re-split by the current visibility** (`resplitRow`): the part is
   put when its values change and deleted when the edit leaves none (a part
   holding a route is never deleted by an edit: when its last value goes

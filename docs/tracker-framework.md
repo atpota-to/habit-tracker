@@ -17,7 +17,7 @@ a migration. Since it was written:
 - the running clock is not device-local: it is a PDS singleton,
   `to.atpota.tracker.timer` (rkey `self`), so a clock started on one device
   can be stopped on another.
-- a form may be a workout (D-28, P8.5; being built): a `dataset` with
+- a form may be a workout (D-28, P8.5): a `dataset` with
   `entryMode: "workout"` and a `sport` (run, ride, swim, walk, hike, row),
   its columns the known workout fields with fixed keys (distance, moving,
   elevation, hr, hrMax, cadence, calories), a mode of Structured as Cricket

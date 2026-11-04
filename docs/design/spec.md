@@ -1030,8 +1030,8 @@ Just you).
   kinds are, the columns from CheckboxList and Checkbox beside the column
   cards' Who can see it, and the page, the log sheet's body and the
   check-in's card from a form's own (Section, List, ListRow, Field,
-  RepeatForm, the metric tiles). Routes and GPX or FIT import are P8.6
-  (being built): Routes, below.
+  RepeatForm, the metric tiles). Routes and GPX or FIT import are P8.6:
+  Routes, below.
   - **The sports**, in this order: Run, Ride, Swim, Walk, Hike, Row
     (`utils/workout.js#SPORTS`). Each sets a workout's words: its noun
     ("run", "runs"), its question ("Did you run today?"), its no ("No run
@@ -1204,7 +1204,7 @@ Just you).
     and Cycling ("Rides, recovery and bike upkeep": Cycling, Resting heart
     rate, Sleep and Bike maintenance, a journal). First run never makes
     them, and its Athlete persona is unchanged.
-- **Routes** (D-28 decisions 2 to 4, P8.6; being built). A workout may
+- **Routes** (D-28 decisions 2 to 4, P8.6). A workout may
   keep where it went, as a line: off until its owner turns routes on, then
   Public (its ends cut off first) or A private space. The line is drawn with
   no map under it, and workouts come in from GPX and FIT files. No artboard
@@ -1256,8 +1256,9 @@ Just you).
     row that has one, and an imported row reads "Imported" as a connected
     one reads "Automatic". The inspector draws none. A board tile draws its
     last day's newest row's route, when it has one, in place of the rows,
-    on the tile's tint; its words stay the rows'. Someone else's workout
-    draws no route, public or not (§10.31).
+    on the tile's tint; its words stay the rows'. On a phone a half tile
+    keeps its figure and draws no route, as it draws no rows. Someone
+    else's workout draws no route, public or not (§10.31).
   - **Elsewhere, a public route only.** The Friends card draws the first
     routed item's public route after its notes, and Activity the same on
     its card; a private route is never drawn there, yours included. The
@@ -2179,7 +2180,7 @@ accessibility, product and privacy, a first-time user) led to:
       start time, so a workout row carries no `startedAt` or `endedAt`;
       only imports carry them, keyed by the source's own id and marked
       `auto` (D-28).
-31. **Routes** (P8.6, being built; §6 "Routes", §7 "Route words"). What
+31. **Routes** (P8.6; §6 "Routes", §7 "Route words"). What
     they leave open, and what the build decided for the owner to confirm:
     - **No artboard** draws the Routes choice, a route's drawing, the page's
       route under the head, History's small routes, the board tile's, the
@@ -2209,7 +2210,8 @@ accessibility, product and privacy, a first-time user) led to:
       marked as imported (History's "Imported"), where a connected entry
       edited by hand drops `auto`. A re-import over a hand edit rewrites the
       figures from the file but keeps the note, the title and the photos
-      added since, and the row's own `backfill`.
+      added since, the row's own `backfill` and its route where it is
+      (routes already saved stay, whatever the setting says now).
     - **An import scores as an automatic entry.** An imported workout is
       `auto`, so its day earns 3 XP where a run logged by hand earns 12.
       One that started more than 48 hours before it was imported

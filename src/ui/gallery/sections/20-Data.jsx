@@ -355,7 +355,7 @@ export function Section() {
                 <span className={s.surfaceTitle}>Sat 17</span>
                 <span className={s.routeWhat}>
                   <span>10.2 km · 52:10 · 5:07 /km</span>
-                  <RouteLine {...ROUTE_SM} size="sm" tone="surface" label="Route of the run on Sat 17, 10.2 km" />
+                  <RouteLine {...ROUTE_SM} size="sm" tone="surface" label="Route of the run on Saturday, 10.2 km" />
                 </span>
               </div>
             </div>

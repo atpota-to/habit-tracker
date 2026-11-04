@@ -2002,8 +2002,9 @@ async function runRouteCases(store) {
     // ---- a re-import: the same rkey, upserted; the part replaced (createdAt kept)
     RT.reimport = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(RK.c2, '2026-10-12T07:00:00.000Z', fieldsC([{ key: 'hr', value: 139 }]), PRIV('c'), '2026-10-12T08:10:00.000Z')], { now: at('2026-10-21T09:00:00Z') }))
     RT.reimportRows = (S().entriesByTracker[CYCLING] || []).filter((e) => e.rkey === RK.c2).length
-    // ---- a re-import of c1 (a hand note, backfill, a part) after routes went Public and Heart rate public:
-    // the entry keeps the note and its backfill flag, takes the trimmed route, and the stale part goes.
+    // ---- a re-import of c1 (a hand note, backfill, a part holding Heart rate and its route) after routes
+    // went Public and Heart rate public: the entry keeps the note and its backfill flag, takes Heart rate
+    // and no route; the part keeps the route where it is (routes already written stay, D-28).
     RT.c1Before = { note: rowOf(CYCLING, RK.c1)?.value?.note, part: !!rowOf(CYCLING, RK.c1)?.part }
     await store.updateTracker(trackerOf(CYCLING), { routes: { visibility: 'public' }, fields: rideCols.map((f) => (f.key === 'hr' ? { ...f, visibility: undefined } : f)) })
     RT.stale = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(RK.c1, '2026-10-05T07:00:00.000Z', fieldsC([{ key: 'hr', value: 151 }]), PUB('c'))], { now: at('2026-10-05T08:00:00Z') }))
@@ -2021,6 +2022,13 @@ async function runRouteCases(store) {
     RT.undo = await run(() => store.restoreEntry(trackerOf(CYCLING), c3Row))
     RT.undoRow = rowOf(CYCLING, RK.c3)
     RT.undoRoute = RT.privRoutes.d
+
+    // ---- routes Off, then a re-import of c2 (Heart rate and its route in its part) and c3 (a route-only
+    // part), as the sheet sends them with routes off (no route): each part put again with its route, never deleted
+    await store.updateTracker(trackerOf(CYCLING), { routes: undefined })
+    RT.offReimport = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(RK.c2, '2026-10-12T07:00:00.000Z', fieldsC([{ key: 'hr', value: 139 }]), null, '2026-10-12T08:10:00.000Z'), wo(RK.c3, '2026-10-13T07:00:00.000Z', fieldsC(), null)], { now: at('2026-10-22T09:00:00Z') }))
+    RT.offRows = { c2: FPv.routeOf(rowOf(CYCLING, RK.c2)), c3: FPv.routeOf(rowOf(CYCLING, RK.c3)) }
+    await store.updateTracker(trackerOf(CYCLING), { routes: { visibility: 'private' } })
 
     // ---- the backstop, asked directly (no writer of the store's sends these)
     const enq = store.__checkEnqueuePut
@@ -2057,6 +2065,11 @@ async function runRouteCases(store) {
     const before = JSON.stringify(rowOf(RUNNING, RK.rOld))
     RT.forged = await run(() => store.editRow(trackerOf(RUNNING), { ...rowOf(RUNNING, RK.rOld), value: { ...rowOf(RUNNING, RK.rOld).value, route: PUB('b') } }, { note: 'Forged' }))
     RT.forgedKept = JSON.stringify(rowOf(RUNNING, RK.rOld)) === before
+    // A re-import of r2 (its trimmed route public) with routes private now, the file's whole route as the
+    // sheet sends it: the entry keeps its public route as stored, and no part is made for it.
+    RT.pubToPriv = await run(() => store.importWorkouts(trackerOf(RUNNING), [wo(RK.r2, '2026-10-10T07:00:00.000Z', [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }, { key: 'hr', value: 148 }], PRIV('a'), '2026-10-10T08:00:00.000Z')], { now: at('2026-10-21T09:00:00Z') }))
+    RT.pubToPrivRow = rowOf(RUNNING, RK.r2)
+    RT.privA = PRIV('a')
     await store.updateTracker(trackerOf(RUNNING), { routes: { visibility: 'public' } })
 
     // ---- where spaces don't work: no route anywhere, Heart rate not saved, said once
@@ -2079,6 +2092,9 @@ async function runRouteCases(store) {
     RT.blindRow = await run(() => store.deleteRow(trackerOf(CYCLING), rowOf(CYCLING, RK.c2)))
     RT.publicRow = await run(() => store.deleteRow(trackerOf(RUNNING), rowOf(RUNNING, RK.r2)))
     RT.blindImport = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(rk('fit:u', '2026-10-19T07:00:00.000Z'), '2026-10-19T07:00:00.000Z', fieldsC(), null)], { now: at('2026-10-20T09:00:00Z') }))
+    // A held row (c3) whose part may be there unread: no route placed, its part neither put nor deleted,
+    // its private value not saved and said so.
+    RT.unknownImport = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(RK.c3, '2026-10-13T07:00:00.000Z', fieldsC([{ key: 'hr', value: 150 }]), PRIV('d'))], { now: at('2026-10-21T09:00:00Z') }))
     RT.cyclingRkeys = (S().entriesByTracker[CYCLING] || []).map((e) => e.rkey)
     RT.runningRkeys = (S().entriesByTracker[RUNNING] || []).map((e) => e.rkey)
     RT.delPublicTracker = await run(() => store.deleteTracker(trackerOf(RUNNING)))
@@ -2884,26 +2900,52 @@ if (!storeSkipped) {
   })
 
   group('the store: a re-import upserts the same rkey', () => {
-    check('the same rkey, one row; the part put again, its createdAt kept', () => {
+    check('the same rkey, one row; the part put again, its createdAt kept, stamped with the import’s time', () => {
       const r = RT.reimport
       eq(r.got, { ok: true, written: [RT.RK.c2], skipped: [], routes: 'kept' })
       eq(r.queued.map((o) => o.key).sort(), [entryKey(RT.RK.c2), partKey(RT.RK.c2)].sort())
       eq(RT.reimportRows, 1)
       const p = puts(r, PT)[0].record
-      eq([p.createdAt, p.updatedAt, p.route], ['2026-10-12T07:00:00.000Z', '2026-10-12T07:00:00.000Z', RT.privRoutes.c])
+      eq([p.createdAt, p.updatedAt, p.route], ['2026-10-12T07:00:00.000Z', '2026-10-21T09:00:00.000Z', RT.privRoutes.c])
       eq(puts(r)[0].record.backfill, true, 'the held row keeps its own flag')
     })
-    check('after routes went Public: the trimmed route in the entry, the hand note and old backfill kept, the stale part deleted', () => {
+    check('private to Public: the hand note and old backfill kept, the route kept in its part, none in the entry', () => {
       const r = RT.stale
       eq(RT.c1Before, { note: 'Felt strong', part: true })
       eq(r.got, { ok: true, written: [RT.RK.c1], skipped: [], routes: 'kept' })
       const rec = puts(r)[0].record
-      eq([rec.note, rec.backfill, rec.route], ['Felt strong', true, RT.staleRoute])
-      eq(Object.keys(rec), ['$type', 'tracker', 'trackerKind', 'date', 'startedAt', 'fields', 'route', 'visibility', 'auto', 'backfill', 'createdAt', 'note'], 'the note appended after the pinned keys')
-      eq(dels(r).map((o) => [o.rkey, o.space]), [[RT.RK.c1, PERS]])
-      eq(puts(r, PT), [])
-      eq([RT.staleParts, !!RT.staleRow?.part], [0, false])
-      ok(!JSON.stringify(r.queued).includes(RT.C1_ROUTE.polyline), 'the old private route is in no op')
+      eq([rec.note, rec.backfill, 'route' in rec], ['Felt strong', true, false])
+      eq(Object.keys(rec), ['$type', 'tracker', 'trackerKind', 'date', 'startedAt', 'fields', 'visibility', 'auto', 'backfill', 'createdAt', 'note'], 'the note appended after the pinned keys')
+      eq(rec.fields.map((f) => f.key), ['distance', 'moving', 'hr'], 'Heart rate public now: in the entry')
+      eq(dels(r), [], 'the part holding the route is never deleted')
+      const p = puts(r, PT)
+      eq(p.map((o) => o.space), [PERS])
+      eq(p[0].record, { ...RT.c1Part, fields: [], updatedAt: '2026-10-05T08:00:00.000Z' }, 'no private value left: the part put with fields: [] and its route')
+      eq([RT.staleParts, FPv.routeOf(RT.staleRow)], [1, RT.C1_ROUTE])
+      ok(!JSON.stringify(r.queued.filter((o) => !o.space)).includes(RT.C1_ROUTE.polyline), 'the private route is in no public op')
+      ok(!JSON.stringify(r.queued).includes(RT.staleRoute.polyline), 'the file’s route is written nowhere')
+    })
+    check('private to Off: each part put again with its route (Heart rate kept beside it), none deleted, no route in an entry', () => {
+      const r = RT.offReimport
+      eq(r.got, { ok: true, written: [RT.RK.c2, RT.RK.c3], skipped: [], routes: 'none' })
+      eq(dels(r), [])
+      for (const o of puts(r)) ok(!('route' in o.record) && !o.record.fields.some((f) => f.key === 'hr'), `nothing private in entry ${o.rkey}`)
+      const p2 = puts(r, PT).find((o) => o.rkey === RT.RK.c2)
+      const p3 = puts(r, PT).find((o) => o.rkey === RT.RK.c3)
+      eq([p2?.space, p2?.record.fields, p2?.record.route], [PERS, [{ key: 'hr', value: 139 }], RT.privRoutes.c])
+      eq([p3?.space, p3?.record.fields, p3?.record.route], [PERS, [], RT.privRoutes.d])
+      eq([p2.record.updatedAt, p3.record.updatedAt], ['2026-10-22T09:00:00.000Z', '2026-10-22T09:00:00.000Z'])
+      eq(RT.offRows, { c2: RT.privRoutes.c, c3: RT.privRoutes.d }, 'the store rows keep them')
+    })
+    check('Public to private: the entry put again with its public route as stored, no part made, the file’s route nowhere', () => {
+      const r = RT.pubToPriv
+      eq(r.got, { ok: true, written: [RT.RK.r2], skipped: [], routes: 'kept' })
+      eq(r.queued.map((o) => o.key), [entryKey(RT.RK.r2)])
+      eq(puts(r)[0].record.route, RT.pubRoute)
+      eq(r.said, [], 'no refusal')
+      eq(RT.pubToPrivRow?.value?.route, RT.pubRoute)
+      ok(!('part' in (RT.pubToPrivRow || {})), 'no part joined')
+      ok(!JSON.stringify(r.queued).includes(RT.privA.polyline), 'the file’s whole route is written nowhere')
     })
   })
 
@@ -2989,6 +3031,14 @@ if (!storeSkipped) {
       const r = RT.blindImport
       eq([r.got.ok, r.got.routes], [true, 'none'])
       eq(dels(r).map((o) => o.space), [PERS])
+    })
+    check('a held row whose part may be there unread: the entry alone, no route placed, the part neither put nor deleted', () => {
+      const r = RT.unknownImport
+      eq([r.got.ok, r.got.written, r.got.routes], [true, [RT.RK.c3], 'none'])
+      eq(r.queued.map((o) => o.key), [entryKey(RT.RK.c3)])
+      const rec = puts(r)[0].record
+      ok(!('route' in rec) && !rec.fields.some((f) => f.key === 'hr'), 'nothing private in the entry')
+      eq(r.said, ['Average heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.'])
     })
     check('deleteTracker: a blind part delete for each of Cycling’s rows, none for Running’s', () => {
       eq(dels(RT.delTracker).map((o) => o.rkey).sort(), [...RT.cyclingRkeys].sort())

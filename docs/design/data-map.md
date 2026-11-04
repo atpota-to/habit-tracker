@@ -284,7 +284,7 @@ entries are form rows (§1.5); P8.3's `visibility` applies per column.
 Nothing server side reads the mode: the consumer, SQL and AppView see a
 dataset.
 
-**Routes** (D-28, P8.6; being built). A workout's `routes` (`#routeSettings`,
+**Routes** (D-28, P8.6). A workout's `routes` (`#routeSettings`,
 after `sport`) is absent until its owner turns routes on in How you log it,
 then `{ visibility: 'public' }` or `{ visibility: 'private' }` (knownValues,
 no default). It is written last by `trackerDraft.js#buildFields`, kept only
@@ -294,7 +294,9 @@ read through `workout.js#routesOf` (the stored setting) and
 `fieldPrivacy.js#routeVisibility` (the effective one: null in a space).
 Duplicate keeps it; Track this too (`trackerPage.js#foreignCopy`) and a
 challenge's template drop it. A change applies to workouts written from
-then on; routes already written stay where they are.
+then on; routes already written stay where they are (a re-import of a
+workout already held keeps its route as stored, in the entry or put again
+in its part: `trackerStore#importWorkouts`).
 
 `goal` (the shared `#goal`; numbers are scaled ints):
 
@@ -347,7 +349,7 @@ without a part has no `part` key. Never print or re-put `row.value` of a row
 with a part: `publicValueOf(row)` is the stored public record, `unjoinRow(row)`
 both records.
 
-**A workout's route** (D-28, P8.6; being built) is in the entry only when
+**A workout's route** (D-28, P8.6) is in the entry only when
 it is public (`route: { polyline, trimmed }`, the first and last 500 m cut
 off before it was written). A private route is never in the entry: it is
 the part's `route: { polyline }` (whole), the part writing `fields: []`
@@ -772,7 +774,7 @@ adapter, as any measured column (a swim's or a row's metres or yards).
 workout stays one, a plain form never becomes one); the sport goes through
 like any field.
 
-**Routes and imports** (D-28, P8.6; being built; §4.10). Only an import
+**Routes and imports** (D-28, P8.6; §4.10). Only an import
 writes a route; `addRow`, `editRow` and the check-in's card never add one,
 and an edit keeps a stored route, `auto`, `startedAt` and `endedAt` as they
 were.
@@ -1709,23 +1711,35 @@ Who reads them, one line per area:
 | Exports, Agent access, MCP | `exportData.js#trackerCsv` ("moving (seconds)"), `agentInstructions.js` (a workout's sport, `moving` in whole seconds), `mcp/src/server.js` and `atproto.js` (`list_trackers` reports a workout's `entryMode` and `sport`, and its moving column as `unit: s`; `log_row`'s whole seconds) |
 | The glyph | `trackerGlyph.js#SPORT_GLYPH` (the run glyph for every sport), `draftAsTracker` and `challengeAsTracker` carry `entryMode` and `sport` |
 
-### 4.10 Routes: a workout's line, and Import from a file (P8.6, D-28; being built)
+### 4.10 Routes: a workout's line, and Import from a file (P8.6, D-28)
 
 `utils/route.js` is the route model (pure, no DOM; its only import is
 `tid.js`, so `api/og.js` can import it at the edge;
-`scripts/check-routes.mjs`). It is frozen with `workout.js`,
-`fieldPrivacy.js`, `units.js`, `figures.js` and `trackerMetrics.js`. Only
-`storedRoute` makes a route a caller writes: never build one by hand.
+`scripts/check-routes.mjs`): the geometry, the stored line, the drawing
+and the keys. `utils/routeParse.js` holds the GPX and FIT readers (pure;
+its only import is `route.js`; `check-routes`, `check-workout-import`).
+Both are frozen with `workout.js`, `fieldPrivacy.js`, `units.js`,
+`figures.js` and `trackerMetrics.js`. Only `storedRoute` makes a route a
+caller writes: never build one by hand.
 
 | Group | Exports | Notes |
 |---|---|---|
-| Constants | `ROUTE_TRIM_METRES` (500), `ROUTE_TRIM_MARGIN`, `ROUTE_JITTER_METRES`, `ROUTE_MAX_POINTS` (500), `ROUTE_MAX_CHARS` (7,200), `ROUTE_LEXICON_POINTS` (600), `ROUTE_PRECISION` (5), `OG_ROUTE_MAX_CHARS` (600), `OG_ROUTE_EXTRA_TRIM`, `IMPORT_BACKFILL_MS` (48 h), `IMPORT_ACCEPT`, `FIT_EPOCH`, `FILE_PROBLEMS` | the lexicon's `#route.polyline` maxLength is 7,200: 600 points at 12 characters each |
-| Geometry | `positions`, `haversine(a, b)`, `pathDistance(points)`, `simplify(points, { maxPoints, tolerance })` (Douglas-Peucker, the tolerance raised until it fits), `trimEnds(points, metres, { jitter })`, `clearOfEnds(points, ends, metres)` | |
-| The stored line | `storedRoute(points, visibility)` → `{ polyline, trimmed: 500 }` (`'public'`: cut 500 m along the path, then until 500 m from the original ends as the crow flies, simplified, encoded, then checked again) \| `{ polyline }` (`'private'`, whole) \| null (off, too short, or no length); `encodePolyline`, `decodePolyline`, `isRouteShape`, `isPublicRoute` | |
+| Constants | `ROUTE_TRIM_METRES` (500), `ROUTE_TRIM_MARGIN`, `ROUTE_JITTER_METRES`, `ROUTE_SPIKE_SPEED`, `ROUTE_SPIKE_METRES`, `ROUTE_SPIKE_FACTOR`, `ROUTE_SPIKE_GAP`, `ROUTE_SPIKE_SHARE`, `ROUTE_END_POINTS` (10), `ROUTE_END_SECONDS` (30), `ROUTE_MAX_POINTS` (500), `ROUTE_MAX_CHARS` (7,200), `ROUTE_LEXICON_POINTS` (600), `ROUTE_PRECISION` (5), `OG_ROUTE_MAX_CHARS` (600), `OG_ROUTE_EXTRA_TRIM`, `IMPORT_BACKFILL_MS` (48 h), `IMPORT_ACCEPT`, `SAME_WORKOUT_SECONDS` (60), `SAME_WORKOUT_RATIO` (0.02) | the lexicon's `#route.polyline` maxLength is 7,200: 600 points at 12 characters each |
+| Geometry | `positions`, `inTimeOrder(points)` (a file's segments read in time order), `haversine(a, b)`, `pathDistance(points)`, `simplify(points, { maxPoints, tolerance })` (Douglas-Peucker, the tolerance raised until it fits), `trimEnds(points, metres, { jitter })`, `despike(points)` (the bad fixes at either end dropped: a stale position, a fix before the GPS locked), `clearOfEnds(points, ends, metres)` | |
+| The stored line | `storedRoute(points, visibility)` → `{ polyline, trimmed: 500 }` (`'public'`: read in time order, a 0,0 point taken as no position, the bad end fixes dropped (`despike`), cut 500 m along the path, then until 500 m as the crow flies from every point of the first and last 10 points and 30 s (`endMarks`), simplified, encoded, then checked again) \| `{ polyline }` (`'private'`, whole) \| null (off, too short, or no length); `encodePolyline`, `decodePolyline`, `isRouteShape`, `isPublicRoute` | |
 | Drawing | `routeBounds(points)`, `projectRoute(points, { width, height, pad })` → `{ d, start, end, box, width, height, viewBox }` (equirectangular, cos(mid-latitude), aspect kept, north up); `coarseRoute(polyline, { maxPoints: 80, precision: 4, maxChars: 600 })` (the OG card's, from a stored public line, cut a little further) | |
+| Keys and times | `hash32`, `importRkey(sourceId, startedAt)` (a TID: the start's microseconds and a 10-bit clock id from the source's hash, through `tid.js#tidFrom`); `importTimes(summary, { now })` → `{ date, startedAt, endedAt, createdAt (= startedAt), backfill }`; `sameDistance(a, b, ratio)`, `sameWorkout(a, b, { seconds: 60, ratio: 0.02 })` | the same workout always gets the same rkey; imports sort by start |
+
+`utils/routeParse.js` (pure, its only import `route.js`; loaded only by the
+import: its worker, the worker's fallback in `services/routeFiles.js`, and
+`workoutImport.js` for a file's line):
+
+| Group | Exports | Notes |
+|---|---|---|
+| Constants | `FIT_EPOCH`, `FILE_PROBLEMS` | |
 | Files | `parseGpx(text)` (a tokenizer, not DOMParser: trk, trkseg, trkpt, rte, rtept, ele, time, Garmin's hr and cad, metadata), `parseFit(bytes)` (header and CRC, both endians, compressed timestamps, developer fields skipped; file_id, record, lap, session, activity; a session each a workout), `parseWorkoutFile(input)`, `sportFromFit(code)`, `fileProblemLine(name, code)` ("Couldn’t read morning.fit: it’s damaged or incomplete.") | |
-| A workout | `summarise(track, { sport })` → `{ sport, sportNamed, startedAt, endedAt, distance, moving, elevation, hr, hrMax, cadence, cadenceUnit, calories, points }` in base units; `importProblem(summary)` (`'no-start'`, `'no-figures'`); `importTimes(summary, { now })` → `{ date, startedAt, endedAt, createdAt (= startedAt), backfill }`; `sameWorkout(a, b, { seconds: 60, ratio: 0.02 })` | |
-| Keys | `hash32`, `sourceIdOf(parsed, workout)` (FIT: manufacturer, serial number and time created, else the session's start; GPX: the metadata time and the first point's time and place, hashed), `importRkey(sourceId, startedAt)` (a TID: the start's microseconds and a 10-bit clock id from the source's hash, through `tid.js#tidFrom`) | the same workout always gets the same rkey; imports sort by start |
+| A workout | `summarise(track, { sport })` → `{ sport, sportNamed, startedAt, endedAt, distance, moving, elevation, hr, hrMax, cadence, cadenceUnit, calories, points }` in base units; `importProblem(summary)` (`'no-start'`, `'no-figures'`) | |
+| Keys | `sourceIdOf(parsed, workout)` (FIT: manufacturer, serial number and time created, else the session's start; GPX: the metadata time and the first point's time and place, hashed) | |
 | Previews | `previewWorkouts(parsed, { sport, routes })` → `[{ index, summary, sourceId, rkey, problem, route }]`, `route` in the stored shape for the tracker's setting; no point, time series or name in it | `encodeFitForTest` is for check scripts and the harness only |
 
 The route parts of the other frozen cores: `workout.js` (`ROUTE_VISIBILITIES`,
@@ -2373,7 +2387,7 @@ form's, through the §4.9 models. Spec §6 "Workouts" has the words.
 | Discover: A workout, its own kind after A form (which no longer lists workouts); a workout's tile line reads "A workout" | `friendsProfile.js#DISCOVER_KINDS`, `matchesKind`, `kindWords`; `hooks/useFriendsDiscover.js`, `screens/friends/Discover.jsx` | AV |
 | New area's Running and Cycling templates, after the persona ones ("You have Running: it joins the area.") | `constants/areaTemplates.js`, `areas.js#templateDraft`, `existingForPreset`; `NewArea.jsx` | OFF |
 
-**Routes and Import from a file** (P8.6, D-28; being built; §4.10, spec §6
+**Routes and Import from a file** (P8.6, D-28; §4.10, spec §6
 "Routes"). Anything that isn't a workout with routes reads and writes as
 before.
 
@@ -2382,7 +2396,7 @@ before.
 | Routes in How you log it (settings only): Off, Public (the trim in the reader's units), A private space (where spaces work, with the not-encrypted sentence); the moved note and the unavailable note; not offered in a space or in New tracker | `trackerForm.js#routeChoice`, `setRoutes`, `routesMovedNote`, `routePublicWords`; `WorkoutEditor.jsx`, `WhoFields.jsx#RoutesChoice`; `useTrackerSettings` (`storedRoutes`, `routedCount`, `readyPrivateSpace`), `trackerDraft.js#buildFields`, `updateTracker` over `workout.js#cleanRoutes` | OFF (NET to make the personal space) |
 | The page's newest route under the head; a skeleton only while the private parts load and the tracker has an imported row | `trackerPage.js#latestRoute`; `TrackerBody.jsx#RouteHead`, `usePrivateInputLocks.js#useRouteHold` (`fieldPrivacy.js#routeHold`); `RouteFigure` | OFF |
 | History's small route on each routed row; an imported row reads "Imported" | `trackerPage.js#historyItems` (`route`, `flag`); `History.jsx` | OFF |
-| The board tile's newest route in place of its rows | `boardTiles.js#tileModel` (`chart.route`); `BoardTile.jsx` | OFF |
+| The board tile's newest route in place of its rows (on a phone a half tile keeps its figure and draws no route, as it draws no rows) | `boardTiles.js#tileModel` (`chart.route`); `BoardTile.jsx` | OFF |
 | Import in the head's back row (yours, not archived): the sheet, the files read in a worker, the workouts found with their notes, the one privacy sentence, "Import 3 runs" | `openImportSheet(trackerUri)`; `ImportSheet.jsx`, `useWorkoutImport.js`; `readWorkoutFiles`, `importCandidates`, `importRows`, `importPrivacyNote`; `heldEntryRkeys`, `useRouteWriteState`, `importWorkouts` | OFF |
 | The Friends card's and Activity's public route, after the notes | `feedService.enrichEntries`, `feedItem.js`, `friendsFeed.js#cardRoute`; `FriendCard.jsx` (`media`) | AV |
 | The summary's route under an answer's reading (yours, a private one too; an import that answered the card, D-19); the post's OG card's coarse line when exactly one shared answer has a public route | `CheckinDone.jsx` (`routeOf`, `broadcastRoute`), `shareText.js#checkinSummaryPayload`, `og.js#ogRouteParam`; `api/og.js` | OFF, NET |

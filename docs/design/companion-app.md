@@ -2,7 +2,7 @@
 
 D-28 decision 4: a native companion app (HealthKit on iOS, Health Connect on
 Android) is planned for later and is **not built**. Workouts come in today
-through GPX and FIT import in the browser (P8.6, being built: a workout's
+through GPX and FIT import in the browser (P8.6: a workout's
 page, Import). This file is the app's design, so that when it is built it
 writes exactly what the import writes and never a second copy of a workout.
 Nothing in the repo implements it; `docs/design/plan.md` lists the app itself

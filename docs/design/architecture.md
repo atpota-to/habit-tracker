@@ -309,8 +309,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     screens' models) import it, never the reverse, and `units.js` keeps its
     own copy of the sports' distance units (`SPORT_DISTANCE_UNITS`) rather
     than import it. It is frozen with the rule 11 cores (`check-workouts`).
-15. **A route is written only as `utils/route.js` stores it** (D-28, P8.6;
-    being built). A workout keeps no route until its owner turns routes on
+15. **A route is written only as `utils/route.js` stores it** (D-28, P8.6).
+    A workout keeps no route until its owner turns routes on
     (`routes.visibility`, `workout.js#routesOf`; `fieldPrivacy.js#routeVisibility`
     is the effective setting, null in a space). The one producer of a
     route a record holds is `route.js#storedRoute`: Public is `{ polyline,
@@ -331,8 +331,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `api/og.js` imports it too) and frozen with the rule 11 cores
     (`check-routes`), and so is `routeParse.js`, the readers (`parseGpx`,
     `parseFit`, `summarise`, `sourceIdOf`, `previewWorkouts`; its only import
-    `route.js`), which only the worker and its fallback import, so the app's
-    first chunk never carries them. The public trim never trusts one fix
+    `route.js`), which only the import imports (the worker, its fallback in
+    `services/routeFiles.js`, and `workoutImport.js` for a file's line,
+    `fileProblemLine`), so the app's first chunk never carries them. The public trim never trusts one fix
     for the door: it drops the bad fixes at either end (`despike`), reads the
     points in time order and cuts until the line is 500 m as the crow flies
     from every point of the first and last 10 points and 30 s.

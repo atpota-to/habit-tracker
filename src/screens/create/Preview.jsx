@@ -11,6 +11,7 @@
 import { DayBoxes, HBar, Icons, MiniBars, MiniLine, Ring, Tile, TileQuote, TileSession, TrackerRow, TrendLine } from '../../ui'
 import { goalLineFor, kindOf, previewModel, projectStepsWords, shapeOf } from '../../utils/trackerForm.js'
 import { draftAsTracker } from '../../utils/trackerGlyph.js'
+import RouteFigure from '../shared/RouteFigure.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import s from './Create.module.css'
 
@@ -157,7 +158,8 @@ function LiveChart({ model }) {
     case 'split':
       return <HBar segments={c.segments} label={c.label} />
     case 'session':
-      return <TileSession when={c.when} rows={c.rows} />
+      // As the board's tile: a workout with routes on draws its newest route.
+      return c.route ? <RouteFigure polyline={c.route.polyline} label={c.route.label} size="md" tone="tint" /> : <TileSession when={c.when} rows={c.rows} />
     case 'quote':
       return <TileQuote text={c.text} when={c.when} />
     default:

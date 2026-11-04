@@ -36,7 +36,7 @@ import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri, rkeyOfUri }
 import { cleanFieldPrivacy, hasPrivateColumns, hasPrivateRoutes, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
 import { challengeProgressFor } from '../utils/challenge.js'
 import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
-import { importTimes } from '../utils/route.js'
+import { importTimes, isRouteShape } from '../utils/route.js'
 import { areaMembers, areaPartGate, areasWith, canJoinArea, folderPartFor, folderPartOf as partOfFolder, folderPartUri, isAreaFolder, joinedOrder, partsOfGoneFolders, privateUnsavedWords, splitMembers, templateFolderMembers, templateSeedItems } from '../utils/areas.js'
 import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
 import * as spaceSvc from '../services/spaceService.js'
@@ -2846,7 +2846,8 @@ export async function deleteRow(tracker, entry) {
 // floods the feeds), its start and end, the columns the tracker has on, and
 // its route as the tracker's routes say: none when they are off, the trimmed
 // route in the public entry when Public, the route in the row's private part
-// when private (utils/fieldPrivacy.js#splitRow places it). The full track
+// when private (utils/fieldPrivacy.js#splitRow places it); a row imported
+// before keeps the route it has where it is. The full track
 // never reaches the store: a caller passes only the stored route
 // (route.js#storedRoute), and the record copies exactly { polyline, trimmed? }.
 
@@ -2915,7 +2916,9 @@ function importCell(fv, keys) {
  * when that isn't known yet (nothing is written). One state change and one
  * snapshot for the whole batch; never a post, a haptic or a toast per row.
  * A held row of this tracker keeps its hand-added note, title and photos,
- * and its own backfill flag; an rkey another tracker holds is skipped.
+ * its own backfill flag and the route it has stored, where it is (routes
+ * already written stay: a re-import after the setting moved never moves or
+ * deletes one); an rkey another tracker holds is skipped.
  */
 export async function importWorkouts(tracker, workouts, { now = new Date() } = {}) {
   const refused = (routes = 'none') => ({ ok: false, written: [], skipped: [], routes })
@@ -2963,13 +2966,24 @@ export async function importWorkouts(tracker, workouts, { now = new Date() } = {
     const held = own.find((e) => e.rkey === rkey) || null
     const heldValue = held ? publicValueOf(held) || {} : null
     const kp = knownPart(cur.uri, held || { rkey })
-    const route = w.route ?? null
+    // Routes already written stay where they are (D-28): a row's stored
+    // route (its public entry's, or its known part's) is kept as stored,
+    // wherever the routes setting points now, and the file's route is
+    // placed by the setting only for a row with none stored. A held row
+    // whose part may be there unread (the parts not read this session) may
+    // hold one: no route is placed for it, and its part is neither put nor
+    // deleted (its private values wait, said as not loaded yet).
+    const heldPublicRoute = held ? storedPublicRoute(held) : null
+    const heldPartRoute = kp && isRouteShape(kp.value?.route) ? kp.value.route : null
+    const partUnknown = !!held && !kp && state.partsAt == null && !partsUnreachable(getSpaceState())
+    const route = heldPublicRoute || heldPartRoute || partUnknown ? null : w.route ?? null
     const split = splitRow(cur, fields, { route, partWritable })
     // The record, key for key as the harness fixture writes it.
     const record = { $type: collection, tracker: cur.uri, trackerKind: 'dataset', date: times.date, startedAt: times.startedAt }
     if (times.endedAt) record.endedAt = times.endedAt
     record.fields = split.entryFields
-    if (split.entryRoute) record.route = split.entryRoute
+    const entryRoute = heldPublicRoute || split.entryRoute
+    if (entryRoute) record.route = entryRoute
     record.visibility = cur.value?.visibility || 'unlisted'
     record.auto = true
     if (held ? heldValue.backfill === true : times.backfill) record.backfill = true
@@ -2980,17 +2994,22 @@ export async function importWorkouts(tracker, workouts, { now = new Date() } = {
     if (heldValue?.title) record.title = heldValue.title
     if (Array.isArray(heldValue?.images) && heldValue.images.length) record.images = heldValue.images
     let part = null
-    if (partWritable && (split.partFields.length || split.partRoute)) {
-      part = partFor({ rkey, value: record }, split.partFields, { did, trackerUri: cur.uri, now: record.createdAt, route: split.partRoute ?? null, prior: kp?.value })
+    if (partWritable && !partUnknown && (split.partFields.length || split.partRoute || heldPartRoute)) {
+      // A new part is dated as its workout; one put again keeps its
+      // createdAt and is stamped with the import's time. A part holding a
+      // route keeps it (partFor keeps `prior`'s when `route` is left out).
+      const routeOpt = heldPartRoute ? {} : { route: split.partRoute ?? null }
+      part = partFor({ rkey, value: record }, split.partFields, { did, trackerUri: cur.uri, now: kp ? now : record.createdAt, ...routeOpt, prior: kp?.value })
     }
     const partRow = part ? partRowFor(partSpace, rkey, part, kp && spaceOf(kp) === partSpace ? kp.cid ?? null : null) : null
     // A part this row had that isn't rewritten goes (where parts can be
-    // written; elsewhere it is kept as it is). One that may exist unread is
-    // deleted blind, as deleteRow's.
+    // written; elsewhere it is kept as it is), never one holding a route the
+    // rewrite doesn't carry. One that may exist unread is deleted blind, as
+    // deleteRow's, only for a row the store doesn't hold.
     const kpSpace = kp ? spaceOf(kp) : null
-    const dropPart = partWritable && kp && (!partRow || kpSpace !== partSpace) && isPersonalSpaceUri(kpSpace, did) ? kpSpace : null
+    const dropPart = partWritable && kp && (!partRow || kpSpace !== partSpace) && isPersonalSpaceUri(kpSpace, did) && !(heldPartRoute && !partRow?.value?.route) ? kpSpace : null
     const keepPart = !partRow && !dropPart && kp ? kp : null
-    const blind = partWritable && !kp && !partRow && partsUnread ? partSpace : null
+    const blind = partWritable && !kp && !partRow && partsUnread && !partUnknown ? partSpace : null
     if (!record.fields.length && !partRow && !record.route && !keepPart) {
       skipped.push({ rkey, reason: 'invalid' })
       continue
@@ -3011,7 +3030,7 @@ export async function importWorkouts(tracker, workouts, { now = new Date() } = {
     }
     const base = held ? { ...publicRow(held), value: record } : { rkey, value: record }
     const row = partRow ? joinPart(base, partRow, cur) : keepPart ? joinPart(base, keepPart, cur) : base
-    if (route != null) {
+    if (w.route != null) {
       given++
       if (record.route || part?.route) kept++
     }
@@ -3019,7 +3038,9 @@ export async function importWorkouts(tracker, workouts, { now = new Date() } = {
     writes.push({ rkey, record, row, partRow, dropPart, blind, prior, priorRoute })
   }
   const routes = rv == null ? 'none' : rv === 'private' && !partWritable ? 'unavailable' : given && kept === given ? 'kept' : 'none'
-  if (lost.size) sayUnsavedPrivate(unsavedPrivateWords(cur, [...lost]))
+  // Where the part can be written, a value is lost only while a held row's
+  // part waits to be read; elsewhere the private space isn't available here.
+  if (lost.size) sayUnsavedPrivate(unsavedPrivateWords(cur, [...lost], partWritable ? 'loading' : 'unavailable'))
   if (!writes.length) return { ok: false, written: [], skipped, routes }
   const byRkey = new Map(writes.map((x) => [x.rkey, x.row]))
   const list = [...own.filter((e) => !byRkey.has(e.rkey)), ...byRkey.values()].sort(byEntryTime)

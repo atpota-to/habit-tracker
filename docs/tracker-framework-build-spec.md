@@ -888,7 +888,7 @@ Added after Private fields; `docs/design/decisions.md` D-28 is the decision
 the model (pure; it imports only `scale.js`, `format.js`, `duration.js`,
 `figures.js` and `units.js`, and is frozen with them, `trackerMetrics.js`,
 `fieldPrivacy.js` and `areas.js`) and `scripts/check-workouts.mjs` the
-asserted contract. Routes and GPX or FIT import (P8.6, being built) are
+asserted contract. Routes and GPX or FIT import (P8.6) are
 under Routes, at the end.
 
 - **The record.** A workout tracker is a `to.atpota.tracker.dataset` with
@@ -973,12 +973,15 @@ under Routes, at the end.
 - **Nothing server side.** The consumer, SQL and the AppView index a
   workout as the dataset it is; nothing reads the mode or the sport there.
 
-### Routes (P8.6, D-28; being built)
+### Routes (P8.6, D-28)
 
-D-28 decisions 2 to 4. `src/utils/route.js` is the model (pure; its only
-import is `tid.js`; frozen with `workout.js`, `fieldPrivacy.js`, `units.js`,
-`figures.js` and `trackerMetrics.js`), `scripts/check-routes.mjs` the
-asserted contract, `scripts/check-workout-import.mjs` the import sheet's.
+D-28 decisions 2 to 4. `src/utils/route.js` (the geometry, the trim, the
+keys; pure, its only import `tid.js`) and `src/utils/routeParse.js` (the
+GPX and FIT readers, `summarise`, `sourceIdOf`, `previewWorkouts`; pure,
+its only import `route.js`) are the model, frozen with `workout.js`,
+`fieldPrivacy.js`, `units.js`, `figures.js` and `trackerMetrics.js`;
+`scripts/check-routes.mjs` is the asserted contract,
+`scripts/check-workout-import.mjs` the import sheet's.
 Everything that isn't a workout with routes writes exactly what it did.
 
 - **`#routeSettings`** (the dataset lexicon): the record's optional
@@ -1001,11 +1004,15 @@ Everything that isn't a workout with routes writes exactly what it did.
   defines `#route`; no other tracker lexicon carries a route or
   `#routeSettings` (`validate-lexicons.js` asserts it).
 - **The stored line** is `route.js#storedRoute(points, visibility)`, the
-  only producer: Public is `{ polyline, trimmed: 500 }`, the track cut 505
+  only producer: Public is `{ polyline, trimmed: 500 }`. The points are
+  read in time order (`inTimeOrder`), a point at exactly 0,0 taken as no
+  position, and the bad fixes at either end are dropped (`despike`: a
+  stale position, a fix before the GPS locked). The track is then cut 505
   m (the trim and a 5 m margin) along the path from each end, with a 5 m
   wander filter for a watch finding satellites at the door, then cut
-  further until what is left is also that far from the original start and
-  end as the crow flies (`clearOfEnds`),
+  further until what is left is also that far, as the crow flies, from
+  every point of the first and last 10 points and 30 s (`clearOfEnds`
+  over `endMarks`; about 550 to 750 m in practice, as spec.md §6 says),
   simplified to at most 500 points (Douglas-Peucker, the tolerance raised
   until it fits) and checked again after encoding; null for a track too
   short to keep anything. A private space is `{ polyline }`, the whole
@@ -1035,7 +1042,8 @@ Everything that isn't a workout with routes writes exactly what it did.
   createdAt }` (`route.js#importTimes`: `createdAt` = `startedAt`;
   `backfill` when it started more than 48 h before the import, so an
   archive stays off the feeds), keeping a held row's note, title, photos
-  and `backfill`; an rkey another tracker holds is skipped. No `value`, so
+  and `backfill`, and its stored route where it is (a re-import never
+  moves or deletes one); an rkey another tracker holds is skipped. No `value`, so
   challenges, metrics and goals read an import as any form row; a route is
   no figure.
 - **XP.** An import is `auto`, so it scores as an automatic entry, not a
