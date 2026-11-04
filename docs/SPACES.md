@@ -231,6 +231,18 @@ never names its part (no URI, no flag, no count of private values).
 `isPartRow` ignores one that does, one kept outside a personal space, or one
 whose rkey isn't its entry's.
 
+**A workout's private route** (D-28, P8.6; being built) is in the part too.
+A workout whose routes go to A private space (the dataset's `routes: {
+visibility: 'private' }`) keeps each imported row's route only in its
+part, as `route` (`to.atpota.tracker.entry#route`: `{ polyline }`, the
+simplified line, whole and untrimmed; never the full track), after
+`fields`. A part holding only a route writes `fields: []` (`fields` stays
+required). The entry carries no route at all, and nothing in it says the
+part has one. The key order is `{ $type, entry, tracker, fields, route?,
+createdAt, updatedAt? }` (`partFor(…, { route, prior })`: leaving `route`
+out keeps the prior part's, `route: null` drops it). A public route is the
+other way: in the entry, trimmed, and never in a part.
+
 ### Writes
 
 `addRow`, `editRow` and `deleteRow` write every form row (the log sheet,
@@ -266,8 +278,18 @@ writes exactly what it always did.
 - **The part is queued after its entry** (its op's `ts` is later), so the
   drain sends the entry first and a part never names an entry the server
   hasn't been sent.
+- **Imports split the same way** (`trackerStore#importWorkouts`, P8.6):
+  each workout read from a GPX or FIT file is a form row with its own
+  deterministic rkey, split by `splitRow(tracker, fields, { route,
+  partWritable })`, which places a route in exactly one place: the entry
+  (`entryRoute`, Public and trimmed), the part (`partRoute`, private and
+  the part writable) or nowhere (`routeDropped`). Re-importing a workout
+  rewrites the same part. An edit by hand never adds, moves or re-trims a
+  route.
 - **Edits re-split by the current visibility** (`resplitRow`): the part is
-  put when its values change and deleted when the edit leaves none. A column
+  put when its values change and deleted when the edit leaves none (a part
+  holding a route is never deleted by an edit: when its last value goes
+  public, the part is put with `fields: []`, its route kept). A column
   whose visibility changes applies to rows written from then on; a row
   already written keeps its values where they are until it is edited.
 - **Why an edit can wait.** `state.partsAt` is when this session last read
@@ -346,6 +368,17 @@ the same words, and its line under the row in Trackers is left out
 (`privatePartsHold`: never a "nothing this week" over values it can't read,
 and never a wait that can't end).
 
+A workout's private routes follow the same rule (P8.6): where the part
+can't be written, an import saves **no route anywhere**, never a public one
+(`splitRow`'s `routeDropped: 'unavailable'`, `trackerStore#routeWriteState`
+`'unavailable'`), and says so where the route would have been saved: the
+import sheet, and settings' Routes, which keeps A private space marked
+unavailable with "Private spaces aren’t available here, so no route is
+saved on this device." Before the space has answered, the import waits
+("Waiting for your private space.") and writes nothing. The page draws no
+route it can't read (`routeHold`; a skeleton while the parts load, only for
+a tracker with an imported row).
+
 ### What others and the AppView see
 
 Only the entry. Someone else opening the tracker reads its public and
@@ -360,19 +393,26 @@ total is as private as its most private input (`metricVisibility`,
 public, since anyone can work it out. A challenge can't count a private
 column or a total over one (`challengeCountProblem`): such a tracker isn't
 offered to count, and one already counting stops, saying why. The consumer,
-SQL and AppView are unchanged: a part is never on the firehose.
+SQL and AppView are unchanged: a part is never on the firehose. A private
+route is never drawn for anyone but the owner (`broadcastRoute` and
+`viewerRoute` read only the public entry), so it never reaches a feed card,
+Activity, a post, an OG card's URL or the AppView's `route` column
+(`sql/026_routes.sql`, a public route's polyline only).
 
 ### Exports and MCP
 
 - **Exports.** Your data's JSON holds each entry as its public record and the
   parts beside them in `entryParts`; a tracker's JSON lists its parts in
-  `parts` by rkey; a tracker's CSV has every column (the joined rows).
+  `parts` by rkey; a tracker's CSV has every column (the joined rows). A
+  workout's public routes are in its entries and its private ones in their
+  parts; a CSV carries no route.
 - **MCP** (`mcp/`) reads and writes only the public repo. `list_trackers`
   marks a private column (`visibility: private`, `loggable: false`; an
   off-your-profile one `visibility: unlisted`, logged as usual), `log_row`
   refuses a value for a private column with an error and writes nothing, and
   `get_entries` returns only what the public entry holds, naming a dataset's
-  private columns in `privateFields`. Settings' Agent access instructions say
+  private columns in `privateFields`; a workout row's public route is its
+  `route` (the stored polyline), and a route kept in the part never is. Settings' Agent access instructions say
   the same: leave a private column out.
 
 ### Access control, not encryption
@@ -391,7 +431,8 @@ offering A private space for a column shows `SPACE_COPY.notEncrypted`.
   types, not collections.
 
 What P8.3 leaves for later is under "What's deferred": photos on private
-entries and routes.
+entries. Routes (P8.6) are in progress: a private route is the part's
+`route`, above.
 
 ## Areas (P8.4, D-27)
 
@@ -586,9 +627,12 @@ in the public record.
   says so in one line (`utils/journal.js#SPACE_PHOTOS`) beside the
   not-encrypted sentence. A private part (P8.3) carries no photos either: a
   public form's row keeps its photos on the public entry, as before.
-- **Routes** (P8.6, D-28). A workout's route kept in A private space would go
-  in the row's private part (D-26's sketch has a `route?` there); the part
-  holds only `fields` until routes are built.
+- **Routes** (P8.6, D-28): in progress. A workout's route kept in A private
+  space goes in the row's private part (`route`, whole; Private fields,
+  above), and where the space can't be written no route is saved, never a
+  public one. Routes on a tracker in a space aren't offered yet
+  (`workout.js#cleanRoutes` drops them), though a space entry is off the
+  firehose already.
 - **Cross-space search, feeds and notifications.** All of them are AppView
   features, and the AppView cannot see permissioned data.
 - **Leveling/XP from space activity.** `trackerapp_levels` sums indexed

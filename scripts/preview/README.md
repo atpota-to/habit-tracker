@@ -529,8 +529,9 @@ it has a new address. `--all --list` prints the rows without shooting them.
 `--all --spaces` and `--all --spaces off` (P8.6) shoot every row with the
 space fakes on (`-with-spaces`), or said off (`-spaces-off`); a row of the
 space's own (Resting pulse and its `/edit`, the group's descriptor, Body's
-area with its part) keeps them on either way, and the signed-out rows keep
-their names (spaces need a session). So `--all --variant routes --spaces`
+area with its part) keeps them on either way, the first-run row stays as it
+is (the space fixture's trackers would make the new account not empty), and
+the signed-out rows keep their names (spaces need a session). So `--all --variant routes --spaces`
 checks every route with Cycling's private routes read from the personal
 space, and `--all --variant routes --spaces off` every route where they
 can't be.
@@ -962,7 +963,7 @@ promotes it; every other entry row's `route` is null, and no row anywhere
 holds Cycling's private routes (Alex's), which are never in an entry.
 
 ```
-node scripts/preview/shoot.mjs --social --variant routes /friends detail:Mira/Running --size both --theme both   # a friend's public route
+node scripts/preview/shoot.mjs --social --variant routes /friends detail:Mira/Running --full --size both --theme both   # a friend's public route (her Running card under the evening check-in cards)
 node scripts/preview/shoot.mjs --social detail:Mira/Run --variant metrics --size both --theme both
 node scripts/preview/shoot.mjs --social detail:Mira/Run --variant metrics,measured --units imperial
 node scripts/preview/shoot.mjs --logged-out detail:Mira/Run detail:Run --variant metrics --verbose   # the public listRecords pages
@@ -1639,7 +1640,7 @@ node scripts/preview/shoot.mjs --variant routes detail:Running --click "Import r
 node scripts/preview/shoot.mjs --variant routes detail:Running --click "Import runs from a file" --upload scripts/preview/fixtures/run-morning.gpx \
   --click "Import 1 run" --click "Import runs from a file" --upload scripts/preview/fixtures/run-morning.gpx --tag again   # the two-pass: "Already here."
 node scripts/preview/shoot.mjs --spaces --variant routes detail:Cycling --click "Import rides from a file" --upload fixture:rides.fit --click "Import 1 ride" --writes   # the route only in the part (public: false)
-node scripts/preview/shoot.mjs --social --variant routes /friends --size both --theme both                   # Mira's public route on her card
+node scripts/preview/shoot.mjs --social --variant routes /friends --full --size both --theme both            # Mira's public route on her card (her third card: --full)
 ```
 
 Import from a file reads its files in memory (a Web Worker for a big one),

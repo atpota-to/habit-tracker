@@ -33,8 +33,9 @@ src/
     Screen.jsx          Screen (<main id="main" data-screen>), ScreenHeader, ScreenBody, Page
     RecordRoute.jsx     the record permalinks: a tracker, a challenge, an entry
                         or an area (a folder)
-    OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet and
-                        the report sheet, each in an error boundary
+    OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet,
+                        the report sheet and the import sheet, each in an
+                        error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
@@ -56,7 +57,8 @@ src/
                         open* movers that replaced uiStore's, goBack / useBack
                         (isPushed), and usePublicBack for a public page
     overlays.js         app-wide sheet and dialog state: the composer (held
-                        during a check-in), the log sheet, the report sheet
+                        during a check-in), the log sheet, the report sheet,
+                        the import sheet (openImportSheet, P8.6)
     keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
     useRouteFocus.js    focus <main> after a route change; on a POP (Back, Esc
                         out of a flow) the control that opened the page left
@@ -73,7 +75,9 @@ src/
                         .sr-focusable utilities
     <Name>.jsx + <Name>.module.css
     icons.jsx  labels.js  useIsoLayoutEffect.js
-    charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...)
+    charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...;
+                        RouteLine, a workout's route as a line with no map,
+                        P8.6)
     shell/              TabBar, Sidebar, FocusBar, navIcons.jsx
     gallery/            the dev-only gallery behind ui-gallery.html
     index.js            barrel export
@@ -86,11 +90,15 @@ src/
                         Area.jsx and AreaSheets.jsx (Add, Edit details,
                         Delete), over hooks/useArea.js
     tracker/            also game/ journal/ project/ time/ (the parts of a page
-                        that fit what it tracks), MetricTiles.jsx (its metrics
+                        that fit what it tracks; workout/ is a workout's
+                        Import from a file, ImportSheet.jsx, P8.6),
+                        MetricTiles.jsx (its metrics
                         as tiles, or rows in the inspector, P8.2) and
                         settings/ (its rows; MetricsSection.jsx and
                         MetricsEditor.jsx, the Metrics section)
-    shared/             pieces several areas draw: MissingRecord, LoadNotice, TrackerGlyph
+    shared/             pieces several areas draw: MissingRecord, LoadNotice,
+                        TrackerGlyph, RouteFigure (a stored route decoded and
+                        projected for RouteLine, in the tracker's colour)
   hooks/                kept hooks plus new view hooks (useHomeModel,
                         useCheckinFlow, useNextCheckin, useOwnRecords,
                         useLoadRetry, ...); useSignedOut (the one signed-out
@@ -112,7 +120,10 @@ src/
                         join, its private part and its words, P8.4, rule
                         13), and workout.js (a form's workout mode: the
                         sports, the known columns, moving time, a row's
-                        figure and the default metrics, P8.5, rule 14);
+                        figure and the default metrics, P8.5, rule 14),
+                        and route.js (a workout's route: GPX and FIT
+                        reading, the trim, the stored line, its projection
+                        and the import's keys, P8.6, rule 15);
                         metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and
@@ -127,7 +138,11 @@ src/
                         celebrationStore, loadErrorStore, notificationStore,
                         onboardingStore, shareStore, spaceStore; router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
-  services/             the PDS, AppView and backend calls (data-map §3)
+  services/             the PDS, AppView and backend calls (data-map §3);
+                        routeFiles.js (Import from a file's reader, P8.6)
+                        and routeParse.worker.js, the app's one Web Worker,
+                        here and not in utils/ since they touch File and
+                        Worker: the worker wraps the pure utils/route.js
   constants/            the kept vocabulary and presets (kinds.js, schemes.js,
                         spaces.js, ...) and app.js: the app's name, short
                         name, tagline and description (D-14)
@@ -292,6 +307,27 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     screens' models) import it, never the reverse, and `units.js` keeps its
     own copy of the sports' distance units (`SPORT_DISTANCE_UNITS`) rather
     than import it. It is frozen with the rule 11 cores (`check-workouts`).
+15. **A route is written only as `utils/route.js` stores it** (D-28, P8.6;
+    being built). A workout keeps no route until its owner turns routes on
+    (`routes.visibility`, `workout.js#routesOf`; `fieldPrivacy.js#routeVisibility`
+    is the effective setting, null in a space). The one producer of a
+    route a record holds is `route.js#storedRoute`: Public is `{ polyline,
+    trimmed: 500 }`, cut 500 m from each end along the path and as the
+    crow flies, and A private space is `{ polyline }`, only ever in the
+    row's part, never the entry (`fieldPrivacy.js#splitRow` places it,
+    `trackerStore#importWorkouts` writes it, `refusesEntryRoute` is the
+    backstop at enqueue). The full track (every point, its time, its heart
+    rate) lives only in memory while a file is read, in the worker
+    (`services/routeParse.worker.js`): never the store, the outbox, the
+    snapshot, localStorage, a URL, a toast or a post. Every broadcast
+    surface reads a route only through `broadcastRoute` (the public
+    entry's, routes Public in effect and trimmed), the OG card only through
+    `og.js#ogRouteParam`, and the owner's screens through `routeOf`. A
+    route is drawn only by `ui/charts/RouteLine` (through
+    `screens/shared/RouteFigure.jsx`): an SVG line, no map, nothing
+    fetched. `route.js` is pure (its only import is `tid.js`, so the edge's
+    `api/og.js` imports it too) and frozen with the rule 11 cores
+    (`check-routes`).
 
 ## Theme
 
@@ -422,14 +458,16 @@ Sheets (phone) and dialogs (desktop) are real overlays rendered in a portal
 page with the log sheet. App-wide ones are held in `app/overlays.js` and drawn
 by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
 (`openLogSheet`, `screens/log/LogSheet.jsx`), the report sheet (`openReport`,
-`screens/moderation/ReportSheet.jsx`) and the Bluesky composer
-(`app/Composer.jsx`). The store asks for the composer through
+`screens/moderation/ReportSheet.jsx`), a workout's import sheet
+(`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6) and the
+Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it
 (`holdsCompose`). Each overlay sits in an error boundary, so one that fails to
 load or draw closes with a toast instead of taking the page to its error. An
 overlay holding a draft calls `setOverlayBusy`, which defers a pending app
-update. Local sheets (adding people to a group, a screen's own confirm) are
+update (the import sheet too, while it holds workouts read from files).
+Local sheets (adding people to a group, a screen's own confirm) are
 local state in their screen; the double-stop resolver is not a sheet but a
 card on the tracker's page (`screens/tracker/time/ReconcileCard.jsx`). A
 sheet whose opener has gone when it closes gives focus to `<main>`
@@ -452,7 +490,7 @@ FocusLayout's end and scroll padding and a page's own foot
 (`app/useFocusClear.js`).
 
 Signed out (a public page) the kinds that need an account (`compose` posts,
-`log` logs, `report` is sent as you) never open: `OverlayHost` closes one at
+`log` logs, `report` is sent as you, `import` writes workouts) never open: `OverlayHost` closes one at
 once, before it draws, so a stray control can't put a sheet over a page that
 writes nothing. Behind it the store refuses every mutation with no account
 (data-map §5.7).

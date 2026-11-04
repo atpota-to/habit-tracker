@@ -801,8 +801,10 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   `TRACKER_COLLECTIONS.entryPart`, `fieldPrivacy.PART_COLLECTION`): a record,
   key `any`, required `entry` (at-uri: the public entry), `tracker` (at-uri:
   the public dataset), `fields` (at most 32 `to.atpota.tracker.entry#fieldValue`
-  refs) and `createdAt`; optional `updatedAt`. Written only into the owner's
-  personal space (`to.atpota.tracker.personal`, skey `self`), with the public
+  refs) and `createdAt`; optional `updatedAt`, and (P8.6) optional `route`
+  (a ref to `to.atpota.tracker.entry#route`: a workout's private route,
+  whole), after `fields`; a part holding only a route writes `fields: []`.
+  Written only into the owner's personal space (`to.atpota.tracker.personal`, skey `self`), with the public
   entry's rkey. The personal declaration's `collections` and
   `SPACE_COLLECTIONS[personal]` end with it; the group declaration never
   names it. The entry's own lexicon gained description notes only.
@@ -872,7 +874,9 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   private column (`visibility: 'unlisted'` to an off-your-profile one, logged
   as usual), `log_row` throws on a value for a private column before writing
   anything, and `get_entries` returns only what the public entry holds and
-  names a dataset's private columns in `privateFields`.
+  names a dataset's private columns in `privateFields`. A workout row's
+  public route (P8.6) is returned as `route`, the stored polyline (Google's
+  algorithm, precision 5, its ends already cut); a part's route never is.
 - **Nothing server side.** The consumer, SQL and the AppView are unchanged:
   a part is in a permissioned repo and never on the firehose, so they only
   ever see the entry.
@@ -884,7 +888,8 @@ Added after Private fields; `docs/design/decisions.md` D-28 is the decision
 the model (pure; it imports only `scale.js`, `format.js`, `duration.js`,
 `figures.js` and `units.js`, and is frozen with them, `trackerMetrics.js`,
 `fieldPrivacy.js` and `areas.js`) and `scripts/check-workouts.mjs` the
-asserted contract. Routes and GPX or FIT import (P8.6) are not part of it.
+asserted contract. Routes and GPX or FIT import (P8.6, being built) are
+under Routes, at the end.
 
 - **The record.** A workout tracker is a `to.atpota.tracker.dataset` with
   two optional properties after `inputMethod`: `entryMode` (`knownValues`
@@ -932,7 +937,7 @@ asserted contract. Routes and GPX or FIT import (P8.6) are not part of it.
   untouched defaults when the sport changes, keeping their keys.
 - **Entries are form rows**: `fields[]`, no `value`, a TID rkey, many a day
   (`addRow` unchanged). The entry lexicon's `startedAt` and `endedAt`
-  (already there for time sessions and game matches) are reserved for
+  (already there for time sessions and game matches) are carried by
   P8.6's imports; a manual log carries neither. `moving` is typed and read
   as a clock only in `utils/dataset.js`, gated on `isMovingField`.
 - **Units.** A workout's distance column reads by its sport: a swim's and a
@@ -967,3 +972,80 @@ asserted contract. Routes and GPX or FIT import (P8.6) are not part of it.
   templates, `persona: null`, so first run never makes them.
 - **Nothing server side.** The consumer, SQL and the AppView index a
   workout as the dataset it is; nothing reads the mode or the sport there.
+
+### Routes (P8.6, D-28; being built)
+
+D-28 decisions 2 to 4. `src/utils/route.js` is the model (pure; its only
+import is `tid.js`; frozen with `workout.js`, `fieldPrivacy.js`, `units.js`,
+`figures.js` and `trackerMetrics.js`), `scripts/check-routes.mjs` the
+asserted contract, `scripts/check-workout-import.mjs` the import sheet's.
+Everything that isn't a workout with routes writes exactly what it did.
+
+- **`#routeSettings`** (the dataset lexicon): the record's optional
+  `routes`, right after `sport`, an object requiring `visibility`
+  (`knownValues` `public`, `private`; no enum, no default). Absent means
+  off: a workout keeps no route until its owner turns routes on.
+  `trackerDraft.js#buildFields` writes it last, only for a workout outside
+  a space; the store's `workout.js#cleanRoutes(substrate, record, {
+  inSpace })` at every create and update keeps it only on a workout
+  outside a space, as exactly `{ visibility }`, and only deletes. A change
+  applies to workouts written from then on; rows already written keep
+  where their routes are. Duplicate keeps it; Track this too and a
+  challenge's `#template` drop it (the template never carries it).
+- **`#route`** (the entry lexicon): the record's optional `route`, right
+  after `fields`, an object requiring `polyline` (Google's encoded
+  polyline, precision 5, latitude first; maxLength 7,200, which is 600
+  points at 12 characters each) with one other property, `trimmed`
+  (integer, minimum 0: the metres cut from each end, present on a public
+  route). The entryPart lexicon's `route` is a ref to it. Only the entry
+  defines `#route`; no other tracker lexicon carries a route or
+  `#routeSettings` (`validate-lexicons.js` asserts it).
+- **The stored line** is `route.js#storedRoute(points, visibility)`, the
+  only producer: Public is `{ polyline, trimmed: 500 }`, the track cut 505
+  m (the trim and a 5 m margin) along the path from each end, with a 5 m
+  wander filter for a watch finding satellites at the door, then cut
+  further until what is left is also that far from the original start and
+  end as the crow flies (`clearOfEnds`),
+  simplified to at most 500 points (Douglas-Peucker, the tolerance raised
+  until it fits) and checked again after encoding; null for a track too
+  short to keep anything. A private space is `{ polyline }`, the whole
+  track simplified. A track with no length keeps no route. The full track
+  is never stored.
+- **The split.** `fieldPrivacy.js#splitRow(tracker, fields, { route,
+  partWritable })` adds exactly one of `entryRoute` (Public and trimmed),
+  `partRoute` (private and the part writable) or `routeDropped` (`'off'`,
+  `'space'`, `'untrimmed'`, `'invalid'`, `'unavailable'`); with no route
+  it is exactly P8.3's. `partFor(…, { route })` puts a private route in
+  the part (`fields: []` when it holds nothing else), `resplitRow` never
+  deletes a part holding a route, and the join leaves the part's route on
+  `row.part` (`routeOf`, the owner's reading). Every broadcast reader
+  (`broadcastValue`, `broadcastRows`, `viewerRows`, `broadcastRoute`)
+  drops a route unless routes are Public in effect and it is trimmed; the
+  enqueue backstop is `refusesEntryRoute`.
+- **Imports.** `route.js#parseGpx` and `parseFit` read a file in memory
+  (in a Web Worker, `services/routeParse.worker.js`, which hands back only
+  previews: `previewWorkouts`), `summarise` gives the row's figures in
+  base units and `workout.js#importFields` the columns the tracker has on.
+  The rkey is `importRkey(sourceIdOf(parsed, workout), startedAt)`: a TID
+  (`tid.js#tidFrom`) from the start's microseconds and a 10-bit clock id
+  from the source id's hash, so the same workout always gets the same rkey,
+  re-importing upserts and imports sort by start. `trackerStore#importWorkouts`
+  writes each as `{ $type, tracker, trackerKind: 'dataset', date,
+  startedAt, endedAt?, fields, route?, visibility, auto: true, backfill?,
+  createdAt }` (`route.js#importTimes`: `createdAt` = `startedAt`;
+  `backfill` when it started more than 48 h before the import, so an
+  archive stays off the feeds), keeping a held row's note, title, photos
+  and `backfill`; an rkey another tracker holds is skipped. No `value`, so
+  XP, challenges, metrics and goals read an import as any form row; a
+  route is no figure.
+- **The AppView.** `sql/026_routes.sql` adds a nullable `route` text column
+  to `trackerapp_entry_records` (the public route's polyline only), and the
+  consumer's entry mapping promotes `route: record?.route?.polyline` (a
+  string, else null). Apply 026 before the consumer that maps it
+  (`docs/SETUP.md`). A private route is never in an entry, so never in the
+  AppView.
+- **MCP** (`mcp/src/atproto.js`). `get_entries` returns a workout row's
+  public route as `route`, its polyline as stored; nothing else changes
+  (`log_row` never writes a route).
+- **The companion app** (planned, not built) writes the same records the
+  same way: `docs/design/companion-app.md`.

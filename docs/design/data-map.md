@@ -219,7 +219,7 @@ challenge's clone draws through `draftAsTracker(draft)` and
 | `number` | `toggle` (yes or no), `counter` (a count), `value` (an amount), `rating` (a rating); `timer` only in old records, never offer it | `unit?`, `scale` 0..6, `dimension?`, `unitOverride?` (an amount only, below), `rating?: { min, max, labels? }`, `presets?: [{ id, label, value, op: 'set'\|'add', note? }]` (max 12), `entry?: { min?, max?, step?, method?: 'manual'\|'slider'\|'dropdown'\|'cycle', options?: [{ label?, value }] }` (min/max are the guardrails, step the counter step; `method` and `options` (max 24) are declared but read by no code), `connection?` (§2.13) |
 | `time` | `clock` (a timer) | `categories: string[]` (max 64, 40 graphemes each) |
 | `list` | `note` (a line), `composer` (a page with a title and photos), `choice` (pick a word) | `vocabulary?: string[]` |
-| `dataset` | `form` (rows of fields, e.g. lifts; a workout is a form too, below) | `entryMode?: 'generic'\|'workout'` and `sport?` (a workout's, below), `fields: [{ key, label, type: 'number'\|'text'\|'choice'\|'rating'\|'duration'\|'toggle', unit?, scale?, dimension?, unitOverride?, min?, max?, labels?, vocabulary?, required?, visibility? }]` (1 to 32; `dimension` and `unitOverride` on a number column only; `visibility` below), `rollups?: [{ key, label, expr, unit?, scale?, dimension? }]` (max 16) |
+| `dataset` | `form` (rows of fields, e.g. lifts; a workout is a form too, below) | `entryMode?: 'generic'\|'workout'` and `sport?` (a workout's, below), `routes?: { visibility: 'public'\|'private' }` (a workout's routes, P8.6, below; absent = off), `fields: [{ key, label, type: 'number'\|'text'\|'choice'\|'rating'\|'duration'\|'toggle', unit?, scale?, dimension?, unitOverride?, min?, max?, labels?, vocabulary?, required?, visibility? }]` (1 to 32; `dimension` and `unitOverride` on a number column only; `visibility` below), `rollups?: [{ key, label, expr, unit?, scale?, dimension? }]` (max 16) |
 | `game` | `scorecard` (a game or match) | `format: 'solo'\|'versus'`, `entryMode?: 'generic'\|'cricket'`, `roundFields: #field[]`, `scoring?: { key, aggregation: 'sum'\|'last'\|'count'\|'mean', direction: 'high'\|'low' }`, `resultMode?: 'derived'\|'manual'\|'none'`, `rollups?` |
 | `project` | none (steps) | `milestones: [{ id, title, done?, doneAt?, trackerUri?, weight?, dueDate?, order }]` (a linked row never carries `done`), `startDate?`, `targetDate?`; no goal, no entries |
 
@@ -284,6 +284,18 @@ entries are form rows (§1.5); P8.3's `visibility` applies per column.
 Nothing server side reads the mode: the consumer, SQL and AppView see a
 dataset.
 
+**Routes** (D-28, P8.6; being built). A workout's `routes` (`#routeSettings`,
+after `sport`) is absent until its owner turns routes on in How you log it,
+then `{ visibility: 'public' }` or `{ visibility: 'private' }` (knownValues,
+no default). It is written last by `trackerDraft.js#buildFields`, kept only
+on a workout outside a space by the store's backstop
+`workout.js#cleanRoutes(substrate, record, { inSpace })` (deletes only), and
+read through `workout.js#routesOf` (the stored setting) and
+`fieldPrivacy.js#routeVisibility` (the effective one: null in a space).
+Duplicate keeps it; Track this too (`trackerPage.js#foreignCopy`) and a
+challenge's template drop it. A change applies to workouts written from
+then on; routes already written stay where they are.
+
 `goal` (the shared `#goal`; numbers are scaled ints):
 
 ```js
@@ -319,7 +331,7 @@ written**), `createdAt`.
 | `number` | `deterministicEntryRkey(trackerUri, date)`: one per day, a re-log upserts | `value` scaled int (toggle: 1 kept, 0 a recorded miss), `note?`, `auto?` (connection-derived), `backfill?` (imported history) |
 | `time` | TID | `value` = whole seconds, `startedAt`, `endedAt`, `date` = local day of `startedAt`, `choice?` = category, `note?` |
 | `list` | TID | `value: 1`, `note?`, `title?`, `choice?`, `images?: [{ image: blobRef, alt }]` (max 4) |
-| `dataset` | TID | **no `value`**, `fields: [{ key, value? \| text? \| choice? }]`, `note?`, `images?`; a workout's row is the same (its `moving` whole seconds, its `distance` metres at scale 3), and carries no `startedAt` or `endedAt` from a manual log (the lexicon's, kept for P8.6's imports) |
+| `dataset` | TID | **no `value`**, `fields: [{ key, value? \| text? \| choice? }]`, `note?`, `images?`; a workout's row is the same (its `moving` whole seconds, its `distance` metres at scale 3), and carries no `startedAt` or `endedAt` from a manual log. An imported workout (P8.6) has the rkey `route.js#importRkey(sourceId, startedAt)` (a TID from its start and its source), `startedAt`, `endedAt?`, `auto: true`, `backfill?` (it started more than 48 h before the import), `createdAt` = `startedAt`, and with routes Public `route?: { polyline, trimmed: 500 }` (`#route`: Google's encoded polyline at precision 5, at most 7,200 characters) |
 | `game` | TID, edited live | `rounds: [{ index, fields, oppFields? }]`, `startedAt`, `endedAt?` (absent = in progress), `opponent?`, `result?: 'win'\|'loss'\|'draw'`, `value?` (my total) |
 
 A "No X today" is never an entry (D-2); it lives on the check-in occurrence (§2.7).
@@ -334,6 +346,16 @@ entryFields } }`, `entryFields` being the entry's own fields as stored. A row
 without a part has no `part` key. Never print or re-put `row.value` of a row
 with a part: `publicValueOf(row)` is the stored public record, `unjoinRow(row)`
 both records.
+
+**A workout's route** (D-28, P8.6; being built) is in the entry only when
+it is public (`route: { polyline, trimmed }`, the first and last 500 m cut
+off before it was written). A private route is never in the entry: it is
+the part's `route: { polyline }` (whole), the part writing `fields: []`
+when it holds nothing else. The join leaves a private route on
+`row.part.value.route`, never in `row.value`; read it with
+`fieldPrivacy.js#routeOf(row)` (the owner's, the part's first) and, for
+anyone else, `broadcastRoute(tracker, row)` (the public entry's, routes
+Public in effect and trimmed).
 
 ### 1.6 Other records (value fields)
 
@@ -354,7 +376,7 @@ both records.
 | referral | `referrer: did, via` |
 | profile | `displayName?, description?, avatar?: blob, banner?: blob` |
 | timer | `tracker, startedAt, category?, note?` (in memory it is `runningTimer`) |
-| entryPart | `entry` (the public entry's at:// URI), `tracker` (the public dataset's), `fields: #fieldValue[]` (at most 32, the private values), `createdAt`, `updatedAt?`; only in your personal space, with the entry's rkey (P8.3; in memory `entryParts`, §1.2) |
+| entryPart | `entry` (the public entry's at:// URI), `tracker` (the public dataset's), `fields: #fieldValue[]` (at most 32, the private values; `[]` when the part holds only a route), `route?` (a workout's private route, `to.atpota.tracker.entry#route`, whole: P8.6), `createdAt`, `updatedAt?`; only in your personal space, with the entry's rkey (P8.3; in memory `entryParts`, §1.2) |
 | folderPart | `folder` (the public folder's at:// URI), `members: uri[]` (at most 1000: the area's whole order, its public members and the trackers kept in your personal space), `createdAt`, `updatedAt?`; only in your personal space, with the folder's rkey; the folder never names it (P8.4; in memory `folderParts`, §1.2, §2.6) |
 
 ---
@@ -749,6 +771,24 @@ adapter, as any measured column (a swim's or a row's metres or yards).
 `updateTracker` keeps the stored `entryMode` whatever a patch says (a
 workout stays one, a plain form never becomes one); the sport goes through
 like any field.
+
+**Routes and imports** (D-28, P8.6; being built; §4.10). Only an import
+writes a route; `addRow`, `editRow` and the check-in's card never add one,
+and an edit keeps a stored route, `auto`, `startedAt` and `endedAt` as they
+were.
+
+| Call | Does |
+|---|---|
+| `importWorkouts(tracker, workouts, { now })` async → `{ ok, written: [rkey], skipped: [{ rkey, reason: 'elsewhere' \| 'invalid', trackerUri? }], routes: 'kept' \| 'none' \| 'unavailable' \| 'loading' }` | `workouts` are `[{ rkey, startedAt, endedAt?, fields, route? }]` (`utils/workoutImport.js#importRows`; `route` already in the stored shape, never points). Each is one form row, the record key for key `{ $type, tracker, trackerKind: 'dataset', date, startedAt, endedAt?, fields, route?, visibility, auto: true, backfill?, createdAt }` (`createdAt` = `startedAt`, `route.js#importTimes`), split by `fieldPrivacy.js#splitRow` with the route: Public's trimmed route in the entry, a private one in the part, none when off; private routes where the part can't be written save no route anywhere (`routes: 'unavailable'`), and before the space has answered nothing is written (`'loading'`). A row this tracker already holds keeps its hand-added `note`, `title` and `images` and its own `backfill`; an rkey another tracker holds is skipped (`'elsewhere'`). One state change, one snapshot and one outbox batch; never a post, a toast or a haptic per row (OFF) |
+| `routeWriteState(tracker)` | where a workout's routes are written now: `null` (not a workout, routes off, or in a space), `'public'`, `'private'` (the personal space can be written), `'unavailable'` (private, and spaces don't work here or there is no personal space: no route is saved) or `'loading'` (private, the space check hasn't settled). Reads a settings draft's `routes` too |
+| `useRouteWriteState(tracker)` | the same, re-rendering when the store or the space state changes it |
+| `heldEntryRkeys()` | `Map<rkey, trackerUri>` of every entry rkey the store holds (entry rkeys are repo-wide: "Already in Running"), the same Map until the entries change |
+
+The enqueue backstop refuses a public entry gaining a route that isn't
+trimmed, or any route on a tracker whose routes aren't Public, unless it is
+exactly the route the stored entry already held
+(`fieldPrivacy.js#refusesEntryRoute`); deleting a row or a tracker deletes
+its part, a route-only part included.
 
 ### 2.11 Games
 
@@ -1317,7 +1357,8 @@ and the cold activity mapper `feedItemFromRecords`):
   substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, dimension?, unitOverride? /* a measured amount's, D-24 */,
   goal, rating /* the tracker's, from its record */, date, value,
   title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* cursor */,
-  likeCount, likedByMe, commentCount }
+  likeCount, likedByMe, commentCount,
+  route? /* a workout's PUBLIC route's polyline only (P8.6): fieldPrivacy.js#broadcastRoute over the entry's record */ }
 // myFeedItems adds: result, type ('entry'|'milestone'), rkey, total, mine: true, tracker, entry
 // runningItem: { id: `${uri}:live`, live: true, ... } (no record: no like, no reply; no caller)
 ```
@@ -1668,6 +1709,69 @@ Who reads them, one line per area:
 | Exports, Agent access, MCP | `exportData.js#trackerCsv` ("moving (seconds)"), `agentInstructions.js` (a workout's sport, `moving` in whole seconds), `mcp/src/server.js` and `atproto.js` (`list_trackers` reports a workout's `entryMode` and `sport`, and its moving column as `unit: s`; `log_row`'s whole seconds) |
 | The glyph | `trackerGlyph.js#SPORT_GLYPH` (the run glyph for every sport), `draftAsTracker` and `challengeAsTracker` carry `entryMode` and `sport` |
 
+### 4.10 Routes: a workout's line, and Import from a file (P8.6, D-28; being built)
+
+`utils/route.js` is the route model (pure, no DOM; its only import is
+`tid.js`, so `api/og.js` can import it at the edge;
+`scripts/check-routes.mjs`). It is frozen with `workout.js`,
+`fieldPrivacy.js`, `units.js`, `figures.js` and `trackerMetrics.js`. Only
+`storedRoute` makes a route a caller writes: never build one by hand.
+
+| Group | Exports | Notes |
+|---|---|---|
+| Constants | `ROUTE_TRIM_METRES` (500), `ROUTE_TRIM_MARGIN`, `ROUTE_JITTER_METRES`, `ROUTE_MAX_POINTS` (500), `ROUTE_MAX_CHARS` (7,200), `ROUTE_LEXICON_POINTS` (600), `ROUTE_PRECISION` (5), `OG_ROUTE_MAX_CHARS` (600), `OG_ROUTE_EXTRA_TRIM`, `IMPORT_BACKFILL_MS` (48 h), `IMPORT_ACCEPT`, `FIT_EPOCH`, `FILE_PROBLEMS` | the lexicon's `#route.polyline` maxLength is 7,200: 600 points at 12 characters each |
+| Geometry | `positions`, `haversine(a, b)`, `pathDistance(points)`, `simplify(points, { maxPoints, tolerance })` (Douglas-Peucker, the tolerance raised until it fits), `trimEnds(points, metres, { jitter })`, `clearOfEnds(points, ends, metres)` | |
+| The stored line | `storedRoute(points, visibility)` → `{ polyline, trimmed: 500 }` (`'public'`: cut 500 m along the path, then until 500 m from the original ends as the crow flies, simplified, encoded, then checked again) \| `{ polyline }` (`'private'`, whole) \| null (off, too short, or no length); `encodePolyline`, `decodePolyline`, `isRouteShape`, `isPublicRoute` | |
+| Drawing | `routeBounds(points)`, `projectRoute(points, { width, height, pad })` → `{ d, start, end, box, width, height, viewBox }` (equirectangular, cos(mid-latitude), aspect kept, north up); `coarseRoute(polyline, { maxPoints: 80, precision: 4, maxChars: 600 })` (the OG card's, from a stored public line, cut a little further) | |
+| Files | `parseGpx(text)` (a tokenizer, not DOMParser: trk, trkseg, trkpt, rte, rtept, ele, time, Garmin's hr and cad, metadata), `parseFit(bytes)` (header and CRC, both endians, compressed timestamps, developer fields skipped; file_id, record, lap, session, activity; a session each a workout), `parseWorkoutFile(input)`, `sportFromFit(code)`, `fileProblemLine(name, code)` ("Couldn’t read morning.fit: it’s damaged or incomplete.") | |
+| A workout | `summarise(track, { sport })` → `{ sport, sportNamed, startedAt, endedAt, distance, moving, elevation, hr, hrMax, cadence, cadenceUnit, calories, points }` in base units; `importProblem(summary)` (`'no-start'`, `'no-figures'`); `importTimes(summary, { now })` → `{ date, startedAt, endedAt, createdAt (= startedAt), backfill }`; `sameWorkout(a, b, { seconds: 60, ratio: 0.02 })` | |
+| Keys | `hash32`, `sourceIdOf(parsed, workout)` (FIT: manufacturer, serial number and time created, else the session's start; GPX: the metadata time and the first point's time and place, hashed), `importRkey(sourceId, startedAt)` (a TID: the start's microseconds and a 10-bit clock id from the source's hash, through `tid.js#tidFrom`) | the same workout always gets the same rkey; imports sort by start |
+| Previews | `previewWorkouts(parsed, { sport, routes })` → `[{ index, summary, sourceId, rkey, problem, route }]`, `route` in the stored shape for the tracker's setting; no point, time series or name in it | `encodeFitForTest` is for check scripts and the harness only |
+
+The route parts of the other frozen cores: `workout.js` (`ROUTE_VISIBILITIES`,
+`routesOf`, `cleanRoutes`, `importFields(t, summary)`: a summary's figures as
+the tracker's columns store them, only the columns it has on;
+`importSportLine` "This is a ride."; `routeLabel(t, { day, distance })`
+"Route of the run on Saturday, 10.2 km") and `fieldPrivacy.js`
+(`routeVisibility`, `hasPrivateRoutes`, `writesParts`, `splitRow`'s `route`
+option and its `entryRoute`, `partRoute` or `routeDropped`, `partFor`'s
+`route`, `resplitRow` keeping a part that holds a route, `routeOf`,
+`routeIsPrivate`, `broadcastRoute`, `viewerRoute`, `refusesEntryRoute`,
+`routeHold`, `ROUTE_HOLD_WORDS`; the broadcast readers drop a route unless
+it is public and trimmed).
+
+The import's own model is `utils/workoutImport.js` (pure;
+`scripts/check-workout-import.mjs`): `importCandidates(tracker, files, {
+held, rows, trackersByUri, now })` → `{ found, problems }` (each found
+workout's day, its row's line, its one note: "Already in Cycling.", the
+sport's line, or "Already here.", and whether it starts checked),
+`importRows(tracker, picked)` (the store's input, the route as the
+tracker's routes say now), `importPrivacyNote` and `importPrivacyLine` (the
+sheet's one sentence by `routeWriteState`), and the words (`importTitle`,
+`foundWords`, `commitWords`, `readingWords`, `importedWords`,
+`chooseWords`, `IMPORT_DESCRIPTION`, `IMPORT_WAITING_WORDS`,
+`IMPORT_NOTHING_WORDS`, `workoutProblemLine`, `importDayWords`). The files
+are read by `services/routeFiles.js#readWorkoutFiles(files, { sport,
+routes, onFile })` (which a file is by its bytes, else its extension) in a
+module Web Worker, `services/routeParse.worker.js` (only previews come
+back; where there is no Worker the same pure parser runs on the page,
+yielding between files). The settings' words are `trackerForm.js`
+(`ROUTE_CHOICES`, `routeTrimWords`, `routePublicWords`,
+`ROUTE_PRIVATE_WORDS`, `ROUTES_UNAVAILABLE_NOTE`, `ROUTES_MOVED_NOTES`,
+`routeChoice`, `setRoutes`, `routesMovedNote`).
+
+Who reads them, one line per area:
+
+| Area | Through |
+|---|---|
+| A workout's settings | `trackerForm.js#routeChoice`, `setRoutes`, `routesMovedNote`; `settings/WorkoutEditor.jsx` (in settings only), `WhoFields.jsx#RoutesChoice`; `hooks/useTrackerSettings.js` (`storedRoutes`, `routedCount`; a Save making routes private makes the personal space first) |
+| The page, History, the board tile | `trackerPage.js#latestRoute`, `historyItems`' `route` (`{ polyline, label, private }`), `boardTiles.js#tileModel`'s `chart.route`; `TrackerBody.jsx#RouteHead` (`hooks/usePrivateInputLocks.js#useRouteHold`), `History.jsx`, `trackers/BoardTile.jsx`; all through `screens/shared/RouteFigure.jsx` over `ui/charts/RouteLine` |
+| Import from a file | `app/overlays.js#openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, `hooks/useWorkoutImport.js` (`readWorkoutFiles`, `importCandidates`, `importRows`, `heldEntryRkeys`, `useRouteWriteState`, `importWorkouts`) |
+| Friends, Activity | `feedService.enrichEntries` (an item's `route`, the polyline, from the entry's `record` through `broadcastRoute`), `feedItem.js` (the same for your own items), `friendsFeed.js#cardRoute`; `FriendCard.jsx` (FeedCard's `media`) |
+| The check-in summary and its post | `CheckinDone.jsx` (an answer's route, `routeOf`; the post's from `broadcastRoute`), `shareText.js#checkinSummaryPayload` (`route` and `color` only when exactly one shown answer has a public route), `og.js#ogRouteParam` (`coarseRoute`), `api/og.js`, `api/share.js` |
+| Exports, MCP | `exportData.js` (Your data's JSON: the entries' public routes, the parts' private ones; `accountPartsHold` waits for "Cycling’s routes"; a CSV is unchanged), `mcp/src/atproto.js` (`get_entries`' `route`, a public one's polyline as stored) |
+| The AppView | `sql/026_routes.sql` (a nullable `route` text column on `trackerapp_entry_records`, the polyline only), `jetstream-consumer/src/collections.js` (`route: record?.route?.polyline` when it is a string, else null) |
+
 ---
 
 ## 5. Bootstrap, global effects, routes
@@ -1765,7 +1869,7 @@ signed out and during first run included; homes follow `architecture.md`
 | `ScrollRestoration`, `app/useRouteFocus.js` | scroll: top on a push, restored on Back. Focus (`useRouteFocus`, in Shell, FocusLayout, PublicLayout, the sign-in frame and the landing): after a route change focus moves to the new screen's `<main id="main">` unless the screen put it inside itself; Back to a page puts it on the control that opened the page you are leaving, else on `<main>`; the first page of a visit is left alone (the skip link) |
 | `app/effects/PreferencesSync.jsx` | applies `preferences` to the page, skipping repeats: theme (`app/theme.js#setTheme`), haptics (`setHapticsEnabled`). Not units: the store sets the units viewer itself, before its listeners run (§2.16) |
 | `app/effects/Toaster.jsx` + `ui/Toast` | `role="status" aria-live="polite"` in a region named "Messages", a close button, one action button (it runs, then the toast goes), error tone with an icon and words; a toast that goes with focus in it puts focus on `<main>` (an open sheet keeps it). Its timer waits while focus or the pointer is in it (`toastStore.holdToast`); one with an action lives at least 8s (`ACTION_TTL`). Above the tab bar on a phone (above a page's own foot, `--tabbar-h`, and a sticky Save), bottom right on desktop, in the band right of a column marked `data-column="main"` (`--toast-band`, at least 280px); at the top while a sheet is open on a phone; on the check-in's page, under its bar on a phone and top right beside its column on desktop. A toast pushed with `{ dismissible: false }` (`effects/useStateToast.js`: `SignInPrompt`, `LoadErrorPrompt`) has no close button and stays; while one is up the Toaster publishes their height plus the region's gap on `<html>` as `--toast-hold`, which moves the check-in's page (its sync line, then the card) down on a phone, and elsewhere `--toast-room` (from the window's bottom edge to its top, and a 16px gap; on desktop only while it reaches over the main column), which the shell's and FocusLayout's end and scroll padding take and a phone foot grows by (`--toast-foot-room`); a control focused under it is scrolled clear (`app/useFocusClear.js`) (spec §10.5) |
-| `app/OverlayHost.jsx` | draws the app-wide overlays (`app/overlays.js` kinds `compose`, `log`, `report`) and registers the composer hand-off with `state/uiStore.js`; a held one (asked for during a check-in, or over another overlay) opens at the first moment nothing holds it. An error boundary (`OverlayBoundary`) closes a sheet that fails to load (its chunk not cached, offline) or throws while drawing, with a toast ("That needs a connection the first time. Try again when you're back online." offline, else "Couldn't open that. Try again."), rather than taking the screen under it to the route's error page. Signed out (`useSignedOut`) all three kinds need an account (`NEEDS_ACCOUNT`): one asked for is never drawn and is closed at once (held ones are released first, then closed), so it holds nothing else back |
+| `app/OverlayHost.jsx` | draws the app-wide overlays (`app/overlays.js` kinds `compose`, `log`, `report` and `import`, a workout's Import from a file, P8.6: `openImportSheet(trackerUri)`, `screens/tracker/workout/ImportSheet.jsx`) and registers the composer hand-off with `state/uiStore.js`; a held one (asked for during a check-in, or over another overlay) opens at the first moment nothing holds it. An error boundary (`OverlayBoundary`) closes a sheet that fails to load (its chunk not cached, offline) or throws while drawing, with a toast ("That needs a connection the first time. Try again when you're back online." offline, else "Couldn't open that. Try again."), rather than taking the screen under it to the route's error page. Signed out (`useSignedOut`) all four kinds need an account (`NEEDS_ACCOUNT`, from `overlays.js#OVERLAY_NEEDS_ACCOUNT`): one asked for is never drawn and is closed at once (held ones are released first, then closed), so it holds nothing else back |
 | `app/effects/LevelWatcher.jsx` | waits 1500 ms for the level to settle and adopts silently (`markLevelClaimed`) only after a complete load (`loadedAt`); a rise toasts `Level N · <title>` with "See it" → achievements, then `markLevelClaimed`; never lowers `claimedLevel` |
 | `app/effects/GoalWatcher.jsx` | celebrates goal met, project 100%, toggle streak milestones, only on a real false-to-true change (first observation is silent); the pure diff is `utils/completions.js`; waits while celebrations are held |
 | `app/effects/ReconcileTimerWatcher.jsx` | one toast per conflict key `trackerUri::startedAt` ("A timer was stopped on two devices", 8 s), action Resolve opens the tracker's page with `state.focus = 'reconcile'` (the "Stopped on two devices" card); held back while that page is open, which shows the card itself |
@@ -2262,6 +2366,21 @@ form's, through the §4.9 models. Spec §6 "Workouts" has the words.
 | Export CSV ("moving (seconds)"), Agent access (the sport), the MCP server (`list_trackers` reports a workout's `entryMode` and `sport`, and its moving column as `unit: s`; `log_row`'s moving seconds) | `exportData.js#trackerCsv`, `agentInstructions.js`, `mcp/src/server.js` | |
 | Discover: A workout, its own kind after A form (which no longer lists workouts); a workout's tile line reads "A workout" | `friendsProfile.js#DISCOVER_KINDS`, `matchesKind`, `kindWords`; `hooks/useFriendsDiscover.js`, `screens/friends/Discover.jsx` | AV |
 | New area's Running and Cycling templates, after the persona ones ("You have Running: it joins the area.") | `constants/areaTemplates.js`, `areas.js#templateDraft`, `existingForPreset`; `NewArea.jsx` | OFF |
+
+**Routes and Import from a file** (P8.6, D-28; being built; §4.10, spec §6
+"Routes"). Anything that isn't a workout with routes reads and writes as
+before.
+
+| Capability | Calls | Mode |
+|---|---|---|
+| Routes in How you log it (settings only): Off, Public (the trim in the reader's units), A private space (where spaces work, with the not-encrypted sentence); the moved note and the unavailable note; not offered in a space or in New tracker | `trackerForm.js#routeChoice`, `setRoutes`, `routesMovedNote`, `routePublicWords`; `WorkoutEditor.jsx`, `WhoFields.jsx#RoutesChoice`; `useTrackerSettings` (`storedRoutes`, `routedCount`, `readyPrivateSpace`), `trackerDraft.js#buildFields`, `updateTracker` over `workout.js#cleanRoutes` | OFF (NET to make the personal space) |
+| The page's newest route under the head; a skeleton only while the private parts load and the tracker has an imported row | `trackerPage.js#latestRoute`; `TrackerBody.jsx#RouteHead`, `usePrivateInputLocks.js#useRouteHold` (`fieldPrivacy.js#routeHold`); `RouteFigure` | OFF |
+| History's small route on each routed row; an imported row reads "Imported" | `trackerPage.js#historyItems` (`route`, `flag`); `History.jsx` | OFF |
+| The board tile's newest route in place of its rows | `boardTiles.js#tileModel` (`chart.route`); `BoardTile.jsx` | OFF |
+| Import in the head's back row (yours, not archived): the sheet, the files read in a worker, the workouts found with their notes, the one privacy sentence, "Import 3 runs" | `openImportSheet(trackerUri)`; `ImportSheet.jsx`, `useWorkoutImport.js`; `readWorkoutFiles`, `importCandidates`, `importRows`, `importPrivacyNote`; `heldEntryRkeys`, `useRouteWriteState`, `importWorkouts` | OFF |
+| The Friends card's and Activity's public route, after the notes | `feedService.enrichEntries`, `feedItem.js`, `friendsFeed.js#cardRoute`; `FriendCard.jsx` (`media`) | AV |
+| The summary's route beside an answer (yours, a private one too); the post's OG card's coarse line when exactly one shared answer has a public route | `CheckinDone.jsx` (`routeOf`, `broadcastRoute`), `shareText.js#checkinSummaryPayload`, `og.js#ogRouteParam`; `api/og.js` | OFF, NET |
+| Your data's JSON (public routes in the entries, private ones in `entryParts`), the MCP server's `get_entries` (a public route's polyline) | `exportData.js`; `mcp/src/atproto.js` | |
 
 ### 6.7 Tracker settings (P4.5; the one-page create reuses the rows)
 

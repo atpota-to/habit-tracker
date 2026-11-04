@@ -1576,8 +1576,10 @@ async function main() {
   // --all --spaces [off] (P8.6: --variant routes with Cycling's parts, or
   // where spaces don't work): every row with the space fakes on, or said
   // off; a row of the space's own (Resting pulse, the group's descriptor,
-  // Body's area with its part) keeps them on either way.
-  if (opts.all && (opts.spaces || opts.spacesOff)) for (const j of jobs) if (!j.scenario.spaces) j.scenario = { ...j.scenario, spaces: opts.spaces, spacesOff: opts.spacesOff }
+  // Body's area with its part) keeps them on either way, and the first-run
+  // row stays as it is (a new account: the space fixture's trackers would
+  // make it not empty, so first run would never open).
+  if (opts.all && (opts.spaces || opts.spacesOff)) for (const j of jobs) if (!j.scenario.spaces && j.scenario.variant !== 'first-run') j.scenario = { ...j.scenario, spaces: opts.spaces, spacesOff: opts.spacesOff }
   for (const j of jobs) {
     j.scenario = { loggedOut: false, booting: false, variant: 'artboard', spaces: false, ...j.scenario, ...runFlags }
     j.name = scenarioName(j.name || nameForPath(j.path, names), j.path, j.scenario, !!j.name) + (opts.tag ? `-${opts.tag}` : '')
@@ -2036,6 +2038,13 @@ async function main() {
           // purpose).
           const busyMs = scenario.loggedOut && isPublicPath(job.path) && !holding ? 6000 : 3000
           await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs })
+          // A record permalink's /log opens the log sheet over the tracker's
+          // page, outside <main> and from a lazy chunk, so the screen can
+          // settle first under load: wait for the sheet (a tracker that
+          // can't be logged opens none, which the timeout lets through).
+          if (!scenario.loggedOut && !scenario.booting && /^\/(profile|space)\/.+\/log$/.test(job.path.split('?')[0])) {
+            await page.waitForSelector('[role="dialog"]', { state: 'visible', timeout: 10_000 }).catch(() => {})
+          }
           // --updating: the words come once the hold has lasted (ANNOUNCE_MS).
           if (opts.updating) {
             await page.waitForFunction(() => [...document.querySelectorAll('[role="status"]')].some((e) => e.textContent.includes('Updating the app')), null, {

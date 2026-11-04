@@ -1030,8 +1030,8 @@ Just you).
   kinds are, the columns from CheckboxList and Checkbox beside the column
   cards' Who can see it, and the page, the log sheet's body and the
   check-in's card from a form's own (Section, List, ListRow, Field,
-  RepeatForm, the metric tiles). Routes and GPX or FIT import are P8.6,
-  not this.
+  RepeatForm, the metric tiles). Routes and GPX or FIT import are P8.6
+  (being built): Routes, below.
   - **The sports**, in this order: Run, Ride, Swim, Walk, Hike, Row
     (`utils/workout.js#SPORTS`). Each sets a workout's words: its noun
     ("run", "runs"), its question ("Did you run today?"), its no ("No run
@@ -1204,6 +1204,91 @@ Just you).
     and Cycling ("Rides, recovery and bike upkeep": Cycling, Resting heart
     rate, Sleep and Bike maintenance, a journal). First run never makes
     them, and its Athlete persona is unchanged.
+- **Routes** (D-28 decisions 2 to 4, P8.6; being built). A workout may
+  keep where it went, as a line: off until its owner turns routes on, then
+  Public (its ends cut off first) or A private space. The line is drawn with
+  no map under it, and workouts come in from GPX and FIT files. No artboard
+  draws any of it: the Routes choice is ChoiceGroup and ChoiceCard as Who
+  can see it is, the line is `ui/charts/RouteLine` (through
+  `screens/shared/RouteFigure`), and the import sheet is a ResponsiveSheet
+  of a CheckboxList, as the log sheet is a sheet.
+  - **The record.** A route is a simplified line, never the full track: an
+    encoded polyline of at most 500 points (`route.js#storedRoute`). A
+    public route is in the entry with `trimmed: 500`, the first and last
+    500 m cut off before it is written, along the path and as the crow
+    flies from the original start and end; a track too short to keep
+    anything (about 1 km or less, or a loop that never goes 500 m from its
+    start) keeps no route. A private route is whole and only in the row's
+    part in the personal space (P8.3's `entryPart`), never in the entry.
+    Every point, its time and its heart rate stay in memory while a file
+    is read: never the outbox, the snapshot, a URL or a post. Only an
+    import writes a route; the log sheet, the check-in's card and a
+    manual log never carry one.
+  - **Settings.** How you log it ends, after the column cards, with Routes:
+    three cards, Off (the start), Public ("Routes are public for good once
+    saved. The first and last 500 m are cut off before saving.", "0.3 mi"
+    on imperial) and A private space ("Kept in your private space." and
+    the not-encrypted sentence), the last only where spaces work. Not
+    offered in New tracker, on a tracker that isn't a workout, or on a
+    tracker in a space. Saving A private space makes the personal space
+    first, as a private column does. A change applies to workouts written
+    from then on, so it is never fixed once you log; once some are saved,
+    moving off where they are says so in one line under the cards
+    ("Routes already saved stay in the public record.", "Routes already
+    saved stay in your private space."; nothing from Off). Routes kept in a
+    private space on a device where spaces don't work keep A private space,
+    marked unavailable, with "Private spaces aren’t available here, so no
+    route is saved on this device." under the cards: never read as public.
+  - **The page.** A workout with routes on draws its newest route under the
+    head, 180px high, no heading of its own (RouteLine's large size),
+    in the tracker's colour with a ring at the start and a dot at the end.
+    While the private parts load and the tracker has an imported row, a
+    block of the same box holds its place ("Loading the route"); where they
+    can't be read here, nothing. History draws a small route under each
+    row that has one, and an imported row reads "Imported" as a connected
+    one reads "Automatic". The inspector draws none. A board tile draws its
+    last day's newest row's route, when it has one, in place of the rows,
+    on the tile's tint; its words stay the rows'. Someone else's workout
+    draws no route, public or not (§10.31).
+  - **Elsewhere, a public route only.** The Friends card draws the first
+    routed item's public route after its notes, and Activity the same on
+    its card; a private route is never drawn there, yours included. The
+    check-in summary draws a workout answer's route small beside its
+    reading (yours, a private one too), and its post's OG card draws a
+    coarse copy of the route when exactly one shared answer has a public
+    one: a line in the tracker's colour beside the card's text, which
+    stays ink, no map (`docs/OG.md` "The route"). No other post or card
+    carries one.
+  - **Import from a file.** A workout of yours that isn't archived has
+    Import beside Edit in the head's back row (a workout in a space too:
+    its figures, no route); never on someone else's. It opens a sheet,
+    "Import runs" ("Import workouts" for a sport the app doesn't know),
+    "GPX or FIT files, several at once.": Choose files (then Choose more
+    files), "Reading 2 files" while they are read without freezing the
+    page, then "2 runs found" over a checkbox per workout found, its day
+    ("Sat 14", "Sat 14, 07:02" when two share it), its row's line ("10.2 km
+    · 52:10 · 5:07 /km") and, when routes are on, its route small at the
+    row's end. A row needs at most one note, and a row with one starts
+    unchecked: "This is a ride." (a file's workout of another sport; "This
+    isn’t a run." for one the app has no words for), "Already here." (this
+    tracker holds it, by its key or the same start and distance), or
+    "Already in Cycling." (another tracker holds it: it can't be picked). A
+    file that can't be read says so in a line naming it ("Couldn’t read
+    morning.fit: it’s damaged or incomplete.", "…: it isn’t a GPX or FIT
+    file.", "…: it holds no workouts."), and a workout that can't be
+    imported too ("Couldn’t import a workout in plan.gpx: it has no start
+    time."). One privacy sentence at most, by where routes go: Public's
+    words, "Routes are kept in your private space." with the not-encrypted
+    sentence, the unavailable line, or "Waiting for your private space."
+    while it hasn't answered (Import waits); routes off say nothing. The
+    foot is Cancel and "Import 3 runs", which writes the rows picked and
+    closes with "Imported 3 runs" ("Nothing was imported. Try again." when
+    nothing could be). Each workout keeps its own key, so importing it
+    again rewrites the same row, never a second one, and keeps a note, a
+    title or photos added since. A workout that started more than 48 hours
+    before the import stays off the feeds, as connected history does.
+  - **The companion app** (HealthKit, Health Connect) is planned, not
+    built: `docs/design/companion-app.md`.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
@@ -1389,6 +1474,22 @@ Just you).
   ("52:10", "1:02:05"), the one duration not written "1h 06m", so it
   reads as a pace does; a total of it (a metric tile, a board chart) is a
   duration ("6h 11m").
+- **Route words** (D-28, P8.6; §6 "Routes"). Where a route goes is said
+  where it is chosen and where a workout is imported, once, in the
+  tracker's three words and no more: Public says it is for good and what is
+  cut ("Routes are public for good once saved. The first and last 500 m
+  are cut off before saving.", the trim in the reader's units, rounded
+  down: "0.3 mi"), A private space says where ("Kept in your private
+  space.", the sheet's "Routes are kept in your private space.") with the
+  not-encrypted sentence, and a device that can't write the space says
+  that no route is saved ("Private spaces aren’t available here, so no
+  route is saved on this device."). A route is never called a map, a GPS
+  track or a location, and never encrypted. A drawing is named for its
+  workout: "Route of the run on Saturday, 10.2 km" ("Route of the ride
+  today"; "Route of the workout" for a sport the app doesn't know). The
+  import's words count in the sport's nouns ("Import runs", "2 runs
+  found", "Import 3 runs", "Imported 3 runs"), and a file is named in the
+  line that says it can't be read.
 - A setting that can't change says why ("fixed once you log").
 - Keep copy that changes what you do; cut copy that explains the design.
 
@@ -1467,6 +1568,19 @@ Just you).
   read is the field's own error, tied to it with `aria-describedby` and
   `aria-invalid` (the card's says it in an alert, naming the row when there
   are several), and the press that found it puts focus on the field.
+- A workout's Routes (§6 "Routes") is a radio group named Routes (a
+  ChoiceGroup of native radios), its one note under it (where the routes
+  already saved stay, or that none is saved here) tied to the group with
+  `aria-describedby`. A route's drawing is `role="img"` named for its
+  workout ("Route of the run on Saturday, 10.2 km"), its SVG `aria-hidden`;
+  the start and end marks differ by shape (a ring and a dot), never colour.
+  Import's name starts with its word: "Import runs from a file". In the
+  sheet the file input is hidden from the tree and reached through Choose
+  files; the body is `aria-busy` while files are read, and a polite status
+  says "Reading 2 files", then "2 runs found", which also names the
+  checkboxes' group. A row's note is part of its checkbox's description;
+  one already in another tracker is a disabled checkbox. The privacy
+  sentence describes Choose files, and a failed import is an alert.
 - Sheets and dialogs: §5.
 - A route change moves focus to the new screen's `<main>`, unless the screen
   put it on a field itself; the first page of a visit starts at the skip
@@ -2042,7 +2156,50 @@ accessibility, product and privacy, a first-time user) led to:
       fixing it for every form would change their pixels). How you log
       it's lock reads "12 entries already use it", not "12 runs". Each is
       open for the owner.
-    - **Routes and imports are P8.6.** Nothing here keeps a route or reads
-      a GPX or FIT file. A manual log asks no start time, so a workout row
-      carries no `startedAt` or `endedAt`; those stay for imports, keyed
-      by the source's own id and marked `auto` (D-28).
+    - **Routes and imports are P8.6** (§10.31). A manual log asks no
+      start time, so a workout row carries no `startedAt` or `endedAt`;
+      only imports carry them, keyed by the source's own id and marked
+      `auto` (D-28).
+31. **Routes** (P8.6, being built; §6 "Routes", §7 "Route words"). What
+    they leave open, and what the build decided for the owner to confirm:
+    - **No artboard** draws the Routes choice, a route's drawing, the page's
+      route under the head, History's small routes, the board tile's, the
+      Friends card's, the summary's or the import sheet; they are built from
+      the primitives and wait on an owner review, with their words.
+    - **A loop that passes its start again mid-way.** The trim cuts 500 m
+      along the path from each end, then keeps cutting from each end until
+      what is left is also 500 m from the original start and end as the
+      crow flies, so the stored line's ends never sit near the door. A loop
+      that comes back past the door in its middle (a figure of eight, a
+      second lap) keeps that middle: the line still passes the start, drawn.
+      Whether a public route should also cut every stretch within 500 m of
+      the start is open.
+    - **A workout in a space keeps no route in P8.6.** Routes aren't offered
+      on a tracker in a space (`workout.js#cleanRoutes` drops them there),
+      though a space entry is off the firehose already. Its import writes
+      the figures only.
+    - **The same workout in two trackers.** Entry rkeys are repo-wide, so a
+      workout imported into one tracker reads "Already in Running." in
+      another's sheet and can't be picked there. Whether it should move, or
+      be copied under another key, is open.
+    - **A hand edit keeps `auto`.** Editing an imported row by hand keeps it
+      marked as imported (History's "Imported"), where a connected entry
+      edited by hand drops `auto`. A re-import over a hand edit rewrites the
+      figures from the file but keeps the note, the title and the photos
+      added since, and the row's own `backfill`.
+    - **The OG card's line is the tracker's colour** (D-28 decision 3 draws
+      the route in its colour), over `docs/OG.md`'s older rule that a card
+      is ink and grey only; the card's text stays ink.
+    - **Someone else's tracker page draws no route**, public or not; their
+      public route is drawn on the Friends card and Activity only. Whether
+      their page should draw it is open.
+    - **The snapshot's size.** A public route in the entry and a private one
+      in the part are both in the owner's snapshot on this device (a few KB
+      each, at most 7,200 characters), so hundreds of imported workouts add
+      a few hundred KB to it. Whether old routes should be left out of the
+      snapshot and read on demand is open.
+    - **Import is an app overlay** (`import`), so a sheet holding workouts
+      read from files holds a waiting app update, as the log sheet does.
+      The page's route waits with a skeleton only while the private parts
+      load and the tracker has an imported row; any other wait draws
+      nothing in its place.

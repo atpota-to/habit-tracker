@@ -1217,6 +1217,7 @@ await check('private-fields (P8.3): a variant that brings metrics, refused with 
     ok(got.some(([n]) => n === `home${suffix}`) && got.some(([n]) => n === `tracker-run${suffix}`), `--all --spaces ${word.join('')}: named ${suffix}`)
   }
   ok(allRows('--spaces', 'off').some(([n]) => n === 'space-tracker-resting-pulse'), '--spaces off: the space’s own rows keep it on')
+  ok(allRows('--spaces').some(([n]) => n === 'first-run') && allRows('--spaces', 'off').some(([n]) => n === 'first-run'), 'the first-run row as it is (a new account)')
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shoot('--help').stdout
   ok(readme.includes('| `private-fields` |') && readme.includes('**`--spaces off`**') && readme.includes('--writes') && readme.includes('challenge:"Easy rides"') && readme.includes('detail:Mira/Swim'), 'the README has the variant, --spaces off, --writes and the shortcuts')
