@@ -151,9 +151,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-groups`, `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
   to end, a form row's part and an area's folder part both; also an import's
-  route split, the route backstop and an import's blind part deletes; a
-  part whose entry is gone kept, deleteRow never blind, the drain's order
-  and a refused write's parts), `check-moderation`,
+  route split, the route backstop, an import never deleting a part blind; a
+  part whose entry is gone kept, deleteRow never blind, the drain's order,
+  a part op's versions and a refused write's decision, each probe that
+  once lost a value by name), `check-moderation`,
   `check-sharing`, `check-referrals` (and supporters), `check-you` (You,
   settings, achievements; Your data's routes and the MCP's `get_entries`
   route),
@@ -431,9 +432,21 @@ columns are kept. The full track is never stored anywhere.
   import (P8.6) is `importWorkouts(tracker, workouts, { now })`: one state
   change, one snapshot and `enqueueBatch` (all its ops in one outbox
   transaction, through the same backstop as a single put, each part
-  stamped 1 ms after its entry); whatever the stamps, the drain sends a
-  part (a row's or an area's) only after the public write it follows and
-  drops it with a refused one (`trackerStore#drainOrder`, `partsRiding`);
+  stamped 1 ms after its entry). Every write of a row or an area queues
+  its entry (or folder) op and its part op that way, under one outbox
+  lock per tab with the drain's snapshot and its refusal decisions; an
+  entry or folder op carries `since` (the oldest write it stands for that
+  no pass has sent; one replacing an op a pass took, or whose request
+  left, `_tried`, starts its own), a part op `versions`, each tagged with
+  the `since` of the entry op queued with it. Whatever the stamps, the
+  drain sends a part (a row's or an area's) only after the public write it
+  follows; a refusal of that write puts the part op back as the newest
+  version tagged 0 (the host's part, or one written alone) or riding with
+  a write that landed, merged with any later one whose write's answer
+  never came, or deletes
+  it (`trackerStore#drainOrder`, `partDecision`; docs/SPACES.md "Writes"
+  names what can still lose a value: a second tab, a write in flight when
+  the page closed, an evicted outbox);
   `routeWriteState`/`useRouteWriteState` say where a workout's routes go
   now and `heldEntryRkeys()` which tracker holds each entry rkey (rkeys are
   repo-wide). `copyTracker` drops `routes` when its source is someone
@@ -814,10 +827,16 @@ snapshot) gates an edit that moves a private value. Deleting a row deletes
 its part only when the store holds it (never blind; its Undo puts it back),
 deleting a tracker deletes its parts, and a part whose entry is gone is kept,
 never joined and never deleted (there is no sweep: an orphaned part is
-private and read by nothing). The drain sends a part only after its entry's
-and its tracker's queued writes, never while those keep failing, and an
-entry write refused for good drops its part ops (`drainOrder`,
-`partsRiding`). Enqueue refuses a part bound anywhere but the
+private and read by nothing). Each row write queues its entry and its part
+in one outbox transaction (`enqueueBatch`), the part op's `versions`
+tagged with the entry op's `since`. The drain sends a part only after its
+entry's and its tracker's queued writes, never while those keep failing,
+and an entry write refused for good decides its live part op: the
+versions that rode with refused writes go, the newest one tagged 0 (the
+host's part, or one written alone) or riding with a write that landed is
+sent, merged with any later one whose write's answer never came
+(`drainOrder`, `partDecision`).
+Enqueue refuses a part bound anywhere but the
 personal space or an entry gaining a private value. Where spaces don't work,
 a private column's input is locked with its reason and its value is never
 written public. Names, units, goals and metrics stay in the public tracker
@@ -886,8 +905,9 @@ and `createFolder`, `createArea`, `seedArea`, `updateFolder`,
 its split; edits start from `areaMembersOf(folder).order`; `folderPartOf`,
 `areaGateFor`, `areasContaining`, `useAreaPartsState`. Deleting an area deletes
 its part where the gate is `ready` (Undo through `restoreArea`), a whole load
-sweeps parts whose folder is gone, the drain sends a part only after its
-folder's write (a refused one drops it), and enqueue refuses a folder naming a space URI or a part bound anywhere but the
+sweeps parts whose folder is gone, the folder and its part are queued in one
+outbox transaction, the drain sends a part only after its folder's write (a
+refused one decides it as a row's: `partDecision`), and enqueue refuses a folder naming a space URI or a part bound anywhere but the
 personal space. XP counts folders, never a part. Nothing server side: the
 consumer, SQL, AppView and MCP only ever see the folder. Templates:
 `constants/areaTemplates.js` (`AREA_TEMPLATES`, one per first-run persona but

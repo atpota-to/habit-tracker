@@ -833,7 +833,9 @@ try {
 // set the rows as a stale copy might leave them (a part held only in the
 // parts list, not joined into its row).
 const STORE_PATH = path.join(ROOT, 'src/state/trackerStore.js')
-const STORE_WITH_ENQUEUE = `${fs.readFileSync(STORE_PATH, 'utf8')}\nexport { enqueuePut as __checkEnqueuePut }\nexport function __checkSetRows(entriesByTracker) { set({ entriesByTracker }) }\n`
+// CHECK_SPACES_STORE names another copy of the store to bundle in its place
+// (a mutation test: each new case must fail against a store with its fix taken out).
+const STORE_WITH_ENQUEUE = `${fs.readFileSync(process.env.CHECK_SPACES_STORE || STORE_PATH, 'utf8')}\nexport { enqueuePut as __checkEnqueuePut }\nexport function __checkSetRows(entriesByTracker) { set({ entriesByTracker }) }\n`
 async function bundleStore() {
   const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB, 'src/state/spaceStore.js': SPACES_STUB, 'src/state/trackerStore.js': STORE_WITH_ENQUEUE }
   const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
@@ -936,7 +938,7 @@ async function runSweepCases(store) {
       },
     }
   }
-  const pds = { failParts: false, failGet: false, failSpace: 0, onPut: null, hideEntries: [], asked: [], writes: [], tried: [], fail: {} }
+  const pds = { failParts: false, failGet: false, failSpace: 0, onPut: null, afterPut: null, onSpacePut: null, hideEntries: [], asked: [], writes: [], tried: [], fail: {} }
   const notFound = async () => {
     throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
   }
@@ -948,7 +950,9 @@ async function runSweepCases(store) {
   // A public write the fake PDS turns down (`pds.fail[collection]`: 502 is
   // retried, 400 refused for good), noted in `tried`, never in `writes`.
   // `failSpace` fails every space write the same way (a 502: retried), and
-  // `onPut` runs while a public put is in flight (before its answer).
+  // `onPut` runs while a public put is in flight (before its answer),
+  // `afterPut` once the host has applied it (it may throw: an answer lost),
+  // `onSpacePut` while a space put is in flight.
   const refuse = (kind, a) => {
     const status = pds.fail[a.collection]
     if (!status) return
@@ -977,6 +981,7 @@ async function runSweepCases(store) {
             refuse('put', a)
             pds.writes.push(['put', null, a.collection, a.rkey])
             upsert((pub[a.collection] ||= []), a.rkey, a.record)
+            if (pds.afterPut) await pds.afterPut(a)
             return { data: {} }
           },
           createRecord: async (a) => (pds.writes.push(['put', null, a.collection, a.rkey]), { data: {} }),
@@ -988,6 +993,7 @@ async function runSweepCases(store) {
             return { data: { records: (spaces[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
           },
           putRecord: async (a) => {
+            if (pds.onSpacePut) await pds.onSpacePut(a)
             refuseSpace('put', a)
             pds.writes.push(['put', a.space, a.collection, a.rkey])
             spaces[a.space] ||= {}
@@ -1065,6 +1071,8 @@ async function runSweepCases(store) {
     pds.fail = {}
     pds.failSpace = 0
     pds.onPut = null
+    pds.afterPut = null
+    pds.onSpacePut = null
     globalThis.__onGetOp = null
     globalThis.__onDeleteOpIf = null
   }
@@ -1502,6 +1510,242 @@ async function runSweepCases(store) {
     pds.fail = {}
     await reload()
     SW.signOutDroppingAfter = outcome('r1')
+
+    // ---- a part op's versions (V1 to V5): each write a part rode with, by name
+    // (final8's probes: skeptic9 b1, b2, b3, b5, c; verify8 v8, v9). Each
+    // ends with the host's entry or part holding the value and a whole load
+    // joining it into the row.
+    const RIDE_WT = [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }, { key: 'wt', label: 'Weight', type: 'number', visibility: 'private' }]
+    const withWeight = async () => {
+      await store.updateTracker(trackerOf(RIDE), { fields: RIDE_WT })
+      await drain()
+    }
+    // Heart rate turned Public without a drain (queued, or inside a write in flight).
+    const hrPublicQueued = (uri = RIDE) => {
+      const t = trackerOf(uri)
+      return store.updateTracker(t, { fields: t.value.fields.map((f) => (f.key === 'hr' ? { ...f, visibility: 'public' } : f)) })
+    }
+    // `key`'s value for `rkey`: on the host (its entry or its part) and in the row a whole load reads.
+    const keptOf = (rkey, key = 'hr', uri = RIDE) => {
+      const host = [...(hostEntry(rkey)?.fields || []), ...(hostPart(rkey)?.fields || [])].find((f) => f.key === key)?.value ?? null
+      const row = rowOf(uri, rkey)
+      return { host, row: row?.value?.fields?.find((f) => f.key === key)?.value ?? null, joined: row?.part != null }
+    }
+    // A new row whose entry lands while its part's put keeps failing (503, retried); left offline.
+    const landedRow = async (fields) => {
+      net.onLine = false
+      const { rkey } = await store.addRow(trackerOf(RIDE), { fields, date: '2026-10-13' })
+      pds.failSpace = 503
+      await drain()
+      net.onLine = false
+      return rkey
+    }
+    // The space back, the next entry (or folder) write refused for good, then a whole load.
+    const refuseNext = async (collection = TC.entry) => {
+      pds.failSpace = 0
+      pds.fail = { [collection]: 400 }
+      await drain()
+      pds.fail = {}
+      await reload()
+    }
+    const at = (rkey) => ({ landed: !!hostEntry(rkey), partOnHost: !!hostPart(rkey), left: keysOf(rkey) })
+
+    // b1 vis: the entry landed, its part's put unsent; Heart rate turned
+    // Public and the row edited (the part op a DELETE over that put); the
+    // edit refused. The put's version rides with the landed write: sent.
+    begin()
+    await signIn()
+    let rk = await landedRow([{ key: 'km', value: 10 }, { key: 'hr', value: 150 }])
+    SW.vLanded = at(rk)
+    await hrPublicQueued()
+    await edit(rk, { note: 'windy' })
+    SW.vDeleteOverPut = { type: ops.get(partKeyOf(rk))?.type, versions: (ops.get(partKeyOf(rk))?.versions || []).map((v) => [v.type, !!v.host]) }
+    await refuseNext()
+    SW.vB1vis = keptOf(rk)
+    // b1 clear: Heart rate stays private, the edit clears it (a delete over the put).
+    begin()
+    await signIn()
+    rk = await landedRow([{ key: 'km', value: 10 }, { key: 'hr', value: 150 }])
+    await store.editRow(trackerOf(RIDE), rowOf(RIDE, rk), { fields: [{ key: 'km', value: 10 }], note: 'cleared' })
+    await refuseNext()
+    SW.vB1clear = keptOf(rk)
+    // b1 wt: two private columns, Heart rate turned Public: a smaller put ({wt}) over the put.
+    begin()
+    await signIn()
+    await withWeight()
+    rk = await landedRow([{ key: 'km', value: 10 }, { key: 'hr', value: 150 }, { key: 'wt', value: 70 }])
+    await hrPublicQueued()
+    await edit(rk, { note: 'windy' })
+    await refuseNext()
+    SW.vB1wt = { hr: keptOf(rk), wt: keptOf(rk, 'wt') }
+    // c del: the row deleted, its entry's delete refused.
+    begin()
+    await signIn()
+    rk = await landedRow([{ key: 'km', value: 10 }, { key: 'hr', value: 150 }])
+    await store.deleteRow(trackerOf(RIDE), rowOf(RIDE, rk))
+    await refuseNext()
+    SW.vCdel = { ...keptOf(rk), entry: !!hostEntry(rk) }
+    // c chain3: edit 2 (hr 160) lands too while the part's put still fails;
+    // Heart rate turned Public, edit 3 (the part a delete) refused.
+    begin()
+    await signIn()
+    rk = await landedRow([{ key: 'km', value: 10 }, { key: 'hr', value: 150 }])
+    await store.editRow(trackerOf(RIDE), rowOf(RIDE, rk), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 160 }], note: 'two' })
+    await drain()
+    net.onLine = false
+    SW.vChainLanded = { note: hostEntry(rk)?.note || null, partOnHost: !!hostPart(rk) }
+    await hrPublicQueued()
+    await edit(rk, { note: 'three' })
+    await refuseNext()
+    SW.vCchain3 = keptOf(rk)
+    // c relogin: signed out and in between (the outbox kept), then the edit refused.
+    begin()
+    await signIn()
+    rk = await landedRow([{ key: 'km', value: 10 }, { key: 'hr', value: 150 }])
+    await signIn()
+    net.onLine = false
+    await hrPublicQueued()
+    await edit(rk, { note: 'windy' })
+    await refuseNext()
+    SW.vCrelogin = keptOf(rk)
+    // c import: a workout imported (Heart rate private), its parts' puts
+    // failing; Heart rate turned Public; the same file imported again, refused.
+    begin()
+    const CYC3 = `at://${ME}/${TC.dataset}/cyc3`
+    pub[TC.dataset].push(['cyc3', { ...cycRec, name: 'Cycling 3', routes: undefined, fields: WK.workoutColumns('ride').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f)) }])
+    await signIn()
+    const W3 = RO.importRkey('fit:c3', '2026-10-12T07:00:00.000Z')
+    const file3 = [{ rkey: W3, startedAt: '2026-10-12T07:00:00.000Z', endedAt: '2026-10-12T08:10:00.000Z', fields: [{ key: 'distance', value: 24300000 }, { key: 'moving', value: 3720 }, { key: 'hr', value: 139 }] }]
+    net.onLine = false
+    await store.importWorkouts(trackerOf(CYC3), file3, { now: new Date('2026-10-20T09:00:00Z') })
+    pds.failSpace = 503
+    await drain()
+    net.onLine = false
+    SW.vImportLanded = at(W3)
+    await hrPublicQueued(CYC3)
+    await store.importWorkouts(trackerOf(CYC3), file3, { now: new Date('2026-10-21T09:00:00Z') })
+    await refuseNext()
+    SW.vCimport = keptOf(W3, 'hr', CYC3)
+    // b2 two: the edit (Heart rate turned Public, a note) made while the
+    // part's first put is in flight (it lands): the new part op's versions
+    // are tagged with the edit's entry write, not the part op it replaced;
+    // that edit refused.
+    begin()
+    await signIn()
+    await withWeight()
+    net.onLine = false
+    rk = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }, { key: 'wt', value: 70 }], date: '2026-10-13' })).rkey
+    let inFlight = false
+    pds.onSpacePut = async (a) => {
+      if (inFlight || a.collection !== TC.entryPart || a.rkey !== rk) return
+      inFlight = true
+      await hrPublicQueued()
+      await edit(rk, { note: 'windy' })
+      pds.fail = { [TC.entry]: 400 }
+    }
+    await drain()
+    await drain()
+    pds.onSpacePut = null
+    pds.fail = {}
+    await reload()
+    SW.vB2two = { hr: keptOf(rk), wt: keptOf(rk, 'wt') }
+    // b5 refuse2: superseded, then refused again: edit 1 (wt 71) refused
+    // while edit 2 (Heart rate turned Public, a note) waits behind it, then
+    // edit 2 refused: the part the host has stays exactly as it was.
+    begin()
+    await signIn()
+    await withWeight()
+    net.onLine = false
+    rk = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }, { key: 'wt', value: 70 }], date: '2026-10-13' })).rkey
+    await drain()
+    net.onLine = false
+    await store.editRow(trackerOf(RIDE), rowOf(RIDE, rk), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }, { key: 'wt', value: 71 }] })
+    let edit2 = false
+    pds.onPut = async (a) => {
+      if (edit2 || a.collection !== TC.entry || a.rkey !== rk) return
+      edit2 = true
+      await hrPublicQueued()
+      await edit(rk, { note: 'windy' })
+    }
+    pds.fail = { [TC.entry]: 400 }
+    pds.writes.length = 0
+    await drain()
+    await drain()
+    pds.onPut = null
+    pds.fail = {}
+    await reload()
+    SW.vB5 = { hr: keptOf(rk), wt: keptOf(rk, 'wt'), partSent: sentFor(rk).some(([, c]) => c === TC.entryPart) }
+    // b3 direct: a pass started while the edit is being queued (inside its
+    // read of the outbox) sees the edit's entry op and part op together or not at all.
+    begin()
+    await signIn()
+    await hrPublic()
+    let started = false
+    globalThis.__onGetOp = async (key) => {
+      if (started || key !== partKeyOf('r1')) return
+      started = true
+      store.flush()
+      await new Promise((r) => setTimeout(r, 30))
+    }
+    pds.fail = { [TC.entry]: 400 }
+    await edit('r1', { note: 'windy' })
+    await settle()
+    await new Promise((r) => setTimeout(r, 250))
+    globalThis.__onGetOp = null
+    pds.fail = {}
+    await reload()
+    SW.vB3 = keptOf('r1')
+    // v8: a pass whose snapshot is taken the moment the edit's entry op is
+    // in the outbox (an IndexedDB transaction is atomic: a pass reads all of
+    // one or none) holds its part op too.
+    begin()
+    await signIn()
+    await hrPublic()
+    let armed = true
+    let passP = null
+    const set0 = ops.set
+    ops.set = function (k, v) {
+      const r = set0.call(this, k, v)
+      if (armed && v?.collection === TC.entry && v?.type === 'put' && v?.rkey === 'r1') {
+        armed = false
+        queueMicrotask(() => (passP = store.flush()))
+      }
+      return r
+    }
+    pds.fail = { [TC.entry]: 400 }
+    try {
+      await edit('r1', { note: 'one' })
+      await passP
+      await settle()
+    } finally {
+      ops.set = set0
+    }
+    SW.vV8pass = { left: keysOf('r1'), partOnHost: !!hostPart('r1') }
+    pds.fail = {}
+    await drain()
+    await reload()
+    SW.vV8 = keptOf('r1')
+    // v9 note: a new row's entry put lands but its answer is lost (a 502
+    // after the host wrote it), so the pass stops before the part; a note
+    // edited, refused. The lost answer may have landed: the edit starts its
+    // own since and the part's put is still sent.
+    begin()
+    await signIn()
+    net.onLine = false
+    rk = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }], date: '2026-10-13' })).rkey
+    let lost9 = true
+    pds.afterPut = async (a) => {
+      if (!lost9 || a.collection !== TC.entry || a.rkey !== rk) return
+      lost9 = false
+      throw xrpcError(502, 'Bad gateway')
+    }
+    await drain()
+    net.onLine = false
+    pds.afterPut = null
+    SW.vV9lost = at(rk)
+    await edit(rk, { note: 'windy' })
+    await refuseNext()
+    SW.vV9 = keptOf(rk)
 
     // ---- an import never deletes a part it doesn't hold (as deleteRow): the
     // parts unread, a workout's entry gone with its part left on the host,
@@ -3926,14 +4170,20 @@ if (!storeSkipped) {
       eq(SW.coalescedOps, { part: 'delete', sameOp: true, older: true, since: true }))
     check('…refused: the part’s delete is never sent, the part and the row keep the value', () => eq(SW.coalescedDelete, kept150))
     check('…the same through a retried failure (502, an edit coalescing it, then 400)', () => eq(SW.retriedDelete, kept150))
-    check('a part put riding with a coalesced, refused write is dropped: the stored value stays', () => eq(SW.retriedPut, kept150))
+    // Changed on purpose (V5): the first edit's put failed with a 502, which
+    // may have landed, so the second edit starts its own since; when that one
+    // is refused, the part put riding with the first is kept and sent.
+    check('a part put riding with a write whose answer never came (a 502: it may have landed), the next edit refused: the part put is kept and sent', () =>
+      eq(SW.retriedPut, { sent: [['put', PT]], host: [{ key: 'hr', value: 199 }], hr: 199, joined: true, left: 0 }))
     check('a new row’s entry landed, its part’s put retried', () => eq(SW.landedFirst, { entry: true, part: false, left: [PT] }))
-    check('…an edit coalescing into that part, its entry put refused: the part is still sent (never dropped), the row whole', () =>
-      eq(SW.landedThenRefused, { sent: [['put', PT]], host: [{ key: 'hr', value: 188 }], hr: 188, joined: true, left: 0 }))
+    // Changed on purpose (V1, V2): the refused edit's version (188) goes; the
+    // one riding with the write that landed (177) is what is sent.
+    check('…an edit coalescing into that part, its entry put refused: the part is sent as it rode with the landed write, the row whole', () =>
+      eq(SW.landedThenRefused, { sent: [['put', PT]], host: [{ key: 'hr', value: 177 }], hr: 177, joined: true, left: 0 }))
     check('the same edit made while the entry put is in flight (it lands, the part’s put retried)', () =>
       eq(SW.inFlightLanded, { entry: [{ key: 'km', value: 43 }], part: null, left: [E, PT] }))
-    check('…then that edit’s entry put refused: the part is still sent, the row whole', () =>
-      eq(SW.inFlightRefused, { sent: [['put', PT]], host: [{ key: 'hr', value: 188 }], hr: 188, joined: true, left: 0 }))
+    check('…then that edit’s entry put refused: the part is sent as it rode with the landed write, the row whole', () =>
+      eq(SW.inFlightRefused, { sent: [['put', PT]], host: [{ key: 'hr', value: 177 }], hr: 177, joined: true, left: 0 }))
     check('superseded (edited again while the refused put is in flight): that pass neither sends nor drops the part’s delete', () =>
       eq(SW.supersededPass, { sent: [], left: [E, PT], host: [{ key: 'hr', value: 150 }] }))
     check('…the newer write refused too: the delete goes with it, the value kept', () => eq(SW.supersededRefused, kept150))
@@ -3955,6 +4205,42 @@ if (!storeSkipped) {
     })
     check('…so once the parts are read the part joins the imported row, its value whole', () =>
       eq(SW.importKept, { host: [{ key: 'hr', value: 152 }], entry: true, joined: true, hr: 152 }))
+  })
+}
+if (!storeSkipped) {
+  const E = TC.entry
+  const PT = TC.entryPart
+  group('the store: a part op’s versions, write by write (every probe that lost a value, by name)', () => {
+    const v150 = { host: 150, row: 150, joined: true }
+    check('a new row’s entry landed, its part’s put retried (a 503)', () => eq(SW.vLanded, { landed: true, partOnHost: false, left: [PT] }))
+    check('…Heart rate turned Public and the row edited: the part op a delete keeping the put’s version (the one before it, the host’s none, pruned: the write it rode with landed)', () =>
+      eq(SW.vDeleteOverPut, { type: 'delete', versions: [['put', false], ['delete', false]] }))
+    check('b1 vis: that edit refused: the put that rode with the landed entry is sent, the row joins it', () => eq(SW.vB1vis, v150))
+    check('b1 clear: the edit clears Heart rate (a delete over the put), refused: the put is sent', () => eq(SW.vB1clear, v150))
+    check('b1 wt: two private columns, Heart rate turned Public (a smaller put over the put), refused: both values kept', () =>
+      eq(SW.vB1wt, { hr: v150, wt: { host: 70, row: 70, joined: true } }))
+    check('c del: the row deleted, its entry’s delete refused: the entry stays and the put is sent beside it', () => eq(SW.vCdel, { ...v150, entry: true }))
+    check('c chain3: edit 2 (160) landed with the part still failing, edit 3 (a delete) refused: the part as edit 2 left it', () => {
+      eq(SW.vChainLanded, { note: 'two', partOnHost: false })
+      eq(SW.vCchain3, { host: 160, row: 160, joined: true })
+    })
+    check('c relogin: signed out and in between (nothing known of the landed write): the edit refused, the put still sent', () => eq(SW.vCrelogin, v150))
+    check('c import: an imported workout’s entry landed, its part failing; the same file again (a delete) refused: the part is sent', () => {
+      eq(SW.vImportLanded, { landed: true, partOnHost: false, left: [PT] })
+      eq(SW.vCimport, { host: 139, row: 139, joined: true })
+    })
+    check('b2 two: the edit made while the first part put is in flight, its versions tagged with its own entry write, refused: the part as it landed', () =>
+      eq(SW.vB2two, { hr: v150, wt: { host: 70, row: 70, joined: true } }))
+    check('b5 refuse2: refused while a newer edit waits, then that one refused: the host’s part exactly as it was, nothing sent', () =>
+      eq(SW.vB5, { hr: v150, wt: { host: 70, row: 70, joined: true }, partSent: false }))
+    check('b3 direct: a pass started inside the edit’s enqueue, the edit refused: the value kept', () => eq(SW.vB3, v150))
+    check('v8: a pass snapshotting the outbox the moment the entry op is in it holds the part op too; refused, the value kept', () => {
+      eq(SW.vV8pass, { left: [], partOnHost: true })
+      eq(SW.vV8, v150)
+    })
+    check('v9 note: an entry put that landed with its answer lost (a 502) stays taken: its part not sent yet', () =>
+      eq(SW.vV9lost, { landed: true, partOnHost: false, left: [E, PT] }))
+    check('…a note edited and refused: the part put is sent, the row joins it', () => eq(SW.vV9, v150))
   })
 }
 group('copy (spec §7, the honesty rule)', () => {

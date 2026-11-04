@@ -400,7 +400,7 @@ means it returns a Promise. Every write is OFF unless marked NET.
 | `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
 | `load()` async | reads every collection in parallel. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles, resolves a pending referrer and forward-syncs connected trackers. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load (pull to refresh) | NET |
-| `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good decides that rkey's part ops before it is itself dropped (`partsRiding`: every part delete is dropped, a part put is dropped when every write it carries came at or after the refused op's oldest unsent one, its `since`, else it is sent; while a newer write of the record is queued they wait for the next pass); a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
+| `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good decides that rkey's live part op before it is itself dropped (`partDecision`: the part op's versions riding with refused writes go, and it is put back as the newest left that is tagged 0 (the host's part, or one written alone) or rode with a write this tab saw land, with any later put whose write's answer never came merged over it, or deleted when that is the host's part already; while a newer write of the record is queued it waits for the next pass); a retried failure leaves that op taken (`_tried`: it may have landed), so an edit over it starts its own `since`; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
 | `syncConnectedTracker(t, { history = false })` async → `{ ok, capped?, changed? }` | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker | NET |
 | `startForegroundResync()`, `useForegroundResync()` | §1.3 | |
 
@@ -760,20 +760,31 @@ splits:
   part whose entry is gone is kept after a whole load, never joined and
   never deleted (no sweep: an orphaned part is private and read by
   nothing). `deleteTracker` deletes every part naming the tracker.
+- Each writer queues a row's entry op and its part op in one outbox
+  transaction (`trackerStore#enqueueBatch`: `addRow`, `editRow`,
+  `deleteRow`, `restoreEntry`, `importWorkouts`, `deleteTracker`; an
+  area's folder and part in `createFolder`, `writeArea`, `deleteFolder`,
+  `restoreArea`), under one outbox lock per tab with the drain's snapshot
+  and its refusal decisions. An entry (or folder) op carries `since`, the
+  oldest write it stands for that no pass has sent (an op replacing one a
+  pass in this tab took, or whose request left, starts its own); a part op
+  carries `versions`, oldest first, each tagged with the `since` of the
+  entry op queued with it (0 for a part written alone, or the part the
+  host had when the op was first queued).
 - The drain (`trackerStore#drainOrder`) sends a part op after every queued
   op on its public entry and on the tracker it names (an area's part after
   its folder's), whatever their stamps, and never while that write keeps
   failing. An entry (or folder) write refused for good decides that rkey's
-  part ops from the pass's snapshot, before the refused op leaves the
-  outbox (`partsRiding`): every part delete is dropped, a part put is
-  dropped only when every write it carries came at or after the refused
-  op's oldest unsent write (`since`, kept on each entry, folder and part
-  op when an edit coalesces into it; an entry op replacing one a pass in
-  this tab already took starts its own), any other is sent, and while a
-  newer write of the record is queued none is sent or dropped that pass.
-  The reload shows the row as the host has it: at worst a stale part, not
-  a lost value (but for two tabs draining one outbox at once:
-  `docs/SPACES.md`).
+  live part op before the refused op leaves the outbox (`partDecision`):
+  the versions tagged at or after its `since` (or with a write this tab
+  saw refused) go; the newest left that is tagged 0 or rode with a write
+  this tab saw land is sent, with the fields of any later put whose
+  write's answer never came merged over it (a later delete skipped); the
+  op is deleted when that is the host's part already. While a newer write
+  of the record is queued, nothing is sent or changed that pass. The
+  reload shows the row as the host has it: at worst a stale part, not a
+  lost value (but for a second tab draining one outbox at once, a write in
+  flight when the page closed, an evicted outbox: `docs/SPACES.md`).
 - `importWorkouts` deletes only a part the store holds, never one blind;
   a part it doesn't hold is left, an orphan kept and ignored.
 - A form with no private column, and a tracker in a space, writes exactly as

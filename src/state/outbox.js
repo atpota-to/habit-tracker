@@ -3,7 +3,11 @@
 // op on the same record overwrites the older one — automatic coalescing with
 // last-write-wins semantics (e.g. ten rapid milestone toggles → one op). Each
 // op also carries a unique `id`, so the drain can tell the op it wrote from a
-// newer one that replaced it mid-write (deleteOpIf).
+// newer one that replaced it mid-write (deleteOpIf). The store stamps what a
+// replaced op stood for onto the op replacing it before it calls addOp or
+// addOps (an entry's or folder's `since`, a private part's `versions`:
+// trackerStore#stampOps, docs/SPACES.md "Writes"), so one write's ops go in
+// one addOps transaction.
 //
 // Substrate-recut cutover: the DB name is bumped to `-v2` so the fresh DB starts
 // empty. The outbox is keyed only by `did`; a code deploy alone never drains it,

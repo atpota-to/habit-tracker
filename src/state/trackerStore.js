@@ -32,7 +32,7 @@ import { sendComposedPost } from '../services/postService.js'
 import { accountabilityPost } from '../utils/shareText.js'
 import { logShareFigure } from '../utils/shareLog.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
-import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
+import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, buildSpaceUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
 import { cleanFieldPrivacy, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
 import { challengeProgressFor } from '../utils/challenge.js'
 import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
@@ -310,6 +310,9 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _partsSwept.clear()
   _folderPartsSwept.clear()
   _sent.clear()
+  _tried.clear()
+  _landed.clear()
+  _refusedSince.clear()
   _dropped = { id: 0, count: 0, uris: [] }
   retries = 0
   initCheckinDevice(null)
@@ -1300,7 +1303,7 @@ export function flush() {
 // keeps its place (a stable reorder: a part waiting on a later op goes just
 // after it, parts waiting on the same op in their own order). The drain
 // stops at a retried failure, so a part is never sent while the write it
-// follows is unsent, and a refused one decides its parts (partsRiding).
+// follows is unsent, and a refused one decides its parts (partDecision).
 const AT_URI_RE = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
 function partFollows(op) {
   if (op.collection === C_.folderPart) return [outbox.opKey(op.did, C_.folder, op.rkey)]
@@ -1326,32 +1329,188 @@ function drainOrder(ops) {
   })
   return out
 }
-// What a refused public write does to its parts. The rule is never to lose
-// a private value; a stale part (an old value kept beside the entry the
-// host still has) or an orphan (a part whose entry never landed) is the
-// accepted cost. So, for `op`, a public entry or folder write the server
-// refused for good, and `parts`, the same rkey's part ops in the personal
-// space in this pass's snapshot (partOpsOf):
-//   - every part DELETE goes, whatever its age: the host keeps the entry
-//     (or folder) as it was, so the part it has stays beside it; dropping a
-//     delete can only leave a stale part, never lose a value;
-//   - a part PUT goes when every write it carries came at or after the
-//     oldest unsent write the refused op carried (`since`, sinceFor): it
-//     rode with writes that were all refused. One carrying an older write
-//     (its entry landed, then the part's own write failed and an edit
-//     coalesced into it) is still sent: dropping it would lose that value.
-// The drain asks this only when no newer write of the record is queued; one
-// that is (`superseded`) decides the parts on a later pass instead.
+// ---- a refused write and its private parts (D-26, D-27) ----
+// The rule is never to lose a private value; a stale part (an old value
+// kept beside the entry the host has) or an orphan (a part whose entry
+// never landed) is the accepted cost.
+//
+// A part op (a row's to.atpota.tracker.entryPart, an area's
+// to.atpota.tracker.folderPart, put or delete) carries `versions`, oldest
+// first, each { tag, type, record? }: what the part was to be beside each
+// public write it rode with. The op's own type and record are its newest
+// version. A version's `tag` is the `since` of the entry (or folder) op
+// queued WITH it, in the same outbox transaction (stampOps): never one it
+// inherits from the part op it replaces, whose versions it keeps. Tag 0
+// rides with nothing that can be refused: a part written alone (an area's
+// order, a sweep's delete), or the part the host had when the op was
+// first queued (`host: true`, the writer's `base`: none for a new row).
+//
+// When the server refuses an entry or folder op for good (`since` s) and no
+// newer write of it is queued, its live part op is decided (partDecision):
+// the versions tagged at or after s rode with refused writes and go, and so
+// do those of a write this tab saw refused while a newer one was queued
+// (_refusedSince). Of what remains, the newest version whose write this tab
+// saw land (_landed), or tagged 0, is what the host's part should be beside
+// the host's entry. A version after it rode with a write whose answer this
+// tab never saw (a retried failure, or a write from before a reload): it
+// may have landed or not, so the part sent keeps every value either way,
+// the known version's fields with each later put's over them (mergePart),
+// a later delete skipped. Sending what the host already has is no write.
+//
+// What this can't see: a second tab's passes (not in _sent, _tried or
+// this tab's lock), and an entry write in flight when the page closed:
+// after the reload it reads as never sent, so an edit over it carries its
+// `since` and the edit's refusal takes the versions that rode with it too
+// (were it on the host, the part beside it would be the older one).
+const PARENT_OF_PART = { [C_.entryPart]: C_.entry, [C_.folderPart]: C_.folder }
 const partCollectionOf = (op) => (op.space ? null : op.collection === C_.entry ? C_.entryPart : op.collection === C_.folder ? C_.folderPart : null)
+const personalSpaceOf = (d) => buildSpaceUri(d, SPACE_TYPES.personal, 'self')
 function partOpsOf(op, ops) {
   const part = partCollectionOf(op)
   if (!part) return []
   return ops.filter((o) => o.collection === part && o.did === op.did && o.rkey === op.rkey && isPersonalSpaceUri(o.space, o.did))
 }
 const sinceOf = (op) => op.since ?? op.ts ?? 0
-function partsRiding(op, parts) {
+// A write's knowledge key: its entry (or folder) op key and its since.
+const tagKey = (parentKey, tag) => `${parentKey}#${tag}`
+const _landed = new Set() // tagKeys of entry and folder writes this tab saw land
+const _refusedSince = new Set() // tagKeys of writes this tab saw refused for good
+// A part op's versions; an op queued before versions existed reads as one
+// version tagged with its since (or ts).
+function versionsOf(op) {
+  if (Array.isArray(op?.versions) && op.versions.length) return op.versions
+  return [versionOf(op?.since ?? op?.ts ?? 0, op)]
+}
+const versionOf = (tag, { type, record }, extra = {}) => ({ tag, type, ...(type === 'put' ? { record } : {}), ...extra })
+const hostVersion = (base) => (base ? versionOf(0, { type: 'put', record: base }, { host: true }) : versionOf(0, { type: 'delete' }, { host: true }))
+// What a write's status is, as this tab knows it.
+function tagStatus(parentKey, tag) {
+  if (!tag) return 'known'
+  const k = tagKey(parentKey, tag)
+  if (_landed.has(k)) return 'known'
+  return _refusedSince.has(k) ? 'refused' : 'unsure'
+}
+// Versions a refusal can never need: those of a refused write, those before
+// the newest one known (tagged 0 or landed), and an older one of a write
+// that has a newer one (an edit coalesced before that write was sent).
+function pruneVersions(versions, parentKey) {
+  let list = versions.filter((v) => tagStatus(parentKey, v.tag) !== 'refused')
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (tagStatus(parentKey, list[i].tag) === 'known') {
+      list = list.slice(i)
+      break
+    }
+  }
+  const seen = new Set()
+  const out = []
+  for (let i = list.length - 1; i >= 0; i--) {
+    const tag = list[i].tag || 0
+    if (tag && seen.has(tag)) continue
+    seen.add(tag)
+    out.unshift(list[i])
+  }
+  return out
+}
+// Two part records as one that loses neither's values: the newer's, with
+// the older's fields (an area's members) it doesn't name after its own.
+function mergePart(collection, older, newer) {
+  if (!older) return newer
+  if (!newer) return older
+  if (collection === C_.folderPart) {
+    const members = Array.isArray(newer.members) ? newer.members : []
+    const rest = (Array.isArray(older.members) ? older.members : []).filter((u) => !members.includes(u))
+    return { ...older, ...newer, members: [...members, ...rest] }
+  }
+  const fields = Array.isArray(newer.fields) ? newer.fields : []
+  const keys = new Set(fields.map((f) => f?.key))
+  const rest = (Array.isArray(older.fields) ? older.fields : []).filter((f) => !keys.has(f?.key))
+  const out = { ...older, ...newer, fields: [...fields, ...rest] }
+  if (newer.route === undefined && older.route !== undefined) out.route = older.route
+  return out
+}
+const sameRecord = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+/**
+ * What a refused write (`since`) leaves of a part op's `versions`: null when
+ * nothing is to be sent (the host's part stays as it is), else the { type,
+ * record } to send. `status(tag)` is 'known' (tagged 0, or its write
+ * landed), 'refused' or 'unsure' (tagStatus).
+ */
+function partDecision(versions, since, status, collection = C_.entryPart) {
+  const left = (versions || []).filter((v) => (v.tag || 0) < since && status(v.tag || 0) !== 'refused')
+  let k = -1
+  for (let i = left.length - 1; i >= 0; i--) {
+    if (status(left[i].tag || 0) === 'known') {
+      k = i
+      break
+    }
+  }
+  const known = k >= 0 ? left[k] : null
+  let record = known?.type === 'put' ? known.record : null
+  let merged = false
+  for (const v of left.slice(k + 1)) {
+    if (v.type !== 'put' || !v.record) continue
+    record = mergePart(collection, record, v.record)
+    merged = true
+  }
+  if (!merged) return known && !known.host ? { type: known.type, ...(known.type === 'put' ? { record: known.record } : {}) } : null
+  if (known?.host && known.type === 'put' && sameRecord(record, known.record)) return null
+  return { type: 'put', record }
+}
+// The live part op `live` after `op` (its entry or folder write) was
+// refused: undefined to leave it as it is, null to delete it, else the op
+// to put in its place (its one version the decision, tagged 0, so a later
+// refusal keeps it).
+function refusedPartOp(live, op) {
+  const versions = versionsOf(live)
+  const status = (tag) => tagStatus(op.key, tag)
   const since = sinceOf(op)
-  return parts.filter((o) => o.type === 'delete' || sinceOf(o) >= since)
+  const target = partDecision(versions, since, status, live.collection)
+  const removed = versions.some((v) => (v.tag || 0) >= since || status(v.tag || 0) === 'refused')
+  if (!target) return null
+  if (!removed && target.type === live.type && (target.type === 'delete' || sameRecord(target.record, live.record))) return undefined
+  const next = { ...live, id: newOpId(), type: target.type, versions: [versionOf(0, target)] }
+  if (target.type === 'put') next.record = target.record
+  else delete next.record
+  return next
+}
+// Under the outbox lock: decide `op`'s parts, then delete `op`, with
+// nothing returning between (a run stopped part-way leaves `op` queued: it
+// is sent again, refused again and decided again, which changes nothing
+// already decided). → null when the account changed before anything was
+// written; { superseded } when a newer write of the record is queued (its
+// parts are left for the pass after it); else { live, next } (refusedPartOp).
+async function decideRefused(op, gen) {
+  const coll = partCollectionOf(op)
+  const live = coll ? await outbox.getOp(outbox.opKey(op.did, coll, op.rkey, personalSpaceOf(op.did))) : null
+  if (gen !== sessionGen) return null
+  let decided = { live: null, next: undefined }
+  if (live && isPersonalSpaceUri(live.space, live.did)) {
+    const cur = await outbox.getOp(op.key)
+    if (gen !== sessionGen) return null
+    if (cur && cur.id !== op.id) return { superseded: true }
+    const next = refusedPartOp(live, op)
+    if (next === null) await outbox.deleteOpIf(live.key, live)
+    else if (next) await outbox.addOp(next)
+    decided = { live, next }
+  }
+  await outbox.deleteOpIf(op.key, op)
+  return decided
+}
+
+// One outbox lock per tab: an enqueue's read of what is queued and its
+// write, a pass's snapshot (and the ops it marks taken), and a refusal's
+// decision each run whole, never interleaved, so no pass takes an op
+// between the read that stamped a write and the write, and no edit lands
+// between a decision's read and its write. Another tab draining the same
+// outbox isn't covered.
+let _outboxLock = Promise.resolve()
+function underOutboxLock(fn) {
+  const run = _outboxLock.then(() => fn())
+  _outboxLock = run.then(
+    () => {},
+    () => {},
+  )
+  return run
 }
 
 async function _drainOutbox() {
@@ -1361,12 +1520,15 @@ async function _drainOutbox() {
   }
   // The account this drain is for: a sign-out mid-drain stops it.
   const gen = sessionGen
-  const ops = drainOrder(await outbox.getOps(did))
-  if (gen !== sessionGen) return
   // This pass sends what it read, even an op an edit replaces meanwhile, so
   // an entry or folder write queued from now on over one of these may land
   // behind it: it starts its own `since` (sinceFor).
-  for (const op of ops) if (SENT_MARKED.has(op.collection)) _sent.set(op.key, op.id)
+  const ops = await underOutboxLock(async () => {
+    const list = drainOrder(await outbox.getOps(did))
+    if (gen === sessionGen) for (const op of list) if (SENT_MARKED.has(op.collection)) _sent.set(op.key, op.id)
+    return list
+  })
+  if (gen !== sessionGen) return
   setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
   let reload = false
   let leaked = false
@@ -1381,10 +1543,12 @@ async function _drainOutbox() {
     if (leaked) pushToast(PRIVATE_LEAK_WORDS, 'error')
     if (reload) load()
   }
-  // The part ops this pass won't send: dropped with a refused write, or held
-  // for a later pass behind a newer write of their entry or folder.
+  // The part ops this pass won't send: dropped or rewritten by a refused
+  // write's decision, or held for a later pass behind a newer write of
+  // their entry or folder.
   const skip = new Set()
-  for (const op of ops) {
+  for (let i = 0; i < ops.length; i++) {
+    const op = ops[i]
     if (gen !== sessionGen) return
     if (skip.has(op)) continue
     // The leak rule's backstop: every writer refuses to put a space URI in a
@@ -1410,6 +1574,10 @@ async function _drainOutbox() {
       if (op.type === 'put') leaked = true
       continue
     }
+    // An entry or folder write whose request leaves may land whatever its
+    // answer: it stays taken (_tried), so an edit over it starts its own
+    // `since`, even after a pass stops before it is sent again.
+    if (SENT_MARKED.has(op.collection)) _tried.set(op.key, op.id)
     try {
       // An op carrying a `space` is a write into a permissioned repo (atproto
       // Spaces): same CRUD, a different namespace, and one extra `space` arg.
@@ -1431,6 +1599,9 @@ async function _drainOutbox() {
       } else {
         await agent.com.atproto.repo.deleteRecord({ repo: did, collection: op.collection, rkey: op.rkey })
       }
+      // The host has this write: a refusal later decides its parts' versions
+      // by it (partDecision).
+      if (partCollectionOf(op)) _landed.add(tagKey(op.key, sinceOf(op)))
       // Only if it's still this op: an edit made while the write was in flight
       // replaced it under the same key and must stay queued.
       await outbox.deleteOpIf(op.key, op)
@@ -1440,53 +1611,56 @@ async function _drainOutbox() {
       setSync({ pending: await outbox.countOps(did) })
     } catch (e) {
       if (gen !== sessionGen) return
-      // A host that doesn't implement spaces answers a space write with a
-      // 501 (or MethodNotImplemented), which no retry will change: holding
-      // it would hold every op queued behind it, so it is dropped like a 4xx.
-      // The pass stops here, this op and the rest left queued. None of them
-      // landed: an edit queued from now on still carries them (sinceFor).
-      const stop = () => {
-        for (const o of ops.slice(ops.indexOf(op))) if (_sent.get(o.key) === o.id) _sent.delete(o.key)
+      // The pass stops here, this op and the rest left queued. The ops after
+      // `from` weren't sent by this pass: one no pass has sent may still be
+      // carried by an edit queued from now on (sinceFor). This one, sent,
+      // stays taken: a retried failure (a 5xx, a timeout, a lost answer)
+      // may have landed.
+      const stop = (from) => {
+        for (const o of ops.slice(from)) if (_sent.get(o.key) === o.id) _sent.delete(o.key)
         setSync({ online: isOnline(), syncing: false })
         settle()
       }
+      // A host that doesn't implement spaces answers a space write with a
+      // 501 (or MethodNotImplemented), which no retry will change: holding
+      // it would hold every op queued behind it, so it is dropped like a 4xx.
       if (retryable(e) && !(op.space && notImplemented(e))) {
-        stop()
+        stop(i + 1)
         return // leave this and the rest queued; we'll retry on reconnect
       }
-      // Permanent: dropped. A refused public entry (or folder) write never
-      // lands half, so its part ops are decided first (partsRiding): from
-      // this pass's snapshot, and deleted from the outbox BEFORE the refused
-      // op, with nothing returning between the two. A run stopped part-way
-      // (a sign-out, a closed tab) leaves the refused op queued, so it is
-      // sent again, refused again and decides its parts then; never a part
-      // op left to go alone. While a newer write of that record is queued
-      // (it replaced this one in flight), its parts are neither sent nor
-      // dropped here: the next pass sends them after that write, whose
-      // landing or refusal decides them. An outbox that can't be read or
-      // can't drop a part stops the pass the same way, the refused op still
-      // queued with its parts.
-      const parts = partOpsOf(op, ops).filter((p) => !skip.has(p))
-      let drop = []
+      // Permanent: dropped. A public entry (or folder) write refused for
+      // good never landed, so its parts are decided first, under the outbox
+      // lock, from the live part op (decideRefused, partDecision), and only
+      // then is the refused op deleted, with nothing returning between. A
+      // run stopped part-way (a sign-out, a closed tab) leaves it queued, to
+      // be sent again, refused again and decided again. While a newer write
+      // of that record is queued (it replaced this one in flight), its parts
+      // are neither sent nor changed here: the next pass sends them after
+      // that write, whose landing or refusal decides them. An outbox that
+      // can't be read or written stops the pass the same way.
+      if (partCollectionOf(op)) _refusedSince.add(tagKey(op.key, sinceOf(op)))
+      let decided = null
       try {
-        if (parts.length) {
-          const cur = await outbox.getOp(op.key)
-          if (gen !== sessionGen) return
-          if (cur && cur.id !== op.id) parts.forEach((p) => skip.add(p))
-          else drop = partsRiding(op, parts)
-        }
-        for (const part of drop) {
-          skip.add(part)
-          await outbox.deleteOpIf(part.key, part)
-          journalFlushed(part, true)
-          reload = true
-        }
+        decided = await underOutboxLock(() => decideRefused(op, gen))
       } catch {
         if (gen !== sessionGen) return
-        stop()
+        stop(i)
         return
       }
-      await outbox.deleteOpIf(op.key, op)
+      if (!decided || gen !== sessionGen) return
+      const parts = partOpsOf(op, ops).filter((p) => !skip.has(p))
+      if (decided.superseded) parts.forEach((p) => skip.add(p))
+      else if (decided.live && decided.next !== undefined) {
+        reload = true
+        if (decided.next === null) {
+          parts.forEach((p) => skip.add(p))
+          journalFlushed(decided.live, true)
+        } else {
+          // The decision goes in this pass, in the part op's place.
+          journalWrite(decided.next)
+          for (let j = i + 1; j < ops.length; j++) if (ops[j].key === decided.next.key && !skip.has(ops[j])) ops[j] = decided.next
+        }
+      }
       journalFlushed(op, true)
       if (op.type === 'put') {
         reload = true
@@ -1517,56 +1691,82 @@ async function bumpPending() {
 let _opSeq = 0
 const newOpId = () => `${Date.now().toString(36)}-${(++_opSeq).toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
-// `since` (D-26, D-27): what a refused public write takes with it
-// (partsRiding). An op on an entry, a folder or a private part carries the
-// stamp of the oldest write it stands for that hasn't reached the server:
-// its own, or, when it replaces an op still queued under its key (the
-// outbox coalesces, last write wins), the one that op carried. It is stored
-// with the op (the outbox keeps whole ops), so it outlives a reload. A
-// write's own stamp is its `ts`, made strictly later than the last one
-// stamped here (an entry, its part and the next edit can share a
-// millisecond), so stamps keep the order the writes were queued in.
+// `since` (D-26, D-27): which writes a refused entry or folder op stands
+// for. Such an op carries the stamp of the oldest write it stands for that
+// no pass has sent: its own, or, when it replaces an op still queued under
+// its key that no pass in this tab has taken (the outbox coalesces, last
+// write wins), the one that op carried. It is stored with the op (the
+// outbox keeps whole ops), so it outlives a reload. A write's own stamp is
+// its `ts`, made strictly later than the last one stamped here (an entry
+// and the next edit can share a millisecond), so stamps keep the order the
+// writes were queued in.
 //
-// An entry or folder op that replaces one a drain pass has already taken
-// (`_sent`: it may land, even after this op is queued) starts its own:
-// were it to carry the old one's, its refusal would take a part that rode
-// with a write that landed. `_sent` knows this tab's passes only: a second
-// tab draining the same outbox at that moment isn't seen. A part op always carries what it replaced, and
-// when the queue can't be read it reads as older than anything (0): either
-// way it is sent rather than dropped, since a part put that rode with a
-// write that landed must never be dropped (that would lose its value) and
-// one sent beside a refused entry is only stale.
-const SINCE_COLLECTIONS = new Set([C_.entry, C_.entryPart, C_.folder, C_.folderPart])
-const SENT_MARKED = new Set([C_.entry, C_.folder])
+// An op replacing one a pass has taken starts its own: the pass's snapshot
+// (`_sent`, from the moment it reads the outbox, since it sends what it
+// read even when an edit replaces it meanwhile), and every op whose request
+// has left (`_tried`, kept until sign-out: a retried failure, a 5xx, a
+// timeout or a lost answer, may have landed). Were it to carry the old one's, its
+// refusal would take part versions that rode with a write that may be on
+// the host. Both know this tab's passes only: an op another tab's pass
+// took, or one in flight when the page closed, still reads as unsent.
+//
+// A part op carries `versions` instead (see partDecision), tagged here
+// with the `since` of the entry or folder op in the same enqueue.
+const PARENT_COLLECTIONS = new Set([C_.entry, C_.folder])
+const SENT_MARKED = PARENT_COLLECTIONS
 const _sent = new Map() // op key -> the id of the op of that key a drain pass last took
+const _tried = new Map() // op key -> the id of the op of that key whose request last left (kept until sign-out)
 let _lastSince = 0
 const ownSince = (op) => (_lastSince = Math.max(op.ts || 0, _lastSince + 1))
-function sinceFor(op, prev, readFailed = false) {
-  const isPart = !SENT_MARKED.has(op.collection)
-  if (readFailed) return isPart ? 0 : ownSince(op)
+function sinceFor(op, prev) {
   if (!prev || prev.did !== op.did) return ownSince(op)
-  if (!isPart && _sent.get(op.key) === prev.id) return ownSince(op)
+  if (_sent.get(op.key) === prev.id || _tried.get(op.key) === prev.id) return ownSince(op)
   return sinceOf(prev)
 }
-// Stamp each op of an enqueue with its `since`, from the ops queued now
-// (one read for a batch). Ops later in `list` that share a key carry the
-// earlier one's.
-async function stampSince(list) {
-  const own = list.filter((op) => SINCE_COLLECTIONS.has(op.collection))
-  if (!own.length) return
-  let queued = null
-  try {
-    if (own.length === 1) {
-      const prev = await outbox.getOp(own[0].key)
+const isPartOp = (op) => op.collection === C_.entryPart || op.collection === C_.folderPart
+const stamped = (op) => isPartOp(op) || (PARENT_COLLECTIONS.has(op.collection) && !op.space)
+// Stamp each op of an enqueue from the ops queued now (`queued`, by key):
+// an entry or folder op its `since`; a part op its versions, the ones of
+// the part op it replaces (or, for the first, the writer's `base`: the part
+// the host has, null for none) and its own, tagged with the `since` of the
+// entry or folder op of its rkey in `list` (0 when there is none: it rides
+// alone). Ops later in `list` that share a key carry the earlier one's.
+function stampOps(list, queued) {
+  const parents = new Map()
+  for (const op of list) {
+    if (!PARENT_COLLECTIONS.has(op.collection) || op.space) continue
+    op.since = sinceFor(op, queued.get(op.key) || null)
+    queued.set(op.key, op)
+    parents.set(op.key, op)
+  }
+  for (const op of list) {
+    if (!isPartOp(op)) continue
+    const parentKey = outbox.opKey(op.did, PARENT_OF_PART[op.collection], op.rkey)
+    const parent = parents.get(parentKey) || null
+    const prev = queued.get(op.key)
+    const older = prev && prev.did === op.did ? versionsOf(prev) : op.base !== undefined ? [hostVersion(op.base)] : []
+    op.versions = pruneVersions([...older, versionOf(parent ? sinceOf(parent) : 0, op)], parentKey)
+    delete op.base
+    queued.set(op.key, op)
+  }
+}
+// Queue `list` in ONE outbox transaction, stamped (stampOps) from one read
+// of what is queued, both under the outbox lock: a pass sees all of it or
+// none, and none of it is stamped from a queue a pass changed meanwhile. A
+// read that fails queues nothing (a part op stamped blind would drop the
+// versions of the one it replaces).
+function addStamped(list) {
+  if (!list.some(stamped)) return list.length === 1 ? outbox.addOp(list[0]) : outbox.addOps(list)
+  return underOutboxLock(async () => {
+    let queued
+    if (list.length === 1) {
+      const prev = await outbox.getOp(list[0].key)
       queued = new Map(prev ? [[prev.key, prev]] : [])
     } else queued = new Map((await outbox.getOps(did)).map((o) => [o.key, o]))
-  } catch {
-    queued = null
-  }
-  for (const op of own) {
-    op.since = sinceFor(op, queued?.get(op.key) || null, !queued)
-    queued?.set(op.key, op)
-  }
+    stampOps(list, queued)
+    if (list.length === 1) await outbox.addOp(list[0])
+    else await outbox.addOps(list)
+  })
 }
 
 async function enqueue(op) {
@@ -1576,8 +1776,7 @@ async function enqueue(op) {
   // stored still keeps it.
   journalWrite(op)
   try {
-    await stampSince([op])
-    await outbox.addOp(op)
+    await addStamped([op])
   } catch {
     journalForget(op)
     pushToast('Couldn’t queue an offline change.', 'error')
@@ -1737,33 +1936,45 @@ function carriesPrivateValue(record, prior) {
 }
 const enqueueDelete = (collection, rkey, space = null) =>
   enqueue({ key: outbox.opKey(did, collection, rkey, space), did, type: 'delete', collection, rkey, space, ts: Date.now() })
-// An import's batch (D-28, P8.6): its puts and deletes in ONE IndexedDB
-// transaction and one pending-count refresh (per-op enqueues re-read the
-// whole outbox to count it, so an archive of hundreds of workouts would be
-// quadratic). Each put passes the same backstop as enqueuePut, each op is
-// the shape enqueuePut and enqueueDelete queue, and an `after` op (a row's
-// part, put or deleted) is stamped a millisecond later, so the entries come
-// first in the outbox's order too (the drain enforces it: drainOrder).
+// One write's ops in ONE outbox transaction (V4, D-26, D-27): a row's
+// entry and its part, an area's folder and its part, an import's rows, a
+// tracker's entries and their parts. A pass sees all of them or none, and
+// each part op is tagged with the `since` of its entry (or folder) op in
+// the batch (stampOps). One pending-count refresh, too (per-op enqueues
+// re-read the whole outbox to count it, so an archive of hundreds of
+// workouts would be quadratic). Each put passes the same backstop as
+// enqueuePut, and a part whose entry (or folder) put it refuses is left
+// out with it; each op is the shape enqueuePut and enqueueDelete queue; an
+// `after` op (a part, put or deleted) is stamped a millisecond later, so
+// the entries come first in the outbox's order too (the drain enforces it:
+// drainOrder); a part item's `base` is the part the host has (null for
+// none), its versions' start when no part op is queued for it.
 async function enqueueBatch(items) {
   if (!did || !items?.length) return
   const t = Date.now()
   const ops = []
+  const refused = new Set()
   for (const it of items) {
     const ts = t + (it.after ? 1 : 0)
+    const parent = PARENT_OF_PART[it.collection]
+    if (parent && refused.has(`${parent}::${it.rkey}`)) continue
+    const extra = parent && it.base !== undefined ? { base: it.base } : {}
     if (it.type === 'delete') {
       const space = it.space || null
-      ops.push({ key: outbox.opKey(did, it.collection, it.rkey, space), id: newOpId(), did, type: 'delete', collection: it.collection, rkey: it.rkey, space, ts })
+      ops.push({ key: outbox.opKey(did, it.collection, it.rkey, space), id: newOpId(), did, type: 'delete', collection: it.collection, rkey: it.rkey, space, ts, ...extra })
       continue
     }
     const dest = it.space || inferSpace(it.collection, it.record)
-    if (refusePrivateLeak(it.collection, it.record, it.space || null, dest, it.prior, it.rkey, it.priorRoute)) continue
-    ops.push({ key: outbox.opKey(did, it.collection, it.rkey, dest), id: newOpId(), did, type: 'put', collection: it.collection, rkey: it.rkey, record: it.record, space: dest, ts })
+    if (refusePrivateLeak(it.collection, it.record, it.space || null, dest, it.prior, it.rkey, it.priorRoute)) {
+      refused.add(`${it.collection}::${it.rkey}`)
+      continue
+    }
+    ops.push({ key: outbox.opKey(did, it.collection, it.rkey, dest), id: newOpId(), did, type: 'put', collection: it.collection, rkey: it.rkey, record: it.record, space: dest, ts, ...extra })
   }
   if (!ops.length) return
   ops.forEach(journalWrite)
   try {
-    await stampSince(ops)
-    await outbox.addOps(ops)
+    await addStamped(ops)
   } catch {
     ops.forEach(journalForget)
     pushToast('Couldn’t queue an offline change.', 'error')
@@ -1772,15 +1983,14 @@ async function enqueueBatch(items) {
   await bumpPending()
   scheduleFlush()
 }
-// Bulk variant: one IndexedDB transaction + one pending-count refresh, for
-// cascades (deleting a tracker enqueues an op per entry record).
+// Bulk deletes of one collection: one IndexedDB transaction + one
+// pending-count refresh, for cascades and sweeps.
 async function enqueueDeletes(collection, rkeys, space = null) {
   if (!rkeys.length || !did) return
   const ops = rkeys.map((rkey) => ({ key: outbox.opKey(did, collection, rkey, space), id: newOpId(), did, type: 'delete', collection, rkey, space, ts: Date.now() }))
   ops.forEach(journalWrite)
   try {
-    await stampSince(ops)
-    await outbox.addOps(ops)
+    await addStamped(ops)
   } catch {
     ops.forEach(journalForget)
     pushToast('Couldn’t queue an offline change.', 'error')
@@ -2889,8 +3099,9 @@ export async function addRow(tracker, { fields, date, note, images } = {}) {
   const list = [...(state.entriesByTracker[tracker.uri] || []), row].sort(byEntryTime)
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list }, ...(partRow ? { entryParts: withPartRow(state.entryParts, partRow) } : {}) })
   persist()
-  await enqueuePut(collection, rkey, record)
-  if (partRow) await enqueuePut(C_.entryPart, rkey, partRow.value, partRow.space, { after: true })
+  // The entry and its part in one outbox transaction (enqueueBatch); a new
+  // rkey has no part on the host.
+  await enqueueBatch([{ type: 'put', collection, rkey, record }, ...(partRow ? [{ type: 'put', collection: C_.entryPart, rkey, record: partRow.value, space: partRow.space, after: true, base: null }] : [])])
   // Every row is a fresh datapoint — eligible for the auto-share cadence.
   maybeAutoShare(tracker, { isNew: true, note: body }).catch(() => {})
   return { ok: true, rkey }
@@ -2978,11 +3189,17 @@ async function editSplitRow(tracker, cur, entry, stored, row, { fields, note }) 
   const entryParts = put ? withPartRow(state.entryParts, nextPart) : dropSpace ? withoutPartRow(state.entryParts, rkey, dropSpace) : null
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list }, ...(entryParts ? { entryParts } : {}) })
   persist()
-  await enqueuePut(collection, rkey, record, null, { prior, priorRoute })
-  if (put) await enqueuePut(C_.entryPart, rkey, put, space, { after: true })
-  else if (dropSpace && isPersonalSpaceUri(dropSpace, did)) await enqueueDelete(C_.entryPart, rkey, dropSpace)
-  // A part put still queued from before stays as it is: the drain sends it
-  // after this entry put however old it is (drainOrder).
+  // The entry and its part's put or delete in one outbox transaction
+  // (enqueueBatch); the part as the store held it is the host's (`base`).
+  // A part put still queued from before, when this edit leaves the part as
+  // it was, stays as it is: the drain sends it after this entry put however
+  // old it is (drainOrder).
+  const partItem = put
+    ? { type: 'put', collection: C_.entryPart, rkey, record: put, space, after: true, base: priorPart }
+    : dropSpace && isPersonalSpaceUri(dropSpace, did)
+      ? { type: 'delete', collection: C_.entryPart, rkey, space: dropSpace, after: true, base: priorPart }
+      : null
+  await enqueueBatch([{ type: 'put', collection, rkey, record, prior, priorRoute }, ...(partItem ? [partItem] : [])])
   return { ok: true }
 }
 
@@ -3011,8 +3228,7 @@ export async function deleteRow(tracker, entry) {
   const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) }
   set(part ? { entriesByTracker, entryParts: withoutPartRow(state.entryParts, entry.rkey, spaceOf(part)) } : { entriesByTracker })
   persist()
-  await enqueueDelete(collection, entry.rkey, spaceOf(tracker))
-  if (partSpace) await enqueueDelete(C_.entryPart, entry.rkey, partSpace)
+  await enqueueBatch([{ type: 'delete', collection, rkey: entry.rkey, space: spaceOf(tracker) }, ...(partSpace ? [{ type: 'delete', collection: C_.entryPart, rkey: entry.rkey, space: partSpace, after: true, base: part.value ?? null }] : [])])
 }
 
 // ---- imported workouts and their routes (D-28, P8.6) ----
@@ -3214,7 +3430,7 @@ export async function importWorkouts(tracker, workouts, { now = new Date() } = {
       if (record.route || part?.route) kept++
     }
     seen.add(rkey)
-    writes.push({ rkey, record, row, partRow, dropPart, prior, priorRoute })
+    writes.push({ rkey, record, row, partRow, dropPart, prior, priorRoute, base: kp?.value ?? null })
   }
   const routes = rv == null ? 'none' : rv === 'private' && !partWritable ? 'unavailable' : given && kept === given ? 'kept' : 'none'
   // Where the part can be written, a value is lost only while a held row's
@@ -3231,12 +3447,12 @@ export async function importWorkouts(tracker, workouts, { now = new Date() } = {
   set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: list }, ...(entryParts !== state.entryParts ? { entryParts } : {}) })
   persist()
   // One outbox transaction: each entry, then (a millisecond later) its part
-  // put, or the stale part it held deleted.
+  // put, or the stale part it held deleted, the part held its `base`.
   const items = []
   for (const x of writes) {
     items.push({ type: 'put', collection, rkey: x.rkey, record: x.record, prior: x.prior, priorRoute: x.priorRoute })
-    if (x.partRow) items.push({ type: 'put', collection: C_.entryPart, rkey: x.rkey, record: x.partRow.value, space: x.partRow.space, after: true })
-    if (x.dropPart) items.push({ type: 'delete', collection: C_.entryPart, rkey: x.rkey, space: x.dropPart, after: true })
+    if (x.partRow) items.push({ type: 'put', collection: C_.entryPart, rkey: x.rkey, record: x.partRow.value, space: x.partRow.space, after: true, base: x.base })
+    if (x.dropPart) items.push({ type: 'delete', collection: C_.entryPart, rkey: x.rkey, space: x.dropPart, after: true, base: x.base })
   }
   await enqueueBatch(items)
   return { ok: true, written: writes.map((x) => x.rkey), skipped, routes }
@@ -3514,9 +3730,10 @@ async function restoreSplitRow(tracker, entry, remembered, list) {
   const next = [...list, row].sort((a, b) => String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)))
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: next }, ...(partRow ? { entryParts: withPartRow(state.entryParts, partRow) } : {}) })
   persist()
-  await enqueuePut(collection, entry.rkey, publicRecord, null, { prior, priorRoute })
-  // Back where it was stored; enqueuePut refuses any place but the personal space.
-  if (part) await enqueuePut(C_.entryPart, entry.rkey, part, partSpace, { after: true })
+  // Back where it was stored, in one outbox transaction (the backstop refuses
+  // a part anywhere but the personal space). With the delete still queued
+  // the part's versions go on from its op; else the host has none.
+  await enqueueBatch([{ type: 'put', collection, rkey: entry.rkey, record: publicRecord, prior, priorRoute }, ...(part ? [{ type: 'put', collection: C_.entryPart, rkey: entry.rkey, record: part, space: partSpace, after: true, base: null }] : [])])
   return { ok: true }
 }
 // Flip a single entry's discoverability (feed/profile surfaces filter
@@ -3991,10 +4208,21 @@ export async function deleteTracker(tracker) {
   await enqueueDelete(collection, tracker.rkey, space)
   // Also delete the tracker's entry records — they're world-readable PDS records
   // that would otherwise orphan in the repo (and keep resurfacing on reload).
-  // One bulk transaction: per-op enqueues would be O(N) IDB round-trips and
-  // widen the window where closing the app strands un-enqueued deletes.
-  await enqueueDeletes(svc.TRACKER_COLLECTIONS.entry, entries.map((e) => e.rkey).filter(Boolean), space)
-  for (const [sp, rkeys] of parts) await enqueueDeletes(C_.entryPart, [...rkeys], sp)
+  // One bulk transaction, the parts' deletes in it riding with their
+  // entries' (each part held its `base`): per-op enqueues would be O(N) IDB
+  // round-trips and widen the window where closing the app strands
+  // un-enqueued deletes.
+  const heldPart = new Map()
+  for (const p of ownParts) heldPart.set(`${spaceOf(p)}::${partRkey(p)}`, p.value)
+  for (const e of entries) if (e?.part?.value) heldPart.set(`${spaceOf(e.part)}::${e.rkey}`, e.part.value)
+  const items = entries.map((e) => e?.rkey).filter(Boolean).map((rkey) => ({ type: 'delete', collection: svc.TRACKER_COLLECTIONS.entry, rkey, space }))
+  for (const [sp, rkeys] of parts) {
+    for (const rkey of rkeys) {
+      const base = heldPart.get(`${sp}::${rkey}`)
+      items.push({ type: 'delete', collection: C_.entryPart, rkey, space: sp, after: true, ...(base ? { base } : {}) })
+    }
+  }
+  await enqueueBatch(items)
   // Drop the deleted tracker from any folder that referenced it: from every
   // area whose joined order holds it (so one kept in the personal space is
   // found through its area's part, D-27), and from a folder in a space as
@@ -4118,8 +4346,9 @@ export async function createFolder(fields = {}) {
   const folder = { uri, cid: null, rkey, value: record }
   set({ folders: [folder, ...state.folders], ...(partRow ? { folderParts: withPartRow(state.folderParts, partRow) } : {}) })
   persist()
-  await enqueuePut(collection, rkey, record)
-  if (partRow) await enqueuePut(C_.folderPart, rkey, partRow.value, partRow.space, { after: true })
+  // The folder and its part in one outbox transaction; a new rkey has no
+  // part on the host.
+  await enqueueBatch([{ type: 'put', collection, rkey, record }, ...(partRow ? [{ type: 'put', collection: C_.folderPart, rkey, record: partRow.value, space: partRow.space, after: true, base: null }] : [])])
   return folder
 }
 
@@ -4271,9 +4500,13 @@ async function writeArea(cur, order, extra = {}) {
     persist()
   }
   sayAreaLeftOut(group, refused, gate)
-  if (record) await enqueuePut(collection, rkey, record, null)
-  if (partRow) await enqueuePut(C_.folderPart, rkey, partRow.value, partRow.space, { after: true })
-  else if (dropPart) await enqueueDelete(C_.folderPart, rkey, spaceOf(dropPart))
+  // The folder and its part's put or delete in one outbox transaction (the
+  // part held is the host's, its `base`); a part written with no folder
+  // write rides alone.
+  const items = record ? [{ type: 'put', collection, rkey, record }] : []
+  if (partRow) items.push({ type: 'put', collection: C_.folderPart, rkey, record: partRow.value, space: partRow.space, after: true, base: held?.value ?? null })
+  else if (dropPart) items.push({ type: 'delete', collection: C_.folderPart, rkey, space: spaceOf(dropPart), after: true, base: dropPart.value ?? null })
+  if (items.length) await enqueueBatch(items)
   return { ok: true, refused }
 }
 
@@ -4364,8 +4597,7 @@ export async function deleteFolder(folder) {
   const partSpace = areaGateFor(cur) === 'ready' ? held?.space || privatePartSpace() : null
   set({ folders: state.folders.filter((f) => f.uri !== cur.uri), ...(held ? { folderParts: withoutPartRow(state.folderParts, partRkey(held), spaceOf(held)) } : {}) })
   persist()
-  await enqueueDelete(collection, rkey, null)
-  if (partSpace) await enqueueDelete(C_.folderPart, rkey, partSpace)
+  await enqueueBatch([{ type: 'delete', collection, rkey, space: null }, ...(partSpace ? [{ type: 'delete', collection: C_.folderPart, rkey, space: partSpace, after: true, base: held?.value ?? null }] : [])])
   return { folder: cur, part: held }
 }
 
@@ -4402,8 +4634,9 @@ export async function restoreArea({ folder, part } = {}) {
   const partBack = partRow || heldCopy
   set({ folders: [restored, ...state.folders.filter((f) => f.uri !== folder.uri)], ...(partBack ? { folderParts: withPartRow(state.folderParts, partBack) } : {}) })
   persist()
-  await enqueuePut(collection, rkey, record, null)
-  if (partRow) await enqueuePut(C_.folderPart, rkey, partRow.value, partRow.space, { after: true })
+  // In one outbox transaction; with the delete still queued the part's
+  // versions go on from its op, else the host has none.
+  await enqueueBatch([{ type: 'put', collection, rkey, record }, ...(partRow ? [{ type: 'put', collection: C_.folderPart, rkey, record: partRow.value, space: partRow.space, after: true, base: null }] : [])])
   return restored
 }
 

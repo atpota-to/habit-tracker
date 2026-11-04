@@ -252,11 +252,19 @@ entry gets the public and off-your-profile values, the part the private ones.
 A row with no private value writes no part, and a form with no private column
 writes exactly what it always did.
 
-- **Both ride the outbox, each keyed to its own repo.** The entry's op is
-  `did::to.atpota.tracker.entry::rkey`; the part's is
-  `did::<personal space>::to.atpota.tracker.entryPart::rkey`, queued with
-  `enqueuePut(entryPart, rkey, part, <the personal space>)`, so the two
+- **Both ride the outbox, each keyed to its own repo, in one transaction.**
+  The entry's op is `did::to.atpota.tracker.entry::rkey`; the part's is
+  `did::<personal space>::to.atpota.tracker.entryPart::rkey`, so the two
   coalesce apart and the drain sends the part through `com.atproto.space.*`.
+  Every writer of a row queues the entry's op and its part's op together
+  (`trackerStore#enqueueBatch`: one IndexedDB transaction): `addRow`,
+  `editRow`, `deleteRow`, an Undo or revert (`restoreEntry`),
+  `importWorkouts`, and `deleteTracker` for its entries and their parts. A
+  pass reads all of one write or none of it. An enqueue's read of what is
+  queued, the write it stamps from that read, a pass's snapshot of the
+  outbox and a refusal's decision (below) each run whole under one lock per
+  tab (`underOutboxLock`), so no pass takes an op between the read and the
+  write.
   `privatePartSpace()` (exported from `trackerStore.js`) is where a part
   goes: this account's personal space, or null where spaces don't work on
   this device or the space hasn't been made. The store never makes it: a
@@ -283,39 +291,69 @@ writes exactly what it always did.
   visibility flip that re-queues the entry leaves the part's op as it was).
   The drain stops at a retried failure, so a part is never sent while its
   entry's write is unsent.
+- **Which writes an entry op stands for: `since`.** Each entry (and
+  folder) op carries the stamp of the oldest write it stands for that no
+  pass has sent: its own, or, when it replaces a queued op under its key
+  that no pass in this tab has taken, the one that op carried (the outbox
+  coalesces, last write wins). It is stored with the op. An op replacing
+  one a pass has taken starts its own: one in the pass's snapshot (`_sent`:
+  the pass sends what it read, even when an edit replaces it meanwhile),
+  or one whose request has left (`_tried`, kept when the pass stops at a
+  retried failure, since a 5xx, a timeout or a lost answer may have
+  landed; the ops after it, never sent, are taken off `_sent`).
+- **A part op's versions.** Each part op carries `versions`, oldest
+  first, each `{ tag, type, record }`: what the part was to be beside each
+  write it rode with, its own type and record the newest. A version's tag
+  is the `since` of the entry op queued with it in the same transaction,
+  never one inherited from the part op it replaces, whose versions it
+  keeps. Tag 0 rides with nothing that can be refused: a part written
+  alone, or the part the host had when the op was first queued (the
+  writer's `base`, the part the store held; none for a new row). The list
+  keeps only what a refusal can still need: from the newest version tagged
+  0 or riding with a write this tab saw land, then the newest per write,
+  none of a write this tab saw refused (`pruneVersions`).
 - **A refused write never takes a private value with it.** When the
   server turns an entry's put or delete down for good (a 4xx) and the
-  drain drops it, the host keeps the entry as it was, so the part beside
-  it must stay too (`trackerStore#partsRiding`, deciding from the pass's
-  snapshot of that rkey's part ops):
-  - every part **delete** is dropped, however old: dropping one can only
-    leave a stale part beside the entry, never lose a value;
-  - a part **put** is dropped when every write it carries rode with the
-    refused writes: each entry, folder and part op carries `since`, the
-    stamp of the oldest write it stands for that hasn't reached the
-    server (kept when an edit coalesces into a queued op under the same
-    key, stored with the op), and the put goes when its own `since` is at
-    or after the refused op's. One carrying an older write (its entry
-    landed, then the part's own write failed and an edit coalesced into
-    it) is still sent: dropping it would lose that value. An entry op
-    that replaces one a drain pass in this tab had already taken (it may
-    land) starts its own `since`, so a part riding with a write that
-    landed is not taken by a later refusal (a second tab draining the
-    same outbox at that moment isn't seen, so there it still could be);
+  drain drops it, the host keeps the entry as it was. Its live part op is
+  read from the outbox (not the pass's snapshot) and decided
+  (`trackerStore#partDecision`):
+  - the versions tagged at or after the refused op's `since` rode with
+    refused writes and go, and so do those of a write this tab saw refused
+    while a newer one was queued;
+  - of what is left, the newest version tagged 0 or riding with a write
+    this tab saw land is what the part should be beside the host's entry.
+    A version after it rode with a write whose answer never came (a
+    retried failure, or any write before a reload: this tab knows nothing
+    of it): it may have landed or not, so the part sent keeps every value
+    either way, the known version's fields with each later put's over
+    them (`mergePart`; an area's members the same), a later delete
+    skipped. That can leave a stale value in the part, never lose one;
+  - the op is put back as that one version (tagged 0), deleted when
+    nothing is left to send or what is left is the part the host already
+    has, and left as it is when nothing changed; a rewritten op is sent in
+    the same pass when the pass holds it, else on the next;
   - while a newer write of that entry is queued (an edit made while the
-    refused put was in flight), the pass neither sends nor drops them:
-    the next pass sends them after that write, whose landing or refusal
-    decides them;
-  - they are taken out of the outbox before the refused op, with nothing
-    returning between: a sign-out or a closed tab part-way leaves the
-    refused op queued, so it is sent again, refused again and decides its
-    parts then, never a part delete left to go alone.
+    refused put was in flight), the pass neither sends nor changes its
+    part ops: the next pass sends them after that write, whose landing or
+    refusal decides them;
+  - the decision is written before the refused op is deleted, with
+    nothing returning between: a sign-out or a closed tab part-way leaves
+    the refused op queued, so it is sent again, refused again and decided
+    again, which changes nothing already decided.
 
   The reload then shows the row as the host has it: a refused edit's new
-  private value is usually not put beside the old entry, and a refused
-  delete never takes the part from the entry still there. What can remain
-  is a stale part (an old value, or a refused edit's part put sent in the
-  cases above), not a lost value, but for the two tabs above.
+  private value is not put beside the old entry, and a refused delete never
+  takes the part from the entry still there. What remains: a stale part (a
+  value moved public or cleared by a write whose answer never came, kept
+  in the part too), or an orphan (a part whose entry never landed). Two
+  things this tab can't see can still lose a value: a second tab draining
+  the same outbox at the same moment (its passes aren't in `_sent` or
+  `_tried`, nor under this tab's lock), and an entry write in flight when
+  the page closed that did land, replaced after the reload by an edit that
+  is then refused (it reads as never sent, so the edit carries its
+  `since`, and the versions that rode with it go with the edit's). And an
+  outbox the browser evicts (IndexedDB cleared, storage pressure) loses
+  every write not yet sent, private or not.
 - **Imports split the same way** (`trackerStore#importWorkouts`, P8.6):
   each workout read from a GPX or FIT file is a form row with its own
   deterministic rkey, split by `splitRow(tracker, fields, { route,
@@ -580,16 +618,28 @@ the part is read, its own order wins.
   anywhere else, are refused before anything changes ("A change that would
   have made private space data public wasn’t saved."), and the drain drops
   either if one is ever queued.
+- **The folder and its part in one transaction.** `createFolder`,
+  `writeArea` (every members write: `setAreaMembers`, `updateFolder`,
+  `toggleFolderMember`, `createArea`, `seedArea`), `deleteFolder` and
+  `restoreArea` queue the folder's op and the part's together
+  (`enqueueBatch`), the part's versions tagged with the folder op's `since`
+  as a row's are with its entry's (under Private fields). A part written
+  with no folder write (the public members unchanged: a private one added,
+  moved or removed) rides alone, tagged 0.
 - **The part is sent after its folder, always** (`trackerStore#drainOrder`):
   a part op goes after every queued op on its folder (the same rkey),
   whatever their stamps, and never while the folder's write keeps failing.
-  A folder write refused for good (a 4xx) decides its part ops as an
-  entry's does (`partsRiding`, under Private fields): every part delete
-  is dropped, a part put is dropped when every write it carries rode with
-  the refused ones (its `since`) and sent otherwise, none is decided while
-  a newer write of the folder is queued, and all before the refused op
-  leaves the outbox; the reload shows the area as the host has it, at
-  worst with a stale part.
+  A folder write refused for good (a 4xx) decides its live part op as an
+  entry's does (`partDecision`, under Private fields): the versions riding
+  with refused writes go, the newest one tagged 0 (the host's part, or one
+  written alone) or riding with a write this tab saw land is sent, with the members of any later
+  put whose write's answer never came added after its own (never one
+  dropped), nothing is decided while a newer write of the folder is
+  queued, and the decision is written before the refused op leaves the
+  outbox. The reload shows the area as the host has it, at worst with a
+  stale member in its part; what can still lose a member is the same as
+  for a row (a second tab, a write in flight when the page closed, an
+  evicted outbox).
 
 ### Reads
 

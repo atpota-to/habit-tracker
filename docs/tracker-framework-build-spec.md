@@ -877,28 +877,59 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
     tracker it names; an area's part after its folder's; however old the
     part's op. The drain stops at a retried failure, so a part is never
     sent while the write it follows is unsent.
-  - *`since`*: an entry, folder or part op carries the stamp of the oldest
-    write it stands for that hasn't reached the server (its own, strictly
-    later than the last stamped, or, when enqueue replaces a queued op
-    under the same key, `prev.since ?? prev.ts`), stored with the op. An
-    entry or folder op replacing one a drain pass in this tab already took
-    (it may land; `_sent`, which a second tab's pass doesn't reach) starts
-    its own; a part op always carries what it replaced (0 when the queue
-    can't be read).
-  - *A refusal* (a 4xx) of a public entry or folder write
-    (`partsRiding`), from the pass's snapshot of that rkey's part ops in
-    the personal space: every part delete is dropped, whatever its age; a
-    part put is dropped when its own `since` is at or after the refused
-    op's (every write it carries rode with refused writes), and sent
-    otherwise (it carries an older write, one whose entry landed: dropping
-    it would lose that value). When a newer write of that record is queued
-    (it replaced the refused op in flight), the pass neither sends nor
-    drops those part ops; the next pass orders them after that write,
-    whose landing or refusal decides them. The part ops are deleted from
-    the outbox before the refused op, with no early return between: a run
-    stopped part-way (a sign-out, a closed tab, an outbox delete that
-    fails) leaves the refused op queued, so it is sent again, refused
-    again and decides its parts then.
+  - *One transaction* (`enqueueBatch`): a row's entry op and its part op
+    (`addRow`, `editRow`, `deleteRow`, `restoreEntry`, `importWorkouts`,
+    `deleteTracker`), an area's folder op and its part op (`createFolder`,
+    `writeArea`, `deleteFolder`, `restoreArea`) are queued together, so a
+    pass reads all of one write or none. An enqueue's read of the queue
+    and its write, a pass's snapshot, and a refusal's decision each run
+    whole under one lock per tab (`underOutboxLock`); a second tab isn't
+    covered.
+  - *`since`* (entry and folder ops): the stamp of the oldest write the op
+    stands for that no pass has sent (its own, strictly later than the
+    last stamped, or, when enqueue replaces a queued op under the same key
+    that no pass in this tab has taken, `prev.since ?? prev.ts`), stored
+    with the op. An op replacing one in a pass's snapshot (`_sent`) or one
+    whose request has left (`_tried`, kept when a pass stops at a retried
+    failure, which may have landed; the ops after it are taken off
+    `_sent`) starts its own. Neither reaches a second tab's passes, nor a
+    write in flight when the page closed.
+  - *`versions`* (part ops): oldest first, each `{ tag, type, record? }`,
+    the op's own type and record its newest. A version's tag is the
+    `since` of the entry or folder op in the same enqueue, never inherited
+    from the part op it replaces (its versions are kept); tag 0 for a part
+    written alone, and for `host: true`, the part the host had when the op
+    was first queued (the writer's `base`: the part the store held, null
+    for none). `pruneVersions` keeps only what a refusal can still need:
+    from the newest version tagged 0 or riding with a write this tab saw
+    land (`_landed`), then the newest per write, none of a write this tab
+    saw refused (`_refusedSince`). An op queued before versions reads as
+    one version tagged `since ?? ts`.
+  - *A refusal* (a 4xx) of a public entry or folder write, under the lock
+    (`decideRefused`, `partDecision`), from the LIVE part op
+    (`outbox.getOp`, not the pass's snapshot): its versions tagged at or
+    after the refused op's `since`, and those of a write seen refused, go;
+    of the rest, the newest tagged 0 or riding with a write seen landed is
+    what the part should be; each later version rode with a write whose
+    answer never came (it may have landed or not), so a later put's
+    fields are merged over it (`mergePart`, an area's members likewise)
+    and a later delete is skipped. The op is put back as that one version
+    (tagged 0, a new id, in the pass's place for it, so it is sent this
+    pass), deleted when nothing is left to send or that is the part the
+    host had, and left as it is when nothing changed. When a newer write
+    of that record is queued (it replaced the refused op in flight), the
+    pass neither sends nor changes those part ops; the next pass orders
+    them after that write, whose landing or refusal decides them. The
+    decision is written before the refused op is deleted, with no early
+    return between: a run stopped part-way (a sign-out, a closed tab, an
+    outbox read or write that fails) leaves the refused op queued, so it
+    is sent again, refused again and decided again, which changes nothing
+    already decided.
+  - *What remains*: a stale part (a value an unanswered write moved public
+    or cleared, kept in the part too) or an orphan, never a lost value,
+    but for a second tab draining the same outbox at once, an entry write
+    in flight when the page closed that landed and is then replaced by an
+    edit that is refused, and an outbox the browser evicts.
 - **Audiences.** The owner reads joined rows. Someone else reads the entry
   less any private column's values (`viewerRows`) and a metric only when it
   reads no private input (`metricShownToOthers`). A broadcast surface reads

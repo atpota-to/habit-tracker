@@ -267,17 +267,22 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     figure worked out from them); someone else's view of a tracker reads
     `viewerRows` and `metricShownToOthers`. Every write that re-puts a row
     starts from `publicValueOf` or `unjoinRow`, never `row.value`, and no
-    public record ever names a part. A private value is never lost (but
-    for two tabs draining one outbox at once, `docs/SPACES.md`); a stale
-    part or an orphan can remain, the accepted cost: the drain sends
-    a part only after the public write it follows, and a refusal of that
-    write drops only what rode with it (every part delete, and a part put
-    whose writes all came at or after the refused op's oldest: `since`; the
-    rest is sent, decided on a later pass while a newer write is queued,
-    and always before the refused op leaves the outbox:
-    `trackerStore#drainOrder`, `partsRiding`); a row's delete and an
-    import take only a part the store holds (never blind), and a part
-    whose entry is gone is kept, read by nothing (there is no sweep).
+    public record ever names a part. A private value is never lost to a
+    refusal, but for what this tab can't see (a second tab draining one
+    outbox at once, a write in flight when the page closed, an outbox the
+    browser evicts: `docs/SPACES.md`); a stale part or an orphan can
+    remain, the accepted cost. A row's entry and its part (an area's folder
+    and its part) are queued in one outbox transaction (`enqueueBatch`),
+    the part op carrying `versions` tagged with the entry op's `since`; the
+    drain sends a part only after the public write it follows; a refusal
+    of that write takes only the versions that rode with refused writes and
+    sends the newest one tagged 0 (the host's part, or one written alone)
+    or riding with a write that landed, merged with any later one whose write's answer never came
+    (`trackerStore#drainOrder`, `partDecision`; nothing is decided while a
+    newer write is queued, and always before the refused op leaves the
+    outbox); a row's delete and an import take only a part the store holds
+    (never blind), and a part whose entry is gone is kept, read by nothing
+    (there is no sweep).
     `fieldPrivacy.js` is frozen with the rule 11 cores
     (`check-private-fields`).
 13. **An area's members are written through the store's split.** The UI
