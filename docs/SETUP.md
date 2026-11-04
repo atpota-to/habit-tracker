@@ -25,7 +25,7 @@ deferred to the social phase) — plus **Supabase**.
   personal declaration with `entryPart` and `folderPart` published before
   private fields are used or an area holds a private tracker (§9).
 - ▢ **Before the consumer deploys**: apply the AppView migrations through
-  `sql/025_units.sql`, in filename order (§1, §6).
+  `sql/026_routes.sql`, in filename order (§1, §6).
 
 The consumer / AppView (§6) stays deferred until the social phase.
 
@@ -57,6 +57,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/023_game_substrate.sql` | adds `format`/`round_fields`/`scoring` to `…_tracker_records` and `rounds`/`opponent`/`result` to `…_entry_records`; re-creates `…_levels` | (alters existing) |
 | `sql/024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (check-in reminders, §8) — **not applied yet** | on, **no policies**, revoked from anon/authenticated → service-role only (they hold device times) |
 | `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25). **Not applied yet** | (alters existing) |
+| `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here. **Not applied yet** | (alters existing) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -70,11 +71,11 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > data exists.
 
 > **`014_tracker_discovery` and `015` to `023` aren't recorded here as
-> applied, and `024` and `025` are not applied.** Each is idempotent: apply
+> applied, and `024`, `025` and `026` are not applied.** Each is idempotent: apply
 > them in filename order before the consumer deploys (§6). `019` truncates
 > the tracker and entry tables, so run it before the consumer has indexed
-> anything. `025` must be in place before the consumer that promotes its
-> columns.
+> anything. `025` and `026` must be in place before the consumer that
+> promotes their columns.
 
 ### Expose the schema — ▢ required before launch
 
@@ -204,12 +205,14 @@ After login works, sanity-check the backend wrote a session row (service-role on
 The `jetstream-consumer/` is authored (registry points at the `trackerapp_` tables)
 but not deployed. When social lands:
 
-1. Apply the SQL first: every AppView migration through `sql/025_units.sql`,
+1. Apply the SQL first: every AppView migration through `sql/026_routes.sql`,
    in filename order (§1). The consumer writes the columns they add, and
    `db.js` treats a missing column as a real upsert error: deployed before
    `025`, every number tracker and challenge it indexes fails (the columns
-   `dimension` and `unit_override`). `021` has the same rule for blocks and
-   `engagement` (`docs/MODERATION.md`).
+   `dimension` and `unit_override`). Deployed before `026`, every entry it
+   indexes fails, workout or not (the column `route`, a public route's
+   polyline). `021` has the same rule for blocks and `engagement`
+   (`docs/MODERATION.md`).
 2. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
    WebSocket), set `SUPABASE_URL` + `SUPABASE_KEY` (service role) and run it with
    `DRY_RUN=true` first to validate column mappings, then for real.

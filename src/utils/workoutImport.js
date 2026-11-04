@@ -24,7 +24,7 @@
 
 import { dayKey, dayName, hhmm, parseDayKey } from './dates.js'
 import { fileProblemLine, importTimes, isPublicRoute, isRouteShape, sameWorkout } from './route.js'
-import { countWords, importFields, importSportLine, isWorkout, routeLabel, rowFigure, rowReading, sportOf, WORKOUT_FALLBACK } from './workout.js'
+import { countWords, getSport, importFields, importSportLine, isWorkout, routeLabel, rowFigure, rowReading, sportOf, WORKOUT_FALLBACK } from './workout.js'
 import { routeVisibility } from './fieldPrivacy.js'
 import { ROUTES_UNAVAILABLE_NOTE, routePublicWords } from './trackerForm.js'
 import { SPACE_COPY } from '../constants/spaces.js'
@@ -180,7 +180,8 @@ function nameOf(trackersByUri, uri) {
  * route.js#sameWorkout: within 60 s and 2 %); a row with a note starts
  * unchecked. `label` is the day, with the start time when two found share
  * it. A workout found twice (the same file chosen again) is listed once.
- * `route` is the drawing's, only when the preview carries one.
+ * `route` is the drawing's, only when the preview carries one, its name in
+ * the file's sport when the app knows it ("Route of the ride on Thu 15").
  */
 export function importCandidates(tracker, files, { held = null, rows = [], trackersByUri = null, now = new Date() } = {}) {
   const found = []
@@ -241,7 +242,9 @@ export function importCandidates(tracker, files, { held = null, rows = [], track
       if (already === 'elsewhere') item.elsewhereName = elsewhereName
       if (isRouteShape(w.route)) {
         const distance = rowReading(tracker, { value: { fields } })?.distanceText || ''
-        item.route = { polyline: w.route.polyline, ...(w.route.trimmed !== undefined ? { trimmed: w.route.trimmed } : {}), label: routeLabel(tracker, { day, distance }) }
+        // Named for what the file says it is ("Route of the ride…" on a ride found in a run's file).
+        const named = getSport(w.summary?.sport) ? w.summary.sport : tracker
+        item.route = { polyline: w.route.polyline, ...(w.route.trimmed !== undefined ? { trimmed: w.route.trimmed } : {}), label: routeLabel(named, { day, distance }) }
       }
       found.push(item)
     }

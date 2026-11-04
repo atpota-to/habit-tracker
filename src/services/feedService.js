@@ -14,6 +14,7 @@ import { loadLevels } from './levelingService.js'
 import { primeUserLevels } from '../hooks/useUserLevel.js'
 import { TRACKER_COLLECTIONS } from './trackerService.js'
 import { broadcastItemFields } from '../utils/feedItem.js'
+import { broadcastRoute } from '../utils/fieldPrivacy.js'
 
 const ENTRY_TABLE = 'trackerapp_entry_records'
 const TRACKER_TABLE = 'trackerapp_tracker_records'
@@ -239,7 +240,13 @@ export async function loadSupporterSet(dids = []) {
 // written drops its old public values too (feedItem.js#broadcastItemFields
 // over the tracker's #field[], which the AppView's row carries whole,
 // visibility included). These items feed Friends, Activity, a profile's
-// Check-ins tab and its tiles (feedItem.js#entriesFromItems).
+// Check-ins tab and its tiles (feedItem.js#entriesFromItems). A workout's
+// row carries `route` (its encoded polyline) only for a PUBLIC route, read
+// from the entry's record through fieldPrivacy.js#broadcastRoute (P8.6,
+// D-28): only while the tracker's routes are Public in effect and the route
+// says it was trimmed. The AppView's `route` column (sql/026) is the
+// polyline's SQL copy; no query here names it, so a feed read never fails
+// (42703) on an AppView where 026 isn't applied yet.
 async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
   // Defense in depth: the feed queries already exclude blocked authors, but drop
   // any that slipped through (e.g. a stale cursor page) before enriching.
@@ -342,8 +349,19 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       likeCount: likeCount[e.uri] || 0,
       likedByMe: !!likedByMe[e.uri],
       commentCount: commentCount[e.uri] || 0,
+      // A public route only (P8.6): from the whole record (its `trimmed`
+      // with it), never a part, which no AppView row can hold.
+      ...routeOfRow(t, tr, e),
     }
   })
+}
+
+// `{ route: <polyline> }` for an entry row whose record carries a public
+// route its tracker still shows, else `{}`.
+function routeOfRow(t, tr, e) {
+  if (!t?.uri || !e?.record?.route) return {}
+  const r = broadcastRoute({ uri: t.uri, value: tr }, { value: e.record })
+  return r ? { route: r.polyline } : {}
 }
 
 // ---- follow graph ---------------------------------------------------------

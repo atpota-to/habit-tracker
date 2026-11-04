@@ -43,6 +43,13 @@
 // · 52:10 · 5:07 /km", a pace only when distance and moving time are both
 // public; a friend's swim in your metres or yards); its chip stays its name.
 //
+// Routes (P8.6, D-28): a card draws one route, the first item on it that
+// carries one (the lead first, then the newest): `route` on an item is only
+// ever a PUBLIC route (feedItem.js and feedService.js read it through
+// fieldPrivacy.js#broadcastRoute), and an item in a space never draws one.
+// Its name says the sport, the day and the distance, the distance only from
+// a public distance column. A card with no routed item is exactly as before.
+//
 // Nothing here reads a store, a service or the DOM.
 
 import { fromStored } from './scale.js'
@@ -55,7 +62,7 @@ import { RESULT_WORD } from './game.js'
 import { readOccurrence } from './checkin.js'
 import { isSpaceUri } from './spaceUri.js'
 import { broadcastFields, fieldOnBroadcast } from './fieldPrivacy.js'
-import { isWorkout, rowFigure } from './workout.js'
+import { isWorkout, routeLabel, rowFigure, rowReading } from './workout.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A person's entries this close together (minutes, same day) share a card. */
@@ -65,6 +72,7 @@ const MIN = 60000
 const DAY = 86400000
 const RATING_WORDS = ['Awful', 'Low', 'Okay', 'Good', 'Great']
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -514,11 +522,49 @@ export function offProfileWords(off = [], total = 0) {
 const colorOfItem = (item) => labelOf(item?.color) || 'grey'
 
 /**
+ * A route's day as its name says it: "today", "yesterday", the weekday
+ * within the week ("Saturday"), else the date ("12 Oct", with the year when
+ * it differs). '' without a day.
+ */
+export function routeDayWords(date, now = new Date()) {
+  const ms = parse(date ? `${date}T12:00:00` : '')
+  if (ms == null) return ''
+  const nowMs = now instanceof Date ? now.getTime() : Number(now)
+  const back = Math.round((startOfDay(nowMs) - startOfDay(ms)) / DAY)
+  if (back === 0) return 'today'
+  if (back === 1) return 'yesterday'
+  const d = new Date(ms)
+  if (back > 1 && back < 7) return WEEKDAY_LONG[d.getDay()]
+  const year = d.getFullYear() !== new Date(nowMs).getFullYear() ? ` ${d.getFullYear()}` : ''
+  return `${d.getDate()} ${MONTH[d.getMonth()]}${year}`
+}
+
+/**
+ * The route a card draws: `{ polyline, color, label }` from the first item
+ * on it carrying a route (the lead first, then the newest), else null. An
+ * item's `route` is a public route's polyline already; one in a space is
+ * never drawn. The label is "Route of the run on Saturday, 10.2 km", the
+ * distance read only from a public distance column (left out otherwise).
+ */
+export function cardRoute(card, now = new Date()) {
+  const items = card?.items || []
+  const lead = card?.lead
+  const order = [lead, ...[...items].reverse().filter((i) => i !== lead)]
+  const it = order.find((i) => i && typeof i.route === 'string' && i.route && !isSpaceUri(i.uri) && !isSpaceUri(i.trackerUri))
+  if (!it) return null
+  const holder = itemTracker(it)
+  const distance = rowReading(holder, { value: { fields: broadcastFields(holder, it.fields || []) } })?.distanceText || ''
+  return { polyline: it.route, color: colorOfItem(it), label: routeLabel(holder, { day: routeDayWords(it.date, now), distance }) }
+}
+
+/**
  * What a card prints: `{ meta, chips: [{ id, text, color }], notes: [{ id,
- * tracker, color, text }], shown }`. `meta` is "Evening check-in · 20:12",
- * "Run · 20:12" (one tracker) or "20:12". Chips are in the order things were
- * logged, one per tracker (a tracker's timed sessions add up); `shown` is
- * false when nothing on the card is worth showing (only recorded misses).
+ * tracker, color, text }], shown, route? }`. `meta` is "Evening check-in ·
+ * 20:12", "Run · 20:12" (one tracker) or "20:12". Chips are in the order
+ * things were logged, one per tracker (a tracker's timed sessions add up);
+ * `shown` is false when nothing on the card is worth showing (only recorded
+ * misses). `route` (`cardRoute`) only when an item on it carries a public
+ * route.
  */
 export function cardWords(card, now = new Date()) {
   const chips = []
@@ -548,7 +594,8 @@ export function cardWords(card, now = new Date()) {
   let meta = when
   if (card?.occ) meta = `${card.occ.name} · ${when}`
   else if (out.length === 1 && chips[0]) meta = `${chips[0].name} · ${when}`
-  return { meta, chips: out, notes, shown: out.length > 0 || notes.length > 0 }
+  const route = cardRoute(card, now)
+  return { meta, chips: out, notes, shown: out.length > 0 || notes.length > 0, ...(route ? { route } : {}) }
 }
 
 /**

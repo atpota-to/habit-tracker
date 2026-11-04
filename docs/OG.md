@@ -14,13 +14,16 @@ links point):
   and ignored. Cached a day. Served at `/api/og?…`. No private or
   off-your-profile figure (a form column's, D-26, P8.3) is ever put in a
   card's params: they come from the post's payload, which reads only public
-  columns (`utils/shareText.js`, `utils/shareBoard.js`).
+  columns (`utils/shareText.js`, `utils/shareBoard.js`). Two more params draw
+  a workout's route (P8.6, D-28 decision 3): `route` and `color` (The route,
+  below).
 - **`api/share.js`**: a landing page served at **`/s`** (via the `vercel.json`
   rewrite `"/s" → "/api/share"`, placed *before* the SPA catch-all). It returns
   route-specific `og:*` / `twitter:*` meta (so a pasted link unfurls anywhere:
   Slack, Twitter, Bluesky's card service for raw links), then redirects a human
   into the SPA, **preserving the `?ref=` referral code** so attribution still
-  works. Its `og:image` points at `/api/og` built from the same params.
+  works. Its `og:image` points at `/api/og` built from the same params,
+  `route` and `color` included.
 
 The client builders are in **`src/utils/og.js`**: `ogImageUrl(params)` and
 `shareUrl({ ref, ...params })`.
@@ -64,9 +67,47 @@ page the welcome artboard (D0a) and the landing are drawn on.
   face is a list, latin first. If the files can't be read the card still
   renders, in `@vercel/og`'s bundled sans. Glyphs neither face has (emoji,
   other scripts) are fetched by Satori itself.
-- **Colour**: ink and grey only, plus the mark. A tracker's colour and any
-  status stay off the card; no gradients. The colours are literals that copy
-  `src/ui/tokens.css`, each commented with its token.
+- **Colour**: ink and grey only, plus the mark and a route's line (below).
+  Any status stays off the card; no gradients. The colours are literals that
+  copy `src/ui/tokens.css`, each commented with its token.
+
+## The route
+
+A check-in summary's card may draw one workout's route (P8.6, D-28 decision
+3): a line, no map, no tiles, no street names, nothing fetched.
+
+- **Params**: `route`, an encoded polyline (Google's algorithm) at precision
+  4, and `color`, the route's tracker's label id (`brick`, `slate`,
+  `mustard`, `moss`, `plum`, `kraft`; anything else reads `grey`).
+- **Public only**: the summary's payload puts them in only when exactly one
+  shared answer (a public tracker outside any space, no entry moved off your
+  profile) carries a route, and that route is its PUBLIC entry's own
+  (`utils/fieldPrivacy.js#broadcastRoute`: the tracker's routes Public in
+  effect, never a part's private route). `utils/og.js#ogRouteParam` makes it
+  coarse from the STORED line, whose first and last 500 m were cut off before
+  it was written: at most 80 points, at most 600 characters
+  (`utils/route.js#coarseRoute`, which cuts a little more off each end, so
+  the coarser rounding stays clear of the trim). No route, or more than one,
+  and the summary's params are exactly as before. No other payload carries
+  one (accountability posts and auto-share, boards, charts, invites).
+- **Bounded**: `api/og.js` takes `route` only as an encoded polyline's
+  characters (ASCII 63 to 126), at most 1,200 of them, and never clamps it
+  (a cut polyline would draw a wrong line); one that fails, or decodes to
+  fewer than two points, or to one place, draws nothing, and the card is
+  exactly the card without it.
+- **Where it sits**: a 360×360 box right of the body, its foot level with
+  the body's, the line projected into it (`utils/route.js#projectRoute`:
+  equirectangular, north up, its aspect kept). The line is 8px with round
+  caps and joins, the start a ring and the end a dot (they differ by shape,
+  never colour, as the app's `RouteLine` draws them). The body's text wraps
+  at the narrower width beside it (648px rather than 1,056: `layout()`,
+  `linesOf()` and `text()` take the width).
+- **Its colour**: the line is the tracker's colour, the light
+  `--<label>-mark` value (3:1 on the white page), the one place a tracker's
+  colour reaches the card. This is D-28 decision 3, later than the ink-only
+  rule above; the text stays ink. The SVG is drawn with a helper whose
+  attributes are props (`el()` puts its second argument in `style`).
+- **`/s`** forwards `route` and `color` into its `og:image` with the others.
 
 `api/share.js`'s page body (seen only for the moment before the redirect, or
 with scripts and meta refresh off) is the page colour, the mark and one link,
@@ -122,4 +163,8 @@ shim that one case (read the file) or the card falls back to the bundled sans.
 Try the longest fields too (an 80-character title, a figure with its window,
 "1,234.5 of 2,000 km in the last 30 days", a 120-character subtitle, a
 40-character handle) and a run of W's; a render that never finishes is the
-Satori hang above.
+Satori hang above. With a route, render each again with `route` (from
+`ogRouteParam` over a stored public route) and `color`, and once with a
+`route` that is too long or has a character outside the polyline's: that
+PNG must be byte-identical to the one without. `scripts/check-sharing.mjs`
+renders both.

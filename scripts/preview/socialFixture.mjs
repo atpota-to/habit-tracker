@@ -70,6 +70,13 @@
 // nobody but her reads, so the fixture holds none and nothing here serves
 // one. The Friends feed and her profile must not print Calories (off her
 // profile), her tracker's page may; nothing anywhere has her heart rate.
+// On a `routes` one (P8.6) Mira has a workout of her own, "Running"
+// (detail:Mira/Running: sport run, kraft, routes Public), with three runs
+// she imported from her watch, each with its public route trimmed (the first
+// and last 500 m cut: fixture.mjs#trackImport over a loop of her own, from a
+// made-up door of her own in the North Atlantic), the newest at 17:30
+// today, an hour clear of her 20:12 check-in card, so the Friends feed
+// carries a friend's route.
 
 import {
   BLOCKED,
@@ -86,7 +93,10 @@ import {
   plusMin,
   tidAt,
   toMeasured,
+  trackImport,
 } from './fixture.mjs'
+// A workout's columns and metrics, as New tracker writes them (pure).
+import { defaultMetrics, workoutColumns } from '../../src/utils/workout.js'
 
 /** The fake PDS every person's DID document points at (socialNet.mjs serves it). */
 export const SOCIAL_PDS = 'https://pds.preview.test'
@@ -338,6 +348,8 @@ export function buildSocialFixture(base, now, opts = {}) {
   const metricsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('metrics')
   // --variant private-fields (P8.3): Mira's Swim (below).
   const privateFieldsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('private-fields')
+  // --variant routes (P8.6): Mira's Running, her imported runs with public routes (below).
+  const routesOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('routes')
   const MIRA_RUN_METRICS = [
     // At least 10 km in a day: 100 at her Run's scale 1.
     { key: 'longest-run', label: 'Longest run', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', targetValue: 100, direction: 'increase' } },
@@ -487,6 +499,62 @@ export function buildSocialFixture(base, now, opts = {}) {
       for (const [off, metres, minutes, kcal] of [[5, 1500, 33, 286], [3, 1750, 38, 322], [0, 2000, 41, 351]]) {
         r.row(mira.swim, plusMin(at(now, off, 7, 0), minutes + 5), [{ key: 'distance', value: metres * 1000 }, { key: 'time', value: minutes }, { key: 'calories', value: kcal }], 9)
       }
+    }
+    // routes: Running, a workout (sport run) with its routes Public, made
+    // 21 days back. Its rkey has a lane of its own (91, not r.tracker's
+    // counter), so every other record of hers keeps its rkey under the
+    // variant. Three runs imported from her watch, key for key as the
+    // store's importWorkouts writes one (auto, startedAt and endedAt, the
+    // trimmed route), imported a few minutes after each ended (no backfill):
+    // [off, hour, minute, km, moving s, elevation m, heart rate].
+    if (routesOn) {
+      const created = at(now, 21, 9)
+      const rkey = tidAt(created.getTime(), 91)
+      const value = {
+        $type: C.dataset,
+        name: 'Running',
+        inputMethod: 'form',
+        entryMode: 'workout',
+        sport: 'run',
+        fields: workoutColumns('run'),
+        metrics: defaultMetrics('run'),
+        routes: { visibility: 'public' },
+        color: 'kraft',
+        visibility: 'public',
+        createdAt: iso(created),
+        updatedAt: iso(created),
+      }
+      r.put(C.dataset, rkey, value)
+      mira.running = { substrate: 'dataset', uri: `at://${r.did}/${C.dataset}/${rkey}`, rkey, value }
+      const MIRA_HOME = { lat: 44.9, lon: -35.3 }
+      const RUNS = [
+        [5, 18, 10, 6.6, 2110, 40, 149],
+        [3, 7, 20, 10.1, 3290, 85, 152],
+        [0, 17, 30, 8.4, 2650, 60, 154],
+      ]
+      RUNS.forEach(([off, h, m, km, moving, elevation, hr], i) => {
+        const startMs = at(now, off, h, m).getTime()
+        const imp = trackImport({ seed: 3100 + i, metres: km * 1000, home: MIRA_HOME, startMs, movingS: moving, gain: elevation, hr, cad: 86, sport: 'run', visibility: 'public' })
+        const fields = [
+          { key: 'distance', value: Math.round(km * 1e6) },
+          { key: 'moving', value: moving },
+          { key: 'elevation', value: elevation * 1000 },
+          { key: 'hr', value: hr },
+        ].filter((fv) => value.fields.some((f) => f.key === fv.key))
+        r.put(C.entry, imp.rkey, {
+          $type: C.entry,
+          tracker: mira.running.uri,
+          trackerKind: 'dataset',
+          date: imp.times.date,
+          startedAt: imp.times.startedAt,
+          endedAt: imp.times.endedAt,
+          fields,
+          route: { ...imp.route },
+          visibility: value.visibility,
+          auto: true,
+          createdAt: imp.times.createdAt,
+        })
+      })
     }
     // Sleep, typed in each morning; last night's isn't in yet (so today has
     // only her evening card, as D11 draws it).

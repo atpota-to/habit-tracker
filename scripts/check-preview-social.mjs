@@ -28,6 +28,18 @@
  * in base units, Running last in the evening check-in and evening:done's
  * run at 21:14, New area's Running and Cycling templates finding them, the
  * shot names, the clashes, README and --help; nothing else changing), the
+ * P8.6 `routes` variant (it brings workouts; Running's five newest rows and
+ * Cycling's three imports, keyed by route.js's own importRkey from the
+ * synthetic GPX each was read from, in the store's key order, no backfill;
+ * every other record the workouts variant's; each public route at most 500
+ * points, trimmed 500, every stored point at least 500 m from the ORIGINAL
+ * track's start and end along it and as the crow flies; Cycling's private
+ * routes only parts in the personal space with --spaces, the snapshot the
+ * core's join byte for byte, never a private polyline or a space URI in a
+ * public repo, an AppView row or a feed item; the AppView's sql/026 route
+ * column, null on every other entry; Mira's public Running; the shot names,
+ * README and --help), --upload and the sample files (fixtures/build.mjs:
+ * deterministic, each parsing to its workouts, broken.gpx refused), the
  * friends' check-in
  * occurrences, nothing dated after `now`, and determinism; and signed out
  * (P6.19, --logged-out): the names (two addresses never one file), the
@@ -97,6 +109,7 @@ const U = await import('../src/utils/units.js')
 const { occurrenceIndex } = await import('../src/utils/friendsFeed.js')
 const { checkinIds, occurrenceCursor, pageFor } = await import('../src/utils/friendsOccurrences.js')
 const { existsSync, readFileSync, statSync } = await import('node:fs')
+const nodeCrypto = await import('node:crypto')
 
 let failed = 0
 let passed = 0
@@ -221,7 +234,7 @@ await check("Alex: the AppView level is D16's (4160, Level 9 Committed, 340 to 1
 })
 
 await check('parity holds on the variants too (each the SQL sum over the indexed rows)', () => {
-  for (const variant of ['evening:done', 'journal', 'depth,legacy-extra', 'connected', 'dashboards', 'measured', 'metrics', 'metrics,measured', 'workouts', 'workouts,evening:done', 'workouts,measured', 'workouts,private-fields']) {
+  for (const variant of ['evening:done', 'journal', 'depth,legacy-extra', 'connected', 'dashboards', 'measured', 'metrics', 'metrics,measured', 'workouts', 'workouts,evening:done', 'workouts,measured', 'workouts,private-fields', 'routes', 'routes,private-fields', 'routes,measured']) {
     const b = buildFixture(PREVIEW_DID, now, { variant })
     const v = A.buildAppView(S.buildSocialFixture(b, now))
     eq(v.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID).xp, deriveLeveling(b.snapshot).xp, variant)
@@ -1190,8 +1203,20 @@ await check('private-fields (P8.3): a variant that brings metrics, refused with 
   eq(off.stdout.trim().split('\n').map((l) => l.split('\t')[0]), ['tracker-ride-private-fields-spaces-off-social', 'friends-private-fields-spaces-off-social'], 'the file name says -spaces-off')
   const swim = shoot('--list', '--spaces', '--variant', PF, '--social', 'detail:Mira/Swim')
   ok(swim.status === 0 && swim.stdout.startsWith('mira-tracker-swim-metrics-private-fields-with-spaces-social\t'), `detail:Mira/Swim: ${swim.stdout}${swim.stderr}`)
-  const allOff = shoot('--list', '--all', '--spaces', 'off')
-  ok(allOff.status === 1 && allOff.stderr.includes('--spaces off'), '--all brings its own scenarios')
+  // --all --spaces [off] (P8.6): every row with the space fakes on, or said
+  // off, the space's own rows keeping them on; --all alone as it was.
+  const allRows = (...args) => {
+    const r = shoot('--list', '--all', ...args)
+    eq(r.status, 0, r.stderr)
+    return r.stdout.trim().split('\n').map((l) => l.split('\t'))
+  }
+  const plainRows = allRows()
+  for (const [word, suffix] of [[[], '-with-spaces'], [['off'], '-spaces-off']]) {
+    const got = allRows('--spaces', ...word)
+    eq(got.map(([, p, k]) => [p, k]), plainRows.map(([, p, k]) => [p, k]), `--all --spaces ${word.join('')}: the same rows, landing on the same screens`)
+    ok(got.some(([n]) => n === `home${suffix}`) && got.some(([n]) => n === `tracker-run${suffix}`), `--all --spaces ${word.join('')}: named ${suffix}`)
+  }
+  ok(allRows('--spaces', 'off').some(([n]) => n === 'space-tracker-resting-pulse'), '--spaces off: the space’s own rows keep it on')
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shoot('--help').stdout
   ok(readme.includes('| `private-fields` |') && readme.includes('**`--spaces off`**') && readme.includes('--writes') && readme.includes('challenge:"Easy rides"') && readme.includes('detail:Mira/Swim'), 'the README has the variant, --spaces off, --writes and the shortcuts')
@@ -1657,21 +1682,444 @@ await check('workouts: the shot names (tracker-running-workouts…), names found
     ok(r.status === 1 && r.stderr.includes('takes away what the route table opens'), `--all --variant ${v} is refused: ${r.stderr.trim()}`)
   }
   const pfAll = shootList('--all', '--variant', 'private-fields')
-  ok(pfAll.status === 1 && pfAll.stderr.includes('needs --spaces'), '--all --variant private-fields: it needs --spaces, a scenario flag --all sets itself')
+  ok(pfAll.status === 1 && pfAll.stderr.includes('needs --spaces'), '--all --variant private-fields: it needs --spaces (or --spaces off), which --all takes since P8.6')
+  eq(shootList('--all', '--variant', 'private-fields', '--spaces').status, 0, '--all --variant private-fields --spaces')
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shootList('--help').stdout.replace(/\s+/g, ' ')
   ok(readme.includes('| `workouts` |') && readme.includes('`detail:Running`') && readme.includes('`"detail:Pool swims"`') && readme.includes('You have Running: it joins the area.') && readme.includes('XP 4520'), 'the README’s variant row')
   ok(readme.includes('--click "A workout" --click Run --click Next') && readme.includes('--click "Lifts, meals" --click Next') && !readme.includes('Workouts, meals'), 'the README’s New tracker recipes: the workout, and the form by its new words')
-  ok(readme.includes('`private-fields` and `workouts` (which add or answer trackers)') && readme.includes('`private-fields`, `workouts` and `evening:*`'), 'the README’s clashes')
+  ok(readme.includes('`private-fields`, `workouts` and `routes` (which add or answer trackers)') && readme.includes('`private-fields`, `workouts`, `routes` and `evening:*`'), 'the README’s clashes (routes, P8.6, beside workouts)')
   ok(help.includes('workouts (three workouts in base units: detail:Running, detail:Cycling, "detail:Pool swims"'), '--help has the variant')
   ok(readme.includes('`--all --variant <v>` shoots every row with the variant too') && help.includes('with --variant, every row with the variant too'), 'README and --help: --all takes an adding variant')
   ok(readme.includes('a press by the card\'s own name') && help.includes('a choice card\'s hidden radio through its label'), 'README and --help: a choice card pressed by its own name')
 })
 
+// ------------------------------------------------------ routes (P8.6): routes
+
+const R = await import('../src/utils/route.js')
+const FX = await import('./preview/fixture.mjs')
+const SB = await import('./preview/fixtures/build.mjs')
+const PART_C = 'to.atpota.tracker.entryPart'
+const DATASET_C = 'to.atpota.tracker.dataset'
+const rtOn = buildFixture(PREVIEW_DID, now, { variant: 'routes', spacesMode: 'on' })
+const rtOff = buildFixture(PREVIEW_DID, now, { variant: 'routes', spaces: false, spacesMode: 'off' })
+const rtPlain = buildFixture(PREVIEW_DID, now, { variant: 'routes' })
+const rtSpaces = buildSpaceFixture(PREVIEW_DID, now, { variant: 'routes' })
+const rtRunning = wkNamed(rtOn, 'Running')
+const rtCycling = wkNamed(rtOn, 'Cycling')
+const rtRows = (f, name) => f.records[ENTRY].filter((e) => e.value.tracker === wkNamed(f, name).uri)
+const rtImports = (f, name) => rtRows(f, name).filter((e) => e.value.auto === true)
+const rtRead = (sf) => (sf.repos[sf.personalUri][PREVIEW_DID][PART_C] || []).map((r) => ({ uri: `${sf.personalUri}/${PREVIEW_DID}/${PART_C}/${r.rkey}`, cid: r.cid, rkey: r.rkey, space: sf.personalUri, value: r.value }))
+// The ORIGINAL track of one of Alex's routed rows, as the fixture made it.
+const rtLoop = (sport, row, i) => {
+  const [off, h, m, km, moving, elevation, hr, cadence] = row
+  return FX.routeLoop((sport === 'run' ? 1100 : 2100) + i, km * 1000, { ...FX.ROUTE_HOME, startMs: at(now, off, h, m).getTime(), movingS: moving, gain: elevation, hr, cad: sport === 'run' ? 84 : cadence })
+}
+// That track as Import from a file reads it: written as its GPX and parsed
+// back (route.js#parseGpx), the points storedRoute is given.
+const rtRead1 = (sport, row, i) => R.parseGpx(FX.gpxText({ name: 'x', time: at(now, row[0], row[1], row[2]).toISOString(), type: sport === 'run' ? 'running' : 'cycling', points: rtLoop(sport, row, i) })).workouts[0].points
+// How near a stored line comes to the track's ends: along the path (the
+// least, over every segment of the track within `tol` m of the point, of
+// the distance along the track to the point's projection there, from either
+// end) and as the crow flies (from the track's first and last points).
+function endDistances(line, track, tol = 4) {
+  const cum = [0]
+  for (let i = 1; i < track.length; i++) cum.push(cum[i - 1] + R.haversine(track[i - 1], track[i]))
+  const total = cum[cum.length - 1]
+  const lat0 = track[0].lat * (Math.PI / 180)
+  const xy = (p) => [((p.lon - track[0].lon) * Math.PI) / 180 * 6371008.8 * Math.cos(lat0), ((p.lat - track[0].lat) * Math.PI) / 180 * 6371008.8]
+  const T = track.map(xy)
+  let along = Infinity
+  let crow = Infinity
+  for (const p of line) {
+    crow = Math.min(crow, R.haversine(p, track[0]), R.haversine(p, track[track.length - 1]))
+    const [px, py] = xy(p)
+    let near = Infinity
+    let best = Infinity
+    for (let i = 1; i < T.length; i++) {
+      const [ax, ay] = T[i - 1]
+      const [bx, by] = T[i]
+      const dx = bx - ax
+      const dy = by - ay
+      const len2 = dx * dx + dy * dy
+      const f = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0
+      const d = Math.hypot(px - (ax + f * dx), py - (ay + f * dy))
+      near = Math.min(near, d)
+      if (d <= tol) {
+        const a = cum[i - 1] + f * (cum[i] - cum[i - 1])
+        best = Math.min(best, a, total - a)
+      }
+    }
+    if (!(near <= tol)) throw new Error(`a stored point ${near.toFixed(1)} m off its track`)
+    along = Math.min(along, best)
+  }
+  return { along, crow }
+}
+
+await check('routes (P8.6): listed, brings workouts, refused with no-trackers and all-archived (and by shoot.mjs); ROUTE_TRIM is route.js’s', () => {
+  ok(FIXTURE_VARIANTS.includes('routes'), 'listed')
+  eq([...variantFlags('routes')], ['routes', 'workouts'], 'brings workouts')
+  for (const bad of ['no-trackers,routes', 'all-archived,routes']) ok(/doesn't go with .*routes/.test(refusal(bad)), `${bad} is refused (${refusal(bad)})`)
+  for (const bad of ['routes,no-trackers', 'all-archived,routes']) {
+    const r = shootList('--variant', bad, '/')
+    ok(r.status === 1 && r.stderr.includes("doesn't go with routes"), `shoot.mjs refuses ${bad}: ${r.stderr.trim()}`)
+  }
+  eq(refusal('routes,private-fields,evening:done,measured,areas'), '', 'and combines with the rest')
+  for (const v of FIXTURE_VARIANTS.filter((x) => !x.startsWith('evening:'))) ok(!/Unknown fixture variant/.test(refusal(v)), `${v} is a known flag (parseVariant reads FIXTURE_VARIANTS)`)
+  eq([FX.ROUTE_TRIM, R.ROUTE_TRIM_METRES], [500, 500], 'the trim')
+  eq(F.privateFieldsProblem({ variant: 'routes', variantFlags }), null, 'routes needs no --spaces')
+})
+
+await check('routes: every record but the routed rows and the two trackers’ routes is the workouts variant’s own; the rows keep their figures (27.5 km, 4 runs, 83.6 km); --spaces or not, the records are the same', () => {
+  const mine = new Set([...FX.RUN_ROUTES.map(() => 'run'), ...FX.RIDE_ROUTES.map(() => 'ride')])
+  ok(mine.size === 2 && FX.RUN_ROUTES.length === 5 && FX.RIDE_ROUTES.length === 3, 'five runs, three rides')
+  const strip = (f) => {
+    const imports = new Set([...rtImports(f, 'Running'), ...rtImports(f, 'Cycling')].map((e) => e.uri))
+    return Object.fromEntries(
+      Object.entries(f.records).map(([c, rows]) => [
+        c,
+        rows
+          .filter((r) => !imports.has(r.uri))
+          .map((r) => {
+            if (c !== DATASET_C || !('routes' in r.value)) return r
+            const { routes: _r, ...value } = r.value
+            return { ...r, value }
+          }),
+      ]),
+    )
+  }
+  const wkStrip = (f) => {
+    const routed = new Set()
+    for (const [name, rows] of [['Running', FX.RUN_ROUTES], ['Cycling', FX.RIDE_ROUTES]]) {
+      const t = wkNamed(f, name)
+      for (const [off, h, m, , moving] of rows) {
+        const when = new Date(at(now, off, h, m).getTime() + Math.round(moving / 60) * 60000).toISOString()
+        for (const e of rtRows(f, name)) if (e.value.createdAt === when && e.value.tracker === t.uri) routed.add(e.uri)
+      }
+    }
+    eq(routed.size, 8, 'the workouts variant has the eight rows routes converts')
+    return Object.fromEntries(Object.entries(f.records).map(([c, rows]) => [c, rows.filter((r) => !routed.has(r.uri))]))
+  }
+  eq(JSON.stringify(strip(rtOn)), JSON.stringify(wkStrip(wkBase)), 'everything else is the workouts variant’s, byte for byte')
+  eq([rtOn.records[ENTRY].length, rtImports(rtOn, 'Running').length, rtImports(rtOn, 'Cycling').length, rtImports(rtOn, 'Pool swims').length], [wkBase.records[ENTRY].length, 5, 3, 0], 'as many entries; five runs and three rides imported')
+  eq([rtRunning.value.routes, rtCycling.value.routes, 'routes' in wkNamed(rtOn, 'Pool swims').value], [{ visibility: 'public' }, { visibility: 'private' }, false], 'Running Public, Cycling private, Pool swims none')
+  eq([rtRunning.value.updatedAt, rtCycling.value.updatedAt], [wkNamed(wkBase, 'Running').value.updatedAt, wkNamed(wkBase, 'Cycling').value.updatedAt], 'updatedAt unchanged')
+  const keys = Object.keys(rtRunning.value)
+  eq(keys.indexOf('routes'), keys.indexOf('metrics') + 1, 'routes after metrics')
+  ok(W.routesOf(rtRunning) === 'public' && W.routesOf(rtCycling) === 'private' && FP.routeVisibility(rtRunning) === 'public' && FP.routeVisibility(rtCycling) === 'private', 'workout.js and fieldPrivacy.js read them so')
+  const week = (f, name) => rtRows(f, name).filter((e) => e.value.date >= wkMonday)
+  eq([week(rtOn, 'Running').length, week(rtOn, 'Running').reduce((n, e) => n + wkVal(e, 'distance'), 0), week(rtOn, 'Cycling').reduce((n, e) => n + wkVal(e, 'distance'), 0)], [4, 27500000, 83600000], 'this week: 4 runs, 27.5 km; 83.6 km of rides')
+  for (const f of [rtOff, rtPlain]) eq(JSON.stringify(f.records), JSON.stringify(rtOn.records), 'the records are the same with --spaces off and without the flag')
+  // evening:done's 21:14 run stays a manual log.
+  const done = buildFixture(PREVIEW_DID, now, { variant: 'routes,evening:done' })
+  const tonight = rtRows(done, 'Running').filter((e) => e.value.date === wkToday)
+  eq([tonight.length, 'auto' in tonight[0].value, tonight[0].value.createdAt], [1, false, at(now, 0, 21, 14).toISOString()], 'evening:done: tonight’s run is a manual log at 21:14')
+  eq(tonightOf(done).value.entries.at(-1), tonight[0].uri, 'inside the occurrence')
+  const named = new Set(done.snapshot.checkinRecords.flatMap((o) => o.value.entries || []))
+  ok([...rtImports(done, 'Running'), ...rtImports(done, 'Cycling')].every((e) => !named.has(e.uri)), 'no occurrence names an import')
+})
+
+await check('routes: each import is keyed, dated and written as the store’s importWorkouts writes one (importRkey TID, auto, startedAt < endedAt, no backfill, createdAt the start, the store’s key order)', () => {
+  const ORDER = ['$type', 'tracker', 'trackerKind', 'date', 'startedAt', 'endedAt', 'fields', 'route', 'visibility', 'auto', 'createdAt']
+  const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/
+  const B32 = '234567abcdefghijklmnopqrstuvwxyz'
+  const decodeTid = (t) => [...t].reduce((n, c) => n * 32n + BigInt(B32.indexOf(c)), 0n)
+  for (const [name, sport, rows] of [['Running', 'run', FX.RUN_ROUTES], ['Cycling', 'ride', FX.RIDE_ROUTES]]) {
+    const t = wkNamed(rtOn, name)
+    rows.forEach((row, i) => {
+      const [off, h, m, km, moving] = row
+      const start = at(now, off, h, m)
+      const e = rtImports(rtOn, name).find((x) => x.value.startedAt === start.toISOString())
+      ok(e, `${name} ${km} km: imported`)
+      const v = e.value
+      eq(Object.keys(v), ORDER.filter((k) => k !== 'route' || sport === 'run'), `${name} ${km} km: the store’s keys, in its order`)
+      eq([v.$type, v.tracker, v.trackerKind, v.visibility, v.auto, 'backfill' in v, v.createdAt, v.date], [ENTRY, t.uri, 'dataset', 'public', true, false, v.startedAt, dateKey(start)], `${name} ${km} km`)
+      eq(Date.parse(v.endedAt) - Date.parse(v.startedAt), moving * 1000, `${name} ${km} km: ended its moving time after it started`)
+      ok(Date.parse(v.endedAt) <= now.getTime() && now.getTime() - Date.parse(v.startedAt) > 0, 'before now')
+      eq(v.fields, wkRows(wkBase, name).find((x) => x.value.createdAt === new Date(start.getTime() + Math.round(moving / 60) * 60000).toISOString()).value.fields, `${name} ${km} km: the row’s own figures`)
+      const rkey = e.uri.split('/').pop()
+      ok(TID.test(rkey), `${rkey}: a TID`)
+      const n = decodeTid(rkey)
+      eq(Number(n >> 10n), start.getTime() * 1000, `${rkey}: its microseconds are the start’s`)
+      // The same file, written and read again, keys the same: the rkey is route.js's own.
+      const parsed = R.parseGpx(FX.gpxText({ name: 'x', time: start.toISOString(), type: sport === 'run' ? 'running' : 'cycling', points: rtLoop(sport, row, i) }))
+      const sid = R.sourceIdOf(parsed)
+      eq(rkey, R.importRkey(sid, start.toISOString()), `${rkey}: importRkey(sourceIdOf(parseGpx(…)), startedAt)`)
+      eq(Number(n & 0x3ffn), R.hash32(sid) & 0x3ff, `${rkey}: its clock id the source’s hash`)
+    })
+  }
+  const all = buildFixture(PREVIEW_DID, now, { variant: 'routes,private-fields,evening:done,journal' }).records[ENTRY].map((e) => e.uri)
+  eq(new Set(all).size, all.length, 'every entry its own rkey beside the rest')
+})
+
+await check('routes: each public route is storedRoute’s, at most 500 points, trimmed 500, every stored point at least 500 m from the ORIGINAL track’s start and end, along it and as the crow flies; the track itself is nowhere', () => {
+  FX.RUN_ROUTES.forEach((row, i) => {
+    const track = rtLoop('run', row, i)
+    const km = row[3]
+    ok(Math.abs(R.pathDistance(track) / (km * 1000) - 1) < 0.01, `${km} km: the loop is the row’s distance within 1 % (${(R.pathDistance(track) / 1000).toFixed(3)} km)`)
+    ok(R.haversine(track[0], track[track.length - 1]) < 1e-6, `${km} km: a closed loop`)
+    const steps = track.slice(1).map((p, k) => R.haversine(track[k], p))
+    ok(steps.slice(0, -1).every((d) => d >= 4.9 && d <= 10.1), `${km} km: a point every 5 to 10 m`)
+    ok(track.every((p) => p.lat > 40 && p.lat < 50 && p.lon < -25 && p.lon > -40), `${km} km: out at sea (no address)`)
+    const e = rtImports(rtOn, 'Running').find((x) => x.value.startedAt === at(now, row[0], row[1], row[2]).toISOString())
+    const route = e.value.route
+    eq(Object.keys(route), ['polyline', 'trimmed'], 'exactly { polyline, trimmed }')
+    eq(route.trimmed, 500, 'trimmed 500')
+    ok(R.isPublicRoute(route), 'route.js reads it as a public route')
+    const line = R.decodePolyline(route.polyline)
+    ok(line.length >= 2 && line.length <= 500 && route.polyline.length <= R.ROUTE_MAX_CHARS, `${line.length} points, ${route.polyline.length} chars`)
+    const { along, crow } = endDistances(line, track)
+    ok(along >= 500 && crow >= 500, `${km} km: ${along.toFixed(0)} m along, ${crow.toFixed(0)} m as the crow flies`)
+    eq(route, R.storedRoute(rtRead1('run', row, i), 'public'), `${km} km: storedRoute's own, of the track as its GPX reads`)
+  })
+  // Neither the track nor a time from it is in a record or the snapshot.
+  const text = JSON.stringify([rtOn.records, rtOn.snapshot, rtOn.storage])
+  const track = rtLoop('run', FX.RUN_ROUTES[0], 0)
+  ok(!text.includes(track[0].lat.toFixed(7)) && !text.includes(track[1].time), 'no point of the track, no point’s time')
+  ok(!text.includes('<gpx') && !text.includes('trkpt'), 'no GPX')
+})
+
+await check('routes: Cycling’s routes are parts only (fields: [], the route storedRoute’s private one), in the personal space with --spaces, after Ride’s; never in a public record, an AppView row or a feed item', async () => {
+  const parts = rtSpaces.repos[rtSpaces.personalUri][PREVIEW_DID][PART_C]
+  eq(parts.length, 3, 'three')
+  const rides = rtImports(rtOn, 'Cycling')
+  eq(parts.map((p) => p.rkey).sort(), rides.map((e) => e.uri.split('/').pop()).sort(), 'one per imported ride, by rkey')
+  FX.RIDE_ROUTES.forEach((row, i) => {
+    const e = rides.find((x) => x.value.startedAt === at(now, row[0], row[1], row[2]).toISOString())
+    const p = parts.find((x) => x.rkey === e.uri.split('/').pop())
+    eq(Object.keys(p.value), ['$type', 'entry', 'tracker', 'fields', 'route', 'createdAt'], 'partFor’s keys, in its order')
+    eq([p.value.$type, p.value.entry, p.value.tracker, p.value.fields, p.value.createdAt], [PART_C, e.uri, rtCycling.uri, [], e.value.createdAt], `${row[3]} km`)
+    eq(p.value.route, R.storedRoute(rtRead1('ride', row, i), 'private'), `${row[3]} km: storedRoute's own private one, of the track as its GPX reads`)
+    ok(R.decodePolyline(p.value.route.polyline).length <= 500, `${row[3]} km: at most 500 points`)
+    eq(Object.keys(p.value.route), ['polyline'], 'no trim on a private route')
+    ok(!('route' in e.value), `${row[3]} km: its public entry has no route`)
+    ok(FP.isPartRow({ rkey: p.rkey, space: rtSpaces.personalUri, uri: `${rtSpaces.personalUri}/${PREVIEW_DID}/${PART_C}/${p.rkey}`, value: p.value }, { did: PREVIEW_DID }), 'a well-formed part (the core’s isPartRow)')
+  })
+  eq(FX.cyclingUri(PREVIEW_DID, now), rtCycling.uri, 'the shared helper names Cycling as buildFixture does')
+  eq(JSON.stringify(FX.cyclingRouteParts(PREVIEW_DID, now, 'routes')), JSON.stringify(rtRead(rtSpaces)), 'cyclingRouteParts is what the space serves')
+  ok(!Object.values(rtSpaces.repos[rtSpaces.groupUri]).some((cols) => PART_C in cols), 'no part in the group space')
+  // With private-fields: Ride's first, then Cycling's.
+  const both = buildSpaceFixture(PREVIEW_DID, now, { variant: 'routes,private-fields' }).repos[rtSpaces.personalUri][PREVIEW_DID][PART_C]
+  eq(both.map((p) => p.value.tracker), [...rideParts(PREVIEW_DID, now, 'private-fields').map(() => rideUri(PREVIEW_DID, now)), ...parts.map(() => rtCycling.uri)], 'after Ride’s')
+  // The rest of the space fixture is the workouts variant's.
+  const rest = JSON.parse(JSON.stringify(rtSpaces))
+  delete rest.repos[rest.personalUri][PREVIEW_DID][PART_C]
+  eq(JSON.stringify(rest), JSON.stringify(buildSpaceFixture(PREVIEW_DID, now, { variant: 'workouts' })), 'nothing else in the spaces changes')
+  // Nowhere public: Alex's PDS, the people's, the AppView's tables, the feeds.
+  const polylines = parts.map((p) => p.value.route.polyline)
+  // A polyline searched for as JSON writes it (a backslash in it doubled).
+  const holds = (text, pl) => text.includes(JSON.stringify(pl).slice(1, -1))
+  const rtSocial = S.buildSocialFixture(rtOn, now)
+  const pubText = JSON.stringify(rtSocial.repos)
+  ok(polylines.every((pl) => !holds(pubText, pl)) && !pubText.includes(PART_C) && !pubText.includes('/space/'), 'no private route, no part and no space URI in any public repo')
+  const rav = A.buildAppView(rtSocial, { warn: () => {} })
+  const avText = JSON.stringify([...rav.tables, rav.views])
+  ok(polylines.every((pl) => !holds(avText, pl)) && !avText.includes('/space/'), 'none in any AppView table or view')
+  const rnet = makeSocialNet({ directory: rtSocial.directory, repos: rtSocial.repos, did: PREVIEW_DID })
+  fakesOverride = { av: rav, net: rnet }
+  try {
+    const lists = [await feed.loadUserFeed({ did: PREVIEW_DID, viewerDid: MIRA, limit: 100 }), await feed.loadGlobalFeed({ viewerDid: MIRA, limit: 100 }), await feed.loadUserFeed({ did: MIRA, viewerDid: PREVIEW_DID, limit: 100 })]
+    const items = lists.flatMap((l) => (Array.isArray(l) ? l : l?.items || []))
+    ok(items.length > 0, `the feeds answer (${items.length} items)`)
+    const itemText = JSON.stringify(items)
+    ok(polylines.every((pl) => !holds(itemText, pl)) && !itemText.includes('/space/'), 'no private route and no space URI in a feed item')
+    ok(rtImports(rtOn, 'Running').every((e) => holds(itemText, e.value.route.polyline)), 'Running’s public routes are in Alex’s feed items (the search finds what is there)')
+  } finally {
+    fakesOverride = null
+  }
+})
+
+await check('routes: the snapshot holds Cycling’s parts and its rows joined (fieldPrivacy#joinEntryParts, byte for byte) only with --spaces; --spaces off or without it, none', () => {
+  const read = rtRead(rtSpaces)
+  eq(JSON.stringify(rtOn.snapshot.entryParts), JSON.stringify(read), '--spaces: the parts as the store reads them')
+  eq([rtOff.snapshot.entryParts, rtPlain.snapshot.entryParts], [[], []], '--spaces off, and without the flag: none')
+  const joined = FP.joinEntryParts(rtOff.snapshot.entriesByTracker, read, { did: PREVIEW_DID, trackers: rtOff.snapshot.trackers })
+  eq(JSON.stringify(rtOn.snapshot.entriesByTracker), JSON.stringify(joined), 'the snapshot’s rows are the core’s join, byte for byte')
+  const rows = rtOn.snapshot.entriesByTracker[rtCycling.uri].filter((r) => r.part)
+  eq(rows.length, 3, 'the three rides joined')
+  for (const r of rows) {
+    eq(JSON.stringify(r.value), JSON.stringify(rtOff.snapshot.entriesByTracker[rtCycling.uri].find((x) => x.uri === r.uri).value), `${r.rkey}: its value as stored (a route-only part merges nothing)`)
+    eq(FP.routeOf(r), r.part.value.route, `${r.rkey}: routeOf reads the part’s route`)
+    ok(FP.routeIsPrivate(r) && FP.broadcastRoute(rtCycling, r) == null, `${r.rkey}: private, never broadcast`)
+  }
+  ok(Object.entries(rtOn.snapshot.entriesByTracker).every(([u, l]) => u === rtCycling.uri || l.every((r) => !('part' in r))), 'no other row has a part')
+  const pf = buildFixture(PREVIEW_DID, now, { variant: 'routes,private-fields', spacesMode: 'on' })
+  const pfRead = rtRead(buildSpaceFixture(PREVIEW_DID, now, { variant: 'routes,private-fields' }))
+  eq(JSON.stringify(pf.snapshot.entryParts), JSON.stringify(pfRead), 'routes,private-fields: Ride’s parts then Cycling’s, as served')
+  const pfOff = buildFixture(PREVIEW_DID, now, { variant: 'routes,private-fields', spaces: false, spacesMode: 'off' })
+  eq(JSON.stringify(pf.snapshot.entriesByTracker), JSON.stringify(FP.joinEntryParts(pfOff.snapshot.entriesByTracker, pfRead, { did: PREVIEW_DID, trackers: pfOff.snapshot.trackers })), 'and joined so')
+  eq(JSON.stringify(S.buildSocialFixture(rtOn, now).snapshot.entryParts), JSON.stringify(read), 'the --social snapshot too')
+})
+
+await check('routes: the AppView’s entry rows carry route (sql/026) for each public route, null on every other entry; the default’s rows differ from before only by route: null', () => {
+  ok(A.sqlColumns().get('trackerapp_entry_records').has('route'), 'sql/026 adds the column')
+  A.assertRouteColumn()
+  let threw = ''
+  try {
+    A.assertRouteColumn(new Map([['trackerapp_entry_records', new Set(['uri'])]]))
+  } catch (e) {
+    threw = e.message
+  }
+  ok(threw.includes('sql/026_routes.sql'), 'without it the fake AppView refuses to start')
+  eq(A.missingColumns(A.indexRepos(social)), [], 'the consumer writes no column a migration lacks')
+  eq(A.missingColumns(new Map([['trackerapp_entry_records', [{ uri: 'x', nope: 1 }]]])), [{ table: 'trackerapp_entry_records', column: 'nope' }], 'one it would lack is reported')
+  const rtSocial = S.buildSocialFixture(rtOn, now)
+  const rows = A.buildAppView(rtSocial, { warn: () => {} }).tables.get('trackerapp_entry_records')
+  const runs = rtImports(rtOn, 'Running')
+  const miraRunning = rtSocial.repos[MIRA][DATASET_C].find((t) => t.value.name === 'Running')
+  const miraRuns = rtSocial.repos[MIRA][ENTRY].filter((e) => e.value.tracker === miraRunning.uri)
+  for (const e of [...runs, ...miraRuns]) eq(rows.find((r) => r.uri === e.uri)?.route, e.value.route.polyline, `${e.uri.split('/').pop()}: its polyline`)
+  const routed = new Set([...runs, ...miraRuns].map((e) => e.uri))
+  ok(rows.filter((r) => !routed.has(r.uri)).every((r) => r.route === null), 'every other entry row null (Cycling’s rides too)')
+  ok(rows.filter((r) => r.route != null).every((r) => routed.has(r.uri)), 'only those')
+  const defaultRows = av.tables.get('trackerapp_entry_records')
+  ok(defaultRows.length > 0 && defaultRows.every((r) => 'route' in r && r.route === null), 'the default fixture’s rows: route null')
+})
+
+await check('routes with --social: Mira’s Running (a public workout, routes Public, its own lane), three imported runs, each route trimmed, the newest 17:30 today, nothing after now; every other record of hers as it was', () => {
+  const rtSocial = S.buildSocialFixture(rtOn, now)
+  const repo = rtSocial.repos[MIRA]
+  const t = repo[DATASET_C].find((x) => x.value.name === 'Running')
+  eq([t.value.entryMode, t.value.sport, t.value.routes, t.value.visibility, t.value.fields, t.value.metrics], ['workout', 'run', { visibility: 'public' }, 'public', W.workoutColumns('run'), W.defaultMetrics('run')], 'her Running')
+  ok(t.value.color !== 'brick' && W.isWorkout(t), `a colour other than her Run’s brick (${t.value.color})`)
+  eq(t.uri.split('/').pop(), FX.tidAt(at(now, 21, 9).getTime(), 91), 'its own lane (91)')
+  const runs = repo[ENTRY].filter((e) => e.value.tracker === t.uri).sort((a, b) => a.value.startedAt.localeCompare(b.value.startedAt))
+  eq(runs.length, 3, 'three runs')
+  eq(runs.at(-1).value.startedAt, at(now, 0, 17, 30).toISOString(), 'the newest at 17:30 today')
+  ok(Date.parse(runs.at(-1).value.endedAt) <= at(now, 0, 19, 12).getTime(), 'over an hour before her 20:12 card')
+  for (const e of runs) {
+    eq(Object.keys(e.value), ['$type', 'tracker', 'trackerKind', 'date', 'startedAt', 'endedAt', 'fields', 'route', 'visibility', 'auto', 'createdAt'], 'the store’s keys')
+    ok(e.value.auto === true && !('backfill' in e.value) && e.value.route.trimmed === 500 && R.isPublicRoute(e.value.route), 'auto, no backfill, trimmed')
+    ok(Date.parse(e.value.endedAt) <= now.getTime(), 'nothing after now')
+    const rkey = e.uri.split('/').pop()
+    ok(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/.test(rkey), `${rkey}: a TID`)
+    eq(Number([...rkey].reduce((n, c) => n * 32n + BigInt('234567abcdefghijklmnopqrstuvwxyz'.indexOf(c)), 0n) >> 10n), Date.parse(e.value.startedAt) * 1000, `${rkey}: keyed by its start (importRkey)`)
+    const line = R.decodePolyline(e.value.route.polyline)
+    ok(line.length >= 2 && line.length <= 500 && line.every((p) => p.lat > 40 && p.lat < 50 && p.lon < -25 && p.lon > -40), `${rkey}: a stored line out at sea`)
+  }
+  // Everything else of hers (and everyone's) is the workouts variant's.
+  const wkSocial = S.buildSocialFixture(wkBase, now)
+  const strip = (repos) =>
+    Object.fromEntries(
+      Object.entries(repos)
+        .filter(([d]) => d !== PREVIEW_DID)
+        .map(([d, cols]) => [d, Object.fromEntries(Object.entries(cols).map(([c, rows]) => [c, rows.filter((r) => r.uri !== t.uri && r.value?.tracker !== t.uri)]).filter(([, rows]) => rows.length))]),
+    )
+  eq(JSON.stringify(strip(rtSocial.repos)), JSON.stringify(strip(wkSocial.repos)), 'the people’s other records are as they were')
+  const noon = new Date(at(now, 0, 12).getTime())
+  const early = S.buildSocialFixture(buildFixture(PREVIEW_DID, noon, { variant: 'routes' }), noon).repos[MIRA][ENTRY].filter((e) => e.value.tracker === t.uri)
+  eq(early.length, 2, 'at noon today’s run hasn’t happened')
+  eq(listNames('--social', '--variant', 'routes', 'detail:Mira/Running'), ['mira-tracker-running-routes-social'], 'detail:Mira/Running')
+})
+
+await check('routes: the shot names (tracker-running-routes…), detail:Run is still Run, --all --variant routes lands as --all does', () => {
+  eq(listNames('--variant', 'routes', 'detail:Running', 'detail:Cycling', 'history:Running', 'settings:Running/input', '/trackers/board', 'detail:Run'), ['tracker-running-routes', 'tracker-cycling-routes', 'tracker-running-history-routes', 'tracker-running-edit-input-routes', 'trackers-board-routes', 'tracker-run-routes'])
+  eq(listNames('--spaces', '--variant', 'routes', 'detail:Cycling'), ['tracker-cycling-routes-with-spaces'])
+  eq(listNames('--spaces', 'off', '--variant', 'routes', 'detail:Cycling'), ['tracker-cycling-routes-spaces-off'])
+  const paths = shootList('--variant', 'routes', 'detail:Running', 'detail:Run').stdout.trim().split('\n').map((l) => l.split('\t')[1])
+  eq(paths, [`/profile/${PREVIEW_DID}/${FC.dataset}/${rtRunning.rkey}`, `/profile/${PREVIEW_DID}/${FC.number}/${base.snapshot.trackers.find((x) => x.value.name === 'Run').rkey}`], 'Running and Run are two trackers')
+  const rows = (...args) => {
+    const r = shootList('--all', ...args)
+    eq(r.status, 0, r.stderr)
+    return r.stdout.trim().split('\n').map((l) => l.split('\t'))
+  }
+  const withR = rows('--variant', 'routes')
+  eq(withR.map(([, p, k]) => [p, k]), rows().map(([, p, k]) => [p, k]), 'the same rows, landing on the same screens')
+  ok(withR.some(([n]) => n === 'tracker-run-routes') && withR.some(([n]) => n === 'home-routes'), 'named with the variant')
+})
+
+await check('--upload (P8.6): parseUpload checks each file before the run (a missing path refused, fixture:<name> one of the samples); shoot.mjs refuses a missing file and --all with --upload; uploadFiles’s 50 MB buffer ceiling; the write line’s route words', async () => {
+  const one = F.parseUpload('scripts/preview/fixtures/run-morning.gpx')
+  eq(one.map((f) => [f.name, existsSync(f.path)]), [['run-morning.gpx', true]], 'a path from the cwd')
+  eq(F.parseUpload('fixture:rides.fit, scripts/preview/fixtures/broken.gpx').map((f) => f.fixture || f.name), ['rides.fit', 'broken.gpx'], 'several, comma-separated, a sample by name')
+  const refused = (spec) => {
+    try {
+      F.parseUpload(spec)
+    } catch (e) {
+      return e.message
+    }
+    return ''
+  }
+  eq(refused('nope.gpx'), '--upload nope.gpx: no such file')
+  eq(refused('scripts/preview/fixtures'), '--upload scripts/preview/fixtures: no such file', 'a folder is not a file')
+  ok(refused('fixture:nope.gpx').startsWith('--upload fixture:nope.gpx: no such sample (have fixture:run-morning.gpx'), refused('fixture:nope.gpx'))
+  ok(refused('').startsWith('--upload needs a file'), 'empty')
+  const missing = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--upload', 'nope.gpx', '/'], { encoding: 'utf8' })
+  ok(missing.status === 1 && missing.stderr.includes('--upload nope.gpx: no such file') && !missing.stdout.includes('Shooting'), `refused before the run: ${missing.stderr.trim()}`)
+  const all = shootList('--all', '--upload', 'scripts/preview/fixtures/run-morning.gpx')
+  ok(all.status === 1 && all.stderr.includes('--click/--type/--press/--goto/--absent/--upload'), `--all refuses it: ${all.stderr.trim()}`)
+  const res = F.resolveUploads(F.parseUpload('fixture:run-morning.gpx,scripts/preview/fixtures/rides.fit'), new Date(SB.SAMPLE_NOW))
+  ok(Buffer.isBuffer(res[0].buffer) && res[0].mimeType === 'application/gpx+xml' && res[1].path, 'a sample built as a buffer, a path kept as a path')
+  eq(Buffer.compare(res[0].buffer, readFileSync(fileURLToPath(new URL('./preview/fixtures/run-morning.gpx', import.meta.url)))), 0, 'fixture:<name> at the samples’ moment is the committed file')
+  let big = ''
+  try {
+    await F.uploadFiles(null, [{ name: 'big.gpx', buffer: { length: F.UPLOAD_BUFFER_MAX + 1 } }])
+  } catch (e) {
+    big = e.message
+  }
+  ok(big.includes('over the 50 MB'), big)
+  const put = (record) => F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ repo: PREVIEW_DID, collection: ENTRY, rkey: 'r1', record }) })
+  ok(put({ visibility: 'public', route: { polyline: 'abcdef', trimmed: 500 } }).includes('[visibility=public route=6 chars/trimmed=500]'), 'a public route’s length and trim')
+  ok(put({ visibility: 'public' }).includes('[visibility=public] '), 'a record without one reads as it did')
+  const whole = { $type: ENTRY, route: { polyline: 'x'.repeat(7000), trimmed: 500 } }
+  eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ repo: PREVIEW_DID, collection: ENTRY, rkey: 'r1', record: whole }) }).record, whole, '--writes keeps the route whole')
+})
+
+await check('the sample files (fixtures/build.mjs): deterministic, the committed copies built for the samples’ moment, each parsing to its workouts (sports, starts, distances, backfill), broken.gpx refused as damaged', () => {
+  const dir = fileURLToPath(new URL('./preview/fixtures/', import.meta.url))
+  const built = SB.sampleFiles(SB.SAMPLE_NOW)
+  eq([...built.keys()], Object.keys(SB.SAMPLE_FILES), 'the four, in order')
+  for (const f of built.values()) eq(Buffer.compare(readFileSync(`${dir}${f.name}`), f.buffer), 0, `${f.name}: the committed copy is what build.mjs makes`)
+  eq(Buffer.compare(SB.sampleFiles(SB.SAMPLE_NOW).get('rides.fit').buffer, built.get('rides.fit').buffer), 0, 'deterministic')
+  eq(SB.SAMPLE_NOW, Date.parse('2026-10-18T20:20:00Z'), 'the artboards’ moment read as UTC')
+  const nowMs = SB.SAMPLE_NOW
+  const read = (name) => {
+    const buf = readFileSync(`${dir}${name}`)
+    const parsed = R.parseWorkoutFile(name.endsWith('.fit') ? new Uint8Array(buf) : buf.toString('utf8'))
+    return parsed.workouts.map((w) => {
+      const s = R.summarise(w, {})
+      return [s.sport, s.startedAt, Math.round(s.distance / 100) / 10, R.importTimes(s, { now: nowMs }).backfill, R.storedRoute(w.points, 'public') != null]
+    })
+  }
+  eq(read('run-morning.gpx'), [['run', '2026-10-17T08:20:00.000Z', 8.4, false, true]], 'run-morning: one run, 36 hours before, no backfill')
+  eq(read('run-archive.gpx'), [['run', '2026-09-18T07:30:00.000Z', 6.4, true, true], ['run', '2026-09-25T07:30:00.000Z', 9, true, true]], 'run-archive: two runs, weeks before, backfill')
+  eq(read('rides.fit'), [['ride', '2026-10-17T14:00:00.000Z', 24.6, false, true], ['run', '2026-10-17T15:00:00.000Z', 5.1, false, true]], 'rides.fit: a ride, then a run')
+  const fit = R.parseFit(new Uint8Array(readFileSync(`${dir}rides.fit`)))
+  eq([fit.format, fit.workouts.length, fit.fileId.manufacturer, fit.workouts.map((w) => W.importSportLine({ value: { entryMode: 'workout', sport: 'run', inputMethod: 'form' } }, R.summarise(w)))], ['fit', 2, 255, ['This is a ride.', null]], 'on a run tracker the ride says so, the run doesn’t')
+  let code = null
+  try {
+    R.parseWorkoutFile(readFileSync(`${dir}broken.gpx`, 'utf8'))
+  } catch (e) {
+    code = e.code
+  }
+  eq(code, 'damaged', 'broken.gpx: damaged')
+  // Every point out at sea, as the fixture's loops are.
+  const pts = R.parseGpx(readFileSync(`${dir}run-morning.gpx`, 'utf8')).workouts[0].points
+  ok(pts.every((p) => p.lat > 40 && p.lat < 50 && p.lon < -25 && p.lon > -40), 'synthetic: no address')
+  // fixture:<name> at another moment: the same shapes, slid with it.
+  const later = SB.sampleFiles(SB.SAMPLE_NOW + 86400000)
+  eq(R.summarise(R.parseGpx(later.get('run-morning.gpx').buffer.toString('utf8')).workouts[0]).startedAt, '2026-10-18T08:20:00.000Z', 'built for a day later: a day later')
+  const check = spawnSync(process.execPath, [`${dir}build.mjs`, '--check'], { encoding: 'utf8' })
+  eq(check.status, 0, `build.mjs --check: ${check.stdout}${check.stderr}`)
+})
+
+await check('routes: README and --help', () => {
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  const help = shootList('--help').stdout.replace(/\s+/g, ' ')
+  ok(readme.includes('| `routes` |') && readme.includes('XP 4457') && readme.includes('"Imported"') && readme.includes('`fixture.mjs#RUN_ROUTES`'), 'the README’s variant row: the imports, the XP, History')
+  ok(readme.includes('`private-fields`, `workouts` and `routes` (which add or answer trackers)') && readme.includes('`private-fields`, `workouts`, `routes` and `evening:*`'), 'the README’s clashes')
+  ok(readme.includes('--upload <file>[,<file>…]') && readme.includes('| `fixtures/` |') && readme.includes('fixture:<name>'), 'the README’s --upload and fixtures/')
+  ok(['node scripts/preview/shoot.mjs --variant routes detail:Running history:Running settings:Running/input /trackers/board', 'node scripts/preview/shoot.mjs --spaces --variant routes detail:Cycling', 'node scripts/preview/shoot.mjs --spaces off --variant routes detail:Cycling', '--click "Import 3 runs" --writes', '--tag again   # the two-pass: "Already here."', 'node scripts/preview/shoot.mjs --social --variant routes /friends'].every((x) => readme.includes(x)), 'the README’s examples')
+  ok(readme.includes('Cycling\'s private routes, three entry parts each holding only a route') && readme.includes('detail:Mira/Running'), 'the README’s personal space and Mira’s route')
+  ok(help.includes('routes (brings workouts: Running\'s routes Public') && help.includes('--upload <file>[,<file>…] a step: put the files on the file input in the open dialog'), '--help has the variant and --upload')
+  ok(help.includes('with --spaces or --spaces off, every row with the space fakes on or said off') && readme.includes('`--all --spaces` and `--all --spaces off` (P8.6)'), 'README and --help: --all takes --spaces [off]')
+})
+
 // The default fakes as they were before P8.3 (the digests of their JSON, at
 // the artboards' moment in Europe/London): the snapshot gained only
-// `entryParts: []`. A deliberate change to the default fixture updates these.
-await check('the default fakes are unchanged by P8.3: records, snapshot (but its empty entryParts), storage, spaces, the social repos, the AppView tables and views', async () => {
+// `entryParts: []`, and (P8.6) every AppView entry row `route: null`, which
+// the digest leaves out. A deliberate change to the default fixture updates these.
+await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot (but its empty entryParts), storage, spaces, the social repos, the AppView tables (but each entry row’s null route) and views', async () => {
   const { createHash } = await import('node:crypto')
   const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
   const WANT = {
@@ -1685,7 +2133,12 @@ await check('the default fakes are unchanged by P8.3: records, snapshot (but its
     const sf = S.buildSocialFixture(f, now)
     const { entryParts: _e, ...ssnap } = sf.snapshot
     const av2 = A.buildAppView(sf, { warn: () => {} })
-    const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h([...av2.tables]), views: h(av2.views) }
+    // sql/026 (P8.6) gave every entry row a `route` column, null on each of
+    // these: the tables are digested without it, and it is checked null.
+    const entryRows = av2.tables.get('trackerapp_entry_records')
+    ok(entryRows.length > 0 && entryRows.every((r) => 'route' in r && r.route === null), `${v}: every entry row's route is null`)
+    const tables = [...av2.tables].map(([t, rows]) => [t, t === 'trackerapp_entry_records' ? rows.map(({ route: _r, ...rest }) => rest) : rows])
+    const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(av2.views) }
     eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
   }
   ok(!base.snapshot.trackers.some((t) => (t.value.fields || []).some((f) => 'visibility' in f)), 'no column visibility in the default fixture')
@@ -1714,8 +2167,8 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 3, `every LOADERS screen and the three other lazies (${urls.length} of ${loaders} + 3)`)
-  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the landing')
+  ok(loaders > 20 && urls.length === loaders + 4, `every LOADERS screen and the four other lazies (${urls.length} of ${loaders} + 4)`)
+  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 
@@ -2186,6 +2639,13 @@ await check('deterministic: the same moment gives the same fixture and the same 
   const av2 = A.buildAppView(again)
   eq(JSON.stringify([...av2.tables]) === JSON.stringify([...av.tables]), true, 'tables')
   eq(JSON.stringify(av2.views) === JSON.stringify(av.views), true, 'views')
+  // routes (P8.6) works its tracks out once per process (a cache): a fresh
+  // process builds the same records, snapshot, spaces and people.
+  const digest = `const F = await import(${JSON.stringify(new URL('./preview/fixture.mjs', import.meta.url).href)}); const S = await import(${JSON.stringify(new URL('./preview/socialFixture.mjs', import.meta.url).href)}); const { createHash } = await import('node:crypto'); const now = new Date(F.ARTBOARD_NOW); const f = F.buildFixture(F.PREVIEW_DID, now, { variant: 'routes', spacesMode: 'on' }); process.stdout.write(createHash('sha256').update(JSON.stringify([f.records, f.snapshot, F.buildSpaceFixture(F.PREVIEW_DID, now, { variant: 'routes' }), S.buildSocialFixture(f, now).repos])).digest('hex'))`
+  const fresh = spawnSync(process.execPath, ['--input-type=module', '-e', digest], { encoding: 'utf8' })
+  const { createHash } = nodeCrypto
+  const f = buildFixture(PREVIEW_DID, now, { variant: 'routes', spacesMode: 'on' })
+  eq(fresh.stdout, createHash('sha256').update(JSON.stringify([f.records, f.snapshot, buildSpaceFixture(PREVIEW_DID, now, { variant: 'routes' }), S.buildSocialFixture(f, now).repos])).digest('hex'), `routes, in a fresh process ${fresh.stderr}`)
 })
 
 console.log(`\ncheck-preview-social: ${passed} passed${gaps ? `, ${gaps} known gap(s) against the artboards (README "Known gaps")` : ''}${failed ? `, ${failed} failed` : ''}`)

@@ -35,7 +35,13 @@
 // answers 400 (42703, "column … does not exist"), as production would. A bad
 // pattern or anything else that throws answers 500. Both are always reported
 // (`warn`), not only with --verbose. An unknown table or view answers [] and
-// an rpc too (logged once with --verbose).
+// an rpc too (logged once with --verbose). The other way round too: a column
+// the consumer writes that no migration adds would fail every upsert of that
+// table in production (PGRST204), so it is reported (missingColumns), and
+// sql/026_routes.sql's `route` on trackerapp_entry_records (P8.6: a
+// workout's PUBLIC route's polyline, promoted from every entry; null for
+// every entry without one, a private route never in an entry at all) is
+// checked outright: buildAppView refuses to start without it.
 //
 // `mode` stands in for an AppView that isn't answering well (shoot.mjs
 // --appview): 'error' answers every read 500, 'empty' answers [] (count 0)
@@ -702,6 +708,34 @@ export function runQuery(rows, params, headers = {}, note = () => {}) {
   return { rows: out.map((r) => project(r, items)), total, offset }
 }
 
+/**
+ * The columns the consumer's rows carry that no migration adds, as
+ * `[{ table, column }]`: in production each would fail every upsert of its
+ * table (PGRST204), so the table would stay empty.
+ */
+export function missingColumns(tables, sql = sqlColumns()) {
+  const out = []
+  for (const [table, rows] of tables) {
+    const set = sql.get(table)
+    if (!set) continue // a table the SQL lacks: db.js skips it (logged once)
+    const seen = new Set()
+    for (const r of rows) for (const k of Object.keys(r)) if (!set.has(k) && !seen.has(k)) seen.add(k)
+    for (const column of seen) out.push({ table, column })
+  }
+  return out
+}
+
+/**
+ * sql/026_routes.sql's column (P8.6): the consumer promotes `route` (a
+ * public route's polyline, else null) onto every entry row, so without it
+ * no entry would index. Throws when the migrations lack it.
+ */
+export function assertRouteColumn(sql = sqlColumns()) {
+  if (!sql.get('trackerapp_entry_records')?.has('route')) {
+    throw new Error('the fake AppView: trackerapp_entry_records has no route column (sql/026_routes.sql); the consumer promotes one onto every entry, so production would index none')
+  }
+}
+
 // --------------------------------------------------------------- the server
 
 /**
@@ -717,7 +751,9 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
   // view's its SELECT list. A table the SQL has but no row reached is there
   // (and empty), as it would be in production.
   const columns = new Map()
-  for (const [t, set] of sqlColumns()) columns.set(t, new Set(set))
+  const sql = sqlColumns()
+  assertRouteColumn(sql)
+  for (const [t, set] of sql) columns.set(t, new Set(set))
   for (const [t, rows] of tables) {
     const set = columns.get(t) || new Set()
     for (const r of rows) for (const k of Object.keys(r)) set.add(k)
@@ -737,6 +773,9 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
     warned.add(msg)
     ;(warn || ((m) => console.warn(`[appview] ${m}`)))(msg)
   }
+  // A column the consumer writes that no migration adds: production's
+  // upserts of that table would all fail.
+  for (const { table, column } of missingColumns(tables, sql)) shout(`${table}.${column}: the consumer writes it but no sql/ migration adds it, so production's upserts of ${table} would fail (PGRST204)`)
   const reply = (status, body, headers = {}) => ({
     status,
     contentType: 'application/json; charset=utf-8',

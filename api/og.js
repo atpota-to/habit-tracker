@@ -9,25 +9,42 @@
 //
 // The look is Concept D's light page (docs/design/spec.md §3): white ground,
 // ink type, --dim for what is secondary, the display face for the title and
-// the figure. The only thing that isn't ink or grey is the brand mark (the
-// ink tile with the white dot and its halo, src/screens/auth/Brand.jsx); a
-// tracker's colour and any status stay off the card. No gradients, no rules.
+// the figure. The only things that aren't ink or grey are the brand mark (the
+// ink tile with the white dot and its halo, src/screens/auth/Brand.jsx) and a
+// workout's route; any status stays off the card. No gradients, no rules.
 // An image can't follow the reader's theme, so it is the light one, the
 // page D0a and the landing are drawn on.
 //
 // Query params: kind (challenge|log|goal|record|streak|referral|profile|invite),
-// title, subtitle, value, unit, handle. `value` and `unit` arrive as display
-// text already in the sharer's units (D-25); the card converts nothing.
-// `hue` is still accepted from older links and ignored. All optional; the
-// card degrades to sensible defaults. If anything throws, we return a 500 and
+// title, subtitle, value, unit, handle, route, color. `value` and `unit`
+// arrive as display text already in the sharer's units (D-25); the card
+// converts nothing. `route` (P8.6, D-28 decision 3) is a workout's PUBLIC
+// route, coarse (src/utils/og.js#ogRouteParam: an encoded polyline at
+// precision 4, from the stored line whose ends were already cut off),
+// accepted only as polyline characters and at most ROUTE_MAX long, never
+// clamped (a cut polyline would draw a wrong line): it is drawn as a line in
+// a box right of the body, no map, nothing fetched, and the text beside it
+// wraps narrower. `color` is the route's tracker's label id (brick, slate,
+// mustard, moss, plum, kraft, else grey), the ONE place a tracker's colour
+// reaches the card (D-28 decision 3, later than this card's ink-only rule);
+// the text stays ink. No route, and the card is exactly as before. `hue` is
+// still accepted from older links and ignored. All optional; the card
+// degrades to sensible defaults. If anything throws, we return a 500 and
 // callers fall back (no thumb / plain link).
 
 import { ImageResponse } from '@vercel/og'
 import { APP_NAME, APP_TAGLINE } from '../src/constants/app.js'
+// Pure, and its only import is tid.js (which imports nothing), so the edge
+// bundler packs it with the function.
+import { decodePolyline, projectRoute } from '../src/utils/route.js'
 
 export const config = { runtime: 'edge' }
 
 const el = (type, style, children) => ({ type, props: { style, ...(children !== undefined ? { children } : {}) } })
+// An SVG node, whose attributes are its props (el() puts its second argument
+// in `style`, which an SVG shape doesn't draw from). Satori writes the
+// camelCase names as SVG's (strokeWidth → stroke-width).
+const svgEl = (type, attrs, children) => ({ type, props: { ...attrs, ...(children !== undefined ? { children } : {}) } })
 
 const KIND = {
   challenge: 'Challenge',
@@ -49,6 +66,19 @@ const DIM = '#5C5A66' // --dim
 const TILE = '#17161D' // --checkin, the mark's tile
 const DOT = '#FFFFFF' // --checkin-on, the mark's dot
 const HALO = 'rgba(255, 255, 255, 0.22)' // --checkin-on at 22%, the dot's halo
+
+// A route's line, in its tracker's label colour: the light --<label>-mark
+// values (src/ui/tokens.css, copied: the card is the light page), which hold
+// 3:1 on the white page as the app's own route lines do.
+const ROUTE_MARK = {
+  brick: '#C8432B', // --brick-mark
+  slate: '#2563C9', // --slate-mark
+  mustard: '#A87508', // --mustard-mark
+  moss: '#1F7A50', // --moss-mark
+  plum: '#5B47D6', // --plum-mark
+  kraft: '#8A6F4A', // --kraft-mark
+  grey: '#6B6A75', // --grey-mark
+}
 
 // The app's faces (spec §3.4): Gabarito 800 for the title, the figure and the
 // wordmark; Rethink Sans 500 for the rest. From the @fontsource packages as
@@ -125,6 +155,21 @@ function mark() {
 // card, and a word too long for a line breaks.
 const WIDTH = 1056
 const BODY = 400
+// A route's box, right of the body, and the text's narrower width beside it.
+const ROUTE_BOX = 360
+const ROUTE_GAP = 48
+const ROUTE_TEXT_WIDTH = WIDTH - ROUTE_BOX - ROUTE_GAP
+// The line's stroke and its marks (the start a ring, the end a dot, as the
+// app's RouteLine draws them: they differ by shape, never colour), and the
+// pad that keeps the ring inside the box.
+const ROUTE_STROKE = 8
+const ROUTE_RING = 11
+const ROUTE_DOT = 9
+const ROUTE_PAD = ROUTE_RING + ROUTE_STROKE / 2 + 2
+// The longest `route` accepted (og.js#ogRouteParam keeps it to 600) and its
+// characters (an encoded polyline's: ASCII 63 to 126).
+const ROUTE_MAX = 1200
+const ROUTE_CHARS = /^[\x3f-\x7e]+$/
 const EM = 0.5
 const WIDEST = 0.9 // a run of W's
 const TITLE_SIZES = [76, 64, 56, 48]
@@ -138,47 +183,48 @@ const UNIT_RATIO = 0.4 // the unit is set at 0.4 of the figure's size, 30px at l
 
 const wordsOf = (text) => String(text || '').split(/\s+/).filter(Boolean)
 
-function linesOf(text, size) {
+// `width`: the text's line (WIDTH, or ROUTE_TEXT_WIDTH beside a route).
+function linesOf(text, size, width = WIDTH) {
   const words = wordsOf(text)
   if (!words.length) return 0
   let lines = 1
   let x = 0
   for (const w of words) {
     const ww = w.length * size * EM
-    if (x && x + size * EM + ww > WIDTH) {
+    if (x && x + size * EM + ww > width) {
       lines += 1
       x = ww
     } else {
       x += (x ? size * EM : 0) + ww
     }
     // A word wider than the line breaks across lines of its own.
-    while (x > WIDTH) {
+    while (x > width) {
       lines += 1
-      x -= WIDTH
+      x -= width
     }
   }
   return lines
 }
 
-function layout({ label, title, value, unit, subtitle }) {
+function layout({ label, title, value, unit, subtitle }, width = WIDTH) {
   // A title size is taken only if its longest word (a handle in "Join
   // @handle on …") fits a line whole, so it isn't split.
   const longest = Math.max(...wordsOf(title).map((w) => w.length))
-  const titleSizes = TITLE_SIZES.filter((t, i) => i === TITLE_SIZES.length - 1 || longest * t * EM <= WIDTH)
+  const titleSizes = TITLE_SIZES.filter((t, i) => i === TITLE_SIZES.length - 1 || longest * t * EM <= width)
   const figures = value ? FIGURE_SIZES : [0]
-  const subLines = subtitle ? [Math.min(2, linesOf(subtitle, SUB_SIZE)), 1] : [0]
+  const subLines = subtitle ? [Math.min(2, linesOf(subtitle, SUB_SIZE, width)), 1] : [0]
   let pick = null
   for (const f of figures) {
     // The figure's lines, and whether the unit fits after it or wraps under.
-    const valueLines = linesOf(value, f)
+    const valueLines = linesOf(value, f, width)
     const unitSize = Math.max(30, Math.round(f * UNIT_RATIO))
     const unitW = unit ? unit.length * unitSize * EM + 16 : 0
-    const unitRow = unit && (valueLines > 1 || value.length * f * EM + unitW > WIDTH) ? 1 : 0
+    const unitRow = unit && (valueLines > 1 || value.length * f * EM + unitW > width) ? 1 : 0
     const figureH = value ? 22 + valueLines * f * FIGURE_LH + unitRow * unitSize * FIGURE_LH : 0
     for (const s of subLines) {
       const subH = s ? (value ? 18 : 22) + s * SUB_SIZE * SUB_LH : 0
       for (const t of titleSizes) {
-        const titleLines = linesOf(title, t)
+        const titleLines = linesOf(title, t, width)
         pick = { t, titleLines, f, valueLines, unitSize, s }
         if ((label ? LABEL_H : 0) + titleLines * t * TITLE_LH + figureH + subH <= BODY) return pick
       }
@@ -199,15 +245,38 @@ function layout({ label, title, value, unit, subtitle }) {
 // for a line at the widest glyphs breaks, and that block doesn't balance:
 // Satori (in @vercel/og 0.6.8) never returns from one that balances and
 // breaks words at once.
-function text(style, lines, children) {
+function text(style, lines, children, width = WIDTH) {
   const { marginTop = 0, ...type } = style
   const words = wordsOf(children)
-  const breaks = words.some((w) => w.length * type.fontSize * WIDEST > WIDTH)
+  const breaks = words.some((w) => w.length * type.fontSize * WIDEST > width)
   if (breaks || lines < 2 || words.length < 2) {
     return el('div', { display: 'block', lineClamp: lines, ...(breaks ? { wordBreak: 'break-word' } : {}), ...style }, children)
   }
   return el('div', { display: 'flex', marginTop, maxHeight: Math.ceil(lines * type.fontSize * type.lineHeight), overflow: 'hidden' }, [
     el('div', { display: 'block', textWrap: 'balance', ...type }, children),
+  ])
+}
+
+// The `route` param as points, or null: only an encoded polyline's
+// characters, at most ROUTE_MAX of them (never clamped: a cut line would be
+// a wrong one), decoding to two points or more at precision 4.
+function routePoints(raw) {
+  if (typeof raw !== 'string' || raw.length < 2 || raw.length > ROUTE_MAX || !ROUTE_CHARS.test(raw)) return null
+  const pts = decodePolyline(raw, 4)
+  return Array.isArray(pts) && pts.length >= 2 ? pts : null
+}
+
+// The route drawn in its box: the line (no fill, round caps and joins), the
+// end a dot and the start a ring over it, in `stroke`. No map, no tiles, no
+// names: the line is the whole drawing. null when it doesn't project (every
+// point in one place).
+function routeArt(points, stroke) {
+  const g = projectRoute(points, { width: ROUTE_BOX, height: ROUTE_BOX, pad: ROUTE_PAD })
+  if (!g || !g.d) return null
+  return svgEl('svg', { width: ROUTE_BOX, height: ROUTE_BOX, viewBox: g.viewBox }, [
+    svgEl('path', { d: g.d, fill: 'none', stroke, strokeWidth: ROUTE_STROKE, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+    svgEl('circle', { cx: g.end.x, cy: g.end.y, r: ROUTE_DOT, fill: stroke }),
+    svgEl('circle', { cx: g.start.x, cy: g.start.y, r: ROUTE_RING, fill: PAGE, stroke, strokeWidth: ROUTE_STROKE * 0.75 }),
   ])
 }
 
@@ -225,25 +294,30 @@ export default async function handler(req) {
     const handle = clamp(searchParams.get('handle') || '', 40).replace(/^@/, '')
     // `hue` is ignored: older shared links still carry a colour scheme's
     // hue, and the card has no colour to spend it on.
+    // A workout's public route, in its tracker's colour (own keys only).
+    const points = routePoints(searchParams.get('route'))
+    const colorKey = searchParams.get('color')
+    const art = points ? routeArt(points, ROUTE_MARK[Object.hasOwn(ROUTE_MARK, colorKey) ? colorKey : 'grey']) : null
+    const width = art ? ROUTE_TEXT_WIDTH : WIDTH
 
-    const fit = layout({ label, title, value, unit, subtitle })
+    const fit = layout({ label, title, value, unit, subtitle }, width)
     const body = [
       // The kind, in the caption voice: dim, sentence case, no icon.
       label ? el('div', { display: 'flex', fontFamily: TEXT, fontWeight: 500, fontSize: 30, lineHeight: 1.2, color: DIM, marginBottom: 14 }, label) : null,
       text({
         fontFamily: DISPLAY, fontWeight: 800, color: INK,
         fontSize: fit.t, lineHeight: TITLE_LH, letterSpacing: -0.02 * fit.t,
-      }, fit.titleLines, title),
+      }, fit.titleLines, title, width),
       // The figure: derived, so it reads in ink. The unit after it, in dim,
       // or under it when the figure takes the line.
       value
         ? el('div', { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 16, marginTop: 22 }, [
-            text({ fontFamily: DISPLAY, fontWeight: 800, fontSize: fit.f, lineHeight: FIGURE_LH, letterSpacing: -0.03 * fit.f, color: INK, maxWidth: WIDTH }, fit.valueLines, value),
-            unit ? text({ fontFamily: DISPLAY, fontWeight: 800, fontSize: fit.unitSize, lineHeight: FIGURE_LH, color: DIM }, 1, unit) : null,
+            text({ fontFamily: DISPLAY, fontWeight: 800, fontSize: fit.f, lineHeight: FIGURE_LH, letterSpacing: -0.03 * fit.f, color: INK, maxWidth: width }, fit.valueLines, value, width),
+            unit ? text({ fontFamily: DISPLAY, fontWeight: 800, fontSize: fit.unitSize, lineHeight: FIGURE_LH, color: DIM }, 1, unit, width) : null,
           ].filter(Boolean))
         : null,
       subtitle
-        ? text({ fontFamily: TEXT, fontWeight: 500, fontSize: SUB_SIZE, lineHeight: SUB_LH, color: DIM, marginTop: value ? 18 : 22 }, fit.s, subtitle)
+        ? text({ fontFamily: TEXT, fontWeight: 500, fontSize: SUB_SIZE, lineHeight: SUB_LH, color: DIM, marginTop: value ? 18 : 22 }, fit.s, subtitle, width)
         : null,
     ].filter(Boolean)
 
@@ -262,11 +336,20 @@ export default async function handler(req) {
         : null,
     ].filter(Boolean))
 
+    // The body at the foot; with a route, the body in its narrower column
+    // and the route's box right of it, their feet level.
+    const foot = art
+      ? el('div', { display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }, [
+          el('div', { display: 'flex', flexDirection: 'column', width }, body),
+          el('div', { display: 'flex', flexShrink: 0, width: ROUTE_BOX, height: ROUTE_BOX }, [art]),
+        ])
+      : el('div', { display: 'flex', flexDirection: 'column' }, body)
+
     const root = el('div', {
       width: '100%', height: '100%', display: 'flex', flexDirection: 'column',
       justifyContent: 'space-between', background: PAGE, padding: '64px 72px 72px',
       fontFamily: TEXT,
-    }, [top, el('div', { display: 'flex', flexDirection: 'column' }, body)])
+    }, [top, foot])
 
     const fonts = await loadFonts()
     return new ImageResponse(root, {

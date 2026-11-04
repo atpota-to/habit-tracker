@@ -32,6 +32,14 @@
  *                          moving time not public drops "in 52:10", a
  *                          distance not public (or in a space) posts the
  *                          count ("2 runs"); an auto-share posts no figure
+ *   routes (P8.6)          the summary's OG card and link carry `route` (the
+ *                          stored public route made coarse: og.js
+ *                          #ogRouteParam, clear of the original ends by the
+ *                          trim) and `color` only when exactly one shared
+ *                          answer has a PUBLIC route; private, space and
+ *                          unlisted never; no route, the payload as before;
+ *                          api/share.js forwards both, api/og.js draws the
+ *                          line in Node and ignores a route it won't take
  *   app/Composer.jsx       only a post says yes to a first-run preview (no
  *                          markTrackerShared on any other way out)
  *   services/postService   a composed post: mentions become facets at the right
@@ -72,6 +80,9 @@ const { buildSpaceUri } = await import('../src/utils/spaceUri.js')
 const { SPACE_TYPES, PERSONAL_SKEY } = await import('../src/constants/spaces.js')
 const { TRACKER_COLLECTIONS, buildAtUri } = await import('../src/services/trackerService.js')
 const Wk = await import('../src/utils/workout.js')
+const R = await import('../src/utils/route.js')
+const { broadcastRoute } = await import('../src/utils/fieldPrivacy.js')
+const { ogRouteParam } = await import('../src/utils/og.js')
 
 let failed = 0
 let passed = 0
@@ -605,6 +616,189 @@ await check('shareLog: a workout posts no figure (auto-share stays "Logged Runni
     eq(fig, { valueText: '', period: '', total: false, streak: 0 })
     eq(T.accountabilityPost({ name: 'Running', substrate: 'dataset', figure: fig }).message, 'Logged Running')
   })
+})
+
+/* --------------------------------------------- routes on the OG card (P8.6) */
+
+// A 10 km loop as a watch records it; the public route stored as the app
+// stores it (route.js#storedRoute: 500 m cut from each end), the private one whole.
+const LOOP = (() => {
+  const pts = []
+  const n = 800
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * 2 * Math.PI
+    const r = 0.0135 + 0.003 * Math.sin(3 * a)
+    pts.push({ lat: 51.5 + r * Math.sin(a), lon: -0.12 + 1.6 * r * (Math.cos(a) - 1) })
+  }
+  return pts
+})()
+const STORED = R.storedRoute(LOOP, 'public')
+const STORED_PRIVATE = R.storedRoute(LOOP, 'private')
+// Along the ORIGINAL track: the least distance from either end of the
+// closest place on it to `p`, over every segment within `tol` metres of `p`.
+const CUM = LOOP.reduce((acc, q, i) => (acc.push(i ? acc[i - 1] + R.haversine(LOOP[i - 1], q) : 0), acc), [])
+function alongFromEnds(p, tol = 30) {
+  let best = Infinity
+  const total = CUM[CUM.length - 1]
+  for (let i = 1; i < LOOP.length; i++) {
+    const a = LOOP[i - 1]
+    const b = LOOP[i]
+    const seg = R.haversine(a, b)
+    // The closest point on the segment, by steps (the segments are ~13 m).
+    for (let k = 0; k <= 10; k++) {
+      const q = { lat: a.lat + ((b.lat - a.lat) * k) / 10, lon: a.lon + ((b.lon - a.lon) * k) / 10 }
+      if (R.haversine(p, q) > tol) continue
+      const at = CUM[i - 1] + (seg * k) / 10
+      best = Math.min(best, at, total - at)
+    }
+  }
+  return best
+}
+const routedRun = (vis, extra = {}) => workoutOf('run', 'Running', {}, { color: 'brick', ...(vis ? { routes: { visibility: vis } } : {}), ...extra })
+const withRoute = (e, route) => ({ ...e, value: { ...e.value, route } })
+// One answer as CheckinDone's summarySharePayload builds it: the route only
+// when exactly one of its rows carries a PUBLIC one (broadcastRoute).
+function workoutAnswer(t, rows) {
+  const routes = rows.map((e) => broadcastRoute(t, e)?.polyline).filter(Boolean)
+  return { tracker: t, text: T.datasetShareLine(t, rows), entries: rows, ...(routes.length === 1 ? { route: routes[0] } : {}) }
+}
+const waterAnswer = { tracker: water, text: '8 of 8' }
+
+await check('routes: one public routed answer puts the coarse stored route and its colour on the card and the link', () => {
+  ok(R.isPublicRoute(STORED) && !R.isPublicRoute(STORED_PRIVATE), 'the stored routes')
+  asOwner('metric', () => {
+    const run = routedRun('public')
+    const row = withRoute(wEntry(run, '3kwr1', TEN), STORED)
+    const p = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [waterAnswer, workoutAnswer(run, [row])], session })
+    const want = ogRouteParam(STORED.polyline)
+    ok(typeof want === 'string' && want.length <= R.OG_ROUTE_MAX_CHARS, `a coarse param (${want?.length} characters)`)
+    for (const [where, url] of [['ogImageUrl', p.ogImageUrl], ['link', p.link]]) {
+      eq(params(url).get('route'), want, `${where}: route= is ogRouteParam(stored)`)
+      eq(params(url).get('color'), 'brick', `${where}: color= the tracker's label`)
+    }
+    eq(p.message, 'Evening check-in done.\nWater: 8 of 8\nRunning: Ran 10.2 km in 52:10', 'the post\'s words carry no route')
+    ok(!words(p).includes(want) && !words(p).includes(STORED.polyline), 'nor its embed')
+    // The coarse line: at most 80 points at precision 4, clear of the ORIGINAL ends.
+    const pts = R.decodePolyline(want, 4)
+    ok(pts.length >= 2 && pts.length <= 80, `2 to 80 points (${pts.length})`)
+    eq(R.encodePolyline(pts, 4), want, 'it decodes at precision 4 and re-encodes the same')
+    const [start, end] = [LOOP[0], LOOP[LOOP.length - 1]]
+    for (const q of pts) {
+      ok(R.haversine(q, start) >= R.ROUTE_TRIM_METRES && R.haversine(q, end) >= R.ROUTE_TRIM_METRES, `as the crow flies: ${Math.round(Math.min(R.haversine(q, start), R.haversine(q, end)))} m from an end`)
+      ok(alongFromEnds(q) >= R.ROUTE_TRIM_METRES, `along the path: ${Math.round(alongFromEnds(q))} m from an end`)
+    }
+    // The measure itself flags a line that wasn't trimmed.
+    ok(alongFromEnds(LOOP[3]) < R.ROUTE_TRIM_METRES && R.haversine(LOOP[3], start) < R.ROUTE_TRIM_METRES, 'the self-check: an untrimmed point fails both')
+  })
+})
+
+await check('routes: private, in a space, off your profile, or more than one: no route= anywhere', () => {
+  asOwner('metric', () => {
+    const noRoute = (p, why) => {
+      for (const url of [p.ogImageUrl, p.link]) ok(!params(url).has('route') && !params(url).has('color'), `${why}: no route= or color= (${url})`)
+      for (const r of [STORED.polyline, STORED_PRIVATE.polyline]) ok(!JSON.stringify(p).includes(r), `${why}: no polyline anywhere`)
+    }
+    // A private route lives in the part: the owner's joined row gives none to the payload.
+    const priv = routedRun('private')
+    const entry = wEntry(priv, '3kwr2', TEN)
+    const part = { uri: partRecordUri(PERSONAL, PREVIEW_DID, '3kwr2'), rkey: '3kwr2', space: PERSONAL, value: { $type: TRACKER_COLLECTIONS.entryPart, entry: entry.uri, tracker: priv.uri, fields: [], route: STORED_PRIVATE, createdAt: entry.value.createdAt } }
+    const joined = joinPart(entry, part, priv)
+    ok(joined.part.value.route && !('route' in workoutAnswer(priv, [joined])), 'routes private: the answer carries none')
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [workoutAnswer(priv, [joined])], session }), 'a private route')
+    // Even a caller handing it a route, on a tracker whose routes aren't Public now.
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ ...workoutAnswer(priv, [joined]), route: STORED.polyline }], session }), 'routes private, a route passed anyway')
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ ...workoutAnswer(routedRun(null), [wEntry(routedRun(null), '3kwr3', TEN)]), route: STORED.polyline }], session }), 'routes off, a route passed anyway')
+    // An old public route on a tracker switched to private: broadcastRoute drops it.
+    const was = withRoute(wEntry(priv, '3kwr4', TEN), STORED)
+    ok(!('route' in workoutAnswer(priv, [was])), 'an old public route under routes private now: none')
+    // A tracker in a space, or off your profile, or an entry moved off it: not shared at all.
+    const spaced = routedRun('public', { space: PERSONAL })
+    spaced.uri = `${PERSONAL}/${PREVIEW_DID}/${TRACKER_COLLECTIONS.dataset}/run`
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [{ ...workoutAnswer(spaced, [wEntry(spaced, '3kwr5', TEN)]), route: STORED.polyline }], session }), 'a tracker in a space')
+    const unlisted = routedRun('public', { visibility: 'unlisted' })
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [workoutAnswer(unlisted, [withRoute(wEntry(unlisted, '3kwr6', TEN), STORED)])], session }), 'a tracker off your profile')
+    const pub = routedRun('public')
+    const moved = withRoute(wEntry(pub, '3kwr7', TEN), STORED)
+    moved.value.visibility = 'unlisted'
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [workoutAnswer(pub, [moved])], session }), 'an entry moved off your profile')
+    // Two shared answers with routes: which one would the card show? Neither.
+    const ride = { ...routedRun('public'), uri: `at://${PREVIEW_DID}/${TRACKER_COLLECTIONS.dataset}/ride`, value: { ...routedRun('public').value, name: 'Cycling', sport: 'ride', color: 'slate' } }
+    noRoute(T.checkinSummaryPayload({ name: 'Evening check-in', answers: [workoutAnswer(pub, [withRoute(wEntry(pub, '3kwr8', TEN), STORED)]), workoutAnswer(ride, [withRoute(wEntry(ride, '3kwr9', TEN), STORED)])], session }), 'two routed answers')
+    // Two routed rows in one answer: neither.
+    ok(!('route' in workoutAnswer(pub, [withRoute(wEntry(pub, '3kwra', TEN), STORED), withRoute(wEntry(pub, '3kwrb', FIVE), STORED)])), 'two routed rows: none')
+    // An untrimmed route in a public entry is never read as public.
+    ok(!('route' in workoutAnswer(pub, [withRoute(wEntry(pub, '3kwrc', TEN), STORED_PRIVATE)])), 'an untrimmed route: none')
+  })
+})
+
+await check('routes: a summary with no route is exactly as before; nothing else carries one', () => {
+  const before = T.checkinSummaryPayload({ name: 'Evening check-in', answers, session })
+  const og = { kind: 'log', title: 'Evening check-in', subtitle: 'Water · Stretch · Run', handle: session.handle }
+  eq(before.ogImageUrl, ogImageUrl(og), 'the summary\'s exact ogImageUrl')
+  eq(before.link, shareUrl({ ...og, ref: session.handle, to: params(before.link).get('to') }), 'and its link')
+  asOwner('metric', () => {
+    const plain = workoutOf('run', 'Running', {}, { color: 'brick' })
+    const a = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [waterAnswer, workoutAnswer(plain, [wEntry(plain, '3kwrd', TEN)])], session })
+    const on = routedRun('public')
+    const b = T.checkinSummaryPayload({ name: 'Evening check-in', answers: [waterAnswer, workoutAnswer(on, [wEntry(on, '3kwrd', TEN)])], session })
+    eq(b, a, 'routes on but no route on the row: the same payload as a workout with routes off')
+    ok(!params(a.ogImageUrl).has('route'), 'no route=')
+  })
+  eq(ogRouteParam('not a polyline!'), undefined, 'ogRouteParam: malformed, none')
+  eq(ogRouteParam(''), undefined)
+  const post = T.accountabilityPost({ name: 'Running', substrate: 'dataset', figure: { valueText: '', period: '', total: false, streak: 0 } })
+  ok(!params(post.ogImageUrl).has('route') && !params(post.link).has('route'), 'an accountability post (auto-share) carries none')
+})
+
+await check('routes: /s forwards route and color into its og:image', async () => {
+  const { default: share } = await import('../api/share.js')
+  const want = ogRouteParam(STORED.polyline)
+  const res = share(new Request(`https://app.test/s?${new URLSearchParams({ kind: 'log', title: 'Evening check-in', handle: 'alexrivera.bsky.social', route: want, color: 'brick', ref: 'alexrivera.bsky.social', to: '/profile/alexrivera.bsky.social' })}`))
+  const html = await res.text()
+  const img = /<meta property="og:image" content="([^"]+)">/.exec(html)?.[1]?.replace(/&amp;/g, '&')
+  ok(img, 'an og:image')
+  const q = new URL(img).searchParams
+  eq([q.get('route'), q.get('color'), q.get('title')], [want, 'brick', 'Evening check-in'])
+  ok(!q.has('ref') && !q.has('to'), 'nothing but the card\'s params')
+  const plain = share(new Request('https://app.test/s?kind=log&title=Evening+check-in'))
+  ok(!/route=|color=/.test(await plain.text()), 'no route given: none forwarded')
+})
+
+await check('routes: api/og.js draws a route in Node (docs/OG.md), and a route it won\'t take changes nothing', async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (u, o) => {
+    const href = String(u?.url ?? u)
+    if (href.startsWith('file:')) return new Response(readFileSync(new URL(href)))
+    return realFetch(u, o)
+  }
+  try {
+    const { default: og } = await import('../api/og.js')
+    const render = async (q) => {
+      const res = await og(new Request(`https://app.test/api/og?${new URLSearchParams(q)}`))
+      eq([res.status, res.headers.get('content-type'), res.headers.get('cache-control')], [200, 'image/png', 'public, max-age=86400, s-maxage=86400'], 'a PNG, cached a day')
+      const buf = Buffer.from(await res.arrayBuffer())
+      eq([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'the PNG signature')
+      return buf
+    }
+    const base = { kind: 'log', title: 'Evening check-in', subtitle: 'Water · Running', handle: 'alexrivera.bsky.social' }
+    const want = ogRouteParam(STORED.polyline)
+    const without = await render(base)
+    const withRoute = await render({ ...base, route: want, color: 'brick' })
+    ok(!withRoute.equals(without), 'a route draws')
+    const grey = await render({ ...base, route: want, color: 'constructor' })
+    ok(!grey.equals(withRoute) && !grey.equals(without), 'an unknown colour draws grey')
+    for (const [why, route] of [
+      ['too long', want.repeat(Math.ceil(1201 / want.length)).slice(0, 1201)],
+      ['a character outside a polyline\'s', `${want.slice(0, 20)} ${want.slice(20)}`],
+      ['one point', R.encodePolyline([{ lat: 51.5, lon: -0.12 }], 4)],
+      ['every point in one place', R.encodePolyline([{ lat: 51.5, lon: -0.12 }, { lat: 51.5, lon: -0.12 }], 4)],
+    ]) {
+      ok((await render({ ...base, route, color: 'brick' })).equals(without), `${why}: the card without a route, byte for byte`)
+    }
+    ok((await render({ ...base, color: 'brick' })).equals(without), 'a colour alone draws nothing')
+  } finally {
+    globalThis.fetch = realFetch
+  }
 })
 
 /* ------------------------------------------------------------ the composer */

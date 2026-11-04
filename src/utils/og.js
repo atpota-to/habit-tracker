@@ -15,6 +15,7 @@
 // plain link).
 
 import { appOrigin } from './appLink.js'
+import { coarseRoute } from './route.js'
 
 function qs(params = {}) {
   const usp = new URLSearchParams()
@@ -27,6 +28,19 @@ function qs(params = {}) {
 // accepts and ignores `hue` from older links.
 export function ogImageUrl(params = {}) {
   return `${appOrigin()}/api/og?${qs(params)}`
+}
+
+// The card's `route` param (D-28 decision 3, P8.6): a coarse copy of a
+// workout's STORED public route, which was trimmed before it was written
+// (the first and last 500 m cut off), never a track and never a private
+// route: pass only fieldPrivacy.js#broadcastRoute's polyline. At most 80
+// points at precision 4 (route.js#coarseRoute, which cuts a little more off
+// each end so the coarser rounding stays clear of the trim), at most 600
+// characters; undefined when the line is malformed or too short, so the
+// card draws none. api/og.js bounds what it accepts; `color` (the tracker's
+// label id) goes beside it.
+export function ogRouteParam(polyline) {
+  return coarseRoute(polyline, { maxPoints: 80, precision: 4 }) || undefined
 }
 
 // A share landing URL that unfurls (og meta) and redirects into the app. `ref`

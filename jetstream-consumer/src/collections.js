@@ -266,6 +266,12 @@ export const COLLECTIONS = [
       // timeline reads (null for every other substrate's entries).
       started_at: record?.startedAt ?? null,
       ended_at: record?.endedAt ?? null,
+      // A workout's PUBLIC route (P8.6, D-28): its encoded polyline only, the
+      // ends already cut off before it was written (sql/026; the whole
+      // `{ polyline, trimmed }` stays in `record`). A private route is never
+      // in an entry (it lives in the owner's personal space), so never here.
+      // Null for every entry without one. Apply sql/026 BEFORE deploying this.
+      route: typeof record?.route?.polyline === 'string' ? record.route.polyline : null,
       // Normalize the optional auto-tracking flags to real booleans (absent → false)
       // so feed queries can cheaply exclude imported history (backfill=true).
       auto: record?.auto === true,

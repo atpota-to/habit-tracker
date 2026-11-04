@@ -20,6 +20,11 @@
 // #datasetShareLine, P8.3). A workout's says how far ("Ran 10.2 km in
 // 52:10", P8.5) from its public columns only, else the count ("2 runs").
 // The rows on screen are yours and read whole.
+// A workout's answer with a route (P8.6, D-28) draws it small beside its
+// reading: the owner's own (fieldPrivacy.js#routeOf), so a private route
+// shows here too. The post's card carries a route only when exactly one
+// shared answer has a PUBLIC one (fieldPrivacy.js#broadcastRoute, its
+// public entry's: never a part's), coarse, in the tracker's colour.
 // When nothing public was answered it is
 // still offered, as the check-in alone, and the composer says your answers
 // are left out. It isn't offered when nothing was answered, nor while
@@ -49,6 +54,8 @@ import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { broadcastRoute, routeOf } from '../../utils/fieldPrivacy.js'
+import { isWorkout, routeLabel } from '../../utils/workout.js'
 import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
 import { challengeLifecycle, challengeStoppedWords } from '../../utils/challenge.js'
 import { readingFormat, readingText } from '../../utils/challengeView.js'
@@ -57,6 +64,7 @@ import {
   cardKindFor,
   challengePeriodWords,
   clockOnCard,
+  dayWord,
   laterWords,
   lastSessionBefore,
   longDate,
@@ -74,6 +82,7 @@ import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Ske
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { titleFor, useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import RouteFigure from '../shared/RouteFigure.jsx'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { useCheckinName } from './useCheckinName.js'
 import s from './CheckinDone.module.css'
@@ -388,6 +397,10 @@ const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, 
   const entries = st.entriesByTracker[t.uri] || []
   const mine = occurrenceEntries(occ, t, entries)
   const offProfile = t.value?.visibility !== 'public'
+  // A workout's route, the newest of this answer's rows that has one (yours,
+  // a private one too); its name leaves the distance to the reading.
+  const routed = item.status !== 'ask' && isWorkout(t) ? [...mine].reverse().find((e) => routeOf(e)) : null
+  const route = routed ? routeOf(routed) : null
   let value
   if (item.status === 'ask') {
     value = item.later ? (
@@ -420,6 +433,14 @@ const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, 
         {r.extra && <span className={s.extra}>{` · ${r.extra}`}</span>}
       </span>
     )
+    if (route) {
+      value = (
+        <span className={s.withRoute}>
+          {value}
+          <RouteFigure polyline={route.polyline} tracker={t} label={routeLabel(t, { day: dayWord(date, today) })} size="sm" tone="surface" className={s.route} />
+        </span>
+      )
+    }
   }
   return (
     <ListRow
@@ -470,7 +491,7 @@ function summarySharePayload({ checkin, occ, answered, st, date, today, streakTe
     const kind = cardKindFor(t)
     const entries = st.entriesByTracker[t.uri] || []
     const mine = occurrenceEntries(occ, t, entries)
-    if (substrateOf(t) === 'dataset') return { tracker: t, text: datasetShareLine(t, mine), entries: mine }
+    if (substrateOf(t) === 'dataset') return { tracker: t, text: datasetShareLine(t, mine), entries: mine, ...publicRouteOf(t, mine) }
     const r = answerReading(t, kind, {
       status: 'answered',
       entries: mine,
@@ -489,4 +510,13 @@ function summarySharePayload({ checkin, occ, answered, st, date, today, streakTe
     streak: st.preferences?.value?.showStreak === true && streakText ? streakText.value : '',
     session,
   })
+}
+
+// A dataset answer's PUBLIC route for the post's card: `{ route }` when
+// exactly one of its rows carries one a broadcast surface may draw
+// (fieldPrivacy.js#broadcastRoute: the stored public entry's, routes Public
+// in effect, trimmed; never a part's), else nothing.
+function publicRouteOf(t, rows) {
+  const routes = rows.map((e) => broadcastRoute(t, e)?.polyline).filter(Boolean)
+  return routes.length === 1 ? { route: routes[0] } : {}
 }

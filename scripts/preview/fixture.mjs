@@ -27,14 +27,19 @@
 // Everything is deterministic: same `did` + same `now` (+ same `variant`) ⇒
 // byte-identical output.
 //
-// Plain Node with one app import: the workouts variant takes its columns and
-// metrics from src/utils/workout.js itself (pure, no browser API), so its
-// records are exactly what New tracker writes for a sport. Everything else
-// the app defines (the device keys, the units table) is a copy, checked by
+// Plain Node with two app imports, both pure (no browser API): the workouts
+// variant takes its columns and metrics from src/utils/workout.js itself, so
+// its records are exactly what New tracker writes for a sport, and the
+// routes variant reads its synthetic tracks and keys its imports through
+// src/utils/route.js itself (parseGpx, sourceIdOf, importRkey, importTimes,
+// storedRoute), so each routed row is exactly what Import from a file writes
+// for that track. Everything else the app defines (the device keys, the
+// units table, fieldPrivacy.js's join) is a copy, checked by
 // check-preview-social.mjs.
 
 import { createHash } from 'node:crypto'
 import { defaultMetrics, workoutColumns } from '../../src/utils/workout.js'
+import { importRkey, importTimes, parseGpx, pathDistance, sourceIdOf, storedRoute, summarise } from '../../src/utils/route.js'
 
 export const NS = 'to.atpota.tracker'
 export const C = {
@@ -198,11 +203,37 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 joins the evening check-in last (after Ride with
 //                 private-fields); evening:6 leaves its card to do,
 //                 evening:done answers it with today's run at 21:14: P8.5
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts']
+//   routes        IMPLIES workouts (D-28, P8.6). Running's routes are Public
+//                 (`routes: { visibility: 'public' }`) and Cycling's in A
+//                 private space (`'private'`); Pool swims keeps none. Their
+//                 newest rows before today (Running's five, Cycling's three:
+//                 RUN_ROUTES, RIDE_ROUTES) become imports, each from a
+//                 synthetic GPX track (routeLoop: a closed loop from one
+//                 made-up door in the North Atlantic, no address), keyed
+//                 and dated as Import from a file writes them (route.js:
+//                 importRkey's TID, auto: true, startedAt and endedAt,
+//                 createdAt the start; imported within the hour, so no
+//                 backfill), the same columns and figures, so the week's
+//                 27.5 km over 4 runs and 83.6 km hold. A Running import's
+//                 entry carries its route trimmed (storedRoute 'public':
+//                 the first and last 500 m cut off); a Cycling import's
+//                 entry carries none: its route is its private part, a
+//                 to.atpota.tracker.entryPart holding only the route
+//                 (`fields: []`) in the personal space (buildSpaceFixture,
+//                 after Ride's), in the snapshot only with `spacesMode:
+//                 'on'` (--spaces); --spaces off or without the flag, no
+//                 route anywhere. Every other row (evening:done's 21:14 run
+//                 too) is the workouts variant's own: P8.6
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes']
+
+// The plain flags parseVariant accepts: every listed variant but the
+// evening ones (read by their own pattern).
+const PLAIN_VARIANTS = FIXTURE_VARIANTS.filter((v) => !v.startsWith('evening:'))
 
 // A variant that brings another with it: private-fields's columns are Ride's,
-// and Ride is the metrics variant's.
-const VARIANT_IMPLIES = { 'private-fields': ['metrics'] }
+// and Ride is the metrics variant's; routes are Running's and Cycling's, the
+// workouts variant's.
+const VARIANT_IMPLIES = { 'private-fields': ['metrics'], routes: ['workouts'] }
 
 // The variants no-trackers and all-archived can't go with: ones that add or
 // answer trackers (no-trackers would strip them again), and each other.
@@ -210,8 +241,8 @@ const VARIANT_IMPLIES = { 'private-fields': ['metrics'] }
 // trackers). Everything else combines (areas with no-trackers too: with no
 // Body it has nothing to change).
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'evening'],
-  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'evening'],
+  'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'evening'],
 }
 
 // ---------------------------------------------------------------- rkeys / cids
@@ -300,7 +331,7 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts'].includes(f)) {
+    else if (!PLAIN_VARIANTS.includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
@@ -663,10 +694,14 @@ export function rideParts(did, now, variant) {
 // src/utils/fieldPrivacy.js#joinPart, which check-preview-social.mjs asserts
 // it matches): `value.fields` the entry's and the part's merged in the
 // tracker's column order, and `part` the part's row plus `entryFields`, the
-// entry's own fields as stored. A row with no part comes back as it is.
+// entry's own fields as stored. A row with no part comes back as it is; one
+// whose part holds no values (only a route) keeps its value as it is.
 function joinedRow(row, part, columns) {
   if (!part) return row
   const own = Array.isArray(row.value?.fields) ? row.value.fields : null
+  // A part with no values (routes: one holding only a route): nothing to
+  // merge, the value as it is, the route on `part` (joinPart's own rule).
+  if (!part.value.fields.length) return { ...row, part: { ...part, entryFields: own } }
   const held = new Set(part.value.fields.map((fv) => fv.key))
   const merged = [...(own || []).filter((fv) => !held.has(fv?.key)), ...part.value.fields]
   const order = new Map(columns.map((f, i) => [f.key, i]))
@@ -751,6 +786,262 @@ function workoutFields(columns, [km, moving, ...rest]) {
   return columns.filter((c) => raw[c.key] != null).map((c) => ({ key: c.key, value: raw[c.key] }))
 }
 
+// ---------------------------------------------------------------------- routes
+// The routes variant (D-28, P8.6): Running's routes Public and Cycling's in
+// A private space, and their newest rows before today imports, each from a
+// synthetic GPX track. A track is made here (routeLoop), written as a GPX
+// file (gpxText, the same writer the sample files under fixtures/ use), read
+// back through route.js#parseGpx and keyed, dated and trimmed by route.js
+// itself (sourceIdOf, importRkey, importTimes, storedRoute), so a routed row
+// is what Import from a file writes for that file, and its route is only
+// ever storedRoute's (never a polyline made by hand). The full track never
+// leaves this module: only the stored route reaches a record.
+
+/** How far each end of a public route is cut (route.js ROUTE_TRIM_METRES; check-preview-social asserts they agree). */
+export const ROUTE_TRIM = 500
+
+/** The made-up door every one of Alex's tracks leaves from and comes back to: open sea in the North Atlantic, no address. */
+export const ROUTE_HOME = Object.freeze({ lat: 46.2, lon: -31.6 })
+
+const EARTH_M = 6371008.8
+const RAD = Math.PI / 180
+const isoSec = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z')
+
+/**
+ * A deterministic closed loop of about `metres` (its pathDistance within 1
+ * %; in practice within 0.1 %) from rng(seed), out from and back to { lat,
+ * lon } (the door): a wobbly ellipse in a direction of its own, a point
+ * every 5 to 10 m, each { lat, lon, ele, time } (`time` ISO, whole seconds,
+ * from `startMs` to `startMs + movingS` s at an even pace, so no pause), and
+ * `hr` and `cad` when given (each point a beat or two either side). `ele`
+ * climbs one hill of `gain` metres and comes back down. Synthetic
+ * coordinates only: nowhere anyone lives.
+ */
+export function routeLoop(seed, metres, { lat, lon, startMs, movingS, gain = 0, hr = null, cad = null } = {}) {
+  const r = rng(seed)
+  // The shape: an ellipse (ratio 0.55 to 1) turned by `turn`, its radius
+  // wobbling with four harmonics, unit-sized.
+  const ratio = 0.55 + r() * 0.45
+  const turn = r() * 2 * Math.PI
+  const harmonics = [2, 3, 4, 5].map((k) => ({ k, a: (0.04 + r() * 0.12) / k, phi: r() * 2 * Math.PI }))
+  const N = 4096
+  const unit = []
+  for (let i = 0; i <= N; i++) {
+    const th = (i / N) * 2 * Math.PI
+    const rad = 1 + harmonics.reduce((sum, h) => sum + h.a * Math.cos(h.k * th + h.phi), 0)
+    const x0 = rad * Math.cos(th) * ratio
+    const y0 = rad * Math.sin(th)
+    unit.push([x0 * Math.cos(turn) - y0 * Math.sin(turn), x0 * Math.sin(turn) + y0 * Math.cos(turn)])
+  }
+  // Start at the door: every point relative to the first.
+  const [ox, oy] = unit[0]
+  for (const p of unit) {
+    p[0] -= ox
+    p[1] -= oy
+  }
+  const cum = [0]
+  for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + Math.hypot(unit[i][0] - unit[i - 1][0], unit[i][1] - unit[i - 1][1]))
+  const unitLength = cum[N]
+  const lat0 = lat * RAD
+  const toLatLon = (x, y) => ({ lat: lat + (y / EARTH_M) / RAD, lon: lon + (x / (EARTH_M * Math.cos(lat0))) / RAD })
+  const build = (scale) => {
+    // The spacing draws come from their own stream, so a rescale walks the
+    // same steps; the beats from a third.
+    const step = rng(seed ^ 0x5bd1e995)
+    const beat = rng(seed ^ 0x27d4eb2f)
+    const total = unitLength * scale
+    const out = []
+    let s = 0
+    let j = 0
+    for (;;) {
+      const at = Math.min(s, total)
+      while (j < N - 1 && cum[j + 1] * scale < at) j++
+      const seg = (cum[j + 1] - cum[j]) * scale
+      const f = seg > 0 ? Math.min(1, Math.max(0, (at - cum[j] * scale) / seg)) : 0
+      const x = (unit[j][0] + (unit[j + 1][0] - unit[j][0]) * f) * scale
+      const y = (unit[j][1] + (unit[j + 1][1] - unit[j][1]) * f) * scale
+      const frac = total > 0 ? at / total : 0
+      const p = {
+        ...toLatLon(at >= total ? 0 : x, at >= total ? 0 : y),
+        ele: Math.round((20 + (gain * (1 - Math.cos(2 * Math.PI * frac))) / 2) * 10) / 10,
+        time: isoSec(startMs + Math.round(movingS * frac) * 1000),
+      }
+      const wobble = Math.round((beat() - 0.5) * 4)
+      if (hr != null) p.hr = Math.round(hr + wobble)
+      if (cad != null) p.cad = Math.round(cad + Math.round((beat() - 0.5) * 2))
+      out.push(p)
+      if (at >= total) break
+      s += 5 + step() * 5
+      // The last step lands on the door itself, however short it is.
+      if (s > total) s = total
+    }
+    return out
+  }
+  let scale = metres / unitLength
+  let points = build(scale)
+  for (let i = 0; i < 3; i++) {
+    const d = pathDistance(points)
+    if (Math.abs(d / metres - 1) < 0.0005) break
+    scale *= metres / d
+    points = build(scale)
+  }
+  return points
+}
+
+const xmlText = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/**
+ * A GPX 1.1 file's text for one track: `{ name, time (ISO, the metadata's),
+ * type (the trk's, e.g. 'running'), points }`, each point { lat, lon, ele,
+ * time, hr?, cad? } (routeLoop's), hr and cad in Garmin's
+ * TrackPointExtension (cad as a watch writes a run's: strides a minute, half
+ * the steps). `segments` (optional): point indexes where a new trkseg
+ * starts. The writer the routes variant and fixtures/build.mjs share.
+ */
+export function gpxText({ name, time, type = null, points, segments = [] }) {
+  const out = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<gpx version="1.1" creator="preview harness" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">',
+    '  <metadata>',
+    `    <name>${xmlText(name)}</name>`,
+    `    <time>${isoSec(Date.parse(time))}</time>`,
+    '  </metadata>',
+    '  <trk>',
+    `    <name>${xmlText(name)}</name>`,
+    ...(type ? [`    <type>${xmlText(type)}</type>`] : []),
+    '    <trkseg>',
+  ]
+  const cuts = new Set(segments)
+  points.forEach((p, i) => {
+    if (i > 0 && cuts.has(i)) out.push('    </trkseg>', '    <trkseg>')
+    const ext = p.hr != null || p.cad != null ? `<extensions><gpxtpx:TrackPointExtension>${p.hr != null ? `<gpxtpx:hr>${p.hr}</gpxtpx:hr>` : ''}${p.cad != null ? `<gpxtpx:cad>${p.cad}</gpxtpx:cad>` : ''}</gpxtpx:TrackPointExtension></extensions>` : ''
+    out.push(`      <trkpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}">${p.ele != null ? `<ele>${p.ele.toFixed(1)}</ele>` : ''}<time>${isoSec(Date.parse(p.time))}</time>${ext}</trkpt>`)
+  })
+  out.push('    </trkseg>', '  </trk>', '</gpx>', '')
+  return out.join('\n')
+}
+
+/** Each sport's routed rows, newest first: Running's five newest before today, Cycling's three; none for the rest. */
+const ROUTED = { run: 5, ride: 3 }
+/** Each sport's routes setting under the variant (absent: off). */
+const ROUTE_VISIBILITY = { run: 'public', ride: 'private' }
+/** Each sport's per-row seed base, and whether its GPX carries heart rate and a set cadence (a run's strides; a ride's from its row). */
+const ROUTE_SOURCE = { run: { seed: 1100, hr: true, cad: 84 }, ride: { seed: 2100, hr: true, cad: null } }
+/** The trk type a watch names each sport by, and the GPX's name's noun. */
+const GPX_SPORT = { run: ['running', 'run'], ride: ['cycling', 'ride'], swim: ['swimming', 'swim'], walk: ['walking', 'walk'], hike: ['hiking', 'hike'], row: ['rowing', 'row'] }
+
+function newestRows(sport, n) {
+  const w = WORKOUTS.find((x) => x[1] === sport)
+  if (!w || !n) return []
+  return w[6]
+    .filter(([off]) => off > 0)
+    .map((row, i) => [row, i])
+    .sort((a, b) => a[0][0] - b[0][0] || b[0][1] * 60 + b[0][2] - (a[0][1] * 60 + a[0][2]) || b[1] - a[1])
+    .slice(0, n)
+    .map(([row]) => row)
+}
+
+/** Running's routed rows (WORKOUTS' own, [off, hour, minute, km, moving s, …]), newest first: its five newest before today. */
+export const RUN_ROUTES = newestRows('run', ROUTED.run)
+/** Cycling's routed rows, newest first: its three newest before today. */
+export const RIDE_ROUTES = newestRows('ride', ROUTED.ride)
+
+// A track's import, worked out once per track (the track is long; the
+// fixture is built many times a run). Never the points.
+const ROUTE_CACHE = new Map()
+
+/**
+ * One synthetic workout imported as Import from a file would: the loop
+ * (routeLoop(seed, metres, …) from `home`), written as a GPX file (gpxText:
+ * a watch's name for it, its sport's trk type), read back with route.js's
+ * parseGpx and summarised, keyed (sourceIdOf, importRkey) and dated
+ * (importTimes, imported `importedAfter` ms after it ended: 12 minutes, so
+ * no backfill), its route storedRoute's for `visibility` ('public': the
+ * ends cut; 'private': the whole line simplified). `{ rkey, times: { date,
+ * startedAt, endedAt, createdAt, backfill }, route, sourceId, visibility }`,
+ * frozen; never a point. For socialFixture.mjs too.
+ */
+export function trackImport({ seed, metres, home = ROUTE_HOME, startMs, movingS, gain = 0, hr = null, cad = null, sport, visibility, importedAfter = 12 * 60 * 1000 }) {
+  const key = JSON.stringify([seed, metres, home.lat, home.lon, startMs, movingS, gain, hr, cad, sport, visibility, importedAfter])
+  if (ROUTE_CACHE.has(key)) return ROUTE_CACHE.get(key)
+  const points = routeLoop(seed, metres, { ...home, startMs, movingS, gain, hr, cad })
+  const [type, noun] = GPX_SPORT[sport] || [null, 'workout']
+  const hour = new Date(startMs).getHours()
+  const name = `${hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening'} ${noun}`
+  const parsed = parseGpx(gpxText({ name, time: new Date(startMs).toISOString(), type, points }))
+  const track = parsed.workouts[0]
+  const summary = summarise(track, { sport })
+  const times = importTimes(summary, { now: Date.parse(summary.endedAt) + importedAfter })
+  const sourceId = sourceIdOf(parsed, track)
+  const route = storedRoute(track.points, visibility)
+  if (!route || !times || !sourceId) throw new Error(`routes: a ${metres} m ${sport} (seed ${seed}) would keep no import`)
+  const out = Object.freeze({ rkey: importRkey(sourceId, summary.startedAt), times: Object.freeze(times), route: Object.freeze(route), sourceId, visibility })
+  ROUTE_CACHE.set(key, out)
+  return out
+}
+
+// One of Alex's routed rows' import (trackImport, from the door).
+function routedImport(sport, row, index, now) {
+  const [off, h, m, km, moving, elevation, hr, cadence] = row
+  const src = ROUTE_SOURCE[sport]
+  const imp = trackImport({
+    seed: src.seed + index,
+    metres: km * 1000,
+    startMs: at(now, off, h, m).getTime(),
+    movingS: moving,
+    gain: elevation ?? 0,
+    hr: src.hr && hr != null ? hr : null,
+    cad: src.cad != null ? src.cad : cadence ?? null,
+    sport,
+    visibility: ROUTE_VISIBILITY[sport],
+  })
+  if (imp.times.backfill) throw new Error(`routes: ${sport} row ${index} would be backfill`)
+  return imp
+}
+
+/** A sport's routed rows' imports, keyed by the WORKOUTS row itself; empty for a sport without. */
+function routedImports(sport, now) {
+  const rows = sport === 'run' ? RUN_ROUTES : sport === 'ride' ? RIDE_ROUTES : []
+  return new Map(rows.map((row, i) => [row, routedImport(sport, row, i, now)]))
+}
+
+/** When Cycling was made: WORKOUTS' own days back, 09:00 (its URI's rkey). */
+const CYCLING_CREATED_OFF = WORKOUTS.find((w) => w[1] === 'ride')[4]
+
+/** Cycling's at:// URI for `did` at `now`: what buildFixture's tracker() gives it (workouts). */
+export function cyclingUri(did, now) {
+  return `at://${did}/${C.dataset}/${tidAt(at(now, CYCLING_CREATED_OFF, 9).getTime())}`
+}
+
+/**
+ * The private parts of Cycling's routed rows (routes only, else []), as the
+ * store keeps them once read from the personal space: `{ uri, cid, rkey,
+ * space, value }`, value fieldPrivacy.js#partFor's `{ $type, entry, tracker,
+ * fields: [], route, createdAt }` (a part holding only a route: the route
+ * storedRoute gives a private one, `{ polyline }`; createdAt the import's,
+ * its start), naming the PUBLIC entry, with its rkey, newest first (the
+ * order buildSpaceFixture puts them, after Ride's). `variant` is a variant
+ * string or parsed flags.
+ */
+export function cyclingRouteParts(did, now, variant) {
+  const { flags } = typeof variant === 'string' || variant == null ? parseVariant(variant) : variant
+  if (!flags.has('routes')) return []
+  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const tracker = cyclingUri(did, now)
+  const out = []
+  for (const imp of routedImports('ride', now).values()) {
+    const uri = `${space}/${did}/${C.entryPart}/${imp.rkey}`
+    out.push({
+      uri,
+      cid: fakeCid(uri),
+      rkey: imp.rkey,
+      space,
+      value: { $type: C.entryPart, entry: `at://${did}/${C.entry}/${imp.rkey}`, tracker, fields: [], route: { ...imp.route }, createdAt: imp.times.createdAt },
+    })
+  }
+  return out
+}
+
 // ----------------------------------------------------------------------- areas
 // The areas variant (P8.4, D-27): Body's private part. Resting pulse, the
 // personal space's tracker (buildSpaceFixture), joins Body after Weight; the
@@ -814,7 +1105,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // off (private-fields' snapshot without its parts). `spacesMode` is the
   // run's --spaces word ('on' or 'off'; absent without the flag): with
   // --variant areas it says whether the snapshot holds Body's part, since
-  // `spaces` is true on a run without the flag too.
+  // `spaces` is true on a run without the flag too, and with --variant
+  // routes ('on' alone) whether it holds Cycling's route parts.
   const themePref = ['light', 'dark', 'system'].includes(opts.theme) ? opts.theme : 'light'
   const unitsPref = UNIT_SYSTEMS.includes(opts.units) ? opts.units : null
   const variant = parseVariant(opts.variant)
@@ -1755,6 +2047,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   let running = null
   if (has('workouts')) {
     for (const [name, sport, color, icon, createdOff, lane, rows] of WORKOUTS) {
+      // routes (P8.6): Running's Public, Cycling's private, and their newest
+      // rows imports (routedImports; empty for Pool swims and without it).
+      const routesVis = has('routes') ? ROUTE_VISIBILITY[sport] || null : null
+      const imports = routesVis ? routedImports(sport, now) : new Map()
       const t = tracker('dataset', createdOff, {
         name,
         inputMethod: 'form',
@@ -1762,6 +2058,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
         sport,
         fields: workoutColumns(sport),
         metrics: defaultMetrics(sport),
+        ...(routesVis ? { routes: { visibility: routesVis } } : {}),
         color,
         icon,
         visibility: 'public',
@@ -1775,8 +2072,28 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
           visibility: t.value.visibility,
           createdAt: iso(when),
         })
-      // Logged as each one ended (its start plus its moving time, rounded to the minute).
-      for (const [off, h, m, ...figures] of rows) row(plusMin(at(now, off, h, m), Math.round(figures[1] / 60)), figures)
+      // An import, key for key as the store's importWorkouts writes one: the
+      // public route in the entry when routes are Public; a private one is
+      // the row's part (cyclingRouteParts), never here.
+      const imported = (imp, figures) =>
+        entry(t.uri, imp.rkey, {
+          trackerKind: 'dataset',
+          date: imp.times.date,
+          startedAt: imp.times.startedAt,
+          endedAt: imp.times.endedAt,
+          fields: workoutFields(t.value.fields, figures),
+          ...(imp.visibility === 'public' ? { route: { ...imp.route } } : {}),
+          visibility: t.value.visibility,
+          auto: true,
+          createdAt: imp.times.createdAt,
+        })
+      // Logged as each one ended (its start plus its moving time, rounded to
+      // the minute); a routed row is imported instead.
+      for (const r of rows) {
+        const [off, h, m, ...figures] = r
+        if (imports.has(r)) imported(imports.get(r), figures)
+        else row(plusMin(at(now, off, h, m), Math.round(figures[1] / 60)), figures)
+      }
       // Tonight's answer is written at its artboard time whatever `now` says, as Ride's is.
       if (t === running && variant.evening === 'done') {
         const e = row(at(now, 0, 21, 14), RUN_TONIGHT)
@@ -2121,6 +2438,18 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     const byRkey = new Map(entryParts.map((p) => [p.rkey, p]))
     if (t && entriesByTracker[t.uri]) entriesByTracker[t.uri] = entriesByTracker[t.uri].map((e) => joinedRow(e, byRkey.get(e.rkey), t.value.fields))
   }
+  // routes: Cycling's routes are its imports' parts (each only a route), so
+  // the snapshot holds them, and the rows joined, only once the personal
+  // space was read this session (--spaces: `spacesMode: 'on'`). --spaces off
+  // or without the flag: a device where spaces don't work, where a private
+  // route was never written (no route anywhere), so none.
+  if (has('routes') && opts.spacesMode === 'on') {
+    const routeParts = cyclingRouteParts(did, now, variant)
+    entryParts = [...entryParts, ...routeParts]
+    const t = trackers.find((x) => x.uri === cyclingUri(did, now))
+    const byRkey = new Map(routeParts.map((p) => [p.rkey, p]))
+    if (t && entriesByTracker[t.uri]) entriesByTracker[t.uri] = entriesByTracker[t.uri].map((e) => joinedRow(e, byRkey.get(e.rkey), t.value.fields))
+  }
 
   // areas: the store, once it has read the personal space, holds Body's
   // part, and so does what it saved; with --spaces off (`spacesMode: 'off'`)
@@ -2215,7 +2544,9 @@ export const SPACE_MEMBERS = [
 // holds the private parts of Ride's public rows: one
 // to.atpota.tracker.entryPart per row, with the entry's rkey, naming the
 // entry and Ride (rideParts, the same rows buildFixture writes). Without any
-// of them the output is what it always was.
+// of them the output is what it always was. With `routes` (P8.6) it also
+// holds Cycling's private routes: one entryPart per routed ride, holding only
+// the route (cyclingRouteParts), after Ride's.
 export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const iso = (d) => new Date(d).toISOString()
   const variant = parseVariant(opts.variant)
@@ -2273,6 +2604,11 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
   //      here, in Alex's own repo in the personal space: never in a group
   //      space, never in the public repo.
   for (const part of rideParts(did, now, variant)) put(personalUri, did, C.entryPart, part.rkey, part.value)
+
+  // ---- routes: Cycling's private routes, each import's part holding only
+  //      its route (fields: []), after Ride's. Only here, in Alex's own repo
+  //      in the personal space: the public entries carry none.
+  for (const part of cyclingRouteParts(did, now, variant)) put(personalUri, did, C.entryPart, part.rkey, part.value)
 
   // ---- areas: Body's private part, Resting pulse in its order after
   //      Weight. Only here, in Alex's own repo in the personal space: the

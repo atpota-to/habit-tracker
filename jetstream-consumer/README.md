@@ -67,7 +67,7 @@ to `trackerapp.<name>`). Current entries:
 | `to.atpota.tracker.dataset` | `trackerapp_tracker_records` | `kind='dataset'`. `fields`, `rollups` promoted to jsonb (a column's or rollup's `dimension` rides inside them). |
 | `to.atpota.tracker.game` | `trackerapp_tracker_records` | `kind='game'`. `format`, `roundFields` → `round_fields`, `scoring` promoted (`sql/023`). |
 | `to.atpota.tracker.project` | `trackerapp_tracker_records` | `kind='project'`. `milestones` promoted to jsonb. |
-| `to.atpota.tracker.entry` | `trackerapp_entry_records` | `tracker` is a durable at-uri string → `tracker_uri`. A measured tracker's `value` is already in its base unit; nothing converts here. |
+| `to.atpota.tracker.entry` | `trackerapp_entry_records` | `tracker` is a durable at-uri string → `tracker_uri`. A measured tracker's `value` is already in its base unit; nothing converts here. A workout's public route (D-28) promotes its polyline only, `route.polyline` → `route` (NULL without one; `sql/026_routes.sql`). A private route is never in an entry, so never here. |
 | `to.atpota.tracker.folder` | `trackerapp_folder_records` | Phase-2 social. `members` (at-uri array) promoted to jsonb. |
 | `to.atpota.tracker.challenge` | `trackerapp_challenge_records` | Phase-2 social. `template.unit` → `unit`, `template.dimension` → `dimension` (an amount's only, `sql/025`); `goal`, `template`, `allowlist` promoted. `notify()` → challenge-invite rows. |
 | `to.atpota.tracker.challengeParticipant` | `trackerapp_challenge_participant_records` | Phase-2 social. `challenge`/`tracker` at-uri strings. `notify()` → challenge-join row for the owner. |
@@ -157,8 +157,9 @@ ssh root@HOST 'journalctl -u tracker-jetstream -f'
 
 For a **registry-only change** (just `src/collections.js`, no new deps), copy
 that one file and restart — no `npm install` needed. When the change promotes a
-new column, apply its SQL first (for units, `sql/025_units.sql`): a missing
-table is skipped, but a missing column fails every upsert to that table.
+new column, apply its SQL first (for units, `sql/025_units.sql`; for routes,
+`sql/026_routes.sql`): a missing table is skipped, but a missing column fails
+every upsert to that table.
 
 ```bash
 scp jetstream-consumer/src/collections.js root@HOST:/root/tracker-jetstream-consumer/src/collections.js

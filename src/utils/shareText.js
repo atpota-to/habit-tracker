@@ -23,21 +23,33 @@
 // time off your profile or private drops "in 52:10" and a distance that
 // isn't public posts the count ("2 runs"); nothing of it goes into the OG
 // card's or the /s link's params (the summary's carry the trackers' names
-// only), and an auto-share still posts no workout figure (shareLog.js). Any
-// later figure in a post must read the same way: only public inputs
-// (fieldPrivacy.js#metricOnBroadcast, #goalOnBroadcast, #fieldOnBroadcast)
-// from public values (#broadcastRows), nothing private in api/og.js's,
-// api/share.js's or utils/og.js's params (they carry whatever they are given).
+// only, and a route, below), and an auto-share still posts no workout figure
+// (shareLog.js). Any later figure in a post must read the same way: only
+// public inputs (fieldPrivacy.js#metricOnBroadcast, #goalOnBroadcast,
+// #fieldOnBroadcast) from public values (#broadcastRows), nothing private in
+// api/og.js's, api/share.js's or utils/og.js's params (they carry whatever
+// they are given).
+// Routes (P8.6, D-28 decision 3) meet the TRAP the same way: the summary's
+// OG card and /s link carry `route` and `color` only when exactly one shown
+// answer (a public tracker, outside any space, no entry moved off your
+// profile: #shareableAnswer) carries a route, and that route is the answer's
+// PUBLIC entry's own (the caller passes fieldPrivacy.js#broadcastRoute's
+// polyline: routes Public in effect, trimmed before it was written, never a
+// part's), made coarse by og.js#ogRouteParam. No answer with a route, or
+// more than one, and the summary's params are exactly as before. The post's
+// words never carry a route, and neither does any other payload here
+// (accountabilityPost and auto-share, boards, charts, invites).
 
 import { externalEmbed, POST_MAX_GRAPHEMES } from './richtext.js'
-import { ogImageUrl, shareUrl } from './og.js'
+import { ogImageUrl, ogRouteParam, shareUrl } from './og.js'
 import { rankDescriptor } from './challenge.js'
 import { figureUnit, measuredFigure } from './figures.js'
 import { pluralize } from './format.js'
 import { isSpaceUri } from './spaceUri.js'
 import { namingField } from './dataset.js'
-import { broadcastValue, fieldOnBroadcast } from './fieldPrivacy.js'
+import { broadcastValue, fieldOnBroadcast, routeVisibility } from './fieldPrivacy.js'
 import { countWords, isWorkout, rowReading, sportOf } from './workout.js'
+import { colorIdOf } from './trackerGlyph.js'
 import { APP_NAME, APP_TAGLINE as TAGLINE } from '../constants/app.js'
 
 // The app's name and its one-line description come from constants/app.js,
@@ -466,11 +478,17 @@ export function fitPostLines({ head = '', lines = [], tail = '' } = {}) {
  * with `omittedAll`, so the composer says your answers are left out. Null
  * when nothing was answered.
  *
- *   checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker, text: '5.9 km', entries }],
+ *   checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker, text: '5.9 km', entries, route? }],
  *     dateLabel?: 'Saturday 17 October' (an earlier day), streak?: '24 days', session, to? })
  *
  * The message fits a post (fitPostLines): answers that don't fit become
  * "And 2 more." The link lands on your public profile.
+ *
+ * An answer's `route` is a workout's PUBLIC route polyline (its public
+ * entry's, fieldPrivacy.js#broadcastRoute: never a part's). When exactly one
+ * shown answer carries one, the OG card and the link carry it, coarse
+ * (og.js#ogRouteParam), with the tracker's colour (`color`, a label id), and
+ * the card draws the line (D-28 decision 3); otherwise neither key is there.
  */
 export function checkinSummaryPayload({ name = 'Check-in', dateLabel = '', answers = [], streak = '', session = null, to = null } = {}) {
   const given = (answers || []).filter((a) => a?.tracker && String(a.text || '').trim())
@@ -484,7 +502,7 @@ export function checkinSummaryPayload({ name = 'Check-in', dateLabel = '', answe
   const message = fitPostLines({ head, lines, tail })
 
   const names = shown.map((a) => nameOfTracker(a.tracker))
-  const og = { kind: 'log', title, subtitle: names.length ? clip(names.join(' · '), 120) : undefined, handle: session?.handle }
+  const og = { kind: 'log', title, subtitle: names.length ? clip(names.join(' · '), 120) : undefined, handle: session?.handle, ...summaryRoute(shown) }
   const link = shareUrl({ ...og, ref: refOf(session), to: to || profileSharePath(session) })
   return {
     kind: 'log',
@@ -495,6 +513,16 @@ export function checkinSummaryPayload({ name = 'Check-in', dateLabel = '', answe
     omitted: omitted.length ? omitted : undefined,
     omittedAll: shown.length ? undefined : true,
   }
+}
+
+// The summary card's route: `{ route, color }` when exactly one shown answer
+// carries a public route (its tracker's routes still Public in effect), else
+// {}. The polyline is the stored public route's; ogRouteParam makes it coarse.
+function summaryRoute(shown) {
+  const routed = shown.filter((a) => typeof a.route === 'string' && a.route && routeVisibility(a.tracker) === 'public')
+  if (routed.length !== 1) return {}
+  const route = ogRouteParam(routed[0].route)
+  return route ? { route, color: colorIdOf(routed[0].tracker) } : {}
 }
 
 // ---- the plain invite to the app (the invites page, P6.15) ----

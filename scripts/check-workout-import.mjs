@@ -254,6 +254,7 @@ await group('importCandidates: the list, its days, figures and what starts check
   ok(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/.test(run.id), 'a valid TID')
   eq(Object.keys(run.route), ['polyline', 'trimmed', 'label'], 'the drawing’s route')
   eq(run.route.label, 'Route of the run today, 10.2 km', 'its accessible name')
+  eq(ride.route.label, 'Route of the ride on Thu 15, 25.12 km', 'a ride found in a run’s file is named a ride')
   eq(problems, ['Couldn’t read broken.gpx: it’s damaged or incomplete.'], 'the broken file’s line, naming it')
   // Other days.
   const days = (iso) => I.importCandidates(running(), [{ name: 'x.gpx', workouts: [{ ...files[0].workouts[0], summary: { ...files[0].workouts[0].summary, startedAt: iso, endedAt: null } }] }], { now: NOW }).found[0].day

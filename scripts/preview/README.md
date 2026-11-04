@@ -27,13 +27,14 @@ PNG.
 | File | What it is |
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
-| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units, spaces, spacesMode })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed (`spaces: false` is `--spaces off`: the `private-fields` snapshot without its parts; `spacesMode` is the run's `--spaces` word, `'on'` or `'off'`, absent without the flag: with the `areas` variant either puts Body's part in the snapshot). `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units, metric targets with them), shared with the social and space fixtures. `variantFlags(variant)` is what a variant turns on, with what it brings (`private-fields` brings `metrics`); `rideUri` and `rideParts` are Ride's URI and its private parts, and `pulseUri` and `areaParts` Resting pulse's space URI and Body's area part (`areas`), shared by the two builders so the public records and their parts never drift. Its one app import is `src/utils/workout.js` (pure): the `workouts` variant's columns and metrics are the sport's own, as New tracker writes them. Deterministic: same `did`, `now` and `variant` give identical output. |
+| `fixture.mjs` | `buildFixture(did, now, { theme, variant, units, spaces, spacesMode })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed (`spaces: false` is `--spaces off`: the `private-fields` snapshot without its parts; `spacesMode` is the run's `--spaces` word, `'on'` or `'off'`, absent without the flag: with the `areas` variant either puts Body's part in the snapshot). `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces`. `toMeasured` and `MEASURED` are the `measured` variant's conversion (km and kg into base units, metric targets with them), shared with the social and space fixtures. `variantFlags(variant)` is what a variant turns on, with what it brings (`private-fields` brings `metrics`); `rideUri` and `rideParts` are Ride's URI and its private parts, and `pulseUri` and `areaParts` Resting pulse's space URI and Body's area part (`areas`), shared by the two builders so the public records and their parts never drift; `cyclingUri` and `cyclingRouteParts` are Cycling's URI and its private routes' parts (`routes`). The `routes` variant's tracks come from here too: `routeLoop(seed, metres, { lat, lon, startMs, movingS })` (a deterministic closed loop, a point every 5 to 10 m, from `ROUTE_HOME`, a made-up door in the North Atlantic), `gpxText` (the GPX writer the sample files share), `trackImport` (a track as Import from a file writes it) and `ROUTE_TRIM` (500); `RUN_ROUTES` and `RIDE_ROUTES` are the rows they replace. Its two app imports are pure: `src/utils/workout.js` (the `workouts` variant's columns and metrics are the sport's own, as New tracker writes them) and `src/utils/route.js` (the `routes` variant's tracks are read, keyed, dated and trimmed by `parseGpx`, `sourceIdOf`, `importRkey`, `importTimes` and `storedRoute` themselves, so a routed row is what Import from a file writes). Deterministic: same `did`, `now` and `variant` give identical output. |
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
-| `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
+| `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`), and the other way round: a column the consumer writes that no migration adds is reported (`missingColumns`: production's upserts would fail), and without `sql/026_routes.sql`'s `route` on `trackerapp_entry_records` (a public route's polyline, null on every other entry) it refuses to start (`assertRouteColumn`). `mode` is `--appview`'s. |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. |
+| `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `route.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
-| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log and `--writes`'s whole one, the `choose:`, `--absent` and `--goto` steps and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
 entirely from outside the app. It imports four framework-free app modules:
@@ -152,8 +153,9 @@ A run exits 1, listing every problem with its size, theme and path, when:
 - the page logs a `console.error` (React's StrictMode warnings print there,
   so the UI must be warning-free), throws a `pageerror`, shows the Vite error
   overlay, or leaves `#root` empty;
-- a `--click`/`--type`/`--press`/`--goto` step fails, or an `--absent`
-  control shows;
+- a `--click`/`--type`/`--press`/`--goto`/`--upload` step fails (an
+  upload finding no file input, or a dialog still busy after 15 s), or an
+  `--absent` control shows;
 - the **DOM contract** breaks: `html[data-app]` is not the phase expected;
   there is not exactly one `<main>`, it is not `main#main`, it has no
   `data-screen` or its `tabindex` is not `-1`; the route error screen
@@ -272,6 +274,16 @@ accessibility tree).
                      without a reload, through the app's router (app/nav.js#go; a pushState and
                      a popstate event if that can't be had), then wait for its screen. A step,
                      in order with --click, --type and --press (below)
+--upload <file>[,<file>…]  a step: put the files on a file input (P8.6: the import sheet's),
+                     the one in the last open [role=dialog] that has one, else the page's;
+                     with several, the one whose accept lists the files' extensions. Then
+                     it waits while a dialog is aria-busy (the sheet reading them), up to
+                     15 s: the sheet is portalled outside <main>. A path from the cwd,
+                     refused before the run if it isn't a file ("--upload <p>: no such
+                     file"), or fixture:<name>, a sample from fixtures/ built for this
+                     run's --now and --tz (fixture:run-morning.gpx, fixture:run-archive.gpx,
+                     fixture:rides.fit, fixture:broken.gpx). A buffer is capped at 50 MB
+                     (pass a bigger file by its path). Not a --motion frame; not with --all
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
 --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
@@ -444,6 +456,8 @@ activity-link:Mira[/<T>]     the same at the entry's record permalink
 detail:Mira/Run              her tracker's page (read off her PDS)
 detail:Mira/Swim             her form, with --variant private-fields: a private and an
                              off-her-profile column (mira-tracker-swim-…)
+detail:Mira/Running          her workout, with --variant routes: three imported runs, each
+                             with a public route, trimmed (mira-tracker-running-…)
 history:Mira/Run  log:Mira/Run  settings:Mira/Run[/<section>]   its sub-pages (signed out, /history
                              is the tracker's page, /log and /edit the sign-in)
 person:Rowan[/<tab>]         anyone named in the social fixture, the group members too
@@ -507,10 +521,19 @@ address it must end at:
 `--stripe`, `--bsky-profile`, `--offline`, `--preload`, `--cold`, `--share`, which then apply to every
 row; `--share` leaves the first-run row, which has no trackers, as it is; `--pds` reaches the
 rows that read the people's PDS, the signed-out ones and, with `--social`, the rest); it refuses
-targets, steps (`--goto` too), `--first-load` (its rows couldn't land), `--expect`,
+targets, steps (`--goto` and `--upload` too), `--first-load` (its rows couldn't land), `--expect`,
 `--expect-path` and the scenario flags (`--logged-out` among them: its signed-out rows
 are its own), which it sets per row itself. When a screen lands, add its route here if
 it has a new address. `--all --list` prints the rows without shooting them.
+
+`--all --spaces` and `--all --spaces off` (P8.6) shoot every row with the
+space fakes on (`-with-spaces`), or said off (`-spaces-off`); a row of the
+space's own (Resting pulse and its `/edit`, the group's descriptor, Body's
+area with its part) keeps them on either way, and the signed-out rows keep
+their names (spaces need a session). So `--all --variant routes --spaces`
+checks every route with Cycling's private routes read from the personal
+space, and `--all --variant routes --spaces off` every route where they
+can't be.
 
 `--all --variant <v>` shoots every row with the variant too: with a row's
 own (the areas row is then `areas,<v>`), the `first-run` row as it is (a
@@ -518,7 +541,7 @@ new account, nothing to add to), and the file names say it as any target's
 do (`home-workouts`, `tracker-run-workouts`; the signed-out rows keep their
 `public-…` and `sign-in-…` names). It refuses a variant that takes away
 what the rows open (`first-run`, `no-trackers`, `no-checkins`), and
-`private-fields`, which needs `--spaces` (a scenario flag). So
+`private-fields` without `--spaces` or `--spaces off` (below). So
 `--variant workouts --all` checks that every route still lands with three
 workouts in the account.
 
@@ -653,7 +676,7 @@ preview account:
 
 | Space | Contents |
 |---|---|
-| `…/space/to.atpota.tracker.personal/self` | **Resting pulse** (number · value, bpm, plum) with four days of entries. Not "Weight": the public account has one. With `--variant private-fields` Ride's entry parts, and with `--variant areas` Body's area part (below). |
+| `…/space/to.atpota.tracker.personal/self` | **Resting pulse** (number · value, bpm, plum) with four days of entries. Not "Weight": the public account has one. With `--variant private-fields` Ride's entry parts, with `--variant areas` Body's area part, and with `--variant routes` Cycling's private routes, three entry parts each holding only a route (below). |
 | `…/space/to.atpota.tracker.group/<tid>` | A `folder` DESCRIPTOR named **Morning run crew** (that is how a group gets a name); a **Crew km** track in each member's own repo; and the league **Crew 400 km** with one participant record per member. Members: you + Rowan + Imani. |
 
 The group's league is the one cross-user board that works without the
@@ -701,6 +724,19 @@ snapshot holds it. Without the variant the personal space answers its
 `listRecords` of `…folderPart` with none, so no `--spaces` shot turns
 partial, and a part the app writes lands in the space (with `--writes`,
 `public: false`).
+
+With `--variant routes` (P8.6, D-28) the personal space also holds
+**Cycling's private routes**: one `to.atpota.tracker.entryPart` per routed
+ride (its three newest), after Ride's, in Alex's own repo there, with the
+entry's rkey, `{ entry, tracker: <Cycling's>, fields: [], route: {
+polyline }, createdAt }` (a part holding only a route: `fields` stays,
+empty; the route is `route.js#storedRoute`'s private one, the whole track
+simplified, never the points; `fixture.mjs#cyclingRouteParts`). The public
+entries carry no route at all, and the seeded snapshot holds the parts and
+the rows joined (`entryParts`; a route-only part leaves the row's value as
+it is, the route on `part`) only with `--spaces`. With `--spaces off`, or
+without either flag, the rides are imports with no route anywhere (where
+spaces don't work a private route is never written, public or private).
 
 **`--spaces off`** serves no spaces, exactly as a run without the flag does
 (`capabilities: {spaces:false}`, no space XRPC), and says so: it is the only
@@ -911,7 +947,22 @@ out, while her tracker's page may show it and must leave Average heart rate
 out. Alex's own Ride and Strength rows reach the AppView the same way (their
 public entries: Calories and RPE in them, a heart rate never).
 
+With `--variant routes` (P8.6) Mira has a workout of her own, **Running**
+(`detail:Mira/Running`: sport run, kraft, routes Public, the run's default
+columns and metrics), made 21 days back on a lane of its own (so every
+other record of hers keeps its rkey), with three runs she imported from her
+watch (Tuesday 18:10, Thursday 07:20 and today 17:30, an hour clear of her
+20:12 card, so the Friends feed has a card of its own for it), each written
+key for key as the store's import writes one (`auto: true`, `startedAt` and
+`endedAt`, no backfill) with its route Public and trimmed
+(`fixture.mjs#trackImport` over a loop of her own from a made-up door of
+her own: no point within 500 m of her start or her end). The fake AppView's
+entry rows carry each polyline in `route` (sql/026), as the consumer
+promotes it; every other entry row's `route` is null, and no row anywhere
+holds Cycling's private routes (Alex's), which are never in an entry.
+
 ```
+node scripts/preview/shoot.mjs --social --variant routes /friends detail:Mira/Running --size both --theme both   # a friend's public route
 node scripts/preview/shoot.mjs --social detail:Mira/Run --variant metrics --size both --theme both
 node scripts/preview/shoot.mjs --social detail:Mira/Run --variant metrics,measured --units imperial
 node scripts/preview/shoot.mjs --logged-out detail:Mira/Run detail:Run --variant metrics --verbose   # the public listRecords pages
@@ -1527,18 +1578,21 @@ states the artboards draw; comma-separate to combine.
 | `private-fields` | brings `metrics` (P8.3, D-26), and needs `--spaces` (or `--spaces off`). **Ride** gains **Heart rate** (number, bpm, `visibility: 'private'`: its values never in a public entry, each row's private part a `…entryPart` in the personal space with the entry's rkey; see `--spaces`) and **Calories** (number, kcal, `'unlisted'`: in the entries, off the broadcast surfaces), and two metrics after its four: "Average heart rate" (Heart rate, the mean, this week: reads a private column) and "Calories this week" (Calories, total, this week: reads an off-your-profile one). Nothing is logged on Ride today, and it joins the **evening** check-in last (seven to ask; `evening:6` leaves its workout card to do, `evening:done` answers it at 21:14: 18.40 km, 47 min, Heart rate 136 in its part, Calories 410). **Strength** gains **RPE** (number, `'unlisted'`) with a value on every row (Squat 8, Bench 7, Row 7, Deadlift 9, Press 8, Chin-up 8). **Easy rides** (`challenge:"Easy rides"`), a public challenge of Alex's that Ride joined, reads Heart rate (`goal`: reach, `basis` field `hr`, the mean at most 140; its template Ride's columns without their visibility), so Ride has stopped counting there. The snapshot holds the parts (`entryParts`) and Ride's rows joined with them in the store's shape; `--spaces off` holds none. With `--social` Mira has **Swim** (see `--social`) | P8.3 |
 | `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
 | `workouts` | three workouts (P8.5, D-28), each a public dataset with `entryMode: 'workout'` and a `sport`, its columns and metrics the sport's defaults straight from `src/utils/workout.js` (`workoutColumns`, `defaultMetrics`: distance in metres at scale 3, moving time in whole seconds, elevation gain in metres at scale 3, heart rate and cadence whole numbers), with no `unitOverride` and no `prompt` (so the sport's question asks), in no folder, board or challenge. Each row is a form row (`fields[]`, no `value`, no `startedAt` or `endedAt`: a manual log) keyed and dated when the workout ended. **Running** (`run`, `brick`, 🏃: Distance, Moving time, Elevation gain, Average heart rate): twelve runs over the last month, 5 to 21.1 km at 4:45 to 6:10 /km, 20 to 250 m up, 141 to 168 bpm, two on Thursday, none today: this week "27.5 km" and "4 runs", Pace this month 5:30 /km, Longest run 21.1 km, a row "10.2 km · 52:10 · 5:07 /km". **Cycling** (`ride`, `mustard`, 🚴, Cadence in rpm too): eight rides of 20 to 80 km at 22 to 30 km/h: 83.6 km and 2 rides this week, Speed this month 26.3 km/h, Longest ride 80.2 km. **Pool swims** (`swim`, `slate`, 🏊: Distance and Moving time): six swims of 1,000 to 2,500 m at 1:45 to 2:10 /100 m: 2,200 m and 1 swim this week, Pace this month 1:54 /100 m, Longest swim 2,500 m. Running joins the **evening** check-in last (after Ride with `private-fields`; seven to ask, "Did you run today?" with "No run today"): `evening:6` leaves its card to do, `evening:done` answers it with today's only run at 21:14 (5 km in 26:15). Reach them with `detail:Running`, `detail:Cycling`, `"detail:Pool swims"`, `log:Running`, `history:Running` and `settings:Running/<section>` (named `tracker-running-workouts`, `tracker-pool-swims-workouts`…; `detail:Run` is still Run). With `--units imperial` Running reads mi and /mi (17.09 mi, 8:52 /mi), Pool swims yd and /100 yd (2,406 yd, 1:44 /100 yd) and Cycling mph (16.4 mph). New area's Running template finds Running ("You have Running: it joins the area.") and its Cycling template Cycling. XP 4520, Level 10 Dedicated (the three add 360: 20 each, and 12 for each day with rows: 11, 8 and 6) | P8.5, P8.7 |
+| `routes` | brings `workouts` (P8.6, D-28). **Running**'s routes are Public (`routes: { visibility: 'public' }`) and **Cycling**'s in A private space (`'private'`); Pool swims keeps none (`updatedAt` unchanged on both). Their newest rows before today become **imports** (`fixture.mjs#RUN_ROUTES`: Running's five, Saturday's, Thursday's two, Tuesday's and the Saturday before; `RIDE_ROUTES`: Cycling's three, Friday's, Monday's and the Friday before), each from a synthetic GPX track (`routeLoop`, a closed loop from a made-up door in the North Atlantic, the row's distance within 0.1 %) read back by `route.js` itself: rkey `importRkey(sourceIdOf(parseGpx(…)), startedAt)`, a TID from the start and the source's hash, and the store's own keys in its order, `{ $type, tracker, trackerKind, date, startedAt, endedAt, fields, route (Running only), visibility, auto: true, createdAt }`, `createdAt` the start, imported minutes after each ended (no `backfill`). The same columns and figures, so this week still reads "27.5 km", "4 runs" and 83.6 km. A Running import's entry carries its route trimmed (`storedRoute(…, 'public')`: `{ polyline, trimmed: 500 }`, no point within 500 m of the start or the end, along the path or as the crow flies); a Cycling import's entry carries none: its route is its private part in the personal space with `--spaces` (see `--spaces`), and with `--spaces off` or neither flag there is no route anywhere. History reads the imports "Imported"; every other row, `evening:done`'s 21:14 run too, is the workouts variant's own. XP 4457, Level 9 Committed: an import is automatic, so its seven days score 3 rather than 12 (63 less than `workouts`). Reach them with `detail:Running`, `history:Running`, `settings:Running/input` (named `tracker-running-routes`…) and `--spaces --variant routes detail:Cycling`; Import from a file with `--upload` (below). With `--social` Mira has a public **Running** of her own with three imported runs (see `--social`) | P8.6 |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
 `legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards`, `metrics`,
-`private-fields` and `workouts` (which add or answer trackers);
+`private-fields`, `workouts` and `routes` (which add or answer trackers);
 `all-archived` refuses `first-run`, `no-trackers`, `metrics`,
-`private-fields`, `workouts` and `evening:*`. Everything else combines
+`private-fields`, `workouts`, `routes` and `evening:*`. Everything else combines
 (`no-trackers,no-checkins`, `all-archived,depth`, `reminders-off,evening:2`,
 `metrics,measured`, `metrics,legacy-extra`, `metrics,private-fields`, which
 is `private-fields`, `private-fields,evening:done`, `areas,private-fields`,
 `workouts,evening:done`, `workouts,measured`, which measures nothing more,
 the workouts being in base units already, and `workouts,private-fields`,
-the evening asking Ride, then Running; `areas` with `first-run` or
+the evening asking Ride, then Running, `routes,private-fields`, the
+personal space holding Ride's parts and then Cycling's, and
+`routes,measured`, which measures nothing more; `areas` with `first-run` or
 `no-trackers` changes nothing, there being no Body).
 
 "This device will remind you" also needs reminders live on the device (web
@@ -1575,7 +1629,26 @@ node scripts/preview/shoot.mjs --variant workouts log:Running history:Running se
 node scripts/preview/shoot.mjs --variant workouts,evening:6 checkin:evening                                  # Running's card: "Did you run today?"
 node scripts/preview/shoot.mjs --variant workouts,evening:done done:evening --now 2026-10-18T21:14
 node scripts/preview/shoot.mjs --variant workouts "/trackers?group=folder" --click "New area" --click "Distance, recovery and race day" --click Next   # "You have Running: it joins the area."
+node scripts/preview/shoot.mjs --variant routes detail:Running history:Running settings:Running/input /trackers/board --size both --theme both
+node scripts/preview/shoot.mjs --spaces --variant routes detail:Cycling                                       # the private routes, read from the parts
+node scripts/preview/shoot.mjs --spaces off --variant routes detail:Cycling                                   # where spaces don't work: no route anywhere
+node scripts/preview/shoot.mjs --variant routes detail:Running --click "Import runs from a file" \
+  --upload scripts/preview/fixtures/run-morning.gpx,scripts/preview/fixtures/rides.fit,scripts/preview/fixtures/broken.gpx --tag sheet   # the sheet: a ride unchecked, broken.gpx named
+node scripts/preview/shoot.mjs --variant routes detail:Running --click "Import runs from a file" \
+  --upload scripts/preview/fixtures/run-morning.gpx,scripts/preview/fixtures/run-archive.gpx --click "Import 3 runs" --writes --tag import   # writes.jsonl: three public entries, each route trimmed, the archive's backfill
+node scripts/preview/shoot.mjs --variant routes detail:Running --click "Import runs from a file" --upload scripts/preview/fixtures/run-morning.gpx \
+  --click "Import 1 run" --click "Import runs from a file" --upload scripts/preview/fixtures/run-morning.gpx --tag again   # the two-pass: "Already here."
+node scripts/preview/shoot.mjs --spaces --variant routes detail:Cycling --click "Import rides from a file" --upload fixture:rides.fit --click "Import 1 ride" --writes   # the route only in the part (public: false)
+node scripts/preview/shoot.mjs --social --variant routes /friends --size both --theme both                   # Mira's public route on her card
 ```
+
+Import from a file reads its files in memory (a Web Worker for a big one),
+so an `--upload` step waits for the sheet to say it is done (no
+`[role=dialog] [aria-busy=true]` left) before the next step. The sample
+files are built for 2026-10-18T20:20 read as UTC: at another `--now` or
+`--tz`, `--upload fixture:run-morning.gpx` builds the same files for that
+run's moment (run-morning about 36 hours before it, the archive weeks
+before, the FIT about 30 hours before).
 
 New area's templates (P8.4, P8.7) are a scrolling list in a sheet: its
 persona templates first, then Running and Cycling. Press a template by its

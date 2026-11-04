@@ -33,6 +33,14 @@
 // public columns (utils/workout.js#rowFigure: "10.2 km · 52:10 · 5:07 /km";
 // a pace only when distance and moving time are both public).
 //
+// Routes (P8.6, D-28): an item carries `route` (the encoded polyline) only
+// for a PUBLIC route, read through fieldPrivacy.js#broadcastRoute: the
+// public entry's own route (never the joined row's part), only while its
+// tracker's routes are Public in effect (a workout outside any space) and
+// the route says it was trimmed. A private route, a tracker in a space, or a
+// tracker whose routes went private or off since gives no `route` key at all,
+// so every other item is exactly as before.
+//
 // Nothing here reads a store, a service or the DOM, and nothing knows a pixel.
 
 import { fromStored } from './scale.js'
@@ -44,7 +52,7 @@ import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { RESULT_WORD } from './game.js'
 import { measuredFigureStored } from './figures.js'
 import { itemTracker } from './figureHelpers.js'
-import { broadcastFields, broadcastValue } from './fieldPrivacy.js'
+import { broadcastFields, broadcastRoute, broadcastValue } from './fieldPrivacy.js'
 import { isWorkout, rowFigure, sportOf } from './workout.js'
 
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -297,7 +305,21 @@ export function feedItemFromRecords(entry, tracker, profile, { did = null, rkey 
     createdAt: ev.createdAt || null,
     type: 'entry',
     rkey: rkey || rkeyOfUri(entry.uri),
+    // A public route only (P8.6): this is Activity's head, a broadcast surface.
+    ...routeKey({ uri: tracker?.uri || ev.tracker || null, ...(tracker?.space ? { space: tracker.space } : {}), value: tv }, entry),
   }
+}
+
+/**
+ * `{ route: <polyline> }` for an item whose row carries a PUBLIC route a
+ * broadcast surface may draw (fieldPrivacy.js#broadcastRoute over the public
+ * entry), else `{}`. Never a part's route, never one in a space (the entry's
+ * own URI in a space says so too).
+ */
+function routeKey(tracker, entry) {
+  if (!entry || spaceOfUri(entry.uri)) return {}
+  const r = broadcastRoute(tracker, entry)
+  return r ? { route: r.polyline } : {}
 }
 
 const isPublic = (v) => v?.visibility === 'public'
@@ -378,6 +400,9 @@ export function myFeedItems(
         mine: true,
         tracker: t,
         entry: entry || null,
+        // The row's PUBLIC route (P8.6): broadcastRoute reads the stored public
+        // entry (publicValueOf), never the joined row's part.
+        ...routeKey(t, entry),
       })
     }
   }

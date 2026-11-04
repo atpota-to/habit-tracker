@@ -20,7 +20,12 @@
 // records, myFeedItems over your own joined rows, friendsFeed.js#rowWords as
 // the chokepoint), a column made public after rows were written prints
 // nothing from their parts, and a schema with no column visibility prints
-// exactly as before. Pure Node: `node scripts/check-friends.mjs`.
+// exactly as before. Routes (D-28, P8.6): an item and a card carry a route
+// only for a workout whose routes are Public in effect, outside any space,
+// from the public entry's own trimmed route (fieldPrivacy.js#broadcastRoute),
+// never a part's; a tracker whose routes went private or off draws no old
+// one; every other item and card is exactly as before. Pure Node:
+// `node scripts/check-friends.mjs`.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
@@ -39,6 +44,7 @@ import * as B from '../src/utils/friendsBluesky.js'
 import { PROFILE_TABS as ROUTED_TABS, parseRecordRoute } from '../src/utils/permalinks.js'
 import { notificationTitle } from '../src/utils/youNotifications.js'
 import * as W from '../src/utils/workout.js'
+import * as R from '../src/utils/route.js'
 
 let passed = 0
 let failed = 0
@@ -1185,6 +1191,149 @@ check('workouts: a profile tile reads the week’s public distance, else its cou
   ok(!P.matchesKind({ kind: 'dataset', record: { fields: [] } }, 'workout'), 'A workout leaves a form out')
   ok(P.matchesKind({ kind: 'dataset', record: { entryMode: 'generic' } }, 'dataset'), 'a generic form is A form')
   eq(P.DISCOVER_KINDS.map((k) => k.label).slice(7, 9), ['A form', 'A workout'], 'A workout follows A form, as in New tracker')
+})
+
+/* ---- routes (P8.6, D-28): public routes only ---- */
+
+// An 8 km loop as a watch records it, then stored as the app stores it: the
+// public route trimmed (500 m cut from each end), the private one whole.
+const LOOP = (() => {
+  const pts = []
+  const n = 600
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * 2 * Math.PI
+    pts.push({ lat: 51.52 + 0.0105 * Math.sin(a), lon: -0.105 + 0.0168 * (Math.cos(a) - 1) })
+  }
+  return pts
+})()
+const PUBLIC_ROUTE = R.storedRoute(LOOP, 'public')
+const PRIVATE_ROUTE = R.storedRoute(LOOP, 'private')
+const routed = (vis, owner = ME, extra = {}) => workoutOf(owner, 'run', 'Running', {}, { ...(vis ? { routes: { visibility: vis } } : {}), ...extra })
+const withRoute = (e, route) => ({ ...e, value: { ...e.value, route } })
+// The owner's row whose route is in its part (a private route: the entry has none).
+function privateRouteRow(t, rkey, at = '2026-10-18T07:40:00') {
+  const entry = workoutEntry(t, rkey, RUN_FIELDS, at)
+  const part = { uri: partRecordUri(PERSONAL, ME, rkey), rkey, space: PERSONAL, value: { $type: TRACKER_COLLECTIONS.entryPart, entry: entry.uri, tracker: t.uri, fields: [], route: PRIVATE_ROUTE, createdAt: at } }
+  return joinPart(entry, part, t)
+}
+const SPACE_RUN = { uri: `${PERSONAL}/${ME}/${TRACKER_COLLECTIONS.dataset}/run`, space: PERSONAL, substrate: 'dataset', value: { ...routed('public').value } }
+
+check('routes: the fixture route is stored as the app stores it (trimmed public, whole private)', () => {
+  ok(R.isPublicRoute(PUBLIC_ROUTE), 'the public route says it was trimmed')
+  ok(!R.isPublicRoute(PRIVATE_ROUTE) && R.isRouteShape(PRIVATE_ROUTE), 'the private one does not')
+  eq(W.routesOf(routed('public')), 'public')
+  eq(W.routesOf(routed(null)), null)
+})
+
+check('routes: feedItemFromRecords (Activity cold) carries a public route only', () => {
+  const pub = routed('public', mira.did)
+  const e = withRoute(workoutEntry(pub, '3kwrr00000001', RUN_FIELDS), PUBLIC_ROUTE)
+  const it = feedItemFromRecords(e, pub, { handle: mira.handle })
+  eq(it.route, PUBLIC_ROUTE.polyline, 'routes public: the stored polyline')
+  for (const [why, t] of [
+    ['routes off', routed(null, mira.did)],
+    ['routes switched to private since', routed('private', mira.did)],
+    ['not a workout any more', { ...pub, value: { ...pub.value, entryMode: 'generic' } }],
+  ]) {
+    ok(!('route' in feedItemFromRecords(e, t, null)), `${why}: no route key`)
+  }
+  ok(!('route' in feedItemFromRecords(withRoute(workoutEntry(pub, '3kwrr00000002', RUN_FIELDS), PRIVATE_ROUTE), pub, null)), 'an untrimmed route in a public entry: never drawn')
+  ok(!('route' in feedItemFromRecords(e, null, null)), 'no tracker record: no route')
+  const spaced = { ...e, uri: `${PERSONAL}/${mira.did}/${TRACKER_COLLECTIONS.entry}/3kwrr00000001` }
+  ok(!('route' in feedItemFromRecords(spaced, { uri: SPACE_RUN.uri, value: pub.value }, null)), 'an entry in a space: no route')
+  // A plain form, a workout without a route: exactly the keys they had.
+  const strength = byName('Strength')
+  const se = (S.entriesByTracker[strength.uri] || [])[0]
+  ok(!('route' in feedItemFromRecords({ ...se, uri: buildAtUri(ME, TRACKER_COLLECTIONS.entry, se.rkey) }, strength, null)), 'a plain form')
+  const bare = feedItemFromRecords(workoutEntry(pub, '3kwrr00000003', RUN_FIELDS), pub, null)
+  eq(bare, feedItemFromRecords(workoutEntry(routed(null, mira.did), '3kwrr00000003', RUN_FIELDS), routed(null, mira.did), null), 'a workout row with no route reads the same, routes on or off')
+})
+
+check('routes: your own items (All, Activity) carry a public route only, never a part\'s', () => {
+  const pub = routed('public')
+  const rows = [withRoute(workoutEntry(pub, '3kwrr00000010', RUN_FIELDS), PUBLIC_ROUTE)]
+  for (const includeUnlisted of [false, true]) {
+    const [it] = myFeedItems([pub], { [pub.uri]: rows }, { did: ME, now: NOW, includeUnlisted })
+    eq(it.route, PUBLIC_ROUTE.polyline, `routes public (includeUnlisted ${includeUnlisted})`)
+    ok(it.entry === rows[0], 'the store row stays for Edit, Delete and Undo')
+  }
+  // Switched to private or off after the public route was written: the old one draws no more.
+  for (const vis of ['private', null]) {
+    const t = routed(vis)
+    for (const includeUnlisted of [false, true]) {
+      const [it] = myFeedItems([t], { [t.uri]: rows }, { did: ME, now: NOW, includeUnlisted })
+      ok(!('route' in it), `routes ${vis || 'off'} now: no old route (includeUnlisted ${includeUnlisted})`)
+    }
+  }
+  // A private route lives in the part: the joined row never gives it to a broadcast surface.
+  for (const vis of ['private', 'public']) {
+    const t = routed(vis)
+    const row = privateRouteRow(t, '3kwrr00000011')
+    ok(row.part?.value?.route?.polyline === PRIVATE_ROUTE.polyline && row.value.route === undefined, 'the part holds the route, the row\'s value none')
+    for (const includeUnlisted of [false, true]) {
+      const [it] = myFeedItems([t], { [t.uri]: [row] }, { did: ME, now: NOW, includeUnlisted })
+      ok(!('route' in it), `a part's route never (routes ${vis}, includeUnlisted ${includeUnlisted})`)
+      ok(!JSON.stringify({ ...it, entry: null, tracker: null }).includes(PRIVATE_ROUTE.polyline), 'nowhere in the item')
+    }
+  }
+  // A tracker in a space: never on All, and no route on your own page either.
+  const sRows = [withRoute(workoutEntry(SPACE_RUN, '3kwrr00000012', RUN_FIELDS), PUBLIC_ROUTE)]
+  eq(myFeedItems([SPACE_RUN], { [SPACE_RUN.uri]: sRows }, { did: ME, now: NOW }).length, 0, 'a space tracker is never on All')
+  const [sp] = myFeedItems([SPACE_RUN], { [SPACE_RUN.uri]: sRows }, { did: ME, now: NOW, includeUnlisted: true })
+  ok(!('route' in sp), 'and draws no route on your own page')
+  // The fixture's own items: not one gains a key.
+  for (const it of myFeedItems(S.trackers, S.entriesByTracker, { did: ME, now: NOW, includeUnlisted: true })) ok(!('route' in it), `${it.name}: no route key`)
+})
+
+check('routes: a card draws the first routed item (the lead first, then the newest), named with public figures only', () => {
+  asViewer('metric', ME, () => {
+    const pub = routed('public')
+    const own = (rkey, at, route = PUBLIC_ROUTE, t = pub) => {
+      const [it] = myFeedItems([t], { [t.uri]: [route ? withRoute(workoutEntry(t, rkey, RUN_FIELDS, at), route) : workoutEntry(t, rkey, RUN_FIELDS, at)] }, { did: ME, now: NOW })
+      return F.decorateOwnItem({ ...it, uri: it.entry.uri, id: it.entry.uri, actorName: 'Alex Rivera' }, t, 'everyone')
+    }
+    const [card] = F.clusterItems([own('3kwrr00000020', '2026-10-18T07:40:00')])
+    const w = F.cardWords(card, NOW)
+    eq(w.route, { polyline: PUBLIC_ROUTE.polyline, color: 'brick', label: 'Route of the run today, 10.2 km' })
+    eq(F.cardWords(F.clusterItems([own('3kwrr00000021', '2026-10-17T07:40:00')])[0], NOW).route.label, 'Route of the run yesterday, 10.2 km')
+    eq(F.cardWords(F.clusterItems([own('3kwrr00000022', '2026-10-15T07:40:00')])[0], NOW).route.label, 'Route of the run on Thursday, 10.2 km')
+    eq(F.cardWords(F.clusterItems([own('3kwrr00000023', '2026-10-02T07:40:00')])[0], NOW).route.label, 'Route of the run on 2 Oct, 10.2 km')
+    // The lead first, then the newest.
+    const other = { ...routed('public'), uri: `at://${ME}/${TRACKER_COLLECTIONS.dataset}/run2`, value: { ...routed('public').value, name: 'Trail runs', color: 'moss' } }
+    const lead = own('3kwrr00000030', '2026-10-18T07:00:00')
+    const later = own('3kwrr00000031', '2026-10-18T07:20:00', PUBLIC_ROUTE, other)
+    const [two] = F.clusterItems([lead, later])
+    ok(two.lead === lead, 'the earliest is the lead')
+    eq(F.cardWords(two, NOW).route.color, 'brick', 'the lead\'s route')
+    const plainLead = own('3kwrr00000032', '2026-10-18T07:00:00', null)
+    const mid = own('3kwrr00000033', '2026-10-18T07:10:00', PUBLIC_ROUTE, other)
+    const newest = { ...own('3kwrr00000034', '2026-10-18T07:30:00'), color: 'plum' }
+    const [three] = F.clusterItems([plainLead, mid, newest])
+    eq(F.cardWords(three, NOW).route.color, 'plum', 'no route on the lead: the newest that has one')
+    // Someone else's row off the AppView: its distance only when public.
+    const theirs = (vis) => ({
+      ...row(mira, { name: 'Running', color: 'slate', substrate: 'dataset', inputMethod: 'form', at: '2026-10-18T19:00:00', fields: RUN_FIELDS, fieldSchema: routed('public', mira.did, { fields: W.workoutColumns('run').map((f) => (f.key === 'distance' && vis ? { ...f, visibility: vis } : f)) }).value.fields }),
+      entryMode: 'workout',
+      sport: 'run',
+      route: PUBLIC_ROUTE.polyline,
+    })
+    eq(F.cardWords(F.clusterItems([theirs(null)])[0], NOW).route, { polyline: PUBLIC_ROUTE.polyline, color: 'slate', label: 'Route of the run today, 10.2 km' })
+    for (const vis of ['unlisted', 'private']) eq(F.cardWords(F.clusterItems([theirs(vis)])[0], NOW).route.label, 'Route of the run today', `a distance ${vis}: no distance in its name`)
+    // An item in a space never draws one, whatever it carries.
+    const spaced = { ...theirs(null), uri: `${PERSONAL}/${mira.did}/${TRACKER_COLLECTIONS.entry}/3kx`, trackerUri: SPACE_RUN.uri }
+    ok(!('route' in F.cardWords(F.clusterItems([spaced])[0], NOW)), 'in a space: no route')
+  })
+  // Cards with no routed item: exactly the four keys they had.
+  for (const card of F.clusterItems(ownItems())) eq(Object.keys(F.cardWords(card, NOW)), ['meta', 'chips', 'notes', 'shown'])
+  eq(F.routeDayWords('', NOW), '')
+})
+
+check('routes: the AppView\'s rows carry a public route off the record, and no query names the column', () => {
+  const src = readFileSync(new URL('../src/services/feedService.js', import.meta.url), 'utf8')
+  ok(/broadcastRoute\(\{ uri: t\.uri, value: tr \}, \{ value: e\.record \}\)/.test(src), 'enrichEntries reads broadcastRoute over the tracker record and the entry record')
+  ok(/\.\.\.routeOfRow\(t, tr, e\)/.test(src), 'and spreads it only when there is one')
+  for (const m of src.matchAll(/\.(select|eq|neq|or|order|in|not|is|lt|gt)\(([^)]*)\)/g)) ok(!/\broute\b/.test(m[2]), `no query names route: .${m[1]}(${m[2]})`)
+  ok(!/e\.route\b/.test(src), 'never the row\'s route column (its polyline has no trimmed beside it)')
 })
 
 console.log(`check-friends: ${passed} passed, ${failed} failed`)

@@ -40,6 +40,10 @@
 //   only on desktop; on the activity page, where the thread is always open,
 //   the replies are a figure too), and there is no More, no gate line and
 //   no reply field (utils/friendsFeed.js cardGate, hooks/useThread).
+// - A workout's public route (P8.6, D-28) draws after the notes, the first
+//   routed item on the card (utils/friendsFeed.js cardRoute): a line in the
+//   tracker's colour, no map. Only a public route ever reaches an item, so
+//   a private one never draws here, yours included.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FeedCard, Icons, Menu } from '../../ui'
@@ -71,6 +75,7 @@ import { reportItem } from '../moderation/items.jsx'
 import { personWords } from '../../utils/moderation.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedThread from './FeedThread.jsx'
+import RouteFigure from '../shared/RouteFigure.jsx'
 import DeletePhotosSheet from '../tracker/journal/DeletePhotosSheet.jsx'
 import s from './Friends.module.css'
 
@@ -303,6 +308,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
         meta={words.meta}
         items={words.chips}
         notes={words.notes}
+        media={words.route ? <RouteFigure polyline={words.route.polyline} color={words.route.color} label={words.route.label} size="md" tone="surface" /> : undefined}
         likes={answerable && signedOut ? { count: likeCount, readOnly: true } : answerable && allowed ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined}
         replies={reads ? replies : undefined}
         more={more}

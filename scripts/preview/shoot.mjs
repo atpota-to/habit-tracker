@@ -112,14 +112,17 @@ import {
   parseShare,
   parseSpaces,
   parseUnits,
+  parseUpload,
   privateFieldsProblem,
   preloadModules,
+  resolveUploads,
   serverEnv,
   serverEnvProblems,
   settleScreen,
   signedOutName,
   signedOutRefusal,
   signedOutScreen,
+  uploadFiles,
   watchScripts,
   writeRow,
 } from './flags.mjs'
@@ -207,7 +210,8 @@ Flags
                        each checked against the screen key it must land on; both sizes and
                        both themes unless --size / --theme say otherwise; with --variant,
                        every row with the variant too (one that adds: not first-run,
-                       no-trackers or no-checkins)
+                       no-trackers or no-checkins); with --spaces or --spaces off, every row
+                       with the space fakes on or said off (the space's own rows keep them on)
   --size <s>           phone (390x844 @2x, touch) | desktop (1280x800 @1x) |
                        wide or 1440 (1440x960 @1x, full page) | both | all | a width <w>
                        or <w>x<h> (1x, no touch; 800 tall by default: 1000,1100,1180);
@@ -232,7 +236,12 @@ Flags
                        areas (with --spaces Body’s private part lists Resting pulse; with --spaces
                        off it is only in the snapshot), workouts (three workouts in base units:
                        detail:Running, detail:Cycling, "detail:Pool swims"; Running asked last in
-                       the evening check-in, evening:done answering it at 21:14);
+                       the evening check-in, evening:done answering it at 21:14), routes (brings
+                       workouts: Running's routes Public, its five newest rows imports with a
+                       trimmed route; Cycling's in A private space, its three newest imports
+                       whose routes are parts in the personal space with --spaces, nowhere with
+                       --spaces off or without it; with --social Mira's Running, her public
+                       routes on the Friends feed);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
@@ -258,6 +267,12 @@ Flags
   --goto <path>        a step: move the loaded app to <path> (or a shortcut, checkin:evening)
                        without a reload, through the app's router (app/nav.js#go, else pushState
                        and popstate); in order with --click/--type/--press
+  --upload <file>[,<file>…]  a step: put the files on the file input in the open dialog (the
+                       import sheet's; else the page's, by its accept when several), then wait
+                       while the dialog is aria-busy reading them (up to 15 s). A path from the
+                       cwd (refused before the run if it isn't a file), or fixture:<name>, one
+                       of scripts/preview/fixtures/'s samples (run-morning.gpx, run-archive.gpx,
+                       rides.fit, broken.gpx) built for this run's --now and --tz
   --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
   --wait <ms>          extra settle time before the shot
   --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
@@ -486,6 +501,12 @@ function parseArgs(argv) {
     else if (a === '--type') o.steps.push({ kind: 'type', arg: val() })
     else if (a === '--press') o.steps.push({ kind: 'press', arg: val() })
     else if (a === '--goto') o.steps.push({ kind: 'goto', arg: val() })
+    else if (a === '--upload') {
+      // Checked now (a missing file refused before anything starts); a
+      // fixture:<name> sample is built once the run's moment is known.
+      const v = val()
+      o.steps.push({ kind: 'upload', arg: v, files: parseUpload(v) })
+    }
     else if (a === '--absent') {
       const v = val()
       absentName(v) // a pattern that isn't one is refused now, not mid-run
@@ -576,12 +597,10 @@ function parseArgs(argv) {
     if (away.length) throw new Error(`--all --variant ${o.variant}: ${away.join(', ')} takes away what the route table opens (Run, Autumn kilometres, Body, the check-ins); shoot the routes you want instead`)
     const clash = [
       o.targets.length && 'targets',
-      o.steps.length && '--click/--type/--press/--goto/--absent',
+      o.steps.length && '--click/--type/--press/--goto/--absent/--upload',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
       o.updating && '--updating',
-      o.spaces && '--spaces',
-      o.spacesOff && '--spaces off',
       o.expect && '--expect',
       o.expectPath && '--expect-path',
     ].filter(Boolean)
@@ -1510,11 +1529,12 @@ async function main() {
   // A tracker the metrics variant adds (Ride) is named too, so its shots
   // read tracker-ride-…, not dataset-<rkey>-…, and so is the challenge
   // private-fields adds (Easy rides: challenge-easy-rides-…), and the
-  // workouts variant's three (tracker-running-workouts-…). Only those: a
-  // tracker an older variant adds (journal's Sky, connected's Posts) keeps
-  // its <collection>-<rkey> name, as before P8.2, so shots pair across it.
+  // workouts variant's three (tracker-running-workouts-…, and under routes,
+  // which brings workouts, tracker-running-routes-…). Only those: a tracker
+  // an older variant adds (journal's Sky, connected's Posts) keeps its
+  // <collection>-<rkey> name, as before P8.2, so shots pair across it.
   // private-fields brings metrics (fixture.mjs#variantFlags).
-  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts']
+  const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
     const rest = variantFlags.filter((f) => !NAMED_VARIANTS.includes(f)).join(',') || 'artboard'
@@ -1540,6 +1560,8 @@ async function main() {
   const runFlags = { social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
+  // --upload fixture:<name>: the sample built for this run's moment (and zone).
+  for (const step of opts.steps) if (step.kind === 'upload') step.files = resolveUploads(step.files, now)
   // --preload: the lazy screens' module URLs, read off the route table.
   const lazyUrls = opts.preload ? lazyModuleUrls(ROOT) : []
 
@@ -1551,6 +1573,11 @@ async function main() {
     : opts.targets.map((raw) => ({ path: resolvePath(raw, targetFixture, opts.spaces ? baseSpaces : null, baseSocial), screen: opts.expect, expectPath, scenario: cliScenario }))
   // --all --variant: every row with the variant too.
   if (opts.all && opts.variant) for (const j of jobs) j.scenario = { ...j.scenario, variant: withVariant(j.scenario.variant, opts.variant) }
+  // --all --spaces [off] (P8.6: --variant routes with Cycling's parts, or
+  // where spaces don't work): every row with the space fakes on, or said
+  // off; a row of the space's own (Resting pulse, the group's descriptor,
+  // Body's area with its part) keeps them on either way.
+  if (opts.all && (opts.spaces || opts.spacesOff)) for (const j of jobs) if (!j.scenario.spaces) j.scenario = { ...j.scenario, spaces: opts.spaces, spacesOff: opts.spacesOff }
   for (const j of jobs) {
     j.scenario = { loggedOut: false, booting: false, variant: 'artboard', spaces: false, ...j.scenario, ...runFlags }
     j.name = scenarioName(j.name || nameForPath(j.path, names), j.path, j.scenario, !!j.name) + (opts.tag ? `-${opts.tag}` : '')
@@ -2338,8 +2365,8 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
   return out
 }
 
-// Scripted steps (--click / --type / --press / --goto / --absent), applied to
-// every target in order. A click finds a control by its accessible name first (exact, then
+// Scripted steps (--click / --type / --press / --goto / --absent / --upload),
+// applied to every target in order. A click finds a control by its accessible name first (exact, then
 // substring, across the roles a control can have), then any visible text;
 // `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match.
 async function runStep(page, step, log = null) {
@@ -2348,6 +2375,13 @@ async function runStep(page, step, log = null) {
   if (step.kind === 'goto') {
     const g = await gotoPath(page, step.path || step.arg)
     log?.(`--goto ${step.arg}: ${g.how === 'router' ? 'through the router' : 'pushState and popstate (app/nav.js could not be had)'}, ${g.from.at} (${g.from.screen}) -> ${g.to.at} (${g.to.screen})${g.same ? ', the same <main> in place' : ''}`)
+  } else if (step.kind === 'upload') {
+    // --upload: the files on the dialog's file input (flags.mjs#uploadFiles),
+    // then the reading waited out.
+    const u = await uploadFiles(page, step.files)
+    log?.(`--upload ${step.arg}: ${u.files} file(s), read in ${u.busyMs} ms`)
+    await page.waitForTimeout(350)
+    return
   } else if (step.kind === 'absent') {
     // --absent: no control by that name shows (a public page's Follow, Like,
     // Join, the reply field): a role --click finds, or a text field, named
