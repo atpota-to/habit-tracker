@@ -987,10 +987,24 @@ Just you).
     data ("The file waits for Ride’s Heart rate: it’s kept in your private
     space, which hasn’t loaded yet." / "The file won’t have Ride’s Heart
     rate: it’s kept in your private space, which isn’t available here.").
+    A workout whose routes are private (P8.6) and that has imported rows
+    holds Export JSON until the parts are read ("Export JSON waits for its
+    routes: they’re kept in your private space, which hasn’t loaded yet.");
+    where they can't be read it exports without them ("A file of its 8
+    entries, saved to this device, without its routes: they’re kept in your
+    private space, which isn’t available here."). The CSV never waits on a
+    route (it carries none). Your data names them by their workout ("The
+    file waits for Cycling’s routes: they’re kept…"; more than three names
+    count only the columns: "three columns and Cycling’s routes").
   - **Private spaces in Settings.** Just you lists, under its trackers, the
     forms whose private columns it keeps ("Columns only you can open": Ride,
     "Heart rate"), each opening its tracker, also when it holds no tracker;
-    its head counts both ("1 tracker and 1 column").
+    its head counts both ("1 tracker and 1 column"). It also lists the
+    workouts whose routes it keeps (P8.6), with no private column too
+    (Cycling, "Routes"; with one, "Heart rate and routes"; the list then
+    reads "Columns and routes only you can open"), and its head counts them,
+    so it never reads "Nothing in it yet" while it holds them ("Routes of 1
+    workout", "2 columns and routes of 1 workout").
   - **The check-in summary's privacy line** names a form's own columns: "Mood
     and Ride’s Calories are off your profile, and Ride’s Heart rate is kept
     in your private space. The rest is public." then the not-encrypted

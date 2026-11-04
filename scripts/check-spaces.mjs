@@ -7,7 +7,8 @@
  *   - which gate failed, in plain words, and what a re-check says (only
  *     what changed);
  *   - the Settings row's value ("Not available", "Just you", "2 groups");
- *   - the personal space and group rows;
+ *   - the personal space and group rows, and Just you's forms: their
+ *     private columns and a workout's private routes (D-28, P8.6);
  *   - a new group's draft: what stops Create, what the foot says, what
  *     createGroup is given, whether a failed create made it, and what a
  *     half-made group is missing;
@@ -26,7 +27,11 @@
  *     reads as a total ("400 km in all");
  *   - the private parts of form rows (D-26, P8.3): the bundle reads them
  *     from the personal space only, and the store joins, splits, sweeps
- *     and refuses them;
+ *     and refuses them; a row deleted with the parts unread leaves its
+ *     part (an Undo finds it), and a whole load's sweep deletes a part
+ *     whose entry the host confirms gone (sweepPartsOfGoneRows: getRecord
+ *     finding it or failing keeps it; once a sign-in, never a row deleted
+ *     here this session);
  *   - the private part of an area (D-27, P8.4: to.atpota.tracker.folderPart):
  *     the bundle reads `folderParts` from the personal space only (never
  *     through `folders`), and the store holds them (snapshot, a failed read,
@@ -48,8 +53,9 @@
  *     while the space check hasn't settled, a re-import upserting the same
  *     rkey (a hand note and the old backfill flag kept, a stale part
  *     deleted), an rkey another tracker holds skipped, a note-only edit,
- *     a delete and its Undo, blind part deletes while the parts are unread
- *     (never for Public routes), the route backstop at enqueue (priorRoute
+ *     a delete and its Undo, a delete leaving the part while the parts are
+ *     unread and an import's blind part delete then (never for Public
+ *     routes), the route backstop at enqueue (priorRoute
  *     keeps an old public route where it was), and never the full track,
  *     a post or a haptic;
  *   - no copy here carries an em dash, "PDS", "encrypted" or the word
@@ -71,6 +77,7 @@ if (process.env.CHECK_SPACES_CHILD !== '1') {
 }
 
 const V = await import('../src/utils/spacesView.js')
+const WKs = await import('../src/utils/workout.js')
 const C = await import('../src/utils/spacesCreate.js')
 const { SPACE_COPY } = await import('../src/constants/spaces.js')
 const { buildFixture, buildSpaceFixture, PREVIEW_DID, ARTBOARD_NOW } = await import('./preview/fixture.mjs')
@@ -741,6 +748,38 @@ group('Just you counts the forms whose private columns it keeps', () => {
     const fx = buildFixture(PREVIEW_DID, new Date(ARTBOARD_NOW), { variant: 'private-fields' })
     const trackers = Object.entries(fx.records).filter(([c]) => c === TC.dataset).flatMap(([, rows]) => rows.map((r) => ({ uri: r.uri, substrate: 'dataset', value: r.value })))
     eq(V.formsWithPrivateColumns(trackers, () => null).map((f) => ({ name: f.name, columns: f.columns, subtitle: f.subtitle })), [{ name: 'Ride', columns: ['Heart rate'], subtitle: 'Heart rate' }], 'the fixture’s Ride')
+    ok(got.every((f) => f.routes === false), 'a form keeping no routes says so')
+  })
+  check('a workout’s private routes: listed, even with no private column (D-28, P8.6)', () => {
+    const { workoutColumns } = WKs
+    const sp = 'at://did:x/space/to.atpota.tracker.personal/self'
+    const workout = (uri, name, routes, fields = workoutColumns('ride'), space = null) => ({ uri, substrate: 'dataset', space, value: { name, inputMethod: 'form', entryMode: 'workout', sport: 'ride', visibility: 'public', fields, ...(routes ? { routes: { visibility: routes } } : {}) } })
+    const hrPrivate = workoutColumns('ride').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f))
+    const hr = hrPrivate.find((f) => f.key === 'hr').label
+    const ts = [
+      workout('c', 'Cycling', 'private'),
+      workout('b', 'Both', 'private', hrPrivate),
+      workout('p', 'Public routes', 'public'),
+      workout('o', 'Routes off', null),
+      workout('s', 'In a space', 'private', workoutColumns('ride'), sp),
+      { uri: 'f', substrate: 'dataset', value: { name: 'Plain form', inputMethod: 'form', visibility: 'public', routes: { visibility: 'private' }, fields: [{ key: 'km', label: 'Distance', type: 'number' }] } },
+    ]
+    const got = V.formsWithPrivateColumns(ts, (t) => t.space || null)
+    eq(got.map((f) => [f.uri, f.columns, f.routes, f.subtitle]), [
+      ['b', [hr], true, keep(`${hr} and routes`)],
+      ['c', [], true, keep('Routes')],
+    ], 'routes only: "Routes"; with a column: both named; public, off, in a space or not a workout: not listed')
+    const many = workout('m', 'Many', 'private', workoutColumns('ride').map((f) => ({ ...f, visibility: 'private' })))
+    const m = V.formsWithPrivateColumns([many], () => null)[0]
+    ok(m.routes && /routes$/.test(m.subtitle) && m.subtitle.includes('more'), `many columns: the routes still named (${m.subtitle})`)
+  })
+  check('Just you with routes is never “Nothing in it yet”', () => {
+    eq(keep(V.personalWords({ exists: true, count: 0, columns: 0, routes: 1 })), 'Routes of 1 workout')
+    eq(keep(V.personalWords({ exists: true, count: 1, columns: 0, routes: 1 })), '1 tracker and routes of 1 workout')
+    eq(keep(V.personalWords({ exists: true, count: 0, columns: 2, routes: 1 })), '2 columns and routes of 1 workout')
+    eq(keep(V.personalWords({ exists: true, count: 1, columns: 2, routes: 3 })), '1 tracker, 2 columns and routes of 3 workouts')
+    eq(V.personalWords({ exists: true, count: 0, columns: 0, routes: 0 }), 'Nothing in it yet')
+    eq(V.personalWords({ exists: false, routes: 1 }), 'Not made yet')
   })
 })
 
@@ -832,6 +871,7 @@ const P = {} // what the store cases saw, asserted below
 const Q = {} // what the second world's cases saw (runPartCases), asserted below
 const A = {} // what the areas world saw (runAreaCases), asserted below
 const RT = {} // what the routes world saw (runRouteCases), asserted below
+const SW = {} // what the sweep world saw (runSweepCases), asserted below
 let storeSkipped = null
 if (!esbuild) storeSkipped = 'esbuild is not installed'
 else {
@@ -845,6 +885,230 @@ else {
   if (st) await runPartCases(st)
   if (st) await runAreaCases(st)
   if (st) await runRouteCases(st)
+  if (st) await runSweepCases(st)
+}
+
+// The sweep of parts whose entry is gone while their tracker stays
+// (trackerStore#sweepPartsOfGoneRows), against a fake PDS that applies what
+// it is sent: Ride (Heart rate private) with r1 and r2 and their parts, and
+// Cycling (a workout whose routes are private, no private column) with c1
+// and its route-only part. `hideEntries` leaves entries out of a listing
+// while getRecord still finds them (another device's put landing between
+// the two reads); `failGet` makes every entry read a 502.
+async function runSweepCases(store) {
+  const CYC = `at://${ME}/${TC.dataset}/cyc`
+  const READY = { status: 'ready', supported: true, reason: null, personal: PERS, groups: [] }
+  const track = Array.from({ length: 30 }, (_, i) => ({ lat: 51.5 + i * 0.001, lon: -0.12 + i * 0.0007, time: `2026-10-05T07:${String(i).padStart(2, '0')}:00.000Z` }))
+  const route = RO.storedRoute(track, 'private')
+  const rideRec = { $type: TC.dataset, name: 'Ride', inputMethod: 'form', visibility: 'public', fields: [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }], createdAt: T0, updatedAt: T0 }
+  const cycRec = { $type: TC.dataset, name: 'Cycling', inputMethod: 'form', entryMode: 'workout', sport: 'ride', visibility: 'public', routes: { visibility: 'private' }, fields: WK.workoutColumns('ride'), createdAt: T0, updatedAt: T0 }
+  const ent = (tracker, fields, d) => ({ $type: TC.entry, tracker, trackerKind: 'dataset', date: d, fields, visibility: 'public', createdAt: `${d}T08:00:00.000Z` })
+  let pub
+  let spaces
+  const fresh = () => {
+    pub = {
+      [TC.dataset]: [['ride', rideRec], ['cyc', cycRec]],
+      [TC.entry]: [
+        ['r1', ent(RIDE, [{ key: 'km', value: 10 }], '2026-10-01')],
+        ['r2', ent(RIDE, [{ key: 'km', value: 12 }], '2026-10-02')],
+        ['c1', ent(CYC, [{ key: 'distance', value: 10000000 }], '2026-10-05')],
+      ],
+    }
+    spaces = {
+      [PERS]: {
+        [TC.entryPart]: [
+          ['r1', partRec('r1', [{ key: 'hr', value: 150 }])],
+          ['r2', partRec('r2', [{ key: 'hr', value: 160 }])],
+          ['c1', { ...partRec('c1', [], CYC), route }],
+        ],
+      },
+    }
+  }
+  const pds = { failParts: false, failGet: false, hideEntries: [], asked: [], writes: [] }
+  const notFound = async () => {
+    throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
+  }
+  const upsert = (list, rkey, value) => {
+    const i = list.findIndex(([k]) => k === rkey)
+    if (i >= 0) list[i] = [rkey, value]
+    else list.push([rkey, value])
+  }
+  const agent = {
+    com: {
+      atproto: {
+        repo: {
+          listRecords: async ({ collection }) => ({ data: { records: (pub[collection] || []).filter(([k]) => !(collection === TC.entry && pds.hideEntries.includes(k))).map(([rkey, value]) => ({ uri: `at://${ME}/${collection}/${rkey}`, cid: `c-${rkey}`, value })) } }),
+          getRecord: async ({ collection, rkey }) => {
+            if (collection === TC.entry) pds.asked.push(rkey)
+            if (pds.failGet && collection === TC.entry) throw xrpcError(502, 'Bad gateway')
+            const hit = (pub[collection] || []).find(([k]) => k === rkey)
+            return hit ? { data: { uri: `at://${ME}/${collection}/${rkey}`, cid: `c-${rkey}`, value: hit[1] } } : notFound()
+          },
+          describeRepo: async () => ({ data: { collections: [] } }),
+          putRecord: async (a) => (pds.writes.push(['put', null, a.collection, a.rkey]), upsert((pub[a.collection] ||= []), a.rkey, a.record), { data: {} }),
+          createRecord: async (a) => (pds.writes.push(['put', null, a.collection, a.rkey]), { data: {} }),
+          deleteRecord: async (a) => (pds.writes.push(['delete', null, a.collection, a.rkey]), (pub[a.collection] = (pub[a.collection] || []).filter(([k]) => k !== a.rkey)), { data: {} }),
+        },
+        space: {
+          listRecords: async ({ space, collection }) => {
+            if (pds.failParts && collection === TC.entryPart) throw xrpcError(502, 'Bad gateway')
+            return { data: { records: (spaces[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
+          },
+          putRecord: async (a) => {
+            pds.writes.push(['put', a.space, a.collection, a.rkey])
+            spaces[a.space] ||= {}
+            upsert((spaces[a.space][a.collection] ||= []), a.rkey, a.record)
+            return { data: {} }
+          },
+          deleteRecord: async (a) => {
+            pds.writes.push(['delete', a.space, a.collection, a.rkey])
+            if (spaces[a.space]?.[a.collection]) spaces[a.space][a.collection] = spaces[a.space][a.collection].filter(([k]) => k !== a.rkey)
+            return { data: {} }
+          },
+          getRecord: notFound,
+        },
+      },
+    },
+  }
+  const saved = {}
+  for (const k of ['navigator', 'localStorage']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+  const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+  const net = { onLine: true }
+  put('navigator', net)
+  const mem = new Map()
+  put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+  const ops = globalThis.__checkOps
+  const tick = () => new Promise((r) => setTimeout(r, 20))
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) await tick()
+  }
+  const until = async (fn, ms = 3000) => {
+    const t0 = Date.now()
+    while (!fn()) {
+      if (Date.now() - t0 > ms) return false
+      await tick()
+    }
+    return true
+  }
+  const S = () => store.getTrackerState()
+  const rowOf = (t, rkey) => (S().entriesByTracker[t] || []).find((e) => e.rkey === rkey) || null
+  const trackerOf = (uri) => S().trackers.find((t) => t.uri === uri)
+  const onHost = (rkey) => (spaces[PERS][TC.entryPart] || []).some(([k]) => k === rkey)
+  const held = (rkey) => S().entryParts.some((p) => p.rkey === rkey)
+  const partWrites = () => pds.writes.filter((w) => w[2] === TC.entryPart)
+  const signIn = async (sp = READY) => {
+    globalThis.__checkSpaces = sp
+    net.onLine = true
+    store.resetTrackers()
+    store.initTrackers(agent, ME, 'me.test')
+    const ok = await until(() => S().settledAt)
+    await settle()
+    return ok
+  }
+  const drain = async () => {
+    net.onLine = true
+    await store.flush()
+    await settle()
+  }
+  // A whole load in this session (the parts read), then its sweep.
+  const reload = async () => {
+    net.onLine = true
+    await store.load()
+    await settle()
+    await drain()
+  }
+  const begin = () => {
+    fresh()
+    mem.clear()
+    ops.clear()
+    pds.failParts = false
+    pds.failGet = false
+    pds.hideEntries = []
+    pds.asked = []
+    pds.writes.length = 0
+  }
+
+  try {
+    // ---- the race: r2's entry left out of the listing, but getRecord finds it: the part stays
+    begin()
+    pds.hideEntries = ['r2']
+    await signIn()
+    await drain()
+    SW.race = { asked: [...pds.asked], writes: partWrites(), onHost: onHost('r2'), held: held('r2'), joined: rowOf(RIDE, 'r2')?.part != null }
+
+    // ---- a read that fails proves nothing: the part stays, asked again on the next load
+    begin()
+    pub[TC.entry] = pub[TC.entry].filter(([k]) => k !== 'r2' && k !== 'c1') // deleted elsewhere, their parts left
+    pds.failGet = true
+    await signIn()
+    await drain()
+    SW.failed = { asked: [...pds.asked].sort(), writes: partWrites(), onHost: [onHost('r2'), onHost('c1')], held: [held('r2'), held('c1')] }
+    pds.failGet = false
+    pds.asked = []
+    pds.writes.length = 0
+    await reload()
+    SW.next = { asked: [...pds.asked].sort(), writes: partWrites().sort(), onHost: [onHost('r2'), onHost('c1')], held: [held('r2'), held('c1')], kept: [onHost('r1'), held('r1')] }
+    pds.asked = []
+    await reload()
+    SW.third = { asked: [...pds.asked] }
+    // A second sign-in on this device asks again (each part asked once a session, not once a page).
+    begin()
+    pub[TC.entry] = pub[TC.entry].filter(([k]) => k !== 'r2')
+    await signIn()
+    await drain()
+    SW.firstSession = { asked: [...pds.asked], onHost: onHost('r2') }
+    spaces[PERS][TC.entryPart].push(['r2', partRec('r2', [{ key: 'hr', value: 160 }])]) // put back, as another device would
+    pds.asked = []
+    pds.writes.length = 0
+    await signIn()
+    await drain()
+    SW.secondSession = { asked: [...pds.asked], writes: partWrites(), onHost: onHost('r2') }
+
+    // ---- a row deleted here this session, its parts unread: never swept this session; Undo joins it again
+    begin()
+    pds.failParts = true
+    await signIn()
+    const r1 = rowOf(RIDE, 'r1')
+    SW.hereUnread = { partsAt: S().partsAt, joined: r1?.part != null }
+    await store.deleteRow(trackerOf(RIDE), r1)
+    await drain()
+    pds.failParts = false
+    pds.asked = []
+    pds.writes.length = 0
+    await reload()
+    SW.hereSame = { partsAt: S().partsAt != null, asked: [...pds.asked], writes: partWrites(), onHost: onHost('r1') }
+    await store.restoreEntry(trackerOf(RIDE), r1)
+    await drain()
+    await reload()
+    const back = rowOf(RIDE, 'r1')
+    SW.hereUndo = { joined: back?.part != null, hr: back?.value?.fields?.find((f) => f.key === 'hr')?.value ?? null, onHost: onHost('r1') }
+    // The same delete with no Undo, on a device that never saw the part (no
+    // snapshot): the next session's sweep deletes it.
+    pds.failParts = true
+    mem.clear()
+    await signIn()
+    await store.deleteRow(trackerOf(RIDE), rowOf(RIDE, 'r1'))
+    await drain()
+    pds.failParts = false
+    pds.asked = []
+    pds.writes.length = 0
+    await reload()
+    SW.hereSame2 = { asked: [...pds.asked], onHost: onHost('r1') }
+    pds.asked = []
+    pds.writes.length = 0
+    await signIn()
+    await drain()
+    SW.nextSession = { asked: [...pds.asked], writes: partWrites(), onHost: onHost('r1'), held: held('r1') }
+  } catch (e) {
+    SW.threw = e?.stack || String(e)
+  } finally {
+    store.resetTrackers()
+    globalThis.__checkSpaces = undefined
+    for (const [k, d] of Object.entries(saved)) {
+      if (d) Object.defineProperty(globalThis, k, d)
+      else delete globalThis[k]
+    }
+  }
 }
 
 // A second world, whose fake PDS applies what it is sent (so a reload reads
@@ -1010,7 +1274,8 @@ async function runPartCases(store) {
     pds.failParts = false
     ops.clear()
     await signIn()
-    await until(() => ops.size > 0, 1000)
+    // g1's delete is queued with the load; r9's after its entry's getRecord.
+    await until(() => partOps().length >= 2, 1000)
     Q.sweepWhole = partOps()
     Q.sweepHeld = S().entryParts.map((p) => p.rkey).sort()
     net.onLine = true
@@ -1020,6 +1285,30 @@ async function runPartCases(store) {
     // ---- a row's part is queued after its entry
     await signIn()
     Q.order = await run(() => store.addRow(ride(), { fields: [{ key: 'km', value: 1 }, { key: 'hr', value: 141 }], date: '2026-10-06' }))
+    // …and stays after it when an edit or a visibility flip re-queues the
+    // entry and leaves the private values as they were: logged offline, then
+    // edited and flipped before anything drains (the final review's race: a
+    // part put first and left alone on the host is another device's sweep's).
+    {
+      net.onLine = false
+      ops.clear()
+      await store.addRow(ride(), { fields: [{ key: 'km', value: 2 }, { key: 'hr', value: 142 }], date: '2026-10-07' })
+      const fresh = (S().entriesByTracker[RIDE] || []).find((e) => (e.value?.fields || []).some((f) => f.key === 'hr' && f.value === 142))
+      const sorted = () => [...ops.values()].sort((a, b) => a.ts - b.ts).filter((o) => o.rkey === fresh?.rkey).map((o) => o.collection)
+      await store.editRow(ride(), fresh, { fields: [{ key: 'km', value: 3 }, { key: 'hr', value: 142 }], note: 'windy' })
+      Q.orderAfterEdit = sorted()
+      await store.setEntryVisibility(ride(), rowOf(fresh?.rkey), 'public')
+      Q.orderAfterFlip = sorted()
+      pds.writes.length = 0
+      net.onLine = true
+      await store.flush()
+      Q.orderSent = pds.writes.filter((w) => w.rkey === fresh?.rkey).map((w) => w.collection)
+      Q.orderPartKept = (spaces[PERS][TC.entryPart] || []).some(([k, v]) => k === fresh?.rkey && (v?.fields || []).some((f) => f.key === 'hr' && f.value === 142))
+      // Leave the shared world as it was for the cases after this one.
+      await store.deleteRow(ride(), rowOf(fresh?.rkey))
+      await store.flush()
+      net.onLine = false
+    }
 
     // ---- an edit that can't keep a typed private value says so (a new
     // device: no snapshot, so no joined row stands in for the parts)
@@ -1145,7 +1434,9 @@ async function runStoreCases(store) {
       ],
     },
   }
-  const pds = { failParts: false, writes: [] }
+  // `failGet`: an entry read fails (a 502), so the sweep can't confirm an
+  // orphan's entry gone and keeps its part.
+  const pds = { failParts: false, failGet: false, writes: [] }
   const notFound = async () => {
     throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
   }
@@ -1155,7 +1446,10 @@ async function runStoreCases(store) {
       atproto: {
         repo: {
           listRecords: async ({ collection }) => ({ data: { records: (pub[collection] || []).map(([rkey, value]) => ({ uri: `at://${ME}/${collection}/${rkey}`, cid: `c-${rkey}`, value })) } }),
-          getRecord: notFound,
+          getRecord: async ({ collection }) => {
+            if (pds.failGet && collection === TC.entry) throw xrpcError(502, 'Bad gateway')
+            return notFound()
+          },
           describeRepo: async () => ({ data: { collections: [] } }),
           putRecord: wrote('put', null),
           createRecord: wrote('put', null),
@@ -1223,9 +1517,17 @@ async function runStoreCases(store) {
   const fieldsOf = (op) => (op?.record?.fields || []).map((f) => f.key)
 
   try {
-    // ---- a load: joined by rkey, the orphan left out, kept in the snapshot
+    // ---- a load: joined by rkey; the orphan r9 (its entry not found on the
+    // host, its tracker here) swept, the snapshot keeping the rest
     P.signedOut = store.privatePartSpace()
+    ops.clear()
+    pds.writes.length = 0
     P.loaded = await signIn()
+    await until(() => !S().entryParts.some((p) => p.rkey === 'r9'), 1000)
+    P.swept = [
+      ...[...ops.values()].filter((o) => o.collection === TC.entryPart).map((o) => [o.type, o.rkey, o.space]),
+      ...pds.writes.filter((w) => w.collection === TC.entryPart).map((w) => [w.kind, w.rkey, w.space]),
+    ]
     P.dest = store.privatePartSpace()
     P.r1 = rowOf(RIDE, 'r1')
     P.r2 = rowOf(RIDE, 'r2')
@@ -1310,20 +1612,33 @@ async function runStoreCases(store) {
     await until(() => S().settledAt)
     P.drained = { sent: pds.writes.filter((w) => w.collection === TC.entryPart).length, said: toasts.map((t) => t.message), left: ops.size }
 
-    // ---- deleting a tracker: its parts, the orphan included
+    // ---- deleting a tracker: its parts, the orphan included (its entry
+    // read failing, so the load's sweep kept it: a failed read proves nothing)
+    pds.failGet = true
     await signIn()
+    P.orphanKept = S().entryParts.some((p) => p.rkey === 'r9')
     P.delTracker = await run(() => store.deleteTracker(trackerOf(RIDE)))
     P.delTrackerParts = S().entryParts.filter((p) => p.value?.tracker === RIDE).length
+    pds.failGet = false
 
-    // ---- the parts not read this session: nothing private moves
+    // ---- the parts not read this session: nothing private moves. The host
+    // holds r2's part (P.fresh put it there), which this device can't see.
+    spaceRecs[PERS][TC.entryPart].push(['r2', partRec('r2', [{ key: 'hr', value: 140 }])])
     pds.failParts = true
     mem.clear()
     P.unknownLoaded = await signIn()
     P.unknown = { partsAt: S().partsAt, joined: !!rowOf(RIDE, 'r1')?.part }
     P.unknownEdit = await run(() => store.editRow(trackerOf(RIDE), rowOf(RIDE, 'r2'), { fields: [{ key: 'km', value: 51 }, { key: 'hr', value: 170 }] }))
-    P.unknownDel = await run(() => store.deleteRow(trackerOf(RIDE), rowOf(RIDE, 'r2')))
+    const keptR2 = rowOf(RIDE, 'r2')
+    P.unknownDel = await run(() => store.deleteRow(trackerOf(RIDE), keptR2))
     P.unknownLegacy = await run(() => store.editRow(trackerOf(RIDE), rowOf(RIDE, 'r3'), { fields: [{ key: 'km', value: 72 }, { key: 'hr', value: 999 }] }))
     pds.failParts = false
+    // Undo, then a whole load: r2's part, never deleted, is joined again.
+    P.unknownRestore = await run(() => store.restoreEntry(trackerOf(RIDE), keptR2))
+    net.onLine = true
+    await store.refresh()
+    await until(() => !!rowOf(RIDE, 'r2')?.part, 1000)
+    P.unknownBack = { partsAt: S().partsAt != null, part: !!rowOf(RIDE, 'r2')?.part, hr: rowOf(RIDE, 'r2')?.value?.fields?.find((f) => f.key === 'hr')?.value ?? null }
 
     // ---- spaces off on this device: no part, and a private value nowhere public
     mem.clear()
@@ -2089,7 +2404,10 @@ async function runRouteCases(store) {
     mem.clear()
     await signIn()
     RT.unread = { partsAt: S().partsAt, c2part: !!rowOf(CYCLING, RK.c2)?.part }
+    const hostHas = (rkey) => (spaces[PERS][TC.entryPart] || []).some(([k]) => k === rkey)
+    RT.c2Before = hostHas(RK.c2)
     RT.blindRow = await run(() => store.deleteRow(trackerOf(CYCLING), rowOf(CYCLING, RK.c2)))
+    RT.c2After = hostHas(RK.c2)
     RT.publicRow = await run(() => store.deleteRow(trackerOf(RUNNING), rowOf(RUNNING, RK.r2)))
     RT.blindImport = await run(() => store.importWorkouts(trackerOf(CYCLING), [wo(rk('fit:u', '2026-10-19T07:00:00.000Z'), '2026-10-19T07:00:00.000Z', fieldsC(), null)], { now: at('2026-10-20T09:00:00Z') }))
     // A held row (c3) whose part may be there unread: no route placed, its part neither put nor deleted,
@@ -2137,18 +2455,19 @@ else {
       eq([P.r1.part.space, P.r1.part.rkey], [PERS, 'r1'])
     })
     check('a row with no part has no part key', () => eq(['part' in P.r2, 'part' in P.l1], [false, false]))
-    check('the orphan part joins nothing, and is still listed', () => {
+    check('the orphan part joins nothing; its entry not found on the host, it is swept', () => {
       eq(P.rows.includes('r9'), false)
-      eq(P.parts.map(([k]) => k).sort(), ['r1', 'r9'])
+      eq(P.parts.map(([k]) => k).sort(), ['r1'])
+      eq(P.swept, [['delete', 'r9', PERS]])
     })
     check('read whole this session: partsAt is set', () => ok(Number.isFinite(P.partsAt), String(P.partsAt)))
     check('the snapshot keeps the parts and the joined rows, never partsAt', () => {
-      eq(P.cache.entryParts.map((p) => p.rkey).sort(), ['r1', 'r9'])
+      eq(P.cache.entryParts.map((p) => p.rkey).sort(), ['r1'])
       eq(P.cache.entriesByTracker[RIDE].find((e) => e.rkey === 'r1').value.fields.map((f) => f.key), ['km', 'hr', 'kcal'])
       eq('partsAt' in P.cache, false)
     })
     check('a failed part read holds the parts and the join, and the load still lands', () => {
-      eq(P.held.parts.sort(), ['r1', 'r9'])
+      eq(P.held.parts.sort(), ['r1'])
       eq([P.held.joined, P.held.partsAt === P.partsAt, P.held.moved], [true, true, true])
     })
     check('a cold start paints the joined rows; partsAt waits for this session', () => {
@@ -2263,7 +2582,8 @@ else {
   })
 
   group('the store: deleting a tracker deletes its parts', () => {
-    check('the parts, the orphan included, in the personal space', () => {
+    check('the parts, the orphan included (its entry read failed, so it was kept), in the personal space', () => {
+      eq(P.orphanKept, true)
       const parts = P.delTracker.queued.filter(isPart)
       eq(parts.map((o) => [o.type, o.rkey, o.space]).sort(), [
         ['delete', 'r1', PERS],
@@ -2280,11 +2600,14 @@ else {
       eq(P.unknownEdit.queued.map((o) => o.collection), [TC.entry])
       eq(fieldsOf(P.unknownEdit.queued[0]), ['km'])
     })
-    check('a delete then deletes a part it can’t see (blind, in the personal space)', () =>
-      eq(P.unknownDel.queued.map((o) => [o.type, o.collection, o.space]), [
-        ['delete', TC.entry, null],
-        ['delete', TC.entryPart, PERS],
-      ]))
+    check('a delete then leaves the part it can’t see (an Undo finds it): the entry alone', () => {
+      eq(P.unknownDel.queued.map((o) => [o.type, o.collection, o.space]), [['delete', TC.entry, null]])
+      eq(P.unknownDel.sent.filter((w) => w.collection === TC.entryPart), [], 'no part delete sent')
+    })
+    check('…so Undo, then a whole load, joins the part the host still holds', () => {
+      eq(P.unknownRestore.queued.map((o) => [o.type, o.collection, o.space]), [['put', TC.entry, null]])
+      eq(P.unknownBack, { partsAt: true, part: true, hr: 140 })
+    })
     check('…and a value already public stays exactly as it was stored (the backstop lets it pass)', () => {
       eq(P.unknownLegacy.queued.map((o) => o.collection), [TC.entry])
       eq(P.unknownLegacy.queued[0].record.fields, [{ key: 'km', value: 72 }, { key: 'hr', value: 120 }])
@@ -2313,10 +2636,14 @@ if (!storeSkipped) {
     check('it ran', () => eq(Q.threw, undefined))
     check('a partial load (a tracker read failed) deletes none', () => eq(Q.sweepPartial, []))
     check('a load whose part read failed deletes none', () => eq(Q.sweepUnread, []))
-    check('a whole load deletes g1 (its tracker gone), never r9 (its tracker here, its entry not)', () => eq(Q.sweepWhole, [['delete', 'g1', PERS]]))
-    check('…leaves it out of the store, and the personal space no longer holds it', () => {
-      eq(Q.sweepHeld, ['r1', 'r2', 'r9'])
-      eq(Q.sweepLeft, ['r1', 'r2', 'r9'])
+    check('a whole load deletes g1 (its tracker gone), then r9 (its tracker here, its entry not found on the host)', () =>
+      eq(Q.sweepWhole, [
+        ['delete', 'g1', PERS],
+        ['delete', 'r9', PERS],
+      ]))
+    check('…leaves them out of the store, and the personal space no longer holds them', () => {
+      eq(Q.sweepHeld, ['r1', 'r2'])
+      eq(Q.sweepLeft, ['r1', 'r2'])
     })
   })
   group('the store: a row’s part is queued after its entry', () => {
@@ -2326,6 +2653,12 @@ if (!storeSkipped) {
       ok(e && p && p.ts > e.ts, `part ${p?.ts}, entry ${e?.ts}`)
     })
     check('and the entry reaches the server first', () => eq(Q.order.sent.map((w) => w.collection), [TC.entry, TC.entryPart]))
+    check('an edit keeping the private values queues the held part after the entry again', () => eq(Q.orderAfterEdit, [TC.entry, TC.entryPart]))
+    check('so does a visibility flip', () => eq(Q.orderAfterFlip, [TC.entry, TC.entryPart]))
+    check('the entry is sent first, and the part keeps its private value', () => {
+      eq(Q.orderSent, [TC.entry, TC.entryPart])
+      ok(Q.orderPartKept, 'the part on the host still holds hr 142')
+    })
   })
   group('the store: an edit that can’t keep a typed private value says so', () => {
     check('parts not read: the loading words, the stored value kept where it was', () => {
@@ -3023,8 +3356,9 @@ if (!storeSkipped) {
 
   group('the store: parts not read this session (blind deletes, never for Public routes)', () => {
     check('the parts were not read, c2 not joined', () => eq([RT.unread.partsAt, RT.unread.c2part], [null, false]))
-    check('deleteRow on private routes deletes the part blind; on Public routes never', () => {
-      eq(dels(RT.blindRow).map((o) => [o.rkey, o.space]), [[RT.RK.c2, PERS]])
+    check('deleteRow with the parts unread leaves the part (an Undo finds it); on Public routes never', () => {
+      eq(dels(RT.blindRow), [])
+      eq([RT.c2Before, RT.c2After], [true, true], 'the host still holds c2’s part')
       eq(dels(RT.publicRow), [])
     })
     check('an import with no part to put, its parts unread, deletes one blind', () => {
@@ -3079,6 +3413,40 @@ if (!storeSkipped) {
       const privs = [RT.privRoutes.c.polyline, RT.privRoutes.d.polyline, RT.C1_ROUTE.polyline]
       for (const o of all.filter((x) => !x.space)) for (const pl of privs) ok(!JSON.stringify(o.record || {}).includes(pl), `${o.key} carries a private route`)
     })
+  })
+}
+if (!storeSkipped) {
+  const del = (rkey) => ['delete', PERS, TC.entryPart, rkey]
+  group('the store: a whole load sweeps the parts whose entry is gone (sweepPartsOfGoneRows)', () => {
+    check('it ran', () => eq(SW.threw, undefined))
+    check('getRecord finds the entry (another device’s put, not listed yet): the part is kept', () => {
+      eq(SW.race.asked, ['r2'])
+      eq(SW.race.writes, [])
+      eq([SW.race.onHost, SW.race.held], [true, true])
+    })
+    check('getRecord fails (a 502): nothing deleted, the parts kept', () => {
+      eq(SW.failed.asked, ['c1', 'r2'])
+      eq(SW.failed.writes, [])
+      eq([SW.failed.onHost, SW.failed.held], [[true, true], [true, true]])
+    })
+    check('…and asked again on the next load, which deletes both (a route-only part too)', () => {
+      eq(SW.next.asked, ['c1', 'r2'])
+      eq(SW.next.writes, [del('c1'), del('r2')])
+      eq([SW.next.onHost, SW.next.held], [[false, false], [false, false]])
+      eq(SW.next.kept, [true, true], 'r1, whose entry is here, untouched')
+    })
+    check('a third load asks nothing', () => eq(SW.third.asked, []))
+    check('each part is asked once a session, not once a page: a second sign-in sweeps it again', () => {
+      eq([SW.firstSession.asked, SW.firstSession.onHost], [['r2'], false])
+      eq(SW.secondSession, { asked: ['r2'], writes: [del('r2')], onHost: false })
+    })
+    check('a row deleted here with the parts unread: no part delete, never swept this session', () => {
+      eq(SW.hereUnread, { partsAt: null, joined: false })
+      eq(SW.hereSame, { partsAt: true, asked: [], writes: [], onHost: true })
+      eq(SW.hereSame2, { asked: [], onHost: true })
+    })
+    check('…so its Undo finds the part joined again', () => eq(SW.hereUndo, { joined: true, hr: 150, onHost: true }))
+    check('…and the next session’s sweep deletes it once the entry is gone', () => eq(SW.nextSession, { asked: ['r1'], writes: [del('r1')], onHost: false, held: false }))
   })
 }
 group('copy (spec §7, the honesty rule)', () => {

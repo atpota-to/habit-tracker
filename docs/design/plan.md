@@ -12,7 +12,7 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 Where the build stands (2026-11-04). Phases 1 to 8 are done. **Phase 8**
 (units, metrics on a tracker, private fields, Areas, workouts, routes and
 templates; D-24 to D-28, all decided) is built: P8.1 to P8.7, each verified.
-Its open questions for the owner are spec §10.27 to §10.31 and the Known
+Its open questions for the owner are spec §10.26 to §10.31 and the Known
 gaps below.
 Besides Phase 8, what is left is not code
 the plan can schedule:
@@ -372,7 +372,7 @@ a map. Each item writes its record changes into the lexicons first (additive
 only), then `spec.md`'s screens and words, then builds;
 `docs/tracker-framework-build-spec.md` follows any change to the tracker model.
 
-- [x] **P8.1** Units (D-24, D-25). `utils/units.js`: the dimensions, base
+- [x] **P8.1** (#163) Units (D-24, D-25). `utils/units.js`: the dimensions, base
   units, conversion, parsing, formatting and the default system from the
   device's region, asserted by a new `scripts/check-units.mjs`. Lexicons:
   `preferences.units`; `dimension` and `unitOverride` on number trackers and
@@ -390,27 +390,28 @@ only), then `spec.md`'s screens and words, then builds;
   Metrics section and its editor in a tracker's settings, the tiles on its
   page, the lines under its row in Trackers, a target per metric. Forms,
   number and time were built together. Needs: D-26.
-- [x] **P8.3** Private fields (D-26): a visibility per field in settings and
+- [x] **P8.3** (#163) Private fields (D-26): a visibility per field in settings and
   New tracker, the private part in the personal space (the lexicon, the
   space's declaration, the outbox, the owner's joins, delete), and the words
   beside a private field. Needs: D-26, P8.2.
-- [x] **P8.4** Areas (D-27): a folder's page at its permalink, the members'
+- [x] **P8.4** (#163) Areas (D-27): a folder's page at its permalink, the members'
   figures and metrics, editing members there, the word Area wherever the UI
   said folder, area templates from the personas, first run making an area,
   and the private part for members in a space. Needs: P8.2.
-- [x] **P8.5** Workouts (D-28): the form kind's `entryMode: "workout"` and
+- [x] **P8.5** (#163) Workouts (D-28): the form kind's `entryMode: "workout"` and
   `sport`, the workout fields with their dimensions, the workout's log body,
   check-in card and page (this week's distance, pace or speed, the longest,
   from P8.2's metrics), and New tracker's Workout choice. No new collection or
   SQL. Needs: P8.1, P8.2.
-- [x] **P8.6** Routes (D-28): routes off until turned on in a workout's
+- [x] **P8.6** (#163) Routes (D-28): routes off until turned on in a workout's
   settings, then Public (the start and end trimmed before writing) or A
   private space (P8.3); the simplified line in the entry; the route drawn as
   an SVG line on cards, tiles, a workout's page and the OG card, no basemap;
   GPX and FIT import keyed by the source's id; `docs/design/companion-app.md`
   for the native app planned later. Needs: P8.3, P8.5.
-- [x] **P8.7** Templates: Running, Cycling, Swimming, Walking and Hiking
-  workouts, and Running and Cycling areas. Needs: P8.4, P8.5.
+- [x] **P8.7** (#163) Templates: Running, Cycling, Swimming, Walking, Hiking
+  and Rowing workouts (`workout-run` to `workout-row`; Rowing's words are
+  spec §10.30), and Running and Cycling areas. Needs: P8.4, P8.5.
 
 Not scheduled: the native companion app itself (D-28, decision 4); its design: `docs/design/companion-app.md`.
 

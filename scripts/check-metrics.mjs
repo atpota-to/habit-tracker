@@ -17,7 +17,7 @@ import * as X from '../src/utils/trackerMetrics.js'
 import { deriveGoalStatus } from '../src/utils/goals.js'
 import { TEMPLATE_KEYS, templateFromTracker } from '../src/utils/challenge.js'
 import { figureSpec, metricTiles, metricYields, repeatsFigure } from '../src/utils/trackerPage.js'
-import { defaultMetrics } from '../src/utils/workout.js'
+import { defaultMetrics, timeUnitSeconds } from '../src/utils/workout.js'
 import { metricShownToOthers, viewerRows } from '../src/utils/fieldPrivacy.js'
 import { setUnitsViewer } from '../src/utils/units.js'
 
@@ -377,6 +377,10 @@ group('dataset: a column, a total, rows, measured and free text', () => {
 group('duration columns: a time unit reads seconds, a blank or other unit does not', () => {
   eq([X.durationUnitSeconds('min'), X.durationUnitSeconds(' Mins '), X.durationUnitSeconds('h'), X.durationUnitSeconds('s'), X.durationUnitSeconds('hours')], [60, 60, 3600, 1, 3600], 'unit words')
   eq([X.durationUnitSeconds(''), X.durationUnitSeconds(null), X.durationUnitSeconds('km'), X.durationUnitSeconds('laps')], [null, null, null, null], 'not time units')
+  // One word table: a duration column's unit and a typed moving time read the same words.
+  for (const w of ['s', 'sec', 'secs', 'second', 'seconds', 'm', 'min', 'mins', 'minute', 'minutes', 'h', 'hr', 'hrs', 'hour', 'hours', 'Min.', ' H ', '', null, 'km', 'laps']) {
+    ok(X.durationUnitSeconds(w) === timeUnitSeconds(w), `durationUnitSeconds(${JSON.stringify(w)}) is workout.js#timeUnitSeconds’s (${timeUnitSeconds(w)})`)
+  }
   const rows = [trip('2026-10-12', 20, 45), trip('2026-10-14', 30, 66)]
   const t = ride()
   const time = one(t, rows, metric({ basis: 'field', field: 'time' }))

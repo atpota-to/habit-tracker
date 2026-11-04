@@ -79,3 +79,10 @@ export function formatReading(value, unit, dash = '—') {
 export function pluralize(n, one, many) {
   return `${n} ${n === 1 ? one : many || `${one}s`}`
 }
+
+/** Names in a list: "Heart rate", "Heart rate and Power", "A, B and C", "A, B, C and 2 more". */
+export function namesWords(names = []) {
+  const list = (names || []).map((x) => String(x || '').trim()).filter(Boolean)
+  if (list.length > 3) return `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`
+  return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || ''
+}

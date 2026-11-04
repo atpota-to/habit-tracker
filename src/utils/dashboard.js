@@ -28,8 +28,7 @@ import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { measuredFigure } from './figures.js'
 import { fieldVisibility, goalReadsPrivate, rollupVisibility } from './fieldPrivacy.js'
-import { isMovingField } from './workout.js'
-import { columnSeconds } from './trackerMetrics.js'
+import { isMovingField, movingUnitSeconds } from './workout.js'
 
 /** The default board's value in the Board Select: every tracker, as built (P4.2). */
 export const DEFAULT_BOARD = ''
@@ -481,11 +480,11 @@ export function leadStat(tracker, type, cfg = {}) {
 
 // Seconds per charted unit when a chart reads a workout's moving time
 // (workout.js#isMovingField: whole seconds, or another client's minutes or
-// hours), else null.
+// hours, workout.js#movingUnitSeconds), else null.
 function movingSeconds(tracker, cfg = {}) {
   if (substrateOf(tracker) !== 'dataset' || (cfg.basis || 'count') !== 'field' || !cfg.fieldKey) return null
   const field = (tracker?.value?.fields || []).find((f) => f?.key === cfg.fieldKey)
-  return isMovingField(tracker, field) ? (columnSeconds(field) ?? 1) : null
+  return isMovingField(tracker, field) ? movingUnitSeconds(field) : null
 }
 
 // TrendLine draws its points 10% in from the top and bottom (ui/charts/TrendLine).

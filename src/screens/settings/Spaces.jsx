@@ -15,8 +15,9 @@
 //     its page (the first few; the rest are in Trackers). New tracker opens
 //     with this space already chosen (`?in=personal`). Under them, the forms
 //     outside it whose private columns it keeps (D-26, P8.3: "Ride", "Heart
-//     rate"), each opening its tracker, and the head counts both ("1 tracker
-//     and 1 column");
+//     rate") or a workout's routes (D-28, P8.6: "Cycling", "Routes"), each
+//     opening its tracker, and the head counts them ("1 tracker and 1
+//     column", "Routes of 1 workout");
 //   - Groups: each group space you're in, yours or someone else's, with its
 //     members, opening its page; New group;
 //   - the alpha sentence where spaces work, and the not-encrypted sentence
@@ -70,16 +71,17 @@ function Said({ m }) {
 }
 
 /**
- * The forms outside the space whose private columns it keeps (D-26, P8.3):
- * a row each, by name, its columns under it ("Heart rate"), opening the
- * tracker. Nothing when there are none.
+ * The forms outside the space whose private columns it keeps (D-26, P8.3),
+ * or a workout's routes (D-28, P8.6): a row each, by name, its columns under
+ * it ("Heart rate", "Routes"), opening the tracker. Nothing when there are
+ * none.
  */
 function FormColumns({ forms = [] }) {
   if (!forms.length) return null
   const shown = forms.slice(0, SHOWN)
   const more = forms.length - shown.length
   return (
-    <List label="Columns only you can open">
+    <List label={forms.some((f) => f.routes) ? 'Columns and routes only you can open' : 'Columns only you can open'}>
       {shown.map((f) => (
         <ListRow
           key={f.uri}

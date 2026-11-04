@@ -964,7 +964,7 @@ photos, the note, "Log the run". The check-in's card (`screens/checkin/WorkoutFo
 `utils/checkinFlow.js`): "Did you run today?", "No run today", the rows as
 lines, Same again, "Add another run", "Log 2 runs". Elsewhere it reads as a
 form in its sport's words: Trackers' row, the board tile and Home "27.5 km
-this week" (`boardTiles.js#workoutRowWords`), the Friends card and Activity
+this week" (`trackerPage.js#workoutRowWords`), the Friends card and Activity
 from public columns only, the summary's post "Ran 10.2 km in 52:10"
 (`shareText.js#datasetShareLine`), a CSV's "moving (seconds)", and
 Discover's A workout after A form (`friendsProfile.js#DISCOVER_KINDS`). A

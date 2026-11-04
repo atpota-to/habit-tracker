@@ -1041,6 +1041,11 @@ check('Your data waits for a workout’s private routes, naming them (D-28)', ()
   // Beside a private column, both named.
   const both = { ...routedRide, value: { ...routedRide.value, fields: routedRide.value.fields.map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f)) } }
   eq(accountPartsHold(st([rideImport], both), { read: false, reachable: true }), { hold: 'loading', names: ['Cycling’s Average heart rate', 'Cycling’s routes'] })
+  // More than three names: only the columns are counted, the routes named apart.
+  const cols3 = ['Ride’s Heart rate', 'Ride’s Calories', 'Strength’s RPE']
+  eq(accountExportNote({ hold: 'unavailable', names: [...cols3, 'Cycling’s routes'] }), 'The file won’t have three columns and Cycling’s routes: they’re kept in your private space, which isn’t available here.', 'three columns and a workout’s routes: the routes never counted as a column')
+  eq(accountExportNote({ hold: 'loading', names: ['Ride’s Heart rate', 'A’s routes', 'B’s routes', 'C’s routes'] }), 'The file waits for Ride’s Heart rate and the routes of three workouts: they’re kept in your private space, which hasn’t loaded yet.', 'one column and three workouts’ routes')
+  eq(accountExportNote({ hold: 'loading', names: [...cols3, 'Ride’s Power'] }), 'The file waits for four columns: they’re kept in your private space, which hasn’t loaded yet.', 'columns alone: counted as before')
   for (const t of [accountExportNote(loading), accountExportNote(off)]) ok(!/—/.test(t) && !/encrypt/i.test(t), 'no em dash, never "encrypted"')
 })
 

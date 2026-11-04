@@ -737,10 +737,13 @@ optional target of its own.
   fills less: screens draw a bar only toward an at-least target.
 - **Duration columns.** A dataset `duration` column is a scaled number in a
   free-text unit, read as seconds only when its unit is a time unit
-  (`durationUnitSeconds`: s, sec, second(s); m, min, minute(s); h, hr,
-  hour(s)). A blank or any other unit prints as the plain number it prints
-  everywhere else, and Pace and Speed (a time column paired with a column
-  measuring distance) aren't offered for it.
+  (`durationUnitSeconds`, over `workout.js#timeUnitSeconds`, the one word
+  table: s, sec, second(s); m, min, minute(s); h, hr, hour(s)). A blank or
+  any other unit prints as the plain number it prints everywhere else, and
+  Pace and Speed (a time column paired with a column measuring distance)
+  aren't offered for it. A workout's moving column is the exception
+  (`columnSeconds(field, tracker)` over `workout.js#movingUnitSeconds`):
+  whole seconds unless its unit word says otherwise, as its row reads it.
 - **Broken metrics** (`metricProblem` → `{ code, name }`, `isBrokenMetric`):
   a column, a total or a category that is gone or isn't a number, a basis
   the substrate doesn't read, an unknown period or aggregation, a tracker
@@ -848,15 +851,21 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   `state.entryParts`, rows `{ uri, cid, rkey, space, value }`, persisted) and
   joins them by tracker and rkey after the outbox overlay. A joined row is `{
   ...entry, value: { ...entry.value, fields: <merged> }, part: { ...partRow,
-  entryFields } }`; a row without a part has no `part` key. Orphans,
-  malformed parts and space trackers are ignored; a row whose part is gone
-  goes back to its public row. `publicValueOf(row)`, `publicRow(row)` and
+  entryFields } }`; a row without a part has no `part` key. An orphan (a
+  part whose entry isn't here) joins nothing, and one whose tracker is here
+  and whose entry the host confirms gone (`getRecord` on the entry, after a
+  whole load: `trackerStore#sweepPartsOfGoneRows`) is deleted; malformed
+  parts and space trackers are ignored; a row whose part is gone goes back
+  to its public row. `publicValueOf(row)`, `publicRow(row)` and
   `unjoinRow(row)` give the stored records back: every re-put and every
   broadcast surface starts there.
-- **Deletes.** `deleteRow` deletes the known part, else a blind delete in the
-  personal space for a form with a private column; Undo restores both as
-  stored. `deleteTracker` deletes every part naming it, orphans included,
-  and blind deletes while `partsAt` is null.
+- **Deletes.** `deleteRow` deletes the known part, else, once `partsAt` is
+  set (the parts read whole this session), a blind delete in the personal
+  space for a form with a private column (or a workout whose routes are
+  private); before that no part delete is queued, so the part stays and
+  Undo restores both as stored (the sweep above deletes it once its entry
+  is gone). `deleteTracker` deletes every part naming it, orphans
+  included, and blind deletes while `partsAt` is null.
 - **Audiences.** The owner reads joined rows. Someone else reads the entry
   less any private column's values (`viewerRows`) and a metric only when it
   reads no private input (`metricShownToOthers`). A broadcast surface reads

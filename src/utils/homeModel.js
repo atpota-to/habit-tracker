@@ -11,8 +11,8 @@
 // A measured amount (D-24, P8.1) prints in its reader's units through the
 // figures adapter (utils/figures.js), a friend's in yours (D-25); a free-text
 // unit prints as it always has. A workout (P8.5, D-28) reads its week as its
-// Trackers row does (boardTiles.js#workoutRowWords over
-// trackerPage.js#workoutWeek: "27.5 km this week") and its day as the
+// Trackers row does (trackerPage.js#workoutRowWords over
+// its workoutWeek: "27.5 km this week") and its day as the
 // distance logged ("10.2 km"), else "Done"; every other form as before.
 //
 // Inputs (named, so a caller can't swap two arrays):
@@ -64,8 +64,7 @@ import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
 import { reminderEligibility } from './reminders.js'
 import { figureUnit, measuredFigure, measuredFigureStored } from './figures.js'
 import { itemTracker } from './figureHelpers.js'
-import { workoutRowWords } from './boardTiles.js'
-import { workoutWeek } from './trackerPage.js'
+import { workoutRowWords, workoutWeek } from './trackerPage.js'
 import { isWorkout } from './workout.js'
 import { broadcastFields, privateFieldKeys, privatePartsHold } from './fieldPrivacy.js'
 
@@ -725,7 +724,7 @@ export function steadySplit(today, pins) {
  * streak") or today ("Done today", "Not done yet"), a clock reads today's
  * time when there is some ("1h 06m today"), a rating not given yet reads
  * "Not rated yet" (D4), a workout its Trackers row's week ("27.5 km this
- * week", boardTiles.js#workoutRowWords); anything else is
+ * week", trackerPage.js#workoutRowWords); anything else is
  * readings.trackerReading.
  */
 export function rowReading(tracker, entries, now, ctx) {

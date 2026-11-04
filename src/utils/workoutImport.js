@@ -26,38 +26,19 @@
 // Pure (architecture rule 10): no DOM, state or clock (`now` is a
 // parameter). scripts/check-workout-import.mjs asserts it.
 
-import { dayKey, dayName, hhmm, parseDayKey } from './dates.js'
+import { hhmm, routeDayWords } from './dates.js'
 import { importTimes, isPublicRoute, isRouteShape, sameDistance, sameWorkout } from './route.js'
 import { fileProblemLine } from './routeParse.js'
 import { countWords, getSport, importFields, importSportLine, isWorkout, routeLabel, rowFigure, rowReading, sportOf, WORKOUT_FALLBACK } from './workout.js'
 import { routeVisibility } from './fieldPrivacy.js'
 import { ROUTES_UNAVAILABLE_NOTE, routePublicWords } from './trackerForm.js'
 import { SPACE_COPY } from '../constants/spaces.js'
-import { routeDayWords } from './friendsFeed.js'
+import { dayWords } from './trackerPage.js'
 
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** A workout tracker's sport words (the fallback's for one the app doesn't know). */
 const sportWords = (tracker) => sportOf(tracker) || WORKOUT_FALLBACK
-
-/**
- * A day as History names it (utils/trackerPage.js#historyItems): Today,
- * Yesterday, "Sat 14" this month, else "Sat 14 Sep" (with the year when it
- * isn't this one).
- */
-export function importDayWords(key, now = new Date()) {
-  if (!key) return ''
-  const today = dayKey(now)
-  if (key === today) return 'Today'
-  const y = new Date(now)
-  y.setDate(y.getDate() - 1)
-  if (key === dayKey(y)) return 'Yesterday'
-  if (String(key).slice(0, 7) === today.slice(0, 7)) return dayName(key)
-  const d = parseDayKey(String(key))
-  const year = d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''
-  return `${dayName(key)} ${MONTH_SHORT[d.getMonth()]}${year}`
-}
 
 // ---- the words ---------------------------------------------------------------------
 
@@ -258,7 +239,7 @@ export function importCandidates(tracker, files, { held = null, rows = [], track
       }
       const sportLine = importSportLine(tracker, w.summary)
       const note = already === 'elsewhere' ? `Already in ${elsewhereName}.` : sportLine || (already === 'here' ? 'Already here.' : null)
-      const day = importDayWords(times.date, now)
+      const day = dayWords(times.date, now)
       const item = {
         id: w.rkey,
         fileName: name,
@@ -280,7 +261,7 @@ export function importCandidates(tracker, files, { held = null, rows = [], track
         const distance = rowReading(reader, { value: { fields } })?.distanceText || ''
         // Named for what the file says it is ("Route of the ride…" on a ride
         // found in a run's file), its day in the words every route's name uses
-        // (friendsFeed.js#routeDayWords: "on Thursday"), not the line's "Thu 15".
+        // (dates.js#routeDayWords: "on Thursday"), not the line's "Thu 15".
         const named = getSport(w.summary?.sport) ? w.summary.sport : tracker
         item.route = { polyline: w.route.polyline, ...(w.route.trimmed !== undefined ? { trimmed: w.route.trimmed } : {}), label: routeLabel(named, { day: routeDayWords(times.date, now), distance }) }
       }

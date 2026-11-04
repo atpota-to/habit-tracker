@@ -36,16 +36,24 @@ PNG.
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
 | `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
 
-Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
-entirely from outside the app. It imports four framework-free app modules:
-`src/app/theme.js` for the theme key it seeds, `src/app/gate.js#signedOutView`
-and `src/app/nav.js#publicPageOf`, which say what a signed-out address draws,
-and `oauth-client-backend.js#CALLBACK_PARAMS` and `readCallbackQuery`, the
-OAuth trip's params as the app takes them off the address,
-so its names and checks follow the gate (and, for `--social`, the consumer's
-registry and mapper, so the fake AppView's rows are the real consumer's). `scripts/check-preview-social.mjs` checks the social side. The
-type is self-hosted (`src/ui/fonts.css`, `@fontsource`), so shots show the
-real Gabarito and Rethink Sans with no font cache to fetch.
+Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness
+works entirely from outside the app. It imports seven framework-free app
+modules. Four keep its seeding and checks in step with the app:
+`src/app/theme.js` for the theme key it seeds,
+`src/app/gate.js#signedOutView` and `src/app/nav.js#publicPageOf`, which say
+what a signed-out address draws, and
+`oauth-client-backend.js#CALLBACK_PARAMS` and `readCallbackQuery`, the OAuth
+trip's params as the app takes them off the address, so its names and checks
+follow the gate. Three are for the fixture's records: `src/utils/workout.js`
+(the `workouts` variant's columns and metrics, in `fixture.mjs` and
+`socialFixture.mjs`), and `src/utils/route.js` and `src/utils/routeParse.js`
+(the `routes` variant's imports in `fixture.mjs`, and the FIT bytes
+`fixtures/build.mjs` writes), so the fixture's records are the ones the app
+itself writes. For `--social` it also imports the consumer's registry and
+mapper, so the fake AppView's rows are the real consumer's.
+`scripts/check-preview-social.mjs` checks the social side. The type is
+self-hosted (`src/ui/fonts.css`, `@fontsource`), so shots show the real
+Gabarito and Rethink Sans with no font cache to fetch.
 
 ## How it works
 

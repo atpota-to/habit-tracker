@@ -324,7 +324,7 @@ without one has no `part` key. Every write that re-puts a row, and every
 broadcast surface, starts from `publicValueOf(row)` or `unjoinRow(row)`,
 never from `row.value`.
 
-- A part whose entry is gone is ignored. A failed part read keeps the parts
+- A part whose entry is gone joins nothing. A failed part read keeps the parts
   the store held, never marks the load partial and never stamps `partsAt`.
 - A part read never counts toward a space's fail streak (`SPACE_FAIL_LIMIT`):
   a part read that keeps failing (a declaration not yet republished, a grant
@@ -336,6 +336,15 @@ never from `row.value`.
   personal space couldn't be reached), and leaves them out of the store. A
   partial load, or one whose part read failed, deletes none: a tracker not
   read is never a tracker gone.
+- After a whole load, a part whose tracker is here but whose entry isn't (a
+  row deleted where its part couldn't be reached, or before the parts were
+  read) is checked with the host (`com.atproto.repo.getRecord` on the
+  entry): a part is put after its entry, so an entry not found once the part
+  was read is gone, not on its way from another device. Only then is the
+  part left out of the store and deleted (`trackerStore#sweepPartsOfGoneRows`),
+  never for a row with a write of this device's still in flight or one
+  deleted here this session (its Undo may yet come), each part asked about
+  once a session, a few a load. A read that fails proves nothing.
 - What the owner's goals may assume is `getPartsState()` (`{ read,
   reachable }`, a stable frozen object, and `usePartsState()`): a goal over a
   private column, a project step linked to one, and a tracker's Export and
@@ -347,11 +356,15 @@ never from `row.value`.
 ### Deletes
 
 Deleting a row deletes its part: the one joined in or listed, else, for a
-form with a private column, a blind delete in the personal space (a part that
-isn't there is no failure). Undo puts both back as they were stored.
-Deleting a tracker deletes every part naming it, orphans included, and while
-the parts aren't read whole this session, a blind delete for each of its
-other rows.
+form with a private column (or a workout whose routes are private), once
+the parts were read whole this session, a blind delete in the personal
+space (a part that isn't there is no failure). Undo puts both back as they
+were stored. Before that read no part delete is queued, since Undo couldn't
+put back a part this device hasn't seen: the part stays where it is, so an
+Undo (or a check-in's revert) finds it joined again, and the sweep below
+deletes it once its entry is gone. Deleting a tracker deletes every part
+naming it, orphans included, and while the parts aren't read whole this
+session, a blind delete for each of its other rows.
 
 ### Where spaces stop working
 
@@ -408,7 +421,10 @@ Activity, a post, an OG card's URL or the AppView's `route` column
   parts beside them in `entryParts`; a tracker's JSON lists its parts in
   `parts` by rkey; a tracker's CSV has every column (the joined rows). A
   workout's public routes are in its entries and its private ones in their
-  parts; a CSV carries no route.
+  parts; a CSV carries no route. A workout with private routes and imported
+  rows holds Export JSON until the parts are read ("Export JSON waits for its
+  routes: …"), and where they can't be read here the note says the file is
+  without them; the CSV never waits on a route.
 - **MCP** (`mcp/`) reads and writes only the public repo. `list_trackers`
   marks a private column (`visibility: private`, `loggable: false`; an
   off-your-profile one `visibility: unlisted`, logged as usual), `log_row`
@@ -434,8 +450,7 @@ offering A private space for a column shows `SPACE_COPY.notEncrypted`.
   types, not collections.
 
 What P8.3 leaves for later is under "What's deferred": photos on private
-entries. Routes (P8.6) are in progress: a private route is the part's
-`route`, above.
+entries. A workout's private route (P8.6) is the part's `route`, above.
 
 ## Areas (P8.4, D-27)
 
@@ -630,12 +645,10 @@ in the public record.
   says so in one line (`utils/journal.js#SPACE_PHOTOS`) beside the
   not-encrypted sentence. A private part (P8.3) carries no photos either: a
   public form's row keeps its photos on the public entry, as before.
-- **Routes** (P8.6, D-28): in progress. A workout's route kept in A private
-  space goes in the row's private part (`route`, whole; Private fields,
-  above), and where the space can't be written no route is saved, never a
-  public one. Routes on a tracker in a space aren't offered yet
-  (`workout.js#cleanRoutes` drops them), though a space entry is off the
-  firehose already.
+- **Routes on a tracker in a space** (P8.6, D-28). A workout's private
+  route is in its row's part (Private fields, above); a workout kept in a
+  space offers no routes yet (`workout.js#cleanRoutes` drops them), though
+  a space entry is off the firehose already.
 - **Cross-space search, feeds and notifications.** All of them are AppView
   features, and the AppView cannot see permissioned data.
 - **Leveling/XP from space activity.** `trackerapp_levels` sums indexed

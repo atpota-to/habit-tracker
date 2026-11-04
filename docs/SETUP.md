@@ -23,7 +23,8 @@ deferred to the social phase) — plus **Supabase**.
 - ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, `sql/024`, the cron (§8).
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend, and the
   personal declaration with `entryPart` and `folderPart` published before
-  private fields are used or an area holds a private tracker (§9).
+  private fields or private routes are used, or an area holds a private
+  tracker (§9).
 - ▢ **Before the consumer deploys**: apply the AppView migrations through
   `sql/026_routes.sql`, in filename order (§1, §6).
 
@@ -71,11 +72,16 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > data exists.
 
 > **`014_tracker_discovery` and `015` to `023` aren't recorded here as
-> applied, and `024`, `025` and `026` are not applied.** Each is idempotent: apply
-> them in filename order before the consumer deploys (§6). `019` truncates
-> the tracker and entry tables, so run it before the consumer has indexed
-> anything. `025` and `026` must be in place before the consumer that
-> promotes their columns.
+> applied, and `024`, `025` and `026` are not applied.** Apply them in
+> filename order before the consumer deploys (§6), from the first one not
+> yet applied. Each can be run again except `017_leveling.sql`: once `018`
+> or a later one has re-created `trackerapp_levels`, re-running `017` stops
+> with `cannot drop columns from view` and nothing after it runs. Skip it
+> when this returns a row:
+> `select 1 from information_schema.columns where table_schema = 'trackerapp' and table_name = 'trackerapp_levels' and column_name = 'referrals';`
+> `019` truncates the tracker and entry tables, so run it before the
+> consumer has indexed anything. `025` and `026` must be in place before
+> the consumer that promotes their columns.
 
 ### Expose the schema — ▢ required before launch
 
@@ -349,7 +355,7 @@ isn't lost).
 app's; with `web-push` installed it also signs and encrypts a test push with a
 generated key pair.
 
-## 9. Private spaces, private fields and areas (optional)
+## 9. Private spaces, private fields, routes and areas (optional)
 
 atproto Spaces are alpha and off by default; `docs/SPACES.md` has the whole
 story. Set `ENABLE_SPACES=true` on the backend to request the `space:` grants
@@ -368,6 +374,17 @@ keep the scope they were granted: sign out and back in after turning it on.
 - `backend/lib/config.js` needs no change (its `space:` grants name the
   space types, not collections), and nothing is applied in Supabase: a part
   is never on the firehose, so the consumer and the AppView never see it.
+
+**Routes** (P8.6, D-28): a workout whose routes are set to A private space
+keeps each imported route in that row's `to.atpota.tracker.entryPart`
+(`docs/SPACES.md` "A workout's private route"):
+
+- The same declaration covers it: publish it with `entryPart` before a
+  private route is imported, even with no private column. Until then the
+  part write is refused: the store says a change wasn't saved, and the
+  workout is kept with no route anywhere.
+- `sql/026_routes.sql` is for public routes only (the entry's trimmed
+  line); a private route is never in an entry, so never in the AppView.
 
 **Areas** (P8.4, D-27) keep an area's trackers from the personal space in a
 `to.atpota.tracker.folderPart` record there, with the area's folder's rkey

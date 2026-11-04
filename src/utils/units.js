@@ -38,6 +38,7 @@
 // the registry is only the default. scripts/check-units.mjs asserts it.
 
 import { isSpaceUri, parseSpaceUri } from './spaceUri.js'
+import { clockText } from './duration.js'
 
 /** The two measurement systems (D-24). */
 export const SYSTEMS = ['metric', 'imperial']
@@ -391,13 +392,6 @@ export function storedToBase(stored, measure) {
   return n / 10 ** measure.scale
 }
 
-/** A REAL base figure → the stored integer. */
-export function baseToStored(realBase, measure) {
-  const n = Number(realBase)
-  if (!measure || !Number.isFinite(n)) return null
-  return Math.round(n * 10 ** measure.scale)
-}
-
 /** How many places a unit shows. */
 export function decimalsFor(unitId) {
   return UNITS[unitId]?.decimals ?? 0
@@ -473,11 +467,7 @@ export function formatPace(seconds, metres, opts = {}) {
   if (!Number.isFinite(s) || !Number.isFinite(m) || s <= 0 || m <= 0) return ''
   const per = (UNITS[opts.per] && opts.per) || paceUnit(SYSTEMS.includes(opts.system) ? opts.system : viewerSystem())
   const count = Number.isFinite(Number(opts.count)) && Number(opts.count) > 0 ? Number(opts.count) : 1
-  const secs = Math.round(s / (m / (UNITS[per].toBase(1) * count)))
-  const h = Math.floor(secs / 3600)
-  const mm = Math.floor((secs % 3600) / 60)
-  const ss = secs % 60
-  const clock = h > 0 ? `${h}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`
+  const clock = clockText(s / (m / (UNITS[per].toBase(1) * count))) || '0:00'
   return opts.bare ? clock : `${clock} /${count !== 1 ? `${count} ` : ''}${per}`
 }
 

@@ -36,6 +36,7 @@ import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri, rkeyOfUri }
 import { cleanFieldPrivacy, hasPrivateColumns, hasPrivateRoutes, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
 import { challengeProgressFor } from '../utils/challenge.js'
 import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
+import { isBrokenMetric } from '../utils/trackerMetrics.js'
 import { importTimes, isRouteShape } from '../utils/route.js'
 import { areaMembers, areaPartGate, areasWith, canJoinArea, folderPartFor, folderPartOf as partOfFolder, folderPartUri, isAreaFolder, joinedOrder, partsOfGoneFolders, privateUnsavedWords, splitMembers, templateFolderMembers, templateSeedItems } from '../utils/areas.js'
 import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
@@ -306,6 +307,9 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _claimed.clear()
   _deletedTrackers.clear()
   _deletedRows.clear()
+  _rowsDeletedHere.clear()
+  _partsChecked.clear()
+  _partsSwept.clear()
   _folderPartsSwept.clear()
   _dropped = { id: 0, count: 0, uris: [] }
   retries = 0
@@ -667,6 +671,7 @@ export async function load() {
     set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, partsAt: partsRead ? Date.now() : state.partsAt, folderPartsAt: folderPartsRead ? Date.now() : state.folderPartsAt, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
     persist()
     if (goneParts.length) deleteParts(goneParts).catch(() => {})
+    if (partsRead && !partial) sweepPartsOfGoneRows(slices.entryParts, slices.entriesByTracker, slices.trackers, local).catch(() => {})
     if (goneFolderParts.length) deleteFolderParts(goneFolderParts).catch(() => {})
     settleClock(clock)
     // If we arrived through someone's invite link, resolve who invited us so the
@@ -922,7 +927,8 @@ function withHeldSpaceRecords(base) {
 // parts of its own, in its personal space, naming one of its own forms that
 // `trackers` (a whole load's, the outbox's writes over it) doesn't hold. A
 // part of a tracker that exists but whose entry is gone is not one of them:
-// that entry may still be on its way from another device's outbox.
+// that entry may still be on its way from another device's outbox, so
+// sweepPartsOfGoneRows asks the host first.
 function partsOfGoneTrackers(parts, trackers) {
   if (!did || !Array.isArray(parts) || !parts.length) return []
   const have = new Set((trackers || []).map((t) => t?.uri).filter(Boolean))
@@ -950,6 +956,60 @@ async function deleteParts(parts) {
     bySpace.get(sp).push(rkey)
   }
   for (const [sp, rkeys] of bySpace) await enqueueDeletes(C_.entryPart, rkeys, sp)
+}
+// The parts (D-26) whose entry is gone while its tracker stays: a row
+// deleted where its part couldn't be reached (spaces off on that device, or
+// the parts not read there yet, when deleteRow leaves the part so an Undo
+// finds it). After a whole load, each such part of this account's own forms
+// is confirmed with the host: a part is put after its entry, so an entry the
+// host doesn't have once the part was read is gone, not on its way. Never
+// for a row with a write of this device's still in flight or one deleted
+// here this session (its Undo may yet come); each part asked about once a
+// session, a few a load. Then it is left out of the store and deleted.
+const PART_SWEEP_MAX = 20
+const _partsChecked = new Set()
+const _rowsDeletedHere = new Set() // tracker uri::rkey, every row deleteRow took this session
+async function sweepPartsOfGoneRows(parts, entriesByTracker, trackers, local) {
+  if (!agent || !did || !Array.isArray(parts) || !parts.length) return
+  const gen = sessionGen
+  const E = svc.TRACKER_COLLECTIONS.entry
+  const have = new Set((trackers || []).map((t) => t?.uri).filter(Boolean))
+  // Still a row of its tracker, or one this device wrote or deleted lately.
+  const held = (p, rows) => {
+    const t = p.value.tracker
+    const rkey = partRkey(p)
+    return (rows[t] || []).some((e) => e?.rkey === rkey) || _rowsDeletedHere.has(`${t}::${rkey}`) || local.has(outbox.opKey(did, E, rkey)) || local.has(outbox.opKey(did, C_.entryPart, rkey, spaceOf(p)))
+  }
+  const asks = parts
+    .filter((p) => {
+      if (!isPartRow(p, { did }) || !isPersonalSpaceUri(spaceOf(p), did)) return false
+      const t = p.value.tracker
+      const rkey = rkeyOfUri(t)
+      if (!rkey || t !== svc.buildAtUri(did, C_.dataset, rkey) || !have.has(t)) return false
+      return !_partsChecked.has(outbox.opKey(did, C_.entryPart, partRkey(p), spaceOf(p))) && !held(p, entriesByTracker)
+    })
+    .slice(0, PART_SWEEP_MAX)
+  const gone = []
+  for (const p of asks) {
+    const key = outbox.opKey(did, C_.entryPart, partRkey(p), spaceOf(p))
+    try {
+      await agent.com.atproto.repo.getRecord({ repo: did, collection: E, rkey: partRkey(p) })
+      _partsChecked.add(key)
+    } catch (e) {
+      // Any other failure proves nothing: asked again on a later load.
+      if (isRecordNotFound(e)) {
+        _partsChecked.add(key)
+        gone.push(p)
+      }
+    }
+    if (gen !== sessionGen) return
+  }
+  // Asked again after the reads: an Undo or an import meanwhile brings its row back.
+  const sweep = gone.filter((p) => !held(p, state.entriesByTracker))
+  if (!sweep.length) return
+  set({ entryParts: sweep.reduce((list, p) => withoutPartRow(list, partRkey(p), spaceOf(p)), state.entryParts) })
+  persist()
+  await deleteParts(sweep)
 }
 // Delete the parts of areas whose folder is gone (D-27, utils/areas.js
 // #partsOfGoneFolders after a whole load), each in its own space through the
@@ -2808,13 +2868,35 @@ async function editSplitRow(tracker, cur, entry, stored, row, { fields, note }) 
   await enqueuePut(collection, rkey, record, null, { prior, priorRoute })
   if (put) await enqueuePut(C_.entryPart, rkey, put, space, { after: true })
   else if (dropSpace && isPersonalSpaceUri(dropSpace, did)) await enqueueDelete(C_.entryPart, rkey, dropSpace)
+  else await requeueHeldPart(rkey, nextPart)
   return { ok: true }
 }
 
+// A part is always put after its entry (sweepPartsOfGoneRows relies on it:
+// a part on the host whose entry the host doesn't have is gone, not on its
+// way). An edit or a visibility flip that re-queues the entry but leaves the
+// part as it was would let a part put still queued from before drain first,
+// and a retried entry put leave it alone on the host for another device's
+// sweep; so a part put still waiting in the outbox is queued again after the
+// entry (the same record). A part that has already landed needs nothing:
+// its entry landed before it, so a retried entry put leaves the old entry
+// beside it. Only where its own personal space can be written here.
+async function requeueHeldPart(rkey, partRow) {
+  const sp = partRow ? spaceOf(partRow) : null
+  if (!partRow?.value || !sp || sp !== privatePartSpace() || !isPersonalSpaceUri(sp, did)) return
+  const waiting = await outbox.getOp(outbox.opKey(did, C_.entryPart, rkey, sp)).catch(() => null)
+  if (!waiting || waiting.type !== 'put') return
+  await enqueuePut(C_.entryPart, rkey, waiting.record || partRow.value, sp, { after: true })
+}
+
 // Deleting a row deletes its part: the one joined in or listed, else, for a
-// form with a private column (or a workout whose routes are private, D-28)
-// whose parts may not all be known yet, a blind delete in the personal space
-// (one that isn't there is no failure). Never for routes off or public.
+// form with a private column (or a workout whose routes are private, D-28),
+// once the parts were read whole this session, a blind delete in the
+// personal space (one that isn't there is no failure). Before that read no
+// part delete is queued, since Undo couldn't put back a part this device
+// hasn't seen: the part stays where it is, an Undo finds it joined again,
+// and a whole load's sweep deletes it once its entry is gone
+// (sweepPartsOfGoneRows). Never for routes off or public.
 export async function deleteRow(tracker, entry) {
   if (noAccount()) return
   if (!entry?.rkey) return
@@ -2823,12 +2905,14 @@ export async function deleteRow(tracker, entry) {
   const stored = (state.entriesByTracker[tracker.uri] || []).find((e) => e.rkey === entry.rkey)
   const part = knownPart(tracker.uri, stored?.part ? stored : entry)
   const partSpace = part && isPersonalSpaceUri(spaceOf(part), did) ? spaceOf(part) : null
-  const blind = !partSpace && !spaceOf(cur) && (hasPrivateColumns(cur) || hasPrivateRoutes(cur)) ? privatePartSpace() : null
+  const blind = !partSpace && state.partsAt != null && !spaceOf(cur) && (hasPrivateColumns(cur) || hasPrivateRoutes(cur)) ? privatePartSpace() : null
   // Only a row the store held (or one carrying its part) stands for what was
   // stored. A row with a public route is remembered too, so its Undo puts
   // that route back even after routes went private or off.
   const held = stored || (entry.part ? entry : null)
   if (held && (part || hasPrivateColumns(cur) || routeVisibility(cur) === 'private' || held.value?.route !== undefined)) rememberDeletedRow(tracker.uri, held)
+  // Its part, if one is left on the host, waits for the next session's sweep (an Undo may yet come).
+  _rowsDeletedHere.add(`${tracker.uri}::${entry.rkey}`)
   const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) }
   set(part ? { entriesByTracker, entryParts: withoutPartRow(state.entryParts, entry.rkey, spaceOf(part)) } : { entriesByTracker })
   persist()
@@ -3368,6 +3452,7 @@ export async function setEntryVisibility(tracker, entry, visibility) {
     set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
     persist()
     await enqueuePut(svc.TRACKER_COLLECTIONS.entry, entry.rkey, record, null, { prior, priorRoute })
+    await requeueHeldPart(entry.rkey, row.part)
     return { ok: true }
   }
   if ((entry.value.visibility || 'unlisted') === vis) return { ok: true }
@@ -4366,9 +4451,12 @@ export async function joinChallengeByClone(challenge, displayName) {
   // A workout takes no totals, and its tiles are its sport's default metrics:
   // the template never carries metrics (they are its owner's), so the clone
   // gets the ones a new workout of the sport starts with.
+  // A default over a column the template has off would start broken, so it
+  // is left out, as New tracker leaves it (trackerForm.js#setWorkoutColumn).
   if (workout) {
     delete record.rollups
-    record.metrics = defaultMetrics(record.sport ?? null)
+    const holder = { substrate: 'dataset', value: record }
+    record.metrics = defaultMetrics(record.sport ?? null).filter((m) => !isBrokenMetric(holder, m))
   }
   // A template's columns carry no visibility (D-26): the clone's start public.
   if (record.fields !== undefined) record.fields = stripForTemplate(record.fields)

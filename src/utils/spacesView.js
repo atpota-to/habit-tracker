@@ -30,7 +30,11 @@
 
 import { boardNote, fmtFor, ordinal, rankOrder, togetherWords } from './groups.js'
 import { clampText } from './trackerDraft.js'
-import { privateFieldKeys } from './fieldPrivacy.js'
+import { hasPrivateRoutes, privateFieldKeys } from './fieldPrivacy.js'
+import { namesWords } from './format.js'
+
+// Names in a list (format.js#namesWords), still read from here.
+export { namesWords }
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -136,35 +140,46 @@ export function trackersInSpace(trackers, space, spaceOf) {
  * space), so a space holding only those never reads empty. `columns` counts
  * those columns, which the section lists under their forms
  * (formsWithPrivateColumns): "1 column", "2 trackers and 3 columns".
+ * `routes` counts the workouts whose routes it keeps (D-28, P8.6), listed
+ * there too, so they never read empty either: "Routes of 1 workout", "1
+ * tracker and routes of 1 workout", "2 columns and routes of 1 workout".
  * `forms` (a count of forms) is the older reading, for a caller that lists
  * no forms: "Private columns of 1 form", "2 trackers and private columns of
  * 1 form"; `columns` wins when both are given.
  */
-export function personalWords({ exists = false, count = 0, forms = 0, columns = null } = {}) {
+export function personalWords({ exists = false, count = 0, forms = 0, columns = null, routes = 0 } = {}) {
   if (!exists) return 'Not made yet'
   const n = Number(count) > 0 ? Number(count) : 0
   const c = Number(columns) > 0 ? Number(columns) : 0
   const f = columns == null && Number(forms) > 0 ? Number(forms) : 0
-  if (!n && !c && !f) return 'Nothing in it yet'
-  if (c) return n ? `${plural(n, 'tracker')} and ${plural(c, 'column')}` : plural(c, 'column')
-  if (!f) return plural(n, 'tracker')
-  const of = `columns of ${plural(f, 'form')}`
-  return n ? `${plural(n, 'tracker')} and private ${of}` : `Private ${of}`
+  const r = Number(routes) > 0 ? Number(routes) : 0
+  if (!n && !c && !f && !r) return 'Nothing in it yet'
+  const parts = []
+  if (n) parts.push(plural(n, 'tracker'))
+  if (c) parts.push(plural(c, 'column'))
+  else if (f) parts.push(`private columns of ${plural(f, 'form')}`)
+  if (r) parts.push(`routes of ${plural(r, 'workout')}`)
+  const words = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** Names in a list: "Heart rate", "Heart rate and Power", "A, B and C", "A, B, C and 2 more". */
-export function namesWords(names = []) {
-  const list = (names || []).map((x) => String(x || '').trim()).filter(Boolean)
-  if (list.length > 3) return `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`
-  return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || ''
+// A form row's subtitle with its routes: "Routes", "Heart rate and routes",
+// "Heart rate, Calories and routes", "Heart rate, Calories, 2 more and routes".
+function columnsAndRoutes(columns) {
+  if (!columns.length) return 'Routes'
+  if (columns.length <= 2) return namesWords([...columns, 'routes'])
+  return `${columns.slice(0, 2).join(', ')}, ${columns.length - 2} more and routes`
 }
 
 /**
  * The forms outside a space that keep columns in your personal space (D-26,
- * P8.3), as Just you's rows, by name: `[{ uri, name, columns, subtitle,
- * tracker }]`, `columns` the private columns' names (a column without one
- * reads by its key) and `subtitle` them in words ("Heart rate", "Heart rate
- * and Power"). Archived forms too: their values are still in the space. A
+ * P8.3), or a workout's routes (D-28, P8.6: its routes in A private space,
+ * fieldPrivacy.js#hasPrivateRoutes, even with no private column), as Just
+ * you's rows, by name: `[{ uri, name, columns, routes, subtitle, tracker
+ * }]`, `columns` the private columns' names (a column without one reads by
+ * its key), `routes` whether it keeps the routes, and `subtitle` them in
+ * words ("Heart rate", "Heart rate and Power", "Routes", "Heart rate and
+ * routes"). Archived forms too: their values are still in the space. A
  * tracker in a space keeps every column there already, so it is a tracker
  * row (trackersInSpace), never one of these.
  */
@@ -173,10 +188,11 @@ export function formsWithPrivateColumns(trackers, spaceOf) {
   for (const t of trackers || []) {
     if (!t?.uri || spaceOf(t)) continue
     const keys = privateFieldKeys(t)
-    if (!keys.length) continue
+    const routes = hasPrivateRoutes(t)
+    if (!keys.length && !routes) continue
     const byKey = new Map((t.value?.fields || []).filter((f) => f?.key).map((f) => [f.key, f]))
     const columns = keys.map((k) => String(byKey.get(k)?.label || '').trim() || k)
-    out.push({ uri: t.uri, name: String(t.value?.name || '').trim() || 'Untitled', columns, subtitle: namesWords(columns), tracker: t })
+    out.push({ uri: t.uri, name: String(t.value?.name || '').trim() || 'Untitled', columns, routes, subtitle: routes ? columnsAndRoutes(columns) : namesWords(columns), tracker: t })
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))
 }

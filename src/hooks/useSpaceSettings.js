@@ -5,9 +5,10 @@
 //   m.gate       utils/spacesView.js#spaceGate: 'checking' | 'ready' | 'off' (+ words)
 //   m.personal   { uri, exists, trackers, forms, words }  your own space ("Just you";
 //                `forms`: the forms outside it whose private columns it keeps, D-26,
-//                as rows { uri, name, columns, subtitle, tracker }
-//                (spacesView#formsWithPrivateColumns); `words` counts the
-//                trackers and those columns: "1 tracker and 1 column")
+//                or a workout's private routes, D-28, as rows { uri, name, columns,
+//                routes, subtitle, tracker } (spacesView#formsWithPrivateColumns);
+//                `words` counts the trackers, those columns and the workouts
+//                whose routes it keeps: "1 tracker and 1 column")
 //   m.groups     useGroupRows' rows (name, members, mine), yours first
 //   m.recheck()  re-probe both gates (refreshSpaces({ force: true })), then
 //                say what changed in `m.said` ({ text, quiet }: recheckWords;
@@ -44,7 +45,9 @@ export function useSpaceSettings() {
     const list = trackersInSpace(trackers, sp.personal, spaceOf).sort((a, b) => String(a.value?.name || '').localeCompare(String(b.value?.name || '')))
     const forms = formsWithPrivateColumns(trackers, spaceOf)
     const columns = forms.reduce((n, f) => n + f.columns.length, 0)
-    return { uri: sp.personal || null, exists: !!sp.personal, trackers: list, forms, words: personalWords({ exists: !!sp.personal, count: list.length, columns }) }
+    // A workout's routes kept there (P8.6) count too, so it never reads empty while it holds them.
+    const routes = forms.filter((f) => f.routes).length
+    return { uri: sp.personal || null, exists: !!sp.personal, trackers: list, forms, words: personalWords({ exists: !!sp.personal, count: list.length, columns, routes }) }
   }, [trackers, sp.personal])
   const groups = useMemo(() => [...rows.groups].sort((a, b) => Number(b.mine) - Number(a.mine)), [rows.groups])
 

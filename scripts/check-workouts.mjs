@@ -250,6 +250,26 @@ group('parseMoving: its forms and its refusals', () => {
   eq([X.paceText(3930), X.parsePace('5:30 /km')], [clockText(3930), parseClock('5:30')], 'trackerMetrics’s pace text and parsing share them')
 })
 
+group('timeUnitSeconds and movingUnitSeconds: the one word table a moving time reads', () => {
+  eq(['min', 'm', ' Mins ', 'min.'].map(W.timeUnitSeconds), [60, 60, 60, 60], 'minutes ("m" is minutes, case, spaces and a trailing "." ignored)')
+  eq(['hrs.', 'h'].map(W.timeUnitSeconds), [3600, 3600], 'hours')
+  eq(W.timeUnitSeconds('s'), 1, 'seconds')
+  eq(['', null, 'km', 'laps'].map(W.timeUnitSeconds), [null, null, null, null], 'a blank word or one that isn’t a time unit: null')
+  eq([{ unit: 's' }, { unit: 'min' }, { unit: 'm' }, { unit: '' }, { unit: 'laps' }, {}].map(W.movingUnitSeconds), [1, 60, 60, 1, 1, 1], 'a moving column: its word’s seconds, else whole seconds')
+  const inM = workout('run', { fieldExtra: { moving: { unit: 'm' } } })
+  eq(W.rowFigure(inM, row('2026-10-12', 10000, 52), M), '10 km · 52:00 · 5:12 /km', 'another client’s moving time in "m" reads as minutes')
+  // A blank moving unit reads as seconds in its row and in its metrics alike.
+  const blank = workout('run', { fieldExtra: { moving: { unit: '' } }, extra: { metrics: W.defaultMetrics('run') } })
+  const r = row('2026-10-12', 10000, 3120)
+  eq(W.rowFigure(blank, r, M), '10 km · 52:00 · 5:12 /km', 'a blank moving unit: its row reads seconds')
+  const paceMetric = blank.value.metrics.find((m) => m.basis === 'ratio')
+  eq([X.ratioKind(blank, paceMetric), X.metricKind(blank, paceMetric)], ['pace', 'pace'], 'a blank moving unit: its pace metric is a pace')
+  const derived = X.deriveMetrics(blank, [r], { now: NOW, ...M, owner: true }).find((m) => m.key === paceMetric.key)
+  eq([derived?.kind, derived?.text], ['pace', W.rowReading(blank, r, M).figureText], 'and prints the pace its row prints, never the raw ratio')
+  eq(X.columnSeconds(blank.value.fields.find((f) => f.key === 'moving')), null, 'a plain form’s blank duration still reads as no time (no tracker given)')
+  eq(X.columnSeconds(blank.value.fields.find((f) => f.key === 'moving'), plain()), null, 'nor on a form that isn’t a workout')
+})
+
 // ---- pace and speed --------------------------------------------------------------------
 
 group('paceOf and speedOf, every sport, metric and imperial', () => {

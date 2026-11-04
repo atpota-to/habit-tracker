@@ -89,7 +89,7 @@ import { fmtReal, fmtShort } from './readings.js'
 import { unitFor } from './connection.js'
 import { substrateOf } from '../constants/kinds.js'
 import { clockText, parseClock } from './duration.js'
-import { isWorkout, paceDistanceFor, sportOf } from './workout.js'
+import { isMovingField, isWorkout, movingUnitSeconds, paceDistanceFor, sportOf, timeUnitSeconds } from './workout.js'
 
 // ---- the vocabulary ------------------------------------------------------------
 
@@ -217,29 +217,25 @@ const typeOf = (f) => f?.type || 'number'
 const isNumericColumn = (f) => !!f && NUMERIC_FIELD_TYPES.includes(typeOf(f))
 const isDistanceColumn = (f) => !!f && typeOf(f) === 'number' && f.dimension === 'distance'
 
-const SECONDS_PER = new Map([
-  ...['s', 'sec', 'secs', 'second', 'seconds'].map((w) => [w, 1]),
-  ...['m', 'min', 'mins', 'minute', 'minutes'].map((w) => [w, 60]),
-  ...['h', 'hr', 'hrs', 'hour', 'hours'].map((w) => [w, 3600]),
-])
-
 /**
  * Seconds in one unit of a duration column's free-text unit word ("min" →
  * 60), or null when the word isn't a time unit. A blank unit is null: it is
- * not read as seconds (see the header).
+ * not read as seconds (see the header). The one word table is
+ * workout.js#timeUnitSeconds.
  */
 export function durationUnitSeconds(unit) {
-  const k = String(unit ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, '')
-  if (!k) return null
-  return SECONDS_PER.get(k) ?? null
+  return timeUnitSeconds(unit)
 }
 
-/** Seconds per record unit of a dataset column: a duration column with a time unit, else null. */
-export function columnSeconds(field) {
+/**
+ * Seconds per record unit of a dataset column: a duration column with a time
+ * unit, else null. A workout's moving column (workout.js#isMovingField,
+ * given its `tracker`) always reads as a time: whole seconds unless its unit
+ * word says otherwise (workout.js#movingUnitSeconds), as its row reads it.
+ */
+export function columnSeconds(field, tracker = null) {
   if (!field || typeOf(field) !== 'duration') return null
+  if (tracker && isMovingField(tracker, field)) return movingUnitSeconds(field)
   return durationUnitSeconds(field.unit)
 }
 
@@ -310,8 +306,8 @@ export function isBrokenMetric(tracker, metric) {
 export function ratioKind(tracker, metric) {
   const a = columnOf(tracker, metric?.field)
   const b = columnOf(tracker, metric?.over)
-  if (columnSeconds(a) != null && isDistanceColumn(b)) return 'pace'
-  if (isDistanceColumn(a) && columnSeconds(b) != null) return 'speed'
+  if (columnSeconds(a, tracker) != null && isDistanceColumn(b)) return 'pace'
+  if (isDistanceColumn(a) && columnSeconds(b, tracker) != null) return 'speed'
   return 'ratio'
 }
 
@@ -333,7 +329,7 @@ export function metricKind(tracker, metric) {
     return isMeasured(tracker) ? 'measure' : 'number'
   }
   if (basis === 'field') {
-    if (columnSeconds(columnOf(tracker, metric.field)) != null) return 'duration'
+    if (columnSeconds(columnOf(tracker, metric.field), tracker) != null) return 'duration'
     return isMeasured(tracker, { field: metric.field }) ? 'measure' : 'number'
   }
   return isMeasured(tracker, { field: { rollup: metric.field } }) ? 'measure' : 'number'
@@ -417,7 +413,7 @@ function pointsOf(tracker, entries, metric) {
   } else if (basis === 'field' || basis === 'ratio') {
     const col = (key) => {
       const f = columnOf(tracker, key)
-      return { f, scale: recordScale(tracker, { field: key }), secs: columnSeconds(f) }
+      return { f, scale: recordScale(tracker, { field: key }), secs: columnSeconds(f, tracker) }
     }
     const a = col(metric.field)
     read = (e) => fieldReal(e, a.f, a.scale, a.secs)
@@ -976,7 +972,7 @@ export function metricOptions(tracker) {
     if (r && hasText(r.key) && rollupAst(tracker, r.key)) out.push(opt({ id: `rollup:${r.key}`, label: r.label || r.key, basis: 'rollup', field: r.key }))
   }
   out.push(opt({ id: 'count', label: 'Rows', basis: 'count', aggregation: 'count' }))
-  const times = fields.filter((f) => columnSeconds(f) != null)
+  const times = fields.filter((f) => columnSeconds(f, tracker) != null)
   const distances = fields.filter(isDistanceColumn)
   const pairs = []
   for (const t of times) for (const d of distances) pairs.push([t, d])

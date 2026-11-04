@@ -275,15 +275,24 @@ export function accountPartsHold(state = {}, partsState = undefined) {
  * (`accountPartsHold`): "The file waits for Ride’s Heart rate: it’s kept in
  * your private space, which hasn’t loaded yet." or "The file won’t have
  * Ride’s Heart rate: it’s kept in your private space, which isn’t
- * available here." (more than three columns are counted; a workout's
- * "Cycling’s routes: they’re kept…"); '' otherwise.
+ * available here." (a workout's "Cycling’s routes: they’re kept…"); more
+ * than three names count the columns and name the routes apart ("three
+ * columns and Cycling’s routes"); '' otherwise.
  */
 export function accountExportNote(held) {
   if (!held?.names?.length) return ''
   const n = held.names.length
-  const list = n <= 3 ? andNames(held.names) : `${COUNT_WORDS[n] || n} columns`
-  // One column is "it"; a workout's routes (D-28) are "they".
-  const they = n === 1 && !held.names[0].endsWith('’s routes') ? 'it’s' : 'they’re'
+  // A workout's routes (D-28) are named apart from the columns, so only
+  // columns are ever counted as columns.
+  const isRoutes = (x) => String(x).endsWith('’s routes')
+  const columns = held.names.filter((x) => !isRoutes(x))
+  const routes = held.names.filter(isRoutes)
+  const count = (k) => COUNT_WORDS[k] || k
+  const cols = n > 3 && columns.length > 1 ? [`${count(columns.length)} columns`] : columns
+  const rts = n > 3 && routes.length > 2 ? [`the routes of ${count(routes.length)} workouts`] : routes
+  const list = andNames([...cols, ...rts])
+  // One column is "it"; a workout's routes are "they".
+  const they = n === 1 && !routes.length ? 'it’s' : 'they’re'
   return held.hold === 'loading'
     ? `The file waits for ${list}: ${they} kept in your private space, which hasn’t loaded yet.`
     : `The file won’t have ${list}: ${they} kept in your private space, which isn’t available here.`

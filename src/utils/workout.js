@@ -363,11 +363,38 @@ export function isMovingField(t, field) {
 /** The longest moving time a workout takes (99:59:59). */
 export const MAX_MOVING = 100 * 3600 - 1
 
-const TIME_WORDS = [
-  [/^(?:h|hr|hrs|hour|hours)$/, 3600],
-  [/^(?:m|min|mins|minute|minutes)$/, 60],
-  [/^(?:s|sec|secs|second|seconds)$/, 1],
-]
+const SECONDS_PER_WORD = new Map([
+  ...['h', 'hr', 'hrs', 'hour', 'hours'].map((w) => [w, 3600]),
+  ...['m', 'min', 'mins', 'minute', 'minutes'].map((w) => [w, 60]),
+  ...['s', 'sec', 'secs', 'second', 'seconds'].map((w) => [w, 1]),
+])
+
+/**
+ * Seconds in one of a duration's unit words ("min" and "m" → 60, "Hrs." →
+ * 3600: case, spaces and one trailing "." ignored), or null for a word that
+ * isn't a time unit, a blank one too: the words
+ * trackerMetrics.js#durationUnitSeconds reads. A typed moving time and
+ * movingUnitSeconds read them here.
+ */
+export function timeUnitSeconds(word) {
+  const k = String(word ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.$/, '')
+  if (!k) return null
+  return SECONDS_PER_WORD.get(k) ?? null
+}
+
+/**
+ * Seconds per stored unit of a workout's moving column (isMovingField): its
+ * unit word's (timeUnitSeconds), else 1. A workout writes whole seconds
+ * (unit s), so a blank or unknown word reads as seconds, and another
+ * client's minutes or hours still read true. The one rule for what a
+ * moving column's stored figure is in (rowReading reads it).
+ */
+export function movingUnitSeconds(col) {
+  return timeUnitSeconds(col?.unit) ?? 1
+}
 
 /**
  * A typed moving time → whole seconds, or null when it doesn't read: whole
@@ -387,13 +414,13 @@ export function parseMoving(text) {
     const parts = s.match(/\d+(?:\.\d+)?\s*[a-z]+/g)
     if (!parts || parts.join('').replace(/\s+/g, '') !== s.replace(/\s+/g, '')) return null
     let total = 0
-    let last = -1
+    let last = Infinity
     for (const p of parts) {
       const [, num, word] = /^(\d+(?:\.\d+)?)\s*([a-z]+)$/.exec(p) || []
-      const at = TIME_WORDS.findIndex(([re]) => re.test(word || ''))
-      if (at < 0 || at <= last) return null
-      last = at
-      total += Number(num) * TIME_WORDS[at][1]
+      const per = timeUnitSeconds(word)
+      if (per == null || per >= last) return null
+      last = per
+      total += Number(num) * per
     }
     secs = Math.round(total)
     if (!(secs > 0)) return null
@@ -451,7 +478,6 @@ export function speedOf(seconds, metres, opts = {}) {
 
 // ---- reading a row --------------------------------------------------------------------
 
-const SECONDS_PER = { s: 1, sec: 1, secs: 1, second: 1, seconds: 1, min: 60, mins: 60, minute: 60, minutes: 60, h: 3600, hr: 3600, hrs: 3600, hour: 3600, hours: 3600 }
 const round2 = (n) => Math.round(n * 100) / 100
 
 // A row's #fieldValue[]: an entry ({ value: { fields } }), its value, or the array.
@@ -485,12 +511,10 @@ function storedOf(fields, key) {
   return n == null || !Number.isFinite(Number(n)) ? null : Number(n)
 }
 
-// A moving time's stored figure → seconds (a workout's is seconds at scale 0;
-// another client's minutes or hours still read true).
+// A moving time's stored figure → seconds (movingUnitSeconds).
 function secondsOf(col, stored) {
   if (stored == null) return null
-  const per = SECONDS_PER[String(col?.unit || 's').trim().toLowerCase()] ?? 1
-  return fromStored(stored, col?.scale || 0) * per
+  return fromStored(stored, col?.scale || 0) * movingUnitSeconds(col)
 }
 
 function plainText(col, stored) {

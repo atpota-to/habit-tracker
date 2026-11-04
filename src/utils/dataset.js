@@ -67,7 +67,7 @@ import { generateRkey } from './tid.js'
 import { DIMENSIONS, decimalsFor, isDimension, isUnitOf, measureFields, pickedUnit, viewerSystem } from './units.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, storedToDisplayNumber } from './figures.js'
 import { inputText, typedToStored } from './figureHelpers.js'
-import { isMovingField, movingText, parseMoving } from './workout.js'
+import { isMovingField, movingText, movingUnitSeconds, parseMoving } from './workout.js'
 
 /** The field types a rollup or a goal can read as a number. */
 export const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration', 'toggle']
@@ -94,11 +94,10 @@ const round2 = (n) => Math.round(n * 100) / 100
 const HIDDEN_VISIBILITIES = new Set(['unlisted', 'private'])
 
 // A workout's moving time (P8.5) is whole seconds (unit s, scale 0); another
-// client's column in minutes or hours still reads and writes true.
-const SECONDS_PER = { s: 1, sec: 1, secs: 1, second: 1, seconds: 1, min: 60, mins: 60, minute: 60, minutes: 60, h: 3600, hr: 3600, hrs: 3600, hour: 3600, hours: 3600 }
-const secondsPer = (f) => SECONDS_PER[String(f?.unit || 's').trim().toLowerCase()] ?? 1
-const movingSeconds = (f, stored) => fromStored(Number(stored) || 0, f?.scale || 0) * secondsPer(f)
-const movingStored = (f, seconds) => toStored(seconds / secondsPer(f), f?.scale || 0)
+// client's column in minutes or hours still reads and writes true
+// (workout.js#movingUnitSeconds, the one rule the row and metrics read).
+const movingSeconds = (f, stored) => fromStored(Number(stored) || 0, f?.scale || 0) * movingUnitSeconds(f)
+const movingStored = (f, seconds) => toStored(seconds / movingUnitSeconds(f), f?.scale || 0)
 
 /** The words under a moving time that doesn't read (movingError). */
 export const MOVING_ERROR = 'Moving time needs h:mm:ss, mm:ss or minutes.'
@@ -591,7 +590,7 @@ export function bestPerField(fields = [], entries = [], tracker = null) {
     if (best == null) continue
     // A workout's moving time: its longest, as a clock ("Moving time 1:02:05").
     if (isMovingField(tracker, f)) {
-      out.push(`${f.label || f.key} ${movingText(best * secondsPer(f))}`)
+      out.push(`${f.label || f.key} ${movingText(best * movingUnitSeconds(f))}`)
       continue
     }
     const m = measuredFigure(tracker, best, { field: f.key })

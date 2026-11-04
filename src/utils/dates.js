@@ -12,6 +12,7 @@
 
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 const two = (n) => String(n).padStart(2, '0')
 
@@ -181,4 +182,22 @@ export function groupByDay(entries = [], now = new Date()) {
     byDate[d].count += 1
   }
   return out
+}
+
+/**
+ * A route's day as its name says it: "today", "yesterday", the weekday
+ * within the week ("Saturday"), else the date ("12 Oct", with the year when
+ * it differs). '' without a day. English, like `dayName`, never the locale's.
+ */
+export function routeDayWords(date, now = new Date()) {
+  const ms = date ? Date.parse(`${date}T12:00:00`) : NaN
+  if (!Number.isFinite(ms)) return ''
+  const nowMs = now instanceof Date ? now.getTime() : Number(now)
+  const back = Math.round((startOfDay(nowMs).getTime() - startOfDay(ms).getTime()) / 86400000)
+  if (back === 0) return 'today'
+  if (back === 1) return 'yesterday'
+  const d = new Date(ms)
+  if (back > 1 && back < 7) return DAY_LONG[d.getDay()]
+  const year = d.getFullYear() !== new Date(nowMs).getFullYear() ? ` ${d.getFullYear()}` : ''
+  return `${d.getDate()} ${MONTH_SHORT[d.getMonth()]}${year}`
 }

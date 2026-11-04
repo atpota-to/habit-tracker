@@ -13,11 +13,13 @@
 //   metricYields(...)      what the page's own parts leave to a tile
 //   formBests(...)         a form's Best, less a column's row a tile prints
 //   historyItems(...)      every entry, newest first, as lines
+//   dayWords(key, now)     a day as History names it ("Today", "Thu 15", "Tue 29 Sep")
 //   mainAction(...)        the foot: the main action and the quick pick
 //   missingState(...)      why one of your records isn't in the store yet
 //   workoutWeek(...)       a workout's week: its distance, its count, its goal
 //                          (P8.5, D-28; the head, the list row, the board's
 //                          tile and Home all read it)
+//   workoutRowWords(...)   that week as its list row and Home's row say it
 //   workoutBestRows(...)   a workout's Best: the longest and the fastest
 //   noWorkoutsYet(t, es)   a workout with nothing logged: no metric tile or line
 //   latestRoute(...)       a workout's newest route, for its page's head (P8.6, D-28)
@@ -50,7 +52,7 @@ import { measuredChange } from './figureHelpers.js'
 import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
-import { routeDayWords } from './friendsFeed.js'
+import { routeDayWords } from './dates.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -439,6 +441,31 @@ export function workoutWeek(tracker, entries = [], { now = new Date(), weekOffse
   return { hasDistance, held, distance, count, countText: countWords(count, sport), goal, streak, lastDate }
 }
 
+/**
+ * A workout's week as its list row says it, the same reading its page's head
+ * prints (workoutWeek, above), so figureSpec 'row' (the week's
+ * distance, else its count) describes it: "27.5 km this week"; under a
+ * weekly distance reach "17.3 of 40 km this week"; under a weekly streak "2
+ * of 3 runs this week"; with the distance column off "3 runs this week";
+ * never logged "No runs yet"; '' while a private distance waits for its
+ * parts (never a 0 that reads as none, architecture rule 9). null for any
+ * tracker that isn't a workout. Home's rows (homeModel.js#rowReading) and
+ * the log sheet's picker read it too.
+ *
+ * @param {{ now?: Date, ctx?: object }} [opts]  `ctx.partsState` is the store's
+ */
+export function workoutRowWords(tracker, entries = [], { now = new Date(), ctx } = {}) {
+  const w = workoutWeek(tracker, entries || [], { now, ctx })
+  if (!w) return null
+  const sport = sportOf(tracker)
+  if (w.streak) return `${w.streak.done} of ${countWords(w.streak.of, sport)} this week`
+  if (w.held) return ''
+  if (w.goal) return `${w.goal.current} of ${w.goal.target} this week`
+  if (!w.lastDate) return `No ${sport.plural} yet`
+  if (w.distance) return `${w.distance.text} this week`
+  return `${w.countText} this week`
+}
+
 // heroModel's workout branch: the week's distance (or the goal's, or the
 // streak's count), the count or the last one in words under it.
 function workoutHero(tracker, entries, now, ctx) {
@@ -474,7 +501,7 @@ function workoutHero(tracker, entries, now, ctx) {
 }
 
 // figureSpec's workout branch, mirroring workoutHero and the row's words
-// (boardTiles#workoutRowWords): the head prints the week's distance and its
+// (workoutRowWords, above): the head prints the week's distance and its
 // count (only the distance under a weekly distance reach, only the count
 // under a weekly streak or while the distance is held), the row the week's
 // distance (the count under a weekly streak or when the column is off).
@@ -1253,9 +1280,14 @@ export function rowWords(fields = [], entry, tracker = null) {
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-// "Today", "Yesterday", "Thu 15" this month, "Tue 29 Sep" before it (and the
-// year once it is not this year), so a list crossing a month says so.
-function dayWords(key, now) {
+/**
+ * A day as History names it: "Today", "Yesterday", "Thu 15" this month,
+ * "Tue 29 Sep" before it (and the year once it is not this year), so a list
+ * crossing a month says so; '' without a day. The import sheet's rows read
+ * it too (workoutImport.js).
+ */
+export function dayWords(key, now = new Date()) {
+  if (!key) return ''
   const today = dayKey(now)
   if (key === today) return 'Today'
   const y = new Date(now)
@@ -1292,7 +1324,7 @@ function sortNewest(entries) {
  * fieldPrivacy.js#routeOf, the part's first) also has `route: { polyline,
  * label, private }`, its drawing's line and name, its day in a route's words
  * wherever it is drawn ("Route of the run on Thursday, 10.2 km",
- * friendsFeed.js#routeDayWords), not the line's "Thu 15"; every other line
+ * dates.js#routeDayWords), not the line's "Thu 15"; every other line
  * has no `route` key at all.
  */
 export function historyItems(tracker, entries = [], { now = new Date(), limit = Infinity } = {}) {

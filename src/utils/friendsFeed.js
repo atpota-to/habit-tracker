@@ -63,6 +63,7 @@ import { readOccurrence } from './checkin.js'
 import { isSpaceUri } from './spaceUri.js'
 import { broadcastFields, fieldOnBroadcast } from './fieldPrivacy.js'
 import { isWorkout, routeLabel, rowFigure, rowReading } from './workout.js'
+import { routeDayWords } from './dates.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A person's entries this close together (minutes, same day) share a card. */
@@ -72,7 +73,6 @@ const MIN = 60000
 const DAY = 86400000
 const RATING_WORDS = ['Awful', 'Low', 'Okay', 'Good', 'Great']
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -521,23 +521,8 @@ export function offProfileWords(off = [], total = 0) {
 
 const colorOfItem = (item) => labelOf(item?.color) || 'grey'
 
-/**
- * A route's day as its name says it: "today", "yesterday", the weekday
- * within the week ("Saturday"), else the date ("12 Oct", with the year when
- * it differs). '' without a day.
- */
-export function routeDayWords(date, now = new Date()) {
-  const ms = parse(date ? `${date}T12:00:00` : '')
-  if (ms == null) return ''
-  const nowMs = now instanceof Date ? now.getTime() : Number(now)
-  const back = Math.round((startOfDay(nowMs) - startOfDay(ms)) / DAY)
-  if (back === 0) return 'today'
-  if (back === 1) return 'yesterday'
-  const d = new Date(ms)
-  if (back > 1 && back < 7) return WEEKDAY_LONG[d.getDay()]
-  const year = d.getFullYear() !== new Date(nowMs).getFullYear() ? ` ${d.getFullYear()}` : ''
-  return `${d.getDate()} ${MONTH[d.getMonth()]}${year}`
-}
+// A route's day in its name (dates.js#routeDayWords), still read from here.
+export { routeDayWords }
 
 /**
  * The route a card draws: `{ polyline, color, label }` from the first item

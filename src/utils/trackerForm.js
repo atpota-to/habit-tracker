@@ -79,7 +79,6 @@ import { fromStored, toStored } from './scale.js'
 import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
 import { connectionBlocker, recordsWords, sourceOf } from './connectionForm.js'
-import { sameRepo } from './spaceUri.js'
 import { fieldsToRows, inferRollupDimension, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
   EMPTY_DRAFT,

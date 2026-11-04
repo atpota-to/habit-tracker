@@ -49,7 +49,8 @@ import { IDEAS } from '../src/utils/firstRunIdeas.js'
 import * as U from '../src/utils/units.js'
 import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
 import { deriveLeveling } from '../src/utils/leveling.js'
-import { buildTemplate } from '../src/utils/challenge.js'
+import { buildTemplate, templateFromTracker } from '../src/utils/challenge.js'
+import { isBrokenMetric } from '../src/utils/trackerMetrics.js'
 import { TRACKER_COLLECTIONS as C } from '../src/services/trackerService.js'
 
 let failures = 0
@@ -2452,6 +2453,24 @@ export function subscribeSpaces() { return () => {} }
         ok(sw.sport === 'swim' && same(sw.metrics, defaultMetrics('swim')) && !('rollups' in sw) && same(sw.fields, workoutColumns('swim')), `a swim template: a swim, its metrics, no totals, no pin, no visibility: ${JSON.stringify(sw.fields)}`)
         const kayak = (await store.joinChallengeByClone(challenge({ ...tpl, sport: 'kayak' }), 'Alex'))?.value || {}
         ok(kayak.entryMode === 'workout' && !('sport' in kayak) && same(kayak.metrics, defaultMetrics(null)), `a sport this app doesn't know: a workout without one, the fallback's metrics (${JSON.stringify(kayak.metrics?.map((m) => m.key))})`)
+        // A template with some columns off: a default over a column it lacks would start broken, so it is left out.
+        const cloneOf = async (sport, keys) => {
+          const src = tracker('dataset', 'tpl' + sport, { name: 'Mine', inputMethod: 'form', entryMode: 'workout', sport, fields: workoutColumns(sport, keys), metrics: defaultMetrics(sport) })
+          const made = await store.joinChallengeByClone(challenge(templateFromTracker(src), { goal: { type: 'reach', basis: 'count' } }), 'Alex')
+          return S().trackers.find((t) => t.uri === made?.uri) || made
+        }
+        const swimDist = await cloneOf('swim', ['distance'])
+        const swimKeys = (swimDist?.value?.metrics || []).map((m) => m.label)
+        ok(same(swimKeys, ['This week’s distance', 'Longest swim', 'Swims this week']), `a swim with only distance: no Pace this month (${JSON.stringify(swimKeys)})`)
+        const rowTime = await cloneOf('row', ['moving', 'hr'])
+        const rowKeys = (rowTime?.value?.metrics || []).map((m) => m.label)
+        ok(same(rowKeys, ['Rows this week']), `a row with moving time and heart rate, no distance: only Rows this week (${JSON.stringify(rowKeys)})`)
+        const runAll = await cloneOf('run', null)
+        ok(same(runAll?.value?.metrics, defaultMetrics('run')), 'a run with every default column: all four defaults, as before')
+        for (const c of [swimDist, rowTime, runAll]) {
+          for (const m of c?.value?.metrics || []) ok(!isBrokenMetric(c, m), `${c.value.sport}: ${m.label} computes on the clone (never broken)`)
+        }
+        ok(same(sentFor(rowTime)?.metrics, rowTime?.value?.metrics), 'and the outbox sends the metrics it kept')
         // Anything else clones as it always did: no mode, no sport, no metrics.
         const formTpl = { inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], rollups: [{ key: 'vol', label: 'Volume', expr: 'reps * 2' }] }
         const plain = (await store.joinChallengeByClone(challenge(formTpl, { goal: { type: 'reach', basis: 'count' } }), 'Alex'))?.value || {}

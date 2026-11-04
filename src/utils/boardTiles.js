@@ -19,7 +19,8 @@
 // A free-text unit keeps its own formatting, byte for byte.
 //
 // A workout (P8.5, D-28: a form with `entryMode: 'workout'`) reads its week
-// through trackerPage.js#workoutWeek, the reading its page's head prints:
+// through trackerPage.js#workoutWeek and #workoutRowWords, the reading its
+// page's head prints:
 // the row "27.5 km this week" (its weekly distance goal "17.3 of 40 km this
 // week", its weekly streak "2 of 3 runs this week", "3 runs this week" with
 // distance off, nothing while a private distance waits for its parts), the
@@ -44,13 +45,17 @@ import { countsRecords, hasConnection, unitFor } from './connection.js'
 import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession } from './dataset.js'
 import { matchRecord, recordLine } from './game.js'
-import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords, workoutWeek, noWorkoutsYet } from './trackerPage.js'
+import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords, workoutWeek, workoutRowWords, noWorkoutsYet } from './trackerPage.js'
 import { deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure as workoutRowFigure, rowReading as workoutRowReading, sportOf } from './workout.js'
 import { routeOf } from './fieldPrivacy.js'
-import { routeDayWords } from './friendsFeed.js'
+import { routeDayWords } from './dates.js'
+
+// Kept here for its callers; it lives beside workoutWeek (trackerPage.js), so
+// Home reads it without this module in the first chunk.
+export { workoutRowWords }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -447,31 +452,6 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
    A workout (P8.5, D-28)
    ========================================================================== */
 
-/**
- * A workout's week as its list row says it, the same reading its page's head
- * prints (trackerPage.js#workoutWeek), so figureSpec 'row' (the week's
- * distance, else its count) describes it: "27.5 km this week"; under a
- * weekly distance reach "17.3 of 40 km this week"; under a weekly streak "2
- * of 3 runs this week"; with the distance column off "3 runs this week";
- * never logged "No runs yet"; '' while a private distance waits for its
- * parts (never a 0 that reads as none, architecture rule 9). null for any
- * tracker that isn't a workout. Home's rows (homeModel.js#rowReading) and
- * the log sheet's picker read it too.
- *
- * @param {{ now?: Date, ctx?: object }} [opts]  `ctx.partsState` is the store's
- */
-export function workoutRowWords(tracker, entries = [], { now = new Date(), ctx } = {}) {
-  const w = workoutWeek(tracker, entries || [], { now, ctx })
-  if (!w) return null
-  const sport = sportOf(tracker)
-  if (w.streak) return `${w.streak.done} of ${countWords(w.streak.of, sport)} this week`
-  if (w.held) return ''
-  if (w.goal) return `${w.goal.current} of ${w.goal.target} this week`
-  if (!w.lastDate) return `No ${sport.plural} yet`
-  if (w.distance) return `${w.distance.text} this week`
-  return `${w.countText} this week`
-}
-
 // tileModel's workout branch: the week's figure over the last day's rows
 // up to the week shown, each in workout.js#rowFigure's words ("10.2 km ·
 // 52:10 · 5:07 /km"); the count in the sport's nouns as its meta ("3 runs
@@ -509,7 +489,7 @@ function workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base
   // With routes on (P8.6), the newest row's route (the owner's, a private
   // one from its part) is the tile's drawing in place of the rows; the
   // summary's words stay the rows'. Its name says the day as every route's
-  // does (friendsFeed.js#routeDayWords: "on 9 Oct", never the locale's date).
+  // does (dates.js#routeDayWords: "on 9 Oct", never the locale's date).
   const newest = last.rows[last.rows.length - 1]
   const route = routesOf(tracker) ? routeOf(newest) : null
   return {
