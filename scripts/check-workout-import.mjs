@@ -255,6 +255,7 @@ await group('importCandidates: the list, its days, figures and what starts check
   eq(Object.keys(run.route), ['polyline', 'trimmed', 'label'], 'the drawing’s route')
   eq(run.route.label, 'Route of the run today, 10.2 km', 'its accessible name')
   eq(ride.route.label, 'Route of the ride on Thu 15, 25.12 km', 'a ride found in a run’s file is named a ride')
+  eq(ride.figure, '25.12 km · 59:00 · 25.5 km/h', 'a ride found on Running reads its own speed, not a run’s pace')
   eq(problems, ['Couldn’t read broken.gpx: it’s damaged or incomplete.'], 'the broken file’s line, naming it')
   // Other days.
   const days = (iso) => I.importCandidates(running(), [{ name: 'x.gpx', workouts: [{ ...files[0].workouts[0], summary: { ...files[0].workouts[0].summary, startedAt: iso, endedAt: null } }] }], { now: NOW }).found[0].day
@@ -296,6 +297,7 @@ await group('importCandidates: Already here (the rkey, the same workout), Alread
   ;({ found } = I.importCandidates(cycling, [{ name: 'rides.fit', ...read(FIT, 'private', 'ride') }], { now: NOW }))
   eq(found.map((f) => f.note), ['This is a run.', null], 'on Cycling: the run is the other sport')
   eq(found[1].figure, '25.12 km · 59:00 · 25.5 km/h', 'a ride reads its speed')
+  eq(found[0].figure, '5.01 km · 29:56 · 5:58 /km', 'a run found on Cycling reads its own pace, not a ride’s speed')
   // An imperial reader's figures and route name (the record stays in metres).
   const metricRun = I.importCandidates(running(), files, { now: NOW }).found[0]
   setUnitsViewer({ system: 'imperial' })

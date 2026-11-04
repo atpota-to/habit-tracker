@@ -1702,6 +1702,7 @@ const FX = await import('./preview/fixture.mjs')
 const SB = await import('./preview/fixtures/build.mjs')
 const PART_C = 'to.atpota.tracker.entryPart'
 const DATASET_C = 'to.atpota.tracker.dataset'
+const CHECKIN_C = 'to.atpota.tracker.checkin'
 const rtOn = buildFixture(PREVIEW_DID, now, { variant: 'routes', spacesMode: 'on' })
 const rtOff = buildFixture(PREVIEW_DID, now, { variant: 'routes', spaces: false, spacesMode: 'off' })
 const rtPlain = buildFixture(PREVIEW_DID, now, { variant: 'routes' })
@@ -1774,6 +1775,10 @@ await check('routes (P8.6): listed, brings workouts, refused with no-trackers an
 await check('routes: every record but the routed rows and the two trackers’ routes is the workouts variant’s own; the rows keep their figures (27.5 km, 4 runs, 83.6 km); --spaces or not, the records are the same', () => {
   const mine = new Set([...FX.RUN_ROUTES.map(() => 'run'), ...FX.RIDE_ROUTES.map(() => 'ride')])
   ok(mine.size === 2 && FX.RUN_ROUTES.length === 5 && FX.RIDE_ROUTES.length === 3, 'five runs, three rides')
+  // Yesterday's evening occurrence also answers Running with that day's
+  // routed run (the summary's route and its post's card): the strip takes
+  // the import back out of it, and Running with it.
+  const runningUri = wkNamed(rtOn, 'Running').uri
   const strip = (f) => {
     const imports = new Set([...rtImports(f, 'Running'), ...rtImports(f, 'Cycling')].map((e) => e.uri))
     return Object.fromEntries(
@@ -1782,6 +1787,20 @@ await check('routes: every record but the routed rows and the two trackers’ ro
         rows
           .filter((r) => !imports.has(r.uri))
           .map((r) => {
+            if (c === CHECKIN_C && (r.value.entries || []).some((u) => imports.has(u))) {
+              const { entries = [], answered = [], ...rest } = r.value
+              const left = entries.filter((u) => !imports.has(u))
+              const value = { ...rest }
+              const keys = Object.keys(r.value)
+              const out = {}
+              for (const k of keys) {
+                if (k === 'entries') {
+                  if (left.length) out.entries = left
+                } else if (k === 'answered') out.answered = answered.filter((u) => u !== runningUri)
+                else out[k] = value[k]
+              }
+              return { ...r, value: out }
+            }
             if (c !== DATASET_C || !('routes' in r.value)) return r
             const { routes: _r, ...value } = r.value
             return { ...r, value }
@@ -1816,8 +1835,18 @@ await check('routes: every record but the routed rows and the two trackers’ ro
   const tonight = rtRows(done, 'Running').filter((e) => e.value.date === wkToday)
   eq([tonight.length, 'auto' in tonight[0].value, tonight[0].value.createdAt], [1, false, at(now, 0, 21, 14).toISOString()], 'evening:done: tonight’s run is a manual log at 21:14')
   eq(tonightOf(done).value.entries.at(-1), tonight[0].uri, 'inside the occurrence')
-  const named = new Set(done.snapshot.checkinRecords.flatMap((o) => o.value.entries || []))
-  ok([...rtImports(done, 'Running'), ...rtImports(done, 'Cycling')].every((e) => !named.has(e.uri)), 'no occurrence names an import')
+  // One occurrence names an import: yesterday's evening, Running's routed run of that day (done:evening's route).
+  const yesterday = dateKey(dayOf(now, 1))
+  for (const f of [done, rtOn]) {
+    const imports = new Set([...rtImports(f, 'Running'), ...rtImports(f, 'Cycling')].map((e) => e.uri))
+    const naming = f.snapshot.checkinRecords.filter((o) => (o.value.entries || []).some((u) => imports.has(u)))
+    eq(naming.map((o) => o.rkey), [`evening-${yesterday}-1`], 'only yesterday’s evening occurrence names an import')
+    const named = naming.flatMap((o) => o.value.entries.filter((u) => imports.has(u)))
+    const run = rtImports(f, 'Running').find((e) => e.uri === named[0])
+    eq([named.length, run?.value.date, !!run?.value.route, naming[0].value.answered.at(-1)], [1, yesterday, true, runningUri], 'Running’s routed run of that day, answered last')
+    const rec = (f.records[CHECKIN_C] || []).find((r) => r.uri === naming[0].uri)
+    eq(JSON.stringify(rec?.value), JSON.stringify(naming[0].value), 'the record and the snapshot agree')
+  }
 })
 
 await check('routes: each import is keyed, dated and written as the store’s importWorkouts writes one (importRkey TID, auto, startedAt < endedAt, no backfill, createdAt the start, the store’s key order)', () => {

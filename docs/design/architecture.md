@@ -490,9 +490,12 @@ FocusLayout's end and scroll padding and a page's own foot
 (`app/useFocusClear.js`).
 
 Signed out (a public page) the kinds that need an account (`compose` posts,
-`log` logs, `report` is sent as you, `import` writes workouts) never open: `OverlayHost` closes one at
+`log` logs, `report` is sent as you, `import` writes workouts;
+`app/overlays.js#OVERLAY_NEEDS_ACCOUNT`) never open: `OverlayHost` closes one at
 once, before it draws, so a stray control can't put a sheet over a page that
-writes nothing. Behind it the store refuses every mutation with no account
+writes nothing. A sheet drawn without its overlay's id finds its own by kind
+and payload (`findOverlay(kind, same, { taken })`, as the import sheet does
+to say when it is busy). Behind it the store refuses every mutation with no account
 (data-map §5.7).
 
 ## Verification

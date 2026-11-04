@@ -2091,8 +2091,20 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       // the minute); a routed row is imported instead.
       for (const r of rows) {
         const [off, h, m, ...figures] = r
-        if (imports.has(r)) imported(imports.get(r), figures)
-        else row(plusMin(at(now, off, h, m), Math.round(figures[1] / 60)), figures)
+        if (imports.has(r)) {
+          const imp = imports.get(r)
+          const e = imported(imp, figures)
+          // routes: yesterday's evening check-in answers Running with that
+          // day's routed run, so its summary draws the route and its post's
+          // card carries the coarse line (done:evening).
+          if (t === running && imp.times.date === dateKey(dayOf(now, 1))) {
+            const occ = occurrences.find((o) => o.value.checkin === 'evening' && o.value.date === imp.times.date)
+            if (occ) {
+              occ.value.answered = [...(occ.value.answered || []), t.uri]
+              occ.value.entries = [...(occ.value.entries || []), e.uri]
+            }
+          }
+        } else row(plusMin(at(now, off, h, m), Math.round(figures[1] / 60)), figures)
       }
       // Tonight's answer is written at its artboard time whatever `now` says, as Ride's is.
       if (t === running && variant.evening === 'done') {

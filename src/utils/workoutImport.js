@@ -210,7 +210,12 @@ export function importCandidates(tracker, files, { held = null, rows = [], track
       if (seen.has(w.rkey)) continue
       seen.add(w.rkey)
       const fields = importFields(tracker, w.summary)
-      const figure = rowFigure(tracker, { value: { fields } }) || ''
+      // Read in the file's sport when the app knows it and it isn't the
+      // tracker's ("24.6 km · 55:00 · 26.8 km/h" for a ride found on Running:
+      // its own speed, not a run's pace); the stored figures are the same.
+      const fileSport = getSport(w.summary?.sport) && w.summary.sport !== tracker?.value?.sport ? w.summary.sport : null
+      const reader = fileSport ? { ...tracker, value: { ...tracker.value, sport: fileSport } } : tracker
+      const figure = rowFigure(reader, { value: { fields } }) || ''
       const holder = holderOf(held, w.rkey)
       let already = null
       let elsewhereName
@@ -241,7 +246,7 @@ export function importCandidates(tracker, files, { held = null, rows = [], track
       }
       if (already === 'elsewhere') item.elsewhereName = elsewhereName
       if (isRouteShape(w.route)) {
-        const distance = rowReading(tracker, { value: { fields } })?.distanceText || ''
+        const distance = rowReading(reader, { value: { fields } })?.distanceText || ''
         // Named for what the file says it is ("Route of the ride…" on a ride found in a run's file).
         const named = getSport(w.summary?.sport) ? w.summary.sport : tracker
         item.route = { polyline: w.route.polyline, ...(w.route.trimmed !== undefined ? { trimmed: w.route.trimmed } : {}), label: routeLabel(named, { day, distance }) }

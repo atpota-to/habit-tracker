@@ -55,7 +55,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     route table) and `screens.jsx` (every screen lazy), `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
     loading screen in each page's own shape), `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
@@ -144,13 +144,17 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-checkin-setup`, `check-reminders`, `check-home`; trackers
   `check-trackers`, `check-tracker-form`, `check-tracker-models` (also the
   store bundled for a workout's clone, Duplicate, create and its `entryMode`
-  lock, and a workout's XP), `check-timeprojgame` (time, projects, games),
+  lock, and a workout's XP; a workout's routes setting through create,
+  update, Duplicate, Track this too and a clone), `check-timeprojgame` (time, projects, games),
   `check-journalboard` (journals, boards), `check-connection`,
   `check-glyphs`; people `check-friends`,
   `check-groups`, `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
-  to end, a form row's part and an area's folder part both), `check-moderation`,
-  `check-sharing`, `check-referrals` (and supporters), `check-you` (You, settings, achievements),
+  to end, a form row's part and an area's folder part both; also an import's
+  route split, the route backstop and blind part deletes), `check-moderation`,
+  `check-sharing`, `check-referrals` (and supporters), `check-you` (You,
+  settings, achievements; Your data's routes and the MCP's `get_entries`
+  route),
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate), `check-welcome` (landing, first run and its areas); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
@@ -191,7 +195,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--absent`, `--upload <file>[,<file>…]`, which puts files on a file input,
   the import sheet's, or `fixture:<name>`, a sample from
   `scripts/preview/fixtures/` built for the run's `--now`: `run-morning.gpx`,
-  `run-archive.gpx`, `rides.fit`, `broken.gpx`).
+  `run-archive.gpx`, `rides.fit`, `broken.gpx`). `--all` takes `--spaces`
+  and `--spaces off` (every row with the space fakes on or said off, the
+  space's own rows keeping them on, the first-run row as it is):
+  `--all --variant routes --spaces` and `--all --variant routes --spaces off`.
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `private-fields` (brings metrics; needs `--spaces` or
@@ -415,7 +422,15 @@ columns are kept. The full track is never stored anywhere.
   row's private part (P8.3) is its own op keyed to the personal space
   (`privatePartSpace()`, its destination); the store keeps the parts as
   `state.entryParts` (persisted on the owner's device, joined into
-  `entriesByTracker` by rkey) and `state.partsAt` (never persisted).
+  `entriesByTracker` by rkey) and `state.partsAt` (never persisted). An
+  import (P8.6) is `importWorkouts(tracker, workouts, { now })`: one state
+  change, one snapshot and `enqueueBatch` (all its ops in one outbox
+  transaction, through the same backstop as a single put, each part
+  stamped 1 ms after its entry so entries drain first);
+  `routeWriteState`/`useRouteWriteState` say where a workout's routes go
+  now and `heldEntryRkeys()` which tracker holds each entry rkey (rkeys are
+  repo-wide). `copyTracker` drops `routes` when its source is someone
+  else's (Track this too); Duplicate keeps them.
   `src/state/syncStore.js` drives the offline/syncing words (`app/SyncStatus.jsx`:
   on a phone a line under the page title or in a flow's top bar, on desktop under
   the account in the sidebar; nothing when synced).

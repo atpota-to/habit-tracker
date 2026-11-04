@@ -1253,7 +1253,7 @@ Just you).
   - **Elsewhere, a public route only.** The Friends card draws the first
     routed item's public route after its notes, and Activity the same on
     its card; a private route is never drawn there, yours included. The
-    check-in summary draws a workout answer's route small beside its
+    check-in summary draws a workout answer's route small under its
     reading (yours, a private one too), and its post's OG card draws a
     coarse copy of the route when exactly one shared answer has a public
     one: a line in the tracker's colour beside the card's text, which
@@ -1267,8 +1267,8 @@ Just you).
     files), "Reading 2 files" while they are read without freezing the
     page, then "2 runs found" over a checkbox per workout found, its day
     ("Sat 14", "Sat 14, 07:02" when two share it), its row's line ("10.2 km
-    · 52:10 · 5:07 /km") and, when routes are on, its route small at the
-    row's end. A row needs at most one note, and a row with one starts
+    · 52:10 · 5:07 /km"; a workout of another sport reads its own pace or
+    speed) and, when routes are on, its route small at the row's end. A row needs at most one note, and a row with one starts
     unchecked: "This is a ride." (a file's workout of another sport; "This
     isn’t a run." for one the app has no words for), "Already here." (this
     tracker holds it, by its key or the same start and distance), or
@@ -1486,7 +1486,10 @@ Just you).
   route is saved on this device."). A route is never called a map, a GPS
   track or a location, and never encrypted. A drawing is named for its
   workout: "Route of the run on Saturday, 10.2 km" ("Route of the ride
-  today"; "Route of the workout" for a sport the app doesn't know). The
+  today"; "Route of the workout" for a sport the app doesn't know), its
+  day "today", "yesterday", a weekday within the week, else "2 Oct"; the
+  summary's names no distance ("Route of the run today"), since its
+  reading prints it. The
   import's words count in the sport's nouns ("Import runs", "2 runs
   found", "Import 3 runs", "Imported 3 runs"), and a file is named in the
   line that says it can't be read.
@@ -2192,7 +2195,12 @@ accessibility, product and privacy, a first-time user) led to:
       is ink and grey only; the card's text stays ink.
     - **Someone else's tracker page draws no route**, public or not; their
       public route is drawn on the Friends card and Activity only. Whether
-      their page should draw it is open.
+      their page should draw it is open. Your own tracker kept off your
+      profile with routes Public still draws its public route on your own
+      Activity page (`fieldPrivacy.js#broadcastRoute` refuses only a space):
+      the route is in the public record either way.
+    - **The post's card draws one route at most**: two routed answers, or
+      two routed rows in one answer, draw none.
     - **The snapshot's size.** A public route in the entry and a private one
       in the part are both in the owner's snapshot on this device (a few KB
       each, at most 7,200 characters), so hundreds of imported workouts add
