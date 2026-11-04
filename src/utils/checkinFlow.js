@@ -381,6 +381,21 @@ export function gameSessionOn(entries, date, { exclude = [] } = {}) {
   return on.length ? on[on.length - 1] : null
 }
 
+/**
+ * The workouts imported from a file on `date` (P8.6, D-19), which answer
+ * that day's workout card when the check-in is opened: the rows with
+ * `auto: true`, never a `backfill` (an archive), on `date`, whose rkey isn't
+ * in `exclude` (rkeys an occurrence already lists: one import answers one
+ * check-in), oldest first by their start, as the card's own rows would be.
+ * A row logged by hand on the page is left to the card.
+ */
+export function importedRowsOn(entries, date, { exclude = [] } = {}) {
+  const skip = new Set(exclude)
+  return (entries || [])
+    .filter((e) => e?.rkey && e.value?.auto === true && e.value?.backfill !== true && e.value?.date === date && !skip.has(e.rkey))
+    .sort((a, b) => String(a.value?.startedAt || '').localeCompare(String(b.value?.startedAt || '')))
+}
+
 /** The entry rkeys the other occurrences of a check-in on `date` list (D-19). */
 export function claimedOn(records, checkinId, date, { except = null } = {}) {
   const out = []

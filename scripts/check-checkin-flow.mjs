@@ -56,6 +56,7 @@ import {
   clockSessionFor,
   countPicks,
   gameSessionOn,
+  importedRowsOn,
   keysLine,
   rowChanges,
   sessionTimesFor,
@@ -346,6 +347,20 @@ group('clock answers, games, catch-up times (D-19)', () => {
   eq(answerReading(r, 'time', { status: 'answered', entries: [], running: true }).value, 'Clock running', 'still running')
   eq(gameSessionOn([{ rkey: 'a', value: { date: '2026-10-17' } }, { rkey: 'b', value: { date: TODAY } }, { rkey: 'c', value: { date: TODAY } }], TODAY)?.rkey, 'c', 'the newest game that day')
   eq(gameSessionOn([], TODAY), null, 'no game')
+  // A workout imported from a file that day answers the card (P8.6, D-19).
+  const imp = (rkey, value) => ({ rkey, value: { date: TODAY, trackerKind: 'dataset', fields: [{ key: 'distance', value: 5000000 }], ...value } })
+  const rowsToday = [
+    imp('3imp9', { auto: true, startedAt: `${TODAY}T18:00:00.000Z` }),
+    imp('3hand', { startedAt: undefined }),
+    imp('3imp1', { auto: true, startedAt: `${TODAY}T07:00:00.000Z` }),
+    imp('3arch', { auto: true, backfill: true, startedAt: `${TODAY}T06:00:00.000Z` }),
+    imp('3yday', { auto: true, date: '2026-10-17', startedAt: '2026-10-17T07:00:00.000Z' }),
+  ]
+  eq(importedRowsOn(rowsToday, TODAY).map((e) => e.rkey), ['3imp1', '3imp9'], 'the auto rows that day, oldest first: never a hand log, an archive (backfill) or another day')
+  eq(importedRowsOn(rowsToday, TODAY, { exclude: ['3imp1'] }).map((e) => e.rkey), ['3imp9'], 'one another occurrence lists is left to it (one import answers one check-in)')
+  eq(importedRowsOn(rowsToday, TODAY, { exclude: new Set(['3imp1', '3imp9']) }).length, 0, 'every one listed: none')
+  eq(importedRowsOn(null, TODAY), [], 'no rows: none')
+  ok(rowsToday[0].rkey === '3imp9', 'the rows given are never reordered')
   ok(clockSessionFor({ date: TODAY, startedAt: 'nope', entries: [] }, [mine]) === null, 'no start time: no guess')
 
   const now = new Date(2026, 9, 18, 21, 30)

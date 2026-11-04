@@ -1022,7 +1022,7 @@ Everything that isn't a workout with routes writes exactly what it did.
   (`broadcastValue`, `broadcastRows`, `viewerRows`, `broadcastRoute`)
   drops a route unless routes are Public in effect and it is trimmed; the
   enqueue backstop is `refusesEntryRoute`.
-- **Imports.** `route.js#parseGpx` and `parseFit` read a file in memory
+- **Imports.** `routeParse.js#parseGpx` and `parseFit` read a file in memory
   (in a Web Worker, `services/routeParse.worker.js`, which hands back only
   previews: `previewWorkouts`), `summarise` gives the row's figures in
   base units and `workout.js#importFields` the columns the tracker has on.

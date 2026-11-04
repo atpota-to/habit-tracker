@@ -79,7 +79,7 @@ What the BFF route costs:
 Only workout entries, on the tracker the user picked for each sport (a
 `to.atpota.tracker.dataset` with `entryMode: 'workout'`, `utils/workout.js#isWorkout`;
 never an archived one). Its settings list the user's workout trackers by
-sport and map each platform workout type to one (as `route.js#sportFromFit`
+sport and map each platform workout type to one (as `routeParse.js#sportFromFit`
 maps FIT's codes: running to run, cycling to ride, swimming to swim, walking
 to walk, hiking to hike, rowing to row; anything else is left for the user to
 place or skip).
@@ -119,7 +119,13 @@ imported one, key for key:
   - routes off (no `routes`): no route, anywhere;
   - **Public**: `{ polyline, trimmed: 500 }` in the entry, the first and last
     500 m cut off before it is written (along the path and as the crow flies);
-    a track too short to keep anything gets none;
+    a track too short to keep anything gets none. The app follows
+    `route.js#storedRoute`'s rule exactly, never a trim of its own: it drops
+    the bad fixes at either end first (`despike`: a stale position, a fix
+    before the GPS locked), reads the points in time order (`inTimeOrder`),
+    takes a point at 0,0 as no position, and cuts until the line is 500 m
+    as the crow flies from every point recorded in the first and last 10
+    points and 30 s (the end marks), so no one fix stands for the door;
   - **A private space**: `{ polyline }`, whole, only in the row's part
     (`fields: []` when the part holds nothing else); where the personal space
     can't be written, no route at all, never a public one;
@@ -140,11 +146,17 @@ holds is that tracker's workout: skipped, never moved.
 A FIT or GPX file of the same run has another source id, so another rkey.
 Before writing, the app reads the tracker's entries and looks for one that
 starts within 60 seconds of the workout and whose distance is within 2 % of
-it (`route.js#sameWorkout`; the start alone when either has no distance). If
-there is one, the workout is already there: it writes nothing and remembers
-the pair, so it doesn't ask again. The web import does the same the other
-way round: a file's workout that matches a row the app wrote reads "Already
-here." and starts unchecked (`utils/workoutImport.js#importCandidates`).
+it (`route.js#sameWorkout`; the start alone when either has no distance),
+or a row logged by hand (no `startedAt`) on the same local day whose
+distance is within 2 % (`route.js#sameDistance`; a hand-logged row with no
+distance never matches). If there is one, the workout is already there: it
+writes nothing and remembers the pair, so it doesn't ask again. The web
+import does the same the other way round: a file's workout that matches a
+row the app wrote, or one logged by hand, reads "Already here." and starts
+unchecked (`utils/workoutImport.js#importCandidates`), and a second source
+of one workout chosen in the same batch (a GPX and its re-export, a GPX and
+a FIT of one run) reads "Also in <file>." under the one above it, naming
+that file, and starts unchecked, so what starts checked writes it once.
 
 ## Background sync and battery
 

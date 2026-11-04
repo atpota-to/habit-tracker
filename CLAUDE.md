@@ -169,12 +169,15 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   default metrics, the lexicon's `entryMode` and `sport`, the workout
   presets and the Running and Cycling areas, a plain form untouched); routes
   `check-routes` (the encoded polyline, simplify, the trim measured on the
-  decoded line against the original track, the stored route, the OG card's
-  coarse line, the drawing's projection, the GPX and FIT readers and a
-  workout's summary, the import's source id and rkey, a workout's routes
-  setting and its imported row); the import sheet `check-workout-import`
-  (`utils/workoutImport.js`: what the sheet lists, Already here, Already in
-  another tracker, the sport's line, the unreadable lines, what it writes,
+  decoded line against the original track, bad fixes at either end against
+  the true door, the stored route, the OG card's coarse line, the
+  drawing's projection, the GPX and FIT readers (`routeParse.js`, and the
+  split from `route.js`) and a workout's summary, the import's source id
+  and rkey, a workout's routes setting and its imported row); the import
+  sheet `check-workout-import`
+  (`utils/workoutImport.js`: what the sheet lists, newest first, Already
+  here, Already in another tracker, Also in another file, the sport's
+  line, the unreadable lines and a file too big for the page, what it writes,
   the route as the tracker's routes say; and `services/routeFiles.js` on its
   main-thread path, no point in what comes back); the harness's fakes
   `check-preview-social`.
@@ -1004,13 +1007,21 @@ anywhere, never a public one (`trackerStore#routeWriteState`,
 `useRouteWriteState`). The full track (every point, its time, its heart
 rate) lives only in memory while a file is read: never the outbox, the
 snapshot, localStorage, a URL or a post. `utils/route.js` (pure, its only
-import `tid.js`; frozen with `workout.js`, `fieldPrivacy.js`, `units.js`,
-`figures.js` and `trackerMetrics.js`; `check-routes`) holds the GPX
-tokenizer and the FIT decoder (`parseGpx`, `parseFit`), `simplify`,
-`trimEnds`, `clearOfEnds`, the polyline codec, `coarseRoute` (the OG
-card's), `projectRoute`, `summarise` (a row's figures in base units),
-`sourceIdOf`, `importRkey` (a TID from the start and the source's hash,
-`tid.js#tidFrom`), `importTimes`, `sameWorkout` and `sportFromFit`. Only
+import `tid.js`; frozen with `routeParse.js`, `workout.js`,
+`fieldPrivacy.js`, `units.js`, `figures.js` and `trackerMetrics.js`;
+`check-routes`) holds `simplify`, `trimEnds`, `despike` (the bad fixes at
+either end), `inTimeOrder`, `clearOfEnds`, the polyline codec,
+`coarseRoute` (the OG card's), `projectRoute`, `importRkey` (a TID from the
+start and the source's hash, `tid.js#tidFrom`), `importTimes`,
+`sameWorkout` and `sameDistance`; the readers are `utils/routeParse.js`
+(pure, its only import `route.js`, loaded only by the import's worker and
+its fallback, so the app's first chunk never carries them): the GPX
+tokenizer and the FIT decoder (`parseGpx`, `parseFit`), `summarise` (a
+row's figures in base units), `sourceIdOf`, `sportFromFit`,
+`previewWorkouts` and `FILE_PROBLEMS`. The public trim drops the bad fixes
+at either end, reads the points in time order and cuts until the line is
+500 m as the crow flies from every point of the first and last 10 points
+and 30 s (about 550 to 750 m in practice). Only
 an import writes a route; the log sheet and a manual log never carry one,
 and an edit keeps a stored route, `auto` and the times as they were.
 Import from a file: Import beside Edit on your own workout's page
@@ -1019,9 +1030,13 @@ it has workouts; `screens/tracker/workout/ImportSheet.jsx`,
 `hooks/useWorkoutImport.js`) reads GPX and FIT files, several at once, in
 a Web Worker (`services/routeFiles.js#readWorkoutFiles`,
 `services/routeParse.worker.js`; only previews come back), lists them
-(`utils/workoutImport.js#importCandidates`: the day, the row's line, its
-route, "This is a ride.", "Already here.", "Already in Cycling.", a line
-naming a file that can't be read; `check-workout-import`) and writes the
+(`utils/workoutImport.js#importCandidates`: newest first, the day, the
+row's line, its route, "This is a ride.", "Already here." (also a run
+logged by hand that day within 2 %), "Already in Cycling.", "Also in
+pauses.gpx." (the same workout from another file in the batch), a line
+naming a file that can't be read, "…: it’s too big to read in this
+browser." for one over `routeFiles.js#MAIN_THREAD_MAX_BYTES` where there is
+no worker; `check-workout-import`) and writes the
 picked through `trackerStore#importWorkouts(tracker, workouts, { now })`:
 the deterministic rkey (re-importing upserts, never duplicates; an rkey
 another tracker holds is skipped, `heldEntryRkeys`), `auto: true`,
@@ -1042,9 +1057,15 @@ draws none. The AppView: `sql/026_routes.sql` (a nullable `route` text
 column on `trackerapp_entry_records`, the polyline only; apply it BEFORE
 the consumer), the consumer's entry mapping (`route:
 record?.route?.polyline`), `feedService.enrichEntries` reading it from the
-record. XP, challenges, metrics, goals, the CSV and Agent access are
-unchanged (a route is no figure); Your data's JSON has the entries' public
-routes and the parts' private ones. The native companion app (HealthKit,
+record. A route is no figure, so XP, challenges, metrics, goals, the CSV
+and Agent access are unchanged by it; an import is `auto`, so it scores
+the automatic weight per active day (`XP.autoEntry`, 3 against a
+hand-logged row's 12) and nothing when it is `backfill` (spec §10.31);
+Your data's JSON has the entries' public routes and the parts' private
+ones. A workout imported from a file answers that day's check-in card
+when the check-in is opened (D-19, `hooks/useCheckinFlow.js`: an `auto`
+row, never a backfill; one import answers one check-in), so the summary
+draws its route. The native companion app (HealthKit,
 Health Connect) is planned, not built: `docs/design/companion-app.md`.
 `docs/SPACES.md` "Private fields" and the build spec §10 "Routes" have the
 rest. Preview: `--variant routes` (with `--spaces` or `--spaces off`;

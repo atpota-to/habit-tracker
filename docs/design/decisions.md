@@ -286,6 +286,12 @@ doesn't say which entry the check-in wrote. **Decision:** add an optional
 collection and rkey when the answer is written, so the summary can edit or
 delete exactly that entry.
 
+Note (P8.6): what happened elsewhere that day is linked the same way when
+the check-in is opened, a clock started on a card and stopped anywhere, a
+game played on its page, and a workout imported from a file (an `auto`
+row, never a backfill; one import answers one check-in), so the card isn't
+asked again and the summary draws the import's route.
+
 ## D-20 · Do copies follow the default visibility
 
 **Decision:** yes. "Track this too" and Duplicate create the copy with

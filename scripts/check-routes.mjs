@@ -569,6 +569,172 @@ group('storedRoute: the only route a caller writes (public trimmed, private whol
   ok(R.storedRoute(track.map((q) => [q.lat, q.lon]), 'public')?.polyline === pub.polyline, '[lat, lon] pairs give the same route')
 })
 
+group('the constants of the trim against bad fixes, and of one workout from two sources', () => {
+  eq(R.ROUTE_JITTER_METRES, 5, 'GPS wander under 5 m is not distance')
+  eq(R.ROUTE_SPIKE_SPEED, 30, 'a hop faster than 30 m/s is a bad fix')
+  eq([R.ROUTE_SPIKE_METRES, R.ROUTE_SPIKE_FACTOR], [200, 20], 'a hop over 200 m and 20 times the median is a bad fix')
+  eq(R.ROUTE_SPIKE_GAP, 300, 'a gap over 300 s cuts the track')
+  eq(R.ROUTE_SPIKE_SHARE, 0.1, 'a piece of at most a tenth of the points is dropped')
+  eq([R.ROUTE_END_POINTS, R.ROUTE_END_SECONDS], [10, 30], 'the door is the first and last 10 points and 30 s')
+  eq([R.SAME_WORKOUT_SECONDS, R.SAME_WORKOUT_RATIO], [60, 0.02], 'the same workout: within 60 s and 2 %')
+})
+
+group('inTimeOrder: a stable sort by time when every point has one', () => {
+  const a = { lat: 1, lon: 1, t: 1000 }
+  const b = { lat: 2, lon: 2, t: 2000 }
+  const c = { lat: 3, lon: 3, t: 3000 }
+  const inOrder = [a, b, c]
+  ok(R.inTimeOrder(inOrder) === inOrder, 'already in order: the same array')
+  const shuffled = [c, a, b]
+  const sorted = R.inTimeOrder(shuffled)
+  eq(sorted.map((p) => p.t), [1000, 2000, 3000], 'out of order: sorted by t')
+  ok(sorted !== shuffled && shuffled[0] === c, '…a new array, the input untouched')
+  const tie = [{ ...b, id: 'x' }, a, { ...b, id: 'y' }]
+  eq(R.inTimeOrder(tie).map((p) => p.id ?? '-'), ['-', 'x', 'y'], 'two at one time keep their order')
+  const untimed = [c, { lat: 4, lon: 4 }, a]
+  ok(R.inTimeOrder(untimed) === untimed, 'any point without a time: the list as it is')
+  eq(R.inTimeOrder(null), [], 'not a list: none')
+})
+
+group('sameDistance: within 2 % of the larger, both above 0', () => {
+  ok(R.sameDistance(10000, 9800), '200 m of 10 km: the same (2 %, inclusive)')
+  ok(R.sameDistance(9800, 10000), '…either way round')
+  ok(!R.sameDistance(10000, 9799), 'just over 2 %: not')
+  ok(!R.sameDistance(10000, 0) && !R.sameDistance(null, 10000) && !R.sameDistance(undefined, undefined), 'no distance on either: never the same distance')
+  ok(R.sameDistance(10000, 9600, 0.05) && !R.sameDistance(10000, 9600), 'a ratio of its own')
+})
+
+// A one-way run `km` east of `home`, a point every `step` m, `dt` s apart (null: untimed), wiggling `wiggle` degrees.
+const HOME = { lat: 51.5, lon: -0.1 }
+function oneWay({ km = 6, step = 8, dt = 3, bearing = 90, wiggle = 0 } = {}) {
+  const out = []
+  const k = Math.round((km * 1000) / step)
+  let p = { ...HOME }
+  for (let i = 0; i <= k; i++) {
+    out.push({ ...p, ...(dt != null ? { t: T0 + i * dt * 1000 } : {}) })
+    p = dest(p, bearing + (wiggle ? Math.sin(i / 15) * wiggle : 0), step)
+  }
+  return out
+}
+const north = (p, m) => dest(p, 0, m)
+
+// The least distance along the TRUE track (no bad fixes) from either end of
+// a point on it (within 3 m of one of its points); Infinity off it.
+function alongTrue(track, q) {
+  const cum = cumulative(track)
+  const total = cum[cum.length - 1]
+  let best = Infinity
+  for (let i = 0; i < track.length; i++) if (R.haversine(track[i], q) <= 3) best = Math.min(best, cum[i], total - cum[i])
+  return best
+}
+
+// Every decoded point of a public route is at least 500 m from the TRUE door
+// and the TRUE destination, as the crow flies and along the path.
+function assertClearOfTrueEnds(what, real, route) {
+  ok(!!route && R.isPublicRoute(route), `${what}: a public route`)
+  if (!route) return
+  const dec = R.decodePolyline(route.polyline)
+  const door = real[0]
+  const dst = real[real.length - 1]
+  const crow = Math.min(...dec.map((d) => Math.min(R.haversine(d, door), R.haversine(d, dst))))
+  const along = Math.min(...dec.map((d) => alongTrue(real, d)))
+  ok(crow >= R.ROUTE_TRIM_METRES, `${what}: as the crow flies (nearest ${crow.toFixed(0)} m)`)
+  ok(along >= R.ROUTE_TRIM_METRES, `${what}: along the path (nearest ${along.toFixed(0)} m)`)
+}
+
+group('despike: a bad fix at either end is dropped, the rest kept as it is', () => {
+  const real = oneWay({ km: 3, wiggle: 20 })
+  eq(R.despike(real), real, 'a clean track: every point')
+  ok(R.despike(real)[0] === real[0], '…the track’s own points')
+  const t = (s) => ({ t: real[0].t + s * 1000 })
+  const te = (s) => ({ t: real[real.length - 1].t + s * 1000 })
+  eq(R.despike([{ ...north(HOME, 2000), ...t(-1) }, ...real]), real, 'a stale first fix 2 km off: dropped')
+  eq(R.despike([...real, { ...north(real[real.length - 1], 1000), ...te(1) }]), real, 'a bad last fix 1 km off: dropped')
+  const stale = north(HOME, 1500)
+  eq(R.despike([...Array.from({ length: 5 }, (_, i) => ({ ...stale, ...t(i - 5) })), ...real]), real, 'a stale cluster of 5 points 1.5 km off: dropped')
+  eq(R.despike([{ ...north(HOME, 150), ...t(-3600) }, ...real]), real, 'a fix 150 m off an hour early (over the gap): dropped')
+  eq(R.despike([{ ...north(HOME, 150), ...t(-1) }, ...real]), real, 'a fix 150 m off a second early (faster than 30 m/s): dropped')
+  const untimed = real.map(({ t: _t, ...p }) => p)
+  eq(R.despike([north(HOME, 2000), ...untimed]), untimed, 'untimed: a hop over 200 m and 20 times the median, dropped')
+  ok(R.despike([north(HOME, 150), ...untimed]).length === untimed.length + 1, 'untimed, 150 m: kept (only the trim’s end marks guard it)')
+  // A piece past an end's share is a part of the workout, never dropped.
+  const half = Math.floor(real.length / 2)
+  const jumped = [...real.slice(0, half), ...real.slice(half).map((p) => ({ ...north(p, 2000), t: p.t }))]
+  eq(R.despike(jumped).length, jumped.length, 'a jump mid-way (more than a tenth either side): nothing dropped')
+  eq(R.despike([real[0], real[1]]), [real[0], real[1]], 'fewer than three points: as they are')
+  eq(R.despike([{ lat: 'x' }, real[0], null]), [real[0]], 'only points with a position')
+})
+
+group('storedRoute (public) against bad fixes: never within 500 m of the TRUE door or destination', () => {
+  for (const dt of [3, 1, null]) {
+    const tag = dt == null ? 'untimed' : `${dt} s`
+    const real = oneWay({ dt, wiggle: 20 })
+    const tb = (i, s) => (dt != null ? { t: real[i].t + s * 1000 } : {})
+    const last = real.length - 1
+    const check = (what, input) => assertClearOfTrueEnds(`[${tag}] ${what}`, real, R.storedRoute(input, 'public'))
+    check('a clean 6 km one way', real)
+    for (const off of [100, 200, 300, 400, 2000, 3000]) {
+      check(`a stale first fix ${off} m off`, [{ ...north(HOME, off), ...tb(0, -1) }, ...real])
+      check(`a bad last fix ${off} m off`, [...real, { ...north(real[last], off), ...tb(last, 1) }])
+    }
+    check('a (0,0) first point', [{ lat: 0, lon: 0, ...tb(0, -1) }, ...real])
+    check('a (0,0) last point', [...real, { lat: 0, lon: 0, ...tb(last, 1) }])
+    check('(0,0) at both ends', [{ lat: 0, lon: 0, ...tb(0, -1) }, ...real, { lat: 0, lon: 0, ...tb(last, 1) }])
+    const stale = north(HOME, 1500)
+    check('a stale cluster of 5 points 1.5 km off', [...Array.from({ length: 5 }, (_, i) => ({ ...stale, ...tb(0, i - 5) })), ...real])
+    check('a fix 150 m off stamped an hour early', [{ ...north(HOME, 150), ...tb(0, -3600) }, ...real])
+    check('both ends 2 km off', [{ ...north(HOME, 2000), ...tb(0, -1) }, ...real, { ...north(real[last], -2000), ...tb(last, 1) }])
+    if (dt != null) {
+      const conv = Array.from({ length: 20 }, (_, i) => ({ ...north(HOME, 300 - i * 15), t: real[0].t - (20 - i) * 1000 }))
+      check('a slow convergence from 300 m', [...conv, ...real])
+    }
+  }
+  // The private route is the whole line from the first real point (a (0,0) one is no position).
+  const real = oneWay({ wiggle: 20 })
+  const priv = R.decodePolyline(R.storedRoute([{ lat: 0, lon: 0, t: real[0].t - 1000 }, ...real], 'private').polyline)
+  ok(R.haversine(priv[0], real[0]) < 1 && R.haversine(priv[priv.length - 1], real[real.length - 1]) < 1, 'private: the whole line, from the first real point to the last')
+})
+
+group('the readers: segments out of time order, and (0,0), give the run itself', () => {
+  const real = oneWay({ wiggle: 20 })
+  const half = Math.floor(real.length / 2)
+  const seg = (s) => `<trkseg>${s.map((p) => `<trkpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}"><time>${new Date(p.t).toISOString()}</time></trkpt>`).join('')}</trkseg>`
+  const gpx = (segs) => `<?xml version="1.0"?><gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1"><trk><type>running</type>${segs.join('')}</trk></gpx>`
+  const outOfOrder = R.previewWorkouts(R.parseGpx(gpx([seg(real.slice(half)), seg(real.slice(0, half))])), { sport: 'run', routes: 'public' })[0]
+  const inOrder = R.previewWorkouts(R.parseGpx(gpx([seg(real.slice(0, half)), seg(real.slice(half))])), { sport: 'run', routes: 'public' })[0]
+  eq([outOfOrder.summary.startedAt, outOfOrder.summary.endedAt], [new Date(real[0].t).toISOString(), new Date(real[real.length - 1].t).toISOString()], 'trksegs out of time order: startedAt and endedAt the earliest and latest')
+  near(outOfOrder.summary.distance, R.pathDistance(real) - R.haversine(real[half - 1], real[half]), 1, '…the distance within the segments')
+  eq(outOfOrder.rkey, inOrder.rkey, '…the same rkey as in order')
+  eq(outOfOrder.route.polyline, inOrder.route.polyline, '…the same route as in order')
+  assertClearOfTrueEnds('GPX segments out of order', real, outOfOrder.route)
+  // (0,0) first: GPX.
+  const zero = [{ lat: 0, lon: 0, t: real[0].t - 1000 }, ...real]
+  const zeroGpx = `<?xml version="1.0"?><gpx version="1.1"><trk><type>running</type><trkseg>${zero.map((p) => `<trkpt lat="${p.lat}" lon="${p.lon}"><time>${new Date(p.t).toISOString()}</time></trkpt>`).join('')}</trkseg></trk></gpx>`
+  const z = R.previewWorkouts(R.parseGpx(zeroGpx), { sport: 'run', routes: 'public' })[0]
+  near(z.summary.distance, R.pathDistance(real), 1, 'parseGpx drops (0,0): the distance is the run’s, not some 5,700 km')
+  eq(z.summary.startedAt, new Date(real[0].t).toISOString(), '…it started at the first real point')
+  assertClearOfTrueEnds('GPX (0,0) first', real, z.route)
+  // FIT: a stale first fix, a bad last fix, a (0,0) record.
+  const isoT = (ms) => new Date(ms).toISOString()
+  for (const [what, recs] of [
+    ['FIT stale first fix 2 km off', [{ ...north(HOME, 2000), t: real[0].t - 1000 }, ...real]],
+    ['FIT bad last fix 1 km off', [...real, { ...north(real[real.length - 1], 1000), t: real[real.length - 1].t + 1000 }]],
+    ['FIT (0,0) first', [{ lat: 0, lon: 0, t: real[0].t - 1000 }, ...real]],
+  ]) {
+    const start = recs[0].t
+    const end = recs[recs.length - 1].t
+    const bytes = R.encodeFitForTest({
+      fileId: { type: 4, manufacturer: 1, product: 1, serialNumber: 12345, timeCreated: isoT(start) },
+      records: recs.map((p) => ({ time: isoT(p.t), lat: p.lat, lon: p.lon })),
+      sessions: [{ start: isoT(start), time: isoT(end), sport: 1, elapsed: (end - start) / 1000, timer: (end - start) / 1000 }],
+      activity: { time: isoT(end), sessions: 1 },
+    })
+    const w = R.previewWorkouts(R.parseFit(bytes), { sport: 'run', routes: 'public' })[0]
+    if (what === 'FIT (0,0) first') near(w.summary.distance, R.pathDistance(real), 1, 'parseFit drops (0,0): the distance is the run’s')
+    assertClearOfTrueEnds(what, real, w.route)
+  }
+})
+
 group('coarseRoute: the OG card’s line, from a stored public polyline, under 600 characters', () => {
   // A 500-point line, as long as a stored one may be.
   const rand = rng(21)

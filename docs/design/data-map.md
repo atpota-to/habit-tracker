@@ -1743,8 +1743,11 @@ it is public and trimmed).
 The import's own model is `utils/workoutImport.js` (pure;
 `scripts/check-workout-import.mjs`): `importCandidates(tracker, files, {
 held, rows, trackersByUri, now })` → `{ found, problems }` (each found
-workout's day, its row's line, its one note: "Already in Cycling.", the
-sport's line, or "Already here.", and whether it starts checked),
+workout, newest first: its day, its row's line, its one note: "Already in
+Cycling.", the sport's line, "Already here." (its key, the same workout
+from another source, or a row logged by hand that day within 2 %), or
+"Also in pauses.gpx." (the same workout listed above it from another
+file), and whether it starts checked),
 `importRows(tracker, picked)` (the store's input, the route as the
 tracker's routes say now), `importPrivacyNote` and `importPrivacyLine` (the
 sheet's one sentence by `routeWriteState`), and the words (`importTitle`,
@@ -1753,9 +1756,11 @@ sheet's one sentence by `routeWriteState`), and the words (`importTitle`,
 `IMPORT_NOTHING_WORDS`, `workoutProblemLine`, `importDayWords`). The files
 are read by `services/routeFiles.js#readWorkoutFiles(files, { sport,
 routes, onFile })` (which a file is by its bytes, else its extension) in a
-module Web Worker, `services/routeParse.worker.js` (only previews come
-back; where there is no Worker the same pure parser runs on the page,
-yielding between files). The settings' words are `trackerForm.js`
+module Web Worker, `services/routeParse.worker.js` over the pure readers
+in `utils/routeParse.js` (only previews come back; where there is no
+Worker the same pure parser runs on the page, yielding between files, and
+a file over `MAIN_THREAD_MAX_BYTES`, 6 MB of GPX or 1 MB of FIT, is
+refused with a line naming it rather than freezing the page). The settings' words are `trackerForm.js`
 (`ROUTE_CHOICES`, `routeTrimWords`, `routePublicWords`,
 `ROUTE_PRIVATE_WORDS`, `ROUTES_UNAVAILABLE_NOTE`, `ROUTES_MOVED_NOTES`,
 `routeChoice`, `setRoutes`, `routesMovedNote`).
@@ -2242,6 +2247,7 @@ viewer makes too, with no viewer DID.
 | Rating card (5 buttons, tap logs and moves on) | `logNumber(t, toStored(n, scale))`, `answerOccurrence` | OFF |
 | Amount card (drag or type, quick picks, the goal-reaching pick, "Log 5.9 km") | `logNumber` or `editDay`: the day's total (sum-goal rule, §2.2); `deriveGoalStatus` for "reaches 20"; `checkinFlow.js#amountPicks`, `amountStart` | OFF |
 | Workout card ("Same as Thursday?", Log the same again, Change it first) | the last session from `entriesFor(uri)`; `addRow`; `dataset.js#rowToDraft`, `rowLine`, `missingRequired` (`screens/checkin/WorkoutForm.jsx`) | OFF |
+| Workout card answered by an import (P8.6, D-19): a workout imported from a file that day answers the card when the check-in is opened, so it isn't asked again and the summary draws its route; one import answers one check-in | `hooks/useCheckinFlow.js`'s links over `utils/checkinFlow.js#importedRowsOn`: the tracker's `auto` rows of that day, never a `backfill`, that no other occurrence of the day lists, oldest first, then `answerOccurrence(occ, uri, { entryRkey })`; the card's Undo never deletes an import. The log sheet, the card and a manual log still never carry a route | OFF |
 | Workout card with a private column (P8.3): where its value can't be written here, read only with its reason, the required check skipping it; a new row logs nothing of it, and Log the same again says once that it was kept out | `hooks/usePrivateInputLocks.js`, `utils/rowLocks.js` (`heldDraft`, `unlockedDefs`, `lockedKeys`) in `WorkoutForm.jsx`; `useCheckinFlow.js`: `privateInputLocks(t, { writable: !!privatePartSpace() })`, `lockedOnce`; `addRow` splits the row (§2.10) | OFF |
 | Yes/no, count, note, clock cards (spec §10.3) | `logNumber(t, 1 \| 0)` (D-21); `stepCounter`; `addListEntry`; `startClock`/`stopClock`, and `restoreClock` to undo a clock it stopped | OFF |
 | Real no ("No run today") | `skipOccurrence` (never an entry) | OFF |
@@ -2379,7 +2385,7 @@ before.
 | The board tile's newest route in place of its rows | `boardTiles.js#tileModel` (`chart.route`); `BoardTile.jsx` | OFF |
 | Import in the head's back row (yours, not archived): the sheet, the files read in a worker, the workouts found with their notes, the one privacy sentence, "Import 3 runs" | `openImportSheet(trackerUri)`; `ImportSheet.jsx`, `useWorkoutImport.js`; `readWorkoutFiles`, `importCandidates`, `importRows`, `importPrivacyNote`; `heldEntryRkeys`, `useRouteWriteState`, `importWorkouts` | OFF |
 | The Friends card's and Activity's public route, after the notes | `feedService.enrichEntries`, `feedItem.js`, `friendsFeed.js#cardRoute`; `FriendCard.jsx` (`media`) | AV |
-| The summary's route under an answer's reading (yours, a private one too); the post's OG card's coarse line when exactly one shared answer has a public route | `CheckinDone.jsx` (`routeOf`, `broadcastRoute`), `shareText.js#checkinSummaryPayload`, `og.js#ogRouteParam`; `api/og.js` | OFF, NET |
+| The summary's route under an answer's reading (yours, a private one too; an import that answered the card, D-19); the post's OG card's coarse line when exactly one shared answer has a public route | `CheckinDone.jsx` (`routeOf`, `broadcastRoute`), `shareText.js#checkinSummaryPayload`, `og.js#ogRouteParam`; `api/og.js` | OFF, NET |
 | Your data's JSON (public routes in the entries, private ones in `entryParts`), the MCP server's `get_entries` (a public route's polyline) | `exportData.js`; `mcp/src/atproto.js` | |
 
 ### 6.7 Tracker settings (P4.5; the one-page create reuses the rows)

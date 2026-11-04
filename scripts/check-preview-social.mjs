@@ -1719,7 +1719,7 @@ const rtLoop = (sport, row, i) => {
   return FX.routeLoop((sport === 'run' ? 1100 : 2100) + i, km * 1000, { ...FX.ROUTE_HOME, startMs: at(now, off, h, m).getTime(), movingS: moving, gain: elevation, hr, cad: sport === 'run' ? 84 : cadence })
 }
 // That track as Import from a file reads it: written as its GPX and parsed
-// back (route.js#parseGpx), the points storedRoute is given.
+// back (routeParse.js#parseGpx), the points storedRoute is given.
 const rtRead1 = (sport, row, i) => RP.parseGpx(FX.gpxText({ name: 'x', time: at(now, row[0], row[1], row[2]).toISOString(), type: sport === 'run' ? 'running' : 'cycling', points: rtLoop(sport, row, i) })).workouts[0].points
 // How near a stored line comes to the track's ends: along the path (the
 // least, over every segment of the track within `tol` m of the point, of

@@ -2838,7 +2838,7 @@ export async function deleteRow(tracker, entry) {
 
 // ---- imported workouts and their routes (D-28, P8.6) ----
 // A workout's page imports GPX and FIT files (the import sheet parses them
-// in memory, utils/route.js#previewWorkouts). Each workout found is a form
+// in memory, utils/routeParse.js#previewWorkouts). Each workout found is a form
 // row with a deterministic rkey (route.js#importRkey: the same workout
 // always gets the same one, so importing it again upserts, never
 // duplicates), `auto: true` (as a connected entry's), `backfill: true` when

@@ -16,6 +16,9 @@ import s from './RouteLine.module.css'
  *                 ring, so both still show.
  *   width, height the viewBox. The drawing keeps its aspect (meet), centred
  *                 in its box, never squashed.
+ *   align         "center" (the default) or "end": the viewBox against the
+ *                 box's right edge (a viewBox only as wide as the drawing,
+ *                 so the line sits flush right: the summary's thumbnail)
  *   label         the accessible name ("Route of the run on Saturday,
  *                 10.2 km"); the drawing itself is hidden from the tree
  *   size          "sm" (a History row, a sheet's thumbnail: 64 by 48),
@@ -28,7 +31,7 @@ import s from './RouteLine.module.css'
 const HEIGHTS = { sm: 48, md: 88, lg: 180 }
 const MARKS = { sm: 3, md: 4, lg: 5.5 }
 
-export default function RouteLine({ d, start, end, width, height, label, size = 'md', tone = 'surface', color, className }) {
+export default function RouteLine({ d, start, end, width, height, label, size = 'md', tone = 'surface', align = 'center', color, className }) {
   const sz = HEIGHTS[size] ? size : 'md'
   const r = MARKS[sz]
   // A loop that ends where it started: the dot inside the ring, drawn over it.
@@ -43,7 +46,7 @@ export default function RouteLine({ d, start, end, width, height, label, size = 
       aria-label={label || 'Route'}
       style={{ '--h': `${HEIGHTS[sz]}px` }}
     >
-      <svg className={s.svg} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+      <svg className={s.svg} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio={align === 'end' ? 'xMaxYMid meet' : 'xMidYMid meet'} aria-hidden="true" focusable="false">
         {d && <path className={s.line} d={d} vectorEffect="non-scaling-stroke" />}
         {end && !together && <circle className={s.end} cx={end.x} cy={end.y} r={r * 0.8} />}
         {start && <circle className={s.start} cx={start.x} cy={start.y} r={r} vectorEffect="non-scaling-stroke" />}

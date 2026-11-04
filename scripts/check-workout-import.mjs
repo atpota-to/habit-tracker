@@ -6,7 +6,7 @@
  * it runs on (src/services/routeFiles.js#readWorkoutFiles and its worker,
  * src/services/routeParse.worker.js, here on the main-thread path since node
  * has no Worker). The GPX text and the FIT bytes are built here
- * (route.js#encodeFitForTest). It asserts what the sheet lists (days,
+ * (routeParse.js#encodeFitForTest). It asserts what the sheet lists (days,
  * figures, the sport's line, newest first, Already here by rkey and by the
  * same workout (or a row logged by hand on that day at that distance),
  * Already in another tracker, the lines for files that can't be read, what

@@ -1216,14 +1216,22 @@ Just you).
     encoded polyline of at most 500 points (`route.js#storedRoute`). A
     public route is in the entry with `trimmed: 500`, the first and last
     500 m cut off before it is written, along the path and as the crow
-    flies from the original start and end; a track too short to keep
-    anything (about 1 km or less, or a loop that never goes 500 m from its
-    start) keeps no route. A private route is whole and only in the row's
-    part in the personal space (P8.3's `entryPart`), never in the entry.
-    Every point, its time and its heart rate stay in memory while a file
-    is read: never the outbox, the snapshot, a URL or a post. Only an
-    import writes a route; the log sheet, the check-in's card and a
-    manual log never carry one.
+    flies from the original start and end. No one fix stands for the door:
+    the trim first drops bad fixes at either end (a stale position, a fix
+    before the GPS locked, a 0,0 placeholder), reads the points in time
+    order, then cuts until the line is 500 m as the crow flies from every
+    point recorded in the first and last 10 points and 30 s, so in
+    practice it cuts about 550 to 750 m, still at least 500 m. A track too
+    short to keep anything (about 1 km or less, or a loop that never goes
+    500 m from its start) keeps no route. A private route is whole and
+    only in the row's part in the personal space (P8.3's `entryPart`),
+    never in the entry. Every point, its time and its heart rate stay in
+    memory while a file is read: never the outbox, the snapshot, a URL or
+    a post. Only an import writes a route; the log sheet, the check-in's
+    card and a manual log never carry one. A workout imported from a file
+    answers that day's check-in card when the check-in is opened (D-19: an
+    `auto` row, never a backfill; one import answers one check-in), so the
+    card isn't asked again and the summary draws its route.
   - **Settings.** How you log it ends, after the column cards, with Routes:
     three cards, Off (the start), Public ("Routes are public for good once
     saved. The first and last 500 m are cut off before saving.", "0.3 mi"
@@ -1254,7 +1262,8 @@ Just you).
     routed item's public route after its notes, and Activity the same on
     its card; a private route is never drawn there, yours included. The
     check-in summary draws a workout answer's route small under its
-    reading (yours, a private one too), and its post's OG card draws a
+    reading (yours, a private one too; an import that answered the card),
+    and its post's OG card draws a
     coarse copy of the route when exactly one shared answer has a public
     one: a line in the tracker's colour beside the card's text, which
     stays ink, no map (`docs/OG.md` "The route"). No other post or card
@@ -1265,19 +1274,26 @@ Just you).
     "Import runs" ("Import workouts" for a sport the app doesn't know),
     "GPX or FIT files, several at once.": Choose files (then Choose more
     files), "Reading 2 files" while they are read without freezing the
-    page, then "2 runs found" over a checkbox per workout found, its day
+    page, then "2 runs found" ("3 workouts found" when one is another
+    sport) over a checkbox per workout found, newest first, its day
     ("Sat 14", "Sat 14, 07:02" when two share it), its row's line ("10.2 km
     · 52:10 · 5:07 /km"; a workout of another sport reads its own pace or
     speed) and, when routes are on, its route small at the row's end. A row needs at most one note, and a row with one starts
     unchecked: "This is a ride." (a file's workout of another sport; "This
     isn’t a run." for one the app has no words for), "Already here." (this
-    tracker holds it, by its key or the same start and distance), or
-    "Already in Cycling." (another tracker holds it: it can't be picked). A
-    file that can't be read says so in a line naming it ("Couldn’t read
-    morning.fit: it’s damaged or incomplete.", "…: it isn’t a GPX or FIT
-    file.", "…: it holds no workouts."), and a workout that can't be
-    imported too ("Couldn’t import a workout in plan.gpx: it has no start
-    time."). One privacy sentence at most, by where routes go: Public's
+    tracker holds it, by its key or the same start and distance, or a run
+    logged by hand on the same day within 2 % of its distance), "Already in
+    Cycling." (another tracker holds it: it can't be picked), or "Also in
+    pauses.gpx." (the same workout, its start within 60 s and its distance
+    within 2 %, listed above it from another file under another key: a GPX
+    and its re-export, a GPX and a FIT of one run). A file that can't be
+    read says so in a line naming it ("Couldn’t read morning.fit: it’s
+    damaged or incomplete.", "…: it isn’t a GPX or FIT file.", "…: it holds
+    no workouts.", and "Couldn’t read big-ride.gpx: it’s too big to read in
+    this browser." where it can't be read off the page), and a workout that
+    can't be imported too ("Couldn’t import a workout in plan.gpx: it has
+    no start time."); the status announces these lines with what was
+    found. One privacy sentence at most, by where routes go: Public's
     words, "Routes are kept in your private space." with the not-encrypted
     sentence, the unavailable line, or "Waiting for your private space."
     while it hasn't answered (Import waits); routes off say nothing. The
@@ -2169,10 +2185,14 @@ accessibility, product and privacy, a first-time user) led to:
       route under the head, History's small routes, the board tile's, the
       Friends card's, the summary's or the import sheet; they are built from
       the primitives and wait on an owner review, with their words.
-    - **A loop that passes its start again mid-way.** The trim cuts 500 m
-      along the path from each end, then keeps cutting from each end until
-      what is left is also 500 m from the original start and end as the
-      crow flies, so the stored line's ends never sit near the door. A loop
+    - **A loop that passes its start again mid-way.** The trim first drops
+      bad fixes at either end (a stale position, a fix before the GPS
+      locked, a 0,0 placeholder) and reads the points in time order, cuts
+      500 m along the path from each end, then keeps cutting from each end
+      until what is left is also 500 m as the crow flies from every point
+      recorded in the first and last 10 points and 30 s, so the stored
+      line's ends never sit near the door (in practice it cuts about 550
+      to 750 m, still at least 500 m). A loop
       that comes back past the door in its middle (a figure of eight, a
       second lap) keeps that middle: the line still passes the start, drawn.
       Whether a public route should also cut every stretch within 500 m of
@@ -2190,6 +2210,15 @@ accessibility, product and privacy, a first-time user) led to:
       edited by hand drops `auto`. A re-import over a hand edit rewrites the
       figures from the file but keeps the note, the title and the photos
       added since, and the row's own `backfill`.
+    - **An import scores as an automatic entry.** An imported workout is
+      `auto`, so its day earns 3 XP where a run logged by hand earns 12.
+      One that started more than 48 hours before it was imported
+      (`backfill`, a watch archive) earns nothing, not even its active day,
+      as a connected tracker's history doesn't (`leveling.js#deriveStats`,
+      the `trackerapp_levels` view). Whether an imported workout should
+      score as a hand-logged row is open for the owner. Changing it would
+      change both `leveling.js` and the levels view, which must match (the
+      XP parity contract).
     - **The OG card's line is the tracker's colour** (D-28 decision 3 draws
       the route in its colour), over `docs/OG.md`'s older rule that a card
       is ink and grey only; the card's text stays ink.

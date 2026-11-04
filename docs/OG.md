@@ -74,7 +74,11 @@ page the welcome artboard (D0a) and the landing are drawn on.
 ## The route
 
 A check-in summary's card may draw one workout's route (P8.6, D-28 decision
-3): a line, no map, no tiles, no street names, nothing fetched.
+3): a line, no map, no tiles, no street names, nothing fetched. The summary
+is the one source of a route on a card, and it is reached through an
+import's link: a workout imported from a file answers that day's check-in
+card when the check-in is opened (D-19), since the log sheet, the card and
+a manual log never carry a route.
 
 - **Params**: `route`, an encoded polyline (Google's algorithm) at precision
   4, and `color`, the route's tracker's label id (`brick`, `slate`,

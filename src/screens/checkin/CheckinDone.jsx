@@ -437,7 +437,7 @@ const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, 
       value = (
         <span className={s.withRoute}>
           {value}
-          <RouteFigure polyline={route.polyline} tracker={t} label={routeLabel(t, { day: dayWord(date, today) })} size="sm" tone="surface" className={s.route} />
+          <RouteFigure polyline={route.polyline} tracker={t} label={routeLabel(t, { day: dayWord(date, today) })} size="sm" tone="surface" align="end" className={s.route} />
         </span>
       )
     }

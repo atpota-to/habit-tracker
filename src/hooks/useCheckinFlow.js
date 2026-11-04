@@ -91,6 +91,7 @@ import {
   dayWord,
   claimedOn,
   gameSessionOn,
+  importedRowsOn,
   lastSessionBefore,
   noLabelFor,
   occurrenceEntries,
@@ -368,14 +369,12 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
       } else if (kind === 'workout' && x.status === 'ask' && isWorkout(x.tracker)) {
         // One import answers one check-in: any occurrence that day listing
         // it (another check-in asking this tracker too) keeps it.
-        const skip = new Set(claimed)
+        const skip = new Set([...claimed, ...listed])
         for (const r of st.checkinRecords) {
           const o = readOccurrence(r)
           if (o && o.date === date && r.rkey !== rkey) for (const u of o.entries) skip.add(rkeyOfUri(u))
         }
-        found = es
-          .filter((e) => e?.rkey && e.value?.auto === true && e.value?.backfill !== true && e.value?.date === date && !skip.has(e.rkey) && !listed.has(e.rkey))
-          .sort((a, b) => String(a.value?.startedAt || '').localeCompare(String(b.value?.startedAt || '')))
+        found = importedRowsOn(es, date, { exclude: skip })
       }
       for (const e of found) {
         const key = `${x.uri}|${e.rkey}`

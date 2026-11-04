@@ -121,9 +121,11 @@ src/
                         13), and workout.js (a form's workout mode: the
                         sports, the known columns, moving time, a row's
                         figure and the default metrics, P8.5, rule 14),
-                        and route.js (a workout's route: GPX and FIT
-                        reading, the trim, the stored line, its projection
-                        and the import's keys, P8.6, rule 15);
+                        and route.js (a workout's route: the trim, the
+                        stored line, its projection and the import's keys,
+                        P8.6, rule 15) with routeParse.js (the GPX and FIT
+                        readers and a workout's summary, split out so only
+                        the import loads them);
                         metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and
@@ -142,7 +144,7 @@ src/
                         routeFiles.js (Import from a file's reader, P8.6)
                         and routeParse.worker.js, the app's one Web Worker,
                         here and not in utils/ since they touch File and
-                        Worker: the worker wraps the pure utils/route.js
+                        Worker: the worker wraps the pure utils/routeParse.js
   constants/            the kept vocabulary and presets (kinds.js, schemes.js,
                         spaces.js, ...) and app.js: the app's name, short
                         name, tagline and description (D-14)
@@ -327,7 +329,13 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `screens/shared/RouteFigure.jsx`): an SVG line, no map, nothing
     fetched. `route.js` is pure (its only import is `tid.js`, so the edge's
     `api/og.js` imports it too) and frozen with the rule 11 cores
-    (`check-routes`).
+    (`check-routes`), and so is `routeParse.js`, the readers (`parseGpx`,
+    `parseFit`, `summarise`, `sourceIdOf`, `previewWorkouts`; its only import
+    `route.js`), which only the worker and its fallback import, so the app's
+    first chunk never carries them. The public trim never trusts one fix
+    for the door: it drops the bad fixes at either end (`despike`), reads the
+    points in time order and cuts until the line is 500 m as the crow flies
+    from every point of the first and last 10 points and 30 s.
 
 ## Theme
 

@@ -38,7 +38,7 @@
 // ROUTES (P8.6, D-28) are off unless the owner turns them on: `routes:
 // { visibility: 'public' | 'private' }` on the record (absent = off).
 // `routesOf` is the one reading of it; `cleanRoutes` the write's backstop;
-// `importFields` maps an imported workout's figures (utils/route.js#summarise)
+// `importFields` maps an imported workout's figures (utils/routeParse.js#summarise)
 // onto the tracker's columns, `importSportLine` says when a file's workout is
 // another sport, and `routeLabel` names a route's drawing. Where a route goes (the public entry, trimmed,
 // or the private part) is utils/fieldPrivacy.js's; the line itself is
@@ -696,7 +696,7 @@ export function cleanRoutes(substrate, record, { inSpace = false } = {}) {
  * "This isn’t a run." when it names one the app has no words for (a FIT
  * transition). null when it is the tracker's sport, names none, or the
  * tracker's own sport is one this app doesn't know (nothing to compare).
- * `summary` is utils/route.js#summarise's ({ sport, sportNamed }).
+ * `summary` is utils/routeParse.js#summarise's ({ sport, sportNamed }).
  */
 export function importSportLine(t, summary) {
   const own = getSport(storedSportOf(t))
@@ -744,7 +744,7 @@ function importValue(key, col, s) {
 
 /**
  * An imported workout's row (#fieldValue[], in WORKOUT_KEYS order) from its
- * figures in base units (utils/route.js#summarise: distance and elevation in
+ * figures in base units (utils/routeParse.js#summarise: distance and elevation in
  * metres, moving in seconds, hr, hrMax, cadence with its cadenceUnit,
  * calories): only the columns the tracker has on, each at its stored scale
  * (distance 10200.4 m → 10200400), a moving time over MAX_MOVING dropped, a

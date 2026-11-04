@@ -2098,7 +2098,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
           const e = imported(imp, figures)
           // routes: yesterday's evening check-in answers Running with that
           // day's routed run, so its summary draws the route and its post's
-          // card carries the coarse line (done:evening).
+          // card carries the coarse line (done:evening). This is exactly the
+          // state the app writes: opening a check-in after importing that
+          // day's run links it (useCheckinFlow's D-19 effect: an `auto` row,
+          // never a backfill, that no other occurrence of the day lists).
           if (t === running && imp.times.date === dateKey(dayOf(now, 1))) {
             const occ = occurrences.find((o) => o.value.checkin === 'evening' && o.value.date === imp.times.date)
             if (occ) {
