@@ -1698,6 +1698,7 @@ await check('workouts: the shot names (tracker-running-workouts…), names found
 // ------------------------------------------------------ routes (P8.6): routes
 
 const R = await import('../src/utils/route.js')
+const RP = await import('../src/utils/routeParse.js')
 const FX = await import('./preview/fixture.mjs')
 const SB = await import('./preview/fixtures/build.mjs')
 const PART_C = 'to.atpota.tracker.entryPart'
@@ -1719,7 +1720,7 @@ const rtLoop = (sport, row, i) => {
 }
 // That track as Import from a file reads it: written as its GPX and parsed
 // back (route.js#parseGpx), the points storedRoute is given.
-const rtRead1 = (sport, row, i) => R.parseGpx(FX.gpxText({ name: 'x', time: at(now, row[0], row[1], row[2]).toISOString(), type: sport === 'run' ? 'running' : 'cycling', points: rtLoop(sport, row, i) })).workouts[0].points
+const rtRead1 = (sport, row, i) => RP.parseGpx(FX.gpxText({ name: 'x', time: at(now, row[0], row[1], row[2]).toISOString(), type: sport === 'run' ? 'running' : 'cycling', points: rtLoop(sport, row, i) })).workouts[0].points
 // How near a stored line comes to the track's ends: along the path (the
 // least, over every segment of the track within `tol` m of the point, of
 // the distance along the track to the point's projection there, from either
@@ -1872,8 +1873,8 @@ await check('routes: each import is keyed, dated and written as the store’s im
       const n = decodeTid(rkey)
       eq(Number(n >> 10n), start.getTime() * 1000, `${rkey}: its microseconds are the start’s`)
       // The same file, written and read again, keys the same: the rkey is route.js's own.
-      const parsed = R.parseGpx(FX.gpxText({ name: 'x', time: start.toISOString(), type: sport === 'run' ? 'running' : 'cycling', points: rtLoop(sport, row, i) }))
-      const sid = R.sourceIdOf(parsed)
+      const parsed = RP.parseGpx(FX.gpxText({ name: 'x', time: start.toISOString(), type: sport === 'run' ? 'running' : 'cycling', points: rtLoop(sport, row, i) }))
+      const sid = RP.sourceIdOf(parsed)
       eq(rkey, R.importRkey(sid, start.toISOString()), `${rkey}: importRkey(sourceIdOf(parseGpx(…)), startedAt)`)
       eq(Number(n & 0x3ffn), R.hash32(sid) & 0x3ff, `${rkey}: its clock id the source’s hash`)
     })
@@ -2105,30 +2106,30 @@ await check('the sample files (fixtures/build.mjs): deterministic, the committed
   const nowMs = SB.SAMPLE_NOW
   const read = (name) => {
     const buf = readFileSync(`${dir}${name}`)
-    const parsed = R.parseWorkoutFile(name.endsWith('.fit') ? new Uint8Array(buf) : buf.toString('utf8'))
+    const parsed = RP.parseWorkoutFile(name.endsWith('.fit') ? new Uint8Array(buf) : buf.toString('utf8'))
     return parsed.workouts.map((w) => {
-      const s = R.summarise(w, {})
+      const s = RP.summarise(w, {})
       return [s.sport, s.startedAt, Math.round(s.distance / 100) / 10, R.importTimes(s, { now: nowMs }).backfill, R.storedRoute(w.points, 'public') != null]
     })
   }
   eq(read('run-morning.gpx'), [['run', '2026-10-17T08:20:00.000Z', 8.4, false, true]], 'run-morning: one run, 36 hours before, no backfill')
   eq(read('run-archive.gpx'), [['run', '2026-09-18T07:30:00.000Z', 6.4, true, true], ['run', '2026-09-25T07:30:00.000Z', 9, true, true]], 'run-archive: two runs, weeks before, backfill')
   eq(read('rides.fit'), [['ride', '2026-10-17T14:00:00.000Z', 24.6, false, true], ['run', '2026-10-17T15:00:00.000Z', 5.1, false, true]], 'rides.fit: a ride, then a run')
-  const fit = R.parseFit(new Uint8Array(readFileSync(`${dir}rides.fit`)))
-  eq([fit.format, fit.workouts.length, fit.fileId.manufacturer, fit.workouts.map((w) => W.importSportLine({ value: { entryMode: 'workout', sport: 'run', inputMethod: 'form' } }, R.summarise(w)))], ['fit', 2, 255, ['This is a ride.', null]], 'on a run tracker the ride says so, the run doesn’t')
+  const fit = RP.parseFit(new Uint8Array(readFileSync(`${dir}rides.fit`)))
+  eq([fit.format, fit.workouts.length, fit.fileId.manufacturer, fit.workouts.map((w) => W.importSportLine({ value: { entryMode: 'workout', sport: 'run', inputMethod: 'form' } }, RP.summarise(w)))], ['fit', 2, 255, ['This is a ride.', null]], 'on a run tracker the ride says so, the run doesn’t')
   let code = null
   try {
-    R.parseWorkoutFile(readFileSync(`${dir}broken.gpx`, 'utf8'))
+    RP.parseWorkoutFile(readFileSync(`${dir}broken.gpx`, 'utf8'))
   } catch (e) {
     code = e.code
   }
   eq(code, 'damaged', 'broken.gpx: damaged')
   // Every point out at sea, as the fixture's loops are.
-  const pts = R.parseGpx(readFileSync(`${dir}run-morning.gpx`, 'utf8')).workouts[0].points
+  const pts = RP.parseGpx(readFileSync(`${dir}run-morning.gpx`, 'utf8')).workouts[0].points
   ok(pts.every((p) => p.lat > 40 && p.lat < 50 && p.lon < -25 && p.lon > -40), 'synthetic: no address')
   // fixture:<name> at another moment: the same shapes, slid with it.
   const later = SB.sampleFiles(SB.SAMPLE_NOW + 86400000)
-  eq(R.summarise(R.parseGpx(later.get('run-morning.gpx').buffer.toString('utf8')).workouts[0]).startedAt, '2026-10-18T08:20:00.000Z', 'built for a day later: a day later')
+  eq(RP.summarise(RP.parseGpx(later.get('run-morning.gpx').buffer.toString('utf8')).workouts[0]).startedAt, '2026-10-18T08:20:00.000Z', 'built for a day later: a day later')
   const check = spawnSync(process.execPath, [`${dir}build.mjs`, '--check'], { encoding: 'utf8' })
   eq(check.status, 0, `build.mjs --check: ${check.stdout}${check.stderr}`)
 })

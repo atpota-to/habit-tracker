@@ -7,7 +7,8 @@
  * src/services/routeParse.worker.js, here on the main-thread path since node
  * has no Worker). The GPX text and the FIT bytes are built here
  * (route.js#encodeFitForTest). It asserts what the sheet lists (days,
- * figures, the sport's line, Already here by rkey and by the same workout,
+ * figures, the sport's line, newest first, Already here by rkey and by the
+ * same workout (or a row logged by hand on that day at that distance),
  * Already in another tracker, the lines for files that can't be read, what
  * starts checked), what it writes (only the columns the tracker has on, no
  * `value`, the route as the tracker's routes say: none when off, trimmed
@@ -21,9 +22,10 @@ process.env.TZ = 'Europe/London'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import * as R from '../src/utils/route.js'
+import * as RP from '../src/utils/routeParse.js'
 import * as W from '../src/utils/workout.js'
 import * as I from '../src/utils/workoutImport.js'
-import { readWorkoutFiles, sniffFormat } from '../src/services/routeFiles.js'
+import { MAIN_THREAD_MAX_BYTES, readWorkoutFiles, sniffFormat } from '../src/services/routeFiles.js'
 import { previewFile } from '../src/services/routeParse.worker.js'
 import { ROUTES_UNAVAILABLE_NOTE, routePublicWords } from '../src/utils/trackerForm.js'
 import { SPACE_COPY } from '../src/constants/spaces.js'
@@ -126,7 +128,7 @@ function fitSpec({ serialNumber = 3912345678 } = {}) {
     activity: { time: at(5700), sessions: 2 },
   }
 }
-const FIT = R.encodeFitForTest(fitSpec())
+const FIT = RP.encodeFitForTest(fitSpec())
 const FIT_POINTS = fitSpec().records
 
 // A GPX of planned routes (rte, no times): it reads, but nothing in it can be imported.
@@ -181,7 +183,7 @@ await group('pure (architecture rule 10): workoutImport.js imports only utils an
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
   for (const banned of ['document.', 'window.', 'localStorage', 'sessionStorage', 'indexedDB', 'Date.now', 'fetch(', 'Math.random', 'console.', 'Worker']) ok(!code.includes(banned), `never ${banned}`)
   const worker = readFileSync(`${root}src/services/routeParse.worker.js`, 'utf8')
-  eq([...worker.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1]), ['../utils/route.js'], 'the worker imports only the pure model')
+  eq([...worker.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1]), ['../utils/routeParse.js'], 'the worker imports only the pure reader')
   const wcode = worker.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
   for (const banned of ['Date.now', 'new Date(', 'performance.', 'localStorage', 'indexedDB']) ok(!wcode.includes(banned), `the worker never reads ${banned}`)
   const files = readFileSync(`${root}src/services/routeFiles.js`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -232,14 +234,26 @@ await group('readWorkoutFiles (the main-thread path): previews, problems, the or
   let seen = 0
   await readWorkoutFiles([mk(RUN_GPX, 'a.gpx'), mk(FIT, 'b.fit')], { onFile: () => seen++ })
   eq(seen, 2, 'onFile after each')
+  // Too big to read on the page (no worker): refused unread, with its line; the rest keep their answers.
+  const gpxBytes = new TextEncoder().encode(RUN_GPX).length
+  const atLimit = RUN_GPX + ' '.repeat(MAIN_THREAD_MAX_BYTES.gpx - gpxBytes)
+  const overLimit = atLimit + ' '
+  const bigFit = new Uint8Array(MAIN_THREAD_MAX_BYTES.fit + 1)
+  bigFit.set(FIT)
+  const big = await readWorkoutFiles([mk(RUN_GPX, 'run.gpx'), mk(overLimit, 'big-ride.gpx'), mk(atLimit, 'just-fits.gpx'), mk(bigFit, 'big.fit'), mk(FIT, 'rides.fit')], { sport: 'run', routes: 'public' })
+  eq(big.map((f) => [f.name, f.problem ?? null, f.workouts?.length ?? null]), [['run.gpx', null, 1], ['big-ride.gpx', 'too-big', null], ['just-fits.gpx', null, 1], ['big.fit', 'too-big', null], ['rides.fit', null, 2]], 'a GPX past MAIN_THREAD_MAX_BYTES.gpx and a FIT past .fit: too-big; one at the limit reads; the rest keep their own answers, in order')
+  eq(big[2].workouts[0].rkey, out[0].workouts[0].rkey, 'the one at the limit: the same workout')
+  eq(I.importCandidates(running(), big, { now: NOW }).problems, ['Couldn’t read big-ride.gpx: it’s too big to read in this browser.', 'Couldn’t read big.fit: it’s too big to read in this browser.'], 'the sheet’s lines, naming each')
 })
 
 await group('importCandidates: the list, its days, figures and what starts checked', () => {
   const files = filesFor('public')
   const { found, problems } = I.importCandidates(running(), files, { held: new Map(), rows: [], trackersByUri: new Map(), now: NOW })
   eq(found.length, 3, 'three workouts found (the run, and the FIT’s run and ride)')
-  const [run, fitRun, ride] = found
-  eq(run.fileName, 'run.gpx', 'in file order')
+  // Newest first, as History reads: Saturday's run, then Thursday's ride (08:05) and run (07:30).
+  const [run, ride, fitRun] = found
+  eq(found.map((f) => f.fileName), ['run.gpx', 'rides.fit', 'rides.fit'], 'newest first')
+  eq(found.map((f) => f.startedAt), [...found.map((f) => f.startedAt)].sort().reverse(), 'by their start')
   eq(run.day, 'Today', 'the run is today')
   eq(run.label, 'Today', 'its label is the day')
   eq(fitRun.day, 'Thu 15', 'this month: History’s weekday and date')
@@ -254,7 +268,7 @@ await group('importCandidates: the list, its days, figures and what starts check
   ok(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/.test(run.id), 'a valid TID')
   eq(Object.keys(run.route), ['polyline', 'trimmed', 'label'], 'the drawing’s route')
   eq(run.route.label, 'Route of the run today, 10.2 km', 'its accessible name')
-  eq(ride.route.label, 'Route of the ride on Thu 15, 25.12 km', 'a ride found in a run’s file is named a ride')
+  eq(ride.route.label, 'Route of the ride on Thursday, 25.12 km', 'a ride found in a run’s file is named a ride')
   eq(ride.figure, '25.12 km · 59:00 · 25.5 km/h', 'a ride found on Running reads its own speed, not a run’s pace')
   eq(problems, ['Couldn’t read broken.gpx: it’s damaged or incomplete.'], 'the broken file’s line, naming it')
   // Other days.
@@ -279,25 +293,46 @@ await group('importCandidates: Already here (the rkey, the same workout), Alread
   const late = { rkey: 'x', value: { startedAt: '2026-10-17T07:01:30.000Z', fields: [{ key: 'distance', value: 10200000 }] } }
   const far = { rkey: 'y', value: { startedAt: '2026-10-17T07:00:10.000Z', fields: [{ key: 'distance', value: 9800000 }] } }
   const manual = { rkey: 'z', value: { date: '2026-10-17', fields: [{ key: 'distance', value: 10200000 }] } }
-  ;({ found } = I.importCandidates(running(), files, { rows: [late, far, manual], now: NOW }))
-  eq([found[0].note, found[0].checked], [null, true], '90 s off, 4 % off, or a manual row with no start: not the same')
+  ;({ found } = I.importCandidates(running(), files, { rows: [late, far], now: NOW }))
+  eq([found[0].note, found[0].checked], [null, true], '90 s off or 4 % off: not the same')
+  ;({ found } = I.importCandidates(running(), files, { rows: [manual], now: NOW }))
+  eq([found[0].note, found[0].already, found[0].checked, found[0].disabled], ['Already here.', 'here', false, false], 'a row logged by hand (no start) on that day within 2 %: Already here')
+  const manualFar = { rkey: 'w', value: { date: '2026-10-17', fields: [{ key: 'distance', value: 9800000 }] } }
+  const manualDay = { rkey: 'v', value: { date: '2026-10-16', fields: [{ key: 'distance', value: 10200000 }] } }
+  const manualNone = { rkey: 'u', value: { date: '2026-10-17', fields: [{ key: 'moving', value: 3130 }] } }
+  ;({ found } = I.importCandidates(running(), files, { rows: [manualFar, manualDay, manualNone], now: NOW }))
+  eq([found[0].note, found[0].checked], [null, true], 'by hand 4 % off, on another day, or with no distance: not the same')
+  // Batch: the same run in two files under two keys (a re-export: another source id, so another rkey).
+  const twin = { name: 'run-reexport.gpx', workouts: files[0].workouts.map((w) => ({ ...w, rkey: '3mzzzzzzzzzz2', sourceId: 'gpx:deadbeef', summary: { ...w.summary, startedAt: new Date(Date.parse(w.summary.startedAt) + 20000).toISOString(), distance: w.summary.distance * 1.01 } })) }
+  ;({ found } = I.importCandidates(running(), [files[0], twin], { now: NOW }))
+  eq(found.map((f) => [f.fileName, f.note, f.already, f.checked, f.disabled]), [['run-reexport.gpx', null, null, true, false], ['run.gpx', 'Also in run-reexport.gpx.', 'listed', false, false]], 'a re-export beside its original (20 s, 1 %): newest first, the one listed lower reads Also in, unchecked, still pickable')
+  ;({ found } = I.importCandidates(running(), [twin, files[0]], { now: NOW }))
+  eq(found.map((f) => [f.fileName, f.note, f.checked]), [['run-reexport.gpx', null, true], ['run.gpx', 'Also in run-reexport.gpx.', false]], 'the order the files are chosen in doesn’t change it')
+  const sameStart = { ...twin, workouts: twin.workouts.map((w) => ({ ...w, summary: { ...w.summary, startedAt: files[0].workouts[0].summary.startedAt } })) }
+  ;({ found } = I.importCandidates(running(), [files[0], sameStart], { now: NOW }))
+  eq(found.map((f) => [f.fileName, f.note, f.checked]), [['run.gpx', null, true], ['run-reexport.gpx', 'Also in run.gpx.', false]], 'the same start: file order, the later file reads Also in')
+  const notTwin = { ...twin, workouts: twin.workouts.map((w) => ({ ...w, summary: { ...w.summary, distance: w.summary.distance * 1.05 } })) }
+  ;({ found } = I.importCandidates(running(), [files[0], notTwin], { now: NOW }))
+  eq(found.map((f) => f.note), [null, null], '5 % off: two workouts, no notes')
+  const rowsBoth = I.importRows(running(), I.importCandidates(running(), [files[0], twin], { now: NOW }).found.filter((f) => f.checked))
+  eq(rowsBoth.length, 1, 'importRows over what starts checked writes the workout once')
   // The ride's rkey held by Cycling.
   const trackersByUri = new Map([[CYCLING, cycling]])
   ;({ found } = I.importCandidates(running(), files, { held: new Map([[rideRkey, CYCLING], [fitRunRkey, RUNNING]]), rows: [], trackersByUri, now: NOW }))
-  const ride = found[2]
+  const ride = found[1]
   eq([ride.note, ride.already, ride.elsewhereName, ride.checked, ride.disabled], ['Already in Cycling.', 'elsewhere', 'Cycling', false, true], 'held by Cycling: Already in Cycling, disabled (its reason beats the sport’s line)')
-  eq([found[1].note, found[1].checked], ['Already here.', false], 'the FIT run held here')
+  eq([found[2].note, found[2].checked], ['Already here.', false], 'the FIT run held here')
   // An object of rkeys works as the Map does; an unnamed tracker reads "another tracker".
   ;({ found } = I.importCandidates(running(), files, { held: { [rideRkey]: CYCLING }, now: NOW }))
-  eq(found[2].note, 'Already in another tracker.', 'a tracker not loaded: another tracker')
+  eq(found[1].note, 'Already in another tracker.', 'a tracker not loaded: another tracker')
   // The same file chosen twice: listed once.
   ;({ found } = I.importCandidates(running(), [...files, { name: 'run copy.gpx', ...read(RUN_GPX, 'public') }], { now: NOW }))
   eq(found.length, 3, 'the same workout twice is listed once')
   // On Cycling, the FIT's run is the other sport and its ride is the tracker's.
   ;({ found } = I.importCandidates(cycling, [{ name: 'rides.fit', ...read(FIT, 'private', 'ride') }], { now: NOW }))
-  eq(found.map((f) => f.note), ['This is a run.', null], 'on Cycling: the run is the other sport')
-  eq(found[1].figure, '25.12 km · 59:00 · 25.5 km/h', 'a ride reads its speed')
-  eq(found[0].figure, '5.01 km · 29:56 · 5:58 /km', 'a run found on Cycling reads its own pace, not a ride’s speed')
+  eq(found.map((f) => f.note), [null, 'This is a run.'], 'on Cycling, newest first: the ride, then the run, the other sport')
+  eq(found[0].figure, '25.12 km · 59:00 · 25.5 km/h', 'a ride reads its speed')
+  eq(found[1].figure, '5.01 km · 29:56 · 5:58 /km', 'a run found on Cycling reads its own pace, not a ride’s speed')
   // An imperial reader's figures and route name (the record stays in metres).
   const metricRun = I.importCandidates(running(), files, { now: NOW }).found[0]
   setUnitsViewer({ system: 'imperial' })
@@ -336,7 +371,7 @@ await group('importRows: only the columns on, no value, the route as the tracker
   const { found } = I.importCandidates(running(), pub, { now: NOW })
   const rows = I.importRows(running(), found)
   eq(rows.length, 3, 'every picked workout (the caller picks)')
-  const [run, fitRun, ride] = rows
+  const [run, ride, fitRun] = rows
   eq(Object.keys(run), ['rkey', 'startedAt', 'endedAt', 'fields', 'route'], 'a row’s keys')
   eq(run.rkey, found[0].id, 'its rkey')
   eq(run.startedAt, '2026-10-17T07:00:00.000Z', 'its start')
@@ -377,8 +412,8 @@ await group('importRows: only the columns on, no value, the route as the tracker
   ok(I.importRows(space, found).every((r) => !('route' in r)), 'a workout in a space: no route')
   // Disabled ones and ones with no figure are left out; a ride's cadence never goes into a run's spm.
   eq(I.importRows(running(), [{ ...found[0], disabled: true }, found[1]]).map((r) => r.rkey), [found[1].id], 'a disabled one is left out')
-  eq(I.importRows(running('public', ['cadence']), [found[2]]), [], 'a ride’s rpm never fills a run’s spm column: nothing to write')
-  eq(I.importRows(running('public', ['distance', 'moving', 'cadence']), [found[1]])[0].fields.map((f) => f.key), ['distance', 'moving', 'cadence'], 'a run’s cadence (spm) fills it')
+  eq(I.importRows(running('public', ['cadence']), [found[1]]), [], 'a ride’s rpm never fills a run’s spm column: nothing to write')
+  eq(I.importRows(running('public', ['distance', 'moving', 'cadence']), [found[2]])[0].fields.map((f) => f.key), ['distance', 'moving', 'cadence'], 'a run’s cadence (spm) fills it')
   eq(I.importRows({ value: {} }, found), [], 'not a workout: nothing')
   eq(ride.fields.map((f) => f.key), ['distance', 'moving', 'hr'], 'a ride picked into Running writes Running’s columns')
 })
@@ -389,6 +424,13 @@ await group('the words: the title, the legend, the commit, reading, the toast, t
   eq(I.importTitle(workout(RUNNING, 'kayak', ['distance'], null)), 'Import workouts', 'a sport the app doesn’t know')
   eq(I.foundWords(3, running()), '3 runs found', 'the legend')
   eq(I.foundWords(1, running()), '1 run found', 'one')
+  const listed = I.importCandidates(running(), filesFor('public'), { now: NOW }).found
+  eq(I.foundWords(listed, running()), '3 workouts found', 'the list with a ride in it: the neutral noun, never "3 runs"')
+  eq(I.foundWords(listed.filter((f) => !f.note), running()), '2 runs found', 'the list all runs: runs')
+  eq(I.foundWords([{ summary: { sport: null, sportNamed: 'kayaking' } }], running()), '1 workout found', 'a sport the app doesn’t know: workout')
+  eq(I.foundWords([{ summary: { sport: null } }], running()), '1 run found', 'a file that names no sport (most GPX): the tracker’s')
+  const onCycling = I.importCandidates(cycling, [{ name: 'rides.fit', ...read(FIT, 'private', 'ride') }], { now: NOW }).found
+  eq(I.foundWords(onCycling, cycling), '2 workouts found', 'on Cycling, a ride and a run: workouts')
   eq(I.commitWords(2, running()), 'Import 2 runs', 'the commit')
   eq(I.commitWords(1, cycling), 'Import 1 ride', 'one ride')
   eq(I.commitWords(0, running()), 'Import runs', 'none picked (disabled)')
@@ -410,6 +452,7 @@ await group('the words: the title, the legend, the commit, reading, the toast, t
   const words = [
     I.importTitle(running()),
     I.foundWords(2, running()),
+    I.foundWords(listed, running()),
     I.commitWords(2, running()),
     I.readingWords(2),
     I.importedWords(2, running()),

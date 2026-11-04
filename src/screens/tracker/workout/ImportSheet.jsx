@@ -11,7 +11,8 @@
 // note it needs ("This is a ride.", "Already here.", "Already in Cycling.",
 // which starts it unchecked; one already in another tracker can't be picked),
 // and a small drawing of its route when the tracker keeps routes. A file that
-// can't be read says so in a line naming it. At most one privacy sentence:
+// can't be read says so in a line naming it, and the status says it too ("4
+// runs found. Couldn’t read broken.gpx: …"). At most one privacy sentence:
 // what Public means for a route, that routes go to your private space with
 // the not-encrypted sentence, or that none is saved here; routes off say
 // nothing. Cancel · "Import 2 runs" writes the picked ones through the store
@@ -64,7 +65,15 @@ export default function ImportSheet({ open, onClose, trackerUri = null }) {
   }
 
   const privacy = importPrivacyNote(imp.writeState)
-  const status = imp.reading ? readingWords(imp.readingCount) : imp.found.length ? foundWords(imp.found.length, tracker) : ''
+  // Once read, the status says what came of it: what was found, then every
+  // file that couldn't be read ("Couldn’t read broken.gpx: …"), so a read
+  // where nothing was found is said too.
+  const foundLine = imp.found.length ? foundWords(imp.found, tracker) : ''
+  const status = imp.reading
+    ? readingWords(imp.readingCount)
+    : imp.problems.length
+      ? [foundLine && `${foundLine}.`, ...imp.problems].filter(Boolean).join(' ')
+      : foundLine
   const canImport = imp.checkedCount > 0 && !imp.reading && imp.writeState !== 'loading'
 
   const footer = (
@@ -107,13 +116,13 @@ export default function ImportSheet({ open, onClose, trackerUri = null }) {
           <Button variant="secondary" size="sm" icon={<Icons.plus size={16} />} onClick={() => input.current?.click()} disabled={imp.importing} aria-describedby={privacy ? privacyId : undefined}>
             {chooseWords(imp.hasFiles)}
           </Button>
-          {/* What changes out of sight is said (spec §8): reading, then what was found. */}
+          {/* What changes out of sight is said (spec §8): reading, then what was found and what couldn't be read. */}
           <span role="status" className={imp.reading ? s.line : 'sr'}>
             {status}
           </span>
         </div>
         {imp.found.length > 0 && (
-          <CheckboxList legend={foundWords(imp.found.length, tracker)} className={s.list}>
+          <CheckboxList legend={foundLine} className={s.list}>
             {imp.found.map((c) => (
               <Checkbox
                 key={c.id}

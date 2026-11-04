@@ -2,7 +2,7 @@
 // (screens/tracker/workout/ImportSheet.jsx; D-28 decision 4, P8.6).
 //
 // Files chosen are read in memory (services/routeFiles.js#readWorkoutFiles,
-// a Web Worker over utils/route.js) into previews: each workout's figures,
+// a Web Worker over utils/routeParse.js) into previews: each workout's figures,
 // its deterministic rkey and its route in the stored shape for the tracker's
 // routes setting (fieldPrivacy.js#routeVisibility; none where a private route
 // can't be saved here). The previews live in this hook's React state only:

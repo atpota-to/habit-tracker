@@ -1508,8 +1508,9 @@ await group("routes on a workout's page (P8.6)", () => {
     ok(items.every((it, i) => shape(it) === shape(plain[i])), 'every line otherwise as it was without routes')
     ok([0, 2].every((i) => json(Object.keys(items[i])) === json(Object.keys(plain[i]))), "a line with no route keeps its keys: no route key")
     eq(json(items[1].route), json({ polyline: pub.polyline, label: 'Route of the run yesterday, 10 km', private: false }), "yesterday's route, its words")
-    eq(items[3].route.label, 'Route of the run on Tue 13, 10.2 km', "an older day's route: on its day")
+    eq(items[3].route.label, 'Route of the run on Tuesday, 10.2 km', "an older day's route: on its weekday, as every route's name says it")
     eq(items[3].route.polyline, pub.polyline, '…its own line')
+    eq(tp.historyItems(run, [row('3m69aaaaaaa22', '2026-10-09', 10.2, 3130, { route: pub, auto: true, backfill: true })], { now })[0].route.label, 'Route of the run on 9 Oct, 10.2 km', 'a week or more back: its date')
     // ---- the flag: an import reads Imported, a hand log none
     eq(items.map((it) => it.flag).join('|'), '|Imported||Imported', 'imported rows read Imported (auto on a workout, or backfill)')
     eq(tp.historyItems(off, rows, { now }).map((it) => ('route' in it ? 'R' : '-')).join(''), '-R-R', 'routes turned off later: the rows already written still draw theirs')
@@ -1538,9 +1539,9 @@ await group("routes on a workout's page (P8.6)", () => {
     ]
     const rl = tp.latestRoute(ride, rideRows, { now })
     eq(json({ rkey: rl?.entry?.rkey, polyline: rl?.polyline, private: rl?.private }), json({ rkey: '3m6bbbbbbbb22', polyline: priv.polyline, private: true }), "a private route: the part's, marked private")
-    eq(rl.label, 'Route of the ride on Fri 16, 24.3 km', "…a ride's words")
+    eq(rl.label, 'Route of the ride on Friday, 24.3 km', "…a ride's words")
     const rideItems = tp.historyItems(ride, rideRows, { now })
-    eq(json(rideItems[0].route), json({ polyline: priv.polyline, label: 'Route of the ride on Fri 16, 24.3 km', private: true }), "History: the part's route, private")
+    eq(json(rideItems[0].route), json({ polyline: priv.polyline, label: 'Route of the ride on Friday, 24.3 km', private: true }), "History: the part's route, private")
     ok(!('route' in rideItems[1]), '…the row without a part: no route')
     ok(rideItems[0].entry.value.route === undefined, "the joined row's public value carries no route")
     eq(tp.latestRoute(ride, rideRows.map(({ part: _p, ...e }) => e), { now }), null, 'the parts not read: no private route to draw')

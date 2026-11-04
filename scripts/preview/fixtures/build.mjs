@@ -16,7 +16,7 @@
 // Every track is synthetic (fixture.mjs#routeLoop: a closed loop from the
 // same made-up door in the North Atlantic, no address), written by the same
 // GPX writer the routes variant reads its rows from (fixture.mjs#gpxText),
-// and the FIT bytes by route.js#encodeFitForTest (TEST ONLY), so nothing
+// and the FIT bytes by routeParse.js#encodeFitForTest (TEST ONLY), so nothing
 // here is a real person's track. Times are UTC, as a watch writes them.
 //
 // `sampleFiles(now)` builds them for any moment (shoot.mjs's
@@ -35,7 +35,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { ARTBOARD_NOW, ROUTE_HOME, gpxText, routeLoop } from '../fixture.mjs'
-import { encodeFitForTest } from '../../../src/utils/route.js'
+import { encodeFitForTest } from '../../../src/utils/routeParse.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const HOUR = 3600 * 1000

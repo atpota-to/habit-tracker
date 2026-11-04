@@ -22,6 +22,7 @@ import { completionEvents, completionSnapshot } from '../src/utils/completions.j
 import { trackerCsv } from '../src/utils/exportData.js'
 import { readFileSync } from 'node:fs'
 import * as U from '../src/utils/units.js'
+import { findSessionConflicts } from '../src/utils/analytics.js'
 
 let failures = 0
 let checks = 0
@@ -332,6 +333,24 @@ group('time: a double stop follows the sessions as they are now (review blocker)
   ok(T.liveConflicts(stored, 'at://r', [s52]).length === 0, 'one deleted from Today: nothing left to choose, no card')
   ok(T.liveConflicts([], 'at://r', [s40, s52]).length === 0, 'only the stops the store flagged')
   ok(T.liveConflicts(stored, 'at://other', [s40, s52]).length === 0, 'only this tracker')
+})
+
+group('time: a double stop is two time sessions, never two workout rows or matches (P8.6)', () => {
+  const start = at(0, 19, 5)
+  const s40 = { rkey: 'x', value: { date: key(start), value: 35 * 60, startedAt: start.toISOString(), endedAt: at(0, 19, 40).toISOString() } }
+  const s52 = { rkey: 'y', value: { date: key(start), value: 47 * 60, startedAt: start.toISOString(), endedAt: at(0, 19, 52).toISOString() } }
+  const timed = (e) => ({ ...e, value: { ...e.value, trackerKind: 'time' } })
+  const both = findSessionConflicts({ 'at://r': [s40, s52] })
+  ok(both.length === 1 && both[0].sessions.length === 2 && same(both[0].sessions.map((x) => x.rkey), ['x', 'y']), 'two time sessions sharing a start, no trackerKind: one double stop of two')
+  const kinded = findSessionConflicts({ 'at://r': [timed(s40), timed(s52)] })
+  ok(kinded.length === 1 && kinded[0].sessions.length === 2, "…with trackerKind 'time': still one")
+  // Two imported workout rows of one run (a GPX and a FIT): form rows, their fields.
+  const row = (rkey) => ({ rkey, value: { date: key(start), trackerKind: 'dataset', startedAt: start.toISOString(), endedAt: at(0, 19, 57).toISOString(), fields: [{ key: 'distance', value: 10200000 }], auto: true } })
+  ok(same(findSessionConflicts({ 'at://w': [row('a'), row('b')] }), []), 'two dataset rows sharing a start and an end: no conflict')
+  const bare = (rkey) => ({ rkey, value: { date: key(start), startedAt: start.toISOString(), endedAt: at(0, 19, 57).toISOString(), fields: [] } })
+  ok(same(findSessionConflicts({ 'at://w': [bare('a'), bare('b')] }), []), '…a row with fields and no trackerKind: none either')
+  const match = (rkey) => ({ rkey, value: { date: key(start), trackerKind: 'game', startedAt: start.toISOString(), endedAt: at(0, 20, 5).toISOString(), rounds: [] } })
+  ok(same(findSessionConflicts({ 'at://g': [match('m'), match('n')] }), []), 'two game matches sharing a start: none')
 })
 
 group("time: the foot's categories fit one row, or a select (review)", () => {

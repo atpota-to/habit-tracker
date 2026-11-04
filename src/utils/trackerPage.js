@@ -50,6 +50,7 @@ import { measuredChange } from './figureHelpers.js'
 import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
+import { routeDayWords } from './friendsFeed.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -1289,8 +1290,10 @@ function sortNewest(entries) {
  *
  * A workout's row that carries a route (P8.6: the owner's reading,
  * fieldPrivacy.js#routeOf, the part's first) also has `route: { polyline,
- * label, private }`, its drawing's line and name ("Route of the run on Thu
- * 15, 10.2 km"); every other line has no `route` key at all.
+ * label, private }`, its drawing's line and name, its day in a route's words
+ * wherever it is drawn ("Route of the run on Thursday, 10.2 km",
+ * friendsFeed.js#routeDayWords), not the line's "Thu 15"; every other line
+ * has no `route` key at all.
  */
 export function historyItems(tracker, entries = [], { now = new Date(), limit = Infinity } = {}) {
   const substrate = substrateOf(tracker)
@@ -1335,16 +1338,19 @@ export function historyItems(tracker, entries = [], { now = new Date(), limit = 
       text: v.note || '',
       flag: v.backfill || (v.auto && workout) ? 'Imported' : v.auto ? 'Automatic' : '',
       images: Array.isArray(v.images) ? v.images : [],
-      ...(route ? { route: routeItem(tracker, e, route, day) } : {}),
+      ...(route ? { route: routeItem(tracker, e, route, v.date, now) } : {}),
     })
   }
   return out
 }
 
-// A routed row's drawing: its line, its name and whether it is the private one.
-function routeItem(tracker, e, route, day) {
+// A routed row's drawing: its line, its name and whether it is the private
+// one. The name says the day as every route's does (spec §7: "today",
+// "yesterday", the weekday within the week, else "2 Oct"), whatever the
+// line beside it prints.
+function routeItem(tracker, e, route, date, now) {
   const distance = workoutRowReading(tracker, e)?.distanceText || ''
-  return { polyline: route.polyline, label: routeLabel(tracker, { day, distance }), private: routeIsPrivate(e) }
+  return { polyline: route.polyline, label: routeLabel(tracker, { day: routeDayWords(date, now), distance }), private: routeIsPrivate(e) }
 }
 
 /**
@@ -1362,7 +1368,7 @@ export function latestRoute(tracker, entries = [], { now = new Date() } = {}) {
     if (!v.date) continue
     const route = routeOf(e)
     if (!route) continue
-    const { polyline, label, private: priv } = routeItem(tracker, e, route, dayWords(v.date, now))
+    const { polyline, label, private: priv } = routeItem(tracker, e, route, v.date, now)
     return { entry: e, polyline, label, private: priv }
   }
   return null

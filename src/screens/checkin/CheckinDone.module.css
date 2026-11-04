@@ -142,15 +142,38 @@
   flex: none;
 }
 
-/* A workout's answer with a route (D-28): the reading, then the route as a
-   thumbnail under it at the row's right, so the value is never wider than
-   its reading (the name keeps its room) and the row grows to hold it. */
+/* A workout's answer with a route (D-28): the reading on the name's line,
+   then the route as a thumbnail under it at the row's right, so the value is
+   never wider than its reading (the name keeps its room) and the row grows
+   to hold it. The row's parts sit on its first 52px line, centred on it as
+   every other answer's are, rather than on the taller row's middle: the
+   tile and the name each in a box of that line, the chevron at its middle,
+   the reading's first line at its middle. */
+.row:has(.withRoute) > :first-child {
+  --line: 52px;
+  align-items: flex-start;
+}
+
+.row:has(.withRoute) > :first-child > :nth-child(1) {
+  min-height: var(--line);
+  align-items: center;
+}
+
+.row:has(.withRoute) > :first-child > :nth-child(2) {
+  min-height: var(--line);
+  justify-content: center;
+}
+
+.row:has(.withRoute) > :first-child > svg:last-child {
+  margin-top: calc((var(--line) - 16px) / 2);
+}
+
 .withRoute {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
-  padding: 8px 0;
+  gap: 4px;
+  padding: calc((var(--line, 52px) - var(--lh-row-sm)) / 2) 0 8px;
 }
 
 .route {

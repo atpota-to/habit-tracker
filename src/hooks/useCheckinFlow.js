@@ -21,7 +21,9 @@
 //   editTimeEntry), so the entry keeps its URI, note, createdAt and
 //   visibility. An amount is always the day's total (spec §5).
 // - Links what happened elsewhere (D-19): a clock started on a card and
-//   stopped anywhere, a game played on its page that day.
+//   stopped anywhere, a game played on its page that day, a workout
+//   imported from a file that day (P8.6: so the summary draws its route and
+//   the card isn't asked again, inviting the run twice).
 // - Keeps the last action as an undo plan: Undo reverts the entry write (the
 //   day's previous entry put back, appended entries deleted, an edit put
 //   back, a clock just started cancelled and the one it stopped restored, a
@@ -78,6 +80,7 @@ import { isMeasured } from '../utils/figures.js'
 import { typedToStored } from '../utils/figureHelpers.js'
 import { privateInputLocks } from '../utils/fieldPrivacy.js'
 import { lockedOnce } from '../utils/rowLocks.js'
+import { isWorkout } from '../utils/workout.js'
 import { dayKey, isPaused, normalizeSchedule, readOccurrence } from '../utils/checkin.js'
 import { useMinute } from './useMinute.js'
 import {
@@ -322,6 +325,9 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
     for (const x of sequence) {
       if (x.status !== 'answered') continue
       const es = occurrenceEntries(occ, x.tracker, st.entriesByTracker[x.uri] || [])
+      // A workout imported from a file and linked (below) was never written
+      // here: its Undo would delete the import.
+      if (substrateOf(x.tracker) !== 'number' && es.some((e) => e?.value?.auto === true)) continue
       const at = Math.max(0, ...es.map((e) => Date.parse(e.value?.createdAt || '') || 0))
       if (!at || at < started) continue
       if (!best || at > best.at) best = { x, at, es }
@@ -339,7 +345,11 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
 
   // What happened elsewhere, linked to this occurrence (D-19): a session of a
   // clock started on a card (it may have been stopped from the running-clock
-  // strip or another device), and a game played on its page that day.
+  // strip or another device), a game played on its page that day, and the
+  // workouts imported from a file that day (P8.6: `auto` rows, never an
+  // archive's `backfill`; every one no other occurrence of the day lists,
+  // oldest first, as the card's own rows would be). A workout logged by hand
+  // on its page is left to the card, as before.
   const linked = useRef(new Set())
   useEffect(() => {
     if (phase !== 'ready' || !occ || !rkey || busy) return
@@ -348,17 +358,31 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
     for (const x of sequence) {
       const kind = cardKindFor(x.tracker)
       const es = st.entriesByTracker[x.uri] || []
-      let e = null
+      let found = []
       if (kind === 'time' && x.status === 'answered') {
         const mine = occurrenceEntries(occ, x.tracker, es)
-        if (mine.length === 1 && !listed.has(mine[0].rkey)) e = mine[0]
+        if (mine.length === 1 && !listed.has(mine[0].rkey)) found = [mine[0]]
       } else if (kind === 'game' && x.status === 'ask') {
-        e = gameSessionOn(es, date, { exclude: claimed })
+        const e = gameSessionOn(es, date, { exclude: claimed })
+        if (e) found = [e]
+      } else if (kind === 'workout' && x.status === 'ask' && isWorkout(x.tracker)) {
+        // One import answers one check-in: any occurrence that day listing
+        // it (another check-in asking this tracker too) keeps it.
+        const skip = new Set(claimed)
+        for (const r of st.checkinRecords) {
+          const o = readOccurrence(r)
+          if (o && o.date === date && r.rkey !== rkey) for (const u of o.entries) skip.add(rkeyOfUri(u))
+        }
+        found = es
+          .filter((e) => e?.rkey && e.value?.auto === true && e.value?.backfill !== true && e.value?.date === date && !skip.has(e.rkey) && !listed.has(e.rkey))
+          .sort((a, b) => String(a.value?.startedAt || '').localeCompare(String(b.value?.startedAt || '')))
       }
-      const key = e ? `${x.uri}|${e.rkey}` : null
-      if (!key || linked.current.has(key)) continue
-      linked.current.add(key)
-      answerOccurrence(rkey, x.uri, { entryRkey: e.rkey })
+      for (const e of found) {
+        const key = `${x.uri}|${e.rkey}`
+        if (linked.current.has(key)) continue
+        linked.current.add(key)
+        answerOccurrence(rkey, x.uri, { entryRkey: e.rkey })
+      }
     }
   }, [phase, occ, occValue, rkey, busy, sequence, st.entriesByTracker, st.checkinRecords, id, date])
 

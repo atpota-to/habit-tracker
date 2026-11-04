@@ -27,19 +27,20 @@
 // Everything is deterministic: same `did` + same `now` (+ same `variant`) ⇒
 // byte-identical output.
 //
-// Plain Node with two app imports, both pure (no browser API): the workouts
+// Plain Node with three app imports, all pure (no browser API): the workouts
 // variant takes its columns and metrics from src/utils/workout.js itself, so
 // its records are exactly what New tracker writes for a sport, and the
 // routes variant reads its synthetic tracks and keys its imports through
-// src/utils/route.js itself (parseGpx, sourceIdOf, importRkey, importTimes,
-// storedRoute), so each routed row is exactly what Import from a file writes
-// for that track. Everything else the app defines (the device keys, the
-// units table, fieldPrivacy.js's join) is a copy, checked by
-// check-preview-social.mjs.
+// src/utils/routeParse.js and route.js themselves (parseGpx, summarise,
+// sourceIdOf; importRkey, importTimes, storedRoute), so each routed row is
+// exactly what Import from a file writes for that track. Everything else the
+// app defines (the device keys, the units table, fieldPrivacy.js's join) is
+// a copy, checked by check-preview-social.mjs.
 
 import { createHash } from 'node:crypto'
 import { defaultMetrics, workoutColumns } from '../../src/utils/workout.js'
-import { importRkey, importTimes, parseGpx, pathDistance, sourceIdOf, storedRoute, summarise } from '../../src/utils/route.js'
+import { importRkey, importTimes, pathDistance, storedRoute } from '../../src/utils/route.js'
+import { parseGpx, sourceIdOf, summarise } from '../../src/utils/routeParse.js'
 
 export const NS = 'to.atpota.tracker'
 export const C = {
@@ -791,11 +792,12 @@ function workoutFields(columns, [km, moving, ...rest]) {
 // A private space, and their newest rows before today imports, each from a
 // synthetic GPX track. A track is made here (routeLoop), written as a GPX
 // file (gpxText, the same writer the sample files under fixtures/ use), read
-// back through route.js#parseGpx and keyed, dated and trimmed by route.js
-// itself (sourceIdOf, importRkey, importTimes, storedRoute), so a routed row
-// is what Import from a file writes for that file, and its route is only
-// ever storedRoute's (never a polyline made by hand). The full track never
-// leaves this module: only the stored route reaches a record.
+// back through routeParse.js#parseGpx and keyed, dated and trimmed as the
+// import does (sourceIdOf, then route.js's importRkey, importTimes and
+// storedRoute), so a routed row is what Import from a file writes for that
+// file, and its route is only ever storedRoute's (never a polyline made by
+// hand). The full track never leaves this module: only the stored route
+// reaches a record.
 
 /** How far each end of a public route is cut (route.js ROUTE_TRIM_METRES; check-preview-social asserts they agree). */
 export const ROUTE_TRIM = 500
@@ -953,7 +955,7 @@ const ROUTE_CACHE = new Map()
 /**
  * One synthetic workout imported as Import from a file would: the loop
  * (routeLoop(seed, metres, …) from `home`), written as a GPX file (gpxText:
- * a watch's name for it, its sport's trk type), read back with route.js's
+ * a watch's name for it, its sport's trk type), read back with routeParse.js's
  * parseGpx and summarised, keyed (sourceIdOf, importRkey) and dated
  * (importTimes, imported `importedAfter` ms after it ended: 12 minutes, so
  * no backfill), its route storedRoute's for `visibility` ('public': the

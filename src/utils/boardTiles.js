@@ -50,6 +50,7 @@ import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure as workoutRowFigure, rowReading as workoutRowReading, sportOf } from './workout.js'
 import { routeOf } from './fieldPrivacy.js'
+import { routeDayWords } from './friendsFeed.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -507,7 +508,8 @@ function workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base
   const day = dayWord(last.date, now)
   // With routes on (P8.6), the newest row's route (the owner's, a private
   // one from its part) is the tile's drawing in place of the rows; the
-  // summary's words stay the rows'.
+  // summary's words stay the rows'. Its name says the day as every route's
+  // does (friendsFeed.js#routeDayWords: "on 9 Oct", never the locale's date).
   const newest = last.rows[last.rows.length - 1]
   const route = routesOf(tracker) ? routeOf(newest) : null
   return {
@@ -520,7 +522,7 @@ function workoutTile(tracker, entries, { name, now, weekOffset, ctx, scope, base
     chart: {
       when: capWord(day),
       rows,
-      ...(route ? { route: { polyline: route.polyline, label: routeLabel(tracker, { day, distance: workoutRowReading(tracker, newest)?.distanceText || '' }) } } : {}),
+      ...(route ? { route: { polyline: route.polyline, label: routeLabel(tracker, { day: routeDayWords(last.date, now), distance: workoutRowReading(tracker, newest)?.distanceText || '' }) } } : {}),
     },
     summary: `${name}, ${said}. Last ${sport.noun} ${day}: ${rows.join(', ')}`,
   }

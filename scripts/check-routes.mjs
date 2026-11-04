@@ -3,8 +3,9 @@
  * check-routes — a workout's route and its GPX and FIT import (D-28, P8.6):
  * every export of src/utils/route.js (the encoded polyline, simplify, the
  * trim, the stored route, the OG card's coarse line, the drawing's
- * projection, the GPX and FIT readers, a workout's summary, the import's
- * source id and rkey) and the route parts of src/utils/workout.js (routesOf,
+ * projection, the import's rkey) and of src/utils/routeParse.js (the GPX
+ * and FIT readers, a workout's summary, its source id), read here as one
+ * namespace `R`, and the route parts of src/utils/workout.js (routesOf,
  * cleanRoutes, importFields, importSportLine, routeLabel). The GPX text and
  * the FIT bytes are built here; the trim is measured on the DECODED stored
  * string against the original track, along the path and as the crow flies.
@@ -15,7 +16,8 @@ process.env.TZ = 'Europe/London'
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import * as R from '../src/utils/route.js'
+import * as RG from '../src/utils/route.js'
+import * as RP from '../src/utils/routeParse.js'
 import * as W from '../src/utils/workout.js'
 import { tidFrom, generateTid } from '../src/utils/tid.js'
 
@@ -56,6 +58,8 @@ function group(name, fn) {
 }
 
 const root = fileURLToPath(new URL('..', import.meta.url))
+// route.js and routeParse.js as one namespace (no name is in both: asserted below).
+const R = { ...RG, ...RP }
 const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.${n}.json`, 'utf8'))
 
 // ---- building tracks -------------------------------------------------------------------
@@ -251,13 +255,17 @@ function pausedRun() {
 
 // ---- the record ---------------------------------------------------------------------------
 
-group('pure (architecture rule 10): route.js imports only tid.js, and tid.js nothing', () => {
+group('pure (architecture rule 10): route.js imports only tid.js, routeParse.js only route.js, and tid.js nothing', () => {
+  const importsOf = (src) => [...src.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1])
   const src = readFileSync(`${root}src/utils/route.js`, 'utf8')
-  const imports = [...src.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1])
-  eq(imports, ['./tid.js'], 'route.js imports')
-  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
-  for (const banned of ['document.', 'window.', 'DOMParser', 'localStorage', 'sessionStorage', 'indexedDB', 'Date.now', 'new Date()', 'fetch(', 'crypto.subtle', 'Math.random', 'console.']) {
-    ok(!code.includes(banned), `route.js never uses ${banned}`)
+  const parseSrc = readFileSync(`${root}src/utils/routeParse.js`, 'utf8')
+  eq(importsOf(src), ['./tid.js'], 'route.js imports')
+  eq(importsOf(parseSrc), ['./route.js'], 'routeParse.js imports')
+  for (const [file, text] of [['route.js', src], ['routeParse.js', parseSrc]]) {
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    for (const banned of ['document.', 'window.', 'DOMParser', 'localStorage', 'sessionStorage', 'indexedDB', 'Date.now', 'new Date()', 'fetch(', 'crypto.subtle', 'Math.random', 'console.']) {
+      ok(!code.includes(banned), `${file} never uses ${banned}`)
+    }
   }
   const tid = readFileSync(`${root}src/utils/tid.js`, 'utf8')
   eq([...tid.matchAll(/^import .* from '([^']+)'/gm)].length, 0, 'tid.js imports nothing (api/og.js can bundle route.js at the edge)')
@@ -267,11 +275,30 @@ group('pure (architecture rule 10): route.js imports only tid.js, and tid.js not
     for (const name of readdirSync(dir, { withFileTypes: true })) {
       const p = `${dir}/${name.name}`
       if (name.isDirectory()) walk(p)
-      else if (/\.(jsx?|mjs)$/.test(name.name) && !p.endsWith('/utils/route.js') && readFileSync(p, 'utf8').includes('encodeFitForTest')) callers.push(p)
+      else if (/\.(jsx?|mjs)$/.test(name.name) && !p.endsWith('/utils/routeParse.js') && readFileSync(p, 'utf8').includes('encodeFitForTest')) callers.push(p)
     }
   }
   walk(`${root}src`)
   eq(callers, [], 'nothing in src/ calls encodeFitForTest')
+})
+
+group('the split: the readers in routeParse.js, only the import loads them', () => {
+  const PARSER = ['FILE_PROBLEMS', 'FIT_EPOCH', 'encodeFitForTest', 'fileProblemLine', 'importProblem', 'parseFit', 'parseGpx', 'parseWorkoutFile', 'previewWorkouts', 'sourceIdOf', 'sportFromFit', 'summarise']
+  eq(Object.keys(RP).sort(), PARSER, "routeParse.js's exports")
+  eq(Object.keys(RG).filter((k) => k in RP), [], 'no name is in both')
+  for (const k of ['hash32', 'importRkey', 'importTimes', 'sameWorkout', 'sameDistance', 'storedRoute', 'despike', 'inTimeOrder', 'haversine', 'pathDistance', 'projectRoute', 'coarseRoute']) ok(typeof RG[k] === 'function', `route.js keeps ${k}`)
+  // Who imports the readers: only the import's worker, its fallback and its sheet's model.
+  const importers = []
+  const walk = (dir) => {
+    for (const name of readdirSync(dir, { withFileTypes: true })) {
+      const p = `${dir}/${name.name}`
+      if (name.isDirectory()) walk(p)
+      else if (/\.(jsx?|mjs)$/.test(name.name) && /^import .* from '[^']*routeParse\.js'/m.test(readFileSync(p, 'utf8'))) importers.push(p.slice(root.length))
+    }
+  }
+  walk(`${root}src`)
+  walk(`${root}api`)
+  eq(importers.sort(), ['src/services/routeFiles.js', 'src/services/routeParse.worker.js', 'src/utils/workoutImport.js'], 'what imports routeParse.js')
 })
 
 
@@ -292,7 +319,8 @@ group('the constants and their parity with the lexicons', () => {
   eq(R.FIT_EPOCH, 631065600, 'the FIT epoch (1989-12-31)')
   ok(/\.gpx/.test(R.IMPORT_ACCEPT) && /\.fit/.test(R.IMPORT_ACCEPT), 'the file input takes .gpx and .fit')
   ok(Object.isFrozen(R.FILE_PROBLEMS), 'FILE_PROBLEMS is frozen')
-  eq(Object.keys(R.FILE_PROBLEMS), ['unknown', 'damaged', 'empty'], 'the three ways a file fails')
+  eq(Object.keys(R.FILE_PROBLEMS), ['unknown', 'damaged', 'empty', 'too-big'], 'the four ways a file fails')
+  eq(R.fileProblemLine('big.gpx', 'too-big'), 'Couldn’t read big.gpx: it’s too big to read in this browser.', 'a file too big to read off the page')
 })
 
 group('positions, haversine and pathDistance', () => {
