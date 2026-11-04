@@ -35,12 +35,21 @@
 // and prints in the viewer's units (`opts.system`, `opts.owner` override the
 // units viewer, as everywhere).
 //
+// ROUTES (P8.6, D-28) are off unless the owner turns them on: `routes:
+// { visibility: 'public' | 'private' }` on the record (absent = off).
+// `routesOf` is the one reading of it; `cleanRoutes` the write's backstop;
+// `importFields` maps an imported workout's figures (utils/route.js#summarise)
+// onto the tracker's columns. Where a route goes (the public entry, trimmed,
+// or the private part) is utils/fieldPrivacy.js's; the line itself is
+// utils/route.js's.
+//
 // Pure (architecture rule 10). It must not import trackerMetrics.js,
 // dataset.js, trackerDraft.js, trackerForm.js, constants/onboardingPresets.js
 // or areas.js, which build on it; utils/units.js must not import it either.
-// scripts/check-workouts.mjs asserts it.
+// scripts/check-workouts.mjs asserts it (and scripts/check-routes.mjs the
+// route parts). Frozen after P8.6's core.
 
-import { fromStored } from './scale.js'
+import { fromStored, toStored } from './scale.js'
 import { formatNum } from './format.js'
 import { clockText, parseClock } from './duration.js'
 import { measuredFigureStored } from './figures.js'
@@ -640,4 +649,85 @@ export function weeklyDistanceGoal(sport, system = viewerSystem()) {
     scope: 'current',
     targetValue: Math.round(metres * 1000),
   }
+}
+
+// ---- routes and imports (P8.6) ----------------------------------------------------------
+
+/** Where a workout's routes may go (the lexicon's #routeSettings knownValues; absent = off). */
+export const ROUTE_VISIBILITIES = Object.freeze(['public', 'private'])
+
+/**
+ * A workout's routes setting: 'public', 'private', or null (off: no
+ * `routes`, one this app doesn't know, or a tracker that isn't a workout).
+ * Takes what isWorkout takes (a store record, a bare value, a draft's
+ * config). It knows nothing of spaces: utils/fieldPrivacy.js#routeVisibility
+ * is the effective reading (null in a space), which every privacy decision
+ * reads; this is the stored setting a settings screen shows.
+ */
+export function routesOf(t) {
+  if (!isWorkout(t)) return null
+  const v = modeHolder(t).routes?.visibility
+  return ROUTE_VISIBILITIES.includes(v) ? v : null
+}
+
+/**
+ * A tracker record's `routes` made fit to write (DELETES ONLY, never adds):
+ * kept only on a workout (substrate 'dataset', entryMode 'workout') outside
+ * a space with a visibility it knows, as exactly { visibility }; dropped
+ * everywhere else (a key whose value is undefined included). The same record
+ * when there is nothing to drop. Run it after the entryMode lock.
+ */
+export function cleanRoutes(substrate, record, { inSpace = false } = {}) {
+  if (!isObj(record) || !('routes' in record)) return record
+  const r = record.routes
+  const v = isObj(r) ? r.visibility : undefined
+  if (substrate === 'dataset' && record.entryMode === 'workout' && !inSpace && ROUTE_VISIBILITIES.includes(v)) {
+    return Object.keys(r).length === 1 ? record : { ...record, routes: { visibility: v } }
+  }
+  const { routes: _routes, ...rest } = record
+  return rest
+}
+
+const realOf = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
+
+// One imported figure for a column, as the record stores it, or null when
+// the summary doesn't hold it or the column isn't the workout's own shape
+// (its fixed type and unit: never write a figure under another unit).
+function importValue(key, col, s) {
+  const def = FIELD_BY_KEY.get(key)
+  if ((col.type || 'number') !== def.type) return null
+  const scale = Number.isInteger(col.scale) ? col.scale : def.scale
+  const unit = key === 'cadence' ? s.cadenceUnit : def.unit
+  if (!unit || col.unit !== unit) return null
+  const real = realOf(key === 'cadence' ? s.cadence : s[key])
+  if (real == null) return null
+  if (key === 'elevation' ? real < 0 : !(real > 0)) return null
+  if (key === 'moving') {
+    const secs = Math.round(real)
+    return secs > 0 && secs <= MAX_MOVING ? toStored(secs, scale) : null
+  }
+  return toStored(real, scale)
+}
+
+/**
+ * An imported workout's row (#fieldValue[], in WORKOUT_KEYS order) from its
+ * figures in base units (utils/route.js#summarise: distance and elevation in
+ * metres, moving in seconds, hr, hrMax, cadence with its cadenceUnit,
+ * calories): only the columns the tracker has on, each at its stored scale
+ * (distance 10200.4 m → 10200400), a moving time over MAX_MOVING dropped, a
+ * cadence only into a column of its unit (a ride's rpm never into a run's
+ * spm), nothing the summary doesn't hold. Never a `value` key (R15). [] for
+ * a tracker that isn't a workout.
+ */
+export function importFields(t, summary) {
+  if (!isWorkout(t) || !isObj(summary)) return []
+  const cols = (modeHolder(t).fields || []).filter(isObj)
+  const out = []
+  for (const key of WORKOUT_KEYS) {
+    const col = cols.find((f) => f.key === key)
+    if (!col) continue
+    const v = importValue(key, col, summary)
+    if (v != null) out.push({ key, value: v })
+  }
+  return out
 }

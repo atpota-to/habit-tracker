@@ -169,6 +169,51 @@ function fail(what) {
   if (!same(game?.enum, ['generic', 'cricket'])) fail('game: entryMode must stay its own enum (generic, cricket)')
   if (ok) console.log('✓ dataset entryMode (generic, workout) and sport (run, ride, swim, walk, hike, row); the challenge template matches')
 }
+// Routes (D-28, P8.6): a workout's `routes` setting (#routeSettings, absent =
+// off) on the dataset alone; the entry's #route, a simplified line and the
+// metres trimmed, NOTHING else (never the full track); the private part's
+// route refs the entry's; the challenge's #template never carries routes, so
+// a clone starts with them off.
+{
+  let ok = true
+  const bad = (what) => {
+    fail(what)
+    ok = false
+  }
+  const entry = readLexicon('entry')?.defs || {}
+  const route = entry.route
+  const rp = route?.properties || {}
+  if (route?.type !== 'object' || !(route.required || []).includes('polyline')) bad('entry: #route must be an object requiring polyline')
+  if (rp.polyline?.type !== 'string' || !(rp.polyline?.maxLength >= 7200)) bad('entry: #route.polyline must be a string with maxLength at least 7200 (600 points at 12 characters)')
+  if (rp.trimmed?.type !== 'integer' || rp.trimmed?.minimum !== 0) bad('entry: #route.trimmed must be an integer with minimum 0')
+  if (JSON.stringify(Object.keys(rp).sort()) !== JSON.stringify(['polyline', 'trimmed'])) bad(`entry: #route takes only polyline and trimmed, never the full track: no times, elevation or heart rate (found ${Object.keys(rp).join(', ')})`)
+  const er = entry.main?.record?.properties?.route
+  if (er?.type !== 'ref' || er?.ref !== '#route') bad('entry: record.properties.route must be a ref to #route')
+  const part = readLexicon('entryPart')?.defs?.main?.record || {}
+  if (part.properties?.route?.type !== 'ref' || part.properties?.route?.ref !== 'to.atpota.tracker.entry#route') bad('entryPart: record.properties.route must be a ref to to.atpota.tracker.entry#route')
+  if (!(part.required || []).includes('fields')) bad('entryPart: fields stays required (a part holding only a route writes fields: [])')
+  if ((part.required || []).includes('route')) bad('entryPart: route is optional')
+  const ds = readLexicon('dataset')?.defs || {}
+  const dr = ds.main?.record?.properties?.routes
+  if (dr?.type !== 'ref' || dr?.ref !== '#routeSettings') bad('dataset: record.properties.routes must be a ref to #routeSettings')
+  const rs = ds.routeSettings
+  const vis = rs?.properties?.visibility
+  if (rs?.type !== 'object' || !(rs.required || []).includes('visibility')) bad('dataset: #routeSettings must be an object requiring visibility')
+  if (vis?.type !== 'string' || JSON.stringify(vis?.knownValues) !== JSON.stringify(['public', 'private'])) bad('dataset: #routeSettings.visibility must be a string with knownValues public, private')
+  else if (vis.enum !== undefined || vis.default !== undefined) bad('dataset: #routeSettings.visibility takes no enum and no default (absent routes = off; knownValues stays open)')
+  const props = Object.keys(ds.main?.record?.properties || {})
+  if (props.indexOf('routes') !== props.indexOf('sport') + 1) bad('dataset: routes sits right after sport')
+  for (const n of ['number', 'time', 'list', 'game', 'project']) {
+    const doc = readLexicon(n)
+    if (doc?.defs?.main?.record?.properties?.routes || doc?.defs?.routeSettings) bad(`${n}: carries routes, which only a workout (a dataset) takes`)
+  }
+  for (const n of ['number', 'time', 'list', 'dataset', 'game', 'project', 'challenge']) {
+    if (readLexicon(n)?.defs?.route) bad(`${n}: defines #route, which only the entry defines`)
+  }
+  const tpl = readLexicon('challenge')?.defs?.template?.properties || {}
+  if (tpl.routes || tpl.route) bad('challenge: #template never carries routes (a clone starts with them off)')
+  if (ok) console.log('✓ routes: dataset #routeSettings (public, private; absent = off), entry #route (polyline, trimmed; nothing else), the part refs it, no template carries it')
+}
 // Areas (D-27, P8.4): an area's private part (`folderPart`, only in the
 // personal space) holds its whole order; the public folder never names it.
 {

@@ -62,9 +62,24 @@
 // (`challengeCountProblem`), and a challenge's template never carries
 // column visibility (`stripForTemplate`).
 //
+// ROUTES (P8.6, D-28). A workout whose routes are on keeps each workout's
+// route by its tracker's setting, in effect `routeVisibility` (workout.js's
+// routesOf, null in a space: routes aren't offered there). Public: in the
+// public entry (`route`, trimmed by utils/route.js#storedRoute). Private:
+// in the row's part (`route` beside its `fields`, which a part holding only
+// a route writes as []), never in the entry. `splitRow`'s `route` option and
+// `partFor`'s place it; an edit never moves a route (`resplitRow` keeps a
+// part that holds one); joining puts NOTHING of the part's route into
+// `row.value`: `row.value.route` is only ever the public entry's own, the
+// owner reads `routeOf(row)` (the part's first), a broadcast surface
+// `broadcastRoute` and someone else `viewerRoute`, both only while the
+// tracker's routes are Public in effect, as a column made private later
+// stays off them. `refusesEntryRoute` is the store's enqueue backstop.
+//
 // Pure (architecture rule 10): no state, hooks, ui or app; `now` is a
 // parameter. Frozen after P8.3's core with units.js, figures.js and
-// trackerMetrics.js. scripts/check-private-fields.mjs asserts it.
+// trackerMetrics.js, and again after P8.6's with route.js and workout.js.
+// scripts/check-private-fields.mjs asserts it.
 
 import { TRACKER_COLLECTIONS, buildAtUri } from '../services/trackerService.js'
 import { SPACE_TYPES, PERSONAL_SKEY } from '../constants/spaces.js'
@@ -72,6 +87,8 @@ import { buildSpaceRecordUri, isSpaceUri, parseSpaceUri, rkeyOfUri, spaceOfUri }
 import { astVars, fieldScalesOf, rollupAstsFor } from './dataset.js'
 import { metricProblem, suggestedLabel } from './trackerMetrics.js'
 import { substrateOf } from '../constants/kinds.js'
+import { routesOf } from './workout.js'
+import { isPublicRoute, isRouteShape } from './route.js'
 
 // ---- the vocabulary ------------------------------------------------------------------
 
@@ -98,6 +115,12 @@ export const FIELD_PRIVACY_NOTES = Object.freeze({
 export const PRIVATE_LOCK_WORDS = Object.freeze({
   unavailable: 'Kept in your private space, which isn’t available here.',
   loading: 'Kept in your private space, which hasn’t loaded yet.',
+})
+
+/** Why a private route isn't saved, or can't be shown yet (`routeHold`, `splitRow`'s `routeDropped`). */
+export const ROUTE_HOLD_WORDS = Object.freeze({
+  unavailable: 'Routes are kept in your private space, which isn’t available here, so no route is saved.',
+  loading: 'Routes are kept in your private space, which hasn’t loaded yet.',
 })
 
 /** The private part's collection (only ever in the owner's personal space). */
@@ -197,6 +220,30 @@ export function hasPrivateColumns(tracker) {
 }
 
 /**
+ * Where a workout's routes go IN EFFECT: 'public' (the public entry, trimmed),
+ * 'private' (the row's part) or null (off, not a workout, or a tracker in a
+ * space, where routes aren't offered). Every route decision reads this.
+ */
+export function routeVisibility(tracker) {
+  if (inSpace(tracker)) return null
+  return routesOf(tracker)
+}
+
+/** Does a workout keep its routes in the personal space (its parts)? */
+export function hasPrivateRoutes(tracker) {
+  return routeVisibility(tracker) === 'private'
+}
+
+/**
+ * May a row of this tracker have a part (a private column, or private
+ * routes)? What a blind part delete and a cascade key on; hasPrivateColumns
+ * stays the columns' alone (History, metric tiles and exports read it).
+ */
+export function writesParts(tracker) {
+  return hasPrivateColumns(tracker) || hasPrivateRoutes(tracker)
+}
+
+/**
  * What a column's Who can see it offers, in order: `[{ id, word,
  * unavailable? }]`, the lexicon values with the tracker's words. Public only
  * on a public tracker; Off your profile always; A private space where spaces
@@ -253,8 +300,37 @@ export function fieldOnBroadcast(tracker, field) {
  * keeps the value of a column that is gone from the schema in the part, so a
  * deleted private column's value never moves public. Order is kept within
  * each side.
+ *
+ * `route` (a NEW row's route, from utils/route.js#storedRoute; only when the
+ * option is given, and not null, does the result gain a key) is placed by the
+ * tracker's routes in effect: `entryRoute` when they are Public and the route
+ * is trimmed (isPublicRoute), `partRoute` when they are private and the part
+ * can be written (`partWritable`, the caller's: the personal space is known
+ * here), else `routeDropped`: 'off', 'space', 'untrimmed' (a public setting
+ * and a route that isn't trimmed: never written public), 'unavailable' (a
+ * private setting where the part can't be written: no route anywhere,
+ * ROUTE_HOLD_WORDS.unavailable says so) or 'invalid' (not a route's shape,
+ * a full track's keys included). The route given is copied to exactly
+ * { polyline, trimmed? }.
  */
-export function splitRow(tracker, fields, { partKeys = null } = {}) {
+export function splitRow(tracker, fields, { partKeys = null, route, partWritable = true } = {}) {
+  const split = splitFields(tracker, fields, partKeys)
+  if (route == null) return split
+  return { ...split, ...routeSplit(tracker, route, partWritable) }
+}
+
+const routeCopy = (r) => (r.trimmed === undefined ? { polyline: r.polyline } : { polyline: r.polyline, trimmed: r.trimmed })
+
+function routeSplit(tracker, route, partWritable) {
+  if (!isRouteShape(route)) return { routeDropped: 'invalid' }
+  if (inSpace(tracker)) return { routeDropped: 'space' }
+  const v = routeVisibility(tracker)
+  if (v === 'public') return isPublicRoute(route) ? { entryRoute: routeCopy(route) } : { routeDropped: 'untrimmed' }
+  if (v === 'private') return partWritable ? { partRoute: routeCopy(route) } : { routeDropped: 'unavailable' }
+  return { routeDropped: 'off' }
+}
+
+function splitFields(tracker, fields, partKeys) {
   const list = Array.isArray(fields) ? fields : []
   const priv = new Set(privateFieldKeys(tracker))
   const held = new Set(inSpace(tracker) ? [] : partKeys || [])
@@ -308,16 +384,21 @@ export function resplitRow(tracker, fields, row, { writable = false } = {}) {
   const prior = unjoinRow(row)
   const priorEntry = Array.isArray(prior.entry?.fields) ? prior.entry.fields : null
   const priorPart = prior.part && Array.isArray(prior.part.fields) ? prior.part.fields : null
+  // A part holding a route is never deleted by an edit (routes never move):
+  // with no private value left it is put with `fields: []` (partFor keeps
+  // its route), or kept when that is what it already holds.
+  const holdsRoute = !!prior.part && prior.part.route !== undefined
   const keep = priorPart ? 'keep' : 'none'
   if (fields === undefined) return { entryFields: priorEntry ?? undefined, partFields: priorPart || [], part: keep }
   const held = partKeysOf(row)
   if (writable) {
     const split = splitRow(tracker, fields, { partKeys: held })
-    return { entryFields: split.entryFields, partFields: split.partFields, part: split.partFields.length ? 'put' : priorPart ? 'delete' : 'none' }
+    const part = split.partFields.length ? 'put' : !priorPart ? 'none' : !holdsRoute ? 'delete' : priorPart.length ? 'put' : 'keep'
+    return { entryFields: split.entryFields, partFields: split.partFields, part }
   }
   const frozen = new Set([...privateFieldKeys(tracker), ...held])
   const list = Array.isArray(fields) ? fields : []
-  if (!frozen.size) return { entryFields: list, partFields: [], part: 'none' }
+  if (!frozen.size) return { entryFields: list, partFields: priorPart || [], part: keep }
   const entryFields = bySchema(tracker, [...list.filter((fv) => !frozen.has(fv?.key)), ...(priorEntry || []).filter((fv) => frozen.has(fv?.key))])
   return { entryFields, partFields: priorPart || [], part: keep }
 }
@@ -338,23 +419,29 @@ export function partRecordUri(personal, did, rkey) {
 }
 
 /**
- * The part record for a row: `{ $type, entry, tracker, fields, createdAt,
- * updatedAt? }`, or null when there is nothing private to keep (no
- * `partFields`) or it can't name its PUBLIC entry and tracker (a part only
- * ever names public records). `entry` is the row ({ uri?, rkey, value });
- * its URI is `entry.uri`, else built from `did` and its rkey. `prior` is the
- * part record being replaced (an edit keeps its createdAt and stamps
- * updatedAt).
+ * The part record for a row: `{ $type, entry, tracker, fields, route?,
+ * createdAt, updatedAt? }`, or null when there is nothing private to keep
+ * (no `partFields` and no route) or it can't name its PUBLIC entry and
+ * tracker (a part only ever names public records). `entry` is the row ({
+ * uri?, rkey, value }); its URI is `entry.uri`, else built from `did` and
+ * its rkey. `prior` is the part record being replaced (an edit keeps its
+ * createdAt and stamps updatedAt). `route`: a private route (splitRow's
+ * `partRoute`) for a new row; left out, an edit keeps `prior`'s route (it
+ * never moves); null drops it. A part holding only a route has `fields: []`
+ * (the lexicon requires the key).
  */
-export function partFor(entry, partFields, { did = null, trackerUri = null, now = new Date(), prior = null } = {}) {
+export function partFor(entry, partFields, { did = null, trackerUri = null, now = new Date(), prior = null, route } = {}) {
   const fields = (Array.isArray(partFields) ? partFields : []).filter((fv) => isObj(fv) && hasText(fv.key))
-  if (!fields.length) return null
+  const r = route === undefined ? (isRouteShape(prior?.route) ? prior.route : null) : isRouteShape(route) ? route : null
+  if (!fields.length && !r) return null
   const rkey = entry?.rkey || rkeyOfUri(entry?.uri)
   const entryUri = hasText(entry?.uri) ? entry.uri : did && rkey ? buildAtUri(did, TRACKER_COLLECTIONS.entry, rkey) : null
   const tracker = trackerUri || entry?.value?.tracker || null
   if (!hasText(entryUri) || !hasText(tracker) || isSpaceUri(entryUri) || isSpaceUri(tracker)) return null
   const at = (now instanceof Date ? now : new Date(now)).toISOString()
-  const record = { $type: PART_COLLECTION, entry: entryUri, tracker, fields, createdAt: prior?.createdAt || at }
+  const record = { $type: PART_COLLECTION, entry: entryUri, tracker, fields }
+  if (r) record.route = routeCopy(r)
+  record.createdAt = prior?.createdAt || at
   if (prior) record.updatedAt = at
   return record
 }
@@ -409,8 +496,10 @@ export function unjoinRow(row) {
  * two by key (the part's value wins for a key the part holds), in the
  * schema's column order when `tracker` is given, and whose `part` carries the
  * part's row and the entry's own fields (`entryFields`). The record is marked
- * with nothing. A malformed part (no `fields` array) gives back the entry as
- * its public row. Joining a joined row again starts from its public value.
+ * with nothing, and NOTHING of the part's route goes into `value`: the
+ * owner reads it through `routeOf`. A malformed part (no `fields` array)
+ * gives back the entry as its public row. Joining a joined row again starts
+ * from its public value.
  */
 export function joinPart(entry, part, tracker = null) {
   const base = publicRow(entry)
@@ -418,9 +507,12 @@ export function joinPart(entry, part, tracker = null) {
   if (!base || !isObj(pv) || !Array.isArray(pv.fields)) return base
   const own = Array.isArray(base.value?.fields) ? base.value.fields : null
   const partVals = pv.fields.filter((fv) => isObj(fv) && typeof fv.key === 'string')
+  const { entryFields: _stale, ...partRow } = part
+  // A part with no values (one holding only a route): nothing to merge, so
+  // the value is the entry's as it is; its route stays on `part` (routeOf).
+  if (!partVals.length) return { ...base, part: { ...partRow, entryFields: own } }
   const held = new Set(partVals.map((fv) => fv.key))
   const merged = [...(own || []).filter((fv) => !held.has(fv?.key)), ...partVals]
-  const { entryFields: _stale, ...partRow } = part
   return {
     ...base,
     value: { ...base.value, fields: tracker ? bySchema(tracker, merged) : merged },
@@ -491,16 +583,26 @@ export function broadcastFields(tracker, fields) {
 
 /**
  * A row's record for a broadcast surface: its PUBLIC value (never the joined
- * one) with `broadcastFields` applied. A row that was written before a
- * column changed keeps old values where they were, so both steps are needed.
- * The row's own value when nothing changes.
+ * one) with `broadcastFields` applied, and its `route` only while the
+ * tracker's routes are Public in effect and it is a trimmed route (an old
+ * public route stays off the surfaces after routes went private or off, as
+ * a column made private does). A row that was written before a column
+ * changed keeps old values where they were, so both steps are needed. The
+ * row's own value when nothing changes.
  */
 export function broadcastValue(tracker, row) {
   const v = publicValueOf(row)
-  if (!isObj(v) || !Array.isArray(v.fields)) return v
-  const f = broadcastFields(tracker, v.fields)
-  return f === v.fields ? v : { ...v, fields: f }
+  if (!isObj(v)) return v
+  const f = Array.isArray(v.fields) ? broadcastFields(tracker, v.fields) : v.fields
+  const dropRoute = v.route !== undefined && !routeOnBroadcast(tracker, v.route)
+  if (f === v.fields && !dropRoute) return v
+  const out = f === v.fields ? { ...v } : { ...v, fields: f }
+  if (dropRoute) delete out.route
+  return out
 }
+
+// May a public entry's route be drawn for anyone but the owner?
+const routeOnBroadcast = (tracker, route) => routeVisibility(tracker) === 'public' && isPublicRoute(route)
 
 /** `broadcastValue` over a list of rows: rows without a `part`, broadcast values; the same list when nothing changes. */
 export function broadcastRows(tracker, rows) {
@@ -540,12 +642,66 @@ export function viewerRows(tracker, rows, { owner = false } = {}) {
   const next = list.map((r) => {
     const v = publicValueOf(r)
     const f = isObj(v) && Array.isArray(v.fields) ? viewerFields(tracker, v.fields) : null
-    if (!r?.part && (f == null || f === v.fields)) return r
+    const dropRoute = isObj(v) && v.route !== undefined && !routeOnBroadcast(tracker, v.route)
+    if (!r?.part && (f == null || f === v.fields) && !dropRoute) return r
     changed = true
     const { part: _part, ...rest } = r
-    return { ...rest, value: f == null || f === v.fields ? v : { ...v, fields: f } }
+    const value = f == null || f === v.fields ? (dropRoute ? { ...v } : v) : { ...v, fields: f }
+    if (dropRoute) delete value.route
+    return { ...rest, value }
   })
   return changed ? next : list
+}
+
+// ---- routes: who reads one ----------------------------------------------------------------
+
+/**
+ * The owner's route for a row (their own page, History, the check-in
+ * summary): the part's (a private route, whole) first, else the public
+ * entry's; null when it has none. Never for a broadcast surface or another
+ * viewer (broadcastRoute, viewerRoute).
+ */
+export function routeOf(row) {
+  const pr = row?.part?.value?.route
+  if (isRouteShape(pr)) return pr
+  const er = row?.value?.route
+  return isRouteShape(er) ? er : null
+}
+
+/** Is the owner's route for this row the private one (kept in its part)? */
+export function routeIsPrivate(row) {
+  return isRouteShape(row?.part?.value?.route)
+}
+
+/**
+ * A row's route for a broadcast surface (the Friends feeds and cards,
+ * Activity, public profiles, posts, OG cards): its PUBLIC entry's route
+ * (never the joined row's part), only while the tracker's routes are Public
+ * in effect and the route is trimmed; else null.
+ */
+export function broadcastRoute(tracker, row) {
+  const route = publicValueOf(row)?.route
+  return routeOnBroadcast(tracker, route) ? route : null
+}
+
+/** A row's route as a viewer reads it on the tracker's page: the owner's (routeOf), anyone else's as a broadcast surface's. */
+export function viewerRoute(tracker, row, { owner = false } = {}) {
+  return owner ? routeOf(row) : broadcastRoute(tracker, row)
+}
+
+/**
+ * The store's backstop at enqueue (beside the private-value one): does this
+ * PUBLIC entry record carry a route it may not? Refused when it has a
+ * `route` that isn't exactly the one its stored entry already carried
+ * (`prior`, the stored entry's route: an old public route kept where it was
+ * on an edit) and either the tracker's routes aren't Public in effect (off,
+ * private, not a workout, in a space, or the tracker unknown) or the route
+ * isn't a trimmed public route of the lexicon's shape.
+ */
+export function refusesEntryRoute(tracker, record, { prior = null } = {}) {
+  if (!isObj(record) || record.route === undefined) return false
+  if (prior != null && JSON.stringify(prior) === JSON.stringify(record.route)) return false
+  return !routeOnBroadcast(tracker, record.route)
 }
 
 // ---- what a total, a metric and a goal read --------------------------------------------
@@ -767,6 +923,20 @@ export function privateInputLocks(tracker, { writable = false, loaded = true, ro
  */
 export function privatePartsHold(tracker, entries, { read = false, reachable = true } = {}) {
   if (inSpace(tracker) || !hasPrivateColumns(tracker)) return null
+  if (read || (Array.isArray(entries) && entries.some((e) => e?.part))) return null
+  return reachable ? 'loading' : 'unavailable'
+}
+
+/**
+ * The same for a workout whose routes are private (its routes are in the
+ * parts): null when there is nothing to wait for (routes not private in
+ * effect, the parts read whole this session, or a row already carrying its
+ * part); 'loading' while they may still be read; 'unavailable' where they
+ * can't be (ROUTE_HOLD_WORDS). privatePartsHold stays the columns' alone, so
+ * a metric tile never waits on a route.
+ */
+export function routeHold(tracker, entries, { read = false, reachable = true } = {}) {
+  if (!hasPrivateRoutes(tracker)) return null
   if (read || (Array.isArray(entries) && entries.some((e) => e?.part))) return null
   return reachable ? 'loading' : 'unavailable'
 }
