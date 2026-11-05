@@ -767,7 +767,9 @@ splits:
   `restoreArea`), under one outbox lock per tab with the drain's snapshot
   and its refusal decisions. An entry (or folder) op carries `since`, the
   oldest write it stands for that no pass has sent (an op replacing one a
-  pass in this tab took, or whose request left, starts its own); a part op
+  pass in this tab took, whose request left, or that this page didn't
+  queue, from before a relaunch or a sign-out or another tab's, starts its
+  own); a part op
   carries `versions`, oldest first, each tagged with the `since` of the
   entry op queued with it (0 for a part written alone, or the part the
   host had when the op was first queued).
@@ -777,14 +779,19 @@ splits:
   failing. An entry (or folder) write refused for good decides that rkey's
   live part op before the refused op leaves the outbox (`partDecision`):
   the versions tagged at or after its `since` (or with a write this tab
-  saw refused) go; the newest left that is tagged 0 or rode with a write
-  this tab saw land is sent, with the fields of any later put whose
-  write's answer never came merged over it (a later delete skipped); the
-  op is deleted when that is the host's part already. While a newer write
-  of the record is queued, nothing is sent or changed that pass. The
-  reload shows the row as the host has it: at worst a stale part, not a
-  lost value (but for a second tab draining one outbox at once, a write in
-  flight when the page closed, an evicted outbox: `docs/SPACES.md`).
+  saw refused) go, but when the refused op may have landed (this page
+  didn't queue it, or its request got no answer: `mayHaveLanded`) only
+  those after its `since` go, its own counted as unsure; the newest left
+  that is tagged 0 or rode with a write this tab saw land is sent, with
+  the fields of any later put whose write's answer never came merged over
+  it (a later delete skipped); the op is deleted when that is the host's
+  part already. While a newer write of the record is queued, nothing is
+  sent or changed that pass. The reload shows the row as the host has it:
+  at worst a stale part, or one merged column by column (a value from a
+  write that may not have landed beside the host's entry), not a lost
+  value (but for a second tab draining one outbox at once and an evicted
+  outbox: `docs/SPACES.md`). A part op's `versions` have no hard cap (one
+  more per round whose answer never came).
 - `importWorkouts` deletes only a part the store holds, never one blind;
   a part it doesn't hold is left, an orphan kept and ignored.
 - A form with no private column, and a tracker in a space, writes exactly as

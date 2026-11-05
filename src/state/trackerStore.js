@@ -1360,10 +1360,9 @@ function drainOrder(ops) {
 // a later delete skipped. Sending what the host already has is no write.
 //
 // What this can't see: a second tab's passes (not in _sent, _tried or
-// this tab's lock), and an entry write in flight when the page closed:
-// after the reload it reads as never sent, so an edit over it carries its
-// `since` and the edit's refusal takes the versions that rode with it too
-// (were it on the host, the part beside it would be the older one).
+// this tab's lock). An op this page didn't queue (after a relaunch or a
+// sign-out) or whose request got no answer counts as possibly landed
+// (mayHaveLanded), so its refusal never takes the versions riding with it.
 const PARENT_OF_PART = { [C_.entryPart]: C_.entry, [C_.folderPart]: C_.folder }
 const partCollectionOf = (op) => (op.space ? null : op.collection === C_.entry ? C_.entryPart : op.collection === C_.folder ? C_.folderPart : null)
 const personalSpaceOf = (d) => buildSpaceUri(d, SPACE_TYPES.personal, 'self')
@@ -1710,8 +1709,9 @@ const newOpId = () => `${Date.now().toString(36)}-${(++_opSeq).toString(36)}-${M
 // has left (`_tried`, kept until sign-out: a retried failure, a 5xx, a
 // timeout or a lost answer, may have landed). Were it to carry the old one's, its
 // refusal would take part versions that rode with a write that may be on
-// the host. Both know this tab's passes only: an op another tab's pass
-// took, or one in flight when the page closed, still reads as unsent.
+// the host. Both know this tab's passes only; an op another tab's pass took
+// still reads as unsent, while one this page didn't queue (`_queuedHere`)
+// is counted as possibly sent.
 //
 // A part op carries `versions` instead (see partDecision), tagged here
 // with the `since` of the entry or folder op in the same enqueue.

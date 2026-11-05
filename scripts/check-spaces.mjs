@@ -33,12 +33,18 @@
  *     one blind; the drain sends every part after the public write it
  *     follows (its entry and its tracker; an area's part after its folder)
  *     whatever its op's age, none while that write keeps failing; a refused
- *     entry or folder write takes every part delete of its rkey and the
- *     part puts that rode with it (back to the oldest unsent write it
- *     coalesced, never one carrying a write that landed, even in flight),
- *     leaves them for the next pass while a newer write is queued, and
+ *     entry or folder write takes the part op versions that rode with
+ *     refused writes (back to the oldest unsent write it coalesced, never
+ *     one riding with a write that landed, even in flight, merging those
+ *     whose answer never came), leaves them for the next pass while a
+ *     newer write is queued, and
  *     decides them before it is itself dropped (a sign-out part-way leaves
- *     it to be refused again); write by write, the value is kept;
+ *     it to be refused again); write by write, the value is kept, and so
+ *     it is when the refused write may have landed (an op this page didn't
+ *     queue, after a relaunch or a sign-out mid-request, or one whose
+ *     request got no answer, refused when sent again: a row, a flip, an
+ *     import, an area) and when a pass starts while an edit is being
+ *     written (the drain's snapshot waits for the outbox lock);
  *   - the private part of an area (D-27, P8.4: to.atpota.tracker.folderPart):
  *     the bundle reads `folderParts` from the personal space only (never
  *     through `folders`), and the store holds them (snapshot, a failed read,
@@ -799,8 +805,8 @@ group('Just you counts the forms whose private columns it keeps', () => {
 const OUTBOX_STUB = `
 const ops = (globalThis.__checkOps = new Map())
 export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
-export async function addOp(op) { ops.set(op.key, op) }
-export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
+export async function addOp(op) { if (globalThis.__onAddOps) await globalThis.__onAddOps([op]); ops.set(op.key, op) }
+export async function addOps(list) { if (globalThis.__onAddOps) await globalThis.__onAddOps(list); for (const op of list) ops.set(op.key, op) }
 export async function deleteOp(key) { ops.delete(key) }
 export async function deleteOpIf(key, op) { if (globalThis.__onDeleteOpIf) await globalThis.__onDeleteOpIf(key); if (ops.get(key)?.id === op.id) ops.delete(key) }
 export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
@@ -1075,6 +1081,7 @@ async function runSweepCases(store) {
     pds.onSpacePut = null
     globalThis.__onGetOp = null
     globalThis.__onDeleteOpIf = null
+    globalThis.__onAddOps = null
   }
   // What a call queued, offline: [type, collection, rkey, space].
   const queuedBy = async (call) => {
@@ -1747,6 +1754,256 @@ async function runSweepCases(store) {
     await refuseNext()
     SW.vV9 = keptOf(rk)
 
+    // ---- a write that may have landed (final8's probes: skeptic10 k1, k1b,
+    // k2, k2-import, k3; verifyV signout-inflight2 and snap-lock). An entry
+    // or folder op this page didn't queue (after a relaunch or a sign-out)
+    // counts as possibly sent, and one whose request got no answer (a
+    // retried failure) as possibly landed: its refusal never takes the part
+    // versions that rode with it (trackerStore#mayHaveLanded). Each ends
+    // with the value on the host and the row (or the area) reading it after
+    // a whole load.
+    const CHECKING = { status: 'checking', supported: false, reason: null, personal: null, groups: [] }
+    const NO_ANSWER = { status: 'unsupported', supported: false, reason: null, personal: null, groups: [] }
+    // The app relaunched offline: fresh module state, the outbox and the snapshot kept.
+    const relaunch = async (sp = READY) => {
+      globalThis.__checkSpaces = sp
+      net.onLine = false
+      store.resetTrackers()
+      store.initTrackers(agent, ME, 'me.test')
+      await settle()
+    }
+    // The next public put of `collection` (with `rkey`) lands and its answer is lost (a 502).
+    const loseAnswer = (collection, rkey) => {
+      let once = true
+      pds.afterPut = async (a) => {
+        if (!once || a.collection !== collection || a.rkey !== rkey) return
+        once = false
+        throw xrpcError(502, 'Bad gateway')
+      }
+    }
+    // A new row (Heart rate 150, private) whose entry put lands with its answer lost; left offline.
+    const lostAnswerRow = async () => {
+      net.onLine = false
+      const { rkey } = await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }], date: '2026-10-14' })
+      loseAnswer(TC.entry, rkey)
+      await drain()
+      pds.afterPut = null
+      net.onLine = false
+      return rkey
+    }
+    // That op sent again (no edit between) and refused for good, then a whole load.
+    const retryRefused = async (collection = TC.entry) => {
+      pds.fail = { [collection]: 400 }
+      await drain()
+      pds.fail = {}
+      await reload()
+    }
+
+    // K1 note: a relaunch after that pass; a note edited offline (the part
+    // op as queued), refused. The edit starts its own since (the op it
+    // replaces wasn't queued by this page), so the put of 150 is sent.
+    begin()
+    await signIn()
+    rk = await lostAnswerRow()
+    SW.kLost = at(rk)
+    const sinceLost = ops.get(entryKeyOf(rk))?.since ?? 0
+    await relaunch()
+    await edit(rk, { note: 'windy' })
+    SW.kOwnSince = (ops.get(entryKeyOf(rk))?.since ?? 0) > sinceLost
+    await refuseNext()
+    SW.k1note = keptOf(rk)
+    // K1 hr: the same, the edit changing Heart rate 150 to 160 (the part op coalesced).
+    begin()
+    await signIn()
+    rk = await lostAnswerRow()
+    await relaunch()
+    await edit(rk, { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 160 }] })
+    await refuseNext()
+    SW.k1hr = keptOf(rk)
+    // K1 (k1b): relaunched while the spaces are still being checked, or with no answer.
+    for (const [name, sp] of [['checking', CHECKING], ['noAnswer', NO_ANSWER]]) {
+      begin()
+      await signIn()
+      rk = await lostAnswerRow()
+      await relaunch(sp)
+      await edit(rk, { note: 'windy' })
+      await refuseNext()
+      SW[`k1b_${name}`] = keptOf(rk)
+    }
+    // K2 add: one op, two attempts: the new row's entry put lands with its
+    // answer lost, and its retry (no edit between, one tab) is refused.
+    begin()
+    await signIn()
+    rk = await lostAnswerRow()
+    SW.k2addLost = at(rk)
+    await retryRefused()
+    SW.k2add = keptOf(rk)
+    // K2 after a relaunch: the same retry, from a page that didn't queue it.
+    begin()
+    await signIn()
+    rk = await lostAnswerRow()
+    await relaunch()
+    await retryRefused()
+    SW.k2relaunch = keptOf(rk)
+    // K2 flip: Heart rate Public (a row with 150 in its entry), turned
+    // Private; a note edited moves it into the part; that entry put lands
+    // with its answer lost (the entry now without it), its retry refused.
+    begin()
+    await signIn()
+    await hrPublic()
+    net.onLine = false
+    rk = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }], date: '2026-10-14' })).rkey
+    await drain()
+    SW.k2flipPublic = { entry: hostEntry(rk)?.fields || null, partOnHost: !!hostPart(rk) }
+    {
+      const t = trackerOf(RIDE)
+      await store.updateTracker(t, { fields: t.value.fields.map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f)) })
+      await drain()
+    }
+    net.onLine = false
+    await edit(rk, { note: 'moved' })
+    loseAnswer(TC.entry, rk)
+    await drain()
+    pds.afterPut = null
+    SW.k2flipLost = { entry: hostEntry(rk)?.fields || null, note: hostEntry(rk)?.note || null, partOnHost: !!hostPart(rk), left: keysOf(rk) }
+    await retryRefused()
+    SW.k2flip = keptOf(rk)
+    // K2 import: three workouts imported in one batch (Heart rate private);
+    // the second's entry put lands with its answer lost, its retry refused.
+    begin()
+    const CYC4 = `at://${ME}/${TC.dataset}/cyc4`
+    pub[TC.dataset].push(['cyc4', { ...cycRec, name: 'Cycling 4', routes: undefined, fields: WK.workoutColumns('ride').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f)) }])
+    await signIn()
+    const file4 = ['2026-10-15', '2026-10-16', '2026-10-17'].map((d, i) => ({
+      rkey: RO.importRkey(`fit:k${i}`, `${d}T07:00:00.000Z`),
+      startedAt: `${d}T07:00:00.000Z`,
+      endedAt: `${d}T08:00:00.000Z`,
+      fields: [{ key: 'distance', value: 20000000 + i }, { key: 'moving', value: 3600 }, { key: 'hr', value: 140 + i }],
+    }))
+    const B4 = file4[1].rkey
+    net.onLine = false
+    await store.importWorkouts(trackerOf(CYC4), file4, { now: new Date('2026-10-20T09:00:00Z') })
+    loseAnswer(TC.entry, B4)
+    await drain()
+    pds.afterPut = null
+    SW.k2importLost = file4.map(({ rkey }) => [!!hostEntry(rkey), !!hostPart(rkey)])
+    pds.onPut = async (a) => {
+      if (a.collection === TC.entry && a.rkey === B4) throw xrpcError(400, 'InvalidRecord')
+    }
+    for (let i = 0; i < 3; i++) await drain()
+    pds.onPut = null
+    await reload()
+    SW.k2import = file4.map(({ rkey }) => ({ entry: !!hostEntry(rkey), ...keptOf(rkey, 'hr', CYC4) }))
+
+    // An area (k3): Body holding Run (public) and Resting pulse (in the
+    // personal space, so only the folder's part names it).
+    const RUNN = `at://${ME}/${TC.number}/run`
+    const numRec = (name, extra = {}) => ({ $type: TC.number, name, inputMethod: 'toggle', visibility: 'public', createdAt: T0, updatedAt: T0, ...extra })
+    const areaWorld = async () => {
+      begin()
+      pub[TC.number] = [['run', numRec('Run')]]
+      spaces[PERS][TC.number] = [['resting', numRec('Resting pulse', { inputMethod: 'value', visibility: 'unlisted' })]]
+      await signIn()
+      return S().trackers.find((t) => t.value?.name === 'Resting pulse')?.uri || null
+    }
+    const hostFolder = (rkey) => (pub[TC.folder] || []).find(([k]) => k === rkey)?.[1] || null
+    const hostFolderPart = (rkey) => (spaces[PERS][TC.folderPart] || []).find(([k]) => k === rkey)?.[1] || null
+    const areaOf = (uri) => S().folders.find((f) => f.uri === uri) || null
+    const areaKept = (area) => ({ name: hostFolder(area.rkey)?.name || null, folder: hostFolder(area.rkey)?.members || null, part: hostFolderPart(area.rkey)?.members || null, order: store.areaMembersOf(areaOf(area.uri))?.order || null })
+    // The area made offline, its folder put landing with its answer lost; left offline.
+    const lostAnswerArea = async (resting) => {
+      net.onLine = false
+      const area = await store.createArea({ name: 'Body', members: [RUNN, resting] })
+      loseAnswer(TC.folder, area.rkey)
+      await drain()
+      pds.afterPut = null
+      net.onLine = false
+      return area
+    }
+    // K2 area (k3 retry): the folder put's retry refused.
+    let resting = await areaWorld()
+    let area = await lostAnswerArea(resting)
+    SW.k3resting = resting
+    SW.k3lost = { folder: hostFolder(area.rkey)?.members || null, partOnHost: !!hostFolderPart(area.rkey), left: keysOf(area.rkey) }
+    await retryRefused(TC.folder)
+    SW.k3retry = areaKept(area)
+    // K1 area (k3 relaunch): relaunched offline, the area renamed (the
+    // folder op coalesced), the rename refused.
+    resting = await areaWorld()
+    area = await lostAnswerArea(resting)
+    await relaunch()
+    await store.updateFolder(areaOf(area.uri), { name: 'Body and heart' })
+    await refuseNext(TC.folder)
+    SW.k3relaunch = areaKept(area)
+
+    // A sign-out mid-request (verifyV signout-inflight2): the new row's
+    // entry put lands while the account signs out, its answer (a 502)
+    // arriving after; signed in again in the same tab, offline, a note
+    // edited, refused.
+    begin()
+    await signIn()
+    net.onLine = false
+    rk = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }], date: '2026-10-14' })).rkey
+    let release = null
+    const answer = new Promise((r) => (release = r))
+    let holding = true
+    pds.afterPut = async (a) => {
+      if (!holding || a.collection !== TC.entry || a.rkey !== rk) return
+      holding = false
+      await answer
+      throw xrpcError(502, 'Bad gateway')
+    }
+    net.onLine = true
+    const outPass = store.flush()
+    await until(() => !!hostEntry(rk))
+    store.resetTrackers()
+    release()
+    await outPass.catch(() => {})
+    await settle()
+    pds.afterPut = null
+    SW.kSignOutLost = at(rk)
+    net.onLine = false
+    store.initTrackers(agent, ME, 'me.test')
+    await settle()
+    await edit(rk, { note: 'windy' })
+    await refuseNext()
+    SW.kSignOut = keptOf(rk)
+
+    // The drain's snapshot under the outbox lock (verifyV snap-lock): r1
+    // edited offline (Heart rate 160); online, a second edit (a note) is
+    // being written when a pass starts. The pass waits for that write, so
+    // it reads the two edits as one op carrying the first's since, never
+    // the first alone: the first is never sent, and the refusal of the one
+    // op takes 160 with it, the host's entry and part (150) as they were.
+    begin()
+    await signIn()
+    net.onLine = false
+    await edit('r1', { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 160 }] })
+    net.onLine = true
+    pds.failSpace = 503
+    let snapArmed = true
+    let snapPass = null
+    globalThis.__onAddOps = async (list) => {
+      if (!snapArmed || !list.some((o) => o.collection === TC.entry && o.rkey === 'r1')) return
+      snapArmed = false
+      snapPass = store.flush()
+      await new Promise((r) => setTimeout(r, 40))
+      SW.snapInside = { sent: sentFor('r1') }
+    }
+    pds.onPut = async (a) => {
+      if (a.collection === TC.entry && a.rkey === 'r1' && a.record?.note === 'x') throw xrpcError(400, 'InvalidRecord')
+    }
+    pds.writes.length = 0
+    await edit('r1', { note: 'x' })
+    await snapPass
+    await settle()
+    globalThis.__onAddOps = null
+    pds.failSpace = 0
+    await drain()
+    pds.onPut = null
+    await reload()
+    SW.snapLock = { ...outcome('r1'), entry: hostEntry('r1')?.fields || null, note: hostEntry('r1')?.note || null }
+
     // ---- an import never deletes a part it doesn't hold (as deleteRow): the
     // parts unread, a workout's entry gone with its part left on the host,
     // imported again with nothing private to put
@@ -1771,6 +2028,7 @@ async function runSweepCases(store) {
   } finally {
     globalThis.__onGetOp = null
     globalThis.__onDeleteOpIf = null
+    globalThis.__onAddOps = null
     store.resetTrackers()
     globalThis.__checkSpaces = undefined
     for (const [k, d] of Object.entries(saved)) {
@@ -4241,6 +4499,48 @@ if (!storeSkipped) {
     check('v9 note: an entry put that landed with its answer lost (a 502) stays taken: its part not sent yet', () =>
       eq(SW.vV9lost, { landed: true, partOnHost: false, left: [E, PT] }))
     check('…a note edited and refused: the part put is sent, the row joins it', () => eq(SW.vV9, v150))
+  })
+  group('the store: a write that may have landed is never undone as if it hadn’t (relaunch, retry, sign-out, the snapshot lock)', () => {
+    const v150 = { host: 150, row: 150, joined: true }
+    check('a new row’s entry put landed with its answer lost (a 502): the pass stops before its part', () => {
+      eq(SW.kLost, { landed: true, partOnHost: false, left: [E, PT] })
+      eq(SW.k2addLost, { landed: true, partOnHost: false, left: [E, PT] })
+    })
+    check('K1 note: relaunched offline, the note edited: the edit starts its own since (this page didn’t queue the op it replaces)', () => eq(SW.kOwnSince, true))
+    check('…that edit refused: the put of 150 is sent, the row joins it', () => eq(SW.k1note, v150))
+    check('K1 hr: relaunched, Heart rate edited to 160 (the part op coalesced), refused: 150 is sent, 160 goes with the refusal', () => eq(SW.k1hr, v150))
+    check('K1 relaunched while the spaces are still checked, or with no answer: the value kept', () => {
+      eq(SW.k1b_checking, v150, 'checking')
+      eq(SW.k1b_noAnswer, v150, 'no answer')
+    })
+    check('K2 add: the same op sent again and refused (one tab, no edit between): the put of 150 is still sent', () => eq(SW.k2add, v150))
+    check('K2 after a relaunch: the retry refused from a page that didn’t queue it: the value kept', () => eq(SW.k2relaunch, v150))
+    check('K2 flip: Heart rate Public in the entry, turned Private, a note edit moving it into the part, its entry put landed (answer lost)', () => {
+      eq(SW.k2flipPublic, { entry: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }], partOnHost: false })
+      eq(SW.k2flipLost, { entry: [{ key: 'km', value: 10 }], note: 'moved', partOnHost: false, left: [E, PT] })
+    })
+    check('…its retry refused: the part put is sent beside the entry that landed, the row joins it', () => eq(SW.k2flip, v150))
+    check('K2 import: three workouts in one batch (their entries first): the first’s entry landed, the second’s landed with its answer lost, no part sent yet', () => eq(SW.k2importLost, [[true, false], [true, false], [false, false]]))
+    check('…its retry refused: every workout’s entry on the host with its Heart rate, each row joined', () =>
+      eq(SW.k2import, [
+        { entry: true, host: 140, row: 140, joined: true },
+        { entry: true, host: 141, row: 141, joined: true },
+        { entry: true, host: 142, row: 142, joined: true },
+      ]))
+    check('an area (Run, and Resting pulse in the personal space): its folder put landed with its answer lost, the part unsent', () => {
+      ok(SW.k3resting && SW.k3resting.startsWith(`${PERS}/`), `Resting pulse: ${SW.k3resting}`)
+      eq(SW.k3lost, { folder: [`at://${ME}/${TC.number}/run`], partOnHost: false, left: [TC.folder, TC.folderPart] })
+    })
+    check('K2 area: the folder put’s retry refused: the part naming Resting pulse is sent, the area keeps it', () =>
+      eq(SW.k3retry, { name: 'Body', folder: [`at://${ME}/${TC.number}/run`], part: [`at://${ME}/${TC.number}/run`, SW.k3resting], order: [`at://${ME}/${TC.number}/run`, SW.k3resting] }))
+    check('K1 area: relaunched offline, the area renamed, the rename refused: the area keeps Resting pulse', () =>
+      eq(SW.k3relaunch, { name: 'Body', folder: [`at://${ME}/${TC.number}/run`], part: [`at://${ME}/${TC.number}/run`, SW.k3resting], order: [`at://${ME}/${TC.number}/run`, SW.k3resting] }))
+    check('a sign-out while a new row’s entry put is out (it lands, its 502 after): the entry and its part op still queued', () =>
+      eq(SW.kSignOutLost, { landed: true, partOnHost: false, left: [E, PT] }))
+    check('…signed in again in the same tab, a note edited and refused: the put of 150 is sent, the row joins it', () => eq(SW.kSignOut, v150))
+    check('the snapshot lock: a pass started while an edit is being written sends nothing until the write is done', () => eq(SW.snapInside, { sent: [] }))
+    check('…so it reads the two edits as one op, never the first alone: refused, 160 goes with it, the host’s entry and part (150) as they were', () =>
+      eq(SW.snapLock, { sent: [], host: [{ key: 'hr', value: 150 }], hr: 150, joined: true, left: 0, entry: [{ key: 'km', value: 10 }], note: null }))
   })
 }
 group('copy (spec §7, the honesty rule)', () => {

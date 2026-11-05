@@ -889,11 +889,14 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
     stands for that no pass has sent (its own, strictly later than the
     last stamped, or, when enqueue replaces a queued op under the same key
     that no pass in this tab has taken, `prev.since ?? prev.ts`), stored
-    with the op. An op replacing one in a pass's snapshot (`_sent`) or one
+    with the op. An op replacing one in a pass's snapshot (`_sent`), one
     whose request has left (`_tried`, kept when a pass stops at a retried
     failure, which may have landed; the ops after it are taken off
-    `_sent`) starts its own. Neither reaches a second tab's passes, nor a
-    write in flight when the page closed.
+    `_sent`), or one this page didn't queue (`_queuedHere`, the ids
+    `stampOps` stamped: an op from before a relaunch or a sign-out, or
+    another tab's) starts its own. `_sent` and `_tried` know this tab's
+    passes only: an op this tab queued that a second tab's pass took still
+    reads as unsent.
   - *`versions`* (part ops): oldest first, each `{ tag, type, record? }`,
     the op's own type and record its newest. A version's tag is the
     `since` of the entry or folder op in the same enqueue, never inherited
@@ -908,12 +911,17 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   - *A refusal* (a 4xx) of a public entry or folder write, under the lock
     (`decideRefused`, `partDecision`), from the LIVE part op
     (`outbox.getOp`, not the pass's snapshot): its versions tagged at or
-    after the refused op's `since`, and those of a write seen refused, go;
-    of the rest, the newest tagged 0 or riding with a write seen landed is
-    what the part should be; each later version rode with a write whose
-    answer never came (it may have landed or not), so a later put's
-    fields are merged over it (`mergePart`, an area's members likewise)
-    and a later delete is skipped. The op is put back as that one version
+    after the refused op's `since`, and those of a write seen refused, go,
+    and the refused op's write joins those seen refused (`_refusedSince`).
+    A refused op that may have landed (`mayHaveLanded`: not in
+    `_queuedHere`, or in `_ambiguous`, the ids whose request got no answer,
+    a retried failure) is decided from `since + 1`: the versions tagged
+    with its own `since` stay, counted as unsure, and its write is never
+    added to `_refusedSince`. Of the rest, the newest tagged 0 or riding
+    with a write seen landed is what the part should be; each later
+    version rode with a write whose answer never came (it may have landed
+    or not), so a later put's fields are merged over it (`mergePart`, an
+    area's members likewise) and a later delete is skipped. The op is put back as that one version
     (tagged 0, a new id, in the pass's place for it, so it is sent this
     pass), deleted when nothing is left to send or that is the part the
     host had, and left as it is when nothing changed. When a newer write
@@ -926,10 +934,12 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
     is sent again, refused again and decided again, which changes nothing
     already decided.
   - *What remains*: a stale part (a value an unanswered write moved public
-    or cleared, kept in the part too) or an orphan, never a lost value,
-    but for a second tab draining the same outbox at once, an entry write
-    in flight when the page closed that landed and is then replaced by an
-    edit that is refused, and an outbox the browser evicts.
+    or cleared, kept in the part too), a part merged column by column (a
+    value from a write that may not have landed beside the host's entry)
+    or an orphan, and no hard cap on a part op's `versions` (one more per
+    round whose answer never came: a write sent with no answer, then an
+    edit over it); never a lost value, but for a second tab draining the
+    same outbox at once and an outbox the browser evicts.
 - **Audiences.** The owner reads joined rows. Someone else reads the entry
   less any private column's values (`viewerRows`) and a metric only when it
   reads no private input (`metricShownToOthers`). A broadcast surface reads

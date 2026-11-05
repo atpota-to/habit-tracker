@@ -153,8 +153,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   to end, a form row's part and an area's folder part both; also an import's
   route split, the route backstop, an import never deleting a part blind; a
   part whose entry is gone kept, deleteRow never blind, the drain's order,
-  a part op's versions and a refused write's decision, each probe that
-  once lost a value by name), `check-moderation`,
+  a part op's versions and a refused write's decision (one that may have
+  landed too), each probe that once lost a value by name),
+  `check-moderation`,
   `check-sharing`, `check-referrals` (and supporters), `check-you` (You,
   settings, achievements; Your data's routes and the MCP's `get_entries`
   route),
@@ -436,17 +437,19 @@ columns are kept. The full track is never stored anywhere.
   its entry (or folder) op and its part op that way, under one outbox
   lock per tab with the drain's snapshot and its refusal decisions; an
   entry or folder op carries `since` (the oldest write it stands for that
-  no pass has sent; one replacing an op a pass took, or whose request
-  left, `_tried`, starts its own), a part op `versions`, each tagged with
-  the `since` of the entry op queued with it. Whatever the stamps, the
-  drain sends a part (a row's or an area's) only after the public write it
-  follows; a refusal of that write puts the part op back as the newest
-  version tagged 0 (the host's part, or one written alone) or riding with
-  a write that landed, merged with any later one whose write's answer
-  never came, or deletes
-  it (`trackerStore#drainOrder`, `partDecision`; docs/SPACES.md "Writes"
-  names what can still lose a value: a second tab, a write in flight when
-  the page closed, an evicted outbox);
+  no pass has sent; one replacing an op a pass took, whose request left,
+  `_tried`, or this page didn't queue, `_queuedHere`, starts its own), a
+  part op `versions`, each tagged with the `since` of the entry op queued
+  with it. Whatever the stamps, the drain sends a part (a row's or an
+  area's) only after the public write it follows; a refusal of that write
+  puts the part op back as the newest version tagged 0 (the host's part,
+  or one written alone) or riding with a write that landed, merged with
+  any later one whose write's answer never came, or deletes it; a refused
+  op that may have landed (`mayHaveLanded`: not queued by this page, or
+  unanswered) keeps the versions riding with its own write
+  (`trackerStore#drainOrder`, `partDecision`; docs/SPACES.md "Writes"
+  names the accepted costs and what can still lose a value: a second tab
+  draining at once, an evicted outbox);
   `routeWriteState`/`useRouteWriteState` say where a workout's routes go
   now and `heldEntryRkeys()` which tracker holds each entry rkey (rkeys are
   repo-wide). `copyTracker` drops `routes` when its source is someone
@@ -834,8 +837,8 @@ entry's and its tracker's queued writes, never while those keep failing,
 and an entry write refused for good decides its live part op: the
 versions that rode with refused writes go, the newest one tagged 0 (the
 host's part, or one written alone) or riding with a write that landed is
-sent, merged with any later one whose write's answer never came
-(`drainOrder`, `partDecision`).
+sent, merged with any later one whose write's answer never came, and a
+write that may have landed keeps its own (`drainOrder`, `partDecision`).
 Enqueue refuses a part bound anywhere but the
 personal space or an entry gaining a private value. Where spaces don't work,
 a private column's input is locked with its reason and its value is never

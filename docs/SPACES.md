@@ -296,11 +296,13 @@ writes exactly what it always did.
   pass has sent: its own, or, when it replaces a queued op under its key
   that no pass in this tab has taken, the one that op carried (the outbox
   coalesces, last write wins). It is stored with the op. An op replacing
-  one a pass has taken starts its own: one in the pass's snapshot (`_sent`:
-  the pass sends what it read, even when an edit replaces it meanwhile),
-  or one whose request has left (`_tried`, kept when the pass stops at a
-  retried failure, since a 5xx, a timeout or a lost answer may have
-  landed; the ops after it, never sent, are taken off `_sent`).
+  one that may have been sent starts its own: one in a pass's snapshot
+  (`_sent`: the pass sends what it read, even when an edit replaces it
+  meanwhile), one whose request has left (`_tried`, kept when the pass
+  stops at a retried failure, since a 5xx, a timeout or a lost answer may
+  have landed; the ops after it, never sent, are taken off `_sent`), or one
+  this page didn't queue (`_queuedHere`: an op from before a relaunch or a
+  sign-out, or another tab's, whose sending this page can't know).
 - **A part op's versions.** Each part op carries `versions`, oldest
   first, each `{ tag, type, record }`: what the part was to be beside each
   write it rode with, its own type and record the newest. A version's tag
@@ -319,15 +321,22 @@ writes exactly what it always did.
   (`trackerStore#partDecision`):
   - the versions tagged at or after the refused op's `since` rode with
     refused writes and go, and so do those of a write this tab saw refused
-    while a newer one was queued;
+    while a newer one was queued (`_refusedSince`);
+  - unless the refused op may have landed (`mayHaveLanded`): one this
+    page didn't queue (`_queuedHere`, above), or one whose request got no
+    answer (`_ambiguous`: a retried failure, sent again and now refused).
+    An earlier attempt of it may be on the host, so the versions tagged
+    with its own `since` stay, counted as unsure (merged, below), only
+    later ones go, and its write is never counted as one seen refused;
   - of what is left, the newest version tagged 0 or riding with a write
     this tab saw land is what the part should be beside the host's entry.
     A version after it rode with a write whose answer never came (a
-    retried failure, or any write before a reload: this tab knows nothing
-    of it): it may have landed or not, so the part sent keeps every value
-    either way, the known version's fields with each later put's over
-    them (`mergePart`; an area's members the same), a later delete
-    skipped. That can leave a stale value in the part, never lose one;
+    retried failure, or any write from before a relaunch or a sign-out:
+    this tab knows nothing of it): it may have landed or not, so the part
+    sent keeps every value either way, the known version's fields with
+    each later put's over them (`mergePart`; an area's members the same),
+    a later delete skipped. That can leave a stale value in the part,
+    never lose one;
   - the op is put back as that one version (tagged 0), deleted when
     nothing is left to send or what is left is the part the host already
     has, and left as it is when nothing changed; a rewritten op is sent in
@@ -343,17 +352,19 @@ writes exactly what it always did.
 
   The reload then shows the row as the host has it: a refused edit's new
   private value is not put beside the old entry, and a refused delete never
-  takes the part from the entry still there. What remains: a stale part (a
-  value moved public or cleared by a write whose answer never came, kept
-  in the part too), or an orphan (a part whose entry never landed). Two
-  things this tab can't see can still lose a value: a second tab draining
-  the same outbox at the same moment (its passes aren't in `_sent` or
-  `_tried`, nor under this tab's lock), and an entry write in flight when
-  the page closed that did land, replaced after the reload by an edit that
-  is then refused (it reads as never sent, so the edit carries its
-  `since`, and the versions that rode with it go with the edit's). And an
-  outbox the browser evicts (IndexedDB cleared, storage pressure) loses
-  every write not yet sent, private or not.
+  takes the part from the entry still there. The accepted costs: a stale
+  part (a value moved public or cleared by a write whose answer never
+  came, kept in the part too); a merged one, column by column (a value
+  from a write that may not have landed can stand in the part beside the
+  host's entry); an orphan (a part whose entry never landed); and no hard
+  cap on a part op's `versions` (one more for each round whose answer
+  never came: a write sent with no answer, then an edit over it). Two
+  things can still lose a value: a second tab draining the same outbox at
+  the same moment (its passes aren't in this tab's `_sent` or `_tried`,
+  nor under this tab's lock, so an edit here over an op this tab queued
+  and that tab took carries that op's `since`), and an outbox the browser
+  evicts (IndexedDB cleared, storage pressure), which loses every write
+  not yet sent, private or not.
 - **Imports split the same way** (`trackerStore#importWorkouts`, P8.6):
   each workout read from a GPX or FIT file is a form row with its own
   deterministic rkey, split by `splitRow(tracker, fields, { route,
@@ -631,15 +642,17 @@ the part is read, its own order wins.
   whatever their stamps, and never while the folder's write keeps failing.
   A folder write refused for good (a 4xx) decides its live part op as an
   entry's does (`partDecision`, under Private fields): the versions riding
-  with refused writes go, the newest one tagged 0 (the host's part, or one
-  written alone) or riding with a write this tab saw land is sent, with the members of any later
-  put whose write's answer never came added after its own (never one
-  dropped), nothing is decided while a newer write of the folder is
-  queued, and the decision is written before the refused op leaves the
-  outbox. The reload shows the area as the host has it, at worst with a
-  stale member in its part; what can still lose a member is the same as
-  for a row (a second tab, a write in flight when the page closed, an
-  evicted outbox).
+  with refused writes go (never those riding with a folder op that may
+  have landed, one this page didn't queue or whose request got no answer:
+  those count as unsure), the newest one tagged 0 (the host's part, or one
+  written alone) or riding with a write this tab saw land is sent, with
+  the members of any later put whose write's answer never came added
+  after its own (never one dropped), nothing is decided while a newer
+  write of the folder is queued, and the decision is written before the
+  refused op leaves the outbox. The reload shows the area as the host has
+  it, at worst with a stale member in its part; what can still lose a
+  member is the same as for a row (a second tab draining the outbox at
+  once, an evicted outbox).
 
 ### Reads
 
