@@ -309,6 +309,8 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _deletedRows.clear()
   _partsSwept.clear()
   _folderPartsSwept.clear()
+  _areasDeletedHere.clear()
+  _partsDecidedAway.clear()
   _sent.clear()
   _tried.clear()
   _queuedHere.clear()
@@ -663,18 +665,20 @@ export async function load() {
     // be reached) is left out and deleted, but only after a load that read
     // everything whole, the parts this session and every tracker: a tracker
     // not read is never a tracker gone (architecture rule 9).
-    const goneParts = partsRead && !partial ? partsOfGoneTrackers(slices.entryParts, slices.trackers) : []
+    const goneParts = partsRead && !partial ? partsOfGoneTrackers(slices.entryParts, [...slices.trackers, ...(merged.trackers || [])]) : []
     if (goneParts.length) slices.entryParts = slices.entryParts.filter((p) => !goneParts.includes(p))
     slices.entriesByTracker = joinEntryParts(slices.entriesByTracker, slices.entryParts, { did, trackers: slices.trackers })
     // An area's part (D-27) whose folder is gone (deleted where the personal
     // space couldn't be reached) is left out and deleted, the same way: only
     // after a load that read the folders and the parts whole.
-    const goneFolderParts = folderPartsRead && !partial ? partsOfGoneFolders(slices.folderParts, slices.folders, { did }) : []
+    const goneFolderParts = folderPartsRead && !partial ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...(merged.folders || [])], { did }).filter((p) => !_areasDeletedHere.has(partRkey(p))) : []
     if (goneFolderParts.length) slices.folderParts = slices.folderParts.filter((p) => !goneFolderParts.includes(p))
     const clock = resolveClock(timerRec, local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')), timerEpochAtStart)
     const timerConflicts = findSessionConflicts(slices.entriesByTracker)
     for (const k of confirmed) known.add(k)
     _spaceTrackerReads = spaceReads
+    if (partsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.entryPart + '::')) _partsDecidedAway.delete(k)
+    if (folderPartsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.folderPart + '::')) _partsDecidedAway.delete(k)
     set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, partsAt: partsRead ? Date.now() : state.partsAt, folderPartsAt: folderPartsRead ? Date.now() : state.folderPartsAt, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
     persist()
     if (goneParts.length) deleteParts(goneParts).catch(() => {})
@@ -968,6 +972,7 @@ async function deleteParts(parts) {
 // outbox, each once a session, as deleteParts does for rows. Never
 // deleteParts, partRowFor or partRecordUri: those are a row's part's.
 const _folderPartsSwept = new Set()
+const _areasDeletedHere = new Set() // rkeys of areas deleted in this session (their Undo may still come)
 async function deleteFolderParts(parts) {
   for (const p of parts) {
     const sp = spaceOf(p)
@@ -1474,6 +1479,28 @@ function refusedPartOp(live, op) {
   else delete next.record
   return next
 }
+// Parts a refusal decided (their op dropped or rewritten): until a load
+// reads the parts again, the part this device holds for that rkey isn't one
+// on its way to the host, so an edit that leaves it as it is still sends it.
+const _partsDecidedAway = new Set() // `${part collection}::${rkey}`
+// A refusal's decision rewrote a part op to `record`: the part this device
+// holds (and joins) is that record, not the optimistic one it held.
+function holdSentPart(live, record) {
+  const rkey = live.rkey
+  const space = live.space
+  if (live.collection === C_.entryPart) {
+    const row = partRowFor(space, rkey, record)
+    const entriesByTracker = {}
+    for (const [uri, list] of Object.entries(state.entriesByTracker || {})) {
+      entriesByTracker[uri] = list.some((e) => e?.rkey === rkey) ? list.map((e) => (e?.rkey === rkey ? joinPart(e, row, currentTracker(uri)) : e)) : list
+    }
+    set({ entryParts: withPartRow(state.entryParts, row), entriesByTracker })
+  } else if (live.collection === C_.folderPart) {
+    const folder = (state.folders || []).find((f) => folderRkeyOf(f) === rkey)
+    if (folder) set({ folderParts: withPartRow(state.folderParts, { uri: folderPartUri(space, folder.uri), cid: null, rkey, space, value: record }) })
+  }
+  persist()
+}
 // Under the outbox lock: decide `op`'s parts, then delete `op`, with
 // nothing returning between (a run stopped part-way leaves `op` queued: it
 // is sent again, refused again and decided again, which changes nothing
@@ -1641,6 +1668,7 @@ async function _drainOutbox() {
       // that write, whose landing or refusal decides them. An outbox that
       // can't be read or written stops the pass the same way.
       if (partCollectionOf(op) && !mayHaveLanded(op)) _refusedSince.add(tagKey(op.key, sinceOf(op)))
+      if (partCollectionOf(op)) set(op.collection === C_.folder ? { folderPartsAt: null } : { partsAt: null })
       let decided = null
       try {
         decided = await underOutboxLock(() => decideRefused(op, gen))
@@ -1654,6 +1682,8 @@ async function _drainOutbox() {
       if (decided.superseded) parts.forEach((p) => skip.add(p))
       else if (decided.live && decided.next !== undefined) {
         reload = true
+        _partsDecidedAway.add(`${decided.live.collection}::${decided.live.rkey}`)
+        if (decided.next?.type === 'put') holdSentPart(decided.live, decided.next.record)
         if (decided.next === null) {
           parts.forEach((p) => skip.add(p))
           journalFlushed(decided.live, true)
@@ -3161,7 +3191,8 @@ async function editSplitRow(tracker, cur, entry, stored, row, { fields, note }) 
   let split = resplitRow(cur, edited, row, { writable })
   let nextPart = split.part === 'delete' || split.part === 'none' ? null : row.part || null
   let put = null
-  if (split.part === 'put' && !(priorPart && sameFieldValue(priorPart.fields, split.partFields))) {
+  const decidedAway = _partsDecidedAway.delete(`${C_.entryPart}::${rkey}`)
+  if (split.part === 'put' && (decidedAway || !(priorPart && sameFieldValue(priorPart.fields, split.partFields)))) {
     put = partFor({ rkey, uri: row.uri, value: publicValueOf(row) }, split.partFields, { did, trackerUri: tracker.uri, prior: priorPart })
     if (put) nextPart = partRowFor(space, rkey, put, row.part?.cid ?? null)
     else {
@@ -4481,7 +4512,7 @@ async function writeArea(cur, order, extra = {}) {
   let dropPart = null
   let heldCopy = null
   if (split.part === 'put' && gate === 'ready') {
-    if (!held || !sameList(uriList(held.value?.members), split.partMembers)) {
+    if (_partsDecidedAway.delete(`${C_.folderPart}::${rkey}`) || !held || !sameList(uriList(held.value?.members), split.partMembers)) {
       const value = folderPartFor(cur, split.partMembers, { prior: held?.value })
       if (value) partRow = { uri: folderPartUri(partSpace, cur), cid: held?.cid ?? null, rkey, space: partSpace, value }
     }
@@ -4602,6 +4633,7 @@ export async function deleteFolder(folder) {
   const rkey = folderRkeyOf(cur)
   const held = folderPartOf(cur)
   const partSpace = areaGateFor(cur) === 'ready' ? held?.space || privatePartSpace() : null
+  if (!partSpace) _areasDeletedHere.add(rkey)
   set({ folders: state.folders.filter((f) => f.uri !== cur.uri), ...(held ? { folderParts: withoutPartRow(state.folderParts, partRkey(held), spaceOf(held)) } : {}) })
   persist()
   await enqueueBatch([{ type: 'delete', collection, rkey, space: null }, ...(partSpace ? [{ type: 'delete', collection: C_.folderPart, rkey, space: partSpace, after: true, base: held?.value ?? null }] : [])])
