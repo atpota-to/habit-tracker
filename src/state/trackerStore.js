@@ -1364,8 +1364,9 @@ function drainOrder(ops) {
 // the known version's fields with each later put's over them (mergePart),
 // a later delete skipped. Sending what the host already has is no write.
 //
-// What this can't see: a second tab's passes (not in _sent, _tried or
-// this tab's lock). An op this page didn't queue (after a relaunch or a
+// What this can't see: a second tab on the same outbox whose pass took an
+// op this page queued, whenever that pass ran (its sends aren't in this
+// page's _sent, _tried or _ambiguous, nor under this tab's lock). An op this page didn't queue (after a relaunch or a
 // sign-out) or whose request got no answer counts as possibly landed
 // (mayHaveLanded), so its refusal never takes the versions riding with it.
 const PARENT_OF_PART = { [C_.entryPart]: C_.entry, [C_.folderPart]: C_.folder }
@@ -1657,16 +1658,27 @@ async function _drainOutbox() {
         stop(i + 1)
         return // leave this and the rest queued; we'll retry on reconnect
       }
-      // Permanent: dropped. A public entry (or folder) write refused for
-      // good never landed, so its parts are decided first, under the outbox
-      // lock, from the live part op (decideRefused, partDecision), and only
-      // then is the refused op deleted, with nothing returning between. A
-      // run stopped part-way (a sign-out, a closed tab) leaves it queued, to
-      // be sent again, refused again and decided again. While a newer write
-      // of that record is queued (it replaced this one in flight), its parts
-      // are neither sent nor changed here: the next pass sends them after
-      // that write, whose landing or refusal decides them. An outbox that
-      // can't be read or written stops the pass the same way.
+      // Permanent: dropped. This answer refused a public entry (or folder)
+      // op, but the op may still have landed before it (mayHaveLanded: an
+      // earlier attempt whose answer never came, or a send from before this
+      // page queued it). Only when it can't have is its write noted as
+      // refused (_refusedSince); one that may have landed keeps the part
+      // versions that rode with it (refusedPartOp). Its parts are decided
+      // first, under the outbox lock, from the live part op (decideRefused,
+      // partDecision), and only then is the refused op deleted, with nothing
+      // returning between. A run stopped part-way (a sign-out, a closed tab)
+      // leaves it queued, to be sent again, refused again and decided
+      // again. While a newer write of that record is queued (it replaced
+      // this one in flight), its parts are neither sent nor changed here:
+      // the next pass sends them after that write, whose landing or refusal
+      // decides them. An outbox that can't be read or written stops the
+      // pass the same way. The parts this device holds may now differ from
+      // the host's, so partsAt (folderPartsAt for a folder) is cleared:
+      // nothing writes a part from them until a whole read. A decision that
+      // drops or rewrites the part op marks its rkey (_partsDecidedAway: an
+      // edit leaving that part as it was still queues it, until a load reads
+      // the parts), and one that rewrites it to a put holds that record as
+      // the store's part (holdSentPart).
       if (partCollectionOf(op) && !mayHaveLanded(op)) _refusedSince.add(tagKey(op.key, sinceOf(op)))
       if (partCollectionOf(op)) set(op.collection === C_.folder ? { folderPartsAt: null } : { partsAt: null })
       let decided = null

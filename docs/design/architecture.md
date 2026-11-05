@@ -268,12 +268,16 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `viewerRows` and `metricShownToOthers`. Every write that re-puts a row
     starts from `publicValueOf` or `unjoinRow`, never `row.value`, and no
     public record ever names a part. A private value is never lost to a
-    refusal, but for a second tab draining one outbox at once and an
-    outbox the browser evicts (`docs/SPACES.md`); a stale part, a part
+    refusal of its public write, but for a second tab on the same outbox
+    whose pass took an op this page queued (whenever that pass ran), the
+    part's own write refused for good (dropped and said by the
+    dropped-write toast, as any refused put) and an outbox the browser
+    evicts (`docs/SPACES.md`); a stale part, a part
     merged column by column (a value from a write that may not have
     landed beside the host's entry) or an orphan can remain, and a part
     op's `versions` have no hard cap (one more per round whose answer
-    never came), the accepted costs. A row's entry and its part (an area's
+    never came, and per relaunch or sign-in with an edit while it is
+    queued), the accepted costs. A row's entry and its part (an area's
     folder and its part) are queued in one outbox transaction
     (`enqueueBatch`), the part op carrying `versions` tagged with the entry
     op's `since`; the drain sends a part only after the public write it
@@ -284,7 +288,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     riding with a write that landed, merged with any later one whose
     write's answer never came (`trackerStore#drainOrder`, `partDecision`,
     `mayHaveLanded`; nothing is decided while a newer write is queued, and
-    always before the refused op leaves the outbox); a row's delete and an
+    always before the refused op leaves the outbox), and clears `partsAt`
+    (`folderPartsAt`), so no part is written blind until a whole read
+    (`holdSentPart`, `_partsDecidedAway`); a row's delete and an
     import take only a part the store holds (never blind), and a part
     whose entry is gone is kept, read by nothing (there is no sweep).
     `fieldPrivacy.js` is frozen with the rule 11 cores
@@ -305,7 +311,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     is involved); no edit writes a part
     this session hasn't read (`areaGateFor`; deleting an area deletes its
     part where the gate is `'ready'`, and a whole load's sweep deletes a
-    part whose folder is gone), the drain sends a part only after its
+    part whose folder is gone: not one whose folder's delete is still
+    queued, nor one of an area deleted this session), the drain sends a part only after its
     folder's write (and drops it with a refused one), and the folder never
     names its part. A
     screen reads which folders are areas, the join and the words from

@@ -114,10 +114,10 @@ re-renders every subscriber. For heavy screens add a selector hook in
 | `trackers` | `Tracker[]` | all six substrates, public and space, newest `updatedAt` (or `createdAt`) first, **archived included** (`value.archivedAt`) |
 | `entriesByTracker` | `{ [trackerUri]: Entry[] }` | ascending by `value.date`, then `createdAt` (`trackerService.byEntryTime`); no key for a tracker without entries. A form row with a private part is the two joined (§1.5, §4.7): it carries `part`, and `value.fields` holds private values, so a write or a broadcast surface reads `publicValueOf(row)` |
 | `entryParts` | `Record[]` | the private parts of your public form rows (`to.atpota.tracker.entryPart`, P8.3), read from your personal space, rows `{ uri, cid, rkey, space, value }`; persisted in the snapshot on this device only. A failed part read keeps what the store held |
-| `partsAt` | ms \| null | when this session last read the personal space's parts whole; never from the snapshot. While null, an edit can't move a private value (`resplitRow`'s `writable`) and an edit's private inputs say they haven't loaded (§4.7) |
+| `partsAt` | ms \| null | when this session last read the personal space's parts whole; never from the snapshot, and cleared when a public entry write is refused for good (the parts held may no longer be the host's) until the next whole read. While null, an edit of a row that doesn't carry its part can't move a private value (`resplitRow`'s `writable`) and its private inputs say they haven't loaded (§4.7) |
 | `folders` | `Record[]` | the public folder records: an area each (the UI's word, D-27), `value.members` = ordered URIs (trackers and challenges in the public repo; the area's trackers kept in the personal space are in its part, `folderParts`). Also holds the **descriptor folder** of every group space you created (`space` set, `members: []`, written by `spaceService.writeSpaceDescriptor`: it is the group's name), which is never an area: read areas through `utils/areas.js#isAreaFolder` / `areaFolders` (`utils/trackers.js#isSpaceDescriptor`; `trackerFolders` drops them and empty folders) |
 | `folderParts` | `Record[]` | the private parts of your areas (`to.atpota.tracker.folderPart`, P8.4, §2.6), read from your personal space, rows `{ uri, cid, rkey, space, value }` (the folder's rkey; `value.members` the area's whole order); persisted in the snapshot on this device only, and kept where spaces turn out not to work here (so an area can say its private trackers aren't available). Never joined into `folders`: `areaMembersOf` joins an area's two records when a screen asks. A failed part read keeps what the store held |
-| `folderPartsAt` | ms \| null | when this session last read the personal space's area parts whole (or learnt there can be none: spaces work and you have no personal space); never from the snapshot. While null, an area with no part held can't write one (`areaGateFor` `'loading'`) |
+| `folderPartsAt` | ms \| null | when this session last read the personal space's area parts whole (or learnt there can be none: spaces work and you have no personal space); never from the snapshot, and cleared when a folder write is refused for good until the next whole read. While null, an area with no part held can't write one (`areaGateFor` `'loading'`) |
 | `challenges` | `Record[]` | challenges **you created** (own repo and spaces). Joined ones live in the creator's repo (§2.14) |
 | `participations` | `Record[]` | your `challengeParticipant` records |
 | `follows`, `blocks` | `Record[]` | `value.subject` = DID |
@@ -551,7 +551,7 @@ exactly what a folder always did.
 | `setAreaMembers(folder, order)` async → `{ ok, refused }` | **the** write of an area's whole ordered member list: `order` holds its public members and its personal-space trackers (start from `areaMembersOf(folder).order`, which keeps the members a screen doesn't draw in their slots). `areas.js#splitMembers` by `privatePartSpace()`: the folder gets the public subsequence (written only when it changed), the part the whole order (when it changed and `areaGateFor` is `'ready'`; its own outbox op, keyed `did::space::folderPart::rkey`), a part held is deleted once no member is private, and with no part space (`'keep'`) only the folder is written and the part is left as it is. A personal-space tracker added while the gate is `'loading'` or `'unavailable'` is left out and toasted (`areas.js#privateUnsavedWords`, its name in `refused`), a group-space one with `LEAK_REFUSED.folder`. A folder in a space (a descriptor) is written as before |
 | `updateFolder(folder, fields)` async → `{ ok, refused }` for an area written through the split | an area's `members` in `fields` are its whole order (setAreaMembers' write, the name and description with it; a plain area given no space member is written as a folder always was); without them only the folder is written and the part is untouched, unless the folder was written before the leak rule and names a personal-space tracker: then its whole order goes through the split, moving it to the part where the gate is `'ready'`, else the edit is refused and said (`privateUnsavedWords`). An emptied description is taken off |
 | `toggleFolderMember(folder, uri)` | toggled in the joined order (a new one at the end), so the part's trackers keep their places; a tracker's settings and New tracker choose its areas through it. A plain area (no part held, no space named) given a public member keeps the raw write it had before P8.4 (a gone tracker or a board it lists keeps its place) |
-| `deleteFolder(folder)` async → `{ folder, part }` | the folder and its part, only where `areaGateFor` is `'ready'`: the one held, else (the parts read whole this session) a delete of one made on another device (one that isn't there is no failure). Before the parts are read no part delete is queued (the sweep after a whole load deletes it once its folder is gone: an Undo after that brings the area back with its public members only, a known gap), and where spaces don't work only this device's copy is dropped. Its trackers stay. The result is the Undo's |
+| `deleteFolder(folder)` async → `{ folder, part }` | the folder and its part, only where `areaGateFor` is `'ready'`: the one held, else (the parts read whole this session) a delete of one made on another device (one that isn't there is no failure). Before the parts are read no part delete is queued (this session's sweep keeps that part, so this Undo finds it; a later session's or another device's whole load sweeps it once its folder is gone: an Undo after another device's sweep brings the area back with its public members only, a known gap), and where spaces don't work only this device's copy is dropped. Its trackers stay. The result is the Undo's |
 | `restoreArea({ folder, part })` async → folder | Undo of a delete: the folder back at its rkey (createdAt kept), its part where one was held and the personal space can be written, each put under the key its delete was queued with; where spaces don't work the copy held here comes back, never queued |
 | `deleteTracker`, `deleteChallenge`, `leaveChallenge` | take the tracker or challenge out of every area holding it (`trackerStore#dropFromAreas`; `leaveChallenge` only for someone else's challenge, since one of yours stays in your areas): a plain area by its raw members as before P8.4, any other through `setAreaMembers`' split |
 | `folderPartOf(folder)` | the part row the store holds (`state.folderParts`), or null |
@@ -578,7 +578,10 @@ stamps `folderPartsAt`. A failed part read keeps the parts held (never read
 as none), and where spaces turn out not to work here the held parts stay too;
 where spaces work and there is no personal space, the parts read whole as
 none. After a whole load, a part whose folder is gone
-(`areas.js#partsOfGoneFolders`) is deleted, once a session. Leveling, the
+(`areas.js#partsOfGoneFolders`) is deleted, once a session: a folder the
+host still lists counts as present even while its delete is queued here,
+and the part of an area deleted this session with no part delete queued is
+kept for this session, so the area its Undo brings back joins it again. Leveling, the
 first-run gate and Your data's `folders` read `state.folders` (the public
 folders, plus the group descriptors, which leveling scores as "Groups you
 named"), never a part (XP never counts a part); Your data carries the parts as
@@ -789,9 +792,18 @@ splits:
   sent or changed that pass. The reload shows the row as the host has it:
   at worst a stale part, or one merged column by column (a value from a
   write that may not have landed beside the host's entry), not a lost
-  value (but for a second tab draining one outbox at once and an evicted
-  outbox: `docs/SPACES.md`). A part op's `versions` have no hard cap (one
-  more per round whose answer never came).
+  value to a refusal of the public write (but for a second tab on the same
+  outbox whose pass took an op this page queued, whenever that pass ran,
+  the part's own write refused for good, dropped and said by the
+  dropped-write toast as any refused put, and an evicted outbox:
+  `docs/SPACES.md`). The refusal clears `partsAt` (`folderPartsAt` for a
+  folder) until a whole read, so no part is written blind; a decision that
+  rewrites the part op to a put holds that record as the store's part
+  (`holdSentPart`), and one that drops or rewrites it marks the rkey, so
+  an edit leaving the part as held still queues it (`_partsDecidedAway`).
+  A part op's `versions` have no hard cap (one more per round whose answer
+  never came, and per relaunch or sign-in with an edit while it is
+  queued).
 - `importWorkouts` deletes only a part the store holds, never one blind;
   a part it doesn't hold is left, an orphan kept and ignored.
 - A form with no private column, and a tracker in a space, writes exactly as

@@ -316,7 +316,9 @@ writes exactly what it always did.
   none of a write this tab saw refused (`pruneVersions`).
 - **A refused write never takes a private value with it.** When the
   server turns an entry's put or delete down for good (a 4xx) and the
-  drain drops it, the host keeps the entry as it was. Its live part op is
+  drain drops it, the host keeps the entry as it was, unless an earlier
+  attempt of that op landed (one that may have landed, below: an attempt
+  whose answer never came, or a send from before this page queued it). Its live part op is
   read from the outbox (not the pass's snapshot) and decided
   (`trackerStore#partDecision`):
   - the versions tagged at or after the refused op's `since` rode with
@@ -348,23 +350,42 @@ writes exactly what it always did.
   - the decision is written before the refused op is deleted, with
     nothing returning between: a sign-out or a closed tab part-way leaves
     the refused op queued, so it is sent again, refused again and decided
-    again, which changes nothing already decided.
+    again, which changes nothing already decided;
+  - until a whole read, nothing is written from parts that may no longer
+    be the host's: the refusal clears `partsAt` (`folderPartsAt` for a
+    folder), so a row that doesn't carry its part can't move a private
+    value and an area whose part isn't held can't write one (Why an edit
+    can wait, below; the gate under Areas). A decision that rewrites the
+    part op to a put holds that record as the store's part (a row's
+    joined into the row: `holdSentPart`), so an Undo or a later edit
+    starts from what was sent; one that drops or rewrites the op marks the rkey
+    (`_partsDecidedAway`), so an edit that leaves the part as the store
+    holds it still queues it, until a load reads the parts.
 
-  The reload then shows the row as the host has it: a refused edit's new
-  private value is not put beside the old entry, and a refused delete never
-  takes the part from the entry still there. The accepted costs: a stale
+  The reload then shows the row as the host has it. A refused edit's new
+  private value is not put beside the old entry when this page queued
+  that edit and its first answer was the refusal; when it may have landed
+  (`mayHaveLanded`), the value is merged into the part sent (the merged
+  part below, an accepted cost). A refused delete never takes the part
+  from the entry still there. The accepted costs: a stale
   part (a value moved public or cleared by a write whose answer never
   came, kept in the part too); a merged one, column by column (a value
   from a write that may not have landed can stand in the part beside the
   host's entry); an orphan (a part whose entry never landed); and no hard
   cap on a part op's `versions` (one more for each round whose answer
-  never came: a write sent with no answer, then an edit over it). Two
-  things can still lose a value: a second tab draining the same outbox at
-  the same moment (its passes aren't in this tab's `_sent` or `_tried`,
-  nor under this tab's lock, so an edit here over an op this tab queued
-  and that tab took carries that op's `since`), and an outbox the browser
-  evicts (IndexedDB cleared, storage pressure), which loses every write
-  not yet sent, private or not.
+  never came: a write sent with no answer, then an edit over it; and one
+  more for each relaunch or sign-in followed by an edit while the part op
+  is still queued, since the op that edit replaces wasn't queued by this
+  page). Three things can still lose a value: a second tab on the same
+  outbox whose pass took an op this page queued, whenever that pass ran
+  (its sends aren't in this page's `_sent`, `_tried` or `_ambiguous`, nor
+  under this page's lock, so this page reads that op as never sent: an
+  edit here over it carries its `since`, and its refusal here takes the
+  versions that rode with it); the part's own write refused for good (a
+  4xx on the space write, dropped as any 4xx is, and a put said by the
+  dropped-write toast); and an outbox the browser evicts (IndexedDB
+  cleared, storage pressure), which loses every write not yet sent,
+  private or not.
 - **Imports split the same way** (`trackerStore#importWorkouts`, P8.6):
   each workout read from a GPX or FIT file is a form row with its own
   deterministic rkey, split by `splitRow(tracker, fields, { route,
@@ -388,7 +409,8 @@ writes exactly what it always did.
   already written keeps its values where they are until it is edited.
 - **Why an edit can wait.** `state.partsAt` is when this session last read
   the personal space's parts whole (ms), or null. It is never restored from
-  the snapshot. An edit moves a private value only when the part is
+  the snapshot, and a public entry write refused for good clears it until
+  the next whole read. An edit moves a private value only when the part is
   writable: the personal space is known here, and either the row carries its
   part or the parts were read whole this session. Otherwise (a cold start
   before that read, or spaces off) `resplitRow(…, { writable: false })` keeps
@@ -430,6 +452,8 @@ never from `row.value`.
 - A whole load (every tracker read, and the parts read this session) deletes
   the parts whose tracker is gone (one deleted on a device where the
   personal space couldn't be reached), and leaves them out of the store. A
+  tracker the host still lists counts as present, even while its delete is
+  queued here (that delete may yet be refused). A
   partial load, or one whose part read failed, deletes none: a tracker not
   read is never a tracker gone.
 - What the owner's goals may assume is `getPartsState()` (`{ read,
@@ -649,10 +673,13 @@ the part is read, its own order wins.
   the members of any later put whose write's answer never came added
   after its own (never one dropped), nothing is decided while a newer
   write of the folder is queued, and the decision is written before the
-  refused op leaves the outbox. The reload shows the area as the host has
+  refused op leaves the outbox. The refusal clears `folderPartsAt`, so
+  until a whole read an area whose part isn't held is back at the gate's
+  `'loading'`. The reload shows the area as the host has
   it, at worst with a stale member in its part; what can still lose a
-  member is the same as for a row (a second tab draining the outbox at
-  once, an evicted outbox).
+  member is the same as for a row (a second tab whose pass took a folder
+  op this page queued, the part's own write refused for good, an evicted
+  outbox).
 
 ### Reads
 
@@ -684,8 +711,10 @@ Deleting an area deletes its part only where the gate is `'ready'`: the
 part held, else, once the parts were read whole this session, a blind
 delete (a part that isn't there is no failure). Before the parts are read
 (`'loading'`) no part delete is queued, since Undo couldn't put back a part
-this device hasn't seen; the sweep after a whole load (below) deletes it
-once its folder is gone. Where spaces don't work (`'unavailable'`) only the
+this device hasn't seen; this session's sweep keeps that part (the area
+was deleted here, `_areasDeletedHere`), so the area its Undo brings back
+joins it again, and a whole load in a later session, or on another device,
+sweeps it (below) once its folder is gone. Where spaces don't work (`'unavailable'`) only the
 copy this device holds is dropped, and Undo puts it back here, never
 queued. Undo (`restoreArea`) puts the folder back under the key its delete
 was queued with, and re-puts a held part, under its delete's key, where the
@@ -694,7 +723,10 @@ space takes it out of every area whose part lists it (`areasContaining`),
 and deleting a challenge, or leaving someone else's, takes it out of every
 area that holds it (`trackerStore#dropFromAreas`). After a whole load, a
 part whose folder is gone (a folder deleted on another device:
-`areas.js#partsOfGoneFolders`) is deleted, once a session. A known gap: an
+`areas.js#partsOfGoneFolders`) is deleted, once a session. A folder the
+host still lists counts as present, even while its delete is queued here
+(that delete may yet be refused), and the part of an area deleted in this
+session with no part delete queued is left out of this session's sweep. A known gap: an
 area deleted where its part isn't read yet keeps the part, and another
 device's whole load meanwhile may sweep it, so an Undo after that brings
 the area back with its public members only (its private trackers would

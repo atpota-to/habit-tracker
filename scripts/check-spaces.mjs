@@ -944,7 +944,7 @@ async function runSweepCases(store) {
       },
     }
   }
-  const pds = { failParts: false, failGet: false, failSpace: 0, onPut: null, afterPut: null, onSpacePut: null, hideEntries: [], asked: [], writes: [], tried: [], fail: {} }
+  const pds = { failParts: false, failFolderParts: false, failGet: false, failSpace: 0, onPut: null, afterPut: null, onSpacePut: null, hideEntries: [], asked: [], writes: [], tried: [], fail: {} }
   const notFound = async () => {
     throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
   }
@@ -996,6 +996,7 @@ async function runSweepCases(store) {
         space: {
           listRecords: async ({ space, collection }) => {
             if (pds.failParts && collection === TC.entryPart) throw xrpcError(502, 'Bad gateway')
+            if (pds.failFolderParts && collection === TC.folderPart) throw xrpcError(502, 'Bad gateway')
             return { data: { records: (spaces[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
           },
           putRecord: async (a) => {
@@ -1069,6 +1070,7 @@ async function runSweepCases(store) {
     mem.clear()
     ops.clear()
     pds.failParts = false
+    pds.failFolderParts = false
     pds.failGet = false
     pds.hideEntries = []
     pds.asked = []
@@ -2023,6 +2025,177 @@ async function runSweepCases(store) {
     await reload()
     const w1 = rowOf(CYC2, W1)
     SW.importKept = { host: hostPart(W1)?.fields || null, entry: !!hostEntry(W1), joined: w1?.part != null, hr: hrOf(w1) }
+
+    // ---- after a refusal, until a whole read (final8's probes: fsk r1 to
+    // r4, u1, u2). A refused entry or folder op clears partsAt (or
+    // folderPartsAt), so nothing writes a part blind until the parts are
+    // read again; a decision that sends a part holds it as the store's part
+    // (holdSentPart); one that drops it marks the rkey, so an edit leaving
+    // the part as it was still queues it (_partsDecidedAway); and a whole
+    // load's area sweep keeps the part of a folder whose delete is only
+    // queued, or that this session deleted (_areasDeletedHere). Each ends
+    // with the value on the host and in the row (or the area) a whole load
+    // reads.
+    // R1: the row's part taken away (a delete, or an edit clearing every
+    // private value), refused for good; the reload after it reads the entry
+    // while its part read fails (a 502); Heart rate then typed, 160.
+    for (const mode of ['delete', 'clear']) {
+      begin()
+      await signIn()
+      await withWeight()
+      net.onLine = false
+      rk = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }, { key: 'wt', value: 70 }], date: '2026-10-03' })).rkey
+      await drain()
+      pds.fail = { [TC.entry]: 400 }
+      pds.failParts = true
+      if (mode === 'delete') await store.deleteRow(trackerOf(RIDE), rowOf(RIDE, rk))
+      else await store.editRow(trackerOf(RIDE), rowOf(RIDE, rk), { fields: [{ key: 'km', value: 10 }] })
+      await drain()
+      await settle()
+      pds.fail = {}
+      pds.failParts = false
+      const back = rowOf(RIDE, rk)
+      SW[`r1_${mode}_after`] = { partsAt: S().partsAt != null, row: !!back, joined: back?.part != null }
+      await store.editRow(trackerOf(RIDE), back, { fields: [...back.value.fields.filter((f) => f.key !== 'hr'), { key: 'hr', value: 160 }] })
+      await drain()
+      await reload()
+      SW[`r1_${mode}`] = { hr: keptOf(rk), wt: keptOf(rk, 'wt') }
+    }
+    // An area world for R2, U1 and U2: Run and Walk public, Resting pulse
+    // (and Sleep) in the personal space; Body is Run, Resting pulse, Walk.
+    const WALKN = `at://${ME}/${TC.number}/walk`
+    const bodyWorld = async () => {
+      begin()
+      pub[TC.number] = [['run', numRec('Run')], ['walk', numRec('Walk')]]
+      spaces[PERS][TC.number] = [
+        ['resting', numRec('Resting pulse', { inputMethod: 'value', visibility: 'unlisted' })],
+        ['sleep', numRec('Sleep', { inputMethod: 'value', visibility: 'unlisted' })],
+      ]
+      await signIn()
+      const uriOf = (name) => S().trackers.find((t) => t.value?.name === name)?.uri || null
+      const restingU = uriOf('Resting pulse')
+      const body = await store.createArea({ name: 'Body', members: [RUNN, restingU, WALKN] })
+      await drain()
+      return { resting: restingU, sleep: uriOf('Sleep'), body }
+    }
+    const bodyKept = (world) => ({ ...areaKept(world.body), partOnHost: !!hostFolderPart(world.body.rkey) })
+    // R2: Body deleted where its part may be written (its delete queued with
+    // the folder's), the folder delete refused for good, the reload after it
+    // reading the folder while its part read fails; Sleep then added.
+    let body = await bodyWorld()
+    SW.r2world = { resting: body.resting, sleep: body.sleep }
+    pds.fail = { [TC.folder]: 400 }
+    pds.failFolderParts = true
+    await store.deleteFolder(areaOf(body.body.uri))
+    await drain()
+    await settle()
+    pds.fail = {}
+    pds.failFolderParts = false
+    SW.r2after = { back: !!areaOf(body.body.uri), gate: areaOf(body.body.uri) ? store.areaGateFor(areaOf(body.body.uri)) : null }
+    await store.toggleFolderMember(areaOf(body.body.uri), body.sleep)
+    await drain()
+    await reload()
+    SW.r2 = bodyKept(body)
+    // R3: a new row (Heart rate and Weight private) and a second row queued
+    // offline; the first's entry put refused for good, its part op dropped;
+    // while the second's put is out (the reload not run yet) the first's
+    // note is edited, its part as the store holds it.
+    begin()
+    await signIn()
+    await withWeight()
+    net.onLine = false
+    const r3a = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }, { key: 'wt', value: 70 }], date: '2026-10-03' })).rkey
+    await pause()
+    const r3b = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 20 }], date: '2026-10-04' })).rkey
+    let r3edited = false
+    pds.onPut = async (a) => {
+      if (r3edited || a.collection !== TC.entry) return
+      if (a.rkey === r3a) throw xrpcError(400, 'InvalidRecord')
+      if (a.rkey !== r3b) return
+      r3edited = true
+      SW.r3mid = { joined: rowOf(RIDE, r3a)?.part != null, left: keysOf(r3a) }
+      await edit(r3a, { note: 'windy' })
+    }
+    await drain()
+    pds.onPut = null
+    await drain()
+    await reload()
+    SW.r3 = { note: hostEntry(r3a)?.note || null, hr: keptOf(r3a), wt: keptOf(r3a, 'wt') }
+    // R4: on the host {Distance} and its part {Heart rate 150, Weight 70};
+    // offline, Heart rate cleared (the part a put of {Weight 70}, held here);
+    // relaunched online while the spaces are still checked (or got no
+    // answer), the clear refused: it may have landed (this page didn't queue
+    // it), so the part sent is the merge. The row deleted and the delete
+    // undone before the parts are read.
+    for (const [name, sp] of [['checking', CHECKING], ['noAnswer', NO_ANSWER]]) {
+      begin()
+      await signIn()
+      await withWeight()
+      net.onLine = false
+      rk = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }, { key: 'wt', value: 70 }], date: '2026-10-03' })).rkey
+      await drain()
+      net.onLine = false
+      await store.editRow(trackerOf(RIDE), rowOf(RIDE, rk), { fields: [{ key: 'km', value: 10 }, { key: 'wt', value: 70 }] })
+      pds.fail = { [TC.entry]: 400 }
+      await signIn(sp)
+      await drain()
+      pds.fail = {}
+      const back = rowOf(RIDE, rk)
+      SW[`r4_${name}_reads`] = hrOf(back)
+      await store.deleteRow(trackerOf(RIDE), back)
+      await store.restoreEntry(trackerOf(RIDE), back)
+      await drain()
+      globalThis.__checkSpaces = READY
+      await reload()
+      await reload()
+      SW[`r4_${name}`] = { hr: keptOf(rk), wt: keptOf(rk, 'wt') }
+    }
+    // U1: signed out and in (no snapshot) while the spaces are still checked
+    // (or got no answer), so Body's part isn't held; Body deleted (no part
+    // delete queued), then a whole load reading the parts, then the Undo.
+    for (const [name, sp] of [['checking', CHECKING], ['noAnswer', NO_ANSWER]]) {
+      body = await bodyWorld()
+      mem.clear()
+      await signIn(sp)
+      SW[`u1_${name}_gate`] = store.areaGateFor(areaOf(body.body.uri))
+      const snap = await store.deleteFolder(areaOf(body.body.uri))
+      await drain()
+      globalThis.__checkSpaces = READY
+      await reload()
+      SW[`u1_${name}_swept`] = { folder: !!hostFolder(body.body.rkey), partOnHost: !!hostFolderPart(body.body.rkey) }
+      await store.restoreArea(snap)
+      await drain()
+      await reload()
+      SW[`u1_${name}`] = bodyKept(body)
+    }
+    // U2: relaunched (the snapshot kept, the part held from it) or signed
+    // out and in, the spaces still checked; Body deleted (no part delete
+    // queued), its delete failing (a 503); the spaces answer and a whole
+    // load reads the parts; then the folder delete is refused for good.
+    // `later`: the relaunch comes after the delete is queued, so this
+    // session never deleted the area: only its queued delete keeps the part.
+    for (const mode of ['relaunch', 'signin', 'later']) {
+      body = await bodyWorld()
+      if (mode === 'signin') mem.clear()
+      await signIn(CHECKING)
+      pds.fail = { [TC.folder]: 503 }
+      await store.deleteFolder(areaOf(body.body.uri))
+      await drain()
+      if (mode === 'later') await signIn(READY)
+      else {
+        globalThis.__checkSpaces = READY
+        await store.load()
+        await settle()
+      }
+      SW[`u2_${mode}_queued`] = [...ops.values()].filter((o) => o.rkey === body.body.rkey).map((o) => `${o.type} ${o.collection}`).sort()
+      pds.fail = { [TC.folder]: 400 }
+      await drain()
+      await settle()
+      await drain()
+      pds.fail = {}
+      await reload()
+      SW[`u2_${mode}`] = bodyKept(body)
+    }
   } catch (e) {
     SW.threw = e?.stack || String(e)
   } finally {
@@ -4541,6 +4714,58 @@ if (!storeSkipped) {
     check('the snapshot lock: a pass started while an edit is being written sends nothing until the write is done', () => eq(SW.snapInside, { sent: [] }))
     check('…so it reads the two edits as one op, never the first alone: refused, 160 goes with it, the host’s entry and part (150) as they were', () =>
       eq(SW.snapLock, { sent: [], host: [{ key: 'hr', value: 150 }], hr: 150, joined: true, left: 0, entry: [{ key: 'km', value: 10 }], note: null }))
+  })
+  group('the store: after a refusal, nothing is written from a part it doesn’t hold (until the parts are read again)', () => {
+    const v150 = { host: 150, row: 150, joined: true }
+    const wt70 = { host: 70, row: 70, joined: true }
+    const run = `at://${ME}/${TC.number}/run`
+    const walk = `at://${ME}/${TC.number}/walk`
+    const bodyWhole = () => ({ name: 'Body', folder: [run, walk], part: [run, SW.r2world?.resting, walk], order: [run, SW.r2world?.resting, walk], partOnHost: true })
+    check('R1: a row’s delete, or an edit clearing its private values, refused, the reload’s part read failing: the row back unjoined, partsAt cleared', () => {
+      eq(SW.r1_delete_after, { partsAt: false, row: true, joined: false }, 'delete')
+      eq(SW.r1_clear_after, { partsAt: false, row: true, joined: false }, 'clear')
+    })
+    check('…Heart rate then typed: no part written from nothing, the host’s part (Heart rate 150, Weight 70) whole, the row joins it', () => {
+      eq(SW.r1_delete, { hr: v150, wt: wt70 }, 'delete')
+      eq(SW.r1_clear, { hr: v150, wt: wt70 }, 'clear')
+    })
+    check('R2: an area’s delete refused, the reload’s part read failing: the area back, its gate loading (folderPartsAt cleared)', () => {
+      ok(SW.r2world?.resting?.startsWith(`${PERS}/`) && SW.r2world?.sleep?.startsWith(`${PERS}/`), `the personal-space trackers: ${JSON.stringify(SW.r2world)}`)
+      eq(SW.r2after, { back: true, gate: 'loading' })
+    })
+    check('…Sleep then added: no part written from the folder alone, the area keeps Resting pulse', () => eq(SW.r2, bodyWhole()))
+    check('R3: a new row’s entry put refused, its part op dropped; the row still joined here mid-pass', () => eq(SW.r3mid, { joined: true, left: [] }))
+    check('…its note edited before the reload: the edit queues the part too, so the entry and its part land together', () =>
+      eq(SW.r3, { note: 'windy', hr: v150, wt: wt70 }))
+    check('R4: Heart rate cleared offline, relaunched with the spaces checked or with no answer, the clear refused: the row reads the part that was sent (150 back)', () => {
+      eq(SW.r4_checking_reads, 150, 'checking')
+      eq(SW.r4_noAnswer_reads, 150, 'no answer')
+    })
+    check('…the row deleted and undone: the Undo puts back the part that was sent, Heart rate and Weight kept', () => {
+      eq(SW.r4_checking, { hr: v150, wt: wt70 }, 'checking')
+      eq(SW.r4_noAnswer, { hr: v150, wt: wt70 }, 'no answer')
+    })
+    check('U1: signed out and in, the spaces checked or with no answer: Body’s gate unavailable, its part not held', () => {
+      eq(SW.u1_checking_gate, 'unavailable', 'checking')
+      eq(SW.u1_noAnswer_gate, 'unavailable', 'no answer')
+    })
+    check('…Body deleted, then a whole load reading the parts: the part this session’s Undo needs is not swept', () => {
+      eq(SW.u1_checking_swept, { folder: false, partOnHost: true }, 'checking')
+      eq(SW.u1_noAnswer_swept, { folder: false, partOnHost: true }, 'no answer')
+    })
+    check('…its Undo: the area back with Resting pulse', () => {
+      eq(SW.u1_checking, bodyWhole(), 'checking')
+      eq(SW.u1_noAnswer, bodyWhole(), 'no answer')
+    })
+    check('U2: Body deleted with the spaces checked (no part delete), its delete failing; a whole load reading the parts queues no part delete', () => {
+      for (const m of ['relaunch', 'signin', 'later']) eq(SW[`u2_${m}_queued`], [`delete ${TC.folder}`], m)
+    })
+    check('…then the folder delete refused for good: the area back with its part, Resting pulse kept', () => {
+      eq(SW.u2_relaunch, bodyWhole(), 'relaunch')
+      eq(SW.u2_signin, bodyWhole(), 'signin')
+    })
+    check('…the same when the app relaunches with that delete queued (a folder with a queued delete still counts as present for the sweep)', () =>
+      eq(SW.u2_later, bodyWhole()))
   })
 }
 group('copy (spec §7, the honesty rule)', () => {

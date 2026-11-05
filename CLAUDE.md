@@ -154,7 +154,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   route split, the route backstop, an import never deleting a part blind; a
   part whose entry is gone kept, deleteRow never blind, the drain's order,
   a part op's versions and a refused write's decision (one that may have
-  landed too), each probe that once lost a value by name),
+  landed too), no part written blind after a refusal, the area sweep, each
+  probe that once lost a value by name),
   `check-moderation`,
   `check-sharing`, `check-referrals` (and supporters), `check-you` (You,
   settings, achievements; Your data's routes and the MCP's `get_entries`
@@ -446,10 +447,13 @@ columns are kept. The full track is never stored anywhere.
   or one written alone) or riding with a write that landed, merged with
   any later one whose write's answer never came, or deletes it; a refused
   op that may have landed (`mayHaveLanded`: not queued by this page, or
-  unanswered) keeps the versions riding with its own write
-  (`trackerStore#drainOrder`, `partDecision`; docs/SPACES.md "Writes"
-  names the accepted costs and what can still lose a value: a second tab
-  draining at once, an evicted outbox);
+  unanswered) keeps the versions riding with its own write, and a
+  refusal clears `partsAt` (`folderPartsAt`) so no part is written blind
+  until a whole read (`trackerStore#drainOrder`, `partDecision`,
+  `holdSentPart`, `_partsDecidedAway`; docs/SPACES.md "Writes" names the
+  accepted costs and what can still lose a value: a second tab whose
+  pass took an op this page queued, the part's own put refused for good,
+  an evicted outbox);
   `routeWriteState`/`useRouteWriteState` say where a workout's routes go
   now and `heldEntryRkeys()` which tracker holds each entry rkey (rkeys are
   repo-wide). `copyTracker` drops `routes` when its source is someone
@@ -908,7 +912,8 @@ and `createFolder`, `createArea`, `seedArea`, `updateFolder`,
 its split; edits start from `areaMembersOf(folder).order`; `folderPartOf`,
 `areaGateFor`, `areasContaining`, `useAreaPartsState`. Deleting an area deletes
 its part where the gate is `ready` (Undo through `restoreArea`), a whole load
-sweeps parts whose folder is gone, the folder and its part are queued in one
+sweeps parts whose folder is gone (not while its delete is queued, nor one
+this session's Undo may need), the folder and its part are queued in one
 outbox transaction, the drain sends a part only after its folder's write (a
 refused one decides it as a row's: `partDecision`), and enqueue refuses a folder naming a space URI or a part bound anywhere but the
 personal space. XP counts folders, never a part. Nothing server side: the

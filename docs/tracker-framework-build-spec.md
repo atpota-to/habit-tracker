@@ -838,7 +838,8 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   partFields, part: 'put' | 'delete' | 'keep' | 'none' }`) re-split a row by
   the current visibility. `writable` is true only when the personal space is
   known and the row carries its part or `state.partsAt` is set (the parts were
-  read whole this session; never from the snapshot); otherwise every private
+  read whole this session; never from the snapshot, and cleared by a public
+  entry write refused for good until the next whole read); otherwise every private
   value and every key the part holds stays where it was. An edit that leaves
   no private value deletes the part. Rows already written keep where their
   values are until edited.
@@ -855,7 +856,9 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   part whose entry isn't here) joins nothing and is never deleted for it
   (there is no sweep: its entry may still come, another device's Undo or
   an entry write on its way, and an orphan is private and read by
-  nothing); a part whose tracker is gone is deleted after a whole load;
+  nothing); a part whose tracker is gone is deleted after a whole load (a
+  tracker the host still lists counts as present, even while its delete is
+  queued here);
   malformed parts and space trackers are ignored; a row whose part is gone
   goes back to its public row. `publicValueOf(row)`, `publicRow(row)` and
   `unjoinRow(row)` give the stored records back: every re-put and every
@@ -894,9 +897,9 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
     failure, which may have landed; the ops after it are taken off
     `_sent`), or one this page didn't queue (`_queuedHere`, the ids
     `stampOps` stamped: an op from before a relaunch or a sign-out, or
-    another tab's) starts its own. `_sent` and `_tried` know this tab's
-    passes only: an op this tab queued that a second tab's pass took still
-    reads as unsent.
+    another tab's) starts its own. `_sent`, `_tried` and `_ambiguous` know
+    this page's passes only: an op this page queued that a second tab's
+    pass took, whenever that pass ran, still reads as unsent here.
   - *`versions`* (part ops): oldest first, each `{ tag, type, record? }`,
     the op's own type and record its newest. A version's tag is the
     `since` of the entry or folder op in the same enqueue, never inherited
@@ -932,14 +935,24 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
     return between: a run stopped part-way (a sign-out, a closed tab, an
     outbox read or write that fails) leaves the refused op queued, so it
     is sent again, refused again and decided again, which changes nothing
-    already decided.
+    already decided. The refusal also clears `partsAt` (`folderPartsAt`
+    for a folder) until a whole read, so no part is written blind from
+    parts that may no longer be the host's; a decision that rewrites the
+    part op to a put holds that record as the store's part (a row's joined
+    into the row: `holdSentPart`), and one that drops or rewrites it marks
+    the rkey (`_partsDecidedAway`), so an edit that leaves the part as held
+    still queues it, until a load reads the parts.
   - *What remains*: a stale part (a value an unanswered write moved public
     or cleared, kept in the part too), a part merged column by column (a
     value from a write that may not have landed beside the host's entry)
     or an orphan, and no hard cap on a part op's `versions` (one more per
     round whose answer never came: a write sent with no answer, then an
-    edit over it); never a lost value, but for a second tab draining the
-    same outbox at once and an outbox the browser evicts.
+    edit over it; and one more per relaunch or sign-in followed by an edit
+    while the part op is queued); never a value lost to a refusal of its
+    public write, but for a second tab on the same outbox whose pass took
+    an op this page queued (whenever that pass ran), the part's own write
+    refused for good (dropped, and a put said by the dropped-write toast,
+    as any 4xx) and an outbox the browser evicts.
 - **Audiences.** The owner reads joined rows. Someone else reads the entry
   less any private column's values (`viewerRows`) and a metric only when it
   reads no private input (`metricShownToOthers`). A broadcast surface reads
