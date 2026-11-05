@@ -360,7 +360,17 @@ writes exactly what it always did.
     joined into the row: `holdSentPart`), so an Undo or a later edit
     starts from what was sent; one that drops or rewrites the op marks the rkey
     (`_partsDecidedAway`), so an edit that leaves the part as the store
-    holds it still queues it, until a load reads the parts.
+    holds it still queues it, until a load reads the parts. One that drops
+    a row's part op takes the part this device held for it (the refused
+    write's, which may lack a value that write moved into its entry) out of
+    the parts list (`unholdDroppedPart`): the row painted until the reload
+    keeps it joined, so an edit made before the reload sends the two
+    together, but the reload joins the host's entry with the parts it
+    reads, or, while they can't be read, with none, so nothing puts the
+    dropped part over the host's. A load whose reads came back before the
+    decision leaves it out too (`_partsDropped`, until a part op of that
+    rkey is queued or the parts are read whole). An area's part stays held:
+    its page reads only that copy.
 
   The reload then shows the row as the host has it. A refused edit's new
   private value is not put beside the old entry when this page queued

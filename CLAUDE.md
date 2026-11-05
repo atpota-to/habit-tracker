@@ -449,8 +449,11 @@ columns are kept. The full track is never stored anywhere.
   op that may have landed (`mayHaveLanded`: not queued by this page, or
   unanswered) keeps the versions riding with its own write, and a
   refusal clears `partsAt` (`folderPartsAt`) so no part is written blind
-  until a whole read (`trackerStore#drainOrder`, `partDecision`,
-  `holdSentPart`, `_partsDecidedAway`; docs/SPACES.md "Writes" names the
+  until a whole read; one that drops a row's part op lets go of the part
+  held for it, so the reload never joins the refused write's part to the
+  host's entry (`trackerStore#drainOrder`, `partDecision`,
+  `holdSentPart`, `_partsDecidedAway`, `unholdDroppedPart`,
+  `_partsDropped`; docs/SPACES.md "Writes" names the
   accepted costs and what can still lose a value: a second tab whose
   pass took an op this page queued, the part's own put refused for good,
   an evicted outbox);

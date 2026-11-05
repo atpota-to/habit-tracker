@@ -311,6 +311,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _folderPartsSwept.clear()
   _areasDeletedHere.clear()
   _partsDecidedAway.clear()
+  _partsDropped.clear()
   _sent.clear()
   _tried.clear()
   _queuedHere.clear()
@@ -653,6 +654,10 @@ export async function load() {
     if (occurrencesRead) noteOccurrencesSeen(checkinRecords, local)
     const held = (slice, v) => (confirmed.has(slice) ? v : state[slice] || null)
     const singletons = { preferences: held('preferences', preferences), progress: held('progress', progress), referral: held('referral', referral), profile: held('profile', profile), checkins: held('checkins', checkins) }
+    // A row's part a refusal dropped (unholdDroppedPart) stays out of a load
+    // that couldn't read the parts, even one whose reads came back before
+    // that decision and still hold it; a part op queued since is laid over.
+    if (!partsRead && _partsDropped.size) merged.entryParts = (merged.entryParts || []).filter((p) => !_partsDropped.has(partRkey(p)))
     const slices = overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local)
     // Private fields (D-26): each form row joined with its private part by
     // rkey, AFTER the overlay (it rebuilds a queued row from its public
@@ -678,6 +683,7 @@ export async function load() {
     for (const k of confirmed) known.add(k)
     _spaceTrackerReads = spaceReads
     if (partsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.entryPart + '::')) _partsDecidedAway.delete(k)
+    if (partsRead) _partsDropped.clear()
     if (folderPartsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.folderPart + '::')) _partsDecidedAway.delete(k)
     set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, partsAt: partsRead ? Date.now() : state.partsAt, folderPartsAt: folderPartsRead ? Date.now() : state.folderPartsAt, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
     persist()
@@ -1502,6 +1508,27 @@ function holdSentPart(live, record) {
   }
   persist()
 }
+// A refusal's decision dropped a row's part op: the host keeps the part it
+// had, so the part this device holds for that rkey (the refused write's) is
+// no longer one on its way there, and it leaves the parts list. The row
+// painted now is still the refused write's, its part joined, so an edit
+// before the reload sends both (_partsDecidedAway); the reload joins the
+// host's entry with the host's part, or, while the parts can't be read,
+// with none (partsAt is cleared: nothing moves a private value until a
+// whole read), never with the refused write's part, which may lack a value
+// that write moved into its entry; a load that couldn't read the parts
+// leaves it out too, even one whose reads came back before the decision
+// (_partsDropped, until a part op of that rkey is queued or the parts are
+// read whole). An area's part stays held: its page reads only that copy
+// (holdSentPart covers a rewritten one).
+const _partsDropped = new Set() // rkeys of rows whose part op a refusal dropped, no part op queued since
+function unholdDroppedPart(live) {
+  if (live.collection !== C_.entryPart) return
+  _partsDropped.add(live.rkey)
+  if (!(state.entryParts || []).some((p) => isPartOf(p, live.rkey, live.space))) return
+  set({ entryParts: withoutPartRow(state.entryParts, live.rkey, live.space) })
+  persist()
+}
 // Under the outbox lock: decide `op`'s parts, then delete `op`, with
 // nothing returning between (a run stopped part-way leaves `op` queued: it
 // is sent again, refused again and decided again, which changes nothing
@@ -1677,8 +1704,9 @@ async function _drainOutbox() {
       // nothing writes a part from them until a whole read. A decision that
       // drops or rewrites the part op marks its rkey (_partsDecidedAway: an
       // edit leaving that part as it was still queues it, until a load reads
-      // the parts), and one that rewrites it to a put holds that record as
-      // the store's part (holdSentPart).
+      // the parts), one that rewrites it to a put holds that record as the
+      // store's part (holdSentPart), and one that drops a row's lets go of
+      // the part held for it (unholdDroppedPart).
       if (partCollectionOf(op) && !mayHaveLanded(op)) _refusedSince.add(tagKey(op.key, sinceOf(op)))
       if (partCollectionOf(op)) set(op.collection === C_.folder ? { folderPartsAt: null } : { partsAt: null })
       let decided = null
@@ -1696,6 +1724,7 @@ async function _drainOutbox() {
         reload = true
         _partsDecidedAway.add(`${decided.live.collection}::${decided.live.rkey}`)
         if (decided.next?.type === 'put') holdSentPart(decided.live, decided.next.record)
+        else if (decided.next === null) unholdDroppedPart(decided.live)
         if (decided.next === null) {
           parts.forEach((p) => skip.add(p))
           journalFlushed(decided.live, true)
@@ -1790,6 +1819,7 @@ function stampOps(list, queued) {
   }
   for (const op of list) {
     if (!isPartOp(op)) continue
+    if (op.collection === C_.entryPart) _partsDropped.delete(op.rkey)
     const parentKey = outbox.opKey(op.did, PARENT_OF_PART[op.collection], op.rkey)
     const parent = parents.get(parentKey) || null
     const prev = queued.get(op.key)

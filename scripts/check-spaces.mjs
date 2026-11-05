@@ -809,7 +809,7 @@ export async function addOp(op) { if (globalThis.__onAddOps) await globalThis.__
 export async function addOps(list) { if (globalThis.__onAddOps) await globalThis.__onAddOps(list); for (const op of list) ops.set(op.key, op) }
 export async function deleteOp(key) { ops.delete(key) }
 export async function deleteOpIf(key, op) { if (globalThis.__onDeleteOpIf) await globalThis.__onDeleteOpIf(key); if (ops.get(key)?.id === op.id) ops.delete(key) }
-export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
+export async function getOps(did) { if (globalThis.__onGetOps) await globalThis.__onGetOps(did); return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
 export async function getOp(key) { if (globalThis.__onGetOp) await globalThis.__onGetOp(key); return ops.get(key) }
 export async function countOps(did) { return (await getOps(did)).length }
 `
@@ -1082,6 +1082,7 @@ async function runSweepCases(store) {
     pds.afterPut = null
     pds.onSpacePut = null
     globalThis.__onGetOp = null
+    globalThis.__onGetOps = null
     globalThis.__onDeleteOpIf = null
     globalThis.__onAddOps = null
   }
@@ -2150,6 +2151,99 @@ async function runSweepCases(store) {
       await reload()
       SW[`r4_${name}`] = { hr: keptOf(rk), wt: keptOf(rk, 'wt') }
     }
+    // R5 (fz2 seed 4128): on the host {Distance} and its part {Heart rate
+    // 150, Weight 70}. Heart rate edited to 160 (the part a put of {160,
+    // 70}), Weight turned Public and the row edited (its entry now carries
+    // Weight 70, its part a put of {Heart rate 160}); that entry put refused
+    // for good, so the part op is dropped and the host keeps {150, 70}; the
+    // reload's part read fails (a 502). Then the row edited: a note, or
+    // Weight turned private again first. The refused write's part (no
+    // Weight: that write had moved it into its entry) is never joined to the
+    // host's entry, nor put over the host's part. `relaunch`: the tab closes
+    // while the pass is still out (a second row's put unanswered), before
+    // the reload; relaunched from the snapshot, the part read failing,
+    // Heart rate typed (170).
+    const wtVisibility = (v) => {
+      const t = trackerOf(RIDE)
+      return store.updateTracker(t, { fields: t.value.fields.map((f) => (f.key === 'wt' ? { ...f, visibility: v } : f)) })
+    }
+    for (const mode of ['note', 'flip', 'relaunch']) {
+      begin()
+      await signIn()
+      await withWeight()
+      rk = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }, { key: 'wt', value: 70 }], date: '2026-10-03' })).rkey
+      await drain()
+      net.onLine = false
+      await store.editRow(trackerOf(RIDE), rowOf(RIDE, rk), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 160 }, { key: 'wt', value: 70 }] })
+      await wtVisibility('public')
+      await edit(rk, { note: 'flipped' })
+      SW[`r5_${mode}_queued`] = { entry: ops.get(entryKeyOf(rk))?.record?.fields?.map((f) => f.key) || null, part: ops.get(partKeyOf(rk))?.record?.fields?.map((f) => f.key) || null }
+      pds.fail = { [TC.entry]: 400 }
+      pds.failParts = true
+      if (mode === 'relaunch') {
+        await pause()
+        const second = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 20 }], date: '2026-10-04' })).rkey
+        let out = false
+        pds.onPut = async (a) => {
+          if (a.rkey !== second || out) return
+          out = true
+          pds.fail = {}
+          await new Promise(() => {}) // never answered: the tab closes
+        }
+        net.onLine = true
+        store.flush()
+        await until(() => out)
+        await signIn(READY)
+        pds.onPut = null
+      } else {
+        await drain()
+        await settle()
+      }
+      pds.fail = {}
+      const back = rowOf(RIDE, rk)
+      SW[`r5_${mode}_after`] = { partsAt: S().partsAt != null, joined: back?.part != null, keys: (back?.value?.fields || []).map((f) => f.key).sort() }
+      if (mode === 'flip') await wtVisibility('private')
+      if (mode === 'relaunch') await store.editRow(trackerOf(RIDE), back, { fields: [...back.value.fields.filter((f) => f.key !== 'hr'), { key: 'hr', value: 170 }], note: 'windy' })
+      else await edit(rk, { note: 'windy' })
+      await drain()
+      pds.failParts = false
+      await reload()
+      SW[`r5_${mode}`] = { note: hostEntry(rk)?.note || null, hr: keptOf(rk), wt: keptOf(rk, 'wt') }
+    }
+    // R6: R5's refusal while a load is in flight. The load's reads came back
+    // before the decision (the part read failing, so it holds the parts as
+    // the store had them: the refused write's {Heart rate 160}) and it lands
+    // after it (its outbox read slow, as IndexedDB's can be). Then a note
+    // edited.
+    begin()
+    await signIn()
+    await withWeight()
+    rk = (await store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }, { key: 'wt', value: 70 }], date: '2026-10-03' })).rkey
+    await drain()
+    net.onLine = false
+    await store.editRow(trackerOf(RIDE), rowOf(RIDE, rk), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 160 }, { key: 'wt', value: 70 }] })
+    await wtVisibility('public')
+    await edit(rk, { note: 'flipped' })
+    net.onLine = true
+    pds.failParts = true
+    let r6during = null
+    globalThis.__onGetOps = async () => {
+      globalThis.__onGetOps = null
+      r6during = S().entryParts.find((p) => p.rkey === rk)?.value?.fields?.map((f) => f.key) || null
+      pds.fail = { [TC.entry]: 400 }
+      await store.flush()
+      pds.fail = {}
+    }
+    await store.load()
+    await settle()
+    globalThis.__onGetOps = null
+    const r6back = rowOf(RIDE, rk)
+    SW.r6_after = { during: r6during, partsAt: S().partsAt != null, joined: r6back?.part != null, keys: (r6back?.value?.fields || []).map((f) => f.key).sort() }
+    await edit(rk, { note: 'windy' })
+    await drain()
+    pds.failParts = false
+    await reload()
+    SW.r6 = { note: hostEntry(rk)?.note || null, hr: keptOf(rk), wt: keptOf(rk, 'wt') }
     // U1: signed out and in (no snapshot) while the spaces are still checked
     // (or got no answer), so Body's part isn't held; Body deleted (no part
     // delete queued), then a whole load reading the parts, then the Undo.
@@ -4745,6 +4839,24 @@ if (!storeSkipped) {
       eq(SW.r4_checking, { hr: v150, wt: wt70 }, 'checking')
       eq(SW.r4_noAnswer, { hr: v150, wt: wt70 }, 'no answer')
     })
+    check('R5: Heart rate edited, Weight turned Public and the row edited: the entry carries Weight, the part only Heart rate', () => {
+      eq(SW.r5_note_queued, { entry: ['km', 'wt'], part: ['hr'] }, 'note')
+      eq(SW.r5_flip_queued, { entry: ['km', 'wt'], part: ['hr'] }, 'flip')
+      eq(SW.r5_relaunch_queued, { entry: ['km', 'wt'], part: ['hr'] }, 'relaunch')
+    })
+    check('…that entry put refused, the reload’s part read failing: the row is the host’s entry with no part joined (never the dropped one)', () => {
+      eq(SW.r5_note_after, { partsAt: false, joined: false, keys: ['km'] }, 'note')
+      eq(SW.r5_flip_after, { partsAt: false, joined: false, keys: ['km'] }, 'flip')
+      eq(SW.r5_relaunch_after, { partsAt: false, joined: false, keys: ['km'] }, 'relaunched from the snapshot before the reload')
+    })
+    check('…then a note edited (or Weight made private again first; or, relaunched, Heart rate typed): the host’s part (Heart rate 150, Weight 70) whole, the row joins it', () => {
+      eq(SW.r5_note, { note: 'windy', hr: v150, wt: wt70 }, 'note')
+      eq(SW.r5_flip, { note: 'windy', hr: v150, wt: wt70 }, 'flip')
+      eq(SW.r5_relaunch, { note: 'windy', hr: v150, wt: wt70 }, 'relaunched, Heart rate typed: no part written from nothing')
+    })
+    check('R6: that refusal while a load is in flight (its reads back before the decision, holding Heart rate 160): it lands with no part joined', () =>
+      eq(SW.r6_after, { during: ['hr'], partsAt: false, joined: false, keys: ['km'] }))
+    check('…then a note edited: the host’s part (Heart rate 150, Weight 70) whole, the row joins it', () => eq(SW.r6, { note: 'windy', hr: v150, wt: wt70 }))
     check('U1: signed out and in, the spaces checked or with no answer: Body’s gate unavailable, its part not held', () => {
       eq(SW.u1_checking_gate, 'unavailable', 'checking')
       eq(SW.u1_noAnswer_gate, 'unavailable', 'no answer')
