@@ -14,9 +14,12 @@
 --      holding the public route's polyline only (nothing else of the route,
 --      no point, no time),
 --   2. backfills it from `record` for rows indexed before this migration (a
---      no-op today: no route has been indexed yet).
--- No index, no view, no RLS and no levels change: a route is no figure, so
--- XP, standings and the leaderboard are untouched.
+--      no-op today: no route has been indexed yet),
+--   3. where the feed view trackerapp_feed_entries exists (a view over the
+--      entry table's `e.*`, whose columns are fixed when it is made), makes it
+--      again so it carries `route` too.
+-- No index, no RLS and no levels change: a route is no figure, so XP,
+-- standings and the leaderboard are untouched.
 --
 -- ⚠ DEPLOY ORDER: apply THIS migration BEFORE redeploying the consumer with
 -- the route mapping (jetstream-consumer/src/collections.js promotes `route`
@@ -48,3 +51,27 @@ UPDATE trackerapp.trackerapp_entry_records
    SET route = record->'route'->>'polyline'
  WHERE route IS NULL
    AND jsonb_typeof(record->'route'->'polyline') = 'string';
+
+
+-- ── 3. The feed view, where there is one ─────────────────────────────────────
+-- trackerapp_feed_entries is the entries the feeds may show: a public entry of
+-- a tracker that is still public (or not indexed). `e.*` is expanded when the
+-- view is made, so a column added to the entry table reaches the view only
+-- when it is made again; CREATE OR REPLACE keeps its columns and adds `route`
+-- at the end. Skipped where the view doesn't exist.
+DO $$
+BEGIN
+  IF to_regclass('trackerapp.trackerapp_feed_entries') IS NOT NULL THEN
+    EXECUTE $v$
+      CREATE OR REPLACE VIEW trackerapp.trackerapp_feed_entries
+      WITH (security_invoker = true) AS
+      SELECT e.*
+      FROM trackerapp.trackerapp_entry_records e
+      LEFT JOIN trackerapp.trackerapp_tracker_records t ON t.uri = e.tracker_uri
+      WHERE e.visibility = 'public'
+        AND (t.uri IS NULL OR t.visibility = 'public')
+    $v$;
+    GRANT SELECT ON trackerapp.trackerapp_feed_entries TO anon, authenticated;
+  END IF;
+END
+$$;

@@ -2148,9 +2148,10 @@ await check('routes: README and --help', () => {
 
 // The default fakes as they were before P8.3 (the digests of their JSON, at
 // the artboards' moment in Europe/London): the snapshot gained only
-// `entryParts: []`, and (P8.6) every AppView entry row `route: null`, which
-// the digest leaves out. A deliberate change to the default fixture updates these.
-await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot (but its empty entryParts), storage, spaces, the social repos, the AppView tables (but each entry row’s null route) and views', async () => {
+// `entryParts: []`, (P8.6) every AppView entry row `route: null`, and each
+// leaderboard row its `score` (sql/025), which the digests leave out. A
+// deliberate change to the default fixture updates these.
+await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot (but its empty entryParts), storage, spaces, the social repos, the AppView tables (but each entry row’s null route) and views (but each leaderboard row’s score)', async () => {
   const { createHash } = await import('node:crypto')
   const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
   const WANT = {
@@ -2169,7 +2170,12 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     const entryRows = av2.tables.get('trackerapp_entry_records')
     ok(entryRows.length > 0 && entryRows.every((r) => 'route' in r && r.route === null), `${v}: every entry row's route is null`)
     const tables = [...av2.tables].map(([t, rows]) => [t, t === 'trackerapp_entry_records' ? rows.map(({ route: _r, ...rest }) => rest) : rows])
-    const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(av2.views) }
+    // sql/025 gave each leaderboard row `score`, the measure it ranks by: the
+    // views are digested without it, and it is checked to be that measure.
+    const board = av2.views.trackerapp_challenge_leaderboard
+    ok(board.length > 0 && board.every((r) => r.score === (r.rank_by === 'days_logged' ? r.days_logged : r.total)), `${v}: every leaderboard row's score is its rank_by measure`)
+    const views = { ...av2.views, trackerapp_challenge_leaderboard: board.map(({ score: _s, ...rest }) => rest) }
+    const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(views) }
     eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
   }
   ok(!base.snapshot.trackers.some((t) => (t.value.fields || []).some((f) => 'visibility' in f)), 'no column visibility in the default fixture')

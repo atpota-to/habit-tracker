@@ -182,7 +182,7 @@ export function computeViews(tables, social) {
 
   // ---- trackerapp_challenge_leaderboard (sql/022, which sql/023 leaves
   // alone, as sql/025 re-creates it): number, time (seconds sum like a
-  // number) and list; entries count regardless of the tracker's visibility
+  // number) and list, one participant per (challenge, DID); entries count regardless of the tracker's visibility
   // (enrolment is the grant). sql/025's one change (D-25): a participant
   // counts only when their tracker measures what the challenge measures,
   // `t.dimension IS NOT DISTINCT FROM c.dimension` over the consumer's
@@ -196,8 +196,17 @@ export function computeViews(tables, social) {
     if (!entriesByTracker.has(e.tracker_uri)) entriesByTracker.set(e.tracker_uri, [])
     entriesByTracker.get(e.tracker_uri).push(e)
   }
-  const board = new Map()
+  // One participant per (challenge, DID), the newest record (sql/025's
+  // DISTINCT ON: created_at, then the later row).
+  const newest = new Map()
   for (const p of T('trackerapp_challenge_participant_records')) {
+    if (!p.challenge_uri || !p.tracker_uri) continue
+    const key = `${p.challenge_uri}|${p.did}`
+    const was = newest.get(key)
+    if (!was || (p.created_at ?? '') >= (was.created_at ?? '')) newest.set(key, p)
+  }
+  const board = new Map()
+  for (const p of newest.values()) {
     const c = challengeByUri.get(p.challenge_uri)
     if (!c || !BOARD_SUBSTRATES.includes(c.substrate)) continue
     const allow = Array.isArray(c.allowlist) ? c.allowlist : null
@@ -224,7 +233,7 @@ export function computeViews(tables, social) {
     }
     board.set(key, row)
   }
-  const leaderboard = [...board.values()].map(({ days, ...r }) => ({ ...r, days_logged: days.size }))
+  const leaderboard = [...board.values()].map(({ days, ...r }) => ({ ...r, days_logged: days.size, score: r.rank_by === 'days_logged' ? days.size : r.total }))
 
   // ---- trackerapp_levels (sql/023: entries de-duped per active day for the
   // many-per-day kinds, milestones manual only, the weights of leveling.js)
@@ -345,8 +354,8 @@ export const VIEW_COLUMNS = {
   // sql/018_referrals.sql
   trackerapp_referrals: ['referrer_did', 'handle', 'referrals'],
   // sql/022_time_substrate.sql (a materialized view; sql/025_units.sql
-  // re-creates it with the same columns)
-  trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by'],
+  // re-creates it with `score`, the measure it ranks by)
+  trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by', 'score'],
   // sql/023_game_substrate.sql
   trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals'],
 }

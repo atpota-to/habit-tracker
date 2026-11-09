@@ -19,8 +19,10 @@
 --      trackerapp_challenge_records,
 --   2. backfills them from `record`/`template` for rows indexed before this
 --      migration (a no-op today: nothing measured has been indexed yet),
---   3. rebuilds 022's challenge leaderboard so standings leave out a tracker
---      whose dimension doesn't match the challenge's (D-25).
+--   3. rebuilds the challenge leaderboard so standings leave out a tracker
+--      whose dimension doesn't match the challenge's (D-25), keeping the
+--      board the AppView has (one row per participant, the newest record; a
+--      non-array allowlist read as none; the `score` column).
 --
 -- The SQL converts NOTHING: every measured figure is already a base-unit
 -- integer at the dimension's fixed scale, so SUM(e.value) totals a measured
@@ -36,7 +38,8 @@
 --
 -- Idempotent: safe to re-run (ADD COLUMN IF NOT EXISTS, guarded UPDATEs,
 -- DROP … IF EXISTS / CREATE). Run after 022/023 (022 is the leaderboard this
--- one supersedes; 023 leaves it alone).
+-- one supersedes; 023 leaves it alone). Nothing depends on the leaderboard,
+-- so the DROP needs no CASCADE.
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS trackerapp;
@@ -80,10 +83,12 @@ UPDATE trackerapp.trackerapp_challenge_records
 
 
 -- ── 3. Challenge leaderboard — a tracker of another dimension is left out ─────
--- Re-creates 022's trackerapp_challenge_leaderboard verbatim with ONE semantic
--- change (D-25): the challenge join also requires the participant's tracker to
--- measure what the challenge measures. A scalar subquery, so the GROUP BY and
--- the row shape don't change:
+-- Re-creates the challenge leaderboard as the AppView already has it (022's
+-- sums, one participant row per (challenge, DID), the newest; an allowlist
+-- read only when it is an array; and a `score` column, the measure the board
+-- ranks by) with ONE semantic change (D-25): the challenge join also requires
+-- the participant's tracker to measure what the challenge measures. A scalar
+-- subquery, so the GROUP BY and the row shape don't change:
 --   • a measured challenge scores only trackers of its dimension (5 km and
 --     5 kg never sum together; every figure is already in the base unit),
 --   • a free-text challenge scores only free-text trackers, as today,
@@ -95,32 +100,59 @@ UPDATE trackerapp.trackerapp_challenge_records
 -- self-progress), as in 020/022.
 DROP MATERIALIZED VIEW IF EXISTS trackerapp.trackerapp_challenge_leaderboard;
 CREATE MATERIALIZED VIEW trackerapp.trackerapp_challenge_leaderboard AS
+WITH participants AS (
+  -- One per (challenge, DID): the newest participant record, so extra records
+  -- for the same challenge neither multiply the total nor split one person
+  -- into two rows on the unique index.
+  SELECT DISTINCT ON (challenge_uri, did) challenge_uri, did, handle, tracker_uri
+  FROM trackerapp.trackerapp_challenge_participant_records
+  WHERE challenge_uri IS NOT NULL AND tracker_uri IS NOT NULL
+  ORDER BY challenge_uri, did, created_at DESC NULLS LAST, id DESC
+),
+board AS (
+  SELECT
+    p.challenge_uri,
+    p.did                         AS participant_did,
+    MAX(p.handle)                 AS participant_handle,
+    SUM(e.value)                  AS total,
+    COUNT(DISTINCT e.entry_date)  AS days_logged,
+    CASE WHEN (c.goal->>'type') = 'streak' THEN 'days_logged' ELSE 'total' END AS rank_by
+  FROM participants p
+  JOIN trackerapp.trackerapp_challenge_records c
+    ON c.uri = p.challenge_uri
+   -- Only number/time/list are SUM-scorable; dataset/project fall through to
+   -- on-device self-progress (time's value = duration seconds sums like number).
+   AND c.substrate IN ('number', 'time', 'list')
+   -- allowlist is advisory: enforce it here so only invited DIDs are scored. A
+   -- non-array allowlist reads as no list (as the app reads it), inside a CASE
+   -- so jsonb_array_length never sees a scalar.
+   AND CASE
+         WHEN jsonb_typeof(c.allowlist) = 'array'
+           THEN jsonb_array_length(c.allowlist) = 0 OR c.allowlist ? p.did
+         ELSE TRUE
+       END
+   -- D-25: only a tracker measuring the challenge's dimension counts (NULL on
+   -- both sides for free text, time and list).
+   AND (SELECT t.dimension FROM trackerapp.trackerapp_tracker_records t WHERE t.uri = p.tracker_uri) IS NOT DISTINCT FROM c.dimension
+  JOIN trackerapp.trackerapp_entry_records e
+    ON e.tracker_uri = p.tracker_uri
+   AND e.did = p.did
+   -- enrollment is the grant: count entries regardless of the tracker's global
+   -- visibility (an unlisted tracker enrolled in a challenge still counts).
+   AND (c.start_date IS NULL OR e.entry_date >= c.start_date::date)
+   AND (c.end_date   IS NULL OR e.entry_date <= c.end_date::date)
+  GROUP BY p.challenge_uri, p.did, c.goal
+)
 SELECT
-  p.challenge_uri,
-  p.did                         AS participant_did,
-  p.handle                      AS participant_handle,
-  SUM(e.value)                  AS total,
-  COUNT(DISTINCT e.entry_date)  AS days_logged,
-  CASE WHEN (c.goal->>'type') = 'streak' THEN 'days_logged' ELSE 'total' END AS rank_by
-FROM trackerapp.trackerapp_challenge_participant_records p
-JOIN trackerapp.trackerapp_challenge_records c
-  ON c.uri = p.challenge_uri
- -- Only number/time/list are SUM-scorable; dataset/project fall through to
- -- on-device self-progress (time's value = duration seconds sums like number).
- AND c.substrate IN ('number', 'time', 'list')
- -- allowlist is advisory: enforce it here so only invited DIDs are scored.
- AND (c.allowlist IS NULL OR jsonb_array_length(c.allowlist) = 0 OR c.allowlist ? p.did)
- -- D-25: only a tracker measuring the challenge's dimension counts (NULL on
- -- both sides for free text, time and list).
- AND (SELECT t.dimension FROM trackerapp.trackerapp_tracker_records t WHERE t.uri = p.tracker_uri) IS NOT DISTINCT FROM c.dimension
-JOIN trackerapp.trackerapp_entry_records e
-  ON e.tracker_uri = p.tracker_uri
- AND e.did = p.did
- -- enrollment is the grant: count entries regardless of the tracker's global
- -- visibility (an unlisted tracker enrolled in a challenge still counts).
- AND (c.start_date IS NULL OR e.entry_date >= c.start_date::date)
- AND (c.end_date   IS NULL OR e.entry_date <= c.end_date::date)
-GROUP BY p.challenge_uri, p.did, p.handle, c.goal;
+  challenge_uri,
+  participant_did,
+  participant_handle,
+  total,
+  days_logged,
+  rank_by,
+  -- The board's own measure, so a read can ORDER BY it and get the leaders first.
+  CASE WHEN rank_by = 'days_logged' THEN days_logged::numeric ELSE total END AS score
+FROM board;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_trackerapp_challenge_leaderboard_unique
   ON trackerapp.trackerapp_challenge_leaderboard(challenge_uri, participant_did);
@@ -128,6 +160,8 @@ CREATE INDEX IF NOT EXISTS idx_trackerapp_challenge_leaderboard_total
   ON trackerapp.trackerapp_challenge_leaderboard(challenge_uri, total DESC);
 CREATE INDEX IF NOT EXISTS idx_trackerapp_challenge_leaderboard_days
   ON trackerapp.trackerapp_challenge_leaderboard(challenge_uri, days_logged DESC);
+CREATE INDEX IF NOT EXISTS idx_trackerapp_challenge_leaderboard_score
+  ON trackerapp.trackerapp_challenge_leaderboard(challenge_uri, score DESC NULLS LAST);
 
 GRANT SELECT ON trackerapp.trackerapp_challenge_leaderboard TO anon, authenticated;
 
