@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Icons.form in src/ui/icons.jsx, written by ios/Tools/export-icons.mjs. Never edit it: change the JS and run the tool. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="4" y="5" width="16" height="14" rx="2.5"/>
+  <path d="M4 10h16M4 14.5h16M10 5v14"/>
+</svg>

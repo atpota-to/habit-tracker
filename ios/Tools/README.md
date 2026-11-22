@@ -5,8 +5,8 @@ and writes files that are committed with it. Never edit an output by hand:
 change the JS, run the tool, commit both. They run with Node 22 from the repo
 root, and the port never changes `scripts/`.
 
-00 §1.1 also names `export-icons.mjs` (10 §7) and `export-tokens.mjs`
-(10 §3.2 to 3.3). Each gets a section here when it is added.
+00 §1.1 also names `export-tokens.mjs` (10 §3.2 to 3.3). It gets a section
+here when it is added.
 
 ## export-trackerkit-data.mjs
 
@@ -76,3 +76,48 @@ writes `Fixtures/models-fixture.json`.
 Never edit the copied lines. When the bench's fixture changes, the exporter
 stops and says so: copy the lines between the two markers again, correct the
 line numbers in the header, and run the tool.
+
+## export-icons.mjs
+
+```sh
+node ios/Tools/export-icons.mjs            # write every output
+node ios/Tools/export-icons.mjs --check    # write nothing; exit 1 if one is missing, stale or stray
+node ios/Tools/export-icons.mjs --list     # every glyph, its stroke width and its image set
+```
+
+It writes the 20 tracker glyphs as template vector assets (10 §7), so a
+tracker wears the same line glyph on iOS as on the web. Every other icon is
+an SF Symbol and has no asset (I-27).
+
+| Writes | Reads |
+|---|---|
+| `ios/Tracker/Resources/Assets.xcassets/Icons/Icon-<name>.imageset/Icon-<name>.svg` | `src/ui/icons.jsx`: how `Icons.<name>` is drawn |
+| `…/Icons/Icon-<name>.imageset/Contents.json`, `…/Icons/Contents.json` | `src/utils/trackerGlyph.js`: `TRACKER_GLYPHS`, the names a tracker can wear |
+
+**Run it** after changing either file. `--check` says whether anything
+moved, and names anything under `Icons/` the tool does not write. Commit what
+changes with the JS change that caused it.
+
+The names are `TRACKER_GLYPHS`, which are TrackerKit's `GlyphName` cases, and
+the app's `ConceptIcon` has a case for each, so the asset for a glyph is
+`Image("Icon-\(name)")`: `Icon-run`, `Icon-yesNo`. `Icons/` is a plain group
+(no namespace). Each image set holds one universal vector with Preserve
+Vector Data on and Render As set to Template Image, so a view tints it and
+draws it at any size.
+
+Each svg is what React renders for `Icons.<name>` at size 24 with no other
+prop (the glyph's default stroke width, round caps and joins, a part's own
+stroke width where it has one), made to stand alone: the `xmlns` is added,
+`currentColor` becomes `#000`, and `aria-hidden` and `focusable` go. The tool
+bundles `icons.jsx` with esbuild, as the check scripts bundle JSX, so it
+needs the root's `npm install` and nothing else.
+
+A second run changes nothing: nothing in it reads the clock, the zone or the
+locale. The tool stops rather than write a glyph an asset catalog would not
+draw as a browser does (one off the 24 grid, an element that is not a basic
+shape, text, a `class` or a `style`).
+
+In a browser each file draws pixel for pixel what the web's own svg draws.
+What Xcode's asset compiler makes of them has not been seen: look at the
+glyphs on the first Mac build (10 §7 has the fallback if the strokes render
+poorly).
