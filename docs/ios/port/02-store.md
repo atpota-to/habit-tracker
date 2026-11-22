@@ -4,14 +4,15 @@ Scope: everything under `src/state/`:
 
 | JS file | Lines | What it is |
 |---|---|---|
-| `src/state/trackerStore.js` | 4052 | The optimistic, offline-first store: all records of the signed-in account, every mutation, load/flush lifecycle, connected-tracker sync, auto-share, the running clock, singletons, check-ins and occurrences |
+| `src/state/trackerStore.js` | 4261 | The optimistic, offline-first store: all records of the signed-in account, every mutation, load/flush lifecycle, connected-tracker sync, auto-share, the running clock, singletons, check-ins and occurrences |
 | `src/state/outbox.js` | 107 | Durable write queue (IndexedDB `tracker-outbox-v2`), keyed `did::collection::rkey` (+ space) |
-| `src/state/syncStore.js` | 24 | `{ online, pending, syncing }` for the sync words |
+| `src/state/syncStore.js` | 55 | `{ online, pending, syncing, waited }` for the sync words; owns the online flag, signed in or out |
 | `src/state/spaceStore.js` | 390 | atproto Spaces capability + membership (one-directional, trackerStore imports it) |
 | `src/state/checkinDevice.js` | 338 | Device-local check-in settings (times, window, remind), Later, Let go, keyboard-shortcut flag |
 | `src/state/shareStore.js` | 63 | Device-local auto-share bookkeeping (cadence counters, first-post flag, milestone latches) |
-| `src/state/toastStore.js` | 39 | Toast queue |
-| `src/state/celebrationStore.js` | 73 | One pending celebration + nested holds |
+| `src/state/toastStore.js` | 83 | Toast queue; per-toast timers that hold while focused or pointed at; a toast with an action lives at least 8 s |
+| `src/state/celebrationStore.js` | 93 | One pending celebration + nested holds + retraction |
+| `src/state/loadErrorStore.js` | 41 | Counts the screens drawing their own failed-load card. Owned by 11 (`LoadErrorCenter`); this spec says only where the store meets it (§1.2) |
 | `src/state/notificationStore.js` | 83 | AppView notifications + last-seen read state |
 | `src/state/onboardingStore.js` | 32 | Manual replay flag for first run |
 | `src/state/uiStore.js` | 50 | Bluesky composer hand-off registry (queue of 5) |
@@ -49,16 +50,25 @@ restated here where the store's behaviour depends on their exact output.
 4. **Drain rules**: ops are written oldest `ts` first, one at a time. A
    *retryable* error (offline, no status, 5xx, 408, 429, the two session-401
    codes, `VALIDATION_TRANSIENT_ERROR`) stops the drain with that op and the rest
-   still queued. Any other error is *permanent*: the op is dropped; a dropped
-   `put` toasts "A change couldn’t be saved and was reverted." and triggers a
-   reload. A public `put` whose record names a space URI anywhere is dropped
-   unsent (the leak backstop).
+   still queued. Any other error is *permanent*: the op is dropped. The puts a
+   pass drops are said in ONE toast ("A change couldn’t be saved and was
+   reverted." or "{n} changes couldn’t be saved and were reverted.", its count
+   running on while that toast is up), a dropped put of a tracker record is
+   remembered as *refused* (`state.refused`, §1.18), and the pass reloads, also
+   when a later op stops it to retry. A public `put` whose record names a space
+   URI anywhere is dropped unsent (the leak backstop).
 5. **`resync()` = `await flush()` then `await load()`** (order matters). `load()`
    reads every collection in parallel; a failed read keeps what the store had for
    that collection (a *partial* load); a failed entries read fails the whole load.
    Local writes that were still queued, or flushed after the load began, are laid
    back over the result (journal + overlay) so a load can never erase a write
-   made while it was in flight.
+   made while it was in flight; a dropped write is not laid back (the drop
+   forgets its journal entry, and the reload it triggers reads the PDS copy
+   back). After a
+   failed first load (`status: 'error'`), a load keeps `'error'` and says
+   `retrying` while it runs, so the app stays up instead of going back to the
+   boot screen. With nothing painted (`'loading'`) the preferences record is
+   published as soon as its own read lands.
 6. **Singletons** (`preferences`, `progress`, `referral`, `profile`, `checkins`,
    rkey `self`) are merge-written; a merge over a value that was never confirmed
    would wipe the PDS record, so writers refuse (or read first) unless the
@@ -76,6 +86,11 @@ restated here where the store's behaviour depends on their exact output.
    same property (code between suspension points is atomic; reentrancy happens
    only at `await`). Every generation/sequence/epoch guard in the JS exists to
    handle that reentrancy and must be ported as is.
+10. **No account, no mutation** (D-22, the signed-out public pages): with no
+    signed-in DID every mutation a page can reach returns its failure value
+    BEFORE any optimistic change (`noAccount`, §1.19), so a visitor never sees
+    a follow, like, reply or log that never happened. Nothing is queued,
+    toasted or persisted.
 
 ---
 
@@ -113,6 +128,13 @@ restated here where the store's behaviour depends on their exact output.
 | `_opSeq` | `0` | op id counter |
 | `_counterState` | `Map<"uri::date", {value, chain}>` | Counter tap accumulators |
 | `_confirming` | `Map<slice, Promise<bool>>` | In-flight singleton confirm reads |
+| `retries` | `0` | Loads in flight that started from `status: 'error'`; `state.retrying` is true while it is above 0 (§2.5) |
+| `_dropped` | `{ id: 0, count: 0, uris: [] }` | The dropped-write toast on screen: its toast id, the count it says, the refused tracker URIs it counts (§1.18) |
+| `_refused` | `Map<opKey, trackerUri>` | Tracker puts the server refused for good this session (§1.18) |
+| `_deletedTrackers` | `Set<trackerUri>` | Trackers deleted this session; a late refusal of one stands for nothing (§1.18) |
+| `_claimed` | `Set<trackerUri>` | Refusals a screen has claimed; the drain leaves them out of the dropped-write toast (§1.18) |
+| `TRACKER_RECORD_COLLECTIONS` | `Set` of the six tracker NSIDs | Which dropped puts count as a refused tracker |
+| `noAccount` | `() => !did` | The no-account guard (§1.19) |
 
 Constants (verbatim):
 
@@ -131,6 +153,7 @@ const KNOWN_SCHEDULE_KINDS = ['anytime', 'times', 'random', 'count']
 const PARENT_URI_FIELDS = ['tracker', 'challenge', 'subject']
 const cacheKey = (d) => `tracker-cache-v2-${d}`
 // flush debounce: setTimeout(..., 200)
+const droppedWords = (count) => (count === 1 ? 'A change couldn’t be saved and was reverted.' : `${count} changes couldn’t be saved and were reverted.`)
 ```
 
 `LEAK_REFUSED` (verbatim, curly apostrophes):
@@ -196,12 +219,13 @@ The two check-in NSIDs differ by one letter: always go through the constants.
   participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [],
   preferences: null, progress: null, referral: null, profile: null,
   runningTimer: null, timerConflicts: [], pendingReferrer: null,
-  checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null }
+  checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null,
+  retrying: false, refused: [] }
 ```
 
 | Key | Type | Notes |
 |---|---|---|
-| `status` | `'idle'\|'loading'\|'ready'\|'error'` | `ready` from a snapshot paint OR a landed load |
+| `status` | `'idle'\|'loading'\|'ready'\|'error'` | `ready` from a snapshot paint OR a landed load. `error` only from a failed load with nothing painted (no snapshot); it stays `error` through every retry until one lands |
 | `trackers` | `TrackerRow[]` | `{ substrate, uri, cid, rkey, space?, value }`, sorted newest first (`byNewest`) |
 | `entriesByTracker` | `{ [trackerUri]: EntryRow[] }` | Each list sorted `byEntryTime`. After a load a tracker with no entries has NO key (the overlay also deletes a key its deletes empty, and `deleteTracker` deletes the key), but the optimistic deletes (`clearDay`, `deleteTimeEntry`, `deleteListEntry`, `deleteRow`, `deleteGameSession`, a connected sync that removes every auto day) leave an empty array `[]` under the key until the next load. Readers must treat a missing key and `[]` alike. Optimistic rows are `{ rkey, value }` (no `uri`, no `cid`); loaded rows `{ uri, cid, rkey, value }` |
 | `folders`, `challenges`, `participations` | `Row[]` | `{ uri, cid, rkey, space?, value }`, newest first |
@@ -213,19 +237,34 @@ The two check-in NSIDs differ by one letter: always go through the constants.
 | `checkinRecords` | `Row[]` | occurrence records, sorted `byOccurrence` |
 | `loadedAt` | `ms \| null` | last load this session whose EVERY read came back (never from the snapshot) |
 | `settledAt` | `ms \| null` | last load this session that came back at all (complete, partial or failed) |
-| `error` | `string \| null` | message of a failed first load |
+| `error` | `string \| null` | message of a failed first load; a retry that fails again replaces it with its own message |
+| `retrying` | `bool` | true while a load that started from `status: 'error'` runs (any number at once; false when the last ends) |
+| `refused` | `string[]` | at:// URIs (space form for a tracker in a space) of trackers whose put the server refused for good this session: `[...new Set(_refused.values())]`, so de-duplicated, in the order their outbox keys were noted; a new array on every change (§1.18) |
 
 Consumers: `utils/onboarding.js#needsOnboarding` requires `status==='ready' &&
 loadedAt && online`; `app/gate.js#awaitingFirstLoad` holds an empty snapshot until
 `loadedAt || settledAt`. Many screens treat `settledAt` as "the PDS has answered".
+`app/gate.js#gatePhase` boots only on `'idle'`/`'loading'`, so `'error'` (with or
+without `retrying`) keeps the app up and an open flow keeps its draft
+(check-shell: `{ status: 'error', retrying: true }` → `'ready'`).
+`app/gate.js#bootChrome` reads `preferences.value.onboardedAt` while the
+status is `'loading'` (11; the store publishes that record early, §2.5).
+The failed-first-load toast (`app/effects/LoadErrorPrompt.jsx`, 11) shows on
+`status === 'error' && !retrying` while no screen draws its own card
+(`loadErrorStore.js`, 11's `LoadErrorCenter.cardShown`); its Try again calls
+`refresh()`. Every Try again over a store load (`hooks/useLoadRetry.js`,
+`screens/shared/MissingRecord.jsx#TryAgainButton`, `screens/groups/OwnUnknown.jsx`)
+is busy while its own press runs OR `retrying` is true. A tracker's page and
+its settings read `refused` to say "This tracker wasn’t saved" instead of
+"gone" (12; `screens/tracker/Tracker.jsx`, `TrackerSettings.jsx`).
 
 ### 1.3 Lifecycle and sync
 
 | JS | Signature | Behaviour |
 |---|---|---|
 | `initTrackers` | `(agent, did, handle)` | No-op without agent/did. If `loadedFor` is another DID → `resetTrackers()`. Sets agent/did/handle (handle only if truthy). If `loadedFor === did` → return. `loadedFor = did`; `initCheckinDevice(did)`. Snapshot: if `cached && cached.trackers` (an empty array is truthy) → `known` = cached `known` filtered to the five singleton slice names; set `status: 'ready'`, every cached slice (missing arrays → `[]`, missing singletons/clock → `null`), `timerConflicts = findSessionConflicts(cached.entriesByTracker or {})`, `loadedAt: null, settledAt: null, error: null`. No snapshot → `set({ ...INITIAL_STATE, status: 'loading' })`. Attach connectivity listeners once. `outbox.countOps(did).then(n => setSync({ pending: n, online: isOnline() }))`. `resync()` (not awaited) |
-| `resetTrackers` | `({ forgetSnapshot = false } = {})` | If `forgetSnapshot && did`: remove the snapshot, `forgetCheckinDeviceAccount(did)`. `sessionGen++`; clear agent/did/handle/loadedFor/stopping; clear flush timer + `_flushP`; clear `_counterState`, `_syncing`, `journal`, `activeLoads`; `_lastSpaceKey=null`; `_lastResyncAt=0`; `known=new Set()`; `_occSeen.clear()`; `_confirming.clear()`; `_spaceTrackerReads=new Map()`; `_spaceFailStreak=new Map()`; `initCheckinDevice(null)`; `set({...INITIAL_STATE})`; `setSync({pending:0, syncing:false})`. The outbox is KEPT (keyed by DID; drains next sign-in) |
-| `attachConnectivityListeners` | private | `online` → `setSync({online:true}); resync()`. `offline` → `setSync({online:false})` |
+| `resetTrackers` | `({ forgetSnapshot = false } = {})` | If `forgetSnapshot && did`: remove the snapshot, `forgetCheckinDeviceAccount(did)`. `sessionGen++`; clear agent/did/handle/loadedFor/stopping; clear flush timer + `_flushP`; clear `_counterState`, `_syncing`, `journal`, `activeLoads`; `_lastSpaceKey=null`; `_lastResyncAt=0`; `known=new Set()`; `_occSeen.clear()`; `_confirming.clear()`; `_spaceTrackerReads=new Map()`; `_spaceFailStreak=new Map()`; `_refused.clear()`; `_claimed.clear()`; `_deletedTrackers.clear()`; `_dropped = { id: 0, count: 0, uris: [] }`; `retries = 0`; `initCheckinDevice(null)`; `set({...INITIAL_STATE})` (so `retrying: false`, `refused: []`); `setSync({pending:0, syncing:false})`. The outbox is KEPT (keyed by DID; drains next sign-in) |
+| `attachConnectivityListeners` | private | `online` → `if (agent && did) resync()`. Nothing else: the online flag itself is `syncStore.js`'s, whose own `online`/`offline` listeners attach at module load (signed in or out) and run first, so the flag is already true when the resync starts (§1.17) |
 | `resync` | `async ()` (private; exported as `refresh`) | `_lastResyncAt = Date.now(); await flush(); await load()` |
 | `startForegroundResync` | `({ minIntervalMs = 30000 } = {}) → stop()` | On `visibilitychange` to visible (or `pageshow` with `persisted`): if agent && did && online && `Date.now() - _lastResyncAt >= minIntervalMs` → `resync()` |
 | `useForegroundResync` | hook | mounts the above once |
@@ -316,6 +355,11 @@ tracker: tracker.uri, trackerKind: <substrate>, date, …, visibility:
 tracker.value?.visibility || 'unlisted', createdAt: nowIso() }`. Every put goes
 through `enqueuePut(entry, rkey, record)` and so infers its space from
 `record.tracker`. Every delete passes `spaceOf(tracker)` explicitly.
+
+The no-account guard (§1.19) comes before every guard in this table and in
+§1.9 to §1.13: a mutation it lists returns its failure value first, and the
+rest refuse signed out through a listed callee or their own guards. The Guards
+columns below list what follows it.
 
 | Export | Signature | Guards | Optimistic set | Outbox | After |
 |---|---|---|---|---|---|
@@ -554,7 +598,22 @@ through `enqueuePut(entry, rkey, record)` and so infers its space from
 | `getOp` | `async (key) → op \| undefined` | |
 | `countOps` | `async (did) → n` | `(await getOps(did)).length` |
 
-**`syncStore.js`**: state `{ online: navigator.onLine (true when unknown), pending: 0, syncing: false }`; `setSync(patch)` merges + notifies; `getSync()`; `useSync()`.
+**`syncStore.js`**: state `{ online: navigator.onLine (true when unknown), pending: 0, syncing: false, waited: false }`; `export const WAIT_MS = 3000`; `setSync(patch)` merges + notifies; `getSync()`; `useSync()`.
+
+- `waited`: changes have been waiting to sync (or a flush running) for
+  `WAIT_MS` without a break. In `setSync`, `busy = Number(next.pending) > 0 ||
+  next.syncing`. Not busy → cancel the wait timer, `waited = false`. Busy, not
+  `waited` and no timer running → start one that, after `WAIT_MS`, calls
+  `setSync({ waited: true })`. Busy with a timer already running (or `waited`
+  already true) → nothing, so a busy spell is timed from its first busy
+  `setSync`. A page's sync pill draws the online words only once `waited`
+  (`app/syncWords.js#syncShown`, 11), so a write that lands in a moment draws
+  nothing.
+- The online flag follows the browser from module load, signed in or out:
+  `window` `online` → `setSync({ online: true })`, `offline` →
+  `setSync({ online: false })`. Signed out (a public page) nothing else
+  listens; signed in, the tracker store's own `online` listener adds the
+  resync (§1.3).
 
 **`spaceStore.js`**: state `{ status: 'idle'|'checking'|'ready'|'unsupported', supported: false, reason: null|'backend'|'pds', personal: null, groups: [{ uri, authority, skey, mine }], membersBySpace: { uri: [{ did, read, write }] }, labelsBySpace: { uri: name|null }, busy: false, error: null, errorStatus: null }`. Private: `agent`, `did`, `oauthClient`, `loadedFor`, `gen`. Cache key `tracker-spaces-<did>` holding `{ supported, personal, groups, labelsBySpace }`.
 
@@ -618,9 +677,31 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 | `hasSharedBefore` / `markSharedBefore` | `(did, uri)` | `posted[uri]` |
 | `hasFiredMilestone` / `markMilestone` | `(did, uri, event)` | `milestones['uri::event']` |
 
-**`toastStore.js`**: `pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {}) → id` (ids from 1; `ttl` falsy → stays); `dismissToast(id)`; `useToasts()`. `type`: `'info' | 'success' | 'error'`; `action`: `{ label, onAction }`.
+**`toastStore.js`**: `pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {}) → id` (ids from 1); `dismissToast(id)`; `holdToast(id, held)`; `toastShowing(id) → bool`; `export const ACTION_TTL = 8000`; `useToasts()`. `type`: `'info' | 'success' | 'error'`; `action`: `{ label, onAction }`.
 
-**`celebrationStore.js`**: state `{ pending: null | { ...payload, id }, held: false }`; `celebrate(payload)` (id = ++seq; while held → stored in `deferred`, replacing any earlier deferred); `clearCelebration()`; `holdCelebrations() → release` (nested counter; first hold sets `held`; release idempotent; last release → `held: false, pending: deferred || state.pending`, deferred cleared); `useCelebration()`, `useCelebrationsHeld()`.
+- A toast's life is `ttl && action ? Math.max(ttl, ACTION_TTL) : ttl`: a toast
+  with an action (Undo, See it) and a timer lives at least 8 s, so there is
+  time to reach it; a falsy `ttl` (0, null) means no timer at all, action or
+  not (a toast that stands for a state goes when it is dismissed).
+- Each timed toast has a clock `{ left, since, timer, held }` (`clocks`, keyed
+  by id). `holdToast(id, held)`: no clock (no timer, or already gone) or the
+  same held state → nothing. Holding stops the timer and keeps
+  `left = max(0, left - (now - since))`; letting go starts it again for
+  `left` (WCAG 2.2.1). The app holds a toast while focus or the pointer is
+  inside it (`app/effects/Toaster.jsx`, 11).
+- `dismissToast(id)` clears the clock's timer and the clock, then removes the
+  toast. `toastShowing(id)`: the toast is still in the list (not timed out, not
+  closed). The store uses both for the one dropped-write toast (§1.18).
+
+**`celebrationStore.js`**: state `{ pending: null | { ...payload, id }, held: false, retracted: null }`; `celebrate(payload) → id` (id = ++seq; while held → stored in `deferred`, replacing any earlier deferred; the id is returned either way); `retractCelebration(id)`; `clearCelebration()`; `holdCelebrations() → release` (nested counter; first hold sets `held`; release idempotent; last release → `held: false, pending: deferred || state.pending`, deferred cleared); `getCelebration()` (the state outside React); `useCelebration()`, `useCelebrationsHeld()`.
+
+- `retractCelebration(id)` takes back a completion (an undo, a write the
+  server refused and the store reverted): `id == null` → nothing; the
+  deferred one → `deferred = null`, no notify; the pending one →
+  `pending: null`; else (already said) → `retracted: id`, which tells the
+  celebration toast to come down if it is the one showing
+  (`app/effects/Celebration.jsx`). `retracted` is never cleared; it holds the
+  last id taken back. Called by `app/effects/GoalWatcher.jsx` (11).
 
 **`notificationStore.js`**: state `{ items: [], lastSeen: 0, loading: false, failed: false }`; key `tracker-notif-seen-<did>` (stringified ms).
 
@@ -638,6 +719,106 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 **`uiStore.js`**: `openBskyCompose(payload = {})` → handler present: call it; else queue (cap `MAX_QUEUED = 5`, oldest dropped). `setBskyComposeHandler(fn)` → set (non-function → null); when set, drain the queue in order. `pendingBskyCompose()` → queue length. Payload: `{ kind: 'log' | 'challenge' | 'invite', message, mentions?: [{ did, handle }], embed?, link?, ogImageUrl?, trackerUri?, firstRun?, subject?, visibility? }`.
 
 **`router.js`**: `setNavigator(fn)`, `getNavigator()`, `setLocation(loc)`, `getLocation()`. Swift: not ported into TrackerKit (app-target router, §3.9).
+
+**`loadErrorStore.js`** (11's `LoadErrorCenter`): `useLoadErrorCard(active)`
+counts a screen's own failed-load card while it is up; `useLoadErrorCardShown()`
+is true while any is. The tracker store does not import it; the two meet only
+in `LoadErrorPrompt` (§1.2 consumers).
+
+### 1.18 Refused writes (`state.refused`) and the dropped-write toast
+
+A tracker put the server refuses for good is dropped by the drain and then
+taken away by the reload (a new tracker is simply gone). The store remembers
+it, so the tracker's page and its settings can say it wasn't saved instead of
+that it may have been deleted, and can claim the toast for it so it isn't
+said twice.
+
+| JS | Signature | Behaviour |
+|---|---|---|
+| `opUri(op)` | private | `op.space ? buildSpaceRecordUri(op.space, op.did, op.collection, op.rkey) : buildAtUri(op.did, op.collection, op.rkey)` |
+| `noteRefused(op)` | private `→ uri \| null` | The drain dropped `op` for good. Not a put, or its collection not one of the six tracker NSIDs → `null`. `uri = opUri(op)`; falsy or in `_deletedTrackers` → `null` (stands for nothing). Else `_refused.set(op.key, uri)`, `_claimed.delete(uri)` (a new refusal needs a new claim), `set({ refused: [...new Set(_refused.values())] })`, return `uri` |
+| `clearRefused(op)` | private | The drain WROTE a put: `uri = _refused.get(op.key)`; none → return; delete the key, `_claimed.delete(uri)`, `set({ refused })` |
+| `forgetRefused(uri)` | private | `deleteTracker` (§2.15): `_deletedTrackers.add(uri)` (when truthy); delete every `_refused` key whose value is `uri`; none → return; `_claimed.delete(uri)`, `set({ refused })`. Tracker rkeys are TIDs, never reused, so a deleted URI cannot come back |
+| `sayDropped(n, uris = [])` | private | `n` falsy → return. `up = !!_dropped.id && toastShowing(_dropped.id)`; `count = (up ? _dropped.count : 0) + n`; `up` → `dismissToast(_dropped.id)`; `_dropped = { id: pushToast(droppedWords(count), 'error'), count, uris: [...(up ? _dropped.uris : []), ...uris] }` (3500 ms) |
+| `wasRefused` | `(uri) → bool` | `!!uri && state.refused.includes(uri)` |
+| `claimRefused` | `(uri) → bool` | `!wasRefused(uri)` → `false`. `_claimed.add(uri)`. `i = _dropped.uris.indexOf(uri)`; `i < 0` → `true`. Else `uris` = `_dropped.uris` without index `i`, `count = _dropped.count - 1`; the toast no longer showing → `_dropped = { id: 0, count: 0, uris: [] }`, `true`; else `dismissToast(_dropped.id)` and `_dropped = count > 0 ? { id: pushToast(droppedWords(count), 'error'), count, uris } : { id: 0, count: 0, uris: [] }`, `true` |
+| `useClaimRefused` | hook `(uri, active = true)` | subscribes to `state.refused`; an effect on `[uri, active, refused]` calls `claimRefused(uri)` while `active`, so each new refusal of `uri` is claimed again while the screen says so |
+
+Rules that follow (check-shell "trackerStore · refused writes", re-run in §5.23):
+
+- Only puts to the six tracker collections are noted; a refused folder,
+  entry, singleton or any other put still counts in the toast (as an
+  anonymous drop) but is never in `refused`. A refused delete is neither.
+- A transient failure (retryable) is no refusal: the op stays queued.
+- A later put of the same record that lands clears it; deleting the tracker
+  forgets it; `resetTrackers` forgets them all.
+- A put still in flight when its tracker is deleted, refused after, is not
+  noted (`_deletedTrackers`), but the pass still counts it in the toast.
+- The claim is how "one fact, one place" works: a screen that draws "This
+  tracker wasn’t saved" claims the refusal (12's `useRefusedCard` in
+  `screens/shared/MissingRecord.jsx`, which also dismisses the toast that said
+  the tracker was made). A claim made while the pass still runs (after the
+  refusal was noted) leaves it out of that pass's toast; a claim after the
+  toast is up takes one off its count, or takes the toast down when it was
+  the only one.
+
+### 1.19 The no-account guard (`noAccount`)
+
+`const noAccount = () => !did`: no account is bound (signed out:
+`initTrackers` never ran, or a reset cleared it). Without it `enqueue` would
+drop the op (no DID) after the optimistic `set()`, and a public page would
+show a follow, like, reply or log that never happened under an `at://null/…`
+URI. The public pages' controls are gone too (D-22); this is the backstop.
+
+Each of these 49 mutations returns before any `set()`, `persist()`,
+`enqueue`, haptic or toast, with what its callers already take for a refusal:
+
+| Returns | Mutations |
+|---|---|
+| `{ ok: false }` | `logNumber`, `editDay`, `addTimeEntry`, `editTimeEntry`, `restoreClock`, `addListEntry`, `editListEntry`, `addRow`, `editRow`, `startGameSession`, `logGameSession`, `setEntryVisibility`, `likeSubject` |
+| `Promise.resolve({ ok: false })` (the synchronous ones) | `tapToggle`, `stepCounter`, `toggleMilestone`, private `putProject` |
+| `null` | `startClock`, `createTracker`, `createFolder`, `createChallenge`, `joinChallenge`, `joinChallengeByClone`, `postComment`, `createDashboard`, `createWidget`, `updateWidget` |
+| `[]` | `seedOnboarding` |
+| `undefined` | `clearDay`, `deleteTimeEntry`, `deleteListEntry`, `deleteRow`, `deleteGameSession` (= `cancelGameSession`), `restoreEntry`, `updateTracker`, `deleteTracker`, `updateFolder`, `deleteFolder`, `updateChallenge`, `deleteChallenge`, `leaveChallenge`, `followUser`, `unfollowUser`, `unlikeSubject`, `blockUser`, `unblockUser`, `updateDashboard`, `deleteDashboard`, `deleteWidget` |
+
+The rest refuse signed out without a guard of their own:
+
+- **Through a guarded callee**: `applyPreset` (`logNumber`); `untapToggle`
+  (`clearDay`); `copyTracker` (`createTracker`, `null`); `setGoal`,
+  `clearGoal`, `toggleArchive`, `setVisibility`, `setTrackerPrompt`,
+  `setTrackerEngagement`, `saveShareConfig`, `connectTracker`,
+  `disconnectTracker` (`updateTracker`); `toggleFolderMember` (`updateFolder`);
+  `reorderWidgets` (`updateDashboard`); every milestone edit (`addMilestone`,
+  `addLinkedMilestone`, `relinkMilestone`, `removeMilestone`,
+  `renameMilestone`, the moves, `reorderMilestones`) through `putProject`
+  (`{ ok: false }`) once its own early returns have passed.
+- **Empty state**: `stopClock` (`null`), `cancelClock`, `setClockCategory`,
+  `setClockNote` (no clock runs); `resolveTimerConflict` (`{ ok: false }`, no
+  tracker); the game round edits, `endGameSession`, `setGameResult`,
+  `setGameOpponent` (`{ ok: false }`, no session); `answerOccurrence`,
+  `skipOccurrence`, `unanswerOccurrence`, `finishOccurrence` (`{ ok: false }`,
+  no occurrence); `applyEngagementToAll` (`0`, no trackers).
+- **Their own no-DID checks, kept from before**: `savePreferences` and
+  everything over it (`completeOnboarding`, `setAutoShareEnabled`,
+  `setHaptics`, `setDefaultEngagement`, `setDefaultVisibility`,
+  `setShowStreak`), `saveProgress` (`equipBadge`, `markLevelClaimed`),
+  `saveProfile` (`{ ok: false }`), `recordReferral`
+  (`{ ok: false, reason: 'signedOut' }`), `createCheckin` (`null`),
+  `startOccurrence` (`null`), `syncConnectedTracker` (`{ ok: false }`),
+  `markTrackerShared` (`shareStore.markSharedBefore` ignores a missing DID).
+- **Not silent** (none of these is on a public page): the check-in setup
+  actions behind `checkinsReady()` (`saveCheckins`, `updateCheckin`,
+  `deleteCheckin`, the reorders and moves, `toggleCheckinTracker`,
+  `setCheckinPaused`, `pauseCheckins`, `resumeCheckins`) and `saveQuickLog` /
+  `setQuickLogMode` refuse through `singletonReady`, which toasts
+  `NOT_LOADED.checkins` / `NOT_LOADED.preferences`; `backfillWithFeedback`
+  toasts `Couldn’t bring in past history. Try again.`; `declineReferral` still
+  sets `pendingReferrer: null` (a new state object, no write). §2.25 #18.
+
+check-shell's "trackerStore · signed out, every mutation refuses (P6.19)"
+calls 62 of them against the bundled store with no account and asserts each
+return value, that the state object is unchanged, that the outbox is empty and
+that nothing was toasted (§5.25).
 
 ---
 
@@ -772,6 +953,12 @@ ops = await outbox.getOps(did)                  // a snapshot; later ops wait
 if gen changed: return
 setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
 reload = false; leaked = false
+dropped = []                                    // per dropped put: a refused tracker's uri, else null
+settle = () =>                                  // what this pass threw away, then the reload
+  said = dropped.filter(uri => !uri || !_claimed.has(uri))     // less what a screen claimed meanwhile
+  sayDropped(said.length, said.filter(Boolean))                // ONE toast (§1.18)
+  if leaked: pushToast('A change that would have made private space data public wasn’t saved.', 'error')
+  if reload: load()                             // not resync
 for op in ops:
   if gen changed: return
   // leak backstop
@@ -788,21 +975,28 @@ for op in ops:
     delete        → agent.com.atproto.repo.deleteRecord({ repo: did, collection, rkey })
     await outbox.deleteOpIf(op.key, op)
     journalFlushed(op)
+    if op.type == 'put': clearRefused(op)        // a refusal noted for this record no longer stands
     if occurrence: occurrenceFlushed(op, record)
     setSync({ pending: await outbox.countOps(did) })
   catch e:
     if gen changed: return
-    if retryable(e): setSync({ online: isOnline(), syncing: false }); return   // this op and the rest stay
+    if retryable(e): setSync({ online: isOnline(), syncing: false }); settle(); return   // this op and the rest stay
     await outbox.deleteOpIf(op.key, op)          // permanent: drop
     journalFlushed(op, true)
-    if op.type == 'put': reload = true; pushToast('A change couldn’t be saved and was reverted.', 'error')
+    if op.type == 'put': reload = true; dropped.push(noteRefused(op))
 left = await outbox.countOps(did)
 if gen changed: return
-if leaked: pushToast('A change that would have made private space data public wasn’t saved.', 'error')
 setSync({ pending: left, syncing: false, online: true })
-if reload: load()          // not resync
+settle()
 if left > 0: scheduleFlush()
 ```
+
+Since `80b1978` the drop toast is said once per pass (it used to be one toast
+per dropped put), a pass that a retryable error stops still says what it
+dropped, says the leak toast and reloads (it used to return with neither),
+and the leak toast now comes after `setSync` on a full pass. A pass whose
+session changed (`gen`) still returns without settling. `sayDropped` folds a
+second pass's drops into the toast still up from the first (§1.18).
 
 `retryable(e)` (verbatim logic):
 
@@ -834,13 +1028,18 @@ the PDS before `load()` reads the timer back.
 
 ```
 if !agent || !did: return
-if !isOnline(): return            // nothing to read; status stays what it is (snapshot 'ready' or 'loading')
-if status != 'ready': set({ status: 'loading', error: null })
+if !isOnline(): return            // nothing to read; status stays what it is (snapshot 'ready', 'loading' or 'error')
+retry = status == 'error'         // the first load failed: the app is up, empty
+if retry: retries += 1; if !retrying: set({ retrying: true })      // keep 'error'; 'loading' would boot the gate
+else if status != 'ready': set({ status: 'loading', error: null })
 gen = sessionGen; seq = ++loadSeq; token = beginLoad(); epoch0 = timerEpoch
 try:
   partial = false; confirmed = Set(); occurrencesRead = false
   keep(p, fallback, singleton) = p.then(v => { if singleton: confirmed.add(singleton); v }, () => { partial = true; fallback })
   publicOnly(list) = list.filter(r => !spaceOf(r))
+  preferencesRead = loadPreferences(agent, did)      // ONE read, used twice
+  if status == 'loading':                          // nothing painted: publish it the moment it lands
+    preferencesRead.then(p => { if p && gen == sessionGen && status == 'loading': set({ preferences: p }) }, () => {})
   [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks,
    dashboards, widgets, preferences, progress, referral, profile, timerRec, checkins, checkinRecords] = await all(
     loadAllTrackers(agent, did, { onError: s => { partial = true; publicOnly(state.trackers).filter(t => t.substrate === s) } }),
@@ -853,7 +1052,7 @@ try:
     keep(loadBlocks, state.blocks || []),
     keep(loadDashboards, state.dashboards || []),
     keep(loadDashboardWidgets, state.widgets || []),
-    keep(loadPreferences, undefined, 'preferences'),
+    keep(preferencesRead, undefined, 'preferences'),
     keep(loadProgress, undefined, 'progress'),
     keep(loadReferral, undefined, 'referral'),
     keep(loadProfile, undefined, 'profile'),
@@ -887,7 +1086,37 @@ catch e:
   status != 'ready' ? set({ status: 'error', error: e.message, settledAt: Date.now() }) : set({ settledAt: Date.now() })
 finally:
   endLoad(token)
+  if retry && gen == sessionGen:
+    retries = max(0, retries - 1)
+    if retries == 0 && retrying: set({ retrying: false })
 ```
+
+`retrying` (since `80b1978`, P6.18): a load that starts from `'error'` (Try
+again, the reconnect and foreground resyncs) no longer sets `'loading'`,
+which the gate reads as booting (it would swap the app for the boot screen
+and lose an open flow's draft). It counts itself in `retries`; `retrying` is
+true from its start until the last such load ends, landed, failed or
+superseded (the `finally` runs for a `seq < appliedLoadSeq` return too). A
+retry that lands sets `'ready'` and its own `loadedAt`/`settledAt` in the
+main `set`, then `retrying: false` in the `finally`; one that fails keeps
+`'error'` with the new `error` message. A load that starts from `'ready'` is
+never a retry. A reset mid-retry zeroes `retries` and puts `retrying: false`
+back with `INITIAL_STATE`; the dropped load's `finally` then changes nothing
+(`gen` moved). Vectors: §5.24.
+
+Early preferences (since `80b1978`, #161): with nothing painted
+(`'loading'`: no snapshot, and not a retry, which keeps `'error'`) the
+preferences record is published the moment its one read lands, long before
+the rest, because an `onboardedAt` there tells the gate first run will not
+open, so it draws the app's chrome around the loading screen
+(`app/gate.js#bootChrome`, 11) and the account's theme applies then too
+(`app/effects/PreferencesSync.jsx`). Only a present record (`p` truthy) is
+published; an absent one (`null`) or a failed read changes nothing until the
+load lands. `known` is not touched early: `confirmed` still gains
+`preferences` only through `keep` when the whole load lands. If the load then
+fails (`'error'`), the early row stays in `state.preferences` (it is a real
+read, and `singletonKnown('preferences')` is then true through `state[slice]
+!= null`). Vectors: §5.26.
 
 Gotchas:
 
@@ -1448,8 +1677,10 @@ enqueuePut(collection, tracker.rkey, record, space)
 `deleteTracker(tracker)` (order matters):
 
 ```
+if noAccount(): return
 collection = by substrate; space = spaceOf(tracker); entries = state.entriesByTracker[uri] || []
 set({ trackers without it, entriesByTracker without its key }); persist()
+forgetRefused(uri)                                  // its page then says it is gone, not unsaved (§1.18)
 if runningTimer?.trackerUri == uri: await clearRunningTimer()
 await enqueueDelete(collection, tracker.rkey, space)
 await enqueueDeletes(entry, entries.map(e => e.rkey).filter(Boolean), space)     // one bulk transaction
@@ -1738,8 +1969,8 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 
 | Where | Message | Type, ttl |
 |---|---|---|
-| drain drop of a put | `A change couldn’t be saved and was reverted.` | error |
-| drain leak backstop | `A change that would have made private space data public wasn’t saved.` | error |
+| drain drop of puts (one toast per pass, `droppedWords(count)`) | `A change couldn’t be saved and was reverted.` (count 1); `` `${count} changes couldn’t be saved and were reverted.` `` (count 2 or more; the count runs on across passes while the toast is up, and a claim takes one off, §1.18) | error |
+| drain leak backstop (once per pass, after the drop toast) | `A change that would have made private space data public wasn’t saved.` | error |
 | outbox write failed | `Couldn’t queue an offline change.` | error |
 | archived tracker | `This tracker is archived. Unarchive it to log.` | info |
 | auto-share posted | `Shared to Bluesky` | success, 2500 |
@@ -1839,9 +2070,16 @@ catch e: if g != gen: { false, false }
 ### 2.24 Other small stores
 
 - **Toasts**: ids increase from 1 per process; a toast with a falsy `ttl`
-  stays until dismissed. `dismissible: false` draws no close button.
+  stays until dismissed. `dismissible: false` draws no close button. A timed
+  toast with an action lives at least `ACTION_TTL` (8000 ms); a held toast
+  (focus or the pointer inside) does not time out and runs on with what it
+  had left when let go (§1.17).
 - **Celebration**: see §1.17. A `celebrate` during a hold replaces any earlier
-  deferred payload (only the last one is shown on release).
+  deferred payload (only the last one is shown on release). `celebrate`
+  returns its id; `retractCelebration(id)` drops one not yet said, or marks
+  `retracted` so the toast already up comes down.
+- **Sync**: `waited` turns true only after `WAIT_MS` (3000 ms) of unbroken
+  busy (`pending > 0 || syncing`) and false the moment it is not busy.
 - **Notifications**: `markAllRead` with an item whose date doesn't parse makes
   `Math.max` NaN and stores `'NaN'` (read back as 0). Port faithfully or skip
   unparsable items (document the choice).
@@ -1891,6 +2129,19 @@ catch e: if g != gen: { false, false }
 17. Optimistic entry deletes leave `entriesByTracker[uri] = []` rather than
     removing the key (§1.2); only a load, the overlay and `deleteTracker`
     remove keys.
+18. Signed out, the mutations outside the 49 guarded ones refuse through
+    their callees or their own early returns, and a few of them toast
+    (§1.19: the check-in setup actions and the quick log say `NOT_LOADED.*`,
+    `backfillWithFeedback` says it couldn't bring in past history);
+    `declineReferral` sets `pendingReferrer: null` anyway. None is reachable
+    from a public page.
+19. A put in flight when its tracker is deleted, refused after, is not noted
+    as refused, but the drop toast still counts it (an anonymous drop that no
+    screen can claim).
+20. `claimRefused` when the drop toast has already gone forgets every URI the
+    toast counted, not only the claimed one (`_dropped` is reset whole).
+21. A failed first load can leave the early-published preferences row in
+    state (§2.5).
 
 ---
 
@@ -1931,7 +2182,8 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   TrackerStore.swift              the @Observable class: state, init, reset, set/persist helpers
   TrackerStore+Lifecycle.swift    initialize(...), reset(...), resync, refresh, foregroundResync, connectivityChanged
   TrackerStore+Load.swift         load(), settleClock, commitClockAt, spaces observer
-  TrackerStore+Drain.swift        flush(), scheduleFlush, drain, enqueue*, bumpPending
+  TrackerStore+Drain.swift        flush(), scheduleFlush, drain, enqueue*, bumpPending, sayDropped,
+                                  the refused bookkeeping + wasRefused/claimRefused (§1.18)
   TrackerStore+Connections.swift  syncConnectedTracker, backfill*, preview/fetch passthroughs, connect/disconnect
   TrackerStore+AutoShare.swift    logShareContent, autoShare decision + post, milestone share, share settings
   TrackerStore+Number.swift       logNumber, applyPreset, clearDay, editDay, tapToggle, untapToggle, stepCounter
@@ -2123,6 +2375,8 @@ public final class TrackerStore {
   public private(set) var loadedAt: Date?
   public private(set) var settledAt: Date?
   public private(set) var error: String?
+  public private(set) var retrying = false                      // a load from .error is running (§2.5); never stored
+  public private(set) var refused: [String] = []                // tracker at:// URIs refused for good (§1.18); never stored
   public private(set) var known: Set<SingletonSlice> = []      // observed: checkinsKnown depends on it
 
   // ---- dependencies (ObservationIgnored) ----
@@ -2137,7 +2391,14 @@ public final class TrackerStore {
   public func refresh() async                                       // resync (pull to refresh)
   public func load() async
   public func flush() async
-  public func connectivityChanged(online: Bool)                     // the online/offline listeners
+  public func connectivityChanged(online: Bool)                     // the tracker store's `online` listener (§3.9)
+
+  // ---- refused writes (§1.18) ----
+  public func wasRefused(_ uri: String?) -> Bool
+  @discardableResult public func claimRefused(_ uri: String?) -> Bool
+  // useClaimRefused(uri, active) has no store counterpart: the view that says "This tracker
+  // wasn’t saved" calls claimRefused(uri) from .onChange(of: store.refused, initial: true)
+  // while it says so (12's MissingRecord/LoadNotice port).
   public func foregroundResync(minInterval: TimeInterval = 30)     // scenePhase .active
   public func persistNow()                                          // scenePhase .background: write the snapshot synchronously
 
@@ -2217,8 +2478,8 @@ public final class TrackerStore {
   public func projectPercent(_ project: RepoRecord) -> ProjectPercent
 
   // ---- trackers ----
-  @discardableResult public func createTracker(_ substrate: Substrate, fields: JSONObject, space: String? = nil) -> RepoRecord
-  @discardableResult public func copyTracker(_ substrate: Substrate, record: JSONObject, source: TrackerSource?, visibility: String? = nil, space: String? = nil) -> RepoRecord
+  @discardableResult public func createTracker(_ substrate: Substrate, fields: JSONObject, space: String? = nil) -> RepoRecord?   // nil: no account (§1.19)
+  @discardableResult public func copyTracker(_ substrate: Substrate, record: JSONObject, source: TrackerSource?, visibility: String? = nil, space: String? = nil) -> RepoRecord?   // nil: no account
   public func updateTracker(_ t: RepoRecord, _ patch: RecordPatch)
   public func setGoal(_ t: RepoRecord, _ goal: JSONObject)
   public func clearGoal(_ t: RepoRecord)
@@ -2230,11 +2491,11 @@ public final class TrackerStore {
   @discardableResult public func applyEngagementToAll(_ mode: String?, include: ((RepoRecord) -> Bool)? = nil) -> Int
 
   // ---- folders / challenges / social / dashboards ----
-  @discardableResult public func createFolder(_ fields: JSONObject = [:]) -> RepoRecord
+  @discardableResult public func createFolder(_ fields: JSONObject = [:]) -> RepoRecord?          // nil: no account
   public func updateFolder(_ f: RepoRecord, _ patch: RecordPatch)
   public func toggleFolderMember(_ f: RepoRecord, memberUri: String)
   public func deleteFolder(_ f: RepoRecord)
-  @discardableResult public func createChallenge(_ fields: JSONObject = [:], space: String? = nil) -> RepoRecord
+  @discardableResult public func createChallenge(_ fields: JSONObject = [:], space: String? = nil) -> RepoRecord?   // nil: no account
   public func updateChallenge(_ c: RepoRecord, _ patch: RecordPatch)
   public func deleteChallenge(_ c: RepoRecord)
   @discardableResult public func joinChallenge(challengeUri: String, trackerUri: String, substrate: String, joinedVia: String? = nil, displayName: String? = nil) -> RepoRecord?
@@ -2250,7 +2511,7 @@ public final class TrackerStore {
   public func setDefaultEngagement(_ mode: String?) async
   public func setDefaultVisibility(_ visibility: String) async
   public func setShowStreak(_ on: Bool) async
-  @discardableResult public func createDashboard(_ fields: JSONObject = [:]) -> RepoRecord
+  @discardableResult public func createDashboard(_ fields: JSONObject = [:]) -> RepoRecord?       // nil: no account
   public func updateDashboard(_ d: RepoRecord, _ patch: RecordPatch)
   public func deleteDashboard(_ d: RepoRecord)
   @discardableResult public func createWidget(dashboardUri: String, fields: JSONObject = [:]) -> RepoRecord?
@@ -2343,6 +2604,22 @@ accumulator is kept.
 Refusal reasons: many JS refusals only toast. For Siri/App Intents, return the
 reason as data too (`OkResult` gains `refusal: StoreRefusal?`, an enum whose
 raw value is the toast text), so an intent can speak the same words.
+
+The no-account guard: `private var noAccount: Bool { did == nil }`. Each
+mutation of §1.19's table opens with it and returns its failure value before
+anything else: `OkResult(ok: false)` (refusal `nil`: the JS says nothing),
+`nil`, `[]` for `seedOnboarding`, or a plain `return`. The async ones return
+before their first `await`, so a signed-out call never suspends. The
+unguarded rest keep their JS paths (§1.19), so their Swift ports need no
+guard of their own.
+
+`retrying`, `refused` and the refusal bookkeeping (`retries`; `_refused` as
+an insertion-ordered list of `(key, uri)` pairs, because `refused` is built
+from it in the JS `Map`'s order and a Swift `Dictionary` has none; a re-set
+key keeps its place, as `Map.set` does; `_deletedTrackers`, `_claimed`;
+`_dropped` as `(id: Int, count: Int, uris: [String])`) are instance state,
+cleared by `reset`. `sayDropped` and `claimRefused` use `ToastCenter.push`,
+`dismiss` and `isShowing` (§3.8).
 
 ### 3.5 The outbox in Swift
 
@@ -2440,7 +2717,8 @@ struct StoreSnapshot: Codable {
 
 Paint rule: `trackers != nil` (an empty array paints `ready`). `known` is
 filtered to `SingletonSlice` raw values. `timerConflicts` is recomputed, never
-stored; `status`, `loadedAt`, `settledAt`, `pendingReferrer` are never stored.
+stored; `status`, `loadedAt`, `settledAt`, `pendingReferrer`, `retrying` and
+`refused` are never stored (a refusal is a fact of this session only).
 
 Write policy: JS writes the snapshot synchronously after every mutation. Swift
 encodes on the main actor and writes on a background `actor SnapshotWriter`
@@ -2482,27 +2760,39 @@ an offline cold start can never show a pre-edit snapshot.
 // declaration (`var a = 1, b = 2`) does not compile under the Observation macro
 // (swiftc 6.4: "declaration name '_b' is not covered by macro 'ObservationTracked'").
 @MainActor @Observable public final class SyncStatus {
+  public static let waitInterval: Duration = .milliseconds(3000)   // WAIT_MS
   public private(set) var online = true
   public private(set) var pending = 0
   public private(set) var syncing = false
+  public private(set) var waited = false                           // busy for waitInterval without a break (§1.17)
   public func set(online: Bool? = nil, pending: Int? = nil, syncing: Bool? = nil)
+  // set(...): busy = pending > 0 || syncing. Not busy → cancel the wait Task, waited = false.
+  // Busy, !waited and no wait Task → start one: sleep waitInterval, then waited = true
+  // (cancelled by the next not-busy set). Owner of `online` signed in or out (§3.9).
 }
 
 @MainActor @Observable public final class ToastCenter {
+  public static let actionTTL: Duration = .milliseconds(8000)      // ACTION_TTL
   public struct Toast: Identifiable, Sendable { public let id: Int; public let message: String; public let kind: ToastKind
     public let action: ToastAction?; public let dismissible: Bool }
   public struct ToastAction: Sendable { public let label: String; public let perform: @MainActor @Sendable () -> Void }
   public private(set) var toasts: [Toast] = []
   @discardableResult public func push(_ message: String, _ kind: ToastKind = .info, ttl: Duration? = .milliseconds(3500),
-                                      action: ToastAction? = nil, dismissible: Bool = true) -> Int   // nil/zero ttl: stays
-  public func dismiss(_ id: Int)
+                                      action: ToastAction? = nil, dismissible: Bool = true) -> Int
+      // nil/zero ttl: no timer, stays (with or without an action); with an action: life = max(ttl, actionTTL)
+  public func dismiss(_ id: Int)                                    // cancels its timer too
+  public func hold(_ id: Int, _ held: Bool)                         // holdToast: pause / resume with what was left
+  public func isShowing(_ id: Int) -> Bool                          // toastShowing
 }
 
 @MainActor @Observable public final class CelebrationCenter {
   public struct Pending: Sendable, Equatable { public let id: Int; public let payload: [String: String] }
   public private(set) var pending: Pending?
   public private(set) var held = false
-  public func celebrate(_ payload: [String: String]); public func clear()
+  public private(set) var retracted: Int?                          // the last id taken back once said
+  @discardableResult public func celebrate(_ payload: [String: String]) -> Int
+  public func retract(_ id: Int?)                                   // retractCelebration (§1.17)
+  public func clear()
   public func hold() -> @MainActor () -> Void        // idempotent release
 }
 
@@ -2592,10 +2882,15 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
 
 ### 3.9 App-target glue
 
-- **Connectivity**: `NWPathMonitor` → on the main actor
-  `store.connectivityChanged(online: path.status == .satisfied)` (online →
-  `sync.set(online: true)` then `refresh()`; offline → `sync.set(online: false)`).
-  `isOnline` before the first path update reads `true` (JS `navigator.onLine`).
+- **Connectivity**: `NWPathMonitor` → on the main actor, first
+  `sync.set(online: path.status == .satisfied)` (always, signed in or out:
+  the web's `syncStore.js` listeners, so a signed-out public page's offline
+  words clear and its own retries fire), then
+  `store.connectivityChanged(online:)`, which on `online == true` calls
+  `refresh()` only when an account is bound (`did != nil`) and otherwise does
+  nothing. `isOnline` before the first path update reads `true` (JS
+  `navigator.onLine`). The order matters as on the web: the flag is already
+  true when the resync's drain reads it.
 - **Foreground**: `scenePhase == .active` → `store.foregroundResync()` (30 s
   floor shared with every other resync), plus `notifications.refresh()` at most
   once a minute (useBoot). `.background` → `store.persistNow()`; optionally
@@ -2614,6 +2909,18 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
   Motion is on (haptics.js).
 - **Composer**: the root view registers `compose.setHandler` to present the
   Bluesky composer sheet; payloads queued before that are drained in order.
+- **Signed out** (D-22, 00 I-3): no `initialize` has run, so the store is
+  `idle` and every mutation refuses (§1.19); the public screens also drop
+  their controls on `\.isSignedOut` (11). Nothing in the app glue needs to
+  special-case the store.
+- **The failed first load**: the gate keeps the app up for `.error`
+  (`retrying` or not); 11's `LoadErrorPrompt` port shows its toast on
+  `status == .error && !retrying && !LoadErrorCenter.cardShown`, and every
+  Try again over a store load is busy while `retrying` (§1.2).
+- **Toasts**: 11's `ToastHost` calls `toasts.hold(id, true)` while a toast
+  holds focus (the web: focus or the pointer inside it; 11 names the native
+  trigger) and `hold(id, false)` after, so a toast never times out under the
+  reader (§1.17).
 - **Router** (`router.js`): an `@Observable Router` owning the `NavigationPath`
   and the selected tab; non-view code (toasts' "See it" action, deep links)
   calls it. Not in TrackerKit.
@@ -2645,9 +2952,11 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
    `CheckinSetupNormalize`, `GameScoring` (needs analytics/cricket utils),
    `ConnectionDiff`, `SpaceMerge`, `checkinFlowMerge`.
 6. **TrackerStore core**: state, `initialize`/`reset`, `persist`, `enqueue*`,
-   `flush`/drain, `load` (spaces stubbed as "unsupported"), `refresh`,
-   connectivity, foreground resync. Integration tests with a fake
-   `StoreServices`.
+   `flush`/drain (with the one dropped-write toast and `refused`, §1.18),
+   `load` (spaces stubbed as "unsupported"; `retrying` and the early
+   preferences, §2.5), `refresh`, connectivity, foreground resync, and the
+   no-account guard on each mutation as it is written (§1.19). Integration
+   tests with a fake `StoreServices`.
 7. **Entry actions**: number + counter, list, dataset, time + clock (+ conflict
    resolution), game, restore/visibility.
 8. **Trackers, projects, folders, challenges, social, dashboards**.
@@ -3042,17 +3351,20 @@ a named DID; `space.putRecord` records descriptor writes. Client capability
 
 1. **Offline then online**: online false; `logNumber` → state updated, op
    queued, `flush()` makes no network call and sets `sync.online = false`;
-   `connectivityChanged(online: true)` → `putRecord` called once with the
-   record, outbox empty, then a load runs.
-2. **Permanent 400 on a put** → op removed, toast `A change couldn’t be saved and
-   was reverted.` (error), a load is triggered. On a delete → removed, no toast,
-   no load.
+   `sync.set(online: true)` then `connectivityChanged(online: true)` →
+   `putRecord` called once with the record, outbox empty, then a load runs.
+   With no account bound, the same two calls set `sync.online == true` and
+   make no network call.
+2. **Permanent 400 on a put** (a folder) → op removed, ONE toast `A change
+   couldn’t be saved and was reverted.` (error), a load is triggered,
+   `refused == []` (not a tracker). On a delete → removed, no toast, no load.
+   (Re-run at `71efad6`, §5.23 for trackers.)
 3. **503** → op kept, the drain stops (later ops not attempted), `sync.syncing
    == false`.
 4. **Session 401** (`FRONTEND_SESSION_INVALID`) → op kept.
 5. **Leak backstop**: a public put whose record contains `SP` anywhere → never
    sent, dropped, toast `A change that would have made private space data public
-   wasn’t saved.`, load triggered.
+   wasn’t saved.`, load triggered (re-run at `71efad6`).
 6. **Edit during write**: while `putRecord` for op A is suspended, enqueue B on
    the same key → after the drain B is still queued and a new flush is
    scheduled (`left > 0`).
@@ -3116,12 +3428,118 @@ value 3.
 ### 5.22 Small stores
 
 - Toast ids 1, 2, 3…; `push(ttl: nil)` stays; dismiss removes.
+- Toast holds (check-shell "toastStore · a toast waits while held, and an
+  action buys time", run at `71efad6`): a 40 ms toast held at once is still
+  showing after 90 ms; let go, it is gone 90 ms later. A 40 ms toast with an
+  action is still showing after 90 ms (`actionTTL >= 8000`). A dismissed
+  toast is gone at once, and holding or releasing it afterwards does
+  nothing. A `ttl: 0` toast held and released stays (it has no timer).
+- Sync `waited` (check-shell "syncStore · waited"): `set(pending: 0, syncing:
+  false)` → false; `set(pending: 1)` → still false; `set(pending: 0)` → false
+  (never said); `set(pending: 1)`, `set(syncing: true)`, `set(online: false)`,
+  then 3050 ms → true; `set(online: true, pending: 0, syncing: false)` →
+  false at once.
 - Celebration: `hold()`, `celebrate(a)`, `celebrate(b)`, release → `pending ==
   b` (id 2), `held == false`; releasing twice is a no-op; nested holds release
   only on the last.
+- Celebration retract (check-shell "celebrationStore · retractCelebration"):
+  `a = celebrate(goal)` returns an `Int`; `retract(a)` → `pending == nil`.
+  `b = celebrate(…)`, `clear()`, `retract(b)` → `retracted == b`. `release =
+  hold()`, `c = celebrate(…)`, `retract(c)`, `release()` → `pending == nil`,
+  `held == false`.
 - Notifications: `unreadCount([t 100, t 200, t 300], lastSeen: 200)` → 1;
   `markAllRead` sets `lastSeen` to the newest ts; offline `refresh()` keeps
   items and sets `failed`.
+
+The four groups below were computed at `71efad6` by driving the real
+`trackerStore.js`, bundled with esbuild exactly as
+`scripts/check-shell.mjs#bundleStore` does (its outbox and toast stubs: the
+outbox in memory, toasts recorded with their ids, `toastShowing` true while a
+toast is in the list), against an in-memory fake agent whose every read
+answers empty unless a case says otherwise, `navigator.onLine = true`,
+`TZ=Europe/London`. `T1`, `T2`, … are the fresh tracker URIs
+(`at://did:plc:me/to.atpota.tracker.number/<TID>`; `T3` is a list tracker).
+"Toasts" lists the messages up at that moment, all `error`.
+
+### 5.23 Refused writes (`refused`, `wasRefused`, `claimRefused`) (computed)
+
+Signed in as ME; puts answer `400` unless a step says otherwise.
+
+| Step | Expected |
+|---|---|
+| 1. `createTracker(.number, name "Run")`; flush | `refused == [T1]`; `wasRefused(T1)` true, `wasRefused(nil)` false; toasts `[A change couldn’t be saved and was reverted.]`; after the reload `trackers == []` |
+| 2. `claimRefused(T1)` | `true`; toasts `[]` (it counted only T1) |
+| 3. `claimRefused(T1)` again; `claimRefused(at://did:plc:me/to.atpota.tracker.number/nope)` | `true`, toasts `[]`; `false` |
+| 4. `createTracker(T2)` and `createFolder("Mornings")`; flush | toasts `[2 changes couldn’t be saved and were reverted.]`; the folder is not in `refused` |
+| 5. `createTracker(.list, T3)`; flush while step 4's toast is up | toasts `[3 changes couldn’t be saved and were reverted.]` (step 4's dismissed, one new); `refused == [T1, T2, T3]` |
+| 6. `claimRefused(T2)`, then `claimRefused(T3)` | `true`, toasts `[2 changes couldn’t be saved and were reverted.]`; `true`, toasts `[A change couldn’t be saved and was reverted.]` (the folder) |
+| 7. `createTracker(T4)`; flush; that toast is closed; `claimRefused(T4)` | `true`; nothing pushed |
+| 8. puts answer `200`; `updateTracker(T4, name)`; flush | `wasRefused(T4)` false; `refused == [T1, T2, T3]` |
+| 9. `createTracker(A)`, then `createTracker(B)`; A's put `400`, B's `503`; flush | two writes tried; toasts `[A change couldn’t be saved and was reverted.]`; `wasRefused(A)` true; B still queued; a load ran (the pass was stopped to retry) |
+| 10. A put held in flight; `deleteTracker(Gone)`; the put then answers `400` | `wasRefused(Gone)` false; toasts `[A change couldn’t be saved and was reverted.]` (counted, unclaimable) |
+| 11. `createTracker(T5)` refused; `deleteTracker(T5)` | `wasRefused(T5)` true, then false; T5 not in `refused` |
+| 12. `reset()` | `refused == []`, `retrying == false` |
+
+Also (check-shell "trackerStore · refused writes", run at `71efad6`): a
+number put refused and, in the same pass, the screen claims it before the next
+op (a folder) is refused → toasts `[A change couldn’t be saved and was
+reverted.]` (only the folder is said); a `503` on a new tracker → not refused,
+no toast.
+
+### 5.24 `retrying` (computed)
+
+Entries reads fail with the given status (the whole load fails, §2.5);
+`loadedAt` and `settledAt` shown as set or nil.
+
+| Moment | `status` | `retrying` | `error` | `loadedAt` | `settledAt` |
+|---|---|---|---|---|---|
+| `INITIAL_STATE` | `idle` | false | nil | nil | nil |
+| `initialize` with no snapshot | `loading` | false | nil | nil | nil |
+| first load failed (`502 "Upstream failure"`) | `error` | false | `Upstream failure` | nil | set |
+| `load()` in flight | `error` | **true** | `Upstream failure` | nil | set |
+| that load failed (`503 "Still failing"`) | `error` | false | `Still failing` | nil | set |
+| two `load()`s in flight | `error` | true | `Still failing` | nil | set |
+| the first of the two failed (`"Down"`) | `error` | **true** | `Down` | nil | set |
+| the second failed too | `error` | false | `Down` | nil | set |
+| `load()` in flight, reads now answer | `error` | true | `Down` | nil | set |
+| that load landed | `ready` | false | nil | set | set |
+| `load()` from `ready` in flight | `ready` | false | nil | set | set |
+| it failed (`500`) | `ready` | false | nil | set | set |
+| (new session) a retry in flight, then `reset()` | `idle` | false | nil | nil | nil |
+| the reset-dropped retry lands | `idle` | false | nil | nil | nil |
+
+### 5.25 No account (computed; check-shell "trackerStore · signed out, every mutation refuses (P6.19)")
+
+`reset()` with no `initialize`; each call against the state just before it.
+Every call leaves the state object identical, nothing reaches the outbox,
+nothing is toasted, and `status` stays `idle`.
+
+| Call | Returns |
+|---|---|
+| `logNumber(run, 5)`, `stepCounter(run, 1)`, `tapToggle(run, [])`, `addListEntry(garden, text: "Planted garlic")`, `toggleMilestone(reno, "m1")`, `addMilestone(reno, "Tile")`, `likeSubject(…)`, `saveProfile(displayName)` | `{ ok: false }` |
+| `startClock(reading)`, `stopClock()`, `createTracker(.number, …)`, `copyTracker(.number, …)`, `postComment(…)`, `joinChallenge(…)`, `createWidget(…)`, `updateWidget(…)`, `createCheckin(name: "Evening")`, `startOccurrence("evening")` | `nil` |
+| `seedOnboarding([water])` | `[]` |
+| `clearDay(run)`, `updateTracker(run, name)`, `followUser("did:plc:mira")`, `savePreferences(theme)` | nothing (`Void`) |
+| `recordReferral("did:plc:mira")` | `{ ok: false, reason: .signedOut }` |
+
+check-shell asserts the same for all 62 calls of its list (§1.19), including
+every logging path, the clock, games, the social graph, folders, dashboards,
+challenges and the singletons.
+
+### 5.26 Early preferences (computed)
+
+`P` = `{ uri at://did:plc:me/to.atpota.tracker.preferences/self, cid "cp",
+rkey "self", value { $type preferences, onboardedAt "2026-10-01T08:00:00.000Z",
+theme "dark" } }`.
+
+| Case | Expected |
+|---|---|
+| no snapshot; the preferences read returns `P`; the entries read held | `status == .loading`, `preferences == P` (before the load lands) |
+| then the entries read answers | `status == .ready`, `preferences == P` |
+| no snapshot; preferences absent (`RecordNotFound`); entries held | `status == .loading`, `preferences == nil` |
+| no snapshot; preferences `P`, entries fail | `status == .error`, `preferences == P` (the early row stays) |
+| then a retry in flight | `status == .error`, `retrying == true`, `preferences == P` (from the first load; a retry publishes nothing early) |
+| that retry lands | `status == .ready`, `preferences.value.theme == "dark"` |
 
 ---
 
@@ -3158,6 +3576,12 @@ value 3.
 9. **Push reminders**: the web drops a push subscription on sign-out; on iOS the
    equivalent is removing pending local notifications (and any APNs token on
    the backend). Which does the reminders spec own?
+10. **A signed-out refusal for intents** (added 2026-11-22): the no-account
+    guard returns `OkResult(ok: false)` with `refusal: nil`, because the web
+    says nothing (§1.19). An App Intent that reaches the store with no account
+    therefore has no words to speak. Either 21 checks the session before it
+    calls the store (default), or 00 §3.16's `StoreRefusal` gains a
+    `signedOut` case with words of its own (no web string exists to quote).
 
 ---
 
@@ -3304,3 +3728,75 @@ run here: `check-sharing` (26 ok), `check-timeprojgame` (139 ok),
   occurrence lists more than 64 entries; flagged as §6 Q4.
 - `notificationStore.markAllRead` with an unparsable date leaves `lastSeen`
   NaN in memory (0 after reload); §6 Q7 still open.
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Read against `git diff 80b1978 HEAD -- src/state` and the code at HEAD. Of the
+twelve files this spec covers, four changed (`trackerStore.js` +229 lines,
+`toastStore.js`, `syncStore.js`, `celebrationStore.js`) and one is new
+(`loadErrorStore.js`, owned by 11 as `LoadErrorCenter`, named here only where
+the store meets it). `outbox.js`, `spaceStore.js`, `checkinDevice.js`,
+`shareStore.js`, `notificationStore.js`, `onboardingStore.js`, `uiStore.js`
+and `router.js` are byte-identical, so their rows and vectors stand as
+verified on 2026-10-20. The PRs behind the changes: #158 (P6.18: `refused`,
+`retrying`, one dropped-write toast and `toastShowing`, the sync words'
+wait, celebration retraction), #159 (P6.19 and P7.3: the 49 `noAccount()`
+guards, the online flag signed out, toast holds and `ACTION_TTL`) and #161
+(the early preferences publish).
+
+| Section | Change | Web source at HEAD |
+|---|---|---|
+| Scope table | Line counts (4052 → 4261, 24 → 55, 39 → 83, 73 → 93); `loadErrorStore.js` row. | `src/state/*.js` |
+| 0 | Item 4: one dropped-write toast per pass, refused trackers, the reload also when a retry stops the pass. Item 5: a dropped write is not laid back; `retrying`; early preferences. Item 10 (new): no account, no mutation. | `trackerStore.js#_drainOutbox`, `#load`, `#noAccount` |
+| 1.1 | Adds `retries`, `_dropped`, `_refused`, `_deletedTrackers`, `_claimed`, `TRACKER_RECORD_COLLECTIONS`, `noAccount`, and the `droppedWords` constant. | `trackerStore.js` |
+| 1.2 | `INITIAL_STATE` gains `retrying: false, refused: []`; rows for both; `status`/`error` notes for retries; consumers: `gatePhase` keeps `'error'` up, `bootChrome`, `LoadErrorPrompt` + `loadErrorStore`, Try again busy through `retrying`, the "wasn’t saved" pages. | `trackerStore.js`, `app/gate.js`, `app/effects/LoadErrorPrompt.jsx`, `hooks/useLoadRetry.js`, `screens/shared/MissingRecord.jsx`, `screens/tracker/Tracker.jsx`, `TrackerSettings.jsx` |
+| 1.3 | `resetTrackers` clears the new bookkeeping; `attachConnectivityListeners` only resyncs, signed in (the flag moved to `syncStore.js`). | `trackerStore.js#resetTrackers`, `#attachConnectivityListeners` |
+| 1.8 | A note that the no-account guard precedes every listed guard. | `trackerStore.js` |
+| 1.17 | `syncStore` (`waited`, `WAIT_MS`, module-level listeners), `toastStore` (`ACTION_TTL`, clocks, `holdToast`, `toastShowing`), `celebrationStore` (`celebrate` returns its id, `retractCelebration`, `retracted`, `getCelebration`), `loadErrorStore` (pointer to 11). | the four files |
+| 1.18 (new) | Refused writes: `noteRefused`, `clearRefused`, `forgetRefused`, `sayDropped`, `wasRefused`, `claimRefused`, `useClaimRefused`, and the rules. | `trackerStore.js` |
+| 1.19 (new) | The no-account guard: the 49 guarded mutations by return value, and how every other mutation refuses signed out. | `trackerStore.js`; `scripts/check-shell.mjs` |
+| 2.4 | Drain pseudo-code: `dropped`, `settle()`, `noteRefused`, `clearRefused`, settle on the retry stop; what changed. | `trackerStore.js#_drainOutbox` |
+| 2.5 | Load pseudo-code: the retry branch, the shared `preferencesRead` and its early publish, the `finally`; two paragraphs on `retrying` and early preferences. | `trackerStore.js#load` |
+| 2.15 | `deleteTracker`: `noAccount`, then `forgetRefused(uri)` after `persist()`. | `trackerStore.js#deleteTracker` |
+| 2.21 | The drop toast's two forms and when the leak toast is said. | `trackerStore.js#droppedWords`, `#settle` |
+| 2.24 | Toasts (action life, holds), celebration retraction, sync `waited`. | `toastStore.js`, `celebrationStore.js`, `syncStore.js` |
+| 2.25 | Quirks 18 to 21 (signed-out refusals outside the 49; the deleted tracker's late refusal; a claim after the toast has gone; the early row after a failed first load). | `trackerStore.js` |
+| 3.1 | `TrackerStore+Drain.swift` also holds `sayDropped` and the refusal bookkeeping (no new file). | |
+| 3.4 | `retrying`, `refused`; `wasRefused(_:)`, `claimRefused(_:)`; `createTracker`, `copyTracker`, `createFolder`, `createChallenge`, `createDashboard` now return `RepoRecord?` (nil with no account, as the JS's `null`); the Swift no-account guard and the ordered `_refused`. | `trackerStore.js` |
+| 3.6 | `retrying` and `refused` are never stored. | `trackerStore.js#persist` (unchanged) |
+| 3.8 | `SyncStatus.waited` + `waitInterval`; `ToastCenter.actionTTL`, `hold(_:_:)`, `isShowing(_:)`; `CelebrationCenter.retracted`, `celebrate(_:) -> Int`, `retract(_:)`. | the three stores |
+| 3.9 | Connectivity: the flag first, always; the resync only with an account. Signed out, the failed first load and toast holds. | `syncStore.js`, `trackerStore.js#attachConnectivityListeners` |
+| 4 | Step 6 names the new pieces. | |
+| 5.18 | #1: the flag then `connectivityChanged`, and the signed-out case. #2 and #5 re-run at HEAD (one toast, the load, `refused == []` for a folder; the leak toast and load). | bundled store, fake agent |
+| 5.22 | Toast holds, sync `waited`, celebration retraction (check-shell groups run at HEAD, 708 checks passed). | `scripts/check-shell.mjs` |
+| 5.23 to 5.26 (new) | Refused writes, `retrying`, no account, early preferences: computed by driving the bundled store. | bundled store, fake agent |
+| 6 | Q10 (new): a signed-out refusal has no words for intents. | |
+
+**How the new vectors were computed.** A scratch script (outside the repo)
+bundled `src/state/trackerStore.js` at HEAD with esbuild exactly as
+`scripts/check-shell.mjs#bundleStore` does (its outbox and toast stubs) and
+drove it against an in-memory fake agent with injectable reads, writes,
+statuses and held promises, `navigator.onLine = true`, `TZ=Europe/London`
+(node 22.23.5). `scripts/check-shell.mjs` itself ran at HEAD: 708 checks
+passed, including its "signed out, every mutation refuses", "refused
+writes", "toastStore", "syncStore" and "celebrationStore" groups that 5.22,
+5.23 and 5.25 cite.
+
+**Checked and unchanged.** Every toast string in `trackerStore.js` other than
+the drop toast is as 2.21 lists it (the `pushToast(` calls diffed between the
+two commits: only the drop toast changed). The drain's other rules
+(`retryable`, the leak backstop, `deleteOpIf`, `scheduleFlush` when ops are
+left), the journal and overlay (2.6), `resolveClock` (2.8), the singletons
+(2.7), connections (2.11), auto-share (2.12), the counter (2.13), projects
+(2.14), challenges (2.16), comments and the social graph (2.17), check-in
+setup and occurrences (2.18, 2.19), and the profile, progress, referral and
+onboarding writers (2.20) changed only by the guard at their top. Vectors
+5.1 to 5.17, 5.19 to 5.21: the code behind them changed only by that guard,
+which an account bypasses, so they stand.
+
+**Not verified.** No Swift toolchain was available, so the 3.4 and 3.8
+additions were not type-checked. The `syncStore` timer and the toast clocks
+were checked through check-shell's timed groups, not re-derived at other
+durations. The early-preferences "a retry publishes nothing early" row of
+5.26 follows from the code's `status === 'loading'` test; the vector cannot
+tell an early row from the first load's.

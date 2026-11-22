@@ -230,8 +230,11 @@ words, never tappable).
 | `HealthWords.consentVersion` | `1` (bump when a consent sentence changes meaning; §9.5) |
 
 `SpaceCopy.notEncrypted` is not a `HealthWords` string: views append the
-one shared constant. Its shipped wording contains a dash; I-1 (D-8) decides
-the wording for both apps, and this file follows whatever it becomes.
+one shared constant. D-8 (decided 2026-10-20; I-1 settled) fixed its words
+for both apps, byte for byte `src/constants/spaces.js`: `A space limits who
+can ask for the data. It isn’t encrypted: the server that hosts your
+account, and any app you sign in to, can still read it.` It has no dash, so
+every sentence here that ends with it keeps the no-dash rule.
 
 ### 2.5 What it reads: the presets and their words
 
@@ -415,6 +418,11 @@ compatible tracker card, from its `HealthLinkState`:
   (§9.5 step 7). No Apple Health request happens here: the tracker already
   reads on this device.
 - The copy card (a new tracker logged by hand) needs no consent.
+- Signed out (D-22), a challenge is a public page drawn read only, with no
+  Join (13's signed-out variant; web `hooks/useSignedOut.js`), so neither
+  the sheet nor its checkbox is ever shown; behind that, the store refuses
+  `joinChallenge` and `updateTracker` with no account (02 §1.19,
+  `noAccount`).
 
 ### 3.6 Siri, Shortcuts, widgets, Spotlight
 
@@ -778,7 +786,7 @@ every path that could carry a figure off the device asks `HealthGate`
 | Duplicate, *Track this too*, challenge templates, Discover saves | the copy never carries `health` or a local link (challenge templates already can't: `TEMPLATE_KEYS` in `src/utils/challenge.js` is a whitelist without `health`); toast after duplicating a linked tracker `Made {Steps copy}. The copy doesn’t use Apple Health.` |
 | Widgets, controls, Live Activity, Spotlight, intents | §3.6 |
 | Leveling | overlay entries never score (leveling reads stored entries); copied `auto` entries score like connection entries (parity; I-43). Never mentioned at consent |
-| Feed and profiles | copied entries are written Off your profile (§2.2), so they never reach a feed or a public profile |
+| Feed and profiles | copied entries are written Off your profile (§2.2), so they never reach a feed or a public profile. Nor does a visitor's view of the tracker show them, signed in or signed out (D-22): someone else's tracker, and every tracker page and its history signed out, draws the record's setup (`What it tracks`, `Goal`, `Who can see it`, `Whose it is`) and never its entries (web `screens/tracker/RemoteTracker.jsx`, which `Tracker.jsx#PublicTracker` renders for both addresses) |
 | Sign-out (13 §12.10) | warning line when this device has links: `This iPhone stops reading Apple Health for this account and forgets which trackers use it here.`; sign-out stops observers, clears this account's overlay and device entries, and deletes anchors and hashes when no account here has a link |
 | Logs | `LogSink`/`os.Logger` never record a figure, a metric with a date, or a sample's source; counts and states only |
 | Foundation Models | the on-device features of 22 read `effectiveEntriesByTracker`, so they may see device-only figures; never Private Cloud Compute (I-19); generated text that could quote a device-only figure (a reflection, a chart reading, alt text) is never written to a record (I-20's device-only default) |
@@ -1245,6 +1253,30 @@ In `Store/TrackerStore+Health.swift` (02 file, 20 engine, this gate):
    events) and the day is re-derived. Everywhere else (the web, another
    device, saving not allowed) it is refused with the `logsItself` words.
    That is what the both-note of §4.2 tells the person.
+9. **Signed out, and writes the server refuses.** With no account (02
+   §1.19, `noAccount`: the web's `trackerStore.js` guard), every store
+   action this flow reaches (`updateTracker`, `seedOnboarding`,
+   `createTracker`) returns its refusal before any optimistic change, and
+   the engine's pass returns before it derives anything, as the web's
+   `syncConnectedTracker` does (`if (!agent || !did) return { ok: false }`).
+   No signed-out screen offers the flow (the
+   D-22 public pages carry no Apple Health surface, §3.5, §7), and sign-out
+   has already stopped the observers and removed this account's device
+   entries and overlay (C-47), so a background wake that still arrives
+   copies nothing. A record patch the server turns down for good (a 4xx the
+   drain drops; 02's `refused`, `wasRefused`) is put back to the server's
+   copy by the reload, and `HealthGate.effectiveLink(record:device:)` reads
+   that copy: turning copying on that the server refused copies nothing,
+   since a receipt alone never publishes (§9.4's gate order: `link.publish
+   != true` holds as `deviceOnly`, a tracker the store no longer has as
+   `notLinked`). The person hears it from the store's one toast,
+   `A change couldn’t be saved and was reverted.`, or, for a new tracker
+   from *From Apple Health* (§3.2) that the server refused, from its page
+   (12; web `Tracker.jsx`: `This tracker wasn’t saved`, `The server refused
+   it, so it isn’t in your account. Make it again.`). A copied entry the
+   server refuses for good is dropped and reverted the same way and derived
+   again on the next pass, as the web's connection sync
+   (`syncConnectedTracker`) does after every load.
 
 ### 9.6 Test vectors (`Tests/TrackerKitTests/Health/HealthConsentTests.swift`)
 
@@ -2144,3 +2176,53 @@ the corrections below.
   as "no incentive" are choices, not Apple's words.
 - No iOS SDK here: the SwiftUI, HealthKit and HealthKitUI calls were checked
   against DocC signatures, not compiled.
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Read against the web at `71efad6` (PRs #158 to #164) with `git diff
+80b1978 71efad6` on every web file this spec cites.
+
+**Changed.**
+
+- §2.4: D-8 is decided (I-1 settled). `SpaceCopy.notEncrypted` is quoted as
+  `src/constants/spaces.js` now ships it (`A space limits who can ask for
+  the data. It isn’t encrypted: …`); the note that its wording carried a
+  dash and waited on I-1 is gone. Every `{SpaceCopy.notEncrypted}` this
+  spec appends (§2.2, §4.4, §4.5, §5.2, §6, W2) reads the new sentence
+  unchanged.
+- §3.5: signed out (D-22) a challenge page is read only with no Join, so
+  the Health checkbox never shows; the store's `noAccount` is the backstop.
+- §7 "Feed and profiles": a visitor's view of a tracker, signed in or out,
+  draws its setup and never its entries (`RemoteTracker.jsx`, rendered by
+  `Tracker.jsx#PublicTracker` for a tracker and its `/history` signed
+  out), so copied figures reach no visitor either.
+- §9.5 step 9 (new): signed out, the flow's store actions refuse before any
+  optimistic change and the engine's pass returns at once (web `noAccount`,
+  `syncConnectedTracker`'s `!agent || !did`); a record patch the server
+  refuses for good (02 `refused`, `wasRefused`) is reverted, so the gate
+  reads no `publish` and copies nothing; how the person hears it (the
+  store's dropped-write toast, or a refused new tracker's page, quoted from
+  `Tracker.jsx`); a refused copied entry is reverted and derived again.
+
+**Checked and unchanged.** `src/utils/leveling.js` changed only in comments
+and a `now` argument for streaks: `XP.autoEntry` 3 and `backfill` scoring
+nothing still hold (§3.5, §7, I-43). `src/services/feedService.js`:
+`loadGlobalFeed`, `loadFollowingFeed` and `loadUserFeed` still filter the
+entry's `visibility = 'public'` and drop `backfill` (§2.2); its changes are
+the block reads (`localOutgoing`, `onError`). `src/hooks/usePeopleWeek.js`
+now passes `ownBlockRead()` in place of `blockedDids()` (a failed block read
+fails closed); it still reads `loadUserFeed`. `src/constants/onboardingPresets.js`
+changed only in comments (the label palette); the presets' ids, shapes and
+units are as §2.5 and §3.1 read them. `src/utils/firstRunIdeas.js`
+(`sensitive: 'weight'`), `src/utils/firstRun.js` (`joinSentence`, `left`),
+`src/utils/challenge.js` (`TEMPLATE_KEYS`), the lexicons and `sql/014` to
+`sql/023` did not change. `docs/design/spec.md` §1, §2 and §7 are
+unchanged. First run's own changes (the sync words in its top row, steps
+through `stepTransition`, a first run on a shared link ending there, the
+setup step no longer folding in "How your data works") are 11's and leave
+§3.1's Health step as written. No string here names the app, so nothing
+reads `AppInfo.name`. I-42 to I-46 are untouched by D-8, D-22 and D-23
+(I-42's space option would carry the new `notEncrypted` sentence).
+
+**Not re-run.** No vector in §9.6 depends on a changed web file, so none was
+recomputed; the Swift was not compiled (no iOS SDK here).

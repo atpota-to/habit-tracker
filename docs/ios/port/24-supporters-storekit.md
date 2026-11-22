@@ -107,8 +107,8 @@ elsewhere · 12 owner questions · verification log.
 | `sql/016_supporters.sql` | `trackerapp_supporters` (did PK, handle, status, tier, source, stripe_customer, stripe_subscription), RLS on, **public SELECT on every column** |
 | `src/services/supporterService.js` | `startCheckout`, `openBillingPortal`, `fetchSupportInfo` (`ok:false` = unknown), `readSupporterSet` (strict) |
 | `src/hooks/useSupportInfo.js`, `useSupportReturn.js`, `useSupporters.js` | one shared reading, 3 s re-read, 3/8/15 s re-check after checkout; the return toast; the batched badge cache (5 min TTL) |
-| `src/screens/settings/SettingsRows.jsx` | the `Support the app` row and sheet: `You’re a supporter. Thank you.` / the pitch; `Monthly`, `Yearly`, `On Patreon`; `Manage your support` or `Manage on Patreon`; `Checkout shows the price before you pay, and you can stop any time.`; `You’re offline. Supporting needs a connection.` |
-| `src/screens/you/SupporterBadge.jsx` | the heart chip, `.sm` 28 pt and `.xs` 22 pt, never coloured |
+| `src/screens/settings/SettingsRows.jsx` | the `Support the app` row and sheet: `You’re a supporter. Thank you.` / the pitch; `Monthly`, `Yearly`, `On Patreon`; `Manage your support` or `Manage on Patreon`; `Checkout shows the price before you pay, and you can stop any time.`; `You’re offline. Supporting needs a connection.`; the foot `Done` for a supporter, else `Not now` (never `Close`: the sheet's × has that name); the row, like every row that opens a sheet, says it opens a dialog (`aria-haspopup="dialog"`) |
+| `src/screens/you/SupporterBadge.jsx` | the heart chip, `.sm` 28 pt and `.xs` 22 pt, never coloured; its name is its word, `Supporter`, and beside a name (`.xs`) a hidden ` · ` makes the heading or row that holds it read `Mira Okafor · Supporter` |
 
 No migration after 016 touches the supporters table.
 
@@ -1572,14 +1572,36 @@ supporter can still reach the portal).
 
 ### 5.9 The web side of an App Store supporter
 
-`useSupportInfo` exposes `supporter.sources`; `SettingsRows.jsx`'s supporter
-branch: when `sources` has `apple` and not `stripe`, no `Manage your
-support` button (the Stripe portal has nothing to show) and the note
-`You support the app through the App Store. You can change it in your Apple
-Account settings.`; Patreon as today. The web never offers Stripe checkout to
-anyone the status calls a supporter (unchanged). The root
-`scripts/check-referrals.mjs`'s backend support-status cases gain one for
-`sources`.
+Rebased onto the web at `71efad6`; line numbers are that commit's.
+
+- `src/hooks/useSupportInfo.js` (unchanged since `80b1978`): no code change.
+  `supporterService.js#fetchSupportInfo` passes `data.supporter` through
+  whole (line 78), so `sources` reaches `useSupportInfo().supporter` as the
+  backend sends it. The doc comment's return shape (lines 33 to 35) becomes
+  `{ active, tier, source, sources }`.
+- `src/screens/settings/SettingsRows.jsx`: beside `manageOnPatreon`
+  (line 288), `appStoreOnly = support.isSupporter && sources has 'apple'
+  and not 'stripe'`. In the supporter branch (lines 469 to 484), when
+  `manageOnPatreon` is false and `appStoreOnly` is true, no `Manage your
+  support` button (the Stripe portal has nothing to show) and in its place
+  the note `You support the app through the App Store. You can change it in
+  your Apple Account settings.` (`s.sheetNote`); Patreon as today.
+  `supportActions` (line 290) counts that button only where it is drawn
+  (`manageOnPatreon || (support.showStripe && !appStoreOnly)` for a
+  supporter), so that sheet has nothing to press: focus starts on the sheet
+  (line 460), the offline line (line 507) is not shown, and the foot reads
+  `Done` (line 464). The web never offers Stripe checkout to anyone the
+  status calls a supporter (unchanged).
+- The root `scripts/check-referrals.mjs` (unchanged since `80b1978`): its
+  `backend status` check (lines 428 to 501) loads `lib/stripe.js` against a
+  Supabase stub that answers one `trackerapp_supporters` row through
+  `maybeSingle` (lines 430 to 435); the stub answers the entitlement rows
+  that `liveStore().forDid` reads instead (§5.4), for the status cases and
+  the portal's (lines 477 to 497, whose `stripe_customer` now comes from the
+  Stripe row's `customer_ref`, §5.8); the `a row` case (line 475) expects
+  `sources: ['stripe']` beside `active`, `tier` and `source`; and a new case
+  gives an active Apple row beside a lapsed Stripe one and expects
+  `{ active: true, source: 'apple', sources: ['apple'] }`.
 
 ### 5.10 `backend/scripts/check-appstore.mjs`
 
@@ -2348,6 +2370,10 @@ public enum SupportWords {
     public static let restoring = "Restoring"
     public static let manage = "Manage your support"
 
+    // The foot (web SettingsRows.jsx): never "Close", which is the scaffold's ×.
+    public static let done = "Done"          // a supporter (SupportSheetModel.isSupporter)
+    public static let notNow = "Not now"     // everyone else
+
     public static func planWord(_ plan: SupportPlan) -> String {
         switch plan {
         case .monthly: "Monthly"
@@ -3006,8 +3032,11 @@ Hidden when the App Store sells neither plan here and you don't support.
 
 ### 8.2 The sheet
 
-10's `SheetScaffold`, as every Settings sheet (13 §12), title `Support the app`, description per §8.3, foot `Close`
-(secondary, full width). Body, in order:
+10's `SheetScaffold`, as every Settings sheet (13 §12), title `Support the app`, description per §8.3, foot
+`Done` (`SupportWords.done`) when `SupportModel.isSupporter`, else `Not now` (`SupportWords.notNow`)
+(secondary, full width). Never `Close`: the scaffold's × is already named that (10), and the web
+dropped its `Close` foot for the same reason (`SettingsRows.jsx`, `support.isSupporter ? 'Done' :
+'Not now'`). Body, in order:
 
 1. The **reading** (15/500 `dim`), when the state has one.
 2. The **actions**: plan buttons side by side, the first primary (ink), the
@@ -3116,6 +3145,11 @@ new supporter's badge reaches other people within that TTL.
   description (`AccessibilityNotification.Announcement`).
 - Initial focus: the first enabled action, else the sheet (web
   `initialFocus` rule).
+- The foot button is `Done` or `Not now` (§8.2), so VoiceOver never meets
+  two buttons named `Close` in one sheet.
+- The badge's own reading is 13 §10.4's: the word `Supporter`, read after
+  the name it sits beside (`Mira Okafor · Supporter`, web
+  `SupporterBadge.jsx`).
 - Dynamic Type: no caps; the plan buttons stack at accessibility sizes; the
   link row wraps.
 - Contrast: Concept D tokens only (10); the badge stays ink.
@@ -3486,8 +3520,9 @@ uses a `MockTransport` (so "the backend" is scripted).
   of §5.2, App Store Connect of §9.1), and "what supporters get" corrected
   to the badge only.
 - **backend/README.md**, **backend/env.example**: §5.2.
-- **docs/design/data-map.md** §3.11: `fetchSupportInfo` shape with
-  `sources`.
+- **docs/design/data-map.md** §3.11 (still that number at `71efad6`, which
+  added `ok`): `fetchSupportInfo` → `{ ok, supporter: { active, tier,
+  source, sources } | null, stripeConfigured }`.
 
 ---
 
@@ -3743,3 +3778,55 @@ free after 25.
 - 25-health-opt-in.md was being edited during this pass; the numbers read
   (I-42 to I-46, C-83 to C-88, no new pitfalls) decide I-47 to I-49, C-89
   to C-92 and pitfalls 41 to 42. Renumber again if 25 changes.
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Read against the web at `71efad6` (PRs #158 to #164) with `git diff
+80b1978 71efad6` on every web file this spec cites.
+
+**Changed.**
+
+- §1.1 table: the `SettingsRows.jsx` row gains the sheet's foot (`Done` for
+  a supporter, else `Not now`, never `Close`) and the rows' "opens a
+  dialog" naming (`aria-haspopup="dialog"` through `opens(id)`, #159); the
+  `SupporterBadge.jsx` row gains its reading (`Supporter`; beside a name a
+  hidden ` · `, so `Mira Okafor · Supporter`, #159).
+- §5.9: rebased onto the files at `71efad6` with that commit's line
+  numbers. `useSupportInfo.js` needs only its doc comment (the status's
+  `supporter` already passes through whole); the `SettingsRows.jsx` patch
+  names `appStoreOnly`, the supporter branch (lines 469 to 484) and
+  `supportActions` (line 290), so an App Store-only supporter's sheet has
+  nothing to press, starts focus on the sheet, shows no offline line and
+  reads `Done`; the `check-referrals.mjs` change names the stub (lines 430
+  to 435), the `a row` case (line 475) and the portal cases it must move
+  onto entitlement rows.
+- §6.5 `SupportWords`: `done` and `notNow` (web `SettingsRows.jsx`).
+- §8.2: the foot is `Done` when `SupportModel.isSupporter`, else `Not now`
+  (was `Close`, which 10's `SheetScaffold` already uses for its ×).
+- §8.6: the foot's names, and the badge's reading (13 §10.4).
+- §11.3: data-map §3.11 keeps its number; its `fetchSupportInfo` shape now
+  starts with `ok`.
+
+**Checked and unchanged.** `backend/lib/stripe.js`, the four
+`backend/api/stripe/*.js`, `sql/016_supporters.sql`,
+`src/services/supporterService.js`, `src/hooks/useSupportInfo.js`,
+`useSupportReturn.js`, `useSupporters.js` and `scripts/check-referrals.mjs`
+did not change, so §1.1's other rows, §1.2's findings, §5.1's file table
+and §5.3 to §5.8 stand; the backend's only changes (`api/oauth/callback.js`
+joining `error` as a query param, a comment in `lib/config.js` on
+`client_name`) touch no supporter path. The web strings §8.3 and §8.4 quote
+(the pitch, the thanks, the offline line, the thank-you toast,
+`Checkout cancelled. Nothing was charged.`, `Sign in first to become a
+supporter.`) are unchanged. spec §2 principles 1 and 3 and §3.5's depth rule
+(§2.3) are unchanged; §3.5 now also holds the motion rules, which this sheet
+leaves to the native presentation. D-23 matches §3.2 already (only what
+exists). D-22: the row and sheet exist only signed in (§8.3 `hidden`);
+signed out, a public profile still wears the badge, read from the public
+view with no session (`useSupporters.js`, unchanged). D-8: no space is
+involved, so `notEncrypted` never appears (§6.8 `copyRules`). No string here
+names the app, so nothing reads `AppInfo.name`. I-47 to I-49 are untouched
+by D-8, D-22 and D-23.
+
+**Not re-run.** The Swift in §6 was not recompiled (the only code change is
+the two `SupportWords` constants, which no test reads yet), and
+`check-appstore.mjs` was not re-run (no backend file it covers changed).

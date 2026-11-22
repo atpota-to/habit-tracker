@@ -14,10 +14,12 @@ Scope of this file (the "social-you" slice of the native port):
 | `src/screens/achievements` | Achievements | `ios/Tracker/Screens/Achievements/` |
 | `src/screens/you` | You (D16), Edit profile, `BadgeIcon`, `SupporterBadge` | `ios/Tracker/Screens/You/` |
 | `src/screens/settings` | Settings and its rows (shared with You), the choice and pause sheets, Sign out, Blocked accounts, Private spaces, Invite friends, the referral sheet | `ios/Tracker/Screens/Settings/` |
-| hooks used by these | `useFriendsFeed`, `useFeed`, `useFriendsAppView`, `useFriendsPull`, `useFriendsGroups`, `useFriendsOccurrences`, `useFriendsCounts`, `useFriendsDiscover`, `useFriendsBluesky`, `useThread`, `useActivityItem`, `useActorSearch`, `useProfiles`, `useSupporters`, `useFeaturedChallenge`, `useHomeChallenges`, `useChallengeBoard`, `useChallengeBlocks`, `useChallengeDiscovery`, `useChallengeList`, `useChallengeNotes`, `useChallengePeople`, `useChallengeRecord`, `useChallengeStandings`, `useGroups` (`useGroupRows`, `useGroupBoard`, `useGroup`), `useGroupsChallenges`, `useSpaceLeaderboard`, `useSpaceField`, `useSpaceSettings`, `useSpaceRecord`, `useLeaderboard`, `useLeveling`, `useUserLevel`, `useUserProfile`, `usePeopleActor`, `usePeopleWeek`, `usePeopleStreak`, `useResolvedDid`, `useAvatarUrl`, `useProfileDraft`, `useReferralInvite`, `useReferralStats`, `useSupportInfo`, `useSupportReturn`, `useYouBack`, `useYouRail`, `useYouStreak`, `useSettingsTheme` | view models in the app target; the pure logic and the session caches in TrackerKit (§20) |
+| hooks used by these | `useFriendsFeed`, `useFeed`, `useFriendsAppView`, `useFriendsPull`, `useFriendsGroups`, `useFriendsOccurrences`, `useFriendsCounts`, `useFriendsDiscover`, `useFriendsBluesky`, `useThread`, `useUnliked`, `useActivityItem`, `useActorSearch`, `useProfiles`, `useSupporters`, `useFeaturedChallenge`, `useHomeChallenges`, `useChallengeBoard`, `useChallengeBlocks` (with `useBlockedBy`, `unblockAccount`), `useChallengeDiscovery`, `useChallengeList`, `useChallengeNotes`, `useChallengePeople`, `useChallengeRecord`, `useChallengeStandings`, `useGroups` (`useGroupRows`, `useGroupBoard`, `useGroup`), `useGroupsChallenges`, `useSpaceLeaderboard`, `useSpaceField`, `useSpaceSettings`, `useSpaceRecord`, `useLeaderboard`, `useLeveling`, `useUserLevel`, `useUserProfile`, `usePeopleActor`, `usePeopleWeek`, `usePeopleStreak`, `useResolvedDid` (`useResolvedActor`, read through 11's record route), `useAvatarUrl`, `useProfileDraft`, `useReferralInvite`, `useReferralStats`, `useSupportInfo`, `useSupportReturn`, `useYouBack`, `useYouRail`, `useYouStreak`, `useYouFollows`, `useSettingsTheme`; the shared state hooks `useOwnRecords` (`ownBlockRead`), `useLoadRetry`, `useRetryFocus`, `useSignedOut`; and the screen helpers `friends/useOlder.js`, `groups/OwnUnknown.jsx#useStoreRetry` | view models in the app target; the pure logic and the session caches in TrackerKit (§20) |
 
 Read with: `docs/design/spec.md` (binding: §4 layout, §5 components, §6
-screens, §7 copy, §8 accessibility, §10 known gaps), `data-map.md` §2.14
+screens and its "Signed-out public pages", §7 copy, §8 accessibility, §10
+known gaps, §10.5 states, §10.24 the public pages' open ends),
+`data-map.md` §5.7 (the public pages), §2.14
 (challenges), §2.15 (social), §2.16 (preferences, profile, progress), §2.18
 (referral), §2.20 (spaces), §3.1 to §3.11 (services and their dark states),
 §6.9 to §6.12 and §6.15 (feature inventory), `decisions.md` (D-3, D-8, D-9,
@@ -87,7 +89,11 @@ ios/Tracker/Screens/
     FriendsGroupsModel.swift       useFriendsGroups + useFeaturedChallenge
     BlueskySuggestionsCard.swift   DD5's "You follow them on Bluesky" (useFriendsBluesky)
     InviteMenu.swift               Copy / Share invite link
-    TrackThisToo.swift             the copy action (trackToo.js)
+    TrackThisToo.swift             the copy action (trackToo.js, + TRACK_TOO_WAITS)
+    ReadFailed.swift               a read that didn't come back, said in place, with Try again (§1.4)
+    FeedSkeleton.swift             two feed-card shapes (Friends' feed, a profile's Check-ins)
+    UnresolvedLink.swift           a record permalink whose handle didn't resolve (§1.4)
+    OlderPager.swift               Show older's count announcement and focus (useOlder.js)
   Profile/
     ProfileView.swift              /profile/:actor[/:tab] (route dispatch, head, tabs, states)
     ProfileModel.swift             useUserProfile + usePeopleWeek + usePeopleStreak + useUserLevel + incoming block
@@ -104,6 +110,8 @@ ios/Tracker/Screens/
     NewChallengeFlow.swift         + NewChallengeModel.swift, WhatStep, RulesStep, WhoStep, ChallengePreview
     PeoplePicker.swift
     ChallengeIcon.swift
+    ChallengeLine.swift            a challenge row's line, the time kept whole (§6.4)
+    OwnUnknown.swift               your own challenges not known yet (+ StoreRetry, §1.4)
   Challenge/
     ChallengeView.swift            D13 (+ ChallengePageModel.swift)
     ChallengeStandingsSection.swift
@@ -117,11 +125,13 @@ ios/Tracker/Screens/
   Notifications/ NotificationsView.swift
   Moderation/    ReportSheet.swift, ReportItems.swift, BlockWithUndo.swift
   Achievements/  AchievementsView.swift
-  You/           YouView.swift, EditProfileView.swift, ProfileDraftModel.swift, BadgeIcon.swift, SupporterBadge.swift
+  You/           YouView.swift, EditProfileView.swift, ProfileDraftModel.swift, BadgeIcon.swift, SupporterBadge.swift,
+                 YouFollowsModel.swift (useYouFollows), LoadFailed.swift (§1.4)
   Settings/      SettingsView.swift, SettingsRows.swift, SettingsRowsModel.swift, ChoiceSheet.swift,
                  PauseCheckinsSheet.swift, SupportSheet.swift, YourDataSheet.swift, SignOutSection.swift,
                  BlockedAccountsView.swift, PrivateSpacesView.swift, SpaceSettingsModel.swift,
-                 InvitesView.swift, ReferralStatsModel.swift, ReferralSheet.swift, ReferralInviteModel.swift
+                 InvitesView.swift, ReferralStatsModel.swift, ReferralSheet.swift, ReferralInviteModel.swift,
+                 AgentSheet.swift (+ AgentSheetModel, §12.11), NotLoadedNote.swift (§1.4)
 ```
 
 `ReferralPromptCard` (the first-run card form of the referral question) lives
@@ -170,9 +180,22 @@ the web paths they serve:
   Notifications) can be opened from You or from Settings and its "‹ You"
   link had to say where it really goes. A native `NavigationStack` back
   button already names the screen underneath, so `useYouBack`,
-  `FromYouLink` and `FromSettingsLink` have no port; this also fixes the
-  p618 finding that Notifications and Check-ins print "‹ You" when opened
-  from Settings (§19).
+  `FromYouLink` and `FromSettingsLink` have no port. (The web now routes
+  Notifications through `useYouBack('you')` as well, which fixed the p618
+  finding that it printed "‹ You" when opened from Settings; §19.1 item 9.)
+- **Record permalinks with a handle** (`/profile/:handle/…challenge/…`,
+  `…entry/…`): 11's record route resolves the handle (port of
+  `hooks/useRecordUri.js#useRecordUriState` over
+  `useResolvedDid.js#useResolvedActor`) and hands the challenge and activity
+  screens `uriStatus` (`.ready`, `.resolving`, `.missing`, `.offline`,
+  `.failed`) and `retryURI()`. While `.resolving` the screen shows its
+  loading state; `.missing`, `.offline` and `.failed` show `UnresolvedLink`
+  (§1.4) instead of loading for ever.
+- **Signed out** (D-22, §1.5): the profile rows (its tabs and people
+  lists included), `.challenge` and `.activity` are public pages; every
+  other row of this table shows 11's sign-in, which returns to the page.
+  A public page opened signed out is the page alone under 11's
+  `PublicBar` (no tabs, no stack built under it).
 - **Your own handle** in a profile link goes to You (`isMe` by DID or
   handle, TrackerKit `RouteParser.isMe`), except the people tabs, which stay
   `PeopleListView` so You can link to them (§13 adds that link).
@@ -206,25 +229,82 @@ the web paths they serve:
   (`primeUserLevels`), handle→DID (`usePeopleActor`), people's streaks,
   remote challenge reads (`readChallenge`, with public challenges persisted
   per account, the web's `tracker-challenges-read-<did>`), group challenges
-  per space, who blocked you (per viewer), referral inviter profiles and
+  per space, the block edges (`blockEdges`, per viewer, below), referral inviter profiles and
   answers, your posted challenge notes (`tracker-challenge-notes-<did>`, 30
-  per challenge). Each cache exposes a version counter the views observe, as
-  the web's `useSyncExternalStore` versions do.
-- **Blocks both ways.** `BlockSet.both(viewer:)` = the store's own blocks
-  (fresh from a tap or an Unblock) ∪ the AppView's incoming blocks (`feedService.
-  loadBlockExclusion(viewer, [], localOutgoing: true)`, read once per
-  session; port of `useChallengeBlocks`). Every list of people, every feed,
-  the board, Starting soon, the leaderboard, Discover, the picker and
+  per challenge), and the likes you took back this session (`unliked`, the
+  port of `hooks/useUnliked.js`: a set of subject URIs, added to by
+  `unlike(uri)` before it calls `unlikeSubject(uri)`; read only while the
+  store's likes aren't known, §2.6). Each cache exposes a version counter
+  the views observe, as the web's `useSyncExternalStore` versions do.
+- **Blocks both ways** (port of `useChallengeBlocks`, `useBlockedBy`,
+  `unblockAccount`). One AppView read per viewer per session,
+  `feedService.loadBlockEdges(viewer, onError:)` → `{ outgoing, incoming }`
+  (DIDs you blocked, DIDs who blocked you), kept in `SocialCaches.blockEdges`
+  only when it answered: a failed read is not kept and is read again on the
+  next mount, on `retry()` and when the device comes back online, and reads
+  in flight are shared. Dark (no Supabase) it answers empty at once.
+  `BlockSet.both(viewer:)` = the store's own blocks (fresh from a tap or an
+  Unblock) ∪ `incoming`, plus `outgoing` while `ownRecordsState` is not
+  `.known` (a failed first load holds no blocks, so the AppView's rows of
+  yours count until the store has its own). Every list of people, every
+  feed, the board, Starting soon, the leaderboard, Discover, the picker and
   notifications drop that set. A blocked pair never sees each other.
+  - `BlockSet.blockedBy(viewer:, owner:)` (one account's side, for a
+    profile, its people lists and a check-in): `{ known, blocked, iBlocked,
+    failed, busy, retry }`: `known` false until the read answered (and
+    after a failure, with `failed`); `blocked` they blocked you; `iBlocked`
+    the AppView's row of you blocking them, which a screen counts only while
+    the store's blocks aren't known; `busy` while a read runs. With no
+    viewer, or yourself, it is `known` and no.
+  - `unblockAccount(viewer, did)`: drops `did` from the cached `outgoing`
+    (the row stays in the AppView until the consumer indexes the delete),
+    then `unblockUser(did)` (OFF), so Unblock counts at once whichever half
+    said it.
+  - **Fail closed** (owner, 2026-10-20; spec §10.5): a feed, a thread or the
+    notifications read whose block read failed fails too (it can't say whom
+    to leave out; 03's `feedService`/`notificationService` contracts), and
+    someone else's profile, people lists and check-in show nothing of theirs
+    until `blockedBy` is `known`, then say they didn't load, with Try again,
+    when it failed.
+  - Every AppView read that leaves blocked accounts out takes
+    `ownBlockRead()` = `{ blockedDids: store.blocks' subjects, localOutgoing:
+    ownRecordsState == .known }` (port of `hooks/useOwnRecords.js#ownBlockRead`),
+    so until the store has its blocks the AppView's outgoing rows count too.
+- **Your own lists known** (`ownRecordsState(store, online:)`, owner 05,
+  `Util/Trackers/OwnRecords.swift`; the port of `hooks/useOwnRecords.js`):
+  `.known` (a load this session came back whole, or an offline snapshot
+  with no load yet), `.wait`, `.offline`, `.failed`. An absence in the
+  store's challenges, participations, follows, likes, blocks or trackers is
+  read as none only while `.known`. Until then this slice never offers Join,
+  Follow, Track this too, "No challenges yet", the featured challenge,
+  Starting soon or the Bluesky card on an absence: each waits (`.wait`) or
+  says the load failed (`.failed`, `.offline`), as each section says. A
+  record the store does hold is yours whatever the load did.
+- **A failed read is not an empty one.** Every AppView, PDS and Bluesky read
+  here takes an `onError` (03's service contracts) and its model keeps a
+  `failed` flag beside the result: a failed read says so where its content
+  would be, with Try again (`ReadFailed`, §1.4), keeps what it showed, and
+  is read again by itself when `SyncState.online` turns true (each model
+  observes the transition, not the value). A Try again that works moves
+  VoiceOver focus to the screen's title (`AccessibilityFocusState`; the
+  port of `hooks/useRetryFocus.js`), never to nothing.
+- **Signed out**: `\.isSignedOut` (11). §1.5 lists what each public page in
+  this slice drops; the store refuses every mutation with no account
+  (`noAccount`, 02), so a control the view forgot still writes nothing.
 - **Naming people.** TrackerKit `PersonWords.person(_:)` (moderation's
   `personWords`: the name unless it is empty, starts with `@` or is
   `Someone`, else `@handle` (a leading `@` stripped first), else `this
   account`; file 06 declares it as `Moderation.personWords(_:)`) for menus,
   confirms and toasts; cards and rows use the display name, else
   `@handle`, else `Someone` / `An account` as each section says.
-- **Online.** `SyncState.online` (file 11 §2.6). NET actions are disabled
-  offline **with a line saying why** (architecture rule 8); prefer
-  `.accessibilityHint` plus a visible line over a bare disabled control.
+- **Online.** `SyncState.online` (file 11 §2.6). A NET action offline stays
+  in reach and **says why it can't act** (architecture rule 8, spec §10.5):
+  the web keeps it focusable with `aria-disabled` and puts the reason in a
+  line beside it (announced) or a toast when pressed. Port: an enabled
+  control drawn in its disabled look, the reason as `.accessibilityHint` and
+  the visible line, and a press that posts the reason instead of acting;
+  never a bare `.disabled(true)` for an offline reason. "Needs a
+  connection" is said only offline.
 - **Now.** A minute clock (`MinuteClock`, the port of `useMinute`) drives
   "13 days left", "Yesterday 20:12", phase changes at midnight.
 
@@ -245,6 +325,71 @@ the web paths they serve:
 | `ChoiceSheet` | `settings/ChoiceSheet.jsx` | Settings rows |
 | `ConfirmSheet(title:, message:, keep:, confirm:, busyLabel:, body:)` | every `ResponsiveSheet` confirm here | leave, delete, remove, sign out, leave guards |
 | `ShareActions` (`copyLink`, `shareLink`, `inviteLink`, `profileLink`) | `friends/share.js` | Friends, profile, Invites |
+| `ReadFailed(words:, offline:, retry:, busy:, alignment:)` | `friends/ReadFailed.jsx` | the feed over earlier cards, Find people, the thread, a challenge's standings, people count and notes, a group's page, the strip's and Groups' own-challenges line, notifications over earlier ones |
+| `FeedSkeleton(label:)` | `friends/FeedSkeleton.jsx` | Friends' feed (`Loading check-ins`), a profile's Check-ins (`Loading their check-ins`) |
+| `UnresolvedLink(status:, retry:, what:, action:)` | `friends/UnresolvedLink.jsx` | the challenge page, the activity page |
+| `OwnUnknown(own:, label:)` + `StoreRetry` | `groups/OwnUnknown.jsx` | Friends' carousel and rail card, Groups' Your challenges; `StoreRetry` alone in the challenge page's foot |
+| `LoadFailed(again:)` | `you/LoadFailed.jsx` | You's progress, Achievements |
+| `NotLoadedNote(what:, again:)` | `settings/NotLoadedNote.jsx` | Your data, Agent access |
+| `ChallengeLine(value:, now:)` | `groups/ChallengeLine.jsx` | Groups' rows, a group's page |
+| `OlderPager` | `friends/useOlder.js` | Friends' feed, a profile's Check-ins |
+
+**`ReadFailed`** (spec §10.5's "a read that fails where content shows, or
+would"): one line in ink (never red) with the alert icon and the words,
+then a text sm `Try again` (busy label `Loading again`, busy while `busy`).
+Offline the Try again could only fail, so it isn't offered: the line shows
+the `offline` words (when given) with the offline icon instead. It is a
+polite status whose words are posted about 60 ms after it appears, so
+VoiceOver hears it once (`AccessibilityNotification.Announcement`, the
+visible text hidden from VoiceOver while it is a plain string). A Try again
+that brings the content back takes the line away: focus then goes to the
+screen's title (§1.3).
+
+**`UnresolvedLink`** (a record permalink whose handle didn't resolve; the
+words are the tracker page's, file 12's `MissingRecord`): `.missing` → title
+`No account has that handle`, message `The link may be mistyped, or the
+handle may have changed.`, and the caller's `action` (a way on); `.offline`
+→ `This {what} needs a connection` / `It opens once you’re back online.`;
+`.failed` → `This {what} didn’t load` with the default line `The server
+didn’t answer. Check the connection and try again.` and Try again →
+`retry` (`what` is `challenge` or `check-in`). Announced (`live`).
+
+**`OwnUnknown`** (your own challenges while the store can't say what they
+are, `ownRecordsState` not `.known`): `.wait` → a `LoadingRegion` labelled
+`label` (default `Loading your challenges`) with one skeleton row;
+`.failed` → `ReadFailed` `Couldn’t load your challenges.` with Try again →
+`StoreRetry` (the store's `refresh()`, busy from the press until it answers
+and while `store.retrying`; a press while busy does nothing); `.offline` →
+`Your challenges load when you’re back online.` (offline icon, no button).
+While `.failed` or `.offline` it registers with 11's `LoadErrorCenter`, so
+the app's failed-first-load toast stands aside (one fact, one place).
+
+**`LoadFailed`** (in place of the level card when the store's first load
+failed with nothing on this device, `store.status == .error`): `EmptyState`
+(alert icon, announced) titled `Your trackers didn’t load`; online the
+message `Your level and badges come from them. Check the connection and
+try again.` and a secondary `Try again` (busy `Loading`); offline `Your
+level and badges show once they load, when you’re back online.` and no
+button. Its retry is the screen's load retry (the port of
+`hooks/useLoadRetry.js`: registers with `LoadErrorCenter` while shown or
+busy, stays busy through `store.retrying`, re-announces a second failure,
+and moves focus on when the card goes), held by the screen so it outlives
+the card.
+
+**`NotLoadedNote`** (a settings sheet that makes a file from the account
+while the first load failed): a status line with the alert icon, online
+`Your trackers didn’t load, so there’s nothing to put in {what} yet.` and a
+secondary sm `Try again` (busy `Loading`), offline `Your trackers didn’t
+load. They load when you’re back online.` and no button. Re-announced on a
+second failure. When the trackers land, focus goes to the sheet's primary
+(Download).
+
+**`OlderPager`** (port of `useOlder`): the cards Show older loads land
+above the button, out of sight of where focus is, so once the page lands it
+posts `{n} older check-in` / `{n} older check-ins` (n = cards added) as an
+announcement, and when the last page takes the button away with focus on
+nothing, moves focus to the first new card's first control. The
+announcement sits outside the button so it survives the button going.
 
 `ConfirmSheet` is a `SheetScaffold` with a content-sized detent: title,
 message (the web's `description`), an optional body (a checkbox), and the
@@ -287,7 +432,44 @@ task of §4.2; `moderation/items.jsx` `canReport`/`reportItem` →
 → `ModerationController`; `profile/PublicTiles.jsx` `PublicTile`/default →
 `PublicTilesGrid`; `settings/ReferralSheet.jsx` `ReferralPrompt`/default →
 `ReferralPromptCard`/`ReferralSheet`; `you/BadgeIcon.jsx` `BadgeIcon`/
-`BadgeStack`.
+`BadgeStack`; `friends/ReadFailed.jsx` → `ReadFailed`;
+`friends/FeedSkeleton.jsx` → `FeedSkeleton`; `friends/UnresolvedLink.jsx`
+`unresolved`/default → `UnresolvedLink` (`unresolved(status)` is
+`status ∈ { missing, offline, failed }`); `friends/useOlder.js` →
+`OlderPager`; `friends/trackToo.js#TRACK_TOO_WAITS` → `TrackThisToo.waits`;
+`groups/OwnUnknown.jsx` `OWN_FAILED`/`OWN_OFFLINE`/`useStoreRetry`/default
+→ `OwnUnknown`/`StoreRetry`; `groups/ChallengeLine.jsx` → `ChallengeLine`;
+`you/LoadFailed.jsx` → `LoadFailed`; `settings/NotLoadedNote.jsx` →
+`NotLoadedNote`; `settings/AgentSheet.jsx` → `AgentSheet`.
+
+### 1.5 Signed out: the public pages in this slice (D-22)
+
+Signed out (`\.isSignedOut`, 11), a shared link to someone's profile (its
+tabs and people lists), a challenge or a check-in renders read only under
+11's `PublicBar`: what the owner's PDS and the public AppView hold, as
+honest about a dark, failed or offline AppView as signed in. Nothing writes,
+and nothing links to a page that isn't public (names, standings and invited
+rows and the people lists lead to profiles, counts to the people lists, a
+phone card's Replies to the check-in's page). On iOS these pages are
+reached only by a link the app receives (universal links, I-7), so they are
+built after the signed-in screens (README A5.16). What each drops (the
+detail is in each section):
+
+| Page | Drops | Keeps | Back (port of `nav.js#usePublicBack`, 11) |
+|---|---|---|---|
+| Profile (§5) | Follow (head and people lists), Report, Block, Invite to a challenge, Track this too and every tile menu, the cards' More and gate line | the head, counts (to the lists), Share (moved up beside More), More with only `Open on Bluesky`, the tabs, the cards read only | the root of a shared link: pushed it pops; cold on a phone `What is [App name]?` (a text link to the landing, no chevron, carrying the page so the landing's Sign in returns here); on iPad none (the bar's brand goes there) |
+| People lists (§5.8) | every row's Follow | the rows | back to the profile (a public page), as signed in |
+| Challenge (§7) | Share (it posts), More, the foot (Invite, Join, the main action), the note field and `Join it to add a note.`, each note's More, every sheet | the band, Standings, Invited and the invite-only line, the notes | the root, as a profile; a challenge that can't be shown, and an unresolved handle, offer `What is [App name]?` in the card unless the back slot already is that link |
+| Check-in (§2.8) | Like (a figure), the reply field, the privacy sentence, More on the card and on every reply | the card, its replies, `No replies yet.` once the AppView is proven live | the owner's profile, labelled `Profile` (it replaces the page and then counts as the visit's first page); an unresolved handle has no owner: `What is [App name]?` in the card, as above |
+
+Likes and replies are figures, not buttons (file 10's `FeedCard` read-only
+counts, read "4 likes", "2 replies"; nothing while unknown or 0). A
+profile's tabs switch in place, never pushing (the web's tabs replace the
+address so Back never steps through them; on iOS the tab is view state
+already, §5.3). The navigation title is the page's `h1` words (the web
+also titles the browser tab `{h1} · [App name]`; `document.title` has no
+port). The app never reads `session`, `did` or `signin` from a link it
+receives (03; C-15).
 
 ---
 ## 2. Friends (`screens/friends/Friends.jsx`; D11 phone, DD5 iPad)
@@ -321,7 +503,8 @@ as `following`. Discover's search, kind and sort are held by the screen
    is the deliberate act, so the keyboard comes up). Cancel, or Esc on an
    empty field, closes it and returns focus to the Find people button.
 4. **Filter** 16 pt under the title: `Segmented(kind: .filter)` labelled
-   `Show check-ins from`, items `Following`, `All`, `Discover`, stretched to
+   `Show` (not "check-ins from": Discover shows trackers), items
+   `Following`, `All`, `Discover`, stretched to
    the width. Filter semantics: each segment is a toggle button with
    `.isSelected` on the current one (not a tab control), per spec §5.
 5. **Groups and challenges** (§2.4): the carousel.
@@ -338,7 +521,9 @@ them. Post `Refreshing check-ins` as an announcement when a refresh starts.
 ### 2.3 iPad layout (DD5)
 
 `PageColumns` (file 11 §2.4): main column `flex 999 1 560` and a rail
-(300–340 pt) labelled `Groups and challenges`; padding top 32, bottom 48.
+(300–340 pt) labelled `Groups, challenges and people` (named for all it
+holds, not the first card's heading: that card is a section of its own);
+padding top 32, bottom 48.
 
 - **Main column** (gap 14): a header row, the title `Friends` (display 800,
   40–44 pt, tight tracking) filling, then the tools (max 380 pt): the people
@@ -393,7 +578,11 @@ them. Post `Refreshing check-ins` as an announcement when a refresh starts.
   `including` (the first name of the first person you follow who is in it,
   `challengeService.firstFollowedIn` then `getProfiles`, `firstName`: the
   display name's first word, else `@handle`). Nil while dark: never sample
-  data.
+  data. Nil, and the discovery read not made (`enabled: false`), until
+  `ownRecordsState` is `.known`: until then `exclude` would leave yours in,
+  and the card would offer Join on a challenge you are in.
+- `own`: `ownRecordsState` (§1.3), for the empty states below: an empty
+  `entries` means none only once it is `.known`.
 
 **Each challenge's figure** (shared rule with Groups' rows and the
 challenge page: `ChallengeBoardModel`, port of `useChallengeBoard`, §7.3):
@@ -413,10 +602,14 @@ URI. **Its icon**: `ChallengeIcon` (§6.9).
 - Head row: `Groups and challenges` (section heading, display 19/24 at
   800, header trait) at the 22 pt title inset, and `See all` (13 pt 700,
   44 pt target) at the right 12 pt from the edge → `.groups`. Its
-  accessibility label is `See all, groups and challenges`.
-- With nothing: one card-variant `ListRow` (as a link) titled `Start a
-  challenge`, subtitle `Run it with friends, in public or in a private
-  group` → New challenge cover.
+  accessibility label is `See all groups and challenges` (the visible words
+  first, no comma).
+- With nothing and `own != .known`: `OwnUnknown(own)` (§1.4) in the
+  carousel's place (a row's shape, or `Couldn’t load your challenges.` with
+  Try again, or offline `Your challenges load when you’re back online.`).
+- With nothing (`own == .known`): one card-variant `ListRow` (as a link)
+  titled `Start a challenge`, subtitle `Run it with friends, in public or
+  in a private group` → New challenge cover.
 - Otherwise a horizontal `ScrollView` full bleed (content inset 16, spacing
   10, `.scrollTargetBehavior(.viewAligned)`, `.scrollIndicators(.hidden)`),
   challenges first, then groups. Each card 169×108 pt, padding 12/14, radius
@@ -430,8 +623,8 @@ URI. **Its icon**: `ChallengeIcon` (§6.9).
   - **Group card**: `fill` background. Kicker: a 12 pt lock glyph and
     `Private group` in `ink3`. Name. Members at the foot (caption 600
     `ink3`): `4 members` / `1 member` (TrackerKit `membersText`, empty when
-    unknown). Tap → **the group's page** `.group(uri:)` (the web links to the
-    list; fix per p618, §19).
+    unknown). Tap → the group's page `.group(uri:)` (the web now links
+    there too, `nav.js#groupPagePath`; §19.1 item 6).
   - Accessibility: each card one element, label `"{kicker}, {name}, {figure}"`;
     the group card `"Private group, {name}, {members}"`.
 - Under the cards, when any group or any space challenge shows: the space
@@ -441,6 +634,7 @@ URI. **Its icon**: `ChallengeIcon` (§6.9).
 **iPad: `GroupsRailCard` (DD5).** A `Card` titled `Groups and challenges`
 with the action `See all` (→ `.groups`), padding "list".
 
+- Empty and `own != .known`: `OwnUnknown(own)`, as the carousel.
 - Empty: `No groups or challenges yet.` then an inline link `Start a
   challenge` (→ New challenge).
 - Otherwise a list labelled `Groups and challenges`: a challenge row
@@ -474,14 +668,18 @@ challenge page opens its join sheet once).
 - **Reads** (AV): `feedService.loadFollowingFeed(did:, followees: your
   follows' subjects, blockedDids:, limit: 40, before:)` or
   `loadGlobalFeed(viewerDid:, blockedDids:, limit: 40, before:)`, both with
-  an `onError` so a failed read is `failed`, not empty. Paged by
+  an `onError` so a failed read is `failed`, not empty, and both with
+  `localOutgoing: ownRecordsState == .known` (§1.3). Paged by
   `indexedAt`: `hasMore` when a page is full (40); `loadMore()` reads before
-  the last item's `indexedAt` and drops items already held (by `id`). The
+  the last item's `indexedAt` and drops items already held (by `id`). An
+  older page that didn't come back sets `moreFailed` and keeps `hasMore`,
+  so the same button asks for it again; a new first read clears it. The
   read key includes your local follows (Following) and blocks, so a fresh
   follow or block counts at once. An answer for a scope you have left is
-  dropped. A refresh that fails keeps what was shown. `settled` is false
-  until the scope's first read comes back; until then the feed shows its
-  skeleton, never your own cards alone.
+  dropped. A refresh that fails keeps what was shown. Coming back online
+  after a first page that failed reads it again by itself. `settled` is
+  false until the scope's first read comes back; until then the feed shows
+  its skeleton, never your own cards alone.
 - **Your own items in All** (OFF): TrackerKit `FeedItem.myFeedItems(trackers
   not in a space, entriesByTracker, did:, handle:)` filtered to entries, a
   URI built for optimistic entries (`buildAtUri(did, entry, rkey)`),
@@ -513,15 +711,26 @@ challenge page opens its join sheet once).
 - **Cards shown**: only those whose `cardWords(card, now).shown` is true (a
   card holding only a recorded "No" is left out).
 - **Gate per card**: `cardGate(card, viewerDid:, follows: store.isFollowing,
-  edge:)`; when a card's mode needs the owner→viewer edge (`following`,
-  `mutuals`), read it once per owner (`feedService.loadRelationship`, cached
-  in `SocialCaches`, an unknown edge denies and is asked again next visit).
-- Outputs: `cards`, `settled`, `failed`, `loadingMore`, `hasMore`,
-  `configured` (`AppViewTrust.configured`), `live`, `followingCount`
-  (configured: the Following read's count; dark: `follows.count`),
-  `ownOnly` (All, settled, not failed, and dark or the AppView returned
-  nothing), `online`, `refresh()`, `loadMore()`. Any read with items calls
-  `AppViewTrust.markLive()`.
+  edge:, own: ownRecordsState)`; when a card's mode needs the owner→viewer
+  edge (`following`, `mutuals`), read it once per owner
+  (`feedService.loadRelationship`, cached in `SocialCaches`, an unknown edge
+  denies and is asked again next visit). With `own != .known` a mode that
+  needs your follow of the owner (`followers`, `mutuals`) and doesn't find it
+  says why it waits rather than that you don't follow them
+  (`Engagement.FOLLOWS_UNKNOWN`: `.failed` `Likes and replies wait for who
+  you follow, which couldn’t be loaded.`, `.offline` `Likes and replies
+  wait for who you follow, which loads when you’re back online.`, `.wait`
+  no words), unless a `mutuals` edge already answered no. With no viewer
+  (signed out) nothing is allowed and nothing is said. Vectors in §20.1.
+- Outputs: `cards`, `settled`, `failed`, `refreshing` (settled and a first
+  page reading again: Try again, pull to refresh), `loadingMore`, `hasMore`,
+  `moreFailed`, `moreNeedsNet` (settled, configured and the AppView has
+  more: the next older page is the AppView's; otherwise it is your own,
+  which reads offline), `configured` (`AppViewTrust.configured`), `live`,
+  `followingCount` (configured: the Following read's count; dark:
+  `follows.count`), `ownOnly` (All, settled, not failed, and dark or the
+  AppView returned nothing), `online`, `refresh()`, `loadMore()`. Any read
+  with items calls `AppViewTrust.markLive()`.
 - **Refresh** on pull, and when the app comes back to the foreground after 2
   minutes or more away (`AWAY_MS`; `scenePhase` `.background` → `.active`),
   so a feed left open isn't stale and there is a way to refresh with no
@@ -534,25 +743,33 @@ apart on phone, 14 on iPad, in a `LazyVStack`):
    - `ownOnly` with cards: configured → `Only your own check-ins show here
      so far.`; dark → `Only your own public check-ins show here until the
      social feed comes online.`
-   - `failed` with cards (announced): online → `Other people’s check-ins
-     didn’t load just now.` followed by a text button `Try again`
-     (→ `refresh()`); offline → `You’re offline. These are from earlier.`
-2. Not settled: the skeleton, two card shapes (a 40 pt circle, a 45% × 14
-   and a 30% × 12 line, three chips 96/80/72 × 32 radius 12), in a
+   - `failed` with cards: `ReadFailed` `Couldn’t load other people’s
+     check-ins.` with Try again (→ `refresh()`, busy while `refreshing`);
+     offline its words are `You’re offline. These are from earlier.` with
+     the offline icon and no button.
+2. Not settled: `FeedSkeleton` (§1.4): two card shapes (a 40 pt circle, a
+   45% × 14 and a 30% × 12 line, three chips 96/80/72 × 32 radius 12), in a
    `LoadingRegion` labelled `Loading check-ins`.
 3. Cards: `FriendCardView` (§2.6), heading level 3; on iPad each card holds
    its own expanded state and remembers the reply count its inline thread
    showed (`threadCount`).
 4. No cards: `FeedEmptyState` (below).
-5. `hasMore` and cards: a centred secondary `Show older` (sm), busy label
-   `Loading older check-ins`.
+5. `hasMore` and cards, centred: first a status line (always there, empty
+   while there is nothing to say): `moreFailed` online → alert icon and
+   `Couldn’t load older check-ins.`; offline with `moreNeedsNet` → offline
+   icon and `Older check-ins need a connection.`. Then a secondary sm
+   button: `Try again` when `moreFailed` and online, else `Show older`;
+   busy label `Loading older check-ins`. Offline with `moreNeedsNet` it
+   stays in reach in its disabled look, its hint the line's words, and a
+   press does nothing. `OlderPager` (§1.4) announces `{n} older check-ins`
+   when a page lands.
 
 **`FeedEmptyState`** (`FeedEmpty`), first branch that applies:
 
 | Condition | Icon | Title | Message | Action / extra |
 |---|---|---|---|---|
 | offline | offline | `You’re offline` (live) | `Friends’ check-ins load when you’re back online.` | none |
-| `failed` | alert | `Couldn’t load check-ins` (live) | `The social feed didn’t answer just now.` | `Try again` (secondary sm) → refresh |
+| `failed` | alert | `Couldn’t load check-ins` (live) | `The social feed didn’t answer just now.` | `Try again` (secondary sm, busy `Loading again` while `refreshing`) → refresh; when it brings cards, focus to the title (§1.3) |
 | not configured, `followingCount > 0` | people | `Friends’ check-ins are coming online` | `You follow {n} {person|people}. Their public check-ins will show here once the social feed is switched on.` | `Find people` (secondary sm, search glyph) |
 | not configured, Following and you follow nobody | people | `Friends’ check-ins are coming online` | `Find people to follow now. Their public check-ins will show here once the social feed is switched on.` | then `FindPeopleSection` (§2.9) |
 | not configured, All, you follow nobody | people | `Friends’ check-ins are coming online` | the same `Find people to follow now. …` | `Find people` |
@@ -568,7 +785,11 @@ apart on phone, 14 on iPad, in a `LazyVStack`):
 Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
 `viewerDid`, `now`, layout, heading level, thread mode (`.link` phone feed,
 `.toggle` iPad feed, `.open` activity page), expanded, the remembered
-`threadCount`, `countsReady` (activity page), `onDeleted`.
+`threadCount`, `countsReady` (activity page), `onDeleted`, and
+`metaInHeading` (a profile's Check-ins, where every card is the same
+person's: the card's heading and name also carry the meta line, read
+"Mira Okafor · Evening check-in · 20:12", so moving by heading tells the
+cards apart).
 
 - **Name**: `card.actorName`, else `@{actorHandle}`, else `Someone`
   (`personName`). The name (and avatar) opens their profile with the hint
@@ -597,18 +818,28 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
   thread is open and ready, the thread's own (so the buttons agree with the
   thread under them).
 - **Like**: `FriendsFeed.cardFigures(card, likes:, known: AppViewTrust.live,
+  likesKnown: ownRecordsState == .known, unliked: SocialCaches.unliked,
   thread:, needThread:, countsReady:, threadCount:)` gives `liked`,
   `likedUris`, `likes`, `replies`; a figure prints only above 0 and only
   when known (a 0 is no figure; the buttons stay, named `Like` and
-  `Replies`). Toggle: not allowed → toast the reason (or `Responses are
-  limited here.`, info); liked → `unlikeSubject(uri)` for every liked entry
-  on the card; else `likeSubject({ subjectUri: lead.uri, subjectDid:
+  `Replies`). Until the store has read your likes (`likesKnown` false: a
+  failed first load holds none) the AppView's `likedByMe` stands for yours,
+  unless `unliked` holds that URI (`Engagement.likeCountWithLocal(item,
+  likes, uri, known:, unliked:)`; vectors in §20.1); while the open thread
+  has landed, its own word on your like of the lead counts too. The
+  thread's figures are trusted only once its read landed, was made online
+  and didn't fail (`!failed && readOnline`); one made online stands while
+  the device is offline afterwards. Toggle: not allowed → toast the reason
+  (or `Responses are limited here.`, info); liked → `unlike(uri)` (§1.3:
+  remembered in `unliked`, then `unlikeSubject`) for every liked entry on
+  the card; else `likeSubject({ subjectUri: lead.uri, subjectDid:
   actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })` (OFF, a light
   haptic from the store). Pressed state: filled brick heart.
 - **Replies**: `.link` (phone) → `openActivity(lead.uri, card:)` (the hint
-  carries the lead and all the card's items); `.toggle` (iPad) → expand or
-  collapse the inline thread (Expanded/Collapsed value); `.open` → focus the
-  reply field.
+  carries the lead and all the card's items; the web made it a real link so
+  a new tab works, which has no iOS meaning: a `NavigationLink(value:)`);
+  `.toggle` (iPad) → expand or collapse the inline thread
+  (Expanded/Collapsed value); `.open` → focus the reply field.
 - **Gate note**: answerable, not allowed and a reason → a caption 600 `dim`
   line in place of the buttons (`Only followers can respond here.`, `Only
   people the owner follows can respond here.`, `Only mutuals can respond
@@ -637,21 +868,24 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
     → `deleteGameSession`; toast `Entry deleted` (6 s) with `Undo` →
     `restoreEntry(tracker, entry)`; an entry with photos has no Undo, toasts
     `Entry and its photo deleted` / `Entry and its {n} photos deleted`
-    (info, default length), and **must ask first** (p618 fix, §19; the web's
-    card passes no `confirm`, so today it deletes on one tap): reuse file
-    12's `DeletePhotosSheet` and `Journal.deleteEntryWords(item)` so the
-    words match History and the journal: title `Delete “{title}”?` (else
-    `Delete this entry?`), text `Its photo goes with it. This can’t be
-    undone.` / `Its {n} photos go with it. This can’t be undone.`, buttons
-    `Cancel` / `Delete the entry` (busy `Deleting`). Photos counted by
-    `EntryActions.photoCount` (`images` with a blob). A milestone item is
+    (info, default length), and **asks first** (the web's card now passes a
+    `confirm` to `deleteEntry`, the PDS letting go of the photos with the
+    record; §19.1 item 2): file 12's `DeletePhotosSheet` with the item `{
+    title: entry.title ?? "", photos: Journal.photosOf(entry) }`, so the
+    words match History and the journal (`Journal.deleteEntryWords(item)`):
+    title `Delete “{title}”?` (else `Delete this entry?`), text `Its photo
+    goes with it. This can’t be undone.` / `Its {n} photos go with it. This
+    can’t be undone.`, buttons `Cancel` / `Delete the entry` (busy
+    `Deleting`). A second delete asked while one confirm waits answers the
+    first one no. Photos counted by `EntryActions.photoCount` (`images`
+    with a blob). A milestone item is
     never in this menu (`ownEntryOf` drops steps), so `toggleMilestone` is
     not reached from here. Deleting the lead on the activity page leaves the
     page (`onDeleted`, only when the deleted entry is the lead).
   - The menu's label: `More: who can see or delete {listWords(long names)}`
     ("Run, Water and Stretch").
-- **More menu on someone else's card** (only with a `ModerationController`
-  and the actor's DID): one report item per entry (lead first, not steps or
+- **More menu on someone else's card** (only signed in, with a
+  `ModerationController` and the actor's DID): one report item per entry (lead first, not steps or
   live), `Report this check-in` when there is one, else `Report {long
   name}` each (target `{ type: entry, uri, did, collection: entry NSID,
   handle, name, label: long name }`), then `Block {personWords}` (block
@@ -661,6 +895,13 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
 - **Long press**: the same items as a `.contextMenu` on the card (an iOS
   idiom the web can't offer), plus `Like`/`Unlike` and `Replies` where
   allowed.
+- **Signed out** (a profile's Check-ins, the activity page; §1.5): the card
+  reads only, wherever it is drawn. Likes are a figure, not a button (only
+  where the count is known, as above). Replies still opens the thread
+  (`.link` the entry's page; `.toggle` inline and read only; `.open`, where
+  the thread is always open, a figure too). No More, no gate note, no reply
+  field (`cardGate` and `ThreadModel` allow nothing and say nothing with no
+  viewer). An answerable card shows Replies when allowed **or** signed out.
 - **Privacy sentence** passed to the thread on your own card:
   `FriendsFeed.offProfileWords(off names, total)`: none → the default;
   all off → `This check-in is off your profile. Replies are public.`; some
@@ -672,20 +913,30 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
 
 **Model** (`ThreadModel(uri:, item:)`):
 
-- Reads `feedService.loadEngagement(uri, viewerDid, blockedDids)` (AV)
-  unless the item is a running clock or the URI is in a space; `loaded` once
-  it lands for this URI; `found` when it held a like or a reply (→
-  `AppViewTrust.markLive()`).
+- Reads `feedService.loadEngagement(uri, viewerDid, ownBlockRead(),
+  onError:)` (AV) unless the item is a running clock or the URI is in a
+  space; `loaded` once it lands for this URI; `found` when it held a like
+  or a reply and didn't fail (→ `AppViewTrust.markLive()`). `failed` when
+  it came back with an error (offline, the AppView not answering), which is
+  not nobody answering: it keeps the replies an earlier read showed.
+  `readOnline` when the read that landed was made online. `retry()` reads
+  again, keeping what it shows (`retrying` while it does); coming back
+  online after a failed read retries by itself.
 - The gate: nothing is allowed until the item and its owner are known (a
-  cold item lands after a PDS read). `allowed = uri != nil && !live &&
-  !inSpace && !blockedOwner && canEngage(...)`, so a running clock or a
-  space URI closes it for **everyone, the owner included** (canEngage
-  itself always lets the owner in). Reasons, first that applies: a running
-  clock → `Still running. It files when you stop the clock.`; in a space →
-  `Likes and replies aren’t available in a private space yet.`; you blocked
-  the owner (and it isn't yours) → `You blocked this account, so you can’t
-  like or reply.`; item not known yet → `""`; otherwise
-  `engagementBlockedReason(mode)` else `Responses are limited here.` The
+  cold item lands after a PDS read). `allowed = viewerDid != nil && uri !=
+  nil && !live && !inSpace && !blockedOwner && canEngage(...)`, so a running
+  clock or a space URI closes it for **everyone, the owner included**
+  (canEngage itself always lets the owner in, and now lets nobody in with no
+  viewer). Reasons, first that applies: allowed or no viewer → `""`; a
+  running clock → `Still running. It files when you stop the clock.`; in a
+  space → `Likes and replies aren’t available in a private space yet.`; you
+  blocked the owner (and it isn't yours) → `You blocked this account, so
+  you can’t like or reply.`; item not known yet → `""`; your follow can't
+  be read yet (`ownRecordsState != .known`, the mode needs your follow, you
+  don't follow them in the store, and not a `mutuals` edge that answered
+  no) → `Engagement.FOLLOWS_UNKNOWN[own]` (as §2.5; `""` while `.wait`);
+  otherwise `engagementBlockedReason(mode)` else `Responses are limited
+  here.` The
   mode is the item's `engagement`, else `everyone`. `canEngage({ ownerDid,
   viewerDid, mode, rel: { viewerFollowsOwner: isFollowing(owner),
   ownerFollowsViewer: edge } })` with the edge read only when the item is
@@ -695,19 +946,22 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
   = `uri != nil && (live || inSpace || blockedOwner || (known &&
   edgeSettled))`.
 - `toggleLike()` (the thread's own; the card's button uses its own toggle):
-  no owner → nothing; not allowed → toast the reason (info); liked →
-  `unlikeSubject(uri)`; else `likeSubject(...)`.
-- Likes: `likeCountWithLocal(eng, likes, uri)` (your fresh tap counted at
-  once, never twice).
+  no owner or no viewer → nothing; not allowed → toast the reason (info);
+  liked → `unlike(uri)`; else `likeSubject(...)`.
+- Likes: `likeCountWithLocal(eng, likes, uri, known: ownRecordsState ==
+  .known, unliked:)` (your fresh tap counted at once, never twice; the
+  AppView's `likedByMe` stands for yours until the store has read your
+  likes).
 - Replies: the AppView's comments without blocked authors (except yours),
   plus yours held for the session until indexed (`myReplies[viewerDid][uri]`
-  in `SocialCaches`). `reply(text)`: trimmed, not empty, owner known,
-  allowed (else toast the reason); `postComment({ subjectUri: uri,
+  in `SocialCaches`). `reply(text)`: trimmed, not empty, owner known, a
+  viewer, allowed (else toast the reason); `postComment({ subjectUri: uri,
   subjectDid: owner, subjectCollection: FEED_SUBJECT_COLLECTION, text })`
   (OFF: rides the outbox); keep the row; error toast `Couldn’t post the
   reply` (error).
-- Publishes `{ allowed, ready, reason, liked, likeCount, replies, loaded }`
-  to the card (`onState`) and the reply count (`onCount`).
+- Publishes `{ allowed, ready, reason, liked, likeCount, replies, loaded,
+  failed, readOnline }` to the card (`onState`) and the reply count
+  (`onCount`).
 
 **View** (DesignSystem `FeedRepliesView`):
 
@@ -717,9 +971,22 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
   badge after the name (one batched supporter read for the thread); a More
   menu on someone else's indexed reply: `More: {who}’s reply` with `Report
   this reply` (target `{ type: comment, uri, did, collection: comment NSID,
-  handle, name, label: text }`) and `Block {who}`.
-- Not allowed: replies read-only, then the reason (or a caller's
-  `readOnlyNote`) as a caption line.
+  handle, name, label: text }`) and `Block {who}` (signed in only).
+- The read's place (not for a running clock or a space, which are never
+  read): until it lands, a reply-shaped row (`LoadingRegion` labelled
+  `Loading the replies`: a 32 pt circle and a 60% × 14 line) holds the
+  replies' place, so the field doesn't jump; a read that failed shows
+  `ReadFailed` `Couldn’t load the replies.` with Try again (→ `retry()`,
+  busy while `retrying`), offline `The replies load when you’re back
+  online.`, above the replies and the field, never a thread nobody
+  answered.
+- Signed out (§1.5): read only, with that place, the replies, and nothing
+  else: no field, no privacy sentence, no reason line, no reply menus. A
+  thread nobody answered says `No replies yet.` (caption 600 `dim`) once
+  the read landed without failing and `AppViewTrust.live`; otherwise
+  nothing is drawn at all (so the card draws no rule over it).
+- Not allowed: the read's place, replies read-only, then the reason (or a
+  caller's `readOnlyNote`) as a caption line.
 - Allowed: the reply field, named and prompted `Reply to {first name}` (the
   card owner's first word; your own card: `Reply`), the send button `Reply`
   (`Sending` while busy; disabled while empty), and the note: the privacy
@@ -730,8 +997,10 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
   res.uri, text, createdAt: now, handle: session.handle, did: viewer }` and
   shows until the AppView returns the same URI.
 - Accessibility: a container labelled `Replies`; the field
-  `.submitLabel(.send)`; after a post announce nothing extra (the new row
-  is the feedback) but keep focus in the field.
+  `.submitLabel(.send)`; after a post announce `Reply sent.`, or offline
+  `Reply saved. It goes when you’re back online.` (a polite status, the
+  same words announced again for a second reply), and keep focus in the
+  field.
 
 ### 2.8 The activity page (`Activity.jsx`, `useActivityItem`, `useFriendsCounts`)
 
@@ -747,39 +1016,77 @@ Friends.
   someone else's read cold: `getRecordFromPds(did, entry, rkey)`, then its
   tracker (if its `tracker` is a public at-uri) and `getProfiles([did])`,
   built with `FeedItem.fromRecords(entry, tracker, profile, did:, rkey:)`.
-- Blocked by you: the store's blocks hold the owner. Blocked by them: (not
-  you, not blocked by you) `loadBlockExclusion(viewer, [], localOutgoing:
-  true).contains(owner)` (AV; nil while the AppView can't say).
+  The cold read is tagged with the entry it was made for (a page reused for
+  another entry never shows the last one's) and is `loading` until it
+  answers for this entry (never a moment of "gone" first). A read that came
+  back without the record is one of two answers
+  (`TrackerPage.remoteReadFailure`, owner 05): no such record or account
+  (gone), or no answer at all (`failed`: a network or server error), which
+  `retry()` reads again (`busy` while it does, the failed state kept so its
+  Try again keeps focus) and which is read again by itself once the device
+  is back online. Returns `{ uri, item, loading, failed, busy, retry }`.
+- Blocks (§1.3), for someone else's: `blockedBy = BlockSet.blockedBy(viewer:,
+  owner:)`. Blocked by you: the store's blocks hold the owner, or (while
+  `ownRecordsState != .known`) `blockedBy.iBlocked`. Blocked by them: not
+  you, not blocked by you, `blockedBy.blocked`. Until `blockedBy.known`,
+  nothing of theirs shows (`blockHeld`); when its read failed,
+  `blockFailed`.
 - The card: your own → `decorateOwnItem` with your name/avatar; someone
   else's cold → `decorateAppItem`. The card's other items: the hint's
   items; or, for your own, the other **public** entries of the same check-in
   occurrence (`occurrenceIndex`). Cluster, then make **this entry** the lead
-  whatever the card's newest is; gate with `cardGate`.
+  whatever the card's newest is; gate with `cardGate(…, own:)`.
 - The other entries' counts (`FriendCounts`, port of `useFriendsCounts`):
   for answerable items without counts (not in a space), one
-  `loadEngagement` each (AV), `ready` false while reading and offline;
-  merged with `withCounts`. Any count above 0 marks the AppView live.
+  `loadEngagement(uri, viewer, ownBlockRead(), onError:)` each (AV), `ready`
+  false while reading, offline, and after a read that failed (a failed read
+  answers 0, which would be a figure the app doesn't know: its counts are
+  not applied); merged with `withCounts`. Any count above 0 marks the
+  AppView live.
 
-**Layout** (phone and iPad: a sub-page, the native back `Friends`; content
-in a narrow column):
+**Layout** (phone and iPad: a sub-page, the native back `Friends`; signed
+out the back of §1.5, the owner's profile labelled `Profile`; content in a
+narrow column):
 
-- Title: blocked either way → `Check-in`; a card → yours `Your check-in`,
-  else `{owner name}’s check-in`; else `Check-in`. Use it as the large
-  in-content title and the navigation title.
+- Title: blocked either way, or the block read pending or failed →
+  `Check-in`; a card → yours `Your check-in`, else `{owner name}’s
+  check-in`; else `Check-in`. Use it as the large in-content title and the
+  navigation title.
 - Body, first that applies:
+  - reached by a record permalink whose handle didn't resolve
+    (`uriStatus`, §1.2): `UnresolvedLink(status, retry: retryURI, what:
+    "check-in")`, with, signed out and when no account has the handle, the
+    action `What is [App name]?` (secondary sm → the landing) unless the
+    back slot already is that link (a phone, opened cold); `.resolving` →
+    the loading state below.
   - blocked by you: `EmptyState` (block icon) `You blocked {person}`,
     message `You won’t see each other’s check-ins, likes or replies here.`,
-    action `Unblock` (secondary sm) → `unblockUser(owner)` (OFF).
+    action `Unblock` (secondary sm) → `unblockAccount(viewer, owner)` (§1.3).
   - blocked by them: `This check-in isn’t available` (live), `You and this
     account can’t see each other’s check-ins, likes or replies here.`
+  - the block read failed: offline → file 12's `MissingRecord(.offline)`
+    `This check-in needs a connection` / `It opens once you’re back
+    online.`; online → `MissingRecord(.failed)` `This check-in didn’t load`
+    with its default line `The server didn’t answer. Check the connection
+    and try again.` and Try again → `blockedBy.retry()` (busy while
+    `blockedBy.busy`).
+  - the block read pending: `LoadingRegion` `Loading the check-in` with
+    three skeleton lines.
   - a card: `FriendCardView` with thread `.open`, heading level 2,
-    `countsReady`, `onDeleted` → go back (fallback Friends).
+    `countsReady`, `onDeleted` → go back (fallback Friends); signed out, no
+    `ModerationController` (no More) and the card reads only (§2.6).
   - loading: `LoadingRegion` `Loading the check-in` with three skeleton
     lines.
-  - otherwise: `This check-in can’t be shown` (bubble icon, live); offline
-    → `It needs a connection to load. Try again once you’re back online.`;
-    else `It may have been deleted, or the server that hosts it didn’t
-    answer. Try again later.`
+  - the cold read failed: offline → `MissingRecord(.offline)` `This
+    check-in needs a connection` / `It opens once you’re back online.`;
+    online → `MissingRecord(.failed)` `This check-in didn’t load` / `Its
+    owner’s server didn’t answer. Try again in a moment.` with Try again →
+    `retry()` (busy while `busy`).
+  - otherwise (an answer without it): `MissingRecord(.gone)` `This
+    check-in is gone` / `It may have been deleted, or the link is wrong.`
+    (announced: it follows a loading state).
+- Signed out no moderation sheets are mounted. The web also titles the
+  browser tab `{title} · [App name]` (no port, §1.5).
 
 ### 2.9 Finding people (`PeopleSearch.jsx`, `FindPeople.jsx`, `useActorSearch`)
 
@@ -791,16 +1098,21 @@ the sign-in field 2 with limit 6; `PeoplePicker` keeps the default 1 with
 limit 6); each change waits 220 ms; a late answer for an older query is
 dropped; the last answer stays while the next is pending; `exclude` (DIDs
 or `{ did }` rows) filters without searching again. Calls
-`bskyService.searchActorsTypeahead(q, limit)` (PDS, the public Bluesky
-AppView via `appViewService`, never throws). `results`, `loading`, `settled`
-(the answer for the current query is in). Implement with an `AsyncStream`
-of queries + `.debounce` (Swift Async Algorithms) or a `Task` that sleeps
-220 ms and checks cancellation.
+`bskyService.searchActorsTypeahead(q, limit, onError:)` (PDS, the public
+Bluesky AppView via `appViewService`, never throws; `onError` hears a
+non-2xx answer or a throw). `results`, `loading`, `settled` (the answer for
+the current query is in), `failed` (that answer was the search not
+answering, not "nobody matches"), `retry()` (asks again with the same
+query: `failed` holds while it does, with `loading`, so the line and its
+Try again stay put until the new answer lands). Implement with an
+`AsyncStream` of queries + `.debounce` (Swift Async Algorithms) or a `Task`
+that sleeps 220 ms and checks cancellation.
 
 **Status words** (both surfaces): offline → `Searching needs a connection.`;
-loading with no results → `Searching…`; settled, none → `No one on Bluesky
-matches “{typed}”.`; settled with results → `{n} {person|people} found`
-(announced only, not shown). Announce status changes politely.
+loading with no results → `Searching…`; failed → `Couldn’t search just
+now.`; settled, none → `No one on Bluesky matches “{typed}”.`; settled with
+results → `{n} {person|people} found` (announced only, not shown). Announce
+status changes politely.
 
 **Header search** (`PeopleSearchRow`):
 
@@ -827,7 +1139,10 @@ display name or `@handle` (else `An account`), subtitle `@handle` when there
 is a display name, leading 40 pt avatar, the row opens their profile (yours
 opens You), trailing `FollowButton(size: .sm, variant: .secondary)` (none on
 your own row). The status line under the list (shown, hidden from VoiceOver)
-plus the announcement.
+plus the announcement; a search that didn't answer (2+ characters, online,
+`failed`) shows `ReadFailed` `Couldn’t search just now.` with Try again →
+`retry()` (busy while `loading`) in its place, which announces itself (the
+hidden status says nothing then).
 
 ### 2.10 Discover (`Discover.jsx`, `useFriendsDiscover`)
 
@@ -898,6 +1213,9 @@ plus the announcement.
   who is listed. Someone you follow from the card stays listed
   for the visit (their button turns to `Following`).
 - Hidden while there is nobody to show (dark, unread, none): never a guess.
+  Nothing is read (and the card stays hidden) until `ownRecordsState` is
+  `.known`: "whom you don't follow here yet" holds only once the store has
+  read your follows.
 - View: a `Card` titled `You follow them on Bluesky`, a list labelled
   `People you follow on Bluesky`; each row: title the display name (else
   `@handle`, else `An account`), subtitle the `Tracks …` line, leading 36 pt
@@ -906,7 +1224,16 @@ plus the announcement.
 ### 2.12 "Track this too" (`trackToo.js`)
 
 `TrackThisToo.copy(row)`: needs a URI, a record and a known substrate; one
-copy at a time per URI. `visibility = store.getDefaultVisibility()` (D-20);
+copy at a time per URI. Until `ownRecordsState` is `.known` no copy in the
+store proves nothing, so it holds and toasts why (info) rather than make a
+second copy (`TrackThisToo.waits`, the web's `TRACK_TOO_WAITS`, each
+`{ toast, label }`): `.wait` `Your trackers are still loading.` / `your
+trackers are still loading`; `.failed` `Couldn’t load your trackers, so
+whether you track this already isn’t known.` / `your trackers couldn’t be
+loaded`; `.offline` `Your trackers load when you’re back online, and then
+you can track this too.` / `your trackers load when you’re back online`
+(the `label` phrase goes into the tile action's name, §5.6).
+`visibility = store.getDefaultVisibility()` (D-20);
 `copyTracker(substrate, TrackerPage.foreignCopy(record), source: { uri,
 did, handle }, { visibility })` (OFF; `foreignCopy` drops `share` and
 `engagement`, and resets project steps to undone without links). On
@@ -922,7 +1249,9 @@ Haptic `.success`.
 ### 2.13 Friends accessibility and native idioms
 
 - One `h1`: `Friends`. The carousel and the rail card are sections labelled
-  `Groups and challenges`; the feed a section labelled `Check-ins`.
+  `Groups and challenges`, inside the iPad rail labelled `Groups,
+  challenges and people`; the feed a section labelled `Check-ins`; the
+  filter labelled `Show`.
 - Each card is a container labelled by the person's name (header, level 3),
   so the headings rotor moves card to card.
 - Pull to refresh: `.refreshable`; the Try again buttons stay for VoiceOver
@@ -940,9 +1269,10 @@ Haptic `.success`.
 `ReportItems.item(target, viewerDid:, label:, separated:)` → a `MenuItem`
 (flag glyph) that opens the one report sheet through
 `OverlayCenter.openReport(target)` (file 11 §2.8), or nil when there is
-nothing this viewer may report: no backend (`reportingEnabled` =
-`BACKEND_URL` set), a target without a DID or a record, or the viewer's own
-(`Moderation.canReportTarget`). The label defaults to the sheet's title.
+nothing this viewer may report: no viewer (signed out: a report is sent as
+you), no backend (`reportingEnabled` = `BACKEND_URL` set), a target without
+a DID or a record, or the viewer's own (`Moderation.canReportTarget`). The
+label defaults to the sheet's title.
 
 A report target: `{ type: account | tracker | entry | comment | challenge,
 did, uri?, collection?, handle?, name?, label?, noun? }` (`noun: "note"` for
@@ -1087,8 +1417,10 @@ Settings).
   tab badge and the settings row. The read is `trackerapp_notifications`
   `select *`, `recipient_did = did`, `order indexed_at desc`, `limit 50`, in
   parallel with `loadBlockExclusion(did, store blocks, localOutgoing:
-  true)`; `{ ok: false }` when unconfigured, on a PostgREST error or a
-  throw.
+  ownRecordsState == .known, onError:)`; `{ ok: false }` when unconfigured,
+  on a PostgREST error, a throw, **or a block read that failed** (it can't
+  say whom to leave out: blocks fail closed, §1.3).
+- Coming back online after a read that failed reads again by itself.
 - **On appear**: capture `seenAtOpen = lastSeen`, `refresh()`, and once it
   has settled (success or not) wait 0.8 s (`SEEN_AFTER_MS`) and
   `markAllRead()` (the badge clears, but lines that were new when the page
@@ -1105,19 +1437,26 @@ Body, first that applies:
 | Condition | Icon | Title | Message | Action |
 |---|---|---|---|---|
 | no AppView (`!configured`) | bell | `Notifications are coming online` | `When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here once the social side is switched on.` | |
-| loading, no items | | `LoadingRegion` `Loading your notifications`, three skeleton rows | | |
-| no items, offline | bell | `You’re offline` (live) | `Notifications need a connection. They show here when you’re back.` | |
-| no items, failed | bell | `Couldn’t load your notifications` (live) | `The server didn’t answer. Your notifications are safe; try again in a moment.` | `Try again` → refresh |
-| no items | bell | `Nothing yet` (live) | `When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here. The social side may still be coming online.` | `Check again` → refresh |
+| loading, no items, and this page's first read not back yet | | `LoadingRegion` `Loading your notifications`, three skeleton rows | | |
+| no items, offline | offline | `You’re offline` (live) | `Notifications need a connection. They show here when you’re back.` | |
+| no items, failed | alert | `Couldn’t load your notifications` (live) | `The social feed didn’t answer just now.` | `Try again` (secondary sm, busy `Loading again`) → refresh |
+| no items | bell | `Nothing yet` (live) | `When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here. The social side may still be coming online.` | `Check again` (busy `Loading again`) → refresh |
 | items | | the days (below) | | |
 
-**The days** (24 pt apart): when `failed`, a caption 600 `dim` line first
-(announced): offline `You’re offline. These are from earlier.`, else
-`Couldn’t check for new ones. These are from earlier.` Then one `Section`
-per day (`Notifications.groupByDay(items, now)`): title `Today`,
-`Yesterday`, or the long date (`Monday 19 October`, locale), or `Earlier`
-for rows with no time; a hidden count `{n} notification(s)` read with the
-heading. Each day is a list (labelled by the day) of lines.
+Only the page's first read shows the loading shape: a Try again or Check
+again keeps the page it has, its button busy; when it brings lines, focus
+goes to the title (§1.3).
+
+**The days** (24 pt apart): when `failed`, first `ReadFailed` (§1.4)
+`Couldn’t check for new ones. These are from earlier.` with Try again →
+refresh (busy while `loading`), offline `You’re offline. These are from
+earlier.` with the offline icon. Then one day per
+`Notifications.groupByDay(items, now)`: title `Today`, `Yesterday`, or the
+long date (`Monday 19 October`, locale), or `Earlier` for rows with no
+time; a hidden count `{n} notification(s)` read with the heading. Each day
+is a heading over its list (labelled by the day), not a landmark of its
+own (the web turned the per-day regions into plain headings so they don't
+crowd the landmarks).
 
 **A line** (`ListRow`, D12's rows): leading 40 pt `Avatar` (the actor's
 Bluesky picture; else the Avatar's own initials from their display name,
@@ -1179,8 +1518,11 @@ subject → `.activity(uri:)`; anything else → the record's permalink route
      `Can’t find this account`, `EmptyState` (people, live) `{@actor} can’t
      be found` / `This account can’t be found`, message offline `Finding
      someone needs a connection. Try again once you’re back online.` else
-     `The handle may have changed, or the account may be gone.`
+     `The handle may have changed, or the account may be gone.` (Signed
+     out its back is §1.5's root back.)
   5. A people tab → `PeopleListView` (§5.8); else `ProfileView`.
+- Signed out (§1.5) the dispatch is the same, except that with no session
+  no actor is `isMe`: any DID or handle, yours too, is just a profile.
 - The hint (handle, display name, avatar) from the opener paints the head
   until the profile read lands; a handle in the URL is a hint too. An empty
   hint is ignored (it must not stand in for "loaded").
@@ -1194,85 +1536,136 @@ subject → `.activity(uri:)`; anything else → the record's permalink route
 ### 5.2 Model (`ProfileModel`, port of `useUserProfile` + friends)
 
 - Seven reads in parallel on appear (or when the DID changes): Bluesky
-  profile (`getProfiles([did])`, PDS), `loadFollowCounts(did)`,
-  `loadSupporterSet([did])`, `loadUserFeed({ did, viewerDid, blockedDids,
-  limit: 30 })`, `loadPublicTrackers(did)`, `loadFollowerDids(did)`,
-  `loadFollowingDids(did)` (all AV, never throw), plus their custom profile
-  record `getRecordFromPds(did, TRACKER_COLLECTIONS.profile, "self")` (PDS;
-  yours comes from the store). `effective = Profile.effective(custom,
-  bsky)` (field by field: the custom record wins; avatar blob → URL with the
-  owner's PDS `getBlob`, else the Bluesky avatar URL).
+  profile (`getProfiles([did])`, PDS), `loadFollowCounts(did, onError:)`,
+  `loadSupporterSet([did])`, `loadUserFeed({ did, viewerDid,
+  ...ownBlockRead(), limit: 30, onError: })`, `loadPublicTrackers(did, 30,
+  onError:)`, `loadFollowerDids(did, 200, onError:)`,
+  `loadFollowingDids(did, onError:)` (all AV, never throw), plus their
+  custom profile record `getRecordFromPds(did, TRACKER_COLLECTIONS.profile,
+  "self")` (PDS; yours comes from the store). `effective =
+  Profile.effective(custom, bsky)` (field by field: the custom record wins;
+  avatar blob → URL with the owner's PDS `getBlob`, else the Bluesky avatar
+  URL).
+- `failed: { counts, feed, trackers, people }` says which AppView reads came
+  back with an error (not the same as nothing to show; `people` is either
+  list). `retry()` reads them all again, keeping what the page shows until
+  they land (a retry of the same person never blanks the head); coming back
+  online after any failure retries by itself.
 - `followerCount = max(counts.followers, followerDids.count)`;
   `followingCount` = yours: `store.follows.count`; else `max(counts.following,
-  followingDids.count)`. `countsKnown`: followers when configured and loaded;
-  following when yours, or configured and loaded.
-- `loadOlder()`: the next page of 30 before the last `indexedAt`, deduped.
-  Give it an error path (p618: an error must not read as "no more").
-- `blocked` (you blocked them: the store). **Blocked by them** (p618 fix,
-  §19): `BlockSet.incoming(viewer).contains(did)`; when true show the
-  unavailable state and run none of the week, streak, level or tile reads.
-- `level` (`UserLevelCache`, port of `useUserLevel`: `levelingService.loadLevel
-  (did)` AV, cached per DID): `{ xp, equippedBadge }` or nil.
+  followingDids.count)`. `countsKnown`: followers when configured, loaded
+  and neither `failed.counts` nor `failed.people` (a failed read answers 0
+  too); following when yours, or the same.
+- `loadOlder()`: the next page of 30 before the last `indexedAt` (with
+  `ownBlockRead()`), deduped. A page that didn't come back keeps `feedMore`
+  and sets `olderFailed` (cleared by the next first read), so the page can
+  say so and offer it again (§19.1 item 5).
+- Blocks (§1.3), for someone else: `blockedBy = BlockSet.blockedBy(viewer:,
+  owner: did)`. `iBlocked` = the store's blocks hold them, or (while
+  `ownRecordsState != .known`) `blockedBy.iBlocked`; `theyBlocked` = not
+  `iBlocked` and `blockedBy.blocked`; `hidden` = either. `open` =
+  `blockedBy.known && !hidden`: the level and streak reads run only while
+  `open`, and the week read only while not blocked and not `held`
+  (`held` = `!blockedBy.known && !blockedBy.failed`; `blockFailed` =
+  `!blockedBy.known && blockedBy.failed`, with `blockBusy` while it reads
+  again). Nothing of theirs is read until the block read can say (§19.1
+  item 3, now the web's behaviour).
+- The page's Try again (`retry` handed to every tab): read the block edges
+  again when not known, the level again when it failed, then
+  `ProfileModel.retry()`.
+- `level` (`UserLevelCache`, port of `useUserLevel(did)`:
+  `levelingService.loadLevel(did, onError:)` AV, cached per DID only when
+  it answered): `{ level: { xp, equippedBadge }?, loading, failed,
+  retrying, retry }`. `loading` until the read for this DID answered;
+  `failed` is never cached, and `retry()`, the next mount and coming back
+  online read it again (the failure stays on screen, busy, until the read
+  lands).
 - `streak` (`PeopleStreak`, port of `usePeopleStreak`, PDS, cached per DID):
   only when their `preferences.showStreak == true` (D-10, D-16): their
   `…checkins/self` and up to 5 pages of 100 occurrence records, the longest
   current streak across their check-ins (`FriendsProfile.bestStreak`), `{
   length, unit }` or nil.
-- `week` (`PeopleWeek`, port of `usePeopleWeek`, AV): their public
-  activity paged 50 at a time (at most 8 pages) until a page reaches back
-  past Monday's midnight (D-18), this week's entries grouped by tracker
-  (`FeedItem.entriesFromItems`); `partial` when the cap was hit (tiles then
-  say "lately").
+- `week` (`PeopleWeek`, port of `usePeopleWeek`, AV, with
+  `ownBlockRead()`): their public activity paged 50 at a time (at most 8
+  pages) until a page reaches back past Monday's midnight (D-18), this
+  week's entries grouped by tracker (`FeedItem.entriesFromItems`);
+  `partial` when the cap was hit (tiles then say "lately").
 
 ### 5.3 Phone layout (D15), top to bottom
 
 1. **Navigation bar** (system, transparent, no inline title until the name
    scrolls under it): the back button (`Friends`, or whatever is
-   underneath); trailing items: the sync pill (phone only) and the More menu
-   (`MoreMenu`, dots, bare) labelled `More: report or block {person}` (fix
-   the label to name every action, p618: `More: report, block, invite or
-   open {person} on Bluesky`). Items:
+   underneath; signed out §1.5's root back); trailing items: the sync pill
+   (phone only), signed out the `Share profile` icon button (bare; it moves
+   up here because Follow's row is gone; not while `hidden`), and the More
+   menu (`MoreMenu`, dots, bare) labelled `More for {person}:
+   {orWords(the present actions)}`, the actions `report` (when reporting
+   applies), `unblock` or `block`, `invite to a challenge` (not while
+   `hidden`) and `open on Bluesky`, joined "a, b, c or d" (`orWords`: two
+   join with ` or `), e.g. `More for Mira Okafor: report, block, invite to a
+   challenge or open on Bluesky`; signed out `More for {person}: open on
+   Bluesky`. Items (signed out only `Open on Bluesky`):
    - `Report {person}` (flag) when reporting applies (target `{ type:
      account, did, handle, name }`);
-   - not blocked: `Block {person}` (block) → the block confirm; blocked:
-     `Unblock {person}` → `unblockUser(did)` (OFF);
-   - not blocked: `Invite to a challenge` (trophy) → `openNewChallenge(invite:
-     [{ did, handle, displayName, avatar }])`;
+   - `iBlocked`: `Unblock {person}` → unblock with Undo (below); else `Block
+     {person}` (block) → the block confirm;
+   - not `hidden`: `Invite to a challenge` (trophy) → `openNewChallenge(invite:
+     [{ did, handle, displayName, avatar }])` (New challenge seeds its
+     invitees from it, §8.1);
    - `Open on Bluesky` (globe, separated) → `openURL("https://bsky.app/profile/{handle ?? did}")`,
      the path segment percent-encoded as `encodeURIComponent` does
      (file 06 `URIComponent`; a DID's `:` becomes `%3A`).
    - The invite item's person carries the Bluesky avatar URL
      (`effective.bskyAvatarUrl`), not the custom blob.
+   - **Unblock with Undo** (More's item and the banner's button, the same as
+     Blocked accounts, §17): `unblockAccount(viewer, did)` (§1.3; a failure
+     toasts `Couldn’t unblock. Try again.`, error), then toast `Unblocked
+     {person}.` (info, 6 s) with `Undo` → `blockUser(did)` (failure
+     `Couldn’t block again. Try again.`). The profile comes back under the
+     toast. Focus, only when it is lost (on nothing, the screen, or a toast
+     on its way out): after the unblock to the head's Follow (else the
+     title); after Undo back to the banner's Unblock.
 2. **Who** (padding 6 top, 22 left, 16 right): 76 pt `Avatar`; the name as
    the screen's `h1` (subtitle size, display 800, tight; while loading and
    nameless a 180×28 skeleton with the hidden words `Loading the
    profile`); the name is the display name, else `@handle`, else `An
    account`. The handle line `@{handle}` (secondary 500 `dim`), else a
-   150×14 skeleton while loading, else the DID. The bio (body) when there is
-   one and not blocked.
-3. **Meta** (not blocked; 10 pt below; two groups that wrap whole):
-   - chips (`Chip(tone: .neutral, size: .sm)`, caption 800 `ink`): the
-     level chip `Level {14 · Dedicated}` (`FriendsProfile.levelChip`: only
-     with XP above 0), the streak chip `23-day streak` / `6-week streak`
-     (`streakWords`), and `Supporter` with a heart (when the supporter read
-     says so);
+   150×14 skeleton while loading (never the DID while the read is out),
+   else the DID. The bio (body) when there is one and not `hidden`.
+3. **Meta** (not `hidden`; 10 pt below; two groups that wrap whole):
+   - chips (`Chip(tone: .neutral, size: .sm)`, caption 800 `ink`): while
+     the level is loading or `held`, a 128×28 skeleton (radius 14) in the
+     level chip's place, so the counts barely move when it lands; the level
+     chip `Level {14 · Dedicated}` (`FriendsProfile.levelChip`: only with
+     XP above 0, and only while `open`), the streak chip `23-day streak` /
+     `6-week streak` (`streakWords`, only while `open`), and `Supporter`
+     with a heart (when the supporter read says so);
    - the counts, each a link with a 44 pt target: `**212** followers` →
-     `.profile(actor, .followers)`, `**180** following` → `.following`.
-     Unknown counts read `Followers` / `Following` with no figure
-     (`countWords`: never a false 0; a followers count of 0 while you follow
-     them is unknown). Singular `1 follower`; `following` never changes.
-4. **Actions** (not blocked; 8 pt below; full width, iPad max 420):
-   `FollowButton(full, size: .md)` and a 44 pt `Share profile` icon button
-   (share glyph) → share sheet with `profileLink` (title the display name,
-   else `@handle`, else `A profile`; copy fallback `Profile link`).
-5. **Tabs** (not blocked; 16 pt below, 16 inset): `Segmented(kind: .nav)`
+     `.profile(actor, .followers)`, `**180** following` → `.following`. Each
+     counts what the list it opens shows: the count minus the listed DIDs in
+     `BlockSet.both`. A figure prints only while `avState == .live` and
+     `countsKnown`; unknown counts read `Followers` / `Following` with no
+     figure (`countWords`: never a false 0; a followers count of 0 while you
+     follow them is unknown). Singular `1 follower`; `following` never
+     changes.
+4. **Actions** (not `hidden`, signed in only; 8 pt below; full width, iPad
+   max 420): `FollowButton(full, size: .md)` and a 44 pt `Share profile`
+   icon button (share glyph) → share sheet with `profileLink` (title the
+   display name, else `@handle`, else `A profile`; copy fallback `Profile
+   link`).
+5. **Tabs** (not `hidden`; 16 pt below, 16 inset): `Segmented(kind: .nav)`
    labelled `Profile`: `Trackers`, `Check-ins`, `Badges`. Switching a tab
    swaps the content in place (the route's tab is the initial value; keep
    it in `@State` and update the route for state restoration with
-   `replace`), focus moves to the newly current segment.
-6. **Content** 12 pt below: the tab (§5.5), or the blocked state:
-   `EmptyState` (block icon) `You blocked {person}`, `You won’t see each
-   other’s check-ins, likes or replies here.`, action `Unblock`.
+   `replace`, never a push, signed in or out), focus moves to the newly
+   current segment.
+6. **Content** 12 pt below: the tab (§5.5), or, `hidden`:
+   - you blocked them: `EmptyState` (block icon) `You blocked {person}`,
+     `You won’t see each other’s check-ins, likes or replies here.`, action
+     `Unblock` (secondary sm) → unblock with Undo (above);
+   - they blocked you: `EmptyState` (block icon, live) `This profile isn’t
+     available`, `You and this account can’t see each other’s trackers,
+     check-ins or replies here.` (§19.1 item 3: the shipped words).
 
 ### 5.4 iPad layout
 
@@ -1282,14 +1675,31 @@ the head; content 16 pt below.
 
 ### 5.5 The tabs
 
+Every tab first waits on the block read (§5.2): while `held` it shows its
+loading shape; once the block read failed (`blockFailed`) it shows its
+failed state (below) with the page's Try again, busy while `blockBusy`.
+
+**A tab's empty or failed state** (`StateEmpty`, port of the web's
+helper): a read that failed, online → `EmptyState` (alert icon, live) with
+the tab's failed title, the message `The social feed didn’t answer just
+now.` and a secondary sm `Try again` (busy `Loading`, busy while the read
+runs again) → the page's retry, focus to the title when it brings content
+(§1.3); a failed read offline, or no failure, → the tab's words for
+`avState` (offline adds the offline icon and is announced).
+
 **Trackers** (their public trackers):
 
-- Loading (`loading` and none yet, or trackers but the week still
-  loading): four 150 pt tile skeletons in two columns, `Loading their
+- Loading (`held`, or `loading` and none yet and the trackers read didn't
+  fail, or trackers but the week still loading): four tile skeletons
+  (radius 24) in the tiles' own grid (`PublicTilesGrid`'s `Board`, min 200),
+  so nothing reflows when they land, `Loading their trackers`; signed out
+  the skeletons take the height of a tile without its action.
+- Failed (`blockFailed` or `failed.trackers`): `Couldn’t load their
   trackers`.
 - None, by `avState`: dark `Their trackers are coming online` / `Public
   trackers show here once the social feed is switched on, each one ready to
-  track too.`; offline `You’re offline` / `Their public trackers load when
+  track too.` (signed out `Public trackers show here once the social feed
+  is switched on.`: there is no Track this too); offline `You’re offline` / `Their public trackers load when
   you’re back online.`; unknown `No public trackers to show` / `The social
   feed may still be coming online.`; live `No public trackers yet` / `When
   {who} makes a tracker public, it shows here.` (no name: `When they make a
@@ -1311,27 +1721,42 @@ the head; content 16 pt below.
   nothing this week → the description; `partial` → a trailing "this week"
   becomes "lately" (so "average this week" → "average lately"). Each
   tile's More menu `More: report {name}` with `Report this
-  tracker`; names via `tileNames` ("Run (2)").
+  tracker` (none signed out, nor where reporting doesn't apply); names via
+  `tileNames` ("Run (2)").
 
 **Check-ins** (their public check-ins, drawn as the feed draws them):
 
 - Cards from `loadUserFeed` items: `decorateAppItem`, their occurrences off
   their PDS (`AuthorOccurrences`), `clusterItems` with kept leads,
-  `cardWords.shown`, `cardGate` with the owner→viewer edge read once when any
-  item's mode is `following` or `mutuals`.
-- Loading with none: two skeleton rows, `Loading their check-ins`.
+  `cardWords.shown`, `cardGate(…, own:)` with the owner→viewer edge read
+  once when any item's mode is `following` or `mutuals`.
+- Loading (`held`, or loading with none and the feed read didn't fail):
+  `FeedSkeleton(label: "Loading their check-ins")`, the feed's own card
+  shapes.
+- Failed (`blockFailed`, or `failed.feed` with nothing held): `Couldn’t load
+  their check-ins`.
 - None, by `avState`: dark `Their check-ins are coming online` / `Public
   check-ins show here once the social feed is switched on.`; offline
   `You’re offline` / `Their public check-ins load when you’re back online.`;
   unknown `No public check-ins to show` / `The social feed may still be
   coming online.`; live `No public check-ins yet` / `What they share in
   public shows here.` Icon people.
-- A hidden `h2` `Check-ins`; cards (`FriendCardView`, heading level 3, phone
-  replies link to the activity page, iPad inline); `Show older` (busy
-  `Loading older check-ins`) when `feedMore`.
+- A hidden `h2` `Check-ins`; cards (`FriendCardView`, heading level 3,
+  `metaInHeading`, phone replies link to the activity page, iPad inline;
+  signed out read only, with no `ModerationController`); when `feedMore`,
+  Show older as Friends' feed (§2.5): the status line (`olderFailed` online
+  → `Couldn’t load older check-ins.`; offline → `Older check-ins need a
+  connection.`), the button `Try again` when `olderFailed` and online, else
+  `Show older` (busy `Loading older check-ins`; offline in reach, its hint
+  the line, a press does nothing: an older page here is always the
+  AppView's), and `OlderPager`'s announcement.
 
 **Badges**:
 
+- Loading (`held`, or the level read for this DID not back yet):
+  `LoadingRegion` `Loading their level`, three skeleton lines.
+- Failed (`blockFailed` or `level.failed`): `Couldn’t load their level`
+  (Try again busy while `level.retrying` or `blockBusy`).
 - Not live, or no level: dark `Levels and badges are coming online` / `A
   level and the badge someone wears show here once the social feed is
   switched on.`; offline `You’re offline` / `Their level and badge load
@@ -1362,14 +1787,29 @@ lines, or the tile's note), and **one action**:
 - not copied: `+ Track this too` (accessible `Track this too: {name}`) →
   `TrackThisToo.copy(row)` (§2.12);
 - copied (`savedCopy`): `✓ Tracking it` (accessible `Tracking it. Open your
-  copy of {name}`) → `openTracker(copy.uri)`.
+  copy of {name}`) → `openTracker(copy.uri)`;
+- not copied while `ownRecordsState != .known` (no copy in the store proves
+  nothing, §2.12): the same `+ Track this too`, its accessible name `Track
+  this too: {name} ({waits.label})` (e.g. `Track this too: Run (your
+  trackers are still loading)`); busy (a press does nothing) while
+  `.wait`; in its disabled look but in reach while `.failed` or
+  `.offline`, a press toasting `waits.toast`;
+- signed out (§1.5): no action at all (there is no account to copy it
+  into).
 
 Accessibility: each tile one container labelled `tileLabel(tile)` ("Run,
 32.1 km this week") with the action and the More menu as its children.
 
 ### 5.7 `FollowButton` (`FollowButton.jsx`)
 
-Observes the store. `who = name ?? "this account"` in every label. Blocked
+Observes the store. Signed out it draws nothing (no account to follow
+from). `who = name ?? "this account"` in every label. Not blocked, not
+following and `ownRecordsState != .known` (not following them proves
+nothing yet): a secondary `Follow` (accessible `Follow {who}`) that never
+follows: busy (`Loading`) while `.wait`; while `.failed` or `.offline` in
+its disabled look but in reach, a press toasting (info)
+`Engagement.FOLLOW_WAITS`: `Who you follow couldn’t be loaded.` /
+`Who you follow loads when you’re back online.`. Otherwise: blocked
 → a disabled secondary `Blocked` (accessible `You blocked {who}`);
 following → `Following` (accessible `Following {who}. Unfollow`) →
 `unfollowUser(did)`; else `Follow` (accessible `Follow {who}`) →
@@ -1389,6 +1829,18 @@ the profile head.
   everyone shown stays for the visit so an Unfollow flips the button instead
   of pulling the row; else `followingDids` / `followerDids`. Drop anyone
   either side of a block (`BlockSet.both`). Names from `getProfiles`.
+- Blocks (not your own lists; §5.2's rules): either side of a block their
+  lists aren't shown, only §5.3's blocked state (you blocked them: `You
+  blocked {person}` with Unblock with Undo, focus then waiting on the
+  screen for the list, and after Undo on the banner's Unblock; they blocked
+  you: `This profile isn’t available`). Until the block read answers the
+  list stays loading (`blockHeld`); when it failed, the failed state below
+  with Try again → `blockedBy.retry()`.
+- Failed (`blockFailed`, or `failed.people` with nobody listed): as
+  `StateEmpty` (§5.5), titled followers `Couldn’t load your followers`
+  (yours) / `Couldn’t load their followers`, following `Couldn’t load who
+  they follow`; its Try again → the block read again, or
+  `ProfileModel.retry()` (busy while `loading`).
 - States: not your own following, not live and nobody and not loading:
   dark → followers `Your followers are coming online` (yours) / `Followers
   are coming online`, following `Who they follow is coming online`, both
@@ -1404,7 +1856,8 @@ the profile head.
   (else `An account`), subtitle `@handle` when there is a name, the DID when
   there is no handle; leading 40 pt avatar; the row opens the profile (your
   own row opens You and has no button, and names you from the session when
-  Bluesky has no profile); trailing `FollowButton(.sm, .secondary)`.
+  Bluesky has no profile); trailing `FollowButton(.sm, .secondary)` (none
+  signed out).
 - iPad: a 720 pt column.
 - Native idiom: a `List` with `.listStyle(.plain)` styled as D12's rows,
   and a swipe action `Follow` / `Unfollow` mirroring the button.
@@ -1448,7 +1901,9 @@ the profile head.
   BlockSet.both, viewerDid:, limit: 6)` (AV): upcoming public challenges
   soonest first, then running ones, each with `joined` (an exact count);
   invite-only ones without you, games and blocked owners left out; empty
-  while dark (the section hides: never sample data).
+  while dark (the section hides: never sample data). `enabled` false reads
+  nothing: Groups passes `ownRecordsState == .known` (until your own list
+  is known, `exclude` would leave yours in).
 - **`GroupBoardModel`** (port of `useGroupBoard` over `useSpaceLeaderboard`,
   §7.3).
 
@@ -1465,9 +1920,10 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
    display 800 at the 22 pt title inset, rows straight under them.
 3. **Your challenges** (`Section`): a list labelled `Your challenges` of
    challenge rows (§6.4); a row still being read is a skeleton row; a row
-   whose record isn't here is an unread row. Empty: `EmptyState` (heading
-   level 3) `No challenges yet` / `Start one with friends, or open one
-   someone shares with you.` Left out here: a challenge in a space that is
+   whose record isn't here is an unread row. Empty and `ownRecordsState !=
+   .known`: `OwnUnknown(own)` (§1.4), never `No challenges yet`. Empty:
+   `EmptyState` (heading level 3) `No challenges yet` / `Start one with
+   friends, or open one someone shares with you.` Left out here: a challenge in a space that is
    **some group row's named challenge** (`group.challenge?.uri == it.uri`,
    it shows under that group); the group's other challenges still list
    here. Items with no record sort last.
@@ -1497,11 +1953,17 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
 
 **Challenge row** (`ListRow`, 64 pt):
 
-- title the name (else `Challenge`); subtitle `Groups.rowSubtitle(v, now)`
-  on one line, truncated (VoiceOver reads it whole): `Most km in October ·
-  13 days left`, `Every day in October · 13 days left`, `Under 20m a day
-  between 1 and 31 October · 13 days left` (the rule `ruleLine` then
-  `whenWords`; verified with node);
+- title the name (else `Challenge`); subtitle `ChallengeLine` (§1.4) over
+  `Groups.rowLine(v, now)` → `{ rule, when, words }` (`words` = rule and
+  when joined by ` · `): `Most km in October · 13 days left`, `Every day in
+  October · 13 days left`, `Under 20m a day between 1 and 31 October · 13
+  days left` (the rule `ruleLine` then `whenWords`; verified with node). A
+  rule too long for one line wraps rather than cutting off the time, and
+  the time stays whole on whichever line it lands (`13 days left`, never
+  `13 days…`; WCAG 1.4.10): draw `when` as one unbreakable run (a `Text`
+  with `.lineLimit(1)` inside a wrapping layout, or non-breaking spaces).
+  VoiceOver reads `words`. The web's `rowSubtitle` is gone (`rowLine`
+  replaces it);
 - leading `RowIcon(color:)` with `ChallengeIcon(challenge, tracker)`;
 - value: joined and the board loading → a 56×14 skeleton; a standing →
   **strong** then rest (`3rd of 6`, `17 of 18 days`, `47.6 km`, `47.6 of
@@ -1519,7 +1981,8 @@ load. Open it to remove it.` → `.challenge(uri:)` (its unavailable page
 offers the removal, §7.13).
 
 **Group row**: title the name (else `A private group`); subtitle
-`Groups.groupLine({ members, together, running })` on one line: the parts
+`Groups.groupLine({ members, together, running })`, wrapping as
+`ChallengeLine` does: the parts
 `{n} member(s)` (only when the count is known and above 0) and `together
 || running`, joined by ` · `, e.g. `4 members · 268 km together`
 (decision D-9: a combined total with no target; `togetherWords` sums the
@@ -1539,12 +2002,12 @@ deleting asks on the challenge page).
 `PageColumns`: the main column holds `Your challenges` and `Private groups`
 as surface `Card`s (`pad: list`; the groups card carries the `New group`
 action and the space note), gap 24; the rail, labelled `Start something
-together`, holds `Starting soon` (a one-column stack of the same tinted
-cards, only with items) and a sunken start `Card`: the line (body 600
-`ink2`) `A challenge with anyone on Bluesky, or a private group with people
-you invite.` (spaces unsupported: `A challenge with anyone on Bluesky.`) and
-the `Start something together` button (md). No foot; the tab bar/sidebar
-stays.
+together`, holds first a sunken start `Card`: the line (body 600 `ink2`) `A
+challenge with anyone on Bluesky, or a private group with people you
+invite.` (spaces unsupported: `A challenge with anyone on Bluesky.`) and
+the `Start something together` button (md), then `Starting soon` (a
+one-column stack of the same tinted cards, only with items), so Starting
+soon landing never moves the primary. No foot; the tab bar/sidebar stays.
 
 ### 6.6 A private group's page (`GroupPage.jsx`; not drawn, D12's rows)
 
@@ -1566,17 +2029,25 @@ may have been deleted, or you were taken out of it.` with the action
 
 **Head**: back `Groups and challenges`; kicker `Private group · {4
 members}` (else `Private group`); title the name (else `A private group`);
-when `unnamed`, a trailing `Name it` (secondary sm, disabled offline) in
-the navigation bar → the name sheet.
+when `unnamed`, a trailing `Name it` (secondary sm) in the navigation bar
+→ the name sheet; offline it stays in reach in its disabled look, named
+`Name it (needs a connection)`, and a press toasts `Naming it needs a
+connection.` (info).
+
+Offline, every control that changes the group (Name it, Remove, Add
+people, Delete, the sheets' primaries) works this way (§1.3): in reach, its
+reason beside it or in a toast, never a bare disabled button.
 
 **Challenges** (`Section`/iPad `Card` titled `Challenges`):
 
 - none and loading → `LoadingRegion` `Loading the group’s challenges`;
-  none → `Its challenges couldn’t be read just now. They need a
-  connection.` (read error) or `Nothing running yet.`
+  none and a read error → `ReadFailed` `Couldn’t load its challenges.` with
+  Try again → `GroupPageModel.retry()` (reads the members and the
+  challenges again), offline `Its challenges need a connection.`; none →
+  `Nothing running yet.`
 - a list labelled `The group’s challenges`, each item:
   - the challenge row (as §6.4, as a non-list `div`): title, subtitle
-    `rowSubtitle`, icon (the colour and glyph from the tracker you count it
+    `ChallengeLine`, icon (the colour and glyph from the tracker you count it
     with), value your place `{2nd} of {3}` (`groupPlace`: only on a board of
     2+ with your figure), else a chevron; → `.challenge(uri:)`;
   - under it, the board foot:
@@ -1585,8 +2056,10 @@ the navigation bar → the name sheet.
       only when asked);
     - loading and no rows: `LoadingRegion` `Loading the standings for
       {name}` (two lines);
-    - no rows: read error → `Its standings couldn’t be read just now. They
-      need a connection.`; else `Nobody in the group has joined it yet.`
+    - no rows: read error → `ReadFailed` `Couldn’t load its standings.`
+      with Try again → the board's `retry()` (busy while it loads),
+      offline `Its standings need a connection.`; else `Nobody in the group
+      has joined it yet.`
     - rows: when 2+ rows and any has a figure, compact `Standings` (label
       `Standings, {name}`, colour, unit unless time; a member's row links
       their tracker in the group, else their profile) and the line
@@ -1602,24 +2075,29 @@ the navigation bar → the name sheet.
 **Members** (`Section`/`Card` `Members`):
 
 - members unread: before the first read `LoadingRegion` `Loading the
-  members`; after: owner `The members couldn’t be read just now. They need
-  a connection.`, others `Only the group’s owner can see who’s in it.`
+  members`; after: owner `ReadFailed` `Couldn’t load the members.` with Try
+  again → `GroupPageModel.retry()`, offline `The members need a
+  connection.`; others `Only the group’s owner can see who’s in it.`
 - a list labelled `Members`: you → title `You`, leading the ink avatar
   `You`, no link; others → title the display name or `@handle` (else `A
   member`), subtitle `@handle` when named, 36 pt avatar, → profile; value
   `Owner` on the space's authority; owner sees a trailing `Remove` text
-  button (accessible `Remove {name} from the group`, disabled offline) →
-  the remove confirm. Native: also a swipe action `Remove` (destructive) for
+  button (accessible `Remove {name} from the group`; offline in reach, its
+  hint the line below, a press toasting `Changing who’s in it needs a
+  connection.`) → the remove confirm. Native: also a swipe action `Remove` (destructive) for
   the owner.
-- owner: `Add people` (secondary sm, invite glyph, disabled offline) → the
-  add sheet; offline line `Changing who’s in it needs a connection.`;
-  others: `Only the group’s owner can add or remove people.`
+- owner: `Add people` (secondary sm, invite glyph) → the add sheet; under
+  it a status line, empty online, offline `Changing who’s in it needs a
+  connection.` (the hint of Add people and every Remove; a press toasts the
+  same words); others: `Only the group’s owner can add or remove people.`
 
 **The note**: `PrivacyNote(kind: .space)` `Only members can open a group.`
 (phone: after Members; iPad: in the rail card).
 
 **Delete** (owner): `Delete the group` (secondary, xmark; phone lg full,
-iPad md; disabled offline) → the delete confirm. Leaving a group you don't
+iPad md) → the delete confirm; under it a status line, offline `Deleting
+the group needs a connection.` (its hint; a press offline toasts it and
+opens nothing). Leaving a group you don't
 own isn't offered (Spaces has no "leave").
 
 **iPad**: main column (Challenges, Members as cards) and a rail labelled
@@ -1632,8 +2110,10 @@ own isn't offered (Spaces has no "leave").
   everything in it, and join its challenges.`; body `PeoplePicker(label:
   "Who to add", verb: "Add", exclude: current members)` (focus the search
   on open unless touch) and `PrivacyNote(.space)` `Members can open the group
-  and everything in it.`; foot `Cancel` / `Add them` (busy `Adding`,
-  disabled with nobody or offline). Send: `addMember(space, did)` for each
+  and everything in it.`; foot `Cancel` / `Add them` (busy `Adding`;
+  disabled with nobody; offline with people picked in reach, its hint the
+  line `Adding people needs a connection.` shown under the picker, and a
+  press toasts the same words, info). Send: `addMember(space, did)` for each
   (NET, `spaceStore` toasts its own failures: the server's message, else
   `Couldn’t add that member.`); toast, only when at least one was added,
   `{name} is in {group} now.` (one; the web names the **first picked**
@@ -1641,17 +2121,19 @@ own isn't offered (Spaces has no "leave").
   one actually added) or `{n} people are in {group} now.` (`{group}` the
   name, else `the group`); then the picks clear and the sheet closes, even
   when nobody was added; Cancel/close also clears the picks.
-- **Name the group**: title `Name the group`; a `Field` `Name`, max 100,
-  placeholder `Morning run crew`, prefilled from the handoff; error `Give the
-  group a name.` on save with nothing; offline line `Naming it needs a
-  connection.`; foot `Cancel` / `Save the name` (busy `Saving`, disabled
-  offline). `nameGroup(uri, { name: trimmed, clipped to 100 })` (NET);
+- **Name the group**: title `Name the group`; a `Field` `Name`, max 100
+  (no placeholder), prefilled from the handoff; error `Give the group a
+  name.` on save with nothing (checked first, offline too); offline line
+  `Naming it needs a connection.` (the primary's hint); foot `Cancel` /
+  `Save the name` (busy `Saving`; offline in reach, a press toasting
+  `Naming it needs a connection.`). `nameGroup(uri, { name: trimmed, clipped to 100 })` (NET);
   toast `It’s called {name} now.`; `spaceStore` toasts a failure itself
   (`Couldn’t name the group.`, error).
 - **Remove confirm**: title `Remove {name} from {group}?`, message `They
   can’t open the group any more. What their apps have already synced can’t
-  be recalled.`, buttons `Keep them` / `Remove` (busy `Removing`, disabled
-  offline). `removeMember` (NET); toast `{name} is out of {group}.`; a
+  be recalled.`, buttons `Keep them` / `Remove` (busy `Removing`); offline
+  the body adds the line `Removing them needs a connection.` (the primary's
+  hint) and a press toasts it. `removeMember` (NET); toast `{name} is out of {group}.`; a
   failure toasts the server's message, else `Couldn’t remove that
   member.` (from `spaceStore`).
 - **Delete confirm**: title `Delete {group}?`, message and button from
@@ -1666,7 +2148,8 @@ own isn't offered (Spaces has no "leave").
   their {n entries}. …` / `Delete it and {3} trackers`. The `, with
   its/their {n} entr(y|ies)` clause is left out when the entries total 0;
   a nameless tracker reads `Untitled` (verified with node). Keep button
-  `Keep it`; busy `Deleting`; disabled offline. `deleteGroup(uri)` (NET;
+  `Keep it`; busy `Deleting`; offline the body adds `Deleting the group
+  needs a connection.` and a press toasts it. `deleteGroup(uri)` (NET;
   `spaceStore` toasts `Couldn’t delete the space.` on failure); toast
   `{group} is deleted.`; then replace with `.groups`.
 
@@ -1706,8 +2189,8 @@ part way, so it has no name yet.`; else `Adding people stopped part way, so
 **The form** (phone: one column; iPad: the form max 520 beside a preview):
 
 - `h1` `Make a private group` (32/36 phone, 36/42 iPad).
-- `Field` `Name`, max 100, placeholder `Morning run crew`, no autocomplete;
-  error (after a try) `Give the group a name.`
+- `Field` `Name`, max 100, no placeholder (the web dropped `Morning run
+  crew`), no autocomplete; error (after a try) `Give the group a name.`
 - `PeoplePicker(label: "Who’s in it", verb: "Add", hint: "You’re in it. You
   can add people later too.")`.
 - `PrivacyNote(.space)` `Members can open the group and everything in it.`
@@ -1734,21 +2217,37 @@ For inviting to a challenge and adding to a group. Value `[{ did, handle,
 displayName }]`, max 50.
 
 - `FieldLabel` (`label`), an optional hint line (caption, described-by), the
-  chosen as removable chips (a list labelled `Invited`, `Chip(.neutral,
-  .lg)` showing the display name or `@handle`, remove button `Remove
-  {name}`; removing moves focus to the next chip, else the previous, else
-  the search field).
+  chosen as removable chips (a list labelled `Invited` when `verb` is
+  `Invite`, else `To add`; `Chip(.neutral, .lg)` showing the display name
+  or `@handle`, remove button `Remove {name}`; removing moves focus to the
+  next chip, else the previous, else the search field).
 - `SearchField` (labelled `label`), placeholder `Find people by name or
   handle`, disabled when full; Return adds the top match (never submits the
   page); `ActorSearch(limit: 6, minLength: 1)` with `exclude` = chosen +
-  `exclude` + `BlockSet.both` + you; nothing is searched offline.
-- A status line (always mounted, announced): offline `Finding people needs
-  a connection.`; a settled empty search `Nobody matches that yet.`; while
-  loading (hidden) `Searching`.
+  `exclude` + `BlockSet.both` + you; nothing is searched offline. A
+  hardware keyboard's ↓ moves from the field into the matches, ↑/↓ move
+  between them, and ↑ from the first goes back to the field.
+- A status line (always mounted, announced; the field's described-by while
+  it says something): offline `Finding people needs a connection.`; a
+  search that didn't answer (online, a query, `failed`) the alert icon and
+  `Couldn’t search just now.`, then a text sm `Try again` (busy `Searching
+  again`) → `retry()` (the same words asked again; once it answers and the
+  button goes, focus goes back to the search field, since the picker may
+  sit in a sheet); a settled empty search `Nobody matches that yet.`.
+- A second, hidden status (outside the layout, so it never moves the rows)
+  says what the screen shows without words, while the status line says
+  nothing: `Searching` while a query is loading; `{n} person found` /
+  `{n} people found` once matches land; after an add `{name} added, {n}
+  invited` (verb `Invite`) or `{name} added, {n} to add` (else), `n` the
+  chosen count after it; after a remove `{name} removed` (`name` the display
+  name, else `@handle`). An add or remove is said once: typing clears it.
 - Matches (online, query, results): a list labelled `Matches`, rows (md):
   title the display name or `@handle`, subtitle `@handle` when named, 36 pt
-  avatar, no chevron, accessible `{verb} {name}, @{handle}`; tap adds it,
-  clears the query and refocuses the field.
+  avatar, no chevron; each row is named by its words with the verb first
+  (`{verb} {name} @{handle}`, e.g. `Invite Mira Okafor @mira.bsky.social`:
+  WCAG 2.5.3, the visible words inside the name; port: the label
+  `"{verb} " + title`, the subtitle as the value); tap adds it, clears the
+  query and refocuses the field.
 
 ### 6.9 `ChallengeIcon` (`ChallengeIcon.jsx`)
 
@@ -1770,7 +2269,18 @@ featured card (with `join`), a notification (invite, join), Home's rail
 (file 11), New challenge's done step. Tab: Friends; a cold link builds
 `[.groups, .challenge]`. The hint value (from a card) paints the page while
 the record is read; `join: true` opens the join sheet once, if you can join
-(then the request is forgotten).
+(then the request is forgotten), and only once `ownRecordsState` is
+`.known` (you may be in it already), never signed out.
+
+A record permalink whose handle didn't resolve (§1.2): the state page
+(title `Challenge`) with `UnresolvedLink(status, retry: retryURI, what:
+"challenge")`, its action when no account has the handle: signed in
+`Groups and challenges` (secondary sm → `.groups`), signed out `What is
+[App name]?` (secondary sm → the landing) unless the back slot already is
+that link. Signed out, a challenge in a group's space is never read (a
+space read needs a session): it is the unavailable page's `members` case
+(§7.13). Signed out the store never loads, so the loading test below drops
+"the store not ready".
 
 ### 7.2 Reading the record (`ChallengeReads`, port of `useChallengeRecord` + `useGroupsChallenges`)
 
@@ -1784,7 +2294,9 @@ the record is read; `join: true` opens the join sheet once, if you can join
   (`GroupChallenges.load(space)`); only a whole, successful read of the
   group says it is gone.
 - One read per URI per session unless `retry()`; deduped while in flight.
-- `{ challenge, local, loading, missing, unreachable, retry }`.
+- `{ challenge, local, loading, missing, unreachable, members, retry }`:
+  `members` is true when signed out and the URI is in a space (nothing is
+  read; only its members can read it, once signed in).
 
 **Page state**: no URI, or loading with nothing to show, or (not found yet
 and the store not ready) → the loading state: title `Challenge`,
@@ -1795,7 +2307,9 @@ loading → the unavailable page (§7.13). Else the page.
 
 Inputs: the challenge, `myDid`, `joined`, the tracker you count it with,
 `active` (false reads nothing), `now`. Output `{ kind: group | public |
-none, ranked, loading, partial, error, measure, status, answered }`:
+none, ranked, loading, partial, error, measure, status, answered, retry }`
+(`retry()` reads the board again: the group field, or the public
+standings):
 
 - `status` (joined): `store.challengeSelfProgress(challenge)` (the goal
   engine over your tracker's entries inside the window).
@@ -1810,7 +2324,8 @@ none, ranked, loading, partial, error, measure, status, answered }`:
   (online, outbox drained, 700 ms settle) the field is read again. Ranked by
   `Groups.rankRows(rows, v)` (order: `desc`, `asc` for limits with a target
   and decreasing reaches, `progress` for ranges; ties share a rank).
-  `partial` when a member's host didn't answer; `error` a read error.
+  `partial` when a member's host didn't answer; `error` a read error;
+  `retry()` reads the field again.
 - **A public challenge** → `ChallengeStandings` (port of
   `useChallengeStandings`): only when `Groups.boardMeasure(v)` is `total`
   (a reach that adds up: number sum, list entries) or `days` (a streak, read
@@ -1821,7 +2336,11 @@ none, ranked, loading, partial, error, measure, status, answered }`:
   this device, measured the board's way); you are added when the view hasn't
   caught up with your joining (unless it is invite only without you,
   `notInvited`). `answered` = the AppView answered (an empty board is then
-  true **only once the AppView is proven live**, p618 fix, §19).
+  true **only once the AppView is proven live**: the web now reads it so,
+  §7.6, §19.1 item 1). A read with rows calls `AppViewTrust.markLive()`.
+  `failed` when the read didn't come back (offline, or the AppView not
+  answering); `retry()` reads it again, and so does coming back online
+  (§19.1 item 19, now the web's behaviour).
   **`kind: public` only when the ranked list has rows**: an empty or
   unread public board comes back as `{ kind: none, ranked: [], loading:
   pub.loading, error: pub.failed ? "failed" : nil, measure: pub.measure,
@@ -1833,7 +2352,11 @@ none, ranked, loading, partial, error, measure, status, answered }`:
 
 `ChallengePeople` (port of `useChallengePeople`, AV): an exact count of
 participant records (`countChallengePeople`) for D14's "214 people" before
-anyone logs; nil while dark or for a space.
+anyone logs; nil while dark or for a space. `{ count, answered, failed,
+retry }`: a count above 0 marks the AppView live; a configured AppView
+answers 0 until the consumer runs, so a 0 means nobody only once
+`AppViewTrust.live`; `failed` when the read didn't come back, read again
+by `retry()` and on coming back online.
 
 ### 7.4 Phone layout (D13), top to bottom
 
@@ -1844,7 +2367,10 @@ The page fills the screen; the tab bar is hidden when there is a foot.
    navigation bar, transparent, tinted on-solid
    (`.toolbarBackground(.hidden)`, `.toolbarColorScheme` dark for every label
    but mustard), so swipe-back works: back `Groups and challenges` (or
-   whatever is underneath). Trailing items:
+   whatever is underneath; signed out §1.5's root back: a phone opened cold
+   draws `What is [App name]?` in the band's on-solid colour). Trailing
+   items (none signed out: nothing to share, the composer posts, and
+   nothing to choose from More):
    - the sync pill (phone, on solid);
    - **Share** (public only: a post would name a group in public): icon
      button `Share this challenge` (offline: `Share this challenge (needs a
@@ -1873,43 +2399,83 @@ The page fills the screen; the tab bar is hidden when there is a foot.
      ended → `… Ended {day}.`;
    - the figure: on a board of 2+ with you on it: value `3rd` and the aside
      **`47.6 km`** over `4.4 km to 2nd` (`gapWords`: `{gap} to {rank}`,
-     `{gap} ahead of 2nd`, `Level with 2nd`; ranks, never names); else
-     (joined, tracker present, not upcoming) your own reading
-     `standingFor(...)`: value `17` unit `of 18 days`, `47.6` `of 100 km`,
-     `47.6` `km`; else none.
+     `{gap} ahead of {the next rank below}`, `Level with 1st` when everyone
+     on the board shares 1st (it read `Level with 2nd` before); ranks, never
+     names).
+     A board that counts days (`board.measure == days`, or a streak goal)
+     formats with `daysFmt` and no unit: **`5 days`** over `2 days to 1st`
+     (vectors in §20.1); else `fmtFor(v, reach)` and the template's unit.
+     Else, joined, tracker present, not upcoming, and the board still
+     loading with no rows: no figure yet (rather than your own figure that
+     turns into a rank a moment later, as the Friends card does): the
+     rank's shape, a 96 pt wide skeleton at the rank's height (radius 12)
+     with the hidden words `Loading your place`, and two aside skeletons
+     (72×16, 112×12), so nothing moves when it lands. Else (joined, tracker
+     present, not upcoming) your own reading `standingFor(...)`: value `17`
+     unit `of 18 days`, `47.6` `of 100 km`, `47.6` `km`; else none.
 2. **The panel** (`SolidPanel`, rising over the band, padding 20/16):
-   1. the reason line (secondary 600 `ink2`) when there is one: archived →
-      `{tracker name} is archived. Unarchive it to log again.`; the tracker
-      page's own reason (`TrackerPage.mainAction(...).reason`, e.g. "It logs
-      itself from another app"); not joined, joinable, invite only →
-      `This challenge is invite only. Its board counts only the people it
-      invites.`
+   1. the reason line (secondary 600 `ink2`) when there is one. Signed
+      out only the invite-only line (`This challenge is invite only. Its
+      board counts only the people it invites.`, when joinable and you
+      aren't counted: the one line a visitor's choice turns on; signing in
+      may not let them in). Signed in, while your place is unknown
+      (`placeUnknown`: not joined in the store and `ownRecordsState !=
+      .known`) and the challenge hasn't ended: with `.failed` or
+      `.offline`, a `ReadFailed` line (no Try again of its own: the foot
+      has it) whose words depend on whether a board row is you
+      (`onBoard`): not on the board `Couldn’t load your challenges, so
+      whether you’re in this one isn’t known yet.` (offline `Whether
+      you’re in it shows when you’re back online.`); on the board
+      `Couldn’t load your challenges, so the tracker you count it with
+      isn’t known yet.` (offline `The tracker you count it with loads when
+      you’re back online.`); with `.wait`, no line. While it shows, the page
+      registers with `LoadErrorCenter` (the app's toast stands aside).
+      Otherwise: archived → `{tracker name} is archived. Unarchive it to
+      log again.`; the tracker page's own reason
+      (`TrackerPage.mainAction(...).reason`, e.g. "It logs itself from
+      another app"); not joined, joinable, invite only → `This challenge is
+      invite only. Its board counts only the people it invites.`
    2. **Standings** (§7.6).
    3. **Invited** (§7.6).
    4. **Notes** (§7.12).
-   5. **The foot** (§7.7) as a `.safeAreaInset(edge: .bottom)`.
+   5. **The foot** (§7.7) as a `.safeAreaInset(edge: .bottom)` (signed
+      out none: 11's `PublicBar` is the foot, and the page doesn't fill the
+      screen).
 
 ### 7.5 iPad layout
 
 The band as a rounded card (radius 30) at the top of the 1120 pt column
 (padding 40/…/48), the reason line and the foot under it (the foot max 560
 pt, not sticky), then `PageColumns`: the main column holds Standings and
-Notes as cards; a rail labelled `About your place in it` (only when you
-count it with a tracker, or it is an invite-only public one) holds:
+Notes as cards; a rail (only when you count it with a tracker, or it is an
+invite-only public one) labelled `About your place in it` when you count it
+with a tracker, else `The people it invites` and named by the Invited
+card's heading (that card alone, a visitor's case: one landmark, not
+"Invited" inside "The people it invites"), holds:
 
-- **Counted with** (`Card`, list): a row titled your tracker's name (else
-  `Your tracker`), subtitle `A private space` / `Public` / `Off your
-  profile`, leading the tracker's `RowIcon` and glyph, → the tracker page.
-- **Invited** (as a card).
+- **Counted with** (`Card`): one row (not a list of one) titled your
+  tracker's name (else `Your tracker`), subtitle `A private space` /
+  `Public` / `Off your profile`, leading the tracker's `RowIcon` and glyph,
+  → the tracker page.
+- **Invited** (as a card). A handle too long for the rail breaks before a
+  dot (`@samlee.bsky` / `.social`), never mid-word, and reads whole (the
+  web's `<wbr>`; port: `Text` with `.lineBreakStrategy` or a zero-width
+  break before each `.`, the accessibility label the handle unbroken).
 
 ### 7.6 Standings and Invited
 
 **Standings** (`Section`/iPad `Card` titled `Standings`, 19/800, rows
 straight under):
 
-- loading with no rows: `LoadingRegion` `Loading the standings` (three
-  lines);
-- rows: `Standings` (file 10; label `Standings`, colour, unit unless time;
+`retry` below is the page's: the board's `retry()`, and the people count's
+too when it failed. A failure line is `ReadFailed` (§1.4): its Try again
+reads again (busy while the board loads), offline its offline words.
+
+- loading with no rows and no error: `LoadingRegion` `Loading the
+  standings` (three lines); a read that failed stays on screen while its
+  Try again reads again;
+- rows: `Standings` (file 10; label `Standings`, colour, the unit unless
+  time or a board that counts days;
   rows from `boardRows(ranked, v, days:)`: name `You` for yours else the
   name (else `A member`), value formatted by `fmtFor` (time `1h 06m`,
   numbers at the template's decimals, streak/days plain), the bar fraction
@@ -1919,33 +2485,47 @@ straight under):
   days, …`, `Totals in hours and minutes, …`, `Entries, …`, `Steps done,
   …`, `Totals, …`); `partial` → `Some members’ hosts didn’t answer, so
   someone may be missing.`; joined but not counted → `It counts only the
-  people it invites, so the board leaves you out.`
+  people it invites, so the board leaves you out.`; then the people-count
+  line (below) when it applies.
 - no rows: your own row (joined, a standing, not upcoming, tracker
   present): a one-row list labelled `Your standing`, title `You`, leading the
   ink `You` avatar (32), value **strong** rest, on the label's tint (56 pt,
-  radius 16, `.isSelected`); then the note, first that applies:
+  radius 16, `.isSelected`); then, first that applies, a failure line in
+  place of the note:
+  - tracker gone: none (the note below says it);
+  - a group's, an error, not upcoming: `Couldn’t load the group’s
+    standings.` (offline `The group’s standings need a connection.`);
+  - joined but not counted: none;
+  - public, not upcoming, `board.error == "failed"`: joined `Couldn’t load
+    everyone’s standings. This is your own figure, from {tracker name |
+    your tracker}.` (offline `Everyone’s standings need a connection. This
+    is your own figure, from {…}.`), else `Couldn’t load everyone’s
+    standings.` (offline `Everyone’s standings need a connection.`);
+
+  else the note, first that applies:
   - tracker gone: `The tracker you counted it with is gone, so nothing
     counts for you now. Join again to count with another.`
-  - a group's: error → `The group’s standings couldn’t be read just now.
-    They need a connection.`; upcoming → `The standings start when the
-    challenge does.`; else `Nobody in the group has joined yet.`
+  - a group's: upcoming → `The standings start when the challenge does.`;
+    else `Nobody in the group has joined yet.`
   - joined, not counted: `It counts only the people it invites, so its
     board leaves you out.`
   - upcoming: `The standings start when the challenge does.`
   - (`a standing` here means `standingFor` gave one: not upcoming, the
     tracker not gone, a status to read)
-  - the AppView answered and a board measure: joined with a standing →
-    `Nobody else has logged anything for it yet.`, else `Nobody has logged
-    anything for it yet.` (The web's test is `(people.answered ||
-    board.answered) && board.measure`, where `live` is passed as
-    `people.answered`; the port narrows it to `AppViewTrust.live` or a read
-    that returned rows, the p618 fix of §19.1 item 1.)
-  - the board read failed (`board.error == "failed"`): joined → `Everyone’s standings couldn’t be read
-    just now. This is your own figure, from {tracker name | your tracker}.`,
-    else `Everyone’s standings couldn’t be read just now.`
+  - `AppViewTrust.live && board.answered && board.measure` (its own read
+    answered and the AppView is known to be live; the web now tests exactly
+    this, §19.1 item 1): joined with a standing → `Nobody else has logged
+    anything for it yet.`, else `Nobody has logged anything for it yet.`
   - otherwise: joined → `Everyone’s standings show here once they’re
-    online. Until then this is your own figure, from {tracker name}.`, else
-    `Everyone’s standings show here once they’re online.`
+    online. Until then this is your own figure, from {tracker name | your
+    tracker}.`, else `Everyone’s standings show here once they’re online.`
+
+  then, when there is no failure line, the people-count line.
+- the people-count line (a public challenge whose people count failed while
+  the board has one row or none, so the band's `· 6 people` can't be said):
+  `ReadFailed` `Couldn’t load how many people are in it.` (offline `How many
+  people are in it shows when you’re back online.`), its Try again the
+  page's `retry`.
 - in a space, under it: `PrivacyNote(.space)` `Only the group’s members can
   see these standings and notes.` (when you can post notes) or `Only the
   group’s members can see these standings.`
@@ -1958,10 +2538,16 @@ value `Level {n}` when their XP is known (`UserLevelCache`), → profile.
 
 ### 7.7 The foot (`Foot`)
 
-Shown when there is a main action, a join, or you can invite.
+Shown when there is a main action, a join, you can invite, or the store's
+Try again applies; never signed out.
 
-- `canInvite`: in a space → you own the group and are online; public → not
-  ended and (joined or owner).
+- `canInvite`: signed in, and in a space → you own the group and are
+  online; public → not ended and (joined or owner).
+- **Try again** (secondary, full; busy `Loading again`): while your place is
+  unknown (`placeUnknown`, §7.4) with `ownRecordsState == .failed` and the
+  challenge not ended, in Join's place: `StoreRetry` (§1.4), the store's own
+  load again (busy through `store.retrying`). Whether you are in it waits on
+  your challenges, and Join would rewrite your place in it.
 - **Invite** (secondary; full when it is the only button) → the invite
   sheet.
 - **Main action** (`label` variant in the challenge's colour, full):
@@ -1973,9 +2559,16 @@ Shown when there is a main action, a join, or you can invite.
   (`OverlayCenter.openLogSheet(trackerUri:)`), `start` → start the clock
   with its toast, `stop` → stop with its toast, `milestone` →
   `toggleMilestone`, `unarchive` → `toggleArchive(tracker)`.
-- **Join** (`label`, full): joinable (has a substrate, not ended, not a
-  game) and counted → not joined: `Join`; joined but the tracker is gone:
-  `Join again` → the join sheet (dismissing a "You left" toast first).
+- **Join** (`label`, full): signed in, your place known (not
+  `placeUnknown`), joinable (has a substrate, not ended, not a game) and
+  counted → not joined: `Join`; joined but the tracker is gone (`trackerGone`
+  now needs `ownRecordsState == .known`, not just a ready store): `Join
+  again` → the join sheet (dismissing a "You left" toast first).
+- After a join, focus moves to the foot's new main action (`Log Run`) once
+  it is there, unless something else has taken it (the sheet's Join went
+  with the sheet; spec §8, WCAG 2.4.3): the join sheet calls `onJoined`
+  before it closes, and the page moves VoiceOver focus
+  (`AccessibilityFocusState`) when the main action appears.
 - Sizes: phone lg (56), iPad md.
 
 ### 7.8 Leave, delete and their confirms
@@ -1993,7 +2586,20 @@ Shown when there is a main action, a join, or you can invite.
   joined with a copy made for it (`ChallengeEdit.leaveModel`: joined via
   clone and the tracker's `source` is this challenge): a `Checkbox`
   `Also delete my copy ({nothing logged yet | 1 entry | 12 entries})`, off
-  by default. Buttons `Stay in` / `Leave` (`Leave and delete` when ticked),
+  by default, with the description `leaveModel.note` when the copy also
+  counts for another of your challenges (deleting it takes it out of those
+  too: a copy is public and set up like the challenge, so it is the tracker
+  another challenge counting the same thing picks by default, D-3):
+  `leaveModel(challenge:, participation:, tracker:, entries:,
+  participations: store.participations, nameOf:)` counts your other
+  participations naming the same tracker (`also`) and words `note`: one,
+  named → `It also counts for {100 km in November}.`; one, unnamed → `It
+  also counts for another challenge.`; several → `It also counts for {2}
+  other challenges.`; none → no description. `nameOf(uri)` is the
+  challenge's name from the store, else from the remote-challenge cache
+  (`""` when this device doesn't know it). Vectors in §20.1. (The shipped
+  words differ from 13's proposal, which put the clause in the checkbox
+  label.) Buttons `Stay in` / `Leave` (`Leave and delete` when ticked),
   busy `Leaving`. Runs `leaveChallenge(uri)` then, ticked,
   `deleteTracker(tracker)` (OFF); toast: gone → `You left {name}.`; ticked →
   `You left {name}. Your copy is deleted.`; else `You left {name}. {tracker
@@ -2057,9 +2663,12 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   color })`); ticked and not in a space → `toggleCheckinTracker(checkin.id,
   copy.uri)`; toast `You joined {name} with a new tracker.` A bind that
   `joinChallenge` refuses (nil) closes nothing and toasts nothing. Names
-  fall back to `the challenge` and `Your tracker` in the toasts.
+  fall back to `the challenge` and `Your tracker` in the toasts. A join that
+  went through calls the page's `onJoined` before the sheet closes (§7.7's
+  focus rule).
 - Haptic `.success` on join.
-- **Apple Health (iOS only; file 20, owner decision pending).** When the
+- **Apple Health (iOS only; 00 C-95: 25 §3.5's consent box and words
+  supersede this bullet).** When the
   chosen compatible tracker fills from Apple Health and its values are not
   published (they stay on the device by default), the card's description
   adds file 20's consent sentence and a `Checkbox` inside the card (off by
@@ -2083,10 +2692,12 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   `PrivacyNote(.space)` `Members can open the group and everything in it.`
   or `PrivacyNote(.public)` `The post is public on Bluesky, like any post.`
 - Foot `Cancel` / space → `Add them` (busy `Adding`), else `Write the post`
-  (busy `Opening the post`); disabled with nobody; offline the web disables
-  it too (for both the space and the public case); port: keep it tappable
-  and say `Sharing to Bluesky needs a connection.` (p618 fix, §19; for the
-  space case the PeoplePicker's own offline line already says why).
+  (busy `Opening the post`). It stays in reach in every state and says why
+  it can't act (the web shipped §19.1 item 7's fix): offline a press toasts
+  (info) `Adding people needs a connection.` (space) or `Sharing to Bluesky
+  needs a connection.`; with nobody picked it is in its disabled look, its
+  hint `Pick someone to add first.` / `Pick someone to invite first.`, and
+  a press moves focus to the search field.
 - Send: space → `addMember` per person (NET), toast `{name} is in the group
   now.` / `{n} people are in the group now.`; public → when you made it and
   it is invite only, add them to the allowlist (`updateChallenge(challenge,
@@ -2102,8 +2713,10 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   touch).
 - Fields (`ChallengeEdit.editModel(challenge, now:, others:)`, where
   `others` = people other than you in it: a group's board rows minus you
-  when read cleanly; a public one's people count minus you **only when the
-  AppView is proven live**, else nil (p618 fix)):
+  when read cleanly (not loading, no error, not partial); a public one's
+  people count minus you (`othersJoined(count, joined)`) **only when
+  `AppViewTrust.live && people.answered`**, else nil: the web now gates it
+  so, §19.1 item 1):
   - `Name` (max 200 in the field; saved trimmed and clipped to 100
     **Unicode scalars**: the web's `clip` is `Array.from(s.trim()).slice(0,
     n)`, code points, not grapheme clusters, so in Swift
@@ -2118,11 +2731,12 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
     has joined.`, `others == nil` `Fixed until who has joined can be
     read.`; min today);
   - `Ends` (date; read-only once ended; otherwise editable, with min = the
-    later of the start and (running) today; when `others != 0`, **including
-    unknown (nil)**, the hint is `Someone else has joined, so it can only
-    move later.` and the min is the current end when that is later; the
-    web shows that hint even while who joined is unknown, verified with
-    node);
+    later of the start and (running) today; when `others != 0` the min is
+    the current end when that is later, and the hint is `LOCK.laterOnly`
+    `Someone else has joined, so it can only move later.` when `others >
+    0`, or `LOCK.laterUnknown` `It can only move later until who has joined
+    can be read.` when `others == nil` (the web shipped §19.1 item 24's
+    proposed words exactly; vectors in §20.1));
   - `Target` (only when the goal has one, `targetValue > 0`: number amount
     with its unit, stored scaled (`scale` clamped 0–6, step `1/10^min(scale,
     2)`); `hours` for time (seconds ÷ 3600 rounded to 2 decimals, step 0.5,
@@ -2136,8 +2750,9 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
 - Foot `Cancel` / `Save` (busy `Saving`). `ChallengeEdit.editFields(challenge,
   draft, model)` → problems (`Pick a start.`, `It can’t start in the
   past.`, `Pick an end.`, `The end is before the start.`, `It can’t end in
-  the past.`, the later-only reason, `The start is after the end.`, `Give it
-  a target above 0.`) mark and focus the field; else `updateChallenge`
+  the past.`, the end field's own reason (`laterOnly` or `laterUnknown`)
+  for an end before its min, `The start is after the end.`, `Give it a
+  target above 0.`) mark and focus the field; else `updateChallenge`
   (OFF), and with a new goal and a copy made for it `updateTracker(copy, {
   goal })`; toast `{name} is saved.`
 

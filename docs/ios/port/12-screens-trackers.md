@@ -13,15 +13,19 @@ Scope of this file (the "trackers" slice of the native port):
 | `src/screens/tracker/game/*` | a game's match in play, scorecard, cricket board, record, head to head, the match sheet | `ios/Tracker/Screens/Tracker/Game/` |
 | `src/screens/tracker/TrackerSettings.jsx`, `settings/*` | a tracker's settings (every section) and the shared field rows | `ios/Tracker/Screens/TrackerSettings/` |
 | `src/screens/create/*` | New tracker: four steps (D7 to D10, DD4) or one page, and the live preview | `ios/Tracker/Screens/Create/` |
+| `src/screens/tracker/TrackerSkeleton.jsx`, `focusRow.js` | a tracker's page in its own shape while it loads; focus after "Show older" | `ios/Tracker/Screens/Tracker/` |
+| `src/screens/shared/LoadNotice.jsx`, `MissingRecord.jsx` | the line for a load that failed over what still shows (`loadNotice`), and the card for one of your records that isn't here (`TryAgainButton`, `useRefusedCard`, `madeState`, `FAILED_LINE`) (§1.5) | `ios/Tracker/Screens/Shared/` (`TrackerGlyph.jsx` there is 11's `TrackerGlyphView`, unchanged) |
 | `src/ui/charts/*` | the chart primitives (screen-level contract only; the primitive spec is `10-design-system.md` §9.8) | `ios/Tracker/DesignSystem/Charts/` |
-| hooks | `useTrackersView`, `useTrackerGroups`, `useOneTap`, `useTrackerClock`, `useArmedClock`, `useMinute`, `useDashboardBoard`, `useTrackerDraft`, `useCreateTracker`, `useTrackerSettings`, `useTrackerSettingsPreview`, `useTrackerSettingsReveal`, `useGoalForm`, `useConnectionForm`, `useConnectionEditor`, `useProjectSteps`, `useGameMatch`, `useCricketTurn`, `useJournalPhotos` (`usePhotoUrl`), `useImageDrafts`, `useTimeCategoryFit`, `useStableRowIds`, `useRemoteRecord`, `useSpaceRecord`, `useWakeLock` | view models in the app target; every pure rule in TrackerKit (§13) |
+| hooks | `useTrackersView`, `useTrackerGroups`, `useOneTap`, `useTrackerClock`, `useArmedClock`, `useMinute`, `useDashboardBoard`, `useTrackerDraft`, `useCreateTracker`, `useTrackerSettings`, `useTrackerSettingsPreview`, `useTrackerSettingsReveal`, `useGoalForm`, `useConnectionForm`, `useConnectionEditor`, `useProjectSteps`, `useGameMatch`, `useCricketTurn`, `useJournalPhotos` (`usePhotoUrl`), `useImageDrafts`, `useTimeCategoryFit`, `useStableRowIds`, `useRemoteRecord`, `useSpaceRecord`, `useWakeLock`; as consumers: `useRecordUriState` (11), `useOwnRecords` (05's `ownRecordsState`), `useSignedOut` (11's `isSignedOut`), `useBlockedBy` (13), `useLoadErrorCard` (11's `LoadErrorCenter`), `useDocumentTitle` (the navigation title, not ported as a tab title) | view models in the app target; every pure rule in TrackerKit (§13) |
 
 Read with: `docs/design/spec.md` (binding: §2, §4, §5 Tile/TrackerRow/
-Inspector, §6 the Trackers and New tracker rows, §7 copy, §8, §10),
+Inspector, §6 the Trackers and New tracker rows and "Signed-out public
+pages", §7 copy, §8, §10, in particular §10 item 5 "States not drawn"),
 `docs/design/data-map.md` (§1.4 tracker shape, §2.2 to §2.13, §2.19 to §2.21,
 §6.5 to §6.8), `docs/design/decisions.md` (D-4 boards, D-6 default
-visibility, D-8 the not-encrypted sentence, D-13 folders, D-15 the check-in
-is optional, D-20 copies), the artboards D4, D4b, D5, D6, D7, D8, D9, D10,
+visibility, D-8 the not-encrypted sentence (decided), D-13 folders, D-15 the
+check-in is optional, D-20 copies, D-22 read-only public pages signed out),
+the artboards D4, D4b, D5, D6, D7, D8, D9, D10,
 DD3, DD3-phone, DD4, DD4-phone (`docs/design/artboards/png/`), and the two
 sibling port files: `10-design-system.md` (every primitive named below:
 `TrackerRow`, `Tile`, `Board`, `InspectorPanel`, `SolidHero`, `SectionBlock`,
@@ -54,16 +58,35 @@ Conventions (as in file 11):
   `aria-disabled` buttons stay focusable and say why: keep them enabled for
   VoiceOver with `.accessibilityHint` and make the action a no-op, never
   `.disabled(true)` where the web uses `aria-disabled`).
+- A control's accessibility label starts with the words it shows, in the
+  order they are drawn, and anything more follows them (spec §8, WCAG 2.5.3:
+  `Add past session for {name}`, `Mark done: {name} today`). Where the web
+  reads a drawn word plus hidden words as one run (`History, {name}`), the
+  port sets that run as the element's `.accessibilityLabel`.
+- Page titles: the web's tab title (`useHeadingTitle`, `useDocumentTitle`:
+  `{h1 as a reader hears it} · [App name]`) is not ported; its words are the
+  screen's navigation title or the h1's accessibility label, as each section
+  says.
+- No text field takes focus on open and raises the keyboard unless a tap
+  brought it into being (the web's `utils/mobileAutofocus.js` blurs a
+  keyboard field focused on mount on a touch device, and every iOS device is
+  one). Where this file says a field is "focused on open", it is one the
+  web marks `data-tap-focus` (the board name, a new condition's Field);
+  every other sheet opens with VoiceOver on its title.
 - Every screen works at Dynamic Type up to AX5 (rows stack past
   `.accessibility1`; `ViewThatFits` for the foot), in light and dark, and
   with Reduce Motion.
 - Every "toast" below is `ToastCenter.push(message, tone:, ttl:, action:)`
-  (file 11 §2.10); `ttl` in seconds; an `action` is `ToastAction(label:
-  "Undo", run:)`.
+  (file 11 §2.10; 00 §3.12's signature); `ttl` in seconds; an `action` is
+  `ToastAction(label: "Undo", run:)`. The ttl is what the call passes: a
+  toast with an action stays up at least 8 s whatever it passes, and its
+  clock stops while focus is in it (the web's `toastStore.ACTION_TTL` and
+  `holdToast`, 02's `ToastCenter`).
 
 **Contents**
 
-1. Native architecture for this slice (files, routes, state, deep links)
+1. Native architecture for this slice (files, routes, state, deep links,
+   the shared state cards)
 2. Trackers, the list (D4)
 3. Folders on the list (D-13)
 4. Trackers, the board (D5, DD3) and the iPad inspector
@@ -71,7 +94,8 @@ Conventions (as in file 11):
 6. The chart primitives at screen level (`src/ui/charts`)
 7. A tracker's page (D6): head, body, foot, history, states
 8. The substrates' page parts: time, list (journal), project, game, dataset, number
-9. Someone else's tracker (read only, Track this too)
+9. Someone else's tracker (read only, Track this too), and any tracker
+   signed out (D-22)
 10. A tracker's settings (every section and row)
 11. New tracker (D7 to D10, DD4, one page) and the live preview
 12. Native additions in this slice, and known issues
@@ -110,8 +134,13 @@ ios/Tracker/Screens/
     ArrangeList.swift             Move up / Move down / Edit (§5.5)
     ChartSheet.swift              Add a chart / Change the chart (§5.6)
     BoardUndo.swift               the one held "Removed {chart} · Undo" toast (undoToast.js)
+  Shared/                         (11 owns TrackerGlyphView.swift and NotFoundView.swift here)
+    LoadNoticeView.swift          the one line for a load that failed over what still shows (§1.5)
+    MissingRecordView.swift       MissingRecordView, TryAgainButton, .refusedCard(uri:active:) (§1.5)
   Tracker/
-    TrackerRouteView.swift        resolves uri + suffix: Waiting / Gone / Remote / History / Page (§7.1)
+    TrackerRouteView.swift        resolves uri + suffix, signed in or out: Skeleton / Unresolved /
+                                  Missing (failed, offline, gone, refused) / Remote / History / Page (§7.1)
+    TrackerSkeleton.swift         the page's own shape while it loads (§7.10)
     TrackerPageView.swift         SolidHero + SolidPanel + body + foot (§7.2)
     TrackerBodyView.swift         the shared body (page and inspector, `compact`) (§7.3)
     TrackerFigure.swift           the inspector's figure (DD3)
@@ -175,6 +204,32 @@ Trackers tab for a settings link (`[.tracker(uri), .trackerSettings(uri,
 section)]`), so the system back button leads to the page, then to Trackers
 (the web's `useBack(trackerPath(uri), name)`).
 
+A record link whose `:actor` is a handle reaches `TrackerRouteView` and
+`TrackerSettingsView` with `uri == nil` until 11's port of
+`useRecordUriState` says why: `RecordUriState { uri, status: .ready |
+.resolving | .missing | .offline | .failed, retry }` (11 owns it with
+`RecordRoute`; `.missing` means the lookup answered with no account, and
+`retry()` asks again after `.failed`). §7.1 and §10.2 draw each status.
+
+**The made toast rides to the new page.** New tracker (§11.7), Duplicate
+(§10.10) and Track this too (§9.3) toast that the tracker was made, then
+open it with the toast's id (the web's `madeState(toast)` in the
+navigation's state). Natively the mover takes it as a one-shot hint,
+`openTracker(uri, madeToast: id)` into 11's `RouteHints` keyed by the URI;
+if that page then says the tracker wasn't saved (the store refused the
+create, §1.5), it dismisses that toast. The web only honours a toast id from
+the current page load (`LOADED_AT`); a hint is consumed once, which is the
+native equivalent.
+
+**Signed out (D-22).** Only `.tracker(uri:, suffix: nil)` and
+`.tracker(uri:, suffix: .history)` are public pages (11's `publicPageOf` /
+`Route.isPublic`): both draw the read-only page of §9.4, the owner's own
+tracker included. `…/log`, `…/edit[/:section]`, the Trackers list and board
+(any `?board=`), a folder's link, `/trackers/new` and the `/space/…` form
+show the sign-in, which returns to the link. On iOS a signed-out tracker
+page is reached only by a link the app receives (universal links, I-7), so
+it is built after the signed-in screens.
+
 ### 1.3 The List | Board switch is state, not a push
 
 On the web List and Board are two routes with a `nav` segmented control
@@ -223,6 +278,81 @@ A deep link to `/trackers/board?board=<rkey>` sets `view = .board`,
     my timer" and the Control Center control need exactly that choice. Its
     stop toast is `Logged {1h 06m}` (info, 2.5 s).
 
+### 1.5 The shared state cards (`screens/shared/LoadNotice.jsx`, `MissingRecord.jsx`)
+
+Two pieces every screen in this file uses for a load that failed (spec §10
+item 5, "An absence needs a whole load" and "Out of date"). A failed load is
+never read as none or gone: the reason comes from 05's
+`TrackerPage.missingState(_:online:)` (`.wait`, `.offline`, `.failed`,
+`.gone`), over the store's `status`, `loadedAt` and `settledAt`.
+
+**`LoadNotice`** (TrackerKit value, `Util/Trackers/LoadNotice.swift`, port of
+the pure `loadNotice` the JSX exports): `LoadNotice.make(status:loadedAt:
+settledAt:total:online:stale:) -> LoadNotice?` with `text`, `retry: Bool`,
+`offline: Bool`; `stale` defaults to `These may be out of date. The server
+didn’t answer.`
+
+- `total == 0` → nil (the screen's own empty or failed card says it).
+- `status == .error` (the first load failed, but trackers were made since):
+  online `Your other trackers didn’t load.` with Try again; offline `Your
+  other trackers load once you’re back online.`, offline icon, no Try again.
+- `status == .ready`, `settledAt` set, `loadedAt` nil, online (a refresh
+  that failed over this device's copy): `stale`, with Try again.
+- Anything else → nil.
+
+Vectors (node over the function as it stands at HEAD): `(error, total 0)`
+→ nil; `(error, total 2, online)` → `Your other trackers didn’t load.`,
+retry; `(error, total 2, offline)` → `Your other trackers load once you’re
+back online.`, no retry, offline; `(ready, settledAt 5, loadedAt nil, total
+3, online)` → the default `stale`, retry; the same offline → nil;
+`(ready, loadedAt 1)` → nil; `(ready, settledAt nil)` → nil; `(loading)` →
+nil; `stale: "These figures may be out of date."` with `total 1` → that
+text, retry.
+
+**`LoadNoticeView(notice:)`**: an ink line with the alert icon (18 pt; the
+offline icon when `offline`), the text announced as a status when it
+arrives (`AccessibilityNotification.Announcement`, polite), and, when
+`retry`, a text-variant small `TryAgainButton` after the words (in the
+text's column when it wraps). With no notice it takes no room and says
+nothing; keep it mounted so a notice that arrives is announced.
+
+**`MissingRecordView(why:, title:, action:, onRetry:, busy:, live:)`**:
+`why` is `.failed`, `.offline`, `.gone` or `.refused`; an `EmptyState`
+with:
+
+- icon: the alert for `.failed` and `.refused` (errors are ink with the
+  icon, never red), the offline icon for `.offline`, none for `.gone`;
+- message: the caller's, or for `.failed` with none `FAILED_LINE` = `The
+  server didn’t answer. Check the connection and try again.`;
+- actions: `.failed` puts a small `TryAgainButton` first, then the caller's
+  `action` (a way on); the others show only the caller's `action`;
+- announced (`live`) by default for every `why` but `.gone`, which is
+  announced only when the caller says so (it replaced a loading state).
+
+**`TryAgainButton(size:, variant: .secondary, onRetry:, busy:)`**: label
+`Try again`, busy label `Loading again`. Without `onRetry` it runs
+`await store.refresh()` and is busy until it answers **and** while the
+store's own retry runs (`store.retrying`: Try again pressed elsewhere, a
+reconnect or foreground resync), so the card keeps its button and the button
+keeps focus; with `onRetry` it is busy while `busy`. A press while busy does
+nothing. When the retry's answer replaces the card while the button held
+VoiceOver focus, focus moves to the screen's title (the h1), never to
+nothing.
+
+**`.refusedCard(uri:active:)`** (port of `useRefusedCard`): while a "wasn't
+saved" card is up, call 02's `store.claimRefused(uri)` (so the store's
+dropped-write toast leaves that tracker out) each time `store.refused`
+changes, and dismiss the made toast the route hint carries (§1.2).
+
+**The failed-first-load toast.** A screen that draws its own card for a
+failed first load registers with 11's `LoadErrorCenter` while the card is up
+(`register()` on show, `unregister()` when it goes or the screen leaves;
+counted), so the app-wide toast stands aside and the card announces itself
+instead. This file's screens register while: the list or the board has
+`store.status == .error` (§2.7, §4.5); a tracker's page or its settings show
+a card for one of yours that isn't here with `status == .error` (§7.1,
+§10.2).
+
 ---
 
 ## 2. Trackers, the list (D4; `Trackers.jsx`, `TrackerListRow.jsx`, `TrackersTop.jsx`, `ViewSwitch.jsx`, `useTrackersView.js`)
@@ -252,6 +382,11 @@ Top to bottom, 16 pt gutters:
    Esc (hardware keyboard) on an empty field closes it.
 3. **List | Board** segmented across the width (`Segmented(kind: .nav)`,
    label `View`, items `List`, `Board`; the current one `.isSelected`).
+   Under it, the **load line** (`LoadNoticeView`, §1.5) over the list it
+   didn't stop, its icon in line with the rows' text (20 pt above, 16
+   below): `LoadNotice.make(store, total: live + archived, online:)` with
+   the default `stale` words. Not drawn while a §2.7 state replaces the
+   list.
 4. **Tools row**: left, the count (13/18 at 600 `dim`, an announced status):
    `{n} tracker` / `{n} trackers`, or while searching `{n} match` /
    `{n} matches` (the count of matching trackers plus matching archived
@@ -280,8 +415,9 @@ Top to bottom, 16 pt gutters:
      list's end (not while searching).
 6. **Archived** (only when there are archived trackers matching the query):
    a `ConceptDisclosure` titled `Archived`, meta `{n} tracker(s)`, 24 pt
-   above; open by default while searching or when arriving from the board's
-   "See them in the list" (`openArchived`). Rows are the archived trackers,
+   above; open by default while searching, when every tracker is archived
+   (§2.7), or when arriving from the board's `See it in the list` / `See
+   them in the list` (`openArchived`). Rows are the archived trackers,
    most recently archived first, each reading `Archived {12 Oct}` and with
    no action.
 
@@ -368,12 +504,19 @@ connected (auto-tracked) number tracker. Otherwise:
 
 | `action` | Button | Accessibility label | Does |
 |---|---|---|---|
-| `toggle` | check icon, `kind: .toggle`, `pressed` = done today | `Mark {name} done today` / `{name}, done today. Undo` | `store.tapToggle(t, entries)` (haptic `.success` on done, `.impact(.light)` on undo) |
+| `toggle` | check icon, `kind: .toggle`, `pressed` = done today | `{name} done today`, the same whether done or not: the toggle's `.isSelected` says done (VoiceOver: "Stretch done today, toggle button, selected") | `store.tapToggle(t, entries)` (haptic `.success` on done, `.impact(.light)` on undo) |
 | `step` | plus icon | `Add {step} to {name}` | `store.stepCounter(t, stepScaled)` (the only tap path; never reimplement with `logNumber`) |
 | `start` | `▸ Start` (wide, play icon 12) | `Start the clock on {name}` | `ClockActions.start(t)` (stops and logs any other clock first, §1.4) |
 | `stop` | `■ Stop` (wide, `kind: .solid`) | `Stop the clock on {name}` | `ClockActions.stop()` |
-| `open` | `Open` | `Open {name}` | `openTracker(uri)` (games and projects) |
+| `open` | `Open` | none: it opens the row's own page, so it is a second way in for a pointer only (`.accessibilityHidden(true)`, out of the keyboard order); the row is one stop (`oneTapFor` still names it `Open {name}`) | `openTracker(uri)` (games and projects) |
 | `sheet` | `Pick` (choice list), `Note` (other lists), `Rate` (rating), else `Log` | `Pick one for {name}` / `Add a note to {name}` / `Rate {name}` / `Log {name}` | `OverlayCenter.openLogSheet(trackerUri:)` |
+
+Vectors (node, the fixture's Stretch): not done → `{ label: "Done",
+ariaLabel: "Stretch done today", pressed: false }`; done today →
+`{ label: "Done", ariaLabel: "Stretch done today", pressed: true }`; a
+nameless toggle → `this tracker done today`. The row's name and its reading
+each take up to two lines before an ellipsis (10's `TrackerRow`), so a
+320 pt phone still shows the reading.
 
 Native idioms (additions; file 10 §9.9 TrackerRow): in the `List`,
 `.swipeActions(edge: .trailing)` repeating the one-tap action (same label
@@ -398,24 +541,42 @@ label is `"{name}, {reading}"`; the action is a separate element.
 
 ### 2.7 States (`ListState`)
 
-Shown instead of the tools and groups (`total` counts live plus archived):
+Shown instead of the tools and groups (`total` counts live plus archived),
+first match wins (`ListState(status:, total:, query:, online:, phone:)`):
 
-- **First load failed with nothing on this device** (`status == .error`):
-  `EmptyState(icon: .alert, title: "Your trackers didn't load", live)`;
-  online: message `The server didn’t answer. Check your connection and try
-  again.` with a secondary button `Try again` (`store.refresh()`); offline:
-  `You’re offline, and they aren’t saved on this device yet. They load once
-  you’re back online.` and no button.
+- **First load failed with nothing on this device** (`status == .error`
+  and `total == 0`, so nothing made since either): `EmptyState(title: "Your
+  trackers didn’t load", live)`; online: the alert icon, message `Check the
+  connection and try again.` and a `TryAgainButton` (secondary; busy
+  `Loading again` until the load answers and through `store.retrying`,
+  §1.5); offline: the offline icon, message `They load when you’re back
+  online.` and no button. While `status == .error` the screen registers
+  with `LoadErrorCenter` (§1.5), so the app's toast stands aside.
 - **Loading with nothing yet** (`status != .ready` and no trackers): a
   `Loading` container labelled `Loading your trackers` with four
   `SkeletonRow`s.
 - **No trackers yet**: title `No trackers yet`, message `Make one from
-  scratch, or start from a few ideas.`, buttons `+ New tracker` (primary,
-  `openCreate()`) and `Show me ideas` (secondary, replays first run:
-  `OnboardingCenter.open()`, file 11 §9).
+  scratch, or start from a few ideas.`; on iPad two buttons, `+ New tracker`
+  (primary, `openCreate()`) and `Show me ideas` (secondary, replays first
+  run: `OnboardingState.show()`, file 11 §9); on a phone only `Show me
+  ideas` (the header's `+ New` is the way to make one: one ink button a
+  screen, spec §2.1).
 - **Nothing matches the search** (query set, no live match and no archived
   match): title `No trackers match` (announced), message `Nothing called
   “{query}” in a name or description.`, button `Clear search`.
+
+When none of those applies:
+
+- **Every tracker archived** (not searching, no live tracker, at least one
+  archived): no tools row; `EmptyState(title: "Your tracker is archived"`
+  (one) / `"Every tracker is archived"`, message `Unarchive one to log it
+  again, or make a new one.`), then the `Archived` disclosure, open (§2.2
+  item 6).
+- **The load line** (§2.2 item 3): `Your other trackers didn’t load.` with
+  Try again after a failed first load when trackers were made since
+  (offline `Your other trackers load once you’re back online.`), or
+  `These may be out of date. The server didn’t answer.` with Try again after
+  a refresh that failed; the list draws as normal under it.
 
 Offline with data: the list works as normal (every one-tap is OFF); the sync
 status (file 11 §2.6) says so in the header area.
@@ -425,9 +586,11 @@ status (file 11 §2.6) says so in the header area.
 - One `h1` (`Trackers`); group titles are `.isHeader` (h2); the count is
   announced when it changes during a search (debounced 500 ms, polite).
 - A folded check-in is a header button with value Expanded/Collapsed.
-- Rows: two elements each (§2.5). A toggle action is `.isToggle` with
-  `.isSelected` when done. Haptics only where the store calls them
+- Rows: two elements each (§2.5), one for a game or project (its `Open`
+  is hidden). A toggle action is `.isToggle` with `.isSelected` when done
+  and keeps one label. Haptics only where the store calls them
   (`tapToggle`, `stepCounter`).
+- The load line and the state cards are announced when they arrive (§1.5).
 - The search field is reachable as the first control after the title; with
   a hardware keyboard `/` focuses it (switchable off with the keyboard
   shortcuts setting, file 11 §2.12).
@@ -455,9 +618,12 @@ A sheet (`SheetScaffold`; centred form on iPad):
 
 - Title: `New folder`, or `Edit {name}` (`Edit the folder` when nameless).
 - Body (20 pt gaps):
-  1. `ConceptField(label: "Name", placeholder: "Body", maxLength: 64)`,
-     focused on open (`initialFocus`); pressing save with a blank name shows
-     the field error `Give the folder a name` and focuses the field.
+  1. `ConceptField(label: "Name", placeholder: "Body", maxLength: 64)`.
+     The web asks for it to be focused on open (`initialFocus`) but carries
+     no `data-tap-focus`, so on a touch device `mobileAutofocus` blurs it:
+     on iOS it does not take focus on open and VoiceOver starts at the
+     sheet's title. Pressing save with a blank name shows the field error
+     `Give the folder a name` and focuses the field.
   2. With trackers to offer: a checkbox list, legend `Trackers in it`, one
      `Toggle(.checkbox)` row per tracker **sorted by name**; else the note
      `No trackers to put in it yet. Make one, then file it here or from its
@@ -531,6 +697,13 @@ iPad selecting a tile opens the inspector beside the board.
 5. Grouped by folder, the board calls `useTrackerGroups(group)` **without**
    `withEmpty`: an empty folder is not drawn, and there is no folder `⋯`
    and no `New folder` here (folders are made and changed on the list, §3).
+6. The load line (`LoadNoticeView`) sits above the tools exactly as on the
+   list (§2.2 item 3), except while a linked board is pending (§4.5).
+7. **Every tracker archived** (no live tracker, at least one archived, no
+   search) on the default board: the tools are only the board picker, and
+   only once you have a board; no week select, no group select and no `+
+   New board` (in the tools or at the board's end). The content is §4.5's
+   card.
 
 D5 also draws `Arrange` at the right of the tools on the default board; the
 build offers Arrange only on custom boards (the default board's order
@@ -585,8 +758,11 @@ Mapping rules (exactly as `BoardTile.jsx`):
 - `action`: a counter's plus (`TileAction(label: "Add {step} to {name}",
   icon: .plus)` → `store.stepCounter(t, toStored(step, scale) || 1)`); only
   this week, not archived, not connected.
-- `linkLabel`: `"{summary}. Show in the panel"` (iPad) or `"{summary}.
-  Open {name}"` (phone).
+- `linkLabel`: iPad `"{name}. Show in the panel"`; phone none, so the link
+  is named by its visible title (plus the hidden `, off your profile` when
+  off your profile). The figures are the tile's own words (value, unit,
+  meta, note, caption) and its chart's text, each read once after the link;
+  the model's `summary` is still produced but the board no longer reads it.
 - `size`: phone `.md` (or `.auto` for a wide non-row tile); iPad `.lg`.
 - On a phone the tile is a `NavigationLink(value: .tracker(uri))`; on iPad
   a button that selects it (a Command-, Control- or Shift-click, or a
@@ -638,20 +814,37 @@ from `boardTiles.js#tileModel`):
   meta `+{0.6 kg} this month` / `−{0.6 kg} this month` (a real minus sign)
   / `No change this month`; nothing yet: note `Nothing logged yet` (kind
   `text`).
-- `summary` (the tile's sentence for VoiceOver), e.g. `Run, 14.1 of 20 km
-  this week, 5.9 km to go`, `Meditate, 13-day streak, 5 days done this
-  week`, `Mood, average 3.3 this week, not rated today`.
+- `summary` (the tile in one sentence), e.g. `Run, 14.1 of 20 km this
+  week, 5.9 km to go`, `Meditate, 13-day streak, 5 days done this week`,
+  `Mood, average 3.3 this week, not rated today`. Port it with the model
+  (05's, and the check scripts pin it); no screen in this file reads it at
+  HEAD (the tile link is named by the tracker, above).
 
 ### 4.5 States
 
 - The same `ListState` as the list for error, loading and no trackers
-  (§2.7).
+  (§2.7, the phone's no-trackers card offering only `Show me ideas`), and
+  the same `LoadErrorCenter` registration while `status == .error`.
 - Searching with no match: `No trackers match` (as §2.7).
-- **Only archived trackers**: title `All your trackers are archived`,
-  message `Unarchive one to see it here. It waits in the list's Archived
-  group.` (one) / `Unarchive one to see it here. All {n} wait in the list's
-  Archived group.`; button `See them in the list` (secondary) → switch to
-  List with the Archived disclosure open (`openArchived = true`).
+- **Only archived trackers**: title `Your tracker is archived` (one) /
+  `Every tracker is archived`, message `Unarchive one to see it here.`;
+  button `See it in the list` (one) / `See them in the list` (secondary) →
+  switch to List with the Archived disclosure open (`openArchived = true`).
+  The tools are §4.2 item 7's.
+- **A linked board not here yet** (a `boardKey` that names no board in the
+  store; `useDashboardBoard`'s `pending`, §5.1), in place of the tools and
+  tiles:
+  - `.wait`: a `Loading` labelled `Loading the board` holding the board's
+    own grid of four tile skeletons (radius `--r-card`, a tile's height:
+    150 pt on a phone, 140 pt on iPad), so nothing reflows when the tiles
+    land;
+  - `.offline`: `MissingRecordView(why: .offline, title: "This board isn’t
+    on this device yet")`, message `It needs a connection to load. It opens
+    once you’re back online.`;
+  - `.failed`: `MissingRecordView(why: .failed, title: "This board didn’t
+    load")` with `FAILED_LINE` and Try again;
+  - both with the way on `Show your trackers` (secondary, small) → the
+    default board (`boardKey = ""`).
 - A custom board picked: §5.
 
 ### 4.6 The inspector (iPad; DD3 right)
@@ -676,8 +869,10 @@ from `boardTiles.js#tileModel`):
 
 ### 4.7 Accessibility
 
-Each tile is one element (button on iPad, link on phone) labelled by
-`linkLabel`, with `.isSelected` when selected; the counter's plus is a
+Each tile is a container (`.accessibilityElement(children: .contain)`):
+first its link (a button on iPad, a link on a phone) named by `linkLabel`
+or, with none, the title, with `.isSelected` when selected; then the tile's
+words and its chart's text, each read once; the counter's plus is a
 separate element. Group headings are headers; each grid is a container
 labelled by its heading. Charts carry their text alternatives (§6).
 
@@ -688,10 +883,13 @@ labelled by its heading. Charts carry their text alternatives (§6).
 ### 5.1 Model
 
 - `boards = liveBoards(store.dashboards)` (not archived, oldest first).
-- `dashboard = boardForKey(boards, boardKey)`; a key that names no board
-  falls back to the default board once this session's load has answered
-  (`status == .ready && settledAt != nil`); until then the default board
-  shows (`pending`).
+- `dashboard = boardForKey(boards, boardKey)`; for a key that names no
+  board, `why = TrackerPage.missingState(store, online:)`: only `.gone` (a
+  whole load came back without it: `status == .ready` and `loadedAt` set)
+  falls back to the default board (`boardKey = ""`); until then `pending =
+  why` (`.wait`, `.offline` or `.failed`) and the screen draws §4.5's
+  pending state, so a cold link or a failed load never drops the board.
+  `pending` is nil once the board is found or the key is empty.
 - Writes (all OFF, public repo): `createDashboard(title:)` (stamps
   `visibility: "unlisted"`, `widgets: []`, prepends to `store.dashboards`),
   `updateDashboard(d, title:)`, `deleteDashboard(d)` (its widgets go too:
@@ -703,6 +901,10 @@ labelled by its heading. Charts carry their text alternatives (§6).
   when `fields.tracker` names a space tracker; returns nothing on success),
   `deleteWidget(w)` (also drops it from the board's `widgets`),
   `reorderWidgets(d, uris)` (= `updateDashboard(d, widgets: uris)`).
+- Every chart's words take the minute the board draws with:
+  `Dashboard.widgetTile(w, t, entries, now:)`, and the share payloads
+  `boardSharePayload(…, now:)` / `chartSharePayload(…, now:)` take the same
+  `now`, so a post says what the tile showed.
 
 ### 5.2 Board controls (`BoardControls.jsx`, `BoardSheets.jsx`)
 
@@ -755,8 +957,11 @@ board` (busy `Deleting`); after: back to `Your trackers`, focus the picker.
     figures, including a lone one between wide charts, takes the row:
     `[wide, fig, wide, fig, fig, fig]` → `[2, 2, 2, 1, 1, 2]`, verified with
     node).
-- On a phone, `+ Add a chart` sits under the grid (not while arranging);
-  `Add a chart` is disabled at 100 charts (`BOARD_MAX_CHARTS`).
+- On a phone, `+ Add a chart` sits under the grid (not while arranging).
+  At 100 charts (`BOARD_MAX_CHARTS`) `Add a chart` stays focusable but
+  holds (the `aria-disabled` rule of the conventions): a press toasts `A
+  board holds 100 charts. Remove one to add another.` (info) and opens no
+  sheet.
 - Leaving a board (another key) resets Arrange and closes the chart sheet;
   Arrange ends by itself when fewer than two charts remain or a search
   starts.
@@ -780,7 +985,9 @@ the chart {heading}", icon: .edit) → the chart sheet, size .lg (preview
 weeks) ? 2 : 1)` with `ChartPicture(chart, alt, height: 56 phone / 64
 iPad)`.
 
-- `linkLabel`: `{heading}: {value} {unit} {note}. Open {tracker name}`.
+- `linkLabel`: `{heading}. Open {tracker name}` when the chart's heading is
+  not the tracker's name (`Weekly distance. Open Run`); none when it is
+  (the title names it). The figures are left to the tile's own words.
 - A chart whose tracker was deleted: grey, no target, note `Its tracker was
   deleted. Edit the chart to pick another, or remove it.`
 - `widgetTile` words: meta `Each day` (line) / `Each day|week|month|year`
@@ -796,7 +1003,13 @@ iPad)`.
   or week. Edit the chart to pick another figure.`; `alt` (the picture's
   text): `Line of each day over {scope}: from {a} to {b}, goal {g}`, `{Each
   week}, {total}: {label} {value}, …. Goal {g}`, `Calendar of {n} weeks: {k}
-  of {d} days logged, the most {top} in a day`, `Nothing logged yet`.
+  of {d} days logged, the most {top} in a day` (the `, the most …` tail
+  only when something was logged and the busiest day's figure is not 1:
+  "the most 1 entries in a day" says nothing "days logged" doesn't),
+  `Nothing logged yet`. Vectors (node, the fixture at 18 October 2026, a
+  90-day calendar): Garden log (one note a day at most) `Calendar of 13
+  weeks: 15 of 91 days logged`; Run `Calendar of 13 weeks: 23 of 91 days
+  logged, the most 10 km in a day`.
 
 ### 5.5 Arrange (`ArrangeList.jsx`)
 
@@ -819,8 +1032,15 @@ Body (`chartPickList`: live trackers of a chartable kind, number, time,
 list, dataset, by name; a space tracker is listed so the sheet can say why
 not):
 
-1. No chartable tracker: `No tracker can be charted yet. Make one that logs
-   a number, a time, a note or a row, and chart it here.` (no other body).
+1. No chartable tracker (no other body; when adding, the foot is only
+   `Cancel`):
+   when every tracker that could be charted is archived
+   (`Dashboard.archivedChartable(trackers) > 0`), `Every tracker is
+   archived. Unarchive one to chart it.` if every tracker you have is
+   archived, else `Your trackers that log a number, a time, a note or a row
+   are archived. Unarchive one to chart it.`; otherwise `No tracker can be
+   charted yet. Make one that logs a number, a time, a note or a row, and
+   chart it here.`
 2. The live picture (group labelled `How the chart will look`): a
    `WidgetTileView(preview: true)` of the draft, when there is no refusal.
 3. Editing a saved chart of a tracker that may be posted: `Share to
@@ -858,12 +1078,13 @@ not):
      chart: checkbox `Show the goal line`;
    - `ConceptField(label: "Name", note: "optional", placeholder: {tracker
      name} or "Chart", maxLength: 200)`.
-7. A save error (alert line, announced): the thrown message or `That did
-   not save. Try again.`
+7. A save error (alert line, announced): always `That didn’t save. Try
+   again.` (plain words, never the thrown message, spec §10.5).
 
 Foot: editing: `Remove` (secondary, → §5.3 remove) and `Save` (primary
-full, busy `Saving`); adding: `Cancel` and `Add the chart` (busy `Adding`).
-Disabled with no tracker or a refusal. Save: `draftFields(draft, tracker)`;
+full, busy `Saving`); adding: `Cancel` and `Add the chart` (busy `Adding`),
+the latter left out when nothing can be charted (item 1). Disabled with no
+tracker or a refusal. Save: `draftFields(draft, tracker)`;
 an edit that clears the name writes `title: ""` (the tracker's name shows).
 `createWidget` or `updateWidget` returning nil keeps the sheet open (the
 store toasted). The sheet opens (each time `open`/the widget changes) on
@@ -933,18 +1154,39 @@ main action with a quick pick.
 Reached from a list row, a tile (phone), the inspector's `Open {name}’s
 page`, Home, a feed card, a notification, a deep or universal link
 (`/profile/:actor/:nsid/:rkey`, the `/space/…` form), the reconcile toast,
-and the App Intents "Open tracker". `TrackerRouteView(uri: String?, suffix:
-.none | .history | .log, focus: .none | .reconcile)` decides:
+and the App Intents "Open tracker". `TrackerRouteView(uri: String?,
+uriStatus: RecordUriState.Status, retryUri:, suffix: .none | .history |
+.log, focus: .none | .reconcile)` decides, signed in (signed out it is
+§9.4's public page, before the store is ever looked in: signed out the store
+never starts):
 
 | Condition | Shows |
 |---|---|
-| `uri == nil` (a handle in the link still resolving) | **Waiting**: a sub-page titled `Tracker`, back to `Trackers`, a `Loading` labelled `Loading the tracker` with three skeleton lines |
-| not in the store, not your repo | `RemoteTrackerView(uri)` (§9) |
-| not in the store, yours, `status == .ready` and this session's load answered (`settledAt`) | **Gone**: `EmptyState(title: "This tracker is gone", message: "It may have been deleted, here or on another device.")` with `All trackers` (secondary → Trackers) |
-| not in the store, yours, ready, offline | **Gone, offline** (announced): `This tracker isn't on this device yet` / `It needs a connection to load. It will open once you are back online.` with `All trackers` |
-| otherwise not in the store | Waiting |
-| `suffix == .history` | **History page**: sub-page titled `History`, back to the tracker (its name), `FullHistoryView` (§7.5) |
+| `uri == nil`, status `.resolving` (a handle in the link), or `.ready` before the uri arrives | **Skeleton**: `TrackerSkeleton(back: Trackers)` (§7.10) |
+| `uri == nil`, status `.missing` | **Unresolved** (announced): a sub-page titled `Tracker`, back to `Trackers`, `MissingRecordView(why: .gone, title: "No account has that handle", live)`, message `The link may be mistyped, or the handle may have changed.`, with `All trackers` (secondary, small → Trackers) |
+| `uri == nil`, status `.offline` | Unresolved: `MissingRecordView(why: .offline, title: "This tracker needs a connection")`, message `It opens once you’re back online.`, no action |
+| `uri == nil`, status `.failed` | Unresolved: `MissingRecordView(why: .failed, title: "This tracker didn’t load", onRetry: retryUri)` (`FAILED_LINE`, Try again asks the lookup again) |
+| not in the store, not your repo (`isMine`) | `RemoteTrackerView(uri)` (§9) |
+| not in the store, yours, and in `store.refused` (02's `wasRefused`) | **Not saved** (announced): `MissingRecordView(why: .refused, title: "This tracker wasn’t saved")`, message `The server refused it, so it isn’t in your account. Make it again.`, with `New tracker` (secondary, small → `openCreate()`); `.refusedCard(uri:active: true)` claims the refusal and takes down the made toast (§1.5). Checked before the reasons below, even while the load is out |
+| not in the store, yours, `missingState == .gone` (a whole load came back without it) | **Gone**: `MissingRecordView(why: .gone, title: "This tracker is gone")`, message `It may have been deleted, here or on another device.`, with `All trackers`; announced only when it replaced the skeleton |
+| not in the store, yours, `.offline` | **Not on this device** (announced): title `This tracker isn’t on this device yet`, message `It needs a connection to load. It will open once you are back online.`, with `All trackers` |
+| not in the store, yours, `.failed` (the load came back failed or partial) | **Didn't load** (announced): title `This tracker didn’t load`, `FAILED_LINE`, Try again (the store's refresh), then `All trackers` |
+| not in the store, yours, `.wait` | Skeleton |
+| `suffix == .history` | **History page** (§7.5) |
 | else | `TrackerPageView` |
+
+Every state but the skeleton is a sub-page titled `Tracker` with the way
+back to `Trackers`, its card in the state column. While one of yours isn't
+here and `status == .error`, the route registers with `LoadErrorCenter`
+(§1.5). Words: the web's `GONE_TITLE`, `GONE_LINE` and `UNRESOLVED`
+(`Tracker.jsx`).
+
+**The History page**: navigation title `History`, whose accessibility label
+is `History, {name}` (the web's h1 draws `History` and a reader hears
+`History, Run`; its tab reads `History, Run · [App name]`); the way back is
+the tracker (its name). Over `FullHistoryView` (§7.5) sits the load line
+with `stale: "This history may be out of date."`, shown only once
+`status == .ready` (a refresh that failed).
 
 `suffix == .log`: once the tracker is known, open the log sheet
 (`OverlayCenter.openLogSheet(trackerUri:)`) one time and replace the route
@@ -965,8 +1207,13 @@ scroll it into view, once per arrival.
    block from `heroModel` (§7.6): label (`This week`), value (`14.1`), unit
    (`of 20 km`), the on-solid progress bar, the note (`5.9 km to go this
    week.`).
-2. **`SolidPanel`** rising 24 pt over the band: `TrackerBodyView(history:
-   true, conflicts: true)` (§7.3).
+2. **`SolidPanel`** rising 24 pt over the band: first the load line
+   (`LoadNoticeView`, §1.5) with `stale: "These figures may be out of
+   date."`, computed only once `status == .ready` (so it speaks only after
+   a refresh that failed; a failed first load is the app's toast) with
+   `total: 1`; then `TrackerBodyView(history: true, conflicts: true)`
+   (§7.3). iPad puts the same line first in the panel, above the double
+   stops and the foot.
 3. **The foot as the page's bottom bar** (when there is a main action, a
    quick pick or a reason): pinned with `.safeAreaInset(edge: .bottom)`,
    `page` background, a hairline on top, padding 12/16 and bottom max(30,
@@ -1036,6 +1283,12 @@ section titles become 14/20 at 700 `dim` and lose their 44 pt head):
   toggle `{n} day(s) done`; rating `Average {3.3} · {n} day(s)`; a count, a
   counted source or a summed goal `{47.6 km} · {n} day(s)`; else `Average
   {71.4 kg} · {n} day(s)`.
+- A tracker with nothing ever logged (no entry with a date) prints no month
+  meta at all (`""`): the head and the history already say so (one fact,
+  one place). A tracker with history but nothing this month still reads its
+  empty words. Vectors (node, fixture Run at 18 Oct 2026): no entries →
+  `""`; one entry on 2 Sep → `Nothing yet`; the fixture's entries →
+  `47.6 km · 7 days`.
 
 #### 7.3.2 About rows (`AboutRows`; D6 "Asked in · Goal · Who can see it")
 
@@ -1066,20 +1319,30 @@ A row (8 apart): the quick pick at its natural width, then the main action
 |---|---|---|---|
 | archived | `Unarchive` → `store.toggleArchive(t)` | none | (`Archived. Unarchive it to log again.`, not shown since main exists) |
 | number, connected | none | none | `It logs itself, so there’s nothing to log by hand.` |
-| time | `Start` / `Stop` | `Add past` (secondary, label `Add a past session to {name}`) | |
+| time | `Start` / `Stop` | `Add past` (secondary, label `Add past session for {name}`) | |
 | list | `Pick one` (choice) / `Write an entry` (composer) / `Add a note` (note) → log sheet | none | |
-| dataset | `Log {name}` → log sheet | `Same again` (label `Log the same as {Thursday} again` / `… last time again`) when there is a last session | |
+| dataset | `Log {name}` → log sheet | `Same again` (label `Same again: {Thursday}’s session` / `Same again: the last session` when the last session has no date) when there is a last session | |
 | game | `Log a match` (only when archived falls through; otherwise GameFoot) | | |
-| project | `Mark {next step} done` (`Mark the next step done`) → `store.toggleMilestone(t, id)`; the next is the first undone **manual** step | none | `Add steps in settings.` (no steps); nothing when every manual step is done |
+| project | `Mark {next step} done` (`Mark the next step done`) → `store.toggleMilestone(t, id)`; the next is the first undone **manual** step | none | none: with no steps, or every step done or linked, there is no foot (the page's Steps section, with its Add a step field, is the way on) |
 | number · rating | `Rate {name}` → log sheet | none | |
-| number · toggle | `Log {name}` → log sheet | `Mark done` / `Done` (`Pick`, `selected` = done today; label `Mark {name} done today` / `{name}, done today. Undo`) → `tapToggle` | |
+| number · toggle | `Log {name}` → log sheet | `Mark done` / `Done` (`Pick`; label `Mark done: {name} today` / `Done: {name} today. Undo`) → `tapToggle`. Its word changes, so it is **not** a toggle button: no `.isToggle`, no `.isSelected`; done today keeps the chosen look (a 2 pt inset `l.ink` ring, the web's `data-done`) | |
 | number · counter | `Log {name}` | `+{step}` (label `Add {step} to {name}`) → `stepCounter(t, toStored(step, scale) || 1)` | |
 | number · amount (`value`, or a legacy `timer` input) with a preset | `Log {name}` | the first preset **that has a value** (`presets.first { $0.value != nil }`): its label, else `5 km` / `+5 km` (an `add` preset) → `presetWrite`: a summed reach goal (or an `add` preset) adds to today, else sets today; label `Add {5 km} to {name} today` / `Log {5 km} for {name} today` | |
 | number · amount without presets | `Log {name}` | none | |
 
 D6 draws the main action as "Log a run"; the build says `Log {name}`
-("Log Run"). Keep the build's words unless the owner decides otherwise
-(§12, open questions).
+("Log Run"), and the owner decided it stays (2026-10-20, spec §5: a
+free-text name doesn't make a verb phrase).
+
+Vectors (node, the fixture at 18 Oct 2026 20:20): Reading's quick →
+`{ kind: "sheet", label: "Add past", ariaLabel: "Add past session for
+Reading" }`; Strength's → `{ kind: "repeat", label: "Same again",
+ariaLabel: "Same again: Thursday’s session" }`; Stretch not done →
+`{ label: "Mark done", ariaLabel: "Mark done: Stretch today", pressed:
+false }`, done → `{ label: "Done", ariaLabel: "Done: Stretch today. Undo",
+pressed: true }`; Kitchen reno → main `Mark Splashback done`; a project
+with no steps, or with every step done → `{ main: nil, quick: nil, reason:
+"" }`.
 
 After a preset: toast `Added {5 km} to {name}` / `Logged {5 km} for
 {name}` (success, 2.5 s). After `Same again`: `addRow(t, fields:)` for each
@@ -1088,7 +1351,8 @@ of the last session's rows, then toast `Logged the same row again` /
 in the foot, `This tracker` in the model.
 
 Rendering: a `sheet` quick pick is a secondary `Button`; every other quick
-pick is a `Pick(color:, size: .lg/.md, selected:)`. With no main and no
+pick is a `Pick(color:, size: .lg/.md)` (the yes/no's done look above, not
+`selected:`). With no main and no
 quick: the reason as a 14/20 at 600 `dim` line, or nothing. At AX sizes
 the row becomes a column (`ViewThatFits`). Haptics: `.impact(.light)` on
 a quick pick; the store's own `haptic()` calls for toggle, step and
@@ -1112,8 +1376,14 @@ milestone (file 10 §5.7).
   `In play · 73–73`), the note (15/21 regular `ink2`, keeps line breaks; cut
   at 120 with `…` in the inspector), a flag (`Imported` / `Automatic`, 12 at
   700 `dim`) and the photos (not in the inspector; §7.7); then, on the page,
-  a `MoreMenu(label: "Change the entry from {day}")` with `Edit` and
-  `Delete`.
+  a `MoreMenu(label: "Change the entry from {day}{, at}")` with `Edit` and
+  `Delete`. `at` (`historyItems`' new field) is the `HH:MM` that tells two
+  entries of a day apart (`startedAt`, else `createdAt`), empty for a
+  number (one entry a day): `Change the entry from Thu 15, 20:41`, `Change
+  the entry from Yesterday`. Vectors (node, fixture): Run's first three
+  `at` are `""` (`Yesterday`, `Thu 15`, `Sun 11`); Reading `Today` `17:30`
+  and `12:35` (its line shows no `time`, the reading carries it); Strength
+  `Thu 15` `20:41` and `20:40`, whose `time` equals `at`.
 - `Edit` is offered only when the tracker takes hand logs
   (`refusalFor(t) == ""`: not archived, not connected, not a project) and
   opens the log sheet on that entry (`openLogSheet(trackerUri:, date:,
@@ -1125,14 +1395,25 @@ milestone (file 10 §5.7).
   `deleteListEntry`, dataset `deleteRow`, game `deleteGameSession`. An
   entry with photos asks first (`DeletePhotosSheet`, §8.2) and has no Undo:
   toast `Entry and its photo deleted` / `Entry and its {n} photos deleted`
-  (info). Otherwise toast `Entry deleted` (info, 6 s) with `Undo` →
+  (info). `deleteEntry` itself refuses such an entry when no confirm is
+  passed (returns false, writes nothing), so no caller can delete photos
+  without asking (vectors, node: two photos, no confirm → false, no call;
+  confirm answering false → false; answering true → deletes and toasts
+  `Entry and its 2 photos deleted`, info). Otherwise toast `Entry deleted`
+  (info, 6 s) with `Undo` →
   `store.restoreEntry(t, entry)`. Toast only once the entry is really gone
   (the store refuses some deletes quietly). Afterwards VoiceOver focus goes
   to the menu of the row now in its place, else the one before, else the
   section heading.
 - **Full history** (`…/history`): section title `{n} entry` / `{n}
   entries`, 50 at a time, then `Show older entries` (secondary sm, +50).
-  A list tracker's full history is its journal in full (§8.2).
+  After `Show older entries` focus moves to the first newly shown row: its
+  menu, else the row itself (the web's `focusRow.js#focusRowAt`; the last
+  page takes the button away, so focus would otherwise fall to nothing):
+  natively an `@AccessibilityFocusState` keyed by entry id, set once the new
+  rows are drawn. With no entries at all the page shows only the line
+  `Nothing logged yet.` (no `0 entries` section over it; the page's title
+  is History). A list tracker's full history is its journal in full (§8.2).
 - Native: `.swipeActions(edge: .trailing)` on each history row with
   `Delete` (destructive role, same call and toast) and `Edit`; keep the
   `MoreMenu` for VoiceOver discoverability (or expose both as
@@ -1183,6 +1464,12 @@ The image's accessibility label is its alt text (empty alt → hidden).
 
 - **Offline**: everything on the page that writes is OFF; photos need the
   network (alt text stands in); the sync words say `Offline`.
+- **A refresh that failed**: the figures shown are this device's copy, and
+  the panel's first line says `These figures may be out of date.` with Try
+  again (§7.2); the History page says `This history may be out of date.`
+- **One of yours that isn't here** (not saved, gone, not on this device,
+  didn't load) and **a handle that didn't resolve**: §7.1.
+- **Signed out**: §9.4.
 - **Archived**: description `Archived`; the foot is `Unarchive`; history
   rows keep `Delete` but lose `Edit`; time sessions lose their menu; steps
   are disabled; the match in play keeps its scorecard read only.
@@ -1196,10 +1483,28 @@ The image's accessibility label is its alt text (empty alt → hidden).
 - One `h1` (the name). Section titles are headers at `headingLevel` (h2 on
   the page, h3 in the inspector).
 - The month grid is one image element with its sentence; the about rows are
-  buttons with value; the foot's quick pick is a toggle when it is
-  `Done`/`Mark done`.
+  buttons with value; the foot's `Mark done` / `Done` is a plain button
+  whose label says what a press does (§7.4), not a toggle.
 - Running time is a timer (`.updatesFrequently`) whose label is spoken in
   words (§8.1).
+- The state cards and the load line are announced when they arrive; a Try
+  again replaced by what its retry brought hands VoiceOver focus to the
+  title (§1.5).
+
+### 7.10 The page while it loads (`TrackerSkeleton.jsx`)
+
+`TrackerSkeleton(back:, remote: false, label: "Loading the tracker")`: the
+page's own shape, so when the tracker lands only its colour and words
+change and nothing moves. A `SolidHero` with `color: grey` whose band takes
+the skeleton's neutrals (the label solid becomes `sunken`, on-solid `ink`):
+the back row, an empty glyph circle, the name as a block half the title's
+width and 24 pt tall (VoiceOver reads the h1 as `Tracker` until the name is
+known), and, for your own, the figure label as a 72 × 12 pt line and the
+value as a 120 × 48 pt block (radius 12). Someone else's (`remote: true`,
+§9) has no figure and an eyebrow line (150 × 12 pt) over the name. Under it
+the `SolidPanel` holds a `Loading` container labelled `label` with three
+`SkeletonRow`s. Used by §7.1 (the skeleton states), §9.2 (loading, and while
+the block read is out) and §9.4 (signed out, while the handle resolves).
 
 ---
 
@@ -1275,7 +1580,7 @@ The image's accessibility label is its alt text (empty alt → hidden).
    segmented first, plus the four-choice cap (TrackerKit `segmentsFit`
    keeps the rule testable; measure with the display font at 16 phone / 15
    iPad).
-2. A row: `Add past` (secondary, label `Add a past session to {name}`) →
+2. A row: `Add past` (secondary, label `Add past session for {name}`) →
    the log sheet's session form; then `Start` / `Stop` (`Button(.label)`
    full, play / stop icon, busy `Starting` / `Stopping`, label `Start
    {name}, {category}` / `Stop {name}`). Start writes the device's last
@@ -1295,9 +1600,11 @@ On a list tracker's page the History section is the **Journal**:
 - `SectionBlock(title: "Journal", meta: "{n} notes")` (`{n} entries`,
   `{n} picks`); on `…/history` the count is the title and the page holds 50.
 - Entries newest first, grouped by day (`journalDays`, 25 at a time):
-  each day a subsection with a header (h3) `Today`, `Yesterday`, or the
-  weekday and date in the user's locale (`Thursday 15 October`, plus the
-  year when not this year).
+  each day a heading (h3) `Today`, `Yesterday`, or the weekday and date in
+  the user's locale (`Thursday 15 October`, plus the year when not this
+  year) over its list. A day is not a labelled region of its own (no
+  container label per day: a landmark per day would crowd the rotor's
+  landmarks); its heading leads it (spec §8).
 - An entry: a head row with the time (`20:43`, 13 at 700 `dim`), the
   picked word as a `Chip(size: .sm)` in the tracker's colour (choice
   lists), and a `MoreMenu` labelled `Change {entry}` (or `More for
@@ -1322,7 +1629,9 @@ On a list tracker's page the History section is the **Journal**:
   before, else the section heading.
 - Empty: `Nothing written in {name} yet.` (`Nothing picked in {name}
   yet.` for a choice list; `this tracker` when nameless).
-- More: `Show older notes` (`entries`, `picks`), secondary sm, +25.
+- More: `Show older notes` (`entries`, `picks`), secondary sm, +25; after
+  it focus moves to the first older entry's menu, else the entry (as §7.5's
+  `Show older entries`).
 
 **`PhotoViewerSheet`** (a photo up close; a large sheet on phone, centred
 dialog on iPad):
@@ -1359,8 +1668,9 @@ only when there are steps and you can change them: editable, not archived,
 not the inspector). The count is the head's (`6 of 12`), so the section
 repeats no count.
 
-- No steps: `No steps yet. Add the first one.` (`No steps yet.` when you
-  can't change them).
+- No steps: when you can change them, no line at all (the head already
+  says `No steps yet.` and the Add a step field below is the way on: one
+  fact, one place); when you can't, `No steps yet.`
 - **The checklist** (`stepsModel`): a checkbox list (legend `Steps`,
   hidden), one row per step in order: label the title (`A step`), the line
   under it (`stepNote`), checked when done:
@@ -1507,8 +1817,8 @@ repeats no count.
 
 **`GameFootView`**:
 
-- No match in play: `Log a past one` (secondary, label `Log a match of
-  {name} you played`) → the log sheet's match form; `Start a match` (label
+- No match in play: `Log a past one` (secondary, label `Log a past one: a
+  match of {name}`) → the log sheet's match form; `Start a match` (label
   colour, full, busy `Starting`): solo starts at once; against someone it
   first drops a pending discard Undo and opens **`WhoSheet`**.
 - In play: when you pick results (`resultMode == "manual"`), `End the
@@ -1524,8 +1834,8 @@ repeats no count.
 
 **`WhoSheet`**: title `Start a match`; `ConceptField(label: "Who are you
 playing?", note: "optional", max 64, placeholder: the last opponent or "A
-name")` (focused on open except on touch, where VoiceOver lands on the
-title), Return submits; `Played before` with up to four recent opponents as
+name")` (the web focuses it on open only off touch; on iOS it never takes
+focus on open and VoiceOver lands on the title), Return submits; `Played before` with up to four recent opponents as
 a `PickGroup`; the privacy line (`privacyFor(t, "match")`): `{name} is
 public, so this match will be too.` / `{name} is off your profile, so this
 match is too. It can still be looked up.` / `{name} is in a private space,
@@ -1589,23 +1899,47 @@ only, with **Track this too** (D15) to make your own copy.
 
 ### 9.1 Reading it
 
-- Public (`useRemoteRecord`): `IdentityResolver.getRecordFromPds(did,
-  collection: nsid, rkey:)` (03-services; the web's
-  `utils/didResolver.js#getRecordFromPds`; PDS, unauthenticated; status
-  `idle → loading → ready | missing`, any throw is `missing`; idle while
-  `space` is set).
+- Public (`useRemoteRecord` → `RemoteRecordModel`):
+  `IdentityResolver.getRecordFromPds(did, collection: nsid, rkey:)`
+  (03-services; the web's `utils/didResolver.js#getRecordFromPds`; PDS,
+  unauthenticated), giving `{ record, status, busy, retry }` with status
+  `idle | loading | ready | offline | missing | failed`:
+  - `idle` (reads nothing) without all of did, nsid and rkey, or while
+    `space` is set;
+  - offline it starts no read (`offline` until it has one); coming back
+    online reads again without blanking what it shows;
+  - a throw is `missing` only when something answered no (05's
+    `TrackerPage.remoteReadFailure(e) == .missing`: the PDS has no such
+    record, the PLC directory has no such account or a tombstone, the
+    handle no longer resolves, a DID it can't resolve or with no PDS), and
+    `failed` when nothing answered (a network error, a 5xx, 408 or 429, a
+    timeout, a page that isn't JSON); a failed re-read leaves a record it
+    already read on screen;
+  - `retry()` reads again; while it runs the failed state stays on screen
+    with `busy` set, so the Try again that asked keeps focus;
+  - a record read for another address (the view reused) is never shown.
 - In a space (`useSpaceRecord`): `SpaceService.readAcrossMembers(space:,
   collections: [nsid], dids: [did])` (03-services; the backend's space
   credential, NET, `POST /spaces/read`), then the one record whose `did`,
-  `rkey` and collection match. Status `idle | loading | ready |
-  unavailable` (the page treats `unavailable` as `missing`); reasons
-  `unsupported`, `personal`, `offline`, `refused`, `signin`, `missing`
-  (answered without it), `partial` (a member's server didn't answer),
-  `error` (anything else, via `spaceReadReason`). It never reads where it
-  can't work (spaces off, someone else's personal space, offline), and a
-  record already read stays shown through a later `partial` or `error`.
+  `rkey` and collection match. `{ status, reason, record, busy, retry }`,
+  status `idle | loading | ready | unavailable` (the page treats
+  `unavailable` as `missing`); reasons `unsupported`, `personal`,
+  `offline`, `refused`, `signin`, `signedout` (nobody is signed in: said
+  at once, no read), `missing` (answered without it), `partial` (a
+  member's server didn't answer), `error` (anything else, via
+  `spaceReadReason`). It never reads where it can't work (signed out, spaces
+  off, someone else's personal space, offline), and a record already read
+  stays shown through a later `partial` or `error`. `retry()` reads again
+  after `error` or `partial`, keeping that answer on screen with `busy`
+  set.
+- **Blocks first** (13's port of `useBlockedBy(viewer, owner)`: `{ known,
+  blocked, iBlocked, failed, busy, retry }`; `known` at once for your own
+  tracker or with no viewer): a tracker that could be shown waits for the
+  block read, so a blocked pair never sees it meanwhile. Still out, the
+  page stays loading; failed, it says it didn't load (§9.2).
 - The way back: in one of your groups, the group (by its name, else
   `Group`); else the owner's profile (`Profile`); else Friends (`Friends`).
+  Signed out: §9.4.
 
 ### 9.2 States
 
@@ -1617,20 +1951,36 @@ only, with **Track this too** (D15) to make your own copy.
 - **They blocked you** (once the AppView can say): `This tracker isn’t
   available` (announced) / `You and this account can’t see each other’s
   check-ins, likes or replies here.`
-- **Loading**: `Loading the tracker` with three skeleton lines.
-- **Can't be shown** (announced): title `This tracker can't be shown`,
-  message: public: `It may have been deleted, or its owner’s server did not
-  answer. Try again later.`, offline `It needs a connection to load. Try
-  again once you are back online.`; in a space (`remoteSpaceWhy`):
-  `It’s kept in a private space, and private spaces aren’t available on this
-  account.` / `It’s kept in someone’s own private space, which only they can
-  open.` / `It’s kept in a private space. Opening it needs a connection.` /
-  `It’s kept in a private space, and only its members can open it. This
-  account isn’t one of them.` / `It’s kept in a private space. Sign in again
-  to open it.` / `It isn’t in the private space any more. Its owner may have
-  deleted it.` / `It’s kept in a private space, and its owner’s server didn’t
-  answer. Try again later.` / `It’s kept in a private space, and it couldn’t
-  be read just now. Try again later.`
+- **Loading** (status `idle` or `loading`, or a showable tracker whose
+  block read is still out): `TrackerSkeleton(remote: true)` (§7.10).
+- **Can't be shown**: a sub-page titled `Tracker` with one
+  `MissingRecordView`, always announced (it follows the loading page), whose
+  `why`, title and line are, first match wins:
+
+  | Case | `why` | Title | Line |
+  |---|---|---|---|
+  | the block read failed, offline | `.offline` | `This tracker needs a connection` | `It opens once you’re back online.` |
+  | the block read failed, online | `.failed` | `This tracker didn’t load` | `FAILED_LINE`; Try again reads the block read again |
+  | public, status `offline` | `.offline` | `This tracker needs a connection` | `It opens once you’re back online.` |
+  | public, status `failed` | `.failed` | `This tracker didn’t load` | `Its owner’s server didn’t answer. Try again in a moment.`; Try again → `retry()` (busy while it reads) |
+  | public, status `missing` | `.gone` | `This tracker is gone` | `It may have been deleted, or the link is wrong.` |
+  | public, read but not a tracker kind this app knows | `.gone` | `This tracker is gone` | `It isn’t a kind of tracker this app can show.` |
+  | space, reason `offline` | `.offline` | `This tracker needs a connection` | `remoteSpaceWhy(reason)` |
+  | space, reason `error` or `partial` | `.failed` | `This tracker didn’t load` | `remoteSpaceWhy(reason)`; Try again → the space read's `retry()` |
+  | space, any other reason | `.gone` | `This tracker can’t be shown` | `remoteSpaceWhy(reason)` |
+
+  `remoteSpaceWhy` (06): `unsupported` `It’s kept in a private space, and
+  private spaces aren’t available on this account.`; `personal` `It’s kept
+  in someone’s own private space, which only they can open.`; `offline`
+  `It’s kept in a private space. Opening it needs a connection.`;
+  `refused` `It’s kept in a private space, and only its members can open
+  it. This account isn’t one of them.`; `signin` `It’s kept in a private
+  space. Sign in again to open it.`; `signedout` `It’s kept in a private
+  space, which only its members can open once signed in.`; `missing` `It
+  isn’t in the private space any more. Its owner may have deleted it.`;
+  `partial` `It’s kept in a private space, and its owner’s server didn’t
+  answer. Try again later.`; anything else `It’s kept in a private space,
+  and it couldn’t be read just now. Try again later.`
 
 ### 9.3 The page
 
@@ -1648,14 +1998,82 @@ only, with **Track this too** (D15) to make your own copy.
   profile.
 - In a space: `PrivacyNote(kind: .space)` `Only the group’s members can ask
   for it.` + the not-encrypted sentence.
-- When a copy is allowed (public; or in a group you are in whose type takes
-  trackers): the line `Track this too makes your own copy: the same setup,
-  none of their entries.` (`… your own copy in this group: …` in a space)
-  and the primary `Track this too` (busy `Copying`):
-  `store.copyTracker(substrate, foreignCopy(value), source: {uri, did},
-  space: space ?? nil, visibility: space ? nil : defaultVisibility)`
-  (`foreignCopy` drops `share`, `engagement`, step links and done); toast
-  `{name} is in your trackers now` (success, 3 s); then open the copy.
+- **Once you track it** (one of your trackers names this one as its
+  `source`: `store.trackers.first { $0.value.source?.uri == uri }`): a
+  secondary `Tracking it` with a check icon (stroke 2.6), a link to your copy
+  (`openTracker(copy.uri)`), accessibility label `Tracking it. Open your
+  copy of {name}`; no line, no second copy.
+- Otherwise, when a copy is allowed (public; or in a group you are in whose
+  type takes trackers), the line and the primary `Track this too`. Until
+  the store's list of your trackers is known (05's
+  `OwnRecords.ownRecordsState(store, online:)`, the web's `useOwnRecords`),
+  no copy in it proves nothing, so the action holds, by 13's
+  `TrackThisToo.waits` (the port of `trackToo.js#TRACK_TOO_WAITS`):
+  - `.wait`: the line as below, the button busy with the busy label
+    `Loading your trackers`;
+  - `.failed` / `.offline`: the line becomes the reason (`Couldn’t load your
+    trackers, so whether you track this already isn’t known.` / `Your
+    trackers load when you’re back online, and then you can track this
+    too.`), the button stays focusable but holds (the `aria-disabled` rule),
+    and a press toasts that same sentence (info);
+  - `.known`: the line `Track this too makes your own copy: the same setup,
+    none of their entries.` (`Track this too makes your own copy in this
+    group: the same setup, none of their entries.` in a space) and the
+    button (busy `Copying`): `store.copyTracker(substrate,
+    foreignCopy(value), source: {uri, did}, space: space ?? nil,
+    visibility: space ? nil : defaultVisibility)` (`foreignCopy` drops
+    `share`, `engagement`, step links and done); toast `{name} is in your
+    trackers now.` (success, 3 s); then open the copy with the made toast
+    (`openTracker(uri, madeToast:)`, §1.2), so a copy the server refuses
+    says so on its page and this toast goes.
+
+### 9.4 Signed out (D-22; `Tracker.jsx#PublicTracker`, `RemoteTracker.jsx` with `useSignedOut`)
+
+Signed out (`\.isSignedOut`, 11), a tracker's permalink and its `/history`
+are public pages in 11's public layout (`PublicBar`, no tabs, no sidebar,
+no running clock, no sync words, no shortcuts). `TrackerRouteView` never
+looks in the store (it never starts without an account) and draws, for
+**every** tracker, the owner's own included:
+
+- `uri` known → `RemoteTrackerView(uri)` in its signed-out form below;
+  `/history` draws the same page (there is no public history list).
+- `uri == nil`, `.resolving` (or `.ready` before the uri) →
+  `TrackerSkeleton(remote: true)`.
+- `uri == nil`, `.missing` / `.offline` / `.failed` → §7.1's Unresolved
+  cards, except the way on: `.missing` offers `What is [App name]?`
+  (secondary, small → the landing; `AppInfo.name`) unless the back slot
+  already is that link (a phone opened cold with no owner to go back to),
+  and never `All trackers` (Trackers is not public); `.offline` and
+  `.failed` offer none (`.failed` keeps Try again).
+- Navigation title: the tracker's name once the page shows it, else
+  `Tracker` (the web's tab `{name} · [App name]` / `Tracker · [App name]`).
+
+**Back** (11's port of `nav.js#usePublicBack`, with the owner's profile as
+the parent `{ profile(did), "Profile" }`): pushed from another public page,
+Back pops; opened cold, the owner's profile replaces the page (`Profile`),
+and that profile then counts as the visit's first page. With no account
+behind a handle there is no parent: on a phone the back slot is the
+landing's link `What is [App name]?` (a text link, no chevron, carrying
+this address so the landing's Sign in still returns here); on iPad none
+(the bar's brand goes to the landing). Never Friends, Groups or Trackers.
+
+**The page** is §9.3 with everything that needs an account dropped:
+
+- eyebrow `{person}’s tracker` (06's `personWords`: the display name, else
+  `@handle`) once the owner's profile answers with either, else `Tracker`
+  (signed in it stays `Someone else's tracker`);
+- no back-row actions: no sync words, no `MoreMenu` (no report, no block)
+  and none of its sheets;
+- the About rows as signed in (`Whose it is` → their profile, a public
+  page);
+- no `Track this too`, no `Tracking it`, no line about copying;
+- the blocked states cannot arise (there is no viewer); the block read is
+  `known` at once.
+
+Nothing on it writes; the store's no-account guard (02's `noAccount`) would
+refuse any mutation in any case. A `/space/…` tracker link is not public:
+signed out it shows the sign-in (and `useSpaceRecord` answers `signedout`
+at once if reached).
 
 ---
 
@@ -1678,6 +2096,9 @@ fixed once you log says why. Not drawn; built from D8 to D10 and the rows.
   `Goal`, `Check-ins`, `Sharing`, `From another app`, `More`) with the
   tracker's name as the kicker and `Settings` as the way back; a lone
   section draws no section heading of its own (the page title names it).
+  Once the tracker is known the title's accessibility label adds its name:
+  `{title}, {name}` (`Settings, Run`, `Goal, Run`; the web draws the word
+  and reads one hidden run, and its tab says `Goal, Run · [App name]`).
 - `…/edit` and `…/edit/<section>` of one tracker share **one draft**: moving
   between them never asks to save. Natively: keep the
   `TrackerSettingsModel` on the stack entry of the whole page and pass it to
@@ -1686,16 +2107,44 @@ fixed once you log says why. Not drawn; built from D8 to D10 and the rows.
 
 ### 10.2 States
 
-- Loading (the store not ready, or this session's load still out for one
-  of yours): `Loading` labelled `Loading the settings`, six skeleton lines.
-- Yours, not on this device, offline: `EmptyState(icon: .offline, title:
-  "This tracker isn’t on this device yet", message: "Its settings need a
-  connection to load. They open once you’re back online.", live)` with
-  `Your trackers`.
+With no tracker in the store, first match wins (`why =
+TrackerPage.missingState(store, online:)`; "yours" is `isMine`):
+
+- A handle in the link that didn't resolve (`uri == nil`, 11's
+  `RecordUriState` not `.resolving` or `.ready`), announced:
+  - `.offline`: `MissingRecordView(why: .offline, title: "These settings
+    need a connection")`, message `They open once you’re back online.`;
+  - `.failed`: `MissingRecordView(why: .failed, title: "These settings
+    didn’t load", onRetry: retryUri)` (`FAILED_LINE`, Try again asks the
+    lookup again);
+  - `.missing`: `MissingRecordView(why: .gone, title: "No account has that
+    handle", live)`, message `The link may be mistyped, or the handle may
+    have changed.`, with `Your trackers` (secondary, small).
+- **Not saved** (yours, and in `store.refused`): `MissingRecordView(why:
+  .refused, title: "This tracker wasn’t saved")`, message `The server
+  refused it, so it isn’t in your account. Make it again.`, with `New
+  tracker` (secondary, small → `openCreate()`); `.refusedCard(uri:active:
+  true)` (§1.5).
+- Loading (the handle still resolving, the store `idle` or `loading`, or
+  yours with `why == .wait`): `Loading` labelled `Loading the settings`,
+  six skeleton lines.
+- Yours, `why == .offline`: `MissingRecordView(why: .offline, title: "This
+  tracker isn’t on this device yet")`, message `Its settings need a
+  connection to load. They open once you’re back online.`, with `Your
+  trackers` (announced).
+- Yours, `why == .failed`: `MissingRecordView(why: .failed, title: "These
+  settings didn’t load")` (`FAILED_LINE`, Try again: the store's refresh).
 - Not here: `EmptyState(icon: .alert, title: "These settings aren’t
   here")`, message `This tracker isn’t in your account any more. It may have
   been deleted, here or on another device.` (yours) or `Only your own
-  trackers have settings, and this one isn’t yours.`, with `Your trackers`.
+  trackers have settings, and this one isn’t yours.`, with `Your trackers`
+  (secondary, small).
+
+While yours isn't here and `status == .error`, the page registers with
+`LoadErrorCenter` (§1.5). With the tracker shown after a refresh that
+failed, the load line `These settings may be out of date.` (with Try
+again) sits over the sections, at most 640 pt wide, computed only once
+`status == .ready`.
 
 ### 10.3 Layout
 
@@ -1750,8 +2199,9 @@ In order:
 1. **How it's logged** (`HowLogged`; not for a project; not shown in New
    tracker's one page):
    - an unconnected number tracker with nothing logged:
-     `SelectMenu(label: "How it's logged", lead: "Logged as", look:
-     .outline)` with `Yes or no`, `A count`, `An amount`, `A rating`;
+     `SelectMenu(label: "Logged as", lead: "Logged as", look: .outline)`
+     (its name is its visible lead) with `Yes or no`, `A count`, `An
+     amount`, `A rating`;
      changing it drops the goal (rating seeds 1 to 5; anything but an amount
      resets the precision to whole numbers);
    - otherwise a read-only row `How it's logged` · `{Yes or no|A count|An
@@ -1817,7 +2267,9 @@ In order:
   The field takes up to 60 characters (40 + 20) so the `Up to 40
   characters.` error can show; Save cleans the list (`cleanCategories`:
   trimmed, clamped to 40 graphemes / 80 UTF-8 bytes, no blanks, no
-  repeats, at most 64). Return on the last non-blank row adds the next.
+  repeats, at most 64). Return on the last non-blank row adds the next. A
+  move keeps focus on the pressed button and announces `{name} moved to {i}
+  of {n}.` (polite; `{name}` the trimmed word, else `Category {k}`).
   Remove → toast `Removed {name}` (info, 6 s) with `Undo` (puts it back at
   its index unless one of that name is back), only for a non-blank row (a
   blank row goes silently).
@@ -1877,7 +2329,9 @@ else the field.
 Ordered list labelled `Steps`: per step `ConceptField(label: "Step {n}",
 maxLength: 200, placeholder: "Plan it" (first) / "Next step", hint: its
 line)` where the line is the linked line (`Linked to Run · 14.1 of 20 km`,
-`Linked to another tracker`) or `Done`; `Move {name} up/down`; a `MoreMenu
+`Linked to another tracker`) or `Done`; `Move {name} up/down` (a move
+keeps focus and announces `{title} moved to {i} of {n}.`, polite; `Step
+{k}` when untitled); a `MoreMenu
 (label: "More for {name}")`: `Link to a tracker` / `Change the link`,
 `Unlink it` (linked), separated `Remove` (toast `Removed {title}` / `Removed
 the step`, Undo). Return on the last named step adds one. Then `+ Add a
@@ -2089,8 +2543,9 @@ What it counted stays.`
    - reading: `Loading` labelled `Reading what's in your account` (two
      skeleton rows); offline with nothing: `You're offline, so what's in your
      account can't be listed. Type a collection name, or come back online.`;
-     failed: `Couldn't list what's in your account. Type a collection name,
-     or try again.` + `Try again`; empty: `Nothing from another app is in
+     failed: an error line (alert icon, ink, announced) `Couldn't list
+     what's in your account. Type a collection name, or try again.` +
+     `Try again`; empty: `Nothing from another app is in
      your account yet. If you use one, type its collection name.`; a
      search with no match: `Nothing matches. Type its collection name
      instead.`;
@@ -2118,7 +2573,8 @@ What it counted stays.`
    "A dot path for a field inside, like embed.external.uri.")` (error
    `Choose the field it reads`) and **Suggest fields** (secondary sm,
    search icon, busy `Reading a few {posts}`, disabled offline with `Needs a
-   connection`; failed: `Couldn't read your {posts}. Try again.`); once read,
+   connection`; failed: an error line with the alert icon, announced,
+   `Couldn't read your {posts}. Try again.`); once read,
    `Fields in your {posts}` as a two-column `PickGroup` of paths, or `No
    number fields in these {posts}.` / `No fields to count in these
    {posts}.`. A read sample also feeds field suggestions to every path field
@@ -2145,7 +2601,8 @@ What it counted stays.`
 5. **Preview** (heading `Preview`; a whole read of the collection, 450 ms
    after the draft settles, once it could be saved; NET):
    - offline: `The preview needs a connection. It counts once you're back
-     online.`; failed: `Couldn't read your {posts}.` + `Try again`;
+     online.`; failed: an error line with the alert icon, announced,
+     `Couldn't read your {posts}.` + `Try again`;
      reading: `Loading` `Reading your {posts}` with two skeleton lines and
      seven skeleton bars;
    - read (`previewWords`, announced politely): the headline `{12 posts}
@@ -2199,7 +2656,9 @@ form keeps its draft only while on screen).
 - `Duplicate` (secondary sm, busy `Copying`) →
   `store.copyTracker(substrate, {…value, name: copyName(name)}, source: nil,
   space: spaceOf(t))` (`{name} copy`, the name held to 95 graphemes); toast
-  `Made {Run copy}.`; then replace this page with the copy's page.
+  `Made {Run copy}.` (`Made a copy.` when the copy has no name); then
+  replace this page with the copy's page, carrying the made toast (§1.2) so
+  a copy the server refuses says so there and the toast goes.
 - `Archive` / `Unarchive` → `store.toggleArchive(t)`; toast `{name} is
   archived. Its history stays.` / `{name} is back in your trackers.`;
   archived adds `Archived: kept with its history, out of your lists and
@@ -2230,6 +2689,18 @@ form keeps its draft only while on screen).
   disabled) and merged milestones; then each check-in membership flip, each
   folder flip (`toggleFolderMember`) and a new folder (`createFolder(name:,
   members: [uri])`); reload the draft from the store; toast `Saved`.
+- **The stored tracker changing under the page** (a write the server
+  refused and the store reverted, another device's edit arriving with a
+  resync): while nothing is unsaved and no save runs, the draft follows it.
+  A re-read whose value and space are the same as the one the form was
+  loaded from only moves the baseline (every resync hands a new object);
+  a real change reads the form again, the same tracker's column rows
+  keeping their ids (05's `TrackerForm.keepRowIds(prev, next)`: a
+  dataset's `fields`, a game's `roundFields` and the `rollups`, matched by
+  stored key), so focus stays in the row it was in. When the re-read goal
+  differs from the draft's (`goalEquals`), the goal form starts over (the
+  web bumps `goalKey`, remounting `GoalFields`, which holds its own
+  figures). An unsaved edit is never overwritten.
 - Blockers (`settingsBlocker`): `Name it to save`; `Name every column that
   holds data`; `Name your column to save`, `Add a column to save`, `Name
   your score column to save`, `Add a score column to save`; `Make the top of
@@ -2270,7 +2741,10 @@ starts at the first step still to do (`reachableStep`).
 - **FocusBar**: phone: a close button (label `Cancel the new tracker`), a
   four-segment progress (label `New tracker progress`, value `Step {n} of
   4`), `{n} of 4`; iPad (DD4): `✕ Cancel` with an `Esc` hint · `New
-  tracker` · `{n} of 4`. The one page shows no step count.
+  tracker` · `{n} of 4`, the button's label still `Cancel the new tracker`
+  (it starts with the visible word) and the hint hidden from VoiceOver,
+  given instead as the button's `.keyboardShortcut(.escape)`. The one page
+  shows no step count.
 - **Phone**: the step's title (display 32/36 at 800; the screen's `h1`),
   the goal step's lede `Optional. You can change it any time.` (15/20 at
   500 `dim`), the step body (14 pt gaps), then a text button `Set everything
@@ -2295,15 +2769,29 @@ starts at the first step still to do (`reachableStep`).
   (300 to 360 pt, §11.6). Return in a field submits the step (Next/Create);
   Esc cancels.
 - Steps replace one another (no stack inside the cover); the system has no
-  back gesture inside a cover, so `Back` is the button.
+  back gesture inside a cover, so `Back` is the button. A step change moves
+  as a step (spec §3.5, the web's `step-forward` / `step-back`): the step's
+  content slides 32 pt the way it goes and fades through (`--dur-step`,
+  300 ms, the old step mostly gone before the new one shows), while the
+  FocusBar and the foot hold their place and crossfade only where they
+  change; under Reduce Motion it changes at once.
+  Natively an `.id(step)` on the step body with an asymmetric
+  `.transition` (`.move` plus `.opacity`) driven by the direction; not the
+  View Transitions API. Each step is a page (spec §8): the control that
+  moved on lets go, and VoiceOver focus lands on the new step's title (an
+  `@AccessibilityFocusState` on the h1 after the change).
 - **Leaving** once a kind is chosen (Cancel, Esc, swipe-down): a sheet
   `Leave without making {name}?` / `Leave without making it?`,
   description `What you've set up so far isn't kept.`, close label `Keep
   setting it up`, foot `Keep going` / `Leave`
   (`.interactiveDismissDisabled(hasDraft)` and the question on Cancel).
-- A blocked press shows the reason and moves focus: on details or the one
-  page to the source group (from another app, nothing chosen), to the
-  invalid connection field, else to `Name`.
+- A blocked press shows the reason and moves focus: with no kind chosen
+  yet (step 1, or the one page), to the first kind card, and the reason
+  describes the kind group (`.accessibilityHint` on it while held, the
+  web's `aria-describedby`); on details or the one page to the source group
+  (from another app, nothing chosen), to the invalid connection field, else
+  to `Name`. The reason line is always mounted (empty until a blocked
+  press) so its words are announced when they arrive.
 
 ### 11.3 Step 1, What kind (D7; `KindStep`, `KindGrid`)
 
@@ -2374,8 +2862,12 @@ starts at the first step still to do (`reachableStep`).
      `Only you, or a group you pick. It can't be moved out later. {not
      encrypted}` (with only your own space: `Only you. It can't be moved out
      later. {not encrypted}`); with groups, choosing it opens
-     `SelectMenu(label: "Which space", lead: "In")` with `Just you` and each
-     group by name (`A group`).
+     `SelectMenu(label: "In which space", lead: "In")` (the name starts with
+     its visible lead) with `Just you` and each group by name (`A group`).
+     `{not encrypted}` is `SpaceCopy.notEncrypted`, D-8's decided words: `A
+     space limits who can ask for the data. It isn’t encrypted: the server
+     that hosts your account, and any app you sign in to, can still read
+     it.`
   3. `EngagementChoice` (default marked; in a space `A tracker in a space
      can't be liked or replied to.`).
   4. `FolderChoice` (§10.4 step 6).
@@ -2385,7 +2877,8 @@ starts at the first step still to do (`reachableStep`).
   it's logged"), `Goal` (not a project), `Check-ins`, `Who can see it`
   (visibility and who can like and reply). A yes or no gets its habit goal as
   soon as it is chosen here. Blocker with nothing chosen: `Pick what it
-  tracks to continue`.
+  tracks to continue` (it wins over any other blocker while no kind is
+  chosen).
 
 ### 11.6 How it will look (`Preview.jsx`; `previewModel`, `autoPreviewTile`, `useTrackerSettingsPreview`)
 
@@ -2423,7 +2916,11 @@ The iPad rail (and the settings rail): heading `How it will look`.
      from another app before a preview `Fills in once it’s made`; rating
      `–` `this week` (line); timer `0m` `this week`; notes `Nothing written
      yet`; form `0` `this week` (`No rows yet`); game `0` `played`; project
-     `{d}` `of {n} steps` (step boxes).
+     `{d}` `of {n} steps` (step boxes), and with no steps yet the board's
+     own empty tile: no figure, no boxes, the note `No steps yet` (vectors,
+     node: Kitchen reno's draft → `{ value: "5", unit: "of 9 steps", chart:
+     "steps", steps: 9, done: 5 }`; with its steps removed → `{ value: "",
+     unit: "", note: "No steps yet", chart: "none" }`).
 
 ### 11.7 Create (`useCreateTracker.create`, `useTrackerDraft.submit`)
 
@@ -2441,20 +2938,29 @@ The iPad rail (and the settings rail): heading `How it will look`.
    for it (`toggleCheckinTracker`, fire and forget; never for one that logs
    itself).
 6. Toast `{name} is ready.` or `{name} is ready. Bring in the past from its
-   settings once you're back online.`; dismiss the cover and open the new
-   tracker's page on the Trackers tab (replacing, so Back lands on
-   Trackers). Haptic `.success`.
+   settings once you're back online.` (`Your tracker` when nameless);
+   dismiss the cover and open the new tracker's page on the Trackers tab
+   (replacing, so Back lands on Trackers), carrying the toast's id
+   (`openTracker(uri, madeToast:)`, §1.2). Haptic `.success`. If the server
+   then refuses the create for good, the page says `This tracker wasn’t
+   saved` (§7.1) and takes this toast down, and the store's dropped-write
+   toast leaves it out (it was claimed).
 
 ### 11.8 Accessibility
 
-- One `h1` per step (the step title); the FocusBar's progress is a
-  progress element with `Step {n} of 4`; the step list's current step has
-  `.isSelected`, done steps are buttons named `{title}, {value}`.
+- One `h1` per step (the step title), which takes VoiceOver focus after a
+  step change (§11.2); the FocusBar's progress is a progress element with
+  `Step {n} of 4`; the step list (label `Steps`) marks the current step
+  `.isSelected`; a done step is a button named `{title}: {value}. Change
+  it` (10's `StepList`, unchanged since the specs were written; this file
+  said `{title}, {value}`), and a step's number reads `Step {n}` (`Step {n},
+  done`) before its title.
 - Kind cards are radio buttons (`.isSelected`), labelled `{title},
   {description}`.
 - Steppers are adjustable (`.accessibilityAdjustableAction`) with their
   nudge labels as hints; segmented radios are pickers.
-- Errors are announced; the foot's reason line is a status.
+- Errors are announced; the foot's reason line is a status, always
+  mounted.
 
 ---
 
@@ -2530,19 +3036,25 @@ web copy.
 
 1. **Artboard vs build copy** (the build's words are specified above; ask
    the owner before changing): D6's foot `Log a run` vs the build's `Log
-   {name}` ("Log Run"); D6's month meta `47.6 km · 7 runs` vs `47.6 km · 7
+   {name}` ("Log Run"), now decided by the owner for the build's words
+   (2026-10-20, spec §5); D6's month meta `47.6 km · 7 runs` vs `47.6 km · 7
    days`; D5 draws `Arrange` on the default board, the build offers it only
    on custom boards; D10's `Leave both off to log it yourself.` vs the
    build's `Not in a check-in` row; D4 shows `Grouped by check-in ⌄` on the
    phone and the build matches.
-2. **Apostrophes**: a few build strings use a straight `'` where most use
-   `’` (`Your trackers didn't load`, `This tracker isn't on this device yet`,
-   `This tracker can't be shown`, `It's archived, so…`, `What you've set up
-   so far isn't kept.`, settings and connection lines). Recommend
-   normalising every user-visible string to `’` in the port; the check
-   scripts compare text, so record the change.
-3. **D-8 is open**: every space surface shows `SPACE_COPY.notEncrypted`
-   verbatim from one constant; ship whichever wording the owner picks.
+2. **Apostrophes**: a few build strings still use a straight `'` where most
+   use `’` (`Someone else's tracker`, `It's archived, so…`, `What you've set
+   up so far isn't kept.` (New group and New challenge have the curly
+   one), the settings leave and removal sheets, `A project's goal is …`,
+   and the connection lines). The P6.18 state words are curly now (`Your
+   trackers didn’t load`, `This tracker isn’t on this device yet`, `This
+   tracker can’t be shown`). Recommend normalising every user-visible
+   string to `’` in the port; the check scripts compare text, so record the
+   change.
+3. **D-8 is decided** (owner, 2026-10-20): every space surface shows
+   `SpaceCopy.notEncrypted` verbatim from one constant, now `A space limits
+   who can ask for the data. It isn’t encrypted: the server that hosts your
+   account, and any app you sign in to, can still read it.`
 4. **Space time trackers**: a clock on a space tracker must stay on the
    device (`isLocalClock`, the line `only on this device`), because the
    timer singleton is public (data-map §2.8). Projects in a space must not
@@ -2560,19 +3072,30 @@ web copy.
    stays alive in its tab, so it does not (documented in §10.11).
 10. **Folders in a space**: never offered; a group descriptor folder is never
     drawn as a folder.
+11. **D-22, signed out** (ruling for iOS: the port follows D-22): a
+    tracker's page and its `/history` render read only (§9.4); a board, a
+    folder, `…/log`, `…/edit`, New tracker and the `/space/…` form stay
+    behind the sign-in. Reached only by a link the app receives (I-7), so
+    built after the signed-in screens.
+12. **A failed load is never read as gone** (P6.18): every absence in this
+    slice (a tracker at its link, a linked board, a tracker's settings,
+    your copy for Track this too) waits for `missingState == .gone` or
+    `ownRecordsState == .known`; until then it waits, or says it didn't
+    load with Try again, or (offline) what it needs (§1.5).
+13. **Settings sections and motion**: the web draws no transition between
+    `…/edit` and `…/edit/<section>` (one screen, spec §3.5); natively a
+    section is its own stack entry (§10.1), so the system push stands. The
+    List | Board switch never moves (§1.3), as on the web.
 
 ### 12.4 Open questions for the coordinator
 
-- Should the iPad Trackers screen keep the List | Board switch in the header
-  (DD3) or move it to the toolbar as a native segmented `Picker` (Concept D
-  look is the custom `Segmented`; recommendation: keep `Segmented` in the
-  header).
-- Should a phone tile long-press open the inspector content as a sheet
-  (`.inspector` presents as a sheet in compact width)? The web opens the
-  page; recommendation: keep opening the page, offer the preview in the
-  context menu.
-- Health-backed trackers (12.2) need a data-model decision before the
-  create and settings screens can be finished for them.
+None left open. Closed since this file was written:
+
+- The iPad List | Board switch (header or toolbar) and a phone tile's
+  long-press: 00 C-64 (keep `Segmented` in the header; a tile tap opens the
+  page and the context menu offers the preview).
+- Health-backed trackers (§12.2): specified by 25 (00 C-95); §12.2's Health
+  bullets are 25's to word.
 
 ---
 

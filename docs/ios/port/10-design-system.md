@@ -22,7 +22,10 @@ D-8, D-12, D-14, D-17), `scripts/design/check-tokens.mjs`, `src/app/theme.js`,
 `src/screens/trackers/BoardTile.jsx`, `src/state/toastStore.js`,
 `src/app/effects/Toaster.jsx`, and the artboards D0a, D1, D2, D2b, D2c, D4,
 D4b, D5, D6, D7, D8, D9, D11, D13, D14, D16, DD1, DD2, DD3, DD5
-(`docs/design/artboards/png/`).
+(`docs/design/artboards/png/`). Written from web `80b1978`; brought up to web
+`71efad6` on 2026-11-22 (motion, the accessibility rules of spec §8, the
+signed-out read-only variants, the P7.2 icon and splash): the Update log at
+the end lists what changed and where it comes from.
 
 **Contents**
 
@@ -131,7 +134,8 @@ ios/
       Lists/        Avatar.swift  Chip.swift  ListRow.swift  RowIcon.swift  SectionBlock.swift
                     Disclosure.swift  PageHeader.swift  SolidHero.swift  BackLink.swift
                     EmptyState.swift  Skeleton.swift  PrivacyNote.swift
-      Overlays/     ToastView.swift  ToastCenter.swift  SheetScaffold.swift  MoreMenu.swift
+      Overlays/     ToastView.swift  SheetScaffold.swift  MoreMenu.swift
+                    (the queue, `ToastCenter`, is TrackerKit's: 00 §3.12, C-13)
       Charts/       MiniBars.swift  MiniLine.swift  DayBoxes.swift  Ring.swift  TrendLine.swift
                     MonthGrid.swift  HBar.swift  ProgressBar.swift  ChartAX.swift
       Data/         Tile.swift  TileSession.swift  TileQuote.swift  Ledger.swift  TrackerRow.swift
@@ -172,9 +176,13 @@ On the web:
   reads the fifteen `--l-*` roles. An absent or unknown label is grey. A
   component inherits its ancestor's label (a `Pick` inside a `CheckinCard`
   takes the card's colour with no prop).
-- `data-surface="dark"` (the check-in) re-points the focus ring to white and
-  the key-hint colours to dark keys; `data-surface="solid"` (a label solid)
-  makes the focus ring the on-solid colour.
+- `data-surface="dark"` (the check-in: its hero, its flow's page, which
+  `app/FocusLayout.jsx#FocusScreen` marks, and its FocusBar, queue, panels
+  and undo strip) re-points the focus ring to white and the key-hint colours
+  to dark keys; `data-surface="solid"` (a label solid) makes the focus ring
+  the on-solid colour. The sidebar's check-in button is drawn with the
+  `--checkin-sidebar*` tokens and sets no surface (`src/ui/README.md`,
+  Surfaces).
 - Naming rule: `color` is always a label id; `label` is always words a reader
   hears.
 
@@ -219,7 +227,10 @@ with `.trackerLabel(color)` on its root, so `nil` inherits.
 
 `SurfaceTone` replaces `data-surface`: `CheckinHero`, `CheckinCard`,
 `CheckinQueue`, `CheckinPanel`, `UndoStrip`, `FocusBar` (check-in variant) and
-`SolidHero` set it themselves. It changes three things: the keyboard focus
+`SolidHero` set it themselves, and the check-in cover's root (11, the native
+form of `FocusScreen`) sets `.environment(\.surfaceTone, .checkin)` for the
+whole flow page. `SidebarColumn`'s check-in button sets none (its focus tint
+stays ink, as on the web). It changes three things: the keyboard focus
 tint (`.tint(.white)` on `.checkin`, `.tint(label.palette.onSolid)` on
 `.solid`, `.tint(Palette.ink)` app-wide), the `KbdHint` colours, and which
 default colour a `bare` `IconButton` or `BackLink` inherits (they inherit
@@ -536,6 +547,7 @@ use):
 | `--shadow-card` `0 20px 40px rgba(0,0,0,.35)` | `.shadow(color: .black.opacity(0.35), radius: 20, y: 20)` (CSS blur ≈ 2 × SwiftUI radius) |
 | `--shadow-sheet` `0 -10px 40px` 20% / 50% | the system sheet shadow; for a custom panel `.shadow(color: .black.opacity(0.2 or 0.5), radius: 20, y: -10)` |
 | `--shadow-dialog` `0 20px 60px` `rgba(23,22,29,.24)` / `rgba(0,0,0,.6)` | `.shadow(color: …, radius: 30, y: 20)` (toasts, menus, iPad dialogs if custom) |
+| `--shadow-page` `-10px 0 40px` `rgba(0,0,0,.12)` / `rgba(0,0,0,.45)` (the page sliding in over the last on a phone, spec §3.5) | none: the native `NavigationStack` push draws its own edge shadow (§5.5), so no Swift token |
 | `--scrim` | the system dimming behind sheets; `Palette.scrim` only for a custom overlay |
 
 Name the shadow colours in `Palette` as themed tokens: `raisedShadow`
@@ -561,9 +573,39 @@ Name the shadow colours in `Palette` as themed tokens: `raisedShadow`
   bar is light on the dark page in both themes, without forcing the subtree's
   colour scheme (§3.1 pitfall).
 - Launch screen: `page` (`#FFFFFF` / `#131218`); set the UILaunchScreen
-  background colour to a named asset colour with both appearances (the one
-  place an asset colour is required).
-- App icon tint, accent colour: the app's accent is **ink** (`AccentColor` asset
+  background colour to a named asset colour with both appearances
+  (`LaunchBackground`, 00 §1.3 edit 4; asset colours are required where the
+  system reads a colour outside the code). **The web's installed-app splash
+  is the check-in ink `#17161D` in both themes** (P7.2: `vite.config.js`
+  `theme_color` and `background_color`, spec §10.6, architecture.md
+  "Theme"), because a web manifest takes one colour and a white splash on a
+  dark device is the worse jump. An asset colour set has an Any and a Dark
+  appearance, so iOS avoids both jumps by painting the page colour of the
+  appearance it launches in, and keeps `page`. The one case that still
+  jumps is an in-app Light or Dark override that differs from the system
+  appearance (the launch screen follows the system, `preferredColorScheme`
+  applies once the scene draws); the web has the same jump in one of the two
+  overrides.
+- **App icon** (P7.2; the master is `scripts/icons/icon-apple.svg`, the
+  web's iOS home-screen icon, `public/apple-touch-icon.png`): an opaque
+  square, the full-bleed tile in the check-in ink `#17161D` (`--checkin`,
+  light) with no rounding of its own (iOS rounds the corners and crops
+  nothing), a white dot centred with a diameter a third of the side (radius
+  side ÷ 6: 85.33 on 512, 170.67 on 1024), and its halo, white at 22%, out to
+  1.6 times the dot's radius (136.53 on 512, 273.07 on 1024). Flat: no
+  gradient, no shadow. It is the Concept D mark (`src/screens/auth/Brand.jsx`,
+  artboard D0a: an ink tile, a white dot about a third as wide, its soft
+  halo). Ship it as
+  one 1024×1024 PNG in `Assets.xcassets/AppIcon` rendered from that SVG (the
+  web's `scripts/icons/render-icons.mjs` renders the 180px PNG the same way),
+  or as a layered icon (the tile as the background layer, the dot and halo
+  as one foreground layer) so the system can draw its dark, tinted and clear
+  looks from layers **[unverified: the 27 SDK's layered icon format and how
+  it derives those looks were not checked]**. The tile is already ink, so a
+  dark look needs no other colour. The hex values live in the asset
+  catalogue and the SVG master, not in Swift, so §1's no-hex lint is
+  unaffected.
+- Accent colour: the app's accent is **ink** (`AccentColor` asset
   `#17161D` / `#F2F1F6`), never a brand hue. The system uses it for toggles,
   focus, links in `Text(markdown)`.
 
@@ -603,7 +645,8 @@ stack `[a, b]` means `a` over `b` (bottom opaque).
 
 Expanded, the list is **260 checks per theme, 520 in all** (the number
 `node scripts/design/check-tokens.mjs` prints; assert the same count so a
-dropped pair fails): 51 neutral text pairs, 11 per label × 7 = 77 label text
+dropped pair fails; run again at web `71efad6`: 520, all pass, and no colour
+token changed since `80b1978`): 51 neutral text pairs, 11 per label × 7 = 77 label text
 pairs, 27 check-in pairs, 21 neutral 3:1 pairs, 12 per label × 7 = 84 label
 3:1 pairs. A single translucent foreground is composited over the
 background it is measured on; the swatch row takes the larger of the solid's
@@ -766,7 +809,14 @@ scales:
   48 when it is a number) cap at `DynamicTypeSize.xxxLarge` with
   `.dynamicTypeSize(...DynamicTypeSize.xxxLarge)` on the number only, keep
   `.lineLimit(1)` and add `.minimumScaleFactor(0.5)`, so "1:06:12" or "14.1"
-  never wraps or clips. The words around them keep scaling.
+  never wraps or clips. The words around them keep scaling. The web has no
+  Dynamic Type and so no counterpart to these caps (spec §8 asks only that a
+  reading reflows at 320px, below); whether the caps stand is 00 §8 I-30.
+- A reading wraps rather than losing its end (spec §8, WCAG 1.4.10; on the
+  web at 320px, on iOS at any width or text size): TrackerRow's name and
+  subtitle take up to two lines each before a tail ellipsis
+  (`.lineLimit(2)`), and ListRow's title and subtitle wrap inside their
+  column (breaking a long word anywhere) and never run under the value.
 - Controls grow with their text: never fix a height where the web sets
   `min-height`; use `.frame(minHeight:)`. Fixed heights in the web
   (RatingInput 132/96, YesNo 132/104, Progress 5/6, ProgressBar 10/8, cells
@@ -862,7 +912,8 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 
 Literal sizes worth naming: Start button 60; check-in card foot buttons 44;
 card nudges 56 (page 52); Stepper nudges 48; rating answer 132 (page 96);
-YesNo answer 132 (page 104); TrackerRow row 58, action 64×44 (wide ≥76);
+YesNo answer 132 (page 104); TrackerRow row 58 (taller when its name or
+subtitle wraps), action 64×44 (wide ≥76);
 Disclosure row 52; ChoiceCard row min 62, tile min 92; Checkbox row 54;
 StepList row min 60 with a 30 disc; UndoStrip 48 (iPad 44); Progress segment 5
 (iPad 6); Ring 84 (phone tile 80) with an 8 stroke on an 80 box; queue dot 10;
@@ -881,12 +932,27 @@ neighbours: `zIndex(1)`).
 | Token | Value | SwiftUI |
 |---|---|---|
 | `--dur-card` | 220ms | the next check-in card slides in from the right: `Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.22)` |
-| `--dur-sheet` | 240ms | a sheet rises: use the system sheet animation (do not re-time it) |
-| `--dur-fade` | 120ms | the reduced-motion replacement: `.easeOut(duration: 0.12)` opacity only |
+| `--dur-sheet` | 240ms | a toast rises, a strip makes room, a sheet's scrim fades, the iPad dialog fades up (`Motion.sheet`; on iOS a toast's rise, §9.7) |
+| `--dur-rise` | 420ms | a sheet rises; a flow rises over the page (phone). iOS: the system's sheet and `fullScreenCover` presentation, never re-timed; `Motion.rise` only for a custom overlay |
+| `--dur-sink` | 280ms | a sheet or a flow goes back down. iOS: the system's dismissal; `Motion.sink` likewise |
+| `--dur-push` | 380ms | the next page slides in over the last (phone). iOS: the native `NavigationStack` push and pop; no Swift constant is applied |
+| `--dur-step` | 300ms | a flow's next step; a page shifts (web desktop). iOS: `Motion.step`, the step slide below |
+| `--dur-tab` | 160ms | another place: a crossfade. iOS: `Motion.tab`, below |
+| `--dur-fade` | 120ms | the reduced-motion replacement for the slides: `.easeOut(duration: 0.12)` opacity only |
 | `--dur-quick` | 120ms | press and hover feedback |
 | `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | `.timingCurve(0.2, 0.8, 0.2, 1, duration:)` |
 | `--ease-in-out` | `cubic-bezier(0.4, 0, 0.2, 1)` | `.timingCurve(0.4, 0, 0.2, 1, duration:)` |
+| `--ease-settle` | `cubic-bezier(0.32, 0.72, 0, 1)` | a sheet, a page or a step settling: fast, then a long soft stop. `.timingCurve(0.32, 0.72, 0, 1, duration:)` (`Motion.settle`) |
 | `--motion-slide` | 1, or 0 under reduced motion | `@Environment(\.accessibilityReduceMotion)` |
+
+Under reduced motion the web turns `--dur-card`, `--dur-sheet`, `--dur-rise`,
+`--dur-sink` and `--dur-step` into `--dur-fade` and `--motion-slide` into 0
+(`tokens.css`), so a slide becomes a fade and a sheet fades in place; page
+and step transitions don't start at all (`app/viewTransitions.js`); loops
+and smooth scrolling stop (`base.css`). `DesignMetrics` (TrackerKit) holds
+the same numbers as `Double` seconds: `card` 0.22, `sheet` 0.24, `rise`
+0.42, `sink` 0.28, `push` 0.38, `step` 0.30, `tab` 0.16, `fade` 0.12,
+`quick` 0.12, and the three curves' control points.
 
 - Card enter: insertion from 48pt to the right (`forward`) or left (`back`)
   with opacity 0 → 1 over 220ms ease-out. Implement it as an `AnyTransition`
@@ -899,7 +965,19 @@ neighbours: `zIndex(1)`).
   the swap wrapped in `withAnimation(reduceMotion ? .easeOut(duration: 0.12) :
   .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.22))`. Exit animation is the
   screen's (the web has none; on iOS the outgoing card may fade).
-- Dialog (iPad, if custom): from 12pt down and scale 0.98; exit fade 120ms.
+- Sheets (spec §3.5): on the web a sheet rises over 420ms and goes over
+  280ms on `--ease-settle`, solid all the way (no fade), its scrim fading
+  over 240ms; that is the web copying iOS's own sheet (`Sheet.module.css`),
+  so iOS keeps the native presentation and dismissal untouched. A sheet
+  that opens as another closes (that one's button opened it) takes the
+  closing one's scrim over, so the page behind keeps one dimness through the
+  swap (`Sheet.jsx`, `data-handoff`). On iOS, where one sheet hands off to
+  the next, present the second in the same presentation (swap the sheet's
+  content, re-measuring its detent) rather than dismissing and then
+  presenting, which would let the dimming dip and return; where the two are
+  different presentations, accept the system's sequence.
+- Dialog (iPad, if custom): fades up from 12pt and scale 0.98 over 240ms
+  ease-out; exits with a 120ms fade (scale 0.98).
 - Toast: rises 12pt with a fade over 240ms. Menu: 4pt drop, 120ms (native Menu
   does its own).
 - Button press: scale 0.98 (`scaleEffect(reduceMotion ? 1 : 0.98)`) plus a
@@ -913,6 +991,57 @@ neighbours: `zIndex(1)`).
 - Number changes (counts, the amount while dragging): `.contentTransition(
   .numericText(value:))`, off under reduce motion.
 - Progress segment colour change: 120ms fade.
+
+**Page and step transitions** (spec §3.5, P7.4). A route change moves by what
+it is. The web names the kind with the pure `app/pageTransition.js
+#transitionFor(from, to, { action, me })` and draws it with the View
+Transitions API (`app/viewTransitions.js`, `base.css`); the API is web
+mechanism and not ported. On iOS most kinds are what the navigation
+structure already does, so this file owns the rules and the mapping below,
+and 11's router applies them (which `AppRouter` mover runs for a path: push,
+pop, select a tab, present or dismiss a flow, or change nothing).
+
+| Kind | When (`transitionFor`) | Web | iOS |
+|---|---|---|---|
+| `forward` | a page further in (a tracker from Trackers, Settings from You, a tracker's History, someone's followers), and one flow to another (the check-in to its summary) | phone: the page slides in over the last from the right (380ms, `--ease-settle`) with `--shadow-page`, the last shifting a quarter left and dimming to 92%; desktop: a 32px shift with a crossfade (300ms) | a push on the tab's `NavigationStack` (iPad: the detail's), the system's slide at both sizes. The check-in to its summary (one cover, 11 §1.2): the summary comes in from the trailing edge, as a push on the cover's own stack or a content swap with `.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading))` |
+| `back` | Back (a history pop), up to a page this one sits under (a tracker's History to the tracker), or a place's own page from deeper in it (its tab or sidebar item pressed again) | the reverse of `forward` | a pop: the back button, the edge swipe, or the router shortening the path; pressing the current tab again pops that tab to its root (11) |
+| `tab` | another place's own page (the tab bar, the sidebar) | a 160ms crossfade on `--ease-in-out` at both sizes, never a slide | iPhone: `TabView`'s own switch. iPad: the detail column's root crossfades over `Motion.tab` (`.transition(.opacity)` on the detail root and `.animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.16), value: selection)`) **[unverified that `NavigationSplitView` animates its detail this way; if it does not, take the system's switch]**. Never a slide |
+| `present` | into a flow from a page: a check-in, New tracker, Start something together, New group (first run is drawn by the gate, not routed) | phone: rises from the bottom over the page (420ms), which dims to 90%, with `--shadow-sheet`; desktop: rises 24px as it fades in (300ms) | the `fullScreenCover` presentation (system timing) |
+| `dismiss` | out of a flow to a page | phone: falls away over the page (280ms), which brightens; desktop: falls 24px as it fades (300ms) | the cover's dismissal |
+| `step-forward`, `step-back` | New tracker's steps in their order (kind, `details`, `goal`, `who`, then `all`, the one-page form, counted as after them); first run's and Start something together's steps (`viewTransitions.js#stepTransition`) | the step fades through with a 32px slide the way it goes: the old step goes over 180ms (60% of 300) moving 32px the other way, the new one arrives over 300ms after a 45ms delay (15%) from 32px on its own side; the bar and the foot crossfade where they change (the count, Back, the primary's words); the step's box never morphs | `AnyTransition.stepSlide(_:)` (below) on the step's content keyed by `.id(step)`, inside the flow's cover; the FocusBar's count and the foot's changing words take `.contentTransition(.opacity)` |
+| none | the same screen: the same path, a query change (`/trackers?group=folder`), Trackers and its Board, a profile's three views, one tracker's settings sections | no transition; the screen moves its own parts | not a route change on iOS (a Segmented `.nav` switch, a profile's tabs, a settings section): no page transition |
+
+```swift
+extension AnyTransition {   // DesignSystem/Tokens/Metrics.swift, beside cardSlide
+    /// A flow's step: .trailing going forward, .leading going back (spec §3.5).
+    static func stepSlide(_ edge: Edge) -> AnyTransition {
+        let d: CGFloat = edge == .trailing ? 32 : -32
+        let settle = { (s: Double) in Animation.timingCurve(0.32, 0.72, 0, 1, duration: s) }
+        return .asymmetric(
+            insertion: .offset(x: d).combined(with: .opacity).animation(settle(0.30).delay(0.045)),
+            removal: .offset(x: -d).combined(with: .opacity).animation(settle(0.18)))
+    }
+}
+// stepContent.id(step).transition(reduceMotion ? .identity : .stepSlide(forward ? .trailing : .leading))
+// and the change inside withAnimation(reduceMotion ? nil : .timingCurve(0.32, 0.72, 0, 1, duration: 0.30))
+```
+
+The per-side animations attached with `AnyTransition.animation(_:)` are meant
+to override the transaction's; reviewed by eye, not run (SwiftUI does not
+build on Linux).
+
+Rules that hold for every kind:
+- The chrome holds still while the page moves: the tab bar, the sidebar, the
+  running clock strip and the toasts (on iOS the first two are system
+  chrome, the clock strip is a safe-area inset outside the stack's content,
+  and toasts draw in their own window, §9.7).
+- Reduce Motion: the native push, pop and cover follow the system's own
+  settings (Reduce Motion, Prefer Cross-Fade Transitions); never override
+  them. The app's own transitions read `accessibilityReduceMotion`: the
+  card slide becomes the 120ms fade, and the step slide and the place
+  crossfade run none (the web's page and step transitions don't start).
+- A screen whose code isn't loaded yet changes at once on the web; that is
+  web mechanism (lazy chunks) and has no iOS counterpart.
 
 ### 5.6 Press, hover and focus states
 
@@ -929,10 +1058,16 @@ system focus effect, tinted by `.tint` (ink app-wide, white on the check-in,
 on-solid on a solid). It replaces the web's ring (`--focus-w` 3px solid
 `--focus` at `--focus-offset` 2px, 5px outside the control, `:focus-visible`
 only), so `focusW`/`focusOffset` need no Swift constant. Where the web draws the ring round a larger element
-than the control (Tile, Standings row, FeedCard name, ChoiceCard, ChipRadio),
-make the larger element the focusable one (`.focusable()` on the container,
-inner buttons `.focusable(false)`) so the system halo lands where the web's
-ring does.
+than the control (Tile, Standings row, FeedCard's person: the avatar and the
+words, ChoiceCard, ChipRadio), make the larger element the focusable one
+(`.focusable()` on the container, inner buttons `.focusable(false)`) so the
+system halo lands where the web's ring does. Spec §8's two ring rules carry
+over: a ring is never cut by a clipping ancestor (do not `.clipped()` or
+`.clipShape` a container right at a focusable control's edge; where a row's
+text truncates, the row is the focusable element, as Standings and Tile
+are), and a ring is never drawn over the words next to it (FeedCard's name
+is ringed round its hit area, since round the name alone it would cut into
+the meta line).
 
 ### 5.7 Haptics
 
@@ -1006,7 +1141,12 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
   header, pushed sub-pages native back button (the system decides whether it
   shows the parent's title beside the chevron; VoiceOver names it either way,
   which covers BackLink's "Back to Friends") plus PageHeader's sub-page title,
-  and swipe-from-the-edge to go back comes with it.
+  and swipe-from-the-edge to go back comes with it. A page opened cold from a
+  link, with nothing under it in its stack, has no native back button: its
+  back slot is PageHeader's (or SolidHero's) back row, which 11 fills
+  (`app/nav.js#usePublicBack`: the owner's profile for a tracker or a
+  check-in; signed out on iPhone, for a profile or a challenge, "What is
+  [App name]?" to the landing, drawn as BackLink's `link` form, §9.6).
 - Sheets rise from the bottom: native `.sheet` with detents (§9.7).
 - Flow foot (New tracker, sheets): a bottom bar with 12/16/30 padding and a
   hairline on top holding the primary at 56pt and a secondary to its left:
@@ -1026,10 +1166,17 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
   with its primary pinned at the foot. Use SwiftUI's `.inspector(isPresented:)`
   (iPadOS 17+) with `.inspectorColumnWidth(340)`; it is the native form of
   exactly this pattern.
-- Focus mode (the check-in, New tracker): no sidebar. Present as
-  `.fullScreenCover` with a toolbar (way out, progress or title, step count).
-  The check-in centres its card between two 240pt side columns (queue,
-  context), hidden in compact width.
+- Focus mode (the check-in and its summary, New tracker, Start something
+  together, New group, and first run, which the gate draws rather than a
+  route; spec §4.2): no sidebar. Present as `.fullScreenCover` with a
+  toolbar (way out, progress or title, step count). The check-in centres its
+  card between two 240pt side columns (queue, context), hidden in compact
+  width.
+- Signed out (D-22, spec §4.2 and §6 "Signed-out public pages"): a public
+  page has neither tab bar nor sidebar, only one bar with the way in
+  (`PublicBar`, owned by 11): at the foot on iPhone, a banner with the brand
+  on iPad. The primitives draw no control that writes there because the
+  screens pass none (FeedCard's read-only figures, §9.10).
 
 ### 6.4 Page structure primitives
 
@@ -1037,7 +1184,7 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
 |---|---|
 | `PageBody({ wide })` | `PageBody { … }`: horizontal padding `gutter` (phone) or `mainPad` (iPad), `frame(maxWidth: wide ? .infinity : 1120 + 2 × mainPad)`, centred |
 | `PageColumns({ gap: 'md' 24 / 'lg' 32 })` | a custom `Layout` (or `ViewThatFits`) placing `MainColumn` (flex 999, min 560) and `Rail` (flex 1, 300 to 340) side by side, wrapping the rail below when the width is under 560 + gap + 300 |
-| `MainColumn` | `VStack(spacing: 16)` |
+| `MainColumn` (marked `data-column="main"`) | `VStack(spacing: 16)` that reports its frame in the window (`onGeometryChange`) for the iPad toast band (§9.7); one per screen |
 | `Rail({ label, hideOnPhone })` | `VStack(spacing: 16)` with `.accessibilityElement(children: .contain).accessibilityLabel(label)`; hidden in `phone` when `hideOnPhone` |
 
 ---
@@ -1151,23 +1298,28 @@ handedness).
 | heading levels, one `h1` | `.accessibilityAddTraits(.isHeader)` and `.accessibilityHeading(.h1…h3)`; exactly one `.h1` per screen (the PageHeader title, SolidHero title, the card question) |
 | `aria-pressed` toggle (ChipToggle, Pick alone, like, TrackerRow toggle, Tile action, YesNo) | `Toggle` with a custom style (gets `.isToggle` automatically) or a `Button` with `.accessibilityAddTraits(.isToggle)` and `.isSelected` when on |
 | `role="radio"` in a `radiogroup` (Segmented radio, PickGroup, Swatches, RatingInput, ChoiceCard radio, ChipRadio) | buttons with `.accessibilityAddTraits(.isSelected)` on the chosen one inside a container labelled with the group's name; or `.accessibilityRepresentation { Picker(label, selection:) { … } }` to give VoiceOver the native picker semantics |
-| `aria-current="page"` (nav) | native TabView/sidebar selection; for a custom nav Segmented, `.isSelected` |
+| `aria-current="page"` (nav) on a place's own page, `"true"` on its sub-pages (TabBar, Sidebar `currentSub`) | native TabView/sidebar selection, which stays on the place while one of its sub-pages is shown (the web draws both alike); `SidebarColumn` keeps `.isSelected` on the place there too; for a custom nav Segmented, `.isSelected` |
 | `aria-current="step"` (queue, StepList) / `"date"` (ledger today) / `"true"` (your standings row, selected tile) | `.isSelected` plus words in the value ("Now", "Today", "You") |
 | `role="slider"` (AmountInput number) | `.accessibilityElement()`, `.accessibilityLabel(label)`, `.accessibilityValue("5.9 km")`, `.accessibilityAdjustableAction { inc/dec by one step }` |
 | `role="spinbutton"` (CountInput, Stepper) | the same adjustable pattern on the figure; typing stays available via the text field |
 | `role="progressbar"` (Progress, ProgressBar with a label) | `.accessibilityElement()`, label ("Check-in progress"), value ("Question 3 of 6"); `ProgressView(value:)` semantics if drawn natively |
 | `role="img"` with a composed text (charts) | `.accessibilityElement(children: .ignore)`, `.accessibilityLabel(text)`; for MiniBars, MiniLine, TrendLine, Ring, HBar also `.accessibilityChartDescriptor(_:)` (audio graphs) |
 | `role="timer"` `aria-live="off"` (ClockFace) | label "Reading, 1 hour 6 minutes", `.accessibilityAddTraits(.updatesFrequently)`; never announce each second |
-| `role="status"` polite (UndoStrip, Loading, Empty `live`, CharCount near the limit, toasts) | `AccessibilityNotification.Announcement(text).post()` when the text changes (iOS 17); for errors an attributed announcement with `.accessibilitySpeechAnnouncementPriority(.high)` |
+| `role="status"` polite (UndoStrip, Loading, Empty `live`, CharCount near the limit, toasts), keyed on the web where the same words can come twice | `AccessibilityNotification.Announcement(text).post()` once per event (iOS 17), so the same words twice are heard twice with no key; for errors an attributed announcement with `.accessibilitySpeechAnnouncementPriority(.high)` |
 | `role="dialog"` `aria-modal` + focus trap + inert | native `.sheet` / `.fullScreenCover` (VoiceOver is confined to the presentation automatically) |
-| focus on open (`initialFocus`) / restore on close | `@AccessibilityFocusState` to move VoiceOver focus; `@FocusState` + `.defaultFocus` for the keyboard/text field; restoration is automatic for sheets |
+| focus on open (`initialFocus`) / restore on close | `@AccessibilityFocusState` to move VoiceOver focus; `@FocusState` + `.defaultFocus` for the keyboard/text field; restoration is automatic for sheets. When the opener has gone by the time a sheet closes (Join became Log Run), the web gives focus to `<main>` and the screen may move it to what took the opener's place: on iOS the screen sets `@AccessibilityFocusState` on that control, else on its h1, in the sheet's `onDismiss` |
+| `utils/mobileAutofocus.js` (a field focused on mount is blurred on a touch device unless the person's tap brought it into being, `data-tap-focus`) | not ported as a guard; its rule is kept: on a touch screen with no hardware keyboard, never take keyboard focus on appear (no `.defaultFocus` or `@FocusState` set on open), so the keyboard rises only on a tap; the exceptions are fields a tap just opened (AmountInput's typing field, the note "Add a note" opens, a name field New board or Rename opens, Find people's search). With a hardware keyboard the field may take focus on open |
 | `<table>` with row and column heads (Ledger) | one accessibility element per row with a composed label (§9.9 Ledger), plus a custom rotor per day if wanted |
-| `<nav>`, `<aside>`, `<main>`, landmarks | containers with `.accessibilityElement(children: .contain)` and a label; VoiceOver's rotor uses headers more than landmarks on iOS, so headings matter most |
-| `aria-disabled` (keeps focus, ignores presses) | `.disabled(true)` (VoiceOver says "dimmed" and still reaches it) |
+| `<nav>`, `<aside>`, `<main>`, landmarks | containers with `.accessibilityElement(children: .contain)` and a label; VoiceOver's rotor uses headers more than landmarks on iOS, so headings matter most. Landmarks are a page's few parts (spec §8): the headed groups that make up its rows (Settings' sections, a journal's days, Notifications' days) are headers over lists, not a labelled container each |
+| `aria-disabled` at a limit (keeps focus, ignores presses: a nudge at min or max, Log with an empty note) | `.disabled(true)` (VoiceOver says "dimmed" and still reaches it) |
+| `aria-disabled` on a held control whose press says why (Tile's held action, Post or Send offline: spec §10.5 "A control that needs a connection") | keep it enabled so the press reaches the screen, which says why; draw it held (dim words, no ring) and put the reason in its label or hint. `.disabled(true)` would swallow the press |
+| `aria-busy` (a busy Button, Tile's busy action) | the label kept, `.accessibilityValue(busyLabel)` ("Saving"), presses ignored |
+| `aria-keyshortcuts="Escape"` (FocusBar's exit on desktop) | `.keyboardShortcut(.cancelAction)` on the exit, which the system exposes |
+| `document.title`, "<the screen's h1> · [App name]" (`hooks/useDocumentTitle.js`) | not ported as a title. The h1 words become the screen's `.navigationTitle` even where the bar is hidden (it names the next page's back button); a screen whose h1 doesn't say where you are (Home, the check-in, its summary, first run) sets its own words (11 owns them) |
 | `aria-expanded` (Disclosure, replies inline) | `.accessibilityValue(open ? "Expanded" : "Collapsed")` on the toggle, or a native `DisclosureGroup` |
 | `aria-haspopup="menu"` | native `Menu` (VoiceOver says "button, menu") |
 | `title` tooltip (swatch name) | `.help("Brick")` (shows on iPad pointer hover) |
-| WCAG 2.5.3 visible words in the name ("Back to Friends") | keep the visible word in the label: "Back to Friends" |
+| WCAG 2.5.3 visible words in the name ("Back to Friends") | keep the visible word in the label: "Back to Friends". Spec §8: a name **starts** with the words the control shows, in the order they are drawn, and anything more follows them ("Level 9, Committed. 340 XP to 10.", "6 to go, Start Evening check-in"). Compose each such label as one Swift string, so the web's hidden-span artefacts (a space before a comma, "Water8 of 8") cannot arise. Where a name holds its visible words without starting with them (spec §10.25: a pick named "Add 5 km to Run today", a people-picker match), add `.accessibilityInputLabels([visible words, full name])` so Voice Control's "Tap 5 km" works |
 
 ### 8.2 Global rules (spec §8 on iOS)
 
@@ -1176,8 +1328,11 @@ handedness).
   Where the web grows a hit area with a pseudo-element (streak link 13pt above
   and below an 18pt line; UndoStrip buttons; Ledger row names to 37pt; FeedCard
   name over the avatar; Tile title over the whole tile; Standings row), use
-  `.contentShape` on the larger frame. The known exception carried over:
-  Ledger row-name links fill a 37pt row pitch (§12).
+  `.contentShape` on the larger frame. The one exception on the web: Ledger
+  row-name links fill DD1's 37px row pitch, kept on purpose (owner,
+  2026-10-20; spec §10.12, check-controls' `SMALL_OK`: "a pointer-first
+  desktop list"). iPad is touch-first, so the port's choice is 00 §8 I-30
+  (§12 item 3).
 - **Contrast**: text colours no lighter than `faint` (and `faint` only on
   page, canvas, surface, sunken); `iconDim` for icons only; control
   boundaries 3:1 (`lineField`). The tests in §3.7 enforce it.
@@ -1188,6 +1343,40 @@ handedness).
   where it helps, `.accessibilityRepresentation`.
 - **Live updates**: the undo strip, loading and in-place empty states, toasts
   and the character count announce through `AccessibilityNotification`.
+  Spec §8 lists what else changes out of sight and is said politely (the
+  screens own and post them; quoted from the JSX): a reply sent ("Reply
+  sent.", offline "Reply saved. It goes when you’re back online."), the
+  people picker ("6 people found",
+  "Mira Okafor added, 1 invited", "Mira Okafor removed"), Show older ("18
+  older check-ins"), a step or a category moved ("Fiction moved to 2 of
+  2."), a Next or Create held back ("Pick a kind to continue"), and the
+  join and unblock toasts ("You joined Autumn kilometres. Run counts for
+  it.", "Unblocked Mira Okafor.").
+- **Nothing drawn over the page hides a focused control** (spec §8, WCAG
+  2.4.11): the tab bar, the running clock strip, a page's own foot or sticky
+  Save, a toast that stays. On iOS each of those is a safe-area inset of the
+  scroll view (`.safeAreaInset(edge: .bottom)` for a foot and the clock
+  strip; the tab bar is the system's), so the content and the system's
+  scroll-to-focus clear them; a toast that stays adds its height the same
+  way while it is up (§9.7). The web's scroll-padding arithmetic
+  (`--tabbar-h`, `--toast-room`, `--toast-foot-room`, `app/useFocusClear.js`)
+  is web mechanism.
+- **Where focus goes** (spec §8; 11 applies these in the router and the
+  flows): a pushed screen starts VoiceOver at its top (the native default)
+  unless the screen put focus on a field; Back returns focus to the control
+  that opened the page left (`app/useRouteFocus.js`), else the screen's
+  top. A flow's step moves it on: New tracker to the new step's h1, first
+  run to the new step's heading, the check-in to the next question, which
+  carries "Question 3 of 6" (CheckinCard `position`, §9.11). Focus never
+  drops to nothing when what holds it goes: a sheet whose opener has gone
+  (§8.1), a toast that goes with focus in it (§9.7), a profile's Unblock
+  (focus to Follow; Undo, back to Unblock), Show older's last page (to the
+  first card it brought), a Try again whose card goes (to the screen's top).
+- **Toasts** (spec §8, WCAG 2.2.1): one waits while focus or the pointer is
+  in it and runs on with the time it had left; one with an action (Undo, See
+  it) is up at least 8s; none stays unless it stands for a state (§9.7).
+- **The skip link** and `.sr-focusable` are web only (iOS has no skip link);
+  so is spec §8's pitfall about hidden text in a horizontal scroller.
 - **Keyboard shortcuts** (iPad with a hardware keyboard): the check-in's 1 to
   5, ← (back), N (note), L (later), Esc (leave); Space starts a check-in from
   Home; N opens New tracker elsewhere; / focuses search. Implement with
@@ -1206,7 +1395,9 @@ handedness).
 - **Links in running text are underlined** (base.css `a:not([class])`, colour
   alone never marks a link): in `Text(markdown)` or an `AttributedString`, give
   link runs `.underlineStyle(.single)` as well as the accent colour.
-- **Reduced motion** respected everywhere (§5.5), including programmatic
+- **Reduced motion** respected everywhere (§5.5: slides become a 120ms
+  fade; step slides and the place crossfade don't run; native pushes and
+  covers follow the system), including programmatic
   scrolling: `withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(…) }`
   (base.css turns smooth scrolling off and caps every animation at one run).
   **Reduce Transparency**: the
@@ -1262,6 +1453,13 @@ Conventions for every primitive below:
 - **Disabled at a limit** (web: `aria-disabled`, keeps focus): `.disabled(true)`
   and no press feedback. Nudges at min/max, "Log" with an empty note, "Reply"
   with nothing typed.
+- **Held** (web: `aria-disabled`, keeps focus, and a press still calls the
+  handler so the screen can say why: Tile's `disabled` action, a control
+  that needs a connection, spec §10.5): stays enabled, drawn held, its
+  reason in its label or hint (§8.1).
+- **Read only when signed out** (D-22): a primitive never decides it; the
+  screen passes no write control (no `onToggle`, no reply field) or the
+  read-only form a primitive offers (FeedCard's figures, §9.10).
 
 ### 9.1 Foundations
 
@@ -1352,7 +1550,8 @@ The iPad panel for the selected tracker (DD3).
   28/24/24; head: icon (a RowIcon), title 26/30 display 800, actions (an Edit
   `secondary sm` button), a 44pt bare close; the body scrolls; the foot
   (`HStack(spacing: 8)`, 16 above) stays pinned: "5 km" `Pick lg` beside a
-  `label`-variant `md` Button "Log a run" (full).
+  `label`-variant `md` Button "Log Run" (full; DD3 draws "Log a run", spec
+  §5 below).
 - States: open with a tracker; closing returns selection to the board (the
   screen moves VoiceOver focus back to the tile that opened it).
 - Accessibility: container labelled by the title; `titleFocusable` →
@@ -1384,7 +1583,7 @@ The one button. D1, D4b, D7 to D16, DD4, DD5.
   |---|---|---|---|---|
   | `primary` | `ink` | `onInk` | | the one per screen (Next, Join, Start on a light page) |
   | `secondary` | `fill` | `ink` (lg/md at 18pt, 700) | | Back, Cancel, Invite |
-  | `label` | `l.solid` | `l.onSolid` | `solidRing` | "Log a run", "Log 5.9 km" on a page, Join on a promo |
+  | `label` | `l.solid` | `l.onSolid` | `solidRing` | "Log Run", "Log 5.9 km" on a page, Join on a promo |
   | `onDark` | `checkinOn` (white) | `checkinOnInk` | | Start on the check-in |
   | `onSolid` | `white` | `l.onWhite` | | D2b "Log 5.9 km" on a card |
   | `onSolidOutline` | clear | `l.onSolid` (text face) | 1.5pt `l.onSolidLine` inner | D2c "Change it first" |
@@ -1412,6 +1611,10 @@ The one button. D1, D4b, D7 to D16, DD4, DD5.
   "busy" state via `.accessibilityValue(busyLabel)`.
 - Accessibility: a native `Button`; icons hidden; the `kbd` hint hidden. Haptic
   `.impact(weight: .light)` on primary log actions (the screen decides).
+- Copy (spec §5, owner 2026-10-20): a tracker's main action reads "Log" and
+  the tracker's name as typed ("Log Run", "Log Water"), not the artboards'
+  verb phrase ("Log a run"): a free-text name doesn't make one. The screens
+  compose it; the primitive takes the words.
 
 #### IconButton (`IconButton.jsx`)
 A round button with an icon and no words. D1 bell, D11 search and invite, D4b
@@ -1493,7 +1696,8 @@ DD5.
   between positions with `matchedGeometryEffect` (fade under reduce motion).
 - Known gap carried over: the raised segment on its track is low contrast
   (1.13:1 light, 1.29:1 dark); the other cues are weight 800 and `dim`→`ink`.
-  Owner decision pending (§12).
+  Still open on the web at `71efad6` (spec §10.20 and §10.25: the P7.3 pass
+  left it to the owner); the port's choice is 00 §8 I-30 (§12 item 2).
 
 #### ChoiceCard, ChoiceGroup (`ChoiceCard.jsx`)
 A radio or checkbox inside a light card; the one selection style for cards.
@@ -1800,7 +2004,12 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
   without trailing). Rules: 1pt `rule` under each row but the last. Hover
   `sunken`; `current` (the tracker in the inspector) `fillOn` and `.isSelected`.
   Card variant (D1 "3 people checked in today", D16 "12 badges"): radius 20, a
-  1.5pt `line` inner ring, min 56, padding 0 14, title 15 at 600.
+  1.5pt `line` inner ring, min 56, padding 0 14, title 15 at 600. A title or
+  subtitle too long for its line wraps inside the text column (a long word
+  breaks anywhere) and never runs under the value; a screen may let a handle
+  break before each of its dots (the web's `<wbr>`; on iOS a zero-width
+  space before each "." in the drawn text only, never in the label), the
+  break anywhere then the fallback (13's Invited rail).
 - RowIcon: 40 (radius 12) or 32 (radius 10); `solid` = `l.solid` with
   `l.onSolid` icon and `solidRing`; `neutral` = `avatar` with `ink` icon (D12's
   groups). Hidden from accessibility.
@@ -1811,7 +2020,9 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
   Elsewhere a `VStack` of rows is fine.
 - Accessibility: one element per row: label title, value subtitle and value
   ("Weight, 71.4 kg · 07:05"); a navigating row has `.isButton`; `trailing`
-  (a Follow button) is a separate element.
+  (a Follow button) is a separate element. (The web added real spaces
+  between the three boxes so they read apart, "Bluesky United States
+  Recommended"; the composed Swift label has its separators already.)
 
 #### Section → `SectionBlock` (`Section.jsx`)
 A heading, an optional action and its content. D1, D11, D12, D16, DD3, DD5.
@@ -1823,7 +2034,11 @@ A heading, an optional action and its content. D1, D11, D12, D16, DD3, DD5.
   600 `dim`, 10 apart, inside the heading ("Evening check-in 20:30 · 6 to go");
   action a 44pt text button 14/20 at 700 `ink`, padding 0 8, trailing margin −4.
 - Accessibility: the title is a header; the action's label appends the title:
-  **"See all, Groups and challenges"**.
+  **"See all, Groups and challenges"**, unless the action's words already
+  hold the title (case-insensitive), as **"All settings"** under Settings
+  does: then the words alone. TrackerKit `sectionActionName(label:title:)`
+  (§13). The web reads it from one run of hidden text over the drawn label,
+  so no space comes before the comma; a composed Swift label has none.
 
 #### Disclosure (`Disclosure.jsx`)
 A group that folds into one row. D4: "✓ Morning check-in · Done 07:12 · 2 ⌄".
@@ -1841,6 +2056,12 @@ The top of a page and its one `h1`. D1, D4, D11, D12, D15, D16, DD3, DD5.
 - Swift: `PageHeader(title:, kicker: String? = nil, description: String? = nil,
   headingLevel: 1) { actions }` and the sub-page form `PageHeader(title:,
   back: BackTarget?, …) { backActions }`. `DesignSystem/Lists/PageHeader.swift`.
+  `struct BackTarget { var label: String; var target: ActionTarget; var
+  plain = false; var link = false }`, the web's `back` object (`{ label,
+  href, onClick, linkAs, state, plain, link }`) drawn as a BackLink with the
+  same props (BackLink, below); the web's `state` (router state, e.g. the page a
+  sign-in returns to) rides the target's route value on iOS (11's
+  `RouteHints`), so it has no field here. SolidHero takes the same type.
 - Tab page (phone): padding top 12 (below the safe area), sides 16 right / 22
   left; title display 34/40 at 800, −0.02em; kicker 14/20 at 600 `dim` 2 above
   ("Sunday 18 October"); description 15/21 at 500 `dim`; actions (up to two
@@ -1849,9 +2070,14 @@ The top of a page and its one `h1`. D1, D4, D11, D12, D15, D16, DD3, DD5.
   42/48.
 - Sub-page: the back row (44 high) with the page's own buttons on its right
   (a Menu, Edit, Share), then the title 28/32 (34/40 on iPad) 6 below at 22.
-  On iOS, prefer the native back button on pushed pages (§6.2); then omit
-  `back` and keep only the title block.
+  With `back.link` the back slot is a text link whose words start on the
+  title's edge (22 in on iPhone; on iPad the row already sits there). On
+  iOS, prefer the native back button on pushed pages (§6.2); then omit
+  `back` and keep only the title block. A page with nothing under it in its
+  stack (opened cold from a link) keeps the back row (§6.2).
 - Accessibility: the title is `.h1`; the header is the screen's first element.
+  The screen also sets the title's words as its `.navigationTitle` (§8.1,
+  the web's page title).
 
 #### SolidHero, SolidPanel (`SolidHero.jsx`)
 The top of a tracker's or a challenge's page in its colour. D6 ("Run · This
@@ -1865,7 +2091,9 @@ week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
   safe area, extending the solid under the status bar with
   `.ignoresSafeArea(edges: .top)` on the background), 20 right, 44 bottom, 22
   left; `SurfaceTone.solid`. Back row 44 high (BackLink "‹ Trackers" in
-  on-solid, and buttons: Edit `text`, share and more `bare`). Eyebrow 13/18 at
+  on-solid, and buttons: Edit `text`, share and more `bare`; with
+  `back.link`, the text link in `l.onSolid`, its words on the title's edge
+  at both sizes). Eyebrow 13/18 at
   700 with a 14pt icon ("Public challenge · 6 people"), 12 above. Title row 10
   below (4 after an eyebrow): a 44pt circle of `onSolid @ 16%` holding the
   icon, then the title 28/32 at 800, −0.02em. Description 15/21 at 600.
@@ -1888,13 +2116,19 @@ week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
 
 #### BackLink (`BackLink.jsx`)
 "‹ Friends", the way up from a sub-page. D0b, D12, D13, D15, DD3.
-- Swift: `BackLink(_ parent: String, plain: Bool = false, action:)`.
-  `DesignSystem/Lists/BackLink.swift`.
+- Swift: `BackLink(_ parent: String, plain: Bool = false, link: Bool = false,
+  target: ActionTarget)`. `DesignSystem/Lists/BackLink.swift`.
 - Geometry: 44 high, padding 0 8, gap 2, `chevron.left` 22pt (stroke 2.4), the
   word 16/22 at 700; inherits colour (works on a solid header).
+- `link` (P6.19): the back slot holding a way on that isn't back, a cold
+  public page's "What is [App name]?" to the landing on iPhone (the words are
+  11's, `app/nav.js#usePublicBack`; on iOS `"What is \(AppInfo.name)?"`):
+  a `text` Button at `sm` (§9.3) with no chevron and no "Back to", drawn as
+  the sign-in page's own top link; in a sub-page's back row its words start
+  on the title's edge.
 - Accessibility: named **"Back to Friends"** (visible word kept, WCAG 2.5.3);
-  `plain` when the words already say Back. Prefer the native back button where
-  the page has a navigation bar.
+  `plain` when the words already say Back; a `link` is named by its words
+  alone. Prefer the native back button where the page has a navigation bar.
 
 #### Empty → `EmptyState` (`Empty.jsx`)
 An empty, error or offline state (spec §10.5, not drawn).
@@ -1944,24 +2178,31 @@ DD1 (eye-slash).
 
 ### 9.7 Overlays and feedback
 
-#### Toast, ToastRegion → `ToastView`, `ToastCenter`
+#### Toast, ToastRegion → `ToastView` (the queue is `ToastCenter`)
 One toast, drawn (spec §10.5); the queue and timing are the store's
 (`state/toastStore.js`: `pushToast(message, type = 'info', ttl = 3500, action,
 { dismissible })`, types `info` | `success` | `error`, `action` is `{ label,
 onAction }`; it returns the toast's id; a falsy `ttl` (0 or null) never
-auto-dismisses; the store does **not** lengthen an action toast's ttl, the
-caller passes a longer one (the "Undo" call sites do); `dismissible: false`
-stands for a state and has no close button). The app's Toaster maps `error`
-to the error tone and every other type to default, and an action runs, then
-the toast is dismissed (even if the action throws).
+auto-dismisses; **a toast with an action lives at least 8s**
+(`ACTION_TTL = 8000`: its life is `max(ttl, 8000)` when `ttl` is truthy);
+`holdToast(id, held)` stops a timed toast's clock while focus or the pointer
+is inside it and lets it run on with the time it had left, WCAG 2.2.1;
+`toastShowing(id)`; `dismissible: false` stands for a state, has no close
+button and stays until it is dismissed). Those store semantics are 02's
+`ToastCenter` (00 §3.12, C-13). The app's Toaster maps `error` to the error
+tone and every other type to default, and an action runs, then the toast is
+dismissed (even if the action throws).
 - Swift: `ToastView(message:, tone: .default | .error, icon: ConceptIcon?,
   action: (label: String, run: () -> Void)?, onDismiss: (() -> Void)?,
-  dismissLabel: "Dismiss")`; `ToastCenter` (an `@Observable` in the app, fed by
-  the TrackerKit toast queue) rendered by a **separate overlay `UIWindow`**
+  dismissLabel: "Dismiss", onHold: (Bool) -> Void)`; with no `onDismiss` it
+  stands for a state (the web's `data-stays`). `onHold(true)` while
+  VoiceOver or keyboard focus is inside it (`@AccessibilityFocusState`,
+  `.focused`) or the pointer hovers it (`.onHover`), `onHold(false)` once
+  neither is, which the host turns into `ToastCenter`'s hold. Drawn by 11's
+  `App/Toasts/ToastHost.swift` (C-13) in a **separate overlay `UIWindow`**
   above the key window (pass-through except on toasts), so a toast stays
   visible and live over sheets and full-screen covers, as the web's region is
-  left out of a sheet's inert sweep. `DesignSystem/Overlays/ToastView.swift`,
-  `ToastCenter.swift`.
+  left out of a sheet's inert sweep. `DesignSystem/Overlays/ToastView.swift`.
 - Geometry: min height 52, radius 16, padding 4 4 4 16, gap 10, `surface`,
   `ink` words 15/20 at 600 (8 vertical padding), a 1pt `line` ring plus the
   dialog shadow; max width 520. Error: a 1.5pt `ink` ring and the 20pt `alert`
@@ -1969,17 +2210,52 @@ the toast is dismissed (even if the action throws).
   44pt text button 15 at 800, underlined 2pt ("Undo", "See it"); dismiss: a
   44pt bare `xmark` 16 in `dim` named **"Dismiss"**. `success` draws as
   default (there is no success green).
-- Placement: phone: bottom, above the tab bar (and above a running clock strip
-  if shown), 16 from the sides, stacked 8 apart, centred; **while a sheet is
-  open, at the top** (under the safe area + 8) so it never covers the sheet's
-  last lines. iPad: bottom right, 24 from the edges, width min(420, …); while a
-  form sheet is open, kept to the band beside it.
+- Placement (spec §10.5 "Toasts", `Toast.module.css`, `app/effects/Toaster.jsx`):
+  - iPhone: bottom, above the tab bar and a running clock strip, or above a
+    page's own foot or sticky Save where the page has one; 16 from the
+    sides, stacked 8 apart, centred. **While a sheet is open, at the top**
+    (under the safe area + 8) so it never covers the sheet's last lines.
+    **On the check-in's page** (every state of it: the card, its loading
+    place, the states with nothing to ask) **at the top**, under the
+    toolbar's way out, because the card carries its controls to the bottom
+    (Log, then Back · Add a note · Later): a brief toast lays over the
+    card's head (its tracker and goal, no controls) for its 3.5s; a toast
+    that stays comes first in the stack, and what is under the toolbar (the
+    sync words, then the card or the state) moves down by the staying
+    toasts' height and their gap (owner, 2026-10-20).
+  - iPad: bottom right, 24 from the edges, width `min(420, band)`, where the
+    band is the room right of the screen's `MainColumn` (§6.4) less 24 and
+    16, never under 280; with no main column, 420. While a form sheet is
+    open, kept to the band beside it. On the check-in's page, top right
+    beside the card's column (the card is at most 640 wide, centred):
+    `min(420, max(280, (width − 640) / 2 − 24 − 16))`, which under about
+    1240pt may reach over the end of the progress, never the card. Under
+    about 1240pt, and on a screen with no main column, a brief toast can
+    reach over the column's end for its moment (spec §10.25, open on the
+    web).
+  - **A toast that stays makes room for itself** (WCAG 2.4.11): while one is
+    up at the foot, the screen's bottom safe-area inset grows by its height
+    and a 16 gap, so the end of the page and a focused control stay clear
+    of it, and a page's own foot grows under it on iPhone; on iPad it counts
+    only while the toast reaches over the main column (no main column, or a
+    band under 280), and never on the check-in's page. The host
+    measures the staying toasts and publishes the height to the main
+    window's root; the web's `--toast-room`, `--toast-foot-room`,
+    `--toast-hold` and `--toast-band` are this, as CSS. While a sheet has
+    the toasts at the top, the room stays as it was.
 - Motion: rises 12pt with a fade over 240ms (fade only under reduce motion).
 - Accessibility: post `AccessibilityNotification.Announcement(message)` when a
   toast appears (polite; errors with high priority, an iOS choice: the web's
-  one region is a polite `role="status"` named "Notifications" and announces
-  errors politely too); the toast itself is a container whose action and
-  dismiss are reachable; it does not steal focus.
+  one region is a polite `role="status"` named **"Messages"**, since the bell
+  and the Notifications page already say "Notifications", and announces
+  errors politely too); label the host's container "Messages"; the toast
+  itself is a container whose action and dismiss are reachable; it does not
+  steal focus. While VoiceOver or keyboard focus is in it, its clock is held
+  (`onHold`). When a toast goes with VoiceOver focus inside it (its action
+  or close pressed, or taken down by the code that pushed it), post
+  `AccessibilityNotification.LayoutChanged` so VoiceOver lands back on the
+  screen (the web hands focus to `<main>`); with a sheet open, the sheet
+  keeps it.
 
 #### Sheet, ResponsiveSheet, Dialog, Modal → native presentations + `SheetScaffold`
 The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
@@ -2010,8 +2286,15 @@ The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
   focus returns to the opener (native). A sheet opened as another closes hands
   focus back to the first sheet's opener (native behaviour is close enough; if
   VoiceOver lands nowhere, set accessibility focus on the opener in
-  `onDismiss`). Esc and Cancel: give the close/Cancel button
-  `.keyboardShortcut(.cancelAction)`. Stacked sheets: the topmost owns Esc.
+  `onDismiss`). When the opener is no longer on the screen (Join became Log
+  Run), the web gives focus to `<main id="main">` (`Sheet.jsx`) and the
+  screen may move it on to what took the opener's place: on iOS the screen
+  does that in `onDismiss`, else focuses its h1 (§8.1). Esc and Cancel: give
+  the close/Cancel button `.keyboardShortcut(.cancelAction)`. Stacked
+  sheets: the topmost owns Esc.
+- Motion: the system's presentation and dismissal (§5.5: the web's 420ms
+  rise and 280ms sink on `--ease-settle`, solid, copy iOS's own); a sheet
+  handing off to the next keeps one dimness (§5.5).
 - The web's `inline` (a static picture for the gallery) is the gallery's
   business on iOS: previews render `SheetScaffold` directly.
 - Accessibility: native modality (VoiceOver is confined to the sheet), title
@@ -2028,7 +2311,10 @@ A small menu behind a "more" button (Report, Block, Leave). D13, D15, DD5.
   arrow keys, typeahead, Esc, tap-outside, focus return, and placement that
   flips near the screen edge (fixing the web's known gaps: not portaled, no
   flip). Items: 15 at 600 with a leading icon in `ink3` (the system draws the
-  menu; its look is the platform's, which is right).
+  menu; its look is the platform's, which is right). The web's menu is as
+  wide as its longest item, 200 to 280px, and a longer item ("Take
+  Strength: Bench off your profile") wraps; the native menu lays out its
+  own items, so pass the full words and never shorten them.
 - Label: the trigger's accessible name, e.g. **"More: mute or report"**, **"More:
   report or block Sam"**, **"More: block or report"**. Choosing an item runs
   after the menu closes (so a sheet it opens returns focus to the trigger).
@@ -2213,7 +2499,8 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   valueSize: .xl | .lg | .md | .sm, note: String?, caption: String?, action:
   TileAction?, target: ActionTarget?, linkLabel: String?, selected: Bool =
   false, size: .md | .lg | .auto, span: 1 | 2, layout: .column | .row) {
-  chart }`; `TileAction(label:, icon:, text:, pressed: Bool?, run:)`;
+  chart }`; `TileAction(label:, icon:, text:, pressed: Bool?, held: Bool = false,
+  busy: Bool = false, run:)` (the web's `action.disabled` is `held`);
   `TileSession(when:, rows: [String])`; `TileQuote(text:, when:)`.
   `DesignSystem/Data/Tile.swift`, `TileSession.swift`, `TileQuote.swift`.
 - Geometry: `l.tint`, `ink` text. iPad: radius 24, padding 16/18, min height
@@ -2237,16 +2524,28 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
 - Action: one round 44pt `surface` button above the tile's own hit area,
   `l.ink` icon ("+" for a counter, named "Add 1 to Water"), or worded (wraps
   inside the tile, never overflowing: D15 "Track this too"); pressed: `l.solid`
-  with `l.onSolid` and `solidRing`.
+  with `l.onSolid` and `solidRing`. Held (`held`, the web's `disabled`, as
+  Button's secondary): its words and icon `dim`, no ring, the surface kept;
+  it stays a button, and a press still runs `run` so the screen can say why
+  (put the reason in `label` too). Busy (`busy`): the icon and words hide at
+  opacity 0, keeping the button's size, under a centred spinner
+  (`ProgressView().tint(l.ink)`; the web's 22pt arc turning in 0.8s, still
+  under reduced motion), presses ignored.
 - States: static; linked/selectable (pressed/hover: tint 92% + mark, §3.4);
   `selected` (the tile in the iPad inspector): a 2pt `canvas` gap then a 2pt
   `ink` outer ring, and `.isSelected`.
 - Accessibility: with a target the **whole tile** is one button/link whose
-  label is `linkLabel` (BoardTile passes the model's summary plus "Show in the
-  panel" on iPad or "Open Run" on phone), the action stays a separate element;
-  the chart's text is inside the tile's element as its value. `offProfile`
-  appends ", off your profile". iOS idiom: `.contextMenu` on a tile (Log, Open,
-  Edit) and `.hoverEffect(.lift)` on iPad.
+  label is `linkLabel ?? title`: BoardTile names it by the tracker, **"Run"**
+  on a phone (no `linkLabel`) and **"Run. Show in the panel"** on iPad
+  (`screens/trackers/BoardTile.jsx` at `71efad6`; it was the model's summary
+  before, which read the figures twice). The figures are the tile's own
+  words and the chart's text, read once as the element's value (meta,
+  figure and unit, note, caption, the chart's text). The action stays a
+  separate element: a held one keeps its name with its reason; a busy one
+  keeps its name and takes `.accessibilityValue("Saving")` (the web sets
+  `aria-busy`). `offProfile` appends ", off your profile". iOS idiom:
+  `.contextMenu` on a tile (Log, Open, Edit) and `.hoverEffect(.lift)` on
+  iPad.
 
 **Tile kinds** (`utils/boardTiles.js#tileModel` returns a `kind`; the board
 screen maps it to the chart, `BoardTile.jsx`). The board port file builds the

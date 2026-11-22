@@ -4,6 +4,7 @@ Scope of this file, every one read in full:
 
 - `src/utils/`: `trackers.js`, `trackerDraft.js`, `trackerForm.js`,
   `trackerSettings.js`, `trackerPage.js`, `trackerPageLog.js`,
+  `ownRecords.js` (new since 80b1978, section 2.36),
   `trackerGlyph.js`, `spec.js`, `presetShape.js`, `homeModel.js`,
   `homeLetGo.js`, `boardGroups.js`, `boardTiles.js`, `charts.js`,
   `dashboard.js`, `kept.js`, `oneTap.js`, `quicklog.js`, `entryActions.js`,
@@ -21,10 +22,12 @@ Scope of this file, every one read in full:
   `scripts/check-glyphs.mjs`, `scripts/check-home.mjs`, and the in-scope groups
   of `check-tracker-models.mjs` (project and kept, trackers and folders,
   tracker settings, spec, tracker draft, entry actions, charts),
-  `check-social-models.mjs` (connection preview, onboarding, presetShape),
+  `check-social-models.mjs` (connection preview, onboarding, presetShape,
+  ownRecordsState),
   `check-journalboard.mjs` (dashboards, delete with photos),
   `check-timeprojgame.mjs` (project CSV), `check-friends.mjs`
-  (notificationTitle), `check-preview-social.mjs` (rankLine),
+  (notificationTitle), `check-preview-social.mjs` (rankLine,
+  remoteReadFailure),
   `check-sharing.mjs` (widgetTile figure), `check-spaces.mjs` (goalRowWords).
 
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
@@ -33,7 +36,8 @@ Observation only). **Everything in this file belongs in TrackerKit except**:
 the image downscale of `images.js#prepareImage` (ImageIO/UIKit, app target),
 the haptics engine (`haptics.js`, UIKit `UIFeedbackGenerator`, app target),
 `device.js`/`geom.js` (UIKit trait queries and `UIAccessibility`, app target)
-and `mobileAutofocus.js` (a DOM workaround with no iOS counterpart; dropped).
+and `mobileAutofocus.js` (a DOM workaround with no iOS counterpart; dropped,
+its behaviour rules kept as a view convention, section 2.35).
 The browser download half of `exportData.js` (`downloadFile`) becomes a
 `ShareLink`/`fileExporter` in the app; the document builders stay in
 TrackerKit.
@@ -93,7 +97,7 @@ check-you child processes).
 
 ---
 
-## 0. The twenty facts a builder must not get wrong
+## 0. The twenty-one facts a builder must not get wrong
 
 1. **`buildFields(draft)` is the one producer of tracker record fields.** New
    tracker, the first run (`firstRun.seedItemsFor`, `onboarding.seedItemsFor`
@@ -118,7 +122,9 @@ check-you child processes).
    `reach` + `aggregation: 'sum'`, a typed amount and a quick pick **add** to
    the day (`op: 'add'`); anything else **sets** the day. History's Edit always
    sets. `amountPlan`, `numberWrite`, `presetWrite` and `mainAction`'s aria
-   words all apply it.
+   words all apply it. A check-in's amount card writes the day's total
+   instead (04 section 2.2.4; the owner's call of 2026-10-20, recorded in
+   `trackerPageLog.js`'s header at HEAD).
 5. **`goalScopeOf(goal)`** is the single answer to "over which period does a
    reach figure count": a `latest` reach (or no aggregation) is `'day'` only
    when `latestPerDay` (it climbs, `direction !== 'decrease'`, and
@@ -205,6 +211,15 @@ check-you child processes).
     an invalid `now`).** Swift takes
     `now: Date` (and the calendar/time zone through `JSCalendar`) everywhere,
     with a `Date()` default where the JS has one.
+21. **A failed load is never read as none or gone** (architecture rule 9).
+    One of your own records the store does not hold is `wait`, `offline`,
+    `failed` or `gone` by `trackerPage.missingState` (section 2.5.8), and
+    only `gone` (a whole load this session came back without it) may say
+    it is not there; your own social lists (challenges joined, follows,
+    blocks) are `known` only by `ownRecords.ownRecordsState` (section 2.36).
+    Someone else's record whose read threw is `missing` only when something
+    answered no (`remoteReadFailure`); a read nothing answered is `failed`
+    (Try again).
 
 ---
 
@@ -308,6 +323,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `membershipToggles` | `(before = [], after = []) → id[]` | ids to flip |
 | `checkinTitle` | `(c) → string` | "Evening check-in" / "Check-in" |
 | `draftFromTracker` | `(tracker) → draft` | a stored tracker → a draft |
+| `keepRowIds` | `(prev, next) → draft` | a draft read again keeps the column row ids `prev` showed (new since 80b1978) |
 | `locksFor` | `(tracker, count = 0) → locks` | what is fixed once logged |
 | `sameValue` | `(a, b) → bool` | stable JSON equality (undefined keys and key order ignored) |
 | `settingsPatch` | `(initial, draft, tracker, locks) → patch` | the `updateTracker` patch |
@@ -355,8 +371,10 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `shiftMonth` | `(key, delta) → Date` | the first day of the month before/after |
 | `weekStats` | `(tracker, entries, now) → [{ label, value }]` | a number tracker's week in figures |
 | `rowWords` | `(fields = [], entry) → string` | one dataset row in words ("Squat 5×5 · 80 kg") |
-| `historyItems` | `(tracker, entries, { now, limit }) → item[]` | every entry as a line, newest first |
+| `historyItems` | `(tracker, entries, { now, limit }) → item[]` | every entry as a line, newest first (each with `at`, the time that names it) |
 | `mainAction` | `(tracker, entries, running, { ctx, now }) → { main, quick, reason }` | the foot |
+| `missingState` | `({ status, loadedAt, settledAt } = {}, online = true) → 'wait'\|'offline'\|'failed'\|'gone'` | why one of your records isn't in the store yet (new) |
+| `remoteReadFailure` | `(e) → 'missing'\|'failed'` | someone else's record whose public read threw: an answer of no, or no answer (new) |
 
 ### 1.6 `trackerPageLog.js` (the log sheet)
 
@@ -416,8 +434,9 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 |---|---|---|
 | `SOON_MINUTES` | `60` | |
 | `EVENING_FROM` | `'17:00'` | |
+| `dueSoon` | `(checkin, next, now) → bool` | an upcoming set time today within `SOON_MINUTES` (new; Home's hero and the sidebar's chip both ask it) |
 | `partOfDay` | `(now) → 'morning'\|'afternoon'\|'evening'` | |
-| `remindsHere` | `(checkin, device) → bool` | `device.remind === true && reminderEligibility(...) === 'ok'` |
+| `remindsHere` | `(checkin, device, live = true) → bool` | `live === true && device.remind === true && reminderEligibility(...) === 'ok'` |
 | `greetingFor` | `(now) → string` | "Good morning" |
 | `dateLine` | `(now, locale) → string` | "Sunday 18 October" |
 | `checkinTitle` | `(checkin) → string` | "Evening check-in" / "Your check-in" |
@@ -428,7 +447,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `randomStretch` | `(window, count, k) → { from, to }` | the k-th equal part of a random window |
 | `laterWithLetGo`, `letGoKey`, `withLetGo` | re-exports of `homeLetGo.js` | |
 | `hasCheckins` | `(config) → bool` | |
-| `homeCheckins` | `({ config, deviceFor, records, trackers, entriesByTracker, laterFor, letGo, now }) → summary` | everything Home says about check-ins |
+| `homeCheckins` | `({ config, deviceFor, records, trackers, entriesByTracker, laterFor, letGo, remindersLive = true, now }) → summary` | everything Home says about check-ins |
 | `lastFinishedRkey` | `(records, checkinId) → string \| null` | newest finished occurrence |
 | `whenAsked` | `(pendingAt, uri) → 'Tonight'\|'Today'\|''` | |
 | `dayWords` | `(tracker, entries, key) → { text, clock } \| null` | one tracker's day in words |
@@ -443,11 +462,13 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `visibilitySentence` | `(rows) → string` | |
 | `weekLedger` | `({ trackers, entriesByTracker, config, order, pending, pendingWord, now, hrefFor }) → ledger` | the desktop week |
 | `friendsToday` | `(items, now, myDid = null) → person[]` | people you follow who logged today |
-| `friendsQuiet` | `({ configured, following, loading, people, online, live }) → string \| null` | the empty-state words |
+| `FRIENDS_FAILED` | `'Friends’ check-ins didn’t load just now.'` | the strip's words when the AppView read failed (new) |
+| `friendsQuiet` | `({ configured, following, loading, people, online, live, failed }) → string \| null` | the empty-state words |
 | `friendsCountText` | `(n) → string` | "3 people checked in today" |
 | `ordinal` | `(n) → string` | "1st", "11th", "22nd" |
 | `pickChallenge` | `(participations, challengeOf, lifecycleOf) → { participation, challenge } \| null` | the rail's challenge |
-| `rankLine` | `(rows, fmt, unit = '') → string` | "4.4 km to 2nd." |
+| `daysFmt` | `(n) → string` | "1 day", "5 days" (a board counted in days; new) |
+| `rankLine` | `(ranked, v, fmt, unit = '') → string` | "4.4 km to 2nd.": 06's `gapWords` with a full stop |
 
 ### 1.11 `homeLetGo.js`
 
@@ -519,6 +540,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `phoneSpans` | `(wides = []) → Int[]` | phone grid spans |
 | `placeChart` | `(order = [], uri, index) → uri[]` | Undo after Remove |
 | `chartPickList` | `(trackers = []) → tracker[]` | live chartable trackers by name |
+| `archivedChartable` | `(trackers = []) → Int` | archived trackers that could be charted once unarchived (new) |
 | `chartRefusal` | `(tracker, dashboard) → string` | why it can't be charted here |
 | `chartKinds` | `(current) → [{ value, label }]` | |
 | `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS` | const | the chart sheet options |
@@ -586,7 +608,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `deleteActionFor` | `(tracker) → actionName \| null` | the store delete action by substrate |
 | `photoCount` | `(entry) → Int` | images with a blob |
 | `deletedWords` | `(photos = 0) → string` | the toast |
-| `deleteEntry` | `async (tracker, entry, { actions, toast, milestoneId, confirm }) → Bool` | delete with Undo (not with photos) |
+| `deleteEntry` | `async (tracker, entry, { actions, toast, milestoneId, confirm }) → Bool` | delete with Undo; an entry with photos only after `confirm` says yes |
 | `liveEntryFor` | `(tracker, entries, { rkey, date }) → entry \| null` | the live record behind a line |
 | `readingOf` | `(tracker, entry, { milestone }) → string` | the figure read up close |
 
@@ -767,9 +789,9 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `LANDING_TILES` | const | `['Run', 'Water', 'Stretch', 'Reading', 'Kitchen reno', 'Weight']` |
+| `LANDING_TILES` | const | `['Run', 'Water', 'Stretch', 'Mood', 'Reading', 'Kitchen reno', 'Weight', 'Garden log']` |
 | `LANDING_CHALLENGE` | const | the sample standings |
-| `landingModel` (also default) | `(now) → { moment, sample, hero, mood, tiles, ledger, challenge }` | |
+| `landingModel` (also default) | `(now) → { moment, sample, tiles, challenge }` | the landing's board (P7.5; the hero, Mood card and week ledger are gone) |
 | `LANDING_WEEK_DID` | `'did:plc:samplelanding'` | |
 | `LANDING_TIME` | `[20, 20]` | |
 | `landingMoment` | `(now) → Date` | the Sunday on or before, at 20:20 |
@@ -777,7 +799,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 ### 1.32 `youSettings.js`, `youNotifications.js`
 
-See section 2.31 for the full list (50 exports in `youSettings.js`, 4 in
+See section 2.31 for the full list (55 exports in `youSettings.js`, 4 in
 `youNotifications.js`: `notificationTitle(n, name = '')`,
 `notificationQuote(n)`, `notificationMeta(n, isNew)`, `actorInitials(n)`).
 
@@ -785,7 +807,8 @@ See section 2.31 for the full list (50 exports in `youSettings.js`, 4 in
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `loggableTrackers` | `(trackers = []) → tracker[]` | number/time/list/dataset, live, not connected (NB: same name as `trackerPageLog.loggableTrackers`, different rule) |
+| `loggableTrackers` | `(trackers = []) → tracker[]` | number/time/list/dataset, live, not connected, not in a space (NB: same name as `trackerPageLog.loggableTrackers`, different rule) |
+| `spaceTrackersLeftOut` | `(trackers = []) → tracker[]` | the ones `loggableTrackers` leaves out only for being in a space (new) |
 | `buildAgentInstructions` | `(ctx = { handle, did, pdsEndpoint, trackers }) → string` | the Markdown skill body |
 | `buildSkillFile` | `(ctx) → string` | YAML front matter + body |
 
@@ -798,6 +821,8 @@ See section 2.31 for the full list (50 exports in `youSettings.js`, 4 in
 | `prefersReducedMotion` | `() → bool` | |
 | `setHapticsEnabled`, `isHapticsSupported`, `haptic` | haptic intents | |
 | `initMobileAutofocusGuard` | `()` | DOM workaround |
+| `opensKeyboard` | `(el) → bool` | does focusing this element open the on-screen keyboard (DOM-shaped; new) |
+| `autoFocusedField` | `(node, active) → element \| null` | the field to blur after `node` mounted (DOM-shaped; new) |
 
 ### 1.35 `constants/onboardingPresets.js`
 
@@ -809,6 +834,12 @@ See section 2.31 for the full list (50 exports in `youSettings.js`, 4 in
 | `ESSENTIALS` | const | |
 | `PRESETS` | const (70) | id → preset (with `id` and `color`) |
 | `getPreset` | `(id) → preset \| null` | |
+
+### 1.36 `ownRecords.js` (new since 80b1978)
+
+| Export | Signature | Purpose |
+|---|---|---|
+| `ownRecordsState` | `(store = {}, online = true) → 'known'\|'wait'\|'offline'\|'failed'` | whether the store's lists of your own social records (challenges made and joined, follows, blocks) can be read as the whole of them |
 
 ---
 
@@ -958,8 +989,9 @@ ICU root collation. `[...].sort()` with no comparator (`Object.keys(perDay).sort
   4. Else for each folder in `list` order: `tracks = members.map(u => live.find(uri === u)).filter(Boolean)`
      (MEMBER order; a duplicate member uri appears twice); skip when empty;
      add each to `claimed`; push `{ key: f.uri, name: f.value?.name || 'Folder', tracks }`.
-     A tracker in two folders is drawn in both (the doc comment says "under
-     the first"; the code draws both, and `countTrackers` dedupes).
+     A tracker in two folders is drawn in both, and `countTrackers` dedupes
+     (the doc comment at HEAD says so too; at 80b1978 it said "under the
+     first").
   5. `rest = live.filter(t => !claimed.has(t.uri))`; when non-empty push
      `{ key: 'ungrouped', name: groups.length ? 'Everything else' : null, tracks: rest }`.
 - `archivedTracks`: filter `archivedAt` truthy, sort by
@@ -1556,7 +1588,8 @@ form   → card { kind: 'form', rows: s.fields.slice(0, 4).map(f => f.label) }; 
 game   → card { kind: 'game', rows: s.fields.slice(0, 3).map(f => f.label) }; action 'Open'; tile { value: '0', unit: 'played', chart: 'none' }
 project→ steps = draftSteps(d); done = steps.filter(m => m.done).length
          card { kind: 'project', rows: steps.filter(m => !m.done).slice(0, 3).map(m => m.title) }; action 'Open'
-         tile { value: String(done), unit: `of ${steps.length} steps`, chart: 'steps', steps: steps.length, done }
+         tile = steps.length ? { value: String(done), unit: `of ${steps.length} steps`, chart: 'steps', steps: steps.length, done }
+                             : { value: '', unit: '', note: 'No steps yet', chart: 'none' }   // the board's own empty tile, never "0 of 0"
 return { name, color, question, card, row: { subtitle, action }, tile }
 ```
 
@@ -1792,6 +1825,39 @@ counts as present in JS). Swift row type: `trackerUri: String??` (outer nil
 built by `draftFromTracker` always has the `trackerUri` key (maybe
 `undefined`): for an unlinked stored step `(undefined || null) === (undefined || null)`
 so nothing changes. Keep this exact.
+
+#### 2.3.22 `keepRowIds(prev, next)` (new since 80b1978; exact)
+
+`draftFromTracker` gives every column row a fresh `id` (`fieldsToRows`,
+`rollupsToRows` mint one per read; the stored record has none). When the
+settings screen reads the same tracker again (another device's edit, a
+reverted write), `next` keeps the id each row had in `prev`, matched by its
+stored `key`, so rows the change did not touch are not remounted and the
+focus stays where it was:
+
+```
+COLUMN_ROWS = ['fields', 'roundFields', 'rollups']
+!prev?.config || !next?.config → next                          // the same object
+config = null
+for k of COLUMN_ROWS:
+   was = prev.config[k]; now = next.config[k]
+   either not an array → continue
+   ids = Map(was.filter(r => r?.key && r.id).map(r => [r.key, r.id])); ids empty → continue
+   config = config || { ...next.config }
+   config[k] = now.map(r => r?.key && ids.has(r.key) ? { ...r, id: ids.get(r.key) } : r)
+→ config ? { ...next, config } : next                          // nothing kept: `next` itself
+```
+
+Only the ids change: every other field of `next` (a renamed label, a new
+column) is the stored one, so `buildFields(keepRowIds(prev, next))` equals
+`buildFields(next)`. A row `prev` did not have keeps `next`'s new id; a
+`prev` row with no `key` is ignored. Swift: `TrackerForm.keepRowIds(_ prev:
+TrackerDraft?, _ next: TrackerDraft) -> TrackerDraft` (value semantics, so
+"the same object" is "an equal value"). 12's settings view model calls it
+where `hooks/useTrackerSettings.js#load` does: a stored change to the same
+tracker that arrives while nothing in the form is unsaved is read again
+through it (an edit in progress is left alone, and a resync with the same
+stored content only moves the baseline).
 
 ### 2.4 `trackerSettings.js`
 
@@ -2065,8 +2131,14 @@ inMonth = entries whose String(date).slice(0, 7) === key; logged = inMonth.filte
 done = [...new Set(logged.map(e => Number(date.slice(8, 10))))].sort((p, q) => p - q)
 earliest = entries' min date, starting from dayKey(now)
 return { key, name: MONTHS[m] (English), year: y, days, startWeekday: (first.getDay() + 6) % 7, done, today,
-         meta: monthMeta(tracker, inMonth, logged, done.length), hasPrev: earliest.slice(0, 7) < key, hasNext: key < nowKey }
+         meta: (entries || []).some(e => e?.value?.date) ? monthMeta(tracker, inMonth, logged, done.length) : '',
+         hasPrev: earliest.slice(0, 7) < key, hasNext: key < nowKey }
 ```
+
+A tracker with nothing ever logged (no entry with a `date`, in any month)
+gets `meta: ''`: the head and the history already say so (one fact, one
+place). A tracker with history keeps `monthMeta`'s words for an empty month
+(`'Nothing yet'`, `'No sessions yet'`, ...).
 
 `monthMeta(tracker, inMonth, logged, dayCount)`:
 
@@ -2127,19 +2199,27 @@ return [head, ...rest].filter(Boolean).join(' · ') || 'A row'
 fields = tracker.value.fields || []; liveRkey = game ? liveMatchRkey(entries) : null
 for e of sortNewest(entries) (stop when out.length >= limit):
   v = e.value || {}; if !v.date continue
-  time = hhmm(v.startedAt || v.createdAt)           // '' when none
+  at = substrate === 'number' ? '' : hhmm(v.startedAt || v.createdAt)     // '' when none
+  time = at
   number  → reading = figureFor(tracker, e); time = ''
   time    → span = startedAt && endedAt ? `${hhmm(startedAt)} to ${hhmm(endedAt)}` : ''
             reading = [fmtDur(Number(v.value) || 0), v.choice, span].filter(Boolean).join(' · '); time = ''
   list    → reading = v.choice || ''
   dataset → reading = rowWords(fields, e)
   game    → reading = [matchReading(tracker, e, { liveRkey }), matchWho(tracker, e)].filter(Boolean).join(' · ')
-  push { id: e.rkey || `${v.date}`, entry: e, date: v.date, day: dayWords(v.date, now), time, reading,
+  push { id: e.rkey || `${v.date}`, entry: e, date: v.date, day: dayWords(v.date, now), time, at, reading,
          title: v.title || '', text: v.note || '', flag: v.backfill ? 'Imported' : v.auto ? 'Automatic' : '', images: Array.isArray(v.images) ? v.images : [] }
 sortNewest: b.date.localeCompare(a.date) || at(b).localeCompare(at(a)), at(e) = String(startedAt || createdAt || rkey || '')
 dayWords(key, now): today → 'Today'; yesterday → 'Yesterday'; same month → dayName(key) ("Thu 15");
                     else `${dayName(key)} ${MONTH_SHORT[month]}${year !== now's ? ` ${year}` : ''}` ("Tue 29 Sep")
 ```
+
+`time` is the clock time the line shows (none where the reading carries
+it: a number, a time session's `17:30 to 18:07`); `at` (new since 80b1978)
+is the time that tells two entries of one day apart in a control's
+accessibility name, `[day, at].filter(Boolean).join(', ')` ("Thu 15,
+20:41"), and is `''` for a number (one entry a day). A time session has
+`time: ''` but `at: '17:30'`.
 
 `MONTH_SHORT` is English (`Jan` ... `Dec`); `dayName` (04) is English
 `"Thu 15"`. Vectors: Run limit 2 →
@@ -2155,19 +2235,19 @@ archivedAt → { main: { kind: 'unarchive', label: 'Unarchive' }, quick: null, r
 number && hasConnection → { ...none, reason: 'It logs itself, so there’s nothing to log by hand.' }        // U+2019
 time → mine = running && running.trackerUri === tracker.uri
        { main: mine ? { kind: 'stop', label: 'Stop' } : { kind: 'start', label: 'Start' },
-         quick: { kind: 'sheet', label: 'Add past', ariaLabel: `Add a past session to ${name}` }, reason: '' }
+         quick: { kind: 'sheet', label: 'Add past', ariaLabel: `Add past session for ${name}` }, reason: '' }
 list → { main: { kind: 'sheet', label: choice ? 'Pick one' : composer ? 'Write an entry' : 'Add a note' }, quick: null, reason: '' }
 dataset → last = lastSession(entries); when = last.date ? weekdayName(last.date) : ''
           { main: { kind: 'sheet', label: `Log ${name}` },
-            quick: last.rows.length ? { kind: 'repeat', label: 'Same again', ariaLabel: `Log the same as ${when || 'last time'} again` } : null, reason: '' }
+            quick: last.rows.length ? { kind: 'repeat', label: 'Same again', ariaLabel: `Same again: ${when ? `${when}’s session` : 'the last session'}` } : null, reason: '' }
 game → { main: { kind: 'sheet', label: 'Log a match' }, quick: null, reason: '' }
 project → rows = resolveMilestones(...); next = stepsInOrder(rows).find(m => !m.done && !m.linked)
           next ? { main: { kind: 'milestone', label: `Mark ${next.title || 'the next step'} done`, milestoneId: next.id }, quick: null, reason: '' }
-               : { ...none, reason: rows.length ? '' : 'Add steps in settings.' }
+               : none                       // every step done or linked, or none yet (the page's Steps section adds the first): no foot
 number:
   input = inputMethodOf || 'value'; main = { kind: 'sheet', label: `${input === 'rating' ? 'Rate' : 'Log'} ${name}` }
   toggle → done = (valuesByDate(entries)[dayKey(now)] || 0) >= 1
-           quick = { kind: 'toggle', label: done ? 'Done' : 'Mark done', ariaLabel: done ? `${name}, done today. Undo` : `Mark ${name} done today`, pressed: done }
+           quick = { kind: 'toggle', label: done ? 'Done' : 'Mark done', ariaLabel: done ? `Done: ${name} today. Undo` : `Mark done: ${name} today`, pressed: done }
   counter → stepReal = Number(entry?.step) > 0 ? Number(entry.step) : 1
            quick = { kind: 'step', label: `+${formatNum(stepReal)}`, ariaLabel: `Add ${formatNum(stepReal)} to ${name}`, step: stepReal }
   value|timer → p = presets.find(x => x && x.value != null)
@@ -2177,10 +2257,90 @@ number:
   → { main, quick (or null), reason: '' }
 ```
 
-`name` = `nameOf` (`'This tracker'` fallback). Vectors: Run → quick `'5 km'`,
-main `'Log Run'`, aria starts `'Add 5 km to Run'`; Reading start/stop;
-Kitchen reno → `'Mark Splashback done'`; Mood → `'Rate Mood'`; Stretch with no
-entries → `'Mark done'`, `pressed: false`.
+`name` = `nameOf` (`'This tracker'` fallback). Every quick action's
+accessibility name starts with the words it shows (WCAG 2.5.3, the P7.3
+pass): `Mark done: …`, `Done: … Undo`, `Add past session for …`,
+`Same again: …` (`’` U+2019 in `Thursday’s`). Vectors: Run → quick
+`'5 km'`, main `'Log Run'`, aria `'Add 5 km to Run today'`; Reading
+start/stop, quick aria `'Add past session for Reading'`; Strength quick
+aria `'Same again: Thursday’s session'`; Kitchen reno →
+`'Mark Splashback done'`; a project with no steps, or every step done →
+`{ main: null, quick: null, reason: '' }`; Mood → `'Rate Mood'`; Stretch
+with no entries → `'Mark done'`, `pressed: false`, aria
+`'Mark done: Stretch today'`; done today → `'Done'`, `pressed: true`, aria
+`'Done: Stretch today. Undo'`.
+
+#### 2.5.8 `missingState` and `remoteReadFailure` (new since 80b1978; exact)
+
+`missingState({ status, loadedAt = null, settledAt = null } = {}, online = true)`:
+why one of your own records (a tracker at its link, a board in `?board=`,
+a tracker's settings) is not in the store, from the store's `status`,
+`loadedAt` and `settledAt` (02: a snapshot makes the store `'ready'` at
+once with `loadedAt` null; only a load whose every read answered sets
+`loadedAt`; a failed or partial one sets only `settledAt`; a first load
+that fails with no snapshot is `status: 'error'`):
+
+```
+status === 'error' → online === false ? 'offline' : 'failed'
+status !== 'ready' → 'wait'                       // idle, loading, or no status at all (offline too)
+loadedAt (truthy)  → 'gone'                       // a whole load came back without it
+online === false   → 'offline'                    // nothing whole has loaded on this device
+→ settledAt ? 'failed' : 'wait'                   // a load came back failed or partial: its absence proves nothing
+```
+
+Only `online === false` is offline (`undefined` and `null` read as online).
+The words each state shows belong to the screens (12's `MissingRecord`,
+`LoadNotice`); only `gone` may say the record is not there.
+
+`remoteReadFailure(e)`: someone else's record whose public read threw.
+`'missing'` when something answered no (its PDS has no such record, 400 or
+404; the PLC directory has no such account or a tombstone, 404 or 410; a
+handle that no longer resolves; a DID this app can't resolve or one with
+no PDS); `'failed'` when nothing answered (a network error, a server error,
+a timeout, a page that isn't JSON), so Try again can help:
+
+```
+status = Number(e?.status) || Number(/HTTP (\d{3})\b/.exec(String(e?.message || ''))?.[1]) || 0
+status → status >= 500 || status === 408 || status === 429 ? 'failed' : 'missing'
+name = e?.name || ''
+name ∈ { TypeError, AbortError, TimeoutError, SyntaxError } → 'failed'
+→ 'missing'
+```
+
+The resolver's own errors carry the HTTP status only in their message
+(`'PLC directory lookup failed: HTTP 404'`), so the regex reads it there;
+`\b` is JS ASCII (`'HTTP 4040'` and `'HTTP 404x'` do not match). Swift
+(`TrackerPage.remoteReadFailure(_ error: any Error) -> RemoteReadFailure`):
+`status` = `XRPCError.status` or `HTTPStatusError.status` (00 §3.5) when
+non-zero, else the same regex over the error's message (`message` of those
+two, `String(describing:)` of any other); a status → `isTransientStatus`
+(00 §3.5, the same `>= 500 || 408 || 429`) ? `.failed` : `.missing`; with
+no status, `URLError` (the JS `TypeError` of a failed fetch, `AbortError`,
+`TimeoutError`), `CancellationError` and `DecodingError` (the JS
+`SyntaxError` of a page that isn't JSON) → `.failed`; anything else →
+`.missing`. 03's `IdentityResolver` keeps the status (in
+`HTTPStatusError.status`, or `HTTP NNN` in the message) for these errors.
+Callers on the web: `hooks/useRemoteRecord.js`, `useResolvedDid.js`,
+`useActivityItem.js` (12 and 13's screens).
+
+Swift shapes (`Util/Trackers/TrackerPage.swift`):
+
+```swift
+public struct LoadFacts: Sendable, Hashable {          // the store's own fields (02: status, loadedAt, settledAt)
+    public var status: LoadStatus?                     // nil = JS status absent (reads as 'wait')
+    public var loadedAt: Date?
+    public var settledAt: Date?
+    public init(status: LoadStatus?, loadedAt: Date?, settledAt: Date?)
+}
+public enum MissingState: String, Sendable, CaseIterable { case wait, gone, offline, failed }
+public enum RemoteReadFailure: String, Sendable, CaseIterable { case missing, failed }
+extension TrackerPage {
+    public static func missingState(_ facts: LoadFacts, online: Bool) -> MissingState
+    public static func remoteReadFailure(_ error: any Error) -> RemoteReadFailure
+}
+```
+
+Vectors in section 5.5.
 
 ### 2.6 `trackerPageLog.js`
 
@@ -2655,7 +2815,10 @@ is `'yesno'`).
 Inputs are named (`config` = the check-ins Singleton or its value,
 `deviceFor(id)`, `records` = occurrence records, `trackers`,
 `entriesByTracker`, `laterFor(id, day)`, `letGo: Set<'<id>|<date>|<n>'>`,
-`now`). Constants:
+`remindersLive` (new since 80b1978: reminders can reach this device now,
+the web's `hooks/useRemindersLive.js`: push supported, the server set up,
+notifications allowed; `false` keeps every "This device will remind you"
+out; default `true`), `now`). Constants:
 
 ```js
 export const SOON_MINUTES = 60
@@ -2672,9 +2835,31 @@ Helpers: `validDate(d) = d instanceof Date && !isNaN(d.getTime())`;
 
 - `partOfDay(now)`: hour (12 for an invalid date) `< 12` morning, `< 18`
   afternoon, else evening. `greetingFor(now)` = `Good ${partOfDay(now)}`.
-- `remindsHere(checkin, device)` = `device?.remind === true && reminderEligibility(checkin, device) === 'ok'`
-  (04). Vectors: count check-in → false; times with a time and remind →
-  true; without `remind` → false.
+- `remindsHere(checkin, device, live = true)` = `live === true && device?.remind === true && reminderEligibility(checkin, device) === 'ok'`
+  (04). Copy mentions a reminder only then (spec §10.10). `live` is
+  `remindersLive`; with A5's local notifications the app passes whether
+  they can reach this device (notification permission granted; the
+  reading is the app's, 11). Only a strict `true` counts (`'yes'` is
+  false). Vectors:
+  count check-in → false; times with a time and remind → true; without
+  `remind` → false; with `live: false` → false.
+- `dueSoon(checkin, next, now)` (new since 80b1978): does an upcoming
+  occurrence read as due now?
+
+```
+next?.state !== 'upcoming' || !validDate(now) || !validDate(next.at) → false
+normalizeSchedule(checkin?.schedule).kind === 'random' → false      // a random moment never does (04)
+→ next.date === dayKey(now) && (next.at - now) / 60000 <= SOON_MINUTES
+```
+
+  `next` is 04's `nextOccurrence` (or `soonestCheckin(...).next`). Home's
+  hero (`describe`) and the sidebar's next check-in chip (the web's
+  `hooks/useNextCheckin.js`, 11's `NextCheckin.summary`) both ask it, so at
+  20:20 for a 20:30 check-in both say "6 to go", never "Next at 20:30". A
+  `next.at` already past with the state still `upcoming` gives a negative
+  gap and reads due. Swift: `HomeModel.dueSoon(_ checkin: CheckinDef?, _
+  next: SlotState?, now: Date, cal: JSCalendar) -> Bool` (`SlotState` is
+  04's `nextOccurrence` result).
 - `dateLine(now, locale)`: invalid → `''`; else
   `toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })`.
 - `checkinTitle(checkin)`: trimmed name → `${name} check-in`, else
@@ -2714,7 +2899,8 @@ returns `{ list, pausedUntil: v?.pausedUntil, pauses: v?.pauses }`.
 #### 2.10.3 `describe(r, ctx)` (private; one ranked check-in)
 
 `r = { checkin, next }` from `rankCheckins` (04). `ctx = { now, today,
-trackers, entriesByTracker, laterFor, recordsR, opts, deviceFor }`.
+trackers, entriesByTracker, laterFor, recordsR, opts, deviceFor,
+remindersLive }`.
 
 ```
 device = deviceFor(id); sched = normalizeSchedule(checkin.schedule); name = checkinTitle(checkin)
@@ -2728,9 +2914,9 @@ day = next.date || today; record = next.record || null; later = laterFor(id, day
 progress = progressFor(checkin, record, ..., later, day); queue = queueFor(...same...)
 !progress.toGo → null
 slots = random|count ? slotProgress(checkin, device, recordsR, day, now, opts) : null
-at = valid next.at or null; minsAway = at ? (at - now) / 60000 : null
+at = valid next.at or null
 words = timeWords(progress.seconds); weekly = count && period === 'week'; periodWord = weekly ? 'this week' : 'today'
-reminds = remindsHere(checkin, device)
+reminds = remindsHere(checkin, device, ctx.remindersLive)
 actionable = true; soon = false; catchUp = next.catchUp || next.rank === 3
 switch next.state:
  'in-progress' | 'due':
@@ -2752,7 +2938,7 @@ switch next.state:
            line = reminds ? (isToday ? `This device reminds you ${between}, or answer now.` : `This device reminds you ${between}.`)
                           : (isToday ? `The first moment comes ${between}, or answer now.` : `Between ${from} and ${to}.`)
            subtitle `Between ${from} and ${to}`
-    isToday && minsAway != null && minsAway <= 60 → state 'due'; soon = true; line = words
+    dueSoon(checkin, next, now) → state 'due'; soon = true; line = words       // isToday and at most 60 minutes away (2.10.1); same answer as 80b1978's inline test
            lineDesktop `${words}. It asks at ${hhmm(at)}, or start now.`; subtitle `At ${hhmm(at)} · ${toGo} to go`
     else → actionable false; state 'upcoming'; when = at ? hhmm(at) : null
            headline = isToday ? (when ? `Next at ${when}` : 'Later today') : tomorrow ? (when ? `Tomorrow at ${when}` : 'Tomorrow')
@@ -2779,6 +2965,7 @@ empty = { hasCheckins: false, hero: null, upcoming: null, others: [], catchUps: 
 !validDate(now) → empty; { list, pausedUntil, pauses } = configOf(config); !list.length → empty
 today = dayKey(now); opts = { pausedUntil, pauses }
 recordsR = withLetGo(records, letGo, now); laterR = laterWithLetGo(laterFor, letGo)
+ctx = { now, today, trackers, entriesByTracker, laterFor: laterR, recordsR, opts, deviceFor, remindersLive }   // remindersLive = true by default
 ranked = rankCheckins({ checkins: list, pausedUntil, pauses }, deviceFor, recordsR, now)
 described = ranked.map(describe).filter(Boolean)
 hero = described.find(d => d.actionable) || null
@@ -2996,12 +3183,25 @@ sort by latest descending (b.latest - a.latest)
 
 Vector: section 5.8 ("Run 8.4 km, Water" at 20:12; "Reading 1h 10m").
 
-- `friendsQuiet({ configured, following, loading, people, online = true, live = false })`:
-  `!configured` → `'Friends’ check-ins are coming online.'`; `!following` →
-  `'Follow people to see their check-ins here.'`; `!online` →
-  `'Friends’ check-ins load when you’re online.'`; `loading` → `null`; no
-  people → live ? `'No one you follow has checked in today.'` : the
-  coming-online line; else `''`. (U+2019 in `Friends’`, `you’re`.)
+- `FRIENDS_FAILED = 'Friends’ check-ins didn’t load just now.'` (new; shown
+  as an error, with its icon, beside the challenge card's own failed words).
+- `friendsQuiet({ configured, following, loading, people, online = true, live = false, failed = false })`
+  (the order changed since 80b1978: people already read now stay shown
+  offline, while a read runs again, and after one that failed):
+
+```
+!configured → 'Friends’ check-ins are coming online.'
+!following  → 'Follow people to see their check-ins here.'
+(people || []).length → ''
+!online     → 'Friends’ check-ins load when you’re online.'
+loading     → null
+→ failed ? FRIENDS_FAILED : live ? 'No one you follow has checked in today.' : 'Friends’ check-ins are coming online.'
+```
+
+  `configured` means the AppView is set up, not deployed (data-map §3.1),
+  so an empty read says "no one checked in" only once `live`; a read that
+  didn't come back says so rather than passing for a dark AppView. (U+2019
+  in `Friends’`, `you’re`, `didn’t`.)
 - `friendsCountText(n)` = `${plural(n, 'person', 'people')} checked in today`.
 - `ordinal(n)`: `s = ['th', 'st', 'nd', 'rd']; v = n % 100; `${n}${s[(v - 20) % 10] || s[v] || s[0]}``.
   JS negative/`-0` indices are `undefined`/`'th'`; the result is the English
@@ -3014,13 +3214,23 @@ Vector: section 5.8 ("Run 8.4 km, Water" at 20:12; "Reading 1h 10m").
   sort by `endOf(a) - endOf(b) || joined(a).localeCompare(joined(b))` with
   `endOf = Date.parse(endDate)` or `Infinity`, `joined = String(createdAt || rkey || '')`;
   return `active[0] || null`. Two `Infinity` ends → NaN → falls through to `joined`.
-- `rankLine(rows, fmt, unit = '')`: `i` = index of `you`; none → `''`;
-  `mine = Number(current) || 0`; `u = unit ? ` ${unit}` : ''`; first →
-  fewer than 2 rows → `''`; `gap = mine - rows[1]`; `gap > 0` →
-  `${fmt(gap)}${u} ahead of 2nd.`, else `'Level with 2nd.'`; else
-  `gap = rows[i - 1] - mine`; `gap > 0` → `${fmt(gap)}${u} to ${ordinal(i)}.`,
-  else `Level with ${ordinal(i)}.`. (`58.3, 52, you 47.6` with
-  `fmt = n => String(Math.round(n * 10) / 10)` → `'4.4 km to 2nd.'`.)
+- `daysFmt(n)` = `plural(Math.round(Number(n) || 0), 'day', 'days')` (new;
+  a figure counted in days: a streak, a board of days logged; `1.4` →
+  `'1 day'`, `2.5` → `'3 days'`, `null` → `'0 days'`).
+- `rankLine(ranked, v, fmt, unit = '')` (signature changed since 80b1978):
+  `words = gapWords(ranked, v, fmt, unit)` (06's `groups.js#gapWords`, the
+  words the challenge's page uses); `words ? `${words}.` : ''`. `ranked`
+  is `groups.js#rankRows` output (`[{ you, current, rank }]`, real numbers,
+  ties sharing a rank) and `v` the challenge record (its goal decides
+  whether lower is better), so the rail and the challenge page never
+  disagree: two tied above you share 1st and the gap is to 1st; sharing
+  1st with everyone on the board is `'Level with 1st.'`; a limit or a
+  decreasing reach ranks the least first; a time board prints a duration
+  and no unit. The old row-index rule (gap to the row above, "Level with
+  2nd" when first) is gone. Swift: `HomeModel.rankLine(_ ranked:
+  [RankedRow], _ v: ChallengeValue?, fmt: @escaping (Double?) -> String,
+  unit: String) -> String` over 06's `Groups.gapWords` (06 owns `RankedRow`,
+  `rankRows`, `fmtFor`).
 
 ### 2.11 `homeLetGo.js`
 
@@ -3428,6 +3638,13 @@ taken → `You have a board called “${n}” already.` : ''
   `localeCompare` (`nameOf = name || 'Untitled'`). Space trackers are listed.
   Vector: `[Run, Mood, Kitchen, Resting pulse (space), Old (archived), Garden log]`
   → `Garden log, Mood, Resting pulse, Run`.
+- `archivedChartable(trackers = [])` (new since 80b1978) =
+  `(trackers || []).filter(t => t && t.value?.archivedAt && CHARTABLE.includes(substrateOf(t))).length`:
+  how many archived trackers could be charted once unarchived. The chart
+  sheet reads it (`archivedChartable(store.trackers) > 0`) to choose its
+  words when it can chart none (12's `ChartSheet`). Vectors: the list
+  above → `1` (Old); an archived project and an archived game → `0`;
+  `null` → `0`.
 - `chartRefusal(tracker, dashboard)`: none → `'Pick a tracker to chart.'`;
   archived → `${name} is archived. Unarchive it to chart it.`; project →
   `${name} is a project. Its steps show on its page, not in a chart.`; not
@@ -3562,7 +3779,8 @@ bars → { rows } = capBars(b.bars, 12); values = rows.map(x => x.empty || !(x.v
        meta = EACH[b.period] || 'Each week'; wide = true
 heatmap → { cols, top } = heatmapColumns(b.cells); chart = { kind: 'heatmap', cols, weeks: cols.length }
        past = non-future cells; logged = past with value > 0
-       alt = `Calendar of ${cols.length} weeks: ${logged} of ${past.length} days logged${logged ? `, the most ${withUnit(top)} in a day` : ''}`
+       alt = `Calendar of ${cols.length} weeks: ${logged} of ${past.length} days logged${logged && top !== 1 ? `, the most ${withUnit(top)} in a day` : ''}`
+             // top === 1 (one a day at most): "the most 1 entries in a day" says nothing "days logged" doesn't
        meta = ''; wide = true; deskWide = cols.length > 14
 distribution → chart = { kind: 'split', segments: data.slice(0, 3).map(d => ({ label: d.label || 'Other', value: d[valueKey] || 0, display: format(d[valueKey] || 0) })) }
        alt = ''; meta = isTime ? 'Categories' : 'Choices'
@@ -3579,7 +3797,13 @@ days, bar 90 days weekly sum with goal → value `'300'`, unit `'km'`, note
 and includes `'Goal 20 km'`; Mood line 30 days `[3,4,2,3,4,4,null]` →
 min 1 max 5, value `'3.3'`, note `'average, the last 30 days'`, 30 values;
 Water heatmap 90 days → 13 weeks of 7, steps 4 (value 8) and 2 (value 4),
-alt starts `'Calendar of 13 weeks: 20 of'`; an all-time calendar →
+alt `'Calendar of 13 weeks: 20 of 91 days logged, the most 8 glasses in a day'`
+(91 past days when `now` is a Sunday; the bench asserts the start and the
+end);
+a 30-day calendar of one note a day on three days matches
+`/^Calendar of \d+ weeks: 3 of \d+ days logged$/` (no "the most"), and so
+does a counter logged 1 on three days; two notes on one day keep
+`', the most 2 entries in a day'`; an all-time calendar →
 `deskWide`; Weight `[72.0, 71.8, null, 71.5]` line → `'71.5'`, note
 `'latest'`; Reading stat total of three 3960 s sessions → `'3h 18m'`, unit
 `''`, note `'total, all time'`; Strength rollup bars `sets * reps` = 25 ×2 →
@@ -3699,7 +3923,8 @@ oneTapFor(tracker, entries = [], running = null):
   !tracker?.uri → null; archivedAt → null; name = value.name || 'this tracker'
   number: hasConnection → null
     today = todayValueScaled(entries)     // 04 metrics: valuesByDate(entries)[localKey(new Date())]  — REAL CLOCK
-    toggle → done = (today || 0) >= 1 → { action: 'toggle', label: 'Done', ariaLabel: done ? `${name}, done today. Undo` : `Mark ${name} done today`, done, pressed: done, step: null }
+    toggle → done = (today || 0) >= 1 → { action: 'toggle', label: 'Done', ariaLabel: `${name} done today`, done, pressed: done, step: null }
+             // one name whatever the state; `pressed` says whether it is done ("Stretch done today, toggle button, pressed")
     counter → stepReal = Number(entry?.step) > 0 ? Number(step) : 1; step = toStored(stepReal, scale) || 1
               { action: 'step', label: `+${stepReal}`, ariaLabel: `Add ${stepReal} to ${name}`, done: (today || 0) > 0, pressed: null, step }
     else → { action: 'sheet', label: 'Log', ariaLabel: `Log ${name}`, done: today != null, pressed: null, step: null }
@@ -3711,6 +3936,12 @@ oneTapFor(tracker, entries = [], running = null):
 
 `+${stepReal}` prints the raw number (`+2.5`, not `formatNum`), unlike
 `mainAction`'s `+${formatNum(stepReal)}`. Swift: add `now: Date = Date()`.
+The toggle's name no longer changes with its state (since 80b1978): the
+row's button is a toggle button whose state is its pressed trait, so
+SwiftUI gives it `.accessibilityLabel("\(name) done today")` and
+`.accessibilityAddTraits(.isToggle)` with the value from `pressed` (or a
+`Toggle`), never a label that swaps between "Mark … done" and "… Undo".
+(`mainAction`'s foot toggle, section 2.5.7, still names both states.)
 
 ### 2.18 `quicklog.js`
 
@@ -3790,7 +4021,7 @@ milestoneId → await actions.toggleMilestone(tracker, milestoneId); true       
 !entry → false
 name = deleteActionFor; !name || actions[name] not a function → false
 photos = photoCount(entry)
-photos && confirm is a function && !(await confirm({ photos })) → false
+photos && (confirm is not a function || !(await confirm({ photos }))) → false     // never deleted without asking (since 80b1978)
 clearDay → await actions.clearDay(tracker, entry.value?.date || null); else await actions[name](tracker, entry)
 toast: photos → toast(deletedWords(photos), 'info')                              // two arguments, no Undo
        else toast(deletedWords(0), 'info', 6000, { label: 'Undo', onAction: () => actions.restoreEntry(tracker, entry) })
@@ -3802,6 +4033,11 @@ Swift: `EntryDeleteActions` protocol (`clearDay`, `deleteTimeEntry`,
 `restoreEntry`), `confirm: (@Sendable (Int) async -> Bool)?`, `toast` a
 closure `(String, ToastKind, TimeInterval?, ToastAction?)`. A project entry
 (no delete action) returns false; a project with no `milestoneId` is false.
+An entry with photos has no Undo (the blobs cannot come back), so without a
+`confirm` it is refused: `false`, no action called, no toast (at 80b1978 it
+went ahead). On the web every surface that can delete a photo entry asks
+first: History and the Friends card pass `confirm`; the journal opens its
+own confirm and then calls `deleteListEntry` itself (12, 13).
 
 - `liveEntryFor(tracker, entries, { rkey = null, date = null })`: number → by
   `date`; else by `rkey`; else null.
@@ -4496,6 +4732,7 @@ Helpers: `pad`, `validDate`, `dayKeyOf(d)` (local), `plural(n, one, many = one +
 | `engagementChoices()` | each option `{ value, title: label, description: lines[value] \|\| help }`, lines: everyone `Anyone can like and reply.`, followers `Only people who follow you.`, following `Only people you follow.`, mutuals `Only people you follow who follow you back.`, nobody `No new likes or replies.` |
 | `ENGAGEMENT_SCOPE` | `'For new trackers'` |
 | `ENGAGEMENT_SHEET_WORDS` | `'New trackers start with this. Each tracker can change it in its own settings.'` |
+| `engagementAppliedWords(mode, n)` (new) | the toast after "Use it for all", one sentence per mode: `c = max(0, floor(Number(n) \|\| 0))`; `all = c === 1 ? 'your tracker' : `all ${c} trackers``; `nobody` → `No one can like or reply on ${c === 1 ? 'your tracker' : `any of your ${c} trackers`} now.`; else `${who} can like and reply on ${all} now.` with `who` everyone `Anyone`, followers `Only people who follow you`, following `Only people you follow`, mutuals `Only people you follow who follow you back`, any other mode `Anyone` |
 | `showStreakOf(p)` | `p?.showStreak === true` |
 | `onOffWord(on)` | `on ? 'On' : 'Off'` |
 | `STREAK_HONESTY` | `'Check-in records stay public.'` |
@@ -4545,8 +4782,11 @@ yourStreak(checkinsValue, records = [], now, deviceFor = () => null):
 streakNote(st): n = Number(st?.length); !finite || n <= 0 → ''; `${st.unit === 'week' ? plural(n, 'week') : plural(n, 'day')} checked in`
 levelCardProps(leveling):
   level = max(1, Number(leveling?.level) || 1); w = levelWords({ level, title, progress }) (04 levelText); has = w.span > 0
-  { level, title: title || '', xpToNext: has ? w.left.toLocaleString() : null, nextLevel: level + 1, progress: has ? w.into / w.span : 0,
-    label: `Level ${level}${title ? `, ${title}` : ''}.${has ? ` ${w.left.toLocaleString()} XP to level ${level + 1}.` : ''}` }
+  { level, title: title || '', xpToNext: has ? w.left : null, nextLevel: level + 1, progress: has ? w.into / w.span : 0,
+    label: `Level ${level}${title ? `, ${title}` : ''}.${has ? ` ${w.left.toLocaleString()} XP to ${level + 1}.` : ''}` }
+  // since 80b1978: xpToNext is the NUMBER (the card prints it in the locale's digits; a formatted
+  // "1,140" once came back as "NaN XP to 18"), and the label is the card's words in the order it
+  // prints them, "Level 9, Committed. 340 XP to 10." (WCAG 2.5.3), the XP in the same digits
 nextTitle(level): l = max(1, Number(level) || 1); t = TITLES.find(x => x.minLevel > l); t ? { title: t.name, level: t.minLevel } : null
 levelNote(leveling): xp = max(0, Number(xp) || 0); [`${xp.toLocaleString()} XP in all`, next ? `${next.title} at level ${next.level}` : ''].filter(Boolean).join(' · ')
 ```
@@ -4596,7 +4836,17 @@ xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] ||
      xp: r.xp, xpText: `${Number(r.xp || 0).toLocaleString()} XP` }
    sorted by xp descending, then title localeCompare
 xpRowsTotal(rows) = Σ Number(xp) || 0
+xpDifferenceWords(counted, xp):                       // new: Achievements' note when the two totals differ
+   here = max(0, Number(counted) || 0); total = max(0, Number(xp) || 0); here === total → ''
+   start = `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server`
+   here > total → `${start}, which hasn’t counted your latest yet.`          // most often right after logging
+   else         → `${start}, which also sees what other people’s records add.`   // invites (referral XP)
 ```
+
+`counted` is this device's breakdown (`xpRowsTotal(xpRows(sources))`), `xp`
+the AppView's total; Achievements asks only when the level came from the
+AppView (`leveling.source === 'appview'`, 13's `LevelingModel`), else
+shows nothing. U+2019 in `hasn’t`, `people’s`.
 
 `×` is U+00D7. Vector: `{ key: 'entry', title: 'Logging', detail: '282 logs × 12 XP', xp: 3384, xpText: '3,384 XP' }`.
 
@@ -4618,6 +4868,17 @@ xpRowsTotal(rows) = Σ Number(xp) || 0
   `own = did.split(':').pop() || ''`;
   `{ name: who, sub: displayName && handle ? `@${handle}` : undefined, who, initials: displayName || handle ? undefined : own.slice(0, 2).toUpperCase() || '?' }`.
 - `YOUR_DATA_WORDS` = `'Your trackers and entries, check-ins, folders, challenges, boards, follows, likes, blocks, profile and settings as one file, saved to this device. Your replies aren’t in it yet. Your account keeps it all; this is a copy.'`
+- Agent access (new since 80b1978; Settings' Agent access sheet,
+  `screens/settings/AgentSheet.jsx`, section 2.34):
+  `AGENT_ACCESS_WORDS` = `'Instructions for an AI agent, like Claude, to read your trackers and log to them in your own account. The app isn’t in between.'`
+  (the sheet's description);
+  `agentTrackersWords(n)`: `c = max(0, floor(Number(n) || 0))`; `!c` → `''`;
+  1 → `'They name the one tracker you log by hand.'`; else
+  `They name the ${c} trackers you log by hand.`;
+  `agentSpaceWords(n)`: same `c`; `!c` → `''`; 1 →
+  `'Your tracker in a space isn’t in them, because what an agent logs is public.'`;
+  else `Your ${c} trackers in a space aren’t in them, because what an agent logs is public.`
+  The sheet's reading is `[agentTrackersWords(loggableTrackers(ts).length), agentSpaceWords(spaceTrackersLeftOut(ts).length)].filter(Boolean).join(' ')`.
 - `updateCheckWords(found)`: true →
   `'A new version is ready. It opens the next time you come back to the app.'`;
   false → `'You have the latest version.'`; else
@@ -4625,7 +4886,8 @@ xpRowsTotal(rows) = Σ Number(xp) || 0
   updates the app; the row can be dropped or show the version (open
   question 13).
 - `engagementTargets(trackers = [], inSpace = () => false)` = trackers that
-  are not in a space.
+  are not in a space. The toast after stamping them is
+  `engagementAppliedWords(mode, n)` (2.31.1).
 
 #### 2.31.5 `youNotifications.js`
 
@@ -4724,35 +4986,43 @@ twice). The Swift port lives in TrackerKit (`LandingSample`) and builds the
 same JSON object graph; test with `JSONValue` equality against a JS-exported
 fixture.
 
-#### 2.32.2 `landingModel(now)`
+#### 2.32.2 `landingModel(now)` (recut as a board at P7.5, PR #162)
+
+The landing explains the app by drawing the sample week through the
+board's own tile model, nothing else: the check-in hero, the Mood card,
+the week ledger and the landing's own day words are gone (at 80b1978 the
+model was `{ moment, sample, hero, mood, tiles, ledger, challenge }` and
+read `checkin.js` and `homeModel.js`; it now imports only `landingSample`
+and `boardTiles`).
 
 ```
-LANDING_TILES = ['Run', 'Water', 'Stretch', 'Reading', 'Kitchen reno', 'Weight']
+LANDING_TILES = ['Run', 'Water', 'Stretch', 'Mood', 'Reading', 'Kitchen reno', 'Weight', 'Garden log']
+   // one of each way of keeping track: an amount, a count, a yes or no, a rating, a time, a project,
+   // a measurement, a journal; on desktop the first four sit beside the headline and the challenge beside the last two
 LANDING_CHALLENGE = { name: 'Autumn kilometres', meta: 'Public challenge · 13 days left', unit: 'km', color: 'brick',
   rows: [{ id: 'jb', rank: 1, name: 'Jonas Berg', initials: 'JB', value: '58.3', fraction: 1 },
          { id: 'mo', rank: 2, name: 'Mira Okafor', initials: 'MO', value: '52.0', fraction: 52 / 58.3 },
          { id: 'you', rank: 3, name: 'You', value: '47.6', fraction: 47.6 / 58.3, you: true }],
   line: '4.4 km to 2nd. Tonight’s run counts.' }
 at = landingMoment(now); sample = buildLandingWeek(at)
-hero: evening = the 'evening' check-in; today = dayKey(at)
-   queue = queueFor(evening, null, trackers, entriesByTracker, [], today); progress = progressFor(...same...); words = timeWords(progress.seconds)
-   { id, name: checkinTitle(evening), remaining: progress.toGo, total: progress.total, line: words, lineDesktop: `${words}. It asks at ${device.evening.times[0]}.`,
-     streak: streakText(streak(evening, sample.checkinRecords, at, { device: sample.device.evening })),
-     queue: queue.map(q => ({ id: q.uri, name: q.tracker.value.name, color: colorIdOf(q.tracker) })), pending: uris }
-mood: the Mood tracker; labels = rating labels as strings
-   for o = 6 ... 0: d = at at local noon minus o days; e = entry dated dayKey(d)
-     values.push(o === 0 ? null : e ? Number(e.value.value) : null); letters.push(o === 0 ? 'Today' : 'SMTWTFS'[getDay()]); long.push(o === 0 ? 'Today' : long weekday)
-   past = values.slice(0, 6).filter(v => v != null) (the non-null ones among the first six); last = values[5]; word = last != null ? labels[last - 1] || String(last) : null
-   { tracker, color, name, question: prompt, offProfile: visibility !== 'public', options: labels.map((label, i) => ({ value: i + 1, label })),
-     values, labels: letters, longLabels: long, chartLabel: `The last six days: ${past.join(', ')}.${word ? ` Yesterday was ${word}.` : ''}` }
-tiles = LANDING_TILES → trackers by name → { tracker, model: shortMeta(tileModel(t, entries, { now: at, ctx })) }
-   shortMeta(m) = m.kind === 'trend' && !m.metaShort && / this month$/.test(m.meta) ? { ...m, metaShort: meta without ' this month' } : m
-ledger = weekLedger({ trackers, entriesByTracker, config: sample.checkins, order: ['evening', 'morning'], pending: Set(hero.pending), pendingWord: 'tonight', now: at })
-   days relabelled: not today → { short: WEEK_SHORT[i], long: WEEK_LONG[i] } (Mon ... Sun / Monday ... Sunday, no dates)
-→ { moment: at, sample, hero, mood, tiles, ledger, challenge: LANDING_CHALLENGE }
+ctx = { trackers: sample.trackers, entriesByTracker: sample.entriesByTracker }
+tiles = LANDING_TILES.map(name => the first sample tracker with that name).filter(Boolean)
+          .map(t => ({ tracker: t, model: shortMeta(tileModel(t, entriesByTracker[t.uri] || [], { now: at, ctx })) }))
+   shortMeta(m) = m?.kind === 'trend' && !m.metaShort && / this month$/.test(m.meta || '') ? { ...m, metaShort: meta without ' this month' } : m
+   // a trend's "−0.9 kg this month" wraps beside the name in a desktop tile a quarter of the landing's measure; the
+   // figure alone fits (its chart's words still say "this month")
+→ { moment: at, sample, tiles, challenge: LANDING_CHALLENGE }
 ```
 
-Vectors in section 5.13.
+No tile carries an `href` (nothing opens signed out); Mood is the one
+tile off the profile (its `visibility` is `unlisted`), which the screen
+marks. The headline and lede the landing prints beside the board are
+`APP_TAGLINE` (01's `AppInfo.tagline`, `'Check in once or twice a day.
+Track anything.'`); the rest of the page's words are 11's. Swift:
+`LandingModel.model(now:cal:) -> LandingScreen` with `LandingScreen {
+moment: Date, sample: LandingWeek, tiles: [(tracker: TrackerRef, model:
+TileModel)], challenge: LandingChallenge }` (drop `hero`, `mood`,
+`ledger` from the type). Vectors in section 5.13.
 
 ### 2.33 `constants/onboardingPresets.js` (the full catalogue)
 

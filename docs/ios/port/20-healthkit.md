@@ -43,7 +43,8 @@ Tags used throughout:
    and goes out on the firehose. Apple's rules forbid disclosing HealthKit data to third parties
    without express permission. I recommend this default: Health-derived values stay **on the
    device** as an overlay, and they are published to the PDS only after explicit per-tracker consent.
-   Sensitive types get a space or stay on the device. See §8. This needs an owner decision.
+   Sensitive types get a space or stay on the device. See §8. The owner has since decided it (I-12,
+   specified in 25, which supersedes this default).
 
 ---
 
@@ -1120,6 +1121,22 @@ The ops go through the Swift port of the offline-first outbox, keyed `did::colle
 - **Today** changes all day. Write it at most every 15 minutes, and on foreground and observer wakes. The
   outbox coalescing does the rest.
 
+What surrounds the diff follows `syncConnectedTracker` at web `71efad6` (unchanged since `80b1978`):
+
+- **Signed out, nothing runs.** With no account the pass returns before it reads Health or derives
+  anything (`if (!agent || !did) return { ok: false }`); every store mutation also refuses with no
+  account before any optimistic change (02 §1.19, `noAccount`). Sign-out stops the observers and
+  background delivery first (C-47), so a wake that still arrives finds no account and writes nothing.
+- **The tracker must still be there.** The pass checks the tracker is still in the store after reading
+  the source and again before enqueuing, so a tracker deleted meanwhile gets no entries (its entry
+  deletes are already queued, and puts on the same deterministic rkeys would resurrect them). A new
+  tracker the server refused for good (02's `refused`, `wasRefused`) is gone after the reload, so the
+  same check stops it.
+- **A refused copy.** An entry put the server refuses for good (a 4xx) is dropped by the drain and
+  reverted by the reload, with the store's one toast (`A change couldn’t be saved and was reverted.`);
+  the next pass derives it again, as the web's connection sync does after every `load()`. Transient
+  failures stay queued.
+
 ### 7.4 Deletions in each direction
 
 - **A sample deleted in Apple Health.** For `read` and `both` derived entries, recompute the day, or delete
@@ -1144,6 +1161,12 @@ take over with one tap. Keep this device-local (UserDefaults), not in the record
 
 ## 8. Privacy and App Review: decide before building
 
+**Decided since this section was written.** The owner decided I-12 on 2026-10-20: a clear opt-in flow,
+specified in `25-health-opt-in.md`, which supersedes the recommended design below (items 1 to 3) and
+keeps this section's quotes (25 §11.2; 00 §8 records it). It is an iOS decision, so the web's
+`docs/design/decisions.md` (D-1 to D-23) does not carry it. D-8 (2026-10-20) fixed the words of
+`SpaceCopy.notEncrypted` for both apps (00 I-1).
+
 This tracker's data model publishes. All PDS records are world-readable and on the firehose. A space
 is access control, **not encryption** (`SPACE_COPY.notEncrypted`). Apple's rules for HealthKit data:
 
@@ -1158,7 +1181,7 @@ is access control, **not encryption** (`SPACE_COPY.notEncrypted`). Apple's rules
 - **5.1.3(ii):** "Apps must not write false or inaccurate data into HealthKit … and may not store personal
   health information in iCloud."
 
-Consequences and a recommended design. This is **for the owner to decide**. Add it to `docs/design/decisions.md`.
+Consequences and a recommended design. This was **for the owner to decide**; I-12 decided it (above).
 
 1. **Default: Health-derived values stay on this device.** A `read` or `both` link stores its config on the
    tracker record (the web needs it to show "Fills in from Apple Health on your iPhone" and disable manual
