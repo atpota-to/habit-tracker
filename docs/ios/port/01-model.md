@@ -1221,10 +1221,12 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
   (`api/share.js`).
 - `APP_SHORT_NAME` is the manifest's `short_name` (launchers cut it after
   about 12 characters); the same as the name while that fits.
-- `APP_TAGLINE` is the landing's headline and lede and the default subtitle
-  of a share with none of its own (`shareText.js` imports it as `TAGLINE`;
-  `api/og.js`, `api/share.js`). `APP_DESCRIPTION` is the manifest's and
-  `index.html`'s description.
+- `APP_TAGLINE` is the default subtitle of a share with none of its own
+  (`shareText.js` imports it as `TAGLINE`; `api/og.js`, `api/share.js`).
+  `app.js`'s comment also names it as the landing's headline, but
+  `screens/landing/Landing.jsx` writes those words in its JSX rather than
+  importing the constant (11 quotes them there). `APP_DESCRIPTION` is the
+  manifest's and `index.html`'s description.
 - All four are plain ASCII (no curly quote, no dash). `APP_NAME` is 10 UTF-16
   units, `APP_TAGLINE` 45, `APP_DESCRIPTION` 82.
 

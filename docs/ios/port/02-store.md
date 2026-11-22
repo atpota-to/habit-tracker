@@ -3758,7 +3758,7 @@ guards, the online flag signed out, toast holds and `ACTION_TTL`) and #161
 | 2.4 | Drain pseudo-code: `dropped`, `settle()`, `noteRefused`, `clearRefused`, settle on the retry stop; what changed. | `trackerStore.js#_drainOutbox` |
 | 2.5 | Load pseudo-code: the retry branch, the shared `preferencesRead` and its early publish, the `finally`; two paragraphs on `retrying` and early preferences. | `trackerStore.js#load` |
 | 2.15 | `deleteTracker`: `noAccount`, then `forgetRefused(uri)` after `persist()`. | `trackerStore.js#deleteTracker` |
-| 2.21 | The drop toast's two forms and when the leak toast is said. | `trackerStore.js#droppedWords`, `#settle` |
+| 2.21 | The drop toast's two forms and when the leak toast is said. | `trackerStore.js#droppedWords`, `#_drainOutbox` (its `settle`) |
 | 2.24 | Toasts (action life, holds), celebration retraction, sync `waited`. | `toastStore.js`, `celebrationStore.js`, `syncStore.js` |
 | 2.25 | Quirks 18 to 21 (signed-out refusals outside the 49; the deleted tracker's late refusal; a claim after the toast has gone; the early row after a failed first load). | `trackerStore.js` |
 | 3.1 | `TrackerStore+Drain.swift` also holds `sayDropped` and the refusal bookkeeping (no new file). | |
