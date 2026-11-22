@@ -84,6 +84,7 @@ ios/
 │   ├── README.md                       run each tool after changing the JS modules it lists; commit the outputs
 │   ├── export-trackerkit-data.mjs      owner 05: Resources/*.json, Tests/TrackerKitTests/Fixtures/*.json,
 │   │                                   Tracker/Resources/Preview/fixture-snapshot.json (C-57)
+│   ├── trackerkit-data/                its exporters, one module per area; a new fixture is a call or a module here
 │   ├── models-fixture.mjs              owner 05: verbatim copy of check-tracker-models' module-local fixture (C-57)
 │   ├── export-icons.mjs                owner 10: icons.jsx → Assets.xcassets/Icons/Icon-<name>.imageset (10 §7)
 │   └── export-tokens.mjs               owner 10: src/ui/tokens.css → DesignTokens/NeutralTokens.swift, LabelTokens.swift
@@ -2621,3 +2622,9 @@ reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
 - 05 reported 10's level-card label as "340 XP to level 10"; by the time 10's pass ended it already read "Level 9, Committed. 340 XP to 10." as the web does, so nothing changed.
 - 13 asked that 03 give `onError:` to nine more reads; 03 already gives it to all of them.
 - I-2 counts four edits to name the app, not three: the backend's `client_name` names it too (03 §2.4.11).
+
+---
+
+## Build corrections
+
+- 2026-11-22, §1.1: the tree gains `ios/Tools/trackerkit-data/`, the exporter modules `export-trackerkit-data.mjs` loads (one per area), so two build items adding fixtures never edit the same file.

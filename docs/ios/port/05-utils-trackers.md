@@ -6134,7 +6134,8 @@ lenses, `Kinds`, `Scale`, `jsRound`/`jsNumberString`/`jsToFixed`,
      at the pinned moment for the tests (5.13).
    - `Tests/TrackerKitTests/Fixtures/preview-utc-2026-10-18T2020.json`:
      `buildFixture(undefined, new Date('2026-10-18T20:20:00'))` under
-     `TZ=UTC`, variants `default`, `connected`, `journal` (check-trackers).
+     `TZ=UTC`, variants `artboard` (the default), `connected`, `journal`
+     (check-trackers).
    - `Tests/TrackerKitTests/Fixtures/preview-london-*.json`: the
      `stateOf(variant, built, now)` slices check-home reads (variants
      `artboard` built 2026-10-18T20:20, `evening:done` built
@@ -6148,6 +6149,13 @@ lenses, `Kinds`, `Scale`, `jsRound`/`jsNumberString`/`jsToFixed`,
      module-local in the script, so the tool imports a copy of those lines
      (or the port hand-writes `ModelsFixture.swift`; either way, one
      source).
+   As built (S0.4): a preview file is one zone and one build moment,
+   `{ zone, built, variants: { <variant>: { ..., snapshot, storage, device } } }`;
+   the 70 `presetFields` outputs are `Fixtures/preset-fields.json`, not part
+   of the shipped resource; the tool also writes `landing-weeks-london.json`
+   (F-welcome), `preview-space-london-2026-10-18T2020.json` (06 §5.0) and the
+   app's `fixture-snapshot.json` (00 §3.15). Its exporters are the modules in
+   `ios/Tools/trackerkit-data/`; `Fixtures/README.md` lists every file.
    The tests load the JSON through 01's `JSONValue` decoder into
    `TrackerRef`/`EntryRef`; nothing is hand-copied.
 1. **Leaves (no in-scope deps):** `TrackerList` (trackers.js),
@@ -8702,3 +8710,9 @@ not re-run one by one (their benches pass). The heatmap alt figures that
 depend on the real clock (`20 of 91 days logged`) are quoted for a Sunday
 `now`; the bench asserts only their start, end or pattern, and so should
 the Swift tests.
+
+---
+
+## Build corrections
+
+- 2026-11-22, §4.2 step 0: the preview variant written as `default` is keyed `artboard` (`fixture.mjs`'s own name for it, and what check-home passes); the 70 `presetFields` outputs go to `Fixtures/preset-fields.json` rather than into `onboarding-presets.json` (they are test data, and that resource ships in the app); a note says what S0.4's tool writes and where its file list is.
