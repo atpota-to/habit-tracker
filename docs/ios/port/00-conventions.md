@@ -2152,7 +2152,9 @@ for iOS.
   byte. `CFBundleDisplayName` stays `$(TRACKER_DISPLAY_NAME)` = "Tracker",
   the label under the icon, where a bracketed placeholder would be all a
   tester sees; Siri phrases use `\(.applicationName)`. Naming the app is then
-  three edits: `app.js`, `AppInfo.swift` and `TRACKER_DISPLAY_NAME`.**
+  four edits: `app.js`, the backend's `client_name` (`backend/lib/config.js`,
+  the name an account's host may show at sign-in), `AppInfo.swift` and
+  `TRACKER_DISPLAY_NAME`.**
   Touches 01, 06, 10, 11, 13, 21 §16.4, 23.
 - **I-3 (D-22) Signed-out visitors on a shared link. SETTLED for the web
   (D-22 decided 2026-10-20: read-only public pages, built in P6.19); the port
