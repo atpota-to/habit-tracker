@@ -147,9 +147,14 @@ app. 03 §2.5 specifies `NATIVE_REDIRECT_URIS`, an exact-match allowlist with
 an opaque-origin guard, and the callback change. 03 §5.15 has the Node tests
 to add (`backend/scripts/check-native-auth.mjs`). Those two sections write
 the scheme as `tracker://`; read it as `to.atpota.tracker://` throughout
-(C-15). Deploy with
-`NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback` before sign-in is
-tested from the app (A4.4).
+(C-15). It is built (S0.5) and **must not be switched on yet**: the review
+found that a custom-scheme address belongs to no one on iOS, so with
+`NATIVE_REDIRECT_URIS` set, another installed app could start a sign-in on
+the app's address and receive the session once the person agrees at their
+host (03 §2.5 "Who can receive a native redirect"). The variable stays
+unset on every deployed backend until the owner rules on I-10 (below); a
+claimed https callback is the fix that closes it. It is needed only before
+sign-in is tested from the app (A4.4).
 
 **App Store supporters (S0.7).** 24 §5: `sql/025` turns
 `trackerapp_supporters` into a public view (`did`, `status`) over private
@@ -342,14 +347,19 @@ needs no Swift and can land in any session, in any order.
   2026-11-22: the data tool's exporters are one module per area under
   `ios/Tools/trackerkit-data/` (a later item adds a fixture there), and both
   tools take `--check` (below).
-- [ ] **S0.5** Backend: `NATIVE_REDIRECT_URIS` and its tests (03 §2.5,
+- [x] **S0.5** Backend: `NATIVE_REDIRECT_URIS` and its tests (03 §2.5,
   §5.15), reading every `tracker://` there as `to.atpota.tracker://` (C-15;
   `env.example`: `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`).
   `callback.js`'s error redirects build on the `withError` it has had since
   P6.19; `check-native-auth.mjs` includes the `?signin=` and form-encoded
   Location rows (03 §5.15).
   Check with `cd backend && npm install && node scripts/check-native-auth.mjs`.
-  The owner deploys it (a Vercel environment variable); it is needed only
+  Done 2026-11-22: built as specified and verified (580 checks; the web's
+  sign-in answers are unchanged). **Do not deploy the variable yet:** who
+  can receive a custom-scheme redirect is an open owner decision (I-10),
+  so `env.example` carries it commented out. A native sign-in passes none
+  of the caller's parameters to the host and asks it for
+  `prompt=consent`, which removes the silent case only. It is needed only
   before A4.4.
 - [ ] **S0.6** First-Mac-build checks, each result logged here:
   - That the app, the widget extension and both Xcode test targets compile
@@ -617,10 +627,25 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 49 (I-1 to I-49), each with options and the
+`00-conventions.md` §8 lists 53 (I-1 to I-53), each with options and the
 default the build uses until you answer; I-6 and I-12 were decided on
 2026-10-20, and the owner's web decisions of the same day settled I-1 (D-8),
-I-3 (D-22), I-4 (D-23) and I-34. These change the most:
+I-3 (D-22), I-4 (D-23) and I-34; the 2026-11-22 update raised I-50 to
+I-53. These change the most:
+
+- **I-10 How the app receives its sign-in (open; blocks A4.4's deploy).**
+  S0.5's security review showed that the planned callback,
+  `to.atpota.tracker://oauth/callback`, is not delivered only to this app:
+  iOS reserves a custom scheme for no one, so another installed app can
+  start a sign-in on that address and receive a 30-day session if the
+  person agrees at their host. Options: (a) a claimed https callback
+  (`ASWebAuthenticationSession`'s https form with Associated Domains), which
+  only this app can receive, and which needs the production web origin and
+  an `apple-app-site-association` file (I-7); (b) App Attest on the native
+  sign-in; (c) accept it for v1 as narrowed (the host always asks for
+  consent). The reviewer's recommendation is (a). Until you decide, the
+  build keeps the custom scheme and `NATIVE_REDIRECT_URIS` stays unset on
+  every deployed backend.
 
 - **I-12 (decided 2026-10-20) Apple Health: a clear opt-in flow (25).**
   Figures from Apple Health stay on the device unless you copy a tracker's
@@ -748,4 +773,13 @@ Things the research could not confirm without Xcode. Each spec's
     every plist, JSON and SVG parsing, the fonts' PostScript names, the
     icon's size and missing alpha. Not verified: anything that needs Xcode
     (S0.6 now lists each).
+  - S0.5: the backend's native sign-in redirect and
+    `backend/scripts/check-native-auth.mjs`. Checked against the installed
+    OAuth library, by a differential run of 105 requests against the old
+    handlers (web answers unchanged), and by mutation (28 single breaks,
+    each caught). A security reviewer and a correctness reviewer raised five
+    findings, all real: four fixed (a `blob:` address passed as the
+    frontend; three spec and doc gaps), and one not closable in code, now
+    I-10: any caller can start a sign-in on the app's custom-scheme address.
+    The verifier passed; the variable ships commented out.
   - No Swift code in `ios/` yet.

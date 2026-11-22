@@ -82,7 +82,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `api/spaces/read.js` (another member's space records), `api/push/*` (check-in
   reminders), `api/moderation/report.js` (private reports), `api/stripe/*`
   (supporters); `lib/`; `scripts/` (the OAuth and VAPID key generators,
-  `check-push.mjs`).
+  `check-push.mjs`, `check-native-auth.mjs`).
 - `jetstream-consumer/`: the firehose → Supabase worker (registry-driven,
   `src/collections.js`). Not Vercel: a long-running host, deployed in the social phase.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
@@ -136,8 +136,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-welcome` (landing, first run); the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
-  (keyboard, focus and targets in the gallery) and `cd backend && npm run check`
-  (the reminder schedule).
+  (keyboard, focus and targets in the gallery), `cd backend && npm run check`
+  (the reminder schedule) and `cd backend && npm run check:native-auth` (the
+  sign-in redirects: run it when `login.js`, `callback.js`, `lib/config.js` or
+  `lib/oauth-client.js` change).
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
   routes with fixture data. `--all` shoots every route and checks each lands on
   its screen key. Shortcuts look records up (`detail:Run`, `settings:Run/goal`,
@@ -188,6 +190,12 @@ PDS; aggregated social reads come from the Supabase AppView.
   swappable. The sign-in's return address carries a one-time nonce
   (`?signin=`) the browser kept, and `initialize()` takes the `?session=&did=`
   only with it, so a shared link carrying someone's session signs nobody in.
+  For the iOS app the callback can also answer one exact custom-scheme address
+  listed in `NATIVE_REDIRECT_URIS` (`lib/config.js#isAllowedNativeRedirect`);
+  such a sign-in passes none of the caller's parameters to the host and asks
+  it for `prompt=consent`. The variable stays unset on every deployed backend
+  until the owner rules on who may receive that redirect
+  (`docs/ios/port/00-conventions.md` I-10).
 - **Identity** is user-configurable: never hardcode `plc.directory` or the AppView;
   go through `src/utils/plcDirectoryService.js` / `appViewService.js`.
 
@@ -935,7 +943,8 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`): apply the
 SQL through `sql/024`, the VAPID keys + `CRON_SECRET` + a scheduler for
-reminders, `ENABLE_SPACES` for spaces, and the consumer (now covering
+reminders, `ENABLE_SPACES` for spaces, `NATIVE_REDIRECT_URIS` for the iOS
+app's sign-in (only once I-10 is decided), and the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
