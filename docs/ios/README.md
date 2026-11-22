@@ -280,8 +280,8 @@ Commit and push after every item.
 swift test --package-path ios/Packages/TrackerKit
 (cd ios/Packages/TrackerKit && xcodebuild -scheme TrackerKit-Package -destination 'platform=iOS Simulator,name=<from xcrun simctl list devices available>' test)
 
-# generated files are current: both exit 0
-node ios/Tools/export-trackerkit-data.mjs --check && node ios/Tools/export-icons.mjs --check
+# generated files are current: each exits 0
+node ios/Tools/export-trackerkit-data.mjs --check && node ios/Tools/export-icons.mjs --check && node ios/Tools/export-tokens.mjs --check
 
 # file names are unique per target: prints nothing
 for d in ios/Packages/TrackerKit/Sources/{TrackerKit,TrackerIntents,TrackerIntelligence} ios/Packages/TrackerKit/Tests/TrackerKitTests ios/Tracker ios/TrackerWidgets ios/TrackerTests ios/TrackerUITests; do
@@ -417,9 +417,14 @@ needs no Swift and can land in any session, in any order.
   `Scale`, and `SpaceURI` (the URI functions only) (01 §3.3–3.5,
   §4.10–4.12; vectors 01 §6.1–6.4, §6.7). The leak-rule helpers are
   `Store/Pure/LeakRule.swift` (C-28), in K3.3.
-- [ ] **K1.4** `TrackerLabel` (`Util/Labels.swift`, 04 §3.3, C-23), `RGBA`,
+- [x] **K1.4** `TrackerLabel` (`Util/Labels.swift`, 04 §3.3, C-23), `RGBA`,
   `ThemedColor`, `Contrast`; then run `ios/Tools/export-tokens.mjs`
-  (10 §3.2–3.3) and port the contrast tests (10 §3.7, §13).
+  (10 §3.2–3.3) and port the contrast tests (10 §3.7, §13). Done
+  2026-11-22 on Linux: 34 tests pass with no build warnings; the 520
+  contrast checks match the web's `check-tokens.mjs` line for line, and
+  every token equals what Chromium computes from `tokens.css`. Owed once
+  K1.2 is in the same tree: the tracker overloads of `labelOf` and
+  `colorIdOf` (04 §3.3).
 
 ### Phase 2 · TrackerKit utils
 
@@ -799,4 +804,11 @@ Things the research could not confirm without Xcode. Each spec's
     `check-referrals` 24, the web build, and `sql/016` then `sql/025`
     applied twice in PGlite. Not checked: a real Supabase project, Stripe
     or Apple (no outside calls); Postgres 16 or 17 (PGlite is 18).
+  - K1.4: `TrackerLabel`, `RGBA`, `ThemedColor`, `Contrast`, and the token
+    files `ios/Tools/export-tokens.mjs` generates from `src/ui/tokens.css`.
+    Three reviewers (token parity through Chromium, Swift and conventions,
+    differential) raised ten findings, all real and minor, all fixed: among
+    them a colour the generator could not read was dropped without a word,
+    and no test pinned `labelOf`'s saturation cut-off. The verifier's checks
+    passed (34 tests, no warnings, all three generators current).
   - No Swift code in `ios/` yet.
