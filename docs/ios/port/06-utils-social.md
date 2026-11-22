@@ -1090,8 +1090,9 @@ reason = allowed ? '' : engagementBlockedReason(mode) || 'Responses are limited 
   `Only mutuals can respond here.`; `following` needs no follow of yours, so
   `own` plays no part in it; `nobody` keeps its own reason.
 - `waits` reads the **raw** mode (`needsViewerEdge` is not normalized, like
-  `needsOwnerEdge`); `own` defaults to `known`, so callers that pass nothing
-  see the old behaviour.
+  `needsOwnerEdge`); `own` defaults to `known`, so a caller that passes no
+  `own` gets the gate as before, apart from the signed-out rule. In Swift
+  `FOLLOWS_UNKNOWN[own] || ''` is `Engagement.followsUnknown[own] ?? ""` (3.9).
 
 **`mergeOwnItems(appItems = [], ownItems = [])`**: `own` = Map(uri → own item)
 for own items with a uri. For each app item (skip null): own match → push
@@ -3363,9 +3364,9 @@ public extension Engagement {
     static func canEngage(ownerDid: String?, viewerDid: String?, mode raw: String?, rel: Relationship? = nil) -> Bool   // nil or "" viewer → false
     static func needsOwnerEdge(_ raw: String?) -> Bool
     static func needsViewerEdge(_ raw: String?) -> Bool                          // followers, mutuals (raw)
-    /// FOLLOWS_UNKNOWN / FOLLOW_WAITS: the words for `.failed` and `.offline`; "" for `.wait` and `.known`.
-    static func followsUnknown(_ own: OwnRecordsState) -> String
-    static func followWaits(_ own: OwnRecordsState) -> String
+    /// FOLLOWS_UNKNOWN / FOLLOW_WAITS: entries for `.failed` and `.offline` only (`[own] ?? ""` reads the JS `[own] || ''`).
+    static let followsUnknown: [OwnRecordsState: String]
+    static let followWaits: [OwnRecordsState: String]
     static func blockedReason(_ raw: String?) -> String
     /// `known` false: the AppView's likedByMe stands for yours unless `unliked` holds `uri` (2.10).
     static func likeCountWithLocal(likeCount: Int?, likedByMe: Bool?, uri: String?, likes: [LikeRef],
@@ -3373,12 +3374,13 @@ public extension Engagement {
 }
 ```
 
-The two tables as Swift: `followsUnknown(.failed)` =
+The two tables as Swift: `followsUnknown[.failed]` =
 `Likes and replies wait for who you follow, which couldn’t be loaded.`,
-`followsUnknown(.offline)` = `Likes and replies wait for who you follow, which loads when you’re back online.`;
-`followWaits(.failed)` = `Who you follow couldn’t be loaded.`,
-`followWaits(.offline)` = `Who you follow loads when you’re back online.`
-(05's `OwnRecordsState` has exactly `known`, `wait`, `offline`, `failed`).
+`followsUnknown[.offline]` = `Likes and replies wait for who you follow, which loads when you’re back online.`;
+`followWaits[.failed]` = `Who you follow couldn’t be loaded.`,
+`followWaits[.offline]` = `Who you follow loads when you’re back online.`;
+no `.wait` or `.known` entry (05's `OwnRecordsState` has exactly `known`,
+`wait`, `offline`, `failed`; it must be `Hashable` to key them).
 
 `Relationship` is 03-services' (`viewerFollowsOwner: Bool?`, `ownerFollowsViewer: Bool?`).
 
@@ -3890,10 +3892,10 @@ trackers order: run, water, stretch, mood, read, garden, lifts, shed, secret
   viewer == owner → all `true`; owner nil, viewer `did:v` → `[true, false, false, false, false, true, true]`.
 - `needsViewerEdge` for that list → `[false, true, false, true, false, false, false]`; `needsOwnerEdge` →
   `[false, false, true, true, false, false, false]`.
-- `followsUnknown(.failed)` → `Likes and replies wait for who you follow, which couldn’t be loaded.`;
-  `(.offline)` → `Likes and replies wait for who you follow, which loads when you’re back online.`;
-  `(.wait)`, `(.known)` → `""`. `followWaits(.failed)` → `Who you follow couldn’t be loaded.`;
-  `(.offline)` → `Who you follow loads when you’re back online.`; `(.wait)` → `""`.
+- `followsUnknown[.failed]` → `Likes and replies wait for who you follow, which couldn’t be loaded.`;
+  `[.offline]` → `Likes and replies wait for who you follow, which loads when you’re back online.`;
+  `[.wait]`, `[.known]` → nil. `followWaits[.failed]` → `Who you follow couldn’t be loaded.`;
+  `[.offline]` → `Who you follow loads when you’re back online.`; `[.wait]` → nil.
 - `blockedReason` for that list → `["", "Only followers can respond here.", "Only people the owner follows can respond here.", "Only mutuals can respond here.", "Responses are turned off here.", "", ""]`.
 - `label` for that list → `["Everyone", "Followers", "People you follow", "Mutuals", "No one", "Everyone", "Everyone"]`.
 - `effective(raw: nil)` → everyone; `effective(raw: "mutuals")` → mutuals; `effective(raw: "nope")` → everyone.
@@ -4917,3 +4919,140 @@ recomputed directly instead.
   pre-existing scratch folder another task had used; the build files were
   removed afterwards, but a scratch `main.swift` there may have been
   replaced. Nothing in the repo was touched other than this file.
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Every module in this file's scope, and every `Util/` file 00 §4.1 gives 06,
+was diffed against `80b1978` (`git diff 80b1978 HEAD -- src/utils api
+src/constants`, then each file read at HEAD). Ten modules changed in ways the
+port must follow; the rest are listed at the end. The vectors below were
+recomputed by importing the modules at HEAD under Node 22.23.5 with
+`TZ=Europe/London`, once in the default `en-US` locale and once with
+`LC_ALL=en_GB.UTF-8` (identical results), `referrals.js` bundled with esbuild
+as `check-referrals` does, and `api/share.js`'s handler called with `Request`
+objects. Scratch harness only; nothing in the repo but this file was edited.
+
+### Sections changed
+
+- **Header, "This spec builds on".** Reads `constants/app.js`,
+  `utils/ownRecords.js`, `utils/homeModel.js#daysFmt`, `api/og.js` and
+  `api/share.js`; depends on 01's `AppInfo` and 05's `OwnRecordsState`.
+- **Section 0.** Fact 7: a signed-out viewer passes nothing, and an unknown
+  follow list says why it waits (`engagement.js#canEngage`,
+  `friendsFeed.js#cardGate`). Fact 8: the `known` / `unliked` rule
+  (`likeCountWithLocal`). Fact 13: the app name is `AppInfo.name`, the
+  tagline `AppInfo.tagline`, with `shareBoard.js`'s literal as the exception
+  (`constants/app.js`, `shareText.js`, `shareBoard.js`).
+- **Section 1.** New signatures for `cardLikes`, `cardFigures`, `cardGate`,
+  `likeCountWithLocal`, `leaveModel` and the four `shareBoard.js` functions;
+  `rowSubtitle` → `rowLine`; `needsViewerEdge`, `FOLLOWS_UNKNOWN`,
+  `FOLLOW_WAITS` added; `LOCK` has six strings; `APP_NAME` is a re-export;
+  `api/share.js`'s landing rule named.
+- **2.0.2.** `referrals.countWords` is no longer pinned to en-GB
+  (`c.toLocaleString()`).
+- **2.3 `friendsFeed.js`.** `cardLikes` and `cardFigures` take the store's
+  word on your likes (`known` / `likesKnown`, `unliked`); a loaded thread's
+  `liked` presses the lead; `cardGate` refuses with no sentence when signed
+  out (before the space test) and, while `own` is not `known`, says
+  `FOLLOWS_UNKNOWN[own]` for a `followers` / `mutuals` gate that would refuse
+  for want of your follow.
+- **2.8 `groups.js`.** `rowSubtitle(v, now)` → `rowLine(v, now)` →
+  `{ rule, when, words }`. `gapWords`' rank-1 fallback is
+  `Level with ${ordinal(next.rank)}` (was the literal `Level with 2nd`), so a
+  1st everyone shares reads `Level with 1st`. Added: who passes `fmt` and
+  `unit` on a days board (`homeModel.js#daysFmt` through 05's `rankLine`,
+  `screens/home/HomeChallenge.jsx`; `screens/challenge/Challenge.jsx`).
+- **2.10 `engagement.js`.** `canEngage` with no viewer is `false` for every
+  mode (was `mode === 'everyone'`); `needsViewerEdge`, `FOLLOWS_UNKNOWN`,
+  `FOLLOW_WAITS` (verbatim); `likeCountWithLocal`'s `{ known, unliked }`.
+- **2.14 `referrals.js`.** `countWords`' figure in the device locale.
+- **2.16 `shareText.js`.** `APP_NAME` and `TAGLINE` from `constants/app.js`;
+  every string that said `tracker` as the app's name now reads
+  `${APP_NAME}` (`[App name]`), and the tagline is `APP_TAGLINE`.
+- **2.18 `shareBoard.js`.** `now` threaded to every `widgetTile` call; its
+  own `TAGLINE` literal kept as the web has it (section 6 item 11).
+- **2.21 `og.js`, `api/og.js`, `api/share.js`.** `hue` dropped; what the card
+  (P7.2's look: labels per kind, clamps, the handle rule, the plain app card)
+  and the `/s` page (title, `og:*`, `Continue to [App name]`) do with the
+  parameters, as reference; the `/s` landing rule (same origin only, leading
+  slashes collapsed, `session`, `did`, `signin`, `error` dropped, `ref` set)
+  as `AppLinks.shareDestination(query:)`, with the iOS universal-link order
+  (03 sign-in, 11 §1.3 routing, D-22 public pages).
+- **2.22 `permalinks.js`.** `decodeSeg`: a malformed escape now returns nil in
+  the JS too (the old "only deviation" is gone); the editor test is
+  case-insensitive on the decoded actor in both `parseRecordRoute` and
+  `isFlowPath`; `isFlowPath`'s only web caller is the update gate (not
+  ported); 11's `publicPageOf` builds on this parse (cross-reference, not
+  specified here).
+- **2.24 `challengeEdit.js`.** `LOCK.laterUnknown` (the end's lock and its
+  error while who joined is unknown); `leaveModel`'s `participations`,
+  `nameOf`, `also`, `note` (D-3).
+- **2.27 `spacesView.js`.** `remoteSpaceWhy('signedout')` and who names it;
+  the not-encrypted sentence is `SpaceCopy.notEncrypted` with D-8's words,
+  never worded here.
+- **3.1, 3.2.** `JSLocaleNumber.enGB` removed (no caller); `RowLine`,
+  `shareDestination` listed.
+- **3.4, 3.6 to 3.10.** `ThreadReading.liked`; the new `cardLikes`,
+  `cardFigures`, `cardGate` parameters; `EditLock.laterUnknown`;
+  `LeaveModel.also` / `note` and `leaveModel(participations:nameOf:locale:)`;
+  `Groups.RowLine` / `rowLine`; `RemoteSpaceReason.signedOut = "signedout"`;
+  `Engagement.needsViewerEdge`, `followsUnknown`, `followWaits` and
+  `likeCountWithLocal(…known:unliked:)`; `Referrals.countWords` /
+  `invitesModel` take `locale`; `ShareText.appName` / `tagline` read
+  `AppInfo`; `ShareBoard.tagline`; `AppLinks.shareDestination(query:)`.
+- **Section 4.** 05 `OwnRecordsState` and 01 `AppInfo` as dependencies;
+  `rowLine(…).words` for the App Intents; 11 calls `shareDestination`.
+- **Section 5.** Recomputed: 5.1 (`enGB` row removed), 5.3 (17
+  `shareDestination` rows and the `/s` meta, from `api/share.js`), 5.4 (the
+  signed-out list is now all false; `needsViewerEdge`, the two tables, six
+  `known: false` like counts), 5.8 (`cardLikes` / `cardFigures` with the
+  store not yet read, the thread's `liked`, ten `own` gate rows, the
+  signed-out gate for six modes), 5.13 (`rowLine`, `Level with 1st` for two
+  and three at 1st, the shared 1st ahead of 3rd, a progress board, days
+  boards), 5.14 (`laterUnknown` on November and Autumn, the earlier end's
+  message, `leaveModel`'s `also` / `note` in seven cases, 1,500 entries),
+  5.16 (nine reasons, the `signedout` line), 5.17 (every string with the app
+  name or the tagline, the board's and chart's cards at `NOW_FRIENDS`), 5.18
+  (eleven new `parseRecordRoute` rows, ten new `isFlowPath` rows; every
+  existing row re-run and unchanged), 5.19 (`countWords` in de-DE).
+- **Section 6.** Item 4 closed (the web returns null too); item 5 points at
+  `shareDestination`; item 8 drops the en-GB pin; item 11 added (the two
+  taglines).
+
+### Checked and unchanged
+
+- No diff since `80b1978`: `feed.js`, `feedItem.js`, `friendsBluesky.js`,
+  `friendsGroups.js`, `friendsOccurrences.js`, `friendsProfile.js`,
+  `groupsNotes.js`, `spacesCreate.js`, `challenge.js`, `challengeView.js`,
+  `moderation.js`, `notifications.js`, `profile.js`, `richtext.js`,
+  `shareCompose.js`, `shareLog.js`, `shareTriggers.js`, `appLink.js`, and the
+  read-for-semantics modules `format.js`, `scale.js`, `labels.js`,
+  `spaceUri.js`, `dates.js`, `dataset.js`, `services/postService.js`.
+- Comments only: `og.js` (`ogImageUrl` and `shareUrl` unchanged; 5.3's three
+  link rows re-run), `duration.js`, `trackerDraft.js`,
+  `services/referralService.js` (`REFERRAL_TIERS` and `referralPerks` as
+  before; D-23 already matched 2.14).
+- Changed outside this scope, nothing leaking in: `dashboard.js` (a heatmap
+  tile's alt words; `widgetTile` already took `now`), `leveling.js` (`now`
+  for streak reads), `youSettings.js` (`engagementAppliedWords`, 05's;
+  `badgeLook` unchanged).
+- Export lists diffed for the ten changed modules: the only added or removed
+  names are `needsViewerEdge`, `FOLLOWS_UNKNOWN`, `FOLLOW_WAITS`, `rowLine`
+  (for `rowSubtitle`) and `APP_NAME` (now a re-export).
+- Benches at HEAD, all passing: `check-social-models` 355,
+  `check-groups` 39, `check-friends` 55, `check-sharing` 26,
+  `check-referrals` 21, `check-moderation` 29, `check-spaces` 58.
+- The engagement truth table of 2.10 (viewer signed in) re-run: all 49
+  cells as before.
+
+### Not verified
+
+- The Swift sketches were not compiled: there is no Swift toolchain in this
+  container. The additions are plain (a defaulted stored property, an enum
+  case with a raw value, static computed properties, new defaulted
+  parameters).
+- `api/og.js` was read, not run (it renders through `@vercel/og`); 2.21's
+  card rules are quoted from its source.
+- `shareDestination`'s Swift recipe (backslash replacement,
+  `URL(string:relativeTo:)` with `standardized`) is reasoned from the WHATWG
+  and RFC 3986 rules, not run; the 5.3 rows are the JS answers it must give.
