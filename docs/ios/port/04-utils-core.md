@@ -697,7 +697,9 @@ including their DST quirks):
      does), round to at most 3 fraction digits **half away from zero in
      decimal** (`1.0005` → `1.001`, `2.0015` → `2.002`, `1.0004999` → `1`,
      `0.0005` → `0.001`), strip trailing fraction zeros.
-  4. Group the integer part in threes with the locale grouping separator;
+  4. Group the integer part as the locale groups it and in the locale's digits (threes with its
+     grouping separator in most; `12,34,567` in en-IN; no separator below five digits in es-ES,
+     it-IT or pl-PL; these conventions are read once per locale from Foundation's number format style);
      join the fraction with the locale decimal separator (en-US `1,234.568`,
      de-DE `1.234,5`, fr-FR `1 234,5` with U+202F).
   5. Negative: prefix the locale minus (`"-"` in en-US). `-0` prints `"-0"`
@@ -3635,13 +3637,14 @@ public struct JSCalendar: Sendable {
     public init(timeZone: TimeZone = .current)
     public static var current: JSCalendar { get }
     /// new Date(y, m0, d, h, mi, s, ms): MakeDay/MakeTime overflow + ECMAScript local→UTC disambiguation (2.0.1).
+    /// As in JS, a year 0...99 means 1900 + year (`new Date(99, 0, 1)` is 1999).
     public func make(_ y: Int, _ m0: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0, _ s: Int = 0, _ ms: Int = 0) -> Date
     public func parts(of date: Date) -> JSDateParts
     public func startOfDay(_ date: Date) -> Date                    // setHours(0,0,0,0)
     public func addingDays(_ n: Int, to date: Date) -> Date         // setDate(getDate() + n), keeps wall time
     public func addingMonths(_ n: Int, to date: Date) -> Date       // setMonth
     public func addingYears(_ n: Int, to date: Date) -> Date        // setFullYear
-    public func startOfWeek(_ date: Date) -> Date                   // Monday 00:00
+    public func startOfWeek(_ date: Date) -> Date                   // Monday: startOfDay, then setDate back (00:00 unless the day's midnight was skipped)
     public func dayKey(_ date: Date) -> String                      // `${y}-${MM}-${dd}` (year unpadded)
     /// new Date(`${key}T00:00:00`) and new Date(`${key}T${HH:MM}:00`); nil when V8 would give Invalid Date
     /// (month 1...12 and day 1...31 accepted, overflow rolls like V8: 2026-02-31 → 2026-03-03).
@@ -5956,3 +5959,12 @@ change; 00 I-37 can be closed on it.
 5.1 to 5.10, 5.12, 5.14 to 5.19, and 5.11/5.13 apart from the rows above)
 were not re-run one by one (their benches pass); the fixture-dependent rows
 still rest on the benches, as the residual concerns above say.
+
+---
+
+## Build corrections
+
+- 2026-11-22, §2.0.2 (`formatNum` step 4): "group the integer part in threes" is wrong for the locales where JS does not: `(1234).toLocaleString('es-ES')` is `1234`, `(1234567).toLocaleString('en-IN')` is `12,34,567`, and ar-EG writes its own digits. The digits and the rounding are still worked out by hand as steps 1 to 3 say; the locale's digits, separators, group sizes, minimum grouping digits and minus sign are read once per locale from Foundation's `IntegerFormatStyle` (ICU, as `Intl.NumberFormat` is), never from a `NumberFormatter`.
+- 2026-11-22, §3.2 (`JSCalendar.make`): a year from 0 to 99 means 1900 + year, as `new Date(y, …)` does (Node: `new Date(99, 0, 1)` is 1999); `setFullYear` and a parsed day key take the year as written.
+- 2026-11-22, §3.2 (`JSCalendar.startOfWeek`): "Monday 00:00" is the JS's `startOfDay` followed by `setDate`, which keeps the start of day's wall time: in a zone whose clocks skipped midnight on the day asked about (America/Santiago), the Monday reads 01:00, as `dates.js#weekWindow().start` does.
+- 2026-11-22, §2.0.3 and §3.1 (`DateWords` on Linux): swift-corelibs-foundation's `DateFormatter` traps when its time zone's identifier is not a file under `/usr/share/zoneinfo` (`Asia/Katmandu`, ICU's spelling, on a machine that only has `Asia/Kathmandu`), although `TimeZone(identifier:)` accepts it. Tests name zones the machine has under that name.

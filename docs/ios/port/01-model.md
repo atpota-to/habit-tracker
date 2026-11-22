@@ -832,7 +832,9 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   `YYYY-MM-DDTHH:mm:ss.sssZ`, UTC, exactly 3 fraction digits, the time value
   cut to whole milliseconds (JS TimeClip truncates toward zero; after 1970 that
   is a floor). Swift must truncate `timeIntervalSince1970 * 1000` before
-  formatting (`12:00:00.9999` → `.999`, never rounded up); `ISO8601DateFormatter` is not needed (format by hand from
+  formatting (`12:00:00.9999` → `.999`, never rounded up), except that a value within a
+  microsecond of a whole millisecond is that millisecond: a `Date` holds seconds from 2001 in a
+  `Double`, so one made from whole milliseconds comes back as `…122.9998`; `ISO8601DateFormatter` is not needed (format by hand from
   UTC Gregorian components so it is Sendable and identical on Linux).
 - `createdAt` and `updatedAt` of a new tracker (store path) are the same
   instant. The service path calls `nowIso()` twice; Swift uses one value.
@@ -844,8 +846,8 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
 - **Parsing** (`Date.parse` / `new Date(x)` as used on stored strings): accept
   `YYYY-MM-DD` as **UTC midnight**; `YYYY-MM-DDTHH:mm[:ss[.fraction]]` with no
   offset as **local time**; with `Z` or `±HH:MM` as that offset; fraction of
-  any length truncated to milliseconds; `T12:00Z` (no seconds) and a lowercase
-  `z` are accepted; anything else → nil. That last rule is a Swift choice, not
+  any length truncated to milliseconds; `T12:00Z` (no seconds), a lowercase
+  `z` or `t`, and `T24:00:00` (the next midnight) are accepted, as in V8; anything else → nil. That last rule is a Swift choice, not
   JS: V8's legacy fallback parser also accepts e.g. `2026-10-20 12:00:00`
   (space, local), `+0200` offsets and `+002026-10-20`; none is ever written by
   this app (writers emit `toISOString()`), so nil is safe. An impossible calendar date
@@ -2161,10 +2163,12 @@ store passes its clock. All `Calendar` values are created with
 /// String#localeCompare in the ICU root collation, for the ASCII the model sorts.
 /// Primary pass: per character weight, letters case-insensitive, in this ASCII order (from node):
 ///   " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ"
-///   A non-ASCII character takes the weight of its diacritic- and case-folded base
-///   (`String(c).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)`, so "é" weighs as "e");
-///   one that folds to nothing ASCII sorts after all ASCII by Unicode scalar. A proper prefix sorts first.
-/// Secondary pass (primary ties): first character whose accent differs, unaccented first.
+///   (tab, LF, VT, FF and CR come before the space, in that order; the other ASCII controls weigh nothing).
+///   A non-ASCII character is decomposed (NFD): its base letter weighs as above and its accents wait for the
+///   secondary pass, so "é" weighs as "e"; ø ł đ ħ weigh as o l d h with a stroke accent and æ œ ß as ae oe ss;
+///   a symbol or an emoji sorts before the digits; a letter of another script sorts after all ASCII by the
+///   Unicode scalar of its lower case. A proper prefix sorts first.
+/// Secondary pass (primary ties): the accents in sequence, unaccented first, two accents in ICU's order (a table from node).
 /// Tertiary pass (secondary ties): first differing character, lowercase before uppercase.
 /// The comparators in this file only ever see ISO dates/timestamps and rkeys; the
 /// non-ASCII rules matter for other modules' name sorts.
@@ -2299,7 +2303,8 @@ until nil/empty. A listed record's `rkey` is the last `/` segment of its `uri`.
   `ProjectWriteQueue` (actor).
 - No `Date()`, `TimeZone.current` or randomness hidden inside pure functions;
   pass them in (defaults are fine for app call sites, tests inject).
-- `String(format:)` is available on Linux Foundation (used only by `jsToFixed`).
+- `String(format:)` is available on Linux Foundation, but nothing uses it: `jsToFixed` and
+  `jsNumberString` are exact whole-number arithmetic on the double's bits (Build corrections).
 - Never use `NSRegularExpression` in hot paths; the regexes here are tiny and
   can be hand-written character checks (or Swift `Regex`, available on Linux
   with Swift 5.7+). **Caution:** JS `\d` (no `u` flag) is ASCII `0-9` only,
@@ -3060,3 +3065,12 @@ encryption" (3.15's note).
 **Not verified.** No Swift toolchain was available for this pass, so 4.17's
 declaration was not compiled (it is plain `static let` strings on a caseless
 enum).
+
+---
+
+## Build corrections
+
+- 2026-11-22, §3.6 and §4.13 (`ISOTime`): "truncate `timeIntervalSince1970 * 1000`" gains "a value within a microsecond of a whole millisecond is that millisecond". A `Date` stores seconds from 2001 in a `Double`, so one made from whole milliseconds reads back a hair off (`…122.9998`); with the plain truncation about 1 in 30 of the `setDate` / `setMonth` / `setFullYear` rows of K1.1's fixtures came out a millisecond early. `…00.9999` still reads `.999`.
+- 2026-11-22, §3.6 (`JSDate.parse`): a lowercase `t` and `T24:00:00` are accepted, because V8 accepts them in its strict format (run in Node 22); the deliberate nils (a space for `T`, `+0200`, six-digit years, `YYYY`, `YYYY-MM`, an impossible day) stand.
+- 2026-11-22, §4.11 and §4.16: `jsNumberString` and `jsToFixed` do not parse `Double.description` or call `String(format: "%.80f")`. Both work on the double's bits with whole-number arithmetic (Steele and White's shortest digits; `toFixed` exact for 0...100 digits), so no formatter that could differ between Linux and Apple platforms is involved. The results are the ones the section specifies, checked against Node row by row (`js-core-number.json`).
+- 2026-11-22, §4.14 (`jsLocaleCompare`): the non-ASCII rule no longer uses `String.folding(options:locale:)`: on Linux it leaves letters with a stroke ("ø", "ł") unfolded, where ICU sorts them with o and l, and its answers on Apple platforms cannot be checked from here. The string is decomposed (NFD) and compared at ICU's three levels with weight tables measured from Node: ASCII exactly (the five whitespace controls sort before the space; the other controls weigh nothing), accents in ICU's order (the spec's rule could not order "é" and "è"), ø ł đ ħ æ œ ß as ICU weighs them. Other scripts stay an approximation, as the Residual concerns say.
