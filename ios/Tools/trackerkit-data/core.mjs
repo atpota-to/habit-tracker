@@ -135,12 +135,12 @@ function numberFixture() {
 
 /* ---- text -------------------------------------------------------------------- */
 
-const SPACES = ['\t', '\n', '\u000b', '\u000c', '\r', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '　', '﻿']
+const SPACES = ['\t', '\n', '\u000b', '\u000c', '\r', ' ', '\u00a0', '\u1680', '\u2000', '\u2003', '\u200a', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000', '\ufeff']
 // Look like whitespace, and are not, to JS.
-const NOT_SPACES = ['\u0085', '᠎', '​', '‌', '‍', '⁠', '\u001f', '\u0000']
+const NOT_SPACES = ['\u0085', '\u180e', '\u200b', '\u200c', '\u200d', '\u2060', '\u001f', '\u0000']
 const WORDS = [
-  'a', 'b', 'Run', 'km', 'x', 'Garden log', 'Canal loop', 'é', 'é', 'ñ', 'Ünï', 'ä́', 'ß', 'ﬁ', '読', '中文', 'かな',
-  '각', '각', 'क्ष', 'नमस्ते', 'ก็', 'مرحبا', 'שלום', '😀', '🏃', '🏃🏽‍♀️', '👨‍👩‍👧', '🇬🇧', '🇬🇧🇫🇷', '❤️', '🏳️‍🌈',
+  'a', 'b', 'Run', 'km', 'x', 'Garden log', 'Canal loop', 'é', 'e\u0301', 'ñ', 'Ünï', 'a\u0308\u0301', 'ß', 'ﬁ', '読', '中文', 'かな',
+  '각', '\u1100\u1161\u11a8', 'क्ष', 'नमस्ते', 'ก็', 'مرحبا', 'שלום', '😀', '🏃', '🏃🏽‍♀️', '👨‍👩‍👧', '🇬🇧', '🇬🇧🇫🇷', '❤️', '🏳️‍🌈',
   '👍🏿', '𝒳', '𐍈', '🧑‍🤝‍🧑', '’', '“x”', '–', '…', '·', '0', '42', '-', '_', '%', '+', '&', '=', '?', '#', '/', "'", '~', '*',
 ]
 
@@ -177,8 +177,8 @@ async function textFixture(load) {
 
   const r = random(21)
   const strings = [
-    '', ' ', '  a  　 b\n', '﻿x\u0085', 'a😀b', '🏃🏽‍♀️', 'é', '’', '\r\n', ' ́x ', '​ a ​',
-    'a b c', '\t\ttabs\t\t', 'no-space', '   ', '᠎᠎', ...SPACES, ...NOT_SPACES,
+    '', ' ', '  a \u00a0\u3000 b\n', '\ufeffx\u0085', 'a😀b', '🏃🏽‍♀️', 'é', '’', '\r\n', ' \u0301x ', '\u200b a \u200b',
+    'a\u2028b\u2029c', '\t\ttabs\t\t', 'no-space', '   ', '\u180e\u180e', ...SPACES, ...NOT_SPACES,
   ]
   while (strings.length < 380) strings.push(randomText(r))
   const cases = strings.map((s) => ({
@@ -202,7 +202,7 @@ async function textFixture(load) {
   }
 
   const lastIndex = []
-  const needles = [' ', 'a', '😀', '-', 'é', ' ', 'x', '🏃']
+  const needles = [' ', 'a', '😀', '-', 'é', '\u00a0', 'x', '🏃']
   for (const s of ['', ' ', 'a b c', 'no', '😀 a 😀 b', 'a😀', 'trailing ', ' leading', 'x-y-z', 'ééé']) {
     for (const needle of needles) lastIndex.push({ s, needle, i: s.lastIndexOf(needle) })
   }
@@ -216,8 +216,8 @@ async function textFixture(load) {
   const clamp = []
   const clampable = [
     ['abcdef', 3, null], ['abcdef', 10, 4], ['読'.repeat(40), 40, 80], ['😀'.repeat(45), 40, 80], ['👨‍👩‍👧'.repeat(6), 40, 80],
-    ['x'.repeat(50), 40, 80], ['', 5, 5], ['abc', 0, null], ['abc', 5, 0], ['é'.repeat(10), 10, 7], ['é'.repeat(10), 4, 100],
-    ['🇬🇧🇫🇷🇩🇪', 2, null], ['🇬🇧🇫🇷🇩🇪', 5, 9], ['क्षत्रिय', 2, null], ['각각각', 2, 7], ['\r\n\r\n', 1, null], ['ä́bc', 1, 4],
+    ['x'.repeat(50), 40, 80], ['', 5, 5], ['abc', 0, null], ['abc', 5, 0], ['é'.repeat(10), 10, 7], ['e\u0301'.repeat(10), 4, 100],
+    ['🇬🇧🇫🇷🇩🇪', 2, null], ['🇬🇧🇫🇷🇩🇪', 5, 9], ['क्षत्रिय', 2, null], ['각각각', 2, 7], ['\r\n\r\n', 1, null], ['a\u0308\u0301bc', 1, 4],
     ['🏳️‍🌈🏳️‍🌈', 1, null], ['👍🏿👍🏿', 1, 7], ['❤️❤️', 1, null], ['ก็ก็', 1, null],
   ]
   while (clampable.length < 300) clampable.push([randomText(r, { max: 8 }), r.int(0, 12), r.chance(0.3) ? null : r.int(0, 40)])
@@ -225,8 +225,8 @@ async function textFixture(load) {
 
   // === on strings: the same code units, whatever they look like.
   const twins = [
-    ['é', 'é'], ['é', 'é'], ['Å', 'Å'], ['ñ', 'ñ'], ['각', '각'], ['a', 'a'], ['a', 'A'], ['', ''],
-    ['ﬁ', 'fi'], ['ą́', 'ą́'], ['Ω', 'Ω'], ['x', 'x '],
+    ['é', 'e\u0301'], ['é', 'é'], ['Å', '\u212b'], ['ñ', 'n\u0303'], ['각', '\u1100\u1161\u11a8'], ['a', 'a'], ['a', 'A'], ['', ''],
+    ['ﬁ', 'fi'], ['a\u0301\u0328', 'a\u0328\u0301'], ['Ω', '\u2126'], ['x', 'x '],
   ]
   const equal = twins.map(([a, b]) => ({ a, b, eq: a === b }))
   while (equal.length < 120) {
@@ -256,7 +256,7 @@ async function urlFixture(load) {
   const texts = [
     '', 'a b+c/d?e=f&g~h*i-j_k.l!m\'n(o)p', '🏃 é ’', 'did:plc:preview7harness7fixturez', "did:plc:abc!*'()~ +", 'c++ a&b',
     '2026-10-18T19:20:00.123+00:00', 'Run · km & “x”', 'tracker://oauth/callback', 'a%b', '100%', '%41', 'x=y', '\u0000\u0001\u007f',
-    'ABCxyz019-_.~', '!*\'()', ';,/?:@&=+$#', '[]{}|\\^`<>"', '\t\n\r', '  ﻿', '𝒳𐍈', 'at://did:plc:me/space/to.atpota.tracker.personal/self',
+    'ABCxyz019-_.~', '!*\'()', ';,/?:@&=+$#', '[]{}|\\^`<>"', '\t\n\r', '\u00a0\u2028\ufeff', '𝒳𐍈', 'at://did:plc:me/space/to.atpota.tracker.personal/self',
   ]
   while (texts.length < 240) texts.push(randomText(r, { max: 5 }))
 
@@ -378,11 +378,11 @@ function collationFixture() {
     ['x-2026-10-01-10', 'x-2026-10-01-9'], ['é', 'f'], ['a b', 'ab'], ['', ''], ['a', 'a'], ['A', 'a'], ['aB', 'Ab'], ['ab', 'AB'], ['aBc', 'Abd'],
     ['a\u0001b', 'ab'], ['a\tb', 'ab'], ['a\tb', 'a b'], ['a\nb', 'a\tb'], ['\r', '\n'], ['\u000b', '\u000c'], ['\u007f', ''], ['\u0000a', 'a'], [' ', '_'], ['$', '0'],
     ['~', '$'], ['%', '`'], ['é', 'è'], ['e', 'é'], ['é', 'E'], ['É', 'e'], ['ea', 'éa'], ['eb', 'éa'], ['Ea', 'éa'], ['éA', 'Ea'], ['aé', 'áe'], ['ae', 'áé'],
-    ['Aé', 'aE'], ['é', 'é'], ['á̂', 'ấ'], ['́', ''], ['́', 'a'], ['a', 'á'], ['ab', 'á'], ['ø', 'o'], ['ø', 'p'],
+    ['Aé', 'aE'], ['é', 'e\u0301'], ['a\u0301\u0302', 'a\u0302\u0301'], ['\u0301', ''], ['\u0301', 'a'], ['a', 'a\u0301'], ['ab', 'a\u0301'], ['ø', 'o'], ['ø', 'p'],
     ['ø', 'oz'], ['Ø', 'ø'], ['ø', 'ö'], ['ł', 'l'], ['Łukasz', 'Lukasz'], ['Łukasz', 'Mira'], ['đ', 'd'], ['ħ', 'h'], ['æ', 'ae'], ['æ', 'af'], ['æ', 'ad'], ['Æ', 'æ'],
     ['œ', 'oe'], ['ß', 'ss'], ['ß', 'st'], ['ß', 'sr'], ['ß', 's'], ['Straße', 'Strasse'], ['Åsa', 'Asa'], ['Åsa', 'Zed'], ['Zoë', 'Zoe'], ['Zoë', 'Zof'],
     ['José', 'Jose'], ['José', 'Josef'], ['Müller', 'Mueller'], ['Müller', 'Muller'], ['Ünal', 'unal'], ['Ünal', 'Unal'], ['Chloé', 'Chloe2'], ['naïve', 'naive'],
-    ['🏃 Run', 'Apple'], ['🏃 Run', '1 mile'], ['🏃 Run', '🏃 Walk'], ['😀', 'a'], ['😀', '0'], ['a‍b', 'ab'], ['a­b', 'ab'], ['a️', 'a'],
+    ['🏃 Run', 'Apple'], ['🏃 Run', '1 mile'], ['🏃 Run', '🏃 Walk'], ['😀', 'a'], ['😀', '0'], ['a\u200db', 'ab'], ['a\u00adb', 'ab'], ['a\ufe0f', 'a'],
   ]
   for (const [a, b] of fixedPairs) add(a, b)
 
@@ -427,7 +427,7 @@ function collationFixture() {
   // letter and marks of U+0300 to U+036F, or is one of ø ł đ ħ æ œ ß.
   const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
   const accented = 'áàâäãåāăąçćčďéèêëēėęěğíìîïīńñňóòôöõőřśšşťúùûüūůűýÿžźżÁÀÂÄÃÅÇĆČÉÈÊËĚÍÎÏÑÓÔÖÕŘŚŠÚÛÜŮÝŽøØłŁđĐħĦæÆœŒß'.split('')
-  const marks = ['́', '̀', '̂', '̈', '̃', '̊', '̌', '̧', '̨', '̄', '̆', '̇', '̋', '̣', '̸', '̵']
+  const marks = ['\u0301', '\u0300', '\u0302', '\u0308', '\u0303', '\u030a', '\u030c', '\u0327', '\u0328', '\u0304', '\u0306', '\u0307', '\u030b', '\u0323', '\u0338', '\u0335']
   const name = (max) => {
     let s = ''
     const n = r.int(1, max)
@@ -444,7 +444,7 @@ function collationFixture() {
   for (let i = 0; i < 420; i++) {
     const a = name(7)
     const kind = r.int(0, 3)
-    add(a, kind === 0 ? name(7) : kind === 1 ? nearby(a, nameAlphabet) : kind === 2 ? a.normalize('NFD') : a.normalize('NFD').replace(/[̀-ͯ]/g, ''))
+    add(a, kind === 0 ? name(7) : kind === 1 ? nearby(a, nameAlphabet) : kind === 2 ? a.normalize('NFD') : a.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
   }
 
   // A name behind an emoji or a symbol sorts before every digit and letter.
