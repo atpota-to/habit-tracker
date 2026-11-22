@@ -109,7 +109,7 @@ otherwise.
     `headToHead`, `distributionByChoice`): use `jsLocaleCompare` (01-model) for
     names, and `localeCompare(b, 'en', { sensitivity: 'base' })` in
     `trackerChoices` (case- and accent-insensitive primary compare, 0 on ties,
-    then the URI).
+    then the URI): `jsLocaleCompareBase` (01-model 4.14).
 14. **Leveling XP mirrors SQL (`sql/017`'s `trackerapp_levels` view,
     re-created in `018`, `019`, `022` and last in `023`).** Weights:
     `entry 12, autoEntry 3, activeDay 4, milestone 30, tracker 20, folder 8,
@@ -629,7 +629,7 @@ behave identically in Swift:
 | `new Date(y, m0, d, h=0, mi=0, s=0, ms=0)` | `MakeDay`/`MakeTime` with overflow (`m0=12` is next January, `d=32` rolls, `mi=90` is +1h30), then local → UTC | `make(y, m0, d, h, mi, s, ms)` |
 | `d.getFullYear()/getMonth()/getDate()/getHours()/getMinutes()/getDay()` | local fields (month 0-based, `getDay` 0 = Sunday) | `parts(of:)` |
 | `x.setHours(0,0,0,0)` (`startOfDay`) | `make(y, m0, d)` from the local fields | `startOfDay(_:)` |
-| `x.setDate(x.getDate() + n)` | `make(y, m0, d + n, h, mi, s, ms)` keeping the wall time | `addingDays(_:to:)` |
+| `x.setDate(x.getDate() + n)` | `make(y, m0, d + n, h, mi, s, ms)` keeping the wall time; the sum is made in `Double`, as JS makes it, so no `n` overflows (the result stops at ±8.64e15 ms where JS gives an Invalid Date) | `addingDays(_:to:)` |
 | `x.setMonth(x.getMonth() + n)` / `setFullYear(y + n)` | same with month / year (day overflow rolls: Jan 31 + 1 month = Mar 3) | `addingMonths`, `addingYears` |
 | `new Date('YYYY-MM-DDT00:00:00')` / `` new Date(`${date}T${HH:MM}:00`) `` | local parse = `make(...)`; invalid text = Invalid Date | `parseLocal(_:)` |
 | `new Date('YYYY-MM-DD')` | UTC midnight (not used for day keys) | `JSDate.parse` (01-model) |
@@ -729,7 +729,16 @@ including their DST quirks):
 | `{ day: 'numeric', month: 'short' }` | `"dMMM"` | 31 Oct / Oct 31 |
 | `{ month: 'short', year: '2-digit' }` | `"MMMyy"` | Oct 26 / Oct 26 |
 | `{ weekday: 'short', month: 'short', day: 'numeric' }` | `"EEEMMMd"` | Tue 30 Jun / Tue, Jun 30 (30 June 2026 is a Tuesday) |
-| `toLocaleTimeString({ hour: 'numeric', minute: '2-digit' })` | `"jmm"` | 20:20 / 8:20 PM |
+| same + `year: 'numeric'` (05 §2.0.5) | `"EEEMMMdy"` | Mon, 4 Jan 2027 / Mon, Jan 4, 2027 |
+| `{ month: 'short', day: 'numeric', year: 'numeric' }` (06 §2.0.3) | `"MMMdy"` | 1 Oct 2026 / Oct 1, 2026 |
+| `toLocaleTimeString({ hour: 'numeric', minute: '2-digit' })` | `"jmm"`, then the hour field cut to one letter | 20:20 / 8:20 PM; 9:05 / 9:05 AM |
+
+`hour: 'numeric'` never pads the hour: en-GB, de-DE and fr-FR read `9:05` and
+`0:00`, where the locale's own pattern is `HH:mm` and the template alone
+gives `09:05`. (`Intl.DateTimeFormat` asks ICU to keep the hour as wide as it
+was asked for; `DateFormatter` cannot.) After
+`setLocalizedDateFormatFromTemplate("jmm")`, collapse a doubled hour letter
+(`HH`, `hh`, `kk`, `KK`) outside quoted text in `dateFormat`.
 
 Every formatter gets the injected `locale` and the injected `timeZone`
 (formatters are not `Sendable`: create per call or cache per (locale, tz) in a
@@ -3236,8 +3245,8 @@ export const SELECT_AT = 12
 
 - `clampStepTitle(s)` = `clampText(String(s ?? '').trim(), 200, 400).trim()`
   where `clampText(s, maxGraphemes, maxBytes)` keeps whole grapheme clusters
-  while both limits hold (`Intl.Segmenter`; Swift `Character` is the grapheme
-  cluster). 200 CJK characters (3 bytes each) cut to 133.
+  while both limits hold (`Intl.Segmenter`; in Swift the clusters of
+  `JSText.graphemes`, 00 §3.10). 200 CJK characters (3 bytes each) cut to 133.
 - `canLinkFrom(dest, uri)`: `target = spaceOfUri(uri)`; `!target || target === (dest || null)`
   (a public project names only public trackers; a space project names public
   ones or its own space's).
@@ -3665,9 +3674,10 @@ public enum JSFormat {
 }
 
 // Util/Core/DateWords.swift
-public enum DateTemplate: String, Sendable { case weekdayLong = "EEEE", weekdayDayMonth = "EEEEdMMMM",
+public enum DateTemplate: String, Sendable, CaseIterable { case weekdayLong = "EEEE", weekdayDayMonth = "EEEEdMMMM",
     weekdayDayMonthYear = "EEEEdMMMMy", dayMonthLong = "dMMMM", monthLong = "MMMM", monthDayShort = "MMMd",
-    dayMonthShort = "dMMM", monthYear2 = "MMMyy", weekdayMonthDayShort = "EEEMMMd", hourMinute = "jmm" }
+    dayMonthShort = "dMMM", monthYear2 = "MMMyy", weekdayMonthDayShort = "EEEMMMd",
+    weekdayMonthDayYearShort = "EEEMMMdy", monthDayYearShort = "MMMdy", hourMinute = "jmm" }
 public struct DateWords: Sendable {
     public let locale: Locale; public let timeZone: TimeZone
     public func string(_ date: Date, _ template: DateTemplate) -> String
@@ -5968,3 +5978,6 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-22, §3.2 (`JSCalendar.make`): a year from 0 to 99 means 1900 + year, as `new Date(y, …)` does (Node: `new Date(99, 0, 1)` is 1999); `setFullYear` and a parsed day key take the year as written.
 - 2026-11-22, §3.2 (`JSCalendar.startOfWeek`): "Monday 00:00" is the JS's `startOfDay` followed by `setDate`, which keeps the start of day's wall time: in a zone whose clocks skipped midnight on the day asked about (America/Santiago), the Monday reads 01:00, as `dates.js#weekWindow().start` does.
 - 2026-11-22, §2.0.3 and §3.1 (`DateWords` on Linux): swift-corelibs-foundation's `DateFormatter` traps when its time zone's identifier is not a file under `/usr/share/zoneinfo` (`Asia/Katmandu`, ICU's spelling, on a machine that only has `Asia/Kathmandu`), although `TimeZone(identifier:)` accepts it. Tests name zones the machine has under that name.
+- 2026-11-22, §2.0.3 and §3.2 (`DateTemplate.hourMinute`, K1.1 fixer round 1): the template `jmm` alone pads the hour in 24-hour locales (`09:05` in en-GB, de-DE, fr-FR; `09.05` in da-DK), where JS `hour: 'numeric'` writes `9:05` and `0:00` (Node 22). The table pinned 20:20 only. The hour field of the localized pattern is now cut to one letter.
+- 2026-11-22, §2.0.3 and §3.2 (`DateTemplate`, K1.1 fixer round 1): two cases added, `weekdayMonthDayYearShort` (`EEEMMMdy`; 05 §2.0.5's `yEEEdMMM`, the same fields) and `monthDayYearShort` (`MMMdy`, 06 §2.0.3). The enum is closed and `DateWords.string` takes nothing else, so the items that port `youSettings.js#shortDay` and `challengeView.js#fmtDate` would each have needed a second formatter path.
+- 2026-11-22, §2.0.1 (`addingDays`, `addingMonths`, `addingYears`, K1.1 fixer round 1): the sum with `n` is made in `Double`. As `Int` it trapped for an `n` near `Int.max`, and `n` is record data (a goal's `rollingWindowDays`, a chart's `rangeDays`). JS answers an Invalid Date there, which compares false with everything; Swift stops at ±8.64e15 ms, so a JS loop that ends by running off the range must be ended another way.

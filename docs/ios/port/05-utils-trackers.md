@@ -151,7 +151,7 @@ check-you child processes).
    un-joined emoji ends the first.
 9. **Graphemes vs code points vs UTF-16.** `trackerDraft.clampText` counts
    **grapheme clusters** (`Intl.Segmenter`) and **UTF-8 bytes**; Swift
-   `Character` iteration and `String.utf8.count` match. `firstRunIdeas.customName`
+   `JSText.graphemes` (00 §3.10; not `Character` iteration, which splits stacked consonants in Khmer, Burmese and twelve more scripts) and `String.utf8.count` match. `firstRunIdeas.customName`
    and `dashboard.boardNameError` count **code points** (`Array.from`, `[...n]`):
    use `unicodeScalars.count`. `String#slice` (`tileModel`'s 140-char quote,
    `connection.previewValue`'s 40, `fieldChoices`' 24, `youSettings.shortDid`,
@@ -914,8 +914,9 @@ and a function replacer = enumerate matches left to right, non-overlapping.
 #### 2.0.4 Text units
 
 - Grapheme clusters: `Intl.Segmenter(undefined, { granularity: 'grapheme' })`
-  → Swift `Character`s. Both follow UAX #29 extended clusters (a ZWJ family is
-  one).
+  → Swift `JSText.graphemes(_:)` (00 §3.10). Both follow UAX #29 extended clusters (a ZWJ family is
+  one). A bare `Character` is the same cluster except where consonants stack: the standard library
+  knows Unicode's conjunct rule for six Indic scripts, the JS engines (Unicode 17) for twenty.
 - Code points: `Array.from(s)`, `[...s]`, `for (const ch of s)` → Swift
   `unicodeScalars`.
 - UTF-16: `.length`, `.slice`, `s[0]`, `indexOf` → `utf16` views (01's
@@ -935,9 +936,9 @@ the same patterns as `Intl.DateTimeFormat` for the same options):
 |---|---|---|
 | `{ month: 'short', day: 'numeric' }` (`firstEntryDay`) | `MMMd` | `2 Jun` (en-US `Jun 2`) |
 | `{ weekday: 'long', day: 'numeric', month: 'long' }` (`dateLine`, `longDay`) | `EEEEdMMMM` | `Sunday 18 October` |
-| `+ year: 'numeric'` | `yEEEEdMMMM` | `Monday, 4 January 2027` (the locale adds the comma once a year is in) |
+| `+ year: 'numeric'` | `yEEEEdMMMM` (`DateTemplate.weekdayDayMonthYear`) | `Monday, 4 January 2027` (the locale adds the comma once a year is in) |
 | `{ weekday: 'short', day: 'numeric', month: 'short' }` (`shortDay`) | `EEEdMMM` | `Mon 26 Oct` |
-| `+ year: 'numeric'` | `yEEEdMMM` | `Mon, 4 Jan 2027` (the locale adds the comma) |
+| `+ year: 'numeric'` | `yEEEdMMM` (`DateTemplate.weekdayMonthDayYearShort`) | `Mon, 4 Jan 2027` (the locale adds the comma) |
 
 `Date#toTimeString().slice(0, 8)` (`exportData.localTime`) is always
 `HH:mm:ss` in local time, locale-independent; an invalid date gives
@@ -962,6 +963,12 @@ for an unparseable string (or open question 3).
   month → Mar 3): `trackerSettings.nextPeriod` only calls it on period starts
   (the 1st), so it never overflows.
 - `Date.parse(s)` and `new Date(s)` on ISO strings with `Z` are UTC instants.
+- `connection.recordLocalDate` hands `new Date(raw)` the date field of **other
+  apps' records**, which are not all `toISOString()`. `JSDate.parse` therefore
+  also reads, as V8 does, an offset with no colon (`2024-05-01T10:00:00+0000`,
+  strftime's `%z`) and one space where the `T` is (`2024-05-01 10:00:00`, local;
+  `2024-05-01 10:00:00.123456+00`, what Python and Postgres print). The rest
+  of V8's fallback forms stay nil (01 §3.6).
 
 #### 2.0.7 Sorting
 
@@ -8716,3 +8723,5 @@ the Swift tests.
 ## Build corrections
 
 - 2026-11-22, §4.2 step 0: the preview variant written as `default` is keyed `artboard` (`fixture.mjs`'s own name for it, and what check-home passes); the 70 `presetFields` outputs go to `Fixtures/preset-fields.json` rather than into `onboarding-presets.json` (they are test data, and that resource ships in the app); a note says what S0.4's tool writes and where its file list is.
+- 2026-11-22, §0 fact 9 and §2.0.4 (K1.1 fixer round 1): "Swift `Character` iteration matches `Intl.Segmenter`" is wrong for stacked consonants: `clampText('ស្រី', 1)` keeps the whole word in JS (one cluster, four code points) and a `Character` cuts it after the joining sign. Node 22 and Chromium (Unicode 17) join consonant + joining sign + consonant in twenty scripts; the Swift 6.4 standard library in six. `JSText.graphemes` writes the rule out with its own tables.
+- 2026-11-22, §2.0.6 (K1.1 fixer round 1): `JSDate.parse` reads two more forms V8 reads, `±HHMM` and a space for the `T`, because `recordLocalDate` parses other apps' timestamps (01 §3.6).

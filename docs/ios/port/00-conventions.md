@@ -811,7 +811,7 @@ public struct JSCalendar: Sendable, Hashable {
     public func make(_ y: Int, _ m0: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0, _ s: Int = 0, _ ms: Int = 0) -> Date
     public func parts(of date: Date) -> JSDateParts
     public func startOfDay(_ date: Date) -> Date
-    public func addingDays(_ n: Int, to date: Date) -> Date
+    public func addingDays(_ n: Int, to date: Date) -> Date     // any n: summed in Double, the result stops at ±8.64e15 ms
     public func addingMonths(_ n: Int, to date: Date) -> Date
     public func addingYears(_ n: Int, to date: Date) -> Date
     public func startOfWeek(_ date: Date) -> Date            // Monday 00:00 (D-18)
@@ -850,12 +850,15 @@ public enum JSText {
     public static func scalars(_ s: String) -> [Unicode.Scalar]    // Array.from(s)
     public static func scalarPrefix(_ s: String, _ n: Int) -> String   // Array.from(s).slice(0, n).join('') (01 clampCodePoints)
     public static func utf8Count(_ s: String) -> Int
+    public static func graphemes(_ s: String) -> [Substring]       // ADDED: trackerDraft.graphemesOf, as Intl.Segmenter cuts (a Character,
+                                                                   // plus Unicode's conjunct rule for the scripts Swift lacks it for)
     public static func clampText(_ s: String, graphemes: Int, bytes: Int = .max) -> String   // trackerDraft.clampText (05)
     public static func utf8Equal(_ a: String, _ b: String) -> Bool // JS === on strings (code units), for dedupe/identity
 }
 
 // Util/Core/JSCollation.swift (owner 01)
 public func jsLocaleCompare(_ a: String, _ b: String) -> Int      // String#localeCompare (ICU root, 01 §4.14): -1, 0, 1
+public func jsLocaleCompareBase(_ a: String, _ b: String) -> Int  // ADDED: localeCompare(b, 'en', { sensitivity: 'base' }) (04 fact 13)
 
 // Util/Core/FormURLEncoding.swift (owner 06; absorbs 03 JSEncoding and 11's jsURIComponent)
 public enum URIComponent { public static func encode(_ s: String) -> String      // encodeURIComponent
@@ -877,6 +880,7 @@ public enum JSLocaleNumber { public static func fixed(_ n: Double, digits: Int, 
 // Util/Core/DateWords.swift (owner 04)
 public struct DateWords: Sendable { public init(locale: Locale, cal: JSCalendar)
                                     public func string(_ date: Date, _ template: DateTemplate) -> String }
+                                    // DateTemplate: the twelve cases of 04 §3.2
 // Util/Core/DayValue.swift (owner 04)
 public struct DayValue: Sendable, Hashable { public var date: String?; public var value: Double? }
 ```
@@ -2636,3 +2640,4 @@ reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
 - 2026-11-22, §1.1: the tree gains `ios/Tools/trackerkit-data/`, the exporter modules `export-trackerkit-data.mjs` loads (one per area), so two build items adding fixtures never edit the same file.
 - 2026-11-22, §1.3 edit 8: the Release exclusion is the pattern `fixture-*.json`, not the one name `fixture-snapshot.json`. `Tracker/` is a synchronized folder, so a second preview file with another name would have shipped in Release; the tool now refuses a name in `Resources/Preview/` that does not start with `fixture-`.
 - 2026-11-22, §3.15: `fixture-snapshot.json` is built with `theme: 'system'`. `fixture.mjs` defaults the preferences record to `light`, and the loaded record wins over the device's appearance (10 §3.6), so every `#Preview` and `-fixture` run would have been held in light.
+- 2026-11-22, §3.10 (K1.1 fixer round 1): three names are added. `jsLocaleCompareBase(_:_:)` is `localeCompare(b, 'en', { sensitivity: 'base' })`, which 04 fact 13 needs and the three-level `jsLocaleCompare` cannot give (it differs on 1 ASCII pair in 10). `JSText.graphemes(_:)` is `trackerDraft.js#graphemesOf`: a Swift `Character` is not always the cluster `Intl.Segmenter` cuts (Khmer, Burmese and twelve more scripts stack consonants into one cluster that a `Character` splits), so ports of `graphemesOf` and `clampText` count these, not `Character`s. `DateTemplate` gains `weekdayMonthDayYearShort` and `monthDayYearShort`, the two option sets 05 §2.0.5 and 06 §2.0.3 ask for. `addingDays`/`addingMonths`/`addingYears` take any `Int` without trapping.

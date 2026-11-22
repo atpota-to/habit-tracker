@@ -845,12 +845,17 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   `date` and `value`.
 - **Parsing** (`Date.parse` / `new Date(x)` as used on stored strings): accept
   `YYYY-MM-DD` as **UTC midnight**; `YYYY-MM-DDTHH:mm[:ss[.fraction]]` with no
-  offset as **local time**; with `Z` or `±HH:MM` as that offset; fraction of
+  offset as **local time**; with `Z`, `±HH:MM` or `±HHMM` as that offset; fraction of
   any length truncated to milliseconds; `T12:00Z` (no seconds), a lowercase
-  `z` or `t`, and `T24:00:00` (the next midnight) are accepted, as in V8; anything else → nil. That last rule is a Swift choice, not
-  JS: V8's legacy fallback parser also accepts e.g. `2026-10-20 12:00:00`
-  (space, local), `+0200` offsets and `+002026-10-20`; none is ever written by
-  this app (writers emit `toISOString()`), so nil is safe. An impossible calendar date
+  `z` or `t`, and `T24:00:00` (the next midnight; a fraction after it must be all zeros) are accepted, as in V8.
+  The same with **one space where the `T` is** (`2024-05-01 10:00:00`, local with no offset) is accepted too,
+  and may also end in `±HH`; the year there must be 100 or more, and `24:00:00` may carry a fraction that cuts to 0 ms.
+  Anything else → nil. That last rule is a Swift choice, not
+  JS: V8's legacy fallback parser also accepts e.g. `+002026-10-20`, a space before the offset,
+  one-digit fields and offsets past 23:59, and reads `0010-10-16 17:00` as 10 October 2016. The app's own writers
+  emit `toISOString()`, but `connection.js#recordLocalDate` parses the date field of other apps' records
+  (05 §2.4), where `+0000` (strftime's `%z`) and the space form (Python, Postgres) do turn up, so those two are read
+  as V8 reads them and the rest is nil. An impossible calendar date
   (`2026-02-30`) rolls over to `2026-03-02` in V8 (Node, Chrome); engines
   differ here and no code path relies on it; Swift returns nil. Example
   (Europe/London, BST): `new Date('2026-10-20')` = `2026-10-20T00:00:00.000Z`
@@ -2165,14 +2170,23 @@ store passes its clock. All `Calendar` values are created with
 ///   " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ"
 ///   (tab, LF, VT, FF and CR come before the space, in that order; the other ASCII controls weigh nothing).
 ///   A non-ASCII character is decomposed (NFD): its base letter weighs as above and its accents wait for the
-///   secondary pass, so "é" weighs as "e"; ø ł đ ħ weigh as o l d h with a stroke accent and æ œ ß as ae oe ss;
-///   a symbol or an emoji sorts before the digits; a letter of another script sorts after all ASCII by the
-///   Unicode scalar of its lower case. A proper prefix sorts first.
+///   secondary pass, so "é" weighs as "e"; ø ł đ ħ weigh as o l d h with a stroke accent and æ œ ß as ae oe ss.
+///   Every other letter of Latin-1 Supplement, Latin Extended-A and -B, IPA Extensions, Spacing Modifier Letters
+///   and Latin Extended Additional has ICU's place, from tables measured with node: between two ASCII letters
+///   (ı after i, ŋ after n, ə after e, the ʻokina after h, þ after z), or as other letters (ð ŀ ſ as d l s with
+///   a secondary weight, ĳ as ij, ʰ and ª as h and a at the third level). So has every sign of Latin-1
+///   Supplement, Spacing Modifier Letters and General Punctuation (’ and ” as ' and " at the second level, any
+///   space as the space, … as three full stops, – after the hyphen) and every fullwidth form (as its ASCII).
+///   Any other symbol or an emoji sorts before the digits; a letter of another script sorts after all ASCII
+///   by the Unicode scalar of its lower case. A proper prefix sorts first.
 /// Secondary pass (primary ties): the accents in sequence, unaccented first, two accents in ICU's order (a table from node).
 /// Tertiary pass (secondary ties): first differing character, lowercase before uppercase.
 /// The comparators in this file only ever see ISO dates/timestamps and rkeys; the
-/// non-ASCII rules matter for other modules' name sorts.
+/// non-ASCII rules matter for other modules' name sorts. Two ASCII strings are compared byte by byte, with no
+/// allocation (the store re-sorts a tracker's entries with these comparators on every write).
 public func jsLocaleCompare(_ a: String, _ b: String) -> Int      // -1, 0, 1
+/// a.localeCompare(b, 'en', { sensitivity: 'base' }): the primary pass alone, 0 on a tie (04 fact 13, trackerChoices).
+public func jsLocaleCompareBase(_ a: String, _ b: String) -> Int  // -1, 0, 1
 
 public protocol HasRecordValue { var rkey: String { get }; var recordRaw: JSONObject { get } }   // RecordRef / TrackerRef conform (value.raw)
 public func byEntryTime(_ a: EntryRef, _ b: EntryRef) -> Bool      // date, then createdAt ("" when absent)
@@ -2545,7 +2559,10 @@ the helper ignores it).
 → 12:00:00.123Z; `2026-10-20T12:00:00+02:00` → 10:00:00.000Z;
 `2026-10-20T12:00Z` → 12:00:00.000Z; `2026-10-20T12:00:00.5Z` → 12:00:00.500Z;
 `2026-10-20T12:00:00z` → 12:00:00.000Z; `nope` → nil; `2026-02-30` → nil (Swift
-choice).
+choice). Other apps' forms: `2024-05-01T10:00:00+0000` → 2024-05-01T10:00:00.000Z;
+`2024-05-01 10:00:00` → 2024-05-01T09:00:00.000Z (local, BST);
+`2024-05-01 10:00:00.123456+00` → 10:00:00.123Z; `2024-05-01T10:00:00+02` → nil;
+`2026-10-20T24:00:00.0001Z` → nil; `0050-05-01 10:00:00` → nil (Swift choice: V8 reads 1950).
 
 ### 6.7 Space URIs (`SpaceURITests`)
 
@@ -2968,9 +2985,15 @@ appears in a lens (6.14 asserts it).
   call sites use `v.scale || 0` with `10 ** s`. So a mistyped `"scale": "2"` is
   not uniformly 0 in the JS. `TrackerValue.effectiveScale` matches only
   `scale.js`; the util specs must port each call site's own coercion.
-- `jsLocaleCompare` is an approximation for non-ASCII (diacritic folding); the
-  ASCII order and every vector in 6.10 match node, but name sorts in other
-  specs can still differ on exotic input.
+- `jsLocaleCompare` is exact for ASCII, for the Latin letters and for the signs 4.14 lists, and an
+  approximation for other scripts, so a list of such names can come out in another order than on the
+  web without that being a bug. How often, measured against node 22 (ICU 78) on 4,000 pairs of one
+  to four random letters each: Hangul syllables 0; Greek 0.1% (the final sigma); the Russian alphabet
+  under 0.1% (й is и with an accent here and a letter of its own in ICU, so `йога` sorts before `иск`);
+  Hebrew 0.8% (final forms); Han 1.4%; emoji against emoji 1.5%; Devanagari 2%; hiragana 3%; Thai 8%;
+  Arabic 15%; symbols outside the tabled blocks (`™`, `①`, `→`) 15%; hiragana mixed with katakana 26%
+  (ICU interleaves them, code points do not); the whole Cyrillic block 37% (Ukrainian і ї є ґ and the
+  letters of other languages sort after я); two scripts against two others 2%.
 - `JSONDecoder` decoding `1.0` as `Int` was verified on Linux
   (swift-corelibs/swift-foundation) only; 6.13 test 7 must also pass on Darwin.
 - `20-healthkit.md` writes `auto: true` on **time** sessions and adds a
@@ -3074,3 +3097,5 @@ enum).
 - 2026-11-22, §3.6 (`JSDate.parse`): a lowercase `t` and `T24:00:00` are accepted, because V8 accepts them in its strict format (run in Node 22); the deliberate nils (a space for `T`, `+0200`, six-digit years, `YYYY`, `YYYY-MM`, an impossible day) stand.
 - 2026-11-22, §4.11 and §4.16: `jsNumberString` and `jsToFixed` do not parse `Double.description` or call `String(format: "%.80f")`. Both work on the double's bits with whole-number arithmetic (Steele and White's shortest digits; `toFixed` exact for 0...100 digits), so no formatter that could differ between Linux and Apple platforms is involved. The results are the ones the section specifies, checked against Node row by row (`js-core-number.json`).
 - 2026-11-22, §4.14 (`jsLocaleCompare`): the non-ASCII rule no longer uses `String.folding(options:locale:)`: on Linux it leaves letters with a stroke ("ø", "ł") unfolded, where ICU sorts them with o and l, and its answers on Apple platforms cannot be checked from here. The string is decomposed (NFD) and compared at ICU's three levels with weight tables measured from Node: ASCII exactly (the five whitespace controls sort before the space; the other controls weigh nothing), accents in ICU's order (the spec's rule could not order "é" and "è"), ø ł đ ħ æ œ ß as ICU weighs them. Other scripts stay an approximation, as the Residual concerns say.
+- 2026-11-22, §3.6 (`JSDate.parse`, fixer round 1): the offset may be written without a colon (`±HHMM`), and one space may stand where the `T` is (then `±HH` is an offset too, and the year is 100 or more). The section said no writer produces these, but `connection.js#recordLocalDate` parses other apps' date fields with `new Date(raw)`, and V8 reads both forms, so a record the web counted was skipped here. After a `T`, `24:00:00` with a fraction is midnight only when every fraction digit is 0 (`T24:00:00.0001Z` is NaN in V8; the port looked at the first three digits).
+- 2026-11-22, §4.14 (`jsLocaleCompare`, fixer round 1): Latin letters that have no accent to take off (ı ð ŋ ŧ ə ɛ ɔ ĳ ſ ŀ and about 300 more) sorted after z; they now have ICU's place from measured tables, as do the signs a phone's keyboard types in place of ASCII (curly quotes, dashes, the ellipsis, the no-break space) and the fullwidth forms. `jsLocaleCompareBase` is added for `localeCompare(b, 'en', { sensitivity: 'base' })` (04 fact 13), which the three-level function cannot stand in for. Two ASCII strings are compared without building keys. The Residual concerns now give the measured rate at which other scripts differ.
