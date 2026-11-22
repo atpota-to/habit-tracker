@@ -108,7 +108,7 @@ targets:
         ENABLE_PREVIEWS: YES
       configs:
         Release:
-          EXCLUDED_SOURCE_FILE_NAMES: fixture-snapshot.json   # Resources/Preview/ stays out of Release (00 §4.3)
+          EXCLUDED_SOURCE_FILE_NAMES: "fixture-*.json"   # Resources/Preview/ stays out of Release (00 §4.3); export-trackerkit-data.mjs names every file there fixture-*
 
   TrackerWidgets:
     type: app-extension

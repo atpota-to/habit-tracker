@@ -525,7 +525,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/Tracker.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_PREVIEWS = YES;
-				EXCLUDED_SOURCE_FILE_NAMES = "fixture-snapshot.json";
+				EXCLUDED_SOURCE_FILE_NAMES = "fixture-*.json";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Tracker-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(TRACKER_DISPLAY_NAME)";

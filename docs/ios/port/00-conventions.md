@@ -313,11 +313,13 @@ let package = Package(
    settings:
      configs:
        Release:
-         EXCLUDED_SOURCE_FILE_NAMES: fixture-snapshot.json   # Resources/Preview/ stays out of Release (§4.3)
+         EXCLUDED_SOURCE_FILE_NAMES: "fixture-*.json"   # Resources/Preview/ stays out of Release (§4.3)
    ```
    Both scripts read only build-setting environment variables, so they work
-   with `ENABLE_USER_SCRIPT_SANDBOXING: YES` (C-35). First-Mac-build task:
-   confirm a Release archive contains no `fixture-snapshot.json`.
+   with `ENABLE_USER_SCRIPT_SANDBOXING: YES` (C-35). The pattern covers every
+   file `export-trackerkit-data.mjs` writes to `Resources/Preview/`: the tool
+   refuses a name there that does not start with `fixture-`. First-Mac-build
+   task: confirm a Release archive contains no `fixture-snapshot.json`.
 9. **Not added (deliberately):** `CFBundleURLTypes` (C-15),
    `com.apple.developer.associated-domains` (until I-7 is answered; then add
    `applinks:$(TRACKER_WEB_HOST)` to `Tracker.entitlements`),
@@ -1065,7 +1067,8 @@ Preview pieces visible to the app (not only to tests): TrackerKit
 (whole files under `#if DEBUG`; Xcode builds the local package in the app's
 configuration, so Release has neither), and the generated
 `Tracker/Resources/Preview/fixture-snapshot.json` (`fixture.mjs`'s
-`buildFixture().snapshot`, written by `ios/Tools/export-trackerkit-data.mjs`,
+`buildFixture().snapshot` at the artboards' moment with `theme: 'system'`,
+written by `ios/Tools/export-trackerkit-data.mjs`,
 excluded from Release by §1.3 edit 8). `PreviewFixture` (app) loads that JSON
 into `StoreSnapshot`; `Tests/TrackerKitTests/Support/FakeStoreServices` is
 built on `PreviewStoreServices`. DesignGallery and every `#Preview` use
@@ -2628,3 +2631,5 @@ reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
 ## Build corrections
 
 - 2026-11-22, §1.1: the tree gains `ios/Tools/trackerkit-data/`, the exporter modules `export-trackerkit-data.mjs` loads (one per area), so two build items adding fixtures never edit the same file.
+- 2026-11-22, §1.3 edit 8: the Release exclusion is the pattern `fixture-*.json`, not the one name `fixture-snapshot.json`. `Tracker/` is a synchronized folder, so a second preview file with another name would have shipped in Release; the tool now refuses a name in `Resources/Preview/` that does not start with `fixture-`.
+- 2026-11-22, §3.15: `fixture-snapshot.json` is built with `theme: 'system'`. `fixture.mjs` defaults the preferences record to `light`, and the loaded record wins over the device's appearance (10 §3.6), so every `#Preview` and `-fixture` run would have been held in light.
