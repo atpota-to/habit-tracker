@@ -2398,6 +2398,15 @@ public final class TrackerStore {
   @discardableResult public func claimRefused(_ uri: String?) -> Bool
   // useClaimRefused(uri, active) has no store counterpart: the view that says "This tracker
   // wasn’t saved" calls claimRefused(uri) from .onChange(of: store.refused, initial: true)
+
+  // ---- own records (hooks/useOwnRecords.js; added by 00 C-99, 2026-11-22) ----
+  public var loadFacts: LoadFacts { get }        // LoadFacts(status:, loadedAt:, settledAt:) (05 §2.5.8)
+  public var ownRecords: OwnRecordsState { get } // OwnRecords.ownRecordsState(loadFacts, online: sync.online)
+                                                 //   (ownRecordsNow / useOwnRecords: observed through status,
+                                                 //   loadedAt, settledAt and SyncStatus.online)
+  public func ownBlockRead() -> (blockedDids: [String], localOutgoing: Bool)
+      // ownBlockRead(): blockedDids() from the store, and localOutgoing only while ownRecords == .known,
+      // so until a load came back whole the AppView's rows of who you blocked count too (03 §2.8.7)
   // while it says so (12's MissingRecord/LoadNotice port).
   public func foregroundResync(minInterval: TimeInterval = 30)     // scenePhase .active
   public func persistNow()                                          // scenePhase .background: write the snapshot synchronously

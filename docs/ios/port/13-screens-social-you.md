@@ -195,8 +195,11 @@ the web paths they serve:
 - **Signed out** (D-22, §1.5): the profile rows (its tabs and people
   lists included), `.challenge` and `.activity` are public pages; every
   other row of this table shows 11's sign-in, which returns to the page.
-  A public page opened signed out is the page alone under 11's
-  `PublicBar` (no tabs, no stack built under it).
+  A public page opened signed out sits under 11's `PublicBar` with no
+  tabs. Opened cold from a link, a check-in (`.activity`) gets its owner's
+  profile built under it, so Back goes to the profile; a profile or a
+  challenge is the stack's root, with "What is [App name]?" in the back slot
+  on iPhone (11 §2.15, 00 C-102).
 - **Your own handle** in a profile link goes to You (`isMe` by DID or
   handle, TrackerKit `RouteParser.isMe`), except the people tabs, which stay
   `PeopleListView` so You can link to them (§13 adds that link).

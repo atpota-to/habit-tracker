@@ -1142,11 +1142,12 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
   shows the parent's title beside the chevron; VoiceOver names it either way,
   which covers BackLink's "Back to Friends") plus PageHeader's sub-page title,
   and swipe-from-the-edge to go back comes with it. A page opened cold from a
-  link, with nothing under it in its stack, has no native back button: its
-  back slot is PageHeader's (or SolidHero's) back row, which 11 fills
-  (`app/nav.js#usePublicBack`: the owner's profile for a tracker or a
-  check-in; signed out on iPhone, for a profile or a challenge, "What is
-  [App name]?" to the landing, drawn as BackLink's `link` form, §9.6).
+  link (`app/nav.js#usePublicBack`, 11 §2.15, 00 C-102): a tracker or a
+  check-in gets its owner's profile built under it, so the native back
+  button pops there (back title `Profile`); a page at its stack's root (a
+  profile, a challenge, an unknown handle) has no native back button, and
+  signed out on iPhone its back slot holds "What is [App name]?" to the
+  landing, drawn as BackLink's `link` form (§9.6).
 - Sheets rise from the bottom: native `.sheet` with detents (§9.7).
 - Flow foot (New tracker, sheets): a bottom bar with 12/16/30 padding and a
   hairline on top holding the primary at 56pt and a secondary to its left:

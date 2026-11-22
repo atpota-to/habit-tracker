@@ -43,7 +43,7 @@ checked, 79 corrections. Every spec ends with its own verification log.
    where 00 §7 or §8 records a deliberate deviation (for example C-12, C-43,
    C-45, C-60, I-41(a)); the artboards (`docs/design/artboards/png/`) are the
    ground truth for looks.
-4. Never block on an open owner question: `00-conventions.md` §8 (I-1 to I-49)
+4. Never block on an open owner question: `00-conventions.md` §8 (I-1 to I-53)
    gives each one a default the build proceeds on. I-6 and I-12 are decided
    (24 and 25 specify them).
 
