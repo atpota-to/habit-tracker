@@ -11,10 +11,12 @@
 --      subscription (its originalTransactionId) or a hand-entered Patreon
 --      row. did is NULL for an App Store purchase nobody has claimed yet.
 --   2. trackerapp_supporters (PUBLIC VIEW, replaces the 016 table of that
---      name) — did, status ('active' | 'inactive'). The web and the app read
---      it as before (select=did&status=eq.active&did=in.(…)); it shows
---      nothing else: no provider, tier, customer or transaction id. The 016
---      table also exposed stripe_customer to anon; this closes that.
+--      name) — did, status: one row per DID that supports the app NOW, its
+--      status always 'active'. The web and the app read it as before
+--      (select=did&status=eq.active&did=in.(…)); it shows nothing else: no
+--      provider, tier, customer or transaction id, and nobody who lapsed,
+--      was refunded or bought in the Sandbox. The 016 table also exposed
+--      stripe_customer to anon; this closes that.
 --   3. trackerapp_appstore_accounts (PRIVATE) — the app account token the
 --      backend issued to each DID (Apple returns it in every transaction).
 --   4. trackerapp_appstore_notifications (PRIVATE) — App Store Server
@@ -39,7 +41,9 @@
 --
 -- Idempotent: safe to re-run. Run after 016. (016 itself can't be run again
 -- after this one: it stops at its first CREATE INDEX, on what is now a view,
--- and changes nothing.)
+-- and changes nothing.) The 016 rows are carried over once, in the run that
+-- moves the table aside; a later run leaves the entitlements alone. Before
+-- the first run, and to roll back: docs/SUPPORTERS.md, "Deploying sql/025".
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS trackerapp;
@@ -81,6 +85,14 @@ CREATE INDEX IF NOT EXISTS idx_trackerapp_supporter_entitlements_did
   ON trackerapp.trackerapp_supporter_entitlements(did) WHERE did IS NOT NULL;
 
 -- ── 2. Move the 016 table aside and carry its rows over ────────────────────
+-- Once: in the run that finds 016's table under its own name (the first run,
+-- or the first after a rollback renamed it back). A later run never reads
+-- the old table again, so a row removed by hand stays removed. 016 was keyed
+-- by DID and the entitlements by subscription: where two 016 rows name one
+-- subscription, the row written last holds it. A row with no subscription id
+-- (Patreon, hand-entered) becomes 'legacy:<did>'. On a second attempt after a
+-- rollback the rows of the first are still here: an old row replaces one only
+-- when it was written later (the write path's ordering rule, section 6).
 DO $$
 BEGIN
   IF EXISTS (
@@ -88,44 +100,62 @@ BEGIN
     WHERE n.nspname = 'trackerapp' AND c.relname = 'trackerapp_supporters' AND c.relkind = 'r'
   ) THEN
     ALTER TABLE trackerapp.trackerapp_supporters RENAME TO trackerapp_supporters_016;
-  END IF;
-END $$;
 
-DO $$
-BEGIN
-  IF to_regclass('trackerapp.trackerapp_supporters_016') IS NOT NULL THEN
-    INSERT INTO trackerapp.trackerapp_supporter_entitlements
+    INSERT INTO trackerapp.trackerapp_supporter_entitlements AS e
       (provider, external_id, did, state, tier, customer_ref, signed_at, created_at, updated_at)
-    SELECT
+    SELECT DISTINCT ON (1, 2)
       CASE WHEN s.source IN ('stripe', 'patreon') THEN s.source ELSE 'stripe' END,
-      COALESCE(s.stripe_subscription, 'legacy:' || s.did),
+      COALESCE(NULLIF(s.stripe_subscription, ''), 'legacy:' || s.did),
       s.did,
       CASE WHEN s.status = 'active' THEN 'active' ELSE 'inactive' END,
       s.tier, s.stripe_customer, s.updated_at, s.created_at, s.updated_at
     FROM trackerapp.trackerapp_supporters_016 s
-    ON CONFLICT (provider, external_id) DO NOTHING;
+    ORDER BY 1, 2, s.updated_at DESC
+    ON CONFLICT (provider, external_id) DO UPDATE SET
+      did          = EXCLUDED.did,
+      state        = EXCLUDED.state,
+      tier         = COALESCE(EXCLUDED.tier, e.tier),
+      customer_ref = COALESCE(EXCLUDED.customer_ref, e.customer_ref),
+      signed_at    = EXCLUDED.signed_at,
+      updated_at   = EXCLUDED.updated_at
+    WHERE EXCLUDED.signed_at > e.signed_at;
+  END IF;
+END $$;
 
-    -- The old table stays one release for rollback, readable by nobody.
+-- The old table stays one release for rollback, readable by nobody.
+DO $$
+BEGIN
+  IF to_regclass('trackerapp.trackerapp_supporters_016') IS NOT NULL THEN
     EXECUTE 'DROP POLICY IF EXISTS "Public read access" ON trackerapp.trackerapp_supporters_016';
     EXECUTE 'REVOKE ALL ON trackerapp.trackerapp_supporters_016 FROM anon, authenticated';
   END IF;
 END $$;
 
 -- ── 3. The public badge: a view over the entitlements ──────────────────────
+-- One row per DID that supports the app now, and nobody else: not someone
+-- who lapsed or was refunded, nor a Sandbox purchaser. status is always
+-- 'active'; the column stays so the readers' status=eq.active filter holds.
+--
+-- The view runs with its OWNER's rights on purpose: it shows two safe columns
+-- of a table the client roles cannot read. Never set security_invoker on it
+-- (anon would be refused and every badge would go dark). Supabase's advisor
+-- reports it as a "security definer view"; that finding is expected. The
+-- GROUP BY gives one row per DID and keeps the view read-only (a view
+-- without it could be written through), and the client roles hold SELECT
+-- on it and nothing else.
 CREATE OR REPLACE VIEW trackerapp.trackerapp_supporters AS
-SELECT
-  e.did,
-  CASE WHEN bool_or(
-    e.counts AND (
-      (e.state = 'active' AND (e.expires_at IS NULL OR e.expires_at + INTERVAL '1 day' > NOW()))
-      OR (e.state = 'grace' AND COALESCE(e.grace_expires_at, e.expires_at + INTERVAL '1 day') > NOW())
-    )
-  ) THEN 'active' ELSE 'inactive' END AS status
+SELECT e.did, 'active'::text AS status
 FROM trackerapp.trackerapp_supporter_entitlements e
 WHERE e.did IS NOT NULL
+  AND e.counts
+  AND (
+    (e.state = 'active' AND (e.expires_at IS NULL OR e.expires_at + INTERVAL '1 day' > NOW()))
+    OR (e.state = 'grace' AND COALESCE(e.grace_expires_at, e.expires_at + INTERVAL '1 day') > NOW())
+  )
 GROUP BY e.did;
 
-GRANT SELECT ON trackerapp.trackerapp_supporters TO anon, authenticated;
+REVOKE ALL ON trackerapp.trackerapp_supporters FROM anon, authenticated;
+GRANT SELECT ON trackerapp.trackerapp_supporters TO anon, authenticated, service_role;
 
 -- ── 4. trackerapp_appstore_accounts (PRIVATE) ──────────────────────────────
 CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_appstore_accounts (
@@ -183,10 +213,13 @@ $$;
 
 -- ── 7. Lock the private objects down ───────────────────────────────────────
 -- RLS on with NO permissive policy and client privileges revoked (as 021 and
--- 024): PostgREST never serves these rows. The service-role key the backend
--- uses keeps its access. A function in an exposed schema is callable through
--- PostgREST by anyone with EXECUTE, so the write path is revoked from the
--- client roles too.
+-- 024): PostgREST never serves these rows. A function in an exposed schema is
+-- callable through PostgREST by anyone with EXECUTE, so the write path is
+-- revoked from the client roles too. The backend's role (service_role) is
+-- granted the three tables by name: the function runs with its caller's
+-- rights and the backend also reads and writes the tables directly, and a
+-- schema whose grants were made once (GRANT … ON ALL TABLES) rather than as
+-- default privileges gives a new table to nobody.
 ALTER TABLE trackerapp.trackerapp_supporter_entitlements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trackerapp.trackerapp_appstore_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trackerapp.trackerapp_appstore_notifications ENABLE ROW LEVEL SECURITY;
@@ -195,6 +228,9 @@ REVOKE ALL ON trackerapp.trackerapp_appstore_accounts FROM anon, authenticated;
 REVOKE ALL ON trackerapp.trackerapp_appstore_notifications FROM anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_apply_entitlement(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_apply_entitlement(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, TEXT, TIMESTAMPTZ) TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON trackerapp.trackerapp_supporter_entitlements TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON trackerapp.trackerapp_appstore_accounts TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON trackerapp.trackerapp_appstore_notifications TO service_role;
 
 -- PostgREST: pick up the view and the function.
 NOTIFY pgrst, 'reload schema';

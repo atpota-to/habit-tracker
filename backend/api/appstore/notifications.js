@@ -6,7 +6,9 @@
  * POST { signedPayload } from Apple. No session: the payload is signed by
  * Apple and verified against the embedded root. Answers:
  *   200 { success:true }                    applied, ignored (a type or product that
- *                                           doesn't change the badge), or a duplicate
+ *                                           doesn't change the badge, a refund of an
+ *                                           earlier charge of a subscription that still
+ *                                           stands), or a duplicate
  *   400 { success:false, code:'invalid' }   the payload didn't verify (Apple retries a
  *                                           genuine one 5 times over about 6.5 days: time to fix config)
  *   503 { success:false, code:'not_configured' | 'retry' }  no App Store or Supabase config,
@@ -19,7 +21,7 @@
  * this file without Supabase or the Apple library.
  */
 
-const { entitlementFromApple, ownerFor, IGNORED_TYPES, isAppStoreConfigured, appStoreConfig } = require('../../lib/appstore');
+const { entitlementFromApple, isEarlierPeriod, ownerFor, IGNORED_TYPES, isAppStoreConfigured, appStoreConfig } = require('../../lib/appstore');
 
 const MAX_PAYLOAD = 64 * 1024;
 
@@ -65,7 +67,14 @@ async function handleNotification(req, res, deps) {
         otid = e.externalId;
         const tokenDid = e.token ? await deps.appleDb.didForToken(e.token) : null;
         const existing = await deps.entitlements.byExternalId('apple', e.externalId);
-        await deps.entitlements.apply({ ...e, did: ownerFor({ tokenDid, existingDid: existing && existing.did }) });
+        // Apple refunding (or giving back) an earlier charge of a subscription
+        // that still stands leaves the row as it is (lib/appstore.js#isEarlierPeriod).
+        const earlier = isEarlierPeriod({
+          type: n.notificationType, status: data.status, revoked: tx.revocationDate != null, expiresAt: e.expiresAt, existing,
+        });
+        if (!earlier) {
+          await deps.entitlements.apply({ ...e, did: ownerFor({ tokenDid, existingDid: existing && existing.did }) });
+        }
       }
     }
     await deps.appleDb.markProcessed(uuid, otid);

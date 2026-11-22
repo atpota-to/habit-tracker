@@ -9,7 +9,8 @@
  * the three handlers over an in-memory database: idempotent and
  * order-proof notifications, a refund a stale verify can't undo, Stripe and
  * Apple together, a purchase with no token claimed by a JWS older than the
- * notification about it, and what each endpoint answers when something is
+ * notification about it, an earlier period or a superseded transaction that
+ * never moves the row, and what each endpoint answers when something is
  * down. Then the live stores (lib/supporters.js#liveStore,
  * lib/appstore-db.js#liveAppleDb) over a fake Supabase client, and their
  * parameters against sql/025. Last, if @apple/app-store-server-library is
@@ -105,6 +106,8 @@ await group('entitlementFromApple maps Apple state to a supporter state', () => 
   ok(m({ tx: tx({ inAppOwnershipType: 'FAMILY_SHARED' }) }).ignore === 'family_shared', 'a family-shared copy earns no badge');
   ok(m({ tx: null }).ignore === 'no_transaction', 'no transaction');
   ok(m({ tx: tx({ inAppOwnershipType: 'ASSIGNED' }) }).ignore === 'not_purchased', 'an assigned seat earns no badge');
+  ok(m({ tx: tx({ isUpgraded: true }) }).ignore === 'superseded' && m({ type: 'REFUND', status: 1, tx: tx({ isUpgraded: true, revocationDate: NOW }) }).ignore === 'superseded', 'a transaction an upgrade replaced is ignored, from the app and from Apple');
+  ok(m({ tx: tx({ isUpgraded: false }) }).state === 'active', 'isUpgraded false is an ordinary transaction');
   const e = m({ tx: tx({ productId: YEARLY, appAccountToken: TOKEN_A.toUpperCase() }), renewal: { originalTransactionId: '2000000123456789', autoRenewStatus: 0 } });
   ok(e.tier === 'yearly' && e.token === TOKEN_A && e.willRenew === false, 'tier, lower-cased token, will-renew');
   ok(m({ tx: tx({ appAccountToken: 'not-a-uuid' }) }).token === null, 'a malformed token is no token');
@@ -186,6 +189,22 @@ await group('verification order and the embedded root', async () => {
   ok(A.rootFingerprintOk(), 'the embedded root is Apple Root CA - G3');
   ok(A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker', APPSTORE_APP_APPLE_ID: '6700000000' })), 'configured with bundle id and Apple ID');
   ok(!A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker' })), 'not configured without the Apple ID');
+});
+
+await group('isEarlierPeriod: an earlier period leaves the stored row as it is', () => {
+  const stored = (over = {}) => ({ provider: 'apple', external_id: '1', did: ALICE, state: 'active', expires_at: new Date(NOW + 25 * DAY).toISOString(), ...over });
+  const E = (args = {}) => A.isEarlierPeriod({ expiresAt: NOW - 5 * DAY, existing: stored(), ...args });
+  ok(E() === true, 'from the app: a transaction that ends before the stored period does');
+  ok(E({ expiresAt: NOW + 25 * DAY }) === false && E({ expiresAt: NOW + 55 * DAY }) === false, 'the stored period itself, or a later one, is not earlier');
+  ok(E({ existing: null }) === false && E({ existing: stored({ expires_at: null }) }) === false && E({ expiresAt: null }) === false, 'no row, or no expiry on either side: not earlier');
+  ok(['grace', 'billing_retry', 'expired'].every((state) => E({ existing: stored({ state }) }) === true), 'whatever the stored state');
+  ok(['refunded', 'revoked'].every((state) => E({ existing: stored({ state }) }) === false), 'except a refunded or revoked row: a new purchase can end sooner than the period taken back');
+  ok(E({ type: 'REFUND', status: 1, revoked: true }) === true, 'from Apple: REFUND of an earlier charge while the subscription is active');
+  ok(E({ type: 'REFUND', status: 4, revoked: true }) === true, 'or in its grace period');
+  ok(E({ type: 'REFUND_REVERSED', status: 1 }) === true, 'REFUND_REVERSED of an earlier charge');
+  ok(E({ type: 'DID_RENEW', status: 1, revoked: true }) === true, 'any notification whose transaction carries a revocationDate');
+  ok([2, 3, 5, null, undefined].every((status) => E({ type: 'REFUND', status, revoked: true }) === false), 'a refund while Apple does not say the subscription stands is applied');
+  ok(['SUBSCRIBED', 'DID_RENEW', 'DID_CHANGE_RENEWAL_PREF', 'DID_FAIL_TO_RENEW', 'EXPIRED'].every((type) => E({ type, status: 1 }) === false), 'every other notification carries the latest transaction and is applied');
 });
 
 // ── An in-memory database and fake Apple for the handlers ─────────────────
@@ -347,6 +366,68 @@ await group('verify: a JWS older than the stored event still claims a purchase n
   const c2 = S.claimEntitlement({ ...free, did: ALICE }, BOB, NOW);
   ok(!c2.claimed && c2.row.did === ALICE, 'a row someone holds is never taken');
   ok(!S.claimEntitlement(undefined, BOB, NOW).claimed && !S.claimEntitlement(free, null, NOW).claimed, 'no row, or no DID: nothing to claim');
+});
+
+await group('an earlier period, or a superseded transaction, never moves the row', async () => {
+  // Last month's charge of a subscription that renewed 5 days ago (tx(): paid to NOW + 25 days).
+  const P2 = { transactionId: '2000000123456788', purchaseDate: NOW - 35 * DAY, expiresDate: NOW - 5 * DAY };
+  const kept = (row, before) => ['state', 'expires_at', 'signed_at', 'tier', 'did'].every((k) => row[k] === before[k]);
+  const renewed = async (t = tx()) => {
+    const w = world();
+    await handleNotification(notification(w, 'DID_RENEW', null, 1, t, NOW - 5 * DAY, 'p0'), res(), w.deps);
+    return { w, before: { ...w.rows.get(KEY) } };
+  };
+
+  // From the app: Apple signs a copy of any transaction when asked, so signedDate can't tell.
+  const a = await renewed();
+  const r1 = res(); await handleVerify(post({ signedTransaction: a.w.sign('transaction', tx({ ...P2, signedDate: NOW - 60_000 })) }, 'alice'), r1, a.w.deps);
+  ok(r1.statusCode === 200 && r1.body.supporter.active === true && kept(a.w.rows.get(KEY), a.before), "verify: last month's transaction in a JWS signed a minute ago leaves the running subscription active");
+  const r2 = res(); await handleVerify(post({ signedTransaction: a.w.sign('transaction', tx({ ...P2, revocationDate: NOW - DAY, revocationType: 'REFUND_FULL', signedDate: NOW - 60_000 })) }, 'alice'), r2, a.w.deps);
+  ok(r2.statusCode === 200 && r2.body.supporter.active === true && kept(a.w.rows.get(KEY), a.before), 'nor does that transaction once refunded');
+  const r3 = res(); await handleVerify(post({ signedTransaction: a.w.sign('transaction', tx({ signedDate: NOW - 60_000, revocationDate: NOW - 120_000, revocationType: 'REFUND_FULL' })) }, 'alice'), r3, a.w.deps);
+  ok(r3.statusCode === 200 && r3.body.supporter.active === false && a.w.rows.get(KEY).state === 'refunded', 'the current period refunded still turns the badge off');
+
+  // From Apple: a refund names the one charge it refunded.
+  const b = await renewed();
+  const n1 = res(); await handleNotification(notification(b.w, 'REFUND', null, 1, tx({ ...P2, revocationDate: NOW - DAY, revocationType: 'REFUND_FULL' }), NOW - DAY, 'p1'), n1, b.w.deps);
+  ok(n1.statusCode === 200 && kept(b.w.rows.get(KEY), b.before) && b.w.notes.get('p1').done, "REFUND of last month's charge while data.status is 1: the running subscription keeps its badge, and the notification is done");
+  const n2 = res(); await handleNotification(notification(b.w, 'REFUND_REVERSED', null, 1, tx(P2), NOW, 'p2'), n2, b.w.deps);
+  ok(n2.statusCode === 200 && kept(b.w.rows.get(KEY), b.before), "REFUND_REVERSED of it does not put the old period's expiry on the row");
+  const n3 = res(); await handleNotification(notification(b.w, 'REFUND', null, 5, tx({ ...P2, revocationDate: NOW, revocationType: 'REFUND_FULL' }), NOW + 1, 'p3'), n3, b.w.deps);
+  ok(n3.statusCode === 200 && b.w.rows.get(KEY).state === 'refunded', 'the same refund while Apple says the subscription is revoked ends it');
+
+  const c = await renewed();
+  await handleNotification(notification(c.w, 'REFUND', null, 1, tx({ revocationDate: NOW, revocationType: 'REFUND_FULL' }), NOW, 'p4'), res(), c.w.deps);
+  ok(c.w.rows.get(KEY).state === 'refunded', 'REFUND of the current period ends support whatever data.status says');
+  // After a refund the stored expiry is of a period that was taken back.
+  const r4 = res(); await handleVerify(post({ signedTransaction: c.w.sign('transaction', tx({ transactionId: '2000000123456799', purchaseDate: NOW + 1000, expiresDate: NOW + 10 * DAY, signedDate: NOW + 1000 })) }, 'alice'), r4, c.w.deps);
+  ok(r4.statusCode === 200 && r4.body.supporter.active === true && c.w.rows.get(KEY).expires_at === new Date(NOW + 10 * DAY).toISOString(), 'a new purchase after a refund is applied though it ends sooner than the refunded period');
+
+  // In the billing grace period (the badge is on), Apple refunds an earlier charge.
+  const g = world();
+  await handleNotification(notification(g, 'DID_FAIL_TO_RENEW', 'GRACE_PERIOD', 4, tx({ expiresDate: NOW - DAY / 2 }), NOW - DAY / 2, 'g0'), res(), g.deps);
+  const grace = { ...g.rows.get(KEY) };
+  await handleNotification(notification(g, 'REFUND', null, 4, tx({ ...P2, expiresDate: NOW - 31 * DAY, revocationDate: NOW, revocationType: 'REFUND_FULL' }), NOW, 'g1'), res(), g.deps);
+  ok(grace.state === 'grace' && kept(g.rows.get(KEY), grace) && S.isActiveNow(g.rows.get(KEY), NOW), 'a refund of an earlier charge during the grace period leaves the grace standing');
+
+  // A purchase nobody holds is still claimed by an earlier period's transaction, and nothing else moves.
+  const u = world();
+  await handleNotification(notification(u, 'DID_RENEW', null, 1, bare(), NOW - 5 * DAY, 'u0'), res(), u.deps);
+  const unheld = { ...u.rows.get(KEY) };
+  const r5 = res(); await handleVerify(post({ signedTransaction: u.sign('transaction', bare({ ...P2, signedDate: NOW - 60_000 })) }, 'bob'), r5, u.deps);
+  ok(r5.statusCode === 200 && r5.body.supporter.active === true && u.rows.get(KEY).did === BOB && kept(u.rows.get(KEY), { ...unheld, did: BOB }), "an earlier period's transaction still claims a purchase nobody holds, and moves nothing else");
+
+  // A transaction an upgrade replaced (isUpgraded): its expiry is still ahead.
+  const s = world();
+  const yearly = tx({ productId: YEARLY, transactionId: '2000000123456800', purchaseDate: NOW, expiresDate: NOW + 365 * DAY, signedDate: NOW });
+  await handleVerify(post({ signedTransaction: s.sign('transaction', yearly) }, 'alice'), res(), s.deps);
+  const r6 = res(); await handleVerify(post({ signedTransaction: s.sign('transaction', tx({ isUpgraded: true, signedDate: NOW + 1000 })) }, 'alice'), r6, s.deps);
+  ok(r6.statusCode === 422 && r6.body.code === 'superseded' && s.rows.get(KEY).tier === 'yearly' && s.rows.get(KEY).expires_at === new Date(NOW + 365 * DAY).toISOString(), 'verify: the superseded monthly is refused (422 superseded) and the yearly stands');
+  await handleNotification(notification(s, 'REFUND', null, 5, { ...yearly, revocationDate: NOW + 2000, revocationType: 'REFUND_FULL' }, NOW + 2000, 's1'), res(), s.deps);
+  const r7 = res(); await handleVerify(post({ signedTransaction: s.sign('transaction', tx({ isUpgraded: true, signedDate: NOW + 3000 })) }, 'alice'), r7, s.deps);
+  ok(r7.statusCode === 422 && s.rows.get(KEY).state === 'refunded', 'after the upgrade is refunded, the superseded transaction cannot light the badge again');
+  const n4 = res(); await handleNotification(notification(s, 'DID_CHANGE_RENEWAL_PREF', 'UPGRADE', 1, tx({ isUpgraded: true }), NOW + 4000, 's2'), n4, s.deps);
+  ok(n4.statusCode === 200 && s.rows.get(KEY).state === 'refunded' && s.notes.get('s2').done, 'nor can a notification that carries it');
 });
 
 await group('verify: Set App Account Token for a purchase made without one', async () => {
@@ -620,6 +701,15 @@ await group('lib and sql/025 name the same things', () => {
   ok(list(/CHECK \(state IN \(([^)]*)\)/) === [...S.STATES].sort().join(), 'the states');
   ok([S.ENTITLEMENTS_TABLE, D.ACCOUNTS_TABLE, D.NOTIFICATIONS_TABLE].every((t) => SQL.includes(`CREATE TABLE IF NOT EXISTS trackerapp.${t} (`)), 'the three private tables');
   ok((SQL.match(/INTERVAL '1 day'/g) || []).length === 2 && S.EXPIRY_SLACK_MS === DAY, "the view's one day of slack");
+  // What only a database can show was run in PGlite for the build (24's Build
+  // corrections); these hold the statements those runs rest on in place.
+  const view = SQL.slice(SQL.indexOf('CREATE OR REPLACE VIEW trackerapp.trackerapp_supporters AS'), SQL.indexOf('-- ── 4.'));
+  ok(/SELECT e\.did, 'active'::text AS status\n/.test(view) && !/'inactive'/.test(view) && /\nGROUP BY e\.did;/.test(view), 'the public view lists only who supports now (nobody lapsed, refunded or Sandbox), one read-only row per DID');
+  ok(/REVOKE ALL ON trackerapp\.trackerapp_supporters FROM anon, authenticated;\nGRANT SELECT ON trackerapp\.trackerapp_supporters TO anon, authenticated, service_role;/.test(view) && !/security_invoker\s*=/.test(SQL), "the client roles hold SELECT on it and nothing else, and it keeps its owner's rights (no security_invoker)");
+  ok([S.ENTITLEMENTS_TABLE, D.ACCOUNTS_TABLE, D.NOTIFICATIONS_TABLE].every((t) => SQL.includes(`\nGRANT SELECT, INSERT, UPDATE, DELETE ON trackerapp.${t} TO service_role;`)), "the backend's role is granted the three private tables by name (no default privileges needed)");
+  const carry = SQL.slice(SQL.indexOf('RENAME TO trackerapp_supporters_016;'), SQL.indexOf('-- The old table stays'));
+  ok(carry.includes('INSERT INTO trackerapp.trackerapp_supporter_entitlements') && /\n {2}END IF;\nEND \$\$;/.test(carry) && (SQL.match(/FROM trackerapp\.trackerapp_supporters_016\b/g) || []).length === 1, "016's rows are carried over once, in the run that moves the table aside");
+  ok(/SELECT DISTINCT ON \(1, 2\)/.test(carry) && /ORDER BY 1, 2, s\.updated_at DESC/.test(carry) && /NULLIF\(s\.stripe_subscription, ''\)/.test(carry) && /WHERE EXCLUDED\.signed_at > e\.signed_at;/.test(carry) && !/DO NOTHING/.test(SQL), 'two 016 rows naming one subscription: the row written last holds it, and a later-written row replaces an earlier attempt');
 });
 
 // ── The real library, over a certificate chain made here ───────────────────

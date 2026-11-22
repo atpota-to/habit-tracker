@@ -5,12 +5,13 @@
  * POST, Bearer session token, JSON { signedTransaction, signedRenewalInfo? }
  * (StoreKit's VerificationResult.jwsRepresentation). The DID is the
  * session's, never the body's. Answers:
- *   200 { success:true, supporter }            applied (or older than what is stored)
+ *   200 { success:true, supporter }            applied (or older than what is stored, or
+ *                                              of an earlier period than the stored one)
  *   400 { success:false, code:'invalid' }      didn't verify, or isn't a JWS
  *   401 { success:false, authenticated:false } no or invalid session (503 when the
  *                                              session store failed: retry)
  *   409 { success:false, code:'other_account' } the subscription belongs to another DID
- *   422 { success:false, code:'not_ours'|'family_shared'|'not_purchased'|'no_transaction' }
+ *   422 { success:false, code:'not_ours'|'family_shared'|'not_purchased'|'superseded'|'no_transaction' }
  *   503 { success:false, code:'not_configured'|'retry' }  no App Store config or no
  *                                              Supabase here (checked first, before the
  *                                              session, which needs Supabase too), or
@@ -23,7 +24,7 @@
  * without Supabase or the Apple library.
  */
 
-const { entitlementFromApple, claimFor, isAppStoreConfigured, appStoreConfig } = require('../../lib/appstore');
+const { entitlementFromApple, isEarlierPeriod, claimFor, isAppStoreConfigured, appStoreConfig } = require('../../lib/appstore');
 const { readSupport } = require('../../lib/supporters');
 
 const MAX_JWS = 16 * 1024;
@@ -80,7 +81,11 @@ async function handleVerify(req, res, deps) {
     const claim = claimFor({ sessionDid: did, tokenDid, existingDid: existing && existing.did });
     if (claim.conflict) return res.status(409).json({ success: false, code: claim.conflict });
 
-    let row = await deps.entitlements.apply({ ...e, did: claim.did });
+    // A transaction of an earlier period than the one stored says nothing new,
+    // however lately Apple signed this copy of it: the row keeps its state and
+    // expiry (lib/appstore.js#isEarlierPeriod).
+    const earlier = isEarlierPeriod({ expiresAt: e.expiresAt, existing });
+    let row = earlier ? null : await deps.entitlements.apply({ ...e, did: claim.did });
     // An event older than the stored one is not applied, and a device's JWS can
     // be older than the notification Apple sent about the same purchase (the
     // notification is signed after the purchase it reports). Who holds the

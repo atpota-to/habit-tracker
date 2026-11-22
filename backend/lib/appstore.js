@@ -13,8 +13,8 @@
  *                             optional In-App Purchase key (App Store Server API):
  *                             Set App Account Token, test notifications, recovery.
  *
- * The pure functions (entitlementFromApple, claimFor, ownerFor, isAccountToken)
- * take no I/O; the library is required lazily so scripts/check-appstore.mjs
+ * The pure functions (entitlementFromApple, isEarlierPeriod, claimFor, ownerFor,
+ * isAccountToken) take no I/O; the library is required lazily so scripts/check-appstore.mjs
  * loads this file without the backend's dependencies.
  */
 
@@ -34,6 +34,12 @@ const IGNORED_TYPES = new Set([
   'EXTERNAL_PURCHASE_TOKEN', 'METADATA_UPDATE', 'MIGRATION', 'PRICE_CHANGE', 'RESCIND_CONSENT',
   'ONE_TIME_CHARGE',
 ]);
+// Notification types whose transaction is the one charge Apple acted on (it
+// refunded it, or gave it back), which need not be the subscription's latest.
+const ONE_CHARGE_TYPES = new Set(['REFUND', 'REFUND_REVERSED']);
+// data.status values that say the subscription itself still stands: active,
+// or in its billing grace period.
+const STANDING_STATUSES = new Set([1, 4]);
 const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The library's VerificationStatus values (jws_verification.d.ts, 3.1.0). The
 // check script compares them with the installed library's.
@@ -83,6 +89,11 @@ function entitlementFromApple({ type = null, subtype = null, status = null, tx, 
   if (tx.inAppOwnershipType && tx.inAppOwnershipType !== 'PURCHASED') {
     return { ignore: tx.inAppOwnershipType === 'FAMILY_SHARED' ? 'family_shared' : 'not_purchased' };
   }
+  // A transaction an upgrade replaced: the subscription lives on in the one
+  // that replaced it, so this one says nothing about the supporter's standing
+  // (its expiry is still ahead, and posted after a refund of the upgrade it
+  // would light the badge again).
+  if (tx.isUpgraded === true) return { ignore: 'superseded' };
   if (renewal && renewal.originalTransactionId !== tx.originalTransactionId) renewal = null;
 
   let state;
@@ -111,6 +122,39 @@ function entitlementFromApple({ type = null, subtype = null, status = null, tx, 
     signedAt: signedAt ?? tx.signedDate ?? null,
     token: isAccountToken(tx.appAccountToken) || isAccountToken(renewal?.appAccountToken),
   };
+}
+
+/**
+ * Is this event about a paid period EARLIER than the one the stored row
+ * holds, so that it must leave the row's state and expiry as they are?
+ * `signed_at` can't tell: Apple signs a copy of any transaction when it is
+ * asked for, so an old period's JWS can be newer than the stored event.
+ *
+ *   - From the app (verify; `type` null): whenever the posted transaction
+ *     ends before the stored period does. The app is specified to post the
+ *     subscription's latest transaction, but the server doesn't rest on it.
+ *   - From Apple: only a refund or its reversal (REFUND, REFUND_REVERSED, or
+ *     a transaction carrying a revocationDate), which name the one charge
+ *     Apple acted on, and only while data.status says the subscription still
+ *     stands (1 active, 4 grace). Apple refunding last month's charge doesn't
+ *     end a subscription that renewed since. Every other notification
+ *     carries the latest transaction and is applied as before.
+ *
+ * Never when the stored row was itself refunded or revoked: its expiry is of
+ * a period that was taken back, and a new purchase can end sooner than it.
+ *
+ * "Earlier" is read from expiresDate. The two products sit at one level of
+ * the subscription group (24 §3.1), so a change of plan takes effect at a
+ * renewal and a later period always ends later. With levels, an upgrade from
+ * the yearly to a shorter plan would start a period that ends sooner; revisit
+ * this rule before giving the products different levels.
+ */
+function isEarlierPeriod({ type = null, status = null, revoked = false, expiresAt, existing }) {
+  if (!existing || existing.expires_at == null || expiresAt == null) return false;
+  if (existing.state === 'refunded' || existing.state === 'revoked') return false;
+  if (!(expiresAt < new Date(existing.expires_at).getTime())) return false;
+  if (type == null && status == null) return true;
+  return (ONE_CHARGE_TYPES.has(type) || revoked) && STANDING_STATUSES.has(status);
 }
 
 /**
@@ -203,6 +247,7 @@ module.exports = {
   isAppStoreConfigured,
   isAccountToken,
   entitlementFromApple,
+  isEarlierPeriod,
   claimFor,
   ownerFor,
   rootFingerprintOk,
