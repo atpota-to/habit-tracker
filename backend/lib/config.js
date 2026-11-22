@@ -174,7 +174,8 @@ class Config {
   }
 
   /**
-   * Check if a URL is an allowed frontend
+   * Check if a URL is an allowed frontend: an http(s) address on the
+   * frontend's origin
    * @param {string} url - URL to check
    * @returns {boolean}
    */
@@ -187,6 +188,10 @@ class Config {
       // origin "null", so two of them would compare equal by origin. They never
       // match here; a native redirect goes through isAllowedNativeRedirect.
       if (origin === 'null') return false;
+      // The frontend is a web page. A blob: URL has the origin of the address
+      // inside it (blob:https://<frontend>/x has the frontend's), so the origin
+      // alone would let one through.
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
       return this.allowedFrontendUrls.some(allowed => {
         const allowedOrigin = new URL(allowed).origin;
         return origin === allowedOrigin;

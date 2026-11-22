@@ -46,8 +46,17 @@ custom-scheme callback as `redirect_uri` (the iOS app's is
 redirects to this backend's https `/oauth/callback`, so the client metadata
 does not change; the custom scheme is only where the backend sends the app
 afterwards, with `?session=&did=`, or `?error=` when the sign-in was refused or
-failed. `npm run check:native-auth` tests it (no network, no Supabase). Design:
+failed. A native sign-in asks the PDS for its consent page every time
+(`prompt=consent`) and passes on no other query param. `npm run
+check:native-auth` tests it (no network, no Supabase). Design:
 `../docs/ios/port/03-services.md` §2.5.
+
+Leave `NATIVE_REDIRECT_URIS` unset until the iOS app signs in. A custom scheme
+is not delivered only to the app that owns it, and this backend cannot tell
+the app from another caller, so with it set another app on the same device
+can start a sign-in on that address and receive the session once the person
+agrees at their host. What would close that is an owner decision (03 §2.5,
+"Who can receive a native redirect"; `00-conventions.md` I-10).
 
 ## Generate an OAuth key
 
@@ -76,7 +85,7 @@ See `env.example`. Summary:
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json`. |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback`. |
 | `FRONTEND_URL` | The frontend origin to redirect back to (also the only allowed web redirect target). |
-| `NATIVE_REDIRECT_URIS` | Optional. Native apps' sign-in callbacks: exact custom-scheme URLs, comma-separated (`to.atpota.tracker://oauth/callback` for the iOS app). Unset allows none; an http(s) URL here is ignored. |
+| `NATIVE_REDIRECT_URIS` | Optional. Native apps' sign-in callbacks: exact custom-scheme URLs, comma-separated (`to.atpota.tracker://oauth/callback` for the iOS app). Unset allows none; an http(s) URL here is ignored. Leave unset until the iOS app signs in (above). |
 
 ## Database
 

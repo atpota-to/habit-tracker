@@ -1678,10 +1678,11 @@ Health needs no server change (25 has no SQL: copied figures are ordinary
 
 | Path | New or changed | Contents | Owner | Item |
 |---|---|---|---|---|
-| `backend/lib/config.js` | changed | `allowedNativeRedirects`, `isAllowedNativeRedirect`, the opaque-origin guard in `isAllowedFrontend`, `isAllowedRedirect` | 03 §2.5 | S0.5 |
-| `backend/api/oauth/login.js`, `callback.js`, `backend/lib/oauth-client.js` | changed | `isAllowedRedirect`; the native error redirect from `appState`; replay | 03 §2.5 | S0.5 |
-| `backend/scripts/check-native-auth.mjs` | new | 03 §5.15's checks | 03 | S0.5 |
-| `backend/env.example` | changed | `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback` (S0.5, C-15); the `APPSTORE_*` block of 24 §5.2 (S0.7) | 03, 24 | S0.5, S0.7 |
+| `backend/lib/config.js` | changed | `allowedNativeRedirects`, `isAllowedNativeRedirect`, the opaque-origin guard and the http(s) check in `isAllowedFrontend`, `isAllowedRedirect` | 03 §2.5 | S0.5 |
+| `backend/api/oauth/login.js`, `callback.js`, `backend/lib/oauth-client.js` | changed | `isAllowedRedirect`; a native sign-in's `prompt=consent` and no caller params; the native error redirect from `appState`; replay | 03 §2.5 | S0.5 |
+| `backend/scripts/check-native-auth.mjs`, `backend/package.json` | new, changed | 03 §5.15's checks; `"check:native-auth"` (S0.7 adds to the same `scripts` block) | 03 | S0.5 |
+| `backend/env.example` | changed | `# NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`, commented out until the owner turns it on (S0.5, C-15, I-10); the `APPSTORE_*` block of 24 §5.2 (S0.7) | 03, 24 | S0.5, S0.7 |
+| `backend/README.md`, `docs/SETUP.md` | changed | the route table, the native sign-in paragraphs and the `NATIVE_REDIRECT_URIS` row of each env table (S0.7 edits the same README, below) | 03 §2.5 | S0.5 |
 | `sql/025_supporters_apple.sql` | new | private `trackerapp_supporter_entitlements` (Stripe, App Store and Patreon rows), `trackerapp_appstore_accounts`, `trackerapp_appstore_notifications`; `trackerapp_supporters` becomes a public view (`did`, `status`) and 016's table is kept as `trackerapp_supporters_016`; the one ordered write path `trackerapp_apply_entitlement(...)` (service role only). Number: the next free one when it lands | 24 §5.3 | S0.7 |
 | `backend/lib/supporters.js`, `appstore.js`, `appstore-db.js`, `apple-roots.js` | new | the union rule and ordered merge; Apple config, verifiers (Production falls back to Sandbox on `INVALID_ENVIRONMENT`, and for a notification also on `INVALID_APP_IDENTIFIER`), claim and owner rules; the two App Store tables; Apple Root CA - G3 embedded | 24 §5.4–§5.6 | S0.7 |
 | `backend/api/appstore/account-token.js`, `verify.js`, `notifications.js` | new | the three endpoints (BFF session for the first two; App Store Server Notifications V2, de-duplicated by `notificationUUID`) | 24 §5.7 | S0.7 |
@@ -2291,7 +2292,8 @@ for iOS.
   renew. Options: keep; sliding expiry; a renew endpoint. **Default: keep; the
   existing `SignInPrompt` handles expiry.** Touches 03, 11.
 - **I-10 Callback hardening.** Options: `?session=&did=` in the custom-scheme
-  redirect (ASWebAuthenticationSession hands it only to the app); a one-time
+  redirect (ASWebAuthenticationSession hands a sign-in the app started only
+  to the app; not so a sign-in something else started, below); a one-time
   `code` exchanged at `POST /oauth/native/exchange`. **Default: `?session=`
   for v1; the exchange is a later backend change.** Since P6.19 the web takes
   a returned session only with a one-time `?signin=` nonce the browser wrote
@@ -2304,7 +2306,22 @@ for iOS.
   `error` stripped unread (03 §2.5, C-96). `isAllowedNativeRedirect` also refuses
   any query on the native redirect, so a nonce could not ride it without a
   backend change. What neither covers is the token in a redirect log, which
-  is what the `code` exchange is for. Touches 03.
+  is what the `code` exchange is for. **Open, found in S0.5's review (03
+  §2.5 "Who can receive a native redirect"):** the backend starts a native
+  sign-in for any caller and iOS keeps a custom scheme for no one, so another
+  installed app (its own `ASWebAuthenticationSession` on the scheme, or the
+  scheme declared as its URL type for a link opened in Safari) can receive
+  `?session=&did=` once the person agrees at their host. The `code` exchange
+  does not close it: the impostor redeems its own code. Options: a claimed
+  https callback (`ASWebAuthenticationSession.Callback.https`, Associated
+  Domains; needs I-7's origin and AASA); App Attest on the native sign-in;
+  accept it for v1. Built so far: `login.js` passes none of the caller's
+  params for a native redirect and asks the host for `prompt=consent`, which
+  removes the silent case only. **Default the build proceeds on: the custom
+  scheme as specified (C-15), narrowed as built. The deploy waits:
+  `NATIVE_REDIRECT_URIS` stays unset on a deployed backend until the owner
+  has ruled** (`env.example` carries it commented out; it is needed only for
+  A4.4). Touches 03; an https callback would also touch C-15, I-7 and 23.
 - **I-11 Custom AppView and PLC overrides in iOS Settings.** Options: expose;
   keep them KV-only. **Default: not exposed (keys honoured for debugging).**
   Touches 03, 13.
@@ -2621,3 +2638,8 @@ reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
 - 05 reported 10's level-card label as "340 XP to level 10"; by the time 10's pass ended it already read "Level 9, Committed. 340 XP to 10." as the web does, so nothing changed.
 - 13 asked that 03 give `onError:` to nine more reads; 03 already gives it to all of them.
 - I-2 counts four edits to name the app, not three: the backend's `client_name` names it too (03 §2.4.11).
+
+## Build corrections
+
+- 2026-11-22, §4.7: the S0.5 rows now list the three files that item also changed (`backend/package.json`'s `"check:native-auth"`, `backend/README.md`, `docs/SETUP.md`), the http(s) check in `isAllowedFrontend` and the native sign-in's `prompt=consent`. S0.7 edits the same `scripts` block and the same README.
+- 2026-11-22, §4.7 `backend/env.example`, §8 I-10: I-10's "(ASWebAuthenticationSession hands it only to the app)" holds for a sign-in the app started, not for the address: the backend starts a native sign-in for any caller and iOS keeps a custom scheme for no one (03 §2.5 "Who can receive a native redirect", found in S0.5's review). I-10 now carries that as an open owner decision (the build proceeds on the custom scheme; the deploy waits for the owner), and `env.example` carries `NATIVE_REDIRECT_URIS` commented out.

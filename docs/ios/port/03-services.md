@@ -613,12 +613,15 @@ Stripe ones name their `303`.
 
 Query: `handle` (required; a handle, a DID, or a PDS/entryway URL for Create
 an account), `redirect_uri` or `redirect_url` (optional), `scope` (ignored),
-and ANY other query param, which is passed through into the authorization
-request options (`client.authorize(handle, { ...otherOptions, scope, state })`;
-the AS may honour e.g. `prompt`). Do not send stray params.
+and ANY other query param, which a web sign-in passes through into the
+authorization request options (`client.authorize(handle, { ...otherOptions, scope, state })`;
+the AS may honour e.g. `prompt`). A sign-in on a native redirect passes none
+of them on and sends `prompt: 'consent'` instead (§2.5). Do not send stray
+params.
 
 - `400 { success:false, error:'Handle is required for OAuth flow' }`
-- redirect given and `!config.isAllowedFrontend(redirect)` →
+- redirect given and `!config.isAllowedRedirect(redirect)` (the frontend by
+  origin, or a native redirect exactly, §2.5) →
   `400 { success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.' }`
 - `state = JSON.stringify({ redirect_uri: redirect || config.frontendUrl, timestamp: Date.now() })`
   becomes the library's `appState` (the library's own random state key is
@@ -652,13 +655,15 @@ encoded (a space is `+`, `:` is `%3A`, `,` is `%2C`), a query already on
 (`withError('https://app.example', 'Denied')` = `https://app.example/?error=Denied`).
 The old `${frontendUrl}?error=<encodeURIComponent(…)>` string join is gone.
 
-- `error` param: the code tries `JSON.parse(params.get('state'))` to find a
-  redirect, but that param is the library's opaque key, never our JSON, so
-  it always falls back to `config.frontendUrl` →
-  `307 withError(frontendUrl, error_description || error)`.
+- `error` param: `handleCallback(params)` runs for a refusal too (the
+  library spends the state row and throws with the sign-in's `appState`).
+  The error goes to the app state's `redirect_uri` when that is an allowed
+  native redirect, else to `config.frontendUrl` (§2.5 item 2) →
+  `307 withError(target, error_description || error)`, with no replay wait.
+  The `state` param is the library's opaque key and is never parsed as JSON.
 - success: `handleCallback(params)` (the library consumes and deletes the
   state row, exchanges the code); `appState` parsed;
-  redirect = `stateData.redirect_uri` when `isAllowedFrontend`, else
+  redirect = `stateData.redirect_uri` when `isAllowedRedirect`, else
   `frontendUrl`; `sessionToken = frontendSessionStore.create(did)` (30 days);
   the outcome is recorded for replay (`done:<stateKey>`, TTL
   `OAUTH_CALLBACK_REPLAY_TTL_MS` default 5 min, with a SHA-256 user-agent
@@ -669,11 +674,13 @@ The old `${frontendUrl}?error=<encodeURIComponent(…)>` string join is gone.
 - any thrown error: first `callbackReplayStore.recall(stateKey, { userAgent })`,
   which polls every 500 ms for up to `OAUTH_CALLBACK_REPLAY_WAIT_MS` (default
   8 s) for a recorded outcome with the same UA fingerprint; found → the same
-  `307 …?session=&did=` (to `done.redirect` when allowed, else frontendUrl).
-  Not found → `307 withError(frontendUrl, msg)` where msg is
+  `307 …?session=&did=` (to `done.redirect` when `isAllowedRedirect`, else
+  frontendUrl). Not found → `307 withError(target, msg)`, the target chosen
+  as for a refusal (the native redirect when the sign-in's app state names
+  an allowed one, else `frontendUrl`), where msg is
   `'This sign-in link has expired or was already used. Please sign in again.'`
   when the message matches `/Unknown authorization session/`, else the error
-  message (`Authentication failed: …`). Neither error redirect carries the
+  message (`Authentication failed: …`). Neither web error redirect carries the
   web's nonce (it goes to the root, not the sign-in's own address); the web
   reads `error` without one (§2.2 step 2).
 
@@ -893,11 +900,14 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
 #### 2.4.11 `backend/lib/config.js`
 
 - `FRONTEND_URL` default `http://localhost:5173`; `allowedFrontendUrls = [frontendUrl]`.
-- `isAllowedFrontend(url)`: `new URL(url).origin === new URL(allowed).origin`
-  for some allowed; parse failure → false. **A custom-scheme URL has the
-  opaque origin `"null"`**; today that fails only because FRONTEND_URL is
-  https. If FRONTEND_URL were ever a custom scheme, every custom scheme would
-  match. See §2.5 for the fix.
+- `isAllowedFrontend(url)`: an http(s) URL with
+  `new URL(url).origin === new URL(allowed).origin` for some allowed; parse
+  failure → false. **A custom-scheme URL has the opaque origin `"null"`**,
+  which never matches (before S0.5 it failed only because FRONTEND_URL is
+  https: had FRONTEND_URL been a custom scheme, every custom scheme would
+  have matched). A `blob:` URL has the origin of the address inside it and
+  is refused by its scheme. `allowedNativeRedirects`,
+  `isAllowedNativeRedirect` and `isAllowedRedirect`: §2.5.
 - Client metadata: `client_id = OAUTH_CLIENT_ID || https://${VERCEL_URL}/oauth-client-metadata.json`,
   `client_name: 'tracker'` (the name an account's host may show at sign-in,
   in the sheet the native app presents too; the comment at HEAD says it must
@@ -932,9 +942,14 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
 
 ### 2.5 Native sign-in: the backend change it needs
 
-**Why a change is needed.** `login.js` and `callback.js` accept a redirect only
-when `isAllowedFrontend`, i.e. same origin as FRONTEND_URL. A native callback
-`tracker://oauth/callback` has origin `"null"` and is refused (400 at login).
+This section is the change as it was specified. S0.5 built it (2026-11-22),
+and §2.4.1, §2.4.2 and §2.4.11 describe the backend with it in. One part is
+still the owner's to decide: "Who can receive a native redirect", below.
+
+**Why a change is needed.** Before it, `login.js` and `callback.js` accepted
+a redirect only when `isAllowedFrontend`, i.e. same origin as FRONTEND_URL. A
+native callback `tracker://oauth/callback` has origin `"null"` and was refused
+(400 at login).
 The origin comparison must not simply be extended to custom schemes: every
 custom-scheme URL shares the origin `"null"`, so an origin allowlist entry for
 one scheme would admit all of them.
@@ -966,18 +981,27 @@ isAllowedNativeRedirect(url) {
 isAllowedFrontend(url) {
   if (!url) return false;
   try {
-    const origin = new URL(url).origin;
+    const parsed = new URL(url);
+    const origin = parsed.origin;
     if (origin === 'null') return false;            // opaque origins never match by origin
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false; // blob:https://<frontend>/x has the frontend's origin
     return this.allowedFrontendUrls.some((allowed) => new URL(allowed).origin === origin);
   } catch { return false; }
 }
 isAllowedRedirect(url) { return this.isAllowedFrontend(url) || this.isAllowedNativeRedirect(url); }
 ```
 
-`backend/env.example`: `NATIVE_REDIRECT_URIS=tracker://oauth/callback`.
+`backend/env.example`: `# NATIVE_REDIRECT_URIS=tracker://oauth/callback`
+(commented out: off until the owner turns it on, see "Who can receive a
+native redirect" below).
 
 **Change, `login.js`:** validate with `config.isAllowedRedirect(frontendRedirect)`
-(same 400 body otherwise). `stateData` unchanged.
+(same 400 body otherwise). `stateData` unchanged. When the redirect is a
+native one (`isAllowedNativeRedirect`), the authorization request options are
+`{ prompt: 'consent' }` with `scope` and `state`: none of the caller's other
+query params is passed on, and the host is asked to show its consent page
+every time (see "Who can receive a native redirect" below). A web sign-in
+passes its params on as before (§2.4.1).
 
 **Change, `lib/oauth-client.js#handleCallback`:** keep the library's appState on
 failure (today it is lost when the error is re-wrapped):
@@ -997,7 +1021,9 @@ failure (today it is lost when the error is re-wrapped):
    non-special schemes, so the existing builder yields
    `tracker://oauth/callback?session=<token>&did=<did>`; keep the 307.
    `ASWebAuthenticationSession` intercepts a redirect to its callback scheme.
-2. The `error` param branch: drop the dead `JSON.parse(params.get('state'))`
+2. The `error` param branch: drop the `JSON.parse(params.get('state'))` (no
+   real refusal reaches it, since that param is the library's key; only a
+   hand-made URL with JSON typed there did, and it now lands on the root)
    and instead let `handleCallback(params)` run (`@atproto/oauth-client@0.6.1`
    reads and deletes the state row, then throws `OAuthCallbackError` carrying
    `state = appState` when `error` is present). In the catch, resolve the
@@ -1026,9 +1052,10 @@ token in the callback URL, the callback could append a one-time
 `code=<random>` (stored in `trackerapp_oauth_state` as `native:<code>` →
 `{ token, did }`, TTL 2 min) and the app would `POST /oauth/native/exchange
 { code }` → `{ success, session, did }`. With `ASWebAuthenticationSession` the
-callback URL is handed to the app only (never to Safari's history), so
-`?session=&did=` is acceptable for v1; the exchange removes the token from any
-redirect log.
+callback URL is handed to the app that started the session (never to
+Safari's history), so for a sign-in the app started `?session=&did=` is
+acceptable for v1; the exchange removes the token from any redirect log. It
+does not answer "Who can receive a native redirect" below.
 
 **Recommended native flow** (TrackerKit `AuthSession` + app `WebAuthenticator`):
 1. `GET ${backend}/oauth/login?handle=<h>&redirect_uri=<encoded tracker://oauth/callback>`
@@ -1073,7 +1100,55 @@ What this protects against: a link carrying someone's `session` and `did`
 signing a visitor into that account, on the web or in the app. What it does
 not protect against: the token itself riding the 307's `Location` to the app,
 where anything that records that response (a logging proxy, hosting logs)
-can keep it. That is still the optional `code` exchange above (00 I-10).
+can keep it. That is still the optional `code` exchange above (00 I-10). Nor
+does it protect against a sign-in the app did not start, next.
+
+**Who can receive a native redirect (open: an owner decision, 00 I-10).**
+The exact allowlist says where a native sign-in ends, not who is there. The
+backend cannot tell the app from any other caller: `/oauth/login` starts a
+sign-in on the native redirect for whoever names it, and `/oauth/callback`
+then sends a 30-day session to that address (run in S0.5's review: a desktop
+browser's and curl's requests both ended on
+`tracker://oauth/callback?session=<64 hex>&did=…`). And iOS keeps a custom
+scheme for no one (platform behaviour as the review reasoned it, not run:
+there is no device here):
+- another installed app can open the same `/oauth/login` URL in its own
+  `ASWebAuthenticationSession` with the callback scheme `tracker`. The
+  session hands a callback to the app that started it and needs no
+  registration (what C-15 relies on for the real app), so that app reads
+  `?session=&did=` in its completion handler;
+- an app that declares the scheme as a URL type is its only handler (the
+  real app declares none), so it receives a sign-in started from a link in
+  Safari. On Android or a desktop the scheme belongs to nobody.
+
+Before S0.5 no route gave a caller a token: every redirect ended on the
+frontend's origin, where the web takes a session only with its nonce. The
+`code` exchange above does not close this, with or without a verifier the
+starter keeps: the impostor starts the sign-in, so it redeems its own code.
+
+What the backend does about it (built, `login.js`): a native sign-in passes
+none of the caller's params to the host and asks for `prompt=consent`, so the
+host shows its consent page, naming this app's client, every time. Without
+it the reference authorization server answers a client the person has
+already approved with no page at all while its own sign-in cookie is live
+(read in `@atproto/oauth-provider` 0.27.1, `oauth-provider.js#authorize`:
+with no `prompt`, a `login_hint` matching one live session and consent
+already given, it issues the code at once, and the BFF always sends the
+handle as `login_hint`; `prompt=consent` makes consent required every time,
+which is what that server itself forces on a client that is neither
+confidential nor trusted). This removes the silent case only. The person
+still sees the system's sign-in alert and their host's page, and can be
+talked into agreeing.
+
+What would close it (none is built): (a) a claimed https callback,
+`ASWebAuthenticationSession.Callback.https(host:path:)` (iOS 17.4+) with an
+Associated Domains entry for that host, the backend allowing that one exact
+https address as the native redirect, so only the associated app receives
+it; it needs I-7's origin and AASA. (b) App Attest on the native sign-in,
+checked by the backend. (c) Accept it for v1 as narrowed above. The owner
+decides before `NATIVE_REDIRECT_URIS` is set on a deployed backend (it is
+needed only for A4.4). Unset, no native redirect is allowed and none of this
+applies; `backend/env.example` carries the line commented out.
 
 `signOut` from iOS still calls `/oauth/logout`, which signs out EVERY session
 of the DID including the web app (open question).
@@ -2901,7 +2976,9 @@ With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=tracker://oauth/c
 - `isAllowedNativeRedirect("tracker://oauth/callback")` true; `"tracker://oauth/callback?x=1"`, `"tracker://oauth/callback?signin=n1"` (no nonce can ride it), `"tracker://oauth/callback#f"`, `"tracker://evil/callback"`, `"tracker://oauth/other"`, `"other://oauth/callback"`, `"https://app.example/"` false.
 - Exact spelling (added at build): `"TRACKER://oauth/callback"`, `"tracker://oauth/callback?"`, `"tracker://oauth/callback#"`, `"tracker://@oauth/callback"`, `"tracker://oauth/callback/../callback"`, `" tracker://oauth/callback"`, `"tracker://oa\nuth/callback"` false (the URL parser reads each as the allowed address).
 - `isAllowedFrontend("tracker://oauth/callback")` false; with `FRONTEND_URL=tracker://x` still false (opaque-origin guard); `isAllowedRedirect("https://app.example/s?x")` true; `isAllowedRedirect("https://app.example/profile/x?tab=1&signin=0123")` true (the web's nonce on its redirect).
-- login: `redirect_uri=tracker://oauth/callback` → not 400; `redirect_uri=evil://x` → 400.
+- Only a web page is the frontend (added at build): `isAllowedFrontend("blob:https://app.example/x")`, `"blob:https://app.example"`, `"BLOB:https://app.example/x"` false, and `isAllowedRedirect` of each false (`new URL("blob:https://app.example/x").origin` is `"https://app.example"`); with `FRONTEND_URL=http://localhost:5173`, `"http://localhost:5173/profile/x?signin=n1"` true and `"blob:http://localhost:5173/x"` false.
+- login: `redirect_uri=tracker://oauth/callback` → not 400; `redirect_uri=evil://x` → 400; `redirect_uri=blob:https://app.example/x` → 400.
+- login, what reaches the host (added at build): `redirect_uri=tracker://oauth/callback` → the authorization request carries `prompt=consent`; with `&prompt=none&login_hint=someone.else&display=popup&nonce=n&max_age=0&ui_locales=xx&id_token_hint=hint&state=theirs&scope=atproto&foo=bar` added → still `prompt=consent`, `login_hint` the handle, the configured scope, and none of the others (its params are exactly `client_id, code_challenge, code_challenge_method, login_hint, prompt, redirect_uri, response_mode, response_type, scope, state`); the same through `redirect_url` and without the JSON header. A web redirect, or none: no `prompt` is added, and `prompt=login&display=popup&foo=bar` are passed on as before.
 - callback success with appState `{redirect_uri:"tracker://oauth/callback"}` → `307 Location: tracker://oauth/callback?session=<64 hex>&did=did%3Aplc%3Aalice` (the DID form-encoded by `searchParams.set`); with a web appState `{redirect_uri:"https://app.example/profile/x?signin=n1"}` → `https://app.example/profile/x?signin=n1&session=<64 hex>&did=did%3Aplc%3Aalice` (the nonce kept).
 - callback `?error=access_denied&error_description=Denied&state=<key>` whose stored appState names the native redirect → `307 Location: tracker://oauth/callback?error=Denied` (`withError`), answered without the 8 s replay wait; no `error_description` → `tracker://oauth/callback?error=access_denied`; the same with a web appState → `https://app.example/?error=Denied` (`withError(FRONTEND_URL, …)`, as HEAD answers today); an unknown state → `https://app.example/?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.` (form encoding, `+` for spaces; HEAD gives the same today).
 - replay of the same callback (same UA) within 5 min → the same native Location.
@@ -2965,7 +3042,7 @@ Web-only (not ported; the reference behaviour of `addPendingSignIn` and
 
 ## 6. Open questions (for the owner)
 
-1. **Native callback**: scheme `tracker://oauth/callback` (matches specs 11/13) or a reverse-DNS scheme / universal link; and whether to add the one-time code exchange (§2.5) instead of `?session=` in the redirect. The web's `?signin=` nonce (P6.19) does not change this: the port's equivalent is structural (no URL type, every other received URL stripped, §2.5), and the exchange is still the only answer to the token in a redirect log.
+1. **Native callback**: scheme `tracker://oauth/callback` (matches specs 11/13) or a reverse-DNS scheme / universal link; and whether to add the one-time code exchange (§2.5) instead of `?session=` in the redirect. The web's `?signin=` nonce (P6.19) does not change this: the port's equivalent is structural (no URL type, every other received URL stripped, §2.5), and the exchange is still the only answer to the token in a redirect log. Found in S0.5's review and still open: a custom scheme is not delivered only to the app, and the backend starts a native sign-in for any caller, so another app on the device can receive the session once the person agrees at their host (§2.5 "Who can receive a native redirect"). A claimed https callback or App Attest closes that; the exchange does not. Decide before `NATIVE_REDIRECT_URIS` is set on a deployed backend.
 2. **Sign-out scope**: `/oauth/logout` deletes every frontend session of the DID, so signing out on the iPhone signs the web app out too (and vice versa). Keep, or add a "this device only" logout?
 3. **30-day fixed session**: the BFF token never renews; users re-sign-in monthly on every device. Add sliding expiry or a renew endpoint?
 4. **Reminders**: confirm local notifications replace web push on iOS (no APNs in the backend; D-1 then holds without exception) and the native copy (spec 11 §7.4).
@@ -3250,3 +3327,8 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-22, §2.5 `isAllowedNativeRedirect`, §5.15: added `if (u.href !== url || /[?#]/.test(url)) return false;` and its vectors. Run in node 22, the function as first written allowed spellings the URL parser reads as the allowed address (an upper-case scheme, dot segments, an empty `@`, a leading space, a tab or newline inside, a trailing NUL, a bare `?` or `#`), which its own comment ("exact URLs") rules out. Every §5.15 row holds either way.
 - 2026-11-22, §2.5 `callback.js` item 2: a failure after `handleCallback` returned also goes to the native redirect (from the returned `state`), so a native sign-in whose session token could not be written closes the sheet too. The first wording covered only errors the library throws.
 - 2026-11-22, §2.5: checked against the installed `@atproto/oauth-client` 0.6.1 (`backend/node_modules`, `oauth-client.js#callback`): with a known state and an `error` param it reads and deletes the state row, then throws `OAuthCallbackError` with `state = appState` and `message = error_description || 'OAuth callback error'`; an unknown or missing state throws one without `state`. As §2.5 says; the "Not verified" note above no longer applies. `backend/scripts/check-native-auth.mjs` pins it.
+- 2026-11-22, §2.4.2, §2.5 `callback.js` item 2: the old error branch's `JSON.parse(params.get('state'))` was not dead. Run against the callback at `3620d63`, a hand-made `?error=access_denied&error_description=Denied&state={"redirect_uri":"https://app.example/deep/page?tab=1","timestamp":1}` answered `https://app.example/deep/page?tab=1&error=Denied`; with S0.5 it answers `https://app.example/?error=Denied`. No authorization server sends JSON as `state` (it is the library's key) and the web client never builds that URL, so the web's real trip is unchanged; `check-native-auth.mjs` pins the new answer. One more web difference from `3620d63`: a refusal with a known state now spends its state row (the library reads it to find where the sign-in started).
+- 2026-11-22, §2.4.1, §2.4.2, §2.4.11, §2.5: the three §2.4 paragraphs said in the present tense what the handlers did before S0.5 (`isAllowedFrontend` at login and in the callback, the state-param parse, every error to `frontendUrl`, a custom-scheme FRONTEND_URL matching every custom scheme). They now describe the backend as built, and §2.5 opens by saying it is the change as specified.
+- 2026-11-22, §2.4.11, §2.5 `isAllowedFrontend`, §5.15: added `if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;` and its vectors. `new URL('blob:https://app.example/x').origin` is `https://app.example`, so the origin comparison let a `blob:` URL over the frontend through, at `3620d63` as well: login answered 200 and the callback put a session in a `Location` on `blob:`. Login now answers 400 to it, the one web answer this changes (no web client sends it).
+- 2026-11-22, §2.4.1, §2.5 `login.js`, §5.15: a native sign-in passes none of the caller's other query params to the authorization request and sends `prompt: 'consent'`. Found in review: the caller's `prompt=none` reached the host on a native redirect as on a web one, and the native redirect hands its session to whatever receives the address.
+- 2026-11-22, §2.5, §6 question 1: "With `ASWebAuthenticationSession` the callback URL is handed to the app only" is true of a sign-in the app started, not of the address. Added "Who can receive a native redirect": the backend starts a native sign-in for any caller and iOS keeps a custom scheme for no one, so another app can receive the session; the `code` exchange does not close it. Open, the owner's to decide (00 I-10); `backend/env.example` now carries `NATIVE_REDIRECT_URIS` commented out.

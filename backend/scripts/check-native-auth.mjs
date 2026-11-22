@@ -437,6 +437,11 @@ const HOSTILE = [
   ['vbscript:', 'vbscript:msgbox(1)'],
   ['file:', 'file:///etc/passwd'],
   ['blob:', `blob:${NATIVE}`],
+  // blob: takes the origin of the address inside it, so these three have the
+  // frontend's origin and are still not the frontend
+  ['blob: over a frontend address', `blob:${FRONTEND}/x`],
+  ['blob: over the frontend origin', `blob:${FRONTEND}`],
+  ['BLOB: over a frontend address', `BLOB:${FRONTEND}/x`],
   ['about:', 'about:blank'],
   ['an Android intent naming our scheme', 'intent://oauth/callback#Intent;scheme=to.atpota.tracker;end'],
   // web addresses are never native
@@ -519,6 +524,17 @@ await group('the frontend check never matches by an opaque origin (03 §5.15)', 
     ['a path', '/profile/x'],
     ['javascript:', 'javascript:alert(1)'],
     ['data:', 'data:text/html,x'],
+    // Only an http(s) address is a web page. blob: is the one other scheme
+    // whose origin is the frontend's own (the address inside it).
+    ['blob: over a frontend address', `blob:${FRONTEND}/x`],
+    ['blob: over the frontend origin', `blob:${FRONTEND}`],
+    ['BLOB: in capitals', `BLOB:${FRONTEND}/x`],
+    ['blob: over another origin', 'blob:https://evil.example/x'],
+    ['ws: on the frontend host', 'ws://app.example/'],
+    ['wss: on the frontend host', 'wss://app.example/'],
+    ['ftp: on the frontend host', 'ftp://app.example/'],
+    ['view-source: over the frontend', `view-source:${FRONTEND}/`],
+    ['filesystem: over the frontend', `filesystem:${FRONTEND}/temporary/x`],
     ['nothing', ''],
     ['null', null],
     ['undefined', undefined],
@@ -526,6 +542,15 @@ await group('the frontend check never matches by an opaque origin (03 §5.15)', 
     ok(config.isAllowedFrontend(value) === false, `not the frontend: ${label}`);
     ok(config.isAllowedRedirect(value) === false, `not any redirect: ${label}`);
   }
+  is(new URL(`blob:${FRONTEND}/x`).origin, FRONTEND, 'the parser still gives blob: the origin inside it (why the scheme is checked too)');
+
+  // An http frontend (FRONTEND_URL's default in development) is still a web page.
+  await withEnv({ FRONTEND_URL: 'http://localhost:5173' }, () => {
+    const dev = new config.constructor();
+    ok(dev.isAllowedFrontend('http://localhost:5173') && dev.isAllowedFrontend('http://localhost:5173/profile/x?signin=n1'), 'FRONTEND_URL on http: its own addresses are the frontend');
+    ok(dev.isAllowedFrontend('blob:http://localhost:5173/x') === false && dev.isAllowedRedirect('blob:http://localhost:5173/x') === false, 'and blob: over it is not');
+    ok(dev.isAllowedFrontend('https://localhost:5173/') === false, 'nor https for http');
+  });
 });
 
 await group('NATIVE_REDIRECT_URIS as it may be typed', async () => {
@@ -694,6 +719,52 @@ await group('login: the native redirect is accepted, nothing else new is', async
   const alias = await start(NATIVE, 'redirect_url');
   ok(alias.res.statusCode === 200 && JSON.parse(stateRow(alias.key).state_data.appState).redirect_uri === NATIVE, 'redirect_url is read the same way');
 
+  // Anything can name the native redirect, and a custom scheme is not
+  // delivered only to the app (03 §2.5). So a native sign-in asks the host
+  // for its consent page every time, and passes on nothing else it was sent.
+  is(authUrl.searchParams.get('prompt'), 'consent', 'a native sign-in asks the host for prompt=consent');
+  ok(new URL(page.headers.location).searchParams.get('prompt') === 'consent', 'without the JSON header too');
+  ok(new URL(alias.res.body.authUrl).searchParams.get('prompt') === 'consent', 'and through redirect_url');
+  const EXTRAS = { prompt: 'none', login_hint: 'someone.else', display: 'popup', nonce: 'n', max_age: '0', ui_locales: 'xx', id_token_hint: 'hint', state: 'theirs', scope: 'atproto', foo: 'bar' };
+  const ours = (url) => {
+    const p = new URL(url).searchParams;
+    return same([...p.keys()].sort(), ['client_id', 'code_challenge', 'code_challenge_method', 'login_hint', 'prompt', 'redirect_uri', 'response_mode', 'response_type', 'scope', 'state'])
+      && p.get('prompt') === 'consent' && p.get('login_hint') === 'alice.test' && p.get('scope') === config.OAUTH_SCOPE
+      && p.get('redirect_uri') === `${BFF}/oauth/callback` && p.get('state') !== 'theirs';
+  };
+  ok(ours(res.body.authUrl), `a plain native sign-in: the authorization request holds the library's params and prompt=consent, nothing else (${[...authUrl.searchParams.keys()]})`);
+  for (const [label, param, opts] of [
+    ['asking for JSON', 'redirect_uri', JSON_ACCEPT],
+    ['without the JSON header', 'redirect_uri', undefined],
+    ['through redirect_url', 'redirect_url', JSON_ACCEPT],
+  ]) {
+    const sent = await call(login, `/oauth/login?${q({ handle: 'alice.test', [param]: NATIVE, ...EXTRAS })}`, opts);
+    const url = opts ? sent.body?.authUrl : sent.headers.location;
+    ok(typeof url === 'string' && ours(url), `a native sign-in sent prompt=none and nine more params, ${label}: none reaches the host, prompt is consent (${url})`);
+    const row = url && stateRow(new URL(url).searchParams.get('state'));
+    ok(row && same(Object.keys(JSON.parse(row.state_data.appState)), ['redirect_uri', 'timestamp']) && JSON.parse(row.state_data.appState).redirect_uri === NATIVE, `${label}: the app state is still redirect_uri and timestamp`);
+  }
+  const promptTwice = await call(login, `/oauth/login?${q({ handle: 'alice.test', redirect_uri: NATIVE })}&prompt=none&prompt=login`, JSON_ACCEPT);
+  ok(promptTwice.statusCode === 200 && ours(promptTwice.body.authUrl), 'prompt given twice (a list): consent all the same');
+
+  // The web's sign-in passes its params on, as it always has (pinned from HEAD).
+  const webPlain = await start(`${FRONTEND}/profile/x?signin=n1`);
+  ok(webPlain.res.statusCode === 200 && !new URL(webPlain.res.body.authUrl).searchParams.has('prompt'), 'a web sign-in: no prompt is added');
+  const noRedirect = await start(undefined);
+  ok(noRedirect.res.statusCode === 200 && !new URL(noRedirect.res.body.authUrl).searchParams.has('prompt'), 'a sign-in with no redirect: no prompt is added');
+  for (const [label, redirect] of [['a web sign-in', `${FRONTEND}/profile/x?signin=n1`], ['a sign-in with no redirect', undefined]]) {
+    const params = { handle: 'alice.test', prompt: 'login', display: 'popup', foo: 'bar' };
+    if (redirect) params.redirect_uri = redirect;
+    const sent = await call(login, `/oauth/login?${q(params)}`, JSON_ACCEPT);
+    const p = sent.statusCode === 200 ? new URL(sent.body.authUrl).searchParams : new URLSearchParams();
+    ok(p.get('prompt') === 'login' && p.get('display') === 'popup' && p.get('foo') === 'bar', `${label} sent prompt=login, display and foo: passed on, as before (${[...p.keys()]})`);
+  }
+  // With no native redirect allowed, the address is refused before any of this.
+  await withEnv({ NATIVE_REDIRECT_URIS: undefined }, async () => {
+    const off = await call(login, `/oauth/login?${q({ handle: 'alice.test', redirect_uri: NATIVE, prompt: 'none' })}`, JSON_ACCEPT);
+    ok(off.statusCode === 400 && same(off.body, BAD_REDIRECT), 'NATIVE_REDIRECT_URIS unset, prompt=none: 400');
+  });
+
   // The client the host knows does not change with the env.
   const meta = config.clientMetadata;
   ok(same(meta.redirect_uris, [`${BFF}/oauth/callback`]) && meta.application_type === 'web' && meta.token_endpoint_auth_method === 'private_key_jwt', 'client metadata: one https redirect_uri, a web application, a confidential client');
@@ -794,6 +865,7 @@ await group('callback: a finished sign-in goes back where it started', async () 
     ['another host on our scheme', 'to.atpota.tracker://evil/callback'],
     ['javascript:', 'javascript:alert(1)'],
     ['data:', 'data:text/html,x'],
+    ['blob: over a frontend address', `blob:${FRONTEND}/x`],
     ['a list holding the native redirect', [NATIVE]],
     ['a number', 7],
     ['nothing', ''],
@@ -902,6 +974,7 @@ await group('callback: an error never goes to an address that is not allowlisted
     ['javascript:', 'javascript:alert(1)'],
     ['data:', 'data:text/html,<script>alert(1)</script>'],
     ['file:', 'file:///etc/passwd'],
+    ['blob: over a frontend address', `blob:${FRONTEND}/x`],
     ['a very long address', LONG],
     ['a list holding the native redirect', [NATIVE]],
     ['an object', { href: NATIVE }],
@@ -1046,6 +1119,7 @@ await group('callback: a repeat of a finished sign-in lands in the same place', 
     ['another web origin', 'https://evil.example/'],
     ['the native redirect with a query', `${NATIVE}?x=1`],
     ['javascript:', 'javascript:alert(1)'],
+    ['blob: over a frontend address', `blob:${FRONTEND}/x`],
     ['a list holding the native redirect', [NATIVE]],
     ['missing', undefined],
   ]) {
