@@ -1,7 +1,8 @@
 // utils/labels.js#labelOf over a wide set of raw `color` values, for
 // LabelsTests to hold the Swift port against (04 §2.13, §5.12): every
 // three-digit hex, a spread of six-digit ones (a third of them beside the
-// saturation and lightness cut-offs), and the strings that are not a hex.
+// saturation and lightness cut-offs), every six-digit hex that sits on the
+// saturation cut-off itself, and the strings that are not a hex.
 export default function register({ fixture, load, fail }) {
   fixture(
     'labels-of-hex',
@@ -40,13 +41,41 @@ export default function register({ fixture, load, fail }) {
       }
       for (let i = 0; i < 256; i++) hexes.push(hex(next(0, 45), next(0, 45), next(0, 45)))
       for (let i = 0; i < 256; i++) hexes.push(hex(next(215, 255), next(215, 255), next(215, 255)))
-      const samples = []
-      for (let i = 0; i < hexes.length; i += 32) {
-        const row = hexes.slice(i, i + 32)
-        // Upper case and no # on every other row: both are read the same.
-        const spelled = row.map((h) => ((i / 32) % 2 ? h.toUpperCase() : `#${h}`))
-        samples.push({ hex: spelled.join(' '), codes: spelled.map(code).join('') })
+      // 32 hexes a row, with the JS's answer for each.
+      const rows = (list) => {
+        const out = []
+        for (let i = 0; i < list.length; i += 32) {
+          // Upper case and no # on every other row: both are read the same.
+          const spelled = list.slice(i, i + 32).map((h) => ((i / 32) % 2 ? h.toUpperCase() : `#${h}`))
+          out.push({ hex: spelled.join(' '), codes: spelled.map(code).join('') })
+        }
+        return out
       }
+      const samples = rows(hexes)
+
+      // The hexes on the saturation cut-off itself. labelOf drops a colour
+      // whose saturation is under 0.12, so one at exactly 0.12 keeps its
+      // label, and only such a hex tells `<` from `<=`. The walk above never
+      // lands on one, and no #rgb can. hexToHsl is not exported, so its
+      // lightness and saturation are spelled again here, only to choose
+      // what to ask: the answers are labelOf's. Saturation follows from the
+      // largest and the smallest channel, so those pairs are walked, then
+      // every hex that has the pair.
+      const CUT = 0.12
+      const onCut = []
+      for (let hi = 1; hi < 256; hi++) {
+        for (let lo = 0; lo < hi; lo++) {
+          const [max, min] = [hi / 255, lo / 255]
+          const l = (max + min) / 2
+          if ((max - min) / (1 - Math.abs(2 * l - 1) || 1) !== CUT) continue
+          for (let r = lo; r <= hi; r++) {
+            for (let g = lo; g <= hi; g++) {
+              for (let b = lo; b <= hi; b++) if (Math.max(r, g, b) === hi && Math.min(r, g, b) === lo) onCut.push(hex(r, g, b))
+            }
+          }
+        }
+      }
+      if (!onCut.length) fail(`no six-digit hex has a saturation of exactly ${CUT} any more: read labels.js#hexToHsl and labelOf, and choose the cut-off cases again`)
 
       // What is not a six- or three-digit hex, and ids as people type them.
       const strings = [
@@ -64,6 +93,7 @@ export default function register({ fixture, load, fail }) {
         digits,
         grid,
         samples,
+        cutOff: rows(onCut),
         // `units` is the string as UTF-16 code units, which is what a test
         // builds it from: several hold a character no editor shows. `raw`
         // spells the same string for a reader.

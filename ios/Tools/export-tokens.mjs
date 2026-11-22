@@ -11,6 +11,7 @@
  *   node ios/Tools/export-tokens.mjs --list     print every token and what it resolved to
  *   node ios/Tools/export-tokens.mjs --browser  write nothing; compare what the tool resolved with what
  *                                               Chromium computes and draws (needs Playwright)
+ *   node ios/Tools/export-tokens.mjs --self-test  write nothing in the repo; hold the tool to its own rules
  *
  * READS
  *   src/ui/tokens.css          light on :root, dark on :root[data-theme="dark"],
@@ -30,6 +31,10 @@
  *       tests to compare with. That folder belongs to export-trackerkit-data
  *       (00 C-57), so this tool has it written by that tool's own exporter,
  *       trackerkit-data/design-tokens.mjs, which calls fixtureValue() below.
+ *   ios/Packages/TrackerKit/Tests/TrackerKitTests/Fixtures/contrast-checks.json
+ *       what scripts/design/check-tokens.mjs prints for the same tokens.css
+ *       (trackerkit-data/contrast.mjs), written in the same run: ContrastTests
+ *       reads both fixtures, and one left behind fails it.
  *
  * HOW. The cascade is read the way scripts/design/check-tokens.mjs reads it:
  * a scope is the root's declarations for a theme plus a label's roles, and
@@ -42,11 +47,17 @@
  * to 31). A token has to come out as whole channels and a short decimal
  * alpha, or the tool stops.
  *
+ * No colour is passed over without a word. The tool stops at a colour spelled
+ * a way it does not read (hsl(), a named colour, …), at a token only the dark
+ * block declares, and at a label's token no role reaches. --browser asks
+ * Chromium the same question of every custom property on the root.
+ *
  * A second run changes nothing: nothing here reads the clock, the zone or
  * the locale, and tokens keep the order tokens.css gives them.
  */
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { execSync, spawnSync } from 'node:child_process'
@@ -61,8 +72,11 @@ const SWIFT_DIR = 'ios/Packages/TrackerKit/Sources/TrackerKit/DesignTokens'
 const NEUTRAL_SWIFT = `${SWIFT_DIR}/NeutralTokens.swift`
 const LABEL_SWIFT = `${SWIFT_DIR}/LabelTokens.swift`
 const DATA_TOOL = 'ios/Tools/export-trackerkit-data.mjs'
-const FIXTURE_NAME = 'design-tokens'
-const FIXTURE = `ios/Packages/TrackerKit/Tests/TrackerKitTests/Fixtures/${FIXTURE_NAME}.json`
+// The fixtures that follow tokens.css, by their exporters' names: what this
+// tool resolved, and what the web's own contrast check prints for the same
+// file. ContrastTests reads both, so one run of this tool leaves both current.
+const FIXTURES = ['design-tokens', 'contrast-checks']
+const fixtureFile = (name) => `ios/Packages/TrackerKit/Tests/TrackerKitTests/Fixtures/${name}.json`
 
 const THEMES = ['light', 'dark']
 const DARK_ROOT = ':root[data-theme="dark"]'
@@ -231,8 +245,9 @@ function readWords(raw) {
   return { notes, groups, roles }
 }
 
-function readTokens() {
-  const raw = fs.readFileSync(path.join(ROOT, TOKENS_CSS), 'utf8')
+const readCSS = () => fs.readFileSync(path.join(ROOT, TOKENS_CSS), 'utf8')
+
+function readTokens(raw) {
   const rules = parseRules(stripComments(raw))
   const declsFor = (selector) => {
     const out = {}
@@ -243,7 +258,20 @@ function readTokens() {
   const darkOwn = declsFor(DARK_ROOT)
   if (!Object.keys(light).length) fail(`${TOKENS_CSS} has no :root rule`)
   if (!Object.keys(darkOwn).length) fail(`${TOKENS_CSS} has no ${DARK_ROOT} rule`)
+  // The tool walks the names :root declares, so a token only the dark block
+  // has would never be seen (and is undefined in light on the web).
+  const darkOnly = Object.keys(darkOwn).filter((name) => !(name in light))
+  if (darkOnly.length)
+    fail(
+      `${TOKENS_CSS}: ${darkOnly.join(', ')} ${darkOnly.length > 1 ? 'are' : 'is'} declared on ${DARK_ROOT} and not on :root.\n` +
+        'Every token has its light value on :root (the rules at the top of the file). Give it one there.',
+    )
   const anyLabel = declsFor('[data-label]')
+  // A role is declared on [data-label] with the others, or the tool (and an
+  // element that wears a label) never reads it.
+  const strayRoles = Object.keys(light).filter((name) => name.startsWith('--l-') && !(name in anyLabel))
+  if (strayRoles.length)
+    fail(`${TOKENS_CSS}: ${strayRoles.join(', ')} ${strayRoles.length > 1 ? 'are' : 'is'} not declared in the [data-label] rule, where every --l-* role is`)
 
   // The labels: each [data-label="…"] rule in file order, then the one the
   // bare [data-label] rule points every role at (grey).
@@ -364,6 +392,47 @@ function parseColor(text, where) {
   return null
 }
 
+// The colours CSS has and parseColor does not read: every colour function
+// but a plain rgb()/rgba() and a color-mix(in srgb), the named colours,
+// currentcolor and the system colours. A token spelled one of these ways is
+// still a colour, so the tool stops at it; it is never "not a colour".
+const COLOUR_FUNCTIONS = 'rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix light-dark contrast-color'.split(' ')
+const COLOUR_WORDS = new Set(
+  (
+    'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue ' +
+    'chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey ' +
+    'darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray ' +
+    'darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen ' +
+    'fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki ' +
+    'lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen ' +
+    'lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime ' +
+    'limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue ' +
+    'mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive ' +
+    'olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum ' +
+    'powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver ' +
+    'skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white ' +
+    'whitesmoke yellow yellowgreen ' +
+    'currentcolor accentcolor accentcolortext activetext buttonborder buttonface buttontext canvas canvastext field fieldtext ' +
+    'graytext highlight highlighttext linktext mark marktext selecteditem selecteditemtext visitedtext'
+  ).split(' '),
+)
+
+// Whether a whole value is a colour, asked of one parseColor could not read.
+// A value that starts with # is taken for one: a hex of the wrong length is
+// no colour to a browser, and here it is far likelier a slip than a token.
+function isColourUnread(text) {
+  const s = text.trim().toLowerCase()
+  return s.startsWith('#') || COLOUR_WORDS.has(s) || COLOUR_FUNCTIONS.some((f) => s.startsWith(`${f}(`) && s.endsWith(')'))
+}
+
+// The first colour inside a longer value (a shadow) that is not an
+// rgb()/rgba() or a hex, the two the tool picks out of one, or null.
+function colourUnreadIn(text) {
+  const s = text.toLowerCase()
+  const fn = COLOUR_FUNCTIONS.filter((f) => f !== 'rgb' && f !== 'rgba').find((f) => new RegExp(`(^|[\\s,(])${f}\\(`).test(s))
+  return fn ? `${fn}()` : (s.split(/[\s,()/]+/).find((word) => COLOUR_WORDS.has(word)) ?? null)
+}
+
 // The colour as the plain numbers a token is written with, or a stop.
 function plainColor(c, where) {
   const whole = (x, k) => (isWhole(x) && x.n >= 0n && x.n <= 255n ? Number(x.n) : fail(`${where}: ${k} is ${toNumber(x)}, not a whole channel. Decide how to spell it.`))
@@ -404,16 +473,20 @@ function swiftName(css) {
  *   label      { <label>: { <role>: { light, dark } } }            10 §3.3
  *   ringWidth  { light, dark }                                     --solid-ring-w, in px
  *   composites [{ kind, layers, from, use, light: { <label>: colour }, dark }]   10 §3.4
+ *   labelRaw   the labels' own tokens (--brick-solid, …) the roles read
  * A colour is { r, g, b, a, alpha } (alpha: a's own text).
+ * `raw` is the text of tokens.css (the file's, unless a self-test hands one in).
  */
-export function resolveTokens() {
-  const css = readTokens()
+export function resolveTokens(raw = readCSS()) {
+  const css = readTokens(raw)
   const { light, labels, scope, words } = css
-  const colourOf = (name, theme, label) => {
+  // A token's value in a scope, every var() followed to its end.
+  const valueOf = (name, theme, label) => {
     const sc = scope(theme, label)
     if (!(name in sc)) fail(`${name} is not defined${label ? ` for ${label}` : ''} (${theme})`)
-    return parseColor(resolveVars(sc[name], sc), `${name} (${theme}${label ? `, ${label}` : ''})`)
+    return resolveVars(sc[name], sc)
   }
+  const colourOf = (name, theme, label) => parseColor(valueOf(name, theme, label), `${name} (${theme}${label ? `, ${label}` : ''})`)
 
   // Neutral colour tokens: every :root declaration that is a colour in both
   // themes and is not a label's (--l-<role>, --<label>-<role>).
@@ -421,7 +494,18 @@ export function resolveTokens() {
   const neutral = []
   for (const name of Object.keys(light)) {
     if (labelToken.test(name)) continue
-    const [lightC, darkC] = THEMES.map((t) => colourOf(name, t))
+    const [lightC, darkC] = THEMES.map((theme) => {
+      const value = valueOf(name, theme)
+      const colour = parseColor(value, `${name} (${theme})`)
+      // What parseColor could not read is not a colour, unless it is one
+      // spelled another way: then the token would be left out without a word.
+      if (!colour && isColourUnread(value))
+        fail(
+          `${name} (${theme}) is ${value}: a colour this tool does not read, so the Swift would leave it out.\n` +
+            'It reads a hex, rgb()/rgba() with plain numbers, transparent and color-mix(in srgb, …). Spell the token one of those ways, or teach parseColor.',
+        )
+      return colour
+    })
     if (!lightC && !darkC) continue
     if (!lightC || !darkC) fail(`${name} is a colour in one theme and not in the other`)
     // An alias names one other token in both themes (--paper: var(--page)).
@@ -451,6 +535,8 @@ export function resolveTokens() {
       const sc = scope(theme)
       if (!(name in sc)) fail(`${name} is not in ${TOKENS_CSS}; 10 §3.5 names its colour`)
       const literals = sc[name].match(/rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}\b/g) || []
+      const unread = colourUnreadIn(sc[name])
+      if (unread) fail(`${name} (${theme}) holds ${unread}, a colour this tool does not read: ${sc[name]}`)
       if (literals.length !== 1) fail(`${name} (${theme}) holds ${literals.length} colour literals, not one: ${sc[name]}`)
       return plainColor(parseColor(literals[0], name), `${name} (${theme})`)
     })
@@ -475,6 +561,18 @@ export function resolveTokens() {
       label[id][r.role] = { light: pair[0], dark: pair[1] }
     }
   }
+  // A label's own token (--brick-solid) is reached through a role and in no
+  // other way, so one that no role names would be left out without a word.
+  const labelRaw = new Set()
+  for (const id of labels) {
+    for (const r of roles) for (const m of scope('light', id)[r.css].matchAll(/var\(\s*(--[\w-]+)/g)) labelRaw.add(m[1])
+  }
+  const unreached = Object.keys(light).filter((name) => labelToken.test(name) && !name.startsWith('--l-') && !labelRaw.has(name))
+  if (unreached.length)
+    fail(
+      `${unreached.join(', ')}: a label’s token by its name, which no --l-* role reads, so the Swift would leave it out.\n` +
+        'Point a role at it in the [data-label] rules, or give it a name that does not start with a label’s.',
+    )
 
   // --solid-ring-w: the ring's width, the one value that is not a colour and
   // still depends on the theme (10 §3.3).
@@ -512,7 +610,7 @@ export function resolveTokens() {
     return { kind, layers, from: from || TOKENS_CSS, use, ...byTheme }
   })
 
-  return { css, neutral, shadows, labels, roles, label, ringWidth, composites }
+  return { css, neutral, shadows, labels, roles, label, labelRaw: [...labelRaw], ringWidth, composites }
 }
 
 /* ---- the fixture ------------------------------------------------------------ */
@@ -719,17 +817,44 @@ function decodePNG(buf) {
   return { ...head, at: (x, y) => ({ r: px[y * stride + x * bpp], g: px[y * stride + x * bpp + 1], b: px[y * stride + x * bpp + 2] }) }
 }
 
-// Three questions for Chromium, in the order the tool leans on them.
+/**
+ * How far Chromium's raster may draw a channel from the tool's value (the
+ * exact colour, rounded half up), in 8-bit steps: { below, above }. Measured
+ * on Chromium 157 over seeded colours (30,000 mixed channels, 30,000
+ * stacks), not derived.
+ *
+ * One layer, an opaque mix: drawn as computed, except that a channel on an
+ * exact .5 tie may be rounded down. 48 at 78% with 123 is 64.5: the tool says
+ * 65 and the raster draws 64.
+ *
+ * A stack: each translucent layer is blended in 8 bits, so one layer already
+ * lands up to two steps away (rgb(38 83 125 / .3) on 163 is 125.5: the tool
+ * says 126 and the raster draws 124) and two layers up to three. Allowed: a
+ * step for each layer in the stack, the opaque one too.
+ *
+ * `layers` is how many the stack has; `exact` is the channel as a fraction.
+ */
+export function drawnWithin(layers, exact) {
+  if (layers > 1) return { below: layers, above: layers }
+  return { below: exact.d === 2n ? 1 : 0, above: 0 }
+}
+
+// Four questions for Chromium, in the order the tool leans on them.
+//   0. Is there a colour the tool passed over? Every custom property the
+//      root declares is tried as a colour; one Chromium reads as a colour
+//      has to be a token here (or a label's, which a role reads).
 //   1. What does the cascade compute for each token? Asked of
 //      getComputedStyle and held to the tool's value exactly.
 //   2. What does color-mix() compute for each mixed layer of a composite?
 //      Asked the same way (Chromium answers in floats, to six places) and
 //      held to the tool's exact mix within what six places can say.
+//      No layer today mixes a translucent token. One that did would differ:
+//      Chromium keeps a comma-syntax rgba() as four bytes, so .18 is 46/255
+//      inside a color-mix() (and prints as 0.18 outside one). Allow about
+//      2e-3 for such a layer, or put the tool's alpha on that grid first.
 //   3. What does it draw for each composite's stack? Read back from a
-//      screenshot. This one is looser by nature: the raster blends each
-//      translucent layer in 8 bits, so a drawn pixel may sit one step off
-//      the exact colour for every translucent layer in the stack (10 §3.4).
-//      An opaque mix has to be drawn exactly.
+//      screenshot. This one is looser by nature: the raster works in 8
+//      bits, so a drawn pixel is held to drawnWithin() above (10 §3.4).
 async function compareWithBrowser(t) {
   const { chromium } = loadPlaywright()
   const browser = await chromium.launch()
@@ -757,6 +882,49 @@ async function compareWithBrowser(t) {
         },
         { theme, asked },
       )
+
+    // 0. Every custom property on the root, tried as a colour. A value that
+    // is not one is invalid where it is used, so `color` falls back to what
+    // it inherits and `background-color` to transparent. The inherited colour
+    // is a sentinel, tried twice so that no real colour passes for it; the
+    // background tells currentcolor (which follows the sentinel) from nothing.
+    const declared = Object.keys(t.css.light)
+    const held = new Set([...t.neutral.map((n) => n.css), ...t.roles.map((r) => r.css), ...t.labelRaw])
+    const colours = new Set()
+    let passedOver = 0
+    for (const theme of THEMES) {
+      const isColour = await page.evaluate(
+        ({ theme, declared }) => {
+          if (theme === 'dark') document.documentElement.dataset.theme = 'dark'
+          else delete document.documentElement.dataset.theme
+          const parent = document.body.appendChild(document.createElement('div'))
+          const probe = parent.appendChild(document.createElement('div'))
+          const out = declared.map((name) => {
+            probe.style.backgroundColor = ''
+            probe.style.color = `var(${name})`
+            const inherits = ['rgb(1, 2, 3)', 'rgb(250, 251, 252)'].every((sentinel) => {
+              parent.style.color = sentinel
+              return getComputedStyle(probe).color === sentinel
+            })
+            probe.style.color = ''
+            probe.style.backgroundColor = `var(${name})`
+            return !inherits || getComputedStyle(probe).backgroundColor !== 'rgba(0, 0, 0, 0)'
+          })
+          parent.remove()
+          return out
+        },
+        { theme, declared },
+      )
+      declared.forEach((name, i) => {
+        if (!isColour[i]) return
+        colours.add(name)
+        if (held.has(name)) return
+        passedOver++
+        console.error(`DIFFERS   ${name} (${theme}): Chromium reads ${t.css.scope(theme)[name]} as a colour, and the tool holds no token for it`)
+      })
+    }
+    bad += passedOver
+    console.log(`${declared.length} custom properties on the root: Chromium reads ${colours.size} as colours, ${passedOver ? `and the tool passed ${passedOver} over (counted in each theme)` : 'every one a token or a label’s here'}.`)
 
     // 1. The tokens.
     const tokens = [
@@ -830,21 +998,148 @@ async function compareWithBrowser(t) {
           const mine = c[theme][id]
           const step = Math.max(Math.abs(drawn.r - mine.r), Math.abs(drawn.g - mine.g), Math.abs(drawn.b - mine.b))
           steps[step] = (steps[step] || 0) + 1
-          // One step for each layer that is drawn over another.
-          if (step > c.layers.length - 1) {
+          const tooFar = ['r', 'g', 'b'].some((k) => {
+            const { below, above } = drawnWithin(c.layers.length, mine.exact[k])
+            return drawn[k] < mine[k] - below || drawn[k] > mine[k] + above
+          })
+          if (tooFar) {
             off++
-            console.error(`DIFFERS   ${c.kind} for ${id} (${theme}): the tool has ${hexOf(mine)}, Chromium draws ${hexOf(drawn)}, ${step} steps away with ${c.layers.length - 1} translucent layers`)
+            console.error(`DIFFERS   ${c.kind} for ${id} (${theme}): the tool has ${hexOf(mine)}, Chromium draws ${hexOf(drawn)}, ${step} ${step === 1 ? 'step' : 'steps'} away with ${c.layers.length} ${c.layers.length === 1 ? 'layer' : 'layers'}`)
           }
         }),
       )
     }
     bad += off
     const tally = [...steps.keys()].filter((k) => steps[k]).map((k) => `${steps[k]} ${['equal', 'one step away', 'two steps away'][k] ?? `${k} steps away`}`)
-    console.log(`${t.composites.length * t.labels.length * THEMES.length} composites drawn (${t.composites.length} kinds, ${t.labels.length} labels, ${THEMES.length} themes): ${tally.join(', ')}; ${off ? `${off} are further off than their translucent layers allow` : 'none further off than its translucent layers allow (one step each)'}.`)
+    console.log(`${t.composites.length * t.labels.length * THEMES.length} composites drawn (${t.composites.length} kinds, ${t.labels.length} labels, ${THEMES.length} themes): ${tally.join(', ')}; ${off ? `${off} are further off than the raster’s 8 bits allow` : 'none further off than the raster’s 8 bits allow'} (a mix by itself: as computed, or one below on a .5 tie; a stack: a step for each layer).`)
   } finally {
     await browser.close()
   }
   return bad
+}
+
+/* ---- the tool held to its own rules (--self-test) --------------------------- */
+
+// Three things, none of which writes in the repo: tokens.css with one line
+// added or changed in memory (the tool stops at a colour it would leave out,
+// and passes over what is not one), the raster's allowance, and a whole run
+// in a copy of the files it touches. Prints a line a case; answers how many
+// failed.
+function selfTest() {
+  const raw = readCSS()
+  const base = resolveTokens(raw)
+  let cases = 0
+  let failed = 0
+  const say = (ok, what, detail = '') => {
+    cases++
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}${ok || !detail ? '' : `\n      ${String(detail).trim().split('\n').join('\n      ')}`}`)
+  }
+  // tokens.css with a line added as the first of a block, or a token's value changed.
+  const added = (block, line, css = raw) => {
+    const open = `\n${block} {\n`
+    const at = css.indexOf(open)
+    if (at < 0) fail(`${TOKENS_CSS} has no "${block} {" to add a line to`)
+    return `${css.slice(0, at + open.length)}  ${line}\n${css.slice(at + open.length)}`
+  }
+  const changed = (name, value) => {
+    const pattern = new RegExp(`(\\n\\s*${name}:\\s*)[^;]+;`)
+    if (!pattern.test(raw)) fail(`${TOKENS_CSS} has no ${name} to change`)
+    return raw.replace(pattern, (_, head) => `${head}${value};`)
+  }
+  // The tool stops, in its own words, and they name the token.
+  const stops = (what, css, name = '--probe') => {
+    try {
+      resolveTokens(css)
+      say(false, `stops at ${what}`, 'it did not stop')
+    } catch (err) {
+      say(err instanceof ExportError && err.message.includes(name), `stops at ${what}`, told(err))
+    }
+  }
+  // The tool reads on, with `more` tokens more than tokens.css has.
+  const reads = (what, css, more = 0) => {
+    try {
+      const t = resolveTokens(css)
+      say(t.neutral.length === base.neutral.length + more, what, `${t.neutral.length} neutral tokens, not ${base.neutral.length + more}`)
+    } catch (err) {
+      say(false, what, told(err))
+    }
+  }
+
+  for (const value of [
+    'hsl(210 50% 40%)', 'hsla(210, 50%, 40%, .5)', 'hwb(210 20% 40%)', 'oklch(0.6 0.1 250)', 'lab(50% 40 30)', 'color(display-p3 1 0 0)',
+    'light-dark(#FFFFFF, #131218)', 'white', 'RebeccaPurple', 'currentColor', 'CanvasText', 'rgb(from #17161D r g b / 50%)',
+    'rgb(calc(10 + 13) 22 29)', '#12345',
+  ]) {
+    stops(`a colour it does not read: ${value}`, added(':root', `--probe: ${value};`))
+  }
+  stops('a token only the dark block declares', added(DARK_ROOT, '--probe: #123456;'))
+  stops('a colour in one theme and not in the other', added(DARK_ROOT, '--probe: 8px;', added(':root', '--probe: #123456;')))
+  stops('a label’s token no role reads', added(':root', '--brick-probe: #123456;'), '--brick-probe')
+  stops('a role the [data-label] rule does not declare', added(':root', '--l-probe: var(--grey-solid);'), '--l-probe')
+  stops('a shadow whose colour it does not read', changed('--shadow-card', '0 20px 40px hsl(0 0% 0% / .35)'), '--shadow-card')
+  stops('a shadow with a second, named colour', changed('--shadow-card', '0 20px 40px rgba(0, 0, 0, .35), 0 0 0 1px black'), '--shadow-card')
+  reads('reads tokens.css as it is', raw)
+  reads('reads a new hex token', added(':root', '--probe: #123456;'), 1)
+  reads('reads a new color-mix(in srgb) token', added(':root', '--probe: color-mix(in srgb, var(--ink) 50%, transparent);'), 1)
+  stops('a mix that leaves the 8-bit grid', added(':root', '--probe: color-mix(in srgb, var(--ink) 50%, var(--page));'))
+  reads('passes over a length', added(':root', '--probe: 8px;'))
+  reads('passes over a shadow 10 §3.5 does not name', added(':root', '--probe: 0 1px 0 var(--rule), 0 0 0 1px black;'))
+  reads('passes over a font named like a colour', added(':root', "--probe: 'Tan', sans-serif;"))
+
+  // The raster's allowance (drawnWithin).
+  const within = (what, layers, exact, want) => {
+    const got = drawnWithin(layers, exact)
+    say(got.below === want[0] && got.above === want[1], what, `${got.below} below and ${got.above} above, not ${want[0]} and ${want[1]}`)
+  }
+  within('an opaque mix is drawn as computed', 1, Q(6451n, 100n), [0, 0])
+  within('an opaque mix on a whole channel is drawn as computed', 1, Q(64n), [0, 0])
+  within('an opaque mix on a .5 tie may be drawn one below (64.5: 65 here, 64 drawn)', 1, Q(129n, 2n), [1, 0])
+  within('one translucent layer may be drawn two away (125.5: 126 here, 124 drawn)', 2, Q(251n, 2n), [2, 2])
+  within('two translucent layers may be drawn three away', 3, Q(1n), [3, 3])
+
+  // One run leaves every file that follows tokens.css current, and --check
+  // sees each one that is not. Tried in a copy, with one token moved a step:
+  // the first plain hex after --page (which check-tokens.mjs also holds to
+  // src/app/theme.js).
+  const moved = base.neutral.find((n) => n.css !== '--page' && !n.alias && n.light.a === 1 && new RegExp(`\\n\\s*${n.css}:\\s*#[0-9A-Fa-f]{6};`).test(raw))
+  if (!moved) fail(`${TOKENS_CSS} has no plain hex token to move in the self-test`)
+  // The fixtures that follow tokens.css, said again and not read from
+  // FIXTURES: that list is what is held here.
+  const follow = ['design-tokens', 'contrast-checks']
+  const outputs = [NEUTRAL_SWIFT, LABEL_SWIFT, ...follow.map(fixtureFile)]
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'export-tokens-'))
+  try {
+    for (const rel of ['ios/Tools', 'src/ui', 'src/app/theme.js', 'index.html', 'scripts/design/check-tokens.mjs', ...outputs]) {
+      fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true })
+      fs.cpSync(path.join(ROOT, rel), path.join(tmp, rel), { recursive: true })
+    }
+    const run = (tool, ...args) => {
+      const r = spawnSync(process.execPath, [path.join(tmp, tool), ...args], { cwd: tmp, encoding: 'utf8' })
+      return { status: r.status, text: `${r.stdout || ''}${r.stderr || ''}` }
+    }
+    const tool = 'ios/Tools/export-tokens.mjs'
+    let r = run(tool, '--check')
+    say(r.status === 0, 'in a copy: --check finds the committed outputs current', r.text)
+
+    const next = { ...moved.light, b: moved.light.b ^ 1 }
+    fs.writeFileSync(path.join(tmp, TOKENS_CSS), changed(moved.css, hexOf(next)))
+    r = run(tool, '--check')
+    const stale = [NEUTRAL_SWIFT, ...follow.map(fixtureFile)].filter((f) => !new RegExp(`STALE\\s+${f.replace(/[.]/g, '\\.')}`).test(r.text))
+    say(r.status === 1 && !stale.length, `in a copy: ${moved.css} moved to ${hexOf(next)}, --check calls the Swift and both fixtures stale`, stale.length ? `not called stale: ${stale.join(', ')}\n${r.text}` : r.text)
+
+    r = run(tool)
+    say(r.status === 0, 'in a copy: a run writes them', r.text)
+    r = run(DATA_TOOL, '--check', '--only', follow.join(','))
+    say(r.status === 0, 'in a copy: after the run, the data tool finds both fixtures current', r.text)
+    r = run(tool, '--check')
+    say(r.status === 0, 'in a copy: after the run, --check finds everything current', r.text)
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+
+  console.log(failed ? `\n${failed} of ${cases} cases failed.` : `\n${cases} cases, all passed.`)
+  return failed
 }
 
 /* ---- running ---------------------------------------------------------------- */
@@ -862,10 +1157,15 @@ function put(file, text, check) {
 
 async function main() {
   const args = process.argv.slice(2)
-  const known = ['--check', '--list', '--browser']
+  const known = ['--check', '--list', '--browser', '--self-test']
   const unknown = args.filter((a) => !known.includes(a))
   if (unknown.length) fail(`Unknown argument ${unknown.join(' ')}. Have: ${known.join(', ')}`)
   const check = args.includes('--check')
+
+  if (args.includes('--self-test')) {
+    if (selfTest()) process.exitCode = 1
+    return
+  }
 
   const t = resolveTokens()
 
@@ -895,12 +1195,12 @@ async function main() {
     if (status === 'MISSING' || status === 'STALE') bad++
     console.log(`${status.padEnd(9)} ${file}`)
   }
-  // The fixture, by the tool that owns Fixtures/. It prints the file's line,
-  // and says so itself when a check finds the file stale.
-  const data = spawnSync(process.execPath, [path.join(ROOT, DATA_TOOL), ...(check ? ['--check'] : []), '--only', FIXTURE_NAME], { cwd: ROOT, stdio: 'inherit' })
+  // The fixtures, by the tool that owns Fixtures/. It prints each file's
+  // line, and says so itself when a check finds one stale.
+  const data = spawnSync(process.execPath, [path.join(ROOT, DATA_TOOL), ...(check ? ['--check'] : []), '--only', FIXTURES.join(',')], { cwd: ROOT, stdio: 'inherit' })
   if (data.status !== 0) {
     process.exitCode = 1
-    if (!check) console.error(`${FIXTURE} was not written: ${DATA_TOOL} --only ${FIXTURE_NAME} failed.`)
+    if (!check) console.error(`${FIXTURES.map(fixtureFile).join(' and ')} may not be written: ${DATA_TOOL} --only ${FIXTURES.join(',')} failed.`)
   } else if (bad) {
     console.error('Outputs are not current. Run the tool without --check and commit what changes.')
   }

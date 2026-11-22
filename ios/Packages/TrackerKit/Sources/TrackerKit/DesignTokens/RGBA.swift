@@ -43,17 +43,28 @@ public struct RGBA: Sendable, Hashable {
 
     public var isOpaque: Bool { a >= 1 }
 
-    /// `#RRGGBB`, each channel rounded as JS `Math.round` rounds it. The
-    /// alpha is left out: a translucent colour prints its own channels.
+    /// `#RRGGBB`, each channel held to 0...255 and rounded as JS `Math.round`
+    /// rounds it (`check-tokens.mjs#hex`). The alpha is left out: a
+    /// translucent colour prints its own channels.
     public var hex: String {
         let digits = Array("0123456789ABCDEF")
         var out = "#"
         for channel in [r, g, b] {
-            let byte = Int(min(255, max(0, (channel + 0.5).rounded(.down))))
+            let byte = Int(Self.mathRound(min(255, max(0, channel))))
             out.append(digits[byte / 16])
             out.append(digits[byte % 16])
         }
         return out
+    }
+
+    /// JS `Math.round`: the nearest whole number, a tie toward +∞. Not
+    /// `(x + 0.5).rounded(.down)`: for 0.49999999999999994, the double just
+    /// under a half, that sum is 1.0 and the answer would be 1 where JS says
+    /// 0. `jsRound` (`Util/Core/JSNumber.swift`, 00 §6.4 pitfall 9) takes its
+    /// place when K1.1 is in the same tree.
+    private static func mathRound(_ x: Double) -> Double {
+        let floor = x.rounded(.down)
+        return x - floor >= 0.5 ? floor + 1 : floor
     }
 
     // MARK: Compositing
@@ -108,7 +119,7 @@ public struct RGBA: Sendable, Hashable {
     public var onGrid: RGBA {
         func snap(_ x: Double) -> Double {
             let decimal = (x * 1_000_000).rounded() / 1_000_000
-            return min(255, max(0, (decimal + 0.5).rounded(.down)))
+            return Self.mathRound(min(255, max(0, decimal)))
         }
         return RGBA(r: snap(r), g: snap(g), b: snap(b), a: a)
     }

@@ -60,7 +60,7 @@ of them, for a Swift test to assert against. Add a line for it to
 
 | Module | Outputs |
 |---|---|
-| `trackerkit-data/contrast.mjs` | `contrast-checks.json` |
+| `trackerkit-data/contrast.mjs` | `contrast-checks.json` (what the web's contrast check prints; `export-tokens.mjs` runs this exporter too) |
 | `trackerkit-data/design-tokens.mjs` | `design-tokens.json` (what `export-tokens.mjs` resolved; that tool runs this exporter itself) |
 | `trackerkit-data/labels.mjs` | `labels-of-hex.json` |
 | `trackerkit-data/catalogues.mjs` | `emojis.json`, `onboarding-presets.json`, `preset-fields.json` |
@@ -147,6 +147,7 @@ node ios/Tools/export-tokens.mjs            # write every output
 node ios/Tools/export-tokens.mjs --check    # write nothing; exit 1 if one is missing or stale
 node ios/Tools/export-tokens.mjs --list     # every token, role and composite, light and dark
 node ios/Tools/export-tokens.mjs --browser  # write nothing; compare with what Chromium computes and draws
+node ios/Tools/export-tokens.mjs --self-test  # write nothing in the repo; hold the tool to its own rules
 ```
 
 It writes the app's colours from the web's token file (10 §3.2 to §3.5), so
@@ -158,19 +159,23 @@ the app draws with.
 | `ios/Packages/TrackerKit/Sources/TrackerKit/DesignTokens/NeutralTokens.swift` | `src/ui/tokens.css`: every colour token on `:root` and `:root[data-theme="dark"]` that is not a label's (61), and the one colour in each of four `--shadow-*` tokens |
 | `ios/Packages/TrackerKit/Sources/TrackerKit/DesignTokens/LabelTokens.swift` | `src/ui/tokens.css`: the `--l-*` roles (15) for each label (7) in both themes, and `--solid-ring-w` |
 | `ios/Packages/TrackerKit/Tests/TrackerKitTests/Fixtures/design-tokens.json` | the same values as the tool resolved them, and the mixed colours of 10 §3.4 |
+| `ios/Packages/TrackerKit/Tests/TrackerKitTests/Fixtures/contrast-checks.json` | `scripts/design/check-tokens.mjs --verbose`: what the web's own contrast check prints for the same `tokens.css` |
 
 **Run it** after changing `src/ui/tokens.css`, or a `color-mix()` line the
-tool's `COMPOSITES` list follows. `--check` says whether anything moved.
-Commit what changes with the CSS change that caused it, then run
-`swift test`: `ContrastTests` is the port of the web's own contrast check,
-and it holds the Swift constants to the fixture.
+tool's `COMPOSITES` list follows. `--check` says whether anything moved, in
+all four files. Commit what changes with the CSS change that caused it, then
+run `swift test`: `ContrastTests` is the port of the web's own contrast
+check, and it holds the Swift constants to the first fixture and its own
+ratios to the second.
 
-The fixture is written by `export-trackerkit-data.mjs`, which owns that
+Both fixtures are written by `export-trackerkit-data.mjs`, which owns that
 folder (00 C-57): `trackerkit-data/design-tokens.mjs` returns this tool's
-`fixtureValue()`, and this tool runs that one exporter
-(`--only design-tokens`) after it has written the Swift. So one run of
-either tool leaves the fixture current, and `--check` of either sees a stale
-one.
+`fixtureValue()`, `trackerkit-data/contrast.mjs` runs the web's check, and
+this tool runs those two exporters (`--only design-tokens,contrast-checks`)
+after it has written the Swift. So one run of either tool leaves both
+current, and `--check` of either sees a stale one. A change to the pair list
+in `scripts/design/check-tokens.mjs` alone moves only `contrast-checks.json`;
+either tool writes it.
 
 **What it resolves.** The cascade is read the way
 `scripts/design/check-tokens.mjs` reads it: a scope is the root's
@@ -183,6 +188,15 @@ a hair under it and lose a step. A token has to come out as whole channels
 and a short decimal alpha, or the tool stops. Tokens keep the order
 `tokens.css` gives them, and each constant's doc comment is the comment the
 CSS has on its line.
+
+No colour is passed over without a word. The tool stops, naming the token,
+at a colour spelled a way it does not read (`hsl()`, `oklch()`, `color()`,
+a named or system colour, `currentcolor`, a hex of the wrong length), at a
+token that is a colour in one theme only, at a token only the dark block
+declares, at a label's own token (`--brick-…`) that no `--l-*` role reads,
+and at a shadow of 10 §3.5 that holds such a colour. `--browser` asks
+Chromium the same of every custom property on the root, for what the tool's
+list of spellings does not know.
 
 - A token that names one other token in both themes (`--paper`,
   `--placeholder`, the `--kbd-*` and `--night-*` names, `--focus`) is written
@@ -203,17 +217,40 @@ the locale.
 
 **`--browser`** needs Playwright, which is not in `package.json` (a global
 `playwright` or a local `playwright-core`, as the preview harness finds
-it). It asks Chromium three things and exits 1 if one fails:
+it). It asks Chromium four things and exits 1 if one fails:
 
+0. whether any custom property on the root is a colour the tool holds no
+   token for (each is tried as a `color` and as a `background-color`; one
+   that is not a colour is invalid there and falls back);
 1. what the cascade computes for every token and role in both themes
    (`getComputedStyle`), which must equal the tool's value;
 2. what each `color-mix()` layer of a composite computes, which must equal
-   the tool's mix to the six places Chromium prints;
+   the tool's mix to the six places Chromium prints. No layer today mixes a
+   translucent token. One that did would differ by up to about 2e-3 on a
+   scale of 0 to 1: Chromium keeps a comma-syntax `rgba()` as four bytes, so
+   `rgba(23, 22, 29, .18)` is 46/255 (0.180392) inside a `color-mix()`,
+   though it prints as 0.18 by itself and `rgb(23 22 29 / .18)` stays 0.18.
+   Allow that much for such a layer, or put the alpha on that grid first;
 3. what it draws for each composite's stack, read back from a screenshot.
-   The raster blends each translucent layer in 8 bits, so a pixel may sit
-   one step off the exact colour for every translucent layer in the stack;
-   an opaque mix must be drawn exactly.
+   The raster works in 8 bits, so this is looser (`drawnWithin` in the
+   tool, measured, not derived). A mix by itself is drawn as computed,
+   except that a channel on an exact .5 tie may be rounded down (48 at 78%
+   with 123 is 64.5: 65 here, 64 drawn). A stack is blended a layer at a
+   time in 8 bits, so one translucent layer already lands up to two steps
+   away (`rgb(38 83 125 / .3)` on 163 is 125.5: 126 here, 124 drawn) and
+   two up to three; the tool allows a step for each layer in the stack, the
+   opaque one too.
 
-Last run (Chromium 157, 22 November 2026): 332 token values equal, 112
-mixed layers equal, and of 168 composites drawn 87 equal, 79 one step away
-and 2 two steps away (the RepeatForm row for grey, three layers deep).
+Last run (Chromium 157, 22 November 2026): of 302 custom properties
+Chromium reads 181 as colours, all held; 332 token values equal, 112 mixed
+layers equal, and of 168 composites drawn 87 equal, 79 one step away and 2
+two steps away (the RepeatForm row for grey, three layers deep).
+
+**`--self-test`** needs nothing but Node and writes nothing in the repo. It
+holds the tool to its rules: `tokens.css` with one line added or changed in
+memory (each colour the tool would leave out stops it; a length, a font or
+a shadow it has no token for does not), the raster's allowance, and a whole
+run in a copy of the files it touches under the system's temporary folder,
+with one token moved a step (`--check` calls the Swift and both fixtures
+stale, a run writes them, and both tools then find everything current). Run
+it after changing the tool.

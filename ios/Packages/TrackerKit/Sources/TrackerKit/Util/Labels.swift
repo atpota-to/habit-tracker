@@ -5,7 +5,11 @@
 /// The cases are in the order the Swatches picker shows them. A view never
 /// turns a label into a colour itself: it reads `LabelTokens` through the
 /// design system's palette (10 §3.1).
-public enum TrackerLabel: String, CaseIterable, Sendable {
+///
+/// `Codable` as its raw id, declared here because a `String` raw enum has
+/// none unless it says so (00 §6.4 pitfall 32): the intent and widget
+/// snapshots store a typed label (00 §3.16, §3.17).
+public enum TrackerLabel: String, CaseIterable, Sendable, Codable {
     case brick, slate, mustard, moss, plum, kraft, grey
 
     /// "Brick" … "Grey": what Swatches and VoiceOver say. `TrackerLabels.labelName`
@@ -15,6 +19,22 @@ public enum TrackerLabel: String, CaseIterable, Sendable {
         return first.uppercased() + rawValue.dropFirst()
     }
 }
+
+// Owed once K1.1 (Util/Core) and K1.2 (Model) are in the same tree. This file
+// was built without them.
+// - 04 §3.3's `labelOf(_ tracker: TrackerRef?) -> TrackerLabel?` and
+//   `colorIdOf(_ tracker: TrackerRef?) -> TrackerLabel`, each reading
+//   `tracker?.value.color` and calling the `String?` form below. 05 and 12
+//   call `colorIdOf` with a tracker, and 00 §5 sends 10's and 11's own
+//   spellings here. The JS reads `String(raw)`, so a record whose `color` is
+//   not a string still answers there (the number 123456 is the hex #123456,
+//   slate); the lexicon says string and this app writes nothing else. Whoever
+//   adds the overloads says which it is: no label for a `color` that is not a
+//   string (a deviation to record in 00 §7), or the JS's `String(raw)`.
+// - `jsTrim` below becomes `JSText.trim` (00 §6.4 pitfall 8), and
+//   `RGBA.mathRound` in DesignTokens/RGBA.swift becomes `jsRound` (pitfall 9).
+// - 04 §5.12's `{}` vector is then a tracker with no `color`, not a nil raw
+//   value (LabelsTests.labelOfFirstRow).
 
 /// utils/labels.js: `LABELS`, `labelOf`, `labelName`.
 public enum TrackerLabels {
@@ -125,8 +145,8 @@ public enum TrackerLabels {
 
     /// `String.prototype.trim`: ECMAScript's WhiteSpace and LineTerminator
     /// sets, which are not `Character.isWhitespace` (U+FEFF is in, U+0085 is
-    /// out). The same set as `JSText.trim` (00 §3.10), kept here so this file
-    /// stands on its own.
+    /// out). The same set as `JSText.trim` (00 §3.10), which takes its place
+    /// when K1.1 is in the same tree (the note above `TrackerLabels`).
     static func jsTrim(_ s: String) -> String {
         let scalars = s.unicodeScalars
         var start = scalars.startIndex

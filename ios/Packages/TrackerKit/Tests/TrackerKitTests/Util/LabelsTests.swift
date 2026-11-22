@@ -6,8 +6,9 @@ import TrackerKit
 @Suite struct LabelsTests {
     // MARK: 04 §5.12
 
-    /// `{}` in the spec's row is a tracker with no `color`: a nil raw value,
-    /// as the row's own nil is.
+    /// `{}` in the spec's row is a tracker with no `color`: a nil raw value
+    /// here, as the row's own nil is, until the `TrackerRef?` overload of
+    /// 04 §3.3 can be written (the note above `TrackerLabels`).
     @Test func labelOfFirstRow() {
         let row: [(String?, TrackerLabel?)] = [
             ("brick", .brick), (" Slate ", .slate), ("#3E6CA0", .slate), ("#888888", nil), (nil, nil),
@@ -71,6 +72,32 @@ import TrackerKit
         #expect(TrackerLabels.labelOf(nil as String?) == nil)
     }
 
+    /// The snapshots of 00 §3.16 and §3.17 are `Codable` and store a typed
+    /// label, and a `String` raw enum is `Codable` only when it says so
+    /// (00 §6.4 pitfall 32). It goes to JSON as its raw id.
+    @Test func trackerLabelIsCodableAsItsRawID() throws {
+        struct Snapshot: Codable, Hashable {
+            var id: String
+            var label: TrackerLabel?
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let worn = Snapshot(id: "run", label: .moss)
+        let json = try encoder.encode(worn)
+        #expect(String(decoding: json, as: UTF8.self) == #"{"id":"run","label":"moss"}"#)
+        #expect(try JSONDecoder().decode(Snapshot.self, from: json) == worn)
+        let bare = Snapshot(id: "run", label: nil)
+        #expect(String(decoding: try encoder.encode(bare), as: UTF8.self) == #"{"id":"run"}"#)
+        #expect(try JSONDecoder().decode(Snapshot.self, from: Data(#"{"id":"run"}"#.utf8)) == bare)
+        let all = Data(#"["brick","slate","mustard","moss","plum","kraft","grey"]"#.utf8)
+        #expect(try JSONDecoder().decode([TrackerLabel].self, from: all) == TrackerLabel.allCases)
+        #expect(try encoder.encode(TrackerLabel.allCases) == all)
+        // An id that is not a label does not decode: `labelOf` reads a raw `color`, not this.
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode([TrackerLabel].self, from: Data(#"["teal"]"#.utf8))
+        }
+    }
+
     /// The trim is JS's, not Swift's: U+FEFF and U+00A0 go, U+0085 and U+200B
     /// stay and make the value unknown. Lower-casing is JS's too (the Kelvin
     /// sign is a "k").
@@ -107,15 +134,22 @@ import TrackerKit
 
     @Test func sixDigitHexesAnswerAsTheJS() throws {
         let fixture = try Self.fixture()
-        var asked = 0
-        for (n, row) in fixture.samples.enumerated() {
-            let hexes = row.hex.split(separator: " ").map(String.init)
-            #expect(hexes.count == row.codes.count)
-            let got = hexes.map { fixture.code(TrackerLabels.labelOf($0)) }.joined()
-            #expect(got == row.codes, "row \(n)")
-            asked += hexes.count
-        }
-        #expect(asked == 1792)
+        #expect(Self.ask(fixture.samples, of: fixture) == 1792)
+    }
+
+    /// `labelOf` drops a hex whose saturation is under 0.12, so one at
+    /// exactly 0.12 keeps its label, and only such a hex tells `<` from
+    /// `<=`. No `#rgb` and no hex of the walk above sits there; the fixture
+    /// holds all 144 that do (the largest channel 0x70, the smallest 0x58).
+    @Test func hexesOnTheSaturationCutOffAnswerAsTheJS() throws {
+        let fixture = try Self.fixture()
+        #expect(Self.ask(fixture.cutOff, of: fixture) == 144)
+        #expect(fixture.cutOff.first?.hex.hasPrefix("#585870 ") == true)
+        // On the cut-off the label stays; one step greyer and it goes.
+        #expect(TrackerLabels.labelOf("#585870") == .slate)
+        #expect(TrackerLabels.labelOf("#705858") == .brick)
+        #expect(TrackerLabels.labelOf("#587058") == .moss)
+        #expect(TrackerLabels.labelOf("#595970") == nil)
     }
 
     @Test func stringsAnswerAsTheJS() throws {
@@ -132,6 +166,20 @@ import TrackerKit
     }
 
     // MARK: Helpers
+
+    /// Holds `labelOf` to the JS's answer for every hex of the rows, and
+    /// answers how many were asked.
+    private static func ask(_ rows: [LabelFixture.Sample], of fixture: LabelFixture) -> Int {
+        var asked = 0
+        for (n, row) in rows.enumerated() {
+            let hexes = row.hex.split(separator: " ").map(String.init)
+            #expect(hexes.count == row.codes.count)
+            let got = hexes.map { fixture.code(TrackerLabels.labelOf($0)) }.joined()
+            #expect(got == row.codes, "row \(n)")
+            asked += hexes.count
+        }
+        return asked
+    }
 
     private static func fixture() throws -> LabelFixture {
         let url = try #require(
@@ -159,6 +207,7 @@ private struct LabelFixture: Decodable {
     var digits: String
     var grid: [String]
     var samples: [Sample]
+    var cutOff: [Sample]
     var strings: [StringCase]
 
     /// The fixture's one letter for an answer: a label's, or the one for none.

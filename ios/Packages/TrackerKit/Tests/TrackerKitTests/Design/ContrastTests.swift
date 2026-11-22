@@ -34,6 +34,15 @@ import TrackerKit
         #expect(RGBA(r: 255, g: 255, b: 255, a: 0.18).hex == "#FFFFFF")
         #expect(RGBA(r: 238.5, g: 0.49, b: 254.6).hex == "#EF00FF")
         #expect(RGBA.clear.hex == "#000000")
+        // A tie goes up, as Math.round sends it, whatever the whole part.
+        #expect(RGBA(r: 0.5, g: 1.5, b: 254.5).hex == "#0102FF")
+        // The double just under a half is 0 to Math.round. Adding a half to
+        // it first makes 1.0, which is not how JS rounds.
+        let under = 0.49999999999999994
+        #expect(under < 0.5 && under + 0.5 == 1)
+        #expect(RGBA(r: under, g: under, b: under).hex == "#000000")
+        // A channel outside 0...255 is held to it.
+        #expect(RGBA(r: -3, g: 255.4, b: 300).hex == "#00FFFF")
         for label in TrackerLabel.allCases {
             let solid = LabelTokens.colors(for: label).solid.light
             #expect(RGBA(hex: solid.hex) == solid)
