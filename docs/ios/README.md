@@ -386,11 +386,13 @@ needs no Swift and can land in any session, in any order.
 
 ### Phase 1 · TrackerKit foundation
 
-- [ ] **K1.1** `Util/Core`, the JS-semantics helpers: `JSCalendar`,
+- [x] **K1.1** `Util/Core`, the JS-semantics helpers: `JSCalendar`,
   `JSDate`/`LocalDay`/`ISOTime`, `jsRound`, `jsToFixed`, `jsNumberString`,
   `JSText`, `URIComponent`/`FormURLEncoding`, `jsLocaleCompare`
   (00 §3.10; 01 §3.6, §4.11, §4.13–4.14; 04 §2.0, §3.2; 06 §3.2; vectors
   01 §6.5–6.6, §6.10, 04 §5.1, 06 §5.1).
+  Done 2026-11-22 on Linux: 75 tests pass with no build warnings; all 9
+  suites ran and the 12 `js-core-*.json` fixtures are current.
 - [ ] **K1.2** Model: `JSONValue`, lenses, `RepoRecord`, `RecordPatch`,
   enums, defs, records, kinds, spaces, collections, and
   `Util/Core/JSCoercion.swift`, which needs `JSONValue`, and `AppInfo`
