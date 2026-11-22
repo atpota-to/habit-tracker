@@ -16,7 +16,9 @@
  *
  * Config (env):
  *   STRIPE_SECRET_KEY               sk_… secret key
- *   STRIPE_WEBHOOK_SECRET           whsec_… (webhook signature verification)
+ *   STRIPE_WEBHOOK_SECRET           whsec_… (webhook signature verification;
+ *                                   required: without it the webhook refuses
+ *                                   every event and checkout is not offered)
  *   STRIPE_PRICE_MONTHLY            price_… for the monthly supporter plan
  *   STRIPE_PRICE_YEARLY            price_… for the yearly supporter plan
  * (Any additional plans can be added to PLAN_ENV below.)
@@ -39,8 +41,13 @@ function getStripe() {
   return stripeClient;
 }
 
+/**
+ * Can this backend sell through Stripe? It needs the secret key and the
+ * webhook secret: without the second the webhook takes no event
+ * (api/stripe/webhooks.js), so a payment would never become a badge.
+ */
 function isStripeConfigured() {
-  return !!process.env.STRIPE_SECRET_KEY;
+  return !!process.env.STRIPE_SECRET_KEY && !!process.env.STRIPE_WEBHOOK_SECRET;
 }
 
 // Plan name → env var holding its Stripe price id. Add plans here as needed.
@@ -68,6 +75,41 @@ function planForPriceId(priceId) {
 /** A Stripe id from a field that holds the id or the expanded object. */
 const stripeId = (v) => (typeof v === 'string' && v ? v : v && typeof v.id === 'string' && v.id ? v.id : null);
 
+// Stripe's `event.created` is in whole seconds, and Stripe doesn't deliver in
+// order. Events about one subscription made in the same second are ordered by
+// where they fall in its life, a millisecond apart: Checkout's `created`
+// (incomplete) and `updated` (active) are routinely made together, and
+// arriving the wrong way round the first must not undo the second. A retry of
+// an event keeps its stamp. Two `updated` events of one second still apply in
+// the order they arrive.
+const EVENT_ORDER = {
+  'customer.subscription.created': 0,
+  'customer.subscription.updated': 1,
+  'customer.subscription.deleted': 2,
+};
+
+/** When an event was made, in ms, for ordering (`signed_at`); null without a usable `created`. */
+function eventSignedAt(eventType, eventCreated) {
+  if (!Number.isFinite(eventCreated) || eventCreated <= 0) return null;
+  return eventCreated * 1000 + (EVENT_ORDER[eventType] || 0);
+}
+
+/**
+ * Is this subscription one of this app's supporter plans, or one already on
+ * file? Only those are written: a subscription on any other price (another
+ * product billed from the same Stripe account, a price nobody offered) lights
+ * no badge, as a product the App Store path doesn't know is `not_ours`. One
+ * already on file keeps being followed whatever its price says now, so the
+ * end of a plan whose price the env no longer names still lands. Throws
+ * SUPPORTER_READ_FAILED when it had to look and couldn't.
+ */
+async function isSupporterSubscription(subscription, store = liveStore()) {
+  const externalId = stripeId(subscription);
+  if (!externalId) return false;
+  if (planForPriceId(stripeId(subscription.items?.data?.[0]?.price))) return true;
+  return !!(await store.byExternalId('stripe', externalId));
+}
+
 /**
  * Write one Stripe subscription as an entitlement row (provider 'stripe', its
  * external id the subscription's sub_…). Only what the event says changes:
@@ -75,9 +117,9 @@ const stripeId = (v) => (typeof v === 'string' && v ? v : v && typeof v.id === '
  * SQL function's rule), so a deletion keeps the tier and the customer the
  * billing portal opens with.
  *
- * `eventCreated` is the Stripe event's `created` (seconds): Stripe retries
- * events and doesn't deliver them in order, and an event older than the one
- * stored is not applied.
+ * `eventCreated` is the Stripe event's `created` (seconds) and `eventType` its
+ * type: Stripe retries events and doesn't deliver them in order, and an event
+ * older than the one stored is not applied (`eventSignedAt` above).
  *
  * Returns the stored row; null when the event was older than the stored one,
  * or when there is nothing to write (no DID, or no subscription id). Throws
@@ -85,7 +127,7 @@ const stripeId = (v) => (typeof v === 'string' && v ? v : v && typeof v.id === '
  * couldn't be written: a caller must not swallow it, because the webhook
  * answers 500 on a throw and that is what makes Stripe send the event again.
  */
-async function syncStripeEntitlement({ did, subscription, active, tier, eventCreated }, store = liveStore()) {
+async function syncStripeEntitlement({ did, subscription, active, tier, eventCreated, eventType }, store = liveStore()) {
   const externalId = stripeId(subscription);
   if (!did || !externalId) return null;
   return store.apply({
@@ -95,7 +137,7 @@ async function syncStripeEntitlement({ did, subscription, active, tier, eventCre
     state: active ? 'active' : 'inactive',
     tier: tier || null,
     customerRef: stripeId(subscription.customer),
-    signedAt: Number.isFinite(eventCreated) && eventCreated > 0 ? eventCreated * 1000 : null,
+    signedAt: eventSignedAt(eventType, eventCreated),
   });
 }
 
@@ -146,31 +188,40 @@ async function getSupporter(did, { nowMs = Date.now() } = {}) {
   };
 }
 
+/** A Stripe lookup that answered "there is no such thing" (an id Stripe no longer has). */
+const isMissing = (e) => !!e && (e.statusCode === 404 || e.code === 'resource_missing');
+
 /**
  * Resolve the user DID for a Stripe subscription/customer. Prefers subscription
  * metadata (set at checkout), then customer metadata, then recent checkout
  * sessions — mirroring the fallbacks in Stripe's own samples.
+ *
+ * `{ did: null }` means every lookup answered and none named a DID (a
+ * customer Stripe no longer has counts as answered). A lookup that failed
+ * throws: "couldn't ask" is not "nobody", and the webhook answers 500 on a
+ * throw so Stripe sends the event again.
  */
 async function resolveUserDid(stripe, subscription) {
-  let did = subscription.metadata?.user_did;
+  const did = subscription.metadata?.user_did;
   if (did) return { did, handle: subscription.metadata?.user_handle };
 
-  if (subscription.customer) {
-    try {
-      const customer = await stripe.customers.retrieve(subscription.customer);
-      if (customer && !customer.deleted && customer.metadata?.user_did) {
-        return { did: customer.metadata.user_did, handle: customer.metadata.user_handle };
+  const customerId = stripeId(subscription.customer);
+  if (customerId) {
+    const ask = async (lookup) => {
+      try {
+        return await lookup();
+      } catch (e) {
+        if (isMissing(e)) return null;
+        throw e;
       }
-    } catch (e) {
-      console.warn('⚠️ Could not retrieve customer for DID:', e.message);
+    };
+    const customer = await ask(() => stripe.customers.retrieve(customerId));
+    if (customer && !customer.deleted && customer.metadata?.user_did) {
+      return { did: customer.metadata.user_did, handle: customer.metadata.user_handle };
     }
-    try {
-      const sessions = await stripe.checkout.sessions.list({ customer: subscription.customer, limit: 10 });
-      for (const s of sessions.data) {
-        if (s.metadata?.user_did) return { did: s.metadata.user_did, handle: s.metadata.user_handle };
-      }
-    } catch (e) {
-      console.warn('⚠️ Could not list checkout sessions for DID:', e.message);
+    const sessions = await ask(() => stripe.checkout.sessions.list({ customer: customerId, limit: 10 }));
+    for (const s of (sessions && sessions.data) || []) {
+      if (s.metadata?.user_did) return { did: s.metadata.user_did, handle: s.metadata.user_handle };
     }
   }
   return { did: null, handle: null };
@@ -181,6 +232,8 @@ module.exports = {
   isStripeConfigured,
   priceIdForPlan,
   planForPriceId,
+  eventSignedAt,
+  isSupporterSubscription,
   syncStripeEntitlement,
   stripeCustomerOf,
   getSupporter,

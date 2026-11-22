@@ -23,9 +23,15 @@
  *                          entitlement rows (Stripe, the App Store, Patreon)
  *                          and carries `sources`
  *   backend stripe webhook a Stripe subscription is one entitlement row; an
- *                          older event is not applied; ending one never
- *                          clears support bought through the App Store; a
- *                          write that failed is a 500, never a 200
+ *                          older event is not applied, and events of one
+ *                          second apply in the order of a subscription's
+ *                          life; ending one never clears support bought
+ *                          through the App Store; a write or a lookup that
+ *                          failed is a 500, never a 200; nothing unsigned is
+ *                          taken (no webhook secret: 503); a subscription on
+ *                          a price that isn't a supporter plan lights no badge
+ *   backend stripe checkout the DID is the session's and the price the
+ *                          plan's, never the form's; the web sends its token
  *   the Support sheet      an App Store supporter gets a line, not Manage
  *   the referral count     referralService#readReferralCount tells a failed
  *                          read (null) from 0; the page hedges it
@@ -76,11 +82,12 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
 const code = (rel) => read(rel).replace(/^\s*\/\/.*$/gm, '').replace(/\/\*\*[\s\S]*?\*\//g, '')
 
 /**
- * Bundle `rel` with esbuild (import.meta.env empty, so the AppView is unset)
- * and import it. `stubs` maps a path suffix ("services/feedService.js") to a
- * module's source, for the imports a check replaces.
+ * Bundle `rel` with esbuild (import.meta.env empty unless `env` is given, so
+ * the AppView is unset) and import it. `stubs` maps a path suffix
+ * ("services/feedService.js") to a module's source, for the imports a check
+ * replaces.
  */
-async function load(rel, stubs = {}) {
+async function load(rel, stubs = {}, env = {}) {
   if (!esbuild) throw new Error('esbuild is not installed (npm install)')
   const file = path.join(ROOT, rel)
   const plugin = {
@@ -100,7 +107,7 @@ async function load(rel, stubs = {}) {
     format: 'esm',
     platform: 'node',
     logLevel: 'silent',
-    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    define: { 'import.meta.env': JSON.stringify(env), 'process.env.NODE_ENV': '"production"' },
     plugins: [plugin],
   })
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
@@ -461,7 +468,8 @@ const DAY = 24 * 60 * 60 * 1000
  * As much of supabase-js as the supporter endpoints ask for since sql/025:
  * the private entitlement rows (one per Stripe subscription, App Store
  * subscription or Patreon row), read with an awaited
- * `from(…).select('*').eq('did', …)` and written through the
+ * `from(…).select('*').eq('did', …)` (or one row with `.maybeSingle()`, and
+ * `state.reads` counts both) and written through the
  * `trackerapp_apply_entitlement` rpc, whose rule here is its JS twin
  * (backend/lib/supporters.js#mergeEntitlement; backend/scripts/
  * check-appstore.mjs holds the two together). Any other table throws: the
@@ -470,7 +478,7 @@ const DAY = 24 * 60 * 60 * 1000
  */
 function entitlementsDb(rows = []) {
   const { mergeEntitlement } = requireCjs(path.join(ROOT, 'backend/lib/supporters.js'))
-  const state = { fail: null, rpc: [], now: T0 }
+  const state = { fail: null, rpc: [], reads: 0, now: T0 }
   const answer = (make) => {
     if (state.fail === 'throw') return Promise.reject(new Error('fetch failed'))
     if (state.fail) return Promise.resolve({ data: null, error: state.fail })
@@ -480,10 +488,18 @@ function entitlementsDb(rows = []) {
     from(table) {
       if (table !== ENTITLEMENTS) throw new Error(`the backend asked for ${table}`)
       const filters = []
+      let one = false
+      const found = () => {
+        state.reads++
+        const hit = rows.filter((r) => filters.every((f) => f(r))).map((r) => ({ ...r }))
+        if (!one) return { data: hit, error: null }
+        return hit.length > 1 ? { data: null, error: { code: 'PGRST116', message: 'more than one row' } } : { data: hit[0] || null, error: null }
+      }
       const q = {
         select: () => q,
         eq: (col, value) => (filters.push((r) => r[col] === value), q),
-        then: (res, rej) => answer(() => ({ data: rows.filter((r) => filters.every((f) => f(r))).map((r) => ({ ...r })), error: null })).then(res, rej),
+        maybeSingle: () => ((one = true), q),
+        then: (res, rej) => answer(found).then(res, rej),
       }
       return q
     },
@@ -568,7 +584,7 @@ await check('backend status: a supporter row it couldn’t read is a 503, never 
     '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALEX, error: null }) } },
     '../../lib/config': { frontendUrl: 'https://app.example' },
   }
-  await withEnv({ ...NO_APPSTORE, STRIPE_SECRET_KEY: 'sk_test_check' }, () =>
+  await withEnv({ ...NO_APPSTORE, STRIPE_SECRET_KEY: 'sk_test_check', STRIPE_WEBHOOK_SECRET: 'whsec_check' }, () =>
     withBackend(stubs, (load) =>
       quietly(async () => {
         const status = load('backend/api/stripe/status.js')
@@ -610,6 +626,10 @@ await check('backend status: a supporter row it couldn’t read is a 503, never 
         let body = await answered([])
         eq([body.success, body.supporter], [true, null], 'no row: answered, not a supporter')
         eq([body.stripeConfigured, body.appStoreConfigured], [true, false], 'which ways to pay this backend has')
+        // Without the webhook secret no event is taken, so a payment would never become a badge.
+        await withEnv({ STRIPE_WEBHOOK_SECRET: null }, async () => {
+          eq((await answered([])).stripeConfigured, false, 'the secret key without the webhook secret: Stripe is not offered')
+        })
 
         body = await answered([entitlement()])
         eq(body.supporter, { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }, 'a row')
@@ -665,9 +685,10 @@ await check('backend status: a supporter row it couldn’t read is a 503, never 
   )
 })
 
-await check('backend webhook: a Stripe subscription is one entitlement row, and a failed write is a 500, never a 200', async () => {
+await check('backend webhook: a Stripe subscription is one entitlement row; nothing unsigned, out of order or not ours is written; a failed write or lookup is a 500', async () => {
   let db = null
   const customers = new Map()
+  const lookups = { retrieve: null, list: null } // a function to answer with instead, when set
   const stubs = {
     './supabase': { getSupabaseClient: () => (db ? db.client : null) },
     stripe: () => ({
@@ -677,8 +698,8 @@ await check('backend webhook: a Stripe subscription is one entitlement row, and 
           return JSON.parse(raw.toString())
         },
       },
-      customers: { retrieve: async (id) => customers.get(id) || { id, metadata: {} } },
-      checkout: { sessions: { list: async () => ({ data: [] }) } },
+      customers: { retrieve: async (id) => (lookups.retrieve ? lookups.retrieve(id) : customers.get(id) || { id, metadata: {} }) },
+      checkout: { sessions: { list: async () => (lookups.list ? lookups.list() : { data: [] }) } },
       billingPortal: { sessions: { create: async () => ({ url: 'https://billing.example/portal' }) } },
     }),
     '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALEX, error: null }) } },
@@ -786,11 +807,174 @@ await check('backend webhook: a Stripe subscription is one entitlement row, and 
         await webhook({ method: 'GET', headers: {} }, res)
         eq(res.code, 405, 'GET')
 
+        // Nothing unsigned is ever taken. Without the webhook secret the old
+        // handler parsed the body as it came: anyone could light a badge on
+        // any DID, and an event dated in the future outranked every real one.
+        await withEnv({ STRIPE_WEBHOOK_SECRET: null }, async () => {
+          db = entitlementsDb()
+          for (const [what, at, signature] of [['an unsigned event', created, null], ['one dated 2100', 4102444800, null], ['a signed one', created, 'good']]) {
+            res = await post('customer.subscription.created', sub({ metadata: { user_did: 'did:plc:mallory' } }), at, signature)
+            eq([res.code, res.body?.success, db.state.rpc.length, db.rows.length], [503, false, 0, 0], `no webhook secret, ${what}: 503, nothing written`)
+          }
+        })
+
+        // event.created is in whole seconds and Stripe doesn't deliver in order.
+        // Checkout makes `created` (incomplete) and `updated` (active) together.
+        db = entitlementsDb()
+        res = await post('customer.subscription.updated', sub(), created)
+        res = await post('customer.subscription.created', sub({ status: 'incomplete' }), created)
+        eq([res.code, row().state], [200, 'active'], 'updated (active) then created (incomplete), made in the same second: still active')
+        eq(await supporter(), [200, { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }], 'and the status says so')
+        db = entitlementsDb()
+        await post('customer.subscription.created', sub({ status: 'incomplete' }), created)
+        await post('customer.subscription.updated', sub(), created)
+        eq(row().state, 'active', 'the same pair in order')
+        await post('customer.subscription.deleted', sub({ status: 'canceled' }), created)
+        await post('customer.subscription.updated', sub(), created)
+        eq(row().state, 'inactive', 'deleted then updated, made in the same second: still inactive')
+        res = await post('customer.subscription.deleted', sub({ status: 'canceled' }), created)
+        eq([res.code, row().state], [200, 'inactive'], 'a retry of the same event applies again, harmlessly')
+        eq(db.state.rpc.map((r) => Date.parse(r.p_signed_at) - T0), [0, 1, 2, 1, 2], 'created, updated and deleted are a millisecond apart within their second')
+        await post('customer.subscription.created', sub(), created + 1)
+        eq(row().state, 'active', 'and the second after outranks them all')
+        const lib = load('backend/lib/stripe.js')
+        eq([lib.eventSignedAt('customer.subscription.updated', created), lib.eventSignedAt('customer.subscription.updated', 0), lib.eventSignedAt('customer.subscription.updated', undefined)], [T0 + 1, null, null], 'eventSignedAt: ms, or null without a usable created')
+
+        // "Couldn't ask" is not "nobody": a lookup that failed is a 500, so Stripe sends the event again.
+        db = entitlementsDb()
+        const down = () => Promise.reject(new Error('Stripe API 503'))
+        const gone = () => Promise.reject(Object.assign(new Error('No such customer'), { statusCode: 404, code: 'resource_missing' }))
+        lookups.retrieve = down
+        res = await post('customer.subscription.created', sub({ metadata: {} }))
+        eq([res.code, res.body?.success, db.state.rpc.length], [500, false, 0], 'no DID in the metadata and the customer lookup failed: 500, never a 200')
+        lookups.retrieve = null
+        lookups.list = down
+        res = await post('customer.subscription.created', sub({ metadata: {} }))
+        eq([res.code, db.state.rpc.length], [500, 0], 'the checkout-session lookup failed: 500')
+        lookups.retrieve = lookups.list = gone
+        res = await post('customer.subscription.created', sub({ metadata: {} }))
+        eq([res.code, db.state.rpc.length], [200, 0], 'a customer Stripe no longer has is an answer: 200, nothing written')
+        lookups.retrieve = lookups.list = null
+        customers.set('cus_1', { id: 'cus_1', metadata: { user_did: ALEX } })
+        res = await post('customer.subscription.created', sub({ metadata: {} }))
+        eq([res.code, db.state.rpc[0]?.p_did], [200, ALEX], 'and the retry, once Stripe answers, lands')
+        customers.clear()
+
+        // Only this app's supporter plans light a badge (the App Store path's not_ours).
+        db = entitlementsDb()
+        const foreign = (over = {}) => sub({ id: 'sub_x', items: { data: [{ price: { id: 'price_other' } }] }, metadata: { user_did: 'did:plc:mallory', source: 'another-app' }, ...over })
+        res = await post('customer.subscription.created', foreign())
+        eq([res.code, db.state.rpc.length, db.rows.length], [200, 0, 0], 'a subscription on a price that is not a supporter plan: 200, nothing written')
+        res = await post('customer.subscription.deleted', foreign({ status: 'canceled', items: undefined }), created + 1)
+        eq([res.code, db.rows.length], [200, 0], 'nor its end')
+        db.state.fail = { message: 'connection reset' }
+        res = await post('customer.subscription.created', foreign())
+        eq([res.code, res.body?.success], [500, false], 'whether it is on file couldn’t be read: 500, never a silent skip')
+        db.state.fail = null
+        // One already on file is followed whatever its price says now (the env's prices can change).
+        db = entitlementsDb([entitlement({ external_id: 'sub_x', tier: 'monthly' })])
+        res = await post('customer.subscription.deleted', foreign({ status: 'canceled', metadata: { user_did: ALEX } }), created + 1)
+        eq([res.code, row('sub_x').state, row('sub_x').tier], [200, 'inactive', 'monthly'], 'a subscription on file still ends after its price left the env')
+        db = entitlementsDb()
+        const reads = db.state.reads
+        await post('customer.subscription.created', sub())
+        eq(db.state.reads, reads, 'a supporter plan is written without asking whether it is on file')
+
         const hook = code('backend/api/stripe/webhooks.js')
         ok(!/upsertSupporter|trackerapp_supporters\b/.test(hook + code('backend/lib/stripe.js')), 'nothing writes the old table (now a view)')
       }),
     ),
   )
+})
+
+await check('backend checkout: the DID is the session’s and the price the plan’s, never the form’s', async () => {
+  const asked = []
+  let session = { userDid: ALEX, error: null }
+  const stubs = {
+    './supabase': { getSupabaseClient: () => null },
+    stripe: () => ({
+      checkout: {
+        sessions: {
+          create: async (args) => {
+            asked.push(args)
+            return { url: 'https://checkout.example/pay' }
+          },
+        },
+      },
+    }),
+    '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async (token) => (token === 't' ? session : { userDid: null, error: null }) } },
+    '../../lib/config': { frontendUrl: 'https://app.example' },
+  }
+  const env = { STRIPE_SECRET_KEY: 'sk_test_check', STRIPE_WEBHOOK_SECRET: 'whsec_check', STRIPE_PRICE_MONTHLY: 'price_m', STRIPE_PRICE_YEARLY: 'price_y' }
+  await withEnv(env, () =>
+    withBackend(stubs, (load) =>
+      quietly(async () => {
+        const checkout = load('backend/api/stripe/create-checkout-session.js')
+        const start = async (body, headers = {}) => {
+          asked.length = 0
+          const res = fakeRes()
+          await checkout({ method: 'POST', headers, body }, res)
+          return res
+        }
+        const sold = () => asked.map((a) => [a.line_items[0].price, a.metadata.user_did, a.subscription_data.metadata.user_did])
+
+        let res = await start({ plan: 'monthly', session_token: 't', user_handle: 'alex.example' })
+        eq([res.code, res.location, sold()], [303, 'https://checkout.example/pay', [['price_m', ALEX, ALEX]]], 'a form with the session token')
+        eq(asked[0].metadata, { user_did: ALEX, user_handle: 'alex.example', plan: 'monthly', source: 'tracker-app' }, 'the metadata the webhook reads')
+        res = await start({ plan: 'yearly' }, { authorization: 'Bearer t' })
+        eq([res.code, sold()], [303, [['price_y', ALEX, ALEX]]], 'or a Bearer header')
+
+        // Whoever pays no longer chooses the DID that wears the badge, or the price.
+        res = await start({ plan: 'monthly', session_token: 't', user_did: 'did:plc:mallory', price_id: 'price_other' })
+        eq([res.code, sold()], [303, [['price_m', ALEX, ALEX]]], 'a DID and a price in the form are not read')
+        res = await start({ plan: 'monthly', user_did: 'did:plc:mallory' })
+        eq([res.code, asked.length], [401, 0], 'no session: 401, nothing asked of Stripe')
+        res = await start({ plan: 'monthly', session_token: 'someone-elses' })
+        eq([res.code, asked.length], [401, 0], 'a token nobody holds: 401')
+        res = await start({ plan: 'monthly', session_token: ['t'] })
+        eq([res.code, asked.length], [401, 0], 'a token that is not a string: 401')
+        session = { userDid: null, error: 'QUERY_ERROR' }
+        res = await start({ plan: 'monthly', session_token: 't' })
+        eq([res.code, asked.length], [503, 0], 'a session store that failed: 503 (try again), never a 401')
+        session = { userDid: ALEX, error: null }
+        for (const body of [{ session_token: 't' }, { plan: 'lifetime', session_token: 't' }, { price_id: 'price_other', session_token: 't' }, { plan: ['monthly'], session_token: 't' }, { plan: 'constructor', session_token: 't' }]) {
+          res = await start(body)
+          eq([res.code, asked.length], [400, 0], `no such plan (${JSON.stringify(body.plan ?? body.price_id ?? null)}): 400`)
+        }
+        res = fakeRes()
+        await checkout({ method: 'GET', headers: {} }, res)
+        eq(res.code, 405, 'GET')
+
+        // Without the webhook secret the webhook takes no event: nothing is sold.
+        await withEnv({ STRIPE_WEBHOOK_SECRET: null }, async () => {
+          res = await start({ plan: 'monthly', session_token: 't' })
+          eq([res.code, asked.length], [503, 0], 'no webhook secret: 503, nothing sold')
+        })
+      }),
+    ),
+  )
+
+  // The web's side of it: the form carries the session token.
+  const posted = []
+  const before = globalThis.document
+  globalThis.document = {
+    createElement: (tag) => (tag === 'form' ? { fields: {}, appendChild(input) { this.fields[input.name] = input.value }, submit() { posted.push({ action: this.action, method: this.method, fields: this.fields }) } } : {}),
+    body: { appendChild() {} },
+  }
+  try {
+    const Sup = await load('src/services/supporterService.js', { './supabase.js': 'export const supabase = null' }, { VITE_BACKEND_URL: 'https://bff.example/' })
+    Sup.startCheckout({ sessionToken: 'tok', session: { did: ALEX, handle: 'alex.example' } }, 'yearly')
+    eq(posted, [{ action: 'https://bff.example/api/stripe/create-checkout-session', method: 'POST', fields: { plan: 'yearly', session_token: 'tok', user_did: ALEX, user_handle: 'alex.example' } }], 'startCheckout posts the plan and the session token (and the DID an older backend read)')
+    let thrown = null
+    try {
+      Sup.startCheckout({ session: { did: ALEX } }, 'monthly')
+    } catch (e) {
+      thrown = e
+    }
+    eq([thrown?.message, posted.length], ['Not signed in.', 1], 'with no session token it posts nothing')
+  } finally {
+    globalThis.document = before
+  }
 })
 
 await check('the Support sheet: support through the App Store has nothing to manage on the web', () => {

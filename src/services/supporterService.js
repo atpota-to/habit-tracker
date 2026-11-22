@@ -33,19 +33,27 @@ function postForm(action, fields) {
 }
 
 // Begin a supporter subscription. `plan` is a plan name the backend maps to a
-// Stripe price ("monthly" | "yearly"). Redirects to Stripe Checkout.
+// Stripe price ("monthly" | "yearly"). Redirects to Stripe Checkout. The
+// session token goes in a form field (a form POST can't set an Authorization
+// header): the backend takes the DID that will wear the badge from the
+// session, never from the form. The handle is only a label in Stripe.
+// `user_did` is sent for a backend older than that rule, which read the DID
+// from the form and would otherwise take a payment it couldn't attribute.
 export function startCheckout(oauthClient, plan) {
   if (!BACKEND_URL) throw new Error('Support is not configured (VITE_BACKEND_URL).')
+  const token = oauthClient?.sessionToken
+  if (!token) throw new Error('Not signed in.')
   const session = oauthClient?.session
   postForm(`${BACKEND_URL}/api/stripe/create-checkout-session`, {
     plan,
+    session_token: token,
     user_did: session?.did || '',
     user_handle: session?.handle || '',
   })
 }
 
 // Open the Stripe billing portal to manage/cancel support. The session token
-// goes in a form field (a form POST can't set an Authorization header).
+// goes in a form field, as above.
 export function openBillingPortal(oauthClient) {
   if (!BACKEND_URL) throw new Error('Support is not configured (VITE_BACKEND_URL).')
   const token = oauthClient?.sessionToken
