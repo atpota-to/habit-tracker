@@ -20,7 +20,11 @@ five things only the native app has:
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
 
-**Status (2026-11-22): specs only. No Swift code has been written yet.** The
+**Status (2026-11-22): the build has begun.** Ticked boxes in the build plan
+below say what is done; the session log at the foot says how each was
+checked. Everything so far was built in Linux cloud sessions, where only the
+TrackerKit package compiles: **the app, widget and Xcode test targets have
+never been built**, and S0.6 lists what the first Mac build must confirm. The
 specs follow the web app at `71efad6` (main after PR #164, 2026-11-02). They
 were first written from the source at `80b1978` (2026-10-19) and brought up
 to `71efad6` on 2026-11-22: every spec ends with an update log saying what
@@ -271,6 +275,9 @@ Commit and push after every item.
 swift test --package-path ios/Packages/TrackerKit
 (cd ios/Packages/TrackerKit && xcodebuild -scheme TrackerKit-Package -destination 'platform=iOS Simulator,name=<from xcrun simctl list devices available>' test)
 
+# generated files are current: both exit 0
+node ios/Tools/export-trackerkit-data.mjs --check && node ios/Tools/export-icons.mjs --check
+
 # file names are unique per target: prints nothing
 for d in ios/Packages/TrackerKit/Sources/{TrackerKit,TrackerIntents,TrackerIntelligence} ios/Packages/TrackerKit/Tests/TrackerKitTests ios/Tracker ios/TrackerWidgets ios/TrackerTests ios/TrackerUITests; do
   find "$d" -name '*.swift' -exec basename {} \; | sort | uniq -d; done
@@ -298,7 +305,11 @@ needs no Swift and can land in any session, in any order.
 ### Phase 0 · Setup
 
 - [ ] **S0.1** Mac setup above; confirm `xcrun swift --version` is 6.4.
-- [ ] **S0.2** Scaffold `ios/` as 00 §1 describes:
+- [x] **S0.2** Scaffold `ios/` as 00 §1 describes. Done 2026-11-22 on
+  Linux: the package builds and tests with no warnings, `xcodegen generate`
+  is deterministic and its project is committed, and both privacy manifests
+  exist (00 §2, C-80). The app, widget and Xcode test targets have not been
+  compiled: that is S0.6.
   - `Package.swift` (§1.2), `project.yml` (23 §4.3 with §1.3's edits 1–9;
     edit 10, the StoreKit configuration, waits for N6.5), `Config/` (§1.4)
     and the `.gitignore` additions. `xcodegen generate` writes the plists
@@ -317,12 +328,20 @@ needs no Swift and can land in any session, in any order.
     because the package declares resource folders that must exist (§1.2).
   - Then `cd ios && xcodegen generate`, build, and commit the generated
     project.
-- [ ] **S0.3** Fonts and licences (above), and the DEBUG launch check of the
+- [x] **S0.3** Fonts and licences (above), and the DEBUG launch check of the
   PostScript names and `tnum` (10 §4.1, C-62). `UIAppFonts` is already in
-  `project.yml` (00 §1.3 edit 7).
-- [ ] **S0.4** `ios/Tools/`: `export-trackerkit-data.mjs` (05 §4.2 step 0,
+  `project.yml` (00 §1.3 edit 7). Done 2026-11-22: the seven fonts and two
+  licences are committed (use them as they are: fonttools stamps the save
+  time, so a re-run gives different bytes). The launch check is
+  `ConceptFont.assertRegistered()` in `DesignSystem/Tokens/Typography.swift`,
+  written on Linux and not yet compiled or run (S0.6). Measured: Gabarito
+  has `tnum`; Rethink Sans has none and its digits are already fixed-width.
+- [x] **S0.4** `ios/Tools/`: `export-trackerkit-data.mjs` (05 §4.2 step 0,
   C-57; needed before S0.2's first build) and `export-icons.mjs` (10 §7),
-  with their committed outputs. `export-tokens.mjs` waits for K1.4.
+  with their committed outputs. `export-tokens.mjs` waits for K1.4. Done
+  2026-11-22: the data tool's exporters are one module per area under
+  `ios/Tools/trackerkit-data/` (a later item adds a fixture there), and both
+  tools take `--check` (below).
 - [ ] **S0.5** Backend: `NATIVE_REDIRECT_URIS` and its tests (03 §2.5,
   §5.15), reading every `tracker://` there as `to.atpota.tracker://` (C-15;
   `env.example`: `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`).
@@ -333,8 +352,20 @@ needs no Swift and can land in any session, in any order.
   The owner deploys it (a Vercel environment variable); it is needed only
   before A4.4.
 - [ ] **S0.6** First-Mac-build checks, each result logged here:
+  - That the app, the widget extension and both Xcode test targets compile
+    at all, without warnings: they were scaffolded on Linux and no compiler
+    has seen them (`TrackerApp.swift`, `Typography.swift`,
+    `TrackerWidgetsBundle.swift` with its empty `WidgetBundle` body,
+    `InfoPlistConfigTests.swift`, `LaunchTests.swift`). If the zero-warning
+    check prints `appintentsmetadataprocessor ... Metadata extraction
+    skipped`, filter that one line in the check here and in 00 §1.2.
+  - That a Debug launch passes `ConceptFont.assertRegistered()` (S0.3's font
+    check): the seven fonts register from `UIAppFonts` before `App.init`.
+  - That the 20 `Icon-<name>` assets compile without asset-catalog warnings
+    and draw as the web's glyphs at 22pt (mood's eyes, the rounded
+    rectangles of weight and form); if not, apply 10 §7's fallback.
   - Whether the Simulator build needs `CODE_SIGNING_ALLOWED=NO` (00 §1.2).
-  - That a Release archive holds no `fixture-snapshot.json` (00 §1.3 edit 8).
+  - That a Release archive holds no `fixture-*.json` (00 §1.3 edit 8).
   - That a throwaway `AppIntent` and `AppShortcutsProvider` in
     `TrackerIntents` shows up in Shortcuts. If it doesn't, apply C-40's
     framework-target fallback now, before anything depends on the layout.
@@ -702,4 +733,19 @@ Things the research could not confirm without Xcode. Each spec's
   - Not ported, by design: the service-worker update gate, the View
     Transitions API (its kinds are mapped to native navigation), the
     iOS-PWA viewport fix, the preview harness's axe tooling.
+- 2026-11-22 (Linux cloud session, no Xcode), the build begins. The method
+  above ran as workflows: a builder per part, independent reviewers, a
+  fixer, then a verifier that re-ran every check from a clean state.
+  Toolchain: Swift 6.4.1 from swift.org and XcodeGen 2.46.0 built from
+  source, as "TrackerKit on Linux" describes.
+  - S0.4, S0.2, S0.3: the data and icon generators and their outputs, the
+    TrackerKit package and the generated Xcode project, config, stubs,
+    asset catalogs, privacy manifests, fonts and licences. Three reviewers
+    (conventions, tool fidelity, first-Mac-build risk) raised nine
+    findings, all real, all fixed. The verifier's nine checks passed: a
+    clean package build with no warnings, tests, unique file names, both
+    generators and XcodeGen reproducing the committed files byte for byte,
+    every plist, JSON and SVG parsing, the fonts' PostScript names, the
+    icon's size and missing alpha. Not verified: anything that needs Xcode
+    (S0.6 now lists each).
   - No Swift code in `ios/` yet.
