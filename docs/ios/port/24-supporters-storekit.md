@@ -1574,33 +1574,42 @@ CORS is the `vercel.json` `/api/(.*)` header block (already `*` with
 const { liveStore, readSupport, SUPPORTER_READ_FAILED } = require('./supporters');
 
 // Replaces upsertSupporter: one Stripe subscription = one entitlement row.
-async function syncStripeEntitlement({ did, subscription, active, tier, eventCreated }) {
-  return liveStore().apply({
+async function syncStripeEntitlement({ did, subscription, active, tier, eventCreated }, store = liveStore()) {
+  if (!did || !subscription.id) return null; // nothing to write
+  return store.apply({
     provider: 'stripe',
     externalId: subscription.id,
     did,
     state: active ? 'active' : 'inactive',
     tier: tier || null,
-    customerRef: subscription.customer || null,
+    customerRef: subscription.customer || null, // the id, also when Stripe sends the expanded object
     signedAt: eventCreated ? eventCreated * 1000 : null, // Stripe event.created (seconds): orders retries
   });
 }
 
 // Same contract as before (throws SUPPORTER_READ_FAILED), now the union.
-async function getSupporter(did) {
-  const { rows, supporter } = await readSupport(did); // throws SUPPORTER_READ_FAILED
+async function getSupporter(did, { nowMs = Date.now() } = {}) {
+  const { rows, supporter } = await readSupport(did, { nowMs }); // throws SUPPORTER_READ_FAILED
   if (!supporter) return null;
-  const stripe = rows.find((r) => r.provider === 'stripe' && r.customer_ref);
-  return { ...supporter, status: supporter.active ? 'active' : 'inactive', stripe_customer: stripe ? stripe.customer_ref : null };
+  return { ...supporter, status: supporter.active ? 'active' : 'inactive', stripe_customer: stripeCustomerOf(rows, nowMs) };
 }
 ```
+
+`stripeCustomerOf(rows, nowMs)` is the customer of a Stripe row that is
+active now, else of the Stripe row changed last, else null. A DID that
+subscribed twice has two Stripe rows, and two customers when Checkout made a
+new one each time: the portal must open the subscription that is running,
+and 016's one row per DID held the customer of the latest event.
 
 `webhooks.js`: `syncSubscription(stripe, event.data.object, event.created)`
 and `deactivateSubscription(…, event.created)` call `syncStripeEntitlement`
 (`active` from `ACTIVE_STATUSES` as today; `false` on `deleted`).
 `liveStore().apply` throws `SUPPORTER_WRITE_FAILED`; the webhook already
 answers 500 on a throw, so Stripe retries. `handle` is no longer stored
-(display convenience only; nothing read it).
+(display convenience only; nothing read it). As before, an event whose DID
+can't be found is answered 200 and writes nothing; so is one with no
+subscription id, and one older than the stored event (`apply` answers no
+row). `getSupporter` logs a read that failed, as the old one did.
 
 `status.js` answers (additions in **bold**; `supporter: null` with 200 still
 means "not a supporter", 503 still means unknown):
@@ -1646,6 +1655,33 @@ Rebased onto the web at `71efad6`; line numbers are that commit's.
   `sources: ['stripe']` beside `active`, `tier` and `source`; and a new case
   gives an active Apple row beside a lapsed Stripe one and expects
   `{ active: true, source: 'apple', sources: ['apple'] }`.
+
+**As built (S0.7).** `SettingsRows.jsx` and `useSupportInfo.js` are as
+above; `supporterService.js` changed in two comments only (the shape, and
+the badge now being a view). The root `scripts/check-referrals.mjs` prints
+`23 passed, 0 failed` (21 before): its backend checks run inside
+`withBackend(stubs, run)`, which holds the stubs until the check ends,
+because `liveStore()` asks for `./supabase` when it reads, not when the
+file loads; the stub is a small Supabase client over entitlement rows whose
+`rpc` is `mergeEntitlement` and which throws for any other table (the
+backend never reads the public view). The status check gained the cases
+above and: a lapsed row, both providers active, a Sandbox row, an expired
+App Store period, the entitlements table missing (the backend deployed
+before 025: 503), `appStoreConfigured`, no Stripe or App Store id in the
+body, and the portal's customer (kept after a deactivation, none for an App
+Store supporter, the active subscription's over a later-changed lapsed
+one). Two checks are new: the webhook itself (the handler compiled from its
+source with Vercel's `export` keyword off, since plain Node can't load
+`export const config` beside `module.exports`): the 13 rpc parameters of a
+new subscription, each Stripe status, a change of plan, an older event, a
+deletion that keeps the tier and the customer, a second subscription, an
+App Store row left standing, and a write that failed answering 500 four
+ways (an error answer, a thrown request, the function missing before 025,
+no Supabase); and the sheet's App Store line, read from the source. The
+preview harness gained `--stripe app-store` (`scripts/preview/flags.mjs`,
+`socialFixture.mjs`, `shoot.mjs`'s help, its README;
+`scripts/check-preview-social.mjs` checks the answer), so the sheet can be
+shot: its fake status now carries `sources` and `appStoreConfigured`.
 
 ### 5.10 `backend/scripts/check-appstore.mjs`
 
@@ -3387,7 +3423,9 @@ union and slack vectors (15), order-proof merge (3), claim and owner rules
 idempotency and ordering (10), unclaimed purchases (3), session binding and
 stale JWS (7), Stripe with Apple (2), account token (3). The 80 the build
 added are listed in §5.10. The SQL vectors of §5.3 are the same boundaries;
-change both together.
+change both together. The Stripe side (§5.8: the status, the portal and the
+webhook over entitlement rows) is checked from the repo root:
+`node scripts/check-referrals.mjs` → `23 passed, 0 failed` (§5.9).
 
 ### 10.3 StoreKit Testing in Xcode (`TrackerTests/Store/AppStoreSupportTests.swift`)
 
@@ -3901,3 +3939,6 @@ the two `SupportWords` constants, which no test reads yet), and
 - 2026-11-22, §5.3: no statement changed. Two header comments did: item 5 names the claim as the one other write, and the last line says 016 cannot be run again after 025 (run here: it stops at its first `CREATE INDEX` with 42809, and carried on past every error it changes no relation, policy or grant). Applied again for this build in PGlite 0.5.17 (PostgreSQL 18.7), owned by a non-superuser, under two grant setups (Supabase's default grants for an exposed schema; USAGE only): §5.3's outcomes held in both, the view and `isActiveNow` agreed on 14 vectors read in one transaction, and the SQL function and `mergeEntitlement` agreed after each of 600 random events.
 - 2026-11-22, §5.10, §10.2: the built script runs 164 checks (145 without the Apple library), the listed 84 unchanged and 80 added; its last group needs the library, so "no Apple library" holds for the rest only.
 - 2026-11-22, §4.1, §5.5 (confirmed, not changed): with library 3.1.0 and a certificate chain made in the check script, the Production verifier answers `INVALID_ENVIRONMENT` to a Sandbox transaction and `INVALID_APP_IDENTIFIER` to a Sandbox notification, as §4.1 says. The embedded root is byte for byte Apple's download of 2026-11-22 (583 bytes, SHA-256 `63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179`); apple.com's certificate page prints no fingerprint to compare it with.
+- 2026-11-22, §5.8 `getSupporter`: the sketch took the customer for the billing portal from the first Stripe row that names one (`rows.find`), in whatever order the rows come back. A DID that subscribed twice has two Stripe rows, and two customers when Checkout made a new customer each time, so the portal could open the ended subscription's customer; 016's one row per DID held the customer of the latest event. Now `stripeCustomerOf`: the Stripe row active now, else the one changed last (the root `scripts/check-referrals.mjs`, "portal: the subscription that is active, not the one changed last").
+- 2026-11-22, §5.8 (additions, nothing the listing contradicted): `syncStripeEntitlement` takes the store as a second argument, reads `subscription.customer` as an id or an expanded object, takes `eventCreated` only as a positive number and writes nothing without a DID or a subscription id; `getSupporter` logs a failed read as the old one did; the webhook answers 200 and writes nothing for an event with no subscription id.
+- 2026-11-22, §5.9, §10.2: the root `scripts/check-referrals.mjs` as built (23 checks, 21 before): the stubs are held while a check runs (`liveStore()` asks for `./supabase` when it reads), and two checks were added, the Stripe webhook's handler and the sheet's App Store line. The preview harness gained `--stripe app-store` so that sheet can be shot. Run for this build, not committed: the built `status.js`, `create-portal-session.js` and `webhooks.js` over `sql/016` then `sql/025` in PGlite 0.5.17 (PostgreSQL 18.7) as `service_role` through a PostgREST stand-in, in §5.11's order and under both grant setups, 32 checks each: before 025 the status and the portal answer 503 and the webhook 500; after it the rows 016 held read as before (an active and a lapsed Stripe supporter, a hand-entered Patreon one), Stripe's retried events land on the backfilled row, an event older than the old table's last write is not applied, a second subscription is a second row, and cancelling Stripe leaves an App Store row and the public view's `active` standing. And the webhook with the real `stripe` 18.5.0 package: a payload signed with `generateTestHeaderString` is written with `event.created`, a wrong secret or a changed body is a 400.
