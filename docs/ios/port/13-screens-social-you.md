@@ -187,8 +187,9 @@ the web paths they serve:
   `…entry/…`): 11's record route resolves the handle (port of
   `hooks/useRecordUri.js#useRecordUriState` over
   `useResolvedDid.js#useResolvedActor`) and hands the challenge and activity
-  screens `uriStatus` (`.ready`, `.resolving`, `.missing`, `.offline`,
-  `.failed`) and `retryURI()`. While `.resolving` the screen shows its
+  screens 11's `RecordUriState` (`uri`, `status`: `.ready`, `.resolving`,
+  `.missing`, `.offline`, `.failed`, and `retry()`), the web's `uriStatus`
+  and `retryUri`. While `.resolving` the screen shows its
   loading state; `.missing`, `.offline` and `.failed` show `UnresolvedLink`
   (§1.4) instead of loading for ever.
 - **Signed out** (D-22, §1.5): the profile rows (its tabs and people
@@ -292,7 +293,8 @@ the web paths they serve:
   is read again by itself when `SyncState.online` turns true (each model
   observes the transition, not the value). A Try again that works moves
   VoiceOver focus to the screen's title (`AccessibilityFocusState`; the
-  port of `hooks/useRetryFocus.js`), never to nothing.
+  port of `hooks/useRetryFocus.js`, 11 §2.16's target rule), never to
+  nothing.
 - **Signed out**: `\.isSignedOut` (11). §1.5 lists what each public page in
   this slice drops; the store refuses every mutation with no account
   (`noAccount`, 02), so a control the view forgot still writes nothing.
@@ -307,9 +309,11 @@ the web paths they serve:
   the web keeps it focusable with `aria-disabled` and puts the reason in a
   line beside it (announced) or a toast when pressed. Port: an enabled
   control drawn in its disabled look, the reason as `.accessibilityHint` and
-  the visible line, and a press that posts the reason instead of acting;
-  never a bare `.disabled(true)` for an offline reason. "Needs a
-  connection" is said only offline.
+  the visible line, and a press that posts the reason instead of acting.
+  Where the web still disables a control outright with a visible line
+  beside it (Edit profile's picture buttons and Import, §15.2), port that
+  as it is: the line is the reason. Never a disabled control with no
+  reason. "Needs a connection" is said only offline.
 - **Now.** A minute clock (`MinuteClock`, the port of `useMinute`) drives
   "13 days left", "Yesterday 20:12", phase changes at midnight.
 
@@ -351,7 +355,7 @@ that brings the content back takes the line away: focus then goes to the
 screen's title (§1.3).
 
 **`UnresolvedLink`** (a record permalink whose handle didn't resolve; the
-words are the tracker page's, file 12's `MissingRecord`): `.missing` → title
+words are the tracker page's, file 12's `MissingRecordView`): `.missing` → title
 `No account has that handle`, message `The link may be mistyped, or the
 handle may have changed.`, and the caller's `action` (a way on); `.offline`
 → `This {what} needs a connection` / `It opens once you’re back online.`;
@@ -375,11 +379,11 @@ failed with nothing on this device, `store.status == .error`): `EmptyState`
 message `Your level and badges come from them. Check the connection and
 try again.` and a secondary `Try again` (busy `Loading`); offline `Your
 level and badges show once they load, when you’re back online.` and no
-button. Its retry is the screen's load retry (the port of
+button. Its retry is the screen's `LoadRetry` (11 §2.16, the port of
 `hooks/useLoadRetry.js`: registers with `LoadErrorCenter` while shown or
-busy, stays busy through `store.retrying`, re-announces a second failure,
-and moves focus on when the card goes), held by the screen so it outlives
-the card.
+busy, stays busy through `store.retrying`, re-announces a second failure
+by `attempt`, and moves focus on when the card goes), held by the screen
+so it outlives the card.
 
 **`NotLoadedNote`** (a settings sheet that makes a file from the account
 while the first load failed): a status line with the alert icon, online
@@ -462,10 +466,10 @@ detail is in each section):
 
 | Page | Drops | Keeps | Back (port of `nav.js#usePublicBack`, 11) |
 |---|---|---|---|
-| Profile (§5) | Follow (head and people lists), Report, Block, Invite to a challenge, Track this too and every tile menu, the cards' More and gate line | the head, counts (to the lists), Share (moved up beside More), More with only `Open on Bluesky`, the tabs, the cards read only | the root of a shared link: pushed it pops; cold on a phone `What is [App name]?` (a text link to the landing, no chevron, carrying the page so the landing's Sign in returns here); on iPad none (the bar's brand goes there) |
+| Profile (§5) | Follow (head and people lists), Report, Block, Invite to a challenge, Track this too and every tile menu, the cards' More and gate line | the head, counts (to the lists), Share (moved up beside More), More with only `Open on Bluesky`, the tabs, the cards read only | the root of a shared link: pushed it pops; cold on a phone `What is [App name]?` (a text link to the landing, no chevron, carrying the page so the landing's Sign in returns here; natively 11's leading toolbar text button that pushes the landing with `from`); on iPad none (the bar's brand goes there) |
 | People lists (§5.8) | every row's Follow | the rows | back to the profile (a public page), as signed in |
 | Challenge (§7) | Share (it posts), More, the foot (Invite, Join, the main action), the note field and `Join it to add a note.`, each note's More, every sheet | the band, Standings, Invited and the invite-only line, the notes | the root, as a profile; a challenge that can't be shown, and an unresolved handle, offer `What is [App name]?` in the card unless the back slot already is that link |
-| Check-in (§2.8) | Like (a figure), the reply field, the privacy sentence, More on the card and on every reply | the card, its replies, `No replies yet.` once the AppView is proven live | the owner's profile, labelled `Profile` (it replaces the page and then counts as the visit's first page); an unresolved handle has no owner: `What is [App name]?` in the card, as above |
+| Check-in (§2.8) | Like (a figure), the reply field, the privacy sentence, More on the card and on every reply | the card, its replies, `No replies yet.` once the AppView is proven live | the owner's profile, labelled `Profile` (the web replaces the page with it, then the visit's first page; natively 11 builds the stack `[profile, check-in]`, the back title `Profile`); an unresolved handle has no owner: `What is [App name]?` in the card, as above |
 
 Likes and replies are figures, not buttons (file 10's `FeedCard` read-only
 counts, read "4 likes", "2 replies"; nothing while unknown or 0). A
@@ -1061,7 +1065,7 @@ narrow column):
   navigation title.
 - Body, first that applies:
   - reached by a record permalink whose handle didn't resolve
-    (`uriStatus`, §1.2): `UnresolvedLink(status, retry: retryURI, what:
+    (`uriStatus`, §1.2): `UnresolvedLink(status, retry: RecordUriState.retry, what:
     "check-in")`, with, signed out and when no account has the handle, the
     action `What is [App name]?` (secondary sm → the landing) unless the
     back slot already is that link (a phone, opened cold); `.resolving` →
@@ -1071,9 +1075,9 @@ narrow column):
     action `Unblock` (secondary sm) → `unblockAccount(viewer, owner)` (§1.3).
   - blocked by them: `This check-in isn’t available` (live), `You and this
     account can’t see each other’s check-ins, likes or replies here.`
-  - the block read failed: offline → file 12's `MissingRecord(.offline)`
+  - the block read failed: offline → file 12's `MissingRecordView(why: .offline)`
     `This check-in needs a connection` / `It opens once you’re back
-    online.`; online → `MissingRecord(.failed)` `This check-in didn’t load`
+    online.`; online → `MissingRecordView(why: .failed)` `This check-in didn’t load`
     with its default line `The server didn’t answer. Check the connection
     and try again.` and Try again → `blockedBy.retry()` (busy while
     `blockedBy.busy`).
@@ -1084,12 +1088,12 @@ narrow column):
     `ModerationController` (no More) and the card reads only (§2.6).
   - loading: `LoadingRegion` `Loading the check-in` with three skeleton
     lines.
-  - the cold read failed: offline → `MissingRecord(.offline)` `This
+  - the cold read failed: offline → `MissingRecordView(why: .offline)` `This
     check-in needs a connection` / `It opens once you’re back online.`;
-    online → `MissingRecord(.failed)` `This check-in didn’t load` / `Its
+    online → `MissingRecordView(why: .failed)` `This check-in didn’t load` / `Its
     owner’s server didn’t answer. Try again in a moment.` with Try again →
     `retry()` (busy while `busy`).
-  - otherwise (an answer without it): `MissingRecord(.gone)` `This
+  - otherwise (an answer without it): `MissingRecordView(why: .gone)` `This
     check-in is gone` / `It may have been deleted, or the link is wrong.`
     (announced: it follows a loading state).
 - Signed out no moderation sheets are mounted. The web also titles the
@@ -2280,7 +2284,7 @@ the record is read; `join: true` opens the join sheet once, if you can join
 `.known` (you may be in it already), never signed out.
 
 A record permalink whose handle didn't resolve (§1.2): the state page
-(title `Challenge`) with `UnresolvedLink(status, retry: retryURI, what:
+(title `Challenge`) with `UnresolvedLink(status, retry: RecordUriState.retry, what:
 "challenge")`, its action when no account has the handle: signed in
 `Groups and challenges` (secondary sm → `.groups`), signed out `What is
 [App name]?` (secondary sm → the landing) unless the back slot already is
@@ -3949,7 +3953,7 @@ whole of them (`ownRecordsState == .known`):
   partial, nothing on this device): `EmptyState` (alert icon, announced,
   re-announced on a second failure) `Your blocks didn’t load`, online
   `Check the connection and try again.` with a secondary `Try again` (busy
-  `Loading`; the screen's load retry, §1.4's `LoadFailed` mechanics: the
+  `Loading`; the screen's `LoadRetry`, §1.4's `LoadFailed` mechanics: the
   app's toast stands aside while it shows, and when a Try again lands focus
   goes to the title), offline `They load when you’re back online.` and no
   button.
@@ -4399,7 +4403,7 @@ Per section:
   `You/YouFollowsModel`, `LoadFailed`; `Settings/AgentSheet`,
   `NotLoadedNote`.
 - **§1.2**: Notifications' web back now `useYouBack('you')`; record
-  permalinks hand `uriStatus`/`retryURI` (`useRecordUriState` over
+  permalinks hand 11's `RecordUriState` (`useRecordUriState` over
   `useResolvedActor`); which routes are public signed out.
 - **§1.3**: blocks rewritten over `loadBlockEdges` (`blockEdges` cache,
   `blockedBy`'s `{ known, blocked, iBlocked, failed, busy, retry }`,
