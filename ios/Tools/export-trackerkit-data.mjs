@@ -28,7 +28,9 @@
  * What register() is handed:
  *   fixture(name, build, opts)     → Tests/TrackerKitTests/Fixtures/<name>.json
  *   resource(name, build, opts)    → Sources/TrackerKit/Resources/<name>.json
- *   appPreview(name, build, opts)  → ios/Tracker/Resources/Preview/<name>.json
+ *   appPreview(name, build, opts)  → ios/Tracker/Resources/Preview/<name>.json; `name` starts
+ *                                    with "fixture-", because the app's Release build leaves
+ *                                    out fixture-*.json and nothing else in that folder
  *   load(path)                     → import() of a file by its path from the repo root
  *   atClock(moment, fn)            → fn's answer, with the global clock pinned for as long as it runs
  *   fail(message)                  → stop this output with a message (no stack trace)
@@ -89,6 +91,10 @@ const fail = (message) => {
 function register(entry) {
   const { module, dest, name, build, zone = LONDON, locale = 'en_US', depth = 2 } = entry
   if (!/^[a-z0-9][A-Za-z0-9.-]*$/.test(String(name))) fail(`"${name}" is not a file name (letters, digits, dots and dashes)`)
+  // ios/Tracker is a synchronized folder, so every file under it is bundled.
+  // Release leaves out fixture-*.json by name (ios/project.yml, 00 §1.3
+  // edit 8); a preview file with any other name would ship.
+  if (dest === 'appPreview' && !name.startsWith('fixture-')) fail(`appPreview "${name}" would ship in Release: start its name with "fixture-" (ios/project.yml leaves out fixture-*.json)`)
   if (typeof build !== 'function') fail(`${name} has no build function`)
   if (!/^[a-z]{2}_[A-Z]{2}$/.test(locale)) fail(`${name}: locale "${locale}" should read like en_US`)
   if (!Number.isInteger(depth) || depth < 0) fail(`${name}: depth should be a whole number`)

@@ -494,7 +494,7 @@
     "value": {
       "$type": "to.atpota.tracker.preferences",
       "hand": "right",
-      "theme": "light",
+      "theme": "system",
       "scheme": "sky",
       "uiStyle": "default",
       "navOrder": ["insights","challenges","feed","profile","trackers"],

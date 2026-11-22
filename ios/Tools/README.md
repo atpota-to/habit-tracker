@@ -66,6 +66,22 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/models.mjs` | `models-fixture.json` |
 | `trackerkit-data/landing.mjs` | `landing-weeks-london.json` |
 
+**The app's preview file.** `ios/Tracker/Resources/Preview/fixture-snapshot.json`
+is the snapshot of the default (`artboard`) account and nothing else, so it
+decodes as a `StoreSnapshot` (00 §3.15). It is built at 20:20 on 18 October
+2026 in Europe/London (`2026-10-18T19:20:00.000Z`), the moment and zone
+`PreviewFixture` pins. Its `preferences.theme` is `system`, where the
+harness's default is `light`: the loaded record wins over the device's
+appearance (10 §3.6), so a `#Preview` or a `-fixture` run can be seen in
+light and in dark. It holds no device state. A check-in's clock times and
+Later stay on the device (D-1); they are `device` in the test fixtures.
+
+A preview that needs them, or another variant, adds an `appPreview` output
+to `trackerkit-data/preview.mjs`. Its name starts with `fixture-`: the app's
+folder is synchronized, so every file in it is bundled, and `ios/project.yml`
+leaves `fixture-*.json` out of Release (00 §1.3 edit 8). The tool refuses
+any other name.
+
 ## models-fixture.mjs
 
 Lines 95 to 305 of `scripts/check-tracker-models.mjs`, copied verbatim: the

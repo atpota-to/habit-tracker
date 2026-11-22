@@ -7,10 +7,11 @@
 //     variant, snapshot, storage, device } } }
 // `built` is the local wall-clock time buildFixture was given, `now` the same
 // moment as an ISO instant, `variant` the name fixture.mjs gives it (the
-// default is 'artboard'). `snapshot` holds exactly trackerStore.persist()'s
-// keys; `storage` is the device's localStorage (key → JSON string) and
-// `device` the same values parsed. The repo rows (`records`) are left out:
-// every bench reads the snapshot.
+// default is 'artboard'). `snapshot` holds trackerStore.persist()'s keys
+// except `known` (absent, so no singleton slice is marked confirmed);
+// `storage` is the device's localStorage (key → JSON string) and `device`
+// the same values parsed. The repo rows (`records`) are left out: every
+// bench reads the snapshot.
 
 // zone tag, built, variants. To read another state in a test, add it here.
 const SETS = [
@@ -59,14 +60,20 @@ export default function register({ fixture, appPreview, load, LONDON, UTC }) {
 
   // ios/Tracker/Resources/Preview/fixture-snapshot.json (00 §3.15): the
   // default account's snapshot and nothing else, so it decodes as a
-  // StoreSnapshot. Built at the artboards' moment in London (19:20Z), the
-  // same value as preview-london-2026-10-18T2020's `artboard` snapshot;
+  // StoreSnapshot. Built at the artboards' moment in London (19:20Z);
   // PreviewFixture pins its clock and calendar to that moment and zone.
+  // It is preview-london-2026-10-18T2020's `artboard` snapshot but for
+  // `preferences.theme`: 'system' here, where fixture.mjs defaults to
+  // 'light'. The loaded record wins over the device's appearance (10 §3.6),
+  // so a light record would hold every #Preview and `-fixture` run in light.
+  // It carries no device state (the check-in clock times and Later, D-1):
+  // those are `device` in the test fixtures above. A preview that needs
+  // them adds an appPreview output for them here.
   appPreview(
     'fixture-snapshot',
     async () => {
       const { buildFixture, PREVIEW_DID, ARTBOARD_NOW } = await load('scripts/preview/fixture.mjs')
-      return buildFixture(PREVIEW_DID, new Date(ARTBOARD_NOW)).snapshot
+      return buildFixture(PREVIEW_DID, new Date(ARTBOARD_NOW), { theme: 'system' }).snapshot
     },
     { zone: LONDON, depth: 3 },
   )

@@ -2,14 +2,19 @@
 
 Every `.json` here is written by `ios/Tools/export-trackerkit-data.mjs` from
 the web app's own JS (00 C-57, 05 §4.2 step 0). Never edit one, and never
-add one by hand. To change or add a fixture, change the tool
-(`ios/Tools/README.md` says how), run it from the repo root and commit what
-changes:
+add one by hand. A fixture's content changes when the JS it was built from
+changes; to add one, add an exporter to the tool (`ios/Tools/README.md` says
+how). Either way, run the tool from the repo root and commit what changes:
 
 ```sh
 node ios/Tools/export-trackerkit-data.mjs
 node ios/Tools/export-trackerkit-data.mjs --check   # exit 1 if a file here is missing, stale or not the tool's
 ```
+
+Run it after any change under `src/constants/`, `src/utils/` or
+`scripts/preview/`, or to the fixture at the top of
+`scripts/check-tracker-models.mjs`. Until then the Swift tests pass against
+the old JSON; `--check` tells.
 
 The package copies this folder as it is (`.copy("Fixtures")`, 00 §1.2), so a
 test finds a file with
@@ -30,8 +35,10 @@ build moment:
 ```
 
 `built` is the local time `buildFixture` was given and `now` the same moment
-as an instant. `snapshot` has exactly the keys `trackerStore.persist()`
-writes (02 `StoreSnapshot`). `storage` is this device's localStorage, key to
+as an instant. `snapshot` has the keys `trackerStore.persist()` writes (02
+`StoreSnapshot`) except `known`: 17 of the 18. `known` is absent, so no
+singleton slice is marked confirmed, and a test of `persist()`'s key set
+(02 §5.21) adds it to these. `storage` is this device's localStorage, key to
 JSON string (the check-in times, and Later when there is one); `device` is
 the same, parsed. The default variant is `artboard`.
 
