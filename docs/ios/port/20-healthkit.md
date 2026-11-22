@@ -1126,7 +1126,7 @@ What surrounds the diff follows `syncConnectedTracker` at web `71efad6` (unchang
 - **Signed out, nothing runs.** With no account the pass returns before it reads Health or derives
   anything (`if (!agent || !did) return { ok: false }`); every store mutation also refuses with no
   account before any optimistic change (02 §1.19, `noAccount`). Sign-out stops the observers and
-  background delivery first (C-47), so a wake that still arrives finds no account and writes nothing.
+  background delivery (C-47), so a wake that still arrives finds no account and writes nothing.
 - **The tracker must still be there.** The pass checks the tracker is still in the store after reading
   the source and again before enqueuing, so a tracker deleted meanwhile gets no entries (its entry
   deletes are already queued, and puts on the same deterministic rkeys would resurrect them). A new
@@ -1162,8 +1162,8 @@ take over with one tap. Keep this device-local (UserDefaults), not in the record
 ## 8. Privacy and App Review: decide before building
 
 **Decided since this section was written.** The owner decided I-12 on 2026-10-20: a clear opt-in flow,
-specified in `25-health-opt-in.md`, which supersedes the recommended design below (items 1 to 3) and
-keeps this section's quotes (25 §11.2; 00 §8 records it). It is an iOS decision, so the web's
+specified in `25-health-opt-in.md`, which supersedes the recommended design below and keeps this
+section's quotes (25 §11.2; 00 §8 records it). It is an iOS decision, so the web's
 `docs/design/decisions.md` (D-1 to D-23) does not carry it. D-8 (2026-10-20) fixed the words of
 `SpaceCopy.notEncrypted` for both apps (00 I-1).
 
@@ -1508,7 +1508,7 @@ Read against the web at `71efad6` (PRs #158 to #164) with `git diff
   refused for good (`state.refused`, #158); a refused entry put is reverted
   with the store's dropped-write toast and derived again on the next pass.
 - §0 item 6 and §8: I-12 is decided (25 supersedes the recommended
-  default; 00 §8); the instruction to add it to the web's
+  design; 00 §8); the instruction to add it to the web's
   `docs/design/decisions.md` is gone, since that file holds only the web's
   D-1 to D-23; D-8 (decided 2026-10-20) fixed `SpaceCopy.notEncrypted`'s
   words (00 I-1). §8 keeps its quotes.

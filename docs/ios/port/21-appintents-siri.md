@@ -509,10 +509,12 @@ checks first rather than read one as success: with no signed-in DID (the
 store's, or in a process outside the app the widget snapshot's `did`),
 `trackers()`, `trackers(ids:)`, `folders()` and `checkIns()` answer `[]`, so
 Siri, Shortcuts and every picker offer nothing, and every other member
-throws `IntentFailure.signedOut` (§7) before it touches the store. Sign-out
+throws before it touches the store, which the intents surface as
+`IntentFailure.signedOut` (§7). Sign-out
 resets the store, so the next widget snapshot the writer builds has `did:
 nil` and no trackers (00 §3.17), the clock mirror is written `nil`, the Live
-Activity ends (`reconcile(with: nil)`, §11.2), donations are deleted (§9)
+Activity ends (`TimerActivityController.reconcile` with no clock, §11.2),
+donations are deleted (§9)
 and the Spotlight index loses the account's trackers (§6.4). A request
 already in the inbox when the app drains it signed out replays through a
 store action that refuses it (00 C-16), so it writes nothing.
@@ -2627,8 +2629,8 @@ and the app's name; Apple's APIs were not re-researched.
 - §3.5: two new paragraphs. *Signed out*: the store refuses every mutation
   with no account before any optimistic change (web `trackerStore.js`, 49
   `noAccount()` guards, #159; 02 §1.19), so the service answers empty
-  entity lists and throws `IntentFailure.signedOut` from every other member
-  rather than read a refusal as a write; what sign-out empties (the widget
+  entity lists and every other member throws (surfaced as
+  `IntentFailure.signedOut`) rather than read a refusal as a write; what sign-out empties (the widget
   snapshot's `did`, the clock mirror, the Live Activity, donations,
   Spotlight); an inbox request replayed signed out writes nothing. *A write
   the server refuses later*: the dialog reports the local write; a 4xx the

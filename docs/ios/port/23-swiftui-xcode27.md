@@ -1638,7 +1638,8 @@ Verified API surface:
   search tab, so neither role is needed.
 - `tabViewBottomAccessory(content:)` **[V26]** and `tabViewBottomAccessory(isEnabled:content:)`
   (iOS **26.1**, fine with a 27.0 target) **[V doc]**, plus `TabViewBottomAccessoryPlacement`
-  **[V26]**. This could host the running-clock strip (CLAUDE.md "ClockStrip") above the tab bar.
+  **[V26]**. This could host the running-clock strip above the tab bar (the web's
+  `app/RunningClock.jsx`, which sits there on a phone).
 - **27 pitfall:** never set `place` to a tab that is not currently in the `TabView`. It may
   crash **[RN]**.
 - Concept D's spec (§4) switches to a sidebar at 1000 pt. `.sidebarAdaptable` follows the
@@ -1665,10 +1666,15 @@ extension View {
 
 - `navigationDestination(for:destination:)` and `navigationDestination(item:destination:)`
   (`Binding<D?>`, `D: Hashable`) **[Vold]**. Declare destinations on the stack root, not inside lazy containers.
-- Zoom transition from a card into the check-in (FocusLayout):
-  `.matchedTransitionSource(id: card.id, in: ns)` on the source, and
-  `.navigationTransition(.zoom(sourceID: card.id, in: ns))` on the destination or the
-  `fullScreenCover` content **[Vold, iOS 18]**.
+- **How screens move** is now fixed by the web (spec §3.5 since P7.4,
+  `app/pageTransition.js#transitionFor`, drawn with the View Transitions API, which is not
+  ported): a page further in is a `NavigationStack` push and Back its pop, a flow rises from
+  the bottom and falls away (the `fullScreenCover`'s own presentation), another place is the
+  `TabView`'s switch and never a slide, and the same screen doesn't move. 10 §5.5 maps every
+  kind and owns the step slide. So no zoom transition from a card into the check-in: the
+  zoom APIs (`.matchedTransitionSource(id:in:)` on the source,
+  `.navigationTransition(.zoom(sourceID:in:))` on the destination **[Vold, iOS 18]**) would
+  draw a second motion for what the web draws as a rise.
 - `NavigationView` and `navigationBarTitle(_:)` are deprecated (27.2 SDK). Use
   `NavigationStack` / `NavigationSplitView` and `navigationTitle(_:)` **[V doc]**.
 
@@ -1735,6 +1741,9 @@ struct SheetHost: View {
 }
 ```
 
+- The `.newTracker` case only illustrates `.presentationSizing(.page)`. New tracker is a flow:
+  11 §1.2 presents it as a `FlowRoute` in a `fullScreenCover`, which is the rise and fall
+  spec §3.5 gives every flow (10 §5.5).
 - `PresentationDetent`: `.medium`, `.large`, `.fraction(_:)`, `.height(_:)`, `.custom(_:)`;
   `presentationDetents(_:selection:)` takes a `Binding<PresentationDetent>` **[Vold]**.
 - iOS 26 sheets render as Liquid Glass at partial detents. Don't set
@@ -2022,8 +2031,14 @@ struct SwiftUIWebAuthenticator: WebAuthenticator {
   option and would need `com.apple.developer.associated-domains` plus a hosted AASA file
   (the exact service prefix to use for this is **[?]**).
 - A custom callback scheme used only by `ASWebAuthenticationSession` does not need
-  `CFBundleURLTypes` **[?]**. Register it anyway only if deep links (`tracker://…` from
-  outside) are wanted.
+  `CFBundleURLTypes` **[?]**. Don't register it (00 C-15): with no URL type, only the
+  `ASWebAuthenticationSession` that started the sign-in receives the callback, which is
+  the native form of the protection the web added in P6.19 (it takes a returned
+  `?session=&did=` only with the one-time `?signin=` nonce it wrote before leaving,
+  `oauth-client-backend.js#claimPendingSignIn`), and every other URL the app receives (a
+  universal link, a user activity) has `session`, `did`, `signin` and `error` stripped
+  unread, as the web's `CALLBACK_PARAMS` (00 I-10, 03 §2.5). Deep links come through
+  universal links (I-7), not the custom scheme.
 - Concurrency: `WebAuthenticationSession` is a `@MainActor` struct. Call it from a MainActor
   `Task`; don't pass it into `@concurrent` code.
 
@@ -2481,3 +2496,40 @@ the Charts `_ConditionalContent` 27.0 note; the Simulator-signing fallback.
 - The order of `ReorderDifference.sources` is undocumented.
 - XcodeGen does not check that a referenced package product exists; a missing
   `TrackerIntents` product would only fail in Xcode's package resolution.
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Read against the web at `71efad6` (PRs #158 to #164). This file is a
+toolchain and API reference, so only the places where it leans on the web
+were checked; no Apple API was re-researched and no tag changed.
+
+**Changed.**
+
+- §6.2: the running clock is the web's `app/RunningClock.jsx`; the
+  CLAUDE.md name "ClockStrip" it cited is gone from CLAUDE.md (P7.1).
+- §6.3: the zoom transition into the check-in is withdrawn. Since P7.4 the
+  web gives every route change a kind (spec §3.5,
+  `app/pageTransition.js#transitionFor`): a push, its pop, a flow rising
+  and falling, a crossfade between places, no motion on the same screen.
+  The native presentations draw those as they are, and 10 §5.5 maps each
+  kind; the View Transitions API itself is not ported.
+- §6.5: New tracker is a flow (11 §1.2's `FlowRoute` cover), so the
+  `.page`-sized sheet in the example only illustrates the modifier.
+- §6.9: the custom callback scheme is never registered (00 C-15), the
+  native counterpart of the web's one-time `?signin=` nonce (P6.19,
+  `oauth-client-backend.js#claimPendingSignIn`, `CALLBACK_PARAMS`); deep
+  links are universal links (I-7).
+
+**Checked and unchanged.** `src/ui/tokens.css` (§6.13's source for 10's
+generated colours) changed only by adding `--shadow-page` (light `.12`,
+dark `.45`) and the motion tokens (`--dur-rise`, `--dur-sink`,
+`--dur-push`, `--dur-step`, `--dur-tab`, `--ease-settle`, and new words
+for `--dur-sheet`); no colour token changed, so §6.13 and the contrast test
+it feeds stand, and the new tokens are 10 §5.5's. spec §4's 1000px sidebar
+breakpoint (§6.2) is unchanged. CLAUDE.md still says status is never a
+colour (§6.6) and that images are downscaled to a JPEG of at most 2048px
+and 1 MB (§6.10). The web's launch update gate and "Updating the app"
+(#164) and the iOS-PWA viewport fix (#160) are web mechanisms with no
+counterpart here (the App Store updates the app; the native tab bar is
+system chrome). Nothing in this file quotes app copy, `notEncrypted` or
+the app's name.

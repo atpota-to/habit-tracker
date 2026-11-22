@@ -67,12 +67,14 @@ Conventions (as in file 11):
   `{h1 as a reader hears it} · [App name]`) is not ported; its words are the
   screen's navigation title or the h1's accessibility label, as each section
   says.
-- No text field takes focus on open and raises the keyboard unless a tap
-  brought it into being (the web's `utils/mobileAutofocus.js` blurs a
-  keyboard field focused on mount on a touch device, and every iOS device is
-  one). Where this file says a field is "focused on open", it is one the
-  web marks `data-tap-focus` (the board name, a new condition's Field);
-  every other sheet opens with VoiceOver on its title.
+- No text field takes focus on open and raises the keyboard unless the
+  person's own tap brought it into being (the web's
+  `utils/mobileAutofocus.js` blurs a keyboard field focused on mount on a
+  touch device, and every iOS device is one; a field the web marks
+  `data-tap-focus` is the exception: the board name, a new condition's
+  Field). A sheet whose first field the web doesn't mark (the folder name,
+  WhoSheet's opponent) opens with VoiceOver on its title; a field a tap
+  opens in place (the Trackers search, a new quick pick) takes focus.
 - Every screen works at Dynamic Type up to AX5 (rows stack past
   `.accessibility1`; `ViewThatFits` for the foot), in light and dark, and
   with Reduce Motion.
@@ -293,10 +295,11 @@ never read as none or gone: the reason comes from 05's
 `.gone`), over the store's `status`, `loadedAt` and `settledAt`.
 
 **`LoadNotice`** (TrackerKit value, `Util/Trackers/LoadNotice.swift`, port of
-the pure `loadNotice` the JSX exports): `LoadNotice.make(status:loadedAt:
-settledAt:total:online:stale:) -> LoadNotice?` with `text`, `retry: Bool`,
-`offline: Bool`; `stale` defaults to `These may be out of date. The server
-didn’t answer.`
+the pure `loadNotice` the JSX exports): `LoadNotice.make(_ facts:
+LoadFacts, total: Int, online: Bool, stale: String = …) -> LoadNotice?`
+over 05's `LoadFacts` (the store's `status`, `loadedAt`, `settledAt`), with
+`text`, `retry: Bool`, `offline: Bool`; `stale` defaults to `These may be
+out of date. The server didn’t answer.`
 
 - `total == 0` → nil (the screen's own empty or failed card says it).
 - `status == .error` (the first load failed, but trackers were made since):
@@ -390,9 +393,9 @@ Top to bottom, 16 pt gutters:
    label `View`, items `List`, `Board`; the current one `.isSelected`).
    Under it, the **load line** (`LoadNoticeView`, §1.5) over the list it
    didn't stop, its icon in line with the rows' text (20 pt above, 16
-   below): `LoadNotice.make(store, total: live + archived, online:)` with
-   the default `stale` words. Not drawn while a §2.7 state replaces the
-   list.
+   below): `LoadNotice.make(store's LoadFacts, total: live + archived,
+   online:)` with the default `stale` words. Not drawn while a §2.7 state
+   replaces the list.
 4. **Tools row**: left, the count (13/18 at 600 `dim`, an announced status):
    `{n} tracker` / `{n} trackers`, or while searching `{n} match` /
    `{n} matches` (the count of matching trackers plus matching archived
@@ -1179,7 +1182,7 @@ never starts):
 | not in the store, yours, `.offline` | **Not on this device** (announced): title `This tracker isn’t on this device yet`, message `It needs a connection to load. It will open once you are back online.`, with `All trackers` |
 | not in the store, yours, `.failed` (the load came back failed or partial) | **Didn't load** (announced): title `This tracker didn’t load`, `FAILED_LINE`, Try again (the store's refresh), then `All trackers` |
 | not in the store, yours, `.wait` | Skeleton |
-| `suffix == .history` | **History page** (§7.5) |
+| `suffix == .history` | **History page** (below; its list is §7.5's `FullHistoryView`) |
 | else | `TrackerPageView` |
 
 Every state but the skeleton is a sub-page titled `Tracker` with the way
@@ -2057,14 +2060,17 @@ looks in the store (it never starts without an account) and draws, for
   page shows it, else `Tracker` (the web's tab `{name} · [App name]` /
   `Tracker · [App name]`).
 
-**Back** (11's port of `nav.js#usePublicBack`, with the owner's profile as
-the parent `{ profile(did), "Profile" }`): pushed from another public page,
-Back pops; opened cold, the owner's profile replaces the page (`Profile`),
-and that profile then counts as the visit's first page. With no account
-behind a handle there is no parent: on a phone the back slot is the
-landing's link `What is [App name]?` (a text link, no chevron, carrying
-this address so the landing's Sign in still returns here); on iPad none
-(the bar's brand goes to the landing). Never Friends, Groups or Trackers.
+**Back** (`nav.js#usePublicBack` with the owner's profile as the parent
+`{ profilePath(did), "Profile" }`; the native mapping is 11 §2.15's): the
+web pops when pushed from another public page, and opened cold the owner's
+profile replaces the page (`Profile`) and then counts as the visit's first
+page. Natively a received link to a tracker builds the stack `[the owner's
+profile, the tracker]`, so the system back pops to the profile with the
+back title `Profile`. With no account behind a handle there is no parent:
+at the stack's root the leading item is, on iPhone, `What is [App name]?`
+(a plain text button to the landing that carries this address, so the
+landing's Sign in still returns here), on iPad nothing (the banner's
+brand). Never Friends, Groups or Trackers.
 
 **The page** is §9.3 with everything that needs an account dropped:
 
@@ -3131,7 +3137,7 @@ projects, games), `check-journalboard.mjs` (journal, dashboards),
 | `Trackers/BoardTiles.swift` | `utils/boardTiles.js` | `boardWeek`, `tileModel` (kind, value, unit, meta, metaShort, note, deskNote, caption, chart props, action, summary, compact), `rowReading`; the day letters and long names |
 | `Trackers/TrackerPage.swift` | `utils/trackerPage.js` | `visibilityOf`, `inSpace`, `sourceName`, `goalRowWords`, `askedIn`, `foreignCopy`, `listWords`, `latestPerDay`, `goalScopeOf`, `scopeWords`, `heroModel`, `monthModel` (+ `monthMeta`; `""` when nothing was ever logged), `shiftMonth`, `weekStats`, `rowWords`, `historyItems` (each item now also carries `at`), `mainAction`; and, at HEAD, `missingState` (`MissingState`: `.wait`, `.offline`, `.failed`, `.gone`) and `remoteReadFailure` (`.missing` / `.failed`), both 05's |
 | `Trackers/OwnRecords.swift` (05, `Util/Trackers/OwnRecords.swift`) | `utils/ownRecords.js` | `ownRecordsState(store, online:)` → `.known`, `.wait`, `.offline`, `.failed` (§9.3's Track this too) |
-| `Trackers/LoadNotice.swift` (12, `Util/Trackers/LoadNotice.swift`) | `screens/shared/LoadNotice.jsx#loadNotice` | `LoadNotice.make(status:loadedAt:settledAt:total:online:stale:) -> LoadNotice?` (§1.5, with its vectors) |
+| `Trackers/LoadNotice.swift` (12, `Util/Trackers/LoadNotice.swift`) | `screens/shared/LoadNotice.jsx#loadNotice` | `LoadNotice.make(_:total:online:stale:) -> LoadNotice?` over 05's `LoadFacts` (§1.5, with its vectors) |
 | `Trackers/TrackerPageLog.swift` | `utils/trackerPageLog.js` (shared with the log sheet, file 11) | `refusalFor`, `loggableTrackers`, `logDateFor`, `presetWrite`, `logLabel`, `privacyFor`, `longDay` |
 | `Trackers/EntryActions.swift` | `utils/entryActions.js` | `editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `deleteEntry` (an entry with photos is refused, `false` and nothing written, unless a confirm is passed and answers true; store calls injected as a `@MainActor protocol EntryDeleteActions` (05's name; `TrackerStore` is `@MainActor`, so a nonisolated protocol would not let it conform under Swift 6 strict concurrency); the photo confirm as a `@MainActor (Int) async -> Bool` closure; the toast as `(String, ToastKind, ttl, ToastAction?) -> Void`; it toasts `Entry deleted` (info, 6 s, `Undo` → `restoreEntry`) or, with photos and no Undo, `Entry and its photo deleted` / `Entry and its {n} photos deleted` (info, default ttl); a number entry is cleared by date (`clearDay(t, date)`), every other by rkey), `liveEntryFor`, `readingOf` |
 | `Time/TimeTracking.swift`, `Time/Clock.swift` | `utils/timeTracking.js`, `utils/clock.js`, the clock toasts of `useTrackerClock`/`useArmedClock` | `weekEntries`, `weekByCategory`, `todaySessions`, `clockModel`, `stopWords`, `categoryChoices`, `startCategory`, `segmentsFit`, `liveConflicts`, `conflictChoice`, `categoryIssues`, `renameCategory`, `removeCategory`, `restoreCategory`, `moveCategory`, `canAddCategory`, `NO_CATEGORY`; `elapsedSeconds`, `timeTrackers`, `armedClockTracker`, `LastClockStore` (per DID), `lastCategoryFor`, `ClockWords.stopped/startedOver` |
@@ -3441,3 +3447,190 @@ leak refusals) and `src/ui/tokens.css`.
 - The web marks several copy strings with straight apostrophes (§12.3 item
   2); this file prints them as the web does. The normalisation decision is
   still the owner's.
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Read against `git diff 80b1978 HEAD` of `src/screens/{trackers,tracker,create,boards,shared}`
+(34 files), the hooks they use that changed (`useDashboardBoard`,
+`useRecordUri`, `useRemoteRecord`, `useSpaceRecord`, `useTrackerSettings`,
+and as consumers `useOwnRecords`, `useSignedOut`, `useLoadRetry`,
+`useResolvedDid`, `useBlockedBy` in `useChallengeBlocks`,
+`useDocumentTitle`), the utils behind them (`trackerPage`, `ownRecords`,
+`entryActions`, `oneTap`, `dashboard`, `shareBoard`, `trackerForm`,
+`spacesView`, `readings`, `mobileAutofocus`), `state/loadErrorStore.js`,
+`state/toastStore.js`, the store's refused-write and no-account parts,
+`app/nav.js` (`publicPageOf`, `usePublicBack`, `isPushed`),
+`app/gate.js#signedOutView`, `app/pageTransition.js`, the `src/ui`
+primitives these screens draw (`Tile`, `TrackerRow`, `StepList`,
+`FocusBar`, `Section`, `Sheet`, `SolidHero`), `docs/design/spec.md` §3.5,
+§6 "Signed-out public pages", §8 and §10 item 5, and the plan's session
+rows for #158 to #164. Vectors were recomputed with Node 22 over the JS at
+HEAD (scratch scripts outside the repo, the check scripts' pinned clock and
+fixture at 18 Oct 2026 20:20 UTC); `loadNotice` lives in a JSX file, so its
+function body was read out of `LoadNotice.jsx` and run as is.
+
+**Changed, by section:**
+
+- Scope table, Read with, Contents: added `TrackerSkeleton.jsx`,
+  `focusRow.js`, `screens/shared/LoadNotice.jsx` and `MissingRecord.jsx`
+  (`Tracker/Screens/Shared/`, this file's), the consumer hooks, D-22, and
+  D-8 as decided.
+- Conventions: a control's label starts with its visible words (spec §8,
+  WCAG 2.5.3); page titles become navigation titles (the tab title is not
+  ported); no field takes focus on open unless a tap made it
+  (`mobileAutofocus`); a toast with an action stays at least 8 s and holds
+  under focus (`toastStore.ACTION_TTL`, `holdToast`).
+- §1.1: `Shared/LoadNoticeView.swift`, `Shared/MissingRecordView.swift`,
+  `Tracker/TrackerSkeleton.swift`, `Tracker/RemoteTrackerViewModel.swift`;
+  `TrackerRouteView`'s states; the view model list points at 00 §5's
+  canonical names.
+- §1.2: a handle that doesn't resolve (11's `RecordUriState`, port of
+  `useRecordUriState`); the made toast riding to the new page
+  (`madeState`, as a one-shot route hint); which tracker routes are public
+  signed out (`publicPageOf`, `signedOutView`).
+- §1.5 (new): `LoadNotice` (pure, with vectors), `LoadNoticeView`,
+  `MissingRecordView`, `TryAgainButton` (busy `Loading again`, through
+  `store.retrying`, focus to the title when replaced), `.refusedCard`
+  (`useRefusedCard` over 02's `claimRefused`), and `LoadErrorCenter`
+  registration (`useLoadErrorCard`).
+- §2.2, §2.7, §2.8: the load line under the switch; the failed-first-load
+  card only with nothing at all (`status == .error && total == 0`), new
+  words and icons (`Your trackers didn’t load`, `Check the connection and
+  try again.` / `They load when you’re back online.`), Try again busy
+  through the store's retry; the phone's no-trackers card offers only
+  `Show me ideas`; every tracker archived (`Your tracker is archived` /
+  `Every tracker is archived`, `Unarchive one to log it again, or make a
+  new one.`, Archived open). Source `Trackers.jsx#ListState`.
+- §2.5: the toggle's label is now one, `{name} done today`, with the
+  pressed state carrying done (`oneTap.js`); a project's or game's `Open`
+  is hidden from VoiceOver and the keyboard, as its href is the row's own
+  (`ui/TrackerRow.jsx`); two-line name and reading. Vectors recomputed.
+- §3.2: the folder name field does not take focus on open on iOS (it has
+  no `data-tap-focus`).
+- §4.2, §4.4, §4.5, §4.7: the load line on the board; with every tracker
+  archived only the board picker (no week, group or New board) and the
+  card `Your tracker is archived` / `Every tracker is archived`, `Unarchive
+  one to see it here.`, `See it in the list` / `See them in the list`; a
+  linked board's pending states (`Loading the board` with tile skeletons,
+  `This board isn’t on this device yet`, `This board didn’t load`, `Show
+  your trackers`; `Board.jsx#BoardPending`); a tile's link named by the
+  tracker (iPad `{name}. Show in the panel`), its figures read once
+  (`BoardTile.jsx`); `summary` no longer read.
+- §5.1: a linked board falls back only on `missingState == .gone`
+  (`useDashboardBoard`'s `pending`); `widgetTile` and the share payloads
+  take `now`.
+- §5.3: a full board's `Add a chart` holds and toasts `A board holds 100
+  charts. Remove one to add another.` (`DashboardView.jsx`).
+- §5.4: a chart tile's link `{heading}. Open {name}` only when the heading
+  differs (`WidgetTile.jsx`); the calendar's alt drops `, the most 1 … in a
+  day` (`dashboard.js`), with vectors.
+- §5.6: the archived words when nothing can be charted
+  (`archivedChartable`) and a foot with only Cancel; the save error is
+  always `That didn’t save. Try again.` (`ChartSheet.jsx`).
+- §7.1: rewritten over `missingState` and `RecordUriState`: Skeleton,
+  Unresolved (`No account has that handle`, `This tracker needs a
+  connection`, `This tracker didn’t load`), Not saved (`This tracker
+  wasn’t saved`, New tracker), Gone, Not on this device (now curly), Didn't
+  load; the History page's `History, {name}` label and its out-of-date
+  line (`Tracker.jsx`).
+- §7.2: the panel's `These figures may be out of date.` line.
+- §7.3.1: no month meta when nothing was ever logged (`monthModel`), with
+  vectors.
+- §7.4: `Add past session for {name}`, `Same again: {Thursday}’s session`,
+  `Mark done: {name} today` / `Done: {name} today. Undo` and that pick no
+  longer a toggle (`TrackerFoot.jsx`, `mainAction`); a project with no
+  steps has no foot (the reason `Add steps in settings.` is gone); the
+  owner's decision on `Log {name}`. Vectors recomputed.
+- §7.5: the entry menu's `{day}, {at}` (`historyItems.at`); focus after
+  `Show older entries` (`focusRow.js`); no `0 entries` heading; the photo
+  refusal in `deleteEntry` (`entryActions.js`), with vectors.
+- §7.8, §7.9: the new states; the foot's pick not a toggle; announcements
+  and focus hand-off. §7.10 (new): `TrackerSkeleton`.
+- §8.1: `Add past session for {name}`. §8.2: a journal day is a heading,
+  not a labelled region; focus after `Show older {notes}`. §8.3: no `No
+  steps yet. Add the first one.` (`ProjectSteps.jsx`). §8.4: `Log a past
+  one: a match of {name}`; WhoSheet never focuses its field on open on iOS.
+- §9.1: `useRemoteRecord`'s `offline` / `failed` / `busy` / `retry` and
+  `remoteReadFailure`; `useSpaceRecord`'s `signedout`, `busy`, `retry`;
+  the block read first (13's `BlockSet.blockedBy`).
+- §9.2: the skeleton while loading or while the block read is out; the
+  can't-be-shown table (`RemoteTracker.jsx`), replacing `This tracker
+  can't be shown` with its old public and offline lines; `remoteSpaceWhy`
+  gains `signedout`.
+- §9.3: `Tracking it` once you have a copy; Track this too held by
+  `ownRecordsState` and 13's `TrackThisToo.waits`; the toast's full stop;
+  the made toast to the copy's page.
+- §9.4 (new): signed out (D-22): `PublicTracker`, the eyebrow
+  `{person}’s tracker`, what is dropped, `usePublicBack`, the title.
+- §10.1: `{title}, {name}` for VoiceOver. §10.2: rewritten (unresolved
+  handle, not saved, didn't load, the out-of-date line;
+  `TrackerSettings.jsx`). §10.3: the Save bar over the clock strip. §10.5:
+  `Logged as` (`InputFields.jsx`); move announcements in `CategoryEditor`
+  and `StepsEditor`. §10.9: the three read failures are alert error lines
+  (`ConnectionFields.jsx`). §10.10: `Made a copy.` and the made toast.
+  §10.11: the draft follows the stored tracker while clean
+  (`useTrackerSettings`, `keepRowIds`, `goalKey`).
+- §11.2: the iPad Cancel's name and Esc; step motion (spec §3.5, mapped to
+  a native transition) and focus to the step's title; focus to the first
+  kind and the reason describing the kinds (`NewTracker.jsx`); the reason
+  line always mounted. §11.5: `In which space` (`WhoFields.jsx`) and D-8's
+  words; the one page's blocker order. §11.6: an empty project's preview
+  tile (`previewModel`), with vectors. §11.7: the made toast and a refused
+  create. §11.8: the step list's names as `StepList` builds them (this
+  file had them wrong before the window, too).
+- §12.3: items 1 to 3 updated (the owner's `Log {name}`, the apostrophes
+  left, D-8 decided); items 11 to 13 added (D-22, never read a failed load
+  as gone, settings sections and motion). §12.4: closed (00 C-64, C-95).
+- §13 and §13.1: `missingState`, `remoteReadFailure`, `ownRecordsState`,
+  `LoadNotice`, `archivedChartable`, `keepRowIds`, the `deleteEntry`
+  refusal, `remoteSpaceWhy`'s `signedout`, the settings draft's follow rule;
+  the new screen constants (`FAILED_LINE`, `TryAgainButton`,
+  `useRefusedCard`/`madeState`, `GONE_TITLE`/`GONE_LINE`/`UNRESOLVED`,
+  `BoardPending`, `TrackerSkeleton`, `focusRowAt`, `TRACK_TOO_WAITS`).
+
+**Not ported (web mechanism), said where the spec touches it:** the tab
+title (`useHeadingTitle`, `useDocumentTitle`), the View Transitions API
+(step motion is a native transition, §11.2; a settings section stays a
+native push, §12.3 item 13), `mobileAutofocus` itself (its rule is kept),
+`LOADED_AT` (a one-shot hint instead), the launch update gate and
+"Updating the app" in a tracker's hero (#164, the App Store updates the
+app), `isPushed` in New tracker (a cover always dismisses).
+
+**Vectors computed (node, HEAD):** `loadNotice` ×9; `missingState` ×10 and
+`remoteReadFailure` ×8 (checked against 05's names, not restated);
+`ownRecordsState` ×6; `oneTapFor` toggle ×3; `mainAction` ×7;
+`historyItems` `at`/`time` ×4 trackers; `monthModel` meta ×3;
+`previewModel` project tile ×2; `widgetTile` heatmap alt ×2;
+`archivedChartable` ×2; `remoteSpaceWhy('signedout')`; `deleteEntry` with
+photos ×3; `keepRowIds` ×1.
+
+**Checked and found unchanged:** `TrackerBody.jsx`, `EntryImages.jsx`,
+`time/TimeParts.jsx`, `ReconcileCard.jsx`, `game/GameTop.jsx`,
+`MatchSheet.jsx`, `Scorecard.jsx`, `project/LinkStepSheet.jsx`,
+`journal/PhotoViewer.jsx`, `DeletePhotosSheet.jsx`, `trackers/FolderTools.jsx`,
+`TrackersTop.jsx`, `TrackerListRow.jsx` (its behaviour changed only
+through `oneTap.js` and `TrackerRow`), `ViewSwitch.jsx`, `useTrackersView.js`,
+`boards/BoardSheets.jsx`, `ArrangeList.jsx`, `ChartPicture.jsx`,
+`create/Preview.jsx`, the settings files not named above, `shared/TrackerGlyph.jsx`;
+the hooks `useTrackerGroups`, `useOneTap`, `useTrackerClock`, `useArmedClock`,
+`useMinute`, `useTrackerDraft`, `useCreateTracker`,
+`useTrackerSettingsPreview`, `useTrackerSettingsReveal`, `useGoalForm`,
+`useConnectionForm`, `useConnectionEditor`, `useProjectSteps`,
+`useGameMatch`, `useCricketTurn`, `useJournalPhotos`, `useImageDrafts`,
+`useTimeCategoryFit`, `useStableRowIds`, `useWakeLock`; the utils
+`boardTiles`, `boardGroups`, `timeTracking`, `clock`, `journal`,
+`projectSteps`, `project`, `pace`, `game`, `gameScorecard`, `cricket`,
+`goalForm`, `trackerSettings`, `connectionForm`, `connection`,
+`shareTriggers`, `shareCompose`, `exportData`, `emojiSearch`, `analytics`,
+`goals`, `metrics`; `src/ui/charts/*`; `heroModel` and the row readings
+(`readings.trackerReading`'s change reaches Home only).
+
+**Not verified:** no screen was shot (the harness needs Playwright); the
+FolderSheet blur on a touch device is read from `mobileAutofocus.js` and
+`Sheet.jsx`'s effect order, not run; the exact iPad tile-skeleton height
+comes from `Trackers.module.css` (140 px from 1000 px), not from a render;
+the names this file takes from 11 (`RecordUriState`, `usePublicBack`'s
+port, `RouteHints`' made toast), 13 (`BlockSet.blockedBy`,
+`TrackThisToo.waits`) and 02 (`claimRefused`, `retrying`) follow the brief
+and the other specs as they stood during this update, which were being
+edited at the same time.

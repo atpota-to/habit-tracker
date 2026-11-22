@@ -777,7 +777,7 @@ Extending doc 21 §3.1:
 
 ```
 TrackerKit/Intelligence/                 Foundation only; unit-tested on Linux
-  LogCatalog.swift        CatalogTracker (alias, uri, name, shape), LogCatalog.build(from:) (= loggableTrackers rules)
+  LogCatalog.swift        CatalogTracker (alias, uri, name, shape), LogCatalog.build(from:) (loggableTrackers' rules except its space rule, §11.1)
   ProposedLog.swift       ProposedLog, DayRef, RowValue
   LogValidation.swift     scale (toStored), checkGuardrail, ranges, vocab, clamps → [ValidatedLog]
   QuickParse.swift        deterministic fallback for "Log in words"
@@ -931,8 +931,9 @@ Agent access can say they aren't named), because an agent's recipe writes
 public entries to the public repo, and a public record naming a space
 record's URI publishes the space (the leak rule). Log in words writes
 through the store, which sends each entry into its tracker's space (§11.0
-rule 6), so the catalog keeps space trackers: `LogCatalog` ports the three
-rules above, not `loggableTrackers` whole.
+rule 6), so the catalog keeps space trackers: `LogCatalog` applies the
+three rules above itself and never calls `AgentInstructions.loggableTrackers`
+(05, `Util/Agent/AgentInstructions.swift`), which ports the space rule too.
 
 Each tracker gets a short alias (`t1…tN`) and a one-line description. The
 line always comes from the record's configuration, never from its
@@ -1641,7 +1642,8 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
 ## 16. Testing
 
 1. **Linux (`swift test`, TrackerKit).** Cover every pure piece:
-   - `LogCatalog.build` honours the loggable rules;
+   - `LogCatalog.build` honours the loggable rules, and keeps a tracker in
+     a space that `loggableTrackers` would leave out (§11.1);
    - `LogValidation` handles scale, guardrails, unit conversion, the
      note-substring check and days;
    - `QuickParse` vectors;
@@ -1949,3 +1951,33 @@ Residual concerns:
   per-device variant assignment and `.vision` on `core3` all remain open.
 - The `supportsImageGeneration` name from session 375 has no DocC page;
   only `supportsImagePlayground` [18.1] is documented.
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Read against the web at `71efad6` (PRs #158 to #164) on every web file this
+spec cites; Apple's APIs were not re-researched.
+
+**Changed.**
+
+- §11.1 *Catalog*, §10.1's file tree and §16 item 1: since P6.18
+  `utils/agentInstructions.js#loggableTrackers` also leaves out trackers in
+  a space (`isSpaceUri`, and the new `spaceTrackersLeftOut` for Agent
+  access's count), because an agent's recipe writes to the public repo.
+  `LogCatalog` keeps the substrate, archive and connection rules and not
+  the space one, since its writes go through the store, which keeps a space
+  tracker's entries in its space (§11.0 rule 6); a test says so.
+- §11.0 rule 8 (new): signed in only. None of the features is offered on
+  the D-22 public pages, and the store's `noAccount` guard (#159; 02 §1.19)
+  refuses any write with no account before an optimistic change.
+
+**Checked and unchanged.** `src/utils/spec.js` (`parseSpec`), `goals.js`
+and `analytics.js` did not change. `src/utils/trackerDraft.js` and
+`src/constants/kinds.js` changed in comments only: `draftFromSpec`,
+`specReadBack`, `goalsForInput`, `REACH_AGG_FOR_INPUT`, the input methods
+and `PRESET_CATALOG` are as §11.2 reads them, and `trackerForm.js#searchIdeas`
+still backs the idea search. `agentInstructions.js` still turns a toggle's
+done into `1` (§11.1 validation). `docs/design/spec.md` §7 (copy) is
+unchanged, and §8 still has the check-in's `N` for a note (§11.4). No
+string here names the app or quotes `notEncrypted`, so D-8 and the app-name
+constant change nothing. I-17 to I-20 are untouched by D-8, D-22 and D-23;
+D-22 adds only rule 8.

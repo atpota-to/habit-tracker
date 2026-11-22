@@ -20,7 +20,8 @@ Scope of this file, every one read in full:
   `check-social-models.mjs` (levelText, duration, format), `check-referrals.mjs`
   (BADGES, XP), `check-welcome.mjs` (metrics at `now`), `check-trackers.mjs`
   (goal engine on a latest reach), `check-glyphs.mjs` (labels, cardKindFor),
-  `check-home.mjs` (resolveOccurrence, soonestCheckin).
+  `check-home.mjs` (resolveOccurrence, soonestCheckin), `check-you.mjs`
+  (leveling read at a given `now`).
 
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency, builds and tests on Linux with Foundation / FoundationNetworking /
@@ -109,7 +110,8 @@ otherwise.
     names, and `localeCompare(b, 'en', { sensitivity: 'base' })` in
     `trackerChoices` (case- and accent-insensitive primary compare, 0 on ties,
     then the URI).
-14. **Leveling XP mirrors SQL (`sql/017`, `sql/018`, `sql/022`).** Weights:
+14. **Leveling XP mirrors SQL (`sql/017`'s `trackerapp_levels` view,
+    re-created in `018`, `019`, `022` and last in `023`).** Weights:
     `entry 12, autoEntry 3, activeDay 4, milestone 30, tracker 20, folder 8,
     challengeCreated 50, challengeJoined 30, follow 6, like 2, referral 100`.
     Many-per-day substrates (`time`, `list`, `dataset`, `game`) score per
@@ -2578,7 +2580,7 @@ weekWindow(now, now)`; `thisWeek = between(Mon, Sun)`.
 | game | `${thisWeek.length} played · ${wins this week} won${auto}` |
 | project | `${done} of ${total} steps` (`projectSteps(tracker, ctx, 'readings.trackerReading')`) |
 | number counter | `target = paceFor(t)`; `n = today's real or 0`; target ? `${fmtReal(n)} of ${fmtShort(target)} today${auto}` : `${fmtReal(n)} today${auto}` |
-| number toggle | period = habitPeriod; within = entries in that period; kept = value > 0; `${kept} of ${within.length || kept} done ${PERIOD_THIS[period] || 'today'}${auto}` |
+| number toggle | period = habitPeriod; scope = `PERIOD_THIS[period] \|\| 'today'`; within = entries in that period; kept = value > 0; `of = goal.type === 'streak' ? habitTarget(t) : within.length`; `!of` → `Not done yet ${scope}${auto}`; `kept > of` → `${kept} done ${scope}${auto}`; else `${kept} of ${of} done ${scope}${auto}` (since 80b1978: out of the times a streak asks for, else the days answered, never "0 of 0") |
 | number rating | today logged → `${word ? `${word} · ` : ''}${fmtReal(today)}${auto}` else `Not rated today${auto}` |
 | number, reach goal with target | `${withUnit(`${fmtReal(status.current ?? 0)} of ${fmtShort(target)}`, unit)}${auto}` (`deriveGoalStatus(..., { now })`) |
 | number, logged today | `${withUnit(fmtReal(today), unit)} today${auto}` |
@@ -2618,8 +2620,9 @@ last entry of today); `withUnit(s, unit) = `${s}${unit ? ` ${unit}` : ''}``.
   time → `secs = today + max(0, liveSeconds)`; 0 → null; `{ fig: formatDurationPadded, sub: 'today' }`.
   project → no milestones → null; `{ fig: `${done} of ${total}`, sub: 'steps' }`.
   list/dataset/game → entries Monday..today; 0 → null; `{ fig: String(n), sub: 'note(s) this week' | 'row(s) this week' | 'played this week' }`.
-  number → `status = deriveGoalStatus(tracker, entries)` (**no `now` passed: the
-  real clock**; Swift passes `now`); reach with a finite target > 0 →
+  number → `status = deriveGoalStatus(tracker, entries, { now })` (since
+  80b1978; at 80b1978 no `now` was passed and the real clock decided a
+  `scope: 'current'` period); reach with a finite target > 0 →
   `{ fig: `${fmtReal(current ?? 0)} of ${fmtShort(target)}`, sub: `${unit || 'so far'} ${scope}` }`
   with `scope = aggregation 'latest' || freq 'daily' ? 'today' : `this ${PERIOD_LABEL[freq] || 'week'}``;
   else the last entry today (none or non-finite → null); counter with a pace →
@@ -2833,6 +2836,11 @@ titleUnlockedBetween(from, to) = titleForLevel(to) !== titleForLevel(from) ? tit
 nextSchemeUnlock(level) = UNLOCKABLE_SCHEMES.filter(unlockLevel > level).sort(by unlockLevel)[0] || null
 ```
 
+`schemesUnlockedBetween` and `nextSchemeUnlock` have no caller at HEAD
+(the source says so since 80b1978): a scheme changes nothing visible, so no
+screen offers one as a reward (2.14.7). Port them for parity with their
+vectors (5.13); nothing in the app reads them.
+
 Level `L` costs `100·(L-1)` more than the last: 100, 200, 300, ... XP
 (`Number('x') || 0` = 0 for junk input). `xp` is a Double in JS; Swift uses
 `Int` for XP (always an integer sum) and `Double` for `pct`.
@@ -2866,10 +2874,12 @@ directly (the JS probes the closure; same answers: 1, 3, 10). The icons
 #### 2.14.4 `deriveStats(state)`
 
 `state = { trackers, entriesByTracker, folders, challenges, participations,
-dashboards, follows, likes, referrals }` (store state; `referrals` injected by
-`useLeveling` from the AppView).
+dashboards, follows, likes, referrals, now }` (store state; `referrals` injected by
+`useLeveling` from the AppView; `now`, new since 80b1978, the moment
+streaks are read at: `useLeveling` passes its minute clock).
 
 ```
+now = state.now is a valid Date ? state.now : new Date()          // the real clock only without one
 byUri = trackers by uri; days = Set(); entries = 0; autoEntries = 0
 for [uri, list] of entriesByTracker:
    sub = byUri[uri] ? substrateOf(byUri[uri]) : 'number'          // entries of a deleted tracker score as number
@@ -2882,19 +2892,23 @@ for [uri, list] of entriesByTracker:
            v.auto ? (first time key in seenAuto → autoEntries++) : (first time key in seenManual → entries++)
       else v.auto ? autoEntries++ : entries++
 milestones = Σ over project trackers of milestones with done truthy and no trackerUri
-streakSum = Σ over trackers with goal type 'streak': number → habitStreak(entries, habitPeriod, habitTarget)
-                                                     time   → habitStreak(dailyItemCounts(entries), ...)
-bestStreak = max of the same per tracker (list/dataset/game streaks are not counted)
+streakSum = Σ over trackers with goal type 'streak': number → habitStreak(entries, habitPeriod, habitTarget, now)
+                                                     time   → habitStreak(dailyItemCounts(entries), ..., now)
+bestStreak = max of the same per tracker, at now (list/dataset/game streaks are not counted)
 → { entries, autoEntries, activeDays: days.size, streakSum, bestStreak, milestones, trackers: trackers.length,
     folders, challengesCreated: challenges.length, challengesJoined: participations.length, dashboards,
     follows, likes, referrals: max(0, Number(state.referrals) || 0) }
 ```
 
-`habitStreak` here uses the real clock (no `now` argument): Swift passes
-`now` from the store's clock. The `days` set uses the raw `v.date` string
-(no validation). `seenManual`/`seenAuto` are per tracker. The SQL views
-(`sql/017`, `018`, `022`) implement the same de-duplication; the AppView XP is
-authoritative when online (`02-store.md`), this is the offline fallback.
+`habitStreak` reads the streaks at `now` (at 80b1978 it took no `now` and
+read the real clock, so the streak badges depended on when it ran); Swift's
+`deriveStats(_:now:)` already takes it, from the store's clock (13's
+`LevelingModel` passes its minute, as `useLeveling` does). XP never depends
+on the clock (streaks feed badges only). The `days` set uses the raw
+`v.date` string (no validation). `seenManual`/`seenAuto` are per tracker.
+The SQL view (`sql/017`, re-created in `018`, `019`, `022`, `023`)
+implements the same de-duplication; the AppView XP is authoritative when
+online (`02-store.md`), this is the offline fallback.
 
 #### 2.14.5 `computeXp`, `levelingFromXp`, `deriveLeveling`
 
@@ -2921,8 +2935,10 @@ pct = span > 0 ? clamp(Math.round(into / span * 100), 0, 100) : 0
 → { head, xp, toNext, pct, into, span, left }
 ```
 
-(`toLocaleString` = `formatNum` with the device locale. The comment's
-"Sapling" title does not exist in `TITLES`; the bench passes it in by hand.)
+(`toLocaleString` = `formatNum` with the device locale. The doc comment's
+example is now "7 · Committed" (it said "Sapling" at 80b1978); "Sapling"
+does not exist in `TITLES`, and `check-social-models` still passes it in by
+hand.)
 
 #### 2.14.7 `constants/schemes.js` (verbatim)
 
@@ -2942,7 +2958,13 @@ isSchemeUnlocked(scheme, level = 1, referralPremium = false):
 ```
 
 Twelve ids, kept for the `preferences.scheme` enum (01-model `PaletteScheme`);
-a scheme changes nothing visible.
+a scheme changes nothing visible. At HEAD the source says so outright: the
+app has only System, Light and Dark, nothing reads or sets
+`preferences.scheme`, the referral ladder leaves the scheme rung out
+(D-23), `unlockLevel` is only "the level a scheme was once a reward at",
+and `isSchemeUnlocked` has no caller. The labels are kept so a stored
+preference reads back with the name it was chosen by. Port the table and
+`isSchemeUnlocked` for their vectors; no screen uses them.
 
 ### 2.15 `pace.js`
 
@@ -5362,12 +5384,18 @@ meals Curry, Curry, Soup; strength five rows; darts win (301), loss, live1).
 | `trackerReading` reading / garden / strength / darts / kitchen / water / floss / mood / posts / weight / sleep | `2h 06m this week` / `2 notes this week` / `2 sessions this week` / `3 played · 1 won` / `3 of 4 steps` (water met) / `3 of 8 today` / `1 of 1 done today` / `good · 4` / `4 today · auto` / `71.2 kg this week` / `6.2 h today` |
 | without ctx: kitchen reading / runningTotal / soloFigure | `2 of 4 steps` / `2 of 4 steps` / `2 of 4`, three warnings starting `readings.trackerReading`, `readings.runningTotal`, `readings.soloFigure` |
 | `trackerReading(mood, [])`, `(old, [])` | `Not rated today`, `0 this week` |
+| `trackerReading(floss, [])` (daily streak, nothing answered) | `0 of 1 done today` (never `0 of 0`) |
+| `flossOpen` = `tracker('number', 'floss-open', { name: 'Floss open', inputMethod: 'toggle', scale: 0 })` (no goal): `trackerReading(flossOpen, [])` | `Not done yet today` |
+| generated: `flossOpen` with today 0 / today 1 / floss's entries; connected `flossOpen` with `[]` | `0 of 1 done today` / `1 of 1 done today` / `1 of 1 done today`; `Not done yet today · auto` |
+| generated: `gym` (toggle, streak weekly `timesPerPeriod 3`): `[]`; today 1; Wednesday to Saturday (four days) 1; yesterday 0 | `0 of 3 done this week`; `1 of 3 done this week`; `4 done this week` (more than asked: no "of"); `0 of 3 done this week` |
 | `runningTotal(water, day 0)` / day -2 | `3 of 8 today` / `8 of 8 that day` |
 | `runningTotal(run, day -2)` / day -9 | `14.1 of 20 this week` / `7.5 of 20 that week` |
 | `runningTotal(strength, day -2)`, `(reading, day 0)` | `2 rows that day`, `1h 31m today` |
 | cadence of water / run | `day` / `week` |
 | `entryText(reading, {time, 3960})` | `1h 06m` |
 | `soloFigure(reading, e, NOW, 0)` | `{ '1h 31m', 'today' }` |
+| generated, `soloFigure(t, e, NOW, 0, ctx)`: run, water, coffee, sleep, weight | `{ '26.8 of 20', 'km this week' }` (all-time sum: no `scope`), `{ '19 of 8', 'gl today' }`, `{ '1 of 2', 'today' }`, `{ '6.2', 'h' }`, `nil` |
+| generated: run with `period: 'week', scope: 'current'` | `{ '14.1 of 20', 'km this week' }` (the week of `NOW`, which needs `now` passed to `deriveGoalStatus`) |
 | `figureFor(floss, 1)`, `(floss, 0)`, `(mood, 4)`, `(run, 80)` | `Done`, `Not done`, `good · 4`, `8.0 km` |
 | `quickInputFor(weight with timer)`, `(nil)` | `value`, nil |
 | `pickerBounds(water)` | target 8, value 3, logged, step 1 |
@@ -5442,6 +5470,9 @@ meals Curry, Curry, Soup; strength five rows; darts win (301), loss, live1).
 | an `auto` number entry | autoEntries 1 |
 | entries under an unknown tracker URI | scored per entry (number) |
 | a linked done milestone | milestones 0 |
+| `deriveLeveling({ ...previewFixture, now: 2026-10-18T20:20 London })` (check-you's state, `en-GB`) | `xp 4160`, `stats.bestStreak 13`, `stats.streakSum 18`, earned `firstSteps, onFire, centurion, collector, finisher, dedicated, competitor` |
+| the same with `now: D(2027, 2, 1, 12)` | `xp 4160` (XP never reads the clock), `bestStreak 0`, `streakSum 0`, `onFire` not earned |
+| the same with `now: Invalid Date` | the real clock (`bestStreak 13` with check-you's clock pinned at the fixture's moment) |
 | `levelWords({9, 'Committed', {560, 900}})` | head `9 · Committed`, toNext `340 XP to 10`, left 340, pct 62 |
 | `levelWords({7, 'Sapling', {240, 700}}).xp` | `240 of 700 XP to level 8` |
 | `levelWords({1, '', {0, 100}}).head` | `1` |
@@ -5670,6 +5701,9 @@ local day of start).
    the web reads the real clock there while every other reader uses the `now`
    it was given. Swift passes `now` everywhere; confirm that is acceptable
    (results only differ when a caller passes a `now` that is not the present).
+   **Update 2026-11-22:** at HEAD `soloFigure` passes `{ now }` and
+   `leveling.deriveStats` reads streaks at `state.now`; only
+   `completionSnapshot` still reads the real clock.
 5. **`findSessionConflicts` order.** JS iterates `entriesByTracker` in
    insertion order; Swift dictionaries are unordered. This spec sorts by
    tracker URI; confirm no screen depends on the store's insertion order

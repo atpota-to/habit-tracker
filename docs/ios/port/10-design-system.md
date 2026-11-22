@@ -1308,7 +1308,7 @@ handedness).
 | `role="status"` polite (UndoStrip, Loading, Empty `live`, CharCount near the limit, toasts), keyed on the web where the same words can come twice | `AccessibilityNotification.Announcement(text).post()` once per event (iOS 17), so the same words twice are heard twice with no key; for errors an attributed announcement with `.accessibilitySpeechAnnouncementPriority(.high)` |
 | `role="dialog"` `aria-modal` + focus trap + inert | native `.sheet` / `.fullScreenCover` (VoiceOver is confined to the presentation automatically) |
 | focus on open (`initialFocus`) / restore on close | `@AccessibilityFocusState` to move VoiceOver focus; `@FocusState` + `.defaultFocus` for the keyboard/text field; restoration is automatic for sheets. When the opener has gone by the time a sheet closes (Join became Log Run), the web gives focus to `<main>` and the screen may move it to what took the opener's place: on iOS the screen sets `@AccessibilityFocusState` on that control, else on its h1, in the sheet's `onDismiss` |
-| `utils/mobileAutofocus.js` (a field focused on mount is blurred on a touch device unless the person's tap brought it into being, `data-tap-focus`) | not ported as a guard; its rule is kept: on a touch screen with no hardware keyboard, never take keyboard focus on appear (no `.defaultFocus` or `@FocusState` set on open), so the keyboard rises only on a tap; the exceptions are fields a tap just opened (AmountInput's typing field, the note "Add a note" opens, a name field New board or Rename opens, Find people's search). With a hardware keyboard the field may take focus on open |
+| `utils/mobileAutofocus.js` (a field focused on mount is blurred on a touch device unless the person's tap brought it into being, `data-tap-focus`) | not ported as a guard; its rule is kept: on a touch screen with no hardware keyboard, never give a text field keyboard focus on appear (no `.defaultFocus` or `@FocusState` set on open; a choice or a button may still take it, and a time or date picker is not a keyboard), so the keyboard rises only on a tap; the exceptions are fields a tap just opened (AmountInput's typing field, the note "Add a note" opens, a name field New board or Rename opens, Find people's search). With a hardware keyboard the field may take focus on open |
 | `<table>` with row and column heads (Ledger) | one accessibility element per row with a composed label (§9.9 Ledger), plus a custom rotor per day if wanted |
 | `<nav>`, `<aside>`, `<main>`, landmarks | containers with `.accessibilityElement(children: .contain)` and a label; VoiceOver's rotor uses headers more than landmarks on iOS, so headings matter most. Landmarks are a page's few parts (spec §8): the headed groups that make up its rows (Settings' sections, a journal's days, Notifications' days) are headers over lists, not a labelled container each |
 | `aria-disabled` at a limit (keeps focus, ignores presses: a nudge at min or max, Log with an empty note) | `.disabled(true)` (VoiceOver says "dimmed" and still reaches it) |
@@ -1382,7 +1382,8 @@ handedness).
   Home; N opens New tracker elsewhere; / focuses search. Implement with
   `.keyboardShortcut(KeyEquivalent("1"), modifiers: [])` etc. Single-key
   shortcuts **must be switchable off** (WCAG 2.1.4): a "Keyboard shortcuts"
-  row in You, stored per device (D-17, `@AppStorage`), default on. The setting
+  row in You and in Settings (spec §10.8), stored per device (D-17,
+  `@AppStorage`), default on. The setting
   gates only the character keys (letters, digits, "/", Space); **Esc and the
   arrow keys are not character keys and stay on** (`app/keyboard.js`). Nothing
   fires with Ctrl, Cmd or Alt held, while a modal sheet is open (the sheet owns
@@ -2282,7 +2283,10 @@ The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
   max(28, safe area + 12).
 - Behaviour: focus moves into the sheet (VoiceOver starts at the title:
   `@AccessibilityFocusState` on the title, or the screen passes the field to
-  focus, the web's `initialFocus`, via `@FocusState`/`.defaultFocus`); on close
+  focus, the web's `initialFocus`, via `@FocusState`/`.defaultFocus`, which
+  for a text field, on a touch screen with no hardware keyboard, only when a
+  tap just opened that field, so the keyboard never rises on its own, §8.1);
+  on close
   focus returns to the opener (native). A sheet opened as another closes hands
   focus back to the first sheet's opener (native behaviour is close enough; if
   VoiceOver lands nowhere, set accessibility focus on the opener in
@@ -3156,7 +3160,10 @@ The phone's bottom bar: Home, Trackers, Friends, You (D1).
   and the word at 800; iOS 26+ draws its own selected state (Liquid Glass) and
   that is the native idiom: do not redraw it. The web's 84pt height with the
   home indicator is the system's to decide. Label 12pt is the system's
-  (Dynamic Type via the large-content viewer).
+  (Dynamic Type via the large-content viewer). The web's fix for its bar
+  floating above the bottom edge in an installed PWA on iOS 26 (`base.css`,
+  `display-mode: standalone`, WebKit bug 301108; P7.4) is web mechanism: a
+  native `TabView` has no such viewport, so nothing is ported.
 - DESTINATIONS (`shell/navIcons.jsx`): `[home "/" Home, trackers "/trackers"
   Trackers, friends "/friends" Friends, you "/profile" You]`. In Swift:
   `enum Destination: Hashable, CaseIterable { case home, trackers, friends, you
@@ -3193,9 +3200,12 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
   pill in dark) with `checkinSidebarGoInk`. Account (pinned to the bottom with
   `.safeAreaInset(edge: .bottom)`): padding 8, radius 14, a 36pt avatar
   (Gabarito), name 14/20 at 800 and handle 12/16 at 500 `dim`, both one line.
-  Sync: 12/16 at 600 `dim` under it (the shell's sync words: "Offline",
-  "Offline · 3 changes to sync", "Syncing", "Syncing 3 changes"; nothing when
-  synced).
+  Sync: 12/16 at 600 `dim` under it (the shell's sync words, 11 §2.6:
+  "Offline", "Offline · 3 changes to sync", "Syncing", "Syncing 3 changes";
+  nothing when synced; the sidebar's show at once. The web's "Updating the
+  app", said there while a new build installs behind the boot screen
+  (#164, `syncWords.js#UPDATING_WORDS`), belongs to the service-worker
+  update gate and is not ported: the App Store updates a native app).
 - Accessibility: the check-in button is named in the order it reads: **"6 to
   go, Start Evening check-in"**; nav items `.isSelected` when current,
   including on the place's sub-pages (`currentSub`; the web draws both
@@ -3325,6 +3335,8 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | CheckinCatchUp | One left from last night / Answer it now / Let it go | defaults |
 | CheckinCard | Off your profile | the pill |
 | CheckinCard | Back / Add a note / Later | the foot |
+| CheckinCard (`position`) | Question 3 of 6 • | the question's hidden description; the screen passes it |
+| CheckinPanel's column | About Mood • | the column's name (`About <tracker>`; the screen's, was "Context") |
 | RatingInput | Awful, Low, Okay, Good, Great | default words; each named "4, Good" • |
 | RepeatForm | Log the same again / Change it first | defaults |
 | YesNoInput | Yes / No, not today | defaults |
@@ -3336,13 +3348,14 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | Inspector | Close panel • | the close button |
 | TabBar / Sidebar | Home, Trackers, Friends, You | the four places, in this order |
 | TabBar / Sidebar | Main • | the nav's name |
-| TabBar / Sidebar | 99+ / , 3 new • | badge text and its words |
-| Sidebar | [App name] | the brand placeholder (D-14) |
+| TabBar / Sidebar | 99+ / , 3 new • | badge text and its words (the shell passes You's as "1 new notification" / "5 new notifications") |
+| Sidebar | [App name] | the brand: `AppInfo.name`, the placeholder until D-14 |
+| BackLink (`link`) | What is [App name]? | the words 11 passes on a cold public page on iPhone (`"What is \(AppInfo.name)?"`) |
 | Sidebar | New tracker | the button |
 | Sidebar | Start / 6 to go, Start Evening check-in • | the check-in button |
 | FocusBar | Leave / Cancel / Esc | the exit and its key hint (screens pass "Leave the check-in. Answers so far are saved" •) |
 | StepList | Steps • / Change it • / Step 1, done: • | defaults |
-| PrivacyNote (space) | the not-encrypted sentence | `SPACE_COPY.notEncrypted`, verbatim; today: "A space limits who can ask for the data — it is not encryption. Your PDS, and any app you sign in to, can still read it." (D-8 open: the proposed wording drops the em dash and "PDS", §12) |
+| PrivacyNote (space) | the not-encrypted sentence | `SpaceCopy.notEncrypted` (`SPACE_COPY.notEncrypted`), verbatim: "A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it." (D-8, decided 2026-10-20; curly apostrophe) |
 
 ---
 
@@ -3353,11 +3366,14 @@ equivalents:
 
 | Web | iOS |
 |---|---|
-| `ui-gallery.html` (sections 00-Tokens … 24-Shell) | `DesignGallery` (DEBUG builds only, reachable from a hidden row in You › Settings or a launch argument): one page per web section (Tokens with every token in the current theme and the text-on-surface contrast table; Actions; Choosing; Fields; Lists; Overlays; Data; Tiles; Check-in; Social; Shell), using Alex Rivera's sample week from `src/ui/gallery/alexWeek.jsx` as fixtures |
+| `ui-gallery.html` (sections 00-Tokens … 24-Shell) | `DesignGallery` (DEBUG builds only, reachable from a hidden row in You › Settings or a launch argument): one page per web section (Tokens with every token in the current theme and the text-on-surface contrast table; Actions; Choosing; Fields; Lists; Overlays; Data; Tiles; Check-in; Social; Shell), using Alex Rivera's sample week from `src/ui/gallery/alexWeek.jsx` as fixtures. Since `71efad6` the web's pages also show: ListRow with a long handle in a 300pt rail and PageHeader and SolidHero with a cold link's `back.link` (Lists); Tile actions held and busy (Tiles); CheckinCard with `position` and the panel column named "About Mood" (Check-in); FeedCard read only as a visitor sees it, the likes as a figure (phone) and both figures over a read-only thread (iPad) (Social). Mirror them |
 | per-primitive examples | `#Preview` for every primitive in light and dark, at `.large` and `.accessibility3` Dynamic Type, iPhone and iPad layout (`.environment(\.layoutMode, …)`) |
 | `scripts/design/check-tokens.mjs` | `swift test` in TrackerKit: `ContrastTests` (§3.7) and completeness; plus a lint (a build-phase script or CI grep) failing on `Color(red:`, `UIColor(red:`, `#colorLiteral`, `Color(hex:` outside `DesignSystem/Tokens/` |
 | `scripts/design/check-controls.mjs` (names, 44px targets, focus rings, modality, menus, radio groups, sliders) | an XCUITest per gallery page and per screen calling `XCUIApplication().performAccessibilityAudit()` (iOS 17+: contrast, hit region, element description, Dynamic Type, clipped text, traits), plus targeted UI tests for the adjustable number (AmountInput takes "5.9", "12", "7.35"), RatingInput (arrows never select), sheets (VoiceOver focus in, Esc closes) |
 | `scripts/design/shoot-gallery.mjs`, `scripts/preview/shoot.mjs` | snapshot tests (e.g. swift-snapshot-testing) of every gallery page and screen at iPhone 390 and iPad 1366 widths in both themes, compared by eye with `docs/design/artboards/png/` and recorded as references |
+| check-controls' `SMALL_OK` (the Ledger's 37px row names, owner-kept on the web) | the audit's hit-region issue for a Ledger row name is expected only if 00 §8 I-30 keeps the 37pt pitch; then ignore that one issue by element in the audit's handler, with the reason, and nothing else |
+| P7.3's harness passes (`--axe`, `--aria`, `--focus-walk`, `scripts/preview/a11y-report.mjs`) | not ported (web tooling). Their iOS counterparts: the per-screen `performAccessibilityAudit()` above, Xcode's Accessibility Inspector for the tree, and a Full Keyboard Access walk on an iPad by hand (no stop without a focus effect, none under the tab bar, a toolbar or a staying toast, no trap) |
+| `--motion <ms,...>` frames mid-transition (P7.4) | not ported; check the step slide and the iPad place crossfade by eye in the Simulator with Slow Animations, and once with Reduce Motion on |
 | fonts loaded (`data-gallery-ready`) | a DEBUG assertion at launch that every PostScript name in §4.1 resolves |
 
 ---
@@ -3369,17 +3385,25 @@ unless noted):
 
 1. **Not drawn, needs review:** the yes/no, count, note and clock cards, and the
    hero's upcoming, waiting, partial and catch-up states (built from spec §5
-   and §10.3).
+   and §10.3; spec §10.3 at `71efad6` also lists the choice, project and game
+   cards, whose inputs are the screen specs').
 2. **Selected and current states rest on low-contrast fills** (WCAG 1.4.11):
    Segmented's raised segment on its track (1.13:1 light, 1.29:1 dark on the
    phone's `fill` track; 1.19:1 and 1.22:1 on iPad's `fill2`); the other cues
    are weight 800 and `dim`→`ink` on phone (2.66:1, 2.11:1; iPad's `ink3`→`ink`
-   is 2.03:1, 1.56:1). Owner to decide:
+   is 2.03:1, 1.56:1; recomputed at `71efad6`, unchanged). **Still open on
+   the web** (spec §10.20, which now names the current TabBar and Sidebar
+   pill too, and §10.25: the P7.3 accessibility pass left it to the owner):
    a 2pt ink ring or underline on the selected segment, or accept weight plus
-   colour as a spec §10 override. (The TabBar and Sidebar pills are moot on iOS:
-   native TabView and sidebar selection.)
-3. **Ledger row-name links are 37pt tall** (DD1's row pitch), under 44. Owner to
-   choose (44 means 12pt between rows).
+   colour as a spec §10 override. The port's choice is 00 §8 I-30. (The
+   TabBar and Sidebar pills are moot on iOS: native TabView and sidebar
+   selection.)
+3. **Ledger row-name links are 37pt tall** (DD1's row pitch), under 44.
+   **Decided for the web** (owner, 2026-10-20; spec §10.12, `src/ui/README.md`
+   Known gaps, check-controls' `SMALL_OK`): they stay 37px, because the week
+   ledger is a desktop list read with a pointer and 44 would put 12px between
+   rows. On iOS the ledger is iPad's, and iPad is touch-first, so the web's
+   reason does not carry over by itself; the port's choice is 00 §8 I-30.
 4. **Composed, not primitives:** D0b's compact time field in a checkbox row (on
    iOS a compact `DatePicker(.hourAndMinute)` as the Checkbox's trailing), D16's
    "12 badges" stack (RowIcons in a row), D3's "Check-in streak 24 days" stat
@@ -3393,7 +3417,20 @@ unless noted):
 10. **CheckinCard** animates in on appear only; swapping and exit are the
     screen's.
 11. **Tile** has no project-steps chart of its own: DayBoxes with `todo`.
-12. **Sidebar brand** is "[App name]" (D-14 deferred).
+12. **Sidebar brand** is `AppInfo.name`, "[App name]" until D-14 (deferred).
+13. **A badge's words** on the web follow the item's word in a hidden span of
+    their own, so a reader hears a space before the comma ("You , 5 new
+    notifications", spec §10.25). Moot on iOS: the label is one composed
+    string.
+14. **The desktop toast band** (spec §10.25, open for the owner on the web):
+    at least 280 wide, so between 1000 and about 1240px, and on a page with
+    no main column, a brief toast reaches over the end of the main column for
+    its moment. The iPad placement in §9.7 follows the web; if the owner
+    picks a narrower toast or a marked column on every page, follow it.
+15. **Motion needs a device check** on the web too (P7.4's log: Safari's view
+    transitions and the iOS-PWA tab bar fix wait on a device). On iOS the
+    native push, pop and cover need none; the step slide and the iPad place
+    crossfade do (§11).
 
 Open questions for the owner (iOS-specific; the coordinator should not guess):
 
@@ -3415,11 +3452,11 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
    ("5,9 km" in many locales). Recommendation: locale-aware display
    (`FloatingPointFormatStyle` with the step's fraction length), tolerant
    parsing. Spec §7 only says times and dates follow the locale.
-6. **D-8, the not-encrypted sentence** is still open; the shipped constant
-   contains an em dash and "PDS", which spec §7 discourages. The proposed
-   wording: "A space limits who can ask for the data. It isn't encrypted: the
-   server that hosts your account, and any app you sign in to, can still read
-   it." Use whatever the constant says at build time.
+6. **D-8, the not-encrypted sentence. Settled** (owner, 2026-10-20; 00 §8
+   I-1): the constant now reads "A space limits who can ask for the data. It
+   isn’t encrypted: the server that hosts your account, and any app you sign
+   in to, can still read it." (`src/constants/spaces.js`, curly apostrophe),
+   and `SpaceCopy.notEncrypted` is that string.
 7. **Haptics setting.** Concept D's Settings page already has it: **"Vibrate
    on a tap"** (`screens/settings/SettingsRows.jsx`, the full Settings page
    only, and only where the device can vibrate), stored in the synced
@@ -3434,7 +3471,13 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
    §4.2.
 10. **Dynamic Type caps** on the 96/84/76pt numbers (§4.4: capped at
     `.xxxLarge` with scale-down). Confirm that is acceptable for accessibility
-    review.
+    review. The web has nothing to follow here: it has no Dynamic Type, and
+    P7.3's rules ask only that readings reflow at 320px (spec §8, WCAG
+    1.4.10). 00 §8 I-30.
+11. **The launch screen colour** (§3.6): the web's installed-app splash is
+    the check-in ink in both themes (P7.2); iOS keeps the page colour per
+    appearance, since an asset colour set has both. Confirm, or ask for the
+    ink.
 
 ---
 
@@ -3447,7 +3490,9 @@ unit tests. Views call it; it never calls views.
 - `RGBA`, `ThemedColor`, `NeutralTokens`, `LabelTokens` (every value in §3.2
   and §3.3), `over(top:bottom:)` (alpha compositing), `mix(_:_:fraction:)`
   (sRGB `color-mix`), `luminance`, `contrastRatio`.
-- `DesignMetrics`: radii, space, sizes, durations, easing control points (§5).
+- `DesignMetrics`: radii, space, sizes, durations, easing control points (§5;
+  since `71efad6` also `rise`, `sink`, `push`, `step`, `tab` and the
+  `settle` curve, §5.5).
 - The precomputed composites of §3.4 as a function `composite(_ kind:, label:,
   theme:)`, tested against the generated table.
 - `ContrastPairs`: the §3.7 list as data, iterated by `ContrastTests`.
@@ -3483,8 +3528,33 @@ unit tests. Views call it; it never calls views.
   `badgeText` is `n > 99 ? "99+" : "\(n)"`; `badgeWords` is `"\(n) new"` for
   `n > 0`, else ""; a badge shows only for `n > 0` and its words follow the
   item's name after ", ".
-- `likeLabel(count:)`, `repliesLabel(count:)` (FeedCard).
-- `levelSummary(level:, title:, xpToNext:, nextLevel:)` (LevelCard).
+- `likeLabel(count:)`, `repliesLabel(count:)` (FeedCard), and
+  `feedFigureText(count:, one:, many:)` for the read-only figures
+  (`FeedCard.jsx#Figure`): `nil` for a nil count (nothing drawn), else
+  `"\(count) \(count == 1 ? one : many)"`. Vectors (run against the JS at
+  `71efad6`): likes nil → nil, 0 → "0 likes", 1 → "1 like", 4 → "4 likes";
+  replies 0 → "0 replies", 1 → "1 reply", 4 → "4 replies".
+- `sectionActionName(label:, title:)` (SectionBlock, `Section.jsx#Action`):
+  `"\(label), \(title)"` when `title` is non-empty and `label.lowercased()`
+  does not contain `title.lowercased()`, else `label`. Vectors (run against
+  the JS): ("See all", "Groups and challenges") → "See all, Groups and
+  challenges"; ("All settings", "Settings") → "All settings"; ("See all",
+  "") and ("See all", nil) → "See all"; ("Edit", "Settings") → "Edit,
+  Settings"; ("SEE SETTINGS", "settings") → "SEE SETTINGS"; ("Settings",
+  "All settings") → "Settings, All settings".
+- `levelSummary(level:, title:, xpToNext:, nextLevel:, locale:)` and
+  `levelLinkName(summary:, note:)` (LevelCard, §9.10): `xp` is `xpToNext`
+  formatted with `locale`'s grouping; an empty `title` counts as none.
+  Vectors (run against the JS at `71efad6`, `toLocaleString(locale)`):
+  (9, "Committed", 340, 10) → "Level 9, Committed. 340 XP to 10.", drawn
+  "340 XP to 10"; the same with note "23 days checked in" → link name
+  "Level 9, Committed. 340 XP to 10. 23 days checked in."; (9, "Committed",
+  340, nil) → "Level 9, Committed. 340 XP to 10."; (3, "Sprout", 1140, nil)
+  en-US → "Level 3, Sprout. 1,140 XP to 4.", drawn "1,140 XP to 4"; de-DE →
+  "Level 3, Sprout. 1.140 XP to 4."; (9, "", nil, nil) and (9, nil, nil,
+  nil) → "Level 9."; (12, "Dedicated", 0, 13) → "Level 12, Dedicated. 0 XP
+  to 13." (0 is printed). The old vectors ("… 340 XP to level 10", no
+  period) are retired.
 - `heroHeadline(state:, remaining:, done:, total:, nextTime:)` and
   `heroStartLabel(state:)` (CheckinHero).
 - `progressValueText(current:, total:)` ("Question 3 of 6") (Progress).
@@ -3590,7 +3660,7 @@ summary), `rowReading` (TrackerRow subtitles), the ledger model for Home, and
 | `Empty` | `EmptyState` | `Lists/EmptyState.swift` |
 | `Skeleton`, `SkeletonText`, `SkeletonRow`, `Loading` | `SkeletonBlock`, `SkeletonText`, `SkeletonRow`, `LoadingRegion` | `Lists/Skeleton.swift` |
 | `PrivacyNote` | `PrivacyNote` | `Lists/PrivacyNote.swift` |
-| `Toast`, `ToastRegion` | `ToastView`, `ToastCenter` (overlay window) | `Overlays/ToastView.swift`, `ToastCenter.swift` |
+| `Toast`, `ToastRegion` | `ToastView`, drawn by 11's `ToastHost` in an overlay window over TrackerKit's `ToastCenter` (00 §3.12, C-13) | `Overlays/ToastView.swift` |
 | `Sheet`, `ResponsiveSheet`, `Dialog`, `Modal` | `.sheet` + `SheetScaffold`, `.presentationSizing(.form)` | `Overlays/SheetScaffold.swift` |
 | `Menu` | `MoreMenu` (native `Menu`) | `Overlays/MoreMenu.swift` |
 | `charts/MiniBars` … `HBar`, `ProgressBar` | `MiniBars`, `MiniLine`, `DayBoxes`, `Ring`, `TrendLine`, `MonthGrid`, `HBar`, `ProgressBar` | `Charts/*` (+ `ChartAX.swift`) |
@@ -3793,3 +3863,124 @@ Roughly 1,000 individual values and about 470 prose claims in all.
   the tokens (which win) also give mustard white glass; this file follows the
   tokens.
 - §12 Q7 (iPad haptics row) and the open owner questions in §12 remain open.
+
+---
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Brought up to date against `git diff 80b1978 71efad6` of `src/ui/**` (the
+primitives that changed, `tokens.css`, `base.css`, `README.md`, the gallery
+sections 13, 21, 22 and 23), `docs/design/spec.md` (§3.5, §4.2, §5, §6,
+§8, §10), `docs/design/architecture.md` (rule 6, Theme, Overlays),
+`docs/design/decisions.md` (D-8, D-22), and, where a primitive leans on
+them, `src/app/pageTransition.js`, `src/app/viewTransitions.js`,
+`src/state/toastStore.js`, `src/app/effects/Toaster.jsx`, `src/app/Shell.jsx`,
+`src/app/syncWords.js`, `src/app/nav.js#usePublicBack`,
+`src/screens/trackers/BoardTile.jsx`, `src/screens/checkin/Checkin.jsx`,
+`src/utils/mobileAutofocus.js`, `src/utils/youSettings.js#levelCardProps`,
+`src/constants/app.js`, `src/constants/spaces.js`, `scripts/icons/*.svg`,
+`scripts/icons/render-icons.mjs`, `vite.config.js`, `index.html`,
+`scripts/design/check-tokens.mjs` and `check-controls.mjs`, and the session
+rows for #158 to #164 in `docs/design/plan.md`.
+
+### Sections changed
+
+| Section | What changed | Follows (web at `71efad6`) |
+|---|---|---|
+| Head | one line: written from `80b1978`, updated to `71efad6`, see this log | |
+| §2 | `ToastCenter.swift` taken out of `DesignSystem/Overlays/` (the queue is TrackerKit's) | 00 §3.12, C-13 (no web change) |
+| §3.1 | what the dark surface covers (the flow's page, FocusBar, queue, panels, undo strip; the sidebar's check-in button sets none); the check-in cover's root sets `.checkin` | `src/ui/README.md` Surfaces, `base.css` |
+| §3.5 | `--shadow-page` row: the native push draws its own | `tokens.css` |
+| §3.6 | launch screen: the web's splash is the ink, iOS keeps `page` per appearance, with the reason and the one case that still jumps; the app icon, from the iOS master | P7.2: `scripts/icons/icon-apple.svg`, `render-icons.mjs`, `vite.config.js`, spec §10.6, architecture.md Theme |
+| §3.7 | the 520-check count re-run and noted | `check-tokens.mjs` |
+| §4.4 | the caps have no web counterpart (I-30); the reflow rule for TrackerRow (two lines each) and ListRow (wraps, never under the value) | spec §8 (WCAG 1.4.10), `TrackerRow.module.css`, `ListRow.module.css` |
+| §5.3 | TrackerRow grows past 58 when it wraps | `TrackerRow.module.css` |
+| §5.5 | `--dur-sheet` re-described; `--dur-rise`, `--dur-sink`, `--dur-push`, `--dur-step`, `--dur-tab`, `--ease-settle` added with their SwiftUI form; the reduced-motion set; `DesignMetrics` durations; sheets (native kept, the scrim hand-off); the dialog's timing; **page and step transitions**: every `transitionFor` kind mapped to native (push and pop, `TabView` and an iPad crossfade, the cover, `stepSlide`, none) with the rules for all kinds | `tokens.css`, `base.css`, `Sheet.jsx`, `Sheet.module.css`, `app/pageTransition.js`, `app/viewTransitions.js`, spec §3.5 |
+| §5.6 | FeedCard's person as the ringed element; spec §8's two ring rules (never clipped, never over the words beside it) | spec §8, `FeedCard.module.css`, README "Type and focus" |
+| §6.2 | a page opened cold keeps its back row; who fills it | `app/nav.js#usePublicBack`, `BackLink.jsx` |
+| §6.3 | focus mode covers every flow; the signed-out layout (PublicBar, owner 11) | spec §4.2, D-22 |
+| §6.4 | `MainColumn` reports its frame for the iPad toast band | `PageColumns.jsx` (`data-column="main"`) |
+| §8.1 | rows changed or added: `aria-current` page and "true"; a status per event; landmarks are a page's few parts; `aria-disabled` split into "at a limit" and "held"; `aria-busy`; `aria-keyshortcuts`; `document.title` (not ported: the h1 words become the navigation title); WCAG 2.5.3's "starts with" rule and `.accessibilityInputLabels`; focus when a sheet's opener has gone; the `mobileAutofocus` rule | spec §8, §10.5, §10.25; `useDocumentTitle.js`, `mobileAutofocus.js`, `Sheet.jsx`, `FocusBar.jsx`, `Tile.jsx` |
+| §8.2 | targets: the web kept the Ledger at 37px (owner), iOS per I-30; the shortcuts row in You and Settings; the statuses spec §8 lists (quoted from the JSX); 2.4.11 as safe-area insets; where focus goes; toasts and 2.2.1; reduced motion; the skip link not ported | spec §8, §10.8, §10.12 |
+| §9 conventions | "Held" and "Read only when signed out" | `Tile.jsx`, spec §10.5, D-22 |
+| §9.2 Inspector, §9.3 Button | "Log Run", not "Log a run" (owner, 2026-10-20) | spec §5 |
+| §9.4 Segmented | the gap is still open on the web | spec §10.20, §10.25 |
+| §9.6 ListRow | wrapping; a handle's break points; real spaces | `ListRow.jsx`, `ListRow.module.css` |
+| §9.6 SectionBlock | no title appended when the words already hold it ("All settings") | `Section.jsx#Action` |
+| §9.6 PageHeader, SolidHero | `BackTarget` (`plain`, `link`; the web's `state` rides the route); `back.link` geometry; the h1 as navigation title | `PageHeader.jsx`, `SolidHero.jsx` and their CSS |
+| §9.6 BackLink | the `link` form; `target: ActionTarget` in place of `action:` (no other spec calls it) | `BackLink.jsx`, `BackLink.module.css` |
+| §9.7 Toast | the 8s floor for action toasts, `holdToast`, `toastShowing`, a toast that stays; `onHold`; "Messages"; placement on the check-in's page (top, a staying toast first) and the iPad band; a staying toast makes room; focus when a toast goes; aligned with C-13 | `toastStore.js`, `Toaster.jsx`, `Toast.jsx`, `Toast.module.css`, spec §10.5 |
+| §9.7 Sheet, Menu | opener gone; motion; the keyboard rule; long menu items | `Sheet.jsx`, `Sheet.module.css`, `Menu.module.css` |
+| §9.9 Tile | held and busy actions; the tile's link named by the tracker | `Tile.jsx`, `Tile.module.css`, `BoardTile.jsx` |
+| §9.9 Ledger | the 37pt pitch per I-30; one-run hidden words | `Ledger.jsx#Spoken`, spec §10.12 |
+| §9.9 TrackerRow | two lines each; an action that repeats the row's own target hidden | `TrackerRow.jsx`, `TrackerRow.module.css` |
+| §9.10 FeedCard | read-only figures; replies as a link to the thread; the ring round the person; the real space after "On Run"; empty rows and threads draw nothing | `FeedCard.jsx`, `FeedCard.module.css`, gallery 23 |
+| §9.10 LevelCard | XP in the locale's digits; the name now "Level 9, Committed. 340 XP to 10."; a static card is a plain box; the note example | `LevelCard.jsx`, `youSettings.js`, spec §10.11 |
+| §9.11 CheckinCard, CheckinPanel, AmountInput | `position` ("Question 3 of 6") as the question's value; the column named "About Mood"; the typing field keeps focus on a tap | `CheckinCard.jsx`, `CheckinPanel.jsx`, `AmountInput.jsx`, `Checkin.jsx` |
+| §9.12 TabBar, Sidebar, FocusBar | You's badge words; `currentSub`; the PWA tab-bar fix not ported; `AppInfo.name`; the sync words and "Updating the app" (not ported); the iPad exit's name | `Shell.jsx`, `TabBar.jsx`, `Sidebar.jsx`, `FocusBar.jsx`, `base.css`, `syncWords.js`, `constants/app.js` |
+| §10 | rows for Section, the toast region ("Messages"), FeedCard read only, LevelCard, CheckinCard `position`, CheckinPanel's column, the Sidebar brand, BackLink `link`, PrivacyNote (D-8 wording) | as above; `constants/spaces.js` |
+| §11 | the gallery's new demos; the Ledger exception in the audit; the P7.3 and P7.4 harness passes (not ported) and their iOS counterparts | README "The gallery", `check-controls.mjs` |
+| §12 | items 1 to 3 and 12 updated (2 still open on the web, 3 decided for the web); 13 to 15 added; Q6 settled (D-8); Q10 noted; Q11 (launch colour) added | spec §10.3, §10.12, §10.20, §10.25; decisions.md D-8 |
+| §13 | `feedFigureText`, `sectionActionName`, the new `levelSummary` with vectors; `DesignMetrics`' new durations | as above |
+| Appendix | the Toast row | C-13 |
+
+### Vectors
+
+Computed with Node 22 by running copies of the HEAD logic in a scratch
+script outside the repo (the primitives are JSX, so their pure parts were
+copied verbatim): `LevelCard.jsx`'s summary, drawn XP and link name (9
+inputs, `toLocaleString` in en-US and de-DE), `Section.jsx#Action`'s name
+(7), `FeedCard.jsx#Figure`'s words (4 counts, likes and replies),
+FocusBar's desktop exit name (4: always `ariaLabel || label`, so nothing
+changes on iOS), `app/Shell.jsx`'s You badge words (1 and 5), and the step
+timing from `base.css` (180ms out, 45ms delay). The old LevelCard vectors
+were retired. §3.7 was re-run with `node scripts/design/check-tokens.mjs
+--verbose`: 520 checks, all pass, and the five sanity ratios are unchanged
+(17.97/16.58, 5.70/6.06, 5.07/5.87, 3.39/3.77, 3.37/3.50). §12's
+selected-state ratios were recomputed with the same luminance and ratio
+functions: raised on `fill` 1.13/1.29, on `fill2` 1.19/1.22, `dim`→`ink`
+2.66/2.11, `ink3`→`ink` 2.03/1.56, all unchanged.
+
+### Checked and unchanged
+
+- Every colour token in both themes: `tokens.css` gained only
+  `--shadow-page` and the motion tokens, so §3.2 to §3.4 and the 520 pairs
+  stand.
+- Unchanged since `80b1978` (no diff to the JSX or the module CSS):
+  `Chip`, `Segmented`, every chart (`charts/*`, `ProgressBar`), `icons.jsx`,
+  `labels.js`, `fonts.css`, `index.js`, `shell/navIcons.jsx`, `Avatar`,
+  `Card`, `Board`, `Inspector`, `Button`, `IconButton`, `Pick`, `Kbd`,
+  `LinkOrButton`, `ChoiceCard`, `Checkbox`, `Swatches`, `ChipToggle`,
+  `Select`, `ChipRadio`, `DayPicker`, `Stepper`, `Field`, `TextArea`,
+  `SearchField`, `Disclosure`, `Empty`, `Skeleton`, `PrivacyNote`, `Dialog`,
+  `Standings`, `Progress`, `CheckinHero`, `RatingInput`, `RepeatForm`,
+  `YesNoInput`, `CountInput`, `NoteInput`, `ClockFace`, `UndoStrip`.
+- CheckinQueue's, StepList's and the Sidebar check-in's new real spaces
+  change nothing on iOS: their composed names already read "Water 8 of 8",
+  "What kind: An amount. Change it", "6 to go, Start Evening check-in".
+- The haptics row ("Vibrate on a tap", shown where `canVibrate()`) and
+  `PreferencesSync` (a comment only); `keyboard.js`, `theme.js`,
+  `utils/haptics.js`, `utils/labels.js`, `utils/boardTiles.js` (no diff).
+- Spec §10 items 1 to 11 keep their numbers, so this file's citations
+  (§10.1, §10.3, §10.4, §10.5, §10.10) still resolve.
+
+### Not ported (web mechanism), said where the spec touches it
+
+The View Transitions API and its `html[data-vt]` CSS (§5.5); the iOS-PWA tab
+bar fix (§9.12 TabBar); the launch update gate and "Updating the app"
+(§9.12 Sidebar); `document.title` (§8.1); `mobileAutofocus` as a guard
+(§8.1, its rule kept); the scroll-padding properties `--tabbar-h`,
+`--toast-room`, `--toast-foot-room`, `--toast-hold`, `--toast-band` (§8.2,
+§9.7, as insets and a published height); the skip link and `.sr-focusable`
+(§8.2); the harness's `--axe`, `--aria`, `--focus-walk` and `--motion`
+(§11).
+
+### Could not verify
+
+- The SwiftUI in §5.5 (`stepSlide` with per-side animations, the iPad
+  detail crossfade) was reviewed by eye; SwiftUI does not build on Linux.
+- The 27 SDK's layered app-icon format and how it derives dark, tinted and
+  clear looks (§3.6, marked).
+- Whether a native pop restores VoiceOver focus to the control that opened
+  the page by itself (§8.2 states the rule; 11 applies it and should test
+  it).
