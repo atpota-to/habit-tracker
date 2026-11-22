@@ -379,7 +379,7 @@ needs no Swift and can land in any session, in any order.
   - That a throwaway `AppIntent` and `AppShortcutsProvider` in
     `TrackerIntents` shows up in Shortcuts. If it doesn't, apply C-40's
     framework-target fallback now, before anything depends on the layout.
-- [ ] **S0.7** Backend: App Store supporters (24 §5; files in 00 §4.7):
+- [x] **S0.7** Backend: App Store supporters (24 §5; files in 00 §4.7):
   `sql/025_supporters_apple.sql`,
   `backend/lib/{supporters,appstore,appstore-db,apple-roots}.js`,
   `backend/api/appstore/{account-token,verify,notifications}.js`, Stripe
@@ -388,11 +388,18 @@ needs no Swift and can land in any session, in any order.
   `scripts/check-referrals.mjs` case (§5.9), `package.json` and
   `env.example` (§5.1–§5.2), and `docs/SUPPORTERS.md`, `backend/README.md`
   and `docs/design/data-map.md` §3.11 (§11.3). Check with
-  `cd backend && npm install && node scripts/check-appstore.mjs` (84
-  checks) and the web's `node scripts/check-referrals.mjs`. Independent of
-  the Swift work. The owner deploys the backend first, then applies 025 the
-  same day (§5.11: the other order loses Stripe events), before N6.5's
-  sandbox run.
+  `cd backend && npm install && node scripts/check-appstore.mjs` (195
+  checks: the spec's 84 and those the review added) and the web's
+  `node scripts/check-referrals.mjs`. Independent of the Swift work. Done
+  2026-11-22: built, reviewed and verified, **not deployed**. The review
+  also closed gaps in the Stripe path that was already live, so deploying
+  this changes it: the webhook refuses unsigned events
+  (`STRIPE_WEBHOOK_SECRET` must be set first), checkout is bound to the
+  signed-in session, and only the supporter plans' subscriptions are
+  written. The owner deploys the backend and the web together, then applies
+  025 the same day, following `docs/SUPPORTERS.md` "Deploying sql/025" (its
+  pre-flight query first; the other order loses Stripe events), before
+  N6.5's sandbox run.
 
 ### Phase 1 · TrackerKit foundation
 
@@ -782,4 +789,14 @@ Things the research could not confirm without Xcode. Each spec's
     frontend; three spec and doc gaps), and one not closable in code, now
     I-10: any caller can start a sign-in on the app's custom-scheme address.
     The verifier passed; the variable ships commented out.
+  - S0.7: the App Store supporters backend. Three reviewers (payments
+    security, SQL, web regression) raised 19 findings, two major: `sql/025`
+    granted the backend's role nothing on its new tables, and the Stripe
+    webhook took unsigned events when its secret was unset (older than this
+    work, made worse by the ordered merge). Every real finding was fixed
+    with a check row, and 27 mutations of the fixes were each caught. The
+    verifier's 13 checks passed, among them `check-appstore` 195/195,
+    `check-referrals` 24, the web build, and `sql/016` then `sql/025`
+    applied twice in PGlite. Not checked: a real Supabase project, Stripe
+    or Apple (no outside calls); Postgres 16 or 17 (PGlite is 18).
   - No Swift code in `ios/` yet.
