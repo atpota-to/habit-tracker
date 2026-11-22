@@ -297,7 +297,8 @@ accessibility tree).
                      and preferences.autoShareEnabled is true, so logging it opens the first
                      post's preview; trig is cadence (default) | goal | record | streak (below)
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
-                     configured (no subscription) or supporter (an active one)
+                     configured (no subscription), supporter (an active one) or
+                     app-store (a supporter through the iOS app alone)
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
 --bsky-profile       an app.bsky.actor.profile record in the account's own repo
@@ -714,7 +715,7 @@ follows, the invite, the joins. The leaderboard: Jonas, Mira, Priya, Ana, then
 Alex (4,160). Discovery: everyone's public trackers, most saved first (Jonas's
 Run, 31). Alex has no referrals and is no supporter, so D16's level card reads as
 drawn (Level 9, 340 XP to 10; its other figures and rows differ, see "Known
-gaps"); `--stripe supporter` adds Alex to the supporters too.
+gaps"); `--stripe supporter` and `--stripe app-store` add Alex to the supporters too.
 `scripts/check-preview-social.mjs` drives the app's own feed and notification
 services over this fixture, so a regression in any of the read rules above
 (visibility, blocks both ways, the reply gates, enrolment counting) fails
@@ -811,18 +812,22 @@ node scripts/preview/shoot.mjs --share Stretch /trackers --click "Mark Stretch d
 node scripts/preview/shoot.mjs --share Run:goal log:Run --click "Log 5.9 km" --tag goal
 ```
 
-## `--stripe <off|configured|supporter>`
+## `--stripe <off|configured|supporter|app-store>`
 
 What `/api/stripe/status` says (without the flag it answers an empty success,
 which the app reads as "unknown", as before): `off` (Stripe isn't set up: the
 Support row goes), `configured` (no subscription: Monthly and Yearly),
-`supporter` (an active monthly one: "Supporter", Manage). Checkout and the
-billing portal are form POSTs; the fake BFF answers them 204, so the page
-stays put, and `--verbose` prints the Stripe URL it would have opened.
+`supporter` (an active monthly one: "Supporter", Manage), `app-store` (a
+supporter through the iOS app's App Store subscription and nothing else:
+"Supporter", a line saying where to change it, and no Manage, since Stripe's
+portal has nothing to show). Checkout and the billing portal are form POSTs;
+the fake BFF answers them 204, so the page stays put, and `--verbose` prints
+the Stripe URL it would have opened.
 
 ```
 node scripts/preview/shoot.mjs --stripe supporter /settings --full
 node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "Support the app" --click Monthly --tag checkout
+node scripts/preview/shoot.mjs --stripe app-store /settings --click "Support the app" --absent "Manage your support" --tag sheet
 ```
 
 ## `--report <sent|not-set-up|signed-out|rate-limited|error|hold>`

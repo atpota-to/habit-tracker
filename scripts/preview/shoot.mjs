@@ -276,7 +276,7 @@ Flags
   --share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log;
                        trig: cadence (default) | goal | record | streak) and preferences.
                        autoShareEnabled is true, so logging it opens the first post's preview
-  --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter
+  --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter | app-store
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo

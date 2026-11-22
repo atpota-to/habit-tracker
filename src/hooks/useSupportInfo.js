@@ -32,7 +32,9 @@ import {
  *
  * Returns `{ supporter, isSupporter, stripeConfigured, showStripe,
  * patreonUrl, starting, support, manage }`. `supporter` is `{ active, tier,
- * source }` or null.
+ * source, sources }` or null, as the backend sends it: `source` is where the
+ * latest active support came from ('stripe', 'apple' for the iOS app's App
+ * Store subscription, 'patreon') and `sources` every provider active now.
  */
 
 let shared = { did: null, supporter: null, stripeConfigured: null }

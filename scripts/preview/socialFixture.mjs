@@ -198,9 +198,9 @@ export function referrerRef(value, base) {
  *     paint (the base fixture's own snapshot is left as it was);
  *   - `levelsExempt`: the URIs the AppView's levels view leaves out (that
  *     like), so Alex's AppView level stays D16's;
- *   - `supporters`: rows of `trackerapp_supporters` (Stripe-fed, not a PDS
- *     record): Priya (active) and Jonas (cancelled), and Alex too with
- *     `stripe: 'supporter'`;
+ *   - `supporters`: rows of `trackerapp_supporters` (the public badge, not a
+ *     PDS record): Priya (active) and Jonas (cancelled), and Alex too with
+ *     `stripe: 'supporter'` or `'app-store'`;
  *   - `notifSeen`: the read mark for the Notifications page
  *     (`tracker-notif-seen-<did>`): yesterday 21:00, so the evening's and
  *     today's notifications are new there (shoot.mjs seeds it only when the
@@ -876,6 +876,8 @@ export function buildSocialFixture(base, now, opts = {}) {
     { did: byKey.get('jonas').did, handle: byKey.get('jonas').handle, status: 'canceled', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 300, 12)), updated_at: iso(at(now, 100, 12)) },
   ]
   if (opts.stripe === 'supporter') supporters.push({ did: me.did, handle: me.handle, status: 'active', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 10, 12)), updated_at: iso(at(now, 10, 12)) })
+  // Through the App Store: the public badge is the same row (the app reads `did` and `status` only).
+  if (opts.stripe === 'app-store') supporters.push({ did: me.did, handle: me.handle, status: 'active', tier: 'yearly', source: 'apple', created_at: iso(at(now, 10, 12)), updated_at: iso(at(now, 10, 12)) })
 
   // ====================================== Alex's Bluesky follows (DD5's rail)
   // "You follow them on Bluesky": Priya ("Tracks climbing, sleep") and Ben

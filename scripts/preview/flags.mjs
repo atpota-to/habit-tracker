@@ -20,7 +20,16 @@ import { publicPageOf } from '../../src/app/nav.js'
 import { CALLBACK_PARAMS, readCallbackQuery } from '../../oauth-client-backend.js'
 
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
-export const STRIPE_MODES = ['off', 'configured', 'supporter']
+export const STRIPE_MODES = ['off', 'configured', 'supporter', 'app-store']
+/**
+ * The status's `supporter` in the two supporter modes, as
+ * backend/api/stripe/status.js sends it: through Stripe, or through the iOS
+ * app's App Store subscription alone (nothing to manage on the web).
+ */
+const STRIPE_SUPPORTER = {
+  supporter: { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] },
+  'app-store': { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] },
+}
 
 /**
  * --report <mode>: what the fake BFF's /moderation/report answers, so every
@@ -448,8 +457,10 @@ const json = (body, status = 200, headers = {}) => ({
 /**
  * The BFF routes these flags own, or null for shoot.mjs#handleBff's own:
  *   /api/stripe/status                with --stripe: off (not configured),
- *                                     configured (no subscription) or
- *                                     supporter (an active monthly one)
+ *                                     configured (no subscription),
+ *                                     supporter (an active monthly one) or
+ *                                     app-store (a supporter through the iOS
+ *                                     app's App Store subscription alone)
  *   /api/stripe/create-checkout-session, /api/stripe/create-portal-session
  *                                     a form POST the app navigates with:
  *                                     answered 204, so the page stays put
@@ -474,7 +485,8 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites 
       success: true,
       authenticated: true,
       stripeConfigured: stripe !== 'off',
-      supporter: stripe === 'supporter' ? { active: true, tier: 'monthly', source: 'stripe' } : null,
+      appStoreConfigured: stripe === 'app-store',
+      supporter: STRIPE_SUPPORTER[stripe] || null,
     })
   }
   if ((route === '/api/stripe/create-checkout-session' || route === '/api/stripe/create-portal-session') && http === 'POST') {

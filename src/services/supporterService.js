@@ -54,7 +54,10 @@ export function openBillingPortal(oauthClient) {
 }
 
 // Read the signed-in user's support info. Returns
-//   { ok, supporter: { active, tier, source } | null, stripeConfigured: bool | null }
+//   { ok, supporter: { active, tier, source, sources } | null, stripeConfigured: bool | null }
+// `supporter` is passed through as the backend sends it (support through any
+// provider: Stripe, the iOS app's App Store subscription, Patreon; `sources`
+// lists the ones active now).
 // `ok` is true only for a status the backend actually answered (a 200 with a
 // JSON body): then `supporter: null` means "not a supporter". A failed read
 // (no backend or session, offline, a non-2xx such as a 503, a thrown fetch, a
@@ -83,7 +86,8 @@ export async function fetchSupportInfo(oauthClient) {
   }
 }
 
-// The active supporters among `dids` (the public badge table, sql/016), as a
+// The active supporters among `dids` (the public badge: a view of `did` and
+// `status` since sql/025, whatever the support was bought through), as a
 // Set, or null when it couldn't be asked (no AppView configured, an error
 // answer, a thrown fetch), so a caller can tell "not a supporter" from "don't
 // know" and ask again later (hooks/useSupporters). feedService#loadSupporterSet

@@ -1,12 +1,18 @@
 /**
  * Stripe helpers for the tracker BFF backend.
  *
- * The app is supported financially through recurring Stripe subscriptions (plus
- * a Patreon link handled entirely on the frontend). This module centralizes:
+ * The web app is supported financially through recurring Stripe subscriptions
+ * (plus a Patreon link handled entirely on the frontend); the iOS app sells
+ * the same support through the App Store (lib/appstore.js). This module
+ * centralizes:
  *   - the Stripe client singleton,
  *   - the plan ⇄ Stripe price-id mapping (kept server-side so price ids never
  *     ship to the browser — the frontend posts a plan name like "monthly"),
- *   - reading/writing supporter status in trackerapp_supporters (Supabase).
+ *   - writing a Stripe subscription as a supporter entitlement and reading a
+ *     DID's supporter status, the union of its entitlements (lib/supporters.js,
+ *     sql/025_supporters_apple.sql): one Stripe subscription is one private
+ *     row, beside any App Store or Patreon row the same DID has, so cancelling
+ *     one never clears the other.
  *
  * Config (env):
  *   STRIPE_SECRET_KEY               sk_… secret key
@@ -17,7 +23,7 @@
  */
 
 const Stripe = require('stripe');
-const { getSupabaseClient } = require('./supabase');
+const { liveStore, readSupport, isActiveNow, SUPPORTER_READ_FAILED } = require('./supporters');
 
 let stripeClient = null;
 
@@ -59,66 +65,85 @@ function planForPriceId(priceId) {
   return null;
 }
 
-const SUPPORTERS_TABLE = 'trackerapp_supporters';
+/** A Stripe id from a field that holds the id or the expanded object. */
+const stripeId = (v) => (typeof v === 'string' && v ? v : v && typeof v.id === 'string' && v.id ? v.id : null);
 
 /**
- * Upsert a supporter row keyed by DID. Only overwrites the fields provided
- * (plus updated_at). Returns true on success, false if Supabase is unavailable.
+ * Write one Stripe subscription as an entitlement row (provider 'stripe', its
+ * external id the subscription's sub_…). Only what the event says changes:
+ * the DID, the tier and the customer id fill in or change, never clear (the
+ * SQL function's rule), so a deletion keeps the tier and the customer the
+ * billing portal opens with.
+ *
+ * `eventCreated` is the Stripe event's `created` (seconds): Stripe retries
+ * events and doesn't deliver them in order, and an event older than the one
+ * stored is not applied.
+ *
+ * Returns the stored row; null when the event was older than the stored one,
+ * or when there is nothing to write (no DID, or no subscription id). Throws
+ * (err.code === SUPPORTER_WRITE_FAILED, lib/supporters.js) when the row
+ * couldn't be written: a caller must not swallow it, because the webhook
+ * answers 500 on a throw and that is what makes Stripe send the event again.
  */
-async function upsertSupporter(did, fields) {
-  if (!did) return false;
-  const supabase = getSupabaseClient();
-  if (!supabase) {
-    console.warn('⚠️ Supabase unavailable — cannot persist supporter status.');
-    return false;
-  }
-  const row = { did, ...fields, updated_at: new Date().toISOString() };
-  const { error } = await supabase
-    .from(SUPPORTERS_TABLE)
-    .upsert(row, { onConflict: 'did' });
-  if (error) {
-    console.error('❌ Failed to upsert supporter row:', error.message);
-    return false;
-  }
-  return true;
-}
-
-/** The code on the error getSupporter throws when it couldn't read the row. */
-const SUPPORTER_READ_FAILED = 'SUPPORTER_READ_FAILED';
-
-function supporterReadError(message) {
-  const err = new Error(`Couldn't read supporter status: ${message}`);
-  err.code = SUPPORTER_READ_FAILED;
-  return err;
+async function syncStripeEntitlement({ did, subscription, active, tier, eventCreated }, store = liveStore()) {
+  const externalId = stripeId(subscription);
+  if (!did || !externalId) return null;
+  return store.apply({
+    provider: 'stripe',
+    externalId,
+    did,
+    state: active ? 'active' : 'inactive',
+    tier: tier || null,
+    customerRef: stripeId(subscription.customer),
+    signedAt: Number.isFinite(eventCreated) && eventCreated > 0 ? eventCreated * 1000 : null,
+  });
 }
 
 /**
- * Read a supporter row by DID: the row, or null when there is none. Throws
- * (err.code === SUPPORTER_READ_FAILED) when the row couldn't be read, because
- * Supabase is unavailable or the query errored: "couldn't ask" is not "not a
- * supporter", and a caller must never answer as if it were (status.js answers
- * 503 so the client keeps what it knew instead of offering checkout again).
+ * The Stripe customer the billing portal opens for these rows: the customer
+ * of a Stripe subscription that is active now, else of the one changed last
+ * (a lapsed supporter can still reach the portal). null with no Stripe row
+ * that names a customer: an App Store or Patreon supporter has none.
  */
-async function getSupporter(did) {
+function stripeCustomerOf(rows, nowMs = Date.now()) {
+  const changed = (r) => Date.parse(r.updated_at) || 0;
+  const stripe = (rows || [])
+    .filter((r) => r && r.provider === 'stripe' && r.customer_ref)
+    .sort((a, b) => Number(isActiveNow(b, nowMs)) - Number(isActiveNow(a, nowMs)) || changed(b) - changed(a));
+  return stripe.length ? stripe[0].customer_ref : null;
+}
+
+/**
+ * A DID's supporter status: null when it has no entitlement row at all, else
+ *   { active, tier, source, sources, status, stripe_customer }
+ * `active`, `tier`, `source` and `sources` are the union of its rows through
+ * any provider (lib/supporters.js#supporterUnion: the tier and provider of the
+ * active row changed last, every active provider in `sources`); `status`
+ * ('active' | 'inactive') and `stripe_customer` keep the names the endpoints
+ * read before entitlements.
+ *
+ * Throws (err.code === SUPPORTER_READ_FAILED) when the rows couldn't be read,
+ * because Supabase is unavailable, the query errored or the request threw:
+ * "couldn't ask" is not "not a supporter", and a caller must never answer as
+ * if it were (status.js answers 503 so the client keeps what it knew instead
+ * of offering checkout again).
+ */
+async function getSupporter(did, { nowMs = Date.now() } = {}) {
   if (!did) return null;
-  const supabase = getSupabaseClient();
-  if (!supabase) throw supporterReadError('Supabase unavailable');
-  let data;
-  let error;
+  let read;
   try {
-    ({ data, error } = await supabase
-      .from(SUPPORTERS_TABLE)
-      .select('*')
-      .eq('did', did)
-      .maybeSingle());
-  } catch (e) {
-    error = e || { message: 'read threw' };
+    read = await readSupport(did, { nowMs });
+  } catch (error) {
+    console.error('❌ Failed to read supporter status:', error && error.message);
+    throw error;
   }
-  if (error) {
-    console.error('❌ Failed to read supporter row:', error.message);
-    throw supporterReadError(error.message);
-  }
-  return data || null;
+  const { rows, supporter } = read;
+  if (!supporter) return null;
+  return {
+    ...supporter,
+    status: supporter.active ? 'active' : 'inactive',
+    stripe_customer: stripeCustomerOf(rows, nowMs),
+  };
 }
 
 /**
@@ -156,7 +181,8 @@ module.exports = {
   isStripeConfigured,
   priceIdForPlan,
   planForPriceId,
-  upsertSupporter,
+  syncStripeEntitlement,
+  stripeCustomerOf,
   getSupporter,
   SUPPORTER_READ_FAILED,
   resolveUserDid,

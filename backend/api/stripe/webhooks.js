@@ -1,10 +1,19 @@
 /**
  * Stripe webhooks — keep supporter status in sync with the subscription.
  *
- * Verifies the Stripe signature over the RAW request body, then upserts the
- * supporter's row in trackerapp_supporters:
- *   - subscription active  → status 'active', tier from the price
- *   - subscription lapsed/cancelled/deleted → status 'inactive'
+ * Verifies the Stripe signature over the RAW request body, then writes the
+ * subscription as a supporter entitlement (lib/stripe.js#syncStripeEntitlement:
+ * one private row per Stripe subscription in trackerapp_supporter_entitlements,
+ * sql/025, beside any App Store row the same DID has):
+ *   - subscription active  → state 'active', tier from the price
+ *   - subscription lapsed/cancelled/deleted → state 'inactive'
+ * Only that subscription's row changes, so cancelling a Stripe plan never
+ * clears support bought through the App Store. Each write carries the event's
+ * `created`: Stripe retries events and doesn't deliver them in order, and an
+ * event older than the one stored is not applied.
+ *
+ * A write that fails answers 500, never 200: Stripe sends an event again only
+ * when it didn't get a 2xx, so a 200 over a failed write loses the event.
  *
  * The DID is carried through Stripe metadata from checkout (see
  * create-checkout-session.js) and recovered via resolveUserDid() fallbacks.
@@ -13,7 +22,7 @@
 const {
   getStripe,
   planForPriceId,
-  upsertSupporter,
+  syncStripeEntitlement,
   resolveUserDid,
 } = require('../../lib/stripe');
 
@@ -63,10 +72,10 @@ module.exports = async (req, res) => {
     switch (event.type) {
       case 'customer.subscription.created':
       case 'customer.subscription.updated':
-        await syncSubscription(stripe, event.data.object);
+        await syncSubscription(stripe, event.data.object, event.created);
         break;
       case 'customer.subscription.deleted':
-        await deactivateSubscription(stripe, event.data.object);
+        await deactivateSubscription(stripe, event.data.object, event.created);
         break;
       default:
         // Other events (invoice.*, checkout.session.completed) aren't needed —
@@ -77,13 +86,18 @@ module.exports = async (req, res) => {
     res.json({ success: true, received: true, event_type: event.type });
   } catch (error) {
     console.error('❌ Webhook handling error:', error);
-    // 200 anyway would drop the event; return 500 so Stripe retries.
+    // 200 anyway would drop the event; return 500 so Stripe retries. A failed
+    // entitlement write (SUPPORTER_WRITE_FAILED) lands here too.
     res.status(500).json({ success: false, error: error.message });
   }
 };
 
-async function syncSubscription(stripe, subscription) {
-  const { did, handle } = await resolveUserDid(stripe, subscription);
+async function syncSubscription(stripe, subscription, eventCreated) {
+  if (!subscription || !subscription.id) {
+    console.warn('⚠️ Subscription event without a subscription id - skipping.');
+    return;
+  }
+  const { did } = await resolveUserDid(stripe, subscription);
   if (!did) {
     console.warn('⚠️ No user_did for subscription', subscription.id, '- skipping.');
     return;
@@ -93,28 +107,31 @@ async function syncSubscription(stripe, subscription) {
   const tier = planForPriceId(priceId);
   const active = ACTIVE_STATUSES.has(subscription.status);
 
-  await upsertSupporter(did, {
-    handle: handle || undefined,
-    status: active ? 'active' : 'inactive',
-    tier: tier || undefined,
-    source: 'stripe',
-    stripe_customer: subscription.customer || undefined,
-    stripe_subscription: subscription.id || undefined,
-  });
-
+  // Throws when the row couldn't be written (the handler answers 500).
+  const row = await syncStripeEntitlement({ did, subscription, active, tier, eventCreated });
+  if (!row) {
+    console.log(`📋 Supporter ${did}: an older event for ${subscription.id}, not applied`);
+    return;
+  }
   console.log(`✅ Supporter ${did} → ${active ? 'active' : 'inactive'} (${tier || 'unknown tier'})`);
 }
 
-async function deactivateSubscription(stripe, subscription) {
+async function deactivateSubscription(stripe, subscription, eventCreated) {
+  if (!subscription || !subscription.id) {
+    console.warn('⚠️ Subscription event without a subscription id - skipping.');
+    return;
+  }
   const { did } = await resolveUserDid(stripe, subscription);
   if (!did) {
     console.warn('⚠️ No user_did for deleted subscription', subscription.id, '- skipping.');
     return;
   }
-  await upsertSupporter(did, {
-    status: 'inactive',
-    stripe_customer: subscription.customer || undefined,
-    stripe_subscription: subscription.id || undefined,
-  });
+  // The tier is left as it was (a null never clears it). Throws when the row
+  // couldn't be written (the handler answers 500).
+  const row = await syncStripeEntitlement({ did, subscription, active: false, tier: null, eventCreated });
+  if (!row) {
+    console.log(`📋 Supporter ${did}: an older event for ${subscription.id}, not applied`);
+    return;
+  }
   console.log(`✅ Supporter ${did} → inactive (subscription deleted)`);
 }

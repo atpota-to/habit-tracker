@@ -18,7 +18,15 @@
  *   hooks/useSupportInfo   a failed status read keeps a known supporter
  *   backend stripe status  a supporter row the backend couldn't read is a 503
  *                          (lib/stripe#getSupporter throws), never a 200 with
- *                          supporter null; the portal says so too, not 404
+ *                          supporter null; the portal says so too, not 404.
+ *                          Since sql/025 the status is the union of a DID's
+ *                          entitlement rows (Stripe, the App Store, Patreon)
+ *                          and carries `sources`
+ *   backend stripe webhook a Stripe subscription is one entitlement row; an
+ *                          older event is not applied; ending one never
+ *                          clears support bought through the App Store; a
+ *                          write that failed is a 500, never a 200
+ *   the Support sheet      an App Store supporter gets a line, not Manage
  *   the referral count     referralService#readReferralCount tells a failed
  *                          read (null) from 0; the page hedges it
  *   the invite's yes       acceptReferral keeps the invite when the yes
@@ -382,11 +390,14 @@ await check('useSupportInfo: a failed status read keeps a known supporter', asyn
 })
 
 /**
- * Require a backend (CommonJS) file fresh, with `stubs` mapping a require
- * specifier exactly ('./supabase', 'stripe') to the module it returns.
+ * Run `run(load)` over the backend (CommonJS), loaded fresh, with `stubs`
+ * mapping a require specifier exactly ('./supabase', 'stripe') to the module
+ * it returns. The stubs stay until `run` settles, not just while a file
+ * loads: lib/supporters.js asks for './supabase' when it reads or writes.
+ * `load(rel)` requires a backend file.
  */
 const requireCjs = createRequire(import.meta.url)
-function loadBackend(rel, stubs = {}) {
+async function withBackend(stubs, run) {
   const backend = path.join(ROOT, 'backend') + path.sep
   for (const k of Object.keys(requireCjs.cache)) if (k.startsWith(backend)) delete requireCjs.cache[k]
   const original = Module._load
@@ -395,10 +406,27 @@ function loadBackend(rel, stubs = {}) {
     return original.call(this, request, ...rest)
   }
   try {
-    return requireCjs(path.join(ROOT, rel))
+    return await run((rel) => requireCjs(path.join(ROOT, rel)))
   } finally {
     Module._load = original
   }
+}
+/**
+ * api/stripe/webhooks.js, the handler itself. The file also carries Vercel's
+ * `export const config` (the raw body, for Stripe's signature) beside
+ * `module.exports`, which Vercel's build takes and plain Node does not, so
+ * this compiles the same source with that one keyword off. Call it inside
+ * `withBackend`: its requires go through the stubs.
+ */
+function loadWebhook() {
+  const file = path.join(ROOT, 'backend/api/stripe/webhooks.js')
+  const src = fs.readFileSync(file, 'utf8')
+  ok(/^export const config = \{\s*api: \{\s*bodyParser: false,\s*\},\s*\};$/m.test(src), 'the webhook still turns Vercel’s body parser off')
+  const m = new Module(file)
+  m.filename = file
+  m.paths = Module._nodeModulePaths(path.dirname(file))
+  m._compile(src.replace(/^export const config\b/m, 'const config'), file)
+  return m.exports
 }
 function fakeRes() {
   return {
@@ -425,79 +453,356 @@ function fakeRes() {
   }
 }
 
-await check('backend status: a supporter row it couldn’t read is a 503, never “not a supporter”', async () => {
-  let client = null
-  const supabaseClient = (answer) => ({
-    from: () => {
-      const q = { select: () => q, eq: () => q, maybeSingle: async () => answer() }
+const ALEX = 'did:plc:alex'
+const ENTITLEMENTS = 'trackerapp_supporter_entitlements'
+const T0 = Date.parse('2026-10-20T12:00:00Z')
+const DAY = 24 * 60 * 60 * 1000
+/**
+ * As much of supabase-js as the supporter endpoints ask for since sql/025:
+ * the private entitlement rows (one per Stripe subscription, App Store
+ * subscription or Patreon row), read with an awaited
+ * `from(…).select('*').eq('did', …)` and written through the
+ * `trackerapp_apply_entitlement` rpc, whose rule here is its JS twin
+ * (backend/lib/supporters.js#mergeEntitlement; backend/scripts/
+ * check-appstore.mjs holds the two together). Any other table throws: the
+ * backend reads the rows, never the public view. `state.fail` is an error to
+ * answer with, or 'throw'.
+ */
+function entitlementsDb(rows = []) {
+  const { mergeEntitlement } = requireCjs(path.join(ROOT, 'backend/lib/supporters.js'))
+  const state = { fail: null, rpc: [], now: T0 }
+  const answer = (make) => {
+    if (state.fail === 'throw') return Promise.reject(new Error('fetch failed'))
+    if (state.fail) return Promise.resolve({ data: null, error: state.fail })
+    return Promise.resolve().then(make)
+  }
+  const client = {
+    from(table) {
+      if (table !== ENTITLEMENTS) throw new Error(`the backend asked for ${table}`)
+      const filters = []
+      const q = {
+        select: () => q,
+        eq: (col, value) => (filters.push((r) => r[col] === value), q),
+        then: (res, rej) => answer(() => ({ data: rows.filter((r) => filters.every((f) => f(r))).map((r) => ({ ...r })), error: null })).then(res, rej),
+      }
       return q
     },
-  })
+    rpc: (name, params) =>
+      answer(() => {
+        if (name !== 'trackerapp_apply_entitlement') throw new Error(`the backend called ${name}`)
+        state.rpc.push(params)
+        const row = Object.fromEntries(Object.entries(params).map(([k, v]) => [k.replace(/^p_/, ''), v]))
+        const at = rows.findIndex((r) => r.provider === row.provider && r.external_id === row.external_id)
+        const { row: next, applied } = mergeEntitlement(at < 0 ? undefined : rows[at], row, state.now)
+        if (at < 0) rows.push(next)
+        else rows[at] = next
+        return { data: applied ? [{ ...next }] : [], error: null }
+      }),
+  }
+  return { rows, state, client }
+}
+/** One entitlement row as sql/025 keeps it. */
+const entitlement = (over = {}) => ({
+  provider: 'stripe',
+  external_id: 'sub_1',
+  did: ALEX,
+  state: 'active',
+  tier: 'monthly',
+  product_id: null,
+  environment: null,
+  counts: true,
+  expires_at: null,
+  grace_expires_at: null,
+  will_renew: null,
+  customer_ref: 'cus_1',
+  signed_at: new Date(T0 - 30 * DAY).toISOString(),
+  created_at: new Date(T0 - 30 * DAY).toISOString(),
+  updated_at: new Date(T0 - 30 * DAY).toISOString(),
+  ...over,
+})
+const appleRow = (over = {}) =>
+  entitlement({ provider: 'apple', external_id: '2000000123456789', tier: 'yearly', product_id: 'to.atpota.tracker.supporter.yearly', environment: 'Production', expires_at: new Date(Date.now() + 300 * DAY).toISOString(), will_renew: true, customer_ref: null, updated_at: new Date(T0 - DAY).toISOString(), ...over })
+/** Set env vars for `run`, then put back what was there. */
+async function withEnv(vars, run) {
+  const before = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]))
+  for (const [k, v] of Object.entries(vars)) {
+    if (v == null) delete process.env[k]
+    else process.env[k] = v
+  }
+  try {
+    return await run()
+  } finally {
+    for (const [k, v] of Object.entries(before)) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+  }
+}
+/** The handlers log what they answer 500 and 503 for; these checks cause those on purpose. */
+async function quietly(run) {
+  const { error, warn, log } = console
+  console.error = console.warn = console.log = () => {}
+  try {
+    return await run()
+  } finally {
+    Object.assign(console, { error, warn, log })
+  }
+}
+const NO_APPSTORE = { APPSTORE_BUNDLE_ID: null, APPSTORE_APP_APPLE_ID: null }
+
+await check('backend status: a supporter row it couldn’t read is a 503, never “not a supporter”', async () => {
+  let db = null
+  const portalAsked = []
   const stubs = {
-    './supabase': { getSupabaseClient: () => client },
-    stripe: () => ({ billingPortal: { sessions: { create: async () => ({ url: 'https://billing.example/portal' }) } } }),
-    '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: 'did:plc:alex', error: null }) } },
+    './supabase': { getSupabaseClient: () => (db ? db.client : null) },
+    stripe: () => ({
+      billingPortal: {
+        sessions: {
+          create: async (args) => {
+            portalAsked.push(args.customer)
+            return { url: 'https://billing.example/portal' }
+          },
+        },
+      },
+    }),
+    '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALEX, error: null }) } },
     '../../lib/config': { frontendUrl: 'https://app.example' },
   }
-  const status = loadBackend('backend/api/stripe/status.js', stubs)
-  const lib = loadBackend('backend/lib/stripe.js', stubs)
-  const ask = async () => {
-    const res = fakeRes()
-    await status({ method: 'GET', headers: { authorization: 'Bearer t' } }, res)
-    return res
+  await withEnv({ ...NO_APPSTORE, STRIPE_SECRET_KEY: 'sk_test_check' }, () =>
+    withBackend(stubs, (load) =>
+      quietly(async () => {
+        const status = load('backend/api/stripe/status.js')
+        const lib = load('backend/lib/stripe.js')
+        const ask = async () => {
+          const res = fakeRes()
+          await status({ method: 'GET', headers: { authorization: 'Bearer t' } }, res)
+          return res
+        }
+        const answered = async (rows) => {
+          db = entitlementsDb(rows)
+          const res = await ask()
+          eq(res.code, 200, 'answered')
+          return res.body
+        }
+
+        db = entitlementsDb()
+        db.state.fail = { message: 'connection reset' }
+        let res = await ask()
+        eq([res.code, res.body?.success, 'supporter' in (res.body || {})], [503, false, false], 'a read error')
+        let thrown = null
+        await lib.getSupporter(ALEX).catch((e) => (thrown = e))
+        ok(thrown && thrown.code === lib.SUPPORTER_READ_FAILED, 'getSupporter throws, coded')
+
+        db.state.fail = 'throw'
+        res = await ask()
+        eq([res.code, res.body?.success], [503, false], 'a thrown read')
+
+        db = null
+        res = await ask()
+        eq([res.code, res.body?.success], [503, false], 'no Supabase')
+
+        // Before sql/025 is applied (the backend deploys first): the table isn't there yet.
+        db = entitlementsDb()
+        db.state.fail = { code: 'PGRST205', message: `Could not find the table 'trackerapp.${ENTITLEMENTS}' in the schema cache` }
+        res = await ask()
+        eq([res.code, res.body?.success], [503, false], 'no entitlements table yet: unknown, never “not a supporter”')
+
+        let body = await answered([])
+        eq([body.success, body.supporter], [true, null], 'no row: answered, not a supporter')
+        eq([body.stripeConfigured, body.appStoreConfigured], [true, false], 'which ways to pay this backend has')
+
+        body = await answered([entitlement()])
+        eq(body.supporter, { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }, 'a row')
+        ok(!/cus_|sub_/.test(JSON.stringify(body)), 'no Stripe id leaves the backend')
+
+        body = await answered([entitlement({ state: 'inactive' })])
+        eq(body.supporter, { active: false, tier: 'monthly', source: 'stripe', sources: [] }, 'a lapsed row: known, not active')
+
+        // Support bought in the iOS app (sql/025): a DID is a supporter while any of its rows is active.
+        body = await answered([entitlement({ state: 'inactive', updated_at: new Date(T0).toISOString() }), appleRow()])
+        eq(body.supporter, { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }, 'an App Store subscription beside a lapsed Stripe one')
+        ok(!/2000000123456789|cus_|sub_/.test(JSON.stringify(body)), 'nor an App Store transaction id')
+
+        body = await answered([entitlement(), appleRow()])
+        eq(body.supporter, { active: true, tier: 'yearly', source: 'apple', sources: ['apple', 'stripe'] }, 'both: the one changed last names the source, both are listed')
+
+        body = await answered([appleRow({ environment: 'Sandbox', counts: false })])
+        eq(body.supporter, { active: false, tier: 'yearly', source: 'apple', sources: [] }, 'a Sandbox purchase lights no badge')
+
+        body = await answered([appleRow({ expires_at: new Date(Date.now() - 2 * DAY).toISOString() })])
+        eq(body.supporter?.active, false, 'an App Store period that ran out more than a day ago')
+
+        await withEnv({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker', APPSTORE_APP_APPLE_ID: '6700000000', STRIPE_SECRET_KEY: null }, async () => {
+          body = await answered([])
+          eq([body.stripeConfigured, body.appStoreConfigured], [false, true], 'the App Store set up, Stripe not')
+        })
+
+        // The billing portal: a failed read is never "no Stripe customer on file".
+        const portal = load('backend/api/stripe/create-portal-session.js')
+        const open = async (rows, fail = null) => {
+          db = entitlementsDb(rows)
+          db.state.fail = fail
+          portalAsked.length = 0
+          const r = fakeRes()
+          await portal({ method: 'POST', headers: { authorization: 'Bearer t' }, body: {} }, r)
+          return r
+        }
+        eq((await open([], { message: 'timeout' })).code, 503, 'portal: a read error')
+        eq((await open([])).code, 404, 'portal: no row')
+        let r = await open([entitlement()])
+        eq([r.code, r.location, portalAsked], [303, 'https://billing.example/portal', ['cus_1']], 'portal: a customer')
+        r = await open([entitlement({ state: 'inactive' })])
+        eq([r.code, portalAsked], [303, ['cus_1']], 'portal: a lapsed Stripe supporter still gets in')
+        eq((await open([appleRow()])).code, 404, 'portal: an App Store supporter has no Stripe customer')
+        r = await open([
+          entitlement({ external_id: 'sub_old', state: 'inactive', customer_ref: 'cus_old', updated_at: new Date(T0).toISOString() }),
+          entitlement({ external_id: 'sub_new', customer_ref: 'cus_new', updated_at: new Date(T0 - 5 * DAY).toISOString() }),
+          appleRow(),
+        ])
+        eq(portalAsked, ['cus_new'], 'portal: the subscription that is active, not the one changed last')
+      }),
+    ),
+  )
+})
+
+await check('backend webhook: a Stripe subscription is one entitlement row, and a failed write is a 500, never a 200', async () => {
+  let db = null
+  const customers = new Map()
+  const stubs = {
+    './supabase': { getSupabaseClient: () => (db ? db.client : null) },
+    stripe: () => ({
+      webhooks: {
+        constructEvent: (raw, signature) => {
+          if (signature !== 'good') throw new Error('No signatures found matching the expected signature')
+          return JSON.parse(raw.toString())
+        },
+      },
+      customers: { retrieve: async (id) => customers.get(id) || { id, metadata: {} } },
+      checkout: { sessions: { list: async () => ({ data: [] }) } },
+      billingPortal: { sessions: { create: async () => ({ url: 'https://billing.example/portal' }) } },
+    }),
+    '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALEX, error: null }) } },
+    '../../lib/config': { frontendUrl: 'https://app.example' },
   }
-  const quiet = console.error
-  console.error = () => {}
-  try {
-    client = supabaseClient(() => ({ data: null, error: { message: 'connection reset' } }))
-    let res = await ask()
-    eq([res.code, res.body?.success, 'supporter' in (res.body || {})], [503, false, false], 'a read error')
-    let thrown = null
-    await lib.getSupporter('did:plc:alex').catch((e) => (thrown = e))
-    ok(thrown && thrown.code === lib.SUPPORTER_READ_FAILED, 'getSupporter throws, coded')
+  const env = { ...NO_APPSTORE, STRIPE_SECRET_KEY: 'sk_test_check', STRIPE_WEBHOOK_SECRET: 'whsec_check', STRIPE_PRICE_MONTHLY: 'price_m', STRIPE_PRICE_YEARLY: 'price_y' }
+  await withEnv(env, () =>
+    withBackend(stubs, (load) =>
+      quietly(async () => {
+        const webhook = loadWebhook()
+        const status = load('backend/api/stripe/status.js')
+        const portal = load('backend/api/stripe/create-portal-session.js')
+        const sub = (over = {}) => ({ id: 'sub_1', customer: 'cus_1', status: 'active', metadata: { user_did: ALEX, user_handle: 'alex.example' }, items: { data: [{ price: { id: 'price_m' } }] }, ...over })
+        const created = Math.floor(T0 / 1000)
+        const post = async (type, object, at = created, signature = 'good') => {
+          const res = fakeRes()
+          const body = Buffer.from(JSON.stringify({ id: 'evt_1', type, created: at, data: { object } }))
+          await webhook({ method: 'POST', headers: { 'stripe-signature': signature }, async *[Symbol.asyncIterator]() { yield body.subarray(0, 10); yield body.subarray(10) } }, res)
+          return res
+        }
+        const supporter = async () => {
+          const res = fakeRes()
+          await status({ method: 'GET', headers: { authorization: 'Bearer t' } }, res)
+          return [res.code, res.body?.supporter ?? null]
+        }
+        const row = (id = 'sub_1') => db.rows.find((r) => r.provider === 'stripe' && r.external_id === id)
 
-    client = supabaseClient(() => {
-      throw new Error('fetch failed')
-    })
-    res = await ask()
-    eq([res.code, res.body?.success], [503, false], 'a thrown read')
+        db = entitlementsDb()
+        let res = await post('customer.subscription.created', sub())
+        eq([res.code, res.body], [200, { success: true, received: true, event_type: 'customer.subscription.created' }], 'a new subscription')
+        eq(db.state.rpc[0], {
+          p_provider: 'stripe', p_external_id: 'sub_1', p_did: ALEX, p_state: 'active', p_tier: 'monthly', p_product_id: null, p_environment: null, p_counts: true,
+          p_expires_at: null, p_grace_expires_at: null, p_will_renew: null, p_customer_ref: 'cus_1', p_signed_at: new Date(T0).toISOString(),
+        }, 'written as one Stripe entitlement, signed at the event’s created; no handle kept')
+        eq(await supporter(), [200, { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }], 'and the status reads it back')
 
-    client = null
-    res = await ask()
-    eq([res.code, res.body?.success], [503, false], 'no Supabase')
+        // What Stripe still calls paying, as before entitlements.
+        for (const [state, want] of [['trialing', 'active'], ['past_due', 'active'], ['active', 'active'], ['unpaid', 'inactive'], ['canceled', 'inactive'], ['incomplete', 'inactive'], ['incomplete_expired', 'inactive'], ['paused', 'inactive']]) {
+          res = await post('customer.subscription.updated', sub({ status: state }), created + 10)
+          eq([res.code, row().state], [200, want], `status ${state}`)
+        }
+        res = await post('customer.subscription.updated', sub({ status: 'active', items: { data: [{ price: { id: 'price_y' } }] } }), created + 20)
+        eq([row().state, row().tier], ['active', 'yearly'], 'a change of plan changes the tier')
+        res = await post('customer.subscription.updated', sub({ status: 'active', items: { data: [{ price: { id: 'price_other' } }] } }), created + 21)
+        eq([row().state, row().tier], ['active', 'yearly'], 'a price this backend doesn’t know leaves the tier')
 
-    client = supabaseClient(() => ({ data: null, error: null }))
-    res = await ask()
-    eq([res.code, res.body?.success, res.body?.supporter], [200, true, null], 'no row: answered, not a supporter')
+        // Stripe retries and doesn't deliver in order: an older event never undoes a newer one.
+        res = await post('customer.subscription.updated', sub({ status: 'canceled' }), created + 5)
+        eq([res.code, row().state], [200, 'active'], 'an older event is answered 200 and not applied')
 
-    client = supabaseClient(() => ({ data: { did: 'did:plc:alex', status: 'active', tier: 'monthly', source: 'stripe', stripe_customer: 'cus_1' }, error: null }))
-    res = await ask()
-    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'monthly', source: 'stripe' }], 'a row')
-
-    // The billing portal: a failed read is never "no Stripe customer on file".
-    const key = process.env.STRIPE_SECRET_KEY
-    process.env.STRIPE_SECRET_KEY = 'sk_test_check'
-    try {
-      const portal = loadBackend('backend/api/stripe/create-portal-session.js', stubs)
-      const open = async () => {
+        res = await post('customer.subscription.deleted', sub({ status: 'canceled', items: undefined }), created + 30)
+        eq([res.code, row().state, row().tier, row().customer_ref, row().did], [200, 'inactive', 'yearly', 'cus_1', ALEX], 'deleted: inactive, and the tier and the customer stay')
+        eq(await supporter(), [200, { active: false, tier: 'yearly', source: 'stripe', sources: [] }], 'no longer a supporter')
         const r = fakeRes()
         await portal({ method: 'POST', headers: { authorization: 'Bearer t' }, body: {} }, r)
-        return r
-      }
-      client = supabaseClient(() => ({ data: null, error: { message: 'timeout' } }))
-      eq((await open()).code, 503, 'portal: a read error')
-      client = supabaseClient(() => ({ data: null, error: null }))
-      eq((await open()).code, 404, 'portal: no row')
-      client = supabaseClient(() => ({ data: { did: 'did:plc:alex', status: 'active', stripe_customer: 'cus_1' }, error: null }))
-      const r = await open()
-      eq([r.code, r.location], [303, 'https://billing.example/portal'], 'portal: a customer')
-    } finally {
-      if (key === undefined) delete process.env.STRIPE_SECRET_KEY
-      else process.env.STRIPE_SECRET_KEY = key
-    }
-  } finally {
-    console.error = quiet
-  }
+        eq(r.code, 303, 'and the portal still opens for them')
+        eq(db.rows.length, 1, 'one subscription, one row, however many events')
+
+        // A second subscription is its own row; the first one's end doesn't touch it.
+        res = await post('customer.subscription.created', sub({ id: 'sub_2', customer: { id: 'cus_2' } }), created + 40)
+        eq([db.rows.length, row('sub_2').state, row('sub_2').customer_ref, row().state], [2, 'active', 'cus_2', 'inactive'], 'a new subscription, an expanded customer')
+        res = await post('customer.subscription.deleted', sub({ status: 'canceled' }), created + 50)
+        eq((await supporter())[1]?.active, true, 'deleting the old one again leaves the new one standing')
+
+        // The App Store beside Stripe: cancelling one never clears the other.
+        db.rows.push(appleRow())
+        res = await post('customer.subscription.deleted', sub({ id: 'sub_2', status: 'canceled' }), created + 60)
+        eq(await supporter(), [200, { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }], 'cancelling Stripe keeps support bought through the App Store')
+        eq(db.rows.find((x) => x.provider === 'apple').state, 'active', 'the App Store row is untouched')
+
+        // The write failed: Stripe must hear it, or it never sends the event again.
+        db = entitlementsDb([entitlement()])
+        for (const [fail, what] of [
+          [{ message: 'connection reset' }, 'an error answer'],
+          ['throw', 'a request that threw'],
+          [{ code: 'PGRST202', message: 'Could not find the function trackerapp.trackerapp_apply_entitlement in the schema cache' }, 'sql/025 not applied yet'],
+        ]) {
+          db.state.fail = fail
+          res = await post('customer.subscription.deleted', sub({ status: 'canceled' }), created + 70)
+          eq([res.code, res.body?.success, row().state], [500, false, 'active'], `${what}: 500, so Stripe retries`)
+        }
+        const kept = db
+        db = null
+        res = await post('customer.subscription.deleted', sub({ status: 'canceled' }), created + 70)
+        eq([res.code, res.body?.success], [500, false], 'no Supabase: 500')
+        db = kept
+        db.state.fail = null
+        res = await post('customer.subscription.deleted', sub({ status: 'canceled' }), created + 70)
+        eq([res.code, row().state], [200, 'inactive'], 'the retry lands once the database is back')
+
+        // What it answered before, unchanged.
+        db = entitlementsDb()
+        res = await post('customer.subscription.created', sub({ metadata: {} }))
+        eq([res.code, db.state.rpc.length], [200, 0], 'no DID to give it to: 200, nothing written')
+        customers.set('cus_1', { id: 'cus_1', metadata: { user_did: ALEX } })
+        res = await post('customer.subscription.created', sub({ metadata: {} }))
+        eq([res.code, db.state.rpc[0]?.p_did], [200, ALEX], 'the DID from the customer’s metadata')
+        customers.clear()
+        db = entitlementsDb()
+        res = await post('invoice.paid', { id: 'in_1' })
+        eq([res.code, res.body?.event_type, db.state.rpc.length], [200, 'invoice.paid', 0], 'another event: 200, nothing written')
+        res = await post('customer.subscription.created', sub(), created, 'forged')
+        eq([res.code, db.state.rpc.length], [400, 0], 'a bad signature: 400, nothing written')
+        res = fakeRes()
+        await webhook({ method: 'GET', headers: {} }, res)
+        eq(res.code, 405, 'GET')
+
+        const hook = code('backend/api/stripe/webhooks.js')
+        ok(!/upsertSupporter|trackerapp_supporters\b/.test(hook + code('backend/lib/stripe.js')), 'nothing writes the old table (now a view)')
+      }),
+    ),
+  )
+})
+
+await check('the Support sheet: support through the App Store has nothing to manage on the web', () => {
+  const rows = code('src/screens/settings/SettingsRows.jsx')
+  ok(/const appStoreOnly = support\.isSupporter && supportSources\.includes\('apple'\) && !supportSources\.includes\('stripe'\)/.test(rows), 'App Store only: an active Apple source and no Stripe one')
+  ok(/supportSources = Array\.isArray\(support\.supporter\?\.sources\) \? support\.supporter\.sources : \[\]/.test(rows), 'a status without sources (an older backend) reads as before')
+  ok(/support\.isSupporter \? manageOnPatreon \|\| \(support\.showStripe && !appStoreOnly\) : /.test(rows), 'the Manage button counts only where it is drawn')
+  ok(/manageOnPatreon \? \([\s\S]*?\) : appStoreOnly \? \(\s*<p className=\{s\.sheetNote\}>You support the app through the App Store\. You can change it in your Apple Account settings\.<\/p>\s*\) : \(\s*support\.showStripe && \(/.test(rows), 'Patreon first, then the App Store line in place of Manage your support')
+  eq((rows.match(/Manage your support/g) || []).length, 1, 'one Manage your support button')
+  ok(!/apps\.apple\.com|itms-apps|finance-app/.test(rows), 'the line is words, not a link to Apple')
+  const svc = code('src/services/supporterService.js')
+  ok(/supporter: data\.supporter \|\| null/.test(svc), 'fetchSupportInfo passes the supporter through whole, sources and all')
 })
 
 await check('useSupporters: no AppView, no reads', async () => {
