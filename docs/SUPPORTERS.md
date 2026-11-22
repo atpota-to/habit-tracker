@@ -28,7 +28,7 @@ wiring payments.
 
 ```
 Support the app ─► useSupportInfo ─► supporterService.js
-                                    │  form POST (plan, did, handle)
+                                    │  form POST (plan, session token)
                                     ▼
         backend/api/stripe/create-checkout-session.js ─► Stripe Checkout
                                                               │ webhook
@@ -43,9 +43,21 @@ Support the app ─► useSupportInfo ─► supporterService.js
 ```
 
 - Price ids live **only on the backend** (`STRIPE_PRICE_MONTHLY` / `_YEARLY`).
-  The frontend posts a plan name (`"monthly"`/`"yearly"`); the backend maps it.
-- The user's DID and handle ride through Stripe metadata at checkout, so the
-  webhook can attribute the subscription back to the account.
+  The frontend posts a plan name (`"monthly"`/`"yearly"`); the backend maps
+  it, and sells nothing else: a price in the form is not read.
+- **Checkout is bound to the session.** The form carries the frontend
+  session token (`session_token`, as the billing portal's does), and the DID
+  that will wear the badge is the session's, never one from the form: 401
+  without a session. That DID rides through Stripe metadata, so the webhook
+  can attribute the subscription back to the account. (The web still sends
+  `user_did` for a backend older than this; the backend ignores it.)
+- **The webhook takes only signed events about this app's plans.** Without
+  `STRIPE_WEBHOOK_SECRET` it answers 503 and writes nothing (and the status
+  says `stripeConfigured: false`, so the web offers no checkout whose payment
+  could never become a badge). A subscription on a price that isn't one of
+  the two plans is answered 200 and not written, unless it is already on
+  file, so another product billed from the same Stripe account lights no
+  badge here.
 - **Entitlements** (`sql/025_supporters_apple.sql`,
   `backend/lib/supporters.js`). `trackerapp_supporter_entitlements` is
   private (service role only) and holds one row per Stripe subscription, per
@@ -55,12 +67,21 @@ Support the app ─► useSupportInfo ─► supporterService.js
   the other way round. Every write carries when the provider signed the
   event (Stripe's `event.created`, Apple's `signedDate`), and an event older
   than the one stored is not applied, so retries and late deliveries can't
-  undo a newer change.
+  undo a newer change. Stripe's `event.created` is in whole seconds, so
+  within one second a subscription's `created` counts before its `updated`
+  and `updated` before `deleted`, whichever arrives first (Checkout makes
+  `created`, incomplete, and `updated`, active, together); two `updated`
+  events of the same second still apply in the order they arrive.
 - **The public badge** is `trackerapp_supporters`, a view with two columns,
-  `did` and `status` (`active` or `inactive`). The web and the iOS app read
-  it with the public key, as they read the old table. It shows no provider,
-  tier, customer id or transaction id. (Before 025 it was a table whose
-  `stripe_customer` and `stripe_subscription` columns anyone could read.)
+  `did` and `status`, and one row per DID that supports the app now (its
+  `status` is always `active`; someone who lapsed, was refunded or bought in
+  the Sandbox has no row). The web and the iOS app read it with the public
+  key, as they read the old table. It shows no provider, tier, customer id
+  or transaction id. (Before 025 it was a table whose `stripe_customer` and
+  `stripe_subscription` columns anyone could read.) The view runs with its
+  owner's rights on purpose, because the client roles cannot read the table
+  under it: Supabase's advisor reports a "security definer view", which is
+  expected. Never set `security_invoker` on it; every badge would go dark.
 - **Your own status** is `GET /api/stripe/status` (Bearer):
   `{ success, authenticated, stripeConfigured, appStoreConfigured,
   supporter: { active, tier, source, sources } | null }`. `source` and
@@ -98,6 +119,9 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 STRIPE_PRICE_MONTHLY=price_...
 STRIPE_PRICE_YEARLY=price_...
 ```
+The first two are both required: without the webhook secret the webhook
+refuses every event (503) and checkout is not offered. For local work,
+`stripe listen` prints a `whsec_…` to use.
 `FRONTEND_URL` (already set for OAuth) is where Stripe returns the user after
 checkout; success lands on `/settings?support=success`.
 
@@ -132,7 +156,11 @@ plan N6.5); the backend side is, and is off until its env is set.
    expiry, refund, revoke) comes from Apple as an App Store Server
    Notification (V2) to `POST /api/appstore/notifications`. Each is verified,
    logged once by its `notificationUUID` in the private
-   `trackerapp_appstore_notifications`, and applied in order.
+   `trackerapp_appstore_notifications`, and applied in order. A transaction
+   of an earlier period than the one on file never moves the row: not when
+   the app posts it, and not when Apple refunds an earlier charge of a
+   subscription it says still stands. A transaction an upgrade replaced is
+   ignored (`422 superseded` from verify).
 4. **Sandbox** purchases (TestFlight, sandbox testers, App Review) are stored
    but light no public badge unless `APPSTORE_SANDBOX_BADGES=true`.
 5. **On the web** an App Store supporter wears the badge like anyone else.
@@ -194,17 +222,40 @@ first submission) is spec 24 §3 and §9.1.
 For a project that already runs the supporters feature on `sql/016`. The
 order matters.
 
-1. **Deploy the backend first.** Until step 2 its Stripe and App Store
+0. **Before anything, look at the 016 table** (the SQL editor, read only).
+   016 kept one row per DID and the entitlements keep one per subscription,
+   so two 016 rows that name one Stripe subscription become one entitlement
+   (the row written last holds it, and the other DID loses the badge). This
+   lists any such rows; no rows means nothing is dropped:
+
+   ```sql
+   SELECT COALESCE(NULLIF(stripe_subscription, ''), 'legacy:' || did) AS external_id,
+          count(*), array_agg(did)
+   FROM trackerapp.trackerapp_supporters
+   GROUP BY 1, CASE WHEN source IN ('stripe', 'patreon') THEN source ELSE 'stripe' END
+   HAVING count(*) > 1;
+   ```
+
+1. **Deploy the backend first** (and the web with it: checkout now needs the
+   session token the new web sends). Until step 2 its Stripe and App Store
    writes fail with 500, which Stripe retries for up to three days and Apple
    for about six and a half, and `/api/stripe/status` answers 503, which the
    clients read as unknown. A page already open keeps what it knew; a page
    loaded in the gap doesn't know who supports the app, so its sheet shows
    the plans to a supporter too. The badge beside names is not affected.
-   Keep the gap short.
+   Keep the gap short. `STRIPE_WEBHOOK_SECRET` must be set by now: without
+   it this backend answers every Stripe event 503.
 2. **The same day, apply `sql/025_supporters_apple.sql`.** It moves the 016
    table aside as `trackerapp_supporters_016` (readable by nobody), carries
-   its rows into the entitlements, creates the view and reloads PostgREST's
-   schema cache. It is safe to run twice. The retried events then land.
+   its rows into the entitlements in that same run, creates the view, grants
+   the backend's role (`service_role`) the three private tables by name and
+   reloads PostgREST's schema cache. It is safe to run twice: a later run
+   never reads the old table again. The retried events then land.
+   **Then check the backend can read what it wrote to:** signed in on the
+   web, `GET /api/stripe/status` must answer 200, not 503 (a 503 that stays
+   means the backend's role cannot reach the new tables; the badge beside
+   names would still work, since the view reads with its owner's rights, so
+   nothing else shows it).
 3. Not the other way round. The old webhook only logs a failed upsert and
    still answers 200, and it cannot write to a view, so every Stripe event
    that arrived between the migration and the new backend would be lost.
@@ -214,6 +265,24 @@ order matters.
    is safe.
 5. `trackerapp_supporters_016` is dropped in a later migration, once no
    rollback is wanted.
+
+**Rolling back** (to the old backend on the 016 table). The kept table holds
+supporters as they were when 025 ran: nothing the new backend wrote since is
+in it.
+
+```sql
+DROP VIEW trackerapp.trackerapp_supporters;
+ALTER TABLE trackerapp.trackerapp_supporters_016 RENAME TO trackerapp_supporters;
+-- then run sql/016_supporters.sql again (it restores the read policy), and:
+GRANT SELECT ON trackerapp.trackerapp_supporters TO anon, authenticated;
+NOTIFY pgrst, 'reload schema';
+```
+
+Then redeploy the old backend. The entitlement rows stay where they are.
+Applying 025 again later carries the 016 table over once more: a row the
+old backend changed while rolled back (a cancellation, say) replaces the
+entitlement of the first attempt, because it was written later, and a row
+it did not touch leaves the entitlement as the new backend last wrote it.
 
 The backend's logs carry the event or notification type and errors, never a
 signed payload, an app account token or a customer id.
@@ -229,10 +298,13 @@ signed payload, an app account token or a customer id.
   can be verified over the raw body, the same pattern as anisota-cocoon. The
   App Store endpoints keep the parser: Apple posts JSON and the signed payload
   verifies itself.
-- A webhook write that fails answers 500, never 200. Stripe sends an event
-  again only when it didn't get a 2xx.
-- Stripe checkout is not authenticated and takes the DID from the form, so
-  whoever pays chooses the DID that wears the badge. The App Store path is
-  bound to the session.
+- A webhook write that fails answers 500, never 200, and so does a lookup
+  that failed while finding whose subscription an event is about (the row,
+  or Stripe's own customer and checkout-session lookups). Stripe sends an
+  event again only when it didn't get a 2xx. An event with nobody to give it
+  to is answered 200 only when every lookup answered and none named a DID.
+- Stripe checkout and the App Store path are both bound to the session:
+  nobody chooses the DID that wears the badge by typing it into a request.
 - `scripts/check-referrals.mjs` (from the repo root) checks the Stripe status,
-  portal and webhook over entitlement rows, and the sheet's App Store line.
+  portal, webhook and checkout over entitlement rows, and the sheet's App
+  Store line.

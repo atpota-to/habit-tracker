@@ -9,9 +9,9 @@ backend contract it relies on.
 | Services | `src/services/{bskyService,challengeService,connectionService,discoveryService,feedService,friendsService,levelingService,notificationService,postService,pushService,referralService,reportService,spaceService,supabase,supporterService,trackerService}.js` |
 | Identity / hosts | `src/utils/{appViewService,plcDirectoryService,didResolver,versionService,updateGate}.js` |
 | Web share page | `api/share.js` (the `/s` page's destination: which params it keeps) |
-| Backend HTTP | `backend/api/oauth/{login,callback,session,logout,proxy,upload-blob}.js`, `backend/api/spaces/read.js`, `backend/api/moderation/report.js`, `backend/api/push/{config,send,subscription}.js`, `backend/api/stripe/{create-checkout-session,create-portal-session,status,webhooks}.js`, `backend/api/{client-metadata,jwks}.js`, `backend/vercel.json` |
+| Backend HTTP | `backend/api/oauth/{login,callback,session,logout,proxy,upload-blob}.js`, `backend/api/spaces/read.js`, `backend/api/moderation/report.js`, `backend/api/push/{config,send,subscription}.js`, `backend/api/stripe/{create-checkout-session,create-portal-session,status,webhooks}.js`, `backend/api/appstore/{account-token,verify,notifications}.js` (S0.7; spec 24 §5.7), `backend/api/{client-metadata,jwks}.js`, `backend/vercel.json` |
 | Backend libs the contract depends on | `backend/lib/{config,oauth-storage,oauth-client,spaces,stripe,push,push-schedule,push-store,supabase,ttl-cache}.js` |
-| SQL the frontend reads | `sql/001`…`sql/024` (every table, view and RPC named below) |
+| SQL the frontend reads | `sql/001`…`sql/025` (every table, view and RPC named below) |
 | Check scripts | `scripts/check-moderation.mjs`, `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs` (postService part), `scripts/check-reminders.mjs`, `scripts/check-social-models.mjs` (reportService part), `scripts/check-preview-social.mjs` (PostgREST + hosts parts), `scripts/check-shell.mjs` (the sign-in nonce groups and `/s`), `backend/scripts/check-push.mjs` |
 | Library behaviour verified at source | `@supabase/postgrest-js@2.108.2` and `@supabase/supabase-js@2.108.2` (the lockfile's resolved versions), `@atproto/oauth-client@0.6.1` (callback/appState) |
 
@@ -372,13 +372,16 @@ Ledger: `sentEndpoint(did)`, `sentFingerprint(did, checkinId, endpoint)`,
 | `GET /push/config` | none | `getPushConfig` | no (local notifications) |
 | `POST /push/subscription` | Bearer | `putReminder`/`deleteReminder`/`reminderStatus` | no |
 | `GET\|POST /push/send` | `Bearer CRON_SECRET` | the cron | no |
-| `POST /api/stripe/create-checkout-session` | none (form) | `startCheckout` | owner decision (§2.11) |
-| `POST /api/stripe/create-portal-session` | Bearer or form `session_token` | `openBillingPortal` | owner decision |
-| `GET /api/stripe/status` | Bearer | `fetchSupportInfo` | yes (read-only) |
-| `POST /api/stripe/webhooks` | Stripe signature | Stripe | n/a |
+| `POST /api/stripe/create-checkout-session` | Bearer or form `session_token` | `startCheckout` | no (§2.11; 00 C-91) |
+| `POST /api/stripe/create-portal-session` | Bearer or form `session_token` | `openBillingPortal` | no (§2.11; 00 C-91) |
+| `GET /api/stripe/status` | Bearer | `fetchSupportInfo` | yes (support through any provider) |
+| `POST /api/stripe/webhooks` | Stripe signature (503 without `STRIPE_WEBHOOK_SECRET`) | Stripe | n/a |
+| `POST /api/appstore/account-token` | Bearer | the iOS app | yes (24 §5.7, §6.6) |
+| `POST /api/appstore/verify` | Bearer | the iOS app | yes (24 §5.7, §6.6) |
+| `POST /api/appstore/notifications` | Apple's signature | App Store Server Notifications V2 | n/a |
 | `GET /oauth-client-metadata.json`, `GET /jwks.json` | none | the AS | n/a |
 
-Note the Stripe routes are NOT rewritten: the client calls `${BACKEND_URL}/api/stripe/...`.
+Note the Stripe and App Store routes are NOT rewritten: the client calls `${BACKEND_URL}/api/stripe/...` and `${BACKEND_URL}/api/appstore/...`.
 
 ---
 
@@ -869,16 +872,23 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
 `web.push.apple.com`, `push.apple.com`, `notify.windows.com` (host suffix) or
 `PUSH_ENDPOINT_HOSTS`. `/push/send` is the cron (Bearer `CRON_SECRET`).
 
-#### 2.4.10 Stripe
+#### 2.4.10 Stripe and the App Store (supporters)
+
+As built in S0.7 (spec 24 §5; `docs/SUPPORTERS.md`).
 
 - `POST /api/stripe/create-checkout-session` — body (form-urlencoded from the
-  web's hidden form, JSON also parsed) `{ plan: 'monthly'|'yearly', price_id?, user_did, user_handle }`.
-  NOT authenticated. `503 { error:'Stripe is not configured on this backend.' }`;
-  `400 { error:'Unknown or missing plan / price_id.' }`;
+  web's hidden form, JSON also parsed) `{ plan: 'monthly'|'yearly', session_token, user_handle? }`;
+  the token from `Authorization: Bearer` or body `session_token`. The DID is
+  the session's: `user_did` and `price_id` in the body are not read.
+  `503 { error:'Stripe is not configured on this backend.' }` (checked first:
+  it needs `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`);
+  `401 { error:'Missing session token' }`; `401 { error:'Invalid or expired session' }`;
+  `503 { error:'Session unavailable. Try again.' }` (the session store failed);
+  `400 { error:'Unknown or missing plan.' }`;
   `303 Location: <Stripe Checkout URL>`; `500 { success:false, error }`.
   `success_url = ${FRONTEND_URL}/settings?support=success&session_id={CHECKOUT_SESSION_ID}`,
   `cancel_url = ${FRONTEND_URL}/settings?support=cancelled` (always the WEB app).
-  Metadata `{ user_did, user_handle, plan, source:'tracker-app' }` on the session and subscription.
+  Metadata `{ user_did: <the session's DID>, user_handle, plan, source:'tracker-app' }` on the session and subscription.
 - `POST /api/stripe/create-portal-session` — token from `Authorization: Bearer`
   or body `session_token`. `503 { error:'Stripe is not configured on this backend.' }`
   (checked first); `401 { error:'Missing session token' }`;
@@ -892,10 +902,25 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
   `401 { success:false, authenticated:false, error:'Missing authorization' }`;
   `401`/`503 { success:false, authenticated:false }`;
   `503 { success:false, authenticated:true, error:'Supporter status unavailable' }`;
-  `200 { success:true, authenticated:true, stripeConfigured: bool, supporter: { active, tier: 'monthly'|'yearly'|null, source } | null }`;
+  `200 { success:true, authenticated:true, stripeConfigured: bool, appStoreConfigured: bool, supporter: { active, tier: 'monthly'|'yearly'|null, source: 'stripe'|'apple'|'patreon', sources: [...] } | null }`;
   `500 { success:false, error }`. `supporter: null` with 200 means "not a supporter".
+  The support is the union of the DID's entitlements through any provider:
+  `source` and `tier` are those of the active one changed last, `sources`
+  every provider active now (empty when none is). `stripeConfigured` is
+  false without the webhook secret.
 - `POST /api/stripe/webhooks` — Stripe only. Active statuses
-  `active, trialing, past_due`.
+  `active, trialing, past_due`. `503` without `STRIPE_WEBHOOK_SECRET`
+  (nothing unsigned is taken); `400` for a bad signature; `500` when a write
+  or a lookup failed (Stripe retries); `200` otherwise, also for an event it
+  does not write (a price that is not a supporter plan, nobody to give it
+  to, an older event).
+- `POST /api/appstore/account-token` (Bearer) → `200 { success:true, appAccountToken }`;
+  `POST /api/appstore/verify` (Bearer, JSON `{ signedTransaction, signedRenewalInfo? }`)
+  → `200 { success:true, supporter }`, `400 invalid`, `401`, `409 other_account`,
+  `422 not_ours|family_shared|not_purchased|superseded|no_transaction`,
+  `503 not_configured|retry`, `500`; `POST /api/appstore/notifications`
+  (Apple, `{ signedPayload }`) → `200`, `400 invalid`, `503`, `500`. The
+  contract, every answer and the Swift side: spec 24 §5.7 and §6.6.
 
 #### 2.4.11 `backend/lib/config.js`
 
@@ -1221,7 +1246,7 @@ called by the frontend):
 | `trackerapp_comment_records` | table (013) | `subject,did` / `uri,did,handle,text,created_at,indexed_at` | `visibility=eq.public`, `subject=in.(…)` / `subject=eq.`, `order=indexed_at.asc` | feed |
 | `trackerapp_follow_records` | table (014) | `subject_did` / `did` / HEAD count | `did=eq.` / `subject_did=eq.`, `order=indexed_at.desc`, `limit=200`; counts: `did=eq.&subject_did=eq.` | feed |
 | `trackerapp_block_records` | table (021) | `did,subject_did` | `or=(did.eq.<viewer>,subject_did.eq.<viewer>)` (now the only form; `localOutgoing` drops the outgoing half after the read) | feed |
-| `trackerapp_supporters` | table (016) | `did` (NEVER `*`: the row holds `stripe_customer`) | `status=eq.active`, `did=in.(…)` | feed, supporter |
+| `trackerapp_supporters` | view (025) over the private entitlements: `did`, `status`, one row per DID that supports the app now (`status` always `active`) | `did` (the view has only `did` and `status`) | `status=eq.active`, `did=in.(…)` | feed, supporter |
 | `trackerapp_tracker_discovery` | view (014): public, non-archived trackers + `save_count` | `uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record` / `did,name,created_at` | `kind=eq.`, `name=ilike.%t%`, `did=eq.` / `did=in.(…)`, orders below | discovery, feed, friends |
 | `trackerapp_levels` | view (017→018→019→022→023) | `did,handle,xp,equipped_badge` | `did=eq.` (maybeSingle) / `did=in.(…)` / `order=xp.desc&limit=50` | leveling |
 | `trackerapp_notifications` | table (013) | `*` (`id,key,recipient_did,type,actor_did,actor_handle,subject_uri,subject_collection,reason_uri,created_at,indexed_at,record`) | `recipient_did=eq.`, `order=indexed_at.desc`, `limit=50` | notifications |
@@ -1719,8 +1744,10 @@ returns `data.report` (`{ id }`). Subjects (built by `utils/moderation.js#report
 
 - `startCheckout(oauthClient, plan)`: hidden form POST to
   `${backend}/api/stripe/create-checkout-session` with string fields
-  `plan`, `user_did: session?.did || ''`, `user_handle: session?.handle || ''`
-  (a null/undefined field is omitted); the browser follows the 303 to Stripe.
+  `plan`, `session_token`, `user_did: session?.did || ''` (read only by a
+  backend older than S0.7's review), `user_handle: session?.handle || ''`
+  (a null/undefined field is omitted); throws `'Not signed in.'` without a
+  token; the browser follows the 303 to Stripe.
 - `openBillingPortal(oauthClient)`: form POST
   `${backend}/api/stripe/create-portal-session` with `session_token`; throws
   `'Not signed in.'` without a token; both throw
@@ -1865,6 +1892,16 @@ port, and neither has `utils/updateGate.js` (§1.5): no launch hold, no
 "Updating the app" in the sync words.
 
 ### 2.11 Stripe and Patreon on iOS
+
+**Superseded (00 C-91, C-93; owner decision I-6).** The iOS app sells the
+supporter subscription through the App Store and shows no Stripe, Patreon or
+web link in any storefront: spec 24 owns supporters on iOS. The backend it
+talks to is built (S0.7: §1.22's three `/api/appstore/*` rows and §2.4.10
+above; 24 §5). The Swift mapping below that still names a link-out (§3.1's
+`Platform/SupportLinks.swift`, §3.2's `AppConfig.patreonURL`, §3.8's
+`checkoutURL`, `portalURL`, `patreonURL` and `stripeEnabled`, §4 step 12) is
+removed by 00 §5's rename table; `SupporterService` is 24 §6.6's. The
+paragraph below is kept as the question that was asked.
 
 App Store Review Guideline 3.1.1 requires in-app purchase for digital perks
 (the supporter badge, "advanced features"), so the iOS build should not offer
@@ -3332,3 +3369,4 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-22, §2.4.11, §2.5 `isAllowedFrontend`, §5.15: added `if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;` and its vectors. `new URL('blob:https://app.example/x').origin` is `https://app.example`, so the origin comparison let a `blob:` URL over the frontend through, at `3620d63` as well: login answered 200 and the callback put a session in a `Location` on `blob:`. Login now answers 400 to it, the one web answer this changes (no web client sends it).
 - 2026-11-22, §2.4.1, §2.5 `login.js`, §5.15: a native sign-in passes none of the caller's other query params to the authorization request and sends `prompt: 'consent'`. Found in review: the caller's `prompt=none` reached the host on a native redirect as on a web one, and the native redirect hands its session to whatever receives the address.
 - 2026-11-22, §2.5, §6 question 1: "With `ASWebAuthenticationSession` the callback URL is handed to the app only" is true of a sign-in the app started, not of the address. Added "Who can receive a native redirect": the backend starts a native sign-in for any caller and iOS keeps a custom scheme for no one, so another app can receive the session; the `code` exchange does not close it. Open, the owner's to decide (00 I-10); `backend/env.example` now carries `NATIVE_REDIRECT_URIS` commented out.
+- 2026-11-22, the source table, §1.22, §2.4.10, §2.6, §2.8.14, §2.11: brought up to the backend as S0.7 built it (24 §11.3 asked for these edits and they had not been made, so 03 contradicted the backend). §1.22 gains the three `/api/appstore/*` rows; §2.4.10's status carries `appStoreConfigured` and `sources`, and the App Store endpoints' answers are listed with a pointer to 24 §5.7; §2.6's `trackerapp_supporters` row is the view of sql/025 (`did`, `status`, current supporters only; the `stripe_customer` warning went with the column); §2.11 opens with a pointer to 24 (C-91, C-93). Found in S0.7's review and fixed in the backend, so written here as built: checkout is bound to the session (it took `user_did` and any `price_id` from the form with no session), the webhook answers 503 without `STRIPE_WEBHOOK_SECRET` (it parsed unsigned bodies) and 500 for a failed lookup, and verify's 422 gains `superseded`. Not changed here: §3.2, §3.8 and §4's Swift (00 §5's rename table and 24 §6.6 already replace them; the Swift item applies them).

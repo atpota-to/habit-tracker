@@ -131,6 +131,12 @@ No migration after 016 touches the supporters table.
    feed prominence or credit. iOS promises only the badge (§3.2), the rule
    D-23 / I-4 sets for referral rewards (show only rewards that exist).
    The doc is updated in S0.7 (§11.3).
+4. **Found in S0.7's review, in the same files (fixed in the build, §5.8
+   "As built").** Checkout took the DID that wears the badge, and any
+   `price_id`, from an unauthenticated form. The webhook, with
+   `STRIPE_WEBHOOK_SECRET` unset, parsed whatever was posted to it, wrote a
+   badge for any subscription that carried a `user_did` whatever its price,
+   and answered 200 for an event whose owner it could not look up.
 
 ### 1.3 What iOS does instead
 
@@ -530,14 +536,35 @@ active provider (`apple`, `patreon`, `stripe`).
 | `REFUND_REVERSED` | 1 | back to `active` | on |
 | verify (no notification) | — | from `revocationDate`, renewal info (`isInBillingRetryPeriod`, grace date) or `expiresDate` | |
 | `TEST`, `CONSUMPTION_REQUEST`, `PRICE_INCREASE`, `RENEWAL_EXTENSION`, `REFUND_DECLINED`, `EXTERNAL_PURCHASE_TOKEN`, `METADATA_UPDATE`, `MIGRATION`, `PRICE_CHANGE`, `RESCIND_CONSENT`, `ONE_TIME_CHARGE` (until plan B) | | unchanged | |
-| another product, `FAMILY_SHARED` or `ASSIGNED` ownership | | ignored (200) | |
+| another product, `FAMILY_SHARED` or `ASSIGNED` ownership, a transaction an upgrade replaced (`isUpgraded`) | | ignored (200; verify answers 422) | |
+| `REFUND` or `REFUND_REVERSED` of an earlier charge than the stored period, while `data.status` is 1 or 4 | 1, 4 | unchanged (the subscription still stands) | |
 
 Precedence (first match): a `revocationDate`, then `REFUND`/`REVOKE`, then
 `data.status`, then the type, then renewal info, then expiry. **Ordering:**
 every write carries `signed_at` (the notification's `signedDate`, or the
-transaction's on verify; Stripe's `event.created`), and an event older than
+transaction's on verify; Stripe's `event.created`, with a millisecond added
+for `updated` and two for `deleted` so that events of one second apply in
+the order of a subscription's life, §5.8), and an event older than
 the stored one is not applied, so retries and Apple's unordered delivery
 can't undo a refund, and a stale JWS posted by a device can't revive one.
+**An earlier period** (`isEarlierPeriod`, §5.5). `signed_at` orders events,
+not periods: Apple signs a copy of any transaction when it is asked for, so
+last month's transaction can arrive in a JWS newer than the stored event.
+A transaction whose `expiresDate` is before the stored row's `expires_at`
+therefore never changes the row's state or expiry: always on verify (the
+app is specified to post the latest transaction, §7.3, but the server does
+not rest on it), and from Apple for `REFUND` and `REFUND_REVERSED` (which
+carry the one charge Apple acted on, not the latest) while `data.status`
+says the subscription still stands (1 active, 4 grace). The exception is a
+stored row that was itself refunded or revoked: its expiry is of a period
+that was taken back, and a new purchase can end sooner. A refund of the
+stored period ends support whatever `data.status` says. "Earlier" is read
+from `expiresDate`, which holds while both products sit at level 1 (§3.1: a
+change of plan applies at a renewal); give them different levels and an
+upgrade from the yearly to the monthly starts a period that ends sooner, so
+revisit this rule first. That `data.status` is 1 on a `REFUND` of an
+earlier charge is from Apple's description of the field (the
+subscription's status as of `signedDate`) **[unverified]** against Apple.
 Who holds a purchase is not an event and is not ordered: an older JWS can
 still claim a row nobody holds (§4.2), and nothing else about the row.
 **Idempotency:** notifications are logged by `notificationUUID`; one already
@@ -618,6 +645,26 @@ inside one transaction. Supabase's linter will flag the view as a "security
 definer view": that is intended (it exposes two safe columns of a private
 table).
 
+**As built (S0.7).** The listing below is the file in the repo. It differs
+from the first listing in five places, all found in review. (1) The view
+lists only who supports the app now (one row per DID, `status` always
+`active`): a lapsed or refunded supporter and a Sandbox purchaser no longer
+have a public row. The readers' `status=eq.active` filter is unchanged.
+(2) Section 7 grants `service_role` the three private tables by name, and
+section 3 the view: the function runs with its caller's rights and the
+backend reads and writes the tables directly, so on a schema whose grants
+were made once rather than as default privileges the first listing left the
+backend with `42501` on every read and write while the badge kept working.
+(3) The 016 rows are carried over once, inside the block that renames the
+table, so a re-run never re-imports a row removed by hand; two 016 rows
+naming one subscription resolve to the row written last (`DISTINCT ON`),
+an empty subscription id is a `legacy:<did>` row, and on a second attempt
+after a rollback a 016 row replaces an entitlement only when it was written
+later. (4) The view's privileges are reset to `SELECT` for the client
+roles. (5) A comment says the view must keep its owner's rights
+(`security_invoker` on it refuses `anon`). Rolling back and the check to
+run before the first apply: `docs/SUPPORTERS.md`, "Deploying sql/025".
+
 ```sql
 -- ============================================================================
 -- 025_supporters_apple.sql — Supporters through the App Store (trackerapp schema)
@@ -632,10 +679,12 @@ table).
 --      subscription (its originalTransactionId) or a hand-entered Patreon
 --      row. did is NULL for an App Store purchase nobody has claimed yet.
 --   2. trackerapp_supporters (PUBLIC VIEW, replaces the 016 table of that
---      name) — did, status ('active' | 'inactive'). The web and the app read
---      it as before (select=did&status=eq.active&did=in.(…)); it shows
---      nothing else: no provider, tier, customer or transaction id. The 016
---      table also exposed stripe_customer to anon; this closes that.
+--      name) — did, status: one row per DID that supports the app NOW, its
+--      status always 'active'. The web and the app read it as before
+--      (select=did&status=eq.active&did=in.(…)); it shows nothing else: no
+--      provider, tier, customer or transaction id, and nobody who lapsed,
+--      was refunded or bought in the Sandbox. The 016 table also exposed
+--      stripe_customer to anon; this closes that.
 --   3. trackerapp_appstore_accounts (PRIVATE) — the app account token the
 --      backend issued to each DID (Apple returns it in every transaction).
 --   4. trackerapp_appstore_notifications (PRIVATE) — App Store Server
@@ -660,7 +709,9 @@ table).
 --
 -- Idempotent: safe to re-run. Run after 016. (016 itself can't be run again
 -- after this one: it stops at its first CREATE INDEX, on what is now a view,
--- and changes nothing.)
+-- and changes nothing.) The 016 rows are carried over once, in the run that
+-- moves the table aside; a later run leaves the entitlements alone. Before
+-- the first run, and to roll back: docs/SUPPORTERS.md, "Deploying sql/025".
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS trackerapp;
@@ -702,6 +753,14 @@ CREATE INDEX IF NOT EXISTS idx_trackerapp_supporter_entitlements_did
   ON trackerapp.trackerapp_supporter_entitlements(did) WHERE did IS NOT NULL;
 
 -- ── 2. Move the 016 table aside and carry its rows over ────────────────────
+-- Once: in the run that finds 016's table under its own name (the first run,
+-- or the first after a rollback renamed it back). A later run never reads
+-- the old table again, so a row removed by hand stays removed. 016 was keyed
+-- by DID and the entitlements by subscription: where two 016 rows name one
+-- subscription, the row written last holds it. A row with no subscription id
+-- (Patreon, hand-entered) becomes 'legacy:<did>'. On a second attempt after a
+-- rollback the rows of the first are still here: an old row replaces one only
+-- when it was written later (the write path's ordering rule, section 6).
 DO $$
 BEGIN
   IF EXISTS (
@@ -709,44 +768,62 @@ BEGIN
     WHERE n.nspname = 'trackerapp' AND c.relname = 'trackerapp_supporters' AND c.relkind = 'r'
   ) THEN
     ALTER TABLE trackerapp.trackerapp_supporters RENAME TO trackerapp_supporters_016;
-  END IF;
-END $$;
 
-DO $$
-BEGIN
-  IF to_regclass('trackerapp.trackerapp_supporters_016') IS NOT NULL THEN
-    INSERT INTO trackerapp.trackerapp_supporter_entitlements
+    INSERT INTO trackerapp.trackerapp_supporter_entitlements AS e
       (provider, external_id, did, state, tier, customer_ref, signed_at, created_at, updated_at)
-    SELECT
+    SELECT DISTINCT ON (1, 2)
       CASE WHEN s.source IN ('stripe', 'patreon') THEN s.source ELSE 'stripe' END,
-      COALESCE(s.stripe_subscription, 'legacy:' || s.did),
+      COALESCE(NULLIF(s.stripe_subscription, ''), 'legacy:' || s.did),
       s.did,
       CASE WHEN s.status = 'active' THEN 'active' ELSE 'inactive' END,
       s.tier, s.stripe_customer, s.updated_at, s.created_at, s.updated_at
     FROM trackerapp.trackerapp_supporters_016 s
-    ON CONFLICT (provider, external_id) DO NOTHING;
+    ORDER BY 1, 2, s.updated_at DESC
+    ON CONFLICT (provider, external_id) DO UPDATE SET
+      did          = EXCLUDED.did,
+      state        = EXCLUDED.state,
+      tier         = COALESCE(EXCLUDED.tier, e.tier),
+      customer_ref = COALESCE(EXCLUDED.customer_ref, e.customer_ref),
+      signed_at    = EXCLUDED.signed_at,
+      updated_at   = EXCLUDED.updated_at
+    WHERE EXCLUDED.signed_at > e.signed_at;
+  END IF;
+END $$;
 
-    -- The old table stays one release for rollback, readable by nobody.
+-- The old table stays one release for rollback, readable by nobody.
+DO $$
+BEGIN
+  IF to_regclass('trackerapp.trackerapp_supporters_016') IS NOT NULL THEN
     EXECUTE 'DROP POLICY IF EXISTS "Public read access" ON trackerapp.trackerapp_supporters_016';
     EXECUTE 'REVOKE ALL ON trackerapp.trackerapp_supporters_016 FROM anon, authenticated';
   END IF;
 END $$;
 
 -- ── 3. The public badge: a view over the entitlements ──────────────────────
+-- One row per DID that supports the app now, and nobody else: not someone
+-- who lapsed or was refunded, nor a Sandbox purchaser. status is always
+-- 'active'; the column stays so the readers' status=eq.active filter holds.
+--
+-- The view runs with its OWNER's rights on purpose: it shows two safe columns
+-- of a table the client roles cannot read. Never set security_invoker on it
+-- (anon would be refused and every badge would go dark). Supabase's advisor
+-- reports it as a "security definer view"; that finding is expected. The
+-- GROUP BY gives one row per DID and keeps the view read-only (a view
+-- without it could be written through), and the client roles hold SELECT
+-- on it and nothing else.
 CREATE OR REPLACE VIEW trackerapp.trackerapp_supporters AS
-SELECT
-  e.did,
-  CASE WHEN bool_or(
-    e.counts AND (
-      (e.state = 'active' AND (e.expires_at IS NULL OR e.expires_at + INTERVAL '1 day' > NOW()))
-      OR (e.state = 'grace' AND COALESCE(e.grace_expires_at, e.expires_at + INTERVAL '1 day') > NOW())
-    )
-  ) THEN 'active' ELSE 'inactive' END AS status
+SELECT e.did, 'active'::text AS status
 FROM trackerapp.trackerapp_supporter_entitlements e
 WHERE e.did IS NOT NULL
+  AND e.counts
+  AND (
+    (e.state = 'active' AND (e.expires_at IS NULL OR e.expires_at + INTERVAL '1 day' > NOW()))
+    OR (e.state = 'grace' AND COALESCE(e.grace_expires_at, e.expires_at + INTERVAL '1 day') > NOW())
+  )
 GROUP BY e.did;
 
-GRANT SELECT ON trackerapp.trackerapp_supporters TO anon, authenticated;
+REVOKE ALL ON trackerapp.trackerapp_supporters FROM anon, authenticated;
+GRANT SELECT ON trackerapp.trackerapp_supporters TO anon, authenticated, service_role;
 
 -- ── 4. trackerapp_appstore_accounts (PRIVATE) ──────────────────────────────
 CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_appstore_accounts (
@@ -804,10 +881,13 @@ $$;
 
 -- ── 7. Lock the private objects down ───────────────────────────────────────
 -- RLS on with NO permissive policy and client privileges revoked (as 021 and
--- 024): PostgREST never serves these rows. The service-role key the backend
--- uses keeps its access. A function in an exposed schema is callable through
--- PostgREST by anyone with EXECUTE, so the write path is revoked from the
--- client roles too.
+-- 024): PostgREST never serves these rows. A function in an exposed schema is
+-- callable through PostgREST by anyone with EXECUTE, so the write path is
+-- revoked from the client roles too. The backend's role (service_role) is
+-- granted the three tables by name: the function runs with its caller's
+-- rights and the backend also reads and writes the tables directly, and a
+-- schema whose grants were made once (GRANT … ON ALL TABLES) rather than as
+-- default privileges gives a new table to nobody.
 ALTER TABLE trackerapp.trackerapp_supporter_entitlements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trackerapp.trackerapp_appstore_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trackerapp.trackerapp_appstore_notifications ENABLE ROW LEVEL SECURITY;
@@ -816,6 +896,9 @@ REVOKE ALL ON trackerapp.trackerapp_appstore_accounts FROM anon, authenticated;
 REVOKE ALL ON trackerapp.trackerapp_appstore_notifications FROM anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_apply_entitlement(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_apply_entitlement(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, TEXT, TIMESTAMPTZ) TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON trackerapp.trackerapp_supporter_entitlements TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON trackerapp.trackerapp_appstore_accounts TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON trackerapp.trackerapp_appstore_notifications TO service_role;
 
 -- PostgREST: pick up the view and the function.
 NOTIFY pgrst, 'reload schema';
@@ -1008,12 +1091,25 @@ module.exports = {
 
 **As built (S0.7).** The files in the repo are the source; the listings
 below are the design as first specified. The built `appstore.js` differs in
-three places: `V` names all eight of the library's `VerificationStatus`
+five places: `V` names all eight of the library's `VerificationStatus`
 values; `appStoreConfig` trims its values and takes the Apple ID only as a
 whole positive number; `liveVerifiers(cfg, roots)` takes the roots as a
 second argument (the embedded Apple root by default; the check script
 passes a chain of its own) and passes `undefined`, not `null`, for a
-missing Apple ID.
+missing Apple ID; `entitlementFromApple` answers `{ ignore: 'superseded' }`
+for a transaction with `isUpgraded === true`, after the ownership check
+(the subscription lives on in the transaction that replaced it); and a new
+pure function, exported beside `claimFor`, holds §4.4's earlier-period rule:
+
+```js
+function isEarlierPeriod({ type = null, status = null, revoked = false, expiresAt, existing }) {
+  if (!existing || existing.expires_at == null || expiresAt == null) return false;
+  if (existing.state === 'refunded' || existing.state === 'revoked') return false;
+  if (!(expiresAt < new Date(existing.expires_at).getTime())) return false;
+  if (type == null && status == null) return true; // from the app (verify)
+  return (ONE_CHARGE_TYPES.has(type) || revoked) && STANDING_STATUSES.has(status); // REFUND, REFUND_REVERSED; 1, 4
+}
+```
 
 ```js
 /**
@@ -1305,7 +1401,8 @@ module.exports = { ACCOUNTS_TABLE, NOTIFICATIONS_TABLE, liveAppleDb };
 
 **As built (S0.7).** The files in the repo are the source; the listings
 below are the design as first specified. Every status and `code` below is
-kept. The built handlers differ in three ways. (1) `verify.js`: when
+kept, and verify's 422 gains `superseded` (§5.5). The built handlers differ
+in three ways. (1) `verify.js`: when
 `apply` answers no row (the JWS is older than the stored event) and nobody
 holds the row, it calls `entitlements.claim('apple', id, did)`, and it
 stamps the token with Set App Account Token only when this call gave the
@@ -1313,7 +1410,12 @@ purchase to this DID (§4.2). (2) They follow `moderation/report.js`: the two
 session endpoints set `Access-Control-Allow-Origin` themselves and answer
 the preflight; `not_configured` and a missing `Authorization` carry an
 `error` string beside the fields below; the session check sits inside the
-`try`. (3) `notifications.js` is unchanged in behaviour.
+`try`. (3) Both handlers ask `isEarlierPeriod` (§4.4, §5.5) after reading
+the stored row and skip `apply` when it says yes: `verify.js` with
+`{ expiresAt: e.expiresAt, existing }` (it still claims a row nobody holds
+and answers 200 with the support as stored), `notifications.js` with the
+notification's type, `data.status` and whether the transaction carries a
+`revocationDate` (it answers 200 and marks the notification processed).
 
 `POST /api/appstore/account-token`:
 
@@ -1611,6 +1713,44 @@ can't be found is answered 200 and writes nothing; so is one with no
 subscription id, and one older than the stored event (`apply` answers no
 row). `getSupporter` logs a read that failed, as the old one did.
 
+**As built (S0.7), beyond the sketch.** Found in review; each is checked by
+the root `scripts/check-referrals.mjs` (§5.9).
+
+- **Nothing unsigned is taken.** The old webhook, with `STRIPE_SECRET_KEY`
+  set and `STRIPE_WEBHOOK_SECRET` missing, parsed the body as it came, so
+  anyone could light a badge on any DID, and with ordered writes an event
+  dated in the future outranked every real one after it. Without the secret
+  the webhook now answers 503 and writes nothing, `isStripeConfigured()`
+  needs both variables (so `stripeConfigured` is false and the web offers no
+  checkout), and `create-checkout-session.js` answers 503.
+- **Events of one second.** `event.created` is in whole seconds and Stripe
+  doesn't deliver in order, and Checkout makes `created` (incomplete) and
+  `updated` (active) together. `eventSignedAt(type, created)` is
+  `created * 1000`, plus 1 for `customer.subscription.updated` and 2 for
+  `deleted`, so within a second the events apply in the order of a
+  subscription's life whichever arrives first; a retry keeps its stamp. Two
+  `updated` events of one second still apply in arrival order. The handlers
+  pass the event (`syncSubscription(stripe, event.data.object, event)`).
+- **A lookup that failed is a 500.** `resolveUserDid` used to swallow an
+  error from `customers.retrieve` or `checkout.sessions.list` and answer
+  "no DID", which the webhook acknowledged with 200. Now only an answer
+  counts (a customer Stripe no longer has, `resource_missing`, is one); a
+  lookup that threw propagates.
+- **Only this app's plans.** `isSupporterSubscription(subscription)`: the
+  first item's price is `STRIPE_PRICE_MONTHLY` or `_YEARLY`, or the
+  subscription is already on file (so the end of a plan whose price the env
+  no longer names still lands). Anything else is answered 200 and not
+  written: the Stripe twin of `not_ours`. `metadata.source` is not read (a
+  subscription made outside Checkout has none, and `resolveUserDid`'s
+  fallbacks exist for those).
+- **Checkout is bound to the session.** `create-checkout-session.js` takes
+  the frontend session token (form field `session_token`, or a Bearer
+  header, as the portal does), stamps the session's DID into the metadata
+  and sells only the two plans: `user_did` and `price_id` in the body are
+  not read. 401 without a session (503 when the session store failed), 400
+  for an unknown plan. `supporterService.js#startCheckout` sends the token
+  (and still `user_did`, for a backend older than this).
+
 `status.js` answers (additions in **bold**; `supporter: null` with 200 still
 means "not a supporter", 503 still means unknown):
 
@@ -1657,9 +1797,10 @@ Rebased onto the web at `71efad6`; line numbers are that commit's.
   `{ active: true, source: 'apple', sources: ['apple'] }`.
 
 **As built (S0.7).** `SettingsRows.jsx` and `useSupportInfo.js` are as
-above; `supporterService.js` changed in two comments only (the shape, and
-the badge now being a view). The root `scripts/check-referrals.mjs` prints
-`23 passed, 0 failed` (21 before): its backend checks run inside
+above; `supporterService.js` changed in two comments (the shape, and the
+badge now being a view) and in `startCheckout`, which posts the session
+token (§5.8). The root `scripts/check-referrals.mjs` prints
+`24 passed, 0 failed` (21 before): its backend checks run inside
 `withBackend(stubs, run)`, which holds the stubs until the check ends,
 because `liveStore()` asks for `./supabase` when it reads, not when the
 file loads; the stub is a small Supabase client over entitlement rows whose
@@ -1677,27 +1818,43 @@ new subscription, each Stripe status, a change of plan, an older event, a
 deletion that keeps the tier and the customer, a second subscription, an
 App Store row left standing, and a write that failed answering 500 four
 ways (an error answer, a thrown request, the function missing before 025,
-no Supabase); and the sheet's App Store line, read from the source. The
+no Supabase); and the sheet's App Store line, read from the source. After
+review the webhook check also holds §5.8's rules (no webhook secret: 503
+and nothing written, for an unsigned event, one dated 2100 and a signed
+one; the same-second pairs in both orders and the stamps a millisecond
+apart; a failed customer or checkout-session lookup: 500, a customer Stripe
+no longer has: 200; a price that is not a plan, its end, a row read that
+failed, and a subscription on file whose price left the env), the status
+check that `stripeConfigured` needs the webhook secret, and a third new
+check covers checkout (the session's DID and the plan's price whatever the
+form says, 401, 503, 400, and the form `startCheckout` posts). The
 preview harness gained `--stripe app-store` (`scripts/preview/flags.mjs`,
 `socialFixture.mjs`, `shoot.mjs`'s help, its README;
 `scripts/check-preview-social.mjs` checks the answer), so the sheet can be
-shot: its fake status now carries `sources` and `appStoreConfigured`.
+shot: its fake status now carries `sources` and `appStoreConfigured`. Its
+fake AppView serves `trackerapp_supporters` as the view (`did`, `status`,
+a row only for a current supporter), and answers 400 for any other column.
 
 ### 5.10 `backend/scripts/check-appstore.mjs`
 
 Run here: `84/84 checks passed`.
 
 **As built (S0.7).** The file in the repo is the source and prints
-`164/164 checks passed` (`145/145` where `@apple/app-store-server-library`
+`195/195 checks passed` (`176/176` where `@apple/app-store-server-library`
 is not installed): the 84 checks listed below, with the same vectors and
-the same ten groups, and 80 more in eight groups: a JWS older than the
-stored event still claims a purchase nobody holds (7); Set App Account
-Token for a purchase made without one (7); Sandbox purchases through the
+the same ten groups, and 111 more: two rows in the first group (a
+transaction an upgrade replaced is `superseded`) and ten groups:
+`isEarlierPeriod` (11); a JWS older than the stored event still claims a
+purchase nobody holds (7); an earlier period or a superseded transaction
+never moves the row, through the handlers (13); Set App Account Token for
+a purchase made without one (7); Sandbox purchases through the
 handlers (5); what each endpoint answers when it is not set up or something
 is down (14); configuration (5); the live stores
 (`liveStore`, `liveAppleDb`) over a fake Supabase client (19); `lib` and
-`sql/025` name the same things (4); and the real library over a certificate
-chain made in the script, OCSP off (19). Its fakes gain `claim` and
+`sql/025` name the same things (9: the providers, states, tables and slack,
+and the statements §5.3's as-built notes rest on: the view's shape and
+privileges, the three grants, the one carry-over and its ordering); and the
+real library over a certificate chain made in the script, OCSP off (19). Its fakes gain `claim` and
 `res.setHeader`, which the built handlers call. No network: run with the
 network namespace removed, it passes the same.
 
@@ -1997,6 +2154,9 @@ process.exit(failures ? 1 : 0);
    schema is already exposed). It reloads PostgREST's schema cache itself.
    Not the other way round: the old webhook only logs a failed upsert into
    the view and answers 200, so Stripe would never retry those events.
+   Before it, run the duplicate-subscription query of `docs/SUPPORTERS.md`
+   ("Deploying sql/025", step 0); after it, `GET /api/stripe/status` with a
+   session must answer 200, not 503. Rolling back is in the same section.
 3. App Store Connect: set both notification URLs (§9.1 step 7), then call
    **Request a Test Notification** (`AppStoreServerAPIClient.requestTestNotification()`,
    needs the In-App Purchase key) and check `Get Test Notification Status`;
@@ -2561,7 +2721,7 @@ public struct SupporterInfo: Sendable, Equatable, Codable {
 public enum SupportVerifyAnswer: Sendable, Equatable {
     case supporter(SupporterInfo?)   // 200: the union after this purchase
     case otherAccount                // 409 other_account
-    case rejected(String)            // 400 invalid, 422 not_ours / family_shared / not_purchased / no_transaction
+    case rejected(String)            // 400 invalid, 422 not_ours / family_shared / not_purchased / superseded / no_transaction
     case unavailable                 // no backend or token, offline, 401, 5xx, a body that isn't JSON: try later
 }
 
@@ -3416,16 +3576,16 @@ Account changes the renewal rate and lets you cancel **[unverified on iOS
 
 ### 10.2 Backend
 
-`cd backend && npm install && node scripts/check-appstore.mjs` → `164/164
+`cd backend && npm install && node scripts/check-appstore.mjs` → `195/195
 checks passed` (§5.10). The first 84: Apple-state mapping (24 cases), the
 union and slack vectors (15), order-proof merge (3), claim and owner rules
 (8), verification order and the root fingerprint (9), notification
 idempotency and ordering (10), unclaimed purchases (3), session binding and
-stale JWS (7), Stripe with Apple (2), account token (3). The 80 the build
+stale JWS (7), Stripe with Apple (2), account token (3). The 111 the build
 added are listed in §5.10. The SQL vectors of §5.3 are the same boundaries;
 change both together. The Stripe side (§5.8: the status, the portal and the
-webhook over entitlement rows) is checked from the repo root:
-`node scripts/check-referrals.mjs` → `23 passed, 0 failed` (§5.9).
+webhook and checkout over entitlement rows) is checked from the repo root:
+`node scripts/check-referrals.mjs` → `24 passed, 0 failed` (§5.9).
 
 ### 10.3 StoreKit Testing in Xcode (`TrackerTests/Store/AppStoreSupportTests.swift`)
 
@@ -3461,7 +3621,8 @@ uses a `MockTransport` (so "the backend" is scripted).
 2. Let it renew twice (accelerated): `DID_RENEW` logged twice, `expires_at`
    moves.
 3. Cancel in Settings: `DID_CHANGE_RENEWAL_STATUS AUTO_RENEW_DISABLED`, the
-   sheet says `ending`; then `EXPIRED VOLUNTARY`, the view says `inactive`.
+   sheet says `ending`; then `EXPIRED VOLUNTARY`, the view no longer lists
+   the DID.
 4. Resubscribe yearly: `SUBSCRIBED RESUBSCRIBE`, tier `yearly`.
 5. A second app account on the same device: `linkedElsewhere`; verify 409.
 6. Delete the app, reinstall, sign in: `currentEntitlements` finds it; no
@@ -3857,10 +4018,10 @@ free after 25.
   launch; not finishing on 400 is the alternative if it bites.
 - The sheet can read `active` for the moment before this DID's token loads
   (the badge does not, correction 4).
-- The web's Stripe checkout is unauthenticated and takes `user_did` from
-  the form (pre-existing), so anyone paying can light a badge on any DID;
-  the App Store path is session-bound. Authenticating checkout is a web
-  change outside this file.
+- The web's Stripe checkout was unauthenticated and took `user_did` from
+  the form (pre-existing), so anyone paying could light a badge on any DID.
+  Closed in S0.7's review: checkout takes the session's DID, as the App
+  Store path does (§5.8, "As built").
 - No rate limit on `account-token` and `verify` (both need a session).
 - 3.1.2(a) for a badge-only subscription stays the main review risk
   (plan B, I-47); 3.1.2(c)'s "name" on a custom sheet (correction 9).
@@ -3936,9 +4097,13 @@ the two `SupportWords` constants, which no test reads yet), and
 - 2026-11-22, §5.5 `appstore.js`: `liveVerifiers` passes `undefined` for a missing Apple ID (library 3.1.0 refuses to build a Production verifier only for `undefined`; given `appStoreConfig`'s `null` it built one that refuses every Production notification; the endpoints never reach this, they build verifiers only when configured) and takes `roots` as a second argument for the check script. `appStoreConfig` trims its values and reads the Apple ID only from digits (`Number()` also read `1e9` and `0x10`). `V` names the library's eight statuses, not five (5 to 7 are refused without a retry, as before).
 - 2026-11-22, §5.7: the handlers follow `backend/api/moderation/report.js`, the newest endpoint: the two session endpoints set the CORS header and answer the preflight themselves, `not_configured` and a missing `Authorization` carry an `error` string, and the session check sits inside the `try`. Every status and `code` is as specified.
 - 2026-11-22, §5.2: "Run sql/025_supporters_apple.sql first" contradicted §5.11 (the backend first, then 025 the same day). The block is now `backend/env.example`'s: it gives that order, says both `APPSTORE_BUNDLE_ID` and `APPSTORE_APP_APPLE_ID` are required and where Apple posts notifications.
-- 2026-11-22, §5.3: no statement changed. Two header comments did: item 5 names the claim as the one other write, and the last line says 016 cannot be run again after 025 (run here: it stops at its first `CREATE INDEX` with 42809, and carried on past every error it changes no relation, policy or grant). Applied again for this build in PGlite 0.5.17 (PostgreSQL 18.7), owned by a non-superuser, under two grant setups (Supabase's default grants for an exposed schema; USAGE only): §5.3's outcomes held in both, the view and `isActiveNow` agreed on 14 vectors read in one transaction, and the SQL function and `mergeEntitlement` agreed after each of 600 random events.
+- 2026-11-22, §5.3: no statement changed. Two header comments did: item 5 names the claim as the one other write, and the last line says 016 cannot be run again after 025 (run here: it stops at its first `CREATE INDEX` with 42809, and carried on past every error it changes no relation, policy or grant). Applied again for this build in PGlite 0.5.17 (PostgreSQL 18.7), owned by a non-superuser, under two grant setups (Supabase's default grants for an exposed schema; USAGE for the three roles with default table and routine grants to `service_role` only): §5.3's outcomes held in both, the view and `isActiveNow` agreed on 14 vectors read in one transaction, and the SQL function and `mergeEntitlement` agreed after each of 600 random events.
 - 2026-11-22, §5.10, §10.2: the built script runs 164 checks (145 without the Apple library), the listed 84 unchanged and 80 added; its last group needs the library, so "no Apple library" holds for the rest only.
 - 2026-11-22, §4.1, §5.5 (confirmed, not changed): with library 3.1.0 and a certificate chain made in the check script, the Production verifier answers `INVALID_ENVIRONMENT` to a Sandbox transaction and `INVALID_APP_IDENTIFIER` to a Sandbox notification, as §4.1 says. The embedded root is byte for byte Apple's download of 2026-11-22 (583 bytes, SHA-256 `63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179`); apple.com's certificate page prints no fingerprint to compare it with.
 - 2026-11-22, §5.8 `getSupporter`: the sketch took the customer for the billing portal from the first Stripe row that names one (`rows.find`), in whatever order the rows come back. A DID that subscribed twice has two Stripe rows, and two customers when Checkout made a new customer each time, so the portal could open the ended subscription's customer; 016's one row per DID held the customer of the latest event. Now `stripeCustomerOf`: the Stripe row active now, else the one changed last (the root `scripts/check-referrals.mjs`, "portal: the subscription that is active, not the one changed last").
 - 2026-11-22, §5.8 (additions, nothing the listing contradicted): `syncStripeEntitlement` takes the store as a second argument, reads `subscription.customer` as an id or an expanded object, takes `eventCreated` only as a positive number and writes nothing without a DID or a subscription id; `getSupporter` logs a failed read as the old one did; the webhook answers 200 and writes nothing for an event with no subscription id.
-- 2026-11-22, §5.9, §10.2: the root `scripts/check-referrals.mjs` as built (23 checks, 21 before): the stubs are held while a check runs (`liveStore()` asks for `./supabase` when it reads), and two checks were added, the Stripe webhook's handler and the sheet's App Store line. The preview harness gained `--stripe app-store` so that sheet can be shot. Run for this build, not committed: the built `status.js`, `create-portal-session.js` and `webhooks.js` over `sql/016` then `sql/025` in PGlite 0.5.17 (PostgreSQL 18.7) as `service_role` through a PostgREST stand-in, in §5.11's order and under both grant setups, 32 checks each: before 025 the status and the portal answer 503 and the webhook 500; after it the rows 016 held read as before (an active and a lapsed Stripe supporter, a hand-entered Patreon one), Stripe's retried events land on the backfilled row, an event older than the old table's last write is not applied, a second subscription is a second row, and cancelling Stripe leaves an App Store row and the public view's `active` standing. And the webhook with the real `stripe` 18.5.0 package: a payload signed with `generateTestHeaderString` is written with `event.created`, a wrong secret or a changed body is a 400.
+- 2026-11-22, §5.9, §10.2: the root `scripts/check-referrals.mjs` as built (23 checks, 21 before): the stubs are held while a check runs (`liveStore()` asks for `./supabase` when it reads), and two checks were added, the Stripe webhook's handler and the sheet's App Store line. The preview harness gained `--stripe app-store` so that sheet can be shot. Run for this build, not committed: the built `status.js`, `create-portal-session.js` and `webhooks.js` over `sql/016` then `sql/025` in PGlite 0.5.17 (PostgreSQL 18.7) as `service_role` through a PostgREST stand-in, in §5.11's order and under the same two grant setups (in both, `service_role` held default table grants), 32 checks each: before 025 the status and the portal answer 503 and the webhook 500; after it the rows 016 held read as before (an active and a lapsed Stripe supporter, a hand-entered Patreon one), Stripe's retried events land on the backfilled row, an event older than the old table's last write is not applied, a second subscription is a second row, and cancelling Stripe leaves an App Store row and the public view's `active` standing. And the webhook with the real `stripe` 18.5.0 package: a payload signed with `generateTestHeaderString` is written with `event.created`, a wrong secret or a changed body is a 400.
+- 2026-11-22, §5.3 (the listing, the as-built paragraph), §5.11: `sql/025` after review. As first built it granted `service_role` nothing on the three private tables and relied on the schema's default privileges: applied in PGlite with USAGE and a one-time `GRANT ALL ON ALL TABLES` (no default privileges), every backend read and write answered `42501` while the public badge kept working, which nothing would have shown. The two setups the lines above name both gave `service_role` default table grants, so "USAGE only" there was not what ran; those lines are reworded. Now: explicit grants on the three tables and the view; the view lists only current supporters (it listed everyone who ever had an entitlement, `inactive`, including Sandbox purchasers) and its client privileges are reset to `SELECT`; the 016 rows are carried over once, inside the rename, with `DISTINCT ON` and the write path's ordering (a re-run brought back a row deleted by hand, a rollback and second attempt brought back a cancelled supporter, and two 016 rows naming one subscription silently dropped one DID in heap order); a comment says why the view keeps its owner's rights. Run for this round, not committed: 016 then 025 in PGlite 0.5.17 (PostgreSQL 18.7) under three grant setups (default privileges; a one-time grant; USAGE only), 28 checks each, all passing: the carry-over, both client roles refused on the four private relations and the function, `service_role` applying, claiming, reading and writing the three tables and the view, a second run byte for byte the same, a hand-deleted row staying deleted, a rollback (as `docs/SUPPORTERS.md` gives it) then 025 again keeping a cancellation made meanwhile and an event the new backend had applied, the shared-subscription and empty-id rows, the view and `isActiveNow` agreeing on 14 vectors and listing only the active DIDs, `security_invoker` on the view refusing `anon` (and 025 run again clearing it), and the file applied over the first build's view.
+- 2026-11-22, §4.4, §5.5, §5.7, §5.10: `isEarlierPeriod` and `superseded`. As first built, verify read state and expiry from whatever transaction of the subscription was posted, and a `REFUND` took its expiry from the refunded transaction. Run through the handlers with the real library over sql/025: an earlier period's transaction in a JWS signed a minute ago turned a subscription paid to next month `expired`; a `REFUND` of last month's charge with `data.status` 1 turned a running subscription `refunded`, and the app's own verify could not repair it; a superseded monthly (`isUpgraded`) posted after a refund of the upgrade lit the badge again. A conforming client posts the latest transaction and both products sit at level 1, so the first and third need a modified client or a later change of group levels; the server no longer rests on either. `REFUND_REVERSED` of an earlier charge had the same fault (it put the old period's expiry on an `active` row) and takes the same rule. The pinned vector `REFUND wins over a stale status` stands: a refund of the stored period, or of a subscription with no stored row, ends support whatever `data.status` says.
+- 2026-11-22, §5.8, §5.9, §10.2: the Stripe side after review (the five "As built" items of §5.8). The fail-open webhook and the unauthenticated checkout were there before S0.7 (§1.1, and the residual concern above); S0.7's ordered writes made the first worse (a forged event dated in the future pinned the row against every real event), so both are closed here. Run for this round, not committed: the built webhook, status and checkout over sql/016 and sql/025 in PGlite as `service_role` with USAGE only and the real `stripe` package's signature check, 28 checks passing; and each fix undone in turn (27 mutations over the Stripe, App Store, SQL and preview-harness changes), every one caught by `check-referrals.mjs`, `check-appstore.mjs` or `check-preview-social.mjs`.
+- 2026-11-22, §5.10, §10.2: the built script runs 195 checks (176 without the Apple library), the listed 84 unchanged and 111 added; the root `scripts/check-referrals.mjs` runs 24.

@@ -34,8 +34,8 @@ All under the deployment origin (rewrites in `vercel.json`):
 | `/push/subscription` | POST (`Authorization: Bearer`) | `{ action: 'put', subscription, schedule }` turns a check-in's reminder on for this browser; `'delete'` (`endpoint`, optional `checkinId`) turns it off; `'status'` (`endpoint`) lists what this browser is reminded about. |
 | `/push/send` (cron: `/api/push/send`) | GET or POST (`Authorization: Bearer <CRON_SECRET>`) | Sends the reminders that are due. `vercel.json` runs it every 5 minutes. |
 | `/api/stripe/status` | GET (`Authorization: Bearer`) | Your supporter status through any provider: `{ success, authenticated, stripeConfigured, appStoreConfigured, supporter: { active, tier, source, sources } \| null }`. 503 when it couldn't be read (unknown, never "not a supporter"). |
-| `/api/stripe/create-checkout-session`, `/api/stripe/create-portal-session` | POST (a form) | Stripe Checkout for a plan, and the billing portal for the session's Stripe customer; both redirect (303). |
-| `/api/stripe/webhooks` | POST (Stripe, signed) | A Stripe subscription's changes, written as a supporter entitlement. 500 when the write failed, so Stripe retries. |
+| `/api/stripe/create-checkout-session`, `/api/stripe/create-portal-session` | POST (a form with `session_token`, or `Authorization: Bearer`) | Stripe Checkout for a plan (`monthly`, `yearly`) for the session's DID, and the billing portal for the session's Stripe customer; both redirect (303), and answer 401 without a session. |
+| `/api/stripe/webhooks` | POST (Stripe, signed) | A Stripe subscription's changes, written as a supporter entitlement (only the two supporter plans). 503 without `STRIPE_WEBHOOK_SECRET`: nothing unsigned is taken. 500 when a write or a lookup failed, so Stripe retries. |
 | `/api/appstore/account-token` | POST (`Authorization: Bearer`) | `{ success, appAccountToken }`: the one random UUID this DID's App Store purchases carry. |
 | `/api/appstore/verify` | POST (`Authorization: Bearer`) | `{ signedTransaction, signedRenewalInfo? }` from the iOS app: verifies Apple's signature, gives the purchase to the session's DID and answers `{ success, supporter }`. 409 `other_account`, 422 for a purchase that earns no badge, 400 `invalid`. |
 | `/api/appstore/notifications` | POST (Apple, signed) | App Store Server Notifications V2: renewals, failed payments, expiry, refunds. Applied once each and in order. |
@@ -46,15 +46,15 @@ vapid` prints all four, `npm run check` tests the schedule maths. Setup:
 `../docs/SETUP.md` §8; design: `../docs/design/reminders.md`.
 
 Supporters are optional and env-gated too. The web app pays through Stripe
-(`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`,
-`STRIPE_PRICE_YEARLY`) and the iOS app through the App Store (`APPSTORE_*`,
-below); both write private entitlement rows, and a DID is a supporter while
+(`STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, both required, and
+`STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY`) and the iOS app through the
+App Store (`APPSTORE_*`, below); both write private entitlement rows, and a DID is a supporter while
 any of its rows is active (`lib/supporters.js`, `sql/025_supporters_apple.sql`).
 Without `APPSTORE_BUNDLE_ID` and `APPSTORE_APP_APPLE_ID` the three
 `/api/appstore/*` endpoints answer `503 not_configured`. `npm run
 check:appstore` tests the App Store side (no network, no Supabase); the
-repo root's `node scripts/check-referrals.mjs` tests the Stripe status, portal
-and webhook. Setup and the deploy order: `../docs/SUPPORTERS.md`; design:
+repo root's `node scripts/check-referrals.mjs` tests the Stripe status, portal,
+webhook and checkout. Setup and the deploy order: `../docs/SUPPORTERS.md`; design:
 `../docs/ios/port/24-supporters-storekit.md` §5.
 
 A native app signs in through the same two endpoints, naming its own
