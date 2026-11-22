@@ -66,6 +66,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/models.mjs` | `models-fixture.json` |
 | `trackerkit-data/landing.mjs` | `landing-weeks-london.json` |
 | `trackerkit-data/core.mjs` | `js-core-*.json`: what JavaScript itself answers for the helpers of `Util/Core` (numbers, strings, URLs, `localeCompare`, `format.js`, and dates in seven time zones) |
+| `trackerkit-data/ids.mjs` | `js-ids-*.json`: what the web's `tid.js`, `scale.js`, `spaceUri.js` and `checkin.js` answer for SHA-256 and base32, the worked-out record keys, TIDs, scaled integers and space URIs |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -75,6 +76,13 @@ Unicode 17), and another Node may word a date, order a symbol or date an old
 change of clocks differently. Its cases are a list of awkward inputs plus
 draws from a seeded generator, never `Math.random` or the clock, so a second
 run still changes nothing.
+
+`ids.mjs` gives `tid.js#generateTid` its clock and its random draw: each
+sequence imports its own copy of the module (a query string on the URL) with
+`Math.random` and `Date.now` pinned for that call only. `tid.js` keeps its
+base32 private, so the exporter takes that one function out of the file's
+text, and stops if it is no longer there or no longer agrees with
+`deterministicRkey`.
 
 **The app's preview file.** `ios/Tracker/Resources/Preview/fixture-snapshot.json`
 is the snapshot of the default (`artboard`) account and nothing else, so it

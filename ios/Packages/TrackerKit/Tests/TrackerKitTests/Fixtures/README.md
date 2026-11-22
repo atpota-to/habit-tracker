@@ -101,3 +101,25 @@ fixture's `offsets` against the machine first (`ZoneData` in
 disagreement is reported as a warning that names the database, and every
 other row still has to match. With tz 2026e in Node and 2025b on this Linux
 the seven zones agree throughout.
+
+## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
+
+Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
+`TID`, `RecordKeys`, `Scale` and `SpaceURI` (01 §6.1 to §6.4, §6.7): each row
+is an input and what the web's own function made of it, and a Swift suite
+runs every row. The inputs are the specs' vectors, a list of awkward cases
+and draws from a seeded generator, so the files are stable; they change only
+when `src/utils/tid.js`, `scale.js`, `spaceUri.js` or `checkin.js` does.
+
+A double is the 16 hex digits of its bits (`x`, `stored`, `real`), bytes are
+hex (`b`, `h`), a number past 2^53 is a decimal string (`us`), and an
+argument the JS was not given is a key left out (a scale `s`). Each file's
+`about` says what its rows hold.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-ids-hash.json` | `sha256`: WebCrypto's SHA-256 (what `tid.js` asks for) of messages of every length from 0 to 130 bytes and the block edges up to 4097. `base32`: `tid.js#base32FromBytes` of 0 to 120 bytes. The function is private to `tid.js`; the exporter takes it from the file's text and checks it against `deterministicRkey`. | `SHA256Tests`, `Base32Tests` |
+| `js-ids-keys.json` | `entryRkey`: `tid.js#deterministicEntryRkey(uri, date)`. `rkey`: `tid.js#deterministicRkey(input)`. `occurrence`: `checkin.js#occurrenceRkey(id, date, n)`, `null` where it refuses; the exporter stops if `backend/lib/push-schedule.js` answers a row differently. `checkinId`: `checkin.js#isValidCheckinId`. | `RecordKeyTests` |
+| `js-ids-tid.json` | `tid.js#generateTid`: each of `sequences` is a fresh copy of the module with its clock id drawn as `clock` and `Date.now()` answering each step's `ms`. `tid` is what it returned and `us` the microseconds that TID holds. Single calls from 1970 to the last JS date (a 65-bit number from the year 2540), and runs where the clock stands still or goes back. | `TIDTests` |
+| `js-ids-scale.json` | `scale.js`. `clampNumber` and `clampJSON`: what a scale clamps to (read through `toStored(1, s)`). `rows`: `toStored`, `fromStored` and `formatStored` of `(x, s)` as `stored`, `real` and `text`. `ints`: `formatStored(i, s)` of a whole number. `coerced`: the same three for a value `v` that is not a number, with `x` = `Number(v)`. | `ScaleTests` (K1.2's `jsNumber` can be checked against `coerced`: `jsNumber(v)` is `x`) |
+| `js-ids-space.json` | `spaceUri.js`: `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri` and `shortSpaceLabel` of 700 whole and broken URIs (`uris`), `buildSpaceUri` and `buildSpaceRecordUri` (`build`, `buildRecord`), and `sameRepo` over two records' `space` (`sameRepo`; in `absent` the first record is `undefined`). | `SpaceURITests` |
