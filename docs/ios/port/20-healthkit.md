@@ -1492,3 +1492,37 @@ in full. §12 gains items 14 and 15.
   another app's sample at the same instant. Not documented either way **[unverified]**.
 - With wall-clock sync versions, two devices that edit the same entry within clock-skew distance can let the
   older edit win in Health. The owner should decide on the entry `updatedAt` proposal (§10).
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Read against the web at `71efad6` (PRs #158 to #164) with `git diff
+80b1978 71efad6` on every web file this spec cites.
+
+**Changed.**
+
+- §7.3: what surrounds the pure diff, from `trackerStore.js` at `71efad6`:
+  signed out the pass returns at once (`syncConnectedTracker`'s `!agent ||
+  !did`) and every store mutation refuses before any optimistic change
+  (the new `noAccount` guards, #159; 02 §1.19); the tracker is checked
+  again before enqueuing, which also covers a new tracker the server
+  refused for good (`state.refused`, #158); a refused entry put is reverted
+  with the store's dropped-write toast and derived again on the next pass.
+- §0 item 6 and §8: I-12 is decided (25 supersedes the recommended
+  default; 00 §8); the instruction to add it to the web's
+  `docs/design/decisions.md` is gone, since that file holds only the web's
+  D-1 to D-23; D-8 (decided 2026-10-20) fixed `SpaceCopy.notEncrypted`'s
+  words (00 I-1). §8 keeps its quotes.
+
+**Checked and unchanged.** `syncConnectedTracker`, `syncAllConnections`,
+`refreshConnection`, `backfillConnectedTracker` and `backfillWithFeedback`
+are byte-identical at both commits, so §7.3's diff, its modes and §7.4
+still mirror them. `src/utils/tid.js` (`deterministicEntryRkey`,
+`deterministicRkey`) and the four lexicons §10 reads did not change.
+`scripts/preview/fixture.mjs` gained the variants `no-trackers`,
+`all-archived` and `reminders-off` but its base sample account is the same,
+so §11's fixture note stands. §8's "access control, not encryption"
+paraphrases CLAUDE.md, which still says so, and quotes no web sentence.
+Nothing here names the app. I-13 to I-16 are untouched by D-8, D-22 and
+D-23: signed out (D-22) a tracker page shows the record's setup and no
+entries (`RemoteTracker.jsx`), so a Health figure reaches a visitor only as
+25 §7 says.

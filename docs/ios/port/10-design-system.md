@@ -2542,8 +2542,9 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   words and the chart's text, read once as the element's value (meta,
   figure and unit, note, caption, the chart's text). The action stays a
   separate element: a held one keeps its name with its reason; a busy one
-  keeps its name and takes `.accessibilityValue("Saving")` (the web sets
-  `aria-busy`). `offProfile` appends ", off your profile". iOS idiom:
+  keeps its name and ignores presses (the web marks it `aria-busy`; iOS has
+  no busy trait, and the tile adds no words of its own). `offProfile`
+  appends ", off your profile". iOS idiom:
   `.contextMenu` on a tile (Log, Open, Edit) and `.hoverEffect(.lift)` on
   iPad.
 
@@ -2575,7 +2576,9 @@ phone and `deskNote ?? note` on iPad. `valueSize`: `.xl` for the phone row,
 `.lg` for `boxes`, `.sm` when the value is longer than six characters, else
 `.md`. The "+" action exists only for a counter tracker that is not connected,
 in the current week and not archived; it is named "Add 1 to Water" (`Add
-<step> to <name>`).
+<step> to <name>`). The tile's link is named by the tracker alone ("Run";
+iPad "Run. Show in the panel"), no longer by the model's summary (Tile
+accessibility above).
 
 - TileSession: "when" 12/16 at 700 `l.ink`, then rows 6 apart: min 30, padding
   5/10, radius 10, `surface @ 65%` on the tint (§3.4), 13/18 at 700.
@@ -2603,7 +2606,9 @@ week".
   rows 13/18 at 700 `dim`, padding 12/4/2. Row heads: a 10pt `l.solid` dot with
   `solidRing`, the name 15/20 at 700 (truncating), an eye-slash 14pt `dim` when
   off the profile; with a target the name is a link whose hit area fills the
-  37pt row pitch. Cells 32 high, radius 10, centred, 13pt at 800, no wrap.
+  37pt row pitch (the web's deliberate exception, owner 2026-10-20; on iOS
+  per 00 §8 I-30: at its default the rows grow to a 44pt pitch, 12pt
+  between cells). Cells 32 high, radius 10, centred, 13pt at 800, no wrap.
   Summary 13/18 at 700 `ink3`, right-aligned, padding-left 10. Footnote: a
   `PrivacyNote` of `footnoteKind` 10 below ("Mood is off your profile. The rest
   is public. Dashed days are still to come tonight.").
@@ -2615,7 +2620,10 @@ week".
 - Hidden words (defaults, `LedgerWords`): **"Nothing"**, **"Done"**, **"A
   note"**, **"Still to come tonight"**, **", so far"** (after a partial value),
   **"Not yet"** (future), **", off your profile"** (after a name). A cell's
-  `sr` overrides.
+  `sr` overrides. A figure or a name with words after it reads as one run,
+  no space before the comma: **"5, so far"**, **"Mood, off your profile"**
+  (`Ledger.jsx#Spoken` since `71efad6`; the composed Swift strings already
+  read so).
 - Accessibility (no table semantics in SwiftUI): each data row is one element
   labelled "Water" (+ ", off your profile"), with the value composed from the
   cells and summary: "Monday 8, Tuesday 7, …, Today 5, so far. This week: 4
@@ -2629,13 +2637,17 @@ A tracker with its one-tap action on the right. D4.
   target: ActionTarget?, action: TrackerRowAction?)` with
   `TrackerRowAction(label: String?, text: String?, icon: ConceptIcon?, kind:
   .tint | .toggle | .solid, pressed: Bool?, wide: Bool, target:
-  ActionTarget)`. `DesignSystem/Data/TrackerRow.swift`.
+  ActionTarget, sameAsRow: Bool = false)` (`sameAsRow`: the web's
+  `action.href === href`). `DesignSystem/Data/TrackerRow.swift`.
 - Geometry: min 58, padding 7/6, gap 12, a hairline under each row but the
   last. Icon tile 36, radius 11, `l.solid` with `l.onSolid` 20pt glyph and
-  `solidRing`. Name 16/22 at 700 (one line), subtitle 13/18 at 500 `dim` (one
-  line): "5 of 8 glasses", "5-day streak", "Not rated yet · off your profile",
-  "14.1 of 20 km this week", "Last note Thursday", "1h 06m today". The open
-  target (icon, name, subtitle) is separate from the action.
+  `solidRing`. Name 16/22 at 700, subtitle 13/18 at 500 `dim`, each up to two
+  lines before a tail ellipsis (`.lineLimit(2)`, a long word breaking
+  anywhere; was one line before `71efad6`, spec §8's reflow rule), the row
+  growing past 58 when they wrap: "5 of 8 glasses", "5-day streak", "Not
+  rated yet · off your profile", "14.1 of 20 km this week", "Last note
+  Thursday", "1h 06m today". The open target (icon, name, subtitle) is
+  separate from the action.
 - Action: 64×44, radius 22, 15 at 800, gap 6. `tint`: `l.tint` with `l.ink`
   ("Log", "Rate", "Note", or a "+" icon named "Add a glass of water");
   `toggle`: clear with a 2pt `lineField` ring and a `dim` check (not done),
@@ -2645,7 +2657,10 @@ A tracker with its one-tap action on the right. D4.
   tint 85% + mark.
 - Accessibility: two elements: the row (button/link "Water, 5 of 8 glasses")
   and the action ("Add a glass of water"; a toggle has `.isToggle` and
-  `.isSelected` when done). iOS idioms: in a `List`, `.swipeActions(edge:
+  `.isSelected` when done, under one name such as "Stretch done today"). An
+  action whose target is the row's own (a project's "Open") is a second way
+  in for a pointer only: `.accessibilityHidden(true)` and
+  `.focusable(false)`, so the row is one stop. iOS idioms: in a `List`, `.swipeActions(edge:
   .trailing)` offering the same one-tap action and "Log a past day" (the log
   sheet), and `.contextMenu` with Open, Log, Edit. Haptic `.impact(weight: .light)` on
   the action; `.success` when a toggle completes a goal (the screen decides).
@@ -2658,8 +2673,11 @@ A friend's check-in in the feed. D11 (phone), DD5 (iPad, thread inline).
   nameTarget: ActionTarget?, meta: String?, items: [FeedItem(id:, text:,
   color:)], notes: [FeedNote(id:, tracker:, color:, text:)], notePrefix: "On",
   likes: FeedLikes?(count: Int?, pressed: Bool, onToggle:), replies:
-  FeedReplies?(count: Int?, expanded: Bool?, onTap:), more: MoreMenu? ,
-  layout: LayoutMode?, headingLevel: 3) { thread }`;
+  FeedReplies?(count: Int?, expanded: Bool?, onTap:, target: ActionTarget? =
+  nil), more: MoreMenu? , layout: LayoutMode?, headingLevel: 3) { thread }`,
+  plus the read-only forms `FeedLikes.figure(count: Int?)` and
+  `FeedReplies.figure(count: Int?)` (the web's `{ count, readOnly: true }`,
+  P6.19);
   `FeedRepliesView(replies: [FeedReply(id:, name:, initials:, text:, badge:,
   more:)], text: Binding<String>, onSend:, replyTo: String?, fieldLabel:
   String?, sendLabel: "Reply", note: "Replies are public, like the check-in.",
@@ -2669,19 +2687,33 @@ A friend's check-in in the feed. D11 (phone), DD5 (iPad, thread inline).
   26, a 1pt `fill2` ring, padding 18/20/12, gap 12.
 - Head: the person (avatar 40, iPad 44, then name and meta, gap 10/12), min 44
   tall; the more menu at the right. Name 16/22 Rethink 800 (a link or button
-  when it opens the profile; the hit area covers the avatar and the words, the
-  focus lands on the name), then the badge (the supporter heart, outside the
+  when it opens the profile; the hit area covers the avatar and the words,
+  and so does the focus halo, since round the name alone it would cut into
+  the meta line: §5.6), then the badge (the supporter heart, outside the
   link). Meta 13/18 at 500 `dim`: **"Evening check-in · 20:12"**.
 - Items: a wrapping row of `Chip(tone: .tint, color:)` 6 apart, text at 700
   ("Run 8.4 km", "Water 8 of 8", "Meditate"); only what was logged, only what
   is public. Labelled list **"Logged"**.
 - Notes: each a paragraph 15/21; the prefix "On Run" 13 at 800 in `l.ink` of
-  that tracker, 0.45em before the text ("On Run Canal loop, finally dry.").
+  that tracker, 0.45em before the text ("On Run Canal loop, finally dry.");
+  the gap is a real space plus a margin, so the text reads "On Run Canal
+  loop", never "RunCanal" (compose the `Text` with the space).
 - Actions (−8 leading, 4 apart): like: 44 min, capsule, padding 0 10, 14 at
   700; a heart (outline `ink3`; pressed: filled in **brick**'s `l.mark`,
   always brick whatever the trackers' colours) and the count in `ink`; replies:
   a `bubble.left` 18 and the count, both `ink3`. A nil count prints no figure
-  (the button stays a 44pt target). Hover `fill`.
+  (the button stays a 44pt target). Hover `fill`. Replies with a `target`
+  is a link to the thread's own page (the web's `replies.href`; its `onTap`
+  still runs) and claims no inline thread, so it has no Expanded/Collapsed
+  value. The row draws only when it holds something.
+- Read only (signed out, D-22, P6.19): `FeedLikes.figure` and
+  `FeedReplies.figure` draw the button's look at rest in the same 44pt row,
+  with no hover and no target, so a card keeps its shape: the outline heart
+  in `ink3` with the count in `ink`, or the bubble and the count in `ink3`.
+  It is static text, read **"4 likes"** / **"1 like"**, **"2 replies"** /
+  **"1 reply"** (`FeedCard.jsx#Figure`; `feedFigureText`, §13), the drawn
+  count hidden; with a nil count nothing is drawn at all. A thread that
+  draws nothing (signed out, nobody has answered) draws no rule above it.
 - Thread (iPad inline, under a hairline top, −8 sides, padding 12/8/4):
   `FeedRepliesView`: each reply an avatar 32 and "**Sam Lee** Dry at last. Same
   loop tomorrow?" 14/20 (6 down), an optional more menu at the end; the compose
@@ -2699,7 +2731,8 @@ A friend's check-in in the feed. D11 (phone), DD5 (iPad, thread inline).
   or "Reply"). No scores on people: never "3 of 4".
 - Accessibility: the card is a container labelled by the name (a `.h3`
   header); like is a toggle (`.isToggle`, `.isSelected` when liked), replies a
-  button with Expanded/Collapsed when inline. iOS idioms: double-tap-to-like is
+  button with Expanded/Collapsed when inline (a link when it opens the
+  thread's page); a read-only figure is static text. iOS idioms: double-tap-to-like is
   **not** added (it hides the action); `.contextMenu` with Like, Reply, Mute,
   Report; on phone the replies open a sheet (the thread), on iPad inline.
 
@@ -2733,16 +2766,27 @@ Your level on You. D16. Titles come from TrackerKit's port of
   at 17 in `ink3`; at the right **"340 XP to 10"** 13/18 at 700 `ink3`, then a
   16pt chevron in `iconDim` when it opens something. The `ink` ProgressBar `sm`
   (the only ink on the card, decorative). Note 13/18 at 600 `ink3` ("23 days
-  checked in · only you see this"). Pressed/hover `fill`.
-- Accessibility: one element; label (default) **"Level 9, Committed. 340 XP to
-  level 10"** plus the note when it is a link; static: the same summary as the
-  container label. Exact composition (TrackerKit `levelSummary`):
-  `summary = "Level \(level)" + (title.map { ", \($0)" } ?? "") + "."`, then,
-  when `xpToNext` is set, `" \(xpToNext) XP to level \(nextLevel ?? level + 1)"`
-  (no closing period); the link's name is `summary + (note.map { " \($0)." }
-  ?? "")`, so "Level 9, Committed. 340 XP to level 10 23 days checked in · only
-  you see this." (no separator before the note, as on the web). The drawn
-  "340 XP to 10" also falls back to `level + 1`.
+  checked in"; You's card leaves out D16's "· only you see this", spec
+  §10.11). Pressed/hover `fill`.
+- `xpToNext` is an `Int?` printed in the locale's digits, drawn and spoken
+  alike ("1,140" in en-US, "1.140" in de-DE: the web's
+  `Number#toLocaleString()`; Swift `xp.formatted(.number.locale(locale))`).
+  The web also takes a string a caller already formatted and prints it as
+  given; every caller at `71efad6` passes the number, so Swift takes only
+  the number.
+- Accessibility (changed at `71efad6`, spec §8's WCAG 2.5.3 rule: the name
+  is the card's words in the order it shows them). With a target: one
+  element, a button or link named (default) **"Level 9, Committed. 340 XP to
+  10."**, then the note when there is one. Static (no target): a plain box,
+  not a container with a label; its words are read as they are, in order
+  (`.accessibilityElement(children: .combine)`; the web's static card was a
+  `<section aria-label>` before and is a `<div>` now). Exact composition
+  (TrackerKit `levelSummary`):
+  `summary = "Level \(level)" + (title, when non-empty, as ", \(title)") +
+  "."`, then, when `xpToNext` is set (0 included), `" \(xp) XP to \(nextLevel
+  ?? level + 1)."`; the link's name is `summary + (note.map { " \($0)." } ??
+  "")`. Vectors in §13. The drawn "340 XP to 10" uses the same `xp` and falls
+  back to `level + 1` too.
 
 ### 9.11 The check-in
 
@@ -2822,8 +2866,8 @@ The next check-in on Home, the one dark thing on the page. D1, D1b, DD1.
 One card of a check-in. D2 (rating), D2b (amount), D2c (workout), DD2; spec
 §10.3 for yes/no, count, note and clock.
 - Swift: `CheckinCard(color:, icon: ConceptIcon, name:, offProfile: Bool,
-  offProfileLabel: "Off your profile", meta: String?, question:, hint:
-  String?, headingLevel: 1, context: some View, onBack: (() -> Void)?,
+  offProfileLabel: "Off your profile", meta: String?, question:, position:
+  String? = nil, hint: String?, headingLevel: 1, context: some View, onBack: (() -> Void)?,
   backLabel: "Back", backDisabled: Bool, onNote: (() -> Void)?, noteLabel: "Add
   a note", no: (label: String, run: () -> Void)?, onLater: (() -> Void)?,
   laterLabel: "Later", keys: Bool, peekColor: TrackerLabel?, layout:
@@ -2858,7 +2902,13 @@ One card of a check-in. D2 (rating), D2b (amount), D2c (workout), DD2; spec
   fade, 220ms ease-out; a 120ms fade under reduce motion. Swapping cards and
   the exit belong to the screen (`.id(card.id)` + `.transition`).
 - Accessibility: the card is a container labelled by the question and
-  described by the hint. When a card replaces another, the screen moves
+  described by the hint. `position` (P7.3) is hidden words that describe the
+  question, "Question 3 of 6" (the check-in screen passes `"Question
+  \(current) of \(total)"`, `screens/checkin/Checkin.jsx`); the web ties it
+  to the `h1` with `aria-describedby` and hides the bar's "3 of 6". On iOS
+  give the question header `.accessibilityValue(position)`, an iOS choice: a
+  hint can be switched off, and the web reads the position whenever focus
+  lands on the question. When a card replaces another, the screen moves
   VoiceOver focus to the new question (`@AccessibilityFocusState`) or to the
   input; when "Add a note" opens, to the note field. Keyboard (iPad, shortcuts
   on): 1 to 5 answer a rating, ← back, N note, L later, Esc leave.
@@ -2915,7 +2965,10 @@ One big value you drag or type, with nudges, quick picks and a primary "Log
   jsRound(dx / 8) × step` from the value at the drag's start, then rounded
   and clamped (§13), so dragging back returns to the start; a tap swaps in a `TextField`
   (`.decimalPad`, the current value selected so typing replaces it; on a
-  hardware keyboard a digit starts a new value with that digit); Return or
+  hardware keyboard a digit starts a new value with that digit). The field
+  takes keyboard focus as it opens, on a touch screen too: the tap that
+  opened it is the deliberate act (the web marks it `data-tap-focus` so
+  `utils/mobileAutofocus.js` leaves it focused, §8.1); Return or
   leaving keeps it (rounded to the step, clamped), Esc reverts. Nudges step by
   `step`; at a limit they are disabled at 45% opacity. Picks set the value
   (one can read "5.9 km" with sub "reaches 20"). Haptic `.selection` per step
@@ -3079,7 +3132,9 @@ A context panel in the iPad check-in's right column. DD2 "Mood, this week",
   at 700 `checkinDim`; text 15/21 at 500, 8 below ("Long day, good dinner with
   Sam."); the chart (a `MiniLine(tone: .dark)`) 14 below; note 13/18 at 600
   `checkinDim`, 12 below ("Average 3.3. Yesterday: Good."). Panels stack in a
-  240pt column labelled "Context", hidden in compact width.
+  240pt column labelled for the tracker, **"About Mood"** (`"About
+  \(name)"`, `screens/checkin/Checkin.jsx`; it was "Context" before
+  `71efad6`), hidden in compact width.
 
 ### 9.12 Shell
 
@@ -3088,9 +3143,15 @@ The phone's bottom bar: Home, Trackers, Friends, You (D1).
 - Swift: in the shell (`App/RootView.swift`, the shell port file):
   `TabView(selection: $tab) { Tab("Home", systemImage: "house", value:
   .home) { … } … }` with `.tint(Palette.ink)`. Badges: `.badge(n)` on a tab
-  (the web shows "99+" above 99 and names it ", 3 new"; iOS draws its own
-  badge; set `.accessibilityValue("3 new")` on the tab content if VoiceOver
-  should hear the web's words).
+  (the web shows "99+" above 99 and adds the item's `badgeLabel`, else
+  `badgeWords(n)` "3 new", to its name; the shell passes You's unread count
+  as **"1 new notification"** / **"5 new notifications"**, `app/Shell.jsx`;
+  iOS draws its own badge; set `.accessibilityValue` to those words on the
+  tab content if VoiceOver should hear them). The web's known gap of a
+  space before the comma ("You , 5 new notifications", spec §10.25) does
+  not arise from a composed Swift string. The current place stays selected
+  on its sub-pages (the web's `currentSub`, `aria-current="true"`), as
+  `TabView` already does.
 - Design notes: the web draws a 60×30 `fillOn` pill behind the current icon
   and the word at 800; iOS 26+ draws its own selected state (Liquid Glass) and
   that is the native idiom: do not redraw it. The web's 84pt height with the
@@ -3106,7 +3167,7 @@ The iPad navigation column: brand · the four places · New tracker (N) · the
 next check-in as a dark "6 to go · Start" button (on pages other than Home) ·
 your account at the bottom · the sync status. DD1, DD3, DD5.
 - Swift: the sidebar column of the shell's `NavigationSplitView`:
-  `SidebarColumn(appName: "[App name]", selection: Binding<Destination>,
+  `SidebarColumn(appName: String = AppInfo.name, selection: Binding<Destination>,
   badges: [Destination: Int], newTracker: (label: "New tracker", kbd: "N",
   run:), checkin: SidebarCheckin?(name:, text:, startLabel: "Start", run:),
   account: SidebarAccount?(name:, handle:, initials:, avatarURL:, run:),
@@ -3115,7 +3176,10 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
 - Geometry (232 wide, `surface`, a 1pt `rule` on the right; padding 28/16/24,
   sections 24 apart): brand: a 34pt `checkin` rounded square (radius 11, a 1pt
   `solidRing`) holding a 12pt white dot with a 4pt `white @ 22%` halo, then the
-  app name display 18/22 at 800 ("[App name]" until D-14). Nav: 44pt rows, 4
+  app name display 18/22 at 800 (`AppInfo.name`, "[App name]" until D-14; the
+  web's `appName` default is that placeholder because `ui/` imports nothing,
+  and the shell passes `constants/app.js#APP_NAME`; a DesignSystem file may
+  read the TrackerKit constant directly). Nav: 44pt rows, 4
   apart, padding 0 12, radius 14, gap 12, 20pt icon, 15/20 at 700 `ink3`;
   current: `fillOn`, `ink`, 800; badge: a 22pt `ink` capsule with `onInk` 12 at
   800. Use a `List(selection:)` with `.listStyle(.sidebar)` and custom rows,
@@ -3133,9 +3197,11 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
   "Offline · 3 changes to sync", "Syncing", "Syncing 3 changes"; nothing when
   synced).
 - Accessibility: the check-in button is named in the order it reads: **"6 to
-  go, Start Evening check-in"**; nav items `.isSelected` when current; the
-  badge ", 3 new" in the item's value. Keyboard: N opens New tracker (when
-  shortcuts are on).
+  go, Start Evening check-in"**; nav items `.isSelected` when current,
+  including on the place's sub-pages (`currentSub`; the web draws both
+  alike); the badge's words ("3 new", or You's "5 new notifications") in the
+  item's value. Keyboard: N opens New tracker (when shortcuts are on). The
+  column holds still while the detail changes (§5.5).
 
 #### FocusBar (`shell/FocusBar.jsx`)
 The top bar of a flow: the way out, progress or a title, the step count. D2,
@@ -3162,7 +3228,14 @@ DD2 (check-in), D8, DD4 (New tracker).
   a 64pt `surface` bar with a hairline, the title display 18/22 at 800 in the
   middle ("New tracker"), the step at the right ("2 of 4").
 - Accessibility: the step count is hidden when the progress already says it;
-  Esc (`.keyboardShortcut(.cancelAction)`) runs the exit.
+  Esc (`.keyboardShortcut(.cancelAction)`) runs the exit. The exit's name is
+  `accessibilityLabel ?? label` at both sizes. On the iPad web bar it is now
+  the button's own words, the visible word then the rest of the label as
+  hidden text (**"Cancel the new tracker"**, **"Leave the check-in. Answers
+  so far are saved"**), with the Esc hint outside the name and given as
+  `aria-keyshortcuts="Escape"`; the spoken name is unchanged, so on iOS the
+  name stays one composed label, which starts with the visible word as
+  spec §8 asks.
 
 #### StepList (`StepList.jsx`)
 The steps of an iPad flow beside its form. DD4: What kind · Details · Goal ·
@@ -3212,13 +3285,13 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | SearchField | Search • | default field name |
 | SearchField | Clear search • | the clear button |
 | Chip | Remove 5 km • | an editable chip's remove button (`Remove <text>`, else "Remove") |
-| Section | See all, Groups and challenges • | the action's name gets ", <title>" |
+| Section | See all, Groups and challenges • | the action's name gets ", <title>", unless its words already hold the title ("All settings" under Settings stays "All settings") |
 | BackLink | Back to Friends • | the back link's name ("Back to " + the visible word) |
 | Skeleton | Loading • | default LoadingRegion announcement |
 | Empty (`live`) | No trackers yet. Make one, or pick from the ideas • | the announcement: title and message joined with ". " (the message only when it is plain text) |
 | Toast | Dismiss • | the close button |
 | Toast | Error: • | before an error toast's message |
-| Toast region | Notifications • | the region's name |
+| Toast region | Messages • | the region's name (was "Notifications" before `71efad6`: the bell and the Notifications page already say that) |
 | Sheet | Close • | the close button |
 | FeedCard (a plain `more` button) | More • | its default name; `Menu` itself has no default label, screens always pass one ("More: mute or report", "More: report or block Sam") |
 | MiniBars, MiniLine | Monday 8, Tuesday nothing, Sunday not yet • | composed chart text; "Day 1" when no names |
@@ -3234,13 +3307,14 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | FeedCard | Logged • | the items list's name |
 | FeedCard | Like • / Like, 1 like • / Like, 3 likes • | the like button |
 | FeedCard | Replies • / Replies, 1 • | the replies button |
+| FeedCard (read only) | 1 like • / 4 likes • / 1 reply • / 2 replies • | a read-only figure's words (signed out); nothing with no count |
 | FeedReplies | Reply | the send button |
 | FeedReplies | Reply to Mira (prompt and name) / Reply | the reply field |
 | FeedReplies | Replies are public, like the check-in. | the privacy line under the field |
 | Standings | You | your avatar's word |
 | Standings | Rank 3 • | before each rank |
-| LevelCard | Level 9 Committed / 340 XP to 10 | drawn |
-| LevelCard | Level 9, Committed. 340 XP to level 10 • | default summary |
+| LevelCard | Level 9 Committed / 340 XP to 10 | drawn (the XP in the locale's digits, "1,140 XP to 4") |
+| LevelCard | Level 9, Committed. 340 XP to 10. • | the default name with a target (was "… 340 XP to level 10" before `71efad6`); the note follows, "… 10. 23 days checked in." |
 | Progress | Check-in progress • | the bar's name |
 | Progress | Question 3 of 6 • / Step 2 of 4 • | the value (check-in / a flow) |
 | Progress | 3 of 6 | the printed count (hidden from VoiceOver) |

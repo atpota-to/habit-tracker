@@ -2761,49 +2761,71 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
 **Model** (`ChallengeNotesModel`): a note is a `…comment` with the
 challenge as its subject.
 
-- Public challenge: everyone's from the AppView (`loadEngagement(uri)`'s
-  comments, dark → empty) plus your own read off your repo
-  (`agent.com.atproto.repo.listRecords(comment, 3 pages of 100)`, filtered
-  to this subject), so yours show today on any device.
+- Public challenge: everyone's from the AppView (`loadEngagement(uri,
+  myDid, ownBlockRead(), onError:)`'s comments, dark → empty) plus, signed
+  in, your own read off your repo (`agent.com.atproto.repo.listRecords(comment,
+  3 pages of 100)`, filtered to this subject), so yours show today on any
+  device. Signed out only the AppView's.
 - Group challenge: every member's from the group (`readAcrossMembers(space,
-  [comment])`, BFF), works today.
+  [comment])`, BFF), works today; never read signed out (a space read needs
+  a session).
+- `failed` when a read didn't come back (the AppView, your repo or the
+  group's members not answering, or offline), which is not nobody having
+  left a note: what came back still shows, `retry()` reads again keeping
+  the notes it showed (`retrying` while it does), and coming back online
+  retries by itself. `loading` until this challenge's first read answers.
 - Your posted notes kept on this device until a read returns them
   (`tracker-challenge-notes-<did>`, 30 per challenge). Blocked either way
   dropped (your own blocks at once). Merged and sorted oldest first
   (`GroupsNotes.mergeNotes`).
-- `post(text)`: trimmed, clipped to 1500 Unicode scalars (`NOTE_MAX`,
+- `post(text)` (refuses with no viewer): trimmed, clipped to 1500 Unicode scalars (`NOTE_MAX`,
   `Array.from(text).slice(0, 1500)`: code points, not grapheme clusters);
   `postComment({ subjectUri, subjectDid: maker, subjectCollection:
   challenge NSID, text })` (OFF; in a group it is written into the space);
   error toast `Couldn’t post the note. Try again.`
 
 **View** (`Section` titled `Notes` on phone, 20 pt after the section above;
-a `Card` on iPad). Hidden when you can't post and there are none.
+a `Card` on iPad). Hidden when you can't post, there are none and the read
+didn't fail (a failed read keeps the card, even for someone who can't
+post).
 
-- Who can post: joined or owner.
+- Who can post: signed in, and joined or owner.
+- Above the notes: a failed read → `ReadFailed` `Couldn’t load the notes.`
+  with Try again → `retry()` (busy while `retrying`), offline `The notes load
+  when you’re back online.`; else, while the first read loads and you can
+  post, a note's place (`LoadingRegion` `Loading the notes`: a 32 pt circle
+  and a 60% × 14 line, as the thread's replies), so the field holds where it
+  lands.
 - Each note: `FeedRepliesView` row: name `GroupsNotes.noteAuthor`: `You`
   (your initials on the avatar), else the display name, else `@handle`,
   else `A member` (group) / `Someone`; someone else's note (once it names a
   record) has a More menu `More: {who}’s note` with `Report this note`
-  (target `{ type: comment, noun: note, … }`) and `Block {who}`.
+  (target `{ type: comment, noun: note, … }`) and `Block {who}` (signed in
+  only).
 - Can post: the field named `Add a note`, send `Post` (`Posting` while
   busy), the note under it: `notesPrivacy`: public `Notes are public, like
   the challenge.`; unlisted `Notes show to anyone who opens the
   challenge.`; a group's says nothing here (the standings note names
   notes); offline adds `Yours goes when you’re back online.` After a post,
   keep the field in view (`ScrollViewReader.scrollTo` the field).
-- Can't post: the notes read-only, then (joinable, counted) `Join it to add
-  a note.`
+- Can't post: the notes read-only, then (signed in, your place known,
+  joinable, counted) `Join it to add a note.`; signed out no line (the
+  public bar is the way in), and no moderation sheets are mounted.
 
 ### 7.13 Unavailable (`Unavailable`)
 
-Title `Challenge` in the navigation bar; an `EmptyState` (live):
+Title `Challenge` in the navigation bar; an `EmptyState` (live). Signed out
+there is no place to clear (`joined` is false) and the words are a
+visitor's: nothing is kept on this device for them, and the way on is
+`What is [App name]?` (secondary → the landing; nil where the back slot
+already is that link, a phone opened cold), never Groups and challenges.
 
 | Case | Title | Message | Actions |
 |---|---|---|---|
-| gone | `This challenge is gone` | `It may have been deleted, or it is in a group you are not in.` | joined: `Remove it from your list`; else `Groups and challenges` |
+| signed out, in a space (`members`) | `This challenge can’t be shown` | `SpacesView.remoteSpaceWhy("signedout")`: `It’s kept in a private space, which only its members can open once signed in.` | `What is [App name]?` |
+| gone | `This challenge is gone` | signed in `It may have been deleted, or it is in a group you are not in.`; signed out `It may have been deleted, or the link is wrong.` | joined: `Remove it from your list`; signed out: `What is [App name]?`; else `Groups and challenges` |
 | unreachable, online | `This challenge can’t be reached` | joined: `Its host didn’t answer. Try again, or take it off your list if it doesn’t come back.`; else `Its host didn’t answer. It may load if you try again.` | `Try again` → retry; joined also `Remove it from your list` |
-| offline | `This challenge isn’t on this device yet` | joined: `It needs a connection to load. You can still take it off your list.`; else `It needs a connection to load. It opens once you are back online.` | joined: `Remove it from your list`; else `Groups and challenges` |
+| offline | signed in `This challenge isn’t on this device yet`; signed out `This challenge needs a connection` | joined: `It needs a connection to load. You can still take it off your list.`; signed out `It opens once you’re back online.`; else `It needs a connection to load. It opens once you are back online.` | joined: `Remove it from your list`; signed out: `What is [App name]?`; else `Groups and challenges` |
 
 `Remove it from your list` (busy `Removing`): `leaveChallenge(uri)` (OFF);
 toast `It’s off your list.` (info; gone 3.5 s; otherwise 6 s with `Undo` →
@@ -2818,6 +2840,8 @@ display name); then replace with `.groups`.
   km", yours `.isSelected`).
 - The foot buttons get `.keyboardShortcut(.defaultAction)` for the main one
   on iPad.
+- After a join, focus to the foot's new main action (§7.7). The hero's
+  loading shape reads `Loading your place`.
 - Native additions: an App Intent and a widget can read your standing
   (§18). Keep the composer behind Share (it adds the mentions, the link card
   and the OG image); a plain `ShareLink` would lose them.
@@ -2833,8 +2857,11 @@ display name); then replace with `.groups`.
 [PersonRef]))`, a `fullScreenCover` with `FocusScreen`. From Groups' foot or
 rail, Friends' empty carousel and rail card, a group's `Start one in this
 group` (seeds `group`, starting on "A private group" with it chosen), a
-profile's `Invite to a challenge` (seeds `invitees`, **fix** p618: the web
-drops them; filter out invalid DIDs and yourself).
+profile's `Invite to a challenge` (seeds `draft.invitees`; the web now does
+too, §19.1 item 4): `seedInvitees(list, myDid)` keeps each person whose
+`did` matches `^did:[a-z]+:[A-Za-z0-9._:%-]+$`, isn't you, isn't a repeat
+and has a handle or a display name, as `{ did, handle, displayName }`
+(strings, `""` when absent).
 
 ### 8.2 Model (`NewChallengeModel`)
 
@@ -2865,6 +2892,10 @@ drops them; filter out invalid DIDs and yourself).
   preview (§8.6).
 - The step's `h1` (32/36 phone, 36/42 iPad): `What will it count?`, `How
   does it work?`, `Who’s it for?`
+- Moving between steps (Next, Back, a done step in the list, a problem sent
+  back to its step) slides the way it goes (the web's
+  `viewTransitions.js#stepTransition('forward' | 'back')`, spec §3.5): a
+  push-like slide forward, the reverse back, nothing under Reduce Motion.
 - The foot (sticky, hairline): when a problem was found, the problem line
   (announced; the same words as the field's error); `Back` (secondary on
   phone, outline on iPad; steps 2 and 3) and the primary (`full`): `Next:
@@ -2926,8 +2957,8 @@ drops them; filter out invalid DIDs and yourself).
   board.`; `A private group` / `Only the people you add can open it.`, which
   when chosen holds: `Which group` (a `SelectMenu`: `A new group` then your
   groups, `groupChoices` naming duplicates `Crew, made 3 October` / `(2)`),
-  and with a new group a `Field` `Group name`, placeholder `Morning run
-  crew`, max 100, error `Name the new group, or pick one.`
+  and with a new group a `Field` `Group name` (no placeholder), max 100,
+  error `Name the new group, or pick one.`
   Unsupported: the plain line `A public challenge` (one place it can run:
   a line, not a choice of one).
 - The privacy sentence: group → `PrivacyNote(.space)` `Only members can open
@@ -2978,14 +3009,16 @@ drops them; filter out invalid DIDs and yourself).
   `Pick what it counts and give it a name to see it here.`
 - **Done**: `h1` `{name} is ready` (else `It is ready`); lede: group → `The
   group’s members can open it now.`; invitees → `Post the invite so they
-  hear about it. It mentions them on Bluesky.`; else `Share it on Bluesky so
-  people can find it, or send them the link.` Foot: group → `Open the
-  challenge` (primary) → replace with `.challenge(uri:)`; public → `Open
-  it` (secondary/outline) and the primary `Write the invite post` (with
-  invitees) / `Share on Bluesky` → the composer with
-  `challengeInvitePayload(challenge:, mentions: invitees, session:)`
-  (offline: keep it tappable, say `Sharing to Bluesky needs a connection.`,
-  p618 fix). The exit (`Close`) also opens the challenge.
+  hear about it. It mentions them on Bluesky.`; else `Share it to Bluesky
+  so people can find it.` Foot: group → `Open the challenge` (primary) →
+  replace with `.challenge(uri:)`; public → first a status line (empty
+  online; offline `Sharing to Bluesky needs a connection.`), then `Open it`
+  (secondary/outline) and the primary `Write the invite post` (with
+  invitees) / `Share to Bluesky` → the composer with
+  `challengeInvitePayload(challenge:, mentions: invitees, session:)`.
+  Offline the primary stays in reach in its disabled look, its hint the
+  status line, and a press does nothing (the web shipped §19.1 item 7's
+  fix this way). The exit (`Close`) also opens the challenge.
 
 ### 8.7 Leave guard
 
@@ -3018,8 +3051,9 @@ builds `[.achievements, .leaderboard]` (the web's back says Achievements).
 
 ### 9.2 Model (`LeaderboardModel`, port of `useLeaderboard`)
 
-`levelingService.loadLeaderboard(limit: 50)` (AV, rows with XP above 0 by
-XP) once on appear and on `refresh()`, joined with `getProfiles`; shown 20 at
+`levelingService.loadLeaderboard(limit: 50, onError:)` (AV, rows with XP
+above 0 by XP) once on appear and on `refresh()`, joined with
+`getProfiles`; shown 20 at
 a time (`showMore()` adds 20); each row `{ rank, did, xp, level, title,
 flair, name (display name, else handle, else the DID's first 16 + "…"),
 handle, avatar, you }` (`level`/`title` from `levelingFromXp(xp)`, `flair`
@@ -3027,9 +3061,13 @@ the equipped badge's legacy emoji, unused by the screen). Blocked either
 way are dropped and the ranks close up (`BlockSet.both`); the web filters
 the **shown slice** (after the 20-row page), so a page can hold fewer than
 20 rows. `loading` starts true; a read that throws still ends `loading`.
-Supporters: one batched supporter read for the shown
-rows. Your own level: `LevelingModel` (§10.2). **Fix** (p618): give the read
-a `failed` result so an error isn't worded as "coming online".
+`failed` when the last read didn't come back (an error, not an empty
+board); a failed refresh keeps the rows it had (and its page). `settled`
+once the first read has come back, so a refresh keeps the page it has
+instead of going back to its loading shape. Coming back online after a
+failed read reads again by itself. Supporters: one batched supporter read
+for the shown rows. Your own level: `LevelingModel` (§10.2). (§19.1 item 5:
+the web shipped the `failed` result.)
 
 ### 9.3 Layout
 
@@ -3037,8 +3075,8 @@ Phone: sub-page, title `Leaderboard`, the list (padding top 16). iPad: a
 680 pt column, the board in a surface card (radius `--r-card-lg`, a 1 pt
 `fill2` ring).
 
-- Loading, no rows: `LoadingRegion` `Loading the leaderboard`, four skeleton
-  rows in a list labelled `Leaderboard`.
+- Not settled, no rows: `LoadingRegion` `Loading the leaderboard`, four
+  skeleton rows in a list labelled `Leaderboard`.
 - Rows: a list labelled `Accounts by XP`; each `ListRow(size: .lg)`:
   leading the rank (24 pt wide, secondary 800 `dim`, right-aligned; read as
   `{1st}, `) and a 36 pt avatar (yours: the ink `You`); title `You` or the
@@ -3049,17 +3087,20 @@ Phone: sub-page, title `Leaderboard`, the list (padding top 16). iPad: a
 - Not shown in the top rows and XP above 0: `You’re not in the top {n} yet.
   You have {1,240} XP, level {7}.` (caption 500 `dim`; `{n}` is the number
   of rows shown now, 20 on the first page, not a fixed 20).
-- No rows: `EmptyState` (trophy, heading level 2, live): online `The
+- No rows: `EmptyState` (heading level 2, live): online and `failed` →
+  alert icon, `Couldn’t load the leaderboard` / `The social feed didn’t
+  answer just now. Your own level is below.`; else trophy, online `The
   leaderboard comes online soon` / `Everyone’s levels show here once it’s
   running. Your own level is below.`; offline `The leaderboard needs a
   connection` / `It loads once you’re back online. Your own level is
-  below.`; action (online and configured) `Try again` → refresh. With the
-  fix: failed → `Couldn’t load the leaderboard` / `The server didn’t answer.
-  Try again in a moment.` (proposed copy) with `Try again`. Then a one-row list labelled
-  `Your level`: you (ink avatar), title your display name (else handle, else
-  `You`), subtitle `Level {n} · {title}`, value **XP** ` XP`,
-  `.isSelected`, → Achievements, accessible `Your level: level {n},
-  {title}, {xp} XP. Achievements`.
+  below.`; action (online and configured) `Try again` (secondary sm, busy
+  `Loading the leaderboard`) → refresh, focus to the title when it brings
+  rows (§1.3). Then a one-row list labelled `Your level`: you (ink avatar),
+  title your display name (else handle, else `You`), subtitle `Level {n} ·
+  {title}`, value **XP** ` XP`, `.isSelected`, → Achievements. It has no
+  label of its own any more: it is named by what it shows, "{name}, Level
+  {n} · {title}, {xp} XP" (WCAG 2.5.3), in the list named `Your level`, the
+  chevron (a link trait) saying it opens.
 - `.refreshable` → refresh.
 
 ---
@@ -3080,7 +3121,9 @@ link builds `[.achievements]`.
   autoEntry 3, activeDay 4, milestone 30, tracker 20, folder 8,
   challengeCreated 50, challengeJoined 30, follow 6, like 2, referral 100;
   many-per-day substrates score per active day; backfill excluded; streaks
-  and dashboards feed badges only). The curve `50·L·(L−1)`; titles
+  and dashboards feed badges only). The derivation takes `now` (the app's
+  minute clock): streak badges are read at it, and it recomputes when the
+  day changes as well as when the records do. The curve `50·L·(L−1)`; titles
   `Sprout` 1, `Habitual` 3, `Committed` 6, `Dedicated` 10, `Relentless` 15,
   `Unstoppable` 20, `Legendary` 30.
 - `referrals`: `referralService.loadReferralCount(did)` (AV, 0 dark),
@@ -3098,11 +3141,16 @@ main column and a rail.
 - **Before the first load** (`store.status != .ready`): hold the shapes, not
   "Level 1 / No badges yet": `LoadingRegion` `Loading your level and
   badges` with a level card shape (55%×26, an 8 pt bar, 40%×13) and a panel
-  (45%×18 and two skeleton rows).
+  (45%×18 and two skeleton rows). When that first load **failed**
+  (`store.status == .error`, nothing on this device): `LoadFailed` (§1.4)
+  in their place, its retry the page's load retry (held by the page, not
+  the card, so focus moves on when the card goes).
 - **Level panel** (main column): `LevelCard` from
   `YouSettings.levelCardProps(leveling)`: `Level {9}` + title, `{340} XP to
-  {10}`, the ink progress, accessible label `Level {9}, {Committed}. {340}
-  XP to level {10}.`; note `YouSettings.levelNote`: `{4,160} XP in all ·
+  {10}` (`xpToNext` now the number; the card prints it in the locale's
+  digits), the ink progress, accessible label `Level {9}, {Committed}.
+  {340} XP to {10}.` (the card's words in the order it prints them, WCAG
+  2.5.3; it read `XP to level {10}.` before; the XP grouped, `1,140`); note `YouSettings.levelNote`: `{4,160} XP in all ·
   {Dedicated} at level {10}` (no next title at the top). Under it a list
   labelled `More about your level` with one row `Leaderboard`, subtitle
   `Everyone’s levels, ranked by XP` (configured) or `Comes online soon`, →
@@ -3115,14 +3163,16 @@ main column and a rail.
     `You still wear {On fire}, which you no longer hold. Take it off, or
     wear one you have.` and a secondary sm `Take off {On fire}` →
     `equipBadge("")` (OFF), toast `Took off {On fire}.`, focus to `None`.
+  - the page's one privacy sentence, after the lost line and before the
+    choice: `PrivacyNote(.public)` `The badge you wear is public. It shows
+    beside your name wherever your level does.` (wearing one writes the
+    public `progress` record; it describes the choice group, its
+    `.accessibilityHint`). Shipped words; §19.1 item 12.
   - earned: `ChoiceGroup` (legend `Wear one beside your name`, hidden):
     `None` / `Just your name.`, then each earned badge (`BadgeIcon(24)` as
     its icon, title its name, description how it is earned). Choosing →
     `equipBadge(id)` (OFF, writes the public `progress` record). With a lost
     badge, none is selected (so choosing None is a real change).
-  - **Add** (p618): `PrivacyNote(.public)` `The badge you wear shows beside
-    your name wherever your level does, like your profile.` (proposed in
-    the findings; confirm with the owner).
 - **Still to earn** (`Section`): a list labelled `Badges still to earn`,
   rows (lg): leading `BadgeIcon(44, locked)`, title, subtitle how; or `You
   have every badge there is.`
@@ -3137,12 +3187,15 @@ main column and a rail.
   one; the `× {w} XP` part only when the key has a weight), value
   **`{1,704} XP`**; biggest first, ties by title. Under it: when the source
   is the AppView (`source == appview`, i.e. `loadLevel` answered with an
-  `xp`) and the rows' sum (`xpRowsTotal`) differs from it: `This device counts {x} XP.
-  Your total, {y} XP, comes from the server, which also sees what other
-  people’s records add.` (**fix** p618: when the device counts more, say the
-  server hasn't counted the latest yet: proposed `This device counts {x}
+  `xp`), `YouSettings.xpDifferenceWords(xpRowsTotal(rows), xp)`, the reason
+  fitting the direction: the device counts more → `This device counts {x}
   XP. Your total, {y} XP, comes from the server, which hasn’t counted your
-  latest yet.`); else `Streaks and boards earn badges, not XP.` No rows:
+  latest yet.` (most often right after logging); the server more → `This
+  device counts {x} XP. Your total, {y} XP, comes from the server, which
+  also sees what other people’s records add.`; equal → `""`, and then (and
+  whenever the source is local) `Streaks and boards earn badges, not XP.`
+  (§19.1 item 12: the shipped words are the proposal's; vectors in §20.1).
+  No rows:
   `Nothing yet. Logging, showing up each day and joining challenges all earn
   XP.`
 
@@ -3172,8 +3225,12 @@ avatar grey with the icon in `dim`. Decorative: the words beside it name
 the badge. `SupporterBadge`: `.sm` is a 28 pt neutral chip with a 14 pt
 heart and `Supporter` (You's head, profiles); `.xs` a 22 pt badge-tone chip
 with a 12 pt heart, set after a real space in running text (cards, replies,
-leaderboard rows); never coloured; its accessible text reads `, Supporter`
-after the name. Use this look on
+leaderboard rows); never coloured. Its words are its accessible name
+(`Supporter`): beside a name (`.xs`) the heading or row holding it reads
+"Mira Okafor · Supporter" (the web puts a hidden ` · ` before it, since a
+comma in a separate hidden span read "Mira Okafor , Supporter"); You's
+`.sm` chip sits outside the heading and reads `Supporter`. Port: for `.xs`
+the containing element's label joins name and badge with ` · `. Use this look on
 someone's profile too (the web's Badges tab still shows the legacy emoji and
 Title Case catalog name, "On Fire": port it with `badgeLook` so a badge reads
 the same everywhere; §19).
@@ -3209,8 +3266,9 @@ first load (`store.status != .ready`), account rows print **no value**
 | `keys` | Appearance and keys | `Keyboard shortcuts` | | `On` / `Off` | choice sheet | iOS: only when a hardware keyboard is attached (`GCKeyboard.coalesced`) or on iPad |
 | `haptics` | Appearance and keys | `Vibrate on a tap` | | `On` / `Off` | choice sheet | Settings only, and only on a device with a haptic engine (`CHHapticEngine.capabilitiesForHardware().supportsHaptics`: iPhone yes, iPad no) |
 | `notifications` | Your account | `Notifications` | | `{2} new` or nothing | `.notifications` | always |
-| `blocked` | Your account | `Blocked accounts` | | the count or `None` | `.blockedAccounts` | always |
-| `data` | Your account | `Your data` | | `Download` | data sheet | always |
+| `blocked` | Your account | `Blocked accounts` | | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
+| `data` | Your account | `Your data` | | `Download` (nothing before the first load) | data sheet | always |
+| `agent` | Your account | `Agent access` | | | agent sheet (§12.11) | Settings only |
 | `support` | Support | `Support the app` | | `Supporter` (not on You, whose head wears the badge) | support sheet | when a way to support exists or you are a supporter (iOS: see §12.7) |
 | `referral` | Support | `You were invited` | | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
 | `invite` | Support | `Invite friends` | | | `.invites` | always |
@@ -3225,14 +3283,20 @@ D16's row: 50 pt, the title 16/700 (stays 700 with a subtitle), the value
 15/600 `dim`, a chevron in `iconDim`; separators are rules. A row with a
 destination is a `NavigationLink(value:)`; an action row a `Button`. The row
 is one element: "{title}, {value}" with the subtitle as the hint; a
-pressed-state highlight. Use a plain `LazyVStack` of `ListRow`s (not a
+pressed-state highlight. Every row that opens a sheet (pause, visibility,
+engagement, streak, autoShare, theme, keys, haptics, data, agent, support,
+referral) is marked as opening one on the web (`aria-haspopup="dialog"`):
+SwiftUI has no pop-up trait, so it is a `Button` (never a link trait) and
+VoiceOver hears the sheet's title once it opens. Use a plain `LazyVStack` of `ListRow`s (not a
 system `List`/`Form`, whose look is iOS grouped-insets, not D16).
 
 ### 11.4 The Settings page layout
 
 - Phone: sub-page titled `Settings`; the sections (24 apart), each a
-  `Section` titled by its group, the rows under it; then the About block
-  under the About rows; then Sign out (§12.10).
+  heading titled by its group over its rows (the list named by the heading;
+  the web made them headings over lists, not six regions each holding a
+  list of the same name); then the About block under the About rows; then
+  Sign out (§12.10).
 - iPad: a 680 pt column; each section a surface panel (radius
   `--r-card-lg`, a 1 pt `fill2` ring, padding 12/20/8).
 - **About** (after `Replay first run`): iOS: `Version {1.0} ({42})` from the
@@ -3242,10 +3306,10 @@ system `List`/`Form`, whose look is iOS grouped-insets, not D16).
   `You have the latest version.`, `Couldn’t check for a new version. Try
   again later.`, offline line `You’re offline. Checking needs a
   connection.`) has no App Store equivalent: drop it (open question 9).
-- **Agent access** (p618: data-map §6.12 lists it, the web never built it):
-  optional row `Agent access` opening a page with the MCP instructions and
-  a `SKILL.md` export (`AgentInstructions.build(...)`, `resolvePdsEndpoint`
-  NET) via `ShareLink`/`fileExporter`. Out of scope unless the owner asks.
+- **Agent access** (the web built it at P6.18): the `agent` row in Your
+  account opens the agent sheet (§12.11). 00 §8 I-39's default ("not in
+  v1, no web screen uses it") no longer holds; this spec builds it in v1,
+  Settings only, as the web does (see §19.2).
 
 ---
 
@@ -3306,10 +3370,16 @@ space) read differently (`effectiveEngagement(t) != mode`): a secondary sm
 `applyEngagementToAll(mode, include: not in a space)` (OFF); the note under
 it: `{None of them use it yet | {3} of them {uses|use} something else now}.
 This replaces what each one says; likes and replies they already have
-stay.` Toast `{10} trackers now use {everyone}.` (**fix** p618: one sentence
-per mode, e.g. `Anyone can like and reply on all {10} trackers.`, `No one
-can like or reply on {10} trackers now.`; owner to confirm the words);
-failure toast `Couldn’t change every tracker. Try again.`
+stay.` Toast `YouSettings.engagementAppliedWords(mode, n)` (`n` the trackers
+it stamped; one sentence per mode, never the option's label dropped into a
+frame): `{Anyone | Only people who follow you | Only people you follow |
+Only people you follow who follow you back} can like and reply on {your
+tracker | all {n} trackers} now.`; `nobody` → `No one can like or reply on
+{your tracker | any of your {n} trackers} now.` (an unknown mode reads as
+`everyone`; vectors in §20.1). The shipped words differ from 13's proposal
+(`Anyone can like and reply on all {10} trackers.`, `No one can like or
+reply on {10} trackers now.`): both end in `now.`, and `nobody` says `any of
+your`. Failure toast `Couldn’t change every tracker. Try again.`
 
 ### 12.5 Show my streak on my profile (D-10, D-16)
 
@@ -3353,7 +3423,9 @@ reading never shows. `isSupporter` (`supporter.active`), `showStripe`
 `recheckSupportAfterCheckout()` forces reads at 3, 8 and 15 s, stopping once
 `active`.
 
-**The sheet** (title `Support the app`; foot `Close`, secondary full):
+**The sheet** (the web's; on iOS 24 §8 owns the row and the sheet, C-93)
+(title `Support the app`; foot secondary full: `Done` for a supporter, else
+`Not now`, never `Close` again, since the sheet's × already has that name):
 
 - supporter: description `You’re a supporter. Thank you.`; Patreon-sourced
   with a Patreon URL → `Manage on Patreon` (opens Safari); else, with
@@ -3373,7 +3445,7 @@ reading never shows. `isSupporter` (`supporter.active`), `showStripe`
   a checkout is starting; on a supporter, `Manage on Patreon` shows only
   when the support came through Patreon (`source == patreon`) and a Patreon
   URL exists, else `Manage your support` only with Stripe on; a supporter
-  with neither has only `Close` (focus then starts on the sheet).
+  with neither has only `Done` (focus then starts on the sheet).
 
 **iOS: App Review.** A paid subscription whose benefit is in-app (the
 supporter badge, "feed prominence") is a digital purchase: guideline 3.1.1
@@ -3399,10 +3471,14 @@ was charged.` (4 s). Strip the query from the restored route.
 Title `Your data`; description `Your trackers and entries, check-ins,
 folders, challenges, boards, follows, likes, blocks, profile and settings
 as one file, saved to this device. Your replies aren’t in it yet. Your
-account keeps it all; this is a copy.`; body: while the account is still
-loading (announced) `Your account is still loading. The file is ready once
-it has.`, and `For one tracker as a spreadsheet, export it from that
-tracker’s settings.`; foot `Cancel` / `Download` (disabled until ready).
+account keeps it all; this is a copy.`; body: when the account's first load
+failed with nothing on this device (inside the shell a store that isn't
+ready has failed: the boot screen covers idle and loading),
+`NotLoadedNote(what: "the file", again:)` (§1.4; the old `Your account is
+still loading. The file is ready once it has.` is gone), and `For one
+tracker as a spreadsheet, export it from that tracker’s settings.`; foot
+`Cancel` / `Download` (disabled until ready; once a Try again lands, focus
+goes to Download).
 iOS: `ExportData.allJson(store)` (TrackerKit) written to a temporary
 `tracker-data.json`, then `.fileExporter` (Save to Files) or a `ShareLink`;
 on success toast `Saved tracker-data.json to this device.` and close; a
@@ -3411,8 +3487,9 @@ throw toasts `Couldn’t make the file. Try again.`
 ### 12.10 Sign out (`SignOut.jsx`)
 
 Under the rows on You and on Settings: a secondary sm `Sign out` (busy
-`Signing out`) and beside it `Signed in as @{handle}` (caption 600 `dim`;
-**fix** p618: leave it out on You, whose head already shows the handle).
+`Signing out`) and beside it, on Settings only, `Signed in as @{handle}`
+(caption 600 `dim`; You leaves it out, `handleInHead`, since its head
+prints the handle: the web shipped §19.1 item 11).
 
 - The warning (`YouSettings.signOutMessage(pending, hasDevice)`): queued
   changes → `One change hasn’t synced yet. It stays on this device and
@@ -3428,6 +3505,46 @@ Under the rows on You and on Settings: a secondary sm `Sign out` (busy
   caches, removes local check-in reminders, returns to the landing); a
   refused sign-out (a clock only this device holds) says why in a toast and
   closes the confirm.
+
+### 12.11 Agent access (`AgentSheet.jsx`, `utils/agentInstructions.js`; Settings only)
+
+What an AI agent needs to read your trackers and log to them in your own
+repo, with this app not in between (the `mcp/` server is the other route).
+
+- A `.sheet` (content-sized) / iPad form sheet. Title `Agent access`;
+  description `YouSettings.AGENT_ACCESS_WORDS`: `Instructions for an AI
+  agent, like Claude, to read your trackers and log to them in your own
+  account. The app isn’t in between.`
+- Body: when the store is ready, one line (caption 600 `dim`) joining
+  `agentTrackersWords(n)` and `agentSpaceWords(m)` with a space, or nothing
+  when both are `""`: `n` =
+  `AgentInstructions.loggableTrackers(trackers).count` (number, time, list
+  and dataset; not archived, not connected, never in a space), `m` =
+  `AgentInstructions.spaceTrackersLeftOut(trackers).count` (the loggable
+  ones left out only because they are in a space): `They name the one
+  tracker you log by hand.` / `They name the {n} trackers you log by
+  hand.`; `Your tracker in a space isn’t in them, because what an agent
+  logs is public.` / `Your {m} trackers in a space aren’t in them, because
+  what an agent logs is public.` (vectors in §20.1). Not ready (the first
+  load failed): `NotLoadedNote(what: "the instructions", again:)`.
+- The host: `resolvePdsEndpoint(did)` (NET) once per visit, started when
+  the sheet opens, raced against 4 s (`PDS_WAIT_MS`): a press never waits
+  longer; without it (offline, no answer) the instructions say how to find
+  the host, so both actions work offline. A failed lookup is asked again
+  next press.
+- Foot: `Copy` (secondary, busy `Copying`) and `Download SKILL.md`
+  (primary full, busy `Making the file`), both disabled until the store is
+  ready and while the other runs. The context is `{ handle, did,
+  pdsEndpoint, trackers }` (`AgentContext`, 05).
+  - Copy: `UIPasteboard.general.string = AgentInstructions.build(ctx)`;
+    toast `Copied the instructions.` and close; a throw toasts `Couldn’t
+    copy them. Download the file instead.` (error).
+  - Download: `AgentInstructions.skillFile(ctx)` written to a temporary
+    `SKILL.md` (`text/markdown`), then `.fileExporter` (Save to Files) or a
+    `ShareLink`; on success toast `Saved SKILL.md to this device.` and
+    close; a throw toasts `Couldn’t make the file. Try again.` (error). The
+    file is made on this device; nothing is sent.
+- Once a Try again lands, focus goes to `Download SKILL.md`.
 
 ---
 
@@ -3448,21 +3565,42 @@ badge (file 11 §2.3).
    your app profile's display name, else Bluesky's, else `@handle` (then the
    handle line is left out), else `You`; beside it the badge you wear
    (`BadgeIcon(24)`, accessible `Wearing {On fire}`); under it `@{handle}`
-   (secondary 500 `dim`, one line). On a phone the supporter badge
-   (`SupporterBadge`, `.sm`) sits on its own row under the name and handle,
-   so the pair stays together. `Edit` (secondary sm pill, accessible `Edit
-   your profile`) on the right → Edit profile (§15). Supporter = the
+   (secondary 500 `dim`, one line). `Edit` (secondary sm pill, accessible
+   `Edit your profile`) on the right → Edit profile (§15). Under the
+   avatar's row (after Edit in reading order, so focus follows the rows) a
+   meta row: on a phone the supporter badge (`SupporterBadge`, `.sm`), so
+   the name and handle stay a pair, then the counts (item 3). Supporter = the
    backend's status (`SupportModel.isSupporter`) or the public supporters
    table (`SupporterCache.isSupporter(did)`), whichever knows first.
 2. **The sync line** (the sync pill on its own line, nothing while synced).
-3. **Followers and following** (**add**, p618: there is no way to reach
-   your own lists today): two count links under the head, as the profile
-   head draws them: `**{n}** followers` (`loadFollowCounts`, AV; unknown →
-   `Followers`) → `.profile(actor: me, tab: .followers)`, `**{n}**
-   following` (`store.follows.count`, OFF) → `.following`.
+3. **Followers and following** (`YouFollowsModel`, port of
+   `useYouFollows`; the web shipped them, §19.1 item 10, spec §10.13): two
+   count links in the meta row, D15's counts style with 44 pt targets,
+   about 17 pt under the handle on a phone: `**{n}** followers` →
+   `.profile(actor: your DID, tab: .followers)`, `**{n}** following` →
+   `.following` (by DID: the lists open at once and offline, never a handle
+   lookup that could call your own account missing; the handle when there
+   is no DID). Each figure counts what its list shows, leaving out anyone
+   in `BlockSet.both`, and words itself with `FriendsProfile.countWords`
+   (no figure, `Followers` / `Following`, while unknown):
+   - followers (AV): `loadFollowCounts(did, onError:)` and
+     `loadFollowerDids(did, 200, onError:)` together, only while configured
+     and online; a read that failed keeps nothing. The figure is `count −
+     the blocked among the DIDs`, printed only once `AppViewTrust.live` or
+     the figure is above 0 (a configured AppView answers 0 before the
+     consumer runs); a count above 0 marks the AppView live. Dark, offline,
+     failed or unproven: `Followers`.
+   - following (OFF): your follow records minus `BlockSet.both`, printed
+     once `ownRecordsState == .known` or above 0 (a failed or partial first
+     load says no 0). Blocking someone drops your follow of them, but a
+     follow of someone who blocked you stays in your repo, hence the
+     exclusion.
 4. **Progress** (18 pt below; 10 pt apart):
    - before the first load: the held shapes (`LoadingRegion` `Loading your
-     level`: a level card shape and a badges row shape);
+     level`: a level card shape and a badges row shape); when that load
+     failed (`store.status == .error`): `LoadFailed` (§1.4) in their place,
+     and once a Try again lands focus goes to the level card (its first
+     control) that took the card's place;
    - `LevelCard` (`levelCardProps`), its note `YouSettings.streakNote
      (yourStreak)`: `{23} days checked in` / `{6} weeks checked in` (D16's
      "only you see this" is dropped: the records are public, D-10); the
@@ -3473,7 +3611,8 @@ badge (file 11 §2.3).
      (16/700) → `.achievements`.
 5. **Settings** (`Section` titled `Settings`, 20 pt below; its action `All
    settings` → `.settings`): `SettingsRows(layout: .list, supporterInHead:
-   true)` (§11.2), then Sign out (§12.10).
+   true, handleInHead: true)` (§11.2), then Sign out (§12.10, without
+   `Signed in as`).
 
 ### 13.3 iPad layout
 

@@ -149,7 +149,9 @@ ios/Tracker/Screens/
     TrackerFootView.swift         main action + quick pick, or the reason (§7.4)
     HistorySection.swift          History / Recent / See all; HistoryList; FullHistoryView (§7.5)
     EntryImagesView.swift         photo thumbnails with alt text standing in
-    RemoteTrackerView.swift       someone else's tracker (§9)
+    RemoteTrackerView.swift       someone else's tracker (§9), and any tracker signed out (§9.4)
+    RemoteTrackerViewModel.swift  the public read (useRemoteRecord), the space read (useSpaceRecord),
+                                  the block read and the copy state (§9.1, §9.3)
     Time/       TimeTopView.swift (RunningHere, elsewhere line), TimeConflicts.swift,
                 ReconcileCard.swift, TimePartsView.swift, TimeFootView.swift
     Journal/    JournalView.swift, JournalEntryRow.swift, PhotoViewerSheet.swift,
@@ -181,7 +183,11 @@ wrappers that read `TrackerStore` and call TrackerKit's pure models):
 (`useTrackerSettings`), `ConnectionEditorModel` (`useConnectionEditor`),
 `ConnectionFormModel` (`useConnectionForm`), `GoalFormModel`
 (`useGoalForm`), `TrackerDraftModel` (`useTrackerDraft` +
-`useCreateTracker`), `PreviewModel` (`useTrackerSettingsPreview`).
+`useCreateTracker`), `PreviewModel` (`useTrackerSettingsPreview`),
+`RemoteTrackerViewModel` (`useRemoteRecord` + `useSpaceRecord`, the block
+read and the copy state of §9). 00 §5 maps these to their canonical
+`…ViewModel` names (`TrackersListViewModel`, `ChartSheetViewModel`,
+`GoalFormViewModel`, `SettingsPreviewViewModel`, …).
 
 ### 1.2 Routes this slice adds to `AppRoute`
 
@@ -759,10 +765,11 @@ Mapping rules (exactly as `BoardTile.jsx`):
   icon: .plus)` → `store.stepCounter(t, toStored(step, scale) || 1)`); only
   this week, not archived, not connected.
 - `linkLabel`: iPad `"{name}. Show in the panel"`; phone none, so the link
-  is named by its visible title (plus the hidden `, off your profile` when
-  off your profile). The figures are the tile's own words (value, unit,
-  meta, note, caption) and its chart's text, each read once after the link;
-  the model's `summary` is still produced but the board no longer reads it.
+  is named by its visible title (the hidden `, off your profile` is the
+  eye-slash's words, read right after the link). The figures are the
+  tile's own words (value, unit, meta, note, caption) and its chart's text,
+  each read once after the link; the model's `summary` is still produced
+  but the board no longer reads it.
 - `size`: phone `.md` (or `.auto` for a wide non-row tile); iPad `.lg`.
 - On a phone the tile is a `NavigationLink(value: .tracker(uri))`; on iPad
   a button that selects it (a Command-, Control- or Shift-click, or a
@@ -1899,7 +1906,7 @@ only, with **Track this too** (D15) to make your own copy.
 
 ### 9.1 Reading it
 
-- Public (`useRemoteRecord` → `RemoteRecordModel`):
+- Public (`useRemoteRecord`, ported inside `RemoteTrackerViewModel`):
   `IdentityResolver.getRecordFromPds(did, collection: nsid, rkey:)`
   (03-services; the web's `utils/didResolver.js#getRecordFromPds`; PDS,
   unauthenticated), giving `{ record, status, busy, retry }` with status
@@ -1932,9 +1939,10 @@ only, with **Track this too** (D15) to make your own copy.
   stays shown through a later `partial` or `error`. `retry()` reads again
   after `error` or `partial`, keeping that answer on screen with `busy`
   set.
-- **Blocks first** (13's port of `useBlockedBy(viewer, owner)`: `{ known,
-  blocked, iBlocked, failed, busy, retry }`; `known` at once for your own
-  tracker or with no viewer): a tracker that could be shown waits for the
+- **Blocks first** (13's `BlockSet.blockedBy(viewer:owner:)`, the port of
+  `useBlockedBy`: `{ known, blocked, iBlocked, failed, busy, retry }`;
+  `known` at once for your own tracker or with no viewer): a tracker that
+  could be shown waits for the
   block read, so a blocked pair never sees it meanwhile. Still out, the
   page stays loading; failed, it says it didn't load (§9.2).
 - The way back: in one of your groups, the group (by its name, else
@@ -2045,8 +2053,9 @@ looks in the store (it never starts without an account) and draws, for
   already is that link (a phone opened cold with no owner to go back to),
   and never `All trackers` (Trackers is not public); `.offline` and
   `.failed` offer none (`.failed` keeps Try again).
-- Navigation title: the tracker's name once the page shows it, else
-  `Tracker` (the web's tab `{name} · [App name]` / `Tracker · [App name]`).
+- Navigation title: the tracker's name (`Untitled` when nameless) once the
+  page shows it, else `Tracker` (the web's tab `{name} · [App name]` /
+  `Tracker · [App name]`).
 
 **Back** (11's port of `nav.js#usePublicBack`, with the owner's profile as
 the parent `{ profile(did), "Profile" }`): pushed from another public page,
@@ -2157,7 +2166,10 @@ again) sits over the sections, at most 640 pt wide, computed only once
   would leave it, over its own entries).
 - **The Save bar**, only while something is unsaved: pinned at the bottom
   (`.safeAreaInset(edge: .bottom)`, `page` background, hairline on top; on
-  a phone above the tab bar), holding the blocker line when Save can't run
+  a phone above the tab bar and, while a clock runs, above the running
+  clock strip; a toast sits above the bar, and a focused control never
+  sits under the bar or a toast that stays), holding the blocker line when
+  Save can't run
   (13/18 at 600 `ink3`, centred, announced) and a row: `Discard`
   (secondary; inert while saving) and `Save changes` (primary full, busy
   `Saving`, disabled with a blocker). Hardware ⌘S saves.
@@ -3117,23 +3129,25 @@ projects, games), `check-journalboard.mjs` (journal, dashboards),
 | `Trackers/BoardGroups.swift` | `utils/boardGroups.js`, `utils/trackers.js` | `checkinGroups`, `folderGroups`, `filterGroups`, `countTrackers`, `folderPickList`, `folderMembersToSave`, `moveMember`, `isSpaceDescriptor`, `trackerFolders`, `groupTracks`, `archivedTracks`, `matchesQuery`; the group titles and metas |
 | `Trackers/OneTap.swift` | `utils/oneTap.js` (+ `TrackerListRow.sheetWord`) | `oneTapFor(tracker, entries, running)` → action, label, accessibility label, done, pressed, step; the sheet word (`Pick`, `Note`, `Rate`, `Log`) |
 | `Trackers/BoardTiles.swift` | `utils/boardTiles.js` | `boardWeek`, `tileModel` (kind, value, unit, meta, metaShort, note, deskNote, caption, chart props, action, summary, compact), `rowReading`; the day letters and long names |
-| `Trackers/TrackerPage.swift` | `utils/trackerPage.js` | `visibilityOf`, `inSpace`, `sourceName`, `goalRowWords`, `askedIn`, `foreignCopy`, `listWords`, `latestPerDay`, `goalScopeOf`, `scopeWords`, `heroModel`, `monthModel` (+ `monthMeta`), `shiftMonth`, `weekStats`, `rowWords`, `historyItems`, `mainAction` |
+| `Trackers/TrackerPage.swift` | `utils/trackerPage.js` | `visibilityOf`, `inSpace`, `sourceName`, `goalRowWords`, `askedIn`, `foreignCopy`, `listWords`, `latestPerDay`, `goalScopeOf`, `scopeWords`, `heroModel`, `monthModel` (+ `monthMeta`; `""` when nothing was ever logged), `shiftMonth`, `weekStats`, `rowWords`, `historyItems` (each item now also carries `at`), `mainAction`; and, at HEAD, `missingState` (`MissingState`: `.wait`, `.offline`, `.failed`, `.gone`) and `remoteReadFailure` (`.missing` / `.failed`), both 05's |
+| `Trackers/OwnRecords.swift` (05, `Util/Trackers/OwnRecords.swift`) | `utils/ownRecords.js` | `ownRecordsState(store, online:)` → `.known`, `.wait`, `.offline`, `.failed` (§9.3's Track this too) |
+| `Trackers/LoadNotice.swift` (12, `Util/Trackers/LoadNotice.swift`) | `screens/shared/LoadNotice.jsx#loadNotice` | `LoadNotice.make(status:loadedAt:settledAt:total:online:stale:) -> LoadNotice?` (§1.5, with its vectors) |
 | `Trackers/TrackerPageLog.swift` | `utils/trackerPageLog.js` (shared with the log sheet, file 11) | `refusalFor`, `loggableTrackers`, `logDateFor`, `presetWrite`, `logLabel`, `privacyFor`, `longDay` |
-| `Trackers/EntryActions.swift` | `utils/entryActions.js` | `editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `deleteEntry` (store calls injected as a `@MainActor protocol EntryDeleteActions` (05's name; `TrackerStore` is `@MainActor`, so a nonisolated protocol would not let it conform under Swift 6 strict concurrency); the photo confirm as a `@MainActor (Int) async -> Bool` closure; the toast as `(String, ToastKind, ttl, ToastAction?) -> Void`; it toasts `Entry deleted` (info, 6 s, `Undo` → `restoreEntry`) or, with photos and no Undo, `Entry and its photo deleted` / `Entry and its {n} photos deleted` (info, default ttl); a number entry is cleared by date (`clearDay(t, date)`), every other by rkey), `liveEntryFor`, `readingOf` |
+| `Trackers/EntryActions.swift` | `utils/entryActions.js` | `editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `deleteEntry` (an entry with photos is refused, `false` and nothing written, unless a confirm is passed and answers true; store calls injected as a `@MainActor protocol EntryDeleteActions` (05's name; `TrackerStore` is `@MainActor`, so a nonisolated protocol would not let it conform under Swift 6 strict concurrency); the photo confirm as a `@MainActor (Int) async -> Bool` closure; the toast as `(String, ToastKind, ttl, ToastAction?) -> Void`; it toasts `Entry deleted` (info, 6 s, `Undo` → `restoreEntry`) or, with photos and no Undo, `Entry and its photo deleted` / `Entry and its {n} photos deleted` (info, default ttl); a number entry is cleared by date (`clearDay(t, date)`), every other by rkey), `liveEntryFor`, `readingOf` |
 | `Time/TimeTracking.swift`, `Time/Clock.swift` | `utils/timeTracking.js`, `utils/clock.js`, the clock toasts of `useTrackerClock`/`useArmedClock` | `weekEntries`, `weekByCategory`, `todaySessions`, `clockModel`, `stopWords`, `categoryChoices`, `startCategory`, `segmentsFit`, `liveConflicts`, `conflictChoice`, `categoryIssues`, `renameCategory`, `removeCategory`, `restoreCategory`, `moveCategory`, `canAddCategory`, `NO_CATEGORY`; `elapsedSeconds`, `timeTrackers`, `armedClockTracker`, `LastClockStore` (per DID), `lastCategoryFor`, `ClockWords.stopped/startedOver` |
 | `Lists/Journal.swift` | `utils/journal.js` | `JOURNAL_LIMITS`, `JOURNAL_PAGE`, `newestEntries`, `dayHeading(date, now, locale)`, `photosOf`, `entryName`, `journalItem`, `journalDays`, `photoLabel`, `photoName`, `stepPhoto`, `keptPhotos`, `photoRoom`, `imagesForEdit`, `composerBlocker`, `choiceOptions`, `SPACE_PHOTOS`, `deleteEntryWords`, `savedWords` |
 | `Projects/ProjectSteps.swift`, `Projects/Project.swift`, `Pace.swift` | `utils/projectSteps.js`, `utils/project.js`, `utils/pace.js` | `resolveMilestones`, `stepsInOrder`, `linkedNote`, `projectProgress`, `clampStepTitle` (graphemes and UTF-8 bytes), `canLinkFrom`, `linkCandidates`, `linkedLine`, `stepNote`, `stepsModel`, `stepsMeta`, `finishByWords`, `paceLine`, the draft edits (`addStep`, `renameStep`, `removeStep`, `restoreStep`, `moveStep`, `linkStep`, `linkedTitle`, `untitled`), `projectPace` |
 | `Games/Game.swift`, `Games/GameScorecard.swift`, `Games/Cricket.swift`, `Games/CricketTurn.swift` | `utils/game.js`, `utils/gameScorecard.js`, `utils/cricket.js`, `hooks/useCricketTurn.js` | `liveMatchRkey`, `RESULT_WORD`, `resultModeOf`, `scoreWord`, `recordLine`, `matchReading`, `matchWho`, `derivedResult`, `endButton`, `matchRecord`; `RESULTS`, `resultModes`, `isVersus`, `isCricket`, `roundFieldsOf`, `blankRound`, `parseNumber`, `roundFromDraft`, `roundErrors`, `roundToDraft`, `sideWords`, `roundRows`, `matchTotals`, `totalUnit`, `cricketTurnWords`, `marksWords`, `cricketGrid`, `pendingWords`, `recordRows`, `headToHeadRows`, `recentOpponents`, `matchHead`, `oppName`, `gameLocks`, `scoreFieldOptions`, `draftResultMode`, `restoreRoundOps`; `cricketState`, `deriveCricketResult`, `cricketDecided`, `markGlyph`; the turn as a value type (`bump`, `clear`, `commit` → field values and the thrower swap) |
 | `Datasets/Dataset.swift`, `Datasets/Rollup.swift` | `utils/dataset.js`, `analytics.parseRollupExpr/evalRollup` | `FIELD_TYPES`, `NUMERIC_FIELD_TYPES`, `MEASURE_FIELD_TYPES`, `lastSession`, `bestByName`, `bestPerField`, `namingField`, `fieldDisplay`, `fieldFigure`, `fieldHead`, `serializeFields`, `fieldsToRows`, `rollupsToRows`, `serializeRollups`, `numericFieldKeys`, `slug`, `isValidExpr`, the whitelisted shunting-yard parser (no `NSExpression`) |
-| `Boards/Dashboard.swift`, `Boards/Charts.swift`, `Boards/ShareBoard.swift` | `utils/dashboard.js`, `utils/charts.js`, `utils/shareBoard.js` | `liveBoards`, `boardName`, `boardOptions`, `boardForKey`, `boardNameError`, `boardCharts`, `deleteBoardWords`, `moveChart`, `phoneSpans`, `placeChart`, `chartPickList`, `chartRefusal`, `chartKinds`, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS`, `ratePeriod`, `statOptions`, `goalRate`, `rateFigure`, `hasGoalLine`, `defaultDraft`, `draftFromWidget`, `draftFields`, `sourceOptions`, `leadStat`, `lineGoalTop`, `barGoalTop`, `heatmapColumns`, `widgetTile`; `CHARTABLE`, `datasetSources`, `chartableTrackers`, the widget model; `boardSharePayload`, `chartSharePayload` |
-| `Forms/TrackerForm.swift` | `utils/trackerForm.js` | `KINDS`, `AUTO_KIND`, `kindById`, `kindOf`, `pickKind`, `NOTE_STYLES`, `setNoteStyle`, `NUMBER_INPUTS`, `inputWords`, `precisionOptions`, `setPrecision`, `rescaleGoal`, `createBlocker`, `settingsBlocker`, `removedParts`, `setColumns`, `setTotals`, `setPolarity`, `copyName`, `folderChoices`, `STEPS`, `ONE_PAGE`, `stepForPath`, `pathForStep`, `stepBlocker`, `reachableStep`, `stepValue`, `searchIdeas`, `draftFromIdea`, `ideaWords`, `shapeOf`, `questionFor`, `previewModel`, `autoPreviewTile`, `projectStepsWords`, `goalLineFor`, `defaultGoal`, `VISIBILITY`, `checkinsWith`, `membershipToggles`, `checkinTitle`, `draftFromTracker`, `locksFor`, `sameValue` (stable compare), `settingsPatch`, `previewTracker`, `draftChanged`, `checkinWhen`, `mergeMilestones` |
+| `Boards/Dashboard.swift`, `Boards/Charts.swift`, `Boards/ShareBoard.swift` | `utils/dashboard.js`, `utils/charts.js`, `utils/shareBoard.js` | `liveBoards`, `boardName`, `boardOptions`, `boardForKey`, `boardNameError`, `boardCharts`, `deleteBoardWords`, `moveChart`, `phoneSpans`, `placeChart`, `chartPickList`, `chartRefusal`, `chartKinds`, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS`, `ratePeriod`, `statOptions`, `goalRate`, `rateFigure`, `hasGoalLine`, `defaultDraft`, `draftFromWidget`, `draftFields`, `sourceOptions`, `leadStat`, `lineGoalTop`, `barGoalTop`, `heatmapColumns`, `widgetTile` (takes `now`), `archivedChartable`; `CHARTABLE`, `datasetSources`, `chartableTrackers`, the widget model; `boardSharePayload`, `chartSharePayload` (both take `now`) |
+| `Forms/TrackerForm.swift` | `utils/trackerForm.js` | `KINDS`, `AUTO_KIND`, `kindById`, `kindOf`, `pickKind`, `NOTE_STYLES`, `setNoteStyle`, `NUMBER_INPUTS`, `inputWords`, `precisionOptions`, `setPrecision`, `rescaleGoal`, `createBlocker`, `settingsBlocker`, `removedParts`, `setColumns`, `setTotals`, `setPolarity`, `copyName`, `folderChoices`, `STEPS`, `ONE_PAGE`, `stepForPath`, `pathForStep`, `stepBlocker`, `reachableStep`, `stepValue`, `searchIdeas`, `draftFromIdea`, `ideaWords`, `shapeOf`, `questionFor`, `previewModel`, `autoPreviewTile`, `projectStepsWords`, `goalLineFor`, `defaultGoal`, `VISIBILITY`, `checkinsWith`, `membershipToggles`, `checkinTitle`, `draftFromTracker`, `keepRowIds`, `locksFor`, `sameValue` (stable compare), `settingsPatch`, `previewTracker`, `draftChanged`, `checkinWhen`, `mergeMilestones` |
 | `Forms/TrackerDraft.swift` | `utils/trackerDraft.js` | `EMPTY_DRAFT`, `buildFields` (the one producer of record fields), `blockerFor`, `applyPreset`, `presetFor`, `draftFromPreset`, `withConnection`, `withDefaultGoal`, `clampText(_:graphemes:bytes:)`, `cleanRating`, `cleanCategories`, `addCategory`, `clampCategory`, `emptyPreset`, `serializePresets`/`deserializePresets`, `namePlaceholder`, the limits (`MAX_RATING_LABELS`, `CATEGORY_MAX_CHARS`, `MAX_CATEGORIES`, …) |
 | `Forms/TrackerSettings.swift` | `utils/trackerSettings.js` | `lockNote`, `goalScaleOf`, `goalPeriods` (→ the "Met 3 of the last 4 weeks." note), `categoryRows`, `goalEquals`, `plural` |
 | `Forms/GoalForm.swift` | `utils/goalForm.js`, `GoalFields.startGoal`, `nudges` | `GOAL_KIND_WORDS`, `goalKindsFor`, `reachAggFor`, `defaultAgg`, `resolveBinding`, `bindingOptions`, `bindingId`, `goalContext`, `goalFormFrom`, `goalFromForm`, `goalFormSignature`, `goalTargetSpan`, `goalFormPace`, `goalFormDuration`, `startGoal`, the stepper nudge labels with the singular unit |
 | `Connections/ConnectionForm.swift`, `Connections/Connection.swift` | `utils/connectionForm.js`, `utils/connection.js` (`knownSource`, `usualDateField`, `looksLikeNsid`, `countsRecords`, `unitFor`, `FILTER_OPS`, `deriveEntries`, `cleanConnection` live in `connection.js`), plus two exports of the screen file `ConnectionFields.jsx` (`autoUnitHint`, `CONNECTION_HONESTY`) | `KNOWN_SOURCES`, `knownSource`, `usualDateField`, `countsRecords`, `unitFor`, `FILTER_OPS`, `looksLikeNsid`, `sourceOf`, `sourceChoices`, `typedError`, `hiddenWhy`, `namePlaceholderFor`, `metricOptions`, `metricTitle`, `needsField`, `fieldChoices`, `dateChoices`, the condition editors, `conditionError`, `connectionBlocker`, `readyConnection`, `refineMeta`, `followUnit`, `withSource`, `withMetric`, `chooseSource`, `chooseMetric`, `editableConnection`, `previewFacts`, `previewWords`, `last7Label`, `connectOffer`, `sourceLocked`, `changesSource`, `definitionChanged`, `metricChanged`, `keptDays`, `shapeScale`, `recountWords`, `checkinStopWords`, `summaryRows`, `autoUnitHint`, `CONNECTION_HONESTY`, `deriveEntries`, `cleanConnection` |
 | `Sharing/ShareTriggers.swift`, `Sharing/ShareCompose.swift` | `utils/shareTriggers.js`, `utils/shareCompose.js` | `TRIGGERS`, `triggersFor`, `triggerFor`, `clampEvery`, `shareUnitWords`, `everyText`, `autoShareWords` |
 | `Social/Engagement.swift` | `utils/engagement.js` | `ENGAGEMENT_OPTIONS`, `engagementOptions(default)`, `effectiveEngagement`, `engagementToSave`, `engagementLabel` |
-| `Spaces/SpacesView.swift`, `Moderation/Moderation.swift` | `utils/spacesView.js`, `utils/moderation.js` | `remoteSpaceWhy`, `personWords` |
+| `Spaces/SpacesView.swift`, `Moderation/Moderation.swift` | `utils/spacesView.js`, `utils/moderation.js` | `remoteSpaceWhy` (now with `signedout`), `personWords` |
 | `Export/ExportData.swift` | `utils/exportData.js` | `trackerCsv(tracker, entries, ctx)` (a project writes its steps) as `Data` + `{slug(name)}.csv` (`text/csv;charset=utf-8`); the JSON file has **no** pure builder on the web (it is built inline in `exportTrackerJson`): `{ exportedAt: ISO now, tracker: { uri, value }, entries: [{ rkey, value }] }`, pretty-printed (2-space), `{slug(name)}.json`, `application/json`; port it as `trackerJson(tracker, entries, now:)` (05 already names it) taking `now` instead of `new Date()` |
 | `Emoji/EmojiSearch.swift` | `utils/emojiSearch.js` | `suggestEmojis(name, limit)` |
 | shared, already in other files | `utils/goals.js`, `metrics.js`, `analytics.js`, `readings.js` (`fmtReal`, `fmtShort`, `figureFor`, `weekNumberFigures`), `kept.js` (`paceFor`), `dates.js`, `duration.js` (`formatDurationPadded`, `formatElapsed`), `format.js`, `scale.js`, `labels.js`, `trackerGlyph.js`, `constants/kinds.js`, `constants/gamePresets.js`, `constants/onboardingPresets.js`, `constants/spaces.js` | the engines the models above call |
@@ -3150,8 +3164,10 @@ reducers; the app-target view models only bind them to the store):
 - `TrackerSettingsDraft` (port of `useTrackerSettings` minus the writes:
   initial, draft, goal baseline with the normalise-once rule, share, check-in
   and folder picks, new folder name, `changes`, `dirty`, `blocker`,
-  `removed`, `adoptConnection`, `clearConnection`; `save` becomes a list of
-  store operations the view model performs in order).
+  `removed`, `adoptConnection`, `clearConnection`, `goalKey`, and the
+  follow-the-store rule of §10.11 (`loadedFrom`, `keepRowIds`, a clean
+  draft only); `save` becomes a list of store operations the view model
+  performs in order).
 - `CreateTrackerState` (port of `useCreateTracker` + `useTrackerDraft` minus
   the writes: draft, step, `reachableStep`, visibility choice with the
   account default, space choice, check-in and folder picks,
@@ -3199,6 +3215,15 @@ read from the source:
 | `PREVIEW_DELAY` (`hooks/useConnectionForm.js`), `SHORT_LIST` (`settings/ConnectionFields.jsx`) | 450 ms preview debounce; 6 source choices before `Show all {n}` and the search field |
 | `segmentsFit` first paint (`hooks/useTimeCategoryFit.js`) | before the row is measured (or with no measurer) the answer is `labels.count <= 3`; measured with the display font at 700, 16 pt phone / 15 pt iPad |
 | `cardStart` (`hooks/useTrackerSettingsPreview.js`, module-private) | the settings preview card's opening figure: a count, today's value at the tracker's precision (`0` when none); an amount, `CheckinFlow.amountStart(t, entries, today)` at its precision; nil for every other kind |
+| `FAILED_LINE` (`shared/MissingRecord.jsx`) | `The server didn’t answer. Check the connection and try again.` (a `.failed` card's message when the caller gives none) |
+| `TryAgainButton` (`shared/MissingRecord.jsx`) | label `Try again`, busy `Loading again`; §1.5 |
+| `useRefusedCard(uri, active)`, `madeState(toast)`, `LOADED_AT` (`shared/MissingRecord.jsx`) | `.refusedCard(uri:active:)` and the made-toast route hint (§1.2, §1.5); `LOADED_AT` (only a toast id from this page load) is web mechanism, replaced by a one-shot hint |
+| `loadNotice` (`shared/LoadNotice.jsx`) | TrackerKit `LoadNotice.make` (§1.5) |
+| `GONE_TITLE`, `GONE_LINE`, `UNRESOLVED` (`tracker/Tracker.jsx`, module-private) | the §7.1 words: titles `This tracker didn’t load` / `This tracker isn’t on this device yet` / `This tracker is gone` / `This tracker wasn’t saved`; lines (offline) `It needs a connection to load. It will open once you are back online.`, (gone) `It may have been deleted, here or on another device.`, (refused) `The server refused it, so it isn’t in your account. Make it again.`; unresolved `No account has that handle` + `The link may be mistyped, or the handle may have changed.`, `This tracker needs a connection` + `It opens once you’re back online.`, `This tracker didn’t load` |
+| `BoardPending` (`trackers/Board.jsx`, module-private) | §4.5's linked board states |
+| `TrackerSkeleton` (`tracker/TrackerSkeleton.jsx`) | §7.10 |
+| `focusRowAt(rows, index)` (`tracker/focusRow.js`) | after Show older (History, Journal): focus the first new row's first button, else the row (made focusable); read after the next frame |
+| `TRACK_TOO_WAITS` (`friends/trackToo.js`, 13's) | §9.3's held words: `wait` `Your trackers are still loading.`, `failed` `Couldn’t load your trackers, so whether you track this already isn’t known.`, `offline` `Your trackers load when you’re back online, and then you can track this too.` |
 
 ---
 

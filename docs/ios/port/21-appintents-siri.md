@@ -340,7 +340,7 @@ moves into the package, delete the app-target one: there must be exactly one.
 | App Info.plist | `NSSupportsLiveActivitiesFrequentUpdates` | not needed; the timer counts locally |
 | App Info.plist | `NSUserActivityTypes` | `["to.atpota.tracker.viewTracker", "to.atpota.tracker.checkIn"]` for the onscreen `userActivity` types |
 | App Info.plist (optional) | `CFBundleIcons › CFBundlePrimaryIcon › NSAppIconActionTintColorName`, `NSAppIconComplementingColorNames` | Colours of the App Shortcuts platter (asset-catalog colour names) |
-| App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`. Name is still TBD (working title) |
+| App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`: `$(TRACKER_DISPLAY_NAME)`, "Tracker" until D-14 names the app (00 I-2; the in-app name is `AppInfo.name`, the web's `[App name]`) |
 | Siri capability (`com.apple.developer.siri`) | **not needed** for App Intents / App Shortcuts. The entitlement page says the App Store requires it "for iOS or watchOS apps containing Intents app extensions that handle any Siri requests other than shortcut requests", i.e. SiriKit `INIntent` handlers. No page says in so many words that App Intents never need it [unverified for that negative] |
 
 Spoken alternative app names: the SiriKit-era Info.plist key
@@ -500,6 +500,30 @@ public protocol TrackerIntentService: Sendable {
     func streak(trackerID: String, now: Date) async throws -> Int      // goals.js deriveGoalStatus port
 }
 ```
+
+**Signed out.** With no account the store holds nothing and refuses every
+mutation before any optimistic change, returning its failure value instead
+(02 §1.19, `noAccount`; the web's `trackerStore.js` has guarded all 49
+mutations this way since P6.19). A refusal is not a write, so the service
+checks first rather than read one as success: with no signed-in DID (the
+store's, or in a process outside the app the widget snapshot's `did`),
+`trackers()`, `trackers(ids:)`, `folders()` and `checkIns()` answer `[]`, so
+Siri, Shortcuts and every picker offer nothing, and every other member
+throws `IntentFailure.signedOut` (§7) before it touches the store. Sign-out
+resets the store, so the next widget snapshot the writer builds has `did:
+nil` and no trackers (00 §3.17), the clock mirror is written `nil`, the Live
+Activity ends (`reconcile(with: nil)`, §11.2), donations are deleted (§9)
+and the Spotlight index loses the account's trackers (§6.4). A request
+already in the inbox when the app drains it signed out replays through a
+store action that refuses it (00 C-16), so it writes nothing.
+
+**A write the server refuses later.** Every mutating member returns after
+the local write, so its dialog says what this device recorded. If the drain
+later drops the op for good (a 4xx), the store reverts it on the reload and
+says so once, in the app (`A change couldn’t be saved and was reverted.`,
+02). A new tracker the server refused that way (02's `refused`,
+`wasRefused`) is gone from the store after the reload, so its entity stops
+resolving like any deleted tracker's.
 
 These structs are `public`, but Swift's synthesized memberwise initializers are
 `internal`. The app's store adapter (another module) builds `TrackerSnapshot`,
@@ -999,7 +1023,10 @@ When to call it:
 
 - after `load()` (trackers changed on any device);
 - on create, rename or unarchive;
-- `remove` on delete and archive.
+- `remove` on delete and archive;
+- `remove` with every tracker id of the account on sign-out, before the
+  store resets (signed out the service answers no trackers, §3.5, so a
+  `reindexAllEntities` would index nothing).
 
 Validate on a **physical device**. Apple: "Spotlight indexing depends on device
 behavior that doesn't always match Simulator"; Settings › Developer ›
@@ -1048,6 +1075,7 @@ enum IntentFailure {
     }
     static let noMoodTracker = AppIntentError(description: "There's no mood tracker yet.")
     static let noClock = AppIntentError(description: "No timer is running.")
+    static let signedOut = AppIntentError(description: "Open the app and sign in first.")   // §3.5 "Signed out"
 }
 ```
 
@@ -1784,6 +1812,11 @@ List(selection: $selection) { /* rows */ }
 - With `TrackerEntity: Transferable`, Siri can act on "this" (summarize it,
   share it into another app's intent).
 - The check-in card annotates the current tracker the same way.
+- Only the signed-in account's own trackers carry an entity: a
+  `TrackerEntity` id resolves only through this account's store. Someone
+  else's tracker, and the read-only public pages a signed-out visitor
+  reaches by a link (D-22: a profile, a tracker and its history, a
+  challenge, a check-in; 11's `\.isSignedOut`), carry none.
 - Apple: "Don't attach unrelated app entities to your interface".
 
 Donations (`AppIntent.donate()` / `IntentDonationManager.shared.donate(intent:result:)`):
@@ -2288,6 +2321,10 @@ Then verify by hand:
 - Spotlight on device.
 - Siri end-to-end with varied wording, voice-only (AirPods), with and without
   onscreen context, and in each supported language.
+- Signed out (§3.5): the Shortcuts pickers offer no tracker, check-in or
+  folder, every other action says `Open the app and sign in first.`, the
+  Today widget and the controls show no tracker, and Spotlight lists none
+  of the account's trackers.
 
 ---
 
@@ -2313,7 +2350,12 @@ Then verify by hand:
    carry the public-record sentence once. Spoken results don't, because it
    would repeat on every log. Is that the right "once per surface"?
 4. **App name.** Every phrase depends on `CFBundleDisplayName`. Pick a name
-   that's easy to say in "… in [name]".
+   that's easy to say in "… in [name]". D-14 is still deferred: the web
+   names the app in one constant (`src/constants/app.js`, `APP_NAME =
+   '[App name]'`), mirrored by `AppInfo.name`, while Siri's
+   `\(.applicationName)` reads `CFBundleDisplayName`, which stays
+   `$(TRACKER_DISPLAY_NAME)` ("Tracker") until then; naming the app is
+   I-2's three edits. No dialog here names the app (§2's copy rules).
 
 ---
 
@@ -2573,3 +2615,45 @@ session titles and URLs.
   `Double` result.
 - The "between two and five" App Shortcuts wording couldn't be found in the
   current HIG or the WWDC25-244 transcript.
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Read against the web at `71efad6` (PRs #158 to #164). This spec leans on
+the web only through the store its intents write through, the copy rules
+and the app's name; Apple's APIs were not re-researched.
+
+**Changed.**
+
+- §3.5: two new paragraphs. *Signed out*: the store refuses every mutation
+  with no account before any optimistic change (web `trackerStore.js`, 49
+  `noAccount()` guards, #159; 02 §1.19), so the service answers empty
+  entity lists and throws `IntentFailure.signedOut` from every other member
+  rather than read a refusal as a write; what sign-out empties (the widget
+  snapshot's `did`, the clock mirror, the Live Activity, donations,
+  Spotlight); an inbox request replayed signed out writes nothing. *A write
+  the server refuses later*: the dialog reports the local write; a 4xx the
+  drain drops is reverted by the store with its one toast (`A change
+  couldn’t be saved and was reverted.`), and a refused new tracker (02
+  `refused`, #158) stops resolving.
+- §7 `IntentFailure`: `signedOut`, `Open the app and sign in first.` (new
+  iOS copy: the web has no intents; it names no app, per §2).
+- §6.4: Spotlight removes the account's trackers on sign-out.
+- §9: only the signed-in account's own trackers carry an entity; the D-22
+  public pages carry none.
+- §15: a signed-out check among the by-hand checks.
+- §3.2 and §16.4: the app's name follows 00 I-2 (the web's
+  `src/constants/app.js`, `APP_NAME = '[App name]'`, mirrored by
+  `AppInfo.name`; `CFBundleDisplayName` stays `$(TRACKER_DISPLAY_NAME)`,
+  which Siri speaks).
+
+**Checked and unchanged.** `src/utils/checkin.js`, `goals.js`, `scale.js`
+and `exportData.js`, which the facade's ports follow, did not change. The
+MCP tools §7 claims parity with are as listed. `scripts/preview/fixture.mjs`
+kept its base sample account (§15's `-fixture artboard`); it gained the
+variants `no-trackers`, `all-archived` and `reminders-off`. The
+public-record sentence in the action descriptions and §16.1's "never call
+it encrypted" still match CLAUDE.md and the new `SpaceCopy.notEncrypted`
+(D-8), which says a space "isn’t encrypted". I-21 to I-24 are untouched by
+D-8 and D-23; D-22 adds only §9's rule (public pages carry no entity). The
+web's motion, boot screen and update gate (#160, #161, #164) touch no
+intent.

@@ -894,6 +894,13 @@ the on-device unavailable states. That the same items remain in 27 is
 6. **Own data only** (§5.2). Never friends' content. Space trackers are fine:
    everything stays on the device, and writes follow the store's space rules.
 7. **Hidden when unavailable**, with a deterministic path in its place (§12).
+8. **Signed in only.** Every feature works over the signed-in account's own
+   records (rule 6), so none is offered on the read-only public pages a
+   signed-out visitor reaches by a link (D-22: someone's profile, a
+   tracker and its history, a challenge, a check-in; 11's
+   `\.isSignedOut`). Behind that, the store refuses every write with no
+   account before any optimistic change (02 §1.19, `noAccount`), so a
+   proposal applied as the session ends writes nothing.
 
 ### 11.1 Log in words
 
@@ -917,6 +924,15 @@ log. Those are the rules of `utils/agentInstructions.js#loggableTrackers`:
 - `number`, `time`, `list` or `dataset` substrate;
 - not archived;
 - not connected, since connected trackers log themselves.
+
+Not its fourth rule. Since P6.18 (web `71efad6`) `loggableTrackers` also
+leaves out every tracker in a space (`spaceTrackersLeftOut` lists them so
+Agent access can say they aren't named), because an agent's recipe writes
+public entries to the public repo, and a public record naming a space
+record's URI publishes the space (the leak rule). Log in words writes
+through the store, which sends each entry into its tracker's space (§11.0
+rule 6), so the catalog keeps space trackers: `LogCatalog` ports the three
+rules above, not `loggableTrackers` whole.
 
 Each tracker gets a short alias (`t1…tN`) and a one-line description. The
 line always comes from the record's configuration, never from its
