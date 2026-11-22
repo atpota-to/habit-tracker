@@ -166,14 +166,16 @@ class Config {
   }
 
   /**
-   * Get list of allowed frontend URLs for OAuth redirects
+   * Get list of allowed frontend URLs for OAuth redirects (matched by origin;
+   * the native apps' redirects are allowedNativeRedirects, matched exactly)
    */
   get allowedFrontendUrls() {
     return [this.frontendUrl].filter(Boolean);
   }
 
   /**
-   * Check if a URL is an allowed frontend
+   * Check if a URL is an allowed frontend: an http(s) address on the
+   * frontend's origin
    * @param {string} url - URL to check
    * @returns {boolean}
    */
@@ -182,6 +184,14 @@ class Config {
     try {
       const parsed = new URL(url);
       const origin = parsed.origin;
+      // Every custom-scheme URL (and file:, data:, javascript:) has the opaque
+      // origin "null", so two of them would compare equal by origin. They never
+      // match here; a native redirect goes through isAllowedNativeRedirect.
+      if (origin === 'null') return false;
+      // The frontend is a web page. A blob: URL has the origin of the address
+      // inside it (blob:https://<frontend>/x has the frontend's), so the origin
+      // alone would let one through.
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
       return this.allowedFrontendUrls.some(allowed => {
         const allowedOrigin = new URL(allowed).origin;
         return origin === allowedOrigin;
@@ -189,6 +199,66 @@ class Config {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * The native apps' post-login redirects: exact URLs on a custom scheme,
+   * comma-separated in NATIVE_REDIRECT_URIS (the iOS app's is
+   * "to.atpota.tracker://oauth/callback"). Unset, no native redirect is allowed.
+   * Read on each call, so the list follows the env as it is.
+   */
+  get allowedNativeRedirects() {
+    return String(process.env.NATIVE_REDIRECT_URIS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  /**
+   * Check if a URL is one of the allowed native redirects.
+   *
+   * Compared part by part against the allowlist, never by origin (see
+   * isAllowedFrontend). An http(s) URL is never native, whatever the env holds:
+   * web addresses are allowed only by FRONTEND_URL. The redirect carries no
+   * credentials, query or fragment of its own, since the callback writes the
+   * query (`session` and `did`, or `error`).
+   *
+   * Exact means the string itself: it must be spelled the way the URL parser
+   * writes it back. The parser would otherwise read an upper-case scheme, dot
+   * segments, an empty `@`, stray whitespace or control characters, or a bare
+   * trailing `?` or `#` as the same address.
+   * @param {string} url - URL to check
+   * @returns {boolean}
+   */
+  isAllowedNativeRedirect(url) {
+    if (typeof url !== 'string' || !url || url.length > 512) return false;
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return false;
+    }
+    if (u.protocol === 'http:' || u.protocol === 'https:') return false;
+    if (u.href !== url || /[?#]/.test(url)) return false;
+    if (u.username || u.password || u.search || u.hash) return false;
+    return this.allowedNativeRedirects.some((allowed) => {
+      try {
+        const a = new URL(allowed);
+        return a.protocol === u.protocol && a.host === u.host && a.pathname === u.pathname;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  /**
+   * Check if a URL may be the post-login redirect: the frontend (by origin) or
+   * a native app's callback (exact).
+   * @param {string} url - URL to check
+   * @returns {boolean}
+   */
+  isAllowedRedirect(url) {
+    return this.isAllowedFrontend(url) || this.isAllowedNativeRedirect(url);
   }
 
   get clientMetadata() {

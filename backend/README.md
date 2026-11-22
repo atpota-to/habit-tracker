@@ -22,8 +22,8 @@ All under the deployment origin (rewrites in `vercel.json`):
 
 | Route | Method | Purpose |
 |---|---|---|
-| `/oauth/login?handle=<h>&redirect_uri=<frontend>` | GET | Start the flow; redirects to the PDS authorize URL. Round-trips `redirect_uri` via `state`. |
-| `/oauth/callback` | GET | PDS redirects here; exchanges the code, stores the session, mints a frontend token, redirects to the frontend with `?session=<token>&did=<did>`. |
+| `/oauth/login?handle=<h>&redirect_uri=<frontend>` | GET | Start the flow; redirects to the PDS authorize URL. Round-trips `redirect_uri` via `state`. `redirect_uri` is an address on the frontend, or a native app's callback (below). |
+| `/oauth/callback` | GET | PDS redirects here; exchanges the code, stores the session, mints a frontend token, redirects to the frontend (or the native app's callback) with `?session=<token>&did=<did>`. |
 | `/oauth/session` | GET (`Authorization: Bearer <token>`) | `{ success, authenticated, oauthSessionMissing, user:{ did, handle, ... } }`. |
 | `/oauth/proxy` | POST (`Authorization: Bearer`, `X-XRPC-Method: <nsid>`, optional `X-Atproto-Proxy`) | Executes the XRPC method against the user's PDS; `{ success, data }`. |
 | `/oauth/upload-blob` | POST (`Authorization: Bearer`) | `{ blob:<base64>, encoding }` → uploads, returns the blob ref. |
@@ -38,6 +38,25 @@ Reminders are optional and env-gated (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
 `VAPID_SUBJECT`, `CRON_SECRET`, plus `sql/024_push_reminders.sql`); `npm run
 vapid` prints all four, `npm run check` tests the schedule maths. Setup:
 `../docs/SETUP.md` §8; design: `../docs/design/reminders.md`.
+
+A native app signs in through the same two endpoints, naming its own
+custom-scheme callback as `redirect_uri` (the iOS app's is
+`to.atpota.tracker://oauth/callback`). Only the exact addresses listed in
+`NATIVE_REDIRECT_URIS` are accepted, and with it unset none is. The PDS still
+redirects to this backend's https `/oauth/callback`, so the client metadata
+does not change; the custom scheme is only where the backend sends the app
+afterwards, with `?session=&did=`, or `?error=` when the sign-in was refused or
+failed. A native sign-in asks the PDS for its consent page every time
+(`prompt=consent`) and passes on no other query param. `npm run
+check:native-auth` tests it (no network, no Supabase). Design:
+`../docs/ios/port/03-services.md` §2.5.
+
+Leave `NATIVE_REDIRECT_URIS` unset until the iOS app signs in. A custom scheme
+is not delivered only to the app that owns it, and this backend cannot tell
+the app from another caller, so with it set another app on the same device
+can start a sign-in on that address and receive the session once the person
+agrees at their host. What would close that is an owner decision (03 §2.5,
+"Who can receive a native redirect"; `00-conventions.md` I-10).
 
 ## Generate an OAuth key
 
@@ -65,7 +84,8 @@ See `env.example`. Summary:
 | `OAUTH_PRIVATE_KEY_1` | Private ES256 JWK (from `npm run keys`). `_2`/`_3` optional. |
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json`. |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback`. |
-| `FRONTEND_URL` | The frontend origin to redirect back to (also the only allowed redirect target). |
+| `FRONTEND_URL` | The frontend origin to redirect back to (also the only allowed web redirect target). |
+| `NATIVE_REDIRECT_URIS` | Optional. Native apps' sign-in callbacks: exact custom-scheme URLs, comma-separated (`to.atpota.tracker://oauth/callback` for the iOS app). Unset allows none; an http(s) URL here is ignored. Leave unset until the iOS app signs in (above). |
 
 ## Database
 

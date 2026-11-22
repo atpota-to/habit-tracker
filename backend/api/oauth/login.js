@@ -2,9 +2,10 @@
  * OAuth Login Endpoint
  * Initiates the OAuth flow for user authentication using @atproto/oauth-client-node.
  *
- * Accepts the frontend's redirect target (redirect_uri / redirect_url), validates
- * it against the allowed frontend, and round-trips it through `state` so the
- * callback can send the user back to the right place.
+ * Accepts the caller's redirect target (redirect_uri / redirect_url), validates
+ * it against the allowed frontend or the allowed native redirects (a native
+ * app's custom-scheme callback, NATIVE_REDIRECT_URIS), and round-trips it
+ * through `state` so the callback can send the user back to the right place.
  */
 
 const oauthClient = require('../../lib/oauth-client');
@@ -36,8 +37,9 @@ module.exports = async (req, res) => {
       });
     }
 
-    // Validate redirect URI if provided
-    if (frontendRedirect && !config.isAllowedFrontend(frontendRedirect)) {
+    // Validate redirect URI if provided (the frontend by origin, a native
+    // app's callback exactly)
+    if (frontendRedirect && !config.isAllowedRedirect(frontendRedirect)) {
       console.warn(`⚠️ [Login] Rejected redirect to non-allowed frontend: ${frontendRedirect}`);
       return res.status(400).json({
         success: false,
@@ -51,12 +53,24 @@ module.exports = async (req, res) => {
       timestamp: Date.now()
     };
 
+    // A sign-in that ends on a native app's callback hands its session to
+    // whatever receives that address, and nothing here can tell the app from
+    // another caller naming it (docs/ios/port/03-services.md §2.5). So none of
+    // the caller's other params reach the authorization request (`prompt=none`
+    // asks the host to answer without showing a page), and the host is asked
+    // to show its consent page every time, even to someone who has approved
+    // this client before. The app sends the handle and its callback, nothing
+    // else. A web sign-in passes its params on, as it always has.
+    const authorizeOptions = config.isAllowedNativeRedirect(frontendRedirect)
+      ? { prompt: 'consent' }
+      : otherOptions;
+
     // Generate OAuth login URL using the official client
     console.log(`🔐 [Login] Attempting OAuth login for handle: ${handle}`);
     console.log(`📋 [Login] Redirect URI: ${stateData.redirect_uri}`);
 
     const authUrl = await oauthClient.generateLoginUrl(handle, {
-      ...otherOptions,
+      ...authorizeOptions,
       scope: config.OAUTH_SCOPE,
       state: JSON.stringify(stateData),
     });
