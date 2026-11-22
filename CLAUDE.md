@@ -107,6 +107,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `docs/`: `SETUP.md` deploy and config; `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
   `OG.md` share cards; `tracker-framework*.md` the data model.
+- `docs/ios/`: the native iOS app (SwiftUI, iOS 27), specs only so far; the
+  code will live in `ios/`. `README.md` (start here: Mac setup, the build plan,
+  owner decisions), `port/00-conventions.md` (binding over the other specs) and
+  `port/01` to `25` (the data layer, design system, screens, HealthKit, App
+  Intents and Siri, Foundation Models, Xcode, StoreKit supporters, the Health
+  opt-in). It reuses the BFF, lexicons and AppView except two server changes
+  (the native sign-in redirect, App Store supporters). A web change that
+  alters behaviour or copy a spec quotes should be carried into that spec.
 
 ## Commands
 
