@@ -491,7 +491,9 @@ Rules (§5.5 `claimFor`, `ownerFor`; all checked):
 - **verify** binds to the session DID only. A token issued to another DID,
   or a row another DID already holds, is `409 other_account`. A purchase with
   no token (bought outside the app, an offer code, or before tokens) is
-  claimed by the first verifying session if nobody holds it; with the In-App
+  claimed by the first verifying session if nobody holds it, whether or not
+  its JWS is older than the stored event: the claim fills in the holder and
+  leaves the stored state alone (`liveStore().claim`, §5.4); with the In-App
   Purchase key configured the backend then stamps the DID's token on it with
   **Set App Account Token**, so later notifications name the DID too.
 - **notifications** take the token's DID, else the row's, else store the
@@ -536,6 +538,8 @@ every write carries `signed_at` (the notification's `signedDate`, or the
 transaction's on verify; Stripe's `event.created`), and an event older than
 the stored one is not applied, so retries and Apple's unordered delivery
 can't undo a refund, and a stale JWS posted by a device can't revive one.
+Who holds a purchase is not an event and is not ordered: an older JWS can
+still claim a row nobody holds (§4.2), and nothing else about the row.
 **Idempotency:** notifications are logged by `notificationUUID`; one already
 processed answers `200 { duplicate: true }`; one seen but not finished is
 processed again.
@@ -554,7 +558,7 @@ five times, at 1, 12, 24, 48 and 72 hours after the previous attempt, about
 | File | New or changed | What |
 |---|---|---|
 | `sql/025_supporters_apple.sql` | new | §5.3 (number: the next free one when it lands; 024 is the last today) |
-| `backend/lib/supporters.js` | new | provider-neutral entitlements: the union rule, the ordered merge, live store, `readSupport` (§5.4) |
+| `backend/lib/supporters.js` | new | provider-neutral entitlements: the union rule, the ordered merge, the claim, live store, `readSupport` (§5.4) |
 | `backend/lib/appstore.js` | new | config, `entitlementFromApple`, `claimFor`, `ownerFor`, `makeVerify`, the live verifiers and API client (§5.5) |
 | `backend/lib/apple-roots.js` | new | Apple Root CA - G3, embedded (§5.5) |
 | `backend/lib/appstore-db.js` | new | the two private App Store tables (§5.6) |
@@ -576,10 +580,17 @@ Stripe there is no raw-body signature).
 
 ```
 # ── App Store supporters (optional; the iOS app's Support sheet) ────────────
-# Run sql/025_supporters_apple.sql first. Leave unset to keep the App Store
-# endpoints off (503 not_configured); the iOS sheet then can't be bought from.
+# The iOS app sells the supporter subscription through Apple and posts each
+# purchase to /api/appstore/verify; Apple posts every later change to
+# /api/appstore/notifications (App Store Connect → the app → App Information →
+# App Store Server Notifications, Version 2, the same URL for Production and
+# Sandbox). Leave unset to keep the App Store endpoints off (503
+# not_configured); the iOS sheet then can't be bought from. Needs
+# sql/025_supporters_apple.sql and Supabase configured above; apply 025 after
+# this backend is deployed, the same day (its header says why).
+# Both of these are required:
 APPSTORE_BUNDLE_ID=to.atpota.tracker
-# The app's Apple ID: App Store Connect → the app → App Information → Apple ID.
+# The app's Apple ID, a number: App Store Connect → the app → App Information → Apple ID.
 APPSTORE_APP_APPLE_ID=
 # OCSP revocation checks on the signing certificates (default on).
 # APPSTORE_ONLINE_CHECKS=false
@@ -629,10 +640,13 @@ table).
 --      backend issued to each DID (Apple returns it in every transaction).
 --   4. trackerapp_appstore_notifications (PRIVATE) — App Store Server
 --      Notifications already handled, by notificationUUID (idempotency).
---   5. trackerapp_apply_entitlement(...) — the one write path: an upsert
---      that applies an event only when it is at least as new as the stored
---      one (signed_at), so retried and out-of-order events can't move a row
---      backwards. Service role only.
+--   5. trackerapp_apply_entitlement(...) — the one write path for events: an
+--      upsert that applies an event only when it is at least as new as the
+--      stored one (signed_at), so retried and out-of-order events can't move
+--      a row backwards. Service role only. (The one other write is a claim:
+--      the backend gives a row nobody holds, did NULL, to the DID whose
+--      session verified the purchase, and changes no other column:
+--      backend/lib/supporters.js, liveStore().claim.)
 --
 -- PARITY: the view's active rule is backend/lib/supporters.js#isActiveNow
 -- (scripts/check-appstore.mjs holds the vectors). Change both together.
@@ -644,7 +658,9 @@ table).
 -- failed upsert into the view and still answers 200, so Stripe never
 -- retries those events.
 --
--- Idempotent: safe to re-run. Run after 016.
+-- Idempotent: safe to re-run. Run after 016. (016 itself can't be run again
+-- after this one: it stops at its first CREATE INDEX, on what is now a view,
+-- and changes nothing.)
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS trackerapp;
@@ -806,6 +822,13 @@ NOTIFY pgrst, 'reload schema';
 ```
 
 ### 5.4 `backend/lib/supporters.js`
+
+**As built (S0.7).** The file in the repo is the source; the listing below
+is the design as first specified. The built file adds `claimEntitlement`
+and `liveStore().claim(provider, externalId, did)` (a row nobody holds goes
+to `did`, no other column changes: §4.2), and every failure of the live
+store leaves coded, a request that throws included (reads
+`SUPPORTER_READ_FAILED`, writes `SUPPORTER_WRITE_FAILED`).
 
 ```js
 /**
@@ -982,6 +1005,15 @@ module.exports = {
 ```
 
 ### 5.5 `backend/lib/appstore.js` and `backend/lib/apple-roots.js`
+
+**As built (S0.7).** The files in the repo are the source; the listings
+below are the design as first specified. The built `appstore.js` differs in
+three places: `V` names all eight of the library's `VerificationStatus`
+values; `appStoreConfig` trims its values and takes the Apple ID only as a
+whole positive number; `liveVerifiers(cfg, roots)` takes the roots as a
+second argument (the embedded Apple root by default; the check script
+passes a chain of its own) and passes `undefined`, not `null`, for a
+missing Apple ID.
 
 ```js
 /**
@@ -1270,6 +1302,18 @@ module.exports = { ACCOUNTS_TABLE, NOTIFICATIONS_TABLE, liveAppleDb };
 ```
 
 ### 5.7 The three endpoints
+
+**As built (S0.7).** The files in the repo are the source; the listings
+below are the design as first specified. Every status and `code` below is
+kept. The built handlers differ in three ways. (1) `verify.js`: when
+`apply` answers no row (the JWS is older than the stored event) and nobody
+holds the row, it calls `entitlements.claim('apple', id, did)`, and it
+stamps the token with Set App Account Token only when this call gave the
+purchase to this DID (§4.2). (2) They follow `moderation/report.js`: the two
+session endpoints set `Access-Control-Allow-Origin` themselves and answer
+the preflight; `not_configured` and a missing `Authorization` carry an
+`error` string beside the fields below; the session check sits inside the
+`try`. (3) `notifications.js` is unchanged in behaviour.
 
 `POST /api/appstore/account-token`:
 
@@ -1606,6 +1650,20 @@ Rebased onto the web at `71efad6`; line numbers are that commit's.
 ### 5.10 `backend/scripts/check-appstore.mjs`
 
 Run here: `84/84 checks passed`.
+
+**As built (S0.7).** The file in the repo is the source and prints
+`164/164 checks passed` (`145/145` where `@apple/app-store-server-library`
+is not installed): the 84 checks listed below, with the same vectors and
+the same ten groups, and 80 more in eight groups: a JWS older than the
+stored event still claims a purchase nobody holds (7); Set App Account
+Token for a purchase made without one (7); Sandbox purchases through the
+handlers (5); what each endpoint answers when it is not set up or something
+is down (14); configuration (5); the live stores
+(`liveStore`, `liveAppleDb`) over a fake Supabase client (19); `lib` and
+`sql/025` name the same things (4); and the real library over a certificate
+chain made in the script, OCSP off (19). Its fakes gain `claim` and
+`res.setHeader`, which the built handlers call. No network: run with the
+network namespace removed, it passes the same.
 
 ```js
 #!/usr/bin/env node
@@ -3322,13 +3380,14 @@ Account changes the renewal rate and lets you cancel **[unverified on iOS
 
 ### 10.2 Backend
 
-`cd backend && npm install && node scripts/check-appstore.mjs` → `84/84
-checks passed` (§5.10): Apple-state mapping (24 cases), the union and slack
-vectors (15), order-proof merge (3), claim and owner rules (8), verification
-order and the root fingerprint (9), notification idempotency and ordering
-(10), unclaimed purchases (3), session binding and stale JWS (7), Stripe
-with Apple (2), account token (3). The SQL vectors of §5.3 are the same
-boundaries; change both together.
+`cd backend && npm install && node scripts/check-appstore.mjs` → `164/164
+checks passed` (§5.10). The first 84: Apple-state mapping (24 cases), the
+union and slack vectors (15), order-proof merge (3), claim and owner rules
+(8), verification order and the root fingerprint (9), notification
+idempotency and ordering (10), unclaimed purchases (3), session binding and
+stale JWS (7), Stripe with Apple (2), account token (3). The 80 the build
+added are listed in §5.10. The SQL vectors of §5.3 are the same boundaries;
+change both together.
 
 ### 10.3 StoreKit Testing in Xcode (`TrackerTests/Store/AppStoreSupportTests.swift`)
 
@@ -3830,3 +3889,15 @@ by D-8, D-22 and D-23.
 **Not re-run.** The Swift in §6 was not recompiled (the only code change is
 the two `SupportWords` constants, which no test reads yet), and
 `check-appstore.mjs` was not re-run (no backend file it covers changed).
+
+## Build corrections
+
+- 2026-11-22, §4.2, §4.4, §5.4, §5.7 `verify.js`, §5.10: a purchase with no token could not be claimed by a JWS older than the stored event. The claim rode on `trackerapp_apply_entitlement`, which refuses an older event, and the JWS a device was handed at the purchase is older than a notification signed after it (which order Apple's two `signedDate`s really come in was not observed here **[unverified]**; the claim no longer depends on it). Run against the handlers as listed, with the notification signed 2 s after the purchase and then the device's JWS: `200 { supporter: null }` and the row still unclaimed, and the app finishes a transaction on a 200 (C-92), so nothing posts it again. The listing's own check passed because both carried the same `signedDate`. Now `liveStore().claim` (an UPDATE that fills a NULL `did` and touches nothing else; `claimEntitlement` is its JS twin) runs when `apply` answers no row and nobody holds the row.
+- 2026-11-22, §5.7 `verify.js`: Set App Account Token is asked only when this call gave the purchase to this DID. As listed it also ran when another session's claim landed between this call's read and its write, which would put this DID's token on a purchase the other DID holds (the next notification then moves the row).
+- 2026-11-22, §5.4 `liveStore`: every failure leaves coded. As listed, a request that throws escaped uncoded, so the status endpoint would answer 500 where `stripe.js#getSupporter` answers 503 today (the root `scripts/check-referrals.mjs`, "a thrown read"), and a write that could not reach Supabase was coded as a read failure.
+- 2026-11-22, §5.5 `appstore.js`: `liveVerifiers` passes `undefined` for a missing Apple ID (library 3.1.0 refuses to build a Production verifier only for `undefined`; given `appStoreConfig`'s `null` it built one that refuses every Production notification; the endpoints never reach this, they build verifiers only when configured) and takes `roots` as a second argument for the check script. `appStoreConfig` trims its values and reads the Apple ID only from digits (`Number()` also read `1e9` and `0x10`). `V` names the library's eight statuses, not five (5 to 7 are refused without a retry, as before).
+- 2026-11-22, §5.7: the handlers follow `backend/api/moderation/report.js`, the newest endpoint: the two session endpoints set the CORS header and answer the preflight themselves, `not_configured` and a missing `Authorization` carry an `error` string, and the session check sits inside the `try`. Every status and `code` is as specified.
+- 2026-11-22, §5.2: "Run sql/025_supporters_apple.sql first" contradicted §5.11 (the backend first, then 025 the same day). The block is now `backend/env.example`'s: it gives that order, says both `APPSTORE_BUNDLE_ID` and `APPSTORE_APP_APPLE_ID` are required and where Apple posts notifications.
+- 2026-11-22, §5.3: no statement changed. Two header comments did: item 5 names the claim as the one other write, and the last line says 016 cannot be run again after 025 (run here: it stops at its first `CREATE INDEX` with 42809, and carried on past every error it changes no relation, policy or grant). Applied again for this build in PGlite 0.5.17 (PostgreSQL 18.7), owned by a non-superuser, under two grant setups (Supabase's default grants for an exposed schema; USAGE only): §5.3's outcomes held in both, the view and `isActiveNow` agreed on 14 vectors read in one transaction, and the SQL function and `mergeEntitlement` agreed after each of 600 random events.
+- 2026-11-22, §5.10, §10.2: the built script runs 164 checks (145 without the Apple library), the listed 84 unchanged and 80 added; its last group needs the library, so "no Apple library" holds for the rest only.
+- 2026-11-22, §4.1, §5.5 (confirmed, not changed): with library 3.1.0 and a certificate chain made in the check script, the Production verifier answers `INVALID_ENVIRONMENT` to a Sandbox transaction and `INVALID_APP_IDENTIFIER` to a Sandbox notification, as §4.1 says. The embedded root is byte for byte Apple's download of 2026-11-22 (583 bytes, SHA-256 `63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179`); apple.com's certificate page prints no fingerprint to compare it with.
