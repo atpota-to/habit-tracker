@@ -20,8 +20,12 @@ five things only the native app has:
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
 
-**Status (2026-10-20): specs only. No Swift code has been written yet.** The
-specs were written from the web app's source in full, then each one was
+**Status (2026-11-22): specs only. No Swift code has been written yet.** The
+specs follow the web app at `71efad6` (main after PR #164, 2026-11-02). They
+were first written from the source at `80b1978` (2026-10-19) and brought up
+to `71efad6` on 2026-11-22: every spec ends with an update log saying what
+changed, which web files it now follows, and which vectors were recomputed.
+The first pass: the specs were written from the web app's source in full, then each one was
 checked against that source (and against Apple's documentation for the
 research files) and corrected in place: about 5,600 claims checked and about
 250 corrections. 24 and 25, written the same day for the owner's two
@@ -39,7 +43,10 @@ checked, 79 corrections. Every spec ends with its own verification log.
 2. Read this file's [Mac setup](#mac-setup) and do Phase 0.
 3. Take the first unchecked item in the [build plan](#build-plan). Each item
    names the spec sections it builds from; read those sections and the JS they
-   cite before writing Swift. The JS is the ground truth for behaviour, except
+   cite before writing Swift. The JS is the ground truth for behaviour (at `71efad6`; if main
+   has moved on, run `git diff 71efad6 main -- <the files the section
+   cites>` first and carry any change into the spec, as the 2026-11-22
+   update did), except
    where 00 §7 or §8 records a deliberate deviation (for example C-12, C-43,
    C-45, C-60, I-41(a)); the artboards (`docs/design/artboards/png/`) are the
    ground truth for looks.
@@ -302,9 +309,10 @@ needs no Swift and can land in any session, in any order.
     `@Test` in `TrackerKitTests`, `Tracker/App/TrackerApp.swift` (`@main`),
     `TrackerWidgets/TrackerWidgetsBundle.swift`, and one file each in
     `TrackerTests/` and `TrackerUITests/`.
-  - Both asset catalogs: the app's `AppIcon` (a placeholder), `AccentColor`
-    and `LaunchBackground`; the widget's `WidgetBackground`, `AccentColor`
-    and `Paper` (00 §4.3–4.4).
+  - Both asset catalogs: the app's `AppIcon` (rendered at 1024 from the
+    web's `scripts/icons/icon-apple.svg`, 10 §3.6), `AccentColor` and
+    `LaunchBackground` (the page colour per appearance, I-50); the widget's
+    `WidgetBackground`, `AccentColor` and `Paper` (00 §4.3–4.4).
   - Run `ios/Tools/export-trackerkit-data.mjs` (S0.4) before the first build,
     because the package declares resource folders that must exist (§1.2).
   - Then `cd ios && xcodegen generate`, build, and commit the generated
@@ -318,6 +326,9 @@ needs no Swift and can land in any session, in any order.
 - [ ] **S0.5** Backend: `NATIVE_REDIRECT_URIS` and its tests (03 §2.5,
   §5.15), reading every `tracker://` there as `to.atpota.tracker://` (C-15;
   `env.example`: `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`).
+  `callback.js`'s error redirects build on the `withError` it has had since
+  P6.19; `check-native-auth.mjs` includes the `?signin=` and form-encoded
+  Location rows (03 §5.15).
   Check with `cd backend && npm install && node scripts/check-native-auth.mjs`.
   The owner deploys it (a Vercel environment variable); it is needed only
   before A4.4.
@@ -351,7 +362,8 @@ needs no Swift and can land in any session, in any order.
   01 §6.5–6.6, §6.10, 04 §5.1, 06 §5.1).
 - [ ] **K1.2** Model: `JSONValue`, lenses, `RepoRecord`, `RecordPatch`,
   enums, defs, records, kinds, spaces, collections, and
-  `Util/Core/JSCoercion.swift`, which needs `JSONValue` (00 §3.1–3.4; 01 §4).
+  `Util/Core/JSCoercion.swift`, which needs `JSONValue`, and `AppInfo`
+  (00 §3.1–3.4; 01 §4, §4.17).
   Add lexicon round-trip tests (01 §6, C-51).
 - [ ] **K1.3** Ids and scale: SHA-256, base32, TID, deterministic rkeys,
   `Scale`, and `SpaceURI` (the URI functions only) (01 §3.3–3.5,
@@ -375,18 +387,23 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   planner (04; 03's local reminders).
 - [ ] **K2.4** Leveling, time and clock, datasets, projects, games, journal (04).
 - [ ] **K2.5** Tracker drafts, forms, settings, the spec parser, presets,
-  glyphs (05).
+  glyphs; `TrackerPage`'s `missingState` and `remoteReadFailure` and
+  `OwnRecords` (05 §2.5.8, §2.36), which K2.8 needs.
 - [ ] **K2.6** The Home model, boards, tiles, charts, dashboards, one-tap,
-  quick log, guardrails (05).
+  quick log, guardrails (05). `HomeModel.rankLine` needs 06's
+  `Groups.gapWords` (C-108): port `Groups` from K2.8 first.
 - [ ] **K2.7** Connections, export, folders, images, emoji search, first run,
-  landing, You (05).
+  the landing (now the board's tiles only), You, Agent instructions (space
+  trackers left out) (05).
 - [ ] **K2.8** Social: feed, friends, groups, spaces, challenges, engagement,
-  moderation, notifications, profile, referrals, rich text, share, OG,
-  permalinks (06).
+  moderation, notifications, profile, referrals, rich text, share, OG and
+  `AppLinks.shareDestination`, permalinks (06). `FriendsFeed` and
+  `Engagement` read 05's `OwnRecordsState`.
 - [ ] **K2.9** The screen specs' TrackerKit halves (10 §13, 11 §16, 12 §13,
   13 §20): `GatePhase`, `SyncWords`, `Paths`/`RouteParser`, `OverlayQueue`,
   `KeyboardRules`, `Theme`, `CheckinFlowEngine`, `ChartGeometry`,
-  `A11yText`, `StepValue` and the rest, at 00 §4.1's paths with 00 §4.6's
+  `A11yText`, `StepValue`, `PageTransition`, `publicPageOf`, `LoadNotice`
+  and the rest, at 00 §4.1's paths with 00 §4.6's
   suites. The store-backed models (`LevelingModel`, `Store/Social/*`) come
   after K3.5.
 - [ ] **K2.10** The Health opt-in core (25 §2, §9.4, §9.6; 20 §4, §9, §11):
@@ -402,11 +419,18 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 
 - [ ] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
   state machine, the repo agent, the PostgREST AppView client, public
-  Bluesky, the identity resolver (03 §3), with fake-HTTP tests (03 §5).
-- [ ] **K3.2** Services and `LiveStoreServices` (03 §3).
-- [ ] **K3.3** Store foundations: leaf stores, the outbox and its JSONL log,
-  snapshots, the pure store logic including `LeakRule` (02 §4 steps 1–5).
-- [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7).
+  Bluesky, the identity resolver (its errors keep the HTTP status, C-107),
+  `CallbackQuery` (03 §3), with fake-HTTP tests (03 §5).
+- [ ] **K3.2** Services and `LiveStoreServices` (03 §3): every social read
+  takes `onError:` and `localOutgoing:`, and block reads fail closed (C-99).
+- [ ] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
+  `actionTTL` and `hold`, `SyncStatus.waited`, `CelebrationCenter.retract`),
+  the outbox and its JSONL log, snapshots, the pure store logic including
+  `LeakRule` (02 §4 steps 1–5).
+- [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
+  with the `noAccount` guard first in every mutation, refused writes and the
+  one dropped-write toast, `retrying`, the early preferences publish, and
+  `loadFacts`, `ownRecords` and `ownBlockRead` (00 §3.18, C-97 to C-100).
 - [ ] **K3.5** Trackers, projects, folders, challenges, social, dashboards,
   singletons, check-ins (02 §4 steps 8–10).
 - [ ] **K3.6** Spaces, connections, auto-share, notifications (02 §4 steps
@@ -438,8 +462,11 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 - [ ] **A4.3** The app:
   - `TrackerApp` and `AppContainer` (00 §3.15, C-41).
   - The gate, the phone `TabView` and iPad `NavigationSplitView`, the router
-    and deep links (00 §3.14), toasts, sync status, the running-clock
-    accessory, theme (11 §1–2).
+    and deep links (00 §3.14; every received URL per C-96), toasts (C-105),
+    sync status, the running-clock accessory, theme (11 §1–2).
+  - Each page's own loading shape (`BootPlaces`), `LoadErrorCenter` and
+    `LoadRetry`, focus back to the opener (`RouteFocus`), `RecordUriState`,
+    and 10 §5.5's motion through `PageTransition` (11 §2.1, §2.16–2.18).
   - The app glue (02 §3.9, 02 §4 step 14): connectivity, foreground resync,
     boot and sign-out.
   - The `to.atpota.tracker.refresh` background task
@@ -449,7 +476,9 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
     iOS counterpart of `scripts/preview/shoot.mjs`, which every screen
     comparison uses.
 - [ ] **A4.4** Sign in, create an account, the landing, not found, and the
-  Keychain token store (11 §10–12; 03 §3). Needs S0.5 deployed.
+  Keychain token store (11 §10–12; 03 §3). Needs S0.5 deployed. The landing
+  is a board of real tiles since P7.5, so it also needs K2.7's
+  `LandingModel` and A4.2's `Tile`.
 
 ### Phase 5 · Screens
 
@@ -458,7 +487,8 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 - [ ] **A5.3** Check-ins, one check-in's setup, local reminders (11 §6–7).
 - [ ] **A5.4** The log sheet and the journal composer (11 §8).
 - [ ] **A5.5** First run (11 §9).
-- [ ] **A5.6** Trackers list, folders, board (12 §2–4, without §4.6).
+- [ ] **A5.6** Trackers list, folders, board (12 §2–4, without §4.6). Build
+  12 §1.5's shared cards first (`LoadNotice`, `MissingRecordView`).
 - [ ] **A5.7** Custom boards and charts (12 §5–6).
 - [ ] **A5.8** A tracker's page, the iPad board inspector, each substrate's
   parts, someone else's tracker (12 §4.6, §7–9).
@@ -470,13 +500,15 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   (13 §6–9).
 - [ ] **A5.14** You, achievements, edit profile (13 §10, §13, §15).
 - [ ] **A5.15** Settings and its sheets, invites and referrals, private
-  spaces, blocked accounts (13 §11–12, §14, §16–17). Until N6.5 the Support
+  spaces, blocked accounts, Agent access (I-39) (13 §11–12, §14, §16–17). Until N6.5 the Support
   row shows only to existing supporters, read-only (C-93); the Apple Health
   row and screen come with N6.3b.
 - [ ] **A5.16** The signed-out public pages (D-22, 00 §8 I-3): the router's
-  public routes, `PublicBar` and Back on a cold visit (11), then the
-  read-only variants of a tracker and its history (12) and of a profile, a
-  challenge and a check-in (13). Reached only through a link the app
+  public routes, `PublicBar` and Back on a cold visit (11 §2.15, C-102), then
+  the read-only variants of a tracker and its history (12 §9.4) and of a
+  profile, a challenge and a check-in (13 §1.5), with 10's read-only
+  primitive forms (FeedCard's figures); public pages carry no App Intents
+  entity (21 §9). Reached only through a link the app
   receives, so it waits for I-7's universal links to matter; drop it if the
   owner keeps iOS sign-in-first. After A5.8, A5.12 and A5.13.
 
@@ -490,7 +522,8 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
     (11 §14).
   - The Live Activity for the running timer (21 §11).
 - [ ] **N6.2** App Intents and entities, App Shortcuts and Siri phrases,
-  Spotlight, onscreen awareness, the focus filter (21 §5–9, §12–15).
+  Spotlight, onscreen awareness, the focus filter (21 §5–9, §12–15),
+  including signed out (C-97, I-53) and the sign-out clean-up (C-103).
 - [ ] **N6.3a** The HealthKit engine behind `HealthGate`: authorization,
   Health to tracker, tracker to Health, the sync engine and background
   delivery (20 §2–9, §11), reading only on `.read`, saving only on `.save`,
@@ -528,7 +561,9 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 ### Phase 7 · Finish
 
 - [ ] **F7.1** Accessibility: a VoiceOver pass, the largest Dynamic Type
-  sizes, `performAccessibilityAudit` on every screen, reduced motion
+  sizes, `performAccessibilityAudit` on every screen, reduced motion, and the
+  web's P7.3 rules as 10 §8 maps them (names start with their visible words,
+  nothing drawn over a focused control, focus after sheets and steps)
   (10 §8, §11).
 - [ ] **F7.2** Shots of every screen on iPhone and iPad in light and dark,
   compared with the artboards. Also the offline, "coming online" (AppView
@@ -580,6 +615,11 @@ I-3 (D-22), I-4 (D-23) and I-34. These change the most:
 - **I-3 Signed-out public pages** (D-22). The owner chose read-only public
   pages for the web; the port follows (A5.16) unless you want iOS to stay
   sign-in-first.
+- **I-39 Agent access on iOS.** The web's Settings has it now, so the
+  default changed to building it in v1 (Settings only).
+- **I-50 to I-53**, raised by the 2026-11-22 update: the launch screen's
+  colour, the web's two taglines, which tapped fields take focus, and the
+  iOS-only signed-out words for Siri.
 - **I-25 The tab bar.** Default: the native iOS 27 glass tab bar and
   toolbars, with Concept D's flat look for the content.
 
@@ -643,4 +683,23 @@ Things the research could not confirm without Xcode. Each spec's
     I-49, C-83 to C-95, pitfalls 41 and 42, §4.7 for the backend, SQL and
     web files) and into this plan (S0.7, K2.10, K3.7, K3.8, N6.3a, N6.3b,
     N6.5, F7.3, F7.4).
+- 2026-11-22 (Linux cloud session, no Xcode), the specs brought up to the
+  web at `71efad6`:
+  - The web had moved 73 commits since `80b1978` (PRs #158 to #164: P6.18's
+    states, P6.19's signed-out public pages and sign-in nonce, P7.1 to P7.5,
+    the boot shapes, the landing as a board, the launch update gate).
+    Lexicons and SQL had not changed.
+  - Every spec was diffed against the web files it cites and updated in
+    place, copy verbatim; changed vectors were recomputed with Node 22
+    against `71efad6`, and new ones added for the new pure functions. Each
+    spec's update log lists what it checked and what it could not (no Swift
+    was compiled; no screen was shot).
+  - Folded into `00-conventions.md`: §3.12, §3.14, a new §3.18, §4's new
+    files and suites, §5's renames, C-96 to C-108, and §8 (I-1, I-3, I-4,
+    I-34 to I-37 settled by the owner's web decisions; I-39's default
+    changed; I-50 to I-53 raised). This plan gained A5.16 and the scope
+    notes above.
+  - Not ported, by design: the service-worker update gate, the View
+    Transitions API (its kinds are mapped to native navigation), the
+    iOS-PWA viewport fix, the preview harness's axe tooling.
   - No Swift code in `ios/` yet.

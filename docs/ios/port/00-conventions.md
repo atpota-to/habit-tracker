@@ -2607,3 +2607,17 @@ a correction, or rejected, one line each:
 - §6.3's import rule for StoreKit and HealthKitUI is derived from 24 §7 ("the one StoreKit owner"), 24 §8.2 (`manageSubscriptionsSheet` on the sheet), pitfall 41 and 25 §9.7.
 - The earlier note above naming `health.syncHere` as a `UserDefaults` key is superseded by C-88; 25 moved it into `health-device.json` because `UserDefaults` is backed up.
 - §1.1's "`scripts/` is not changed by the port" now says Swift port: S0.7 is a web change and adds a `sources` case to `scripts/check-referrals.mjs` (24 §5.9).
+
+**The 2026-11-22 update (web `80b1978` → `71efad6`).** Nine passes brought
+01 to 25 up to the web, each over the web files its spec cites; their
+reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
+§8). Applied with a correction, or ruled between specs, one line each:
+
+- Back on a cold public page: 10 §6.2 (a back row, nothing under the page) and 13 §1.2 (no stack) disagreed with 11 §2.15 and 12 (the owner's profile built under the page); ruled for 11 (C-102), and 10 and 13 were edited to match.
+- 11 §2.16 first said 12's screens use `LoadRetry`; the web has two retry paths (`useLoadRetry` for 11's screens, `MissingRecord.jsx`'s own `TryAgainButton` for a tracker's page), so both stay (C-98) and 11 was corrected.
+- 03's `ReadFailed` closure type became `ReadErrorHandler`, since 13 owns a `ReadFailed` view.
+- 13's `FOLLOWS_UNKNOWN`/`FOLLOW_WAITS` follow 06's camelCase members; 13's two new view models take the `…ViewModel` suffix; `LoadRetry` keeps its name as a shared helper (§3.18).
+- 05 asked for a `loadFacts` convenience and 03 and 13 call `ownBlockRead()` with no home: both now sit on `TrackerStore` (02 §3.4, C-99).
+- 05 reported 10's level-card label as "340 XP to level 10"; by the time 10's pass ended it already read "Level 9, Committed. 340 XP to 10." as the web does, so nothing changed.
+- 13 asked that 03 give `onError:` to nine more reads; 03 already gives it to all of them.
+- I-2 counts four edits to name the app, not three: the backend's `client_name` names it too (03 §2.4.11).

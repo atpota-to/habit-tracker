@@ -126,12 +126,12 @@ ios/Tracker/Screens/
   Moderation/    ReportSheet.swift, ReportItems.swift, BlockWithUndo.swift
   Achievements/  AchievementsView.swift
   You/           YouView.swift, EditProfileView.swift, ProfileDraftModel.swift, BadgeIcon.swift, SupporterBadge.swift,
-                 YouFollowsModel.swift (useYouFollows), LoadFailed.swift (§1.4)
+                 YouFollowsViewModel.swift (useYouFollows), LoadFailed.swift (§1.4)
   Settings/      SettingsView.swift, SettingsRows.swift, SettingsRowsModel.swift, ChoiceSheet.swift,
                  PauseCheckinsSheet.swift, SupportSheet.swift, YourDataSheet.swift, SignOutSection.swift,
                  BlockedAccountsView.swift, PrivateSpacesView.swift, SpaceSettingsModel.swift,
                  InvitesView.swift, ReferralStatsModel.swift, ReferralSheet.swift, ReferralInviteModel.swift,
-                 AgentSheet.swift (+ AgentSheetModel, §12.11), NotLoadedNote.swift (§1.4)
+                 AgentSheet.swift (+ AgentSheetViewModel, §12.11), NotLoadedNote.swift (§1.4)
 ```
 
 `ReferralPromptCard` (the first-run card form of the referral question) lives
@@ -3590,7 +3590,7 @@ badge (file 11 §2.3).
    backend's status (`SupportModel.isSupporter`) or the public supporters
    table (`SupporterCache.isSupporter(did)`), whichever knows first.
 2. **The sync line** (the sync pill on its own line, nothing while synced).
-3. **Followers and following** (`YouFollowsModel`, port of
+3. **Followers and following** (`YouFollowsViewModel`, port of
    `useYouFollows`; the web shipped them, §19.1 item 10, spec §10.13): two
    count links in the meta row, D15's counts style with 44 pt targets,
    about 17 pt under the handle on a phone: `**{n}** followers` →
@@ -4403,7 +4403,7 @@ Per section:
   §10.5, §10.24 and data-map §5.7.
 - **§1.1**: new files `Friends/ReadFailed`, `FeedSkeleton`,
   `UnresolvedLink`, `OlderPager`; `Groups/ChallengeLine`, `OwnUnknown`;
-  `You/YouFollowsModel`, `LoadFailed`; `Settings/AgentSheet`,
+  `You/YouFollowsViewModel`, `LoadFailed`; `Settings/AgentSheet`,
   `NotLoadedNote`.
 - **§1.2**: Notifications' web back now `useYouBack('you')`; record
   permalinks hand 11's `RecordUriState` (`useRecordUriState` over
