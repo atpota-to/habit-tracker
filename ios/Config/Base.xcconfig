@@ -1,0 +1,47 @@
+// Config/Base.xcconfig: every TRACKER_* value with its default (00 §1.4).
+// Debug.xcconfig and Release.xcconfig include this file, then Local.xcconfig
+// when it exists (gitignored: one per developer, and CI writes its own).
+// The app's Info.plist carries these values (project.yml) and AppConfig reads
+// them; an empty value reads as "not set".
+//
+// Two slashes start a comment in an xcconfig, so a URL is written with an
+// empty $() between them: https:/$()/backend.example.com
+
+// The name on the Home Screen and the one Siri says. "Tracker" until the app
+// has a name (00 I-2).
+TRACKER_DISPLAY_NAME = Tracker
+
+// The BFF's origin, the web's VITE_BACKEND_URL. Empty: sign-in says it is not
+// set up.
+TRACKER_BACKEND_URL =
+
+// The AppView, the web's VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY. Empty:
+// the social parts stay dark.
+TRACKER_SUPABASE_URL =
+TRACKER_SUPABASE_ANON_KEY =
+
+// The web app's deployed origin (the backend's FRONTEND_URL), for share links.
+// A Release build fails while this is empty (the "Check web origin" script).
+TRACKER_WEB_APP_URL =
+
+// The web app's host alone. Nothing reads it until associated domains are
+// added (00 I-7).
+TRACKER_WEB_HOST =
+
+// The terms and the privacy policy the Support sheet links to (24 §9.2). The
+// terms default to Apple's standard EULA (00 I-48). A Release build fails
+// while the privacy policy is empty (the "Check privacy policy" script).
+TRACKER_TERMS_URL = https:/$()/www.apple.com/legal/internet-services/itunes/dev/stdeula/
+TRACKER_PRIVACY_POLICY_URL =
+
+// Where the BFF sends the browser back after sign-in. The backend must list
+// the same value in NATIVE_REDIRECT_URIS (00 §2).
+TRACKER_OAUTH_CALLBACK_URL = to.atpota.tracker:/$()/oauth/callback
+
+// The commit and the build time (Unix seconds; 0 means not set), set by CI.
+TRACKER_COMMIT = dev
+TRACKER_BUILD_TIMESTAMP = 0
+
+// The signing team. Empty here on purpose: set it in Local.xcconfig, and
+// never commit a team you do not own.
+DEVELOPMENT_TEAM =

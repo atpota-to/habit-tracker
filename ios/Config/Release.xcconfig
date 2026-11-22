@@ -1,0 +1,3 @@
+// Config/Release.xcconfig: the project's Release configuration (project.yml configFiles).
+#include "Base.xcconfig"
+#include? "Local.xcconfig"

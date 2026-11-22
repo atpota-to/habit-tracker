@@ -1,0 +1,23 @@
+// Copy this file to Local.xcconfig (gitignored) and set what you have. Each
+// line here overrides the default in Base.xcconfig; a line left commented out
+// keeps that default. Never commit Local.xcconfig.
+//
+// Two slashes start a comment in an xcconfig, so write a URL with an empty
+// $() between them: https:/$()/backend.example.com
+
+// The same value as the web's VITE_BACKEND_URL.
+// TRACKER_BACKEND_URL = https:/$()/backend.example.com
+
+// The same values as the web's VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.
+// TRACKER_SUPABASE_URL = https:/$()/your-project.supabase.co
+// TRACKER_SUPABASE_ANON_KEY = your-anon-key
+
+// The web app's deployed origin (the backend's FRONTEND_URL). A Release build
+// fails without it.
+// TRACKER_WEB_APP_URL = https:/$()/app.example.com
+
+// The privacy policy page. A Release build fails without it.
+// TRACKER_PRIVACY_POLICY_URL = https:/$()/app.example.com/privacy
+
+// Your Apple developer team id, which a build for a device needs.
+// DEVELOPMENT_TEAM = ABCDE12345

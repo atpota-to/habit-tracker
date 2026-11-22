@@ -1,0 +1,3 @@
+// Config/Debug.xcconfig: the project's Debug configuration (project.yml configFiles).
+#include "Base.xcconfig"
+#include? "Local.xcconfig"

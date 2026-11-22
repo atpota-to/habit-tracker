@@ -360,6 +360,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker.widgets
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Tracker Widgets
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
         SKIP_INSTALL: YES
 
@@ -2533,3 +2534,9 @@ and 1 MB (§6.10). The web's launch update gate and "Updating the app"
 counterpart here (the App Store updates the app; the native tab bar is
 system chrome). Nothing in this file quotes app copy, `notEncrypted` or
 the app's name.
+
+---
+
+## Build corrections
+
+- 2026-11-22, §4.3: the widget target's settings gain `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor`. XcodeGen 2.46.0 does not set it for an app extension, so the generated widget target left its `AccentColor` colour set unused; 00 §4.4 says the generated widget target sets it, and §4.4's hand-written project does.
