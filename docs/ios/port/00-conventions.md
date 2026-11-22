@@ -2127,30 +2127,49 @@ answered in §7 and not repeated here.
 resolves; their entries now state the decision. The questions the two specs
 raised are I-42 to I-46 (25) and I-47 to I-49 (24).
 
+**Settled since by the owner's web decisions (2026-10-20), carried into the
+port on 2026-11-22: I-1 (D-8), I-3 (D-22), I-4 (D-23) and I-34 (the web
+shipped its words).** The owner decided these for the web app; the port
+follows each one so the two apps stay the same, and each entry says what that
+means on iOS. I-3 is the one where iOS adds something of its own (how a
+signed-out visitor reaches a page), so the owner may still rule differently
+for iOS.
+
 **Copy, identity, accounts**
 
-- **I-1 (D-8) The not-encrypted sentence.** Options: the shipped constant
-  ("A space limits who can ask for the data — it is not encryption. Your PDS,
-  and any app you sign in to, can still read it.") or D-8's proposal ("A space
-  limits who can ask for the data. It isn't encrypted: the server that hosts
-  your account, and any app you sign in to, can still read it."). **Default:
-  the shipped constant verbatim (`SpaceCopy.notEncrypted`), one constant every
-  surface reads; switch both apps together when decided.** Touches 01, 10, 11,
-  12, 13, 20 §8.
+- **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
+  `SpaceCopy.notEncrypted` is "A space limits who can ask for the data. It
+  isn’t encrypted: the server that hosts your account, and any app you sign
+  in to, can still read it." (byte for byte `src/constants/spaces.js`, curly
+  apostrophe), one constant every surface reads. Touches 01, 10, 11, 12, 13,
+  20 §8, 25.
 - **I-2 (D-14) App name.** Options: a name now, or keep the working title.
-  **Default: `CFBundleDisplayName` = `$(TRACKER_DISPLAY_NAME)` = "Tracker";
-  every web "[App name]" reads one constant from the bundle display name; Siri
-  phrases use `\(.applicationName)`.** Touches 10, 11, 13, 21 §16.4, 23.
-- **I-3 (D-22) Signed-out visitors on a shared link.** Options: sign in first;
-  read-only public pages for profile, tracker, challenge, activity; only the
-  challenge page public. **Default: sign in first (today's behaviour); the
-  router keeps the target across sign-in, and `RouteParser` already resolves
-  those routes so option 2 can be added without route changes.** Touches 11,
-  13, 06.
-- **I-4 (D-23) What referral rewards promise.** Options: only what exists;
-  build what the rungs unlock; drop the ladder. **Default: only what exists
-  (referral XP, recruiter/evangelist/ambassador badges, tier name); no scheme
-  or perk rungs.** Touches 03, 06, 13.
+  **Default: the web now names the app in one file, `src/constants/app.js`
+  (`APP_NAME = '[App name]'`, `APP_SHORT_NAME`, `APP_TAGLINE`,
+  `APP_DESCRIPTION`), and the port mirrors it in one enum, `AppInfo`
+  (01, `Model/AppInfo.swift`): every string that names the app, the share
+  text and the link cards read `AppInfo.name`, so they match the web byte for
+  byte. `CFBundleDisplayName` stays `$(TRACKER_DISPLAY_NAME)` = "Tracker",
+  the label under the icon, where a bracketed placeholder would be all a
+  tester sees; Siri phrases use `\(.applicationName)`. Naming the app is then
+  three edits: `app.js`, `AppInfo.swift` and `TRACKER_DISPLAY_NAME`.**
+  Touches 01, 06, 10, 11, 13, 21 §16.4, 23.
+- **I-3 (D-22) Signed-out visitors on a shared link. SETTLED for the web
+  (D-22 decided 2026-10-20: read-only public pages, built in P6.19); the port
+  follows it.** Signed out, a profile and its tabs, a tracker and its
+  history, a challenge and a check-in render read only under the `PublicBar`
+  (Sign in, Create an account), with nothing that writes: the store refuses
+  every mutation with no account (02, `noAccount`) and each screen drops its
+  controls on `\.isSignedOut` (11). Everything else shows the sign-in, which
+  returns to the page. On iOS a signed-out visitor reaches these pages only
+  through a link the app receives, so they matter once universal links exist
+  (I-7); they are built after the signed-in screens (README A5.16). If the
+  owner would rather iOS stay sign-in-first, drop A5.16: nothing else depends
+  on it. Touches 02, 06, 11, 12, 13.
+- **I-4 (D-23) What referral rewards promise. SETTLED (D-23 decided
+  2026-10-20): only what exists** (referral XP, the recruiter, evangelist and
+  ambassador badges, the tier name); no scheme or perk rungs until something
+  real is behind them. Touches 03, 06, 13.
 - **I-5 Reminder copy on iOS.** Options for the privacy sentence: 11's
   "Reminders are set on this device. Their times stay here." or the web's
   server sentence; for the notification: the web push copy (title "Time for
@@ -2186,7 +2205,18 @@ raised are I-42 to I-46 (25) and I-47 to I-49 (24).
 - **I-10 Callback hardening.** Options: `?session=&did=` in the custom-scheme
   redirect (ASWebAuthenticationSession hands it only to the app); a one-time
   `code` exchanged at `POST /oauth/native/exchange`. **Default: `?session=`
-  for v1; the exchange is a later backend change.** Touches 03.
+  for v1; the exchange is a later backend change.** Since P6.19 the web takes
+  a returned session only with a one-time `?signin=` nonce the browser wrote
+  before it left (`oauth-client-backend.js#claimPendingSignIn`), because a
+  shared link carrying `?session=&did=` used to sign its visitor into that
+  account. The port needs no nonce for the same protection: it registers no
+  URL type (C-15), so only the `ASWebAuthenticationSession` that started the
+  sign-in receives the callback, and every other URL the app receives (a
+  universal link, a user activity) has `session`, `did`, `signin` and
+  `error` stripped unread (03 §2.5). `isAllowedNativeRedirect` also refuses
+  any query on the native redirect, so a nonce could not ride it without a
+  backend change. What neither covers is the token in a redirect log, which
+  is what the `code` exchange is for. Touches 03.
 - **I-11 Custom AppView and PLC overrides in iOS Settings.** Options: expose;
   keep them KV-only. **Default: not exposed (keys honoured for debugging).**
   Touches 03, 13.

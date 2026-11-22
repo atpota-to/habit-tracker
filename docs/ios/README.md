@@ -473,6 +473,12 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   spaces, blocked accounts (13 §11–12, §14, §16–17). Until N6.5 the Support
   row shows only to existing supporters, read-only (C-93); the Apple Health
   row and screen come with N6.3b.
+- [ ] **A5.16** The signed-out public pages (D-22, 00 §8 I-3): the router's
+  public routes, `PublicBar` and Back on a cold visit (11), then the
+  read-only variants of a tracker and its history (12) and of a profile, a
+  challenge and a check-in (13). Reached only through a link the app
+  receives, so it waits for I-7's universal links to matter; drop it if the
+  owner keeps iOS sign-in-first. After A5.8, A5.12 and A5.13.
 
 ### Phase 6 · Native only
 
@@ -547,7 +553,8 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 
 `00-conventions.md` §8 lists 49 (I-1 to I-49), each with options and the
 default the build uses until you answer; I-6 and I-12 were decided on
-2026-10-20. These change the most:
+2026-10-20, and the owner's web decisions of the same day settled I-1 (D-8),
+I-3 (D-22), I-4 (D-23) and I-34. These change the most:
 
 - **I-12 (decided 2026-10-20) Apple Health: a clear opt-in flow (25).**
   Figures from Apple Health stay on the device unless you copy a tracker's
@@ -567,8 +574,12 @@ default the build uses until you answer; I-6 and I-12 were decided on
   link).
 - **I-17 Which Apple Intelligence features ship.** Default: only opt-in
   suggestions, nothing that needs a new artboard.
-- **I-2 The app name** (D-14) and **I-1 the not-encrypted sentence** (D-8),
-  both open on the web too.
+- **I-2 The app name** (D-14), still open on the web too. The web names the
+  app in one file (`src/constants/app.js`); the port mirrors it in
+  `AppInfo`.
+- **I-3 Signed-out public pages** (D-22). The owner chose read-only public
+  pages for the web; the port follows (A5.16) unless you want iOS to stay
+  sign-in-first.
 - **I-25 The tab bar.** Default: the native iOS 27 glass tab bar and
   toolbars, with Concept D's flat look for the content.
 
