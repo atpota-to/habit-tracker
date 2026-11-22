@@ -67,6 +67,7 @@ ios/Tracker/
     AppRouter.swift             @Observable: selected tab, one NavigationPath per tab, presented flow,
                                 open*() movers callable from any code (was nav.js movers + RouterBridge)
     AppRoute.swift              enum AppRoute + enum FlowRoute; DeepLink → (tab, [AppRoute], FlowRoute?)
+    RecordRoute.swift           a record permalink's view: RecordUriState (§2.2) + recordTarget (port of RecordRoute.jsx)
     PhoneShell.swift            TabView (4 tabs) + running-clock accessory
     PadShell.swift              NavigationSplitView: custom sidebar + detail stacks
     AppSidebar.swift            brand · 4 places · New tracker · next check-in · account · sync
@@ -157,7 +158,12 @@ the DesignSystem port file; this file only says how the screens use them.
   = `openProfile(did, tab:, hint: actor)`, `closeSheet` = `goBack`).
   `openCheckinDone` replaces by default (`replace: true`); `openProfile`'s
   `hint` (`{ handle, displayName, avatar }`) and `openActivity`'s `item` ride
-  along so the header paints at once. Every mover returns `false` before the
+  along so the header paints at once. `openTracker(uri, replace:, suffix:,
+  madeToast: Int? = nil)` carries the "made" toast's id (New tracker,
+  Duplicate, Track this too; the web's `madeState(toast)` in the
+  navigation's state) as a one-shot `RouteHints` entry keyed by the URI, so
+  the tracker's page can take that toast down if it then says the tracker
+  wasn't saved (12 §1.2). Every mover returns `false` before the
   router exists (web `go()`), so a store callback at launch is a no-op. A
   mover sets the tab that
   `tabForPath` (TrackerKit) names for the destination, then appends to that
@@ -432,8 +438,9 @@ logo animation, so the boot view follows seamlessly.
 | `/sign-in`, `/create-account` while signed in | redirect | Home |
 | anything else | NotFound | `.notFound(path)` |
 
-`tabForPath(path, me:)` (TrackerKit, exact port) decides the tab for a deep
-link and the sidebar's current item: `/` home; `/trackers…` trackers except
+`tabForPath(path, me:)` (TrackerKit, exact port; `me` is `RouteParser.Me {
+did: String?, handle: String? }`, the web's DID-or-`{ did, handle }`)
+decides the tab for a deep link and the sidebar's current item: `/` home; `/trackers…` trackers except
 `/trackers/new…` (a flow, nil); `/check-in…` nil; `/friends`, `/challenge`,
 `/activity` friends; `/check-ins`, `/settings`, `/notifications`,
 `/achievements`, `/leaderboard` you; `/space/…` friends for a challenge or
@@ -468,7 +475,44 @@ public screen at an address, mirroring this table and `recordTarget`.
 `…/abc/history` · `…/abc/log` → tracker with that suffix · `…/abc/edit/goal`
 → settings, section `goal` · `…/abc/zzz` → not found · a folder → redirect
 `/trackers?group=folder` · `…/entry/abc` → activity · `…/challenge/abc/x` (a
-suffix on a challenge) → not found.
+suffix on a challenge) → not found (unchanged at HEAD).
+
+**`RecordUriState`** (owner 11; port of `hooks/useRecordUri.js#useRecordUriState`
+over `useResolvedDid.js#useResolvedActor`, P6.18). The record route hands
+every record screen (a tracker and its settings, 12; a challenge and an
+activity, 13) the record's at:// URI and why there is none yet, so a handle
+that doesn't resolve is said instead of loading for ever:
+
+```swift
+// App/RecordRoute.swift (app): the record permalink's view, the port of RecordRoute.jsx
+struct RecordUriState {
+    enum Status: Sendable, Equatable { case ready, resolving, missing, offline, failed }
+    var uri: String?
+    var status: Status
+    var retry: @MainActor () -> Void           // asks the lookup again (after .failed)
+}
+```
+
+- The `/space/…` form: every part is a DID or a key already, so nothing
+  resolves: `uri` is the space-form URI (06's `SpaceURI`), `status` `.ready`,
+  or `.missing` when a part is absent.
+- `/profile/:actor/…`: the actor trimmed, one leading `@` dropped; empty →
+  `.missing`; a DID, or a handle already resolved this session (a session
+  cache keyed by the lower-cased handle; one lookup in flight is shared by
+  every asker) → `.ready` at once; offline → `.offline` (no lookup; it
+  resolves once back online, when the lookup runs again); else `.resolving`
+  while 03's `IdentityResolver` resolves the handle, then `.ready` with a
+  DID, `.missing` when it answered without one or with a "no such handle"
+  (the web's `remoteReadFailure(e) == .missing`, 05), `.offline` when the
+  device went offline meanwhile, `.failed` when it didn't answer.
+- `uri` is `at://{did}/{nsid}/{rkey}` once the DID is known; `status` is
+  `.ready` with a URI, `.missing` when the actor resolved but the URI can't
+  be built, else the lookup's status.
+
+`.resolving` shows the screen's loading state; `.missing` (`No account has
+that handle`, spec §10.5), `.offline` and `.failed` show the screen's
+unresolved-link state (12 §7.1, 13's `UnresolvedLink`), `.failed` with Try
+again → `retry()`.
 
 Path builders (`trackerPath`, `checkinPath`, `checkinDonePath`,
 `checkinSetupPath`, `profilePath`, `activityPath`, `challengePath`, constants
@@ -481,7 +525,9 @@ Also port `trackerSettingsPath(uri, section)` (`…/edit` or
 `/friends/groups/new`, `NEW_GROUP_PATH` `/friends/groups/new-group`,
 `SPACES_PATH` `/settings/spaces`, `INVITES_PATH` `/settings/invites`, and
 `groupPagePath(uri)` (`/friends/groups?group={encodeURIComponent(uri)}`, or
-`/friends/groups` for nil: a group's page is the Groups screen with a query).
+`/friends/groups` for nil: a group's page is the Groups screen with a query;
+`groupPagePath("at://did:plc:a/x")` → `/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Aa%2Fx`,
+verified with node).
 `profilePath(actor, tab)`'s `tab` is `check-ins` | `badges` (none is
 Trackers) or a people list, `followers` | `following`.
 Exact behaviours: `profilePath(nil)` → `/profile`; `activityPath` of an
@@ -581,7 +627,8 @@ button and the account, which a tab sidebar can't.
 check-in (`soonestCheckin` over this device's settings, with last night's
 let-go occurrences read as finished), `progressFor` its occurrence; nil when
 nothing is still to ask. Text: `{toGo} to go`; when upcoming and not
-`HomeModel.dueSoon(checkin, next, now)`, `Next at {HH:MM}` with a time and
+`HomeModel.dueSoon(checkin, next, now:cal:)` (05 §2.10; `next` the
+`SlotState?` of `soonestCheckin`), `Next at {HH:MM}` with a time and
 `Not yet` without; `One is waiting` when waiting. Name `{checkin.name or
 "Your"} check-in`; `href` `/check-in/{encodeURIComponent(id)}`. The web
 shipped the p618 fix this way: Home's hero and the sidebar both ask
@@ -670,7 +717,9 @@ bottom:
 3. The body column: phone gutter; on iPad a 680 pt readable column centred
    (the check-in widens it, §4.3).
 
-`surface: .checkin` paints `--checkin-page` (#17161D in the light theme;
+`surface: .checkin` sets `.environment(\.surfaceTone, .checkin)` on the
+cover (10: the primitives inside take the check-in's colours) and paints
+`--checkin-page` (#17161D in the light theme;
 #131218 in the dark theme, the same as dark `--page`: in dark only the
 check-in's panels, chips and strip are raised, not its page). While it is up the **status bar content must be
 light** in both themes: present the check-in cover from a hosting controller
@@ -965,11 +1014,17 @@ whether one is still up.
   the check-in's page they sit at the top: on phone under the FocusBar,
   over the card's head; on iPad top trailing beside the card's column.
 - **A toast that stays** (`dismissible == false`: signed out, the first load
-  failed) makes room for itself (WCAG 2.4.11). Everywhere but the check-in,
-  the content under it gets its height as extra bottom inset
-  (`.safeAreaPadding(.bottom, h)` on the shell's content and a flow's body),
-  so the page's end and a focused control clear it; a page's own foot grows
-  under it by just its room over that foot; a sticky Save keeps its height.
+  failed) makes room for itself (WCAG 2.4.11). `ToastHost` measures the
+  staying toasts and publishes their height and a 16 pt gap to the main
+  window's root (10 §9.7: the web's `--toast-room`, `--toast-foot-room`,
+  `--toast-hold` and `--toast-band` are this); everywhere but the check-in
+  the shell's content and a flow's body take it as extra bottom inset
+  (`.safeAreaPadding(.bottom, h)`), so the page's end and a focused control
+  clear it; a page's own foot grows under it by just its room over that
+  foot; a sticky Save keeps its height. On iPad it counts only while the
+  toast reaches over the main column (no `MainColumn`, or a band under
+  280 pt), and while a sheet has the toasts at the top the room stays as it
+  was.
   On the check-in on phone it comes first under the bar and what is under
   the bar (the sync line, then the card or the state) moves down by its
   height and the gap (the web's `--toast-hold`), in every state of the
@@ -987,10 +1042,14 @@ whether one is still up.
   Keyboard Access focus is inside a toast, or a finger or pointer is on it
   (`.onHover`, a long-press gesture), call `toasts.hold(id, true)`; when
   both have left, `toasts.hold(id, false)`. None waits for ever.
-- **Focus when it goes**: a toast that goes with accessibility focus inside
-  it (its action or close pressed, or taken down by what pushed it) moves
-  focus to the screen's header (the web's `<main>`), unless a sheet is open,
-  which keeps it.
+- **Focus when it goes**: a toast that goes with VoiceOver focus inside it
+  (its action or close pressed, or taken down by what pushed it) posts
+  `AccessibilityNotification.LayoutChanged` so VoiceOver lands back on the
+  screen (the web hands focus to `<main>`), unless a sheet is open, which
+  keeps it. `ToastHost` draws in its own overlay `UIWindow` above the key
+  window (pass-through except on toasts, 10 §9.7), so toasts stay visible
+  and live over sheets and covers. Geometry, widths (iPad `min(420, band)`,
+  never under 280) and the rise are 10's `ToastView`.
 - The region is one container labelled `Messages`. Each new toast is
   announced (`AccessibilityNotification.Announcement`). The web's toast
   region is one polite live region for every type (errors included); a
@@ -1271,8 +1330,10 @@ profile, the page]`, so the system back button pops to the profile, with
 the back title `Profile` (the profile screen's `backButtonTitle`, the web's
 label); a public page pushed from another pops as usual; at the stack's
 root (a profile, a challenge, an unknown handle) the leading toolbar item
-is, on iPhone, `What is [App name]?` (a plain text button that pushes
-`LandingView` with `from`), and on iPad nothing (the banner's brand). A
+is, on iPhone, `What is [App name]?` (10's `BackLink` in its `link` form,
+`BackTarget(label:, target:, link: true)`: a text link with no chevron that
+pushes `LandingView`, `from` riding `RouteHints`), and on iPad nothing (the
+banner's brand). A
 challenge that can't be shown and a handle no account has offer the same
 link in their card unless the toolbar already holds it (13).
 
@@ -1328,10 +1389,16 @@ Behaviour (`useLoadRetry`):
 - `useRetryFocus` (a Try again whose button goes when the read brings
   content back moves focus to `<main>`) is the same target rule; 12 and 13
   use it through `LoadRetry` or directly.
-- Users: Home, the check-in, its summary, the check-ins list and a
-  check-in's setup, the log sheet's picker (this file); Trackers, You's and
-  Achievements' level card, Blocked accounts, Settings' Your data and Agent
-  access (12, 13; data-map §5.3). 12 owns the shared `LoadNotice` card view.
+- `LoadRetry` users (the web's `useLoadRetry` callers at HEAD): Home, the
+  check-in, its summary, the check-ins list and a check-in's setup, the log
+  sheet's picker (this file); You, its level card's failed state and its
+  settings rows, Achievements, Blocked accounts, Settings' not-loaded note
+  and Agent access (13). A tracker's page and its settings use 12's
+  `MissingRecordView` with its own Try again (`MissingRecord.jsx`'s
+  `TryAgainButton`, busy while `store.retrying`) and, like Trackers and the
+  board (12), a challenge's page and a group's own-unknown state (13), only
+  register with `LoadErrorCenter` while their card shows (the web's
+  `useLoadErrorCard`). 12 owns the shared `LoadNotice` card view.
 
 ### 2.17 Focus after navigation (`app/useRouteFocus.js`, `utils/mobileAutofocus.js`)
 
@@ -1366,34 +1433,55 @@ Behaviour (`useLoadRetry`):
 
 ### 2.18 Motion between pages (spec §3.5, `app/pageTransition.js#transitionFor`)
 
-10 owns the motion rules and timings (10 §5.5); the View Transitions API
-(`app/viewTransitions.js`) is not ported. Each kind `transitionFor(from, to,
-{ action, me })` names maps to the native navigation that already moves
-that way:
+10 owns the motion rules, the timings and the mapping of each kind (10
+§5.5); the View Transitions API (`app/viewTransitions.js`) is not ported.
+`AppRouter` applies the mapping: for a path a mover or a link hands it, it
+asks TrackerKit `PageTransition.kind(from:to:action:me:)` (`Util/Routing/
+PageTransition.swift`, owner 11; an exact port of `transitionFor` and
+`sameScreen`, with `PLACE_PATHS` and `NEW_TRACKER_STEPS = ["", "details",
+"goal", "who", "all"]`) which navigation to run:
 
-| Web kind | When | Native |
+```swift
+public enum PageTransitionKind: String, Sendable, Equatable { case forward, back, tab, present, dismiss, stepForward, stepBack }
+public enum NavAction: Sendable { case push, replace, pop }
+public enum PageTransition {
+    public static func sameScreen(_ from: String, _ to: String) -> Bool
+    public static func kind(from: String?, to: String?, action: NavAction, me: RouteParser.Me?) -> PageTransitionKind?   // nil: the same screen
+}
+```
+
+| Kind | When | Native (10 §5.5) |
 |---|---|---|
-| `forward` | a page further in (a tracker from Trackers, Settings from You) | push on the tab's `NavigationStack` |
-| `back` | Back (`POP`), up to a page this one sits under (a tracker's `/history` to the tracker), or a place's own page from deeper in the same place (a tab tapped twice) | pop (to the root for a place) |
-| `tab` | another place's own page (the tab bar, the sidebar) | change `selectedTab` / the sidebar's selection: no slide |
-| `present` | into a flow (New tracker, a check-in) | present the `fullScreenCover` (it rises) |
-| `dismiss` | out of a flow | dismiss the cover (it falls; the page is under it) |
-| `step-forward`, `step-back` | New tracker's steps by path; first run's and Start something together's steps in state (`stepTransition`) | the step views swapped inside the cover with a slide the way they go (12, 13; first run §9) |
-| none | the same screen: a query, a profile's three views, Trackers and Board, a tracker's settings sections | no navigation: the screen changes its own parts |
+| `forward` | a page further in (a tracker from Trackers, Settings from You), and one flow to another (the check-in to its summary) | a push on the tab's stack (iPad: the detail's); the summary comes in from the trailing edge within the one cover (§1.2) |
+| `back` | `pop`; up to a page this one sits under (a tracker's `/history` to the tracker); a place's own page from deeper in the same place (its tab or sidebar item pressed again) | a pop (to the root for a place: pressing the current tab pops it to its root) |
+| `tab` | another place's own page (the tab bar, the sidebar) | iPhone the `TabView`'s own switch; iPad the detail root's crossfade over `Motion.tab`; never a slide |
+| `present` / `dismiss` | into / out of a flow | the `fullScreenCover`'s presentation / dismissal |
+| `stepForward` / `stepBack` | New tracker's steps by path; first run's and Start something together's steps in state (`stepTransition`) | `AnyTransition.stepSlide` on the step's content keyed by `.id(step)` (12, 13; first run §9) |
+| nil | the same screen: the same path, a query change, Trackers and Board, a profile's three views, one tracker's settings sections | no navigation: the screen changes its own parts (`sameScreen`) |
 
-A check-in to its summary is `forward` on the web (one flow to another);
-natively the cover's content switches (§1.2). The tab bar, sidebar, running
-clock and toasts hold still: they sit outside the stacks. Under Reduce
-Motion only the system's own transitions run. Vectors (node at HEAD, me =
-`did:plc:me` / `me.test`): Trackers → your tracker `PUSH` forward · back
-`POP` back · `/` → `/trackers` tab · your tracker's `/history` →
+Rules: `sameScreen` compares paths without query or hash, trimmed; Trackers
+and `/trackers/board` are one screen; a profile's views (none, `trackers`,
+`check-ins`, `checkins`, `activity`, `badges`) of one actor are one screen,
+its people lists are pages; two settings paths of one tracker are one
+screen. Then: both New tracker steps → `stepForward` when the later step's
+index is higher, else `stepBack`; into a flow → `present`; out of one →
+`dismiss`; a place's own page → `tab` when `tabForPath` differs, else
+`back`; `pop` → `back`; a path under the target (`a` starts with `b/`) →
+`back`; else `forward`. Vectors (node at HEAD, me = `did:plc:me` /
+`me.test`, the function as written): Trackers → your tracker push forward ·
+back by pop · `/` → `/trackers` tab · your tracker's `/history` →
 `/trackers` back · `/` → `/check-in/ev` present · `/check-in/ev` →
-`/check-in/ev/done` forward · `/check-in/ev/done` → `/` dismiss ·
-`/trackers/new` → `/trackers/new/details` step-forward ·
-`/trackers/new/goal` → `/trackers/new/details` step-back · `/trackers` →
-`/trackers/board` none · `/profile/mira.test` → `…/badges` none · →
-`…/followers` forward · a tracker's `/history` → the tracker back · a
-tracker's `/edit` → `/edit/goal` none · `/settings` → `/profile` back.
+`/check-in/ev/done` (replace) forward · `/check-in/ev/done` → `/` dismiss ·
+`/trackers/new` → `/trackers/new/details` stepForward · `/trackers/new/goal`
+→ `/trackers/new/details` (pop) stepBack · `/trackers` → `/trackers/board`
+nil · `/profile/mira.test` → `…/badges` (replace) nil · → `…/followers`
+forward · a tracker's `/history` → the tracker (push) back · a tracker's
+`/edit` → `/edit/goal` nil · `/settings` → `/profile` back.
+
+The tab bar, sidebar, running clock and toasts hold still (they sit outside
+the stacks, toasts in their own window). Reduce Motion: the native push,
+pop and cover follow the system's own settings; the app's own transitions
+(the step slide, the iPad crossfade) run none.
 
 ---
 
@@ -1434,8 +1522,13 @@ notifications allowed). **The iOS rule:** reminders are local notifications
 `remindersLive = flagged && ReminderCenter.permission() == .granted`
 (`.authorized`, `.provisional` or `.ephemeral`; 03 §3.9), where `flagged` is
 any check-in on this device with `remind == true`; with nothing flagged it is
-false without asking. Re-read on `scenePhase == .active` and after the first
-toggle's authorization prompt (the web watches the permission). C-12 adds,
+false without asking. 05 §2.10 takes it as an input the app supplies:
+`HomeViewModel` reads it (an `async` call to the app's `ReminderCenter`,
+held as a stored `Bool`) on appear, on `scenePhase == .active` and after the
+first toggle's authorization prompt (the web watches the permission), and
+passes it to `HomeModel.homeCheckins(…, remindersLive:)`;
+`CheckinSessionViewModel` does the same for the check-in's `none` state
+(§4.2), asking only when that check-in's own `remind` is on. C-12 adds,
 per check-in, that its requests are actually pending. Vectors (node):
 `remindsHere` of a `times` check-in with a device time and `remind: true` is
 true with `live` true, false with `live` false.
@@ -1848,8 +1941,8 @@ group's scored from its members' repos, a public one from the AppView.
 - Note line: the gap in ranks, else the waiting words, then, when
   tonight's or today's check-in asks the counted tracker, `{Tonight|Today}’s
   check-in asks for {Run}, and it counts.` (the tracker's name as typed,
-  `it` without one). The gap is `HomeModel.rankLine(ranked, v, fmt, unit)`,
-  now `groups.gapWords` (06) with a full stop, the same words the
+  `it` without one). The gap is `HomeModel.rankLine(_:_:fmt:unit:)` (05)
+  over the ranked rows, now 06's `Groups.gapWords` with a full stop, the same words the
   challenge's page says, so the two never disagree; on a board of days its
   `fmt` is `daysFmt` (`1 day`, `5 days`) and no unit. Waiting words, public
   boards only: `Standings come online soon.` (the AppView can't measure it,
@@ -2900,7 +2993,8 @@ Chrome:
   `PhotosPicker`, `Remove` for a picked file, offline note `A picture needs a
   connection to save. The rest saves now and syncs later.`; `Name` (max 64,
   placeholder the Bluesky name in Start fresh); `About you` (optional, 3
-  lines, max 256). p618: use the same vocabulary as Edit profile.
+  lines, max 256). The p618 finding was settled on Edit profile's side: it
+  now uses these words (Picture, Choose a picture, About you; 13).
 - The invite prompt (when `?ref=` resolved): the shared `ReferralPrompt`
   (settings file) `Did {Mira Okafor} invite you?` with its yes / no / follow.
 - Privacy line: `Your profile is public, like a Bluesky profile.` or, with
@@ -3251,30 +3345,36 @@ every row, card and sheet in this slice.
 
 ---
 
-## 15. Known issues to fix in the port (from `docs/design/p618-findings.md`)
+## 15. The p618 findings (retired `docs/design/p618-findings.md`): all shipped on the web
 
-1. Home rail gap line ignores ties and lower-is-better boards: use
-   `groups.gapWords`.
-2. Log sheet: focus lost after picking a tracker.
-3. Check-in: focus not on the screen after the occurrence opens.
-4. `remindsHere` trusts a stale device flag (native: check scheduled
-   requests and authorization).
-5. Summary race row: pick the challenge among answered trackers with
-   `pickChallenge`.
-6. A failed first load leaves the log picker, the check-in and the summary
-   on skeletons: treat `.error` as settled with Try again.
-7. Home offline "haven't loaded" shown for a loaded empty account.
-8. Challenge rail: offline wording and re-read on reconnect; loading state.
-9. Log picker's empty state when every tracker is archived.
-10. Check-ins list stuck in ordering with one row.
-11. Friends card/strip: a failed read branch.
-12. Log form `Same as Thursday` fills only the first row.
-13. `Let … check-in go` hyphen break.
-14. Sidebar next-check-in text vs Home hero within the hour.
-15. Ledger row targets below 44 pt.
-16. First run: sync pill placement; DataLevels space card and "New trackers
-    start here."; profile field vocabulary.
-17. Sign in: the deep link lost via "What is [App name]?".
+PR #158 (P6.18) fixed every finding this list carried; the findings file is
+retired. The port follows the shipped behaviour, specified where it now
+lives:
+
+1. Home rail gap line: `HomeModel.rankLine` over `Groups.gapWords` (§3.8).
+2. Log sheet focus after picking a tracker (§8.1).
+3. Check-in focus: one screen for every phase, focus kept on arrival; `lost`
+   puts it on Try again (§4.2).
+4. `remindsHere` with `remindersLive` (§3.1, §7.4).
+5. Summary race row through `useJoinedChallenge` (§5).
+6. A failed first load: the check-in's `unloaded`, the summary's and the log
+   picker's cards with Try again (§4.2, §5, §8.1, §2.16).
+7. Home's offline "haven't loaded" only for an account never read
+   (`loadedBefore`, §3.3).
+8. Challenge rail: loading, offline words, failed with Try again, re-read on
+   reconnect (§3.8).
+9. Log picker's empty reasons and `See archived trackers` (§8.1).
+10. Check-ins list leaves ordering with one row (§6).
+11. Friends card and strip: the failed read (§3.6).
+12. Log form's repeat names the row it fills (§8.2).
+13. The let-go toast's `check-in` kept whole with a word joiner (§3.4).
+14. Sidebar text and Home's hero agree within the hour (`dueSoon`, §2.3).
+15. Ledger row targets: the web keeps 37 px (owner); the port keeps 44 pt on
+    iPad, an open question (§3.7).
+16. First run: the sync words in the top row (§9); the data-levels
+    disclosure dropped, `DataLevelsView` the landing's (§9.3, §10.2); the
+    profile vocabulary settled on Edit profile's side (§9.2).
+17. Sign in: the deep link kept through `What is [App name]?` (§11.1).
 
 ---
 
@@ -3288,17 +3388,17 @@ web's check scripts as XCTest/Swift Testing suites (`check-home`,
 
 | TrackerKit type | Ports | Used by |
 |---|---|---|
-| `GatePhase` (`of`, `awaitingFirstLoad`), `Onboarding.needsOnboarding/looksFirstRun` | `app/gate.js`, `utils/onboarding.js` | AppRootView |
-| `SyncWords` (`text`, `connection`) | `app/syncWords.js` | SyncStatusView |
-| `Paths`, `RouteParser` (`recordTarget`, `tabForPath`, `isMe`, `recordKind`, legacy redirects), `Permalinks` | `app/nav.js`, `utils/permalinks.js` | AppRouter, deep links, share links |
+| `GatePhase` (`of`, `awaitingFirstLoad`, `signedOutView`, `bootChrome`, `flowBootShape`, `bootShape(path:)`; `SignedOutView`, `BootChrome`, `FlowBootShape`, `BootShape`), `Onboarding.needsOnboarding/looksFirstRun` | `app/gate.js`, `app/BootScreen.jsx#shapeOf`, `utils/onboarding.js` | AppRootView, BootView |
+| `SyncWords` (`text`, `connection`, `shown`) | `app/syncWords.js` (`UPDATING_WORDS` not ported) | SyncStatusView |
+| `Paths` (+ `groupPagePath`), `RouteParser` (`recordTarget`, `tabForPath`, `isMe`, `Me`, `recordKind`, `flowOf`, `publicPageOf`, `PublicPage`, legacy redirects), `PageTransition` (`kind`, `sameScreen`), `Permalinks` (06) | `app/nav.js`, `app/pageTransition.js`, `utils/permalinks.js` | AppRouter, deep links, share links, the signed-out gate |
 | `OverlayQueue` (`holdsCompose`, open/held/release) | `app/overlays.js` | OverlayCenter |
 | `ToastCenter`, `CelebrationCenter` (hold counter, pending) | `state/toastStore.js`, `state/celebrationStore.js` | everywhere |
 | `StateToastRule` | `effects/useStateToast.js` | prompts |
 | `Completions` (`snapshot`, `events`, `title`), `LevelClaim` (adopt/raise rule) | `utils/completions.js`, `effects/LevelWatcher.jsx` | effects |
 | `KeyboardRules` (`isCharacterKey`, gating) | `app/keyboard.js` | ShortcutLayer |
 | `Theme` (`resolve`, choices) | `app/theme.js` | ThemeController |
-| `HomeModel` (`homeCheckins`, `describe`, `soFarToday`, `todayTrackers`, `steadySplit`, `rowReading`, `trackerSubtitle`, `newWeekReadings`, `weekLedger`, `weekFigure`, `visibilitySentence`, `spaceSentence`, `friendsToday`, `friendsQuiet`, `friendsCountText`, `pickChallenge`, `rankLine`→`gapWords`, `whenAsked`, `greetingFor`, `dateLine`, `partOfDay`, `timeWords`, `streakText`, `randomStretch`, `remindsHere`, `listWords`, `lastFinishedRkey`) | `utils/homeModel.js`, `utils/homeLetGo.js` | Home |
-| `NextCheckin.summary` | `hooks/useNextCheckin.js#nextCheckinSummary` | sidebar, widget, Siri |
+| `HomeModel` (`homeCheckins` with `remindersLive`, `describe`, `dueSoon`, `soFarToday`, `todayTrackers`, `steadySplit`, `rowReading`, `trackerSubtitle`, `newWeekReadings`, `weekLedger`, `weekFigure`, `visibilitySentence`, `spaceSentence`, `friendsToday`, `friendsQuiet` with `failed`, `FRIENDS_FAILED`, `friendsCountText`, `pickChallenge`, `rankLine` over `Groups.gapWords`, `daysFmt`, `whenAsked`, `greetingFor`, `dateLine`, `partOfDay`, `timeWords`, `streakText`, `randomStretch`, `remindsHere(_:_:live:)`, `listWords`, `lastFinishedRkey`) | `utils/homeModel.js`, `utils/homeLetGo.js` | Home, sidebar |
+| `NextCheckin.summary` (asks `HomeModel.dueSoon`) | `hooks/useNextCheckin.js#nextCheckinSummary` | sidebar, widget, Siri |
 | `OneTap.action(for:entries:running:)` | `utils/oneTap.js` | Home, Trackers |
 | `ClockWords` (`elapsedSeconds`, `formatElapsed` (`m:ss`, `h:mm:ss` from an hour; floors, negatives → 0; lives in `ui/ClockFace.jsx`), `formatDuration` (`42m`), `formatDurationPadded` (`1h 06m`, `42m`, `1h`, `0m` for 0, `42s` under a minute; verified with node)) | `utils/clock.js`, `utils/duration.js`, `ui/ClockFace.jsx` | clock strip, cards (`useArmedClock` is unused on the web: no port) |
 | `CheckinModel` (occurrences, states, queue, progress, streak, catch-up, rank, slot progress, start target, seeded random) | `utils/checkin.js` | all check-in UI, reminders |
@@ -3310,8 +3410,8 @@ web's check scripts as XCTest/Swift Testing suites (`check-home`,
 | `TrackerPageLog` (`logKindOf`, `refusalFor`, `loggableTrackers`, `logDateFor`, `dayChoiceFor`, `amountPlan`, `numberWrite`, `presetWrite`, `logLabel`, `sheetHeading`, `privacyFor`, `longDay`) | `utils/trackerPageLog.js` | log sheet |
 | `Journal` (limits, `composerBlocker`, `choiceOptions`, `photoLabel`, `imagesForEdit`, `savedWords`, `SPACE_PHOTOS`), `TimeEntry` (`parseMin`, `fmtMin`, `seedFor`, `spanMinutes`, `crossesMidnight`, `timeLocked`, `sessionTimes`, `categoryOptions`), `ImagePrep` | `utils/journal.js`, `utils/timeEntry.js`, `utils/images.js` | log sheet |
 | `FirstRun` (`planCheckins`, `joinSentence`, `seedItemsFor`, `checkinWrites`, `firstCheckin`, `plannedCounts`, `startTimes`, `deviceTimesWrite`, `alreadyTracking`, `startVisibility`, `pickedWords`), `FirstRunIdeas` (`IDEAS`, `ideaGroups`, `customIdea`, `findIdea`, `ideaIndex`), `FirstRunProfile` (`probe` result type, `profileWrite`, `inviterName`) | `utils/firstRun*.js` | first run |
-| `LandingSample`, `LandingModel` | `utils/landingSample.js`, `utils/landingModel.js` | landing |
-| `AuthWords` (`signInErrorWords`, `returnPathFor`, `cleanHandle`, `handleProblem`), `PDSHosts` | `screens/auth/authWords.js`, `config/pdsHosts.js` | auth |
+| `LandingSample`, `LandingModel` (`model(now:cal:) -> LandingScreen { moment, sample, tiles, challenge }`, `LANDING_TILES`, `LANDING_CHALLENGE`; 05) | `utils/landingSample.js`, `utils/landingModel.js` | landing |
+| `AuthWords` (`signInErrorWords`, `returnPathFor` with its query rules, `cleanHandle`, `handleProblem`, `noHandle`), `PDSHosts` | `screens/auth/authWords.js`, `config/pdsHosts.js` | auth, `PublicBar`, first run |
 | `ShareCompose` (`isComposable`, `namesSpace`, `draftBudget`, `budgetWords`, `mentionWords`, `overWords`, `composeBlocker`, `blockerAnnouncement`, `offProfileName`, `composerPrivacy`, `firstRunLine`, `notNowWords`, `copiedWords`, `draftChanged`, `bskyPostUrl`), `RichText.postBudget` | `utils/shareCompose.js`, `utils/richtext.js` | composer |
 | `TrackerGlyph.name(for:kind:)`, `Labels.colorId(of:)` | `utils/trackerGlyph.js`, `utils/labels.js` | every row |
 
@@ -3397,3 +3497,77 @@ Adversarial pass against the source (`src/app/**`, `src/screens/{home,checkin,ch
 - `HomeToday`'s Stop uses `stopClock()` + its own toast while the strip and one-tap use `stopClockWithToast()`; same words, two code paths: keep one in Swift.
 - Only D1 among the artboards was viewed directly; visual claims for D0a, D0b, D1b, D2, D2b, D2c, D3, D4b, DD1, DD2 were checked against the CSS modules and primitives, not the PNGs.
 - The design-system details this file only references (Ledger cell sizes, CheckinCard anatomy, RatingInput geometry) were spot-checked, not exhaustively; 10-design-system.md owns them.
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Brought up to date with the web at HEAD (PRs #158 to #164) for everything
+this file covers. Each change was read in `git diff 80b1978 HEAD` and in the
+code at HEAD; vectors marked "node at HEAD" were computed by running the JS
+at HEAD with Node 22 from scripts in the session's scratch directory (a
+loader replaced `import.meta.env`; private helpers such as
+`BootScreen.jsx#shapeOf`, `LogSheet.jsx#pickerEmpty`/`emptyWords`/`repeatWords`
+and `HomeCheckins.jsx#letGoWords` were evaluated from their source text,
+unchanged, against their real imports). Nothing was written to the repo but
+this file.
+
+### Sections changed
+
+| Section | What changed | Web source it now follows |
+|---|---|---|
+| Header, §1.1 | scope rows for the public layout, boot places, focus, transitions, `loadErrorStore`/`useLoadRetry`; hook list (`useRemindersLive`, `useSignedOut`, `useDocumentTitle`, `useLoadRetry`, `useJoinedChallenge`, `useFriendsAppView`, `useYouBack`); new files `PublicLayout`, `PublicBar`, `SignedOut`, `LoadErrorCenter`, `LoadRetry`, `RouteFocus`, `BootPlaces`, `RecordRoute`; `LandingSampleTile` for the removed `SampleMoodCard` | `src/app/**`, `src/hooks/**` |
+| §1.2 | back rule with `isPushed`/`FIRST_OF_VISIT` (natively the built stack); `openTracker(…, madeToast:)` and its `RouteHints` entry | `nav.js`, 12 §1.2 |
+| §1.3 | URL order: `CallbackQuery.stripped`, then `captureRef`, then `AppLinks.shareDestination` for `/s`, then `RouteParser`; the four OAuth params never read; crafted addresses (malformed escapes, empty segments, `/profile/Edit`) | `nav.js#decodeSeg`, `permalinks.js`, `oauth-client-backend.js#CALLBACK_PARAMS`, 03, 06 |
+| §2.1 | phase table: flow boot (`flowBootShape`), shell or bare (`bootChrome`), signed-out views; `BootShape` and every page's loading shape; offline boot's sync pill only for pending changes; update gate (#164) not ported | `gate.js`, `AppRoot.jsx`, `BootScreen.jsx`, `BootPlaces.jsx` |
+| §2.2 | `tabForPath` malformed-actor rule (+ vectors), `flowOf`, `groupPagePath`, `profilePath` tabs, `RecordUriState`, `RouteParser.Me`; old `tabForPath`/`recordTarget`/path vectors re-run, unchanged | `nav.js`, `RecordRoute.jsx`, `useRecordUri.js`, `useResolvedDid.js` |
+| §2.3 | `AppInfo.name`; current place `.isSelected` on sub-pages too; sidebar text via `dueSoon` (p618 fix shipped, vectors); focus to §2.17; page titles as navigation and scene titles | `Shell.jsx`, `Sidebar.jsx`, `useNextCheckin.js`, `useDocumentTitle.js` |
+| §2.4, §2.5 | `ScreenHeader sync: false`; FocusBar exit name and `aria-keyshortcuts`; `surfaceTone` on the check-in cover | `Screen.jsx`, `FocusBar.jsx`, 10 |
+| §2.6 | `SyncWords.shown` with `waited`/`waitInterval` (+ vectors); signed out draws nothing; `Updating the app` not ported | `syncWords.js`, `SyncStatus.jsx`, `syncStore.js` |
+| §2.7 | not drawn signed out; `useFocusClear` needs no port | `RunningClock.jsx`, `useFocusClear.js` |
+| §2.8, §2.9 | overlays refused signed out (`NEEDS_ACCOUNT`); composer blocked while `needsSignIn` | `OverlayHost.jsx`, `overlays.js`, `useBskyCompose.js` |
+| §2.10 | `hold(_:_:)`, `actionTTL`, `isShowing(_:)`; staying toasts' room and the check-in's top placement; LayoutChanged on dismissal; `Messages`; SignInPrompt offline words; LoadErrorPrompt offline words, `retrying`, `needsSignIn`, card hand-off, settle delay | `Toaster.jsx`, `toastStore.js`, `SignInPrompt.jsx`, `LoadErrorPrompt.jsx`, 02, 10 §9.7 |
+| §2.11 | celebration retraction (GoalWatcher, Celebration); dropped list adds the update gate, `PageTransitions`, `preloadScreens` | `GoalWatcher.jsx`, `Celebration.jsx`, `celebrationStore.js` |
+| §2.14 | "Your changes are kept" only when changes can exist; offline chunk branch not applicable | `RouteError.jsx` |
+| §2.15 (new) | signed-out public pages: the iOS ruling, `isSignedOut`, `signedOutView`, `publicPageOf` (+ vectors), `AppRoute.isPublic`, `PublicLayout`, `PublicBar` on iPhone and iPad, the sign-in round trip, Back on a cold visit, booting | `gate.js`, `nav.js`, `PublicLayout.jsx`, `PublicBar.jsx`, `useSignedOut.js`, spec §6, data-map §5.7 |
+| §2.16 (new) | `LoadErrorCenter`, `LoadRetry` and who uses them | `loadErrorStore.js`, `useLoadRetry.js`, `useRetryFocus.js` |
+| §2.17 (new) | focus after navigation, Back to the opener; the touch rule for fields | `useRouteFocus.js`, `mobileAutofocus.js` |
+| §2.18 (new) | page transitions mapped per 10 §5.5; TrackerKit `PageTransition` (+ vectors) | `pageTransition.js` |
+| §3.1 to §3.3 | `remindersLive` (the iOS rule), `loadedBefore`; rail only once loaded; failed card offline variant and busy Try again; AllArchived text; offline-first condition | `useHomeModel.js`, `useRemindersLive.js`, `Home.jsx` |
+| §3.4, §3.5 | let-go toast word joiner (+ vectors); reminder words via `remindersLive`; toggle's one name; Open is the row's link; D-8 text | `HomeCheckins.jsx`, `oneTap.js`, `HomeToday.jsx`, `constants/spaces.js` |
+| §3.6 | `friendsQuiet` order with `failed` (+ vectors), app-wide `live`, card Try again and focus, strip icon, reconnect re-read | `homeModel.js`, `useHomeFriends.js`, `HomeFriends.jsx` |
+| §3.7 | ledger targets: owner kept 37 px on the web; port keeps 44 pt (open) | spec §10.12 |
+| §3.8 | `useJoinedChallenge` (group challenges included), board ranking, loading, offline, failed with Try again and focus, waiting words, days boards, `rankLine` over `gapWords` (+ vectors) | `HomeChallenge.jsx`, `useJoinedChallenge.js`, `homeModel.js`, `groups.js` |
+| §4.1, §4.2, §4.7, §4.8 | one screen for every phase on the dark surface; phases `unloaded`, `unread`; `missing` only once the record is known; `lost` words and focus; `retry()` semantics; reminder words via `remindersLive`; question described `Question n of m`; context labelled `About {Name}`; return to the summary naming the card | `Checkin.jsx`, `useCheckinFlow.js` |
+| §5 | page title and hidden h1 prefix; failed and unread cards; loading while unknown; missing text; reopened row focus; race row via `useJoinedChallenge` | `CheckinDone.jsx` |
+| §6, §7 | back names the real parent (shipped); `LoadRetry` Try again; ordering leaves with one row; phone actions stacked; setup's retry removed; `remindsHere` iOS rule | `Checkins.jsx`, `CheckinSetup.jsx`, `useCheckinSetup.js`, `useYouBack.js` |
+| §8 | picker's empty reasons and words (+ vectors), feet, focus after picking; form repeat words (+ vectors); the sum-goal rule decided | `LogSheet.jsx`, `trackerPageLog.js`, spec §6 |
+| §9 | sync words in the top row (`useSyncFit`); step transitions; ends on the link it opened on; foot status always mounted; disclosure dropped; Edit profile vocabulary settled | `FirstRun.jsx`, `SetupStep.jsx`, `useSyncFit.js` |
+| §10 | rewritten: the landing as a board, `LandingModel` `{ moment, sample, tiles, challenge }` (+ vectors), iPad grid, `from` carried; `DataLevelsView` landing-only with the new space text | `Landing.jsx`, `landingModel.js`, `DataLevels.jsx`, spec §6 "Landing" |
+| §11 | AuthFrame inset; callback per A1; `returnTo`; `What is [App name]?` carrying `from`; `NO_HANDLE` and how a problem is said; `login(…, redirectPath:)`; `returnPathFor` rules (+ vectors); host row names with the value; Create an account's Sign in always `/sign-in` | `SignIn.jsx`, `CreateAccount.jsx`, `AuthFrame.jsx`, `authWords.js` |
+| §15 | the p618 list replaced by where each shipped fix is specified | P6.18 (#158) |
+| §16 | rows for `GatePhase`, `SyncWords.shown`, `RouteParser`/`PageTransition`, `HomeModel`, `NextCheckin`, `LandingModel`, `AuthWords` | as above |
+
+### Checked and found unchanged
+
+`app/keyboard.js`, `app/theme.js`, `app/routes.jsx`, `Composer.jsx`,
+`effects/ReconcileTimerWatcher.jsx`, `useBoot.js`, `useStateToast.js`;
+`screens/checkin/CardInput.jsx`, `WorkoutForm.jsx`, `NoteSheet.jsx`;
+`screens/checkins/Reminders.jsx`; `screens/log/JournalBody.jsx`,
+`LogBodies.jsx`; `screens/onboarding/IdeasStep.jsx`, `ProfileStep.jsx`;
+`screens/auth/HandleField.jsx` (CSS only); `screens/notfound`,
+`screens/shared/TrackerGlyph.jsx`; `config/pdsHosts.js`;
+`utils/checkin.js`, `checkinFlow.js`, `checkinSetup.js`, `firstRun*.js`,
+`onboarding.js`, `reminders.js`, `shareCompose.js`. Re-run at HEAD and
+unchanged: `recordTarget` ×8, `holdsCompose` ×4, the sync-word precedence
+vector, `activityPath`/`checkinPath` encoding, `signInErrorWords` ×5,
+`handleProblem` ×6, `cleanHandle`, the earlier `tabForPath` vectors. Comment
+only: `LevelWatcher.jsx`, `PreferencesSync.jsx`, `duration.js`.
+
+### Not verified
+
+- The native mappings (scene titles, `RouteFocus`, the toast window and its
+  room, `ViewThatFits` for first run's top row) are design, not run: no
+  Swift was compiled for this update.
+- `returnPathFor`'s Swift resolver must be checked against the vectors: the
+  web re-serialises the query it keeps through `URLSearchParams`.
+- Shape sizes in §2.1 are the web's pixel values read from `BootPlaces.jsx`;
+  the PNGs of the boot shapes were not viewed.
