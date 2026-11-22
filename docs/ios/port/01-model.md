@@ -742,7 +742,9 @@ Exact helper semantics (`spaceUri.js`):
   `authority`, `type` or `skey` is falsy; result
   `{ authority, type, skey, spaceUri: buildSpaceUri(...), did: did || null, collection: collection || null, rkey: rkey || null }`.
   Extra segments beyond the 7th are ignored. **JS `split` keeps empty
-  segments**; Swift must use `split(separator: "/", omittingEmptySubsequences: false)`.
+  segments**; Swift must use `split(separator:omittingEmptySubsequences: false)`
+  over the string's `utf8` (4.10's notes: a `Character` split does not cut at a
+  `/` that a combining mark follows).
 - `spaceOfUri(u)`: `parseSpaceUri(u)?.spaceUri || null`.
 - `rkeyOfUri(u)`: space form → parsed `rkey || null`; non-string → null;
   otherwise `parts = u.split('/')` and `parts.length >= 5 ? parts[last] : null`
@@ -1982,9 +1984,11 @@ public enum SpaceURI {
     /// JS sameRepo(a, b) over the two records' `space` values ("" == nil).
     public static func sameRepo(_ a: String?, _ b: String?) -> Bool
 }
-// Implementation notes: drop the "at://" prefix with `uri.dropFirst(5)` after a
-// `hasPrefix("at://")` check; split with `split(separator: "/", omittingEmptySubsequences: false)`;
-// "falsy" means nil or "".
+// Implementation notes: work on `uri.utf8`, as the JS works on code units: `utf8.starts(with: "at://".utf8)`,
+// `utf8.dropFirst(5).split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false)`, and compare
+// `space`, `self` and the two `sameRepo` values byte for byte (`JSText.utf8Equal`). `String.hasPrefix`,
+// a `Character` split and `==` differ from JS when a combining mark follows a `/` or one letter has two
+// spellings (Build corrections). "falsy" means nil or "".
 
 public func canReference(_ dest: String?, _ uri: String?) -> Bool   // leak rule
 public func namesSpace(_ v: JSONValue?, depth: Int = 0) -> Bool    // depth > 16 → false
@@ -2007,7 +2011,8 @@ public enum Scale {
 public func toStored(_ value: Double, scale: Int? = 0) -> Int?
 public func fromStored(_ stored: Double, scale: Int? = 0) -> Double        // stored / 10^s
 public func fromStored(_ stored: Int, scale: Int? = 0) -> Double
-/// fromStored(stored, s).toFixed(s). Integer `stored` → exact integer formatting.
+/// fromStored(stored, s).toFixed(s). Integer `stored` → exact integer formatting (below 2^53; past it the
+/// `Double(stored)` JS would hold is formatted, so the answer is still the JS's).
 public func formatStored(_ stored: Int, scale: Int? = 0) -> String
 public func formatStored(_ stored: Double, scale: Int? = 0) -> String       // via jsToFixed
 
@@ -2103,11 +2108,13 @@ public enum Base32 {
 
 public enum TID {
     static let sortable = Array("234567abcdefghijklmnopqrstuvwxyz".utf8)
-    /// (micros << 10 | clockId & 0x3ff) as 13 chars, most significant first.
+    /// (micros << 10 | clockId & 0x3ff) as 13 chars, most significant first. 13 chars are 65 bits: the
+    /// 65th is bit 54 of micros, so the answer is the JS BigInt's for every micros (Build corrections).
     public static func encode(micros: UInt64, clockId: UInt16) -> String {
         var n = (micros << 10) | UInt64(clockId & 0x3ff)
         var chars = [UInt8](repeating: 0, count: 13)
-        for i in stride(from: 12, through: 0, by: -1) { chars[i] = sortable[Int(n & 31)]; n >>= 5 }
+        for i in stride(from: 12, through: 1, by: -1) { chars[i] = sortable[Int(n & 31)]; n >>= 5 }
+        chars[0] = sortable[Int(n | ((micros >> 54) & 1) << 4)]
         return String(decoding: chars, as: UTF8.self)
     }
 }
@@ -2132,7 +2139,8 @@ public func followRkey(myDid: String, subjectDid: String) -> String      // dete
 public func blockRkey(myDid: String, subjectDid: String) -> String       // same formula as follow
 public func likeRkey(myDid: String, subjectUri: String) -> String        // deterministicRkey("\(myDid)|\(subjectUri)")
 public func participantRkey(myDid: String, challengeUri: String) -> String
-/// `${checkinId}-${date}-${n}`; nil unless id ~ ^[a-z0-9][a-z0-9-]{0,31}$, date ~ ^\d{4}-\d{2}-\d{2}$, 1 <= n <= 99.
+/// `${checkinId}-${date}-${n}` (checkin.js#occurrenceRkey); nil unless id ~ ^[a-z0-9][a-z0-9-]{0,31}$,
+/// date ~ ^\d{4}-\d{2}-\d{2}$ and a real calendar day from the year 100 on (checkin.js#isDay), 1 <= n <= 99.
 public func occurrenceRkey(checkinId: String, date: String, n: Int) -> String?
 public func isValidCheckinId(_ id: String) -> Bool
 ```
@@ -2451,7 +2459,9 @@ every vector above.)
 (`3kabcdefghijk`, `2026-10-20`, 99) → `3kabcdefghijk-2026-10-20-99`;
 (`Morning`, ...) → nil (uppercase); (`-x`, ...) → nil; (`a` + 32 more chars, ...)
 → nil (33 chars); (`m`, `2026-1-2`, 1) → nil; (`m`, `2026-10-20`, 0) → nil;
-(`m`, `2026-10-20`, 100) → nil.
+(`m`, `2026-10-20`, 100) → nil; (`m`, `2026-02-30`, 1) → nil (not a day);
+(`m`, `2028-02-29`, 1) → `m-2028-02-29-1`; (`m`, `0099-12-31`, 1) → nil;
+(`m`, `0100-01-01`, 1) → `m-0100-01-01-1`.
 
 ### 6.3 TID (`TIDTests`)
 
@@ -3099,3 +3109,7 @@ enum).
 - 2026-11-22, §4.14 (`jsLocaleCompare`): the non-ASCII rule no longer uses `String.folding(options:locale:)`: on Linux it leaves letters with a stroke ("ø", "ł") unfolded, where ICU sorts them with o and l, and its answers on Apple platforms cannot be checked from here. The string is decomposed (NFD) and compared at ICU's three levels with weight tables measured from Node: ASCII exactly (the five whitespace controls sort before the space; the other controls weigh nothing), accents in ICU's order (the spec's rule could not order "é" and "è"), ø ł đ ħ æ œ ß as ICU weighs them. Other scripts stay an approximation, as the Residual concerns say.
 - 2026-11-22, §3.6 (`JSDate.parse`, fixer round 1): the offset may be written without a colon (`±HHMM`), and one space may stand where the `T` is (then `±HH` is an offset too, and the year is 100 or more). The section said no writer produces these, but `connection.js#recordLocalDate` parses other apps' date fields with `new Date(raw)`, and V8 reads both forms, so a record the web counted was skipped here. After a `T`, `24:00:00` with a fraction is midnight only when every fraction digit is 0 (`T24:00:00.0001Z` is NaN in V8; the port looked at the first three digits).
 - 2026-11-22, §4.14 (`jsLocaleCompare`, fixer round 1): Latin letters that have no accent to take off (ı ð ŋ ŧ ə ɛ ɔ ĳ ſ ŀ and about 300 more) sorted after z; they now have ICU's place from measured tables, as do the signs a phone's keyboard types in place of ASCII (curly quotes, dashes, the ellipsis, the no-break space) and the fullwidth forms. `jsLocaleCompareBase` is added for `localeCompare(b, 'en', { sensitivity: 'base' })` (04 fact 13), which the three-level function cannot stand in for. Two ASCII strings are compared without building keys. The Residual concerns now give the measured rate at which other scripts differ.
+- 2026-11-22, §4.12 and §6.2 (`occurrenceRkey`): the date must be a real calendar day, not only match `^\d{4}-\d{2}-\d{2}$`. The function is `checkin.js#occurrenceRkey` (00 §4.1 folds 04's and 03's into it), which tests `isDay(date)`: `2026-02-30` gives null in Node and in 04's vectors, and so does any year below 100, which `new Date(y, …)` reads as 19xx. The shape-only rule of §3.3's row is the store's `startOccurrence`, which keeps its own check (`LocalDay.isValid`, 02 §2.19). The Swift check has no time zone, like the server's twin (`backend/lib/push-schedule.js`); the app's local-noon probe differs only for a day a zone skipped whole (30 December 2011 in Apia).
+- 2026-11-22, §4.12 (`TID.encode`): the listing wrote 64 of the 65 bits that 13 characters hold, so a `micros` of 2^54 or more (a date past the year 2540) lost the bit the JS BigInt keeps. The first character now takes it from bit 54 of `micros`; checked against `tid.js` up to the last JS date (`js-ids-tid.json`).
+- 2026-11-22, §3.4 and §4.10 (`SpaceURI`): the notes said `hasPrefix("at://")` and `split(separator: "/")`. Swift compares and cuts by `Character`, so a `/` followed by a combining mark is not a slash to it and the URI parsed differently from `spaceUri.js`; `==` also calls two spellings of one letter (or `K` and the Kelvin sign) the same `space`. The functions work on `utf8` and compare bytes; checked against `spaceUri.js` (`js-ids-space.json`).
+- 2026-11-22, §4.11 (`formatStored(_: Int)`): "exact integer formatting" holds below 2^53. The JS holds a larger stored number as the nearest double, and the port formats that double, so both apps print the same digits.
