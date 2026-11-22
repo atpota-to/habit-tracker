@@ -708,10 +708,15 @@ them in `ios/Tracker/Resources/Fonts/`, list them under `UIAppFonts`
 About, or wherever the You port file puts licences). Verify the PostScript
 names at first run in DEBUG (`UIFont.fontNames(forFamilyName:)`) and fail
 loudly if one is missing; a silent fallback to San Francisco would look
-"almost right" and slip past review. Also verify the fonts carry the `tnum`
-feature (Rethink Sans does in the web build; confirm for Gabarito); if a
-family lacks it, `monospacedDigit()` is a no-op for that family and big
-numbers may jitter while a value changes (AmountInput drag): note it in §12.
+"almost right" and slip past review. Also verify that Gabarito carries the
+`tnum` feature. Its default digits are proportional (it has `tnum` and
+`pnum`, in the web build and in the bundled files), so a number set in
+Gabarito needs `monospacedDigit()` to hold still while a value changes
+(AmountInput drag). Rethink Sans has no `tnum` and needs none: its digits
+are already one width, so `monospacedDigit()` is a no-op for it. The DEBUG
+check therefore asserts `tnum` for the two Gabarito files only
+(`ConceptFont.assertRegistered()` in `Tokens/Typography.swift`, called from
+`TrackerApp.init()`).
 
 ### 4.2 The type scale
 
@@ -3467,6 +3472,9 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
 8. **Font verification.** Confirm the static instances' PostScript names and
    that Gabarito carries tabular figures (`tnum`); if not, decide whether big
    numbers may use Rethink Sans figures or accept proportional digits.
+   **Answered** (S0.3, fonttools on the bundled files): the seven names are
+   §4.1's and Gabarito carries `tnum`, so there is nothing to decide. What
+   CoreText registers is still for §4.1's DEBUG check on the first Mac build.
 9. **Line height.** Verify whether the iOS 27 SDK adds a line-height modifier to
    `Text`; if it does, use it instead of the `lineSpacing` + padding approach in
    §4.2.
@@ -3852,7 +3860,8 @@ Roughly 1,000 individual values and about 470 prose claims in all.
 
 - Font PostScript names (`Gabarito-Bold`, `RethinkSans-SemiBold`, …) and
   whether Gabarito carries `tnum` could not be verified offline; §4.1's DEBUG
-  assertion stays the safety net.
+  assertion stays the safety net. (Checked since, at S0.3, with fonttools on
+  the bundled files: the names match and Gabarito carries `tnum`, §12 Q8.)
 - SwiftUI snippets (`@Entry` defaults, `UIColor(dynamicProvider:)` being
   `@Sendable` in the iOS 27 SDK, `presentationSizing`, `Tab(_:systemImage:value:)`)
   were reviewed by eye only; SwiftUI does not build on Linux.
@@ -3985,3 +3994,9 @@ bar fix (§9.12 TabBar); the launch update gate and "Updating the app"
 - Whether a native pop restores VoiceOver focus to the control that opened
   the page by itself (§8.2 states the rule; 11 applies it and should test
   it).
+
+---
+
+## Build corrections
+
+- 2026-11-22, §4.1 (and §12 Q8, Residual concerns): the `tnum` fact was the wrong way round. Gabarito carries `tnum` (and `pnum`; its default digits are proportional); Rethink Sans has no `tnum`, and its digits are one width already. Checked with fonttools on the web build's `@fontsource` files and on the seven bundled TTFs. The DEBUG launch check asserts `tnum` for the two Gabarito files only: asserted for every family, it would stop every DEBUG launch.

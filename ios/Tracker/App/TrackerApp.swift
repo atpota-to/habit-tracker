@@ -5,6 +5,13 @@ import SwiftUI
 // file grows into.
 @main
 struct TrackerApp: App {
+    init() {
+        // 10 §4.1: a DEBUG launch stops here when a bundled font is missing.
+        #if DEBUG
+        ConceptFont.assertRegistered()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             Color("LaunchBackground")
