@@ -996,9 +996,12 @@ not a PDS record; the reported person is never told.
 
 `PATREON_URL`, `stripeEnabled`, `startCheckout(oauthClient, plan: 'monthly' | 'yearly')`
 (form POST, navigates away), `openBillingPortal(oauthClient)`,
-`fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source } | null,
+`fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources } | null,
 stripeConfigured: bool | null }` (never throws; `ok: false` with both unknown
-when it couldn't ask; `hooks/useSupportInfo.js`).
+when it couldn't ask; `hooks/useSupportInfo.js`). `source` is `stripe`,
+`apple` (the iOS app's App Store subscription) or `patreon`, and `sources`
+every one active now: with `apple` and no `stripe` the sheet prints where to
+change it and no Manage your support.
 Show Stripe when `stripeEnabled && stripeConfigured !== false`. Stripe returns
 to `/settings?support=success&session_id=…` or `?support=cancelled`:
 `hooks/useSupportReturn.js`, mounted by `screens/settings/Settings.jsx`,
