@@ -362,8 +362,10 @@ first-run Health preset (`steps`, `sleep`, `meditated` for Meditation,
      then Apple's sheet (§4.6).
   3. `store.createTracker(…)` with `health` in the record (everyday) or with
      none and a device-local link (sensitive); the device entry and receipt
-     (§9.2). Restricted or unavailable (§4.7): the tracker is created
-     without a link.
+     (§9.2), keyed by the URI of the record it returns. It returns
+     `RepoRecord?`, nil with no account (02 §1.19): then neither is written
+     and the flow stops before step 4. Restricted or unavailable (§4.7): the
+     tracker is created without a link.
   4. Toast, dismiss, open the tracker's page:
      - `{Steps} is ready. It fills in from Apple Health on this iPhone.`
      - copying: `{Steps} is ready. Its figures from Apple Health are copied in each day.`
@@ -2196,6 +2198,9 @@ Read against the web at `71efad6` (PRs #158 to #164) with `git diff
   draws its setup and never its entries (`RemoteTracker.jsx`, rendered by
   `Tracker.jsx#PublicTracker` for a tracker and its `/history` signed
   out), so copied figures reach no visitor either.
+- §3.2 Create step 3: `createTracker` returns `RepoRecord?` (nil signed
+  out, 02); the device entry and receipt are keyed by the returned record's
+  URI, so a nil writes neither and the flow stops.
 - §9.5 step 9 (new): signed out, the flow's store actions refuse before any
   optimistic change and the engine's pass returns at once (web `noAccount`,
   `syncConnectedTracker`'s `!agent || !did`); a record patch the server

@@ -504,8 +504,10 @@ public protocol TrackerIntentService: Sendable {
 **Signed out.** With no account the store holds nothing and refuses every
 mutation before any optimistic change, returning its failure value instead
 (02 §1.19, `noAccount`; the web's `trackerStore.js` has guarded all 49
-mutations this way since P6.19). A refusal is not a write, so the service
-checks first rather than read one as success: with no signed-in DID (the
+mutations this way since P6.19). For an intent that value is a bare
+refusal (`ok: false` with no refusal words to speak, 02 §6 Q10), and a
+refusal is not a write, so the service checks the session before it calls
+the store and speaks its own words: with no signed-in DID (the
 store's, or in a process outside the app the widget snapshot's `did`),
 `trackers()`, `trackers(ids:)`, `folders()` and `checkIns()` answer `[]`, so
 Siri, Shortcuts and every picker offer nothing, and every other member
@@ -2630,7 +2632,8 @@ and the app's name; Apple's APIs were not re-researched.
   with no account before any optimistic change (web `trackerStore.js`, 49
   `noAccount()` guards, #159; 02 §1.19), so the service answers empty
   entity lists and every other member throws (surfaced as
-  `IntentFailure.signedOut`) rather than read a refusal as a write; what sign-out empties (the widget
+  `IntentFailure.signedOut`) rather than read the store's wordless refusal
+  (02 §6 Q10) as a write; what sign-out empties (the widget
   snapshot's `did`, the clock mirror, the Live Activity, donations,
   Spotlight); an inbox request replayed signed out writes nothing. *A write
   the server refuses later*: the dialog reports the local write; a 4xx the

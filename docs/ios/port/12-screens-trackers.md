@@ -83,7 +83,11 @@ Conventions (as in file 11):
   `ToastAction(label: "Undo", run:)`. The ttl is what the call passes: a
   toast with an action stays up at least 8 s whatever it passes, and its
   clock stops while focus is in it (the web's `toastStore.ACTION_TTL` and
-  `holdToast`, 02's `ToastCenter`).
+  `holdToast`; 02's `ToastCenter.actionTTL` and `hold(_:_:)`).
+- 02's `createTracker`, `copyTracker`, `createFolder` and `createDashboard`
+  return `RepoRecord?`: nil when there is no account (the JS returns
+  null). Every "then open the copy / the new tracker" below happens only
+  for a non-nil result.
 
 **Contents**
 
@@ -349,9 +353,12 @@ VoiceOver focus, focus moves to the screen's title (the h1), never to
 nothing.
 
 **`.refusedCard(uri:active:)`** (port of `useRefusedCard`): while a "wasn't
-saved" card is up, call 02's `store.claimRefused(uri)` (so the store's
-dropped-write toast leaves that tracker out) each time `store.refused`
-changes, and dismiss the made toast the route hint carries (§1.2).
+saved" card is up, call 02's `store.claimRefused(uri)` (`String?` in,
+`Bool` out; the store has no counterpart of the web's `useClaimRefused`)
+from `.onChange(of: store.refused, initial: true)` while `active`, so each
+new refusal of that tracker is claimed again and the store's dropped-write
+toast leaves it out; and dismiss the made toast the route hint carries
+(§1.2) when `ToastCenter.isShowing(id)`.
 
 **The failed-first-load toast.** A screen that draws its own card for a
 failed first load registers with 11's `LoadErrorCenter` while the card is up
@@ -3479,7 +3486,9 @@ function body was read out of `LoadNotice.jsx` and run as is.
   WCAG 2.5.3); page titles become navigation titles (the tab title is not
   ported); no field takes focus on open unless a tap made it
   (`mobileAutofocus`); a toast with an action stays at least 8 s and holds
-  under focus (`toastStore.ACTION_TTL`, `holdToast`).
+  under focus (`toastStore.ACTION_TTL`, `holdToast`; 02's
+  `ToastCenter.actionTTL`, `hold(_:_:)`); the store's create and copy
+  actions return `RepoRecord?` (02).
 - §1.1: `Shared/LoadNoticeView.swift`, `Shared/MissingRecordView.swift`,
   `Tracker/TrackerSkeleton.swift`, `Tracker/RemoteTrackerViewModel.swift`;
   `TrackerRouteView`'s states; the view model list points at 00 §5's
@@ -3491,7 +3500,8 @@ function body was read out of `LoadNotice.jsx` and run as is.
 - §1.5 (new): `LoadNotice` (pure, with vectors), `LoadNoticeView`,
   `MissingRecordView`, `TryAgainButton` (busy `Loading again`, through
   `store.retrying`, focus to the title when replaced), `.refusedCard`
-  (`useRefusedCard` over 02's `claimRefused`), and `LoadErrorCenter`
+  (`useRefusedCard` over 02's `claimRefused`, called from
+  `.onChange(of: store.refused, initial: true)`), and `LoadErrorCenter`
   registration (`useLoadErrorCard`).
 - §2.2, §2.7, §2.8: the load line under the switch; the failed-first-load
   card only with nothing at all (`status == .error && total == 0`), new
@@ -3631,6 +3641,10 @@ FolderSheet blur on a touch device is read from `mobileAutofocus.js` and
 comes from `Trackers.module.css` (140 px from 1000 px), not from a render;
 the names this file takes from 11 (`RecordUriState`, `usePublicBack`'s
 port, `RouteHints`' made toast), 13 (`BlockSet.blockedBy`,
-`TrackThisToo.waits`) and 02 (`claimRefused`, `retrying`) follow the brief
-and the other specs as they stood during this update, which were being
-edited at the same time.
+`TrackThisToo.waits`) follow the brief and those specs as they stood
+during this update, which were being edited at the same time. 02's
+(`refused`, `retrying`, `wasRefused(_:)`/`claimRefused(_:)` over
+`String?`, no `useClaimRefused` counterpart, `ToastCenter.actionTTL` /
+`hold(_:_:)` / `isShowing(_:)`, the create and copy actions returning
+`RepoRecord?`) and 01's `AppInfo` were confirmed by the coordinator once
+those specs finished, and are used as such.
