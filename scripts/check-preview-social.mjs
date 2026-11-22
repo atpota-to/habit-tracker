@@ -237,6 +237,13 @@ await check('Mira (D15): 212 followers, 180 following, Level 14 Dedicated, no su
   eq([lv.level, lv.title, data.equipped_badge], [14, 'Dedicated', 'onFire'])
   const sup = await from('trackerapp_supporters').select('did').eq('status', 'active').in('did', [MIRA, did('jonas'), did('priya'), PREVIEW_DID])
   eq(sup.data.map((r) => r.did), [did('priya')], 'active supporters (Jonas cancelled)')
+  // The badge is sql/025's view: `did` and `status`, a row only for who supports now.
+  const badge = await from('trackerapp_supporters').select('did,status')
+  eq(badge.data, [{ did: did('priya'), status: 'active' }], 'the view lists who supports the app now, and nobody who lapsed')
+  for (const col of ['tier', 'source', 'handle', 'stripe_customer', 'stripe_subscription', 'updated_at']) {
+    const r = await from('trackerapp_supporters').select(`did,${col}`)
+    eq([r.status, r.error?.code], [400, '42703'], `the view has no ${col} column (016's table had)`)
+  }
   eq([...(await feed.loadSupporterSet([MIRA, did('priya')]))], [did('priya')], "the app's supporter read")
   const profile = social.repos[MIRA]['to.atpota.tracker.profile'][0].value
   eq(profile.description, 'Runner, slow gardener, reads on the bus.')
@@ -753,6 +760,9 @@ await check('flags: file suffixes, the Stripe answers, unique blob refs, the wri
   eq(F.flagSuffix({ social: true, stripe: 'supporter', offline: true }), '-social-stripe-supporter-offline')
   const status = (mode) => JSON.parse(F.bffExtra('/api/stripe/status', { http: 'GET', stripe: mode, state: { blobs: 0 } }).body)
   eq([status('off').stripeConfigured, status('configured').supporter, status('supporter').supporter.active], [false, null, true])
+  eq(status('supporter').supporter, { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }, 'the status carries sources (sql/025)')
+  eq([status('app-store').supporter.sources, status('app-store').appStoreConfigured, status('supporter').appStoreConfigured], [['apple'], true, false], 'through the App Store alone')
+  eq(F.flagSuffix({ stripe: 'app-store' }), '-stripe-app-store')
   eq(F.bffExtra('/api/stripe/status', { http: 'GET', stripe: null, state: { blobs: 0 } }), null, 'without --stripe: the old answer')
   eq(F.bffExtra('/api/stripe/create-checkout-session', { http: 'POST', postData: 'plan=yearly', state: { blobs: 0 } }).status, 204)
   const st = { blobs: 0 }

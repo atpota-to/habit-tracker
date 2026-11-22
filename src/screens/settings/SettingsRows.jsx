@@ -19,9 +19,12 @@
 //   Agent access                  (Settings only: the instructions for an AI
 //                                 agent and SKILL.md, AgentSheet)
 //   Support the app · Supporter   (P6.15: Monthly, Yearly, Patreon; Manage
-//                                 once you are one; hidden when none of
-//                                 them is set up and you aren't one; no
-//                                 value on You, whose head wears the badge)
+//                                 once you are one, or where to change it
+//                                 when the support came through the iOS
+//                                 app's App Store subscription; hidden when
+//                                 none of them is set up and you aren't
+//                                 one; no value on You, whose head wears
+//                                 the badge)
 //   You were invited · Mira Okafor  while a ?ref= invite is unanswered: the
 //                                 same prompt as first run (ReferralSheet)
 //   Invite friends                the invites page (/settings/invites)
@@ -286,8 +289,13 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const dataAgain = useLoadRetry('data', sheet === 'data' && !ready, { target: () => dataRef.current })
   // Support that came through Patreon is changed there, not in Stripe's portal.
   const manageOnPatreon = support.isSupporter && support.supporter?.source === 'patreon' && !!support.patreonUrl
-  // Whether the sheet has anything to press (a supporter with Stripe off has only Done).
-  const supportActions = support.isSupporter ? manageOnPatreon || support.showStripe : support.showStripe || !!support.patreonUrl
+  // Support bought in the iOS app is changed in Apple's settings: with no
+  // Stripe subscription beside it, Stripe's portal has nothing to show.
+  const supportSources = Array.isArray(support.supporter?.sources) ? support.supporter.sources : []
+  const appStoreOnly = support.isSupporter && supportSources.includes('apple') && !supportSources.includes('stripe')
+  // Whether the sheet has anything to press (a supporter with Stripe off, or
+  // through the App Store alone, has only Done).
+  const supportActions = support.isSupporter ? manageOnPatreon || (support.showStripe && !appStoreOnly) : support.showStripe || !!support.patreonUrl
 
   const grouped = useMemo(
     () => GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
@@ -473,6 +481,8 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
                   Manage on Patreon
                 </Button>
               </div>
+            ) : appStoreOnly ? (
+              <p className={s.sheetNote}>You support the app through the App Store. You can change it in your Apple Account settings.</p>
             ) : (
               support.showStripe && (
                 <div className={s.actions}>

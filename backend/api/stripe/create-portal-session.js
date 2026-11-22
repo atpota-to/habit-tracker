@@ -5,6 +5,11 @@
  * the stored Stripe customer id for that DID, and 303-redirects to the hosted
  * billing portal. The frontend submits this as a form POST so the browser
  * follows the redirect.
+ *
+ * The customer id is the one on the DID's Stripe entitlement
+ * (lib/stripe#getSupporter's `stripe_customer`), which is kept after the
+ * subscription lapses, so a former supporter can still reach the portal.
+ * Someone who supports only through the App Store or Patreon has none: 404.
  */
 
 const config = require('../../lib/config');

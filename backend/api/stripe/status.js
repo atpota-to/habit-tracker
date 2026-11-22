@@ -2,17 +2,26 @@
  * Supporter status for the signed-in user.
  *
  * GET with the frontend session token (Bearer). Resolves the token → DID (same
- * store the OAuth session endpoint uses), then returns the supporter row. Shape:
- *   { success, authenticated, supporter: { active, tier, source } | null }
+ * store the OAuth session endpoint uses), then returns that DID's support
+ * through any provider (Stripe, the App Store, Patreon). Shape:
+ *   { success, authenticated, stripeConfigured, appStoreConfigured,
+ *     supporter: { active, tier, source, sources } | null }
+ * `source` and `tier` are those of the active entitlement changed last, and
+ * `sources` lists every provider active now ('apple', 'patreon', 'stripe'), so
+ * a client can tell where the support can be changed; with none active,
+ * `active` is false and `sources` is empty. The two `…Configured` flags say
+ * whether this backend can sell through Stripe and take App Store purchases.
+ *
  * `supporter: null` with success:true means "not a supporter", so it is only
- * ever sent for a row the read actually answered. When the supporter row can't
- * be read (lib/stripe#getSupporter throws), this answers 503 success:false,
- * which the client reads as unknown and keeps what it knew.
- * Never exposes Stripe ids to the client — just the badge-relevant bits.
+ * ever sent for a read that actually answered. When the status can't be read
+ * (lib/stripe#getSupporter throws), this answers 503 success:false, which the
+ * client reads as unknown and keeps what it knew.
+ * Never exposes Stripe or App Store ids to the client, just the badge-relevant bits.
  */
 
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { getSupporter, isStripeConfigured, SUPPORTER_READ_FAILED } = require('../../lib/stripe');
+const { appStoreConfig, isAppStoreConfigured } = require('../../lib/appstore');
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -50,13 +59,14 @@ module.exports = async (req, res) => {
       throw error;
     }
     const supporter = row
-      ? { active: row.status === 'active', tier: row.tier || null, source: row.source || 'stripe' }
+      ? { active: row.active === true, tier: row.tier || null, source: row.source, sources: row.sources || [] }
       : null;
 
     res.json({
       success: true,
       authenticated: true,
       stripeConfigured: isStripeConfigured(),
+      appStoreConfigured: isAppStoreConfigured(appStoreConfig()),
       supporter,
     });
   } catch (error) {

@@ -14,7 +14,10 @@
 -- NOTE (not SQL): `trackerapp` must be in the project's API → "Exposed schemas"
 -- for PostgREST to serve this (the same dashboard step the other tables need).
 --
--- Idempotent: safe to re-run.
+-- Idempotent: safe to re-run, until 025_supporters_apple.sql is applied. 025
+-- moves this table aside (trackerapp_supporters_016) and puts a view in its
+-- place, and this file then stops at its first CREATE INDEX. To come back to
+-- this table: docs/SUPPORTERS.md, "Rolling back".
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS trackerapp;

@@ -198,9 +198,11 @@ export function referrerRef(value, base) {
  *     paint (the base fixture's own snapshot is left as it was);
  *   - `levelsExempt`: the URIs the AppView's levels view leaves out (that
  *     like), so Alex's AppView level stays D16's;
- *   - `supporters`: rows of `trackerapp_supporters` (Stripe-fed, not a PDS
- *     record): Priya (active) and Jonas (cancelled), and Alex too with
- *     `stripe: 'supporter'`;
+ *   - `supporters`: rows of `trackerapp_supporters` (the public badge, a
+ *     view of `did` and `status` since sql/025, not a PDS record): Priya,
+ *     and Alex too with `stripe: 'supporter'` or `'app-store'`. The view
+ *     lists only who supports the app now, so Jonas, who cancelled, has no
+ *     row;
  *   - `notifSeen`: the read mark for the Notifications page
  *     (`tracker-notif-seen-<did>`): yesterday 21:00, so the evening's and
  *     today's notifications are new there (shoot.mjs seeds it only when the
@@ -871,11 +873,11 @@ export function buildSocialFixture(base, now, opts = {}) {
   // ========================================================= supporters
   // Priya carries the badge (no artboard draws her head); D15 draws Mira's
   // head without one, so she isn't a supporter.
-  const supporters = [
-    { did: byKey.get('priya').did, handle: byKey.get('priya').handle, status: 'active', tier: 'yearly', source: 'stripe', created_at: iso(at(now, 200, 12)), updated_at: iso(at(now, 200, 12)) },
-    { did: byKey.get('jonas').did, handle: byKey.get('jonas').handle, status: 'canceled', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 300, 12)), updated_at: iso(at(now, 100, 12)) },
-  ]
-  if (opts.stripe === 'supporter') supporters.push({ did: me.did, handle: me.handle, status: 'active', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 10, 12)), updated_at: iso(at(now, 10, 12)) })
+  // The rows are the public view's (sql/025): `did` and `status`, one per DID
+  // that supports the app now, whatever the support was bought through.
+  // Jonas cancelled, so the view has no row for him.
+  const supporters = [{ did: byKey.get('priya').did, status: 'active' }]
+  if (opts.stripe === 'supporter' || opts.stripe === 'app-store') supporters.push({ did: me.did, status: 'active' })
 
   // ====================================== Alex's Bluesky follows (DD5's rail)
   // "You follow them on Bluesky": Priya ("Tracks climbing, sleep") and Ben

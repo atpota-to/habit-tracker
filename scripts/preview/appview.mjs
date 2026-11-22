@@ -329,6 +329,10 @@ export const VIEW_COLUMNS = {
   trackerapp_referrals: ['referrer_did', 'handle', 'referrals'],
   // sql/022_time_substrate.sql (a materialized view)
   trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by'],
+  // sql/025_supporters_apple.sql: the public badge, a view over the private
+  // entitlements (016's table of this name is moved aside). No provider,
+  // tier, handle or customer id, and a row only for who supports the app now.
+  trackerapp_supporters: ['did', 'status'],
   // sql/023_game_substrate.sql
   trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals'],
 }
@@ -698,7 +702,8 @@ export function runQuery(rows, params, headers = {}, note = () => {}) {
  */
 export function buildAppView(social, { log = null, warn = null, mode = null } = {}) {
   const tables = indexRepos(social)
-  tables.set('trackerapp_supporters', social.supporters.map((s) => ({ ...s })))
+  // The supporters view's rows: `did` and `status`, as sql/025 serves them.
+  tables.set('trackerapp_supporters', social.supporters.map((s) => ({ did: s.did, status: s.status })))
   const views = computeViews(tables, social)
   const sources = new Map([...tables, ...Object.entries(views)])
   // Each table's columns: the SQL's plus whatever the consumer wrote; each
