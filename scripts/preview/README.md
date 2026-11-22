@@ -627,7 +627,9 @@ real state until the consumer deploys. `--social` lights it up:
   `_comment_records`, `_block_records`, `_challenge_records`,
   `_challenge_participant_records`, `_folder_records`, `_progress_records`,
   `_referral_records`, `trackerapp_notifications` (derived by the consumer's
-  notify() hooks), `trackerapp_supporters`, and the views worked out as the SQL
+  notify() hooks), `trackerapp_supporters` (the public badge: since sql/025 a
+  view of `did` and `status` with a row only for a current supporter, so
+  asking it for any other column answers 400), and the views worked out as the SQL
   defines them: `trackerapp_levels` (sql/023's sum; the named people carry
   their artboard level, Alex's is the sum over Alex's own indexed rows, which
   is exactly `deriveLeveling`, 4160, less the one like below),

@@ -237,6 +237,13 @@ await check('Mira (D15): 212 followers, 180 following, Level 14 Dedicated, no su
   eq([lv.level, lv.title, data.equipped_badge], [14, 'Dedicated', 'onFire'])
   const sup = await from('trackerapp_supporters').select('did').eq('status', 'active').in('did', [MIRA, did('jonas'), did('priya'), PREVIEW_DID])
   eq(sup.data.map((r) => r.did), [did('priya')], 'active supporters (Jonas cancelled)')
+  // The badge is sql/025's view: `did` and `status`, a row only for who supports now.
+  const badge = await from('trackerapp_supporters').select('did,status')
+  eq(badge.data, [{ did: did('priya'), status: 'active' }], 'the view lists who supports the app now, and nobody who lapsed')
+  for (const col of ['tier', 'source', 'handle', 'stripe_customer', 'stripe_subscription', 'updated_at']) {
+    const r = await from('trackerapp_supporters').select(`did,${col}`)
+    eq([r.status, r.error?.code], [400, '42703'], `the view has no ${col} column (016's table had)`)
+  }
   eq([...(await feed.loadSupporterSet([MIRA, did('priya')]))], [did('priya')], "the app's supporter read")
   const profile = social.repos[MIRA]['to.atpota.tracker.profile'][0].value
   eq(profile.description, 'Runner, slow gardener, reads on the bus.')
