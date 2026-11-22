@@ -2,9 +2,10 @@
  * OAuth Login Endpoint
  * Initiates the OAuth flow for user authentication using @atproto/oauth-client-node.
  *
- * Accepts the frontend's redirect target (redirect_uri / redirect_url), validates
- * it against the allowed frontend, and round-trips it through `state` so the
- * callback can send the user back to the right place.
+ * Accepts the caller's redirect target (redirect_uri / redirect_url), validates
+ * it against the allowed frontend or the allowed native redirects (a native
+ * app's custom-scheme callback, NATIVE_REDIRECT_URIS), and round-trips it
+ * through `state` so the callback can send the user back to the right place.
  */
 
 const oauthClient = require('../../lib/oauth-client');
@@ -36,8 +37,9 @@ module.exports = async (req, res) => {
       });
     }
 
-    // Validate redirect URI if provided
-    if (frontendRedirect && !config.isAllowedFrontend(frontendRedirect)) {
+    // Validate redirect URI if provided (the frontend by origin, a native
+    // app's callback exactly)
+    if (frontendRedirect && !config.isAllowedRedirect(frontendRedirect)) {
       console.warn(`⚠️ [Login] Rejected redirect to non-allowed frontend: ${frontendRedirect}`);
       return res.status(400).json({
         success: false,

@@ -7,6 +7,7 @@
     "dev": "vercel dev",
     "keys": "node scripts/generate-oauth-keys.js",
     "check": "node scripts/check-push.mjs",
+    "check:native-auth": "node scripts/check-native-auth.mjs",
     "vapid": "node scripts/generate-vapid-keys.js"
   },
   "keywords": [

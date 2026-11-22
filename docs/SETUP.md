@@ -107,6 +107,7 @@ import the same repo twice.
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json` |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback` |
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
+| `NATIVE_REDIRECT_URIS` | optional: `to.atpota.tracker://oauth/callback`, the iOS app's sign-in callback (exact URLs, comma-separated; unset, no native app can sign in) |
 
 > **Set `BASE_URL`, `OAUTH_CLIENT_ID`, and `OAUTH_REDIRECT_URI` explicitly** to your
 > stable backend domain. If you don't, they fall back to Vercel's per-deployment

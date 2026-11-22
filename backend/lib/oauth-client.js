@@ -256,7 +256,14 @@ class OAuthClientWrapper {
       };
     } catch (error) {
       console.error('❌ OAuth callback error:', error);
-      throw new Error(`Authentication failed: ${error.message}`);
+      const failure = new Error(`Authentication failed: ${error.message}`);
+      // The library hands the sign-in's app state back with its error
+      // (OAuthCallbackError.state) whenever it found the state row: a denial,
+      // a missing code, a failed exchange. Keep it, so the callback endpoint
+      // can tell where the failed sign-in started. Null when the state was
+      // unknown or missing.
+      failure.appState = error && typeof error.state === 'string' ? error.state : null;
+      throw failure;
     }
   }
 

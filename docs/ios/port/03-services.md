@@ -604,7 +604,10 @@ and the metadata/JWKS documents). `vercel.json` adds
 `/moderation/*`, `/spaces/*`, `/push/*`) and most handlers also set it and
 answer `OPTIONS` with 200 (`/push/send` and `/api/stripe/webhooks` answer
 `OPTIONS` with 405). CORS is irrelevant to a native client.
-`vercel.json` gives every function `maxDuration: 30` s.
+`vercel.json` gives every function `maxDuration: 30` s. The OAuth redirects
+(§2.4.1, §2.4.2) are `res.redirect(url)`, Vercel's Node helper, which
+answers `307` (not Express's `302`) with the address in `Location`; the
+Stripe ones name their `303`.
 
 #### 2.4.1 `GET /oauth/login`
 
@@ -622,7 +625,7 @@ the AS may honour e.g. `prompt`). Do not send stray params.
   what appears in the URL).
 - `Accept` contains `application/json` →
   `200 { success:true, authUrl, handle, message:'Visit the authUrl to complete authentication' }`;
-  otherwise `302 Location: authUrl`.
+  otherwise `307 Location: authUrl`.
 - failure (handle resolution, AS metadata, authorize error) →
   `500 { success:false, error }`, the message prefixed
   `Failed to initiate OAuth flow: ` by `generateLoginUrl` (the text after
@@ -652,22 +655,22 @@ The old `${frontendUrl}?error=<encodeURIComponent(…)>` string join is gone.
 - `error` param: the code tries `JSON.parse(params.get('state'))` to find a
   redirect, but that param is the library's opaque key, never our JSON, so
   it always falls back to `config.frontendUrl` →
-  `302 withError(frontendUrl, error_description || error)`.
+  `307 withError(frontendUrl, error_description || error)`.
 - success: `handleCallback(params)` (the library consumes and deletes the
   state row, exchanges the code); `appState` parsed;
   redirect = `stateData.redirect_uri` when `isAllowedFrontend`, else
   `frontendUrl`; `sessionToken = frontendSessionStore.create(did)` (30 days);
   the outcome is recorded for replay (`done:<stateKey>`, TTL
   `OAUTH_CALLBACK_REPLAY_TTL_MS` default 5 min, with a SHA-256 user-agent
-  fingerprint); `302 <redirect with searchParams.set('session', token) and
+  fingerprint); `307 <redirect with searchParams.set('session', token) and
   searchParams.set('did', did)>` (existing query params on the redirect are
   kept, so the web's `?signin=<nonce>` rides back:
   `https://app.example/profile/did:plc:mira?tab=1&signin=<nonce>&session=<token>&did=did%3Aplc%3Aalice`).
 - any thrown error: first `callbackReplayStore.recall(stateKey, { userAgent })`,
   which polls every 500 ms for up to `OAUTH_CALLBACK_REPLAY_WAIT_MS` (default
   8 s) for a recorded outcome with the same UA fingerprint; found → the same
-  `302 …?session=&did=` (to `done.redirect` when allowed, else frontendUrl).
-  Not found → `302 withError(frontendUrl, msg)` where msg is
+  `307 …?session=&did=` (to `done.redirect` when allowed, else frontendUrl).
+  Not found → `307 withError(frontendUrl, msg)` where msg is
   `'This sign-in link has expired or was already used. Please sign in again.'`
   when the message matches `/Unknown authorization session/`, else the error
   message (`Authentication failed: …`). Neither error redirect carries the
@@ -953,6 +956,7 @@ isAllowedNativeRedirect(url) {
   if (typeof url !== 'string' || !url || url.length > 512) return false;
   let u; try { u = new URL(url); } catch { return false; }
   if (u.protocol === 'http:' || u.protocol === 'https:') return false; // web URLs go through isAllowedFrontend
+  if (u.href !== url || /[?#]/.test(url)) return false;               // exact: spelled as the parser writes it, nothing after the path
   if (u.username || u.password || u.search || u.hash) return false;   // the callback adds its own query
   return this.allowedNativeRedirects.some((a) => {
     try { const x = new URL(a); return x.protocol === u.protocol && x.host === u.host && x.pathname === u.pathname; }
@@ -991,20 +995,22 @@ failure (today it is lost when the error is re-wrapped):
    (instead of `isAllowedFrontend`). `new URL('tracker://oauth/callback')`
    parses (host `oauth`, path `/callback`) and `searchParams.set` works for
    non-special schemes, so the existing builder yields
-   `tracker://oauth/callback?session=<token>&did=<did>`; keep the 302.
+   `tracker://oauth/callback?session=<token>&did=<did>`; keep the 307.
    `ASWebAuthenticationSession` intercepts a redirect to its callback scheme.
 2. The `error` param branch: drop the dead `JSON.parse(params.get('state'))`
    and instead let `handleCallback(params)` run (`@atproto/oauth-client@0.6.1`
    reads and deletes the state row, then throws `OAuthCallbackError` carrying
    `state = appState` when `error` is present). In the catch, resolve the
    error target from `error.appState`: parse it, and when its `redirect_uri` is
-   `isAllowedNativeRedirect`, send `302 withError(redirect_uri, msg)`
+   `isAllowedNativeRedirect`, send `307 withError(redirect_uri, msg)`
    (`tracker://oauth/callback?error=Denied`), else
-   `302 withError(config.frontendUrl, msg)` exactly as today (web parity: a
+   `307 withError(config.frontendUrl, msg)` exactly as today (web parity: a
    web sign-in error still lands on the root, without the web's nonce, where
    the web reads `error` unclaimed; sending it to the web redirect instead is
    a separate, optional improvement). Reuse the file's `withError`; do not
-   join the query as text. `msg` keeps today's
+   join the query as text. A failure after `handleCallback` returned (the
+   session token could not be written) resolves the target the same way,
+   from the `state` it returned. `msg` keeps today's
    words: `error_description || error` for the `error`-param path, the
    expired-link sentence for `Unknown authorization session`, else the error
    message. Skip `callbackReplayStore.recall` when the request carries the
@@ -1065,7 +1071,7 @@ structural:
 
 What this protects against: a link carrying someone's `session` and `did`
 signing a visitor into that account, on the web or in the app. What it does
-not protect against: the token itself riding the 302's `Location` to the app,
+not protect against: the token itself riding the 307's `Location` to the app,
 where anything that records that response (a logging proxy, hosting logs)
 can keep it. That is still the optional `code` exchange above (00 I-10).
 
@@ -2893,10 +2899,11 @@ From `scripts/check-referrals.mjs`, `scripts/check-moderation.mjs`, `scripts/che
 
 With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=tracker://oauth/callback`:
 - `isAllowedNativeRedirect("tracker://oauth/callback")` true; `"tracker://oauth/callback?x=1"`, `"tracker://oauth/callback?signin=n1"` (no nonce can ride it), `"tracker://oauth/callback#f"`, `"tracker://evil/callback"`, `"tracker://oauth/other"`, `"other://oauth/callback"`, `"https://app.example/"` false.
+- Exact spelling (added at build): `"TRACKER://oauth/callback"`, `"tracker://oauth/callback?"`, `"tracker://oauth/callback#"`, `"tracker://@oauth/callback"`, `"tracker://oauth/callback/../callback"`, `" tracker://oauth/callback"`, `"tracker://oa\nuth/callback"` false (the URL parser reads each as the allowed address).
 - `isAllowedFrontend("tracker://oauth/callback")` false; with `FRONTEND_URL=tracker://x` still false (opaque-origin guard); `isAllowedRedirect("https://app.example/s?x")` true; `isAllowedRedirect("https://app.example/profile/x?tab=1&signin=0123")` true (the web's nonce on its redirect).
 - login: `redirect_uri=tracker://oauth/callback` → not 400; `redirect_uri=evil://x` → 400.
-- callback success with appState `{redirect_uri:"tracker://oauth/callback"}` → `302 Location: tracker://oauth/callback?session=<64 hex>&did=did%3Aplc%3Aalice` (the DID form-encoded by `searchParams.set`); with a web appState `{redirect_uri:"https://app.example/profile/x?signin=n1"}` → `https://app.example/profile/x?signin=n1&session=<64 hex>&did=did%3Aplc%3Aalice` (the nonce kept).
-- callback `?error=access_denied&error_description=Denied&state=<key>` whose stored appState names the native redirect → `302 Location: tracker://oauth/callback?error=Denied` (`withError`), answered without the 8 s replay wait; no `error_description` → `tracker://oauth/callback?error=access_denied`; the same with a web appState → `https://app.example/?error=Denied` (`withError(FRONTEND_URL, …)`, as HEAD answers today); an unknown state → `https://app.example/?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.` (form encoding, `+` for spaces; HEAD gives the same today).
+- callback success with appState `{redirect_uri:"tracker://oauth/callback"}` → `307 Location: tracker://oauth/callback?session=<64 hex>&did=did%3Aplc%3Aalice` (the DID form-encoded by `searchParams.set`); with a web appState `{redirect_uri:"https://app.example/profile/x?signin=n1"}` → `https://app.example/profile/x?signin=n1&session=<64 hex>&did=did%3Aplc%3Aalice` (the nonce kept).
+- callback `?error=access_denied&error_description=Denied&state=<key>` whose stored appState names the native redirect → `307 Location: tracker://oauth/callback?error=Denied` (`withError`), answered without the 8 s replay wait; no `error_description` → `tracker://oauth/callback?error=access_denied`; the same with a web appState → `https://app.example/?error=Denied` (`withError(FRONTEND_URL, …)`, as HEAD answers today); an unknown state → `https://app.example/?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.` (form encoding, `+` for spaces; HEAD gives the same today).
 - replay of the same callback (same UA) within 5 min → the same native Location.
 - Unchanged HEAD behaviour the new script should pin first (computed against `backend/api/oauth/callback.js` at `71efad6` with `oauth-client`/`oauth-storage` stubbed): `?error=access_denied&error_description=User%20denied%20it` → `https://app.example/?error=User+denied+it`; a thrown `Authentication failed: boom, a, b` with nothing to replay → `https://app.example/?error=Authentication+failed%3A+boom%2C+a%2C+b`; a native appState today → `https://app.example/?session=…&did=…` (refused by `isAllowedFrontend`, so the token goes to the web root: the reason for this change).
 
@@ -3236,3 +3243,10 @@ environment): the new Swift declarations are unchecked by a compiler.
   `@atproto/oauth-client@0.6.1` (the stub reproduces that reading).
 - The §5.16 design check (a received URL never writes a token) is a rule
   for the port, not a JS vector.
+
+## Build corrections
+
+- 2026-11-22, §2.4, §2.4.1, §2.4.2, §2.5, §5.15: every `302` is now `307`. The handlers call `res.redirect(url)`, and Vercel's Node helper answers 307 for a single argument (`@vercel/node` 3.2.29, `redirect()`); nothing in the backend sends 302 (the Stripe endpoints name 303).
+- 2026-11-22, §2.5 `isAllowedNativeRedirect`, §5.15: added `if (u.href !== url || /[?#]/.test(url)) return false;` and its vectors. Run in node 22, the function as first written allowed spellings the URL parser reads as the allowed address (an upper-case scheme, dot segments, an empty `@`, a leading space, a tab or newline inside, a trailing NUL, a bare `?` or `#`), which its own comment ("exact URLs") rules out. Every §5.15 row holds either way.
+- 2026-11-22, §2.5 `callback.js` item 2: a failure after `handleCallback` returned also goes to the native redirect (from the returned `state`), so a native sign-in whose session token could not be written closes the sheet too. The first wording covered only errors the library throws.
+- 2026-11-22, §2.5: checked against the installed `@atproto/oauth-client` 0.6.1 (`backend/node_modules`, `oauth-client.js#callback`): with a known state and an `error` param it reads and deletes the state row, then throws `OAuthCallbackError` with `state = appState` and `message = error_description || 'OAuth callback error'`; an unknown or missing state throws one without `state`. As §2.5 says; the "Not verified" note above no longer applies. `backend/scripts/check-native-auth.mjs` pins it.
