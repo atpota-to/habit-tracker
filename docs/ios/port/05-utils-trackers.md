@@ -8599,3 +8599,106 @@ Items 1, 5 and 11 were imprecise rather than wrong; 2, 3, 4, 6, 7, 8, 9,
   or accept the divergence.
 - The emoji keyword data is generated from npm packages pinned at build
   time; a regenerated `emojis.js` changes the 5.12 vectors.
+
+---
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Every module in this file's scope, plus the new `src/utils/ownRecords.js`,
+was diffed against 80b1978 (`git diff 80b1978 HEAD -- <path>`) and the
+changed ones read at HEAD. Values were re-run with Node 22.23.5 against the
+HEAD modules (`TZ=UTC` for F-preview-utc, `Europe/London` otherwise, `en_GB`
+where a row says so) with throwaway scripts in the session scratchpad;
+nothing in the repo changed except this file.
+
+**Sections changed, and the web source each now follows:**
+
+- Front matter: `ownRecords.js` in scope; `check-social-models`
+  (ownRecordsState) and `check-preview-social` (remoteReadFailure) among the
+  benches; `mobileAutofocus.js` keeps its behaviour rules.
+- 0: fact 4 says a check-in's amount card writes the day's total
+  (`trackerPageLog.js` header, the owner's call of 2026-10-20); new fact 21,
+  a failed load is never read as none or gone (`trackerPage.js#missingState`,
+  `ownRecords.js`).
+- 1.3, 2.3.22, 3.3, 5.3: new `keepRowIds(prev, next)`
+  (`trackerForm.js#keepRowIds`, called by `hooks/useTrackerSettings.js#load`).
+- 2.3.10, 5.3: a project draft with no steps previews the board's empty
+  tile `{ value: '', unit: '', note: 'No steps yet', chart: 'none' }`
+  (`trackerForm.js#previewModel`).
+- 1.5, 2.5.3, 2.5.6, 2.5.7, 2.5.8, 3.1, 3.4, 5.5 (`trackerPage.js`): new
+  `missingState` and `remoteReadFailure` with Swift `LoadFacts`,
+  `MissingState`, `RemoteReadFailure`; `monthModel.meta` is `''` for a
+  tracker with nothing ever logged; `historyItems` items carry `at`; the
+  foot's names start with their words (`Mark done: … today`,
+  `Done: … today. Undo`, `Add past session for …`, `Same again: …’s
+  session`); a project with no next step has no foot (the
+  `'Add steps in settings.'` reason is gone).
+- 1.10, 2.10, 4.1, 4.2, 5.8 (`homeModel.js`): new `dueSoon` (Home's hero and
+  the sidebar's chip), `remindsHere(…, live)` and `homeCheckins({
+  remindersLive })` (`hooks/useRemindersLive.js`), `FRIENDS_FAILED` and
+  `friendsQuiet({ failed })` with people kept shown first, `daysFmt`, and
+  `rankLine(ranked, v, fmt, unit)` rebuilt on 06's `groups.js#gapWords`
+  (ties, lower-is-better, time boards); the import graph gains
+  `homeModel → groups (06)`.
+- 1.15, 2.15.2, 2.15.6, 5.10 (`dashboard.js`): new `archivedChartable`; a
+  heatmap whose busiest day is 1 drops "the most … in a day" from its alt.
+- 2.17, 5.17 (`oneTap.js`): a toggle's `ariaLabel` is
+  `${name} done today` whatever its state (`pressed` carries it).
+- 1.19, 2.19, 5.17 (`entryActions.js#deleteEntry`): an entry with photos is
+  refused without a `confirm`.
+- 1.31, 2.32.2, 4.1, 4.2, 5.13 (`landingModel.js`, PR #162):
+  `{ moment, sample, tiles, challenge }`, `LANDING_TILES` of eight (adds
+  Mood and Garden log); the hero, Mood card and week ledger are removed,
+  with their vectors; new tile vectors.
+- 1.32, 2.31, 3.1, 5.14 (`youSettings.js`, 55 exports): new
+  `engagementAppliedWords`, `xpDifferenceWords`, `AGENT_ACCESS_WORDS`,
+  `agentTrackersWords`, `agentSpaceWords` (the shipped words for 00 I-34's
+  "Use it for all" toasts and the Achievements XP note);
+  `levelCardProps.xpToNext` is a number and its label reads
+  `… 340 XP to 10.`.
+- 1.33, 2.34, 3.1, 4.1, 5.16 (`agentInstructions.js`): `loggableTrackers`
+  leaves space trackers out; new `spaceTrackersLeftOut`; Settings' Agent
+  access (`screens/settings/AgentSheet.jsx`) uses the module now. The three
+  SHA-256 vectors re-ran unchanged.
+- 1.34, 2.35, 3.1 (`mobileAutofocus.js`): the new `opensKeyboard` and
+  `autoFocusedField` are dropped with the guard; their rules (a time or
+  date field opens a picker, not the keyboard; the list of taps that may
+  focus the field they create) are written out as the view convention.
+- 1.36, 2.36, 3.1, 3.4, 5.18: new `ownRecords.js#ownRecordsState`, file
+  `Util/Trackers/OwnRecords.swift`.
+- 2.1: `trackers.js`'s doc comment now agrees that a tracker in two folders
+  is drawn in both.
+- 6, open question 21: `agentInstructions.js` is no longer unreferenced.
+- Bench counts in the 5.3, 5.5 and 5.13 headings: 218, 234 and 455 checks
+  at HEAD (209, 207 and 522 at 80b1978; check-welcome lost the hero, Mood
+  card and ledger groups).
+
+**Checked and found unchanged at HEAD** (no diff since 80b1978):
+`trackerSettings.js`, `trackerGlyph.js`, `spec.js`, `presetShape.js`,
+`homeLetGo.js`, `boardGroups.js`, `boardTiles.js`, `kept.js`, `quicklog.js`,
+`guardrails.js`, `connection.js`, `connectionForm.js`, `exportData.js`,
+`folders.js`, `images.js`, `emojiSearch.js`, `constants/emojis.js`,
+`firstRun.js`, `firstRunIdeas.js`, `firstRunProfile.js`, `onboarding.js`,
+`landingSample.js`, `youNotifications.js`, `device.js`, `haptics.js`.
+Changed in comments only, no behaviour or string: `trackerDraft.js`
+(`buildPresetFields` has no caller, as 1.35 says), `trackerPageLog.js`
+(the amount-card note, carried into fact 4), `charts.js`, `geom.js`,
+`trackers.js`, `constants/onboardingPresets.js` and `constants/kinds.js`
+(01's). No string in this file names the app, so `APP_NAME` touches
+nothing here; `SPACE_COPY.notEncrypted` (D-8) is not quoted here either.
+
+**Benches run at HEAD, all green:** `check-tracker-form` 218,
+`check-trackers` 234, `check-connection` 162, `check-glyphs` 29,
+`check-welcome` 455, `check-tracker-models` 892, `check-social-models` 355,
+`check-journalboard` 234, `check-friends` 55, `check-timeprojgame` 139,
+`check-sharing` 26, `check-spaces` 58, `check-home` 46, `check-you` 32,
+`check-shell` 708 (`autoFocusedField`) and `check-preview-social` 55 (one
+known gap against the artboards, its README's). `node_modules` is installed
+now, so check-home, check-you and check-preview-social ran unstubbed, which
+the first pass could not do.
+
+**Not re-derived:** the section 5 vectors of functions with no diff were
+not re-run one by one (their benches pass). The heatmap alt figures that
+depend on the real clock (`20 of 91 days logged`) are quoted for a Sunday
+`now`; the bench asserts only their start, end or pattern, and so should
+the Swift tests.
