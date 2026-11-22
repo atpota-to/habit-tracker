@@ -62,3 +62,32 @@ of `ios/Tools/trackerkit-data/preview.mjs`.
 | `models-fixture.json` | The check-tracker-models fixture (F-models): `{ zone, now, trackers, entriesByTracker, runningTimer, week }`. `now` is Saturday 19 September 2026, 14:32 London; the 16 trackers are `run water floss mood weight coffee sleep posts reading garden meals strength darts kitchen old older`, by `rkey`; `week` is `dates.weekWindow(NOW, NOW)`. | 05 §5.2, §5.6, §5.10, §5.17; 04 §5.11 |
 | `preset-fields.json` | `{ zone, now, presets: [{ id, substrate, shape, glyph, fields }] }` for all 70 onboarding presets in catalogue order, at 2026-10-18 20:20 London: `shapeOf(preset)`, `presetFields(preset, { now })` and `glyphNameFor` of a tracker with those fields. The random `id` of each step and quick pick is left out; strip it from the Swift side too. The same 70 lines as 05 §2.33.4. | 05 §5.2, §5.13.5 |
 | `landing-weeks-london.json` | `{ zone, moments: [{ label, now, week }] }`: `landingSample.js#buildLandingWeek(now)` at check-welcome's four moments (F-welcome). | 05 §5.13.6 |
+
+## JavaScript's own answers (`js-core-*.json`)
+
+Written by `ios/Tools/trackerkit-data/core.mjs` for the helpers in
+`Sources/TrackerKit/Util/Core/`: each row is an input and what the JS engine
+(Node 22) or the web app's own function made of it, and a Swift suite runs
+every row. The inputs are a list of awkward cases plus draws from a seeded
+generator, so the files are stable. Most answers are the engine's, not the
+app's, so these files can also move with the Node version (`--check` tells).
+
+A double is spelled as the 16 hex digits of its bits (`x`, `r`), so it is
+exact and can be NaN, an infinity or -0. An instant is whole milliseconds
+since 1970 (`t`), `null` for an Invalid Date. Each file's `about` says what
+its rows hold.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-core-number.json` | `Math.round(x)`, `String(x)`, `x.toFixed(d)` | `JSNumberTests` |
+| `js-core-text.json` | the code points `\s` matches and `trim` strips; `trim`, `trimEnd`, `replace(/\s+/g, …)`, `length`, `Array.from` and `richtext.js#utf8Len` per string; `slice(0, n)` as UTF-16 units and as code points; `lastIndexOf`; `trackerDraft.js#clampText`; `===` | `JSTextTests` |
+| `js-core-url.json` | `encodeURIComponent`, `decodeURIComponent` (`null` where it throws), `URLSearchParams` as a serializer and as a parser, an XRPC query, `og.js#qs` | `FormURLEncodingTests` |
+| `js-core-collation.json` | `localeCompare`: `pairs` with their sign, and `orders`, whole lists sorted by it (every ASCII character, every accent of U+0300 to U+036F, the Latin letters) | `JSCollationTests` |
+| `js-core-format.json` | `format.js` in en-US (`formatNum`, `formatCompact`, `formatReading`, `pluralize`, `relativeTime` at a pinned clock), and `toLocaleString` with at most three and with exactly `d` fraction digits in `en_US`, `en_GB`, `de_DE`, `fr_FR`, `es_ES`, `en_IN` and `sv_SE` | `JSFormatTests`, `JSLocaleNumberTests` |
+| `js-core-date-<zone>.json` | One per zone, built with `TZ` set to it (`zone`): `new Date(y, m, d, …)`, the getters, `setDate` / `setMonth` / `setFullYear` / `setHours(0, 0, 0, 0)`, `dates.js#dayKey`, `parseDayKey` and `weekWindow().start`, `Date.parse`, `toISOString`, and `toLocaleDateString("en-US", …)` for each `DateTemplate`. The wall times crowd around each change of the zone's clocks. Zones: `london` (Europe/London, the fullest), `los-angeles`, `santiago` (midnight is skipped), `lord-howe` (a half-hour change), `st-johns` (UTC-3:30), `chatham` (UTC+12:45), `apia` (30 December 2011 never happened). | `JSCalendarTests`, `JSDateTests`, `JSFormatTests` |
+
+The date words (`words`) are compared loosely, without commas, full stops or
+the kind of space: ICU versions differ there (04 §2.0.3). Every zone is one
+the machine's own `/usr/share/zoneinfo` has under that name, because on Linux
+`DateFormatter` crashes on a zone it cannot find there (`Asia/Katmandu`,
+ICU's spelling, on a machine that only has `Asia/Kathmandu`).

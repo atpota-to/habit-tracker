@@ -1,0 +1,853 @@
+// F-core (00 §3.10, K1.1): what JavaScript itself answers for the helpers in
+// TrackerKit's Util/Core, so the Swift ports are checked against the engine
+// and not against a second reading of the spec.
+//
+//   js-core-number.json      Math.round, String(x), x.toFixed(d)
+//   js-core-text.json        \s, trim, slice, lastIndexOf, Array.from, UTF-8 length, clampText, ===
+//   js-core-url.json         encodeURIComponent, decodeURIComponent, URLSearchParams both ways, og.js#qs
+//   js-core-collation.json   String#localeCompare: pairs, and whole lists sorted by it
+//   js-core-format.json      format.js (formatNum, formatCompact, formatReading, pluralize, relativeTime)
+//                            and toLocaleString in seven locales
+//   js-core-date-<zone>.json new Date(y, m, d, …), the getters, setDate / setMonth / setFullYear /
+//                            setHours, dates.js (dayKey, parseDayKey, weekWindow), Date.parse,
+//                            toISOString and toLocaleDateString, one file per time zone
+//
+// Every case is either on a list of awkward inputs or drawn from a seeded
+// generator (mulberry32), so a second run writes the same bytes. Nothing
+// reads the clock or Math.random.
+//
+// How values are spelled, because JSON cannot hold them all:
+// - a double is its 64 bits as 16 hex digits (`x`, `r`): exact, and it can
+//   be NaN, an infinity or -0;
+// - an instant is whole milliseconds since 1970 (`t`), null for an Invalid Date;
+// - a string a JS `slice` may have cut inside a surrogate pair is its UTF-16
+//   code units as numbers.
+// The Swift suites that read these are in Tests/TrackerKitTests/Util/Core/.
+
+/* ---- the generator --------------------------------------------------------- */
+
+function mulberry32(seed) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function random(seed) {
+  const next = mulberry32(seed)
+  const int = (lo, hi) => lo + Math.floor(next() * (hi - lo + 1))
+  const pick = (list) => list[int(0, list.length - 1)]
+  return { next, int, pick, chance: (p) => next() < p }
+}
+
+const view = new DataView(new ArrayBuffer(8))
+const bitsOf = (x) => {
+  view.setFloat64(0, x)
+  return view.getBigUint64(0).toString(16).padStart(16, '0')
+}
+const fromBits = (hi, lo) => {
+  view.setUint32(0, hi >>> 0)
+  view.setUint32(4, lo >>> 0)
+  return view.getFloat64(0)
+}
+
+/* ---- numbers ---------------------------------------------------------------- */
+
+// The doubles every number function is asked about: the specs' own examples,
+// the edges of each rule, and the places a formatter usually goes wrong.
+const AWKWARD_NUMBERS = [
+  0, -0, 1, -1, 5, 0.5, -0.5, 1.5, -1.5, 2.5, -2.5, 3.5, -3.5, 0.49999999999999994, -0.49999999999999994,
+  0.5000000000000001, -0.5000000000000001, 0.2, -0.2, -0.6, -2.6, 2.4999999999999996, 4503599627370495.5,
+  4503599627370496, 4503599627370497, -4503599627370495.5, 9007199254740991, 9007199254740992, 9007199254740994,
+  -9007199254740992, 1e21, -1e21, 999999999999999900000, 1.0000000000000001e21, 1e22, 1.5e21, 123456789012345680000,
+  1.2345678901234568e20, 1e16, 1e15, 12345678901234567890, 1e-7, 1e-6, 9.999999999999999e-7, 0.000001, 0.0000012, 5e-7,
+  1.23e-18, 1e-10, 5e-324, 1e-323, 2.2250738585072014e-308, 2.225073858507201e-308, 1.7976931348623157e308,
+  4.9e-324, 0.1, 0.2, 0.3, 0.1 + 0.2, 0.7, 0.07, 100 / 3, 1 / 3, 2 / 3, 26.75, 14.1, 71.8, 0.82, 4.35, 1.005, 1.0005,
+  2.0015, 1.0004999, 0.0005, -0.0005, -1.0005, 0.0004, -0.0004, 8.345, 2.345, 1.45, 1.25, -1.25, 0.125, 2.675, 72.35,
+  9.995, 9.996, 0.995, 0.9995, 99.995, 0.05, 0.005, -0.001, 0.045, 1.255, 10.235, 1.15, 1.35, 1.55, 123.456, 1234.5678,
+  1234567.891, 12345.67, 2000.5, 1234.56789, 1250, 12000, 100000, 999, 999.9, 999.95, 999.999, 999.9995, 1000, 999999,
+  999999.5, 1e6, 1e9, 1e12, 999999999, 1.5e9, 2.3e6, -3.14159, 3.14159, 19.999, 20, 7, 42, 1e300, 1e100, 1e23, 1e25,
+  8.41e21, 2 ** 60, 2 ** 64, 2 ** 70, 2 ** -10, 2 ** -30, 2 ** -1022, 2 ** -1074, 2 ** 1023, 6.02214076e23,
+  1.7976931348623155e308, 4.2e-9, 0.1 * 3, 0.57 * 100, 1.1 * 1.1, 33.33, 66.67, 0.615, 10.5, 11.5, 0.15, 0.25, 0.35,
+  // Exactly half way between the two shortest candidates: the even digit wins.
+  2804449.60400390625, -2189366.94580078125, 123760.567626953125, 219279587856445.125, 594160216655568.25, 2.00000762939453125,
+  NaN, Infinity, -Infinity,
+]
+
+function generatedNumbers(seed, count) {
+  const r = random(seed)
+  const out = []
+  while (out.length < count) {
+    const kind = out.length % 7
+    let x
+    if (kind === 0) {
+      // any finite double at all
+      x = fromBits(r.int(0, 0xffffffff), r.int(0, 0xffffffff))
+      if (!Number.isFinite(x)) continue
+    } else if (kind === 1) {
+      // an everyday magnitude with a full mantissa
+      x = (1 + r.next()) * 2 ** r.int(-40, 70) * (r.chance(0.3) ? -1 : 1)
+    } else if (kind === 2) {
+      // a short decimal, as a person types one
+      const digits = r.int(0, 6)
+      x = (r.int(0, 10 ** r.int(1, 8)) / 10 ** digits) * (r.chance(0.3) ? -1 : 1)
+    } else if (kind === 3) {
+      // a tie in decimal: …5 one place past where it will be rounded
+      const digits = r.int(0, 5)
+      x = ((2 * r.int(0, 50000) + 1) / (2 * 10 ** digits)) * (r.chance(0.3) ? -1 : 1)
+    } else if (kind === 4) {
+      // a whole number, small or past 2^53
+      x = Math.trunc((r.next() - 0.3) * 10 ** r.int(1, 24))
+    } else if (kind === 5) {
+      // a half or a quarter: exact ties in binary
+      x = (r.int(-200000, 200000) + r.pick([0.5, 0.25, 0.75, 0.125])) * 2 ** r.int(-3, 3)
+    } else {
+      // 18 significant digits ending in 5, exactly: where 17 digits are
+      // needed, the two candidates are equally near and the even one is the answer
+      const wholeDigits = r.int(1, 15)
+      const bits = 18 - wholeDigits
+      x = (r.int(10 ** (wholeDigits - 1), 10 ** wholeDigits - 1) + (2 * r.int(0, 2 ** (bits - 1) - 1) + 1) / 2 ** bits) * (r.chance(0.3) ? -1 : 1)
+    }
+    out.push(x)
+  }
+  return out
+}
+
+function numberFixture() {
+  const numbers = [...AWKWARD_NUMBERS, ...generatedNumbers(11, 720)]
+  const r = random(12)
+  const fixed = []
+  for (const x of AWKWARD_NUMBERS) for (const d of [0, 1, 2, 3]) fixed.push({ x: bitsOf(x), d, s: x.toFixed(d) })
+  for (const x of generatedNumbers(13, 900)) {
+    const d = r.chance(0.85) ? r.int(0, 6) : r.pick([7, 10, 15, 17, 20, 25, 50, 100])
+    fixed.push({ x: bitsOf(x), d, s: x.toFixed(d) })
+  }
+  return {
+    about: 'Math.round(x), String(x) and x.toFixed(d). x and r are doubles as 16 hex digits of their bits.',
+    round: numbers.map((x) => ({ x: bitsOf(x), r: bitsOf(Math.round(x)) })),
+    string: numbers.map((x) => ({ x: bitsOf(x), s: String(x) })),
+    fixed,
+  }
+}
+
+/* ---- text -------------------------------------------------------------------- */
+
+const SPACES = ['\t', '\n', '\u000b', '\u000c', '\r', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '　', '﻿']
+// Look like whitespace, and are not, to JS.
+const NOT_SPACES = ['\u0085', '᠎', '​', '‌', '‍', '⁠', '\u001f', '\u0000']
+const WORDS = [
+  'a', 'b', 'Run', 'km', 'x', 'Garden log', 'Canal loop', 'é', 'é', 'ñ', 'Ünï', 'ä́', 'ß', 'ﬁ', '読', '中文', 'かな',
+  '각', '각', 'क्ष', 'नमस्ते', 'ก็', 'مرحبا', 'שלום', '😀', '🏃', '🏃🏽‍♀️', '👨‍👩‍👧', '🇬🇧', '🇬🇧🇫🇷', '❤️', '🏳️‍🌈',
+  '👍🏿', '𝒳', '𐍈', '🧑‍🤝‍🧑', '’', '“x”', '–', '…', '·', '0', '42', '-', '_', '%', '+', '&', '=', '?', '#', '/', "'", '~', '*',
+]
+
+function randomText(r, { spaces = true, max = 6 } = {}) {
+  let s = ''
+  const parts = r.int(0, max)
+  for (let i = 0; i < parts; i++) {
+    if (spaces && r.chance(0.45)) {
+      const run = r.int(1, 3)
+      for (let j = 0; j < run; j++) s += r.chance(0.85) ? r.pick(SPACES) : r.pick(NOT_SPACES)
+    }
+    s += r.pick(WORDS)
+  }
+  if (spaces && r.chance(0.5)) s += r.chance(0.85) ? r.pick(SPACES) : r.pick(NOT_SPACES)
+  return s
+}
+
+const unitsOf = (s) => Array.from({ length: s.length }, (_, i) => s.charCodeAt(i))
+const pointsOf = (s) => Array.from(s, (c) => c.codePointAt(0))
+
+async function textFixture(load) {
+  const { clampText } = await load('src/utils/trackerDraft.js')
+  const { utf8Len } = await load('src/utils/richtext.js')
+
+  // Every code point \s matches, and every one trim strips (the same set).
+  const whitespace = []
+  const trimmed = []
+  for (let cp = 0; cp <= 0x10ffff; cp++) {
+    if (cp >= 0xd800 && cp <= 0xdfff) continue
+    const c = String.fromCodePoint(cp)
+    if (/\s/.test(c)) whitespace.push(cp)
+    if (c.trim() === '') trimmed.push(cp)
+  }
+
+  const r = random(21)
+  const strings = [
+    '', ' ', '  a  　 b\n', '﻿x\u0085', 'a😀b', '🏃🏽‍♀️', 'é', '’', '\r\n', ' ́x ', '​ a ​',
+    'a b c', '\t\ttabs\t\t', 'no-space', '   ', '᠎᠎', ...SPACES, ...NOT_SPACES,
+  ]
+  while (strings.length < 380) strings.push(randomText(r))
+  const cases = strings.map((s) => ({
+    s,
+    trim: s.trim(),
+    trimEnd: s.trimEnd(),
+    collapse: s.replace(/\s+/g, ' '),
+    strip: s.replace(/\s+/g, ''),
+    utf16: s.length,
+    scalars: pointsOf(s),
+    utf8: utf8Len(s),
+  }))
+
+  // slice(0, n) in UTF-16 units and in code points, n on both sides of every edge.
+  const prefix = []
+  const sliceable = ['', 'a😀b', '😀', '🏃🏽‍♀️', 'abc', 'é😀', '👨‍👩‍👧 family', '𝒳𝒳𝒳']
+  while (sliceable.length < 90) sliceable.push(randomText(r, { spaces: false, max: 5 }))
+  for (const s of sliceable) {
+    const ns = new Set([0, 1, 2, 3, s.length - 1, s.length, s.length + 2, -1, -2, r.int(-6, 12), r.int(0, s.length + 1)])
+    for (const n of ns) prefix.push({ s, n, utf16: unitsOf(s.slice(0, n)), scalar: Array.from(s).slice(0, n).join('') })
+  }
+
+  const lastIndex = []
+  const needles = [' ', 'a', '😀', '-', 'é', ' ', 'x', '🏃']
+  for (const s of ['', ' ', 'a b c', 'no', '😀 a 😀 b', 'a😀', 'trailing ', ' leading', 'x-y-z', 'ééé']) {
+    for (const needle of needles) lastIndex.push({ s, needle, i: s.lastIndexOf(needle) })
+  }
+  while (lastIndex.length < 260) {
+    const s = randomText(r, { max: 7 })
+    const needle = r.pick(needles)
+    lastIndex.push({ s, needle, i: s.lastIndexOf(needle) })
+  }
+
+  // trackerDraft.js#clampText: graphemes and bytes, each limit able to bite first.
+  const clamp = []
+  const clampable = [
+    ['abcdef', 3, null], ['abcdef', 10, 4], ['読'.repeat(40), 40, 80], ['😀'.repeat(45), 40, 80], ['👨‍👩‍👧'.repeat(6), 40, 80],
+    ['x'.repeat(50), 40, 80], ['', 5, 5], ['abc', 0, null], ['abc', 5, 0], ['é'.repeat(10), 10, 7], ['é'.repeat(10), 4, 100],
+    ['🇬🇧🇫🇷🇩🇪', 2, null], ['🇬🇧🇫🇷🇩🇪', 5, 9], ['क्षत्रिय', 2, null], ['각각각', 2, 7], ['\r\n\r\n', 1, null], ['ä́bc', 1, 4],
+    ['🏳️‍🌈🏳️‍🌈', 1, null], ['👍🏿👍🏿', 1, 7], ['❤️❤️', 1, null], ['ก็ก็', 1, null],
+  ]
+  while (clampable.length < 300) clampable.push([randomText(r, { max: 8 }), r.int(0, 12), r.chance(0.3) ? null : r.int(0, 40)])
+  for (const [s, g, b] of clampable) clamp.push({ s, g, b, r: b == null ? clampText(s, g) : clampText(s, g, b) })
+
+  // === on strings: the same code units, whatever they look like.
+  const twins = [
+    ['é', 'é'], ['é', 'é'], ['Å', 'Å'], ['ñ', 'ñ'], ['각', '각'], ['a', 'a'], ['a', 'A'], ['', ''],
+    ['ﬁ', 'fi'], ['ą́', 'ą́'], ['Ω', 'Ω'], ['x', 'x '],
+  ]
+  const equal = twins.map(([a, b]) => ({ a, b, eq: a === b }))
+  while (equal.length < 120) {
+    const a = randomText(r, { max: 3 })
+    const b = r.chance(0.4) ? a : r.chance(0.5) ? a.normalize('NFD') : randomText(r, { max: 3 })
+    equal.push({ a, b, eq: a === b })
+  }
+
+  return {
+    about:
+      'JS strings: the code points \\s matches and trim strips; per string trim, trimEnd, replace(/\\s+/g, " " | ""), length, Array.from and richtext.js#utf8Len; slice(0, n) as UTF-16 units and Array.from(s).slice(0, n).join(""); lastIndexOf; trackerDraft.js#clampText(s, g, b); a === b.',
+    whitespace,
+    trimmed,
+    cases,
+    prefix,
+    lastIndex,
+    clamp,
+    equal,
+  }
+}
+
+/* ---- URLs -------------------------------------------------------------------- */
+
+async function urlFixture(load) {
+  const { ogImageUrl } = await load('src/utils/og.js')
+  const r = random(31)
+  const texts = [
+    '', 'a b+c/d?e=f&g~h*i-j_k.l!m\'n(o)p', '🏃 é ’', 'did:plc:preview7harness7fixturez', "did:plc:abc!*'()~ +", 'c++ a&b',
+    '2026-10-18T19:20:00.123+00:00', 'Run · km & “x”', 'tracker://oauth/callback', 'a%b', '100%', '%41', 'x=y', '\u0000\u0001\u007f',
+    'ABCxyz019-_.~', '!*\'()', ';,/?:@&=+$#', '[]{}|\\^`<>"', '\t\n\r', '  ﻿', '𝒳𐍈', 'at://did:plc:me/space/to.atpota.tracker.personal/self',
+  ]
+  while (texts.length < 240) texts.push(randomText(r, { max: 5 }))
+
+  const component = texts.map((s) => ({ s, enc: encodeURIComponent(s) }))
+  const form = texts.map((s) => ({ s, enc: new URLSearchParams({ k: s }).toString().slice(2) }))
+
+  // decodeURIComponent: what encodeURIComponent wrote, then the same damaged.
+  const decodable = [
+    'a%3Ab', '%E0%A4%A', '%', '%4', '%zz', '%41%42', 'a+b', '%2B', '%e2%82%ac', '%E2%82%AC', '%C3%A9', '%c3%A9', '%C3', '%C3%', '%C3%4', '%C3x',
+    '%80', '%BF', '%C0%80', '%C1%BF', '%E0%80%80', '%E0%9F%BF', '%ED%A0%80', '%ED%BF%BF', '%EF%BF%BD', '%F0%9F%8F%83', '%F0%9F%8F', '%F0%80%80%80',
+    '%F4%8F%BF%BF', '%F4%90%80%80', '%F5%80%80%80', '%F8%88%80%80%80', '%FF', '%FE', '%00', '%7F', 'é%C3%A9', '%E2%82%ACé', '%25', '%2525', 'a%', 'a%2',
+    '%C3%A9%', '%E2%82', '%E2%82%', '%E2%82%4', '%E2%82%41', '%E2%41%AC', '%C3%C3%A9', '%F0%9F%98%80%F0%9F%98', '%f0%9f%98%80', '100%25', '%20+%20',
+  ]
+  while (decodable.length < 330) {
+    const encoded = encodeURIComponent(randomText(r, { max: 3 }))
+    const kind = r.int(0, 5)
+    if (kind === 0) decodable.push(encoded)
+    else if (kind === 1) decodable.push(encoded.toLowerCase())
+    else if (kind === 2) decodable.push(encoded.slice(0, r.int(0, encoded.length)))
+    else if (kind === 3) {
+      const at = r.int(0, encoded.length)
+      decodable.push(encoded.slice(0, at) + r.pick(['%', '%8', '%G1', '%80', '%C3', '%FF', '%ED%A0%80', '%E2%82']) + encoded.slice(at))
+    } else if (kind === 4) decodable.push(encoded.replace(/%[0-9A-F]{2}/, ''))
+    else decodable.push(randomText(r, { max: 3 }).replace(/%/g, '') + encoded)
+  }
+  const decode = decodable.map((s) => {
+    let result = null
+    try {
+      result = decodeURIComponent(s)
+    } catch {}
+    return { s, r: result }
+  })
+
+  // An XRPC or BFF query (appViewService.js#buildXrpcUrl, oauth-client-backend.js#proxyCall).
+  const names = ['q', 'cursor', 'repo', 'collection', 'limit', 'actors', 'reverse', 'rkey', 'a b', 'ключ', 'k&k', 'k=k', 'e', 'f', 'g']
+  const value = () => {
+    const kind = r.int(0, 7)
+    if (kind === 0) return null
+    if (kind === 1) return r.int(-5, 1000)
+    if (kind === 2) return r.chance(0.5)
+    if (kind === 3) return Array.from({ length: r.int(0, 3) }, () => r.pick(texts))
+    if (kind === 4) return ''
+    return r.pick(texts)
+  }
+  const query = [
+    { items: [['q', 'c++ a&b'], ['cursor', '2026-10-18T19:20:00.123+00:00'], ['r', 'did:plc:x']] },
+    { items: [['a', 1], ['b', null], ['d', 'x y'], ['e', false], ['f', ''], ['g', ['p', 'q']]] },
+    { items: [] },
+    { items: [['only', null]] },
+  ]
+  while (query.length < 200) {
+    const keys = [...new Set(Array.from({ length: r.int(0, 6) }, () => r.pick(names)))]
+    query.push({ items: keys.map((k) => [k, value()]) })
+  }
+  for (const row of query) {
+    row.q = new URLSearchParams(Object.fromEntries(row.items.filter(([, v]) => v != null))).toString()
+  }
+
+  // og.js#qs, read off ogImageUrl: a null or empty value drops the pair.
+  const dropEmpty = [{ pairs: [['kind', 'log'], ['title', 'Run · km & “x”'], ['value', '0'], ['subtitle', ''], ['handle', null], ['unit', null]] }]
+  while (dropEmpty.length < 140) {
+    const keys = [...new Set(Array.from({ length: r.int(0, 6) }, () => r.pick(['kind', 'title', 'subtitle', 'value', 'unit', 'handle', 'to', 'ref', 'a b'])))]
+    dropEmpty.push({ pairs: keys.map((k) => [k, r.chance(0.15) ? null : r.chance(0.15) ? '' : r.pick(texts)]) })
+  }
+  for (const row of dropEmpty) {
+    const url = ogImageUrl(Object.fromEntries(row.pairs))
+    row.q = url.slice(url.indexOf('?') + 1)
+  }
+
+  // new URLSearchParams(string): the parser.
+  const parsable = [
+    '', '?', '??a=1', 'a=1', '?a=1', 'a=1&b=2', 'a=1&a=2', 'a', 'a=', '=a', '=', '&', '&&a=1&&', 'a=b=c', 'a+b=c+d', 'a%20b=c%2Bd', 'a=%', 'a=%4', 'a=%zz',
+    'a=%C3%A9', 'a=%C3', 'a=%FF', 'a=%E2%82', 'a=%ED%A0%80', 'a=%F0%9F%8F%83', 'a=%F4%90%80%80', 'é=ü', 'session=abc&did=did%3Aplc%3Aalex&signin=n1',
+    'error=access_denied&error_description=The+user+said+no', 'a=1?b=2', 'ref=mira.test&to=%2Fprofile%2Fdid%3Aplc%3Amira', 'a=%00', '%EF%BB%BFa=1', 'a;b=c', 'a=1#frag',
+  ]
+  while (parsable.length < 300) {
+    const pieces = []
+    const n = r.int(0, 5)
+    for (let i = 0; i < n; i++) {
+      const side = () => {
+        const raw = r.pick(texts)
+        const kind = r.int(0, 4)
+        if (kind === 0) return new URLSearchParams({ k: raw }).toString().slice(2)
+        if (kind === 1) return encodeURIComponent(raw)
+        if (kind === 2) return raw.replace(/[&#]/g, '')
+        if (kind === 3) return r.pick(['%', '%C3', '%E2%82', '%FF%FE', '%41', '+', '%2B', '%26', '%3D', ''])
+        return raw.replace(/[&=#]/g, '')
+      }
+      pieces.push(r.chance(0.8) ? `${side()}=${side()}` : side())
+    }
+    parsable.push((r.chance(0.1) ? '?' : '') + pieces.join(r.chance(0.9) ? '&' : '&&'))
+  }
+  const parse = parsable.map((q) => ({ q, pairs: [...new URLSearchParams(q)] }))
+
+  return {
+    about:
+      'encodeURIComponent(s); new URLSearchParams({ k: s }) for one value; decodeURIComponent(s), null where it throws; an XRPC query (null values dropped, String(v) of the rest); og.js#qs (null and "" dropped); [...new URLSearchParams(q)].',
+    component,
+    form,
+    decode,
+    query,
+    dropEmpty,
+    parse,
+  }
+}
+
+/* ---- localeCompare ------------------------------------------------------------- */
+
+function collationFixture() {
+  const r = random(41)
+  const sign = (a, b) => Math.sign(a.localeCompare(b))
+  const pairs = []
+  const add = (a, b) => pairs.push({ a, b, c: sign(a, b) })
+
+  // 01 §6.10's rows, and the edges of each level.
+  const fixedPairs = [
+    ['ab', 'aB'], ['a', 'A'], ['B', 'a'], ['Z', 'a'], ['2026-10-20T08:00:00+01:00', '2026-10-20T08:00:00.000Z'], ['x10', 'x9'], ['', 'a'], ['abc', 'ab'],
+    ['2026-10-20', '2026-10-20T00:00:00.000Z'], ['_', '-'], ['a-b', 'ab'], ['3kabc', '3kAbc'], ['morning-2026-10-01-1', 'evening-2026-10-01-1'],
+    ['x-2026-10-01-10', 'x-2026-10-01-9'], ['é', 'f'], ['a b', 'ab'], ['', ''], ['a', 'a'], ['A', 'a'], ['aB', 'Ab'], ['ab', 'AB'], ['aBc', 'Abd'],
+    ['a\u0001b', 'ab'], ['a\tb', 'ab'], ['a\tb', 'a b'], ['a\nb', 'a\tb'], ['\r', '\n'], ['\u000b', '\u000c'], ['\u007f', ''], ['\u0000a', 'a'], [' ', '_'], ['$', '0'],
+    ['~', '$'], ['%', '`'], ['é', 'è'], ['e', 'é'], ['é', 'E'], ['É', 'e'], ['ea', 'éa'], ['eb', 'éa'], ['Ea', 'éa'], ['éA', 'Ea'], ['aé', 'áe'], ['ae', 'áé'],
+    ['Aé', 'aE'], ['é', 'é'], ['á̂', 'ấ'], ['́', ''], ['́', 'a'], ['a', 'á'], ['ab', 'á'], ['ø', 'o'], ['ø', 'p'],
+    ['ø', 'oz'], ['Ø', 'ø'], ['ø', 'ö'], ['ł', 'l'], ['Łukasz', 'Lukasz'], ['Łukasz', 'Mira'], ['đ', 'd'], ['ħ', 'h'], ['æ', 'ae'], ['æ', 'af'], ['æ', 'ad'], ['Æ', 'æ'],
+    ['œ', 'oe'], ['ß', 'ss'], ['ß', 'st'], ['ß', 'sr'], ['ß', 's'], ['Straße', 'Strasse'], ['Åsa', 'Asa'], ['Åsa', 'Zed'], ['Zoë', 'Zoe'], ['Zoë', 'Zof'],
+    ['José', 'Jose'], ['José', 'Josef'], ['Müller', 'Mueller'], ['Müller', 'Muller'], ['Ünal', 'unal'], ['Ünal', 'Unal'], ['Chloé', 'Chloe2'], ['naïve', 'naive'],
+    ['🏃 Run', 'Apple'], ['🏃 Run', '1 mile'], ['🏃 Run', '🏃 Walk'], ['😀', 'a'], ['😀', '0'], ['a‍b', 'ab'], ['a­b', 'ab'], ['a️', 'a'],
+  ]
+  for (const [a, b] of fixedPairs) add(a, b)
+
+  // Any printable ASCII, with the odd control character.
+  const printable = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i))
+  const controls = ['\t', '\n', '\u000b', '\u000c', '\r', '\u0000', '\u0001', '\u0008', '\u000e', '\u001f', '\u007f']
+  const asciiText = (max) => {
+    let s = ''
+    const n = r.int(0, max)
+    for (let i = 0; i < n; i++) s += r.chance(0.04) ? r.pick(controls) : r.pick(printable)
+    return s
+  }
+  const nearby = (s, alphabet) => {
+    // the same string with one place changed, cut or added: ties at the first level
+    const at = r.int(0, s.length)
+    const kind = r.int(0, 3)
+    if (kind === 0) return s.slice(0, at) + r.pick(alphabet) + s.slice(at + 1)
+    if (kind === 1) return s.slice(0, at)
+    if (kind === 2) return s + r.pick(alphabet)
+    return Array.from(s, (c) => (r.chance(0.3) ? (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()) : c)).join('')
+  }
+  for (let i = 0; i < 420; i++) {
+    const a = asciiText(8)
+    add(a, r.chance(0.5) ? asciiText(8) : nearby(a, printable))
+  }
+  // What the model sorts: day keys, timestamps, record keys.
+  const stamp = () => {
+    const d = `2026-${String(r.int(1, 12)).padStart(2, '0')}-${String(r.int(1, 28)).padStart(2, '0')}`
+    const kind = r.int(0, 4)
+    if (kind === 0) return d
+    const t = `${d}T${String(r.int(0, 23)).padStart(2, '0')}:${String(r.int(0, 59)).padStart(2, '0')}:${String(r.int(0, 59)).padStart(2, '0')}`
+    if (kind === 1) return `${t}.${String(r.int(0, 999)).padStart(3, '0')}Z`
+    if (kind === 2) return `${t}Z`
+    if (kind === 3) return `${t}+0${r.int(0, 9)}:00`
+    return `${r.pick(['morning', 'evening', 'mood-sample', 'a', 'x'])}-${d}-${r.int(1, 12)}`
+  }
+  for (let i = 0; i < 160; i++) add(stamp(), stamp())
+  const rkey = () => Array.from({ length: 13 }, () => r.pick('234567abcdefghijklmnopqrstuvwxyz'.split(''))).join('')
+  for (let i = 0; i < 60; i++) add(rkey(), rkey())
+
+  // Latin names with accents: every accent here decomposes to an ASCII
+  // letter and marks of U+0300 to U+036F, or is one of ø ł đ ħ æ œ ß.
+  const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
+  const accented = 'áàâäãåāăąçćčďéèêëēėęěğíìîïīńñňóòôöõőřśšşťúùûüūůűýÿžźżÁÀÂÄÃÅÇĆČÉÈÊËĚÍÎÏÑÓÔÖÕŘŚŠÚÛÜŮÝŽøØłŁđĐħĦæÆœŒß'.split('')
+  const marks = ['́', '̀', '̂', '̈', '̃', '̊', '̌', '̧', '̨', '̄', '̆', '̇', '̋', '̣', '̸', '̵']
+  const name = (max) => {
+    let s = ''
+    const n = r.int(1, max)
+    for (let i = 0; i < n; i++) {
+      const kind = r.int(0, 9)
+      if (kind < 6) s += r.pick(letters)
+      else if (kind < 8) s += r.pick(accented)
+      else if (kind === 8) s += r.pick(letters) + r.pick(marks) + (r.chance(0.2) ? r.pick(marks) : '')
+      else s += r.pick([' ', '-', "'", '.'])
+    }
+    return s
+  }
+  const nameAlphabet = [...letters, ...accented]
+  for (let i = 0; i < 420; i++) {
+    const a = name(7)
+    const kind = r.int(0, 3)
+    add(a, kind === 0 ? name(7) : kind === 1 ? nearby(a, nameAlphabet) : kind === 2 ? a.normalize('NFD') : a.normalize('NFD').replace(/[̀-ͯ]/g, ''))
+  }
+
+  // A name behind an emoji or a symbol sorts before every digit and letter.
+  // (Not ™ or №: ICU reads those as the letters TM and No, which
+  // jsLocaleCompare does not promise.)
+  const marksOfInterest = ['🏃', '😀', '🧘', '📚', '💧', '🌱', '★', '→', '✓', '♥', '§', '©', '🇬🇧', '🏳️‍🌈', '👍🏿']
+  const plain = () => r.pick(letters.concat('0123456789'.split(''))) + asciiText(4).replace(/[^ -~]/g, '')
+  for (let i = 0; i < 100; i++) {
+    const mark = r.pick(marksOfInterest)
+    if (r.chance(0.5)) add(`${mark} ${plain()}`, plain())
+    else add(`${mark} ${plain()}`, `${mark} ${plain()}`)
+  }
+
+  // Whole orders, so every pair of single characters is checked and not only
+  // the pairs the generator happened to draw: each list sorted by
+  // localeCompare, the strings that compare equal grouped together.
+  const ordered = (list) => {
+    const sorted = [...list].sort((a, b) => a.localeCompare(b) || (a < b ? -1 : a > b ? 1 : 0))
+    const groups = []
+    for (const s of sorted) {
+      const group = groups[groups.length - 1]
+      if (group && group[0].localeCompare(s) === 0) group.push(s)
+      else groups.push([s])
+    }
+    return groups
+  }
+  const isAccent = (c) => c >= '\u0300' && c <= '\u036f'
+  const latin = [...letters, 'ø', 'Ø', 'ł', 'Ł', 'đ', 'Đ', 'ħ', 'Ħ', 'æ', 'Æ', 'œ', 'Œ', 'ß', 'ẞ']
+  for (const [from, to] of [[0xc0, 0x17f], [0x1cd, 0x1dc], [0x1e00, 0x1ef9]]) {
+    for (let cp = from; cp <= to; cp++) {
+      const c = String.fromCodePoint(cp)
+      const [base, ...rest] = c.normalize('NFD')
+      if (rest.length && /^[a-zA-Z]$/.test(base) && rest.every(isAccent)) latin.push(c)
+    }
+  }
+  const orders = [
+    { name: 'the empty string and every ASCII character', groups: ordered(['', ...Array.from({ length: 128 }, (_, i) => String.fromCharCode(i))]) },
+    { name: 'a, and a with each accent of U+0300 to U+036F', groups: ordered(['a', ...Array.from({ length: 112 }, (_, i) => `a${String.fromCharCode(0x300 + i)}`)]) },
+    { name: 'the Latin letters, plain and accented', groups: ordered(latin) },
+    // U+0363 to U+036F are letters to ICU, not accents: each beside its letter.
+    {
+      name: 'the combining small letters among their letters',
+      groups: ordered(
+        Array.from('aeioucdhmrtvx', (letter, i) => {
+          const above = String.fromCharCode(0x363 + i)
+          return [`q${letter}`, `q${letter.toUpperCase()}`, `q${above}`, `q${letter}\u0301`, `q${above}z`, `q${letter}y`]
+        }).flat(),
+      ),
+    },
+    { name: 'line breaks, the space and the underscore', groups: ordered(['\t', '\n', '\u000b', '\u000c', '\r', '\u0085', '\u2028', '\u2029', ' ', '_', 'a\u0085', 'a\u2028b', 'a b']) },
+  ]
+
+  return {
+    about:
+      'String#localeCompare with no locale and no options (ICU root collation). pairs: Math.sign(a.localeCompare(b)) for ASCII of every kind, the day keys, timestamps and record keys the model sorts, Latin names with accents, and names behind an emoji or a symbol. orders: whole lists sorted by localeCompare, the strings that compare equal in one group.',
+    orders,
+    pairs,
+  }
+}
+
+/* ---- numbers in words: format.js and toLocaleString ---------------------------- */
+
+const NUMBER_LOCALES = ['en_US', 'en_GB', 'de_DE', 'fr_FR', 'es_ES', 'en_IN', 'sv_SE']
+
+async function formatFixture(load, atClock) {
+  const { formatNum, formatCompact, formatReading, pluralize, relativeTime } = await load('src/utils/format.js')
+  const r = random(51)
+  const finite = AWKWARD_NUMBERS.filter((x) => Number.isFinite(x))
+  const numbers = [...AWKWARD_NUMBERS, ...generatedNumbers(52, 300)]
+  const cell = (x) => (x == null ? null : bitsOf(x))
+
+  const formatNumRows = [null, ...numbers].map((x) => ({ x: cell(x), s: formatNum(x) }))
+  const formatCompactRows = [null, ...numbers].map((x) => ({ x: cell(x), s: formatCompact(x) }))
+
+  const units = ['', 'ml', 'km', 'glasses', 'kg', '%']
+  const formatReadingRows = [
+    { x: cell(2000), unit: 'ml', s: formatReading(2000, 'ml') },
+    { x: null, unit: 'ml', s: formatReading(null, 'ml') },
+    { x: null, unit: '', dash: '', s: formatReading(null, '', '') },
+    { x: cell(NaN), unit: 'km', s: formatReading(NaN, 'km') },
+    { x: cell(0), unit: '', s: formatReading(0, '') },
+  ]
+  for (const x of generatedNumbers(53, 120)) {
+    const unit = r.pick(units)
+    if (r.chance(0.2)) formatReadingRows.push({ x: cell(x), unit, dash: '-', s: formatReading(x, unit, '-') })
+    else formatReadingRows.push({ x: cell(x), unit, s: formatReading(x, unit) })
+  }
+
+  const pluralizeRows = []
+  for (const n of [0, 1, 2, 3, -1, 10, 21, 100, 1000, 1000000]) {
+    pluralizeRows.push({ n, one: 'chart', many: null, s: pluralize(n, 'chart') })
+    pluralizeRows.push({ n, one: 'entry', many: 'entries', s: pluralize(n, 'entry', 'entries') })
+    pluralizeRows.push({ n, one: 'day', many: '', s: pluralize(n, 'day', '') })
+  }
+
+  // relativeTime at a pinned clock. Only the words that are not localized
+  // are kept here ("now", minutes, hours, days, and the two that are not a
+  // date); from a week on it is toLocaleDateString, which the date fixtures cover.
+  const now = Date.parse('2026-10-18T19:20:00.000Z')
+  const relative = []
+  const ago = [0, 1, 44, 44.999, 45, 59, 60, 61, 119, 120, 3599, 3600, 3601, 7199, 7200, 86399, 86400, 86401, 172799, 172800, 604799, -1, -3600, -86400 * 30]
+  while (ago.length < 200) ago.push(r.chance(0.5) ? r.int(0, 7200) : r.int(0, 604799))
+  await atClock(new Date(now), () => {
+    for (const seconds of ago) {
+      const iso = new Date(now - Math.round(seconds * 1000)).toISOString()
+      relative.push({ iso, now, s: relativeTime(iso) })
+    }
+    for (const iso of [null, '', 'nope', '2026-13-01', '2026-10-18T25:00:00Z', '2026-10-18T19:19:30', '2026-10-18T20:00:00+01:00', '2026-10-18']) {
+      relative.push({ iso, now, s: relativeTime(iso) })
+    }
+  })
+
+  // toLocaleString in other locales: the same two option sets format.js and
+  // the social modules use, with the locale named.
+  const max3 = []
+  const fixed = []
+  for (const locale of NUMBER_LOCALES) {
+    const tag = locale.replace('_', '-')
+    const english = locale === 'en_US'
+    const pool = english ? [...AWKWARD_NUMBERS, ...generatedNumbers(54, 200)] : [...finite.filter((_, i) => i % 2 === 0), ...generatedNumbers(54, 40)]
+    const rr = random(55)
+    for (const x of pool) {
+      max3.push({ l: locale, x: bitsOf(x), s: x.toLocaleString(tag, { maximumFractionDigits: 3 }) })
+      const d = rr.chance(0.8) ? rr.int(0, 4) : rr.pick([5, 6, 8, 12, 20])
+      fixed.push({ l: locale, x: bitsOf(x), d, s: x.toLocaleString(tag, { minimumFractionDigits: d, maximumFractionDigits: d }) })
+    }
+  }
+
+  return {
+    about:
+      'format.js in en-US: formatNum(x), formatCompact(x), formatReading(x, unit, dash), pluralize(n, one, many) and relativeTime(iso) at `now`; then, for each locale `l`, max3: x.toLocaleString(l, { maximumFractionDigits: 3 }) and fixed: x.toLocaleString(l, { minimumFractionDigits: d, maximumFractionDigits: d }). x is a double as 16 hex digits of its bits, null for none.',
+    locale: 'en_US',
+    formatNum: formatNumRows,
+    formatCompact: formatCompactRows,
+    formatReading: formatReadingRows,
+    pluralize: pluralizeRows,
+    relative,
+    max3,
+    fixed,
+  }
+}
+
+/* ---- dates, one zone at a time --------------------------------------------------- */
+
+// name → zone, the years its generated instants are drawn from, and how many of each.
+const DATE_ZONES = [
+  { name: 'london', zone: 'Europe/London', full: true },
+  { name: 'los-angeles', zone: 'America/Los_Angeles' },
+  { name: 'santiago', zone: 'America/Santiago' }, // the clocks skip midnight
+  { name: 'lord-howe', zone: 'Australia/Lord_Howe' }, // a half-hour change, UTC+10:30 and +11
+  { name: 'st-johns', zone: 'America/St_Johns' }, // UTC-3:30, changes at 00:01 until 2011
+  { name: 'chatham', zone: 'Pacific/Chatham' }, // UTC+12:45 and +13:45
+  { name: 'apia', zone: 'Pacific/Apia' }, // skipped 30 December 2011 whole
+]
+
+// Each DateTemplate of DateWords.swift, as the options the web passes.
+const WORD_TEMPLATES = {
+  EEEE: { weekday: 'long' },
+  EEEEdMMMM: { weekday: 'long', day: 'numeric', month: 'long' },
+  EEEEdMMMMy: { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' },
+  dMMMM: { day: 'numeric', month: 'long' },
+  MMMM: { month: 'long' },
+  MMMd: { month: 'short', day: 'numeric' },
+  dMMM: { day: 'numeric', month: 'short' },
+  MMMyy: { month: 'short', year: '2-digit' },
+  EEEMMMd: { weekday: 'short', month: 'short', day: 'numeric' },
+  jmm: { hour: 'numeric', minute: '2-digit' },
+}
+
+// Every change of offset between two years, to the millisecond.
+function transitions(fromYear, toYear) {
+  const out = []
+  const end = Date.UTC(toYear, 0, 1)
+  let t = Date.UTC(fromYear, 0, 1)
+  let offset = new Date(t).getTimezoneOffset()
+  for (; t < end; t += 3600000) {
+    const next = new Date(t + 3600000).getTimezoneOffset()
+    if (next === offset) continue
+    let lo = t
+    let hi = t + 3600000
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2)
+      if (new Date(mid).getTimezoneOffset() === offset) lo = mid
+      else hi = mid
+    }
+    out.push({ at: hi, before: -offset * 60000, after: -next * 60000 })
+    offset = next
+  }
+  return out
+}
+
+const two = (n) => String(n).padStart(2, '0')
+const time = (d) => (Number.isNaN(d.getTime()) ? null : d.getTime())
+
+async function dateFixture(load, { zone, full }, seed) {
+  const { dayKey, parseDayKey, weekWindow } = await load('src/utils/dates.js')
+  const r = random(seed)
+  const scale = full ? 1 : 0.55
+  const count = (n) => Math.round(n * scale)
+
+  // The changes this zone's clocks make: the latest ones, the ones 2026 has,
+  // and a spread of the older ones.
+  const all = transitions(1971, 2038)
+  const chosen = new Map()
+  for (const tr of all) if (new Date(tr.at).getUTCFullYear() === 2026) chosen.set(tr.at, tr)
+  for (const tr of all.slice(-4)) chosen.set(tr.at, tr)
+  for (const tr of all.slice(0, 2)) chosen.set(tr.at, tr)
+  for (let i = 0; i < (full ? 14 : 8) && all.length; i++) {
+    const tr = r.pick(all)
+    chosen.set(tr.at, tr)
+  }
+  const changes = [...chosen.values()].sort((a, b) => a.at - b.at)
+  const instant = () => (r.chance(0.7) ? Date.UTC(r.int(1975, 2037), 0, 1) + r.int(0, 366 * 86400000) : Date.UTC(r.int(2025, 2027), 0, 1) + r.int(0, 366 * 86400000))
+  const nearChange = () => {
+    if (!changes.length) return instant()
+    const tr = r.pick(changes)
+    return tr.at + r.int(-3 * 3600000, 3 * 3600000)
+  }
+
+  // new Date(y, m, d, h, mi, s, ms): fields of every size, then wall times in
+  // and around each change (the skipped hour, the repeated hour).
+  const make = []
+  const pushMake = (a) => make.push({ a, t: time(new Date(...a)) })
+  for (const a of [
+    [2026, 2, 29, 1, 30], [2026, 2, 29, 0, 90], [2026, 9, 25, 1, 30], [2026, 9, 25, 0, 0], [2026, 9, 25, 2, 0], [2026, 0, 32, 12], [2026, 1, 30],
+    [2026, 11, 31, 23, 60], [2026, 8, 6], [2026, 0, 1], [2026, 12, 1], [2026, -1, 1], [2026, 0, 0], [2026, 0, -1], [2026, 24, 31, 24], [2026, 1, 29], [2024, 1, 29],
+    [2026, 9, 18, 20, 20, 0, 0], [2026, 9, 18, 0, 0, 0, -1], [2026, 9, 18, 23, 59, 59, 1000], [2026, 5, 15, -1], [2026, 5, 15, 48], [2026, 5, 15, 0, -1], [2026, 5, 15, 0, 0, -1],
+    [0, 0, 1], [50, 5, 15, 12], [99, 11, 31, 23, 59], [100, 0, 1], [-1, 0, 1], [1900, 0, 1], [1969, 11, 31, 23, 59, 59, 999], [1970, 0, 1], [2038, 0, 19, 3, 14, 8],
+    [9999, 11, 31], [1, 0, 1],
+  ]) pushMake(a)
+  for (let i = 0; i < count(220); i++) {
+    const year = r.chance(0.85) ? r.int(1972, 2037) : r.pick([r.int(0, 99), r.int(100, 1800), r.int(1801, 1971), r.int(2038, 2400)])
+    const a = [year, r.int(-14, 26), r.int(-40, 70)]
+    const extra = r.int(0, 4)
+    if (extra >= 1) a.push(r.int(-30, 54))
+    if (extra >= 2) a.push(r.int(-90, 150))
+    if (extra >= 3) a.push(r.int(-90, 150))
+    if (extra >= 4) a.push(r.int(-1500, 2500))
+    pushMake(a)
+  }
+  for (const tr of changes) {
+    // Wall times from two hours before the earlier reading of the change to
+    // two hours after the later one.
+    const low = tr.at + Math.min(tr.before, tr.after) - 2 * 3600000
+    const high = tr.at + Math.max(tr.before, tr.after) + 2 * 3600000
+    const steps = full ? 14 : 9
+    for (let i = 0; i < steps; i++) {
+      const wall = new Date(i === 0 ? tr.at + tr.before : i === 1 ? tr.at + tr.after : i === 2 ? tr.at + tr.before - 1 : low + r.int(0, high - low))
+      const a = [wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate(), wall.getUTCHours(), wall.getUTCMinutes()]
+      if (r.chance(0.4) || i === 2) a.push(wall.getUTCSeconds(), wall.getUTCMilliseconds())
+      pushMake(a)
+    }
+  }
+
+  // The getters, the day key and toISOString of an instant.
+  const parts = []
+  const pushParts = (t) => {
+    const d = new Date(t)
+    parts.push({
+      t,
+      p: [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds(), d.getDay()],
+      key: dayKey(d),
+      iso: d.toISOString(),
+    })
+  }
+  for (const t of [0, -1, 1, 1792351200000, 1792497600000, 1792497600999, 951782400000, 4102444800000, -2208988800000, 253402300799999]) pushParts(t)
+  if (full) for (const t of [-5364662400000, -3852662400000, -62135596800000, -62198755200000, 8.64e15, -8.64e15, 253402300800000, -62167219200001]) pushParts(t)
+  for (let i = 0; i < count(150); i++) pushParts(instant())
+  for (const tr of changes) for (const t of [tr.at - 1, tr.at, tr.at + r.int(1, 7200000), tr.at - r.int(1, 7200000)]) pushParts(t)
+
+  // setDate, setMonth, setFullYear, setHours(0, 0, 0, 0) and the week's Monday.
+  const arith = []
+  const ops = {
+    days: (d, n) => d.setDate(d.getDate() + n),
+    months: (d, n) => d.setMonth(d.getMonth() + n),
+    years: (d, n) => d.setFullYear(d.getFullYear() + n),
+    startOfDay: (d) => d.setHours(0, 0, 0, 0),
+  }
+  const pushArith = (t, op, n = 0) => {
+    if (op === 'startOfWeek') {
+      arith.push({ t, op, n, r: weekWindow(new Date(t), new Date(t)).start.getTime() })
+      return
+    }
+    const d = new Date(t)
+    ops[op](d, n)
+    arith.push({ t, op, n, r: time(d) })
+  }
+  const jan31 = new Date(2026, 0, 31, 9, 30).getTime()
+  const leap = new Date(2024, 1, 29, 12).getTime()
+  for (const n of [1, -1, 2, 13, -2, 25]) pushArith(jan31, 'months', n)
+  for (const n of [1, -1, 4, -4, 2]) pushArith(leap, 'years', n)
+  for (const n of [0, 1, -1, 28, 29, 365, -366, 1000]) pushArith(jan31, 'days', n)
+  for (let i = 0; i < count(150); i++) pushArith(r.chance(0.6) ? instant() : nearChange(), 'days', r.chance(0.6) ? r.int(-10, 10) : r.int(-800, 800))
+  for (let i = 0; i < count(70); i++) pushArith(r.chance(0.7) ? instant() : nearChange(), 'months', r.int(-40, 40))
+  // Before 1970 only in the full zone: the tz database still revises other zones' early years.
+  for (let i = 0; i < count(50); i++) pushArith(r.chance(0.7) ? instant() : nearChange(), 'years', full ? r.int(-60, 20) : r.int(-4, 20))
+  for (let i = 0; i < count(70); i++) pushArith(r.chance(0.4) ? instant() : nearChange(), 'startOfDay')
+  for (let i = 0; i < count(70); i++) pushArith(r.chance(0.4) ? instant() : nearChange() + r.int(-4, 4) * 86400000, 'startOfWeek')
+  for (const tr of changes) {
+    // the same wall time the day before, on to the day of the change and past it
+    const wall = tr.at + Math.min(tr.before, tr.after) + r.int(0, Math.abs(tr.after - tr.before))
+    const dayBefore = new Date(wall - 86400000)
+    const from = new Date(dayBefore.getUTCFullYear(), dayBefore.getUTCMonth(), dayBefore.getUTCDate(), dayBefore.getUTCHours(), dayBefore.getUTCMinutes()).getTime()
+    pushArith(from, 'days', 1)
+    pushArith(from, 'days', 2)
+    pushArith(tr.at + 3600000, 'startOfDay')
+    pushArith(tr.at + 86400000, 'startOfWeek')
+  }
+
+  // dates.js#parseDayKey and `${key}T${HH}:${MM}:00`.
+  const parseLocal = []
+  const pushLocal = (key, h = 0, mi = 0) => {
+    const d = h === 0 && mi === 0 ? parseDayKey(key) : new Date(`${key}T${two(h)}:${two(mi)}:00`)
+    parseLocal.push({ key, h, mi, t: time(d) })
+  }
+  for (const key of ['2026-02-31', '2026-13-01', '2026-01-32', '2026-01-00', '2026-00-10', '2026-04-31', '2026-09-19', '2026-10-18', '2026-03-29', '2026-10-25', '2026-09-06', '2024-02-29', '2026-02-29', '2026-02-30', '0050-01-01', '1999-12-31', '2026-1-5', '2026-10-18T', '20261018', '', '2026-10-1x', '9999-12-31', '0000-01-01']) pushLocal(key)
+  for (const [h, mi] of [[12, 0], [7, 30], [23, 59], [24, 0], [1, 30], [2, 30], [0, 1]]) for (const key of ['2026-10-18', '2026-03-29', '2026-10-25', '2026-09-06', '2026-02-31']) pushLocal(key, h, mi)
+  for (const tr of changes) {
+    const wall = new Date(tr.at + Math.min(tr.before, tr.after) + r.int(0, Math.max(1, Math.abs(tr.after - tr.before)) - 1))
+    pushLocal(`${wall.getUTCFullYear()}-${two(wall.getUTCMonth() + 1)}-${two(wall.getUTCDate())}`, wall.getUTCHours(), wall.getUTCMinutes())
+  }
+  for (let i = 0; i < count(40); i++) pushLocal(`${r.int(1972, 2037)}-${two(r.int(1, 12))}-${two(r.int(1, 31))}`, r.chance(0.5) ? 0 : r.int(0, 23), r.chance(0.5) ? 0 : r.int(0, 59))
+
+  // Date.parse of the forms JSDate.parse takes, each a real calendar date
+  // (the forms it refuses on purpose are tested by hand), and of text that
+  // is no date to V8 either.
+  const parse = []
+  const pushParse = (s) => {
+    const t = Date.parse(s)
+    parse.push({ s, t: Number.isNaN(t) ? null : t })
+  }
+  for (const s of [
+    '2026-10-20', '2026-10-20T00:00:00', '2026-10-20T12:00:00.123456Z', '2026-10-20T12:00:00+02:00', '2026-10-20T12:00Z', '2026-10-20T12:00:00.5Z', '2026-10-20T12:00:00z',
+    '2026-10-20t12:00:00Z', 'nope', '', '2026-10-20T24:00:00Z', '2026-10-20T24:00', '2026-10-20T24:00:01Z', '2026-10-20T24:01:00Z', '2026-10-20T23:60:00Z', '2026-10-20T23:59:60Z',
+    '2026-10-20T12:00:00-00:00', '2026-10-20T12:00:00+23:59', '2026-10-20T12:00:00+24:00', '2026-10-20T12:00:00+12:60', '2026-10-20T12:00:00+02', '2026-10-20T12', '2026-10-20T1:00',
+    '2026-10-20T12:00:00.', '2026-10-20T12:00:00.1', '2026-10-20T12:00:00.123456789Z', '2026-10-20T12:00:00,5Z', '2026-10-20T', 'T12:00', '2026-10-20T12:00:00Zjunk',
+    '2026-10-20T12:00:00 Z', '2026-10-20T12:00:00+2:00', '2026-10-20T12:00:00+02:0', '2026-10-20T12:0', '2026-10-20T12:00:0', '2026-10-20T12:00:00.5', '2026-13-01', '2026-00-10',
+    '2026-01-00', '2026-02-32', '2026-13-01T00:00:00Z', '2026-1-5T00:00:00', '2024-02-29', '2024-02-29T23:59:59.999Z', '0000-01-01', '0099-12-31T00:00:00Z', '9999-12-31T23:59:59.999Z',
+    '0050-01-01T00:00:00', '2026-03-29T01:30:00', '2026-10-25T01:30:00', '2026-09-06T00:00:00', '2026-10-18T20:20', '1970-01-01T00:00:00.000Z', '1969-12-31T23:59:59.999Z',
+    '2026-10-20T12:00:00.000+01:00', '2026-10-20T12:00:00.9999Z', '2026-10-20T12:00.5Z', '2026-10-20T12:00:00.5+01:00', '２０２６-10-20T12:00:00Z', '2026-10-20T12:00:00ZZ', '2026-10-20T12:00:00+0a:00',
+  ]) pushParse(s)
+  const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate()
+  for (let i = 0; i < count(170); i++) {
+    const y = r.chance(0.9) ? r.int(1972, 2037) : r.int(0, 9999)
+    const m = r.int(1, 12)
+    let s = `${String(y).padStart(4, '0')}-${two(m)}-${two(r.int(1, daysIn(y, m)))}`
+    const form = r.int(0, 9)
+    if (form >= 1) {
+      s += `${r.chance(0.95) ? 'T' : 't'}${two(r.int(0, 23))}:${two(r.int(0, 59))}`
+      if (form >= 3) s += `:${two(r.int(0, 59))}`
+      if (form >= 5) s += `.${String(r.int(0, 10 ** r.int(1, 7) - 1)).padStart(r.int(1, 7), '0')}`
+      const zone = r.int(0, 3)
+      if (zone === 1) s += r.chance(0.9) ? 'Z' : 'z'
+      if (zone === 2) s += `${r.pick(['+', '-'])}${two(r.int(0, 14))}:${r.pick(['00', '30', '45', two(r.int(0, 59))])}`
+    }
+    if (r.chance(0.08)) {
+      // Damaged. V8's fallback parser still reads some of these (a trailing
+      // space, a slash); JSDate.parse does not, on purpose, so only the ones
+      // that are no date to V8 either are kept.
+      s = r.pick([`${s} `, ` ${s}x`, s.replace('-', '/'), s.replace(':', '.'), `${s}Z0`, s.slice(0, -1) + ':'])
+      if (!Number.isNaN(Date.parse(s))) continue
+    }
+    pushParse(s)
+  }
+  for (const tr of changes) {
+    const wall = new Date(tr.at + Math.min(tr.before, tr.after) + r.int(0, Math.max(1, Math.abs(tr.after - tr.before)) - 1))
+    pushParse(`${wall.toISOString().slice(0, 19)}`)
+    pushParse(`${wall.toISOString().slice(0, 16)}`)
+  }
+
+  // toLocaleDateString / toLocaleTimeString in en-US for every template.
+  const words = []
+  const sample = [1792351200000, 1789828320000, 1798761600000, 1782820800000, 1767225600000]
+  while (sample.length < (full ? 14 : 6)) sample.push(Date.UTC(r.int(2024, 2028), 0, 1) + r.int(0, 365 * 86400000))
+  for (const t of sample) {
+    for (const [template, options] of Object.entries(WORD_TEMPLATES)) {
+      const d = new Date(t)
+      words.push({ t, template, s: template === 'jmm' ? d.toLocaleTimeString('en-US', options) : d.toLocaleDateString('en-US', options) })
+    }
+  }
+
+  return {
+    about:
+      'JS dates in one zone. make: new Date(...a).getTime(). parts: getFullYear, getMonth, getDate, getHours, getMinutes, getSeconds, getMilliseconds, getDay, dates.js#dayKey and toISOString of t. arith: t after setDate(getDate() + n) | setMonth | setFullYear | setHours(0, 0, 0, 0) | dates.js#weekWindow(t).start. parseLocal: dates.js#parseDayKey(key), or new Date(`${key}T${HH}:${MM}:00`). parse: Date.parse(s). words: toLocaleDateString("en-US", options) for each DateTemplate (jmm: toLocaleTimeString). Instants are ms since 1970, null for an Invalid Date.',
+    zone,
+    make,
+    parts,
+    arith,
+    parseLocal,
+    parse,
+    words,
+  }
+}
+
+/* ---- registration ------------------------------------------------------------------ */
+
+export default function register({ fixture, load, atClock, LONDON }) {
+  fixture('js-core-number', () => numberFixture(), { zone: LONDON, depth: 2 })
+  fixture('js-core-text', () => textFixture(load), { zone: LONDON, depth: 2 })
+  fixture('js-core-url', () => urlFixture(load), { zone: LONDON, depth: 2 })
+  fixture('js-core-collation', () => collationFixture(), { zone: LONDON, depth: 3 })
+  fixture('js-core-format', () => formatFixture(load, atClock), { zone: LONDON, depth: 2 })
+  DATE_ZONES.forEach((entry, index) => {
+    fixture(`js-core-date-${entry.name}`, () => dateFixture(load, entry, 61 + index), { zone: entry.zone, depth: 2 })
+  })
+}
