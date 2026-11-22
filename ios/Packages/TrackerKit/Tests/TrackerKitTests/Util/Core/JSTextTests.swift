@@ -37,6 +37,11 @@ import TrackerKit
         #expect(JSText.utf16Prefix("abc", -1) == "ab")           // slice(0, -1)
         #expect(JSText.scalarPrefix("a😀b", 2) == "a😀")
         #expect(JSText.scalarPrefix("a😀b", -1) == "a😀")
+        // Any Int: slice(0, -Infinity) leaves nothing, slice(0, Infinity) everything.
+        #expect(JSText.scalarPrefix("abc", .min) == "")
+        #expect(JSText.scalarPrefix("abc", .max) == "abc")
+        #expect(JSText.utf16Prefix("abc", .min) == "")
+        #expect(JSText.utf16Prefix("abc", .max) == "abc")
         #expect(JSText.utf16LastIndex(of: " ", in: "a b c") == 3)
         #expect(JSText.utf16LastIndex(of: " ", in: "😀 x") == 2)   // a UTF-16 offset
         #expect(JSText.utf16LastIndex(of: " ", in: "abc") == -1)
@@ -53,7 +58,34 @@ import TrackerKit
         #expect(JSText.clampText(String(repeating: "😀", count: 45), graphemes: 40, bytes: 80).unicodeScalars.count == 20)
         let family = "👨‍👩‍👧"                                         // 18 bytes, never split
         #expect(JSText.clampText(String(repeating: family, count: 6), graphemes: 40, bytes: 80) == String(repeating: family, count: 4))
-        #expect(Array(family + "ab").count == 3)                  // graphemesOf
+        #expect(JSText.graphemes(family + "ab").count == 3)       // graphemesOf
+    }
+
+    @Test func stackedConsonantsAreOneGrapheme() {
+        // A consonant, a joining sign and the next consonant are one cluster
+        // to Intl.Segmenter (Node 22, Unicode 17). A Swift Character knows
+        // that for six scripts; JSText.graphemes for all twenty.
+        let rows: [(String, [String])] = [
+            ("ស្រី", ["ស្រី"]),                                  // Khmer srei: 4 code points
+            ("ខ្មែរ", ["ខ្មែ", "រ"]),                            // Khmer
+            ("ကမ္ဘာ", ["က", "မ္ဘ", "ာ"]),                        // Burmese
+            ("သင်္ဘော", ["သ", "င်္ဘေ", "ာ"]),                    // Burmese, a mark before the joining sign
+            ("ᨲ᩠ᩅ", ["ᨲ᩠ᩅ"]),                                   // Tai Tham
+            ("क्षत्रिय", ["क्ष", "त्रि", "य"]),                   // Devanagari, which Swift knows too
+            ("ក\u{17D2}", ["ក\u{17D2}"]),                       // nothing to join to
+            ("ក\u{17D2}a", ["ក\u{17D2}", "a"]),                 // not a consonant after it
+        ]
+        for (s, want) in rows {
+            let got = JSText.graphemes(s)
+            #expect(got.map { Array($0.utf8) } == want.map { Array($0.utf8) }, "\(s): \(got)")
+            #expect(got.joined().utf8.elementsEqual(s.utf8))
+        }
+        // clampText(s, 1): the whole word, where a Character would cut after
+        // the joining sign and leave it dangling.
+        #expect(JSText.clampText("ស្រី", graphemes: 1).unicodeScalars.count == 4)
+        #expect(JSText.clampText("ខ្មែរ", graphemes: 1).unicodeScalars.count == 4)
+        #expect(JSText.clampText("ကမ္ဘာ", graphemes: 2).unicodeScalars.count == 4)
+        #expect(JSText.clampText("ស្រី", graphemes: 1, bytes: 11).isEmpty)      // 12 bytes, never split
     }
 
     @Test func equalityIsByCodeUnit() {
@@ -71,6 +103,7 @@ import TrackerKit
         var prefix: [Prefix]
         var lastIndex: [LastIndex]
         var clamp: [Clamp]
+        var graphemes: [Graphemes]
         var equal: [Equal]
         struct Case: Decodable {
             var s: String; var trim: String; var trimEnd: String; var collapse: String; var strip: String
@@ -79,6 +112,7 @@ import TrackerKit
         struct Prefix: Decodable { var s: String; var n: Int; var utf16: [UInt16]; var scalar: String }
         struct LastIndex: Decodable { var s: String; var needle: String; var i: Int }
         struct Clamp: Decodable { var s: String; var g: Int; var b: Int?; var r: String }
+        struct Graphemes: Decodable { var s: String; var g: [String] }
         struct Equal: Decodable { var a: String; var b: String; var eq: Bool }
     }
 
@@ -136,6 +170,16 @@ import TrackerKit
             rows.checkText(got, row.r, "clampText(\"\(row.s)\", \(row.g), \(row.b.map(String.init) ?? "∞"))")
         }
         rows.report("JSText.clampText")
+    }
+
+    @Test func graphemesMatchJS() throws {
+        let fixture: Fixture = try JSCoreFixture.load("js-core-text")
+        var rows = Mismatches()
+        for row in fixture.graphemes {
+            let name = "graphemesOf \(row.s.unicodeScalars.map { String($0.value, radix: 16) })"
+            rows.check(JSText.graphemes(row.s).map { Array($0.utf8) }, row.g.map { Array($0.utf8) }, name)
+        }
+        rows.report("JSText.graphemes")
     }
 
     @Test func equalityMatchesJS() throws {

@@ -2,9 +2,10 @@ import Foundation
 
 // JS Date semantics for strings (00 §3.10, 01 §3.6 and §4.13): the local day
 // key, Date#toISOString and the subset of Date.parse the app's stored
-// strings need. The calendar arithmetic is ECMA-262's own (proleptic
-// Gregorian day numbers), not Foundation's `Calendar`, so a device set to the
-// Japanese or Buddhist calendar reads the same days.
+// strings and other apps' timestamps need. The calendar arithmetic is
+// ECMA-262's own (proleptic Gregorian day numbers), not Foundation's
+// `Calendar`, so a device set to the Japanese or Buddhist calendar reads the
+// same days.
 
 /// The local civil day `YYYY-MM-DD` (services/trackerService.js#todayLocalDate).
 public enum LocalDay {
@@ -55,25 +56,36 @@ public enum ISOTime {
     }
 }
 
-/// `Date.parse(s)` / `new Date(s)` for the strings this app stores.
+/// `Date.parse(s)` / `new Date(s)` for the strings this app reads: its own
+/// stored timestamps, and the date fields of other apps' records that a
+/// connection counts (connection.js#recordLocalDate).
 public enum JSDate {
-    /// The instant a stored string names, or nil where JS gives NaN.
+    /// The instant a string names, or nil where JS gives NaN.
     ///
     /// Accepted, as V8 reads them:
     /// - `YYYY-MM-DD`: midnight **UTC**;
     /// - `YYYY-MM-DDTHH:mm`, `…:ss`, `…:ss.f…` with no offset: **local** time
     ///   in `cal`'s zone (a skipped wall time moves forward, a repeated one
     ///   is the earlier instant, as `JSCalendar.make`);
-    /// - the same ending in `Z` or `±HH:MM`: that offset.
+    /// - the same ending in `Z`, `±HH:MM` or `±HHMM`: that offset;
+    /// - the same with one space where the `T` is (`2024-05-01 10:00:00`,
+    ///   what Python and Postgres print), which may also end in `±HH`.
     ///
     /// A fraction of any length is cut to milliseconds; `T` and `Z` may be
-    /// lower case; `T24:00:00` is the next day's midnight.
+    /// lower case; `24:00:00` is the next day's midnight.
+    ///
+    /// V8 reads the form with a space through its older parser. One of that
+    /// parser's habits is kept: `24:00:00` may carry a fraction that is cut
+    /// to nothing (`24:00:00.0001`), where after a `T` every fraction digit
+    /// has to be 0.
     ///
     /// Everything else is nil. That is narrower than V8, on purpose (01
-    /// §3.6): V8's fallback parser also takes a space for `T`, `+0200`,
-    /// `YYYY`, `YYYY-MM` and six-digit years, and rolls an impossible day
-    /// (`2026-02-30`) into March. No writer of this app produces any of
-    /// them, and engines disagree about the last.
+    /// §3.6). V8 also takes `YYYY`, `YYYY-MM` and six-digit years, and its
+    /// older parser a space before the offset, one-digit fields and offsets
+    /// past 23:59; it rolls an impossible day (`2026-02-30`) into March, and
+    /// reads a year below 100 before a space as a month or as 19xx
+    /// (`0010-10-16 17:00` is 10 October 2016). No writer of timestamps is
+    /// known to produce any of them, and engines disagree about the day.
     public static func parse(_ s: String?, cal: JSCalendar) -> Date? {
         guard let s else { return nil }
         let b = Array(s.utf8)
@@ -81,20 +93,28 @@ public enum JSDate {
               let year = JSTime.number(b, 0, 4), b[4] == UInt8(ascii: "-"),
               let month = JSTime.number(b, 5, 2), b[7] == UInt8(ascii: "-"),
               let day = JSTime.number(b, 8, 2),
-              (1...12).contains(month), day >= 1, day <= JSTime.daysInMonth(year, month)
+              (1...12).contains(month), day >= 1
         else { return nil }
-        let dayMs = Double(JSTime.day(fromCivil: year, month, day)) * JSTime.msPerDay
-        if b.count == 10 { return JSTime.date(ms: dayMs) }
+        if b.count == 10 {
+            guard day <= JSTime.daysInMonth(year, month) else { return nil }
+            return JSTime.date(ms: Double(JSTime.day(fromCivil: year, month, day)) * JSTime.msPerDay)
+        }
 
-        // T HH : mm [ : ss [ . f+ ] ] [ Z | ±HH:MM ]
-        guard b[10] == UInt8(ascii: "T") || b[10] == UInt8(ascii: "t"),
+        // ( T | space ) HH : mm [ : ss [ . f+ ] ] [ Z | ±HH:MM | ±HHMM | ±HH (after a space only) ]
+        let spaced = b[10] == UInt8(ascii: " ")
+        guard spaced || b[10] == UInt8(ascii: "T") || b[10] == UInt8(ascii: "t"),
               b.count >= 16,
               let hour = JSTime.number(b, 11, 2), b[13] == UInt8(ascii: ":"),
               let minute = JSTime.number(b, 14, 2)
         else { return nil }
+        // Before a space, V8 takes a year below 100 for a month or for 19xx: refused.
+        guard !spaced || year >= 100, day <= JSTime.daysInMonth(year, month) else { return nil }
+        let dayMs = Double(JSTime.day(fromCivil: year, month, day)) * JSTime.msPerDay
+
         var i = 16
         var second = 0
         var millisecond = 0
+        var fractionIsZero = true
         if i < b.count, b[i] == UInt8(ascii: ":") {
             guard let value = JSTime.number(b, i + 1, 2) else { return nil }
             second = value
@@ -104,6 +124,7 @@ public enum JSDate {
                 let start = i
                 var scale = 100
                 while i < b.count, JSTime.isDigit(b[i]) {
+                    if b[i] != UInt8(ascii: "0") { fractionIsZero = false }
                     millisecond += Int(b[i] - 48) * scale
                     scale /= 10
                     i += 1
@@ -111,9 +132,10 @@ public enum JSDate {
                 if i == start { return nil }
             }
         }
-        guard minute <= 59, second <= 59,
-              hour <= 23 || (hour == 24 && minute == 0 && second == 0 && millisecond == 0)
-        else { return nil }
+        // 24:00:00 is the one time past 23:59:59. After a T, V8 wants every
+        // fraction digit 0; after a space it looks at the milliseconds only.
+        let midnight = hour == 24 && minute == 0 && second == 0 && (spaced ? millisecond == 0 : fractionIsZero)
+        guard minute <= 59, second <= 59, hour <= 23 || midnight else { return nil }
         let timeMs = Double(hour * 3_600_000 + minute * 60_000 + second * 1000 + millisecond)
 
         if i == b.count {
@@ -123,11 +145,22 @@ public enum JSDate {
             return i + 1 == b.count ? JSTime.date(ms: dayMs + timeMs) : nil
         }
         guard b[i] == UInt8(ascii: "+") || b[i] == UInt8(ascii: "-"),
-              i + 6 == b.count,
-              let offsetHour = JSTime.number(b, i + 1, 2), b[i + 3] == UInt8(ascii: ":"),
-              let offsetMinute = JSTime.number(b, i + 4, 2),
-              offsetHour <= 23, offsetMinute <= 59
+              let offsetHour = JSTime.number(b, i + 1, 2)
         else { return nil }
+        let offsetMinute: Int
+        switch b.count - (i + 3) {                               // what follows ±HH
+        case 3:
+            guard b[i + 3] == UInt8(ascii: ":"), let value = JSTime.number(b, i + 4, 2) else { return nil }
+            offsetMinute = value
+        case 2:
+            guard let value = JSTime.number(b, i + 3, 2) else { return nil }
+            offsetMinute = value
+        case 0 where spaced:
+            offsetMinute = 0
+        default:
+            return nil
+        }
+        guard offsetHour <= 23, offsetMinute <= 59 else { return nil }
         let offset = Double((offsetHour * 60 + offsetMinute) * 60_000)
         return JSTime.date(ms: dayMs + timeMs + (b[i] == UInt8(ascii: "-") ? offset : -offset))
     }

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TrackerKit
+@testable import TrackerKit              // `DateWords.unpaddedHour`
 
 /// The format rows of 04 §5.12 and the date words of §2.0.3, then every
 /// format row of `js-core-format.json` and every `words` row of the seven
@@ -61,17 +61,42 @@ import TrackerKit
             (london.make(2026, 9, 31), .dayMonthShort, "31 Oct", "Oct 31"),
             (now, .monthYear2, "Oct 26", "Oct 26"),
             (london.make(2026, 5, 30), .weekdayMonthDayShort, "Tue 30 Jun", "Tue Jun 30"),
+            // 05 §2.0.5 (youSettings.js#shortDay in another year) and 06 §2.0.3 (challengeView.js#fmtDate with a year).
+            (london.make(2027, 0, 4), .weekdayMonthDayYearShort, "Mon 4 Jan 2027", "Mon Jan 4 2027"),
+            (london.make(2026, 9, 1), .monthDayYearShort, "1 Oct 2026", "Oct 1 2026"),
             (now, .hourMinute, "20:20", "8:20 PM"),
+            // `hour: 'numeric'` never pads the hour, where the locale's own pattern would (en-GB HH:mm).
+            (london.make(2026, 9, 18, 9, 5), .hourMinute, "9:05", "9:05 AM"),
+            (london.make(2026, 9, 18, 0, 0), .hourMinute, "0:00", "12:00 AM"),
         ]
         for (date, template, british, american) in rows {
             #expect(words(date, template, enGB) == british, "\(template) en-GB")
             #expect(words(date, template, enUS) == american, "\(template) en-US")
         }
-        #expect(DateTemplate.allCases.count == 10)
+        #expect(DateTemplate.allCases == [
+            .weekdayLong, .weekdayDayMonth, .weekdayDayMonthYear, .dayMonthLong, .monthLong, .monthDayShort, .dayMonthShort,
+            .monthYear2, .weekdayMonthDayShort, .weekdayMonthDayYearShort, .monthDayYearShort, .hourMinute,
+        ])
+        // The same in other locales with a 24-hour clock (Node's answers).
+        for (id, want) in [("de_DE", "9:05"), ("fr_FR", "9:05"), ("es_ES", "9:05"), ("ja_JP", "9:05"), ("da_DK", "9.05")] {
+            let words = DateWords(locale: Locale(identifier: id), cal: london)
+            #expect(words.string(london.make(2026, 9, 18, 9, 5), .hourMinute) == want, "\(id)")
+        }
         // The zone is the calendar's: 20:20 in London is 12:20 in Los Angeles.
         let losAngeles = JSCalendar(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
         #expect(JSCoreFixture.loose(DateWords(locale: enUS, cal: losAngeles).string(now, .hourMinute)) == "12:20 PM")
         #expect(DateWords(locale: enUS, cal: losAngeles).timeZone == losAngeles.timeZone)
+    }
+
+    @Test func theHourFieldIsCutToOneLetter() {
+        // What DateWords does to a locale's time pattern, so the hour reads
+        // as `hour: 'numeric'` does. Text between apostrophes is literal.
+        let rows = [
+            ("HH:mm", "H:mm"), ("H:mm", "H:mm"), ("hh:mm a", "h:mm a"), ("h:mm a", "h:mm a"), ("a hh:mm", "a h:mm"),
+            ("HH.mm", "H.mm"), ("kk:mm", "k:mm"), ("KK:mm a", "K:mm a"), ("HH 'h' mm", "H 'h' mm"), ("HH'h'mm", "H'h'mm"),
+            ("HH 'HH' mm", "H 'HH' mm"), ("HH 'o''clock'", "H 'o''clock'"), ("", ""),
+        ]
+        for (pattern, want) in rows { #expect(DateWords.unpaddedHour(pattern) == want, "\(pattern)") }
     }
 
     @Test func relativeTimeTimeLabelAndDayLabel() {
@@ -91,6 +116,7 @@ import TrackerKit
 
         #expect(JSCoreFixture.loose(JSFormat.timeLabel(ISOTime.string(now), locale: enUS, cal: london)) == "8:20 PM")
         #expect(JSFormat.timeLabel(ISOTime.string(now), locale: enGB, cal: london) == "20:20")
+        #expect(JSFormat.timeLabel("2026-10-18T08:05:00.000Z", locale: enGB, cal: london) == "9:05")     // not 09:05
         #expect(JSFormat.timeLabel("", locale: enUS, cal: london) == "")
         #expect(JSFormat.timeLabel(nil, locale: enUS, cal: london) == "")
 
@@ -168,13 +194,18 @@ import TrackerKit
     @Test(arguments: JSCoreFixture.dateZones)
     func dateWordsMatchJS(_ name: String) throws {
         let (fixture, cal) = try JSDateFixture.load(name)
-        let words = DateWords(locale: enUS, cal: cal)
+        let zone = fixture.zoneData(cal.timeZone)
         var rows = Mismatches()
+        var locales: Set<String> = []
         for row in fixture.words {
             let template = try #require(DateTemplate(rawValue: row.template), "no template \(row.template)")
+            let locale = row.l ?? "en_US"
+            locales.insert(locale)
+            let words = DateWords(locale: Locale(identifier: locale), cal: cal)
             rows.check(JSCoreFixture.loose(words.string(JSCoreFixture.date(ms: row.t), template)), JSCoreFixture.loose(row.s),
-                       "\(row.template) of \(row.t)")
+                       "\(row.template) of \(row.t) in \(locale)", zoneDataDiffers: zone.differs(near: row.t))
         }
-        rows.report("DateWords in \(fixture.zone)")
+        #expect(locales == ["en_US", "en_GB", "de_DE", "fr_FR", "es_ES", "ja_JP", "da_DK"])
+        rows.report("DateWords in \(fixture.zone)", tz: fixture.tz)
     }
 }

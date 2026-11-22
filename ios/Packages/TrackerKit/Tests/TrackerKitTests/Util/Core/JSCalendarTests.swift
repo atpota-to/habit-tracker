@@ -62,6 +62,28 @@ import TrackerKit
         #expect(london.addingDays(-1, to: london.make(2026, 2, 1, 8)) == london.make(2026, 1, 28, 8))
     }
 
+    @Test func aStepOfAnySizeStopsAtTheLimit() {
+        // n is often a number read from a record. JS adds it in floating
+        // point and gives an Invalid Date past ±8.64e15 ms; here the result
+        // stops at that limit, as make's does, and nothing overflows.
+        let now = london.make(2026, 9, 18, 20, 20)
+        let last = JSCoreFixture.date(ms: 8_640_000_000_000_000)
+        let first = JSCoreFixture.date(ms: -8_640_000_000_000_000)
+        #expect(london.addingDays(.max, to: now) == last)
+        #expect(london.addingDays(.min, to: now) == first)
+        #expect(london.addingMonths(.max, to: now) == last)
+        #expect(london.addingMonths(.min, to: now) == first)
+        #expect(london.addingYears(.max, to: now) == last)
+        #expect(london.addingYears(.min, to: now) == first)
+        #expect(london.addingDays(.max - 100, to: now) == last)
+        #expect(london.addingDays(-9_223_372_036_854_775_800, to: now) == first)
+        #expect(london.make(.max, .max, .max, .max, .max, .max, .max) == last)
+        #expect(london.make(.min, .min, .min, .min, .min, .min, .min) == first)
+        // An ordinary large step is still exact: 100,000 days from 18 October 2026 (Node's answers).
+        #expect(london.dayKey(london.addingDays(100_000, to: now)) == "2300-08-03")
+        #expect(london.dayKey(london.addingDays(-100_000, to: now)) == "1753-01-02")
+    }
+
     @Test func aYearFrom0To99Is1900Based() {
         // new Date(99, 0, 1) is 1999; setFullYear and a parsed key take the year as written.
         #expect(london.make(99, 0, 1) == london.make(1999, 0, 1))
@@ -91,33 +113,37 @@ import TrackerKit
     @Test(arguments: JSCoreFixture.dateZones)
     func makeMatchesJS(_ name: String) throws {
         let (fixture, cal) = try JSDateFixture.load(name)
+        let zone = fixture.zoneData(cal.timeZone)
         var rows = Mismatches()
         for row in fixture.make {
             let a = row.a + [Int](repeating: 0, count: 7 - row.a.count)
             // A missing day is 1 in JS; every row here has at least a year, a month and a day.
             let got = JSCoreFixture.ms(cal.make(a[0], a[1], a[2], a[3], a[4], a[5], a[6]))
-            rows.check(got, try #require(row.t), "new Date(\(row.a))")
+            rows.check(got, try #require(row.t), "new Date(\(row.a))", zoneDataDiffers: zone.differs(near: row.t))
         }
-        rows.report("make in \(fixture.zone)")
+        rows.report("make in \(fixture.zone)", tz: fixture.tz)
     }
 
     @Test(arguments: JSCoreFixture.dateZones)
     func partsMatchJS(_ name: String) throws {
         let (fixture, cal) = try JSDateFixture.load(name)
+        let zone = fixture.zoneData(cal.timeZone)
         var rows = Mismatches()
         for row in fixture.parts {
             let date = JSCoreFixture.date(ms: row.t)
             let p = cal.parts(of: date)
-            rows.check([p.year, p.month0, p.day, p.hour, p.minute, p.second, p.millisecond, p.weekday0], row.p, "getters of \(row.t)")
-            rows.check(cal.dayKey(date), row.key, "dayKey of \(row.t)")
-            rows.check(LocalDay.string(from: date, cal: cal), row.key, "LocalDay of \(row.t)")
+            rows.check([p.year, p.month0, p.day, p.hour, p.minute, p.second, p.millisecond, p.weekday0], row.p, "getters of \(row.t)",
+                       zoneDataDiffers: zone.differs(near: row.t))
+            rows.check(cal.dayKey(date), row.key, "dayKey of \(row.t)", zoneDataDiffers: zone.differs(near: row.t))
+            rows.check(LocalDay.string(from: date, cal: cal), row.key, "LocalDay of \(row.t)", zoneDataDiffers: zone.differs(near: row.t))
         }
-        rows.report("parts in \(fixture.zone)")
+        rows.report("parts in \(fixture.zone)", tz: fixture.tz)
     }
 
     @Test(arguments: JSCoreFixture.dateZones)
     func arithmeticMatchesJS(_ name: String) throws {
         let (fixture, cal) = try JSDateFixture.load(name)
+        let zone = fixture.zoneData(cal.timeZone)
         var rows = Mismatches()
         for row in fixture.arith {
             let date = JSCoreFixture.date(ms: row.t)
@@ -132,19 +158,21 @@ import TrackerKit
                 Issue.record("unknown op \(row.op)")
                 continue
             }
-            rows.check(JSCoreFixture.ms(got), try #require(row.r), "\(row.op) \(row.n) from \(row.t)")
+            rows.check(JSCoreFixture.ms(got), try #require(row.r), "\(row.op) \(row.n) from \(row.t)",
+                       zoneDataDiffers: zone.differs(near: row.t) || zone.differs(near: row.r))
         }
-        rows.report("arithmetic in \(fixture.zone)")
+        rows.report("arithmetic in \(fixture.zone)", tz: fixture.tz)
     }
 
     @Test(arguments: JSCoreFixture.dateZones)
     func parseLocalMatchesJS(_ name: String) throws {
         let (fixture, cal) = try JSDateFixture.load(name)
+        let zone = fixture.zoneData(cal.timeZone)
         var rows = Mismatches()
         for row in fixture.parseLocal {
             let got = cal.parseLocal(day: row.key, hour: row.h, minute: row.mi).map(JSCoreFixture.ms)
-            rows.check(got, row.t, "\(row.key)T\(row.h):\(row.mi):00")
+            rows.check(got, row.t, "\(row.key)T\(row.h):\(row.mi):00", zoneDataDiffers: zone.differs(near: row.t))
         }
-        rows.report("parseLocal in \(fixture.zone)")
+        rows.report("parseLocal in \(fixture.zone)", tz: fixture.tz)
     }
 }

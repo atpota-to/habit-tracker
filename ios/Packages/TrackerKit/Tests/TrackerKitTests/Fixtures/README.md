@@ -80,14 +80,24 @@ its rows hold.
 | File | What it holds | Read by |
 |---|---|---|
 | `js-core-number.json` | `Math.round(x)`, `String(x)`, `x.toFixed(d)` | `JSNumberTests` |
-| `js-core-text.json` | the code points `\s` matches and `trim` strips; `trim`, `trimEnd`, `replace(/\s+/g, …)`, `length`, `Array.from` and `richtext.js#utf8Len` per string; `slice(0, n)` as UTF-16 units and as code points; `lastIndexOf`; `trackerDraft.js#clampText`; `===` | `JSTextTests` |
+| `js-core-text.json` | the code points `\s` matches and `trim` strips; `trim`, `trimEnd`, `replace(/\s+/g, …)`, `length`, `Array.from` and `richtext.js#utf8Len` per string; `slice(0, n)` as UTF-16 units and as code points; `lastIndexOf`; `trackerDraft.js#clampText` and `graphemesOf` (with stacked consonants in twenty scripts); `===` | `JSTextTests` |
 | `js-core-url.json` | `encodeURIComponent`, `decodeURIComponent` (`null` where it throws), `URLSearchParams` as a serializer and as a parser, an XRPC query, `og.js#qs` | `FormURLEncodingTests` |
-| `js-core-collation.json` | `localeCompare`: `pairs` with their sign, and `orders`, whole lists sorted by it (every ASCII character, every accent of U+0300 to U+036F, the Latin letters) | `JSCollationTests` |
+| `js-core-collation.json` | `localeCompare`: `pairs` with their sign; `orders`, whole lists sorted by it (every ASCII character, every accent of U+0300 to U+036F, the Latin letters plain and accented, the other Latin letters of six blocks, the signs of Latin-1 Supplement, Spacing Modifier Letters and General Punctuation, the fullwidth forms); `base`, pairs with the sign of `localeCompare(b, 'en', { sensitivity: 'base' })` | `JSCollationTests` |
 | `js-core-format.json` | `format.js` in en-US (`formatNum`, `formatCompact`, `formatReading`, `pluralize`, `relativeTime` at a pinned clock), and `toLocaleString` with at most three and with exactly `d` fraction digits in `en_US`, `en_GB`, `de_DE`, `fr_FR`, `es_ES`, `en_IN` and `sv_SE` | `JSFormatTests`, `JSLocaleNumberTests` |
-| `js-core-date-<zone>.json` | One per zone, built with `TZ` set to it (`zone`): `new Date(y, m, d, …)`, the getters, `setDate` / `setMonth` / `setFullYear` / `setHours(0, 0, 0, 0)`, `dates.js#dayKey`, `parseDayKey` and `weekWindow().start`, `Date.parse`, `toISOString`, and `toLocaleDateString("en-US", …)` for each `DateTemplate`. The wall times crowd around each change of the zone's clocks. Zones: `london` (Europe/London, the fullest), `los-angeles`, `santiago` (midnight is skipped), `lord-howe` (a half-hour change), `st-johns` (UTC-3:30), `chatham` (UTC+12:45), `apia` (30 December 2011 never happened). | `JSCalendarTests`, `JSDateTests`, `JSFormatTests` |
+| `js-core-date-<zone>.json` | One per zone, built with `TZ` set to it (`zone`): `new Date(y, m, d, …)`, the getters, `setDate` / `setMonth` / `setFullYear` / `setHours(0, 0, 0, 0)`, `dates.js#dayKey`, `parseDayKey` and `weekWindow().start`, `Date.parse` (the ISO forms, and the two other apps write: a space for the `T`, an offset with no colon), `toISOString`, `toLocaleDateString("en-US", …)` for each `DateTemplate`, and the time of day in six locales with a 24-hour clock (`l`). `tz` is the time zone database Node read, and `offsets` the zone's every change of offset from 1971 to 2038 as Node has it. The wall times crowd around each change of the zone's clocks. Zones: `london` (Europe/London, the fullest), `los-angeles`, `santiago` (midnight is skipped), `lord-howe` (a half-hour change), `st-johns` (UTC-3:30), `chatham` (UTC+12:45), `apia` (30 December 2011 never happened). | `JSCalendarTests`, `JSDateTests`, `JSFormatTests` |
 
 The date words (`words`) are compared loosely, without commas, full stops or
 the kind of space: ICU versions differ there (04 §2.0.3). Every zone is one
 the machine's own `/usr/share/zoneinfo` has under that name, because on Linux
 `DateFormatter` crashes on a zone it cannot find there (`Asia/Katmandu`,
 ICU's spelling, on a machine that only has `Asia/Kathmandu`).
+
+The date rows hold Node's time zone database (`tz`), and the Swift side
+reads the machine's: on Linux the one in the toolchain's ICU, on Apple
+platforms the operating system's. Where the two disagree about a zone, a row
+near that date can differ with every rule right. The suites check each
+fixture's `offsets` against the machine first (`ZoneData` in
+`JSCoreFixture.swift`): a row that differs within eight days of a
+disagreement is reported as a warning that names the database, and every
+other row still has to match. With tz 2026e in Node and 2025b on this Linux
+the seven zones agree throughout.

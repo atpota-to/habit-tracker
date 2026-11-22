@@ -55,6 +55,12 @@ import TrackerKit
         #expect(pairs("?a=1&a=2&b") == [["a", "1"], ["a", "2"], ["b", ""]])
         #expect(pairs("a=b=c&&=x&%zz=%4") == [["a", "b=c"], ["", "x"], ["%zz", "%4"]])
         #expect(pairs("") == [])
+        // A broken escape beside a character past ASCII: the escape is one
+        // U+FFFD and the character stays, as the URL standard and a browser
+        // have it. (Node's own URLSearchParams gives two U+FFFD here, which
+        // is why the fixture holds no such row.)
+        #expect(pairs("a=%C3é") == [["a", "\u{FFFD}é"]])
+        #expect(pairs("é%FF=ü%E2%82") == [["é\u{FFFD}", "ü\u{FFFD}"]])
         // What the serializer wrote reads back.
         let written = FormURLEncoding.query(items: [("title", .string("Run · km & “x” + 100%")), ("to", .string("/profile/did:plc:mira"))])
         #expect(pairs(written) == [["title", "Run · km & “x” + 100%"], ["to", "/profile/did:plc:mira"]])

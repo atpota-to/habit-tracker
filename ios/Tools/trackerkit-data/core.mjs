@@ -3,14 +3,16 @@
 // and not against a second reading of the spec.
 //
 //   js-core-number.json      Math.round, String(x), x.toFixed(d)
-//   js-core-text.json        \s, trim, slice, lastIndexOf, Array.from, UTF-8 length, clampText, ===
+//   js-core-text.json        \s, trim, slice, lastIndexOf, Array.from, UTF-8 length, clampText, graphemesOf, ===
 //   js-core-url.json         encodeURIComponent, decodeURIComponent, URLSearchParams both ways, og.js#qs
-//   js-core-collation.json   String#localeCompare: pairs, and whole lists sorted by it
+//   js-core-collation.json   String#localeCompare: pairs, whole lists sorted by it, and the same
+//                            with { sensitivity: 'base' }
 //   js-core-format.json      format.js (formatNum, formatCompact, formatReading, pluralize, relativeTime)
 //                            and toLocaleString in seven locales
 //   js-core-date-<zone>.json new Date(y, m, d, …), the getters, setDate / setMonth / setFullYear /
 //                            setHours, dates.js (dayKey, parseDayKey, weekWindow), Date.parse,
-//                            toISOString and toLocaleDateString, one file per time zone
+//                            toISOString and toLocaleDateString, one file per time zone, with the
+//                            zone's changes of offset as Node's time zone database has them
 //
 // Every case is either on a list of awkward inputs or drawn from a seeded
 // generator (mulberry32), so a second run writes the same bytes. Nothing
@@ -161,8 +163,51 @@ function randomText(r, { spaces = true, max = 6 } = {}) {
 const unitsOf = (s) => Array.from({ length: s.length }, (_, i) => s.charCodeAt(i))
 const pointsOf = (s) => Array.from(s, (c) => c.codePointAt(0))
 
+// Consonants stacked with a joining sign (UAX #29 rule GB9c): one cluster to
+// Intl.Segmenter in twenty scripts, where a Swift Character knows six.
+const STACKED_WORDS = [
+  'ស្រី', 'ខ្មែរ', 'កម្ពុជា', 'ကမ္ဘာ', 'မြန်မာ', 'သင်္ဘော', 'ᨲ᩠ᩅ', 'ᬓ᭄ᬱ', 'ᮊ᮪ᮊ', 'ꦏ꧀ꦠ', 'ꯀ꫶ꯀ', 'क्षत्रिय', 'स्त्री', 'স্ত্রী', 'ક્ષ', 'କ୍ଷ', 'క్ష', 'ക്ഷ',
+  '\u{11103}\u{11133}\u{11107}', '\u{11f04}\u{11f42}\u{11f12}', '\u{11a0b}\u{11a47}\u{11a0c}', 'ក\u17d2', '\u17d2ក', 'ក\u200d\u17d2ក', 'ក\u17d2\u200dក', 'ក\u17d2\u200cក',
+  'ក\u17d2a', 'a\u17d2ក', 'ក\u17c6\u17d2ក', 'ក\u17b6\u17d2ក', 'ក\u17d2ក\u17d2ក\u17d2ក', 'ក\u094dक', 'क\u17d2ក', 'က\u103a\u1039က',
+]
+// The letters, marks and digits of the blocks those scripts are in, and of four that stack nothing.
+const STACKING_BLOCKS = [
+  [0x900, 0x97f], [0x980, 0x9ff], [0xa80, 0xaff], [0xb00, 0xb7f], [0xc00, 0xc7f], [0xd00, 0xd7f], [0x1000, 0x109f], [0x1780, 0x17ff], [0x1a20, 0x1aaf], [0x1b00, 0x1b7f],
+  [0x1b80, 0x1bbf], [0xa980, 0xa9df], [0xa9e0, 0xa9ff], [0xaa60, 0xaa7f], [0xaae0, 0xaaff], [0xabc0, 0xabff], [0x10a00, 0x10a5f], [0x11100, 0x1114f], [0x11380, 0x113ff],
+  [0x11900, 0x1195f], [0x11a00, 0x11a4f], [0x11a50, 0x11aaf], [0x11f00, 0x11f5f], [0xe00, 0xe7f], [0xe80, 0xeff], [0xb80, 0xbff], [0xd80, 0xdff],
+]
+const JOINING_SIGNS = [0x94d, 0x9cd, 0xacd, 0xb4d, 0xc4d, 0xd4d, 0x1039, 0x17d2, 0x1a60, 0x1b44, 0x1bab, 0xa9c0, 0xaaf6, 0x10a3f, 0x11133, 0x113d0, 0x1193e, 0x11a47, 0x11a99, 0x11f42].map((cp) =>
+  String.fromCodePoint(cp),
+)
+
+function stackedText(r) {
+  const pools = STACKING_BLOCKS.map(([from, to]) => {
+    const out = []
+    for (let cp = from; cp <= to; cp++) {
+      const c = String.fromCodePoint(cp)
+      if (/\p{L}|\p{M}|\p{N}/u.test(c)) out.push(c)
+    }
+    return out
+  })
+  const extras = ['\u200d', '\u200c', 'a', ' ', '\u0301', '😀', '\ufe0f']
+  return () => {
+    const pool = r.pick(pools)
+    const own = JOINING_SIGNS.filter((sign) => pool.includes(sign))
+    let s = ''
+    const n = r.int(1, 7)
+    for (let i = 0; i < n; i++) {
+      const kind = r.next()
+      if (kind < 0.55) s += r.pick(pool)
+      else if (kind < 0.8) s += r.pick([...own, '\u200d', ...(r.chance(0.1) ? JOINING_SIGNS : [])])
+      else if (kind < 0.9) s += r.pick(extras)
+      else s += r.pick(r.pick(pools))
+    }
+    return s
+  }
+}
+
 async function textFixture(load) {
-  const { clampText } = await load('src/utils/trackerDraft.js')
+  const { clampText, graphemesOf } = await load('src/utils/trackerDraft.js')
   const { utf8Len } = await load('src/utils/richtext.js')
 
   // Every code point \s matches, and every one trim strips (the same set).
@@ -223,6 +268,21 @@ async function textFixture(load) {
   while (clampable.length < 300) clampable.push([randomText(r, { max: 8 }), r.int(0, 12), r.chance(0.3) ? null : r.int(0, 40)])
   for (const [s, g, b] of clampable) clamp.push({ s, g, b, r: b == null ? clampText(s, g) : clampText(s, g, b) })
 
+  // trackerDraft.js#graphemesOf, and clampText again, where consonants stack.
+  // Their own generator, so the rows above stay as they were.
+  const stacked = stackedText(random(22))
+  const graphemeStrings = ['', 'abc', 'e\u0301', '🏃🏽‍♀️', '👨‍👩‍👧ab', '🇬🇧🇫🇷', '\r\n', '각', '\u1100\u1161\u11a8', 'ก็', ...STACKED_WORDS]
+  while (graphemeStrings.length < 300) graphemeStrings.push(stacked())
+  const graphemes = graphemeStrings.map((s) => ({ s, g: graphemesOf(s) }))
+  const rc = random(23)
+  for (const s of STACKED_WORDS) for (const g of [1, 2, 3]) clamp.push({ s, g, b: null, r: clampText(s, g) })
+  for (let i = 0; i < 160; i++) {
+    const s = stacked() + (rc.chance(0.5) ? stacked() : '')
+    const g = rc.int(0, 5)
+    const b = rc.chance(0.4) ? null : rc.int(0, 30)
+    clamp.push({ s, g, b, r: b == null ? clampText(s, g) : clampText(s, g, b) })
+  }
+
   // === on strings: the same code units, whatever they look like.
   const twins = [
     ['é', 'e\u0301'], ['é', 'é'], ['Å', '\u212b'], ['ñ', 'n\u0303'], ['각', '\u1100\u1161\u11a8'], ['a', 'a'], ['a', 'A'], ['', ''],
@@ -237,13 +297,14 @@ async function textFixture(load) {
 
   return {
     about:
-      'JS strings: the code points \\s matches and trim strips; per string trim, trimEnd, replace(/\\s+/g, " " | ""), length, Array.from and richtext.js#utf8Len; slice(0, n) as UTF-16 units and Array.from(s).slice(0, n).join(""); lastIndexOf; trackerDraft.js#clampText(s, g, b); a === b.',
+      'JS strings: the code points \\s matches and trim strips; per string trim, trimEnd, replace(/\\s+/g, " " | ""), length, Array.from and richtext.js#utf8Len; slice(0, n) as UTF-16 units and Array.from(s).slice(0, n).join(""); lastIndexOf; trackerDraft.js#clampText(s, g, b); trackerDraft.js#graphemesOf(s); a === b.',
     whitespace,
     trimmed,
     cases,
     prefix,
     lastIndex,
     clamp,
+    graphemes,
     equal,
   }
 }
@@ -332,6 +393,27 @@ async function urlFixture(load) {
     'a=%C3%A9', 'a=%C3', 'a=%FF', 'a=%E2%82', 'a=%ED%A0%80', 'a=%F0%9F%8F%83', 'a=%F4%90%80%80', 'é=ü', 'session=abc&did=did%3Aplc%3Aalex&signin=n1',
     'error=access_denied&error_description=The+user+said+no', 'a=1?b=2', 'ref=mira.test&to=%2Fprofile%2Fdid%3Aplc%3Amira', 'a=%00', '%EF%BB%BFa=1', 'a;b=c', 'a=1#frag',
   ]
+  // Node's URLSearchParams is not the standard's in one corner: where a name
+  // or a value holds an escape that decodeURIComponent refuses and also a
+  // character past U+007F, Node cuts that character to its low byte
+  // ("a=%C3é" reads U+FFFD U+FFFD; a browser, and FormURLEncoding.decodeForm,
+  // read U+FFFD "é"). Such a query has no place here: the row would hold
+  // Node's mistake.
+  const nodeLeavesTheStandard = (q) =>
+    q
+      .replace(/^\?/, '')
+      .split('&')
+      .flatMap((pair) => (pair.includes('=') ? [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)] : [pair]))
+      .some((side) => {
+        if (!/%[0-9a-f]{2}/i.test(side) || !/[^\u0000-\u007f]/.test(side)) return false
+        try {
+          decodeURIComponent(side.replace(/\+/g, ' '))
+          return false
+        } catch {
+          return true
+        }
+      })
+  for (const q of parsable) if (nodeLeavesTheStandard(q)) throw new Error(`core.mjs: ${JSON.stringify(q)} is a query Node's URLSearchParams reads wrongly; take it off the list`)
   while (parsable.length < 300) {
     const pieces = []
     const n = r.int(0, 5)
@@ -347,7 +429,8 @@ async function urlFixture(load) {
       }
       pieces.push(r.chance(0.8) ? `${side()}=${side()}` : side())
     }
-    parsable.push((r.chance(0.1) ? '?' : '') + pieces.join(r.chance(0.9) ? '&' : '&&'))
+    const q = (r.chance(0.1) ? '?' : '') + pieces.join(r.chance(0.9) ? '&' : '&&')
+    if (!nodeLeavesTheStandard(q)) parsable.push(q)
   }
   const parse = parsable.map((q) => ({ q, pairs: [...new URLSearchParams(q)] }))
 
@@ -367,6 +450,9 @@ async function urlFixture(load) {
 
 function collationFixture() {
   const r = random(41)
+  // A second generator for the rows added later (the other Latin letters,
+  // typed punctuation, the base comparison), so the first rows stay as they were.
+  const rr = random(42)
   const sign = (a, b) => Math.sign(a.localeCompare(b))
   const pairs = []
   const add = (a, b) => pairs.push({ a, b, c: sign(a, b) })
@@ -407,6 +493,15 @@ function collationFixture() {
   for (let i = 0; i < 420; i++) {
     const a = asciiText(8)
     add(a, r.chance(0.5) ? asciiText(8) : nearby(a, printable))
+  }
+  // The same change, drawn from the second generator.
+  const nearbyOf = (s) => {
+    const at = rr.int(0, s.length)
+    const kind = rr.int(0, 3)
+    if (kind === 0) return s.slice(0, at) + rr.pick(printable) + s.slice(at + 1)
+    if (kind === 1) return s.slice(0, at)
+    if (kind === 2) return s + rr.pick(printable)
+    return Array.from(s, (c) => (rr.chance(0.3) ? (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()) : c)).join('')
   }
   // What the model sorts: day keys, timestamps, record keys.
   const stamp = () => {
@@ -480,6 +575,37 @@ function collationFixture() {
       if (rest.length && /^[a-zA-Z]$/.test(base) && rest.every(isAccent)) latin.push(c)
     }
   }
+  // The Latin letters that are not a plain letter with accents: every such
+  // letter of six blocks, and the capital or small form of each. ICU gives
+  // each a place between two letters of the alphabet (ı, ŋ, ə, the ʻokina),
+  // or reads it as other letters (ð as d, ĳ as ij, ʰ as h).
+  const LATIN_BLOCKS = [[0xa0, 0xff], [0x100, 0x17f], [0x180, 0x24f], [0x250, 0x2af], [0x2b0, 0x2ff], [0x1e00, 0x1eff]]
+  const oneCodePoint = (s) => Array.from(s).length === 1
+  const otherLetters = new Set()
+  for (const [from, to] of LATIN_BLOCKS) {
+    for (let cp = from; cp <= to; cp++) {
+      const c = String.fromCodePoint(cp)
+      if (/\p{L}/u.test(c) && c.normalize('NFD') === c) otherLetters.add(c)
+    }
+  }
+  for (const c of [...otherLetters]) {
+    for (const partner of [c.toUpperCase(), c.toLowerCase()]) {
+      if (partner !== c && oneCodePoint(partner) && partner.normalize('NFD') === partner && /\p{Script=Latin}/u.test(partner)) otherLetters.add(partner)
+    }
+  }
+  // What a keyboard types in place of ASCII: every assigned character that
+  // is not a letter in Latin-1 Supplement, Spacing Modifier Letters and
+  // General Punctuation (curly quotes, dashes, the ellipsis, the spaces).
+  const SIGN_BLOCKS = [[0xa0, 0xff], [0x2b0, 0x2ff], [0x2000, 0x206f]]
+  const signs = []
+  for (const [from, to] of SIGN_BLOCKS) {
+    for (let cp = from; cp <= to; cp++) {
+      const c = String.fromCodePoint(cp)
+      if (!/\p{Cn}|\p{L}/u.test(c)) signs.push(c)
+    }
+  }
+  const asciiSigns = printable.filter((c) => !/[a-zA-Z0-9]/.test(c))
+
   const orders = [
     { name: 'the empty string and every ASCII character', groups: ordered(['', ...Array.from({ length: 128 }, (_, i) => String.fromCharCode(i))]) },
     { name: 'a, and a with each accent of U+0300 to U+036F', groups: ordered(['a', ...Array.from({ length: 112 }, (_, i) => `a${String.fromCharCode(0x300 + i)}`)]) },
@@ -495,13 +621,90 @@ function collationFixture() {
       ),
     },
     { name: 'line breaks, the space and the underscore', groups: ordered(['\t', '\n', '\u000b', '\u000c', '\r', '\u0085', '\u2028', '\u2029', ' ', '_', 'a\u0085', 'a\u2028b', 'a b']) },
+    { name: 'the other Latin letters among a to z', groups: ordered([...letters, ...otherLetters]) },
+    { name: 'the signs of Latin-1 Supplement, Spacing Modifier Letters and General Punctuation among the ASCII signs', groups: ordered([...asciiSigns, '0', '1', '2', '3', '4', '9', 'a', 'A', 'z', '\u1680', '\u3000', '..', '...', '!!', '?!', '1\u20442', "''", ...signs]) },
+    { name: 'the fullwidth forms among their ASCII characters', groups: ordered([...printable, ...Array.from({ length: 94 }, (_, i) => String.fromCharCode(0xff01 + i))]) },
+    // "l·" is ŀ to ICU, but only with the dot right after the l.
+    { name: 'l with a middle dot', groups: ordered(['l', 'L', 'l·', 'L·', 'ŀ', 'Ŀ', 'l\u0387', 'l\u0301·', 'ŀ\u0301', 'l·\u0301', 'l\u200d·', 'l ·', 'l-', 'la', 'lz', '·', 'a·', 'col·lecció', 'coŀlecció', 'collecció', 'col-lecció', 'colmena']) },
   ]
+
+  // Names with the other Latin letters and with typed punctuation.
+  const others = [...otherLetters]
+  const typed = ['’', '‘', '“', '”', '–', '—', '…', '\u00a0', '\u202f', '\u2009', '\u3000', '·', '•', '¿', '¡', '«', '»', '½', '²', '°', '‑', '‐', "'", '"', '-', '.', ' ', '..', '...', '1/2', '1\u20442', '!', '?', '′', '″', '„']
+  const digraphs = ['l·', 'L·', 'ss', 'ae', 'oe', 'ij', 'dz', 'ts', 'lj', 'nj', 'll', 'IJ', 'Dz', 'DZ', 'SS', 'AE', 'ʼn']
+  const piece = (kind) => {
+    if (kind < 5) return rr.pick(letters)
+    if (kind < 8) return rr.pick(others)
+    if (kind === 8) return rr.pick(accented)
+    if (kind === 9) return rr.pick(letters) + rr.pick(marks)
+    if (kind === 10) return rr.pick(others) + rr.pick(marks)
+    if (kind === 11) return rr.pick(digraphs)
+    return rr.pick(typed)
+  }
+  const made = (max, kinds) => Array.from({ length: rr.int(1, max) }, () => piece(rr.int(0, kinds))).join('')
+  const changed = (s, kinds) => {
+    const chars = Array.from(s)
+    const at = rr.int(0, chars.length)
+    const kind = rr.int(0, 5)
+    if (kind === 0) return chars.slice(0, at).join('') + piece(rr.int(0, kinds)) + chars.slice(at + 1).join('')
+    if (kind === 1) return chars.slice(0, at).join('')
+    if (kind === 2) return s + piece(rr.int(0, kinds))
+    if (kind === 3) return chars.map((c) => (rr.chance(0.3) ? (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()) : c)).join('')
+    if (kind === 4) return s.normalize('NFD')
+    return s.normalize('NFKD')
+  }
+  for (const [a, b] of [
+    ['Yıldız', 'Yusuf'], ['Kıvanç', 'Kubra'], ['Guðrún', 'Gunnar'], ['Əli', 'Zaur'], ['Əli', 'Elif'], ['ĳs', 'ik'], ['Ŋaire', 'Nora'], ['Þór', 'Zeynep'], ['ı', 'j'], ['ð', 'e'],
+    ['Kaʻahumanu', 'Kahu'], ['Kaʻahumanu', 'Kai'], ['Oʻzbek', 'Oz'], ['O’Brian', "O'Brien"], ['O’Brien', "O'Brien"], ['O’Brien', 'O(Brien'], ['a\u00a0b', 'a b'], ['a\u00a0b', 'a c'],
+    ['Wait…', 'Wait...'], ['Wait…', 'Wait.'], ['Mon–Fri', 'Mon-Fri'], ['Mon–Fri', 'Mon,'], ['¿Qué?', 'Que'], ['½ cup', '1/2 cup'], ['Ａ', 'b'], ['Ａ', 'a'], ['ａ', 'A'],
+  ]) add(a, b)
+  for (let i = 0; i < 420; i++) {
+    const a = made(6, 11)
+    add(a, rr.chance(0.4) ? made(6, 11) : changed(a, 11))
+  }
+  for (let i = 0; i < 300; i++) {
+    const a = made(6, 12).replace(/[\u0300-\u036f]/g, '')
+    add(a, rr.chance(0.4) ? made(6, 12).replace(/[\u0300-\u036f]/g, '') : changed(a, 12))
+  }
+  // ASCII with one character from outside it: the quick comparison of two
+  // ASCII strings has to give way at the right byte.
+  const outside = [...others, 'é', 'e\u0301', '\u0301', '\u200d', '\u00a0', 'ａ', 'Ｚ', '１', '！', '\u3000', '’', '—', '…', '·']
+  const put = (s) => {
+    const at = rr.int(0, s.length)
+    return s.slice(0, at) + rr.pick(outside) + s.slice(at)
+  }
+  const plainText = () => Array.from({ length: rr.int(0, 7) }, () => (rr.chance(0.06) ? rr.pick(controls) : rr.chance(0.6) ? rr.pick(letters) : rr.pick(printable))).join('')
+  for (let i = 0; i < 240; i++) {
+    const a = plainText()
+    const b = rr.chance(0.5) ? plainText() : nearbyOf(a)
+    const kind = rr.int(0, 2)
+    add(kind === 1 ? a : put(a), kind === 0 ? b : put(b))
+  }
+
+  // localeCompare(b, 'en', { sensitivity: 'base' }) (checkinSetup.js#trackerChoices):
+  // letters only, 0 where only an accent or a capital differs.
+  const baseSign = (a, b) => Math.sign(a.localeCompare(b, 'en', { sensitivity: 'base' }))
+  const base = []
+  const addBase = (a, b) => base.push({ a, b, c: baseSign(a, b) })
+  for (const [a, b] of [
+    ['Résumé', 'resume'], ['Run', 'run'], ['Run', 'Rún'], ['run', 'Run 2'], ['a-b', 'ab'], ['a b', 'ab'], ['', ''], ['', 'a'], ['B', 'a'], ['Zoë', 'zoe'], ['Zoë', 'Zof'],
+    ['ß', 'SS'], ['æ', 'AE'], ['ø', 'O'], ['ĳ', 'IJ'], ['ð', 'D'], ['ı', 'i'], ['Ｒｕｎ', 'run'], ['Mom’s', "Mom's"], ['a\u0001b', 'AB'], ['Untitled', 'untitled '], ['x10', 'X9'],
+  ]) addBase(a, b)
+  for (let i = 0; i < 260; i++) {
+    const a = plainText()
+    addBase(a, rr.chance(0.4) ? plainText() : nearbyOf(a))
+  }
+  for (let i = 0; i < 260; i++) {
+    const a = made(6, 12)
+    addBase(a, rr.chance(0.4) ? made(6, 12) : changed(a, 12))
+  }
 
   return {
     about:
-      'String#localeCompare with no locale and no options (ICU root collation). pairs: Math.sign(a.localeCompare(b)) for ASCII of every kind, the day keys, timestamps and record keys the model sorts, Latin names with accents, and names behind an emoji or a symbol. orders: whole lists sorted by localeCompare, the strings that compare equal in one group.',
+      'String#localeCompare with no locale and no options (ICU root collation). pairs: Math.sign(a.localeCompare(b)) for ASCII of every kind, the day keys, timestamps and record keys the model sorts, Latin names with accents, names behind an emoji or a symbol, names with the other Latin letters and with typed punctuation, and ASCII with one character from outside it. orders: whole lists sorted by localeCompare, the strings that compare equal in one group. base: Math.sign(a.localeCompare(b, "en", { sensitivity: "base" })).',
     orders,
     pairs,
+    base,
   }
 }
 
@@ -611,8 +814,19 @@ const WORD_TEMPLATES = {
   dMMM: { day: 'numeric', month: 'short' },
   MMMyy: { month: 'short', year: '2-digit' },
   EEEMMMd: { weekday: 'short', month: 'short', day: 'numeric' },
+  EEEMMMdy: { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' },
+  MMMdy: { month: 'short', day: 'numeric', year: 'numeric' },
   jmm: { hour: 'numeric', minute: '2-digit' },
 }
+
+// Locales whose clock is 24-hour: `hour: 'numeric'` writes 9:05 there, where
+// the locale's own pattern would pad the hour (09:05).
+const CLOCK_LOCALES = ['en_GB', 'de_DE', 'fr_FR', 'es_ES', 'ja_JP', 'da_DK']
+
+// The years whose changes of offset each file lists (`offsets`), so a test
+// can tell a rule that is wrong from a time zone database that is not Node's.
+const OFFSETS_FROM = 1971
+const OFFSETS_TO = 2038
 
 // Every change of offset between two years, to the millisecond.
 function transitions(fromYear, toYear) {
@@ -647,7 +861,7 @@ async function dateFixture(load, { zone, full }, seed) {
 
   // The changes this zone's clocks make: the latest ones, the ones 2026 has,
   // and a spread of the older ones.
-  const all = transitions(1971, 2038)
+  const all = transitions(OFFSETS_FROM, OFFSETS_TO)
   const chosen = new Map()
   for (const tr of all) if (new Date(tr.at).getUTCFullYear() === 2026) chosen.set(tr.at, tr)
   for (const tr of all.slice(-4)) chosen.set(tr.at, tr)
@@ -785,6 +999,21 @@ async function dateFixture(load, { zone, full }, seed) {
     '2026-01-00', '2026-02-32', '2026-13-01T00:00:00Z', '2026-1-5T00:00:00', '2024-02-29', '2024-02-29T23:59:59.999Z', '0000-01-01', '0099-12-31T00:00:00Z', '9999-12-31T23:59:59.999Z',
     '0050-01-01T00:00:00', '2026-03-29T01:30:00', '2026-10-25T01:30:00', '2026-09-06T00:00:00', '2026-10-18T20:20', '1970-01-01T00:00:00.000Z', '1969-12-31T23:59:59.999Z',
     '2026-10-20T12:00:00.000+01:00', '2026-10-20T12:00:00.9999Z', '2026-10-20T12:00.5Z', '2026-10-20T12:00:00.5+01:00', '２０２６-10-20T12:00:00Z', '2026-10-20T12:00:00ZZ', '2026-10-20T12:00:00+0a:00',
+    // 24:00:00 after a T: every digit of a fraction has to be 0.
+    '2026-10-20T24:00:00.0001Z', '2026-10-20T24:00:00.0009Z', '2026-10-20T24:00:00.00000000001', '2026-10-20T24:00:00.000Z', '2026-10-20T24:00:00.0000000Z', '2026-10-20T24:00:00.000',
+    '2026-10-20T24:00:00.001Z', '2026-10-20T24:00:00.100Z',
+    // An offset with no colon (strftime's %z).
+    '2026-10-20T12:00:00+0200', '2026-10-20T12:00+0200', '2026-10-20T12:00:00.5-0330', '2026-10-20T12:00:00.123+0000', '2026-10-20T12:00:00-0000', '2026-10-20T12:00:00+2359',
+    '2026-10-20T12:00:00+2360', '2026-10-20T12:00:00+0060', '2026-10-20T12:00:00+2400', '2026-10-20T12:00:00+020', '2026-10-20T12:00:00+02000', '2026-10-20T24:00:00+0200',
+    '2026-10-20t12:00:00+0200', '2026-10-20T12:00:00+02a0', '2026-10-20T12:00:00+0200Z',
+    // A space where the T is (Python's str(datetime), Postgres): local with no offset.
+    '2026-10-20 12:00', '2026-10-20 12:00:00', '2026-10-20 12:00:00.123456', '2026-10-20 12:00:00.5', '2026-10-20 12:00:00Z', '2026-10-20 12:00:00z', '2026-10-20 12:00Z',
+    '2026-10-20 12:00:00+02:00', '2026-10-20 12:00:00+0200', '2026-10-20 12:00:00+02', '2026-10-20 12:00:00-08', '2026-10-20 12:00:00.123456+00', '2026-10-20 12:00:00.123456+00:00',
+    '2026-10-20 12:00+02:00', '2026-10-20 12:00+0200', '2026-10-20 12:00+02', '2026-10-20 24:00:00', '2026-10-20 24:00', '2026-10-20 24:00:00.0001', '2026-10-20 24:00:00.000Z',
+    '2026-10-20 24:00:00.001', '2026-10-20 24:00:01', '2026-10-20 24:01:00', '2026-10-20 23:60:00', '2026-10-20 23:59:60', '2026-10-20 12:00:00.', '2026-10-20 12:00.5',
+    '2026-10-20 12:00:00,5', '2026-10-20 12:00:00x', '2026-10-20 12:00:00+', '2026-10-20 12:00:00+02:00:00', '2026-10-20 12:00:00+12:60',
+    '2026-10-20 12', '2026-13-01 12:00:00', '2026-10-32 12:00:00', '2026-10-00 12:00:00', '2026-00-10 12:00:00', '2026-03-29 01:30:00', '2026-10-25 01:30:00',
+    '2026-09-06 00:00:00', '2024-02-29 12:00:00', '0100-01-01 00:00:00', '9999-12-31 23:59:59.999', '2026-10-20 12:00:00ZZ', '2026-10-20 12:00:00+0a', '2026-10-20_12:00:00',
   ]) pushParse(s)
   const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate()
   for (let i = 0; i < count(170); i++) {
@@ -814,6 +1043,36 @@ async function dateFixture(load, { zone, full }, seed) {
     pushParse(`${wall.toISOString().slice(0, 19)}`)
     pushParse(`${wall.toISOString().slice(0, 16)}`)
   }
+  // The two forms other apps' timestamps come in (connection.js#recordLocalDate):
+  // a space where the T is, and an offset with no colon. Their own generator,
+  // so the rows above stay as they were.
+  const rp = random(seed + 200)
+  for (let i = 0; i < count(170); i++) {
+    const spaced = rp.chance(0.6)
+    // Before a space V8 reads a year below 100 as a month or as 19xx; JSDate.parse refuses those.
+    const y = rp.chance(0.9) ? rp.int(1972, 2037) : rp.int(spaced ? 100 : 0, 9999)
+    const m = rp.int(1, 12)
+    let s = `${String(y).padStart(4, '0')}-${two(m)}-${two(rp.int(1, daysIn(y, m)))}${spaced ? ' ' : rp.chance(0.95) ? 'T' : 't'}${two(rp.int(0, 23))}:${two(rp.int(0, 59))}`
+    const form = rp.int(0, 5)
+    if (form >= 1) s += `:${two(rp.int(0, 59))}`
+    if (form >= 3) s += `.${String(rp.int(0, 10 ** rp.int(1, 7) - 1)).padStart(rp.int(1, 7), '0')}`
+    const zone = rp.int(0, spaced ? 5 : 4)
+    const hours = `${rp.pick(['+', '-'])}${two(rp.int(0, 14))}`
+    const minutes = rp.pick(['00', '30', '45', two(rp.int(0, 59))])
+    if (zone === 1) s += rp.chance(0.9) ? 'Z' : 'z'
+    if (zone === 2) s += `${hours}:${minutes}`
+    if (zone === 3 || zone === 4) s += `${hours}${minutes}`
+    if (zone === 5) s += hours
+    if (rp.chance(0.08)) {
+      s = rp.pick([`${s}x`, s.replace(':', '.'), `${s}Z0`, `${s.slice(0, -1)}:`, s.replace('-', '/').replace('-', '/') + '/'])
+      if (!Number.isNaN(Date.parse(s))) continue
+    }
+    pushParse(s)
+  }
+  for (const tr of changes) {
+    const wall = new Date(tr.at + Math.min(tr.before, tr.after) + rp.int(0, Math.max(1, Math.abs(tr.after - tr.before)) - 1))
+    if (wall.getUTCFullYear() >= 100) pushParse(wall.toISOString().slice(0, 19).replace('T', ' '))
+  }
 
   // toLocaleDateString / toLocaleTimeString in en-US for every template.
   const words = []
@@ -825,11 +1084,28 @@ async function dateFixture(load, { zone, full }, seed) {
       words.push({ t, template, s: template === 'jmm' ? d.toLocaleTimeString('en-US', options) : d.toLocaleDateString('en-US', options) })
     }
   }
+  // The time of day where the clock is 24-hour, at hours on both sides of 10
+  // and at midnight: `hour: 'numeric'` is never padded.
+  const rw = random(seed + 300)
+  const day = new Date(2026, 0, 15).getTime()
+  const clockTimes = [day, day + 5 * 60000, day + (8 * 60 + 5) * 60000, day + (9 * 60 + 59) * 60000, day + 10 * 3600000, day + (20 * 60 + 20) * 60000]
+  while (clockTimes.length < (full ? 16 : 9)) clockTimes.push(Date.UTC(rw.int(2024, 2028), 0, 1) + rw.int(0, 365 * 86400000))
+  for (const l of CLOCK_LOCALES) {
+    for (const t of clockTimes) words.push({ t, template: 'jmm', l, s: new Date(t).toLocaleTimeString(l.replace('_', '-'), WORD_TEMPLATES.jmm) })
+  }
 
   return {
     about:
-      'JS dates in one zone. make: new Date(...a).getTime(). parts: getFullYear, getMonth, getDate, getHours, getMinutes, getSeconds, getMilliseconds, getDay, dates.js#dayKey and toISOString of t. arith: t after setDate(getDate() + n) | setMonth | setFullYear | setHours(0, 0, 0, 0) | dates.js#weekWindow(t).start. parseLocal: dates.js#parseDayKey(key), or new Date(`${key}T${HH}:${MM}:00`). parse: Date.parse(s). words: toLocaleDateString("en-US", options) for each DateTemplate (jmm: toLocaleTimeString). Instants are ms since 1970, null for an Invalid Date.',
+      'JS dates in one zone. tz: the time zone database Node read. offsets: the zone\'s offset from UTC in minutes at `from` (`first`) and after each change until `to`, as [instant, minutes]. make: new Date(...a).getTime(). parts: getFullYear, getMonth, getDate, getHours, getMinutes, getSeconds, getMilliseconds, getDay, dates.js#dayKey and toISOString of t. arith: t after setDate(getDate() + n) | setMonth | setFullYear | setHours(0, 0, 0, 0) | dates.js#weekWindow(t).start. parseLocal: dates.js#parseDayKey(key), or new Date(`${key}T${HH}:${MM}:00`). parse: Date.parse(s). words: toLocaleDateString("en-US", options) for each DateTemplate (jmm: toLocaleTimeString), in the locale `l` where a row names one. Instants are ms since 1970, null for an Invalid Date.',
     zone,
+    tz: process.versions.tz,
+    offsets: {
+      from: Date.UTC(OFFSETS_FROM, 0, 1),
+      to: Date.UTC(OFFSETS_TO, 0, 1),
+      // 0 - x, not -x: UTC itself would come out as -0, which JSON cannot hold.
+      first: 0 - new Date(Date.UTC(OFFSETS_FROM, 0, 1)).getTimezoneOffset(),
+      changes: all.map((tr) => [tr.at, 0 + tr.after / 60000]),
+    },
     make,
     parts,
     arith,

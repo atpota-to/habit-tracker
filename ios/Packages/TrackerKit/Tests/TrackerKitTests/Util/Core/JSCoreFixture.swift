@@ -54,10 +54,21 @@ enum JSCoreFixture {
 struct Mismatches {
     private(set) var checked = 0
     private var found: [String] = []
+    /// Rows that differ where this machine's time zone database is not the
+    /// one the fixture was written with: no rule of ours can be judged there.
+    private(set) var otherZoneData: [String] = []
 
-    mutating func check<T: Equatable>(_ got: T, _ want: T, _ row: @autoclosure () -> String) {
+    /// `zoneDataDiffers` is asked only when the row differs: true puts the
+    /// row down to the time zone database, not to the code under test.
+    mutating func check<T: Equatable>(_ got: T, _ want: T, _ row: @autoclosure () -> String,
+                                      zoneDataDiffers: @autoclosure () -> Bool = false) {
         checked += 1
-        if got != want { found.append("\(row()): got \(got), JS \(want)") }
+        guard got != want else { return }
+        if zoneDataDiffers() {
+            otherZoneData.append("\(row()): got \(got), JS \(want)")
+        } else {
+            found.append("\(row()): got \(got), JS \(want)")
+        }
     }
 
     /// Strings compared as JS compares them, by code unit: Swift's `==`
@@ -75,18 +86,34 @@ struct Mismatches {
         }
     }
 
-    /// Fails when a row differed, or when no row was read at all.
-    func report(_ what: String, sourceLocation: SourceLocation = #_sourceLocation) {
+    /// Fails when a row differed, or when no row was read at all. Rows put
+    /// down to the time zone database are a warning, not a failure: they say
+    /// the fixture and the machine disagree about a zone, which is the
+    /// machine's data (or Node's) and nothing this package decides.
+    func report(_ what: String, tz: String? = nil, sourceLocation: SourceLocation = #_sourceLocation) {
         #expect(checked > 0, "\(what): the fixture has no rows", sourceLocation: sourceLocation)
         #expect(found.isEmpty,
                 "\(what): \(found.count) of \(checked) rows differ from JS.\n\(found.prefix(12).joined(separator: "\n"))",
                 sourceLocation: sourceLocation)
+        if !otherZoneData.isEmpty {
+            Issue.record(
+                """
+                \(what): \(otherZoneData.count) of \(checked) rows were not compared, because this machine's time zone \
+                database (\(TimeZone.timeZoneDataVersion)) differs from the fixture's (\(tz ?? "unknown")) at those dates. \
+                Not a fault in the code.
+                \(otherZoneData.prefix(6).joined(separator: "\n"))
+                """,
+                severity: .warning, sourceLocation: sourceLocation)
+        }
     }
 }
 
 /// `js-core-date-<zone>.json` (JSCalendarTests, JSDateTests, JSFormatTests).
 struct JSDateFixture: Decodable {
     var zone: String
+    /// The time zone database Node read (`process.versions.tz`).
+    var tz: String
+    var offsets: Offsets
     var make: [Make]
     var parts: [Parts]
     var arith: [Arith]
@@ -99,11 +126,83 @@ struct JSDateFixture: Decodable {
     struct Arith: Decodable { var t: Int; var op: String; var n: Int; var r: Int? }
     struct ParseLocal: Decodable { var key: String; var h: Int; var mi: Int; var t: Int? }
     struct Parse: Decodable { var s: String; var t: Int? }
-    struct Words: Decodable { var t: Int; var template: String; var s: String }
+    /// `l` is the locale, en_US where the row names none.
+    struct Words: Decodable { var t: Int; var template: String; var l: String?; var s: String }
+
+    /// The zone's offset from UTC as Node has it: `first` minutes at `from`,
+    /// then the minutes after each change, until `to`.
+    struct Offsets: Decodable {
+        var from: Int
+        var to: Int
+        var first: Int
+        var changes: [[Int]]
+    }
 
     static func load(_ name: String) throws -> (fixture: JSDateFixture, cal: JSCalendar) {
         let fixture: JSDateFixture = try JSCoreFixture.load("js-core-date-\(name)")
         let zone = try #require(TimeZone(identifier: fixture.zone), "no time zone \(fixture.zone)")
         return (fixture, JSCalendar(timeZone: zone))
+    }
+
+    /// Where `zone`'s rules on this machine are not the fixture's.
+    func zoneData(_ zone: TimeZone) -> ZoneData {
+        ZoneData(offsets, in: zone)
+    }
+}
+
+/// The one thing `JSCalendar` takes from the platform is a zone's offset at
+/// an instant, and the platform reads it from its own time zone database
+/// (on Linux the toolchain's ICU, on Apple platforms the operating
+/// system's), which is not the one Node wrote the fixture with. Where the
+/// two disagree about a zone, a row near that date can differ with every
+/// rule right. This finds those dates, so such a row is reported as what it
+/// is and a row anywhere else still has to match.
+struct ZoneData {
+    /// Instants (ms) at which the machine's offset is not the fixture's.
+    let disagreements: [Int]
+    private let from: Int
+    private let to: Int
+
+    init(_ offsets: JSDateFixture.Offsets, in zone: TimeZone) {
+        from = offsets.from
+        to = offsets.to
+        func minutes(at ms: Int) -> Int {
+            zone.secondsFromGMT(for: Date(timeIntervalSince1970: Double(ms) / 1000)) / 60
+        }
+        var found: [Int] = []
+        var expected = offsets.first
+        var changes = offsets.changes.makeIterator()
+        var next = changes.next()
+        // Once a week from end to end, and on both sides of every change.
+        let week = 7 * 86_400_000
+        var sample = offsets.from
+        while sample < offsets.to {
+            while let change = next, change.count == 2, change[0] <= sample {
+                if minutes(at: change[0] - 1) != expected { found.append(change[0] - 1) }
+                expected = change[1]
+                if minutes(at: change[0]) != expected { found.append(change[0]) }
+                next = changes.next()
+            }
+            if minutes(at: sample) != expected { found.append(sample) }
+            sample += week
+        }
+        disagreements = found.sorted()
+    }
+
+    /// Whether the machine and the fixture disagree within eight days of
+    /// `ms`: a week between two samples, and the day each way that the
+    /// local-to-UTC rule looks. An instant outside the years the fixture
+    /// lists cannot be judged and counts as agreed.
+    func differs(near ms: Int?) -> Bool {
+        guard let ms, ms >= from, ms < to, !disagreements.isEmpty else { return false }
+        let reach = 8 * 86_400_000
+        // The first disagreement at or after ms - reach.
+        var low = 0
+        var high = disagreements.count
+        while low < high {
+            let middle = (low + high) / 2
+            if disagreements[middle] < ms - reach { low = middle + 1 } else { high = middle }
+        }
+        return low < disagreements.count && disagreements[low] <= ms + reach
     }
 }

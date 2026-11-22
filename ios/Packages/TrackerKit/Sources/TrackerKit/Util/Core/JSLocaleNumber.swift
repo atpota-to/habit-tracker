@@ -50,9 +50,11 @@ struct LocaleNumberSymbols: Sendable, Hashable {
 
     private static let cache = Mutex<[Locale: LocaleNumberSymbols]>([:])
 
-    /// The conventions of `locale`, read once and kept.
+    /// The conventions of `locale`, read once and kept; the autoupdating
+    /// locale's under the locale it stands for now (`lookupKey`).
     static func of(_ locale: Locale) -> LocaleNumberSymbols {
-        cache.withLock { known in
+        let locale = locale.lookupKey
+        return cache.withLock { known in
             if let symbols = known[locale] { return symbols }
             let symbols = LocaleNumberSymbols(reading: locale)
             known[locale] = symbols

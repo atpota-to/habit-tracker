@@ -2,8 +2,8 @@ import Foundation
 import Testing
 import TrackerKit
 
-/// The `jsLocaleCompare` rows of 01 §6.10, then every pair of
-/// `js-core-collation.json`.
+/// The `jsLocaleCompare` rows of 01 §6.10, then every pair, every sorted
+/// list and every `base` row of `js-core-collation.json`.
 @Suite struct JSCollationTests {
     @Test func localeCompareVectors() {
         let rows: [(String, String, Int)] = [
@@ -39,11 +39,83 @@ import TrackerKit
         #expect(jsLocaleCompare("я", "Я") == -1)
     }
 
+    @Test func theOtherLatinLetters() {
+        // A Latin letter with no accent to take off has ICU's place too:
+        // between two letters of the alphabet, or as other letters. Node's
+        // answers; each of the first eleven sorted after z before.
+        let rows: [(String, String, Int)] = [
+            ("Yıldız", "Yusuf", -1), ("Kıvanç", "Kubra", -1), ("Guðrún", "Gunnar", -1), ("Əli", "Zaur", -1), ("Əli", "Elif", 1),
+            ("ĳs", "ik", -1), ("ı", "j", -1), ("ð", "e", -1), ("Ŋaire", "Nora", 1), ("Ŋaire", "Olga", -1), ("Þór", "Zeynep", 1),
+            ("Kaʻahumanu", "Kai", -1), ("Kaʻahumanu", "Kahu", 1),
+            // Two letters in one sit between their small and capital spellings.
+            ("ĳ", "Ij", -1), ("ĳ", "iJ", 1), ("ǈ", "LJ", 1), ("ʰ", "H", 1), ("ª", "A", 1),
+            // Catalan's l with a dot is one letter, however it is typed.
+            ("col·lecció", "coŀlecció", 0), ("col·lecció", "colmena", -1), ("col·lecció", "collecció", 1),
+        ]
+        for (a, b, want) in rows {
+            #expect(jsLocaleCompare(a, b) == want, "\"\(a)\".localeCompare(\"\(b)\")")
+            #expect(jsLocaleCompare(b, a) == -want, "\"\(b)\".localeCompare(\"\(a)\")")
+        }
+    }
+
+    @Test func whatAKeyboardTypesInPlaceOfASCII() {
+        // Curly quotes, the no-break space, the ellipsis, dashes and the
+        // fullwidth forms sort with the ASCII they stand for. Node's answers.
+        let rows: [(String, String, Int)] = [
+            ("O’Brian", "O'Brien", -1), ("O’Brien", "O'Brien", 1), ("a\u{A0}b", "a b", 1), ("a\u{A0}b", "a c", -1),
+            ("a\u{3000}b", "a\u{A0}b", -1), ("Wait…", "Wait...", 1), ("Wait…", "Wait.", 1), ("Wait…", "Wait,", 1),
+            ("Mon–Fri", "Mon-Fri", 1), ("Mon–Fri", "Mon,Fri", -1), ("¿Qué?", "?Que", 1), ("¿Qué?", "Que", -1),
+            ("½", "1/2", 1), ("½", "1", 1), ("½", "2", -1), ("Ａ", "b", -1), ("Ａ", "a", 1), ("Ａ", "A", 1), ("ａ", "A", -1),
+            ("“x”", "\"x\"", 1), ("“x”", "\"y\"", -1),
+        ]
+        for (a, b, want) in rows {
+            #expect(jsLocaleCompare(a, b) == want, "\"\(a)\".localeCompare(\"\(b)\")")
+            #expect(jsLocaleCompare(b, a) == -want, "\"\(b)\".localeCompare(\"\(a)\")")
+        }
+    }
+
+    @Test func baseComparesLettersOnly() {
+        // a.localeCompare(b, 'en', { sensitivity: 'base' }) (04 fact 13,
+        // checkinSetup.js#trackerChoices): 0 where only an accent or a
+        // capital differs. Node's answers.
+        let rows: [(String, String, Int)] = [
+            ("Résumé", "resume", 0), ("Run", "run", 0), ("Run", "Rún", 0), ("run", "Run 2", -1), ("a-b", "ab", -1), ("a b", "ab", -1),
+            ("B", "a", 1), ("Zoë", "Zof", -1), ("ß", "SS", 0), ("æ", "AE", 0), ("ø", "O", 0), ("ð", "D", 0), ("ı", "i", 1),
+            ("Mom’s", "Mom's", 0), ("Untitled", "untitled ", -1), ("x10", "X9", -1), ("a\u{1}b", "AB", 0), ("", "", 0),
+        ]
+        for (a, b, want) in rows {
+            #expect(jsLocaleCompareBase(a, b) == want, "\"\(a)\" against \"\(b)\"")
+            #expect(jsLocaleCompareBase(b, a) == -want, "\"\(b)\" against \"\(a)\"")
+        }
+        // Where the full comparison goes on to the accents and the case.
+        #expect(jsLocaleCompare("Run", "run") == 1)
+        #expect(jsLocaleCompare("Run", "Rún") == -1)
+    }
+
+    @Test func twoASCIIStringsAndTheSameWithOneOtherCharacterAgree() {
+        // Two ASCII strings are compared byte by byte, anything else by its
+        // weights: both ways give one order. A no-break space at the end of
+        // both sends them the second way and changes no answer here (it
+        // weighs as a space, and none of these strings holds a character
+        // that sorts before one).
+        let stamps = ["2026-10-20T08:00:00.000Z", "2026-10-20T08:00:00+01:00", "2026-10-20", "morning-2026-10-01-1", "Run", "run", "RUN", "r-un", "r\u{1}un", "", "x10", "x9"]
+        for a in stamps {
+            for b in stamps {
+                let quick = jsLocaleCompare(a, b)
+                #expect(quick == -jsLocaleCompare(b, a), "\(a) against \(b)")
+                let slow = jsLocaleCompare(a + "\u{A0}", b + "\u{A0}")
+                #expect(quick == slow, "\(a) against \(b): \(quick) byte by byte, \(slow) by weights")
+                #expect(jsLocaleCompareBase(a, b) == jsLocaleCompareBase(a + "\u{A0}", b + "\u{A0}"), "\(a) against \(b), base")
+            }
+        }
+    }
+
     // MARK: Against JS
 
     private struct Fixture: Decodable {
         var orders: [Order]
         var pairs: [Pair]
+        var base: [Pair]
         struct Order: Decodable { var name: String; var groups: [[String]] }
         struct Pair: Decodable { var a: String; var b: String; var c: Int }
     }
@@ -56,7 +128,7 @@ import TrackerKit
     /// equal, and a string of an earlier group sorts first.
     @Test func wholeOrdersMatchJS() throws {
         let fixture: Fixture = try JSCoreFixture.load("js-core-collation")
-        #expect(fixture.orders.count == 5)
+        #expect(fixture.orders.count == 9)
         for order in fixture.orders {
             var rows = Mismatches()
             let ranked = order.groups.enumerated().flatMap { index, group in group.map { (index, $0) } }
@@ -79,5 +151,15 @@ import TrackerKit
             rows.check(jsLocaleCompare(pair.b, pair.a), -pair.c, "\"\(pair.b)\".localeCompare(\"\(pair.a)\") \(spelled)")
         }
         rows.report("jsLocaleCompare")
+    }
+
+    @Test func baseCompareMatchesJS() throws {
+        let fixture: Fixture = try JSCoreFixture.load("js-core-collation")
+        var rows = Mismatches()
+        for pair in fixture.base {
+            rows.check(jsLocaleCompareBase(pair.a, pair.b), pair.c, "\(Self.spelled(pair.a)) against \(Self.spelled(pair.b))")
+            rows.check(jsLocaleCompareBase(pair.b, pair.a), -pair.c, "\(Self.spelled(pair.b)) against \(Self.spelled(pair.a))")
+        }
+        rows.report("jsLocaleCompareBase")
     }
 }
