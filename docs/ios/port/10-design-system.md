@@ -1315,7 +1315,7 @@ handedness).
 | `aria-disabled` on a held control whose press says why (Tile's held action, Post or Send offline: spec §10.5 "A control that needs a connection") | keep it enabled so the press reaches the screen, which says why; draw it held (dim words, no ring) and put the reason in its label or hint. `.disabled(true)` would swallow the press |
 | `aria-busy` (a busy Button, Tile's busy action) | the label kept, `.accessibilityValue(busyLabel)` ("Saving"), presses ignored |
 | `aria-keyshortcuts="Escape"` (FocusBar's exit on desktop) | `.keyboardShortcut(.cancelAction)` on the exit, which the system exposes |
-| `document.title`, "<the screen's h1> · [App name]" (`hooks/useDocumentTitle.js`) | not ported as a title. The h1 words become the screen's `.navigationTitle` even where the bar is hidden (it names the next page's back button); a screen whose h1 doesn't say where you are (Home, the check-in, its summary, first run) sets its own words (11 owns them) |
+| `document.title`, `"<the screen's h1> · [App name]"` (`hooks/useDocumentTitle.js`) | not ported as a title. The h1 words become the screen's `.navigationTitle` even where the bar is hidden (it names the next page's back button); a screen whose h1 doesn't say where you are (Home, the check-in, its summary, first run) sets its own words (11 owns them) |
 | `aria-expanded` (Disclosure, replies inline) | `.accessibilityValue(open ? "Expanded" : "Collapsed")` on the toggle, or a native `DisclosureGroup` |
 | `aria-haspopup="menu"` | native `Menu` (VoiceOver says "button, menu") |
 | `title` tooltip (swatch name) | `.help("Brick")` (shows on iPad pointer hover) |

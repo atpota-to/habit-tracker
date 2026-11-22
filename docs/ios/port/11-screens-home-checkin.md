@@ -3075,12 +3075,17 @@ rather than asking `SpaceStore`.
 ## 11. Sign in and create an account (`screens/auth/*`)
 
 `AuthFrame`: one centred column (max ~440 pt), the way back at the top, the
-brand, `h1` title + lede, the content. Window title `{Title} · [App name]`.
-Headings at the 22 pt inset on phone (p618 alignment fix).
+brand, `h1` title + lede, the content. The scene's title is the page's
+title (`Sign in`, `Create an account`; the web's tab `{Title} · [App name]`,
+§2.3). On phone the words (the brand, the h1 and lede, the small notes and
+the privacy line) sit at the 22 pt inset, as the landing's and first run's
+do; fields, buttons and the alert boxes keep the 16 pt gutter (the p618
+alignment fix, shipped).
 
-Auth on iOS: `AuthModel` (TrackerKit) drives the BFF OAuth with
-`ASWebAuthenticationSession` (callback scheme `tracker://oauth` or a
-universal link), storing the BFF session token in the Keychain; `isReady`,
+Auth on iOS: `AuthModel` (TrackerKit; 03's `AuthSession`) drives the BFF
+OAuth with `ASWebAuthenticationSession` on the callback
+`to.atpota.tracker://oauth/callback` (A1; no URL type is registered, C-15),
+storing the BFF session token in the Keychain; `isReady`,
 `isAuthenticated`, `session`, `authError`, `offline`, `needsSignIn`,
 `signInReason` as in data-map §1.1. A cancelled web session maps to
 `access_denied` → `Sign-in was cancelled. Try again when you’re ready.`
@@ -3088,8 +3093,16 @@ universal link), storing the BFF session token in the Keychain; `isReady`,
 
 ### 11.1 Sign in (`/sign-in`, or any deep link while signed out)
 
-- Top: from the landing, `‹ Back`; on a deep link, `What is [App name]?` (→
-  landing, p618: keep the deep link so sign-in still returns there).
+- Where it returns (`returnTo`): on a deep link (any signed-out address the
+  gate shows the sign-in at), that address with its query
+  (`returnPathFor(path + query)`: a group's page is `/friends/groups?group=…`);
+  at `/sign-in` (pushed from the landing, a public page's bar or Create an
+  account), the `from` that page passed (`returnPathFor(from)`, `/` with
+  none).
+- Top: at `/sign-in`, `‹ Back`; on a deep link, `What is [App name]?` (a
+  small text button with no chevron → the landing, carrying `from:
+  returnTo`, so the landing's Sign in and Create an account still return to
+  the link: the p618 fix, shipped).
 - Title `Sign in`, lede `Use your Bluesky account, or any account on the AT
   Protocol.`
 - Errors (alert icon, announced): the OAuth error words; offline `You’re
@@ -3107,13 +3120,23 @@ universal link), storing the BFF session token in the Keychain; `isReady`,
   Announce `{n} suggestion(s). Use the arrow keys to pick one.` (400 ms
   after the results land) / `{handle} picked`. Hardware ↓/↑/Return/Esc
   navigate as the web combobox.
-- Validation (`handleProblem`) on submit: empty → focus the field; `A handle
-  has no spaces. It looks like alex.bsky.social.`; `A handle is letters,
-  numbers, dots and dashes, like alex.bsky.social.`; `Use your full handle,
-  like alex.bsky.social.` (a DID or `https://` host passes).
+- Validation on submit, before anything else: empty → `Type your handle,
+  like alex.bsky.social.` (`AuthWords.noHandle`, the web's `NO_HANDLE`);
+  else `handleProblem`: `A handle has no spaces. It looks like
+  alex.bsky.social.`; `A handle is letters, numbers, dots and dashes, like
+  alex.bsky.social.`; `Use your full handle, like alex.bsky.social.` (a DID
+  or `https://` host passes). The words are the field's error (under it,
+  and its accessibility hint), and focus moves to the field after they are
+  set, so they are read with it; when the press came from the field itself
+  (Return, focus already there), a hidden status says them instead (an
+  announcement, keyed per press so the same words are said again). Typing
+  clears them.
+- Offline: no redirect; the offline line again (above).
 - `Sign in` (primary; busy `Taking you to your account`) →
-  `auth.login(cleanHandle(handle))` (lowercased, no `@`).
-- `New to the AT Protocol?` + `Create an account` (secondary).
+  `auth.login(cleanHandle(handle), redirectPath: returnTo)` (lowercased, no
+  `@`); 03 keeps `returnTo` in the router across the web session (§2.15).
+- `New to the AT Protocol?` + `Create an account` (secondary), pushing
+  `CreateAccountView` with `from: returnTo`.
 - Privacy line: `What you log is saved to your own account, where anyone can
   look it up. New trackers start off your profile.`
 
@@ -3139,9 +3162,24 @@ expired · `fetch failed` → host not answering · `boom` → generic.
 `handleProblem` vectors: `alex bsky` → no spaces · `al_ex.bsky` → letters,
 numbers, dots and dashes · `alex` → full handle · `@Alex.Bsky.Social`,
 `did:plc:x`, `https://pds.x` → no problem. `cleanHandle` trims, drops one
-leading `@` and lower-cases. `returnPathFor(path)` → the path, except `/` for
-anything not starting with a single `/` and for `/sign-in` or
-`/create-account` (with or without a trailing slash).
+leading `@` and lower-cases.
+
+`returnPathFor(path)` (`authWords.js`, P6.18/P6.19): `path` is a path with
+its query, if any. Not a string, or not starting with a single `/` → `/`.
+Else resolve it against a dummy origin (`URL(p, 'https://app.invalid')`;
+in Swift `URLComponents` on `https://app.invalid` + path, dot segments
+removed); a resolved path that doesn't start with a single `/`, or that is
+`/sign-in` or `/create-account` (a trailing slash allowed) → `/`; else drop
+the query items `ref`, `session`, `did`, `signin`, `error` (the trip's own)
+and return the path and what is left of the query; the hash is dropped.
+Vectors (node at HEAD): nil, `''`, `x`, `/`, `//evil.com/x`, `/sign-in`,
+`/sign-in/`, `/create-account?x=1`, `/.//host`, `/a/../sign-in` → `/` ·
+`/profile/mira.test` → itself · `/friends/groups?group=at%3A%2F%2Fx&ref=me`
+→ `/friends/groups?group=at%3A%2F%2Fx` ·
+`/profile/x?session=a&did=b&signin=c&error=d&keep=1` → `/profile/x?keep=1` ·
+`/profile/x#hash` → `/profile/x` · `/%2e%2e/x` → `/x`. Check the Swift
+resolver against these: the web's `URLSearchParams` re-serialises the query
+it keeps (form encoding), so compare the kept items, not only the string.
 
 ### 11.2 Create an account (`/create-account`)
 
@@ -3158,16 +3196,21 @@ anything not starting with a single `/` and for `/sign-in` or
   | `eurosky` | `Eurosky` | `https://eurosky.social` | `Germany` |
   | `selfhosted` | `self-hosted.social` | `https://selfhosted.social` (no hyphen) | `United States` |
 
-  Accessibility `Create an account on {Bluesky}, {United
-  States}{, recommended}`; tapping one shows `Redirecting` as its value and
-  locks the rest → `auth.login(host.host, redirectPath: from)` where `from`
-  is `returnPathFor(start.from)` (the landing and sign-in pass it).
+  Accessibility `Create an account on {Bluesky}, {United States}{, {value
+  lower-cased}}`, the value being what the row shows (`Recommended`, or
+  `Redirecting` on the one pressed: `…, recommended` / `…, redirecting`);
+  tapping one shows `Redirecting` as its value, marks it busy and locks the
+  rest → `auth.login(host.host, redirectPath: from)` where `from` is
+  `returnPathFor(start.from)` (the landing, the sign-in and a public page's
+  bar pass it). The rows unlock if the session fails to start or is
+  cancelled.
 - Errors: when `signInErrorWords(message)` is the generic sentence, `Couldn’t
   reach that host. Try again, or pick another.`, else the mapped words;
   offline `You’re offline. Making an account needs a
   connection.` (re-announced on each press).
-- `Sign in` at the foot goes to `/sign-in` when `from` is `/`, else to the
-  deep link itself (where the signed-out gate shows the sign-in).
+- `Sign in` at the foot always pushes `SignInView` at `/sign-in` carrying
+  `from` (a public page draws itself at its address, not the sign-in, so
+  the deep link itself is no longer the way there).
 - `You choose a handle and a password on the host’s own page, then come back
   here signed in. The same account works in Bluesky and other AT Protocol
   apps.`

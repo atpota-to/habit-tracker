@@ -4366,3 +4366,161 @@ Adversarial pass against the source (`src/screens/{friends,profile,groups,challe
 - The Foundation Models `@Generable`/`@Guide` sketch in §8.8, `GCKeyboard.coalesced`, `CHHapticEngine.capabilitiesForHardware()` and `UNUserNotificationCenter.setBadgeCount` are Apple-only and were not compiled here (no Apple SDK on Linux).
 - Several p618 "fix" copies in this file are proposals (leaderboard error, older-page error, the end-date unknown hint, the referral and badge privacy sentences); they need the owner's words before shipping.
 - `useSpaceRecord` is listed in the hooks table but no screen in this slice uses it; it belongs to the tracker pages (file 12).
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Brought up to date with the web at `71efad6` (PRs #158 to #164) by reading
+`git diff 80b1978 HEAD` for `src/screens/{friends,profile,groups,challenge,notifications,achievements,leaderboard,you,settings,moderation}/**`,
+the hooks they call (`useThread`, `useUnliked`, `useActivityItem`,
+`useFriendsFeed`, `useFeed`, `useFriendsCounts`, `useFriendsGroups`,
+`useFeaturedChallenge`, `useFriendsBluesky`, `useActorSearch`,
+`useResolvedDid`, `useUserProfile`, `useUserLevel`, `usePeopleWeek`,
+`useChallengeBlocks`, `useChallengeNotes`, `useChallengePeople`,
+`useChallengeStandings`, `useChallengeRecord`, `useChallengeBoard`,
+`useChallengeDiscovery`, `useSpaceLeaderboard`, `useGroups`,
+`useLeaderboard`, `useLeveling`, `useReferralStats`, `useYouFollows`,
+`useOwnRecords`, `useLoadRetry`, `useRetryFocus`, `useSignedOut`,
+`useYouBack`), the utils and services they reach (`engagement.js`,
+`friendsFeed.js`, `groups.js`, `challengeEdit.js`, `youSettings.js`,
+`referrals.js`, `spacesView.js`, `shareText.js`, `agentInstructions.js`,
+`ownRecords.js`, `feedService.js#loadBlockEdges`/`loadBlockExclusion`,
+`notificationService.js`, `levelingService.js`, `bskyService.js`,
+`referralService.js`), `nav.js#usePublicBack`/`isPushed`, spec §6
+"Signed-out public pages" and §10.5, and decisions D-8, D-22, D-23. Every
+string added was copied from the JSX or util at HEAD; the vectors in §20.1
+were computed with Node 22.23.5 (`LANG=en_GB.UTF-8 TZ=Europe/London`).
+
+Per section:
+
+- **Scope, Read with**: the new hooks and helpers; spec §6's public pages,
+  §10.5, §10.24 and data-map §5.7.
+- **§1.1**: new files `Friends/ReadFailed`, `FeedSkeleton`,
+  `UnresolvedLink`, `OlderPager`; `Groups/ChallengeLine`, `OwnUnknown`;
+  `You/YouFollowsModel`, `LoadFailed`; `Settings/AgentSheet`,
+  `NotLoadedNote`.
+- **§1.2**: Notifications' web back now `useYouBack('you')`; record
+  permalinks hand `uriStatus`/`retryURI` (`useRecordUriState` over
+  `useResolvedActor`); which routes are public signed out.
+- **§1.3**: blocks rewritten over `loadBlockEdges` (`blockEdges` cache,
+  `blockedBy`'s `{ known, blocked, iBlocked, failed, busy, retry }`,
+  `unblockAccount`, failing closed, `ownBlockRead`); new bullets for
+  `ownRecordsState`, failed reads (`onError`, Try again, reconnect re-read,
+  focus after a retry), signed out; offline controls stay in reach with
+  their reason (spec §10.5); `SocialCaches.unliked`.
+- **§1.4**: new shared components (`ReadFailed`, `FeedSkeleton`,
+  `UnresolvedLink`, `OwnUnknown`/`StoreRetry`, `LoadFailed`,
+  `NotLoadedNote`, `ChallengeLine`, `OlderPager`) with their words and
+  focus rules; their web exports.
+- **§1.5 (new)**: D-22's public pages in this slice: what each drops and
+  keeps, Back (`usePublicBack`), likes and replies as figures, the
+  navigation title.
+- **§2.2–§2.4**: filter label `Show`; iPad rail `Groups, challenges and
+  people`; `See all groups and challenges`; `own` and `OwnUnknown` in the
+  carousel and rail card; featured nil until your list is known; the group
+  card's link to the group is now the web's.
+- **§2.5**: `localOutgoing`, `moreFailed`, `moreNeedsNet`, `refreshing`,
+  reconnect re-read; `cardGate(own:)` and the follows-unknown words; the
+  failed-over-cards line now `ReadFailed` (`Couldn’t load other people’s
+  check-ins.`); Show older's status line, `Try again`, offline hold and
+  `OlderPager`.
+- **§2.6**: likes known/unliked, the thread's figures only from an online,
+  unfailed read; the photo delete confirm is now the web's (`photosOf`);
+  `metaInHeading`; the signed-out card.
+- **§2.7**: `failed`/`readOnline`/`retry`, the reply-shaped loading row and
+  `Couldn’t load the replies.`; no viewer allows nothing; follows-unknown
+  reason; `Reply sent.` / `Reply saved. It goes when you’re back online.`
+  (the spec said nothing was announced); signed out read only and `No
+  replies yet.`.
+- **§2.8**: cold read failure vs gone (`remoteReadFailure`), block read
+  held/failed, `unblockAccount`, `UnresolvedLink`, new `MissingRecord`
+  states (`This check-in is gone`, `This check-in didn’t load`, `This
+  check-in needs a connection`) replacing `This check-in can’t be shown`;
+  counts not applied after a failed read; signed out.
+- **§2.9, §2.11, §2.12**: search `failed`/`retry` and `Couldn’t search just
+  now.`; the Bluesky card waits for your follows; `TrackThisToo.waits`.
+- **§3.1**: no report item with no viewer.
+- **§4.2, §4.3**: the read fails when the block read fails; reconnect
+  re-read; failed empty state now alert icon and `The social feed didn’t
+  answer just now.` (was `The server didn’t answer. Your notifications are
+  safe; try again in a moment.`), offline icon; busy buttons; loading shape
+  only for the first read; the stale line is `ReadFailed`; days are
+  headings, not landmarks.
+- **§5.1–§5.8**: reads with `onError` and `failed`/`retry`/`olderFailed`;
+  blocks (`iBlocked`, `theyBlocked`, `held`, `blockFailed`); `useUserLevel`'s
+  new shape; More label `More for {person}: …` (`orWords`), unblock with
+  Undo and its focus; `This profile isn’t available` with the shipped
+  message; level chip skeleton; counts minus blocked; each tab's loading
+  and failed states (`StateEmpty`), `FeedSkeleton`, older pages; Track this
+  too and Follow wait states; people lists' block and failed states; signed
+  out throughout.
+- **§6.2–§6.8**: discovery `enabled`; `OwnUnknown` for Your challenges;
+  `rowLine`/`ChallengeLine` wrapping (replaces the truncated
+  `rowSubtitle`); iPad rail order (start card, then Starting soon); the
+  group page's `ReadFailed` lines and offline controls in reach (new lines
+  and toasts); the name placeholder removed (New group, the name sheet);
+  `PeoplePicker`'s search failure, hidden announcements, chip list label,
+  row names and arrow keys.
+- **§7.1–§7.14**: `uriStatus`, `members` signed out; board/people/standings
+  `retry`, reconnect re-read, `markLive`; hero loading shape and days
+  format; `placeUnknown` (reason line, foot Try again, Join held); failure
+  lines in Standings and the people-count line; the "nobody has logged"
+  and `others` gates are now the web's; iPad rail label and `CountedWith`
+  as one row; focus after Join; leave's `note`; invite sheet's in-reach
+  primary; `EditLock.laterUnknown`; notes' failed/loading states; the
+  unavailable page's signed-out words; a11y notes.
+- **§8.1, §8.3, §8.4, §8.6**: `seedInvitees`; steps slide (native
+  transition); the group name placeholder removed; done step `Share it to
+  Bluesky so people can find it.` and `Share to Bluesky` (were `Share it on
+  Bluesky so people can find it, or send them the link.` and `Share on
+  Bluesky`), offline status line.
+- **§9**: `failed`, `settled`, reconnect re-read; the failed state's shipped
+  words; the `Your level` row named by its words (its custom label is
+  gone).
+- **§10.2–§10.4**: `now` in the derivation; `LoadFailed`; the level card's
+  label `… XP to {10}.`; the badge privacy sentence (shipped words, placed
+  before the choice); `xpDifferenceWords`; `SupporterBadge`'s ` · `.
+- **§11.2–§11.4**: `blocked` and `data` values; the `agent` row; rows that
+  open a sheet; section headings; Agent access built (no longer out of
+  scope).
+- **§12.4, §12.7–§12.10, §12.11 (new)**: `engagementAppliedWords`; the
+  support sheet's foot `Done` / `Not now` and 24's ownership (C-93); Your
+  data's `NotLoadedNote` (the `Your account is still loading…` line is
+  gone); `Signed in as` on Settings only; Agent access in full.
+- **§13.2**: followers and following (`useYouFollows` rules), the meta row,
+  `LoadFailed`, `handleInHead`.
+- **§14.2**: the referral payload's words now carry `[App name]` and
+  `APP_TAGLINE` (`AppInfo`); the count's loading line, failed status and
+  Count again busy/focus; the reader's locale.
+- **§15.2**: first run's vocabulary (`Picture`, `Choose a picture`,
+  `About you`, …) and the new offline, hint and import words.
+- **§16.3**: D-8's sentence. **§17.2**: the unloaded and waiting states.
+- **§19.1**: items marked fixed on the web, with the shipped words where
+  they differ from 13's proposals; items 18, 21, 22, 23, 25, 26 still
+  open (re-checked at HEAD). **§19.2**: questions 1, 2, 3, 5, 6 closed;
+  11 (Agent access in v1) added.
+- **§20**: the TrackerKit table's new members (`cardGate(own:)`,
+  `needsViewerEdge`, `followsUnknown`, `followWaits`, `rowLine`,
+  `EditLock.laterUnknown`, `LeaveModel.also/note`, the new `YouSettings`
+  words, `AgentInstructions.spaceTrackersLeftOut`, `ownRecordsState`,
+  `ownBlockRead`, `SocialCaches.blockEdges`/`unliked`, `ActorSearch`'s
+  `failed`/`retry`); **§20.1 (new)** test vectors.
+- Coordinator naming applied: `Engagement.followsUnknown` /
+  `followWaits` (`[OwnRecordsState: String]`), `RowLine`, `EditLock`,
+  `RemoteSpaceReason.signedOut`, `ownBlockRead()` as the store helper
+  (owner 02), 03's `localOutgoing:` and `onError:`.
+
+Checked and found unchanged: `Discover.jsx`, `BlueskyCard.jsx`,
+`share.js`, `profile/Moderation.jsx`, `moderation/ReportSheet.jsx` and
+`block.js`, `settings/ReferralSheet.jsx`, `ChoiceSheet.jsx`,
+`PauseSheet.jsx`, `Settings.jsx`, `Spaces.jsx` (beyond D-8 and the group
+link), `you/BadgeIcon.jsx`, `useReferralInvite`, `useSupportInfo`,
+`useSupportReturn`, `useSpaceSettings`, `useProfileDraft`,
+`usePeopleActor`, `useFriendsDiscover`, `friendsGroups.js` (§19.1 item 22
+stands), `groups.js#joinModel` (item 23 stands), GroupPage's add toast
+(item 26 stands), the Badges tab's legacy catalog (item 18 stands). Web
+mechanism with no port, said where it touches: `document.title`
+(`useDocumentTitle`), `useRevealField`, the Replies link's new-tab
+behaviour, the tabs' replace-not-push, `<wbr>` handle breaks (ported as a
+line-break rule), the view transitions (mapped to native motion). Not
+used by this slice's screens: `useJoinedChallenge` (Home's rail and the
+check-in summary, file 11).

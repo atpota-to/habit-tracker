@@ -5881,3 +5881,78 @@ re-export) appears in sections 1 to 3. The one gap was
   another device while this one is offline (the iPhone would still fire
   until it next syncs). Open question 3 should decide whether the backend
   keeps sending push to iOS too.
+
+---
+
+## Update log (2026-11-22: web 80b1978 → 71efad6)
+
+Every module in this file's scope was diffed against 80b1978
+(`git diff 80b1978 HEAD -- <path>`) and the changed ones read at HEAD. Values
+were re-run with Node 22.23.5 under `TZ=Europe/London` (and `en_GB` where a
+row says so) with throwaway scripts in the session scratchpad; nothing in
+the repo changed except this file.
+
+**Sections changed, and the web source each now follows:**
+
+- Front matter (benches): adds `check-you.mjs`, which now pins leveling read
+  at a given `now`.
+- Fact 14: the levels view is `sql/017`'s, re-created in `018`, `019`,
+  `022` and `023` (`leveling.js`'s PARITY comment at HEAD; the SQL did not
+  change, the old list of three was incomplete).
+- 2.11.3 `trackerReading`, number toggle: out of `habitTarget` for a streak,
+  else out of the days answered; `Not done yet ${scope}` with neither;
+  `${kept} done ${scope}` past the target (`readings.js#trackerReading`).
+  `runningTotal`'s toggle row is unchanged.
+- 2.11.5 `soloFigure`: passes `{ now }` to `deriveGoalStatus`
+  (`readings.js#soloFigure`).
+- 2.14.2: `schemesUnlockedBetween` and `nextSchemeUnlock` have no caller
+  (`leveling.js` comments).
+- 2.14.4 `deriveStats`: reads `state.now` (a valid Date, else the real
+  clock) for `habitStreak` in `streakSum` and `bestStreak`; `useLeveling`
+  passes its minute (`leveling.js#deriveStats`, `bestStreakOf`;
+  `hooks/useLeveling.js`). Swift's `deriveStats(_:now:)` already had the
+  parameter; the prose said the JS read the real clock.
+- 2.14.6: the doc comment's example is "7 · Committed" now
+  (`levelText.js`); behaviour unchanged.
+- 2.14.7 `constants/schemes.js`: comments only at HEAD (nothing reads or
+  sets `preferences.scheme`, the referral ladder leaves the scheme rung out
+  per D-23, `isSchemeUnlocked` has no caller); the table and functions are
+  unchanged, and the spec now says no screen uses them.
+- 5.11: new vectors for the toggle reading (`floss` with nothing answered,
+  the bench's `flossOpen`, a weekly `timesPerPeriod 3` streak, past the
+  target, connected) and for `soloFigure` at `NOW` (including a
+  `scope: 'current'` week goal that needs `now`). The existing row
+  `floss → 1 of 1 done today` re-ran unchanged.
+- 5.13: new `deriveLeveling` rows at a given `now` (the preview fixture's
+  4160 XP, `bestStreak` 13 at its moment and 0 months later, XP the same).
+- 6, open question 4: `soloFigure` and `deriveStats` now take `now`; only
+  `completionSnapshot` still reads the real clock.
+
+**Checked and found unchanged at HEAD** (no diff since 80b1978):
+`checkin.js`, `checkinFlow.js`, `checkinFlowMerge.js`, `checkinSetup.js`,
+`reminders.js`, `goals.js`, `goalForm.js`, `goalText.js`, `metrics.js`,
+`analytics.js`, `dates.js`, `format.js`, `num.js`, `labels.js`, `pace.js`,
+`clock.js`, `timeTracking.js`, `timeEntry.js`, `dataset.js`, `project.js`,
+`projectSteps.js`, `completions.js`, `game.js`, `gameScorecard.js`,
+`cricket.js`, `journal.js`, `constants/gamePresets.js`,
+`backend/lib/push-schedule.js` and `backend/scripts/check-push.mjs`.
+`duration.js` and `levelText.js` changed in comments only (the
+`hoursSpaced` voice has no screen; the `levelWords` example title), so
+2.12.2, 2.14.6's rules and their vectors stand. `trackerPageLog.js`'s new
+header note (a check-in's amount card writes the day's total, the owner's
+call of 2026-10-20) agrees with 2.2.4's `amountStart`, which did not
+change; 00 I-37 can be closed on it.
+
+**Benches run at HEAD, all green:** `check-checkin` 501,
+`check-checkin-flow` 210, `check-checkin-setup` 33, `check-reminders` 281,
+`check-tracker-models` 892, `check-timeprojgame` 139,
+`check-journalboard` 234, `check-social-models` 355, `check-referrals` 21,
+`check-welcome` 455, `check-trackers` 234, `check-glyphs` 29,
+`check-home` 46, `check-you` 32, `check-shell` 708 and
+`backend/scripts/check-push` 38 599 (`node_modules` is installed now, so
+`check-checkin`'s last group, which the first pass could not run, passed).
+
+**Not re-derived:** the section 5 vectors of functions with no diff (all of
+5.1 to 5.10, 5.12, 5.14 to 5.19, and 5.11/5.13 apart from the rows above)
+were not re-run one by one (their benches pass); the fixture-dependent rows
+still rest on the benches, as the residual concerns above say.

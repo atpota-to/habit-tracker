@@ -4793,6 +4793,9 @@ levelNote(leveling): xp = max(0, Number(xp) || 0); [`${xp.toLocaleString()} XP i
 
 `TITLES` (04): Sprout 1, Habitual 3, Committed 6, Dedicated 10, Relentless 15,
 Unstoppable 20, Legendary 30. `toLocaleString()` with grouping (`'4,160'`).
+Swift: `LevelCardModel` (00 §5's name) carries `xpToNext: Int?`, which is
+what 10's `LevelCard(xpToNext: Int?)` already takes; only `label` holds the
+grouped digits (`JSFormat.formatNum` with the device locale).
 
 `LOOK` (verbatim; icons are DesignSystem names, colours label ids):
 
