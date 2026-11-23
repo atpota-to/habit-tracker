@@ -20,22 +20,6 @@ public enum TrackerLabel: String, CaseIterable, Sendable, Codable {
     }
 }
 
-// Owed once K1.1 (Util/Core) and K1.2 (Model) are in the same tree. This file
-// was built without them.
-// - 04 §3.3's `labelOf(_ tracker: TrackerRef?) -> TrackerLabel?` and
-//   `colorIdOf(_ tracker: TrackerRef?) -> TrackerLabel`, each reading
-//   `tracker?.value.color` and calling the `String?` form below. 05 and 12
-//   call `colorIdOf` with a tracker, and 00 §5 sends 10's and 11's own
-//   spellings here. The JS reads `String(raw)`, so a record whose `color` is
-//   not a string still answers there (the number 123456 is the hex #123456,
-//   slate); the lexicon says string and this app writes nothing else. Whoever
-//   adds the overloads says which it is: no label for a `color` that is not a
-//   string (a deviation to record in 00 §7), or the JS's `String(raw)`.
-// - `jsTrim` below becomes `JSText.trim` (00 §6.4 pitfall 8), and
-//   `RGBA.mathRound` in DesignTokens/RGBA.swift becomes `jsRound` (pitfall 9).
-// - 04 §5.12's `{}` vector is then a tracker with no `color`, not a nil raw
-//   value (LabelsTests.labelOfFirstRow).
-
 /// utils/labels.js: `LABELS`, `labelOf`, `labelName`.
 public enum TrackerLabels {
     /// `LABELS`: the six labels with their names and the hue angle of the
@@ -58,7 +42,7 @@ public enum TrackerLabels {
     /// whose hue is nearest on the circle; the first in `labels` wins a tie.
     public static func labelOf(_ raw: String?) -> TrackerLabel? {
         guard let raw else { return nil }
-        let v = jsTrim(raw)
+        let v = JSText.trim(raw)
         if v.isEmpty { return nil }
         // toLowerCase(). Only whether the value comes out as an id matters,
         // and there lowercased() agrees: both are locale-free (the Kelvin
@@ -94,6 +78,30 @@ public enum TrackerLabels {
         labelOf(raw) ?? .grey
     }
 
+    /// `labelOf` of a tracker record: the label its `color` names, or nil.
+    ///
+    /// The JS reads `tracker?.value?.color` and, unless that is `null` or
+    /// missing, `String(raw)`: so a `color` that is not a string still
+    /// answers as its text does. The number 123456 is the hex `#123456`
+    /// (slate), 123 is `#123`, a list of one string is that string, and
+    /// `true`, `false`, an object and every other number spell no label.
+    /// The lexicon says string and this app writes nothing else; another
+    /// writer's record reads here as it does on the web.
+    ///
+    /// One answer differs: an object with a `toString` key of its own makes
+    /// the JS throw, and here it is no label.
+    public static func labelOf(_ tracker: TrackerRef?) -> TrackerLabel? {
+        // `raw == null`: a missing key and a JSON null.
+        guard let raw = tracker?.value["color"], !raw.isNull else { return nil }
+        return labelOf(jsString(raw))
+    }
+
+    /// utils/trackerGlyph.js#colorIdOf: the label a tracker paints with, or
+    /// grey for none. The same on every screen that draws the tracker.
+    public static func colorIdOf(_ tracker: TrackerRef?) -> TrackerLabel {
+        labelOf(tracker) ?? .grey
+    }
+
     /// `labelName`: "Brick" … "Kraft", and "None" for grey or no label.
     public static func labelName(_ id: TrackerLabel?) -> String {
         labels.first { $0.id == id }?.name ?? "None"
@@ -105,7 +113,7 @@ public enum TrackerLabels {
     /// or nil when the text is not three or six hex digits.
     static func hexToHsl(_ hex: String) -> (h: Double, s: Double, l: Double)? {
         // .trim().replace(/^#/, ''): one leading # goes.
-        var units = Array(jsTrim(hex).utf16)
+        var units = Array(JSText.trim(hex).utf16)
         if units.first == 0x23 { units.removeFirst() }
         // split('').map(c => c + c): by UTF-16 unit, as the JS counts length.
         if units.count == 3 { units = units.flatMap { [$0, $0] } }
@@ -141,28 +149,5 @@ public enum TrackerLabels {
         // `1 - Math.abs(2 * l - 1) || 1`: the || guards l = 0 and l = 1.
         let spread = 1 - abs(2 * l - 1)
         return (h, d / (spread == 0 ? 1 : spread), l)
-    }
-
-    /// `String.prototype.trim`: ECMAScript's WhiteSpace and LineTerminator
-    /// sets, which are not `Character.isWhitespace` (U+FEFF is in, U+0085 is
-    /// out). The same set as `JSText.trim` (00 §3.10), which takes its place
-    /// when K1.1 is in the same tree (the note above `TrackerLabels`).
-    static func jsTrim(_ s: String) -> String {
-        let scalars = s.unicodeScalars
-        var start = scalars.startIndex
-        var end = scalars.endIndex
-        while start < end, isJSSpace(scalars[start]) { start = scalars.index(after: start) }
-        while end > start, isJSSpace(scalars[scalars.index(before: end)]) { end = scalars.index(before: end) }
-        return String(scalars[start..<end])
-    }
-
-    private static func isJSSpace(_ u: Unicode.Scalar) -> Bool {
-        switch u.value {
-        case 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A,
-             0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF:
-            true
-        default:
-            false
-        }
     }
 }
