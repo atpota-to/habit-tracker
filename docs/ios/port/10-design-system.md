@@ -3568,13 +3568,18 @@ unit tests. Views call it; it never calls views.
   `71efad6`): likes nil → nil, 0 → "0 likes", 1 → "1 like", 4 → "4 likes";
   replies 0 → "0 replies", 1 → "1 reply", 4 → "4 replies".
 - `sectionActionName(label:, title:)` (SectionBlock, `Section.jsx#Action`):
-  `"\(label), \(title)"` when `title` is non-empty and `label.lowercased()`
-  does not contain `title.lowercased()`, else `label`. Vectors (run against
+  `"\(label), \(title)"` when `title` is non-empty and
+  `JSText.lowercased(label)` does not contain `JSText.lowercased(title)`,
+  else `label`. `JSText.lowercased` is JS `toLowerCase()` (00 §3.10), not
+  Swift's `lowercased()`: a capital sigma that ends a word lowers to "ς",
+  any other to "σ". Vectors (run against
   the JS): ("See all", "Groups and challenges") → "See all, Groups and
   challenges"; ("All settings", "Settings") → "All settings"; ("See all",
   "") and ("See all", nil) → "See all"; ("Edit", "Settings") → "Edit,
   Settings"; ("SEE SETTINGS", "settings") → "SEE SETTINGS"; ("Settings",
-  "All settings") → "Settings, All settings".
+  "All settings") → "Settings, All settings"; ("ΟΔΟΣ ΑΛΦΑ", "οδος") →
+  "ΟΔΟΣ ΑΛΦΑ"; ("ΟΔΟΣΑ", "ΟΔΟΣ") → "ΟΔΟΣΑ, ΟΔΟΣ"; ("ΑΣ", "ας") → "ΑΣ";
+  ("ΑΣ", "ασ") → "ΑΣ, ασ"; ("Edit οδος", "ΟΔΟΣ") → "Edit οδος".
 - `levelSummary(level:, title:, xpToNext:, nextLevel:, locale:)` and
   `levelLinkName(summary:, note:)` (LevelCard, §9.10): `xp` is `xpToNext`
   formatted with `locale`'s grouping; an empty `title` counts as none.
@@ -3626,7 +3631,8 @@ unit tests. Views call it; it never calls views.
     step).toFixed(6))`, `x = jsRound(q) * step` (JS `Math.round` rounds a tie
     toward +∞; Swift `.rounded()` rounds it away from zero, which differs
     below 0), then `x = Number(x.toFixed(decimals))`, then clamp to `min` and
-    `max` when set (as `Math.max` and `Math.min`: a NaN stays NaN). Each step
+    `max` when set (`jsMathMax` and `jsMathMin`, which are `Math.max` and
+    `Math.min`: a NaN stays NaN). Each step
     is `Util/Core`'s `jsToFixed`, `jsRound` and `Number(text)`, never
     `String(format:)` (a platform formatter) or `(t + 0.5).rounded(.down)`
     (wrong for 0.49999999999999994, 00 §6.4 pitfall 9). The grid starts at
@@ -4053,3 +4059,5 @@ bar fix (§9.12 TabBar); the launch update gate and "Updating the app"
 - 2026-11-23, §9.8 MonthGrid (unit 2p): "today > 0" became "today set and not 0", which is what `MonthGrid.jsx` tests (`today ? …`).
 - 2026-11-23, §5 and §13 (unit 2p): `DesignMetrics` groups its numbers as `Radii`, `Spacing`, `Sizes`, `Layers`, `Durations` and `MotionCurve` (`Radius`, `Space` and `Size` are the app's, 00 C-25; a nested type's name counts in that check, so none is a plain word such as `Curve` or `Column`). It is written by hand from §5's tables, which give the Swift names, and held to `tokens.css` by `DesignMetricsTests` through `Fixtures/js-design-metrics.json`: every `--r-*`, `--s-*`, size, layer, duration and easing token must have its constant, so a token the CSS adds fails the suite. The literal radii and sizes of §5.1 and §5.3 are not in it: each lives in one module's CSS and belongs to that primitive's view. `Durations.reduced(_:)` gives a duration under Reduce Motion.
 - 2026-11-23, §9.2 Board and §13 `BoardColumns` (unit 2p): the column rule and the span placement were compared with Chromium 157's own grid over `Board.module.css` (7,866 boards from 0 to 1500pt wide, both gaps, three minimum columns, tiles of span 1 and 2). Every board wider than 16pt has the rule's column count, and every placement is the grid's. Under 16pt (narrower than a tile's gap) Chromium sometimes draws one column; `BoardColumns.count` stays at two.
+- 2026-11-23, §13 `sectionActionName` (unit 2p fixer round 1): the rule read `label.lowercased()` and `title.lowercased()`, which is not what `Section.jsx` does. JS `toLowerCase()` writes a capital sigma that ends a word as "ς" (U+03C2) and Swift's `lowercased()` writes every one as "σ", so the two disagreed whenever a label or a title held such a sigma: ("ΟΔΟΣ ΑΛΦΑ", "οδος") was "ΟΔΟΣ ΑΛΦΑ, οδος" in Swift and "ΟΔΟΣ ΑΛΦΑ" on the web. The rule is now on `JSText.lowercased` (00 §3.10), and five vectors with a sigma are added. Run through the web's own `Section` for 40,008 seeded pairs of words that change with their case: no difference (the old rule got 1,974 of them wrong).
+- 2026-11-23, §13 `StepValue.round` (unit 2p fixer round 1): the clamp names its helpers, `jsMathMax` and `jsMathMin`, now public in `Util/Core/JSNumber.swift` (00 §3.10).

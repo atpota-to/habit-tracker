@@ -844,6 +844,8 @@ public enum JSDate { public static func parse(_ s: String?, cal: JSCalendar) -> 
 
 // Util/Core/JSNumber.swift (owner 01; was Util/JSNumber.swift)
 public func jsRound(_ x: Double) -> Double                   // Math.round: ties toward +∞
+public func jsMathMax(_ a: Double, _ b: Double) -> Double    // ADDED: Math.max of two: NaN if either is, +0 over -0
+public func jsMathMin(_ a: Double, _ b: Double) -> Double    // ADDED: Math.min of two: NaN if either is, -0 under +0
 public func jsNumberString(_ x: Double) -> String            // Number#toString
 public func jsToFixed(_ x: Double, _ digits: Int) -> String  // Number#toFixed on the exact binary value
 
@@ -868,6 +870,8 @@ public enum JSText {
     public static func graphemes(_ s: String) -> [Substring]       // ADDED: trackerDraft.graphemesOf, as Intl.Segmenter cuts (a Character,
                                                                    // plus Unicode's conjunct rule for the scripts Swift lacks it for)
     public static func clampText(_ s: String, graphemes: Int, bytes: Int = .max) -> String   // trackerDraft.clampText (05)
+    public static func lowercased(_ s: String) -> String           // ADDED: String#toLowerCase: each code point's mapping, and a capital
+                                                                   // sigma that ends a word as "ς" (Swift's lowercased() writes "σ")
     public static func utf8Equal(_ a: String, _ b: String) -> Bool // JS === on strings (code units), for dedupe/identity
 }
 
@@ -1326,7 +1330,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 |---|---|---|---|
 | `Util/Core/JSCalendar.swift` | `JSCalendar`, `JSDateParts` | 04 | |
 | `Util/Core/JSDate.swift` | `LocalDay`, `ISOTime`, `JSDate` | 01 | 01 `Util/LocalDay.swift`; 02 `Util/ISOTime.swift`; 20 `LocalDay` |
-| `Util/Core/JSNumber.swift` | `jsRound`, `jsNumberString`, `jsToFixed` | 01 | 01 `Util/JSNumber.swift` |
+| `Util/Core/JSNumber.swift` | `jsRound`, `jsMathMax`, `jsMathMin`, `jsNumberString`, `jsToFixed` | 01 | 01 `Util/JSNumber.swift` |
 | `Util/Core/JSCoercion.swift` | `jsTruthy`, `jsNumber`, `jsString` | 01 | 01 `Model/JSON/JSONCoercion.swift`; 06 `JSText.string` |
 | `Util/Core/JSText.swift` | `JSText` | 06 | 01 `Util/JSString.swift`; 02/03 `jsTrim`; 05 `Drafts.clampText` |
 | `Util/Core/JSCollation.swift` | `jsLocaleCompare` | 01 | 01 `Util/JSCollation.swift`; 03 `compare(_:locale:)` |
@@ -2116,6 +2120,14 @@ Apply mechanically; a name not listed keeps its spec's spelling.
     `TrackerJSON.maxDepth` (§3.1), which holds for a value read from text; a
     test of one runs it on such a thread (`onThread(stackKilobytes:)` in
     `Tests/TrackerKitTests/Model/SmallStack.swift`).
+44. Swift's `max` and `min` are not `Math.max` and `Math.min`: with a NaN on
+    either side they return their first argument (`max(2, .nan)` is 2), and
+    `max(0, -0)` is -0. Where the JS's value can be NaN or -0: `jsMathMax`,
+    `jsMathMin` (10 §13).
+45. `String.lowercased()` writes every capital sigma as "σ"; JS
+    `toLowerCase()` writes one that ends a word as "ς" ("ΟΔΟΣ" is "οδος").
+    Where the JS lowers text a person typed before comparing or searching it:
+    `JSText.lowercased` (10 §13).
 
 ---
 
@@ -2707,3 +2719,4 @@ reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
 - 2026-11-22, §3.2 and §3.3 (K1.2 fixer round 1): the lens pass-through and `RepoRecord`'s `Codable` take `raw` and the envelope as one value through a single-value container, where the lens called `JSONObject(from: decoder)` and `raw.encode(to: encoder)`. A `JSONDecoder` or `JSONEncoder` with a key strategy leaves the keys of a dictionary it is asked for alone and rewrites those of one that takes a keyed container itself, so a lens decoded with `convertFromSnakeCase` (the AppView's rows have snake-case columns) read `{"snake_key":1,"snakeKey":2}` as one key, and `convertToSnakeCase` wrote `targetValue` as `target_value`. `JSONObject`, `JSONValue` and `RepoRecord.value` were already left alone. `TrackerJSON`'s coders set no strategy; this was found while checking the depth change, not by the review (`LensRoundTripTests.aKeyStrategyLeavesARecordsKeysAlone`).
 - 2026-11-23, §4.1 and §4.6 (unit 2p): the `DesignTokens/` rows name the types as built. `A11yText.swift` also holds `DesignStrings` (10 §13 names it beside `A11yText` and no row gave it a file), `LedgerWords` and `LedgerCellContent`; `ChartGeometry.swift` also holds `ChartPoint`, `MiniBarsColumn`, `MiniBarsPending`, `MonthDayState`, `ProgressSegmentState`, `BoardPlacement` and `DayBoxState`. `DesignMetrics` groups its numbers under `Radii`, `Spacing`, `Sizes`, `Layers`, `Durations` and `MotionCurve`, because `Radius`, `Space` and `Size` are the app's types (C-25). §4.6's `Design/` row gains `DesignMetricsTests` for `DesignMetrics.swift`, which had no suite named.
 - 2026-11-23, §5 (unit 2p): two rows for 10. The Ledger primitive's cell enum, which 10 §9.9 calls `LedgerCell` and puts in the app, is TrackerKit's `LedgerCellContent`: 10 §13's `ledgerRowText(cells:)` has to read it from TrackerKit, and 05's `Kept.swift` already owns the name `LedgerCell` there, which an app type may not shadow (C-25). `DayBoxState` is declared in TrackerKit for the same reason (`DayBoxesCounts`, `dayBoxesText`), so the app's DayBoxes declares none.
+- 2026-11-23, §3.10, §4.1 and §6.4 (unit 2p fixer round 1): three names are added to `Util/Core`. `jsMathMax(_:_:)` and `jsMathMin(_:_:)` are `Math.max` and `Math.min` of two numbers (NaN if either is NaN, +0 over -0), which `StepValue.round` and `ChartGeometry` hold a value with; unit 2p had left them at the foot of `StepValue.swift` under a `MOVE(K1.1)` marker, and K1.1 had already landed, so they are moved into `JSNumber.swift`, public, with their cases in `JSNumberTests`. `JSText.lowercased(_:)` is `String#toLowerCase()`: Swift's `lowercased()` maps code point by code point and writes every capital sigma as "σ", where JS writes one that ends a word as "ς" (Unicode's Final_Sigma, as ICU applies it: the nearest character before it that is not case-ignorable is a cased letter, and the nearest after it is not). Compared with Node 22 over every code point in seven places around a capital sigma and 400,000 seeded strings (8,184,448 strings): no difference; `lowercased()` alone differs on 2,274,223 of them. The rule reads two properties of the standard library's tables (cased, case-ignorable), and `JSTextTests` holds them to Node's for every code point, so a platform whose tables differ fails that test. Pitfalls 44 and 45 say when to use the three.
