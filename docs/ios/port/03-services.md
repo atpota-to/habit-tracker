@@ -1243,9 +1243,14 @@ service answers its dark value without a request. Schema `trackerapp`.
 `postgrest-js@2.108.2` `processResponse`): 2xx → `data` = parsed JSON (empty
 body → null; a non-JSON 2xx body → `error = { message: <body> }`), `count` as
 above (only when the request carried `Prefer: count=…` AND the response has a
-`Content-Range` with a `/`; otherwise `count` stays null even with no error).
+`Content-Range` with a `/`; otherwise `count` stays null even with no error;
+`parseInt` has no radix, so `*/0x1F` counts 31 and `0-24/*` gives NaN, which
+the port reads as nil, as `challengeService.js` reads it through `Number.isFinite`).
 Non-2xx → `error` = the parsed JSON body (`{ code, message, details, hint }`),
-`data: null`; a non-JSON error body → `error = { message: <body> }` (no code);
+`data: null`; a body that is JSON JS reads as false (`null`, `false`, `0`, `""`)
+leaves `error` null, so the read answers no rows and no error (the port keeps
+that, and reads any other JSON that is not an object as `{ code: '', message: <body> }`);
+a non-JSON error body → `error = { message: <body> }` (no code);
 two 404 special cases are NOT errors: a 404 whose body is a JSON ARRAY →
 `data: []`, `status: 200`; a 404 with an EMPTY body → `error: null`,
 `data: null`, `status: 204`. A thrown fetch → `error = { message: '<name>: <message>', code: '', details, hint }`,
@@ -2367,9 +2372,14 @@ Its header lists the methods it models; any other needs an answer scripted.
 ### 3.6 AppView (PostgREST)
 
 ```swift
-public enum PostgRESTCount: String, Sendable { case exact }
-public struct PostgRESTQuery: Sendable, Equatable {
+public enum PostgRESTCount: String, Sendable, Hashable { case exact }
+public struct QueryParam: Sendable, Hashable { public var name: String; public var value: String; public init(name:value:) }  // == by code units
+public struct PostgRESTQuery: Sendable, Hashable {                       // == and hash by code units ("é" and "e\u0301" are two queries)
   public let table: String
+  public private(set) var params: [QueryParam]                           // read-only views of what was built
+  public private(set) var count: PostgRESTCount?
+  public private(set) var head: Bool
+  public private(set) var isMaybeSingle: Bool
   public init(_ table: String)
   public func select(_ columns: String = "*", count: PostgRESTCount? = nil, head: Bool = false) -> Self
   public func eq(_ column: String, _ value: String) -> Self
@@ -2386,13 +2396,12 @@ public struct PostgRESTQuery: Sendable, Equatable {
   public func maybeSingle() -> Self
   public var queryString: String { get }                                 // form-encoded, param order as built
   public var method: HTTPMethod { get }                                  // HEAD when head
-  // Storage note: keep the params as `[QueryParam]` (`struct QueryParam: Sendable, Equatable { var name: String; var value: String }`),
-  // NOT `[(String, String)]`: tuples are not Equatable, so `Equatable` would not synthesize. `select`, `order`
+  // Storage note: keep the params as `[QueryParam]`, NOT `[(String, String)]`: tuples are not Equatable. `select`, `order`
   // and `limit` REPLACE their key in place (postgrest-js `searchParams.set`, keeping the key's first position;
   // `order` appends ",col.dir" to the existing value); every filter APPENDS a new pair (`searchParams.append`).
 }
-public struct PostgRESTError: Error, Sendable, Equatable { public var code: String; public var message: String; public var details: String?; public var hint: String? }
-public struct PostgRESTResponse: Sendable {
+// PostgRESTError is Net/XRPCError.swift's (00 §3.5), not declared here.
+public struct PostgRESTResponse: Sendable, Hashable {                   // + public init(data:error:count:status:)
   public var data: JSONValue?      // array, object (maybeSingle), or nil
   public var error: PostgRESTError?
   public var count: Int?
@@ -2400,8 +2409,8 @@ public struct PostgRESTResponse: Sendable {
   public var rows: [JSONObject] { get }   // data as an array of objects, [] otherwise
 }
 public struct AppViewClient: Sendable {
-  public init?(config: AppConfig, transport: any HTTPTransport)          // nil when not configured (supabase === null)
-  public func execute(_ q: PostgRESTQuery) async -> PostgRESTResponse    // never throws; retries GET/HEAD per §2.6
+  public init?(config: AppConfig, transport: any HTTPTransport)          // nil when not configured (supabase === null), or the address is not http(s)
+  public func execute(_ q: PostgRESTQuery) async -> PostgRESTResponse    // never throws; retries GET/HEAD per §2.6; a cancelled task is an abort
 }
 ```
 
@@ -3483,3 +3492,4 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-23, §3.5 `FakeRepoAgent` (unit 3a fixer round 1): its repo listings go on with the rkeys below the cursor, by their bytes (the reference PDS's `rkey < cursor`, `scripts/preview/socialNet.mjs#listRecords`), where it looked for the record the cursor named and listed nothing when that record had gone, as a drain beside a load can make it. The spaces and the members are listed in the order they were made and keep the exact match.
 - 2026-11-23, §3.7 (unit 3c): `xrpcURL` and `plcURL` answer `URL?`: nil unless the text is an http or https address with a host (`HostSettings.address`). The JS builds the text whatever the override holds and its `fetch` then throws a TypeError (an override of only "/"s reads as "", so the text has no host; a browser reads that against the page, which the app has none of), so `-> URL` could only be had by a force unwrap of the person's data; each reader throws `URLError(.badURL)` for a nil, which reads as no answer. `HTTPStatusError` is not declared here (00 §3.5 puts it in `Net/XRPCError.swift`, where unit 2w wrote it), and `appViewProxyHeader` is `AppViewProxy.header`, the one literal (`Net/BFF/RepoAgent.swift`). `PublicAppView` keeps `hosts` public, gives `get` a default of no parameters, reads the body only for a 2xx status (`json` nil otherwise; every caller reads `res.ok` first) and throws `JSONSyntaxError` for a 2xx body that is not JSON (`res.json()`'s SyntaxError, which the callers hand to `onError`); `profilesQuery(actors:)` is added, the one chunk's query bskyService.js#getProfiles builds, so §5.1's row has a function. `DidResolution` and `PdsRecord` are `Hashable` with public initializers.
 - 2026-11-23, §2.7, §2.8.16, §3.7 (unit 3c): what `IdentityResolver` throws where the JS throws something other than its own `Error`s, so `remoteReadFailure` (05 §2.5.8) reads the same: the transport's own error for a request with no answer and `URLError(.badURL)` for an address that is no URL (both the JS `fetch`'s TypeError), `JSONSyntaxError` for a 2xx body that is not JSON (its SyntaxError), and `URLError(.badServerResponse)` where the JS throws a TypeError reading the answer (a resolveHandle answer of `null`; `resolvePdsEndpoint` for a handle that resolved to no DID, `undefined.startsWith`). The JS's own `Error`s are `HTTPStatusError` with its message, and the status where there is one (C-107), none for "Unsupported DID method" and "No PDS endpoint found". Where the JS hands on a value of another type the port reads none: a `handle` or `did` that is not text is nil, a PDS endpoint that is not text is no PDS, a record's `uri` that is not text gets the fallback address, a `cid` that is not text is nil, a `value` that is not an object is `[:]`, and a fetched document or page that is not a JSON object is `[:]`. `extractPdsEndpoint` answers nil where the JS throws a TypeError reading the document (a `service` that is not a list, a `null` in it before the entry). The handle cache is keyed by the DID's UTF-8 bytes (JS's `Map` tells apart what Swift's `==` calls one). `js-identity.json` (`identity.mjs`) runs the three web modules over a fake `localStorage` and `fetch`; a run of 3,644 scenarios (9,898 calls, 4,200 of them throwing; seed 1000, 40 times the draws) agrees call by call.
+- 2026-11-23, §2.6, §3.6 (unit 3c): `PostgRESTError` is not declared beside `AppViewClient` (00 §3.5 puts it in `Net/XRPCError.swift`, where unit 3a wrote it). `PostgRESTQuery` and `QueryParam` (now public) are `Hashable` and compared by code units, where a synthesized `==` would call a query naming "é" and one naming "e" + U+0301 one request; the query shows `params`, `count`, `head` and `isMaybeSingle` read-only, and `PostgRESTResponse` is `Hashable` with a public initializer. `AppViewClient.init?` is also nil for an address supabase-js refuses (not http or https), where `createClient` throws as the web app loads; a cancelled task is the web's aborted request (never retried, nothing more sent; the web passes no AbortSignal); a wait past `setTimeout`'s 2^31 - 1 ms (a Retry-After of 25 days or more) is not waited, as the web's timer runs at once. §2.6 gains two readings the section left open, each run against postgrest-js 2.108.2: the count is `parseInt` with no radix (`*/0x1F` counts 31, `0-24/*` is NaN, read as nil), and an error body that is JSON JS reads as false (`null`, `false`, `0`, `""`) is no error, while other JSON that is not an object is read as `{ code: '', message: <body> }`. Not in §2.6, said in the code: a second `select` (the web's transform builder, which adds `Prefer: return=representation`) sets `select=` in place and keeps an earlier count or HEAD; a request with no answer is worded "TypeError: fetch failed" (Node's words, as the BFF client has them) or, aborted, "AbortError: This operation was aborted" with postgrest-js's hint, and its `details` is the error itself where the JS has a stack. `js-postgrest.json` (`postgrest.mjs`) runs the installed supabase-js over a fake fetch; a run of 6,449 queries and 6,475 reads (10,592 requests, 2,618 reads retried; seed 1000, 40 times the draws) agrees with it request by request.

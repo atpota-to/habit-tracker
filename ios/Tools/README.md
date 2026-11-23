@@ -90,6 +90,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/callback.mjs` | `js-callback-query.json`: `oauth-client-backend.js#readCallbackQuery` over searches and whole addresses, with `CALLBACK_PARAMS` (the sign-in trip's parameters, 03 §5.16) |
 | `trackerkit-data/bff.mjs` | `js-bff-client.json`: `oauth-client-backend.js#BackendOAuthClient` run step by step over a fake window, storage, navigator and fetch: each call's requests, answer, state, saved keys and reported statuses (03 §5.1, §5.2), and the login address as `signIn()` writes one |
 | `trackerkit-data/identity.mjs` | `js-identity.json`: `utils/appViewService.js`, `plcDirectoryService.js` and `didResolver.js` over a fake localStorage and fetch: the hosts read and written, the addresses they build, `extractPdsEndpoint` of whole and broken DID documents, getProfiles' query, and each resolver call's requests, answer or error (with `trackerPage.js#remoteReadFailure` of it), the handle cache across calls (03 §5.1, §5.13) |
+| `trackerkit-data/postgrest.mjs` | `js-postgrest.json`: the installed `@supabase/supabase-js` and `postgrest-js`, made as `services/supabase.js` makes the client and handed a fake fetch: the address and headers of every query `src/services/` makes and of drawn ones, and each read's requests, waits between retries and answer (03 §2.6, §5.4) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -309,6 +310,20 @@ reading a DID document, and an address the URL parser respells. It exports
 commit (`IdentityTests` reads one from the folder
 `TRACKERKIT_IDENTITY_FIXTURES` names). It needs nothing beyond Node; run
 the tool after changing those three modules or `trackerPage.js`.
+
+`postgrest.mjs` imports `@supabase/supabase-js` from the root's
+`node_modules` (it brings `postgrest-js` with it) and writes both versions
+into the fixture, so a bump of either makes `--check` fail until the file
+is written again and the suites have run against it. The client is made
+with `createClient(url, anonKey, { db: { schema: 'trackerapp' }, global: {
+fetch } })`, as `services/supabase.js` makes it, and asked for a session
+once before anything is recorded (its auth half starts timers the first
+time). While a read runs, `setTimeout` keeps each wait and runs at once,
+and the module stops if the waits are not one fewer than the requests. It
+exports `build(name, { fail, times, seed })` for a comparison too large to
+commit (both suites read one from the folder
+`TRACKERKIT_POSTGREST_FIXTURES` names). It needs the root's `npm install`
+and nothing else; run the tool after a change to either package.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles

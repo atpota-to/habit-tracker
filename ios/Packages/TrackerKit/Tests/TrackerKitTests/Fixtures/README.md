@@ -17,7 +17,8 @@ or `scripts/preview/`, to the fixture at the top of
 shell's pure modules under `src/app/` (with `src/screens/auth/authWords.js`
 and `src/config/pdsHosts.js`), to the small stores under `src/state/`
 (`toastStore.js`, `syncStore.js`, `celebrationStore.js`, `shareStore.js`,
-`spaceStore.js`), to `oauth-client-backend.js`, or to
+`spaceStore.js`), to `oauth-client-backend.js`, to the installed
+`@supabase/supabase-js` or `postgrest-js`, or to
 `src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
@@ -653,6 +654,34 @@ exports `build(name, { load, fail, times, seed })` for it, which draws
 `times` as many scenarios from a seed moved on by `seed` and writes
 nothing; a script outside the repository writes its answer as
 `js-identity.json` into a scratch folder.
+
+## The AppView's reads (`js-postgrest.json`)
+
+Written by `ios/Tools/trackerkit-data/postgrest.mjs` for
+`Net/AppView/PostgRESTQuery.swift` and `AppViewClient.swift` (03 §2.6,
+§5.4, unit 3c): the installed `@supabase/supabase-js` and
+`@supabase/postgrest-js` (their versions are in the file, so a dependency
+bump makes it stale), with the client made as `src/services/supabase.js`
+makes it and handed a fake `fetch`, and `setTimeout` stood in for while a
+read runs (each wait is kept and runs at once). Every query `src/services/`
+makes, 03 §5.4's seven first, then each builder rule, then queries drawn
+from a seeded generator; and 03 §5.4's responses, then each rule of
+`processResponse` and the retries, then drawn reads. Zone-free.
+supabase-js's `X-Client-Info` header is left out (the port sends none, and
+it names the Node version). A HEAD is handed no body, as a real `fetch`
+never reads one, though its answer row keeps one: the port is handed it and
+must not read it.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-postgrest.json` | `versions` (`postgrestJs`, `supabaseJs`), `supabaseURL`, `anonKey`, `schema`. `bases`: a `url` and the `request` `from('trackerapp_levels').select()` sends with it, or `threw`, createClient's words for an address it refuses. `queries`: `name` (listed rows), `table`, `steps` (builder calls: `["select", columns, { count, head }]`, `["eq" \| "gt" \| "gte" \| "lt" \| "lte" \| "ilike", column, value]`, `["in", column, [values]]`, `["not", column, op, value]`, `["or", filters]`, `["order", column, ascending]`, `["limit", n]`, `["maybeSingle"]`; `select` first and once, `maybeSingle` last), and the first request's `method`, `url` and `headers` (names lowercased). `responses`: `table`, `steps`, `answers` (one per request: `{ status, headers, body }` with the body as text, absent for none, or `{ throws: "fetch" \| "abort" }`), `requests` (`method`, and `retry`, the `X-Retry-Count` header), `delays` (each wait in ms as handed to `setTimeout`), and `result` (`data`, `error` as the JS had it, `count`, "NaN" where `parseInt` found none, and `status`; no `details` for a request with no answer, which is a stack trace). | `PostgRESTQueryTests`, `AppViewClientTests` |
+
+**A larger run.** Both suites read the file from the folder
+`TRACKERKIT_POSTGREST_FIXTURES` names, when it is set. `postgrest.mjs`
+exports `build(name, { fail, times, seed })` for it, which draws `times`
+as many queries and reads from seeds moved on by `seed` and writes nothing;
+a script outside the repository writes its answer as `js-postgrest.json`
+into a scratch folder.
 
 ## The small stores, step by step (`js-store-leaf-*.json`)
 
