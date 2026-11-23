@@ -1812,6 +1812,14 @@ error:          'Couldn’t send the report. Try again.'
   yesterday (local `setDate(-1)`) → `Yesterday`; else the localized long
   weekday + day + month of `new Date(`${key}T00:00:00`)`. `today` flag;
   `count`; `countText = '<n> notification(s)'`; rows `{ n, at }` in input order.
+  The port words a day in `cal`'s zone, the one its key was made in, and reads
+  only the locale of `words` (JS has one zone; two in Swift could word the day
+  before the key's). The keys are compared as plain text in every locale. The
+  JS's `localeCompare` is the device locale's, which gives another order only
+  for keys of unequal length (a year not four digits long: Thai collation
+  ignores punctuation, so `1000-01-01` sorts above `10000-01-01` there).
+  A day before 15 October 1582 is worded in the Gregorian calendar, as in JS
+  (`1000-01-01` is `Wednesday, January 1`; 04 §2.0.3).
 
 ### 2.13 `profile.js`
 
@@ -1912,7 +1920,14 @@ lastSpace = utf16LastIndex(of: ' ', in: cut)           // UTF-16 offset!
 ```
 
   The UTF-16 index makes emoji-heavy text cut at a space that a scalar count
-  would not reach (vector 5.20).
+  would not reach (vector 5.20). The last line is worked in UTF-16 units, not
+  through `utf16Prefix` and a trim, for one corner: with `max <= -2` and no
+  space in `cut`, `lastSpace` is -1, which is past `max * 0.6`, so the JS
+  takes `cut.slice(0, -1)`, one unit, which can be the second half of a pair.
+  The first half stays in the JS string and stops `trimEnd`
+  (`clampPostText("a\n😀xxx", -2)` is `a\n` + the half + `…` in Node). The
+  port leaves the half out and trims nothing before it (`a\n…`), as 2.11's
+  `snippet` does. No caller passes a `max` below 60.
 - `POST_MAX_GRAPHEMES = 300`.
 - `postBudget(message, mentions = [], max = 300)`: `m = Σ (utf16Count(x?.handle) || 0) + 2`
   over **all** list entries (nulls count 2); `used = scalars(message).count + (list.length ? m + 2 : 0)`;
@@ -2271,7 +2286,12 @@ to a browser) and does not resolve `%2e%2e`. `WebURL` takes the spaces and
 controls off the end of `to` and every tab and line break out of it, reads
 any run of `/` and `\` after the first `/` as the start of a host and
 compares that host and port with the origin's (the same site named,
-`//app.test/x`, is the path on it), resolves `.`, `..` and their `%2e`
+`//app.test/x`, is the path on it; no IDNA is run, as in 2.15, so a `to`
+whose host only IDNA maps onto the origin's, one that is not ASCII or the
+`xn--` spelling of an origin that is not, is read as another site and lands
+on `/`, where `api/share.js` keeps its path: the one accepted deviation, on
+the safe side, and no link the app or the web builds has a host in `to`),
+resolves `.`, `..` and their `%2e`
 forms, and percent-encodes the path with Node 22's set (controls, space,
 `"`, `<`, `>`, `` ` ``, `{`, `}`, DEL and everything past ASCII; `^` stays).
 It lands on `/` when the parse fails (`//`, a host with a space, a port past
@@ -3876,6 +3896,8 @@ trackers order: run, water, stretch, mood, read, garden, lifts, shed, secret
 - `clampPostText(String(repeating: "a ", count: 200), max: 10)` → `"a a a a…"`.
 - **UTF-16 cut**: `clampPostText(String(repeating: "😀", count: 150) + " " + String(repeating: "x", count: 200))`
   → 150 `😀` + `…` (151 scalars): `lastIndexOf(' ')` is UTF-16 offset 300 > 180, so the cut is at the space.
+- **A pair cut in two** (2.15): `clampPostText("a\n😀xxx", max: -2)` → `"a\n…"` (Node: `a\n` + `\ud83d` + `…`);
+  `clampPostText("a\nbxxx", max: -2)` → `"a…"`; `clampPostText("a\n😀xxx", max: -1)` → `"a\n😀x…"`.
 - (`postBudget(m, […])` is `postBudget(m, mentionHandles: […])`.) `postBudget("Hello", [])` → `{5, 295, 300}`; `postBudget("Hello", ["mira.bsky.social"])` → `{25, 275, 300}`;
   `postBudget("Hello", ["a.b", "cc.dd"])` → `{19, 281, 300}`; `postBudget("", ["x"])` → `{5, 295, 300}`;
   `postBudget("👍🏽", [])` → used 2; `postBudget(String(repeating: "x", count: 320), [])` → left 0; `postBudget(nil, [])` → used 0.
@@ -3920,6 +3942,10 @@ trackers order: run, water, stretch, mood, read, garden, lifts, shed, secret
   `//@/x`, `//evil.test:99999/`, `//a%2Fb/x`), `shareDestination` → `/`, and
   `/?ref=alex.test` with `ref` `@alex.test` (2.21). `js-links-share.json`
   holds these rows as `throws`, with where the link lands without its `to`.
+- A host only IDNA maps onto the site's (2.21): `to` = `//ａｐｐ.ｔｅｓｔ/x` (fullwidth), `//APP。test/x`,
+  `//a<U+00AD>pp.test/x` → `/` (`api/share.js`: `/x`); on `AppLinks(origin: "https://xn--bcher-kva.de")`,
+  `//xn--bcher-kva.de/x` → `/x` and `//bücher.de/x` → `/` (`api/share.js`: `/x`). `js-links-share.json`
+  holds 24 such rows as `idna`, with both answers.
 - What `/s` itself writes for those (web only, recorded so the port's links
   are checked against it): `?kind=challenge&title=Autumn+kilometres&…` →
   page title `Autumn kilometres · [App name]`, `og:title` `Autumn kilometres`,
@@ -4020,6 +4046,13 @@ Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
   last group `countText "1 notification"`.
 - `groupByDay` of `[18 Oct 09:00, 16 Oct 09:00, {}, {created_at 'nope'}, 17 Oct 23:30 local]` →
   `[("2026-10-18","Today",1), ("2026-10-17","Yesterday",1), ("2026-10-16","Friday, October 16",1), ("unknown","Earlier",2)]`.
+- The same rows with `cal` London and a `words` made for Los Angeles → the same labels as with a `words` made
+  for London (`Thursday, October 15`, not `Wednesday, October 14`).
+- Old days (en-US, London, each at 12:00Z): `1000-01-01` → `Wednesday, January 1`; `1500-03-01` → `Thursday, March 1`;
+  `1582-10-05` → `Tuesday, October 5`; `1582-10-14` → `Thursday, October 14`; `1582-10-15` → `Friday, October 15`.
+- Keys of unequal length (`0001-01-01`, `1000-01-01`, `0010-01-01`, `0999-12-31`, `0100-01-01`, `0000-06-01`,
+  `9999-12-31`, `0099-12-31`, each at 12:00Z) → `["9999-12-31", "999-12-31", "99-12-31", "1000-01-01", "100-01-01",
+  "10-01-01", "1-01-01", "0-06-01"]`, every label but the first and the fourth `Invalid Date`.
 
 ### 5.7 Feed items (`FeedItemTests`; check-social-models "feedItem", social fixture, NOW_SOCIAL)
 
@@ -5119,3 +5152,7 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - 2026-11-23, §3.9 (2d): `PersonRef` is 00 §3.16's shape (`did`, `handle`, `name`, `avatar`), and `Codable`. `ReportTarget` has two initializers (`type: String` and `type: ReportType`). `ReportFailure` is `CaseIterable`.
 - 2026-11-23, §3.9 (2d): `Notifications.time` takes `cal:`, since `JSDate.parse` needs the zone for a timestamp with no offset; `clock` and `groupByDay` have no default for it (C-31). `NotificationType`, which §3.1 named and no section declared, is the six types of `TYPE_WORD` with `word`. `NotificationLine` is declared, and `Notifications.unknownDay`. `NotificationRow`'s `Codable` is the row object as one value, read as `init(row:)` reads it (03 hands rows over as `[JSONObject]`), so a column that is `null` or of the wrong kind is nil and never a decoding error.
 - 2026-11-23, §5.19 (2d): the `EffectiveProfile` rows are computed; no check script asserts `effectiveProfile` (check-social-models reaches it only through `useUserProfile`).
+- 2026-11-23, §2.15 and §5.2 (2d fixer round 1): `clampPostText`'s last line is worked in UTF-16 units. With `max <= -2` and no space in the cut the JS takes `cut.slice(0, -1)`, which can cut a pair in two; the half it keeps stops `trimEnd`, and the recipe (`utf16Prefix`, then `jsTrimEnd`) dropped the half and then trimmed what stood before it (`clampPostText("a\n😀xxx", -2)`: Node `a\n` + the half + `…`, the recipe `a…`, now `a\n…`). Equal to Node, less that half, on all 783,804 cases of every string up to 6 long over `a`, space, `😀`, comma, NBSP and a line break at every `max` from -6 to 7 (a scratch run, not committed); `js-richtext-posts.json` gains 53 rows, 52 with a `max` below 1 and 24 marked `lone`.
+- 2026-11-23, §2.12 and §5.6 (2d fixer round 1): `groupByDay` words a day in `cal`'s zone and reads only the locale of `words`. The two were trusted to agree, and a `words` made for a zone west of `cal`'s named the day before the key's (`2026-10-15` under `Wednesday, October 14`). The section also says what order the keys are in: plain text in every locale, where the JS's `localeCompare` follows the device (in th-TH keys of unequal length sort another way; no key of the shape YYYY-MM-DD does).
+- 2026-11-23, §2.12 and §5.6 (2d fixer round 1): a day before 15 October 1582 is worded in the Gregorian calendar, as `Intl.DateTimeFormat` words it. `DateWords` left its formatter's calendar to turn Julian there (`1000-01-01` read `Wednesday, December 27`; Node `Wednesday, January 1`), and the fixture kept such days out. Fixed in `Util/Core/DateWords.swift` (04 §2.0.3), which every unit's date words go through; the fixtures now hold them.
+- 2026-11-23, §2.21 and §5.3 (2d fixer round 1): `shareDestination`'s same-site test carries `hostOf`'s IDNA deviation, which the section did not say. A `to` whose host only IDNA maps onto the origin's (`//ａｐｐ.ｔｅｓｔ/x`, or the written-out name of an `xn--` origin) is another site to the port and lands on `/`; `api/share.js` keeps its path. `js-links-share.json` lists 24 such rows (`idna`) with both answers, and a fourth site, `https://xn--bcher-kva.de`.
