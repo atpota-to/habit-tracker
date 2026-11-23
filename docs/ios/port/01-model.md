@@ -1249,7 +1249,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 |---|---|
 | `Model/JSON/JSONValue.swift` | `JSONValue`, `JSONObject`, accessors, `Codable`. |
 | `Model/JSON/JSONCoercion.swift` | `jsTruthy`, `jsNumber`, `jsString` (JS coercions for util ports). |
-| `Model/JSON/JSONCoding.swift` | `TrackerJSON.encoder` / `.decoder` (shared configuration), `encode(_:) -> Data`. |
+| `Model/JSON/JSONCoding.swift` | `TrackerJSON.encoder` / `.decoder` (shared configuration), `encode(_:) -> Data`, `decode(_:) -> JSONValue`, `JSONSyntaxError`, and the reader and writer behind them. |
 | `Model/Lens/JSONConvertible.swift` | `JSONConvertible`, conformances for `String`/`Int`/`Double`/`Bool`/`Array`/`JSONValue`, `LexEnum`. |
 | `Model/Lens/LexiconObject.swift` | `LexiconObject`, `LexiconRecord`, `get`/`set`/`has`/`remove`, `merged(with:)`. |
 | `Model/Lens/RecordPatch.swift` | `RecordPatch` (JS `fields` object with explicit removal). |
@@ -1332,7 +1332,7 @@ extension JSONValue: Codable {
         case .null: try c.encodeNil()
         case .bool(let v): try c.encode(v)
         case .int(let v): try c.encode(v)
-        case .double(let v): try c.encode(v)
+        case .double(let v): if v.isFinite { try c.encode(v) } else { try c.encodeNil() }   // JSON.stringify(NaN) is null
         case .string(let v): try c.encode(v)
         case .array(let v): try c.encode(v)
         case .object(let v): try c.encode(v)
@@ -1363,6 +1363,15 @@ public extension JSONValue {
 is irrelevant to the PDS (it re-encodes as DAG-CBOR). A `1.0` read from foreign
 data decodes as `.int(1)` and re-encodes as `1` (same atproto value).
 
+`TrackerJSON.decode(_:)` and `TrackerJSON.encode(_:)` do not use those two:
+they are the package's own one-pass reader and writer (Build corrections).
+The reader tells an integer from a float by the digits of the text: digits
+alone are read straight into an `Int`; a fraction or exponent that still
+spells a whole number an `Int` holds gives that number exactly; anything else
+is the double `JSON.parse` reads, and `.int` again when that double is whole.
+The writer writes an `.int` as its digits and a `.double` as JS writes it,
+with an object's keys in a fixed order.
+
 `JSONCoercion.swift` (for ports of util code that call `Number(x)`, `!!x`,
 `x || fallback`):
 
@@ -1387,7 +1396,7 @@ public protocol JSONConvertible: Sendable {
 }
 extension String: JSONConvertible { /* .string only */ }
 extension Int: JSONConvertible    { /* JSONValue.intValue */ }
-extension Double: JSONConvertible { /* JSONValue.doubleValue */ }
+extension Double: JSONConvertible { /* JSONValue.doubleValue; `json` is `.int` for a whole number inside Int */ }
 extension Bool: JSONConvertible   { /* .bool only (no JS truthiness) */ }
 extension JSONValue: JSONConvertible { /* identity */ }
 extension Array: JSONConvertible where Element: JSONConvertible {
@@ -3120,3 +3129,6 @@ enum).
 - 2026-11-22, §4.11 (`formatStored(_: Int)`): "exact integer formatting" holds below 2^53. The JS holds a larger stored number as the nearest double, and the port formats that double, so both apps print the same digits.
 - 2026-11-22, §4.2 (`jsNumber`, K1.3 fixer round 1): "else `Double(s) ?? NaN`" is not `Number(s)`. Swift's `Double("inf")`, `"nan"`, `"infinity"`, `"-INF"` and `"0x1p3"` are numbers where JS gives NaN, `"0b11"` and `"0o7"` are nil where JS gives 3 and 7, and its rounding is the platform's `strtod`. `jsNumber` reads a string by ECMA-262 StringToNumber (`trim`'s whitespace, `Infinity`, `0x` / `0o` / `0b` with no sign, a decimal with optional sign, point and exponent) and rounds the exact decimal to the nearest double with whole-number arithmetic (`jsStringToNumber` in `Util/Core/JSNumber.swift`); every row of `js-core-coercion.json` matches Node bit for bit. A list is `Number(String(list))` for any list, and `jsString` is added to the listing (00 §3.10 has it). An object with its own `toString` or `valueOf` makes `Number` and `String` throw in JS; the port gives NaN and `[object Object]`. The file was written in K1.3's fix round, because §6.4's Scale vectors call `jsNumber`.
 - 2026-11-22, §4.2 (`JSONValue.init(from:)`, K1.3 fixer round 1): two changes to the listing, neither changing what any JSON decodes to (all 30 committed fixtures and resources decode to the same tree). The tries are ordered String, object, Bool, Int, Double, array: each try that fails builds a `DecodingError`, and with Bool, Int and Double ahead of String a record's strings cost three errors each (120 ms for the 736 KB preview snapshot in release on Linux, 42 ms now; `JSONSerialization` takes 10). A JSON value is one kind and `JSONDecoder` reads no kind as another, so only Int before Double matters (`JSONValueTests.jsonDecoderReadsNoKindAsAnother`). And a Double that is whole and inside `Int` becomes `.int` in the initializer itself, so "a `1.0` reads as `.int(1)`" no longer rests on the decoder giving an `Int` for `1.0`. Left for K1.2: where a whole document becomes a `JSONValue` (`TrackerJSON.decode`), build it in one pass with the parser `OrderedJSON.parse` needs, which removes the rest of the cost and can read the numbers `JSONDecoder` refuses where `JSON.parse` does not (past the largest double: `1e400` is Infinity in JS).
+- 2026-11-22, §4.1 and §4.2 (`TrackerJSON`, K1.2): `decode(_:)` and `encode(_:)` are the package's own reader and writer, not `JSONDecoder` and `JSONEncoder` (00 Build corrections has what was measured of those two). For the 736 KB preview snapshot in release on Linux: `TrackerJSON.decode` 7 ms, `JSONSerialization` 10 ms, `JSONValue`'s `Codable` 43 ms; `TrackerJSON.encode` 4 ms, `JSONEncoder` 18 ms. Every text is checked against Node (`js-json.json`: 1,300 texts, 630 number spellings). The reader's number rule is the one §4.2 now states. It differs from `JSONValue.init(from:)` only where a number of 2^53 or more is written with a fraction or an exponent (`9007199254740993.5`, `9223372036854775807.0`), which no JS writes, and for a number past the largest double, which it reads as an infinity as JS does.
+- 2026-11-22, §4.2 (`JSONValue.encode(to:)`, K1.2): NaN and the infinities are written as `null`, as `JSON.stringify` writes them. `JSONEncoder` throws on them, which would have failed the whole record or snapshot holding one.
+- 2026-11-22, §4.3 (`Double.json`, K1.2): a whole `Double` inside `Int` is written as `.int`, the case the same number has once it is read back, so a record built in memory equals its reloaded copy.
