@@ -67,7 +67,7 @@ This spec builds on:
   `LevelWords`.
 - `03-services.md`: `FeedService` (whose `enrichEntries` makes the AppView
   `FeedItem` rows this file reads), `PostService.sendComposedPost` (which feeds
-  `RichText.buildRichText`), `ReferralService` (`REFERRAL_TIERS`, `referralPerks`).
+  `RichText.buildRichText`), `ReferralLadder` (`REFERRAL_TIERS`, `referralPerks`; in `ReferralService.swift`).
 - `05-utils-trackers.md` (which defines them; 12-screens-trackers only lists
   them): `Dashboard.widgetTile`, `boardCharts`, `boardName` in
   `Util/Boards/Dashboard.swift` (shareBoard reads them); the draft clamp and
@@ -3522,7 +3522,7 @@ public enum Referrals {
     public static let invitePublic = "Saying yes writes a public record that names who invited you."
     public static let invitesPublic = "Who joined through your link is public: each yes is a record that names you."
     public static func badgeThreshold(_ badge: Badge?, limit: Int = 1000) -> Int?
-    public static func referralSteps(badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralService.tiers) -> [ReferralStep]
+    public static func referralSteps(badges: [Badge] = Leveling.badges, tiers: [ReferralTier] = ReferralLadder.tiers) -> [ReferralStep]
     public static func stepWords(_ s: ReferralStep?) -> String
     public static func peopleWords(_ n: Int) -> String
     public static func nextStep(_ count: Double?, steps: [ReferralStep]) -> NextStep?
@@ -3530,7 +3530,7 @@ public enum Referrals {
     public static func countWords(count: Double? = 0, state: AppViewState = .dark, online: Bool = true, loading: Bool = false, failed: Bool = false,
                                   locale: Locale = .current) -> ReferralCount
     public static func invitesModel(count: Double? = 0, state: AppViewState = .dark, online: Bool = true, loading: Bool = false, failed: Bool = false,
-                                    badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralService.tiers,
+                                    badges: [Badge] = Leveling.badges, tiers: [ReferralTier] = ReferralLadder.tiers,
                                     locale: Locale = .current) -> InvitesModel
     public static func answerWords(_ a: InviteAnswer?, name: String?, offline: Bool = false, followed: Bool = false) -> String
     public static func inviteQuestion(_ name: String?) -> String
@@ -3757,7 +3757,7 @@ public enum Permalinks {
 | 9 | `FriendsProfile`, `FriendsGroups`, `FriendsBluesky` | 5, 6, 7, 04 `Dates.weekWindow`, `Leveling`, `LevelWords`, `CheckinModel.streak` | profile, Discover, groups strip |
 | 10 | `SpacesCreate`, `SpacesView` | 7 (`fmtFor`, `rankOrder`, `togetherWords`, `boardNote`, `ordinal`), 12 `TrackerDraft.clampText` | `SpaceStore.createGroupSteps` (02), Settings spaces, group board |
 | 11 | `ShareText`, `ShareCompose`, `ShareTriggers`, `ShareLog`, `ShareBoard` | 2, 6 (`rankDescriptor`), 01 `AppInfo`, 04 `GoalEngine`, `Metrics`, `Analytics`; 12 `Dashboard` | composer, auto-share (02 `maybeAutoShare`), invites, board share |
-| 12 | `Referrals` | 04 `Leveling.badges`, 03 `ReferralService.tiers`, 13 `YouSettings.badgeLook` | Invites page, referral prompt |
+| 12 | `Referrals` | 04 `Leveling.badges`, 03 `ReferralLadder.tiers`, 13 `YouSettings.badgeLook` | Invites page, referral prompt |
 
 Within a step the files are independent. Port each with its tests from section
 5 before the next step: steps 3, 5, 6 and 11 hold the privacy gates (fact 14).
@@ -5156,3 +5156,4 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - 2026-11-23, §2.12 and §5.6 (2d fixer round 1): `groupByDay` words a day in `cal`'s zone and reads only the locale of `words`. The two were trusted to agree, and a `words` made for a zone west of `cal`'s named the day before the key's (`2026-10-15` under `Wednesday, October 14`). The section also says what order the keys are in: plain text in every locale, where the JS's `localeCompare` follows the device (in th-TH keys of unequal length sort another way; no key of the shape YYYY-MM-DD does).
 - 2026-11-23, §2.12 and §5.6 (2d fixer round 1): a day before 15 October 1582 is worded in the Gregorian calendar, as `Intl.DateTimeFormat` words it. `DateWords` left its formatter's calendar to turn Julian there (`1000-01-01` read `Wednesday, December 27`; Node `Wednesday, January 1`), and the fixture kept such days out. Fixed in `Util/Core/DateWords.swift` (04 §2.0.3), which every unit's date words go through; the fixtures now hold them.
 - 2026-11-23, §2.21 and §5.3 (2d fixer round 1): `shareDestination`'s same-site test carries `hostOf`'s IDNA deviation, which the section did not say. A `to` whose host only IDNA maps onto the origin's (`//ａｐｐ.ｔｅｓｔ/x`, or the written-out name of an `xn--` origin) is another site to the port and lands on `/`; `api/share.js` keeps its path. `js-links-share.json` lists 24 such rows (`idna`) with both answers, and a fourth site, `https://xn--bcher-kva.de`.
+- 2026-11-23, §3.12, §4 step 12 and the dependency list (unit 2w fixer round 1): `Referrals.referralSteps` and `invitesModel` take `tiers: [ReferralTier] = ReferralLadder.tiers`, where the sketch had `[(min: Int, name: String)] = ReferralService.tiers`. 03 §3.8 owns `ReferralService.swift` and has the ladder as the enum `ReferralLadder` (`tiers: [ReferralTier]`, `perks(_:)`, `tier(_:)`), which unit 2w built; `ReferralService` is K3.2's struct and has no `tiers`, and an array of `ReferralTier` does not convert to an array of tuples (compiled against the package: `cannot find 'ReferralService' in scope`, then `default argument value of type '[ReferralTier]' cannot be converted`). 00 §5 has the row. For unit 2o2: `ReferralLadder.perks` takes an `Int` and `invitesModel` holds the count as a `Double?`. The JS's `c = Math.max(0, Math.floor(Number(count) || 0))` is 0 for NaN and carries an infinity or 1e30 on as a double, which `InvitesModel.count: Int` cannot hold: stop such a count at `Int.max` (`perks` then stops `xp` there too) and never write `Int(c)`, which traps on all three.

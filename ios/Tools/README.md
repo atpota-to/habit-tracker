@@ -81,6 +81,8 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
 | `trackerkit-data/trackers-leaves.mjs` | `js-leaves-*.json`: what the web's `connection.js`, `trackers.js`, `folders.js`, `quicklog.js`, `guardrails.js`, `entryActions.js`, `youNotifications.js`, `firstRunProfile.js` (its pure half), `emojis.js` and `landingSample.js` answer: the leaves of 05 (05 §4.2 step 1). Connections and the landing's week in two time zones |
 | `trackerkit-data/trackers-catalogues.mjs` | `js-catalogues-*.json`: what the web's `constants/onboardingPresets.js`, `presetShape.js`, `emojiSearch.js`, `trackerGlyph.js` and `firstRunIdeas.js` answer: the catalogues of 05 (05 §4.2 step 2), with the trackers of the preview fixtures by the glyph each wears |
+| `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
+| `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -175,6 +177,43 @@ the account, its space, the people around it) and stops if a check-in card's
 kind changes a tracker's glyph. It exports
 `build(name, { load, fail, times, seed })` for a comparison too large to
 commit (`JSCataloguesFixture.swift` says how the suites read one).
+
+`shell.mjs` reads three things Node cannot import, from their text.
+`BootScreen.jsx#shapeOf` (private, in a JSX file) is evaluated unchanged
+against its real imports, with the places of that file's `PLACES`. The route
+table of `routes.jsx` is read path by path, in its order, and React Router's
+own `matchRoutes` then says which route an address draws, so
+`RouteParser.redirect` is held to the router and not to a second reading of
+its rules. The five paths `nav.js`'s movers write inline are read from its
+source. The module stops if any of the three is no longer there as it reads
+it, if `nav.js` exports a `*_PATH` it does not know, or if the route table
+changes size. `overlays.js` and `keyboard.js` keep state, so each script and
+each run of presses imports its own copy (a query string on the URL);
+`keyboard.js` is run against a fake `document`, as check-shell runs it, and
+`theme.js#resolveTheme` against a fake `matchMedia`, both taken away again.
+`returnPathFor` is `new URL(path, origin)` underneath, so its rows move with
+the Node version (22.23.5, ada 2.9.2). Like `links.mjs` it exports
+`build(name, { load, fail, times, seed })` for a comparison too large to
+commit (`JSShellFixture.swift` says how the suites read one); with `times`
+above 1 the gate's rows are every combination.
+
+`value-types.mjs` runs each service as it is. `services/supabase.js` reads
+`import.meta.env`, which Node does not have, so a service that imports it is
+bundled with esbuild and that one module replaced (as
+`scripts/check-referrals.mjs` loads `referralService.js`): by no AppView for
+the ladder and the follow list, and for `loadOpenChallenges` by one that
+answers each query from the module's own rows. `fetch` is stood in for while
+a Bluesky read runs and put back after. The exporter stops if the ladder
+loses an export it reads, if the follow list stops leaving out an actor with
+no `did`, or if `loadOpenChallenges` lists other rows than the ones the
+module holds as open. For the clocks it runs `state/trackerStore.js` the way
+`scripts/check-shell.mjs` does, bundled with its outbox in memory, with a
+`Map` for localStorage, a PDS that holds only the timer record a step puts
+there, and the clock pinned by `atClock`; it stops if a step leaves no clock
+in the snapshot, or one that is not the state's and
+`exportData.js#exportDocument`'s. The keys are written with escapes, so the
+list is ASCII and no editor can turn one spelling into another. It needs the
+root's `npm install` and nothing else.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles

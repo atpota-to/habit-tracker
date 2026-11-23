@@ -5,26 +5,6 @@ import Foundation
 // found and cleared by date; every other substrate appends entries, found
 // and deleted by record key.
 
-// MOVE(K3.3): belongs in Store/ToastCenter.swift (00 §3.12), with the rest
-// of `ToastCenter`. Declared here until then because `deleteEntry` hands
-// its toast to a closure of these types.
-/// A toast's tone.
-public enum ToastKind: String, Sendable {
-    case info, success, error
-}
-
-// MOVE(K3.3): belongs in Store/ToastCenter.swift (00 §3.12).
-/// A toast's one action: its label and what a tap does.
-public struct ToastAction: Sendable {
-    public let label: String
-    public let perform: @MainActor @Sendable () -> Void
-
-    public init(label: String, perform: @escaping @MainActor @Sendable () -> Void) {
-        self.label = label
-        self.perform = perform
-    }
-}
-
 // MOVE(2k): belongs in Util/Trackers/TrackerPage.swift, with `historyItems`,
 // which builds it (05 §2.5.6). Declared here until then because an
 // `EditTarget` can carry the line the caller has.

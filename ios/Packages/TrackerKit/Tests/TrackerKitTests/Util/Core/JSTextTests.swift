@@ -132,6 +132,43 @@ import TrackerKit
         #expect(lower("") == [])
     }
 
+    /// The time `lowercased` takes grows with the text, not with its
+    /// square: a link's actor, a handle and a pressed key reach it as they
+    /// arrive (RouteParser.isMe, AuthWords.cleanHandle, KeyboardRules).
+    ///
+    /// Appending a mapping as a sequence to a `String.UnicodeScalarView`
+    /// copies the whole text each time, which made these 720,000 scalars
+    /// take ten seconds. The measure here is the same work with no rule in
+    /// it, each scalar's own mapping appended once, timed in this process
+    /// on this text: so the bound does not lean on how fast the machine or
+    /// the build is. `lowercased` takes up to twice that; with the copy it
+    /// took some two hundred times it.
+    @Test func lowercasingTakesTimeInStepWithTheText() {
+        let count = 80_000
+        let text = String(repeating: "AB.CD-İΣ ", count: count)
+        let clock = ContinuousClock()
+        var readings: [String] = []
+        var inStep = false
+        // A stall of the machine can stretch one timing, so one try in
+        // three that is in step is enough. The copy is out of step in all.
+        for _ in 0..<3 where !inStep {
+            var plain = String.UnicodeScalarView()
+            let measure = clock.measure {
+                for scalar in text.unicodeScalars {
+                    for mapped in scalar.properties.lowercaseMapping.unicodeScalars { plain.append(mapped) }
+                }
+            }
+            var lowered = ""
+            let taken = clock.measure { lowered = JSText.lowercased(text) }
+            // İ is two scalars in lower case, and the sigma ends a word each time.
+            #expect(lowered.utf8.elementsEqual(String(repeating: "ab.cd-i\u{307}ς ", count: count).utf8))
+            #expect(String(plain).utf8.elementsEqual(String(repeating: "ab.cd-i\u{307}σ ", count: count).utf8))
+            inStep = taken < measure * 25
+            readings.append("\(taken) against \(measure)")
+        }
+        #expect(inStep, "lowercased of \(count * 9) scalars against their mappings alone: \(readings)")
+    }
+
     // MARK: Against JS
 
     private struct Fixture: Decodable {
