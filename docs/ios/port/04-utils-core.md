@@ -2666,7 +2666,8 @@ Gotchas: `fmtReal` with scale > 0 has **no** thousands separator
 (`1234.5` at scale 1 → `"1234.5"`); at scale 0 it groups (`"1,250"`). Scale
 above 3 prints 3 decimals. `fmtShort` strips trailing zeros only when the text
 contains a `.`; in a locale whose **grouping** separator is `.` (de-DE)
-`fmtShort(1000, 0)` = `"1.000"` → `"1"`, a JS bug (open question 2).
+`fmtShort(1000, 0)` = `"1.000"` → `"1"`, a JS bug (open question 2; the
+port applies 00 I-28's default and strips a `toFixed` figure only).
 
 #### 2.11.2 Helpers
 
@@ -3411,6 +3412,12 @@ record this app writes):
   Entries for a linked tracker that are absent from the map are `undefined`
   → the engine reads "not loaded" → `indeterminate` for a goal-carrying
   tracker. Swift: `entriesByTracker[uri]` optional, passed through as `nil`.
+- The steps are `project.value.milestones` as a list: an object is a step;
+  any other item that is not `null` is a step with no keys (`{ ...5 }` is
+  `{}`: manual, not done, no date); a `null` item, and a `milestones` that is
+  truthy and no list, make the JS throw, where Swift passes the `null` over
+  and reads such a `milestones` as no steps. A `trackerUri` that is truthy
+  but no string is a linked step that finds no tracker: broken.
 - `stepsInOrder(milestones)`: rank = `Number(m.order)` when finite and
   `order` is not `null`/`''`, else the array index; sort by rank then index
   (so an unordered step at index 0 ties a step with `order: 0` and the array
@@ -4227,10 +4234,12 @@ public struct RunningTotal: Sendable, Hashable { public var text: String; public
 public struct WeekNumberFigures: Sendable, Hashable { public var kept: Int?; public var short: Int?; public var days: Int; public var total: String; public var best: String?; public var mean: String?; public var unit: String }
 public struct PickerBounds: Sendable, Hashable { public var input: QuickInput; public var value: Double; public var logged: Bool; public var min: Double; public var max: Double; public var step: Double; public var target: Double?; public var scale: Int }
 public struct NumberWrite: Sendable, Hashable { public var value: Double; public var op: CounterOp }   // 02-store CounterOp (set/add)
-public struct ProjectContext: Sendable { public var trackers: [TrackerRef]; public var entriesByTracker: [String: [EntryRef]]; public var now: Date? }
+public struct ProjectContext: Sendable, Hashable { public var trackers: [TrackerRef]; public var entriesByTracker: [String: [EntryRef]]; public var now: Date?
+                                              public init(trackers: [TrackerRef] = [], entriesByTracker: [String: [EntryRef]] = [:], now: Date? = nil) }
 public struct FeedItem: Sendable { /* utils/feed.js#buildFeed row: type, substrate, value, scale, unit, title, note, choice, inputMethod, entry */ }
 public struct Readings: Sendable {
     public let cal: JSCalendar; public let locale: Locale; public let words: DateWords
+    public init(cal: JSCalendar, locale: Locale, words: DateWords? = nil)   // words: DateWords(locale:cal:) when nil
     public func fmtReal(_ n: Double?, scale: Int = 0) -> String
     public func fmtShort(_ n: Double?, scale: Int = 0) -> String
     public func trackerReading(_ t: TrackerRef, entries: [EntryRef], now: Date, ctx: ProjectContext?) -> String
@@ -4469,23 +4478,30 @@ defaults, `[]` and `[:]`.)
 public struct ResolvedMilestone: Sendable, Hashable {
     public var milestone: Milestone           // the stored object (raw kept)
     public var done: Bool; public var linked: Bool; public var goalStatus: GoalStatus?; public var broken: Bool; public var indeterminate: Bool
+    public init(milestone: Milestone, done: Bool, linked: Bool, goalStatus: GoalStatus? = nil, broken: Bool = false, indeterminate: Bool = false)
+    public var id: String? { get }; public var title: String? { get }; public var trackerUri: String? { get }   // the milestone's
 }
+// == and hash(into:) written out, NaN equal to NaN (weights past a double's range make percent NaN).
 public struct ProjectProgress: Sendable, Hashable { public var percent: Double; public var indeterminate: Bool; public var done: Double; public var total: Double }
+public struct ProjectSpan: Sendable, Hashable { public var start: Date?; public var end: Date? }   // nil: the JS's Invalid Date
 public struct ProjectModel: Sendable {
-    public let engine: GoalEngine; public let warn: @Sendable (String) -> Void
-    public func resolveMilestones(_ p: TrackerRef, trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], now: Date) -> [ResolvedMilestone]
+    public let engine: GoalEngine; public let log: LogSink    // 00 §3.11, C-72; the warn-once set is the model's own, shared by its copies
+    public init(engine: GoalEngine, log: LogSink = .silent); public init(cal: JSCalendar, log: LogSink = .silent)
+    public func resolveMilestones(_ p: TrackerRef, trackers: [TrackerRef] = [], entriesByTracker: [String: [EntryRef]] = [:], now: Date) -> [ResolvedMilestone]
     public static func stepsInOrder<M>(_ ms: [M], order: (M) -> JSONValue?) -> [M]        // generic: stored or resolved
-    public func missingLinkCtx(_ p: TrackerRef, ctx: ProjectContext?, where: String) -> Bool
-    public func projectSteps(_ p: TrackerRef, ctx: ProjectContext?, where: String, now: Date) -> (done: Int, total: Int)
-    public func projectProgress(_ p: TrackerRef, trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], now: Date) -> ProjectProgress
-    public static func linkedNote(_ m: ResolvedMilestone, trackers: [TrackerRef]) -> String
-    public static func projectSpan(_ p: TrackerRef, now: Date) -> (start: Date?, end: Date?)
+    public static func stepsInOrder(_ ms: [Milestone]) -> [Milestone]                    // and the same for [ResolvedMilestone], [JSONValue] (the store's raw list)
+    public func missingLinkCtx(_ p: TrackerRef, ctx: ProjectContext?, where: String = "project") -> Bool
+    public func projectSteps(_ p: TrackerRef, ctx: ProjectContext?, where: String = "projectSteps", now: Date) -> (done: Int, total: Int)
+    public func projectProgress(_ p: TrackerRef, trackers: [TrackerRef] = [], entriesByTracker: [String: [EntryRef]] = [:], now: Date) -> ProjectProgress
+    public static func linkedNote(_ m: ResolvedMilestone, trackers: [TrackerRef] = []) -> String
+    public func projectSpan(_ p: TrackerRef, now: Date) -> ProjectSpan
 }
 ```
 
 `projectSpan`'s strings come from stored datetimes: `new Date(str)` via
 `JSDate.parse` (an unparseable stored value gives an Invalid Date in JS; Swift
-`nil`).
+`nil`), which reads a datetime with no offset in `cal`'s zone, so the function
+is an instance method.
 
 ```swift
 // Util/Project/ProjectSteps.swift
@@ -4519,12 +4535,13 @@ public struct ProjectSteps: Sendable {
 
 // Util/Completions.swift
 public struct CompletionSnapshot: Sendable, Hashable { public var order: [String]; public var met: [String: Bool]; public var streaks: [String: Int] }
-public enum CompletionKind: String, Sendable { case goal, project, streak }
+public enum CompletionKind: String, Sendable, Hashable, CaseIterable { case goal, project, streak }
 public struct CompletionEvent: Sendable, Hashable { public var kind: CompletionKind; public var uri: String; public var milestone: Int? }
 public struct Completions: Sendable {
     public let engine: GoalEngine; public let project: ProjectModel; public let metrics: Metrics
+    public init(cal: JSCalendar)
     public func snapshot(_ t: [TrackerRef], _ byTracker: [String: [EntryRef]], now: Date) -> CompletionSnapshot
-    public static func events(prev: CompletionSnapshot?, next: CompletionSnapshot, trackers: [TrackerRef]) -> [CompletionEvent]
+    public static func events(prev: CompletionSnapshot?, next: CompletionSnapshot, trackers: [TrackerRef] = []) -> [CompletionEvent]
     public static func title(_ e: CompletionEvent?) -> String
 }
 ```
@@ -4988,7 +5005,7 @@ TrackerKit.
 | 8 | `GoalEngine` | 3, 5, 7 | 01-model `Kinds` (`substrateOf`, `goalOf`) |
 | 9 | `Pace`, `GoalText` | 2, 3, 4, 8 | kinds `goalsForInput`; trackerSettings helpers (inlined, 2.10.5) |
 | 10 | `GoalForm` | 3, 4 | kinds `REACH_AGG_FOR_INPUT`, `GOALS_FOR_INPUT` |
-| 11 | `Project`, `ProjectSteps`, `Completions` | 4, 8, 9 | `spaceUri.spaceOfUri`, `trackerPage.goalRowWords`, `trackerDraft.clampText` |
+| 11 | `Project`, `ProjectSteps`, `Completions` | 4, 5, 8, 9 | `spaceUri.spaceOfUri`, `trackerPage.goalRowWords`, `trackerDraft.clampText` (= `JSText.clampText`, 00 §3.10) |
 | 12 | `Readings` | 2, 3, 4, 5, 7, 8, 11 | `kept.paceFor/keptOnDate`, `connection.unitFor/hasConnection`, feed `FeedItem` |
 | 13 | `Leveling`, `LevelText` | 3, 5, 7 | |
 | 14 | `ClockMemory`, `TimeTracking`, `TimeEntry` | 4, 7 | 02-store `KeyValueStore`, `RunningClock`; `trackerDraft.clampCategory` |
@@ -6313,3 +6330,7 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-23, §3.9 and §2.19.2 (`GameModel.scoreScale`, unit 2c games): answers `Scale.clamp` of the column's `scale || 0`. The JS hands the raw value on (`'2'`, 2.5, 9), and every reader of it (`gameSessionTotal`, `deriveGameResult`, through `fromStored`) clamps it so; an `Int` cannot hold the raw value.
 - 2026-11-23, §2.19.1 to §2.19.4 (unit 2c games): added what the JS does that the bullets left out (a round's place read as a number, a column with no scoring key matched by a keyless column, a unit that is no string, `RESULT_WORD` looked up by `String(r)`, a column's `type` compared as written, `recentOpponents` at a limit of 0, a figure past `Int` stored as a double) and where `Cricket`, `GameModel`, `Scorecard` and `GamePresets.toDraftRoundFields` are narrower than the JS, each measured with Node. The sections were silent on all of it.
 - 2026-11-23, §3.1 (tests, unit 2c games): `GamePresets` has no suite of its own in 00 §4.6; its rows (04 §2.19.4, and `js-games-presets.json`) are in `GameScorecardTests`, beside `scoreFieldOptions`, which reads the same editor rows.
+- 2026-11-23, §3.6, §3.8 (`ProjectModel`, `Completions`, `Readings`, unit 2g builder 1): `ProjectModel` takes a `LogSink` (00 §3.11, C-72), not a `warn` closure, with `init(engine:log:)` and `init(cal:log:)`; the warn-once set of `missingLinkCtx` is the model's own state behind a `Mutex`, shared by its copies (00 §6.2), so the app keeps one model. The JS defaults are kept (`trackers = []`, `entriesByTracker = [:]`, `where` `"project"` and `"projectSteps"`, `trackers = []` for `linkedNote` and `events`). `stepsInOrder` has overloads for stored steps, resolved steps and a raw list (the store's). `projectSpan` is an instance method (a datetime with no offset is local time, as for `GoalText.runOut`) and answers `ProjectSpan`, the type §3.1 names, where the listing had a tuple. `ResolvedMilestone` gets an init and `id`, `title`, `trackerUri` readers; `ProjectProgress` writes `==` and `hash(into:)` with NaN equal to NaN; `Completions` gets `init(cal:)`; `Readings` gets `init(cal:locale:words:)` (words default to `DateWords(locale:cal:)`); `ProjectContext` gets an init and `Hashable`. The listing's placeholder `FeedItem` is not declared: 00 §5 replaces it with 06's.
+- 2026-11-23, §2.18.1 (unit 2g builder 1): said how the steps are read where the JS is silent or throws (an item that is no object, a `null` item, a `milestones` that is no list, a `trackerUri` that is no string), each measured with Node in `js-projects-steps.json`. The section was silent. `projectSteps` and `projectProgress` judge a linked goal at the `now` they are handed; the JS hands the engine no moment (its clock), and `ctx.now` is not read there in either.
+- 2026-11-23, §2.11.1 (`fmtShort`, unit 2g builder 1): 00 I-28's default applied, as §2.10.4 has it: the zeros are stripped from a `toFixed` figure only, through the one rule `GoalText.fmtShort` holds. In en-US the JS and the port agree on every input; in de-DE the JS reads `1.250` (a thousand two hundred and fifty) as `1.25` and the port does not (`js-projects-numbers-de.json` holds both, and `ReadingsTests` says which rows the fix changes).
+- 2026-11-23, §4 step 11 (unit 2g builder 1): depends on step 5 too (`completions.js` imports `habitStreak` and `streakMilestone` from `metrics.js`); `trackerDraft.clampText` is `JSText.clampText` (00 §3.10), built in Phase 1, so step 11 does not wait for 05's draft.
