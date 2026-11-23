@@ -130,6 +130,33 @@ argument the JS was not given is a key left out (a scale `s`). Each file's
 | `js-ids-scale.json` | `scale.js`. `clampNumber` and `clampJSON`: what a scale clamps to (read through `toStored(1, s)`). `rows`: `toStored`, `fromStored` and `formatStored` of `(x, s)` as `stored`, `real` and `text`. `ints`: `formatStored(i, s)` of a whole number. `coerced`: the same three for a value `v` that is not a number, with `x` = `Number(v)`. | `ScaleTests` (`coerced` also checks `jsNumber`: `jsNumber(v)` is `x`) |
 | `js-ids-space.json` | `spaceUri.js`: `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri` and `shortSpaceLabel` of 700 whole and broken URIs (`uris`), `buildSpaceUri` and `buildSpaceRecordUri` (`build`, `buildRecord`), and `sameRepo` over two records' `space` (`sameRepo`; in `absent` the first record is `undefined`). `uriPairs`: `sameRepo` handed a tracker's URI and a challenge's, as `NewChallenge.jsx` hands them (`uris`, true for every pair, since a string has no `space`), beside the answer for the two records (`records`). | `SpaceURITests` |
 
+## Rich text, the app's links and permalinks (`js-richtext-*.json`, `js-links-*.json`)
+
+Written by `ios/Tools/trackerkit-data/links.mjs` for
+`Util/Social/Share/RichText.swift`, `OG.swift` and
+`Util/Routing/Permalinks.swift` (06 §5.2, §5.3, §5.18): each row is an input
+and what the web's own function made of it, and a Swift suite runs every
+row. The inputs are the specs' vectors, the check scripts' rows, a list of
+awkward cases and draws from a seeded generator, so the files are stable.
+They change when `src/utils/richtext.js`, `og.js`, `appLink.js`,
+`permalinks.js`, `src/services/postService.js` or `api/share.js` does;
+`js-richtext-host.json` and `js-links-share.json` also hold the engine's
+reading of an address (`new URL`), so they can move with the Node version.
+
+An argument the JS was not given is a key left out; `null` is `null`. Each
+file's `about` says what its rows hold. The suites read them through
+`Util/Social/Share/JSLinksFixture.swift`, which reads a larger run of the
+same exporter from a scratch folder when `TRACKERKIT_LINKS_FIXTURES` names
+one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-richtext-posts.json` | `richtext.js`. `build`: `buildRichText(segments)`, a segment being a string, `null` or `{ text?, mention?, link?, tag? }`; `result` has no `facets` key when there are none. `clamp`: `clampPostText(text, max)`, most rows with a small `max` so the cut, the last space and the 0.6 line are inside a short string. `budget`: `postBudget(message, mentions, max)`, `handles` being each mention's handle (`null` for a mention that is `null` or has none). `embed`: `externalEmbed({ uri, title, description, image })`; `titleLone` or `descriptionLone` says the JS text ends with one more UTF-16 unit, the first half of a surrogate pair the cut fell inside, which the row leaves out (a Swift `String` cannot hold it; 06 §2.0.1). `composed`: `services/postService.js#sendComposedPost(agent, did, { message, mentions })`: the `text` and `facets` of the record it put, or `error` where it threw (`empty post`). | `RichTextTests` (`composed` is there for 03's `PostServiceTests` too) |
+| `js-richtext-host.json` | `hosts`: `richtext.js#hostOf(s)`, which is `new URL(s).host`, or `s` itself where `parsed` is false. About 620 addresses: every scheme the URL standard knows and some it does not, each way of writing the slashes, a user, a port on both sides of 65535 and of the scheme's own, IPv4 in decimal, octal and hexadecimal, IPv6, `file:`, and what a host may not hold. Fifteen more rows, marked `idna`, have a host that is not ASCII or spells an `xn--` label: the standard runs those through IDNA and `RichText.hostOf` does not (06 §2.15), so they are listed and not compared. | `RichTextTests` |
+| `js-links-og.json` | `origins`: what `appLink.js#appOrigin` makes of `VITE_APP_URL` (`env`). `og`: `og.js#ogImageUrl(params)`. `share`: `og.js#shareUrl({ ...params, ref })`. `app`: `appLink.js#buildAppLink({ ref, path, params })`. `params` is the object's entries in order and `origin` the page's origin (`""` for none). | `OGTests` |
+| `js-links-share.json` | `sites`: for each `origin`, `rows` of a query `q` and where `api/share.js` sends a person who opens `<origin>/s?<q>` (`dest`). Where `throws` is true the handler threw, because the link's `to` is no address a browser can read, and `home` is where the same query lands with every `to` taken out, which is what `AppLinks.shareDestination` answers. About 660 queries: 06 §5.3's table, every spelling of another site (`//`, `/\`, a tab between slashes, dot segments, a user before the host), this site named, the four parameters of a sign-in, a `ref` inside `to`, and two more origins (one with a port, one an IPv4 address). `q` never holds a raw `#`, tab or line break, which the request's own address would cut. | `OGTests` |
+| `js-links-permalinks.json` | `permalinks.js`. `tabs`: `PROFILE_TABS`. `split`: `splitAtUri(uri)`. `recordPath`: `recordPathForUri(uri, suffix)`. `uri`: `recordUri(actor, nsid, rkey, space)`, `null` where a part of a record in a space is empty. `route`: `parseRecordRoute(p)`. `flow`: `isFlowPath(p, { firstRun, busy })`. `composer`: `composerForCollection(nsid)`. | `PermalinksTests` |
+
 ## JSON itself, the web's registry, its enums and its records (`js-json.json`, `js-model-registry.json`, `js-model-enums.json`, `js-model-records.json`)
 
 Written by `ios/Tools/trackerkit-data/json.mjs`, `registry.mjs`, `enums.mjs`
