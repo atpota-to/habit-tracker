@@ -80,6 +80,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
 | `trackerkit-data/trackers-leaves.mjs` | `js-leaves-*.json`: what the web's `connection.js`, `trackers.js`, `folders.js`, `quicklog.js`, `guardrails.js`, `entryActions.js`, `youNotifications.js`, `firstRunProfile.js` (its pure half), `emojis.js` and `landingSample.js` answer: the leaves of 05 (05 §4.2 step 1). Connections and the landing's week in two time zones |
+| `trackerkit-data/trackers-catalogues.mjs` | `js-catalogues-*.json`: what the web's `constants/onboardingPresets.js`, `presetShape.js`, `emojiSearch.js`, `trackerGlyph.js` and `firstRunIdeas.js` answer: the catalogues of 05 (05 §4.2 step 2), with the trackers of the preview fixtures by the glyph each wears |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -159,6 +160,21 @@ object's keys sorted), so hundreds of moments cost a line each. It exports
 `build(name, { load, fail, times, seed })` and `zoneOf(name)` for a
 comparison too large to commit (`JSLeavesFixture.swift` says how the suites
 read one); run each file's build with `TZ` set to its zone.
+
+`trackers-catalogues.mjs` stops when one of its five modules exports a name
+it does not read. `buildPresetFields` and `generateRkey` read the clock
+themselves, so the module pins it (to 05's moment, 20:20 on 18 October 2026
+in London, the one `preset-fields.json` is built at) while they run, and
+leaves out the ids they make at random. It stops if `buildPresetFields`
+throws on a drawn preset, since the port does not throw: a list key that is
+no list, or a deadline that is no date, is kept out of the draws. A goal
+target that is no number is NaN in the JS, which JSON cannot hold; the row
+says `nanTarget` and leaves the key out. For the glyphs it gathers the
+preview's trackers the way `scripts/check-glyphs.mjs` does (every variant of
+the account, its space, the people around it) and stops if a check-in card's
+kind changes a tracker's glyph. It exports
+`build(name, { load, fail, times, seed })` for a comparison too large to
+commit (`JSCataloguesFixture.swift` says how the suites read one).
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles

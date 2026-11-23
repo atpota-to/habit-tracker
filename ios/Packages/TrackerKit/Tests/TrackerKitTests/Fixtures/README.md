@@ -274,6 +274,47 @@ both sides, or the exporter keeps the input out and stops if one slips in:
 | `js-leaves-people.json` | `notifications`: `youNotifications.js` (in Europe/London): `notificationTitle(n, name)`, `notificationQuote`, `notificationMeta` (new and not) and `actorInitials` of rows of every type, with handles whose capitals are not one letter for one (`ß`, `ﬁ`, `ǆ`). `notFound`, `inviters`, `writes`: `firstRunProfile.js`'s `isRecordNotFound`, `inviterName` and `inviterHandle`, `profileWrite` (the probe reads the network and is not here). `glyphs`: `emojis.js#isEmojiGlyph`. `catalogue`: what `emojis.js` exports, to hold `Resources/emojis.json` against: each category's id, label, icon, count, first and last entry; `ALL_EMOJIS` by its length, first and last entry and every 97th emoji; `SUGGESTED_EMOJIS`. | `YouNotificationsTests`, `FirstRunProfileTests`, `EmojiSearchTests` |
 | `js-leaves-landing-london.json`, `js-leaves-landing-los-angeles.json` | `landingSample.js`, one file per zone. `did`, `time`: `LANDING_WEEK_DID`, `LANDING_TIME`. `moments`: `[now, landingMoment(now)]` for 220 visits: check-welcome's, a Sunday through its hours, the days the clocks change, and draws across two years. `weeks`: `buildLandingWeek(now)` at 160 moments (visits, and the moments of visits) by its digest, the SHA-256 and byte count of its JSON with every object's keys sorted, with its entry and occurrence counts. `landing-weeks-london.json` holds four weeks whole. | `LandingTests` |
 
+## The catalogues of 05: presets, emoji search, glyphs, first run's ideas (`js-catalogues-*.json`)
+
+Written by `ios/Tools/trackerkit-data/trackers-catalogues.mjs` for 05 §4.2
+step 2 (§5.7, §5.12, §5.13): `Model/OnboardingPresets.swift`,
+`Util/Trackers/PresetShape.swift`, `Util/Emoji/EmojiSearch.swift`,
+`Util/Trackers/TrackerGlyph.swift` and `Util/FirstRun/FirstRunIdeas.swift`.
+Each row is an input and what the web's own function made of it, and a Swift
+suite runs every row. The inputs are the specs' vectors, the check scripts'
+rows (`check-glyphs.mjs` whole), a list of awkward cases and draws from a
+seeded generator, so the files are stable. They change when one of those JS
+modules does, or the preview fixtures' trackers do. The exporter stops when
+a module exports a name it does not read.
+
+An argument or a key the JS was not given is a key left out; an answer that
+is `null` is `null`; a moment is whole milliseconds since 1970. Each file's
+`about` says what its rows hold. The suites read them through
+`Util/JSCataloguesFixture.swift`, which reads a larger run of the same
+exporter from a scratch folder when `TRACKERKIT_CATALOGUES_FIXTURES` names
+one.
+
+Where the port is narrower than the JS on purpose, the row says so, or the
+exporter keeps the input out and stops if one slips in:
+
+- `getPreset('toString')` and the like find what every JS object inherits:
+  the row is marked `inherited`, and the port has no such preset.
+- `buildPresetFields` throws on a list key that is no list and on a deadline
+  that is no date; the port does not, and no row holds one. A goal target
+  that is no number is NaN, which JSON cannot hold: the row says `nanTarget`
+  and leaves `targetValue` out, and the port's value is a NaN (written as
+  `null`, as `JSON.stringify` writes it).
+- A draft or a challenge is given with the kinds of value the typed port can
+  hold: a draft's substrate and input method are values of the enums or
+  empty, and a challenge's substrate is text.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-catalogues-presets.json` | `constants/onboardingPresets.js` and `presetShape.js`. `order`, `presets`, `personas`, `essentials`: `Object.keys(PRESETS)`, `PRESETS`, `PERSONAS`, `ESSENTIALS`, to hold `Resources/onboarding-presets.json` against. `labels`: `LABEL_IDS`. `lookups`: `getPreset(id)` and `getPersona(id)` by the id of what they found. `shapes`: `shapeOf({ substrate, inputMethod })` for every pair, known and not; `catalogueShapes`: of each preset; `personaShapes`, `drawnShapes`: `personaShape` of each persona and of drawn lists of ids. `built`: `buildPresetFields(preset)` with the clock at `now` (20:20 on 18 October 2026, London): every catalogue preset, every first-run idea's, targets and deadlines whose rounding tells `Math.round` from a tie away from zero and a cut to the millisecond from a rounding, then 300 drawn presets whose keys are missing, empty or of another kind (scales written as text, goals of every shape, connections, columns that are no object). | `OnboardingPresetsTests`, `PresetShapeTests` |
+| `js-catalogues-emoji.json` | `emojiSearch.js`. `limit`: `SEARCH_LIMIT`. `search`: `searchEmojis(q, limit, minScore)` as `{ total, emojis }`: 05 §5.12's queries, queries that are not plain words (capitals, accents, other scripts, punctuation, emoji and pieces of emoji), limits and scores no caller passes, two queries wider than the limit in full, then draws from the catalogue's own words and emoji. `suggest`: `suggestEmojis(text, limit)`: 05 §5.12's, awkward texts, every preset's name and blurb, then draws. | `EmojiSearchTests` |
+| `js-catalogues-glyphs.json` | `trackerGlyph.js`. `glyphs`, `fallback`, `emoji`, `names`, `input`, `substrate`: its tables (`names` holds each pattern's source and flags). `parts`: `emojiParts(icon)` and `glyphForEmoji(icon)`: 05 §5.7's cases, space of every kind, modifiers and joiners in every place, the ends of each range of modifiers and what lies just outside them, each table key bare and with a selector, then drawn sequences. `picker`: `glyphForEmoji` over every emoji of the picker. `forName`: `glyphForName(name)` for about 1400 names: check-glyphs' and the fixtures', the edges of each pattern (plurals, word boundaries, one space or two, every kind of space, the words a lookbehind shuts out), letters that are not ASCII, then drawn names. `trackers`: `glyphNameFor(t, { kind })`, check-glyphs' cases in its order, records whose keys are not text, connections of every kind, then draws. `fixtures`: every different tracker of the preview account (all variants), its space and the people around it, with its card kind, glyph and `colorIdOf`. `drafts`: what `draftAsTracker` reads of a draft, the tracker it makes and its glyph: New tracker's kinds as `pickKind` makes them, each fixture tracker's settings draft, each preset's and idea's `draftFromIdea`, then draws. `challenges`: `challengeAsTracker(v)` and its glyph. | `TrackerGlyphTests` |
+| `js-catalogues-ideas.json` | `firstRunIdeas.js`. `ideas`, `groups`: `IDEAS` and `ideaGroups()` whole. `made`: for each chip, the tracker it makes at `now`: `fields` (`trackerDraft.js#presetFields`), `seeded` (`firstRun.js#seedItemsFor`, 05 §5.13.1's last column), the glyph of each and the chip's `shapeOf`. `names`: `customName(text)` and the id of `customIdea(text)`: every kind of space, 64 code points, first letters whose capital is two letters or lies outside the BMP. `index`: the ids of `ideaIndex(extra)`. `finds`: `findIdea(text, index)` by id, every idea by its own label typed four ways. | `FirstRunIdeasTests`, `TrackerGlyphTests` (`made`); `fields` and `seeded` are there for 05 §4.2 steps 4 and 6 too |
+
 ## The design system's pure half (`js-design-*.json`)
 
 Written by `ios/Tools/trackerkit-data/design-pure.mjs` for
