@@ -393,11 +393,14 @@ needs no Swift and can land in any session, in any order.
   01 §6.5–6.6, §6.10, 04 §5.1, 06 §5.1).
   Done 2026-11-22 on Linux: 75 tests pass with no build warnings; all 9
   suites ran and the 12 `js-core-*.json` fixtures are current.
-- [ ] **K1.2** Model: `JSONValue`, lenses, `RepoRecord`, `RecordPatch`,
+- [x] **K1.2** Model: `JSONValue`, lenses, `RepoRecord`, `RecordPatch`,
   enums, defs, records, kinds, spaces, collections, and
   `Util/Core/JSCoercion.swift`, which needs `JSONValue`, and `AppInfo`
   (00 §3.1–3.4; 01 §4, §4.17).
   Add lexicon round-trip tests (01 §6, C-51).
+  Done 2026-11-22 on Linux: 339 tests pass with no build warnings; the
+  eight generated `js-model-*` and `js-json` fixtures of this item are
+  current, and all 31 suites ran with nothing failed or skipped.
 - [x] **K1.3** Ids and scale: SHA-256, base32, TID, deterministic rkeys,
   `Scale`, and `SpaceURI` (the URI functions only) (01 §3.3–3.5,
   §4.10–4.12; vectors 01 §6.1–6.4, §6.7). The leak-rule helpers are
