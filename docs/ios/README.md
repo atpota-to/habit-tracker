@@ -586,7 +586,7 @@ for. What changed and why:
 - The specs' utils name value types that 02 and 03 own (`RunningClock`,
   `CounterOp`, `LoadStatus`, `KeyValueStore`, `ActorSummary`,
   `DiscoveryRow`, `OpenChallenge`, `Relationship`, `Mention`, the referral
-  tiers, `ConnectionPreview`, `ToastKind`), and no Phase 2 item built them.
+  tiers, `ToastKind`), and no Phase 2 item built them.
   Unit 2w declares them now, each in the file 00 §4.1 gives it; Phase 3
   adds the stores and services around them.
 - `OwnRecords` moved from 2k into 2g: it is 28 lines, needs only
@@ -705,6 +705,87 @@ K2.10 is two units:
   loads when `storeChanged` reports a tokened subscription). Suites:
   `SupportSheetModelTests` (24 §6.8), the new `SupportModelTests` and
   `SocialServicesTests`' cases (24 §10.1). After K3.2 and K3.5.
+
+**The order K3.1 to K3.8 are built in.** Scoped on 2026-11-23 from the
+specs' file tables and the JS's imports, the way Phase 2 was re-cut. The
+items above group the work by subject; the units below are what is built,
+each one cycle of build, three reviews, fix and verify, ticked when it
+lands. An item above is ticked when every unit that names it is. Three
+chains run side by side: the network and services (3a to 3g, 3r), the
+store (3h to 3q), and what is left of Phase 2, which the later store units
+wait for.
+
+- [ ] **3a** (K3.1) the net primitives and the BFF client: `AppConfig`,
+  the rest of `HTTPTransport` and `XRPCError`, `CallbackQuery`,
+  `BFFModels`, `SessionTokenStore`, `BFFClient`, `RepoAgent`, `XRPCAgent`,
+  `AtprotoOutputs`, and the test doubles `MockTransport` and
+  `FakeRepoAgent`. After 2w.
+- [ ] **3b** (K3.1) the `AuthSession` state machine over the
+  `WebAuthenticator` protocol. After 3a.
+- [ ] **3c** (K3.1) the public hosts and the AppView client: `HostSettings`,
+  `PublicAppView`, `IdentityResolver`, `PostgRESTQuery`, `AppViewClient`.
+  After 3a.
+- [ ] **3d** (K3.2) the services the store writes through: `TrackerService`
+  with `ProjectWriteChain`, `ConnectionService`, `PostService`. After 3a,
+  3c, 3h (the clock and ids) and 2e.
+- [ ] **3e** (K3.2) `SpaceService`, 05's `ImageService` and `ProfileProbe`,
+  and `LiveStoreServices`. After 3d, 3i and 3k (`StoreServices`).
+- [ ] **3f** (K3.2) the social reads that need only the network layer:
+  `BskyService`, `FriendsService`, `LevelingService` with `UserLevelCache`,
+  `DiscoveryService`, `ReferralService`, `ReportService`,
+  `SupporterService`. After 3a and 3c.
+- [ ] **3g** (K3.2) `FeedService` (blocks fail closed), `NotificationService`,
+  `ChallengeService`. After 3f, 2g (`FeedItem`) and 2l.
+- [ ] **3h** (K3.3) the leaf stores that need nothing of Phase 2: the store
+  environment (clock, ids, connectivity, `StoreFiles`), `LogSink`,
+  `ToastCenter`, `SyncStatus`, `CelebrationCenter`, `OnboardingState`,
+  `ShareLedger`, the state half of `SpaceStore`, and the `UserDefaults`
+  key-value store. After 2w.
+- [ ] **3i** (K3.3) the outbox (op, queue, the JSONL log with replay and
+  compaction), the load journal, the snapshot's coding and `SnapshotCache`,
+  `retryable`, the slice maps, the rest of `StoreTypes`, and the two value
+  types `StoreServices` names from `PostService`. After 2w.
+- [ ] **3j** (K3.3) the pure load and leak logic (`LeakRule`,
+  `LocalOverlay`, `ClockResolution`, `SpaceMerge`, `AutoEntryDiff`) and the
+  device stores that read Phase 2 types: `CheckinDeviceStore`,
+  `CheckinSetupNormalize`, `ComposeRequests` (with 06's `SharePayload`
+  declared ahead of 2o). After 3h, 3i and 2f.
+- [ ] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
+  persist, enqueue, flush and the drain with refused writes and the one
+  dropped-write toast, load with `retrying`, the early preferences publish,
+  the clock, and the `StoreServices` protocol. After 3j, 2b and 2e.
+- [ ] **3l** (K3.4) the entry actions (number, counter, toggle, list,
+  dataset, game, restore, visibility) with `GameScoring`, the selectors
+  (`loadFacts`, `ownRecords`, `ownBlockRead`) and `MilestoneOps`. After 3k,
+  2c and 2g.
+- [ ] **3m** (K3.5) singletons, identity (profile, progress, referral,
+  onboarding), check-in setup, and the tracker, folder and dashboard
+  actions. After 3l, 2f and 2n2 (`SeedItem`, `FolderDef`).
+- [ ] **3n** (K3.5) project milestones, challenges and participations,
+  comments, the social graph, and check-in occurrences with the drain's
+  and the load's occurrence merge. After 3m, 2g and 2l.
+- [ ] **3o** (K3.6) `SpaceStore`'s network half and the store's space merge,
+  `NotificationStore`, connected-tracker sync, and auto-share with its
+  calls in every writer. After 3n, 3d, 3e, 3g, 2m and 2o.
+- [ ] **3p** (K3.7) Apple Health's store half: `HealthSource`,
+  `HealthDeviceStore`, `HealthOverlay`, the gated `TrackerStore+Health`
+  path, the drain re-check, `Outbox.removeQueued(where:)`, `StoreSignOut`.
+  After 3o and K2.10a.
+- [ ] **3q** (K3.7) the intent inbox, `SharedContainer`, the intent
+  facade's snapshot types, and the widget snapshot. After 3p and 2v.
+- [ ] **3r** (K3.8) supporters. After 3a, 3f and 3h (not K3.5, as the item
+  above says: nothing in 24 §6 reads it).
+- [ ] **3s** (K3.5) the store-backed social models Phase 2 left
+  (`AppViewTrust`, `SocialCaches` with `BlockSet` and `ActorSearch`,
+  `LevelingModel`, `ChallengeBoards`, the challenge and group models).
+  After 3o, 3f, 3g, 2m and 2o2.
+
+3o, 3p and 3q each change the entry writers and the drain that 3k and 3l
+write, so they land one after another, never side by side. Where the
+web's drain and load call into code a later unit owns (the occurrence
+merge, auto-share, connected-tracker sync), the earlier unit leaves the
+call out and says so; the later unit adds it and runs the earlier unit's
+vectors again. Nothing is stubbed.
 
 ### Phase 4 · App shell and design system
 
