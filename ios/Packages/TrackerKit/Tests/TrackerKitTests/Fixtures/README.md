@@ -693,3 +693,24 @@ as it is asked for from other seeds; a test reads those from the folder
 | `js-store-outbox.json` | `state/outbox.js`. `keys`: `opKey(...args)`, the space the fourth argument (null, `""` or left out for none). `pool`: the ops. `sequences`: from an empty outbox, `steps` of `do`: `add` (`addOp(pool[op])`), `adds` (`addOps`, a key twice in some), `delete` (`deleteOp(key)`, some of a key not queued), `deleteIf` (`deleteOpIf(key, pool[op])`: the op stored, or one with the same key and the same or another `id` and `ts`, or none), `get` (`getOp(key)`; `answer` the op's place or null), `ops` (`getOps(did)`; `answer` the places), `count` (`countOps(did)`); `end`: `getOps` of each account after the last step. | 02 §5.1, §5.3: `OutboxTests` (each sequence's log is also read back into a new outbox) |
 | `js-store-outbox-journal.json` | `trackerStore.js`'s journal. `pool`: the ops. `sequences`: `steps` of `do`: `write` (`journalWrite`), `flushed` (`journalFlushed(op, dropped)`; no `dropped` key is false), `forget` (`journalForget`), `begin` (`beginLoad()`; `answer` the token), `end` (`endLoad(token)`), `local` (`localWritesFor(token, queued)`, `queued` mostly as `getOps` orders them; `answer` the Map's values in order as `[op, queued]`), `reset` (what `resetTrackers` does to the journal: `journal.clear()`, `activeLoads.clear()`). After each step, `journal`: the entries in the Map's order as `[op, done]`, `done` null while queued (the JS `Infinity`); `clock`: `writeClock`. A token of 99 was never given. | 02 §5.4: `LoadJournalTests` |
 | `js-store-outbox-store.json` | `trackerStore.js`, bundled. `retryable`: for each `online`, no error (`error: null`) and an error of each status and code, a key left out where the JS error lacks it; `retry` is the answer. `slices`: `LIST_SLICE`, `SINGLETON_SLICE`, `SUBSTRATE_OF` as `[key, value]` pairs in the objects' order. `words`: `LEAK_REFUSED` and `NOT_LOADED` as pairs, `droppedWords(n)` for five `n`, and `toasts`, the first argument of every `pushToast` the store words itself (a string literal, or a template filled with the constants), in source order. `constants`: the numbers of 02 §1.1, `PROMPT_MAX` and `scheduleFlush`'s debounce. | 02 §5.2: `RetryableTests`; 02 §1.1, §2.21: `StoreTypesTests` |
+
+## The snapshot, painted and written back (`js-store-snapshot.json`)
+
+Written by `ios/Tools/trackerkit-data/store-snapshot.mjs` for unit 3i of K3.3
+(02 §1.2, §2.7, §3.6, §5.21: `Store/Persistence/StoreSnapshot.swift` and
+`SnapshotCache.swift`). `trackerStore.js` is bundled (esbuild, as
+`scripts/check-shell.mjs` bundles it) with its outbox in memory and `persist`
+and `known` exported, and run offline over a localStorage of the
+exporter's: a cached text is set under `tracker-cache-v2-<did>`, the store
+is reset, `initTrackers` paints (its resync reads nothing offline), and
+`persist()` writes the painted state straight back. The cases are a list of
+awkward ones, then sixty drawn from a seeded generator out of the same pools.
+Zone-free but for the preview snapshots, built in Europe/London.
+
+The committed file is one helping. `store-snapshot.mjs#build` writes as many
+as it is asked for from other seeds; a test reads those from the folder
+`TRACKERKIT_STORE_SNAPSHOT_FIXTURES` names (`Store/JSStoreSnapshotFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-snapshot.json` | `did`: the account of every case. `cases`: `text`, what localStorage held (`null`: no key; texts that are not JSON, values that are no object, each slice falsy, truthy but no list, or a list of rows of every shape: with and without `uri`, `rkey`, `collection`, `$type`, `space`, in a space or not, null, a number; trackers by `substrate`, `kind`, `$type`, URI or nothing; the clock with keys missing and of other types; `known` of every kind, `Object.prototype`'s names among them); `paints`, whether `initTrackers` painted (status `ready`, else `loading`); `threw`, its message when it threw instead (a `TypeError` in `findSessionConflicts`: an entry list that is no list, or a null entry), which paints nothing; and when it painted, `persisted`, what `persist()` wrote then, parsed, and `known`, the store's `[...known]`. `preview`: the six variants of `preview-london-2026-10-18T2020.json` (the same `buildFixture` call), each painted with `known` added: `persist()` wrote the snapshot back as it was, with `known` as `knownAfter` (the exporter stops otherwise); `trackers`, `entries` and `checkinRecords` count what was painted, so a test knows it reads the same snapshot. | 02 §5.21: `SnapshotTests` |
