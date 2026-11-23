@@ -742,11 +742,14 @@ chains run side by side: the network and services (3a to 3g, 3r), the
 store (3h to 3q), and what is left of Phase 2, which the later store units
 wait for.
 
-- [ ] **3a** (K3.1) the net primitives and the BFF client: `AppConfig`,
+- [x] **3a** (K3.1) the net primitives and the BFF client: `AppConfig`,
   the rest of `HTTPTransport` and `XRPCError`, `CallbackQuery`,
   `BFFModels`, `SessionTokenStore`, `BFFClient`, `RepoAgent`, `XRPCAgent`,
   `AtprotoOutputs`, and the test doubles `MockTransport` and
   `FakeRepoAgent`. After 2w.
+  Done 2026-11-23 on Linux: 1332 tests pass with no build warnings; the
+  `BFFClientTests` and `CallbackQueryTests` suites passed, and the three
+  known issues are the test doubles' own self-tests.
 - [ ] **3b** (K3.1) the `AuthSession` state machine over the
   `WebAuthenticator` protocol. After 3a.
 - [ ] **3c** (K3.1) the public hosts and the AppView client: `HostSettings`,
