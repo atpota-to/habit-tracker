@@ -21,8 +21,13 @@ public enum LoadStatus: String, Codable, Sendable {
 /// `trackerUri` is the time tracker's URI (the timer record calls it
 /// `tracker`, `TimerValue`). `startedAt` is the ISO instant the clock
 /// started, kept as written: two stops of one clock are matched by it.
-/// The JS holds `null` for no category and no note; here that is nil, and
-/// a nil is left out when the clock is written.
+///
+/// The JS holds `null` for no category and no note; here that is nil. A
+/// clock is written with all four keys, a nil as `null`, because every
+/// clock the store makes has them (`category ?? null`, `note ?? null`) and
+/// the snapshot and the account's export write the clock as it is held:
+/// through `Codable`, or as `json` where a document is built by hand. A
+/// clock with either key missing is still read.
 public struct RunningClock: Codable, Sendable, Hashable {
     public var trackerUri: String
     public var startedAt: String
@@ -34,6 +39,25 @@ public struct RunningClock: Codable, Sendable, Hashable {
         self.startedAt = startedAt
         self.category = category
         self.note = note
+    }
+
+    /// The clock as the JS holds it, for a document that is built as JSON
+    /// and not through `Codable` (the snapshot, the account's export): all
+    /// four keys, a nil as `null`. `encode(to:)` writes the same object.
+    public var json: JSONObject {
+        [
+            "trackerUri": .string(trackerUri), "startedAt": .string(startedAt),
+            "category": category.map(JSONValue.string) ?? .null, "note": note.map(JSONValue.string) ?? .null,
+        ]
+    }
+
+    // The synthesized form would leave a nil's key out.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(trackerUri, forKey: .trackerUri)
+        try container.encode(startedAt, forKey: .startedAt)
+        try container.encode(category, forKey: .category)
+        try container.encode(note, forKey: .note)
     }
 }
 

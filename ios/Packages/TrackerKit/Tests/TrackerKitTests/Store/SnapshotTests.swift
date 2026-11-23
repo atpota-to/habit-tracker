@@ -64,14 +64,69 @@ import TrackerKit
     @Test func aClockWithNoCategoryOrNote() throws {
         let bare = RunningClock(trackerUri: "at://did:plc:me/to.atpota.tracker.time/3kread", startedAt: "2026-10-18T19:00:00.000Z")
         #expect(bare.category == nil && bare.note == nil)
-        // startClock writes `category ?? null` and `note ?? null`; a snapshot from before either existed has neither key.
+        // startClock writes `category ?? null` and `note ?? null`; a clock with neither key reads the same.
         let nulls = #"{"trackerUri":"at://did:plc:me/to.atpota.tracker.time/3kread","startedAt":"2026-10-18T19:00:00.000Z","category":null,"note":null}"#
         let absent = #"{"trackerUri":"at://did:plc:me/to.atpota.tracker.time/3kread","startedAt":"2026-10-18T19:00:00.000Z"}"#
         #expect(try JSONDecoder().decode(RunningClock.self, from: Data(nulls.utf8)) == bare)
         #expect(try JSONDecoder().decode(RunningClock.self, from: Data(absent.utf8)) == bare)
-        // Written back under the JS's keys, a nil left out.
+        // Written back as the JS holds it: all four keys, the two that are nil as null.
         let written = try TrackerJSON.decode(JSONEncoder().encode(bare))
-        #expect(written == ["trackerUri": "at://did:plc:me/to.atpota.tracker.time/3kread", "startedAt": "2026-10-18T19:00:00.000Z"])
+        #expect(written == [
+            "trackerUri": "at://did:plc:me/to.atpota.tracker.time/3kread", "startedAt": "2026-10-18T19:00:00.000Z", "category": .null, "note": .null,
+        ])
+        #expect(try TrackerJSON.decode(TrackerJSON.encoder.encode(bare)) == TrackerJSON.decode(Data(nulls.utf8)))
+        // And the same object where a document is built by hand (05's export).
+        #expect(bare.json == ["trackerUri": "at://did:plc:me/to.atpota.tracker.time/3kread", "startedAt": "2026-10-18T19:00:00.000Z", "category": .null, "note": .null])
+        #expect(bare.json.count == 4)
+        // One of the two is enough to be written as null.
+        var noted = bare
+        noted.note = "Chapter 4"
+        #expect(try TrackerJSON.decode(JSONEncoder().encode(noted)).objectValue?["category"] == .null)
+        #expect(try TrackerJSON.decode(JSONEncoder().encode(noted)).objectValue?["note"] == "Chapter 4")
+        #expect(noted.json["category"] == .null && noted.json["note"] == "Chapter 4")
+    }
+
+    private struct ClocksFixture: Decodable {
+        var clocks: Clocks
+
+        struct Clocks: Decodable { var steps: [Step] }
+        struct Step: Decodable { var how: String; var clock: JSONValue }
+    }
+
+    /// Every clock trackerStore.js left in its snapshot (`js-value-types.json`):
+    /// started with and without a category and a note, changed, put back,
+    /// and read from the timer record another device left. Read, each holds
+    /// the JS's four values; written, through either coder or as `json`, it
+    /// is the JS's object key for key, which is also what
+    /// exportData.js#exportDocument writes.
+    @Test func aClockIsReadAndWrittenAsTheStoreHoldsIt() throws {
+        let steps = try JSCoreFixture.load("js-value-types", as: ClocksFixture.self).clocks.steps
+        #expect(steps.count == 20)
+        var wrong: [String] = []
+        for (n, step) in steps.enumerated() {
+            let row = "\(n) \(step.how)"
+            guard let js = step.clock.objectValue, let trackerUri = js["trackerUri"]?.stringValue, let startedAt = js["startedAt"]?.stringValue else {
+                wrong.append("\(row): the JS clock has no tracker or start")
+                continue
+            }
+            // The JS writes all four keys, a missing category or note as null.
+            if Set(js.keys) != ["trackerUri", "startedAt", "category", "note"] { wrong.append("\(row): the JS clock's keys are \(js.keys.sorted())") }
+            let clock = try JSONDecoder().decode(RunningClock.self, from: TrackerJSON.encode(step.clock))
+            let want = RunningClock(trackerUri: trackerUri, startedAt: startedAt, category: js["category"]?.stringValue, note: js["note"]?.stringValue)
+            if clock != want { wrong.append("\(row): read \(clock), JS \(want)") }
+            if clock.json != js { wrong.append("\(row): json is \(clock.json), JS \(js)") }
+            for (name, encoder) in [("JSONEncoder", JSONEncoder()), ("TrackerJSON.encoder", TrackerJSON.encoder)] {
+                let written = try TrackerJSON.decode(encoder.encode(clock))
+                if written != step.clock {
+                    wrong.append("\(row): \(name) wrote \(String(decoding: try TrackerJSON.encode(written), as: UTF8.self)), JS \(String(decoding: try TrackerJSON.encode(step.clock), as: UTF8.self))")
+                }
+            }
+        }
+        #expect(wrong.isEmpty, "\(wrong.count) of \(steps.count) clocks differ:\n\(wrong.prefix(6).joined(separator: "\n"))")
+        // The rows hold what the finding was about: a clock with no category, one with no note, one with neither.
+        let nulls = steps.map { (($0.clock.objectValue?["category"]).map(\.isNull) ?? false, ($0.clock.objectValue?["note"]).map(\.isNull) ?? false) }
+        #expect(nulls.contains { $0 == (true, true) } && nulls.contains { $0 == (true, false) } && nulls.contains { $0 == (false, true) }
+            && nulls.contains { $0 == (false, false) })
     }
 
     @Test func aWholeClockRoundTrips() throws {
