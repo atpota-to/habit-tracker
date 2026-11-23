@@ -517,8 +517,10 @@ units that do not wait for each other run side by side.
   Done 2026-11-23 on Linux: 611 tests pass with no build warnings; every
   fixture row was compared strictly, no target repeats a file name and the
   generated files are current.
-- [ ] **2b** (K2.2) 04 steps 5 to 10: `Metrics`, `Rollup`, `Analytics`,
+- [x] **2b** (K2.2) 04 steps 5 to 10: `Metrics`, `Rollup`, `Analytics`,
   `GameAnalytics`, `GoalEngine`, `Pace`, `GoalText`, `GoalForm`.
+  Done 2026-11-23 on Linux: 916 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
 - [ ] **2c** (K2.4) 04 steps 13 and 15 to 17: `Leveling`, `LevelText`,
   `Dataset`, `Journal`, `Cricket`, `Game`, `GameScorecard`, `GamePresets`.
 - [x] **2d** (K2.8) 06 steps 2 to 4: `RichText`, `AppLinks`, `Permalinks`,
