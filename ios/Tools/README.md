@@ -80,6 +80,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
 | `trackerkit-data/analytics.mjs` | `js-analytics-*.json`: what the web's `metrics.js` and `analytics.js` answer: every function of `metrics.js` over lists of `{ date, value }` and over tracker records, the chart series, bars and calendar of `analytics.js`, its readers of whole entries, the rollup parser and evaluator, the game helpers, and both modules over two whole accounts; the date-reading files in three time zones |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
+| `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -154,6 +155,21 @@ reaches the day after one a zone skipped whole (Pacific/Apia, 31 December
 JS reads the clock itself the clock is pinned (`atClock`). It exports its
 `builders`, each taking a `scale`, for a comparison too large to commit
 (`Fixtures/README.md`).
+
+`goals.mjs` stops when `goals.js`, `goalForm.js`, `goalText.js` or `pace.js`
+exports a name it does not read. Like `analytics.mjs` it only asks what the
+Swift port is meant to answer as the JS does, and stops on an input that is
+not one: a number entry that holds no number where the goal engine reads it
+through `metrics.js`, a dataset goal's key that is not a string and still
+matches a field, a word looked up in a table that names a member of
+`Object.prototype` (a frequency of `constructor`), a deadline that is a date
+to V8 in a form `JSDate.parse` does not read, a record the JS throws on.
+A streak whose walk would reach the day after one a zone skipped is read by
+the week, as in `analytics.mjs`. `trackerSettings.js#goalScaleOf` and the
+unit of `goalMeasure` are read beside the goal words, since `GoalText` ports
+them (04 §2.10.5). It exports its `builders`, each taking a `scale`, for a
+comparison too large to commit (`Fixtures/README.md`); the en-GB words are
+built with `LC_ALL=en_GB.UTF-8`.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles

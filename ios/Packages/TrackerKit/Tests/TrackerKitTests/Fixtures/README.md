@@ -197,6 +197,58 @@ larger `scale` (the zone builders in a process whose `TZ` is the zone) and
 writes the JSON to such a folder gives the same tests tens of thousands of
 rows. Nothing of it is committed.
 
+## The web's goals, goal words, goal form and pace (`js-goals-*.json`)
+
+Written by `ios/Tools/trackerkit-data/goals.mjs` for `Util/Goals`
+(`GoalEngine`, `GoalText`, `GoalForm`) and `Util/Pace` (04 §2.6, §2.9, §2.10,
+§2.15, §5.8, §5.14, §5.15): each row is an input and what the web's own
+`goals.js`, `goalText.js`, `goalForm.js` or `pace.js` made of it, and a Swift
+suite runs every row. The inputs are the specs' vectors, the check scripts'
+rows, lists of awkward cases and draws from a seeded generator, so the files
+are stable; they change only when one of those four modules, `metrics.js`,
+`analytics.js`, `scale.js`, `duration.js`, `dates.js`, `format.js`,
+`constants/kinds.js` or `trackerSettings.js` does (the zone files also with
+Node's time zone database, the words of a date with the Node version, and
+`js-goals-accounts.json` with the two accounts it reads). The exporter stops
+when one of the four modules exports a name it does not read.
+
+A number is spelled as in the `js-analytics-*` files: itself when it is a
+whole number JSON holds exactly, else the 16 hex digits of its bits. An
+instant is whole milliseconds since 1970. Each file's `about` says what its
+rows hold. A row is only ever an input the Swift port is meant to answer as
+the JS does; where the port is narrower on purpose the input is left out and
+the exporter stops if one slips in (a number entry that holds no number
+where the engine reads it through `metrics.js`; a date that is not a string,
+or a day key V8 reads and is not `YYYY-MM-DD`; a dataset goal's key that is
+not a string and matches a definition; a frequency, period, aggregation or
+input method that names a member of `Object.prototype`; a deadline that is a
+date to V8 in a form `JSDate.parse` does not read; a record the JS throws
+on), and so is what the JS never answers (a streak whose walk reaches the day
+after one a zone skipped). The hand-written tests beside each suite say what
+Swift answers there (04 §2.6.9).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-goals-status-<zone>.json` | One per zone, built with `TZ` set to it: `deriveGoalStatus(tracker, entries, { now })` as its eleven fields, over a table of trackers (`trackers`: a substrate and a record value) and lists of entries (`lists`), each case naming one of each and a moment. Every goal type on every substrate (number, time, list, dataset, game, project, and one this app does not know), with every aggregation, cadence, scope, period and basis, and with what a record should not hold where each is read (a frequency of `5`, a target of `" 7 "`, a scale of `"2"`, a unit of `[]`); trackers with no goal and with a type that is not one; entries not loaded; a tracker that is missing. `tz` and `offsets` are as in `js-core-date-<zone>.json`. Zones: `london` (the fullest: every row of 04 §5.8, and a number tracker's last value of every kind under no goal and under a range), `santiago` (midnight is skipped), `apia` (30 December 2011 never happened). | `GoalEngineTests` |
+| `js-goals-pace-<zone>.json` | The same zones: `pace.js`. `days`: `daysBetween` of two instants. `target`: `targetPace`, a date given as an instant, as an ISO string in each form `JSDate.parse` reads, as text that is no date, or not at all. `tracker`: `targetPaceForTracker` of record values with every kind of goal and date. `project`: `projectPace`. | `PaceTests` |
+| `js-goals-words.json` | `goalText.js` in London and en-US. `trackers`: for a tracker, at a moment, `goalClause`, `specLine` with and without the goal, `goalWords` and `paceWords` of its own goal, `trackerSettings.js#goalScaleOf` and the unit of `goalMeasure`. `given`: `goalWords` and `paceWords` for a goal that is handed in (`null`: no goal). `lines`: `goalLine(goal, scale, substrate)`. `runOut`: a due date against a moment. `inputWords`: `INPUT_WORDS` whole. `readTarget`: four calls. | `GoalTextTests` |
+| `js-goals-words-gb.json` | The rows of `trackers` and `given` that word a date (`due 31 Oct`, `by 31 Oct`) or group a number, built with `LC_ALL=en_GB.UTF-8`. | `GoalTextTests` |
+| `js-goals-form.json` | `goalForm.js`, whole: `PER_DAY`, `GOAL_KIND_WORDS` and `GOAL_FORM_OPTIONS`; `goalKindsFor`, `reachAggFor` and `defaultAgg` for every substrate and input method; `resolveBinding`, `bindingOptions` and `bindingId` over three lists of fields and rollups; `goalContext` with `goalFormSignature`; `goalFormFrom` of stored goals as the form's sixteen fields; `goalFromForm` of forms a person might type, each with `goalTargetSpan` and `goalFormPace`; `goalFormDuration`. London, en-US. | `GoalFormTests` |
+| `js-goals-accounts.json` | All four modules over two whole accounts, by tracker URI, at each account's own moment: `models` is `models-fixture.json`, `preview` the `artboard` and `dashboards` variants of `preview-london-2026-10-18T2020.json`. The inputs are read from those files; this one holds the answers: the status with entries and without, the goal clause, both spec lines, the goal words, the pace words, the goal line, the goal's scale and unit, and `targetPaceForTracker` at the status's own reading. | `GoalEngineTests`, `GoalTextTests`, `PaceTests` |
+
+The words of a date (`due …`, `by …`) are compared loosely where they are not
+the same, and a row near a date where the machine's time zone database
+differs from Node's is a warning, both as for `js-core-date-<zone>.json`.
+
+**A larger run.** The committed files are the exporter at scale 1. The
+suites read a fixture from the folder the environment variable
+`TRACKERKIT_GOALS_FIXTURES` names, when it is set and holds the file
+(`JSGoalsFixture.load`), and then print how many comparisons each made.
+`goals.mjs` exports its `builders`; a script that calls each with a larger
+`scale` (the zone builders in a process whose `TZ` is the zone, the en-GB
+words with `LC_ALL=en_GB.UTF-8`) and writes the JSON to such a folder gives
+the same tests tens of thousands of rows. Nothing of it is committed.
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
