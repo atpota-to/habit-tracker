@@ -11,8 +11,8 @@ node ios/Tools/export-trackerkit-data.mjs
 node ios/Tools/export-trackerkit-data.mjs --check   # exit 1 if a file here is missing, stale or not the tool's
 ```
 
-Run it after any change under `src/constants/`, `src/utils/` or
-`scripts/preview/`, or to the fixture at the top of
+Run it after any change under `lexicons/`, `src/constants/`, `src/utils/`
+or `scripts/preview/`, or to the fixture at the top of
 `scripts/check-tracker-models.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
@@ -125,17 +125,22 @@ argument the JS was not given is a key left out (a scale `s`). Each file's
 | `js-ids-scale.json` | `scale.js`. `clampNumber` and `clampJSON`: what a scale clamps to (read through `toStored(1, s)`). `rows`: `toStored`, `fromStored` and `formatStored` of `(x, s)` as `stored`, `real` and `text`. `ints`: `formatStored(i, s)` of a whole number. `coerced`: the same three for a value `v` that is not a number, with `x` = `Number(v)`. | `ScaleTests` (`coerced` also checks `jsNumber`: `jsNumber(v)` is `x`) |
 | `js-ids-space.json` | `spaceUri.js`: `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri` and `shortSpaceLabel` of 700 whole and broken URIs (`uris`), `buildSpaceUri` and `buildSpaceRecordUri` (`build`, `buildRecord`), and `sameRepo` over two records' `space` (`sameRepo`; in `absent` the first record is `undefined`). `uriPairs`: `sameRepo` handed a tracker's URI and a challenge's, as `NewChallenge.jsx` hands them (`uris`, true for every pair, since a string has no `space`), beside the answer for the two records (`records`). | `SpaceURITests` |
 
-## JSON itself, the web's registry and its enums (`js-json.json`, `js-model-*.json`)
+## JSON itself, the web's registry, its enums and its records (`js-json.json`, `js-model-*.json`)
 
-Written by `ios/Tools/trackerkit-data/json.mjs`, `registry.mjs` and
-`enums.mjs` for `Model/JSON/` (`TrackerJSON`, `OrderedJSON`; 00 §3.1 and
-§3.1b), `Model/Collections.swift`, `Util/AtURI.swift`, `Model/Enums.swift`
-and `Model/Defs/EntryDefs.swift`.
+Written by `ios/Tools/trackerkit-data/json.mjs`, `registry.mjs`, `enums.mjs`
+and `records.mjs` for `Model/JSON/` (`TrackerJSON`, `OrderedJSON`; 00 §3.1
+and §3.1b), `Model/Collections.swift`, `Util/AtURI.swift`,
+`Model/Enums.swift`, `Model/Defs/EntryDefs.swift` and the record lenses of
+`Model/Records/`.
 
-The enums a lexicon declares are not in a fixture: `EnumsTests` and
-`DefLensTests` read `lexicons/*.json` where they are (00 C-51).
-`js-model-enums.json` holds what the lexicons cannot say: the web's own
-lists.
+The enums and the properties a lexicon declares are not in a fixture:
+`EnumsTests`, `DefLensTests`, `RecordLensTests` and `LexiconFixtureTests`
+read `lexicons/*.json` where they are (00 C-51). `js-model-enums.json` holds
+what the lexicons cannot say: the web's own lists. `js-model-records.json`
+holds a record made from each record lexicon (one with every declared key
+set, so a test can ask each lens for each key), the keys the web writes
+beyond the lexicons, and how the web reads a key that is missing or holds
+something else.
 
 In `js-json.json` a JSON text is a string (`text`), so its key order, its
 spacing and the way it writes each number reach the Swift side untouched. A
@@ -149,3 +154,4 @@ so the file is stable; the answers are the engine's (Node 22).
 | `js-json.json` | `parse`: is `text` JSON (`ok`), and if so `JSON.stringify` of what `JSON.parse` made of it: `compact`, `two` with two spaces (not on every row) and `sorted`, with each object's keys put in again in sorted order. A `lone` row's text makes half a surrogate pair by an escape, which a Swift `String` cannot hold: its three answers are of the value with each half replaced by U+FFFD. An `equivalentKeys` row has an object with two keys that are one `String` to Swift (`"é"` and `"e"` + U+0301). `numbers`: the double `JSON.parse` reads each of about 630 spellings as (`x`), and the whole number the text spells exactly where 64 bits hold it (`i`; worked out from the text with BigInt, since the engine only has the double). `indents`: `JSON.stringify(JSON.parse(text), null, n)` for `n` from -1 to 100. `doubles`: `JSON.stringify(x)`, NaN, the infinities and -0 included. `wholes`: `JSON.stringify(Number(i))`, the digits JS writes for a whole number past 2^53. | `OrderedJSONTests`, `JSONValueTests` |
 | `js-model-registry.json` | `trackerService.js`: `ns` (`NS`), `collections` (`TRACKER_COLLECTIONS`, in its own key order) and `substrates` (`TRACKER_SUBSTRATES`); `buildAtUri`: `buildAtUri(...a)`. `publicCollection`: what the expression in `folders.js#collectionOf` reads as the collection of a URI (`c`), for whole and broken URIs; `uri` is `null` for a value that is not a string. That function is private to `folders.js`, so the exporter takes its expression from the file's text and checks it against `isChallengeUri`. | `CollectionsTests`, `AtURITests` |
 | `js-model-enums.json` | The web's lists, each in the JS's order: `substrateOrder` (`SUBSTRATE_ORDER`), `inputMethods` (`INPUT_METHODS`, by substrate), `inputMethodMeta` (the keys of `INPUT_METHOD_META`), `goalTypes` (`GOAL_TYPES`), `destinations` (`DESTINATION`), `widgetTypes`, `widgetPeriods`, `widgetStats` and `widgetAggregations` (`charts.js`), `engagementModes`, `scheduleKinds`. Where the JS has no list of its own, the values its tables hold, each once, in the order first met: `goalsOffered` (`GOALS_FOR_INPUT`), `reachAggs` (`REACH_AGG_FOR_INPUT`), `shareTriggers` (`shareTriggers.js#TRIGGERS`), `widgetBases` (the `basis` `charts.js#widgetConfig` writes for each of `datasetSources`). `activeGoal`: `kinds.js#hasActiveGoal({ value })` for a tracker's `value` with every kind of thing where its goal and the goal's type are. `blobCid`: `images.js#imageCid({ image: blob })` as `cid`, for whole and broken blobs, where the answer is `null` or the text the ref holds. `coerced`: the blobs whose `ref` is truthy and is no CID, with what the JS made of each (`js`: `[object Object]`, a number); `BlobRef.cid` is nil for these. | `EnumsTests`, `DefLensTests` |
+| `js-model-records.json` | `records`: for each of the 23 record lexicons (`id`), a `record` with every key its lexicon declares set, in the record and in every object inside it. Each value is made from the property's type, format, enum and bounds (an enum's last value, a boolean the default would not give, numbers that differ from key to key), so the file follows `lexicons/*.json` and nothing else; `beyond` lists, as paths, the keys the web writes that no lexicon declares (01 §2.10): `share` and `share.trigger`, `template.icon` (`challenge.js#buildTemplate`), `config.basis` and `config.fieldKey` (`charts.js#widgetConfig`), `autoShareEnabled`, and the `type` of a Quick Log item (that record's `quickLog` is `quicklog.js#normalizeQuickLog`'s). `templateKeys`: `challenge.js` `TEMPLATE_KEYS`. `quickLog`: `normalizeQuickLog(stored)` as `items` and `removed`, for whole and broken layouts (01 §6.13 test 8 first); `quickLogWholes`, the same for a layout that is not an object; `quickLogCoerced`, the same where a `tap` is not a string, which the JS keeps as it is. `widgetConfigs`: `charts.js#widgetConfig(args)` for every chart type, of a plain tracker and of a dataset's rows, field and rollup. `templates`: `challenge.js#buildTemplate({ tracker: { value } })`. `engagement`: `engagement.js#effectiveEngagement({ value })`. `resultMode`: `game.js#resultModeOf({ value })` where it is one of the three modes, and `resultModeCoerced` where the JS handed back anything else (`js`). `schedules`: `checkin.js#normalizeSchedule(schedule)`; a row with no `schedule` is the call with `undefined`. `preferences`: `youSettings.js#defaultVisibilityOf`, `engagementOf` and `showStreakOf` of `value`, and the three readings the web has inline, which the exporter repeats after checking the source still holds them: `haptics` and `theme` (`PreferencesSync.jsx`), `autoShare` (`trackerStore.js#isAutoShareEnabled`). `entrySubstrate`: `feedItem.js`'s `ev.trackerKind \|\| 'number'` where it is a substrate, and `entrySubstrateCoerced` where it is anything else. | `RecordLensTests`, `LensRoundTripTests` (01 §6.13 test 14) |

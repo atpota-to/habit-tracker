@@ -28,9 +28,10 @@ It writes the JSON the Swift package reads, so none of it is typed by hand
 | `ios/Tracker/Resources/Preview/fixture-snapshot.json` | `scripts/preview/fixture.mjs` |
 
 **Run it** before the package's first build (the manifest declares both
-resource folders), and after changing anything under `src/constants/`,
-`src/utils/` or `scripts/preview/`, or the fixture at the top of
-`scripts/check-tracker-models.mjs`. `--check` says whether anything moved.
+resource folders), and after changing anything under `lexicons/`,
+`src/constants/`, `src/utils/` or `scripts/preview/`, or the fixture at the
+top of `scripts/check-tracker-models.mjs`. `--check` says whether anything
+moved.
 Commit what changes with the JS change that caused it.
 
 A second run changes nothing. Each output is built in its own zone and locale
@@ -70,6 +71,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/json.mjs` | `js-json.json`: what `JSON.parse` and `JSON.stringify` answer for whole and broken JSON texts, for each way of writing a number, and at each indent |
 | `trackerkit-data/registry.mjs` | `js-model-registry.json`: `trackerService.js`'s `NS`, `TRACKER_COLLECTIONS`, `TRACKER_SUBSTRATES` and `buildAtUri`, and the collection `folders.js` reads out of a public record URI |
 | `trackerkit-data/enums.mjs` | `js-model-enums.json`: the lists the web has for the enums no lexicon declares (`GOAL_TYPES`, `REACH_AGG_FOR_INPUT`, the share triggers, `DESTINATION`, a chart's types and what it draws of a dataset) and the ones it keeps beside a lexicon's, `kinds.js#hasActiveGoal` of whole and broken goals, and `images.js#imageCid` of whole and broken blobs |
+| `trackerkit-data/records.mjs` | `js-model-records.json`: a record with every declared key set for each of the 23 record lexicons, made from `lexicons/*.json` itself, with the keys the web writes beyond the lexicons (`quicklog.js`, `charts.js`, `challenge.js`, `shareTriggers.js`), and how the web reads a key that is missing or holds something else (`engagement.js`, `game.js`, `checkin.js`, `youSettings.js`, and three readings it has inline) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
