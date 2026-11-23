@@ -172,8 +172,12 @@ public enum A11yText {
     /// Section.jsx#Action: an action's name gets its section's title, "See
     /// all, Groups and challenges", unless its own words already hold the
     /// title whatever the case ("All settings" under Settings).
+    ///
+    /// The case is taken off as `toLowerCase()` takes it (`JSText.lowercased`),
+    /// so a capital sigma that ends a word matches "ς" and not "σ": "ΟΔΟΣ
+    /// ΑΛΦΑ" already holds the title "οδος".
     public static func sectionActionName(label: String, title: String?) -> String {
-        guard let title, !title.isEmpty, !includes(label.lowercased(), title.lowercased()) else { return label }
+        guard let title, !title.isEmpty, !includes(JSText.lowercased(label), JSText.lowercased(title)) else { return label }
         return "\(label), \(title)"
     }
 

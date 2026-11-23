@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import TrackerKit
+import TrackerKit
 
 /// 10 §13 "Geometry and values": `StepValue`, the rounding, clamping and
 /// reading of a typed figure that AmountInput, CountInput and Stepper share.
@@ -95,6 +95,9 @@ import Testing
         #expect(StepValue.parseDecimal(".5") == 0.5)
         #expect(StepValue.parseDecimal("1,5") == 1.5)
         #expect(StepValue.parseDecimal("1,5,3") == nil)
+        // It is Number(): an exponent and a hex figure are numbers too.
+        #expect(StepValue.parseDecimal("1e3") == 1000)
+        #expect(StepValue.parseDecimal("0x10") == 16)
         #expect(StepValue.parseDecimal("") == nil)
         #expect(StepValue.parseDecimal("   ") == nil)
         #expect(StepValue.parseDecimal(" 12 ") == 12)
@@ -122,21 +125,6 @@ import Testing
         #expect(StepValue.filterTyped("1.5 km", step: 0.5) == "1.5")
         #expect(StepValue.filterTyped("-7,25", step: 0.01) == "7,25")
         #expect(StepValue.filterTyped("٣4", step: 1) == "4")
-    }
-
-    @Test func mathMaxAndMinAreJavaScripts() {
-        #expect(jsMathMax(1, 2) == 2)
-        #expect(jsMathMin(1, 2) == 1)
-        #expect(jsMathMax(.nan, 2).isNaN)
-        #expect(jsMathMax(2, .nan).isNaN)
-        #expect(jsMathMin(.nan, 2).isNaN)
-        #expect(jsMathMin(2, .nan).isNaN)
-        #expect(jsMathMax(-0.0, 0.0).sign == .plus)
-        #expect(jsMathMax(0.0, -0.0).sign == .plus)
-        #expect(jsMathMin(-0.0, 0.0).sign == .minus)
-        #expect(jsMathMin(0.0, -0.0).sign == .minus)
-        #expect(jsMathMax(-.infinity, .infinity) == .infinity)
-        #expect(jsMathMin(-.infinity, .infinity) == -.infinity)
     }
 
     // MARK: Against the web's three inputs

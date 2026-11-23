@@ -74,7 +74,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/registry.mjs` | `js-model-registry.json`: `trackerService.js`'s `NS`, `TRACKER_COLLECTIONS`, `TRACKER_SUBSTRATES` and `buildAtUri`, and the collection `folders.js` reads out of a public record URI |
 | `trackerkit-data/enums.mjs` | `js-model-enums.json`: the lists the web has for the enums no lexicon declares (`GOAL_TYPES`, `REACH_AGG_FOR_INPUT`, the share triggers, `DESTINATION`, a chart's types and what it draws of a dataset) and the ones it keeps beside a lexicon's, `kinds.js#hasActiveGoal` of whole and broken goals, and `images.js#imageCid` of whole and broken blobs |
 | `trackerkit-data/records.mjs` | `js-model-records.json`: a record with every declared key set for each of the 23 record lexicons, made from `lexicons/*.json` itself, with the keys the web writes beyond the lexicons (`quicklog.js`, `charts.js`, `challenge.js`, `shareTriggers.js`), and how the web reads a key that is missing or holds something else (`engagement.js`, `game.js`, `checkin.js`, `youSettings.js`, and three readings it has inline) |
-| `trackerkit-data/design-pure.mjs` | `js-design-*.json`: what the web's own primitives answer for the design system's pure half (10 §13). `js-design-metrics.json`: the radius, space, size, layer and motion tokens of `src/ui/tokens.css`. `js-design-step.json`: the rounding, clamping, printing and reading of a typed figure in `Stepper.jsx`, `AmountInput.jsx` and `CountInput.jsx`. `js-design-charts.json`: what `src/ui/charts/*.jsx` and `Progress.jsx` draw and say for plain numbers. `js-design-text.json`: the words the primitives compose (initials, the clock, counts, badges, names, ordinals, the ledger's hidden words) and their default words |
+| `trackerkit-data/design-pure.mjs` | `js-design-*.json`: what the web's own primitives answer for the design system's pure half (10 §13). `js-design-metrics.json`: the radius, space, size, layer and motion tokens of `src/ui/tokens.css`. `js-design-step.json`: the rounding, clamping, printing and reading of a typed figure in `Stepper.jsx`, `AmountInput.jsx` and `CountInput.jsx`, and `Math.max` and `Math.min` of the pairs a clamp can meet. `js-design-charts.json`: what `src/ui/charts/*.jsx` and `Progress.jsx` draw and say for plain numbers. `js-design-text.json`: the words the primitives compose (initials, the clock, counts, badges, names, ordinals, the ledger's hidden words), their default words, and `toLowerCase()` of the strings a Section's action is named through |
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
@@ -117,8 +117,13 @@ there, or if the three no longer agree where `StepValue` follows one rule,
 and it stops if a component no longer renders what a row reads (a name, a
 column for each value). The metrics are every declaration of five
 `/* @group */` blocks of `tokens.css`; one written a way the module does not
-read (a new unit, a `calc()`) stops it. It needs the root's `npm install`
-and nothing else.
+read (a new unit, a `calc()`) stops it. Two of its lists are the engine's
+own answers and not a primitive's: `mathMaxMin` (`Math.max` and `Math.min`,
+which `clamp` holds a value with), and `lower` with `finalSigma`
+(`toLowerCase()`, which a Section's action is named through, and which
+moves with the Unicode version Node carries, as `core.mjs`'s answers do). A double a component is handed is
+written as its bits, so the Swift suites build each input exactly. It needs
+the root's `npm install` and nothing else.
 
 `ids.mjs` gives `tid.js#generateTid` its clock and its random draw: each
 sequence imports its own copy of the module (a query string on the URL) with

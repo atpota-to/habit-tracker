@@ -3,9 +3,9 @@
 // and `clamp`, word for word, and read a typed figure the same way.
 //
 // Every step is the JS's, on the JS's own number primitives (`jsToFixed`,
-// `jsRound`, `Number(text)`), not on a platform formatter: the point of the
-// rounding is which side of a tie a double lands on, and `String(format:)`
-// answers that with the C library's rules.
+// `jsRound`, `jsMathMax`, `jsMathMin`, `Number(text)`), not on a platform
+// formatter: the point of the rounding is which side of a tie a double lands
+// on, and `String(format:)` answers that with the C library's rules.
 
 /// A value held to a step: rounded to it without float drift, clamped to a
 /// range, printed with the step's decimals, and read back from typed text.
@@ -165,22 +165,4 @@ public enum StepValue {
         let n = jsStringToNumber(String(scalars))
         return n.isFinite ? n : nil
     }
-}
-
-// MOVE(K1.1): belongs in Util/Core/JSNumber.swift, beside jsRound.
-
-/// JS `Math.max(a, b)`: NaN when either is NaN, and +0 over -0. Swift's
-/// `max` returns whichever argument a NaN is not compared out of, and either
-/// zero.
-func jsMathMax(_ a: Double, _ b: Double) -> Double {
-    if a.isNaN || b.isNaN { return .nan }
-    if a == b { return a.sign == .minus ? b : a }
-    return a > b ? a : b
-}
-
-/// JS `Math.min(a, b)`: NaN when either is NaN, and -0 under +0.
-func jsMathMin(_ a: Double, _ b: Double) -> Double {
-    if a.isNaN || b.isNaN { return .nan }
-    if a == b { return a.sign == .minus ? a : b }
-    return a < b ? a : b
 }

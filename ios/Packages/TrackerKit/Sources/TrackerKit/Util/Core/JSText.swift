@@ -1,8 +1,8 @@
 // JS string primitives (00 §3.10, 06 §2.0.1, 01 §3.12): what `trim`,
 // `/\s+/`, `.length`, `slice`, `lastIndexOf`, `Array.from`, a UTF-8 byte
-// count, `Intl.Segmenter` and `===` do to a string. A JS string is UTF-16
-// code units; a Swift `String` is Unicode scalars, so each function says
-// which unit it counts.
+// count, `Intl.Segmenter`, `toLowerCase` and `===` do to a string. A JS
+// string is UTF-16 code units; a Swift `String` is Unicode scalars, so each
+// function says which unit it counts.
 
 public enum JSText {
     /// ECMAScript WhiteSpace and LineTerminator: what `\s` matches and what
@@ -155,12 +155,66 @@ public enum JSText {
         return String(s[..<end])
     }
 
+    /// JS `String#toLowerCase()`: each code point's lower-case mapping, and a
+    /// capital sigma that ends a word as the final form "ς" (U+03C2), which
+    /// is the one rule of `toLowerCase` that looks at a letter's neighbours.
+    /// "ΟΔΟΣ" is "οδος", "ΟΔΟΣ ΑΛΦΑ" is "οδος αλφα" and "Σ" alone is "σ".
+    ///
+    /// Swift's `lowercased()` maps code point by code point and so writes
+    /// every capital sigma as "σ" (U+03C3): use this wherever the JS lowers
+    /// text a person typed before comparing or searching it. Like the JS it
+    /// reads no locale ("I" is "i" everywhere, never the Turkish "ı").
+    public static func lowercased(_ s: String) -> String {
+        let scalars = s.unicodeScalars
+        var out = String.UnicodeScalarView()
+        for index in scalars.indices {
+            let scalar = scalars[index]
+            if scalar == capitalSigma {
+                out.append(isFinalSigma(at: index, in: scalars) ? "\u{3C2}" : "\u{3C3}")
+            } else {
+                out.append(contentsOf: scalar.properties.lowercaseMapping.unicodeScalars)
+            }
+        }
+        return String(out)
+    }
+
     /// JS `a === b` on strings: the same code units. Swift's `==` calls
     /// "é" and "e" followed by U+0301 equal; JS does not. Use this where the JS keeps
     /// two spellings apart (a vocabulary's or a category list's dedupe,
     /// `includes`, a distribution's keys).
     public static func utf8Equal(_ a: String, _ b: String) -> Bool {
         a.utf8.elementsEqual(b.utf8)
+    }
+
+    // MARK: The final sigma
+
+    private static let capitalSigma: Unicode.Scalar = "\u{3A3}"
+
+    /// Unicode's Final_Sigma condition (SpecialCasing.txt) as ICU, and so
+    /// V8, applies it: the nearest character before the sigma that is not
+    /// case-ignorable is a cased letter, and the nearest one after it is not.
+    ///
+    /// A character that is both cased and case-ignorable (a modifier letter
+    /// such as "ʰ", the combining iota U+0345) is passed over like any other
+    /// case-ignorable one: "ʰΣ" is "ʰσ", and "aΣʰ" is "aςʰ".
+    private static func isFinalSigma(at index: String.UnicodeScalarView.Index, in scalars: String.UnicodeScalarView) -> Bool {
+        var before = index
+        var precededByCased = false
+        while before > scalars.startIndex {
+            before = scalars.index(before: before)
+            let properties = scalars[before].properties
+            if properties.isCaseIgnorable { continue }
+            precededByCased = properties.isCased
+            break
+        }
+        guard precededByCased else { return false }
+        var after = scalars.index(after: index)
+        while after < scalars.endIndex {
+            let properties = scalars[after].properties
+            if !properties.isCaseIgnorable { return !properties.isCased }
+            after = scalars.index(after: after)
+        }
+        return true
     }
 
     // MARK: Grapheme clusters

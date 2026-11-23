@@ -25,14 +25,22 @@
 // clock or Math.random.
 //
 // How values are spelled:
-// - in js-design-step.json a double is its 64 bits as 16 hex digits (exact,
-//   and it can be NaN, an infinity or -0);
-// - in js-design-charts.json a number a component was handed is a JSON
-//   number, and a number it drew is the text it wrote into the markup
-//   ("43.75" of `height:max(8px, 43.75%)`), which is how JS prints the
-//   double: the Swift side prints its own with jsNumberString and compares
-//   the two strings.
-// The Swift suites that read these are in Tests/TrackerKitTests/Design/.
+// - a double a function or a component is handed is its 64 bits as 16 hex
+//   digits (exact, and it can be NaN, an infinity or -0), so no test asks a
+//   JSON reader what a decimal means. That is every number of the step file,
+//   and in the charts and text files a chart's values, its scale, a pending
+//   amount, a baseline, a ring's value and target, a segment's value, a
+//   total and a clock's seconds;
+// - a whole number that counts or names something (an index, a day, a level,
+//   a length) is a JSON number, and so is a token of js-design-metrics.json,
+//   which is the short decimal tokens.css itself writes ("0.32", "220");
+// - in js-design-charts.json a number a component drew is the text it wrote
+//   into the markup ("43.75" of `height:max(8px, 43.75%)`), which is how JS
+//   prints the double: the Swift side prints its own with jsNumberString and
+//   compares the two strings.
+// The Swift suites that read these are in Tests/TrackerKitTests/Design/ (and
+// three lists are read by Util/Core's suites: `mathMaxMin` of the step file
+// by JSNumberTests, `lower` and `finalSigma` of the text file by JSTextTests).
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -65,6 +73,10 @@ const bitsOf = (x) => {
   view.setFloat64(0, x)
   return view.getBigUint64(0).toString(16).padStart(16, '0')
 }
+// A double a component is handed, as a fixture spells it: its bits. A prop
+// left out stays out, and null (no value that day) stays null.
+const num = (x) => (x === undefined || x === null ? x : bitsOf(x))
+const nums = (list) => list.map(num)
 
 /* ---- the web's primitives, rendered ----------------------------------------- */
 
@@ -414,14 +426,20 @@ async function stepFixture(fail) {
     printed((r.int(0, 5000) + r.pick([0, 0.5, 0.05, 0.005, 0.25, r.next()])) * r.pick([1, 0.1, step]), step, r.pick([null, 'km', 'kg', 'glasses', 'min']), r.pick([null, null, 'of 8']))
   }
 
+  // clamp holds a value with Math.max and Math.min, which are not Swift's
+  // max and min for a NaN or a zero: the engine's own answers for every pair.
+  const EDGES = [0, -0, 1, -1, 2, 0.5, -0.5, 5e-324, -5e-324, Number.MAX_VALUE, Infinity, -Infinity, NaN]
+  const mathMaxMin = EDGES.flatMap((a) => EDGES.map((b) => ({ a: bitsOf(a), b: bitsOf(b), max: bitsOf(Math.max(a, b)), min: bitsOf(Math.min(a, b)) })))
+
   return {
     about:
-      'Stepper.jsx, AmountInput.jsx and CountInput.jsx; a double is the 16 hex digits of its bits. decimals: decimalsOf(x). round: clamp(v) with the given step, min and max (null is no bound). parse: the number a typed draft s commits in Stepper and CountInput (n) and in AmountInput (amount), null where the field goes back. filter: what Stepper and CountInput keep of a keystroke for a whole step and for a decimal one. prints: the three rendered with value v, a step, a unit and (CountInput) a target: the figure, the value text, the nudge names and the Log label of Stepper and AmountInput (fixed, valueText, less, more, log) and of CountInput (count, countValueText, countLess, countMore, countLog, unitLine).',
+      'Stepper.jsx, AmountInput.jsx and CountInput.jsx; a double is the 16 hex digits of its bits. decimals: decimalsOf(x). round: clamp(v) with the given step, min and max (null is no bound). parse: the number a typed draft s commits in Stepper and CountInput (n) and in AmountInput (amount), null where the field goes back. filter: what Stepper and CountInput keep of a keystroke for a whole step and for a decimal one. prints: the three rendered with value v, a step, a unit and (CountInput) a target: the figure, the value text, the nudge names and the Log label of Stepper and AmountInput (fixed, valueText, less, more, log) and of CountInput (count, countValueText, countLess, countMore, countLog, unitLine). mathMaxMin: Math.max(a, b) and Math.min(a, b), which clamp holds a value with.',
     decimals,
     round: rounds,
     parse,
     filter,
     prints,
+    mathMaxMin,
   }
 }
 
@@ -452,7 +470,7 @@ async function chartsFixture(fail) {
     return { alt: root.children[0].attrs['aria-label'], cols, today }
   }
   const bars = []
-  const addBars = (p) => bars.push({ ...without(p), ...barsOf(p) })
+  const addBars = (p) => bars.push({ ...without({ ...p, values: nums(p.values), pending: p.pending === true ? true : num(p.pending), max: num(p.max) }), ...barsOf(p) })
   addBars({ values: [8, null, 0, 3.5, 2], labels: LETTERS.slice(0, 5) })
   addBars({ values: [6.2, 0, 3.1, 0, 4.8, 0, null], labels: LETTERS, longLabels: DAYS, pending: 5.9, max: 20 })
   addBars({ values: [6.2, 0, 3.1, 0, 4.8, 0, null], labels: LETTERS, longLabels: DAYS, pending: true })
@@ -474,6 +492,16 @@ async function chartsFixture(fail) {
   addBars({ values: [1e-12, 0, 5e-10] })
   addBars({ values: [5], max: 0 })
   addBars({ values: [5], max: -3 })
+  // What is no finite number, and -0: a chart is never handed one, and draws something all the same.
+  addBars({ values: [3, NaN, 2] })
+  addBars({ values: [NaN, NaN], pending: true })
+  addBars({ values: [3, Infinity, 2] })
+  addBars({ values: [3, -Infinity, -0, 0] })
+  addBars({ values: [3, 1], max: NaN })
+  addBars({ values: [3, 1], max: Infinity })
+  addBars({ values: [3, null], pending: NaN })
+  addBars({ values: [3, null], pending: Infinity })
+  addBars({ values: [-0, null], pending: -0 })
   for (let i = 0; i < 90; i++) {
     const n = r.pick([1, 2, 3, 5, 7, 7, 7, 14])
     const values = Array.from({ length: n }, () => (r.chance(0.25) ? null : r.chance(0.12) ? 0 : r.pick([r.int(1, 12), r.int(1, 400) / 10, r.int(1, 9999) / 100, r.next() * 30])))
@@ -505,7 +533,7 @@ async function chartsFixture(fail) {
     }
   }
   const lines = []
-  const addLine = (p) => lines.push({ ...without(p), ...lineOf(p) })
+  const addLine = (p) => lines.push({ ...without({ ...p, values: nums(p.values), min: num(p.min), max: num(p.max), baseline: num(p.baseline) }), ...lineOf(p) })
   addLine({ values: [3, null, 4, 5, null], pending: true, baseline: 3.3 })
   addLine({ values: [3, 4, 3, 4, 2, 4, null], labels: LETTERS, longLabels: DAYS, pending: true, baseline: 3.3 })
   addLine({ values: [3, 4, 3, 4, 2, 4, 4], longLabels: DAYS, pending: true })
@@ -520,6 +548,12 @@ async function chartsFixture(fail) {
   addLine({ values: [1, null, null, 5, 2, null, 3], baseline: 0 })
   addLine({ values: [1, 2, 3, 4, 5, 4, 3, 2, 1, 2, 3, 4, 5, null], pending: true })
   addLine({ values: [] })
+  addLine({ values: [3, NaN, 4] })
+  addLine({ values: [3, Infinity, -Infinity, 4] })
+  addLine({ values: [3, 4], min: NaN })
+  addLine({ values: [3, 4], max: Infinity })
+  addLine({ values: [3, null], pending: true, baseline: NaN })
+  addLine({ values: [-0, 3], min: -0, max: 5 })
   for (let i = 0; i < 90; i++) {
     const n = r.pick([1, 2, 3, 5, 7, 7, 7, 14, 30])
     const [min, max] = r.pick([[1, 5], [1, 5], [1, 5], [0, 10], [0, 100], [-5, 5], [1, 3], [0, 1]])
@@ -543,7 +577,7 @@ async function chartsFixture(fail) {
     return { alt: root.children[0].attrs['aria-label'], points: line ? line.attrs.points : null }
   }
   const trends = []
-  const addTrend = (p) => trends.push({ ...without(p), ...trendOf(p) })
+  const addTrend = (p) => trends.push({ ...without({ ...p, values: nums(p.values), min: num(p.min), max: num(p.max) }), ...trendOf(p) })
   addTrend({ values: [72, 71.8, null, 71.6, 71.4] })
   addTrend({ values: [null, null, 72, 71.8, null] })
   addTrend({ values: [70, 70, 70] })
@@ -556,6 +590,11 @@ async function chartsFixture(fail) {
   addTrend({ values: [1, 5], max: 1 })
   addTrend({ values: [3, 3], min: 3, max: 3 })
   addTrend({ values: [0.1, 0.2, 0.30000000000000004] })
+  addTrend({ values: [1, NaN, 3] })
+  addTrend({ values: [1, Infinity, 3] })
+  addTrend({ values: [1, 3], min: NaN })
+  addTrend({ values: [1, 2], max: Infinity })
+  addTrend({ values: [-0, 0, -0] })
   for (let i = 0; i < 60; i++) {
     const n = r.pick([2, 3, 7, 14, 30, 31])
     const base = r.pick([70, 0, 1000, 8.5])
@@ -577,10 +616,11 @@ async function chartsFixture(fail) {
     }
   }
   const rings = []
-  const addRing = (p) => rings.push({ ...without(p), ...ringOf(p) })
+  const addRing = (p) => rings.push({ ...without({ ...p, value: num(p.value), max: num(p.max) }), ...ringOf(p) })
   for (const p of [
     { value: 5, max: 8 }, { value: 5, max: 8, unit: 'glasses' }, { value: 0, max: 8 }, { value: 8, max: 8 }, { value: 11, max: 8 }, { value: -2, max: 8 }, { value: 2.5, max: 4 },
     { value: 5, max: 0 }, { value: 5, max: -1 }, { value: 0, max: 0 }, { value: 1, max: 3 }, { value: 0.1, max: 0.3 }, { value: 1e-9, max: 1 }, { value: 7.999999, max: 8, unit: '' }, {},
+    { value: NaN, max: 8 }, { value: 5, max: NaN }, { value: Infinity, max: 8 }, { value: 5, max: Infinity }, { value: Infinity, max: Infinity }, { value: -0, max: 8 },
   ]) addRing(p)
   for (let i = 0; i < 50; i++) addRing({ value: r.pick([r.int(0, 12), r.int(0, 120) / 10]), max: r.pick([8, 10, 3, 2.5, 100, r.int(1, 20)]), unit: r.pick([undefined, undefined, 'glasses', 'km']) })
 
@@ -633,12 +673,13 @@ async function chartsFixture(fail) {
     }
   }
   const hbars = []
-  const addHBar = (p) => hbars.push({ ...without(p), ...hbarOf(p) })
+  const addHBar = (p) => hbars.push({ ...without({ ...p, segments: p.segments.map((x) => ({ ...x, value: num(x.value) })), total: num(p.total) }), ...hbarOf(p) })
   const seg = (...values) => values.map((value, i) => ({ label: ['Fiction', 'Non-fiction', 'Articles', 'Poetry', 'Comics'][i], value }))
   for (const p of [
     { segments: seg(58, 30, 12) }, { segments: seg(145, 75, 30) }, { segments: seg(1, 1, 1) }, { segments: seg(1, 2) }, { segments: seg(0, 0) }, { segments: seg(5, 0, -2) },
     { segments: seg(5) }, { segments: [] }, { segments: seg(1, 2, 3), total: 12 }, { segments: seg(1, 2, 3), total: 0 }, { segments: seg(1, 2, 3), total: -6 }, { segments: seg(0.5, 0.125, 1e-9) },
     { segments: seg(1, 1, 1, 1, 1) }, { segments: seg(2.5, 1.5), total: 8 }, { segments: seg(1, 199) }, { segments: seg(1, 200) }, { segments: seg(3, 5) },
+    { segments: seg(NaN, 5) }, { segments: seg(Infinity, 5) }, { segments: seg(-Infinity, 5) }, { segments: seg(-0, 5) }, { segments: seg(1, 2), total: NaN }, { segments: seg(1, 2), total: Infinity }, { segments: seg(1e-200, 1e200) },
   ]) addHBar(p)
   for (let i = 0; i < 60; i++) {
     const values = Array.from({ length: r.int(1, 5) }, () => r.pick([0, r.int(1, 300), r.int(1, 3000) / 10, r.next() * 5]))
@@ -682,7 +723,7 @@ async function chartsFixture(fail) {
 
   return {
     about:
-      'What src/ui/charts/*.jsx and Progress.jsx render for plain props. Each row is the props a component was given (a key left out was not given) and what it drew. A number the component wrote is a string, as JS prints it. bars (MiniBars): alt, cols (bar and pending with pct of the plot height, pending pct null for the half outline, stub), today (the column whose letter is marked, null with no labels). pending in the props is true or an amount. line (MiniLine): alt, dots (x and y of 100, last), lines (each polyline\'s points), pendingAt, baselineY. trend (TrendLine): alt, points (null when no line is drawn). ring: alt, arc ("none", "full" or the dash array), centre. month (MonthGrid): alt, lead (blank cells), states. hbar: alt and grow of the stacked bar, widths (pct, null for no fill) of the same segments as rows. boxes (DayBoxes): alt. progress: valueText, now, of, drawn (each segment\'s state), count.',
+      'What src/ui/charts/*.jsx and Progress.jsx render for plain props. Each row is the props a component was given (a key left out was not given) and what it drew. A double it was given (a value, an end of its scale, a pending amount, a baseline, a segment\'s value, a total) is the 16 hex digits of its bits; an index, a day or a count is a number. A number the component wrote is a string, as JS prints it. bars (MiniBars): alt, cols (bar and pending with pct of the plot height, pending pct null for the half outline, stub), today (the column whose letter is marked, null with no labels). pending in the props is true or an amount. line (MiniLine): alt, dots (x and y of 100, last), lines (each polyline\'s points), pendingAt, baselineY. trend (TrendLine): alt, points (null when no line is drawn). ring: alt, arc ("none", "full" or the dash array), centre. month (MonthGrid): alt, lead (blank cells), states. hbar: alt and grow of the stacked bar, widths (pct, null for no fill) of the same segments as rows. boxes (DayBoxes): alt. progress: valueText, now, of, drawn (each segment\'s state), count.',
     bars,
     line: lines,
     trend: trends,
@@ -717,9 +758,9 @@ async function textFixture(fail) {
     const label = timer.attrs['aria-label']
     if (!label.startsWith('T, ')) fail(`ClockFace names its timer "${label}"`)
     if (textOf(timer) !== m.formatElapsed(s)) fail('ClockFace does not draw formatElapsed')
-    return { s, clock: m.formatElapsed(s), spoken: label.slice(3) }
+    return { s: num(s), clock: m.formatElapsed(s), spoken: label.slice(3) }
   }
-  const SECONDS = [0, 1, 2, 42, 59, 59.9, 60, 61, 119, 120, 600, 725, 3599, 3599.999, 3600, 3601, 3660, 3661, 3972, 7200, 7260, 7261, 36000, 86399, 86400, 90061, 359999, 360000, 1e7, -5, -0.5, 0.4, null]
+  const SECONDS = [0, 1, 2, 42, 59, 59.9, 60, 61, 119, 120, 600, 725, 3599, 3599.999, 3600, 3601, 3660, 3661, 3972, 7200, 7260, 7261, 36000, 86399, 86400, 90061, 359999, 360000, 1e7, -5, -0.5, 0.4, null, NaN, -0]
   const elapsed = SECONDS.map(clockOf)
   for (let i = 0; i < 60; i++) elapsed.push(clockOf(r.pick([r.int(0, 59), r.int(0, 3599), r.int(0, 86400), r.int(0, 400000), r.int(0, 86400) + r.next()])))
 
@@ -773,10 +814,65 @@ async function textFixture(fail) {
   })
 
   /* Section */
-  const sections = [
+  const sectionName = (label, title) => nameOf(need(dom('Section', { title: title ?? undefined, action: { label, href: '/x' } }), (n) => n.name === 'a', "a Section's action"))
+  const sectionPairs = [
     ['See all', 'Groups and challenges'], ['All settings', 'Settings'], ['See all', ''], ['See all', null], ['Edit', 'Settings'], ['SEE SETTINGS', 'settings'], ['Settings', 'All settings'],
     ['settings', 'SETTINGS'], ['See all', 'all'], ['Voir İstanbul', 'i̇stanbul'], ['STRASSE', 'straße'], ['Cafés', 'cafés'], ['éa', 'É'], ['', 'Title'], ['x', ' '], ['Edit goal', 'goal'],
-  ].map(([label, title]) => ({ label, title, name: nameOf(need(dom('Section', { title: title ?? undefined, action: { label, href: '/x' } }), (n) => n.name === 'a', "a Section's action")) }))
+    // toLowerCase() writes a capital sigma that ends a word as the final form (U+03C2), and any other as U+03C3.
+    ['ΟΔΟΣ ΑΛΦΑ', 'οδος'], ['ΟΔΟΣ ΑΛΦΑ', 'οδοσ'], ['ΟΔΟΣΑ', 'ΟΔΟΣ'], ['ΟΔΟΣΑ', 'οδοσ'], ['ΑΣ', 'ας'], ['ΑΣ', 'ασ'], ['Edit οδος', 'ΟΔΟΣ'], ['Edit οδοσ', 'ΟΔΟΣ'], ['ΟΔΟΣ', 'ΟΔΟΣ'],
+    ['\u038cλες οι ΟΔΟΙ', 'οδοι'], ['Σ', 'σ'], ['Σ', 'ς'], ['ΟΔΟΣ\u2019ΑΛΦΑ', 'οδοσ'], ['ΟΔΟΣ-ΑΛΦΑ', 'οδος'], ['ΟΔΟΣ.', 'οδος'], ['ΟΔΟΣ 1', 'οδος'], ['\u02b0Σ', 'σ'], ['aΣ\u02b0', 'ς'],
+  ]
+  // Draws: words that change with their case, most labels holding a re-cased copy of the title.
+  const sr = random(53)
+  const CASED = [
+    'ΟΔΟΣ', 'οδος', 'οδοσ', 'ΑΣ', 'ας', 'ασ', 'Σ', 'σ', 'ς', 'ΑΛΦΑ', 'See all', 'Settings', 'SETTINGS', 'Edit', '\u0130stanbul', 'i\u0307stanbul', 'STRASSE', 'stra\u00dfe', '\u1e9e', '\u212a',
+    '\u212b', '\u01c5', '\ufb01', 'Ω', '\u13a0', '\uab70', '\u1c90', '\u{10400}', '\u02b0', '\u0345', '\'', '\u2019', '.', ':', '\u00ad', '\u0301', '1', ' ', ' ', '-', 'a', '\u00c9', 'e\u0301',
+  ]
+  const cased = () => Array.from({ length: sr.int(1, 4) }, () => sr.pick(CASED)).join('')
+  for (let i = 0; i < 120; i++) {
+    const title = cased()
+    const label = sr.pick([() => cased(), () => cased() + title.toUpperCase(), () => title.toLowerCase() + cased(), () => sr.pick(CASED) + title + sr.pick(CASED), () => title.toUpperCase() + sr.pick(CASED)])()
+    sectionPairs.push([label, title])
+  }
+  const sections = sectionPairs.map(([label, title]) => ({ label, title, name: sectionName(label, title) }))
+
+  /* toLowerCase(), which a Section's action reads its title through: what JSText.lowercased follows. */
+  const LOWER = [
+    '', 'Hello World', 'ΟΔΟΣ', 'ΟΔΟΣ ΑΛΦΑ', 'ΟΔΟΣΑ', 'ΑΣ', 'Σ', 'ΣΣ', 'ΑΣΣ', 'ΣΑΣ', 'aΣ', 'aΣb', 'a.Σ', 'aΣ.b', 'aΣ. b', 'aΣ\u2019b', 'aΣ-b', 'aΣ:b', 'aΣ_b', 'aΣ1', '1Σ', '\u2170Σ', ' Σ', 'Σ ',
+    '\u02b0Σ', 'a\u02b0Σ', 'Σ\u02b0', 'aΣ\u02b0', 'aΣ\u02b0a', '\u0345Σ', 'a\u0345Σ', 'a\u00adΣ', 'aΣ\u00adb', 'a\u0301Σ', 'ΑΣ\u0301', 'ΑΣ\u0301Α', 'a\u200dΣ', 'a\u200bΣ', '\u00aaΣ', '\u1d2cΣ',
+    'a\u00b7Σ', '\u24b6Σ', '\u{1d400}Σ', 'ΑΣ\u{1d400}', '\u{1f642}Σ', 'aΣ\u{1f642}', '\u05d0Σ', 'aΣ\u05d0', '\u0130Σ', '\u0130', 'I', '\u0131', '\u0130stanbul', 'STRASSE', '\u1e9e', '\u00df',
+    '\u212a', '\u212b', 'Ω', '\u2126', '\u01c5', '\u01c4', '\u01c8', '\u1f88', '\u1ffc', '\u13a0', '\uab70', '\u1c90', '\u10a0', '\u{10400}', '\ufb01', '\u01c4emal', '\u00c9', 'E\u0301',
+    '\u038cΛΕΣ ΟΙ ΟΔΟ\u038a', 'Τ\u0388ΛΟΣ.', 'Τ\u0388ΛΟΣ, ΑΡΧ\u0389', '"Τ\u0388ΛΟΣ"', 'Τ\u0388ΛΟΣ!', 'x\u0000Σ', 'aΣ\u000a', 'aΣ\u3000b', '\uff21', 'Σ\u0301', 'ΣΑ', 'ΑΣΑ', '\u03f9Σ', '\u03daΣ',
+    'ΑΣ ΑΣ ΑΣ',
+  ]
+  const lr = random(59)
+  const GLYPHS = [
+    'Σ', 'Σ', 'Σ', 'Σ', 'σ', 'ς', 'Α', 'α', 'Ο', 'Δ', 'a', 'B', ' ', ' ', '.', '\'', '\u2019', ':', '-', '\u00ad', '\u0301', '\u0345', '\u02b0', '\u200d', '\u200b', '1', '\u2170', '\u0130', '\u00df',
+    '\u1e9e', '\u{1f642}', '\u3000', '\u000a', '\u05d0', '\u01c5', '\u1d2c', '\u00aa', '\u00b7', '\u180e', '\ufe00', '\u{1d400}', '\u24b6', '\u0660', '_', '\u00a0', '\u2160', '\u1fbc',
+  ]
+  for (let i = 0; i < 220; i++) LOWER.push(Array.from({ length: lr.int(1, 10) }, () => lr.pick(GLYPHS)).join(''))
+  const lower = LOWER.map((text) => ({ s: text, r: text.toLowerCase() }))
+  // How toLowerCase() takes every code point that stands before a capital
+  // sigma: as a letter (the sigma after it alone is final), as one it passes
+  // over on the way to a letter (final only with a letter before it), or as
+  // neither. Runs of code points, first and last.
+  const SIGMA = '\u03a3'
+  const FINAL = '\u03c2'
+  const finalSigma = { letters: [], passedOver: [] }
+  let run = null
+  for (let cp = 0; cp <= 0x110000; cp++) {
+    let kind = null
+    if (cp < 0x110000 && !(cp >= 0xd800 && cp <= 0xdfff)) {
+      const c = String.fromCodePoint(cp)
+      if ((c + SIGMA).toLowerCase().endsWith(FINAL)) kind = 'letters'
+      else if (('a' + c + SIGMA).toLowerCase().endsWith(FINAL)) kind = 'passedOver'
+    }
+    if (run && run.kind !== kind) {
+      finalSigma[run.kind].push([run.from, cp - 1])
+      run = null
+    }
+    if (kind && !run) run = { kind, from: cp }
+  }
 
   /* LevelCard */
   const levels = []
@@ -956,7 +1052,7 @@ async function textFixture(fail) {
 
   return {
     about:
-      'The words src/ui composes. initials: Avatar.jsx#initialsOf(name). elapsed: ClockFace.jsx#formatElapsed(s) and the time in words from the timer\'s name (s null is no seconds). counts: TextArea.jsx#countShows(length, max, always) and what CharCount draws (null: nothing). badges: navIcons.jsx#badgeText and #badgeWords, the name TabBar gives a place with that badge, and with a badgeLabel. sidebar: the check-in button\'s name. likes, replies, figures, replyFields: FeedCard\'s like and replies names, a read-only figure\'s words (null: not drawn), the reply field\'s name. sections: the name of a Section\'s action. levels: LevelCard\'s name without a note (summary) and with it (linkName), and the XP line it draws. heroes: CheckinHero\'s big line and Start word. steps: StepList, how a step reads and a done step\'s name. queue: a done CheckinQueue row. ordinals: MonthGrid\'s ordinal of n. ledgerCells: what a reader hears for each cell of a Ledger with the default words (said) and with ledgerWords (reworded); ledgerNames: a row\'s name; ledgerMissing: the cells of a row that has none. strings: the primitives\' default words, each read off what the primitive renders.',
+      'The words src/ui composes. initials: Avatar.jsx#initialsOf(name). elapsed: ClockFace.jsx#formatElapsed(s) and the time in words from the timer\'s name (s is the seconds as the 16 hex digits of the double\'s bits, null for no seconds). counts: TextArea.jsx#countShows(length, max, always) and what CharCount draws (null: nothing). badges: navIcons.jsx#badgeText and #badgeWords, the name TabBar gives a place with that badge, and with a badgeLabel. sidebar: the check-in button\'s name. likes, replies, figures, replyFields: FeedCard\'s like and replies names, a read-only figure\'s words (null: not drawn), the reply field\'s name. sections: the name of a Section\'s action. lower: s.toLowerCase() (r), which that name is decided through. finalSigma: every code point that toLowerCase() reads as a letter before a capital sigma (letters) or passes over on the way to one (passedOver), as runs [first, last]. levels: LevelCard\'s name without a note (summary) and with it (linkName), and the XP line it draws. heroes: CheckinHero\'s big line and Start word. steps: StepList, how a step reads and a done step\'s name. queue: a done CheckinQueue row. ordinals: MonthGrid\'s ordinal of n. ledgerCells: what a reader hears for each cell of a Ledger with the default words (said) and with ledgerWords (reworded); ledgerNames: a row\'s name; ledgerMissing: the cells of a row that has none. strings: the primitives\' default words, each read off what the primitive renders.',
     initials,
     elapsed,
     counts,
@@ -967,6 +1063,8 @@ async function textFixture(fail) {
     figures,
     replyFields,
     sections,
+    lower,
+    finalSigma,
     levels,
     heroes,
     steps,
