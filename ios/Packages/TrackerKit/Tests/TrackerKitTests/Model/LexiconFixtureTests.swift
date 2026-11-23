@@ -261,6 +261,13 @@ import TrackerKit
             #expect(lexicon.main["name"] == .string(space.title))
             #expect(lexicon.main["collections"] == .array(space.collections.map { .string($0.nsid) }), "\(space.name)")
         }
+        // `SpaceType` is these two declarations (01 §6.14's last row).
+        // `SpacesTests` holds it against the files themselves.
+        #expect(SpaceType.allCases.map(\.rawValue) == declared.map(\.name))
+        for (type, space) in zip(SpaceType.allCases, declared) {
+            #expect(type.keyRule == space.key && type.displayName == space.title, "\(space.name)")
+            #expect(type.collections == space.collections, "\(space.name)")
+        }
         // Neither takes a singleton, a like, a follow, a block, a board or
         // a check-in: those stay in the public repo.
         let never: [TrackerCollection] = [
