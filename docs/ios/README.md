@@ -539,8 +539,11 @@ units that do not wait for each other run side by side.
   `GameAnalytics`, `GoalEngine`, `Pace`, `GoalText`, `GoalForm`.
   Done 2026-11-23 on Linux: 916 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
-- [ ] **2c** (K2.4) 04 steps 13 and 15 to 17: `Leveling`, `LevelText`,
+- [x] **2c** (K2.4) 04 steps 13 and 15 to 17: `Leveling`, `LevelText`,
   `Dataset`, `Journal`, `Cricket`, `Game`, `GameScorecard`, `GamePresets`.
+  Done 2026-11-23 on Linux: 1466 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current, the unit's
+  leveling, dataset, journal and games fixtures among them.
 - [x] **2d** (K2.8) 06 steps 2 to 4: `RichText`, `AppLinks`, `Permalinks`,
   `Moderation`, `Notifications`, `EffectiveProfile` (`Engagement` waits for
   05's `OwnRecordsState`).
