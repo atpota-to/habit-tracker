@@ -238,9 +238,12 @@ Swift answers there (04 §2.6.9).
 | `js-goals-form.json` | `goalForm.js`, whole: `PER_DAY`, `GOAL_KIND_WORDS` and `GOAL_FORM_OPTIONS`; `goalKindsFor`, `reachAggFor` and `defaultAgg` for every substrate and input method; `resolveBinding`, `bindingOptions` and `bindingId` over three lists of fields and rollups; `goalContext` with `goalFormSignature`; `goalFormFrom` of stored goals as the form's sixteen fields; `goalFromForm` of forms a person might type, each with `goalTargetSpan` and `goalFormPace`; `goalFormDuration`. London, en-US. | `GoalFormTests` |
 | `js-goals-accounts.json` | All four modules over two whole accounts, by tracker URI, at each account's own moment: `models` is `models-fixture.json`, `preview` the `artboard` and `dashboards` variants of `preview-london-2026-10-18T2020.json`. The inputs are read from those files; this one holds the answers: the status with entries and without, the goal clause, both spec lines, the goal words, the pace words, the goal line, the goal's scale and unit, and `targetPaceForTracker` at the status's own reading. | `GoalEngineTests`, `GoalTextTests`, `PaceTests` |
 
-The words of a date (`due …`, `by …`) are compared loosely where they are not
-the same, and a row near a date where the machine's time zone database
-differs from Node's is a warning, both as for `js-core-date-<zone>.json`.
+A line of words is compared part by part (the parts are joined by ` · `):
+each part exactly, except the words of a date (`due …`, `by …`), which are
+compared loosely where they are not the same, so an amount on the same line
+keeps the JS's decimal point and grouping. A row near a date where the
+machine's time zone database differs from Node's is a warning. Both as for
+`js-core-date-<zone>.json`.
 
 **A larger run.** The committed files are the exporter at scale 1. The
 suites read a fixture from the folder the environment variable

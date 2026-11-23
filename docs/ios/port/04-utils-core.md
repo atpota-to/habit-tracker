@@ -118,12 +118,12 @@ otherwise.
     `(tracker, date)`; backfilled entries never score; linked milestones never
     score. Level curve `cumulativeXp(L) = 50·L·(L-1)`.
 15. **Nothing here reads the clock except where the JS defaults `now = new
-    Date()`.** Swift takes `now: Date` and `calendar: JSCalendar` (time zone)
+    Date()`.** Swift takes `now: Date` and `cal: JSCalendar` (time zone)
     as parameters everywhere; where JS reads the real clock with no parameter
     (`metrics.lastNPeriods`, `lastNDays`, `heatmapDays`, `todayState`,
     `todayValueScaled`, `forgivingStreak`, `format.relativeTime`,
-    `format.dayLabel`), Swift adds a `now:` parameter with a default of
-    `Date()` so behaviour is the same but tests can pin it.
+    `format.dayLabel`), Swift adds a `now:` parameter with no default
+    (00 C-31): the caller hands it the clock's time, and tests pin it.
 
 ---
 
@@ -421,7 +421,7 @@ Out-of-scope deps: `trackerSettings.goalScaleOf(v, goal)` and
 |---|---|---|
 | `localKey` | `(Date) → day` | local day key |
 | `parseDay` | `(key) → Date` | `new Date(key + 'T00:00:00')` (local midnight; Invalid Date for junk) |
-| `dailyItemCounts` (alias `dailyCountEntries`) | `(entries) → [{value:{date,value}}]` | rows per day, ascending |
+| `dailyItemCounts` (alias `dailyCountEntries`, the old name: no caller, not ported) | `(entries) → [{value:{date,value}}]` | rows per day, ascending |
 | `withinRange` | `(entries, rangeDays, now) → entries` | last N days (lower bound only) |
 | `series` | `(entries, {rangeDays, scale, fill, empty, now}) → [{key,date,value}]` | real values per logged day |
 | `fillDays` | `(points, {rangeDays, empty, now}) → points` | densify days (≤1830) |
@@ -2191,6 +2191,19 @@ leave them out and `GoalEngineTests` pins what Swift answers.
 - The JS throws on a `null` among a dataset's `fields` (rollup basis); Swift
   passes it over.
 
+A status keeps the JS's numbers, so some of its figures can be NaN:
+`current` for a cap of 0 whose latest entry above zero has a date that is no
+day (the label reads `NaN days clean`) and for a sum or a mean in which an
+infinity meets its opposite; `min` and `max` for a bound that is no number.
+`progress` and `target` never are. `Double`'s `==` calls NaN unequal to
+itself, and a synthesized `==` would make such a status unequal to itself
+(a SwiftUI `onChange(of:)` then fires on every pass, a `Set` holds it
+twice), so `GoalStatus` writes `==` and `hash(into:)` out with NaN equal to
+NaN (`FigureEquality`, `Util/Core/JSIdioms.swift`; 0 still equals -0).
+`Int(_:)` of a NaN or an infinity traps: a reader that wants an `Int` of a
+figure goes through `jsInt(saturating:)` (the web writes
+`Number(status?.current) || 0`).
+
 ### 2.7 `metrics.js`
 
 - Period keys: `periodStart(d, period)`: `startOfDay`; weekly → Monday;
@@ -2218,7 +2231,10 @@ leave them out and `GoalEngineTests` pins what Swift answers.
   a smaller target as 1), and a daily walk that reaches a day whose yesterday
   the zone skipped (Pacific/Apia had no 30 December 2011, so
   `setDate(getDate() - 1)` from the 31st is the 31st again; Swift ends the
-  run with that day). `forgivingStreak`'s walk ends there the same way.
+  run with that day, which it counts once at any hour of `now`: a step
+  back that lands on the same period key ends the walk, since the first
+  step starts from `now` and not from a midnight). `forgivingStreak`'s walk
+  ends there the same way.
 - `successCount`: periods with `count >= target`. `loggedPeriodCount`:
   number of keys.
 - `forgivingStreak(entries, period, target, ratePct = 100)`: reads the real
@@ -2617,7 +2633,8 @@ goalMeasure(tracker, entries, goal).unit:
 ```
 
 `goalWords(tracker, goal = tracker.value.goal)` (an explicit `null` is "no
-goal"; `undefined` reads the tracker's own):
+goal"; `undefined` reads the tracker's own; in Swift two overloads,
+`goalWords(t)` and `goalWords(t, goal:)` with nil for the `null`):
 
 ```
 no goal or no type → 'No goal, just a record'
@@ -3120,6 +3137,9 @@ is false (Node: `projectPace({ startDate: 'x', targetDate: '2026-10-11', … })`
 through the overloads that take the record's strings. In
 `targetPaceForTracker` Swift reads a `startDate`, `deadline` or `targetDate`
 that is not a string as missing (the JS makes a Date of a number).
+`TargetPace` and `ProjectPaceResult` write `==` and `hash(into:)` out with
+NaN equal to NaN, as `GoalStatus` does (2.6.9), so a pace of NaN is equal to
+itself; an `Int` of one of its figures is read through `jsInt(saturating:)`.
 
 ### 2.16 `clock.js`, `timeTracking.js`, `timeEntry.js`
 
@@ -3685,7 +3705,7 @@ swift-foundation on Linux).
 | `Util/Labels.swift` | `labels.js` | `LabelID`, `TrackerLabels` |
 | `Util/Metrics.swift` | `metrics.js` | `Metrics`, `PeriodTally`, `PeriodState`, `PeriodProgress`, `ForgivingStreak` |
 | `Util/Analytics/Analytics.swift` | `analytics.js` (series, buckets, calendar, distributions, time) | `Analytics`, `SeriesPoint`, `Bucket`, `CalendarCell`, `ChoiceShare`, `CategoryTime`, `DaySession`, `SessionConflict` |
-| `Util/Analytics/Rollup.swift` | the rollup engine | `RollupAST`, `RollupParser`, `RollupParseError`, `Rollup.eval` |
+| `Util/Analytics/Rollup.swift` | the rollup engine | `RollupAST`, `RollupParseError`, `Rollup` (`parse`, `eval`, `vars`) |
 | `Util/Analytics/GameAnalytics.swift` | game helpers of `analytics.js` | `GameAnalytics`, `MatchSide`, `HeadToHeadRow`, `ResultShare` |
 | `Util/Goals/GoalEngine.swift` | `goals.js` | `GoalStatus`, `GoalEngine` |
 | `Util/Goals/GoalForm.swift` | `goalForm.js` | `GoalFormModel`, `GoalFormDraft`, `GoalContext`, `GoalBinding`, `GoalBindingOption`, `GoalKindWords` |
@@ -3933,7 +3953,7 @@ public struct Analytics: Sendable {
     public init(cal: JSCalendar, locale: Locale)      // words = DateWords(locale:cal:), so both read one zone
     public func localKey(_ d: Date) -> String
     public func parseDay(_ key: String) -> Date?
-    public static func dailyItemCounts(_ e: [EntryRef]) -> [DayValue]
+    public static func dailyItemCounts(_ e: [EntryRef]) -> [DayValue]      // the JS's old name `dailyCountEntries` is not ported
     public static func dailyDurationTotals(_ e: [EntryRef]) -> [DayValue]
     public func withinRange(_ e: [EntryRef], rangeDays: Int, now: Date) -> [EntryRef]
     public func withinRange(_ e: [DayValue], rangeDays: Int, now: Date) -> [DayValue]
@@ -3998,13 +4018,13 @@ public enum GameAnalytics {
 
 ```swift
 // Util/Goals/GoalEngine.swift
-public struct GoalStatus: Sendable, Hashable {
+public struct GoalStatus: Sendable, Hashable {   // == and hash(into:) written out: NaN equals NaN (2.6.9)
     public var type: String               // "none" or the goal's raw type string (unknown echoed)
     public var met: Bool?                 // nil: no goal / unresolvable; never true for "none"
-    public var progress: Double?          // 0...1
-    public var current: Double?           // REAL
-    public var target: Double?
-    public var min: Double?
+    public var progress: Double?          // 0...1, never NaN
+    public var current: Double?           // REAL; can be NaN or an infinity (2.6.9)
+    public var target: Double?            // never NaN
+    public var min: Double?               // NaN for a bound that is no number
     public var max: Double?
     public var unit: String
     public var direction: String?         // raw: "increase" | "decrease" | unknown
@@ -4079,7 +4099,8 @@ public struct GoalText: Sendable {
     public func runOut(_ targetDate: String?, now: Date) -> String           // an instance method: a date with no offset is local time
     public func goalClause(_ t: TrackerRef) -> String?
     public func specLine(_ t: TrackerRef?, goal: Bool = true, now: Date) -> String
-    public func goalWords(_ t: TrackerRef, goal: Goal?? = nil) -> String     // .none (and a bare nil): the tracker's own; .some(nil): "no goal"
+    public func goalWords(_ t: TrackerRef) -> String                         // the tracker's own goal
+    public func goalWords(_ t: TrackerRef, goal: Goal?) -> String            // nil, bare or in a variable, is the JS null: "no goal"
     public func paceWords(_ t: TrackerRef, goal: Goal?) -> String
     public static func readTarget(_ fmt: (Double) -> String, unit: String, value: Double?) -> String
     public static func goalScaleOf(_ v: TrackerValue, _ g: Goal?) -> Int      // trackerSettings.goalScaleOf
@@ -4189,6 +4210,7 @@ public enum ColorSchemes {
 
 ```swift
 // Util/Pace.swift
+// Both results write == and hash(into:) out, so that one whose figures are NaN is equal to itself (2.15).
 public struct TargetPace: Sendable, Hashable { public var hasPace: Bool; public var onPace: Bool?; public var expectedToday: Double?; public var requiredRate: Double?; public var projectedFinishValue: Double?; public var deltaFromExpected: Double? }
 public struct ProjectPaceResult: Sendable, Hashable { public var hasPace: Bool; public var onPace: Bool?; public var expectedPct: Double? }
 public struct Pace: Sendable {
@@ -6141,8 +6163,12 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-23, §2.8.1 (`dailyDurationTotals`, unit 2b): the day's running total is read through `|| 0` too, so a NaN total starts again from 0 (Node: `Infinity`, `-Infinity`, 7 on one day total 7, not NaN). The section gave the sum only; the port follows the JS.
 - 2026-11-23, §3.5 (`GoalStatus`, `GoalEngine`, `GoalText`, `GoalFormModel`, unit 2b): each gets the `public init` 00 §3 asks of a type another module makes (`GoalStatus` a memberwise one with the defaults of the JS's `shape`); `GoalFormDraft`'s defaults every field to `""`, which every reader of the form treats as the JS's `undefined`; `GoalKindWords` is `Hashable`; `context(…)` keeps the JS defaults (`scale = 0`, `unit = ''`, `rating = null`, `binding = null`).
 - 2026-11-23, §3.5 (`GoalText.runOut`, unit 2b): an instance method, was static. `new Date(targetDate)` reads a date with no offset as local time (`2026-10-25T12:00`), so the zone is needed, as it was for `Analytics.sessionsForDay`.
-- 2026-11-23, §3.5 (`GoalText.goalWords`, unit 2b): `goal: Goal?? = nil`. The JS's second argument is optional (`goalWords(tracker)` reads the tracker's own goal), and the listing had no default. A bare `nil` is the outer `.none`, so the JS `null` is spelled `.some(nil)`.
+- 2026-11-23, §3.5 (`GoalText.goalWords`, unit 2b; reworded by its fixer round 1): two overloads, `goalWords(_:)` and `goalWords(_:goal:)` with a `Goal?`. The JS's second argument is optional (`goalWords(tracker)` reads the tracker's own goal, an explicit `null` is no goal), and the listing had no default. The unit first wrote one function with `goal: Goal?? = nil`; there a bare `nil` read the tracker's own goal while a `Goal?` variable holding nil read "no goal", so inlining a variable changed the answer. Now nil is the JS `null` however it is written.
 - 2026-11-23, §3.5 (`GoalFormModel.goalFrom`, `targetSpan`, unit 2b): the comment "builds the raw object in JS key order" could not hold (`JSONObject` is a dictionary). Said what a figure past an `Int` is: the form's numbers are JS doubles (`targetValue: '1e30'` gives 1e31 at scale 1, `'Infinity'` gives Infinity, which JSON writes as `null`), so `goalFrom` holds a whole number an `Int` fits as `.int` and any other as the `.double` the JS holds, and `targetSpan`, which answers `Int`s, the nearest `Int`. A time target goes through `DurationText.hmsToSeconds`, which is `Int.max` past an `Int` (unit 2a).
 - 2026-11-23, §3.8 and §2.15 (`Pace`, unit 2b): `init(cal:)` added, and overloads of `targetPace` and `projectPace` that take the record's ISO strings, because the JS does (`projectSteps.paceLine` hands `v.startDate` and `v.targetDate` over as they are) and text that is no date is not a missing date there: Node answers `{ hasPace: true, onPace: false, expectedPct: NaN }`, where a `Date?` could only say "no pace". §2.15 was silent on it. `targetPace(for:)` reads a date that is not a string as missing.
 - 2026-11-23, §2.6.9 (new, unit 2b): listed where `GoalEngine` is narrower than `goals.js` or meets a JS quirk, each measured with Node: a number entry that holds no number, a dataset goal key that is not a string, a frequency looked up by its text (`['weekly']` prints `week` and counts by the day; `constructor` prints the function in JS), a `timesPerPeriod` past `Int`, and the `null` field the JS throws on.
 - 2026-11-23, §2.10.4 (`fmtShort`, unit 2b): applied 00 I-28's default, which this section did not mention: zeros are stripped from a `toFixed` figure only. In en-US the JS and the port agree on every input (`formatNum` never ends in a zero after its point); in a locale that groups with a full stop the JS reads `1.000` as `1` and the port does not. Also said that the JS reads the record's raw `scale` twice in two ways (`fromStored` clamps it, `toFixed` takes `Math.min(scale, 3)` of `Number(scale)`), which the port keeps.
+- 2026-11-23, §2.7 (`habitStreak`, `forgivingStreak`, unit 2b fixer round 1): the walk ends when a step back lands on the same period key, where it compared moments. The first step starts from `now`, which is no midnight, so on the day after a skipped one (Pacific/Apia and Pacific/Fakaofo 31 December 2011, Pacific/Kiritimati 1 January 1995, Pacific/Kwajalein 22 August 1993) at any hour past midnight the step back landed on that day's midnight, another moment with the same key, and the day was counted twice (a streak of 2 for one met day). The JS never returns there, so there is no web answer; the section already said the run ends with that day.
+- 2026-11-23, §0 fact 15 (unit 2b fixer round 1): "a `now:` parameter with a default of `Date()`" and "`calendar: JSCalendar`" contradicted 00 C-31 and the code (no function of this spec defaults `now`, and the parameter is `cal:`). §3.4's listing was corrected when the unit was built; the fact it came from was not.
+- 2026-11-23, §1.10, §3.1 and §3.4 (unit 2b fixer round 1): `dailyCountEntries`, the old name of `dailyItemCounts`, has no caller in `src`, `backend`, `api`, `mcp` or `scripts` and is not ported (`analytics.mjs` stops if the alias ever stops being `dailyItemCounts`); the inventory listed it and the listing left it out without saying so. §3.1's row for `Rollup.swift` named a `RollupParser` type that does not exist: the parser is `Rollup.parse`, beside `eval` and `vars`.
+- 2026-11-23, §2.6.9, §2.15, §3.5 and §3.8 (`GoalStatus`, `TargetPace`, `ProjectPaceResult`, unit 2b fixer round 1): said which figures can be NaN and from which inputs, and the three types write `==` and `hash(into:)` out with NaN equal to NaN. With the synthesized ones a status or a pace holding NaN was not equal to itself (`s == s` false, `Set([s, s]).count` 2), which nothing on Linux observes and a SwiftUI `onChange(of:)` or `animation(value:)` would on every pass. `jsInt(saturating:)` (00 §3.10) is the reader for an `Int` of such a figure, since `Int(_:)` traps on NaN and on an infinity.
