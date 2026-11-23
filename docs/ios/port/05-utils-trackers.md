@@ -4037,8 +4037,8 @@ toast: photos → toast(deletedWords(photos), 'info')                           
 
 Swift: `EntryDeleteActions` protocol (`clearDay`, `deleteTimeEntry`,
 `deleteListEntry`, `deleteRow`, `deleteGameSession`, `toggleMilestone`,
-`restoreEntry`), `confirm: (@Sendable (Int) async -> Bool)?`, `toast` a
-closure `(String, ToastKind, TimeInterval?, ToastAction?)`. A project entry
+`restoreEntry`), `confirm: (@MainActor (Int) async -> Bool)?`, `toast` a
+closure `(String, ToastKind, Duration?, ToastAction?)`. A project entry
 (no delete action) returns false; a project with no `milestoneId` is false.
 An entry with photos has no Undo (the blobs cannot come back), so without a
 `confirm` it is refused: `false`, no action called, no toast (at 80b1978 it
@@ -4107,7 +4107,8 @@ export const FILTER_OPS = [
   path `'text.length'` reads a string's length in JS). Swift over `JSONValue`:
   object key lookup; array element by an integer segment; `length` of a
   string/array → its length (UTF-16 for strings) to match; anything else
-  nil (open question 7).
+  nil, a character of a string by its index (`'text.0'`) included (open
+  question 7; 00 C-52).
 - `recordLocalDate(rec, dateField = 'createdAt')`:
   `raw = getByPath(rec, dateField) ?? rec?.createdAt ?? rec?.indexedAt`;
   `!raw` → null; `d = new Date(raw)` (a string → JS date parse, a NUMBER →
@@ -4177,6 +4178,9 @@ with the same keys in another order); a missing `field` reads `undefined`
 → skipped. `sum` with `Number(true)` = 1, `Number(null)` = 0 (finite, so a
 null field adds 0 to that day and makes the day exist), `Number('12')` = 12.
 Use `jsNumber` (01). Per-day sums are doubles; `toStored` rounds once.
+`SyntheticEntry.value` is the `Int` a record stores: a day whose figure is
+past an `Int` or not finite (where the JS has a number no PDS takes) is
+left out.
 
 - `cleanConnection(draft)` (exact, key order matters for `definitionChanged`):
 
@@ -4435,7 +4439,9 @@ header row also goes through `csvCell`. Vectors in section 5.11.
 - `seedMembers(folder, trackers)`: members that are strings and either a
   known tracker uri (archived included) or a challenge uri; order kept.
 - `folderCandidates(trackers, folder = null)`: not archived and
-  `sameRepo(t, folder)` (01; `null` folder = the public repo).
+  `sameRepo(t, folder)` (01; `null` folder = the public repo). Swift passes
+  each record's `spaceURI` (its `space`, else the space its URI is in), as
+  01's `SpaceURI.sameRepo` asks.
 - `shownMembers(members, candidates)`: members mapped to candidate trackers,
   missing dropped (member order).
 - `outsideMembers(members, candidates)`: candidates not in members (store order).
@@ -5485,7 +5491,7 @@ outputs.
 | `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `colorId(of:)` = `colorIdOf`), `GlyphName` |
 | `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:)` (11's name) → `OneTapAction?`, `OneTapKind` |
 | `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
-| `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol), `DeleteToast` |
+| `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol) |
 | `Util/Trackers/EntryGuardrails.swift` | `guardrails.js` | `EntryGuardrails` (`check`, `has`), `GuardrailResult`. NOT named `Guardrails`: the app target imports FoundationModels, whose `SystemLanguageModel.Guardrails` 22 uses unqualified |
 | `Util/Trackers/QuickLog.swift` | `quicklog.js` | `QuickLog` (every export), `QuickLogMode`, `QuickLogState` (`items`, `removed`), `TapOption`, `TapOptions`; the items are 01's `QuickLogItem` |
 | `Util/Trackers/FolderMembers.swift` | `folders.js` | `FolderMembers` (`isChallengeUri`, `seedMembers`, `folderCandidates`, `shownMembers`, `outsideMembers`, `setMember`, `moveMember(_:from:to:isShown:)`) |
@@ -5525,7 +5531,8 @@ and `Resources/onboarding-presets.json`, declared in `Package.swift` as
 (works on Linux with swift-corelibs-foundation). Both are generated from
 the JS, never hand-typed (section 4, step 0).
 
-Tests: `Tests/TrackerKitTests/Trackers/{BoardGroupsTests, BoardTilesTests,
+Tests, under `Tests/TrackerKitTests/Util/`, each in the subfolder of its
+source file (00 §4.6): `Trackers/{BoardGroupsTests, BoardTilesTests,
 TrackerPageTests, OwnRecordsTests, TrackerPageLogTests, TrackerGlyphTests, OneTapTests,
 KeptTests, EntryActionsTests, EntryGuardrailsTests, QuickLogTests,
 FolderMembersTests, PresetShapeTests}.swift`, `Forms/{TrackerDraftTests,
@@ -5536,7 +5543,7 @@ ConnectionFormTests}.swift`, `ExportDataTests.swift`, `EmojiSearchTests.swift`,
 `FirstRun/{FirstRunTests, FirstRunIdeasTests, FirstRunProfileTests,
 OnboardingTests, OnboardingPresetsTests}.swift`, `LandingTests.swift`,
 `You/{YouSettingsTests, YouNotificationsTests}.swift`,
-`AgentInstructionsTests.swift`; fixtures under `Tests/TrackerKitTests/Fixtures/`
+`AgentInstructionsTests.swift`, `Platform/HapticIntentTests.swift`; fixtures under `Tests/TrackerKitTests/Fixtures/`
 (section 5.0). Swift Testing (`@Test`, `#expect`) or XCTest; every test sets
 `JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)` and
 `Locale(identifier: "en_US")` unless the vector names `UTC` or `en-GB`.
@@ -5855,7 +5862,7 @@ public struct EditTarget: Sendable, Hashable {
     public var date: String?; public var rkey: String?; public var entry: EntryRef?; public var item: HistoryItem?
 }
 public enum DeleteAction: String, Sendable { case clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession }
-public protocol EntryDeleteActions: Sendable {
+@MainActor public protocol EntryDeleteActions: Sendable {
     func clearDay(_ t: TrackerRef, date: String?) async
     func deleteTimeEntry(_ t: TrackerRef, _ e: EntryRef) async
     func deleteListEntry(_ t: TrackerRef, _ e: EntryRef) async
@@ -5869,13 +5876,14 @@ public enum EntryActions {
     public static func deleteAction(for t: TrackerRef) -> DeleteAction?
     public static func photoCount(_ e: EntryRef?) -> Int
     public static func deletedWords(photos: Int = 0) -> String
-    /// toast(text, kind, durationSeconds, undo). The JS passes 6000 ms with Undo; 2 arguments without.
+    /// toast(text, kind, ttl, undo). The JS passes 6000 ms with Undo; 2 arguments without (nil: the toast's usual life).
+    @MainActor
     public static func deleteEntry(_ t: TrackerRef?, _ e: EntryRef?, actions: some EntryDeleteActions,
-                                   toast: (@Sendable (String, ToastKind, Double?, ToastAction?) -> Void)? = nil,
+                                   toast: (@MainActor (String, ToastKind, Duration?, ToastAction?) -> Void)? = nil,
                                    milestoneId: String? = nil,
-                                   confirm: (@Sendable (_ photos: Int) async -> Bool)? = nil) async -> Bool
+                                   confirm: (@MainActor (_ photos: Int) async -> Bool)? = nil) async -> Bool
     public static func liveEntry(for t: TrackerRef, _ entries: [EntryRef], rkey: String? = nil, date: String? = nil) -> EntryRef?
-    public static func reading(of t: TrackerRef, _ e: EntryRef?, milestone: Bool = false) -> String
+    public static func reading(of t: TrackerRef, _ e: EntryRef?, milestone: Bool = false, locale: Locale) -> String
 }
 ```
 
@@ -5887,7 +5895,7 @@ public enum EntryActions {
 public enum QuickLogMode: String, Sendable, CaseIterable { case off, full, square }   // QL_MODES
 public struct QuickLogState: Sendable, Hashable { public var items: [QuickLogItem]; public var removed: [String] }
 public enum QuickLog {
-    public static func normalize(_ raw: JSONValue?) -> QuickLogState                    // normalizeQuickLog (generateRkey for a folder without id)
+    public static func normalize(_ raw: JSONValue?, newId: () -> String) -> QuickLogState   // normalizeQuickLog (newId for a folder without id: ids.tid or generateRkey)
     public static func referencedUris(_ items: [QuickLogItem]) -> Set<String>
     public static func findItemSize(_ items: [QuickLogItem], _ uri: String) -> QuickLogSize?
     public static func findTap(_ items: [QuickLogItem], _ uri: String) -> String?
@@ -5898,11 +5906,11 @@ public enum QuickLog {
     public static func setTap(_ items: [QuickLogItem], _ uri: String, _ tap: String?) -> [QuickLogItem]
     public static func moveTopTo(_ items: [QuickLogItem], from: Int, to: Int) -> [QuickLogItem]
     public static func moveChildTo(_ items: [QuickLogItem], folderId: String, from: Int, to: Int) -> [QuickLogItem]
-    public static func addFolder(_ items: [QuickLogItem], name: String?) -> (items: [QuickLogItem], id: String)
+    public static func addFolder(_ items: [QuickLogItem], name: String?, newId: () -> String) -> (items: [QuickLogItem], id: String)
     public static func updateFolder(_ items: [QuickLogItem], folderId: String, name: String?, icon: String?) -> [QuickLogItem]
     public static func ungroupFolder(_ items: [QuickLogItem], folderId: String) -> [QuickLogItem]
     public static func assignFolder(_ items: [QuickLogItem], uri: String, folderId: String?) -> [QuickLogItem]
-    public static func tapOptions(_ t: TrackerRef, labelFor: ((Preset) -> String)? = nil) -> (options: [TapOption], def: String?)
+    public static func tapOptions(_ t: TrackerRef, labelFor: ((Preset) -> String)? = nil) -> TapOptions   // { options: [TapOption], def: String? }
     public static func resolveTap(_ t: TrackerRef, item: QuickLogItem?) -> String?
     public static func applyMode(_ s: QuickLogState, uri: String, mode: QuickLogMode) -> QuickLogState
 }
@@ -8725,3 +8733,9 @@ the Swift tests.
 - 2026-11-22, §4.2 step 0: the preview variant written as `default` is keyed `artboard` (`fixture.mjs`'s own name for it, and what check-home passes); the 70 `presetFields` outputs go to `Fixtures/preset-fields.json` rather than into `onboarding-presets.json` (they are test data, and that resource ships in the app); a note says what S0.4's tool writes and where its file list is.
 - 2026-11-22, §0 fact 9 and §2.0.4 (K1.1 fixer round 1): "Swift `Character` iteration matches `Intl.Segmenter`" is wrong for stacked consonants: `clampText('ស្រី', 1)` keeps the whole word in JS (one cluster, four code points) and a `Character` cuts it after the joining sign. Node 22 and Chromium (Unicode 17) join consonant + joining sign + consonant in twenty scripts; the Swift 6.4 standard library in six. `JSText.graphemes` writes the rule out with its own tables.
 - 2026-11-22, §2.0.6 (K1.1 fixer round 1): `JSDate.parse` reads two more forms V8 reads, `±HHMM` and a space for the `T`, because `recordLocalDate` parses other apps' timestamps (01 §3.6).
+- 2026-11-23, §3.1 (2e): the tests are under `Tests/TrackerKitTests/Util/`, each in the subfolder of its source file, as 00 §4.6 has it; the section said `Tests/TrackerKitTests/Trackers/` and so on. `Platform/HapticIntentTests.swift` is added: `HapticsGate` had no suite. `TrackerList`'s tests are in `BoardGroupsTests` and `EmojiCatalog`'s in `EmojiSearchTests`, the suites of the files they share.
+- 2026-11-23, §3.1 and §3.3 (2e, entryActions): `DeleteToast` is removed from the type list: no section declared it and `deleteEntry` hands its toast's four arguments to a closure. `EntryDeleteActions`, `deleteEntry` and its two closures are `@MainActor` and the toast's time is a `Duration?` (00 §5); a `@MainActor` closure type is `Sendable`, so a caller's closure may capture main-actor state. `reading(of:)` takes `locale:` (C-31). `EditTarget.date` and the cleared day are the entry's `date` when it is a string.
+- 2026-11-23, §3.3 (2e, quicklog): `normalize` and `addFolder` take `newId:`, the maker of a folder's id, where the section called `generateRkey()` inside: only `TIDGenerator.shared` and `SystemIDSource` read the clock (00 §3.8), and a fixture can then hold the answer. `tapOptions` returns `TapOptions` (§3.1's type) and `TapOption.value` is `String?`, nil for a preset with no id (JS `undefined`); `TapOptionValue` is declared with its six cases. `updateFolder`'s `name` and `icon` are each left alone when nil.
+- 2026-11-23, §2.21.2 (2e): `getByPath` does not read a character of a string by its index (`text.0`), which is an own property in JS and no inherited one; C-52 has keys, list indices and `.length` only. A day `deriveEntries` cannot store is left out (`SyntheticEntry.value` is an `Int`). `matchesFilters` is typed (`[ConnectionFilter]?`); `deriveEntries` reads the connection's own list, where a `null` item fails every record. `cleanConnection` takes and returns a `ConnectionConfig` and reads a `collection`, `field`, `dateField` or `path` that is not a string as blank, where the JS throws. FILTER_OPS is `Connections.filterOps` with `label` and `needsValue` on 01's `ConnectionFilterOp`. `summarizeEntries` returns `(days, total, metric)`.
+- 2026-11-23, §2.24 (2e): `folderCandidates` compares `RepoRecord.spaceURI`, so a tracker with a space URI and no `space` is not offered to a public folder; the JS reads `space` alone. No store holds such a record.
+- 2026-11-23, §3.1 (2e, as built): `FirstRunProfile.isRecordNotFound(code:error:status:message:)`, `inviterName(ref:displayName:handle:)`, `inviterHandle(ref:handle:)` and `profileWrite(_:draft:typedName:typedBio:)` take the fields the JS reads (03's error and profile types and 02's `PendingReferrer` are not built yet), with `FirstRunProfile.Mode` (`sync`, `import`, `fresh`) and `Fields`; `ProfileProbe` is `{ status, record }` with `Status`. `LandingSample.moment(_:cal:)` and `buildWeek(_:cal:)` take the calendar; an invalid `now` has no Swift counterpart. `LandingWeek.device` is the raw object (`{ times, window, remind }` by check-in id) until 04's `CheckinDevice` exists. `EmojiCatalog.all` is `[EmojiEntry]`; a bundle without the resource gives an empty catalogue.
