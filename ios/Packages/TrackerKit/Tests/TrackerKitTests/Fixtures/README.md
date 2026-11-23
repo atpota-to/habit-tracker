@@ -157,6 +157,33 @@ one.
 | `js-links-share.json` | `sites`: for each `origin`, `rows` of a query `q` and where `api/share.js` sends a person who opens `<origin>/s?<q>` (`dest`). Where `throws` is true the handler threw, because the link's `to` is no address a browser can read, and `home` is where the same query lands with every `to` taken out, which is what `AppLinks.shareDestination` answers. About 660 queries: 06 §5.3's table, every spelling of another site (`//`, `/\`, a tab between slashes, dot segments, a user before the host), this site named, the four parameters of a sign-in, a `ref` inside `to`, and two more origins (one with a port, one an IPv4 address). `q` never holds a raw `#`, tab or line break, which the request's own address would cut. | `OGTests` |
 | `js-links-permalinks.json` | `permalinks.js`. `tabs`: `PROFILE_TABS`. `split`: `splitAtUri(uri)`. `recordPath`: `recordPathForUri(uri, suffix)`. `uri`: `recordUri(actor, nsid, rkey, space)`, `null` where a part of a record in a space is empty. `route`: `parseRecordRoute(p)`. `flow`: `isFlowPath(p, { firstRun, busy })`. `composer`: `composerForCollection(nsid)`. | `PermalinksTests` |
 
+## Moderation, notifications and the effective profile (`js-social-basics-*.json`)
+
+Written by `ios/Tools/trackerkit-data/social-basics.mjs` for
+`Util/Social/Moderation.swift`, `Notifications.swift` and
+`EffectiveProfile.swift` (06 §5.5, §5.6, §5.19): each row is an input and
+what the web's own function made of it, and a Swift suite runs every row.
+The inputs are the specs' vectors, the check scripts' rows, a list of awkward
+cases and draws from a seeded generator, so the files are stable. They
+change when `src/utils/moderation.js`, `notifications.js` or `profile.js`
+does; the words of a day older than yesterday are the engine's
+(`toLocaleDateString`), so the two notification files can also move with the
+Node version. The exporter stops when one of the three modules exports a
+name it does not read.
+
+An argument or a key the JS was not given is a key left out; `null` is
+`null`. Each file's `about` says what its rows hold. The suites read them
+through `Util/Social/JSSocialBasicsFixture.swift`, which reads a larger run
+of the same exporter from a scratch folder when
+`TRACKERKIT_SOCIAL_BASICS_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-social-basics-moderation.json` | `moderation.js`. `types`: `REPORT_TYPES`. `failureWords`: `FAILURE_WORDS`. `block`: `blockWords({ following })`. `person`: `whoWords(p)`, `personWords(p)` and `ownerWords(p)` of `{ handle, name }` (`who`, `person`, `owner`): a handle with and without its `@`, space of every kind, the placeholder `Someone` and what only looks like it. `snippet`: `snippet(text, max)`, most rows with a small `max` so the cut, the last space and the half-way line are inside a short string, some with a limit no caller passes (0, negative). `target`: for a target `t` and a `viewer`, `canReportTarget(t, viewer)` (`can`), `reportSubject(t)`, `reportTitle(t)`, `reportDetail(t)` and `reportDraftKey(t)`: check-moderation's six targets, then every type with parts missing, empty or spelled another way. `failure`: `reportFailure({ status, code }, { online })`, every status against every code. `lone` on a row says the JS text holds one more UTF-16 unit, the first half of a surrogate pair the cut fell inside, which the row leaves out (a Swift `String` cannot hold it; 06 §2.0.1). | `ModerationTests` |
+| `js-social-basics-notifications.json` | `notifications.js`, in Europe/London and `en_US`. `typeWord`: `TYPE_WORD`. `rows`: for a `trackerapp_notifications` row `n`, `notificationTime(n)` as `t` (whole milliseconds, `0` for a row with no time, `null` for NaN), `textFor(n)`, `targetFor(n)` and `clockFor(n)`: check-social-models' ten rows, a `record` of every kind of JSON, and each form a timestamp comes in (with `Z`, PostgREST's microseconds and `+00:00`, another meridian, no offset, a date alone, the epoch, and what is no time). `groups`: `groupByDay(items, now)`, a day's `rows` naming each row by its place in `items` (`i`) with its time (`at`): the first minutes of a day, both days the clocks change, a year's first day, a year that is not four digits. Every timestamp is one `JSDate.parse` reads (01 §3.6) or one V8 calls NaN; the exporter stops on any other. No day before 15 October 1582 is worded: Foundation's formatter counts those in the Julian calendar and JS does not. | `NotificationsTests` |
+| `js-social-basics-notifications-gb.json` | `groups` again, built with `LC_ALL=en_GB.UTF-8` (`locale`): the words of a day older than yesterday are the locale's (`Thursday 15 October`). | `NotificationsTests` |
+| `js-social-basics-profile.json` | `profile.js`. `limits`: `DISPLAY_NAME_MAX` and `BIO_MAX`. `rows`: `effectiveProfile(value, session)` as `r`, for a profile record's `value` and the Bluesky side `session`. A row marked `coerced` has a record whose name or bio is not a string, or whose avatar or banner is not an object: `js` is what the JS answered (it hands the value on as it is) and `r` its answer for the record as a typed lens reads it, with that field missing, which is what `EffectiveProfile.resolve` answers; `hasCustom` is the same in both. | `EffectiveProfileTests` |
+
 ## JSON itself, the web's registry, its enums and its records (`js-json.json`, `js-model-registry.json`, `js-model-enums.json`, `js-model-records.json`)
 
 Written by `ios/Tools/trackerkit-data/json.mjs`, `registry.mjs`, `enums.mjs`

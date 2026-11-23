@@ -75,6 +75,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/records.mjs` | `js-model-records.json`: a record with every declared key set for each of the 23 record lexicons, made from `lexicons/*.json` itself, with the keys the web writes beyond the lexicons (`quicklog.js`, `charts.js`, `challenge.js`, `shareTriggers.js`), and how the web reads a key that is missing or holds something else (`engagement.js`, `game.js`, `checkin.js`, `youSettings.js`, and three readings it has inline) |
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
+| `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -117,6 +118,19 @@ also exports `build(name, { load, fail, times, seed })`, which no file is
 written from: it gives the same rows with `times` as many draws, for a
 comparison too large to commit (the header of `JSLinksFixture.swift` says
 how the Swift suites read one).
+
+`social-basics.mjs` stops when `moderation.js`, `notifications.js` or
+`profile.js` exports a name it does not read, so a new function cannot go
+unported unnoticed. It also stops on a timestamp that only V8's older parser
+reads (a bare `0` or `2026` is a year to it), since `JSDate.parse` takes the
+ISO forms alone. Where the JS cuts a snippet inside a surrogate pair, the row
+holds the text without the lone half and says so (`lone`). A profile row
+whose record holds a name, a bio, an avatar or a banner of the wrong kind
+holds two answers: the JS's own (`js`), and its answer for the record as a
+typed lens reads it (`r`), which is the one the Swift port gives. Like
+`links.mjs` it exports `build(name, { load, fail, times, seed })` for a
+comparison too large to commit (`JSSocialBasicsFixture.swift` says how the
+suites read one); run the `-gb` file's build with `LC_ALL=en_GB.UTF-8`.
 
 `ids.mjs` gives `tid.js#generateTid` its clock and its random draw: each
 sequence imports its own copy of the module (a query string on the URL) with
