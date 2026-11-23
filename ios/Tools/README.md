@@ -85,9 +85,13 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/trackers-leaves.mjs` | `js-leaves-*.json`: what the web's `connection.js`, `trackers.js`, `folders.js`, `quicklog.js`, `guardrails.js`, `entryActions.js`, `youNotifications.js`, `firstRunProfile.js` (its pure half), `emojis.js` and `landingSample.js` answer: the leaves of 05 (05 §4.2 step 1). Connections and the landing's week in two time zones |
 | `trackerkit-data/trackers-catalogues.mjs` | `js-catalogues-*.json`: what the web's `constants/onboardingPresets.js`, `presetShape.js`, `emojiSearch.js`, `trackerGlyph.js` and `firstRunIdeas.js` answer: the catalogues of 05 (05 §4.2 step 2), with the trackers of the preview fixtures by the glyph each wears |
 | `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
-| `trackerkit-data/readers.mjs` | `js-readers-*.json`: what the web's `spec.js`, `oneTap.js` and `agentInstructions.js` answer (the first readers of 05 §4.2 step 3, unit 2i): spec text written from records and read back from texts drawn with every key, case and kind of whitespace, one-tap actions at pinned moments, and the agent document's lengths, SHA-256, lists and table rows |
+| `trackerkit-data/readers.mjs` | `js-readers-*.json`: what the web's `spec.js`, `oneTap.js`, `agentInstructions.js`, `connectionForm.js` and `charts.js` answer (the readers of 05 §4.2 step 3, unit 2i): spec text written from records and read back from texts drawn with every key, case and kind of whitespace, one-tap actions at pinned moments, and the agent document's lengths, SHA-256, lists and table rows; the connection form's every export over drawn collections, samples, connections, drafts and previews; and the chart models over drawn trackers, entries, widgets and moments |
+| `trackerkit-data/leveling-dataset.mjs` | `js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`: what the web's `leveling.js`, `levelText.js`, `dataset.js` and `journal.js` answer: the XP table, the level curve, the badges and `deriveLeveling` over drawn accounts and two whole ones; a dataset's schema as it is edited and stored, its rows as they are typed, printed and summed, and a week's volume in two time zones; a journal's order, days, names, photos and composer, the days in three time zones and two locales; the level words also in `de_DE`, and what a dataset prints in `en_GB` |
+| `trackerkit-data/games.mjs` | `js-games-*.json`: what the web's `cricket.js`, `game.js`, `gameScorecard.js` and `constants/gamePresets.js` answer: Cricket matches played turn by turn through legal and illegal throws; game trackers of every format, entry mode, result mode and scoring rule with matches played round by round, the record and head to head; the round form typed in and read back; `restoreRoundOps`; the game templates and `toDraftRoundFields`; and what of it prints a number again in `de_DE` |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
+| `trackerkit-data/callback.mjs` | `js-callback-query.json`: `oauth-client-backend.js#readCallbackQuery` over searches and whole addresses, with `CALLBACK_PARAMS` (the sign-in trip's parameters, 03 §5.16) |
+| `trackerkit-data/bff.mjs` | `js-bff-client.json`: `oauth-client-backend.js#BackendOAuthClient` run step by step over a fake window, storage, navigator and fetch: each call's requests, answer, state, saved keys and reported statuses (03 §5.1, §5.2), and the login address as `signIn()` writes one |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -221,6 +225,46 @@ them (04 §2.10.5). It exports its `builders`, each taking a `scale`, for a
 comparison too large to commit (`Fixtures/README.md`); the en-GB words are
 built with `LC_ALL=en_GB.UTF-8`.
 
+`leveling-dataset.mjs` stops when `leveling.js`, `levelText.js`,
+`dataset.js` or `journal.js` exports a name it does not read, when `XP` has
+other keys than `XPWeights` holds, and when a badge's test reads more than
+one stat or is not "at least a number": the Swift `Badge` is that stat and
+that number, found here by asking the test. It only asks what the Swift
+ports are meant to answer as the JS does, and stops on an input that is not
+one: a field, a rollup or a cell whose `key` is not a string, or a field
+keyed by a member of `Object.prototype`; a `date` that is not a string where
+a day is read from it; a timestamp that is a date to V8 in a form
+`JSDate.parse` does not read; a typed figure JSON cannot hold once stored; a
+flag in a choice field; XP past 2^53; a record the JS throws on. An account's
+state is cloned before it is handed over, so every record is an object of
+its own, as in the store (the JS counts a `date` that is a list once for
+each record that holds one). `deriveLeveling` is always given its `now`, so
+nothing reads the clock. The two whole accounts are read as `goals.mjs`
+reads them. It exports `names`, `zoneOf`, `localeOf` and `build(name, {
+load, fail, times, seed })` for a comparison too large to commit
+(`Fixtures/README.md`).
+
+`games.mjs` stops when `cricket.js`, `game.js`, `gameScorecard.js` or
+`constants/gamePresets.js` exports a name it does not read, or when
+`readingOf` is no longer `matchReading`. Like the others it only asks what
+the Swift ports are meant to answer as the JS does, and stops on an input
+that is not one: a round column whose `key` is not a string, a cell keyed by
+a list, a round's `index` that reads as NaN, `rounds`, `fields` or
+`oppFields` that are no list, an entry's `opponent`, `date`, `createdAt` or
+`startedAt` that is not a string, a result that names a member of
+`Object.prototype`, two rounds `restoreRoundOps` compares whose cells differ
+only in the order of their keys, a stored figure JSON cannot hold, a text cut
+inside a surrogate pair, an editor row whose words are not strings, a
+`rating` object holding another key, a scale with a fraction where
+`detailOf` prints its step. The game templates' factories and
+`toDraftRoundFields` mint row ids with `tid.js#generateRkey`, which runs with
+the clock pinned; each id made is written as `#` and its place in the order
+made, so a second run writes the same bytes. `scoreScale` is written as
+`clampScale` reads it, and `scoreWord` and `totalUnit` as their text, which
+is what every reader of them takes (04 §2.19.2). It exports `names`,
+`zoneOf`, `localeOf` and `build(name, { load, fail, times, seed })` for a
+comparison too large to commit (`Fixtures/README.md`).
+
 `shell.mjs` reads three things Node cannot import, from their text.
 `BootScreen.jsx#shapeOf` (private, in a JSX file) is evaluated unchanged
 against its real imports, with the places of that file's `PLACES`. The route
@@ -257,6 +301,42 @@ in the snapshot, or one that is not the state's and
 `exportData.js#exportDocument`'s. The keys are written with escapes, so the
 list is ASCII and no editor can turn one spelling into another. It needs the
 root's `npm install` and nothing else.
+
+`callback.mjs` calls `oauth-client-backend.js#readCallbackQuery` as it is
+(the module loads in Node: only the client's constructor reads
+`import.meta.env`), so run the tool after changing that file too. A row of
+`urls` is the function over
+`new URL(url).search`, as `initialize()` calls it, with the address it
+would leave the page on. It stops at a search Node's `URLSearchParams`
+reads other than the URL standard does (the corner `core.mjs` leaves out of
+its own rows) and at an address the URL parser respells outside its query,
+so every row is one a browser and the Swift port agree to be asked about.
+It exports `build(name, { load, fail, times, seed })` for a comparison too
+large to commit (`CallbackQueryTests` says how it reads one).
+
+`bff.mjs` runs the web's backend client itself. It bundles
+`oauth-client-backend.js` with esbuild, twice: with `VITE_BACKEND_URL` set
+and with it empty (as `scripts/check-shell.mjs` bundles it; the
+constructor reads `import.meta.env`, which Node does not have). Each
+scenario is one browser with `localStorage` seeded (the tokens, the
+pointer, the profile cache) and `window`, `navigator`, `fetch` and
+`setTimeout` stood in for while it runs, and a new client for each page it
+loads (a sign-in's return, and the reload after a sign-out, as on the
+web); `fetch` answers from the step's
+list, or from a seeded draw by the path asked for, and keeps each request.
+A step is one call (`initialize`, back from a sign-in with a nonce the
+browser holds, `revalidate` once or twice at once, `proxyCall`,
+`readSpace`, `agent.uploadBlob`, `signOut`), written with what it sent,
+what it answered, the client's fields, the three kinds of saved key and
+every status its listener was handed, once the session check a proxy call
+may start without waiting for has ended. The module's header lists what it
+leaves out and stops at: the calls and answers where the port differs on
+purpose (an upload with no session, a body that is the JSON `null`, a
+`code` every JS object has). It exports `build(name, { fail, times, seed })`
+for a comparison too large to commit (`BFFClientTests+Differential.swift`
+reads one from the folder `TRACKERKIT_BFF_FIXTURES` names). It needs the
+root's `npm install` (esbuild) and nothing else; run the tool after
+changing `oauth-client-backend.js`.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles

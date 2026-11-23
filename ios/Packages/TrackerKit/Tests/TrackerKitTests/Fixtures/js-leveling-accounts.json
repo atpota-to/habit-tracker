@@ -1,0 +1,75 @@
+{
+  "about": "leveling.js#deriveLeveling over two whole accounts. models: the trackers and entries of models-fixture.json at its `now` (no folders, challenges or follows). preview: each variant of preview-london-2026-10-18T2020.json: `r` at its `now`, `laterR` at `later` (1 March 2027, noon: the streaks are gone and the XP is the same), `liked` at `now` with one like more. An answer is as in js-leveling-stats.json.",
+  "stats": [
+    "entries",
+    "autoEntries",
+    "activeDays",
+    "streakSum",
+    "bestStreak",
+    "milestones",
+    "trackers",
+    "folders",
+    "challengesCreated",
+    "challengesJoined",
+    "dashboards",
+    "follows",
+    "likes",
+    "referrals"
+  ],
+  "models": {
+    "now": 1789824720000,
+    "r": {
+      "stats": [29,1,7,1,1,2,16,0,0,0,0,0,0,0],
+      "xp": 759,
+      "sources": [["entry","Logs",29,348],["autoEntry","Auto-tracked",1,3],["activeDay","Active days",7,28],["milestone","Milestones",2,60],["tracker","Trackers",16,320]],
+      "level": 4,
+      "title": "Habitual",
+      "progress": [4,759,600,1000,159,400,241,"3fd970a3d70a3d71"],
+      "earned": ["firstSteps","collector","finisher"]
+    }
+  },
+  "preview": {
+    "artboard": {
+      "now": 1792351200000,
+      "r": {"stats":[282,0,58,18,13,5,10,2,2,2,0,3,0,0],"xp":4160,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4160,3600,4500,560,900,340,"3fe3e93e93e93e94"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor"]},
+      "later": 1803902400000,
+      "laterR": {"stats":[282,0,58,0,0,5,10,2,2,2,0,3,0,0],"xp":4160,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4160,3600,4500,560,900,340,"3fe3e93e93e93e94"],"earned":["firstSteps","centurion","collector","finisher","dedicated","competitor"]},
+      "liked": {"stats":[282,0,58,18,13,5,10,2,2,2,0,3,1,0],"xp":4162,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18],["like","Likes given",1,2]],"level":9,"title":"Committed","progress":[9,4162,3600,4500,562,900,338,"3fe3fb72ea61d951"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor"]}
+    },
+    "evening:2": {
+      "now": 1792351200000,
+      "r": {"stats":[283,0,58,19,13,5,10,2,2,2,0,3,0,0],"xp":4172,"sources":[["entry","Logs",283,3396],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4172,3600,4500,572,900,328,"3fe456789abcdf01"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor"]},
+      "later": 1803902400000,
+      "laterR": {"stats":[283,0,58,0,0,5,10,2,2,2,0,3,0,0],"xp":4172,"sources":[["entry","Logs",283,3396],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4172,3600,4500,572,900,328,"3fe456789abcdf01"],"earned":["firstSteps","centurion","collector","finisher","dedicated","competitor"]},
+      "liked": {"stats":[283,0,58,19,13,5,10,2,2,2,0,3,1,0],"xp":4174,"sources":[["entry","Logs",283,3396],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18],["like","Likes given",1,2]],"level":9,"title":"Committed","progress":[9,4174,3600,4500,574,900,326,"3fe468acf13579be"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor"]}
+    },
+    "random-due": {
+      "now": 1792351200000,
+      "r": {"stats":[282,0,58,18,13,5,10,2,2,2,0,3,0,0],"xp":4160,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4160,3600,4500,560,900,340,"3fe3e93e93e93e94"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor"]},
+      "later": 1803902400000,
+      "laterR": {"stats":[282,0,58,0,0,5,10,2,2,2,0,3,0,0],"xp":4160,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4160,3600,4500,560,900,340,"3fe3e93e93e93e94"],"earned":["firstSteps","centurion","collector","finisher","dedicated","competitor"]},
+      "liked": {"stats":[282,0,58,18,13,5,10,2,2,2,0,3,1,0],"xp":4162,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18],["like","Likes given",1,2]],"level":9,"title":"Committed","progress":[9,4162,3600,4500,562,900,338,"3fe3fb72ea61d951"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor"]}
+    },
+    "count": {
+      "now": 1792351200000,
+      "r": {"stats":[282,0,58,18,13,5,10,2,2,2,0,3,0,0],"xp":4160,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4160,3600,4500,560,900,340,"3fe3e93e93e93e94"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor"]},
+      "later": 1803902400000,
+      "laterR": {"stats":[282,0,58,0,0,5,10,2,2,2,0,3,0,0],"xp":4160,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4160,3600,4500,560,900,340,"3fe3e93e93e93e94"],"earned":["firstSteps","centurion","collector","finisher","dedicated","competitor"]},
+      "liked": {"stats":[282,0,58,18,13,5,10,2,2,2,0,3,1,0],"xp":4162,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18],["like","Likes given",1,2]],"level":9,"title":"Committed","progress":[9,4162,3600,4500,562,900,338,"3fe3fb72ea61d951"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor"]}
+    },
+    "no-checkins": {
+      "now": 1792351200000,
+      "r": {"stats":[282,0,58,18,13,5,10,2,2,2,0,3,0,0],"xp":4160,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4160,3600,4500,560,900,340,"3fe3e93e93e93e94"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor"]},
+      "later": 1803902400000,
+      "laterR": {"stats":[282,0,58,0,0,5,10,2,2,2,0,3,0,0],"xp":4160,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4160,3600,4500,560,900,340,"3fe3e93e93e93e94"],"earned":["firstSteps","centurion","collector","finisher","dedicated","competitor"]},
+      "liked": {"stats":[282,0,58,18,13,5,10,2,2,2,0,3,1,0],"xp":4162,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18],["like","Likes given",1,2]],"level":9,"title":"Committed","progress":[9,4162,3600,4500,562,900,338,"3fe3fb72ea61d951"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor"]}
+    },
+    "dashboards": {
+      "now": 1792351200000,
+      "r": {"stats":[282,0,58,18,13,5,10,2,2,2,2,3,0,0],"xp":4160,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4160,3600,4500,560,900,340,"3fe3e93e93e93e94"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor","analyst"]},
+      "later": 1803902400000,
+      "laterR": {"stats":[282,0,58,0,0,5,10,2,2,2,2,3,0,0],"xp":4160,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18]],"level":9,"title":"Committed","progress":[9,4160,3600,4500,560,900,340,"3fe3e93e93e93e94"],"earned":["firstSteps","centurion","collector","finisher","dedicated","competitor","analyst"]},
+      "liked": {"stats":[282,0,58,18,13,5,10,2,2,2,2,3,1,0],"xp":4162,"sources":[["entry","Logs",282,3384],["activeDay","Active days",58,232],["milestone","Milestones",5,150],["tracker","Trackers",10,200],["folder","Folders",2,16],["challengeCreated","Challenges started",2,100],["challengeJoined","Challenges joined",2,60],["follow","Following",3,18],["like","Likes given",1,2]],"level":9,"title":"Committed","progress":[9,4162,3600,4500,562,900,338,"3fe3fb72ea61d951"],"earned":["firstSteps","onFire","centurion","collector","finisher","dedicated","competitor","analyst"]}
+    }
+  }
+}
