@@ -40,6 +40,12 @@ public enum TrackerLabels {
     /// An id matches whatever its case, after a JS `trim()`. Anything else is
     /// read as a legacy hex (3 or 6 digits, `#` optional) and takes the label
     /// whose hue is nearest on the circle; the first in `labels` wins a tie.
+    ///
+    /// Disfavoured, here and on `colorIdOf`, for one call: a bare `nil`
+    /// fits this and the tracker overload equally, and would not compile.
+    /// It now reads as no tracker, which answers the same. A string, typed
+    /// or literal, still comes here: nothing else takes one.
+    @_disfavoredOverload
     public static func labelOf(_ raw: String?) -> TrackerLabel? {
         guard let raw else { return nil }
         let v = JSText.trim(raw)
@@ -74,6 +80,7 @@ public enum TrackerLabels {
 
     /// utils/trackerGlyph.js#colorIdOf for a raw `color` field: the label, or
     /// grey for none. This is the total form a view asks for.
+    @_disfavoredOverload
     public static func colorIdOf(_ raw: String?) -> TrackerLabel {
         labelOf(raw) ?? .grey
     }

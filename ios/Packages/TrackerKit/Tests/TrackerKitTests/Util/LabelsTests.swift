@@ -22,6 +22,34 @@ import TrackerKit
         #expect(TrackerLabels.labelOf(nil as String?) == nil)
     }
 
+    /// A bare `nil` compiles, though it could be no tracker or no `color`:
+    /// it reads as no tracker, and both answer alike. So does every other
+    /// way a call site spells its argument.
+    @Test func aBareNilIsNoTracker() {
+        #expect(TrackerLabels.labelOf(nil) == nil)
+        #expect(TrackerLabels.colorIdOf(nil) == .grey)
+        #expect(TrackerLabels.labelOf(.none) == nil)
+        #expect(TrackerLabels.colorIdOf(.none) == .grey)
+        // A literal, a string, an optional string and an optional chain are the raw `color`.
+        let moss = "moss"
+        let maybe: String? = "#3E6CA0"
+        let none: String? = nil
+        let record: TrackerRef? = Self.tracker(["color": "plum"])
+        #expect(TrackerLabels.labelOf("brick") == .brick)
+        #expect(TrackerLabels.colorIdOf("brick") == .brick)
+        #expect(TrackerLabels.labelOf(moss) == .moss)
+        #expect(TrackerLabels.colorIdOf(maybe) == .slate)
+        #expect(TrackerLabels.colorIdOf(none) == .grey)
+        #expect(TrackerLabels.colorIdOf(record?.tracker.color) == .plum)
+        // A record, optional or not, is the tracker.
+        #expect(TrackerLabels.colorIdOf(record) == .plum)
+        #expect(TrackerLabels.labelOf(Self.tracker(["color": 123_456])) == .slate)
+        // Either, handed over as a function.
+        let raws = ["brick", "teal"]
+        #expect(raws.map(TrackerLabels.colorIdOf) == [.brick, .grey])
+        #expect([Self.tracker(["color": "moss"]), Self.tracker([:])].map(TrackerLabels.colorIdOf) == [.moss, .grey])
+    }
+
     @Test func labelOfSecondRow() {
         let row: [(String, TrackerLabel?)] = [
             ("#c0392b", .brick), ("#e67e22", .kraft), ("#f1c40f", .mustard), ("#27ae60", .slate),

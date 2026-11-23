@@ -114,6 +114,24 @@ const NOT_INSTANTS = [
   '2026-10-18T', '2026-10-18T12', 'undefined', 'null', 'NaN', 'tomorrow', '2026-10-18T12:00:00Zjunk', '2026-10-18T1:00', '2026-10-18T12:0', '--', '2026-10-18TT12:00',
 ]
 
+// Days before 15 October 1582, and the first from it. Before that day ICU's
+// own Gregorian calendar is the Julian one. V8 words every date in the
+// Gregorian calendar (it moves that change to the start of time), so a
+// formatter left as ICU makes it names another day: 1 March 1500 is
+// 20 February in the Julian calendar, which also has a 29 February 1500.
+// For the functions that put a date into words (shortDate, dayLabel,
+// relativeTime), in the London file only, like the other years before 1971:
+// the offset there is London's local mean time in every time zone database.
+const OLD_DAY_KEYS = [
+  '1582-10-15', '1582-10-14', '1582-10-05', '1582-10-04', '1582-01-01', '1500-03-01', '1500-02-29', '1500-02-28', '1000-01-01', '0100-03-01', '0100-02-29', '0099-12-31', '0050-06-15',
+  '0026-10-31', '0004-02-29', '0001-01-01', '0000-06-15',
+]
+// Each names a real calendar day, in a form JSDate.parse reads (a year of four digits).
+const OLD_STAMPS = [
+  '1582-10-20T12:00:00Z', '1582-10-15T12:00:00Z', '1582-10-14T12:00:00Z', '1582-10-10T12:00:00.000Z', '1582-10-04T12:00:00Z', '1500-03-01T12:00:00Z', '1500-03-01', '1200-02-29T12:00:00Z',
+  '1000-01-01T09:30', '0099-12-31T12:00:00Z', '0050-06-15T12:00:00Z', '0004-02-29T12:00:00+02:00', '0001-01-01T12:00:00Z', '0000-12-31T12:00:00Z',
+]
+
 async function datesFixture(load, atClock, fail, { zone, full }, seed, scale = 1) {
   const D = await load('src/utils/dates.js')
   const F = await load('src/utils/format.js')
@@ -122,6 +140,14 @@ async function datesFixture(load, atClock, fail, { zone, full }, seed, scale = 1
 
   for (const key of NOT_DAY_KEYS) if (!Number.isNaN(D.parseDayKey(key).getTime())) fail(`V8 reads ${JSON.stringify(key)}T00:00:00 as a date, and the Swift port reads no such key: take it off NOT_DAY_KEYS`)
   for (const s of NOT_INSTANTS) if (!Number.isNaN(Date.parse(s))) fail(`V8 reads ${JSON.stringify(s)} as a date: take it off NOT_INSTANTS`)
+  for (const key of OLD_DAY_KEYS) if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || Number.isNaN(D.parseDayKey(key).getTime())) fail(`${JSON.stringify(key)} is no day key to V8: take it off OLD_DAY_KEYS`)
+  for (const s of OLD_STAMPS) {
+    const named = /^(\d{4})-(\d{2})-(\d{2})(T|$)/.exec(s)
+    const day = new Date(0)
+    if (named) day.setUTCFullYear(Number(named[1]), Number(named[2]) - 1, Number(named[3]))
+    // The day the text names has to exist: V8 rolls one that does not, and JSDate.parse reads no date.
+    if (!named || Number.isNaN(Date.parse(s)) || day.getUTCMonth() !== Number(named[2]) - 1) fail(`${JSON.stringify(s)} is not an instant on a real calendar day: take it off OLD_STAMPS`)
+  }
 
   // The changes this zone's clocks make: those of 2026, the latest, the
   // first, and a spread of the others. Moments crowd around them.
@@ -255,6 +281,7 @@ async function datesFixture(load, atClock, fail, { zone, full }, seed, scale = 1
   for (const t of [new Date(2026, 0, 1, 7, 3).getTime(), ...Array.from({ length: count(40) }, moment)]) hhmm.push({ t, s: D.hhmm(new Date(t)) })
   // A bare day key is read as a local day here, so the keys join the list.
   for (const s of [null, '', ...NOT_INSTANTS, ...stamps, ...DAY_KEYS, ...NOT_DAY_KEYS.filter((k) => Number.isNaN(Date.parse(k)))]) shortDate.push({ iso: s, s: D.shortDate(s) })
+  if (full) for (const s of [...OLD_STAMPS, ...OLD_DAY_KEYS]) shortDate.push({ iso: s, s: D.shortDate(s) })
 
   // plusDays: from a Date, and from a day key.
   const plusDays = []
@@ -304,6 +331,14 @@ async function datesFixture(load, atClock, fail, { zone, full }, seed, scale = 1
         const iso = new Date(now - ago).toISOString()
         relativeTime.push({ now, iso, s: F.relativeTime(iso) })
       }
+    })
+  }
+  // The days before 1582, after the rest, so the rows above stay as they were.
+  if (full) {
+    const now = clocks[0]
+    await atClock(new Date(now), () => {
+      for (const key of OLD_DAY_KEYS) dayLabel.push({ now, key, s: F.dayLabel(key) })
+      for (const iso of OLD_STAMPS) relativeTime.push({ now, iso, s: F.relativeTime(iso) })
     })
   }
   const timeLabel = []

@@ -80,6 +80,15 @@ struct JSSmallDates: Decodable {
     struct Relative: Decodable { var now: Int; var iso: String; var s: String }
     struct TimeLabel: Decodable { var iso: String?; var s: String }
 
+    /// Whether a row's text starts with a year before 1582, when ICU's own
+    /// Gregorian calendar is still the Julian one. The suites count such
+    /// rows, so the London file cannot lose them unnoticed.
+    static func isBefore1582(_ text: String?) -> Bool {
+        guard let text, text.utf8.count >= 5, text.utf8.dropFirst(4).first == UInt8(ascii: "-"),
+              let year = Int(text.prefix(4)) else { return false }
+        return year < 1582
+    }
+
     static func load(_ name: String) throws -> (fixture: JSSmallDates, cal: JSCalendar, zone: ZoneData) {
         let fixture: JSSmallDates = try JSSmallFixture.load("js-small-dates-\(name)")
         let zone = try #require(TimeZone(identifier: fixture.zone), "no time zone \(fixture.zone)")

@@ -72,6 +72,31 @@ import TrackerKit
         #expect(british.words.cal == london)
     }
 
+    /// JS words every date in the Gregorian calendar, the years before 15
+    /// October 1582 too, where a formatter left as ICU makes it writes the
+    /// Julian day (20 February for 1 March 1500). Node's answers, in London.
+    @Test func shortDateIsGregorianInEveryYear() {
+        let rows = [
+            // A day key, read as a local day.
+            ("1582-10-15", "Oct 15"), ("1582-10-14", "Oct 14"), ("1582-10-05", "Oct 5"), ("1582-10-04", "Oct 4"),
+            ("1500-03-01", "Mar 1"), ("1000-01-01", "Jan 1"), ("0050-06-15", "Jun 15"), ("0026-10-31", "Oct 31"),
+            ("0020-10-18", "Oct 18"), ("0001-01-01", "Jan 1"), ("0000-06-15", "Jun 15"),
+            // 1500 has no 29 February in the Gregorian calendar, so the key rolls on; it has one in the Julian.
+            ("1500-02-29", "Mar 1"), ("1500-02-28", "Feb 28"), ("0004-02-29", "Feb 29"),
+            // An instant.
+            ("1582-10-20T12:00:00Z", "Oct 20"), ("1582-10-10T12:00:00Z", "Oct 10"), ("1500-03-01T12:00:00Z", "Mar 1"),
+            ("0099-12-31T12:00:00Z", "Dec 31"), ("0050-06-15T12:00:00Z", "Jun 15"),
+        ]
+        for (iso, want) in rows {
+            #expect(JSCoreFixture.loose(dates.shortDate(iso)) == want, "shortDate(\(iso))")
+        }
+        // The words and the English names agree about the day.
+        #expect(dates.dayName("1500-03-01") == "Thu 1")
+        #expect(dates.dayName("0026-10-31") == "Sat 31")
+        let british = Dates(cal: london, locale: Locale(identifier: "en_GB"))
+        #expect(JSCoreFixture.loose(british.shortDate("1500-03-01")) == "1 Mar")
+    }
+
     @Test func aWeekRunsMondayToSunday() {
         let week = dates.weekWindow(anchor: now2, now: now2)
         #expect(week.cols.count == 7)
@@ -318,6 +343,8 @@ import TrackerKit
         }
         #expect(fixture.dateToIso.count >= 80)
         #expect(fixture.shortDate.count >= 80)
+        // The London file holds days before 15 October 1582, which JS words in the Gregorian calendar.
+        if name == "london" { #expect(fixture.shortDate.filter { JSSmallDates.isBefore1582($0.iso) && !$0.s.isEmpty }.count >= 20) }
         rows.report("Dates readers in \(fixture.zone)", tz: fixture.tz)
     }
 
