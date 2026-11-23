@@ -1912,14 +1912,21 @@ lastSpace = utf16LastIndex(of: ' ', in: cut)           // UTF-16 offset!
 - `hostOf(uri)`: WHATWG `new URL(uri).host`, or the input when it does not
   parse: lowercase ASCII host, `:port` when a non-default port is given
   (defaults http 80, https 443, ws 80, wss 443, ftp 21), `''` for URLs without
-  a host (`mailto:x@y`). Swift: `URLComponents(string:)` with a scheme →
-  `(host ?? "").lowercased()` + port rule (`URLComponents` keeps the host's
-  case and reports `port 443` for `https://example.com:443/`, so both the
-  lowercasing and the default-port drop are Swift's job); no scheme or parse
-  failure → the input. One accepted deviation: WHATWG punycodes an IDN host
-  (`hostOf("http://bücher.de/")` → `"xn--bcher-kva.de"`) while
-  `URLComponents` returns `"bücher.de"`; the only callers show the app's own
-  share-link host, which is ASCII.
+  a host (`mailto:x@y`). Swift: the address is read as the URL standard reads
+  it, by hand (the internal `WebURL` in `OG.swift`), not with
+  `URLComponents`. Foundation follows RFC 3986, so it finds no host in
+  `http:example.com` or `http:\\example.com`, refuses an address with a tab
+  in it, keeps `http://1.2.3/` as written (a browser reads `1.2.0.3`) and
+  takes `https://example.com:99999/` (no URL to a browser), and its reading
+  differs between Linux and Apple's platforms. `WebURL` gives `new URL(x).host`
+  for every address whose host is ASCII (`js-richtext-host.json`); no scheme
+  or parse failure → the input. One accepted deviation: WHATWG runs a web
+  scheme's host through IDNA (`hostOf("http://bücher.de/")` →
+  `"xn--bcher-kva.de"`, and a malformed `xn--` label is no URL) while
+  `hostOf` returns it lowercased as written (`"bücher.de"`); the only
+  callers show the app's own share-link host, which is ASCII. (Escapes that
+  are not UTF-8, `http://%FF.com/`, read as U+FFFD, and that is refused here
+  as IDNA refuses it.)
 
 ### 2.16 `shareText.js`
 
@@ -2247,11 +2254,19 @@ ref non-empty → set dest's 'ref' = ref (replacing a 'ref' inside `to`)
 ```
 
 A `to` that names another site lands on Home; a share link can never carry a
-session into the app. Swift: Foundation does not read `\` as `/` (a
-browser's URL parser does, for http and https, in the path), so first replace
-each `\` before the first `?` or `#` of `to` with `/`; then resolve against
-the configured origin with `URL(string:relativeTo:)` and `standardized` (dot
-segments), compare hosts, and land on `/` when the parse fails. That gives
+session into the app. Swift: the same hand-written reading as `hostOf`'s
+(`WebURL.place`, 2.15), not `URL(string:relativeTo:)`. Foundation does not
+read `\` as `/` (a browser does, for http and https, before the query), does
+not take a tab or a line break out of an address (`/<tab>/host` is `//host`
+to a browser) and does not resolve `%2e%2e`. `WebURL` takes the spaces and
+controls off the end of `to` and every tab and line break out of it, reads
+any run of `/` and `\` after the first `/` as the start of a host and
+compares that host and port with the origin's (the same site named,
+`//app.test/x`, is the path on it), resolves `.`, `..` and their `%2e`
+forms, and percent-encodes the path with Node 22's set (controls, space,
+`"`, `<`, `>`, `` ` ``, `{`, `}`, DEL and everything past ASCII; `^` stays).
+It lands on `/` when the parse fails (`//`, a host with a space, a port past
+65535: there `api/share.js` throws and answers nothing). That gives
 the JS answers: `/\host/x` → `//host/x` → off-site → `/`; `/a\b` → `/a/b`.
 The answer is a path, so the origin only decides what is off-site; with no
 origin configured, resolve against a fixed placeholder
@@ -2651,7 +2666,8 @@ default:     'It’s kept in a private space, and it couldn’t be read just now
 ### 3.1 Files
 
 All under `ios/Packages/TrackerKit/Sources/TrackerKit/`. Foundation only.
-Tests under `ios/Packages/TrackerKit/Tests/TrackerKitTests/Social/`.
+Tests under `ios/Packages/TrackerKit/Tests/TrackerKitTests/Util/`, each in the
+subfolder of its source file (00 §4.6).
 
 | Path | Ports | Main types |
 |---|---|---|
@@ -3505,17 +3521,18 @@ public enum RichSegment: Sendable, Hashable {
     case plain(String)
     case rich(text: String, mention: String? = nil, link: String? = nil, tag: String? = nil)
 }
-public enum FacetFeature: Sendable, Hashable, Codable {
+public enum FacetFeature: Sendable, Hashable, Codable, JSONConvertible {
     case mention(did: String), link(uri: String), tag(String)
-    // encodes {"$type":"app.bsky.richtext.facet#mention","did":…} etc.
+    // json, init?(json:) and Codable: {"$type":"app.bsky.richtext.facet#mention","did":…} etc.
 }
-public struct Facet: Sendable, Hashable, Codable { public var byteStart: Int; public var byteEnd: Int; public var features: [FacetFeature]
-    // encodes {"index":{"byteStart":…,"byteEnd":…},"features":[…]}
+public struct Facet: Sendable, Hashable, Codable, JSONConvertible { public var byteStart: Int; public var byteEnd: Int; public var features: [FacetFeature]
+    // json, init?(json:) and Codable: {"index":{"byteStart":…,"byteEnd":…},"features":[…]}
 }
 public struct RichTextResult: Sendable, Hashable { public var text: String; public var facets: [Facet]? }   // nil = no "facets" key
 public struct ExternalEmbed: Sendable, Hashable, Codable {
     public var uri: String; public var title: String; public var description: String; public var thumb: BlobRef?
     public var json: JSONObject { get }   // {"$type":"app.bsky.embed.external","external":{uri,title,description,thumb?}}
+    public init?(json: JSONObject)        // nil with no external.uri; Codable is this same object
 }
 public struct PostBudget: Sendable, Hashable { public var used: Int; public var left: Int; public var max: Int }
 public enum RichText {
@@ -3675,7 +3692,8 @@ public enum ComposerKind: String, Sendable { case formComposer, timeEntry, score
 public enum Permalinks {
     public static let profileTabs: Set<String> = ["trackers", "check-ins", "badges", "followers", "following", "activity", "people", "checkins"]
     public static func splitAtUri(_ uri: String?) -> SplitURI?
-    public static func recordUri(actor: String, nsid: String, rkey: String, space: SpaceAddress? = nil) -> String
+    public static func recordUri(actor: String, nsid: String, rkey: String) -> String                        // the public repo
+    public static func recordUri(actor: String, nsid: String, rkey: String, space: SpaceAddress?) -> String?   // nil: a space record with an empty part (JS null)
     public static func recordPath(forUri uri: String?, suffix: String? = nil) -> String?
     public static func parseRecordRoute(_ pathname: String?) -> RecordRoute?
     public static func isFlowPath(_ pathname: String?, firstRun: Bool = false, busy: Bool = false) -> Bool
@@ -3838,7 +3856,7 @@ trackers order: run, water, stretch, mood, read, garden, lifts, shed, secret
 - `clampPostText(String(repeating: "a ", count: 200), max: 10)` → `"a a a a…"`.
 - **UTF-16 cut**: `clampPostText(String(repeating: "😀", count: 150) + " " + String(repeating: "x", count: 200))`
   → 150 `😀` + `…` (151 scalars): `lastIndexOf(' ')` is UTF-16 offset 300 > 180, so the cut is at the space.
-- `postBudget("Hello", [])` → `{5, 295, 300}`; `postBudget("Hello", ["mira.bsky.social"])` → `{25, 275, 300}`;
+- (`postBudget(m, […])` is `postBudget(m, mentionHandles: […])`.) `postBudget("Hello", [])` → `{5, 295, 300}`; `postBudget("Hello", ["mira.bsky.social"])` → `{25, 275, 300}`;
   `postBudget("Hello", ["a.b", "cc.dd"])` → `{19, 281, 300}`; `postBudget("", ["x"])` → `{5, 295, 300}`;
   `postBudget("👍🏽", [])` → used 2; `postBudget(String(repeating: "x", count: 320), [])` → left 0; `postBudget(nil, [])` → used 0.
 - `externalEmbed(uri: "https://x", title: 305 × "t", description: nil)` → title of 300 `t`, description `""`, no thumb;
@@ -3878,6 +3896,10 @@ trackers order: run, water, stretch, mood, read, garden, lifts, shed, secret
 | `/profile/x/../y` | (none) | `/profile/y` |
 | `/profile/did:plc:mira/to.atpota.tracker.number/run/history` | `@alex.test` | `/profile/did:plc:mira/to.atpota.tracker.number/run/history?ref=alex.test` |
 
+- Where `api/share.js` throws (`to` = `//`, `/\`, `//a b/`, `//[::1`, `//:80/x`,
+  `//@/x`, `//evil.test:99999/`, `//a%2Fb/x`), `shareDestination` → `/`, and
+  `/?ref=alex.test` with `ref` `@alex.test` (2.21). `js-links-share.json`
+  holds these rows as `throws`, with where the link lands without its `to`.
 - What `/s` itself writes for those (web only, recorded so the port's links
   are checked against it): `?kind=challenge&title=Autumn+kilometres&…` →
   page title `Autumn kilometres · [App name]`, `og:title` `Autumn kilometres`,
@@ -5066,3 +5088,9 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 
 - 2026-11-22, §2.0.1 (K1.1 fixer round 1): "Swift `Character` is a grapheme cluster (Unicode 15 rules on both platforms)" is not so. Node 22 and Chromium 157 segment with Unicode 17, whose conjunct rule (UAX #29 GB9c) covers twenty scripts; the Swift 6.4 standard library, which ships with the operating system, covers six. `clampText` cuts between the clusters of `JSText.graphemes` (00 §3.10), which carries the rule itself. One difference is left: U+16D63, a Kirat Rai vowel sign, joins as a Hangul vowel does since Unicode 16.
 - 2026-11-22, §2.0.3 (K1.1 fixer round 1): the `MMMdy` template is `DateTemplate.monthDayYearShort`, added to 04 §3.2.
+- 2026-11-23, §2.15 (2d): `hostOf`'s Swift recipe is the URL standard read by hand (`WebURL`, internal, in `OG.swift`), not `URLComponents`. Measured on Linux 6.4.1, `URLComponents` finds no host in `http:example.com`, `http:/example.com/x` and `http:\\example.com\x`, gives `""` for `https://` and `https:///x`, refuses `  https://example.com/  ` and an address with a tab in it, keeps `1.2.3` and `0x7f.1` as written and takes port 99999; `new URL` answers `example.com`, throws, `x`, `example.com`, `1.2.0.3`, `127.0.0.1` and throws. The hand reading matches Node on the 620 committed rows and on about 190,000 more drawn in scratch runs (not committed). One of those showed escapes that are not UTF-8 (`https:%<LF>9b`, `http://%FF.com/`) reading as U+FFFD, which is now refused as IDNA refuses it. The IDNA deviation stays, and now names the malformed `xn--` label too.
+- 2026-11-23, §2.21 (2d): `shareDestination`'s Swift recipe is the same hand reading (`WebURL.place`), not `URL(string:relativeTo:)` with `standardized`. Replacing `\` and standardizing does not take a tab or a line break out from between two slashes (`/<tab>/evil.test` is `//evil.test` to a browser), does not resolve `%2e%2e`, and leaves the same-site test to Foundation's reading of a host. The path's percent-encode set is Node 22's (ada 2.9.2), in which `^` is not escaped. Matches `api/share.js` on the 658 committed rows and on about 168,000 more drawn in scratch runs, over four origins (not committed).
+- 2026-11-23, §3.1 (2d): the tests are under `Tests/TrackerKitTests/Util/`, each in the subfolder of its source file, as 00 §4.6 has it (`Util/Social/Share/RichTextTests.swift`, `OGTests.swift`, `Util/Routing/PermalinksTests.swift`); the section said `Tests/TrackerKitTests/Social/`.
+- 2026-11-23, §3.10 (2d): `FacetFeature` and `Facet` are `JSONConvertible` (`json`, `init?(json:)`), because 03's `createBskyPost` takes `facets: [JSONValue]?`; their `Codable` goes through the same object. `ExternalEmbed` gains `init?(json:)` and is coded as the object `json` gives, not as its four stored properties, so there is one wire form.
+- 2026-11-23, §3.11 (2d): `recordUri` is two functions. The JS answers `null` for a record in a space when one of the six parts is empty (`buildSpaceUri`, `buildSpaceRecordUri`), which `-> String` could not say; the public form always answers, so it keeps `-> String`.
+- 2026-11-23, §5.2 and §5.3 (2d): the budget rows name their label, and §5.3 lists the `to` values `api/share.js` throws on, which §2.21 sends to `/` and no row showed.
