@@ -33,8 +33,9 @@ extension PatchValue: ExpressibleByIntegerLiteral {
 }
 
 extension PatchValue: ExpressibleByFloatLiteral {
+    /// `.int` for a whole number inside `Int`, as a `JSONValue` literal is.
     public init(floatLiteral value: Double) {
-        self = .set(.double(value))
+        self = .set(value.json)
     }
 }
 
@@ -131,6 +132,10 @@ public struct RecordPatch: Sendable, Hashable, ExpressibleByDictionaryLiteral {
 
     /// JS `{ ...raw, ...fields }` as it is written: every set key replaced
     /// whole, every removed key gone, every other key as it was.
+    ///
+    /// A key is found as a `JSONObject` finds it: one spelled another way
+    /// that is the same `String` to Swift is that key, where the JS spread
+    /// adds a second one (01 §3.12).
     public func applied(to raw: JSONObject) -> JSONObject {
         var next = raw
         for (key, change) in changes {

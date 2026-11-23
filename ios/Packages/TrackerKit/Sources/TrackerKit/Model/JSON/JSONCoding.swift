@@ -4,7 +4,7 @@
 // The reader and the writer are this package's own, for three reasons.
 // Foundation has no parser that keeps the order of an object's keys, which
 // `OrderedJSON` is for. `JSONDecoder` can only be asked for a value kind by
-// kind, which costs six times a single pass over a snapshot. And both must
+// kind, which costs ten times a single pass over a snapshot. And both must
 // treat a number the same way on Linux and on Apple platforms, which a type
 // that forgets whether it was written `1` or `1.5` (`NSNumber`, behind
 // `JSONSerialization`) cannot promise.
@@ -46,6 +46,29 @@ import Foundation
 /// The package's one JSON configuration: request bodies, replies, the outbox
 /// log and the snapshot all go through it (it absorbs 03's `JSONBody`).
 public enum TrackerJSON {
+    /// How many lists and objects may sit inside one another in a text,
+    /// the outermost counted: `decode`, `OrderedJSON.parse` and `JSONValue`'s
+    /// `Codable` all refuse one more.
+    ///
+    /// The readers here keep their own stack, but what is done with a value
+    /// afterwards goes down the machine's, a few frames for each level: it
+    /// is compared, hashed, written, built by a `JSONDecoder` and handed to
+    /// a `JSONEncoder`. Those two cost the most: 3 KB a level in a release
+    /// build and 4 KB in a debug one, measured on Linux. Every thread of an
+    /// iPhone but the main one has 512 KB of stack. `JSON.parse` has no
+    /// limit to copy, so this one is the package's own: at 64 levels the
+    /// costliest path takes 192 KB of that stack in a release build and
+    /// 244 KB in a debug one. A record of this app with every key set nests
+    /// 6 deep, and the deepest file committed here 12.
+    ///
+    /// The limit is on a text. A value read near it and put inside
+    /// something else (a record inside a snapshot) can pass it: `encode`
+    /// still writes that value, and no reader here reads the text back.
+    public static let maxDepth = 64
+
+    /// What every reader says of a text nested deeper than `maxDepth`.
+    static let tooDeep = "Lists and objects nested more than \(maxDepth) deep."
+
     /// A new encoder for `Codable` types. `/` is not escaped, as
     /// `JSON.stringify` does not escape it. Tests add `.sortedKeys`.
     public static var encoder: JSONEncoder {
@@ -90,16 +113,17 @@ public enum TrackerJSON {
     ///   JS; `JSONDecoder` refuses it);
     /// - a key written twice keeps its last value, as in JS (`JSONDecoder`
     ///   keeps the first). Two keys that are one `String` to Swift (`"é"`
-    ///   and `"e"` + U+0301) are one key of the dictionary, where JS has
-    ///   two; `OrderedJSON.parse` keeps both;
+    ///   and `"e"` + U+0301) are one key of the dictionary, in the spelling
+    ///   written first and with the value written last, where JS has two;
+    ///   `OrderedJSON.parse` keeps both;
     /// - half of a surrogate pair written as an escape (`"\ud83d"`) and
     ///   bytes that are not UTF-8 inside a string become U+FFFD, which is
     ///   what JS makes of them when it writes the string out;
     /// - a UTF-8 byte order mark at the very start is skipped, as
     ///   `response.json()` skips it;
-    /// - lists and objects may be nested 512 deep, `JSONDecoder`'s limit,
-    ///   so that no text can exhaust the stack later, when the value is
-    ///   compared, hashed or written.
+    /// - lists and objects may be nested `maxDepth` deep and no deeper, so
+    ///   that no text can exhaust the stack later, when the value is
+    ///   compared, hashed, written or encoded.
     ///
     /// - Throws: `JSONSyntaxError` when the text is not JSON.
     public static func decode(_ data: Data) throws -> JSONValue {
@@ -122,8 +146,9 @@ public struct JSONSyntaxError: Error, Sendable, Hashable, CustomStringConvertibl
         case badEscape = "an escape JSON does not have"
         /// A character below U+0020 written as it is inside a string.
         case controlCharacter = "a control character inside a string"
-        /// More than 512 lists and objects inside one another.
-        case tooDeep = "lists and objects nested more than 512 deep"
+        /// More than `TrackerJSON.maxDepth` lists and objects inside one
+        /// another.
+        case tooDeep = "lists and objects nested more than 64 deep"
     }
 
     public let problem: Problem
@@ -184,8 +209,7 @@ extension JSONValue: JSONTree {
 /// It keeps its own stack of the lists and objects it is inside, so the
 /// machine's stack does not grow with the text's nesting.
 struct JSONReader<Tree: JSONTree> {
-    /// `JSONDecoder` reads 512 levels and refuses the 513th.
-    static var maxDepth: Int { 512 }
+    static var maxDepth: Int { TrackerJSON.maxDepth }
 
     static func read(_ data: Data) throws -> Tree {
         try data.withUnsafeBytes { raw in
@@ -282,7 +306,13 @@ struct JSONReader<Tree: JSONTree> {
                 let byte = bytes[index]
                 let top = stack.count - 1
                 if stack[top].isObject {
-                    Tree.add(stack[top].key, value, to: &stack[top].members)
+                    // The key is read out on a line of its own. Read inside
+                    // the call, it comes with a copy of the whole frame that
+                    // lives until the call returns, so `members` has a
+                    // second owner while it is written to, and every member
+                    // copies the object read so far.
+                    let name = stack[top].key
+                    Tree.add(name, value, to: &stack[top].members)
                     if byte == UInt8(ascii: ",") {
                         index += 1
                         skipSpace()

@@ -440,6 +440,26 @@ import TrackerKit
         #expect(RecordPatch(["a": 1]) == ["a": 1])
     }
 
+    /// A whole number written as a float literal is the `.int` it reads
+    /// back as, so a record a patch was applied to equals its reloaded copy.
+    @Test func aWholeFloatLiteralInAPatchIsAnInt() throws {
+        let patch: RecordPatch = ["scale": 2.0, "ratio": 1.5, "big": 1e21, "zero": -0.0]
+        #expect(patch["scale"] == .set(.int(2)))
+        #expect(patch["scale"] == 2)
+        #expect(patch["ratio"] == .set(.double(1.5)))
+        #expect(patch["big"] == .set(.double(1e21)))
+        #expect(patch["zero"] == .set(.int(0)))
+        var typed = RecordPatch()
+        typed.set("scale", 2.0)
+        #expect(typed["scale"] == patch["scale"])
+
+        let applied = patch.applied(to: try Self.object(Self.run))
+        let reloaded = try TrackerJSON.decode(try TrackerJSON.encode(.object(applied)))
+        #expect(reloaded == .object(applied))
+        #expect(reloaded.hashValue == JSONValue.object(applied).hashValue)
+        #expect(applied["scale"] == .int(2))
+    }
+
     @Test func settingAndRemovingThroughAPatch() {
         var patch = RecordPatch()
         patch.set("name", "Run")
@@ -558,6 +578,10 @@ import TrackerKit
             "substrate": "time", "value": ["name": "Deep work", "futureKey": [1, .null]],
         ])
         #expect(try TrackerJSON.decoder.decode(RepoRecord.self, from: try TrackerJSON.encoder.encode(tracker)) == tracker)
+        // `persisted` is that object with no encoder in between, and
+        // `init(persisted:)` reads it back.
+        #expect(JSONValue.object(tracker.persisted) == written)
+        #expect(try RepoRecord(persisted: tracker.persisted, defaultCollection: "the.default", did: nil) == tracker)
 
         let entry = RepoRecord(uri: "\(Self.group)/did:plc:abc/to.atpota.tracker.entry/3kent", rkey: "3kent", cid: "bafyentry",
                                collection: TrackerCollection.entry.nsid, space: Self.group, value: ["value": 1])
@@ -566,6 +590,55 @@ import TrackerKit
             "value": ["value": 1],
         ])
         #expect(try TrackerJSON.decoder.decode([RepoRecord].self, from: try TrackerJSON.encoder.encode([entry, tracker])) == [entry, tracker])
+        #expect(JSONValue.object(entry.persisted) == (try TrackerJSON.decode(try TrackerJSON.encoder.encode(entry))))
+        #expect(try RepoRecord(persisted: entry.persisted, defaultCollection: "the.default", did: nil) == entry)
+
+        // A snapshot written and read with no `Codable` in it: the records
+        // as `persisted`, through the package's own writer and reader.
+        let snapshot: JSONValue = ["trackers": [.object(tracker.persisted)], "entriesByTracker": [.init(tracker.uri): [.object(entry.persisted)]]]
+        let text = try TrackerJSON.encode(snapshot)
+        #expect(String(decoding: text, as: UTF8.self) == #"{"entriesByTracker":{"at://did:plc:abc/to.atpota.tracker.time/3kabc":[{"cid":"bafyentry","#
+            + #""collection":"to.atpota.tracker.entry","rkey":"3kent","space":"at://did:plc:abc/space/to.atpota.tracker.group/3kgrp","#
+            + #""uri":"at://did:plc:abc/space/to.atpota.tracker.group/3kgrp/did:plc:abc/to.atpota.tracker.entry/3kent","value":{"value":1}}]},"#
+            + #""trackers":[{"collection":"to.atpota.tracker.time","rkey":"3kabc","substrate":"time","#
+            + #""uri":"at://did:plc:abc/to.atpota.tracker.time/3kabc","value":{"futureKey":[1,null],"name":"Deep work"}}]}"#)
+        let back = try #require(try TrackerJSON.decode(text).objectValue)
+        let trackers = try (back["trackers"]?.arrayValue ?? []).map {
+            try RepoRecord(persisted: try #require($0.objectValue), defaultCollection: "the.default", did: nil)
+        }
+        let entries = try (back["entriesByTracker"]?.objectValue?[tracker.uri]?.arrayValue ?? []).map {
+            try RepoRecord(persisted: try #require($0.objectValue), defaultCollection: TrackerCollection.entry.nsid, did: nil)
+        }
+        #expect(trackers == [tracker] && entries == [entry])
+    }
+
+    /// A record's keys are never a coder's to change. `TrackerJSON`'s coders
+    /// have no key strategy; one that has (`convertFromSnakeCase` for rows
+    /// of the AppView, say) leaves a lens, an envelope and a raw value as
+    /// they are all the same.
+    @Test func aKeyStrategyLeavesARecordsKeysAlone() throws {
+        struct Row: Codable, Equatable {
+            var goal: Goal?
+            var raw: JSONObject?
+            var any: JSONValue?
+            var record: RepoRecord?
+        }
+        let text = #"{"any":{"camelKey":2,"snake_key":{"inner_key":1}},"goal":{"camelKey":2,"snake_key":1,"type":"reach"},"#
+            + #""raw":{"camelKey":2,"snake_key":1},"record":{"collection":"to.atpota.tracker.number","rkey":"r","substrate":"number","#
+            + #""uri":"at://did:plc:abc/to.atpota.tracker.number/r","value":{"camelKey":2,"snake_key":{"inner_key":1}}}}"#
+        let decoder = TrackerJSON.decoder
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let row = try decoder.decode(Row.self, from: Data(text.utf8))
+        #expect(row == (try TrackerJSON.decoder.decode(Row.self, from: Data(text.utf8))))
+        #expect(row.goal?.raw == ["camelKey": 2, "snake_key": 1, "type": "reach"])
+        #expect(row.raw == ["camelKey": 2, "snake_key": 1])
+        #expect(row.any == ["snake_key": ["inner_key": 1], "camelKey": 2])
+        #expect(row.record?.value == ["camelKey": 2, "snake_key": ["inner_key": 1]])
+
+        let encoder = TrackerJSON.encoder
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.outputFormatting.insert(.sortedKeys)
+        #expect(String(decoding: try encoder.encode(row), as: UTF8.self) == text)
     }
 
     /// 01 §6.13 test 11: a tracker cached by an older build, or by the web.
@@ -700,8 +773,12 @@ import TrackerKit
                     #expect(rebuilt == record)
                     seen += 1
                     collections.insert(record.collection)
+                    // What `persisted` holds reads back as the record, and
+                    // is what the `Codable` way writes.
+                    #expect(try RepoRecord(persisted: record.persisted, defaultCollection: "the.default", did: nil) == record)
                     if position < 3 {
                         let data = try TrackerJSON.encoder.encode(record)
+                        #expect(try TrackerJSON.decode(data) == .object(record.persisted), "\(name).\(slice)[\(position)]")
                         #expect(try TrackerJSON.decoder.decode(RepoRecord.self, from: data) == record, "\(name).\(slice)[\(position)]")
                         // The web's own JSON for it reads as the same record wherever the record names its collection.
                         #expect(try TrackerJSON.decoder.decode(RepoRecord.self, from: try TrackerJSON.encode(held)) == record)
@@ -733,6 +810,8 @@ import TrackerKit
                         #expect(record.collection == collection && record.space == space && record.spaceURI == space)
                         #expect(SpaceURI.parse(record.uri)?.collection == collection)
                         #expect(try TrackerJSON.decoder.decode(RepoRecord.self, from: try TrackerJSON.encoder.encode(record)) == record)
+                        #expect(record.persisted["space"] == .string(space))
+                        #expect(try RepoRecord(persisted: record.persisted, defaultCollection: "the.default", did: nil) == record)
                         seen += 1
                     }
                 }

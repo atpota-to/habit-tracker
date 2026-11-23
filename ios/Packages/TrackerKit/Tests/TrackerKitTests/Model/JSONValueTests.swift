@@ -129,6 +129,28 @@ import TrackerKit
         #expect(twice == .object(["a": .int(2)]))
     }
 
+    /// A float literal is the case the same number has by every other way
+    /// in: `.int` for a whole number inside `Int`, so a value written in
+    /// code equals the same value read back.
+    @Test func aWholeFloatLiteralIsAnInt() throws {
+        #expect((2.0 as JSONValue) == .int(2))
+        #expect((2.0 as JSONValue) == 2.0.json)
+        #expect((1e3 as JSONValue) == .int(1000))
+        #expect((-7.0 as JSONValue) == .int(-7))
+        #expect((-0.0 as JSONValue) == .int(0))
+        #expect((1.5 as JSONValue) == .double(1.5))
+        #expect((1e21 as JSONValue) == .double(1e21))                 // past Int
+        #expect((0.1 as JSONValue) == .double(0.1))
+        #expect(try Self.read(try Self.write(2.0)) == (2.0 as JSONValue))
+        #expect(try Self.decode(try Self.encode(2.0)) == (2.0 as JSONValue))
+
+        let built: JSONObject = ["scale": 2.0, "weight": 1.5, "steps": [1.0, 2.5]]
+        #expect(built == ["scale": .int(2), "weight": .double(1.5), "steps": [.int(1), .double(2.5)]])
+        #expect(try Self.read(try Self.write(.object(built))) == .object(built))
+        var seen: Set<JSONValue> = [2.0]
+        #expect(!seen.insert(.int(2)).inserted)                       // one value, one hash
+    }
+
     @Test func accessors() {
         #expect(JSONValue.string("x").stringValue == "x")
         #expect(JSONValue.int(1).stringValue == nil)
@@ -367,6 +389,232 @@ import TrackerKit
         #expect(try Self.read(#"{"a":1,"b":2,"a":3}"#) == .object(["a": .int(3), "b": .int(2)]))
         #expect(try Self.read(#"{"a":{"x":1},"a":{"y":2}}"#) == .object(["a": .object(["y": .int(2)])]))
         #expect(try Self.read(#"{"a":1,"a":2}"#) == .object(["a": .int(2)]))
+    }
+
+    /// Where a `JSONObject` is not a JS object, on purpose (01 §3.12, §4.3):
+    /// two keys that are one `String` to Swift are one key of the
+    /// dictionary. JS compares keys by code unit and keeps both, and so does
+    /// `OrderedJSON`. A record's own keys are ASCII, and one key in either
+    /// spelling comes back byte for byte.
+    @Test func twoSpellingsOfOneKeyAreOneKey() throws {
+        let nfc = "\u{E9}"                                            // é
+        let nfd = "e\u{301}"                                          // e, then a combining acute
+        let kelvin = "\u{212A}"                                       // the Kelvin sign, which is K
+        #expect(nfc == nfd && "K" == kelvin)
+        #expect(!JSText.utf8Equal(nfc, nfd) && !JSText.utf8Equal("K", kelvin))
+
+        // JS: {"é":1,"é":2,"name":"Run"}, three members. Here two, the one
+        // holding the value written last, under either spelling.
+        let object = try #require(try Self.read("{\"\(nfc)\":1,\"\(nfd)\":2,\"name\":\"Run\"}").objectValue)
+        #expect(object.count == 2)
+        #expect(object[nfc] == .int(2) && object[nfd] == .int(2))
+        #expect(try Self.read("{\"K\":1,\"\(kelvin)\":2}") == .object(["K": 2]))
+        #expect(try Self.read("{\"\(nfc)\":1,\"\(nfd)\":2,\"\(nfc)\":3}") == .object([nfc: 3]))
+        // The `Codable` way and a literal have one key for the pair too.
+        #expect(try Self.decode("{\"\(nfc)\":1,\"\(nfd)\":2}").objectValue?.count == 1)
+        #expect(([nfc: 1, nfd: 2] as JSONValue) == .object([nfc: 2]))
+
+        // One key, in whichever spelling, is written back as it was read.
+        for key in [nfc, nfd, "K", kelvin] {
+            let text = "{\"\(key)\":1}"
+            #expect(try Self.write(try Self.read(text)).utf8.elementsEqual(text.utf8), "\(Array(key.unicodeScalars))")
+            #expect(try Self.encode(try Self.decode(text)).utf8.elementsEqual(text.utf8), "\(Array(key.unicodeScalars))")
+        }
+
+        // A patch finds the key by either spelling. JS `{ ...raw, 'é': 2 }`
+        // has both keys, and `{ ...raw, 'é': undefined }` keeps the first.
+        let record: JSONObject = [nfc: 1, "name": "Run"]
+        #expect(([nfd: 2] as RecordPatch).applied(to: record) == [nfc: 2, "name": "Run"])
+        #expect(([nfd: .remove] as RecordPatch).applied(to: record) == ["name": "Run"])
+    }
+
+    // MARK: How deep
+
+    /// `depth` lists, `depth` objects around a 1, or the two taking turns
+    /// `depth` deep.
+    private enum Shape: String, CaseIterable, Sendable {
+        case lists, objects, turns
+
+        func text(depth: Int) -> String {
+            switch self {
+            case .lists: String(repeating: "[", count: depth) + String(repeating: "]", count: depth)
+            case .objects: String(repeating: #"{"a":"#, count: depth) + "1" + String(repeating: "}", count: depth)
+            case .turns:
+                // A list innermost, holding a 1.
+                (0..<depth).map { ($0 + depth) % 2 == 1 ? "[" : #"{"a":"# }.joined() + "1"
+                    + (0..<depth).reversed().map { ($0 + depth) % 2 == 1 ? "]" : "}" }.joined()
+            }
+        }
+    }
+
+    /// `JSONValue`'s `Codable` stops where `TrackerJSON.decode` stops:
+    /// `TrackerJSON.maxDepth` lists and objects inside one another, and no
+    /// more. A `JSONDecoder` alone reads 512 levels, each through several
+    /// frames of its own and this initializer's.
+    @Test func codableStopsAtTheSameDepth() throws {
+        let limit = TrackerJSON.maxDepth
+        let said = "Lists and objects nested more than \(limit) deep."
+        for shape in Shape.allCases {
+            let deepest = shape.text(depth: limit)
+            let value = try Self.decode(deepest)
+            #expect(value == (try Self.read(deepest)), "\(shape)")
+            #expect(try Self.encode(value) == deepest, "\(shape)")
+
+            // One more level is refused by both readers, and the error says why.
+            let onePast = shape.text(depth: limit + 1)
+            #expect(throws: JSONSyntaxError.self, "\(shape)") { try Self.read(onePast) }
+            do {
+                _ = try Self.decode(onePast)
+                Issue.record("\(shape): \(limit + 1) levels were decoded")
+            } catch let DecodingError.dataCorrupted(context) {
+                #expect(context.debugDescription == said, "\(shape)")
+                #expect(context.codingPath.count == limit, "\(shape)")
+            }
+            // And much deeper, where the decoder stops on its own.
+            for depth in [limit + 2, 200, 512, 513, 5000] {
+                #expect(throws: DecodingError.self, "\(shape) \(depth)") { try Self.decode(shape.text(depth: depth)) }
+            }
+
+            // A value built in code can be deeper. The `Codable` way refuses
+            // to write it; `TrackerJSON.encode` writes it, and no reader
+            // here reads that text.
+            for deeper in [JSONValue.array([value]), .object(["k": value])] {
+                do {
+                    _ = try Self.encode(deeper)
+                    Issue.record("\(shape): \(limit + 1) levels were encoded")
+                } catch let EncodingError.invalidValue(_, context) {
+                    #expect(context.debugDescription == said, "\(shape)")
+                    #expect(context.codingPath.count == limit, "\(shape)")
+                }
+                let text = try TrackerJSON.encode(deeper)
+                #expect(throws: JSONSyntaxError.self, "\(shape)") { try TrackerJSON.decode(text) }
+                #expect(throws: DecodingError.self, "\(shape)") { try TrackerJSON.decoder.decode(JSONValue.self, from: text) }
+            }
+        }
+
+        // What is not a list or an object is no level.
+        let full = Shape.lists.text(depth: limit).replacingOccurrences(of: "[]", with: #"[1,"x",null,true,2.5,1e21]"#)
+        #expect(try Self.decode(full) == (try Self.read(full)))
+        #expect(try Self.decode(try Self.encode(try Self.decode(full))) == (try Self.read(full)))
+    }
+
+    /// The depth is counted from the top of the document, as a reader of
+    /// the text counts it: a record's value inside a list of records has
+    /// three levels above it.
+    @Test func codableCountsFromTheTopOfTheDocument() throws {
+        struct Page: Codable, Equatable {
+            var records: [Row]
+
+            struct Row: Codable, Equatable {
+                var value: JSONObject
+                var goal: Goal?
+            }
+        }
+        let limit = TrackerJSON.maxDepth
+        func page(valueDepth: Int) -> String {
+            #"{"records":[{"value":"# + Shape.objects.text(depth: valueDepth) + #","goal":"# + Shape.objects.text(depth: valueDepth) + "}]}"
+        }
+        let deepest = page(valueDepth: limit - 3)
+        let read = try TrackerJSON.decoder.decode(Page.self, from: Data(deepest.utf8))
+        #expect(JSONValue.object(read.records[0].value) == (try Self.read(Shape.objects.text(depth: limit - 3))))
+        #expect(read.records[0].goal?.raw == read.records[0].value)
+        #expect(try TrackerJSON.decoder.decode(Page.self, from: try TrackerJSON.encoder.encode(read)) == read)
+        #expect(try TrackerJSON.decode(Data(deepest.utf8)) == (try TrackerJSON.decode(try TrackerJSON.encoder.encode(read))))
+
+        let onePast = page(valueDepth: limit - 2)
+        #expect(throws: JSONSyntaxError.self) { try Self.read(onePast) }
+        #expect(throws: DecodingError.self) { try TrackerJSON.decoder.decode(Page.self, from: Data(onePast.utf8)) }
+        // The same value one level further in, as a snapshot might hold it.
+        struct Snapshot: Codable {
+            var pages: [Page]
+        }
+        #expect(throws: EncodingError.self) { try TrackerJSON.encoder.encode(Snapshot(pages: [read])) }
+    }
+
+    /// What the limit is for. A thread on Linux has 8 MB of stack; every
+    /// thread of an iPhone but the main one has 512 KB, and that is where
+    /// the app reads what it loads. The readers keep a stack of their own,
+    /// but everything done with a value afterwards goes down the machine's:
+    /// it is compared, hashed, written, given an order, and handed to a
+    /// `JSONEncoder` or built by a `JSONDecoder`, which cost the most. Here
+    /// the deepest text there can be goes through all of it on such a
+    /// thread, and deeper ones are refused on it.
+    ///
+    /// Measured on Linux in a debug build, the costliest of these (a
+    /// `JSONEncoder` over 64 objects) needs 244 KB. With the limit at 512,
+    /// where it was, this test ends the process.
+    @Test func theDeepestTextFitsTheStackOfAnIPhoneThread() throws {
+        let limit = TrackerJSON.maxDepth
+        let failures = try onThread(stackKilobytes: iPhoneThreadStackKilobytes) { () throws -> [String] in
+            var failures: [String] = []
+            func check(_ holds: Bool, _ what: String) {
+                if !holds { failures.append(what) }
+            }
+            func refuses(_ what: String, _ body: () throws -> Void) {
+                do {
+                    try body()
+                    failures.append("\(what) was not refused")
+                } catch {}
+            }
+
+            for shape in Shape.allCases {
+                let text = shape.text(depth: limit)
+                let data = Data(text.utf8)
+                // Read twice, so the two share no storage and `==` walks both.
+                let value = try TrackerJSON.decode(data)
+                let twin = try TrackerJSON.decode(data)
+                check(value == twin, "\(shape): ==")
+                check(value.hashValue == twin.hashValue, "\(shape): hash")
+                check(Set([value, twin]).count == 1, "\(shape): Set")
+                check(try TrackerJSON.encode(value) == data, "\(shape): TrackerJSON.encode")
+
+                let ordered = try OrderedJSON.parse(data)
+                check(ordered.json == value, "\(shape): OrderedJSON.json")
+                check(OrderedJSON(value) == ordered, "\(shape): OrderedJSON(value)")
+                check(ordered.stringify() == text, "\(shape): stringify")
+                check(try OrderedJSON.parse(Data(ordered.stringify(indent: 2).utf8)) == ordered, "\(shape): stringify with two spaces")
+                check(ordered.hashValue == OrderedJSON(twin).hashValue, "\(shape): OrderedJSON hash")
+
+                check(jsTruthy(value), "\(shape): jsTruthy")
+                check(jsString(value) == (shape == .lists ? "" : "[object Object]"), "\(shape): jsString")
+                check(jsNumber(value).isNaN == (shape != .lists), "\(shape): jsNumber")
+
+                // The `Codable` way, both directions.
+                check(try TrackerJSON.decoder.decode(JSONValue.self, from: data) == value, "\(shape): JSONDecoder")
+                check(try TrackerJSON.decode(try TrackerJSON.encoder.encode(value)) == value, "\(shape): JSONEncoder")
+                if shape == .objects {
+                    let goal = try TrackerJSON.decoder.decode(Goal.self, from: data)
+                    check(goal.json == value, "a lens from a JSONDecoder")
+                    check(try TrackerJSON.decode(try TrackerJSON.encoder.encode(goal)) == value, "a lens to a JSONEncoder")
+                }
+
+                // A record as deep as a list of records can hold one: the
+                // list, the envelope and the value are three levels.
+                let inner = try TrackerJSON.decode(Data(shape.text(depth: limit - 3).utf8))
+                let record = RepoRecord(uri: "at://did:plc:abc/to.atpota.tracker.number/3kabc", rkey: "3kabc",
+                                        collection: "to.atpota.tracker.number", value: ["k": inner])
+                let coded = try TrackerJSON.encoder.encode([record])
+                check(try TrackerJSON.decoder.decode([RepoRecord].self, from: coded) == [record], "\(shape): a record, Codable")
+                let written = try TrackerJSON.encode([.object(record.persisted)])
+                check(try TrackerJSON.decode(written) == (try TrackerJSON.decode(coded)), "\(shape): a record, persisted")
+
+                // Deeper is an error on this stack, not the end of the process.
+                for depth in [limit + 1, 200, 512, 513, 100_000] {
+                    let deeper = Data(shape.text(depth: depth).utf8)
+                    refuses("\(shape) \(depth) deep, TrackerJSON.decode") { _ = try TrackerJSON.decode(deeper) }
+                    refuses("\(shape) \(depth) deep, OrderedJSON.parse") { _ = try OrderedJSON.parse(deeper) }
+                    refuses("\(shape) \(depth) deep, JSONDecoder") { _ = try TrackerJSON.decoder.decode(JSONValue.self, from: deeper) }
+                    refuses("\(shape) \(depth) deep, a lens from a JSONDecoder") { _ = try TrackerJSON.decoder.decode(Goal.self, from: deeper) }
+                }
+                // A value built in code, 40 levels past the limit: the
+                // encoder stops at the limit.
+                var built = value
+                for _ in 0..<40 { built = shape == .objects ? .object(["a": built]) : .array([built]) }
+                refuses("\(shape) built deeper, JSONEncoder") { _ = try TrackerJSON.encoder.encode(built) }
+            }
+            return failures
+        }
+        #expect(failures == [])
     }
 }
 

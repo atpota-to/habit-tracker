@@ -69,7 +69,15 @@ public enum OrderedJSON: Sendable, Hashable {
     }
 
     /// The same value with the order dropped. A key that is in an object
-    /// twice (only a list built by hand can hold one) keeps its last value.
+    /// twice keeps the value of its last member.
+    ///
+    /// A list built by hand can hold a key twice, and so can one `parse`
+    /// made: two keys that differ in code units and are one `String` to
+    /// Swift (`"é"` and `"e"` + U+0301) are two members there and one key of
+    /// a `JSONObject`. The members are in JS's order, not the text's, so
+    /// for a text that writes such a pair more than once the value kept
+    /// here need not be the one `TrackerJSON.decode` keeps, which is the
+    /// one written last.
     public var json: JSONValue {
         switch self {
         case .null: return .null

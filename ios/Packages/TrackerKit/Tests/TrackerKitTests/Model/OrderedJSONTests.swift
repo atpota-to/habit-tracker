@@ -175,20 +175,66 @@ import TrackerKit
     }
 
     @Test func droppingTheOrderGivesTheSameValue() throws {
-        for row in try JSJSONFixture.load().parse where row.ok {
+        for row in try JSJSONFixture.load().parse where row.ok && row.equivalentKeys != true {
             let data = Data(row.text.utf8)
             let ordered = try OrderedJSON.parse(data)
             #expect(ordered.json == (try TrackerJSON.decode(data)), "\(row.text.debugDescription)")
-            if row.equivalentKeys != true {
-                // Back through a value: the same members, in sorted order.
-                #expect(OrderedJSON(ordered.json).json == ordered.json, "\(row.text.debugDescription)")
-            }
+            // Back through a value: the same members, in sorted order.
+            #expect(OrderedJSON(ordered.json).json == ordered.json, "\(row.text.debugDescription)")
         }
-        // A list built by hand can name a key twice. The last one wins, as
-        // in a JS object literal; written out, both are there.
+        // A list can name a key twice: one built by hand, or one read from
+        // a text with two keys that are one `String` to Swift (below). The
+        // last one in the list wins, as in a JS object literal; written
+        // out, both are there.
         let twice = OrderedJSON.object([Member("a", .int(1)), Member("b", .null), Member("a", .string("x"))])
         #expect(twice.json == .object(["a": "x", "b": .null]))
         #expect(twice.stringify() == #"{"a":1,"b":null,"a":"x"}"#)
+    }
+
+    /// Two keys that are one `String` to Swift (01 §3.12): the list keeps
+    /// both, as JS does, and the dictionary made from it keeps one. Which
+    /// value that one holds goes by the order of the list, and the list is
+    /// in JS's order, not the text's: so it is not always the value
+    /// `TrackerJSON.decode` keeps, which is the one written last.
+    @Test func twoSpellingsOfOneKeyBecomeOneWhenTheOrderIsDropped() throws {
+        let nfc = "\u{E9}"
+        let nfd = "e\u{301}"
+        let text = "{\"\(nfc)\":1,\"\(nfd)\":2,\"\(nfc)\":3}"
+        let ordered = try Self.parse(text)
+        // JS: {"é":3,"é":2}, two members (`js-json.json` has the row).
+        #expect(try Self.members(ordered).map(\.value) == [.int(3), .int(2)])
+        #expect(ordered.stringify().utf8.elementsEqual("{\"\(nfc)\":3,\"\(nfd)\":2}".utf8))
+        #expect(ordered.json == .object([nfc: 2]))                    // the last of the list
+        #expect(try TrackerJSON.decode(Data(text.utf8)) == .object([nfc: 3]))   // the last of the text
+
+        // Every such row of the fixture: both ways keep the same keys,
+        // whichever value each holds.
+        var rows = 0
+        for row in try JSJSONFixture.load().parse where row.equivalentKeys == true {
+            let data = Data(row.text.utf8)
+            let dropped = try OrderedJSON.parse(data).json
+            let decoded = try TrackerJSON.decode(data)
+            #expect(Self.keyPaths(dropped) == Self.keyPaths(decoded), "\(row.text.debugDescription)")
+            rows += 1
+        }
+        #expect(rows >= 5)
+    }
+
+    /// Every key of every object in the value, with the keys above it, as
+    /// Swift compares keys.
+    private static func keyPaths(_ value: JSONValue, under path: String = "") -> Set<String> {
+        switch value {
+        case .array(let items):
+            return items.enumerated().reduce(into: []) { $0.formUnion(keyPaths($1.element, under: "\(path)[\($1.offset)]")) }
+        case .object(let members):
+            return members.reduce(into: []) { paths, member in
+                let here = "\(path)/\(member.key)"
+                paths.insert(here)
+                paths.formUnion(keyPaths(member.value, under: here))
+            }
+        default:
+            return []
+        }
     }
 
     /// Two spellings of one letter are two keys to JS, which compares code
@@ -247,29 +293,125 @@ import TrackerKit
         #expect(throws: JSONSyntaxError(.endOfText, at: 3)) { try Self.parse("\u{FEFF}") }
     }
 
-    /// 512 lists and objects inside one another are read, as `JSONDecoder`
-    /// reads them; one more is refused. The reader keeps its own stack, so
-    /// even a text far deeper than that is refused and not a crash.
-    @Test func nestingStopsAt512() throws {
+    /// `TrackerJSON.maxDepth` lists and objects inside one another are read
+    /// and one more is refused, by both ways in. The reader keeps its own
+    /// stack, so a text far deeper than that is refused and not a crash.
+    /// `JSONValueTests.theDeepestTextFitsTheStackOfAnIPhoneThread` has what
+    /// the limit is for.
+    @Test func nestingStopsAtTheLimit() throws {
+        let limit = TrackerJSON.maxDepth
+        #expect(limit == 64)
         func nested(_ depth: Int, open: String = "[", close: String = "]") -> String {
             String(repeating: open, count: depth) + String(repeating: close, count: depth)
         }
-        var value = try Self.parse(nested(512))
+        var value = try Self.parse(nested(limit))
         var depth = 0
         while case .array(let items) = value {
             depth += 1
             guard let inner = items.first else { break }
             value = inner
         }
-        #expect(depth == 512)
-        #expect(throws: JSONSyntaxError(.tooDeep, at: 512)) { try Self.parse(nested(513)) }
-        #expect(try Self.parse(nested(512, open: #"{"a":"#, close: "}").replacingOccurrences(of: ":}", with: ":1}")).stringify().count == 512 * 6 + 1)
-        #expect(throws: JSONSyntaxError.self) { try Self.parse(nested(513, open: #"{"a":"#, close: "}")) }
-        #expect(throws: JSONSyntaxError(.tooDeep, at: 512)) { try Self.parse(String(repeating: "[", count: 200_000)) }
-        #expect(throws: JSONSyntaxError(.tooDeep, at: 512)) { try TrackerJSON.decode(Data(String(repeating: "[", count: 200_000).utf8)) }
+        #expect(depth == limit)
+        #expect(throws: JSONSyntaxError(.tooDeep, at: limit)) { try Self.parse(nested(limit + 1)) }
+        #expect(throws: JSONSyntaxError(.tooDeep, at: limit)) { try TrackerJSON.decode(Data(nested(limit + 1).utf8)) }
+
+        // Objects: `{"a":` is five bytes, so the one too many opens at
+        // byte 5 * limit.
+        let objects = nested(limit, open: #"{"a":"#, close: "}").replacingOccurrences(of: ":}", with: ":1}")
+        #expect(objects.utf8.count == limit * 6 + 1)
+        #expect(try Self.parse(objects).stringify() == objects)
+        #expect(try TrackerJSON.decode(Data(objects.utf8)) == (try Self.parse(objects)).json)
+        let onePast = nested(limit + 1, open: #"{"a":"#, close: "}").replacingOccurrences(of: ":}", with: ":1}")
+        #expect(throws: JSONSyntaxError(.tooDeep, at: limit * 5)) { try Self.parse(onePast) }
+        #expect(throws: JSONSyntaxError(.tooDeep, at: limit * 5)) { try TrackerJSON.decode(Data(onePast.utf8)) }
+        // The two taking turns: with one more list around them, the last
+        // object is the one too many.
+        let turns = nested(limit / 2, open: #"[{"a":"#, close: "}]").replacingOccurrences(of: ":}", with: ":1}")
+        #expect(try Self.parse(turns).stringify() == turns)
+        #expect(throws: JSONSyntaxError(.tooDeep, at: (limit / 2 - 1) * 6 + 2)) { try Self.parse("[" + turns + "]") }
+
+        // A value that is not a list or an object is no level: the deepest
+        // list holds as many of those as it likes.
+        let full = nested(limit).replacingOccurrences(of: "[]", with: #"[1,"x",null,true,2.5]"#)
+        #expect(try Self.parse(full).stringify() == full)
+        #expect(try TrackerJSON.decode(Data(full.utf8)) == (try Self.parse(full)).json)
+
+        #expect(throws: JSONSyntaxError(.tooDeep, at: limit)) { try Self.parse(String(repeating: "[", count: 200_000)) }
+        #expect(throws: JSONSyntaxError(.tooDeep, at: limit)) { try TrackerJSON.decode(Data(String(repeating: "[", count: 200_000).utf8)) }
         // Many values side by side are not depth.
         let wide = "[" + Array(repeating: "[[]]", count: 5000).joined(separator: ",") + "]"
         #expect(try Self.parse(wide).stringify() == wide)
+
+        // The error names the limit.
+        #expect(JSONSyntaxError(.tooDeep, at: 0).description == "Not JSON: lists and objects nested more than \(limit) deep, at byte 0.")
+    }
+
+    // MARK: What a wide object costs
+
+    private static func wideObject(_ members: Int) -> String {
+        var text = "{"
+        for n in 0..<members {
+            if n > 0 { text += "," }
+            text += "\"k\(n)\":\(n)"
+        }
+        return text + "}"
+    }
+
+    /// The reader adds each member to an object nobody else holds, so no
+    /// member copies the ones before it. It once read the key from the open
+    /// object inside the call that adds the member, and the copy made for
+    /// that read was a second owner of the members: an object of 32,000
+    /// members took 7 seconds to read in a release build, and takes 13 ms.
+    @Test func noMemberCopiesTheObjectReadSoFar() throws {
+        guard case .object(let members, let addedWhileShared) = try JSONReaderProbe.read(Self.wideObject(2000)) else {
+            Issue.record("not an object")
+            return
+        }
+        #expect(members == 2000)
+        #expect(addedWhileShared == 0)
+
+        // Inside a list and inside another object, and with lists between.
+        let nested = #"[{"a":1,"b":{"c":[1,2,{"d":null,"e":[]}],"f":2,"g":{}},"h":[{"i":1,"j":2}],"k":3}]"#
+        guard case .list = try JSONReaderProbe.read(nested) else {
+            Issue.record("not a list")
+            return
+        }
+        guard case .object(let outer, let shared) = try JSONReaderProbe.read(String(nested.dropFirst().dropLast())) else {
+            Issue.record("not an object")
+            return
+        }
+        #expect(outer == 4)
+        #expect(shared == 0)
+    }
+
+    /// The same, by the clock, for both ways in and for keys that come back:
+    /// 40,000 members in one pass take 40 to 120 ms in a debug build here,
+    /// and took 15 seconds and more when each member copied the object. Two
+    /// seconds tell the two apart on any machine.
+    @Test func aWideObjectIsReadInOnePass() throws {
+        let members = 40_000
+        let data = Data(Self.wideObject(members).utf8)
+        let clock = ContinuousClock()
+
+        var value: JSONValue = .null
+        let decoding = try clock.measure { value = try TrackerJSON.decode(data) }
+        #expect(value.objectValue?.count == members)
+        #expect(decoding < .seconds(2), "TrackerJSON.decode took \(decoding) for \(members) members")
+
+        var ordered: OrderedJSON = .null
+        let parsing = try clock.measure { ordered = try OrderedJSON.parse(data) }
+        #expect(try Self.members(ordered).count == members)
+        #expect(parsing < .seconds(2), "OrderedJSON.parse took \(parsing) for \(members) members")
+
+        // Every key written a second time: the same members, new values.
+        var twice = String(decoding: data, as: UTF8.self)
+        twice.removeLast()
+        for n in 0..<members { twice += ",\"k\(n)\":true" }
+        twice += "}"
+        let again = try clock.measure { ordered = try OrderedJSON.parse(Data(twice.utf8)) }
+        #expect(try Self.members(ordered).count == members)
+        #expect(try Self.members(ordered).last == Member("k\(members - 1)", .bool(true)))
+        #expect(again < .seconds(4), "OrderedJSON.parse took \(again) for \(members) members written twice")
     }
 
     /// What is wrong, and at which byte.

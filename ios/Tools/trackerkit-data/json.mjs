@@ -177,6 +177,9 @@ const VALID = [
   '{"\\u0061":1,"a":2}', '{"a":1,"\\u0061":2,"b":3}', '{"k":1,"k":2,"k":3,"k":4}',
   // Two spellings of one letter are two keys to JS.
   '{"é":1,"e\u0301":2}', '[{"\u00c5":1,"\u212b":2,"A\u030a":3}]',
+  // The first spelling written again after the second, and K beside the Kelvin sign: Swift's dictionary has one
+  // key for each pair, and which value it keeps depends on the order they were written in.
+  '{"é":1,"e\u0301":2,"é":3}', '{"K":1,"\u212a":2}', '{"e\u0301":{"é":1,"e\u0301":2},"é":[1],"a":{"\u212a":1,"K":2,"\u212a":3}}',
   '{"__proto__":1,"a":2}', '{"__proto__":{"x":1}}', '{"a":{"__proto__":null}}', '{"constructor":1,"toString":2,"hasOwnProperty":3,"valueOf":4}',
   // Strings: every escape, both cases of hex, pairs, and what is written back raw.
   '"\\"\\\\\\/\\b\\f\\n\\r\\t"', '"\\u0041\\u00e9\\u00E9\\u2028\\u2029\\ud83d\\ude00\\uD83D\\uDE00"', '"\\u0000"', '"a\\u0000b"',

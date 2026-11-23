@@ -48,13 +48,20 @@ public extension LexiconObject {
     }
 
     /// Decodes the raw object itself.
+    ///
+    /// The object is asked for as one value, not through `JSONObject`'s own
+    /// initializer: a `JSONDecoder` set to rewrite keys (`convertFromSnakeCase`)
+    /// leaves the keys of a dictionary it is asked for alone, and rewrites
+    /// those of one that takes a keyed container. A record's keys are never
+    /// the coder's to change.
     init(from decoder: any Decoder) throws {
-        self.init(raw: try JSONObject(from: decoder))
+        self.init(raw: try decoder.singleValueContainer().decode(JSONObject.self))
     }
 
-    /// Encodes the raw object itself.
+    /// Encodes the raw object itself, as one value, for the same reason.
     func encode(to encoder: any Encoder) throws {
-        try raw.encode(to: encoder)
+        var container = encoder.singleValueContainer()
+        try container.encode(raw)
     }
 
     /// The value of `key` as a `T`, or nil when the key is missing or holds
