@@ -191,6 +191,40 @@ import Testing
         rows.report("JSFormat.formatNum by locale")
     }
 
+    /// format.js where it reads a zone and the clock, in the five zones of
+    /// `js-small-dates-<zone>.json` (ios/Tools/trackerkit-data/small.mjs):
+    /// `dayLabel` around today, `relativeTime` from a week on, `timeLabel`.
+    @Test(arguments: JSSmallFixture.dateZones)
+    func theZoneReadersMatchJS(_ name: String) throws {
+        let (fixture, cal, zone) = try JSSmallDates.load(name)
+        let loose = JSCoreFixture.loose
+        var rows = Mismatches()
+        var today = 0
+        var yesterday = 0
+        for row in fixture.dayLabel {
+            let got = JSFormat.dayLabel(row.key, now: JSCoreFixture.date(ms: row.now), cal: cal, locale: enUS)
+            if row.s == "Today" { today += 1 }
+            if row.s == "Yesterday" { yesterday += 1 }
+            rows.check(loose(got), loose(row.s), "dayLabel(\(row.key)) at \(row.now)", zoneDataDiffers: zone.differs(near: row.now))
+        }
+        #expect(today >= 5)
+        #expect(yesterday >= 5)
+        var dated = 0
+        for row in fixture.relativeTime {
+            let got = JSFormat.relativeTime(row.iso, now: JSCoreFixture.date(ms: row.now), locale: enUS, cal: cal)
+            if row.s.contains(" ") { dated += 1 }
+            rows.check(loose(got), loose(row.s), "relativeTime(\(row.iso)) at \(row.now)", zoneDataDiffers: zone.differs(near: row.now))
+        }
+        #expect(dated >= 20)
+        for row in fixture.timeLabel {
+            let near = JSDate.parse(row.iso, cal: cal).map(JSCoreFixture.ms)
+            rows.check(loose(JSFormat.timeLabel(row.iso, locale: enUS, cal: cal)), loose(row.s), "timeLabel(\(row.iso ?? "null"))",
+                       zoneDataDiffers: zone.differs(near: near))
+        }
+        #expect(fixture.timeLabel.count >= 20)
+        rows.report("JSFormat in \(fixture.zone)", tz: fixture.tz)
+    }
+
     @Test(arguments: JSCoreFixture.dateZones)
     func dateWordsMatchJS(_ name: String) throws {
         let (fixture, cal) = try JSDateFixture.load(name)
