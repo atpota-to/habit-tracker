@@ -108,6 +108,47 @@ disagreement is reported as a warning that names the database, and every
 other row still has to match. With tz 2026e in Node and 2025b on this Linux
 the seven zones agree throughout.
 
+## The web's small modules (`js-small-*.json`)
+
+Written by `ios/Tools/trackerkit-data/small.mjs` for `Util/Dates`,
+`Util/Duration`, `Util/NumMath`, the tracker overloads of `Util/Labels` and
+`Model/Schemes` (04 §2.12 to §2.14, §5.12, §5.13): each row is an input and
+what the web's own function made of it, and a Swift suite runs every row.
+The inputs are the specs' vectors, a list of awkward cases and draws from a
+seeded generator, so the files are stable; they change only when
+`src/utils/dates.js`, `duration.js`, `format.js`, `num.js`, `labels.js`,
+`trackerGlyph.js` or `src/constants/schemes.js` does (the date files also
+with Node's time zone database, as `js-core-date-<zone>.json` does).
+
+Values are spelled as in the `js-core-*` files: a double is the 16 hex
+digits of its bits, an instant is whole milliseconds since 1970, and a key
+the JS left `undefined` is absent. Each file's `about` says what its rows
+hold. A row is only ever an input the Swift port is meant to answer as the
+JS does; where the port is narrower on purpose the input is left out (a day
+key that is not `YYYY-MM-DD`, a timestamp of a day its month lacks, a name
+whose characters are more than one UTF-16 unit), and the hand-written tests
+beside each suite say what Swift answers there.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-small-dates-<zone>.json` | One per zone, built with `TZ` set to it, in en-US: `dates.js` whole (`dayName` and `weekdayName` of a Date and of a day key, `isoWeek`, `weekWindow` with each column as `key\|label\|long\|short\|today\|future`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `hhmm`, `shortDate`, `plusDays`, `groupByDay` with each block as `date\|label\|sub\|count\|the places of its entries`), and `format.js` where it reads the zone and the clock (`dayLabel` and `relativeTime` from a week on, each with the clock pinned at `now`, and `timeLabel`). `tz` and `offsets` are as in `js-core-date-<zone>.json`. The moments crowd around each change of the zone's clocks. Zones: `london` (the fullest, with a few years below 100), `los-angeles`, `santiago` (midnight is skipped), `lord-howe` (a half-hour change), `apia` (30 December 2011 never happened, so its week has one day twice). | `DatesTests`, `JSFormatTests` |
+| `js-small-duration.json` | `duration.js`: `formatDuration`, `formatDurationPadded`, `formatClock`, `hoursMins` and `hoursSpaced` of the same 331 numbers of seconds (`null` stands for null and undefined, which answer alike), and `hmsToSeconds` of three form fields, a field left out being `undefined`; its answer `r` is a double, which can be an infinity or NaN. | `DurationTests` |
+| `js-small-num.json` | `num.js`: `clamp`, `snapToStep` (a row that leaves the step or the range out leaves it to the default), `ratio` with `pct` and `pctStr`, and `initials` of names built from characters that are one UTF-16 unit each. | `NumMathTests` |
+| `js-small-labels.json` | `labels.js#labelOf(tracker)` (`label`, `null` for none) and `trackerGlyph.js#colorIdOf(tracker)` (`color`) of whole tracker records and of things that are not one, with every kind of JSON value where `color` is. A row with `throws` is one the JS throws on (an object with a `toString` key of its own). Zone-free. | `LabelsTests` |
+| `js-small-schemes.json` | `constants/schemes.js`, whole: `schemes` (`COLOR_SCHEMES`), `defaultScheme`, `ids` (`SCHEME_IDS`), `unlockable` (the ids of `UNLOCKABLE_SCHEMES`), and `unlocked`: `isSchemeUnlocked(id, level, premium)`, an argument a row leaves out left to its default. The exporter stops on an export it does not read. Zone-free. | `SchemesTests` |
+
+The date words (`shortDate`, `dayLabel`, `relativeTime`, `timeLabel`) are
+compared loosely, and a row near a date where the machine's time zone
+database differs from Node's is a warning, both as for `js-core-date-<zone>.json`.
+
+**A larger run.** The committed files are the exporter at scale 1. The
+suites read a fixture from the folder the environment variable
+`TRACKERKIT_SMALL_FIXTURES` names, when it is set and holds the file
+(`JSSmallFixture.load`). `small.mjs` exports its `builders`; a script that
+calls each with a larger `scale` (the date builder in a process whose `TZ`
+is the zone) and writes the JSON to such a folder gives the same tests
+thousands of rows. Nothing of it is committed.
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
