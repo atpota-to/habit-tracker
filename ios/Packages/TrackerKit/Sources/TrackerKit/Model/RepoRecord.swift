@@ -1,0 +1,218 @@
+// The one envelope every record is held in (00 §3.3, C-1; 01 §1.4, §4.4):
+// the JS `{ uri, cid, rkey, space?, value }`, with `substrate` on a tracker.
+
+/// A record of this account's repo (or of a space), as the store holds it.
+///
+/// `value` is the raw record and the only storage: read it through a lens
+/// (`record.lens(Goal.self)`, or the named lens for its collection), so that
+/// what this app does not know in it is kept.
+///
+/// Two things differ from the JS shape, both so that no reader has to
+/// guess. `uri` is always set: a JS optimistic entry is `{ rkey, value }`,
+/// and here its URI is built when the record is made. And the collection is
+/// stored for every record, where the JS stores `substrate` on trackers only
+/// and knows the rest from the list a record sits in.
+public struct RepoRecord: Sendable, Hashable, Identifiable, Codable {
+    /// The record's address: `buildAtUri` for the public repo,
+    /// `SpaceURI.buildRecord` in a space. Set for optimistic records too.
+    public var uri: String
+    public var rkey: String
+    /// nil until a load replaces the optimistic copy.
+    public var cid: String?
+    /// The collection's NSID. A tracker's is its substrate's collection.
+    public var collection: String
+    /// The bare space URI, for a record in a permissioned repo.
+    public var space: String?
+    /// The raw record.
+    public var value: JSONObject
+
+    public var id: String { uri }
+
+    public init(uri: String, rkey: String, cid: String? = nil, collection: String, space: String? = nil, value: JSONObject) {
+        self.uri = uri
+        self.rkey = rkey
+        self.cid = cid
+        self.collection = collection
+        self.space = space
+        self.value = value
+    }
+}
+
+public extension RepoRecord {
+    /// The substrate, when the record is a tracker; nil for every other
+    /// record.
+    var substrate: Substrate? {
+        Substrate(collection: collection)
+    }
+
+    /// The collection, when it is one of this app's.
+    var trackerCollection: TrackerCollection? {
+        TrackerCollection(nsid: collection)
+    }
+
+    /// JS `spaceOf(record)`: `record.space || spaceOfUri(record.uri) || null`.
+    /// The space the record lives in, or nil for the public repo. An empty
+    /// `space` counts as none.
+    var spaceURI: String? {
+        if let space, !space.isEmpty { return space }
+        return SpaceURI.spaceOf(uri)
+    }
+
+    /// The record's value seen as a `V`. Reading never fails: a lens over
+    /// the wrong kind of record just finds none of its keys.
+    func lens<V: LexiconObject>(_ type: V.Type = V.self) -> V {
+        V(raw: value)
+    }
+
+    /// Edits the value through a lens and keeps the result. When `body`
+    /// throws, the record is left as it was.
+    mutating func modify<V: LexiconObject, R>(_ type: V.Type, _ body: (inout V) throws -> R) rethrows -> R {
+        var lens = V(raw: value)
+        let result = try body(&lens)
+        value = lens.raw
+        return result
+    }
+}
+
+// The named lenses (`record.tracker`, `record.entry`, ...) are added with the
+// record lenses they return (00 §3.3).
+
+// What kind of record a parameter expects. Each is the same type: they
+// document, they do not check.
+public typealias TrackerRef = RepoRecord
+public typealias EntryRef = RepoRecord
+public typealias FolderRef = RepoRecord
+public typealias ChallengeRef = RepoRecord
+public typealias ParticipantRef = RepoRecord
+public typealias FollowRef = RepoRecord
+public typealias LikeRef = RepoRecord
+public typealias BlockRef = RepoRecord
+public typealias DashboardRef = RepoRecord
+public typealias WidgetRef = RepoRecord
+public typealias OccurrenceRef = RepoRecord
+public typealias CheckinsRef = RepoRecord
+public typealias PreferencesRef = RepoRecord
+public typealias ProgressRef = RepoRecord
+public typealias ReferralRef = RepoRecord
+public typealias ProfileRef = RepoRecord
+public typealias TimerRef = RepoRecord
+
+// MARK: - The snapshot shape
+
+public extension CodingUserInfoKey {
+    /// The signed-in account's DID, as a `String`, for decoding a snapshot:
+    /// a record cached without a `uri` (a JS optimistic entry) has it built
+    /// from this. One decoder has one `userInfo` for the whole document,
+    /// which suits a DID and nothing finer (00 §6.4 pitfall 33).
+    ///
+    /// The initializer is failable in name only: it refuses no string.
+    static let trackerDid = CodingUserInfoKey(rawValue: "\(trackerNS).did")!
+}
+
+public extension RepoRecord {
+    private enum CodingKeys: String, CodingKey {
+        case uri, cid, rkey, collection, substrate, space, value
+    }
+
+    /// Keys `uri`, `cid`, `rkey`, `collection`, `space` and `value`, and
+    /// `substrate` on a tracker, as the JS snapshot has it. `cid` and
+    /// `space` are left out when nil.
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(uri, forKey: .uri)
+        try container.encodeIfPresent(cid, forKey: .cid)
+        try container.encode(rkey, forKey: .rkey)
+        try container.encode(collection, forKey: .collection)
+        try container.encodeIfPresent(substrate, forKey: .substrate)
+        try container.encodeIfPresent(space, forKey: .space)
+        try container.encode(value, forKey: .value)
+    }
+
+    /// Reads what `encode(to:)` writes, and a record of the JS snapshot that
+    /// says which collection it is of: by `collection`, by `substrate` (or
+    /// the older `kind`), by its value's `$type`, or by its URI. A cached
+    /// record that says it in none of these ways (no URI, and a value with
+    /// no `$type`) is only known by the list it sits in: the JS snapshot is
+    /// read slice by slice, through `init(persisted:defaultCollection:did:)`.
+    ///
+    /// A missing `uri` (a JS optimistic entry is `{ rkey, value }`) is built
+    /// from `decoder.userInfo[.trackerDid]`.
+    ///
+    /// - Throws: `DecodingError.dataCorrupted` when nothing says the
+    ///   collection, or as `init(persisted:defaultCollection:did:)` does.
+    init(from decoder: any Decoder) throws {
+        let envelope = try JSONObject(from: decoder)
+        let did = decoder.userInfo[.trackerDid] as? String
+        do {
+            try self.init(envelope: envelope, defaultCollection: nil, did: did)
+        } catch let problem as EnvelopeProblem {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(codingPath: decoder.codingPath, debugDescription: problem.rawValue))
+        }
+    }
+
+    /// A record as the JS `persist()` wrote it (`trackerStore.js`): possibly
+    /// with no `collection`, no `$type` and no `uri`.
+    ///
+    /// The collection is the first of these that is there: `collection`;
+    /// `substrate`, or the older `kind`, when it names a substrate; the
+    /// value's `$type`; the collection in the URI; `defaultCollection`, the
+    /// collection of the slice the record came from. A missing `rkey` is the
+    /// one in the URI, and a missing `value` is `{}`. A missing `uri` is
+    /// built from `did`, in the record's `space` when it has one.
+    ///
+    /// - Throws: `DecodingError.dataCorrupted` when there is neither an
+    ///   `rkey` nor a URI to take one from, or no `uri` and no `did`.
+    init(persisted: JSONObject, defaultCollection: String, did: String?) throws {
+        do {
+            try self.init(envelope: persisted, defaultCollection: defaultCollection, did: did)
+        } catch let problem as EnvelopeProblem {
+            throw DecodingError.dataCorrupted(DecodingError.Context(codingPath: [], debugDescription: problem.rawValue))
+        }
+    }
+
+    private enum EnvelopeProblem: String, Error {
+        case noCollection = "A cached record does not say which collection it is of."
+        case noRkey = "A cached record has neither an rkey nor a URI to take one from."
+        case noURI = "A cached record has no uri, and there is no DID to build one from."
+    }
+
+    private init(envelope: JSONObject, defaultCollection: String?, did: String?) throws {
+        /// JS `x || undefined` for a string: nil for a missing key, a value
+        /// that is not a string, and `""`.
+        func text(_ key: String, in object: JSONObject) -> String? {
+            guard let value = object[key]?.stringValue, !value.isEmpty else { return nil }
+            return value
+        }
+
+        let value = envelope["value"]?.objectValue ?? [:]
+        let uri = text("uri", in: envelope)
+        let space = text("space", in: envelope)
+
+        func substrateCollection(_ key: String) -> String? {
+            text(key, in: envelope).flatMap(Substrate.init(rawValue:))?.collection.nsid
+        }
+        guard let collection = text("collection", in: envelope)
+            ?? substrateCollection("substrate")
+            ?? substrateCollection("kind")
+            ?? text("$type", in: value)
+            ?? (SpaceURI.isSpace(uri) ? SpaceURI.parse(uri)?.collection : collectionOfPublicUri(uri))
+            ?? defaultCollection
+        else { throw EnvelopeProblem.noCollection }
+
+        guard let rkey = text("rkey", in: envelope) ?? SpaceURI.rkeyOf(uri).flatMap({ $0.isEmpty ? nil : $0 })
+        else { throw EnvelopeProblem.noRkey }
+
+        let address: String
+        if let uri {
+            address = uri
+        } else if let did, !did.isEmpty {
+            address = SpaceURI.buildRecord(spaceUri: space, authorDid: did, collection: collection, rkey: rkey)
+                ?? buildAtUri(did: did, collection: collection, rkey: rkey)
+        } else {
+            throw EnvelopeProblem.noURI
+        }
+
+        self.init(uri: address, rkey: rkey, cid: text("cid", in: envelope), collection: collection, space: space, value: value)
+    }
+}
