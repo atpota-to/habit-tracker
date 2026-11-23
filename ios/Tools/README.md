@@ -79,8 +79,10 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/design-pure.mjs` | `js-design-*.json`: what the web's own primitives answer for the design system's pure half (10 §13). `js-design-metrics.json`: the radius, space, size, layer and motion tokens of `src/ui/tokens.css`. `js-design-step.json`: the rounding, clamping, printing and reading of a typed figure in `Stepper.jsx`, `AmountInput.jsx` and `CountInput.jsx`, and `Math.max` and `Math.min` of the pairs a clamp can meet. `js-design-charts.json`: what `src/ui/charts/*.jsx` and `Progress.jsx` draw and say for plain numbers. `js-design-text.json`: the words the primitives compose (initials, the clock, counts, badges, names, ordinals, the ledger's hidden words), their default words, and `toLowerCase()` of the strings a Section's action is named through |
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
+| `trackerkit-data/analytics.mjs` | `js-analytics-*.json`: what the web's `metrics.js` and `analytics.js` answer: every function of `metrics.js` over lists of `{ date, value }` and over tracker records, the chart series, bars and calendar of `analytics.js`, its readers of whole entries, the rollup parser and evaluator, the game helpers, and both modules over two whole accounts; the date-reading files in three time zones |
 | `trackerkit-data/store-leaf.mjs` | `js-store-leaf-*.json`: what the web's small stores do, one step at a time (`state/toastStore.js`, `syncStore.js`, `celebrationStore.js`, `shareStore.js`, and what `spaceStore.js` paints from its cache and writes back), each store bundled as it is and run through sequences of calls with `setTimeout`, `Date.now` and localStorage stood in for |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
+| `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 
@@ -146,6 +148,33 @@ typed lens reads it (`r`), which is the one the Swift port gives. Like
 `links.mjs` it exports `build(name, { load, fail, times, seed })` for a
 comparison too large to commit (`JSSocialBasicsFixture.swift` says how the
 suites read one); run the `-gb` file's build with `LC_ALL=en_GB.UTF-8`.
+`analytics.mjs` stops when `metrics.js` or `analytics.js` exports a name it
+does not read. It only asks what the Swift port is meant to answer as the JS
+does: a day key is `YYYY-MM-DD` or text V8 reads no date in, a list of
+`{ date, value }` holds numbers, a timestamp is in a form `JSDate.parse`
+reads. And it never asks what the JS does not answer: `habitStreak` and
+`forgivingStreak` do not return for a target below 1, nor when their walk
+reaches the day after one a zone skipped whole (Pacific/Apia, 31 December
+2011), so a list with an entry on such a day is read by the week. Where the
+JS reads the clock itself the clock is pinned (`atClock`). It exports its
+`builders`, each taking a `scale`, for a comparison too large to commit
+(`Fixtures/README.md`).
+
+`goals.mjs` stops when `goals.js`, `goalForm.js`, `goalText.js` or `pace.js`
+exports a name it does not read. Like `analytics.mjs` it only asks what the
+Swift port is meant to answer as the JS does, and stops on an input that is
+not one: a number entry that holds no number where the goal engine reads it
+through `metrics.js`, a dataset goal's key that is not a string and still
+matches a field, a word looked up in a table that names a member of
+`Object.prototype` (a frequency of `constructor`), a deadline that is a date
+to V8 in a form `JSDate.parse` does not read, a record the JS throws on.
+A streak whose walk would reach the day after one a zone skipped is read by
+the week, as in `analytics.mjs`. `trackerSettings.js#goalScaleOf` and the
+unit of `goalMeasure` are read beside the goal words, since `GoalText` ports
+them (04 §2.10.5). It exports its `builders`, each taking a `scale`, for a
+comparison too large to commit (`Fixtures/README.md`); the en-GB words are
+built with `LC_ALL=en_GB.UTF-8`.
+
 `shell.mjs` reads three things Node cannot import, from their text.
 `BootScreen.jsx#shapeOf` (private, in a JSX file) is evaluated unchanged
 against its real imports, with the places of that file's `PLACES`. The route
