@@ -72,9 +72,9 @@ public enum GameAnalytics {
         for round in rounds {
             let cells = round.objectValue?[side == .opp ? "oppFields" : "fields"]?.arrayValue ?? []
             // roundFieldReal: the first cell of that key, when it holds a value.
-            let cell = cells.first { MetricMath.strictEquals($0.objectValue?["key"], key) }
+            let cell = cells.first { jsStrictEquals($0.objectValue?["key"], key) }
             guard let value = cell?.objectValue?["value"], !value.isNull else { continue }
-            values.append(fromStored(MetricMath.numberOrZero(value), scale: scale))
+            values.append(fromStored(jsNumberOrZero(value), scale: scale))
         }
         guard let last = values.last else { return nil }
         switch aggregation {
@@ -153,7 +153,7 @@ public enum GameAnalytics {
             guard let date = entry.value["date"]?.stringValue else { continue }
             let total: Double?
             if let stored = entry.value["value"], !stored.isNull {
-                total = fromStored(MetricMath.numberOrZero(stored), scale: scale)
+                total = fromStored(jsNumberOrZero(stored), scale: scale)
             } else {
                 total = sessionTotal(entry.entry, scoring: scoring, side: .mine, scale: scale)
             }

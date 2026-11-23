@@ -43,17 +43,34 @@ import Foundation
 /// can disagree, and screens rely on the numbers as they are: a latest
 /// reading of 71.8 kg against a target of 70 kg going down, with no start,
 /// reads `progress: 1, met: false` (04 fact 5).
+///
+/// The figures are the JS's own, so `current`, `min` and `max` can be NaN
+/// or an infinity (each says when). Two things follow for a reader. A
+/// status is still equal to itself: `==` and `hash(into:)` call NaN equal
+/// to NaN (`FigureEquality`), so a view that watches a status sees no
+/// change where there is none. And `Int(_:)` of such a figure traps: read
+/// it through `jsInt(saturating:)`, or test `isFinite` first (the web
+/// writes `Number(status?.current) || 0`).
 public struct GoalStatus: Sendable, Hashable {
     /// `none`, or the goal's `type` as the record holds it (a type this app
     /// does not know is echoed back).
     public var type: String
     /// nil: no goal, or one that cannot be worked out.
     public var met: Bool?
-    /// 0...1.
+    /// 0...1, and never NaN: nil where it cannot be worked out.
     public var progress: Double?
-    /// The real (unscaled) reading.
+    /// The real (unscaled) reading; for a streak the run of periods, for a
+    /// cap of 0 the days since the last time.
+    ///
+    /// NaN in two cases, as in the JS: a cap of 0 whose latest entry above
+    /// zero has a date that is no day (the label reads `NaN days clean`),
+    /// and a sum or a mean in which an infinity meets its opposite. An
+    /// infinity where the entries add up past what a number holds.
     public var current: Double?
+    /// Never NaN: a target that is no number reads 0.
     public var target: Double?
+    /// A range's bounds. NaN for a bound the record holds that is no
+    /// number (`min: "low"`); nil for one it does not hold.
     public var min: Double?
     public var max: Double?
     public var unit: String
@@ -85,6 +102,26 @@ public struct GoalStatus: Sendable, Hashable {
     public static func shape(type: String = "none", indeterminate: Bool = false) -> GoalStatus {
         GoalStatus(type: type, indeterminate: indeterminate)
     }
+
+    /// Field by field, with a figure that is NaN equal to one that is NaN,
+    /// so that a status is equal to itself.
+    public static func == (a: GoalStatus, b: GoalStatus) -> Bool {
+        a.type == b.type && a.met == b.met && a.unit == b.unit && a.direction == b.direction && a.label == b.label
+            && a.indeterminate == b.indeterminate
+            && FigureEquality.same(a.progress, b.progress) && FigureEquality.same(a.current, b.current)
+            && FigureEquality.same(a.target, b.target) && FigureEquality.same(a.min, b.min)
+            && FigureEquality.same(a.max, b.max)
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(type)
+        hasher.combine(met)
+        hasher.combine(unit)
+        hasher.combine(direction)
+        hasher.combine(label)
+        hasher.combine(indeterminate)
+        for figure in [progress, current, target, min, max] { FigureEquality.hash(figure, into: &hasher) }
+    }
 }
 
 /// utils/goals.js in one time zone.
@@ -113,7 +150,7 @@ public struct GoalEngine: Sendable {
             if tracker.substrate == .number {
                 status.current = Self.latestReading(Series(entries: entries ?? []), scale: Scale.clamp(v["scale"]))
             }
-            status.unit = Self.text(v["unit"])
+            status.unit = jsTruthyText(v["unit"]) ?? ""
             return status
         }
         let type = jsString(typeValue)
@@ -200,7 +237,7 @@ public struct GoalEngine: Sendable {
                 // The series is real already; the target is stored at the field's scale.
                 let scale = Scale.clamp(field["scale"])
                 return Resolved(series: Series(days: Analytics.fieldSeries(entries, fieldKey: key, scale: scale)),
-                                targetScale: scale, unit: text(field["unit"]))
+                                targetScale: scale, unit: jsTruthyText(field["unit"]) ?? "")
             case "rollup":
                 guard let key = goal["key"]?.stringValue, let rollup = definition(v["rollups"], key: key) else { return nil }
                 var fieldScales: [String: Int] = [:]
@@ -224,13 +261,15 @@ public struct GoalEngine: Sendable {
             // Stored numbers at the tracker's scale, and targets at the same.
             // A project, or a record that is no tracker, is read the same way.
             let scale = Scale.clamp(v["scale"])
-            return Resolved(series: Series(entries: entries), outputScale: scale, targetScale: scale, unit: text(v["unit"]))
+            return Resolved(series: Series(entries: entries), outputScale: scale, targetScale: scale,
+                            unit: jsTruthyText(v["unit"]) ?? "")
         }
     }
 
     /// `(list || []).find((x) => x.key === key)`: the first definition of
-    /// that key among a dataset's `fields` or `rollups`.
-    private static func definition(_ list: JSONValue?, key: String) -> JSONObject? {
+    /// that key among a dataset's `fields` or `rollups`. `GoalText` reads a
+    /// bound field's scale and unit through it too.
+    static func definition(_ list: JSONValue?, key: String) -> JSONObject? {
         for item in list?.arrayValue ?? [] {
             if let object = item.objectValue, let name = object["key"]?.stringValue, JSText.utf8Equal(name, key) {
                 return object
@@ -249,12 +288,12 @@ public struct GoalEngine: Sendable {
         let frequency = cadence["frequency"]
         let period = Self.period(frequency)
         // Math.max(1, Math.floor(Number(cadence.timesPerPeriod)) || 1)
-        let times = jsMathMax(1, Self.orOne(jsNumber(cadence["timesPerPeriod"]).rounded(.down)))
-        let target = times >= MetricMath.intLimit ? Int.max : Int(times)
+        let times = jsMathMax(1, jsNumberOrOne(jsNumber(cadence["timesPerPeriod"]).rounded(.down)))
+        let target = jsInt(saturating: times)
         let unitWord = Self.periodWord(frequency)
         let metrics = Metrics(cal: cal)
         // Math.floor(Number(cadence.rate)) || 0
-        let rate = MetricMath.numberOrZero(jsNumber(cadence["rate"]).rounded(.down))
+        let rate = jsNumberOrZero(jsNumber(cadence["rate"]).rounded(.down))
 
         if rate > 0 {
             // A forgiving streak: the share of logged periods that were met.
@@ -277,7 +316,7 @@ public struct GoalEngine: Sendable {
     private func deriveReach(_ goal: JSONObject, _ r: Resolved, _ now: Date) -> GoalStatus {
         // series.basisCount ? 'sum' : goal.aggregation || 'latest'. nil: one that is no string, so no name of ours.
         let aggregation: String? = r.basisCount ? "sum" : jsTruthy(goal["aggregation"]) ? goal["aggregation"]?.stringValue : "latest"
-        let startScaled = MetricMath.numberOrZero(goal["startValue"])
+        let startScaled = jsNumberOrZero(goal["startValue"])
         // `scope` and `period` narrow a sum or a mean to the period `now` is
         // in. A latest reading is one reading: a window changes nothing.
         var scoped = r.series.days
@@ -289,7 +328,7 @@ public struct GoalEngine: Sendable {
             ? Metrics.meanScaled(scoped)
             : Metrics.targetCurrentScaled(scoped, aggregation: aggregation, startValueScaled: startScaled)
         let current = fromStored(raw, scale: r.outputScale)
-        let target = fromStored(MetricMath.numberOrZero(goal["targetValue"]), scale: r.targetScale)
+        let target = fromStored(jsNumberOrZero(goal["targetValue"]), scale: r.targetScale)
         let start = fromStored(startScaled, scale: r.targetScale)
         let (direction, increase) = Self.direction(goal, default: "increase")
         return GoalStatus(type: "reach", met: increase ? current >= target : current <= target,
@@ -334,7 +373,7 @@ public struct GoalEngine: Sendable {
 
     private func deriveLimit(_ goal: JSONObject, _ r: Resolved, _ now: Date) -> GoalStatus {
         let window = Self.period((goal["cadence"]?.objectValue ?? [:])["frequency"])
-        let target = fromStored(MetricMath.numberOrZero(goal["targetValue"]), scale: r.targetScale)
+        let target = fromStored(jsNumberOrZero(goal["targetValue"]), scale: r.targetScale)
         let (direction, _) = Self.direction(goal, default: "decrease")
         // What the window `now` is in holds so far: every value above zero, added up.
         let current = fromStored(Metrics(cal: cal).periodProgress(r.series.days, period: window, target: 1, now: now).count,
@@ -363,7 +402,7 @@ public struct GoalEngine: Sendable {
         var latest: String?
         for (day, number) in zip(series.days, series.numbers) where number > 0 {
             guard let date = day.date else { continue }
-            if latest.map({ MetricMath.textAfter(date, $0) }) ?? true { latest = date }
+            if latest.map({ jsTextAfter(date, $0) }) ?? true { latest = date }
         }
         guard let latest else { return nil }
         guard let last = cal.parseLocal(day: latest) else { return .nan }
@@ -392,16 +431,6 @@ public struct GoalEngine: Sendable {
     private static func round(_ n: Double?) -> String {
         guard let n, n.isFinite else { return "" }
         return jsNumberString(jsRound(n * 100) / 100)
-    }
-
-    /// `x || 1` of a number: 1 for 0 and NaN.
-    private static func orOne(_ x: Double) -> Double {
-        x == 0 || x.isNaN ? 1 : x
-    }
-
-    /// JS `` `${x || ''}` ``: the text of a value, `""` for one that is falsy.
-    private static func text(_ value: JSONValue?) -> String {
-        jsTruthy(value) ? jsString(value) : ""
     }
 
     /// `cadence.frequency || 'daily'` as `Metrics` takes a period. The JS

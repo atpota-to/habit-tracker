@@ -15,6 +15,13 @@ import Foundation
 // clocks between the two never adds or drops a day.
 
 /// What `targetPace` answers. Every figure is nil when there is no pace.
+///
+/// A start or a target date that is text and no date is an Invalid Date in
+/// the JS, and the pace is worked out all the same: `hasPace` is true,
+/// `onPace` false and every figure NaN. Such a pace is still equal to
+/// itself (`==` and `hash(into:)` call NaN equal to NaN, `FigureEquality`),
+/// and `Int(_:)` of one of its figures traps: read it through
+/// `jsInt(saturating:)`, or test `isFinite` first.
 public struct TargetPace: Sendable, Hashable {
     /// False without a start date and a target date.
     public var hasPace: Bool
@@ -37,20 +44,52 @@ public struct TargetPace: Sendable, Hashable {
         self.projectedFinishValue = projectedFinishValue
         self.deltaFromExpected = deltaFromExpected
     }
+
+    /// Field by field, with a figure that is NaN equal to one that is NaN.
+    public static func == (a: TargetPace, b: TargetPace) -> Bool {
+        a.hasPace == b.hasPace && a.onPace == b.onPace
+            && FigureEquality.same(a.expectedToday, b.expectedToday) && FigureEquality.same(a.requiredRate, b.requiredRate)
+            && FigureEquality.same(a.projectedFinishValue, b.projectedFinishValue)
+            && FigureEquality.same(a.deltaFromExpected, b.deltaFromExpected)
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(hasPace)
+        hasher.combine(onPace)
+        for figure in [expectedToday, requiredRate, projectedFinishValue, deltaFromExpected] {
+            FigureEquality.hash(figure, into: &hasher)
+        }
+    }
 }
 
 /// What `projectPace` answers.
+///
+/// As `TargetPace`: over a date that is text and no date, `hasPace` is
+/// true, `onPace` false and `expectedPct` NaN, and the value is still equal
+/// to itself.
 public struct ProjectPaceResult: Sendable, Hashable {
     /// False without a start date and a target date.
     public var hasPace: Bool
     public var onPace: Bool?
-    /// The share of the time gone, 0...1.
+    /// The share of the time gone, 0...1. NaN over a date that is no date.
     public var expectedPct: Double?
 
     public init(hasPace: Bool, onPace: Bool? = nil, expectedPct: Double? = nil) {
         self.hasPace = hasPace
         self.onPace = onPace
         self.expectedPct = expectedPct
+    }
+
+    /// Field by field, with an `expectedPct` that is NaN equal to one that
+    /// is NaN.
+    public static func == (a: ProjectPaceResult, b: ProjectPaceResult) -> Bool {
+        a.hasPace == b.hasPace && a.onPace == b.onPace && FigureEquality.same(a.expectedPct, b.expectedPct)
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(hasPace)
+        hasher.combine(onPace)
+        FigureEquality.hash(expectedPct, into: &hasher)
     }
 }
 
@@ -110,7 +149,7 @@ public struct Pace: Sendable {
         else { return TargetPace(hasPace: false) }
         let scale = Scale.clamp(v["scale"])
         let direction = goal["direction"]
-        return targetPace(startValue: fromStored(MetricMath.numberOrZero(goal["startValue"]), scale: scale),
+        return targetPace(startValue: fromStored(jsNumberOrZero(goal["startValue"]), scale: scale),
                           targetValue: fromStored(jsNumber(target), scale: scale),
                           start: time(startDate), target: time(targetDate),
                           // goal.direction || 'increase'

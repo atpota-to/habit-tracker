@@ -109,6 +109,71 @@ private typealias G = JSGoalsFixture
         #expect(project.expectedPct?.isNaN == true)
     }
 
+    /// A pace over a date that is no date holds NaN, and is still equal to
+    /// itself: a view that watches it sees no change on every pass.
+    @Test func aPaceThatHoldsNaNIsEqualToItself() {
+        let p = Self.pace.targetPace(startValue: 0, targetValue: 100, startDate: "soon", targetDate: "2026-10-11", current: 40,
+                                     today: Self.d(6))
+        let again = p
+        #expect(p.expectedToday?.isNaN == true)
+        #expect(p == again && p.hashValue == again.hashValue)
+        #expect(Set([p, again]).count == 1)
+        #expect(jsInt(saturating: p.expectedToday ?? 0) == 0)
+        let project = Self.pace.projectPace(startDate: "soon", targetDate: "2026-10-11", actualPct: 1, today: Self.d(6))
+        let projectAgain = project
+        #expect(project.expectedPct?.isNaN == true)
+        #expect(project == projectAgain && project.hashValue == projectAgain.hashValue)
+        #expect(Set([project, projectAgain]).count == 1)
+    }
+
+    /// The equalities are written out by hand (for NaN), so every field
+    /// has to be in them.
+    @Test func everyFieldOfAPaceCountsInItsEquality() {
+        let base = TargetPace(hasPace: true, onPace: true, expectedToday: 50, requiredRate: 10, projectedFinishValue: 80,
+                              deltaFromExpected: -10)
+        var variants: [TargetPace] = []
+        func change(_ edit: (inout TargetPace) -> Void) {
+            var copy = base
+            edit(&copy)
+            variants.append(copy)
+        }
+        change { $0.hasPace = false }
+        change { $0.onPace = false }
+        change { $0.onPace = nil }
+        change { $0.expectedToday = 51 }
+        change { $0.expectedToday = nil }
+        change { $0.expectedToday = .nan }
+        change { $0.requiredRate = 11 }
+        change { $0.requiredRate = nil }
+        change { $0.requiredRate = .nan }
+        change { $0.projectedFinishValue = 81 }
+        change { $0.projectedFinishValue = nil }
+        change { $0.projectedFinishValue = .nan }
+        change { $0.deltaFromExpected = -11 }
+        change { $0.deltaFromExpected = nil }
+        change { $0.deltaFromExpected = .nan }
+        for variant in variants {
+            #expect(variant != base, "\(variant)")
+            #expect(variant == variant, "\(variant)")
+        }
+        #expect(Set(variants + variants + [base]).count == 16)
+
+        let project = ProjectPaceResult(hasPace: true, onPace: true, expectedPct: 0.5)
+        let others = [
+            ProjectPaceResult(hasPace: false, onPace: true, expectedPct: 0.5),
+            ProjectPaceResult(hasPace: true, onPace: false, expectedPct: 0.5),
+            ProjectPaceResult(hasPace: true, onPace: nil, expectedPct: 0.5),
+            ProjectPaceResult(hasPace: true, onPace: true, expectedPct: 0.25),
+            ProjectPaceResult(hasPace: true, onPace: true, expectedPct: nil),
+            ProjectPaceResult(hasPace: true, onPace: true, expectedPct: .nan),
+        ]
+        for other in others {
+            #expect(other != project, "\(other)")
+            #expect(other == other, "\(other)")
+        }
+        #expect(Set(others + others + [project]).count == 7)
+    }
+
     @Test func aTrackersPace() {
         func tracker(_ value: JSONObject) -> TrackerRef { G.tracker("number", value) }
         let start = ISOTime.string(Self.d(1))

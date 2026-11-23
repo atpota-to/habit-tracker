@@ -95,27 +95,27 @@ public struct GoalText: Sendable {
         let cadence = goal["cadence"]?.objectValue ?? [:]
 
         if type == "streak" {
-            var bits = ["streak", Self.text(cadence["frequency"]) ?? "daily"]
+            var bits = ["streak", jsTruthyText(cadence["frequency"]) ?? "daily"]
             if jsNumber(cadence["timesPerPeriod"]) > 1 { bits.append("\u{D7}" + jsString(cadence["timesPerPeriod"])) }
             if jsNumber(cadence["rate"]) > 0 { bits.append(jsString(cadence["rate"]) + "%") }
             return bits.joined(separator: " ")
         }
         if type == "range" { return "range \(b)\(fig(goal["min"]))-\(fig(goal["max"]))" }
         if type == "limit" {
-            return JSText.trim("limit \(b)\(fig(goal["targetValue"])) \(Self.text(cadence["frequency"]) ?? "daily")")
+            return JSText.trim("limit \(b)\(fig(goal["targetValue"])) \(jsTruthyText(cadence["frequency"]) ?? "daily")")
         }
 
         var bits = [JSText.trim("reach \(b)\(fig(goal["targetValue"]))")]
-        if let aggregation = Self.text(goal["aggregation"]) { bits.append(aggregation) }
+        if let aggregation = jsTruthyText(goal["aggregation"]) { bits.append(aggregation) }
         if goal["direction"]?.stringValue == "decrease" { bits.append("down") }
         if let start = goal["startValue"], !start.isNull { bits.append("from " + fig(start)) }
-        if let deadline = Self.text(goal["deadline"]) {
+        if let deadline = jsTruthyText(goal["deadline"]) {
             let day = dates.isoToDate(goal["deadline"]?.stringValue)
             bits.append("by " + (day.isEmpty ? JSText.utf16Prefix(deadline, 10) : day))
         }
-        if let period = Self.text(goal["period"]) {
+        if let period = jsTruthyText(goal["period"]) {
             // `${goal.rollingWindowDays || 7}d`
-            let window = Self.text(goal["rollingWindowDays"]) ?? "7"
+            let window = jsTruthyText(goal["rollingWindowDays"]) ?? "7"
             bits.append("per " + (goal["period"]?.stringValue == "rolling" ? window + "d" : period))
         }
         if goal["scope"]?.stringValue == "overall" { bits.append("overall") }
@@ -128,7 +128,7 @@ public struct GoalText: Sendable {
         let basis = goal["basis"]
         guard jsTruthy(basis), basis?.stringValue != "value" else { return "" }
         if basis?.stringValue == "count" { return "count " }
-        return JSText.collapseWS("\(jsString(basis)) \(text(goal["key"]) ?? "") ")
+        return JSText.collapseWS("\(jsString(basis)) \(jsTruthyText(goal["key"]) ?? "") ")
     }
 
     /// goalText.js#num6: a number with six decimals at most, `0` for what
@@ -171,9 +171,9 @@ public struct GoalText: Sendable {
         let rawScale = t.substrate == .number ? t.value["scale"] : nil
         let scale = Scale.clamp(rawScale)
         let digits = Self.fixedDigits(rawScale)
-        let unit = time ? nil : Self.text(t.value["unit"])
+        let unit = time ? nil : jsTruthyText(t.value["unit"])
         let cadence = g["cadence"]?.objectValue ?? [:]
-        let freq = Self.text(cadence["frequency"]) ?? "daily"
+        let freq = jsTruthyText(cadence["frequency"]) ?? "daily"
         func amount(_ value: JSONValue?) -> String {
             let r = fromStored(Self.figure(value), scale: scale)
             if time { return DurationText.formatDurationPadded(r) }
@@ -181,7 +181,7 @@ public struct GoalText: Sendable {
         }
 
         if type == "streak" {
-            let times = Self.orOne(jsNumber(cadence["timesPerPeriod"]))
+            let times = jsNumberOrOne(jsNumber(cadence["timesPerPeriod"]))
             let word = Self.periodWord[freq] ?? "day"
             return times > 1 ? "goal \(jsNumberString(times)) times a \(word)" : "goal every \(word)"
         }
@@ -209,8 +209,8 @@ public struct GoalText: Sendable {
         let substrate = t.substrate
         var out = [substrate.flatMap { Self.kindWord[$0] } ?? "Tracker"]
         let method = v["inputMethod"]
-        if substrate != .project, let name = Self.text(method) {
-            out.append(Self.inputWords[name] ?? Self.lowercased(name))
+        if substrate != .project, let name = jsTruthyText(method) {
+            out.append(Self.inputWords[name] ?? JSText.lowercased(name))
         }
 
         switch substrate {
@@ -235,7 +235,7 @@ public struct GoalText: Sendable {
                 let low = jsNumber(rating["min"])
                 let high = jsNumber(rating["max"])
                 out.append("\(jsNumberString(low.isFinite ? low : 1)) to \(jsNumberString(high.isFinite ? high : 5))")
-            } else if let unit = Self.text(v["unit"]) {
+            } else if let unit = jsTruthyText(v["unit"]) {
                 out.append(unit)
             }
         default:
@@ -248,18 +248,23 @@ public struct GoalText: Sendable {
 
     // MARK: - A settings row
 
-    /// goalText.js#goalWords: a goal as a plain phrase with its unit:
-    /// `Reach 20 km · in total · every week`, `Streak · 3 times a week`,
-    /// `Under 2 a day`, `Between 7h and 9h`.
-    ///
-    /// `goal` is the JS's second argument. Left out (or a bare `nil`), the
-    /// tracker's own goal is read; `.some(nil)` is the JS `null`: no goal.
-    public func goalWords(_ t: TrackerRef, goal: Goal?? = nil) -> String {
-        let chosen: JSONObject?
-        switch goal {
-        case nil: chosen = t.value["goal"]?.objectValue
-        case let given?: chosen = given?.raw
-        }
+    /// goalText.js#goalWords with one argument: the tracker's own goal as a
+    /// plain phrase with its unit: `Reach 20 km · in total · every week`,
+    /// `Streak · 3 times a week`, `Under 2 a day`, `Between 7h and 9h`.
+    /// `No goal, just a record` for an open tracker.
+    public func goalWords(_ t: TrackerRef) -> String {
+        goalWords(t, t.value["goal"]?.objectValue)
+    }
+
+    /// goalText.js#goalWords with its second argument: the words of `goal`
+    /// on this tracker (a goal being edited, not yet saved). A nil `goal`
+    /// is the JS `null`: no goal, whatever the tracker's own is, and
+    /// whether the nil is written bare or held in a variable.
+    public func goalWords(_ t: TrackerRef, goal: Goal?) -> String {
+        goalWords(t, goal?.raw)
+    }
+
+    private func goalWords(_ t: TrackerRef, _ chosen: JSONObject?) -> String {
         guard let g = chosen, jsTruthy(g["type"]) else { return "No goal, just a record" }
         let type = g["type"]?.stringValue
         let time = t.substrate == .time
@@ -271,10 +276,10 @@ public struct GoalText: Sendable {
             return JSFormat.formatNum(jsRound(r * 100) / 100, locale: locale) + Self.suffix(unit)
         }
         let cadence = g["cadence"]?.objectValue ?? [:]
-        let freq = Self.text(cadence["frequency"]) ?? "daily"
+        let freq = jsTruthyText(cadence["frequency"]) ?? "daily"
 
         if type == "streak" {
-            let times = Self.orOne(jsNumber(cadence["timesPerPeriod"]))
+            let times = jsNumberOrOne(jsNumber(cadence["timesPerPeriod"]))
             let head = times > 1
                 ? "Streak \u{B7} \(jsNumberString(times)) times \(Self.cadenceWord[freq] ?? "a day")"
                 : "Streak \u{B7} every \(Self.periodWord[freq] ?? "day")"
@@ -284,9 +289,9 @@ public struct GoalText: Sendable {
         if type == "limit" { return "Under \(amount(g["targetValue"])) \(Self.cadenceWord[freq] ?? "a day")" }
 
         var bits = ["\(g["direction"]?.stringValue == "decrease" ? "Down to" : "Reach") \(amount(g["targetValue"]))"]
-        if let name = Self.text(g["aggregation"]), let word = Self.aggWord[name] { bits.append(word) }
-        if let name = Self.text(g["period"]), let word = Self.periodEvery[name] { bits.append(word) }
-        if let deadline = Self.text(g["deadline"]) {
+        if let name = jsTruthyText(g["aggregation"]), let word = Self.aggWord[name] { bits.append(word) }
+        if let name = jsTruthyText(g["period"]), let word = Self.periodEvery[name] { bits.append(word) }
+        if let deadline = jsTruthyText(g["deadline"]) {
             let short = dates.shortDate(dates.isoToDate(g["deadline"]?.stringValue))
             bits.append("by " + (short.isEmpty ? JSText.utf16Prefix(deadline, 10) : short))
         }
@@ -299,10 +304,10 @@ public struct GoalText: Sendable {
     /// a daily period).
     public func paceWords(_ t: TrackerRef, goal: Goal?) -> String {
         guard let g = goal?.raw, g["type"]?.stringValue == "reach", g["aggregation"]?.stringValue == "sum",
-              let period = Self.text(g["period"]), let days = Self.perDay[period], g["period"]?.stringValue != "day",
+              let period = jsTruthyText(g["period"]), let days = Self.perDay[period], g["period"]?.stringValue != "day",
               t.substrate != .time
         else { return "" }
-        let target = fromStored(MetricMath.numberOrZero(g["targetValue"]), scale: Self.goalScaleOf(t.tracker, Goal(raw: g)))
+        let target = fromStored(jsNumberOrZero(g["targetValue"]), scale: Self.goalScaleOf(t.tracker, Goal(raw: g)))
         let per = target / days
         guard per.isFinite, per > 0 else { return "" }
         return JSFormat.formatNum(jsRound(per * 10) / 10, locale: locale) + Self.suffix(Self.measureUnit(t, g)) + " a day"
@@ -325,7 +330,7 @@ public struct GoalText: Sendable {
         let basis = g?.raw["basis"]?.stringValue
         if basis == "field", jsTruthy(g?.raw["key"]) {
             guard let key = g?.raw["key"]?.stringValue else { return 0 }
-            return Scale.clamp(definition(v.raw["fields"], key: key)?["scale"])
+            return Scale.clamp(GoalEngine.definition(v.raw["fields"], key: key)?["scale"])
         }
         if basis == "count" || basis == "rollup" { return 0 }
         return Scale.clamp(v.raw["scale"])
@@ -349,23 +354,13 @@ public struct GoalText: Sendable {
             switch g?["basis"]?.stringValue {
             case "field":
                 guard let key = g?["key"]?.stringValue else { return nil }
-                return text(definition(t.value["fields"], key: key)?["unit"])
+                return jsTruthyText(GoalEngine.definition(t.value["fields"], key: key)?["unit"])
             case "rollup": return nil
             default: return "rows"
             }
         case .number?, .project?, nil:
-            return text(t.value["unit"])
+            return jsTruthyText(t.value["unit"])
         }
-    }
-
-    /// `(list || []).find((x) => x.key === key)`.
-    private static func definition(_ list: JSONValue?, key: String) -> JSONObject? {
-        for item in list?.arrayValue ?? [] {
-            if let object = item.objectValue, let name = object["key"]?.stringValue, JSText.utf8Equal(name, key) {
-                return object
-            }
-        }
-        return nil
     }
 
     // MARK: - The small readers
@@ -398,66 +393,11 @@ public struct GoalText: Sendable {
 
     /// `Number(raw ?? 0) || 0` of a goal's figure.
     private static func figure(_ value: JSONValue?) -> Double {
-        MetricMath.numberOrZero(value.map { $0.isNull ? 0 : jsNumber($0) } ?? 0)
-    }
-
-    /// `x || 1` of a number.
-    private static func orOne(_ x: Double) -> Double {
-        x == 0 || x.isNaN ? 1 : x
-    }
-
-    /// The text of a value that is truthy (`String(x)`), nil for one that
-    /// is not: what `x || fallback` and `if (x)` hand on.
-    private static func text(_ value: JSONValue?) -> String? {
-        jsTruthy(value) ? jsString(value) : nil
+        jsNumberOrZero(value.map { $0.isNull ? 0 : jsNumber($0) } ?? 0)
     }
 
     /// `` unit ? ` ${unit}` : '' ``.
     private static func suffix(_ unit: String?) -> String {
         unit.map { " " + $0 } ?? ""
-    }
-
-    // MOVE(2p): belongs in Util/Core/JSText.swift, where the work branch
-    // already has it as `JSText.lowercased` (2p's review fix). This branch
-    // was cut before that landed: once the two are merged, call that one
-    // and delete this copy, with its test.
-
-    /// JS `String#toLowerCase()`: each code point's lower-case mapping, and
-    /// a capital sigma that ends a word as the final form (U+03C2).
-    static func lowercased(_ s: String) -> String {
-        let scalars = s.unicodeScalars
-        var out = String.UnicodeScalarView()
-        for index in scalars.indices {
-            let scalar = scalars[index]
-            if scalar == "\u{3A3}" {
-                out.append(isFinalSigma(at: index, in: scalars) ? "\u{3C2}" : "\u{3C3}")
-            } else {
-                out.append(contentsOf: scalar.properties.lowercaseMapping.unicodeScalars)
-            }
-        }
-        return String(out)
-    }
-
-    /// Unicode's Final_Sigma condition: the nearest character before the
-    /// sigma that is not case-ignorable is a cased letter, and the nearest
-    /// one after it is not.
-    private static func isFinalSigma(at index: String.UnicodeScalarView.Index, in scalars: String.UnicodeScalarView) -> Bool {
-        var before = index
-        var precededByCased = false
-        while before > scalars.startIndex {
-            before = scalars.index(before: before)
-            let properties = scalars[before].properties
-            if properties.isCaseIgnorable { continue }
-            precededByCased = properties.isCased
-            break
-        }
-        guard precededByCased else { return false }
-        var after = scalars.index(after: index)
-        while after < scalars.endIndex {
-            let properties = scalars[after].properties
-            if !properties.isCaseIgnorable { return !properties.isCased }
-            after = scalars.index(after: after)
-        }
-        return true
     }
 }

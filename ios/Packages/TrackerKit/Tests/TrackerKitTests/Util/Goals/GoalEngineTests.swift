@@ -404,6 +404,85 @@ private typealias G = JSGoalsFixture
         #expect(nan.met == true)
     }
 
+    /// A status can hold NaN where the JS's does (a cap of 0 whose last
+    /// entry has a date that is no day, a range bound that is no number).
+    /// It is still equal to itself, so a view that watches it does not see
+    /// a change on every pass, and a set holds it once.
+    @Test func aStatusThatHoldsNaNIsEqualToItself() {
+        var junk = Self.e(18, 1)
+        junk["date"] = "2026-10-32"
+        let clean = Self.status("number", ["goal": ["type": "limit", "targetValue": 0]], [junk])
+        #expect(clean.current?.isNaN == true)
+        let range = Self.status("number", ["goal": ["type": "range", "min": "low", "max": [1, 2]]], [Self.e(18, 5)])
+        #expect(range.min?.isNaN == true && range.max?.isNaN == true)
+        for status in [clean, range] {
+            let again = status
+            #expect(status == again)
+            #expect(status.hashValue == again.hashValue)
+            #expect(Set([status, again]).count == 1)
+            #expect([status: 1][again] == 1)
+        }
+        #expect(clean != range)
+        // An `Int` of such a figure, where `Int(_:)` would trap.
+        #expect(jsInt(saturating: clean.current ?? 0) == 0)
+        #expect(jsInt(saturating: range.min ?? 0) == 0)
+        #expect(jsInt(saturating: range.current ?? 0) == 5)
+        // Every NaN is one NaN, whatever its payload or sign.
+        var other = clean
+        other.current = -Double(nan: 7, signaling: false)
+        #expect(other == clean && other.hashValue == clean.hashValue)
+    }
+
+    /// The equality is written out by hand (for NaN), so every field has
+    /// to be in it: a status that differs in one field differs.
+    @Test func everyFieldOfAStatusCountsInItsEquality() {
+        let base = GoalStatus(type: "reach", met: false, progress: 0.5, current: 5, target: 10, min: 1, max: 9, unit: "km",
+                              direction: "increase", label: "5 / 10 km", indeterminate: false)
+        var variants: [GoalStatus] = []
+        func change(_ edit: (inout GoalStatus) -> Void) {
+            var copy = base
+            edit(&copy)
+            variants.append(copy)
+        }
+        change { $0.type = "limit" }
+        change { $0.met = true }
+        change { $0.met = nil }
+        change { $0.progress = 0.25 }
+        change { $0.progress = nil }
+        change { $0.progress = .nan }
+        change { $0.current = 6 }
+        change { $0.current = nil }
+        change { $0.current = .nan }
+        change { $0.target = 11 }
+        change { $0.target = nil }
+        change { $0.target = .nan }
+        change { $0.min = 2 }
+        change { $0.min = nil }
+        change { $0.min = .nan }
+        change { $0.max = 8 }
+        change { $0.max = nil }
+        change { $0.max = .nan }
+        change { $0.unit = "mi" }
+        change { $0.direction = "decrease" }
+        change { $0.direction = nil }
+        change { $0.label = "5 of 10" }
+        change { $0.label = nil }
+        change { $0.indeterminate = true }
+        #expect(variants.count == 24)
+        for variant in variants {
+            #expect(variant != base, "\(variant)")
+            #expect(variant == variant, "\(variant)")
+        }
+        #expect(Set(variants + [base]).count == 25)
+        #expect(Set(variants + variants).count == 24)
+        // What `Double` calls equal stays equal: 0 and -0, with one hash.
+        var zero = base
+        zero.current = 0
+        var minusZero = base
+        minusZero.current = -0.0
+        #expect(zero == minusZero && zero.hashValue == minusZero.hashValue)
+    }
+
     @Test func aGoalKeyThatIsNotAStringBindsNothing() {
         var value = Self.strength
         value["fields"] = [["key": 5, "scale": 1], ["scale": 2]]

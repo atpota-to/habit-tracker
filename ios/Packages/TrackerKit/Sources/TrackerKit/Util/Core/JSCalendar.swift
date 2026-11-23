@@ -214,3 +214,36 @@ public struct JSCalendar: Sendable, Hashable {
         return min(max(result ?? (localMs - before), -JSTime.maxMs), JSTime.maxMs)
     }
 }
+
+// MARK: - Where the JS is left with an Invalid Date
+
+extension JSCalendar {
+    /// `localKey` of an Invalid Date: what the JS writes for the day key of
+    /// a date that is none.
+    static let invalidDayKey = "NaN-NaN-NaN"
+
+    /// `x.setDate(day(x.getDate()))` for a day worked out as any JS number,
+    /// or nil where JS is left with an Invalid Date: the number is not
+    /// finite, or the day is past what a Date holds (to within the zone's
+    /// offset at the very ends of that range). The day is cut to a whole
+    /// number toward zero, as MakeDay cuts it. `day` is handed `getDate()`
+    /// so that the caller writes the JS's own arithmetic, in its order.
+    ///
+    /// `addingDays` clips such a result to the last Date there is. Use this
+    /// where the JS goes on to read the Invalid Date (its key is
+    /// `NaN-NaN-NaN`, and every comparison with it is false).
+    func settingDayOrInvalid(of date: Date, _ day: (Double) -> Double) -> Date? {
+        let p = parts(of: date)
+        let whole = day(Double(p.day)).rounded(.towardZero)
+        guard whole.isFinite else { return nil }
+        let timeMs = Double(p.hour) * 3_600_000 + Double(p.minute) * 60_000 + Double(p.second) * 1000 + Double(p.millisecond)
+        let local = JSTime.localMs(year: Double(p.year), month0: Double(p.month0), day: whole, timeMs: timeMs)
+        guard abs(local) <= JSTime.maxMs else { return nil }
+        return JSTime.date(ms: utc(fromLocal: local))
+    }
+
+    /// `localKey(d)` of a Date that may be invalid (nil).
+    func dayKeyOrInvalid(_ date: Date?) -> String {
+        date.map(dayKey) ?? Self.invalidDayKey
+    }
+}

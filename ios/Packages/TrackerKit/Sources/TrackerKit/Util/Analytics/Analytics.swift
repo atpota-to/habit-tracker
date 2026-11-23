@@ -236,7 +236,7 @@ public struct Analytics: Sendable {
             else { continue }
             // (byDate.get(d) || 0) + (Number(value) || 0): a total that has become NaN
             // (Infinity and -Infinity on one day) starts again from 0.
-            byDate.update(date, default: 0) { $0 = MetricMath.numberOrZero($0) + MetricMath.numberOrZero(value) }
+            byDate.update(date, default: 0) { $0 = jsNumberOrZero($0) + jsNumberOrZero(value) }
         }
         return sortedByDate(byDate)
     }
@@ -261,7 +261,7 @@ public struct Analytics: Sendable {
                 return JSText.utf8Equal(key, fieldKey)
             }
             guard let value = cell?.objectValue?["value"], !value.isNull else { continue }
-            out.append(DayValue(date: date, value: fromStored(MetricMath.numberOrZero(value), scale: scale)))
+            out.append(DayValue(date: date, value: fromStored(jsNumberOrZero(value), scale: scale)))
         }
         return out.stableSorted { jsLocaleCompare($0.date ?? "", $1.date ?? "") < 0 }
     }
@@ -289,7 +289,7 @@ public struct Analytics: Sendable {
                 let name = jsString(key)
                 // A JS object takes no number under this name, so the field reads 0 there.
                 if name == "__proto__" { continue }
-                values[name] = fromStored(MetricMath.numberOrZero(value), scale: fieldScales[name] ?? 0)
+                values[name] = fromStored(jsNumberOrZero(value), scale: fieldScales[name] ?? 0)
             }
             out.append(DayValue(date: date, value: Rollup.eval(ast, values)))
         }
@@ -307,14 +307,14 @@ public struct Analytics: Sendable {
     /// date sorts after `NaN-NaN-NaN`, which no day key does.
     public func withinRange(_ e: [EntryRef], rangeDays: Int, now: Date) -> [EntryRef] {
         guard let cutoff = cutoffKey(rangeDays: rangeDays, now: now) else { return e }
-        return e.filter { MetricMath.textAtLeast(jsString($0.value["date"]), cutoff) }
+        return e.filter { jsTextAtLeast(jsString($0.value["date"]), cutoff) }
     }
 
     /// The same over `DayValue`s. An entry with no date is kept here too;
     /// `series` then drops it.
     public func withinRange(_ e: [DayValue], rangeDays: Int, now: Date) -> [DayValue] {
         guard let cutoff = cutoffKey(rangeDays: rangeDays, now: now) else { return e }
-        return e.filter { MetricMath.textAtLeast($0.date ?? "undefined", cutoff) }
+        return e.filter { jsTextAtLeast($0.date ?? "undefined", cutoff) }
     }
 
     /// The first day of the window, as a key; nil when there is no window.
@@ -339,7 +339,7 @@ public struct Analytics: Sendable {
         for entry in withinRange(e, rangeDays: rangeDays, now: now) {
             guard let date = entry.date else { continue }
             points.append(SeriesPoint(key: date, date: parseDay(date),
-                                      value: fromStored(MetricMath.numberOrZero(entry.value), scale: scale)))
+                                      value: fromStored(jsNumberOrZero(entry.value), scale: scale)))
         }
         points = points.stableSorted { jsLocaleCompare($0.key, $1.key) < 0 }
         return fill ? fillDays(points, rangeDays: rangeDays, empty: empty, now: now) : points
@@ -359,7 +359,7 @@ public struct Analytics: Sendable {
         let todayKey = cal.dayKey(now)
         let firstKey = points.first?.key ?? todayKey
         let lastKey = points.last?.key ?? todayKey
-        guard let end = parseDay(rangeDays > 0 && MetricMath.textAfter(todayKey, lastKey) ? todayKey : lastKey),
+        guard let end = parseDay(rangeDays > 0 && jsTextAfter(todayKey, lastKey) ? todayKey : lastKey),
               var start = parseDay(firstKey)
         else { return [] }
         if rangeDays > 0, let cutoff = cutoff(rangeDays: rangeDays, now: now), cutoff < start { start = cutoff }
@@ -462,7 +462,7 @@ public struct Analytics: Sendable {
         for entry in withinRange(e, rangeDays: rangeDays, now: now) {
             guard let date = entry.date else { continue }
             let start = parseDay(date).map { bucketStart($0, period) }
-            let value = fromStored(MetricMath.numberOrZero(entry.value), scale: scale)
+            let value = fromStored(jsNumberOrZero(entry.value), scale: scale)
             groups.update(cal.dayKeyOrInvalid(start), default: (start, [])) { $0.values.append(value) }
         }
         let bars = zip(groups.keys, groups.values)
@@ -521,7 +521,7 @@ public struct Analytics: Sendable {
     public func calendarCells(_ e: [DayValue], weeks: Int = 26, scale: Int = 0, now: Date) -> [CalendarCell] {
         var values: [String: Double] = [:]
         for entry in e {
-            if let date = entry.date { values[date] = fromStored(MetricMath.numberOrZero(entry.value), scale: scale) }
+            if let date = entry.date { values[date] = fromStored(jsNumberOrZero(entry.value), scale: scale) }
         }
         let end = cal.addingDays(6, to: cal.startOfWeek(cal.startOfDay(now)))
         guard let start = cal.settingDayOrInvalid(of: end, { $0 - (Double(weeks) * 7 - 1) }) else { return [] }
@@ -531,7 +531,7 @@ public struct Analytics: Sendable {
         while d <= end {
             let key = cal.dayKey(d)
             cells.append(CalendarCell(key: key, date: d, value: values[key], today: key == todayKey,
-                                      future: MetricMath.textAfter(key, todayKey),
+                                      future: jsTextAfter(key, todayKey),
                                       weekday: (cal.parts(of: d).weekday0 + 6) % 7))
             let next = cal.addingDays(1, to: d)
             guard next > d else { break }
@@ -588,7 +588,7 @@ public struct Analytics: Sendable {
         var total = 0.0
         for entry in withinRange(e, rangeDays: rangeDays, now: now) {
             let label = Self.choiceLabel(entry)
-            let seconds = MetricMath.numberOrZero(entry.value["value"])
+            let seconds = jsNumberOrZero(entry.value["value"])
             let at: Int
             if let found = label.map({ named[$0] }) ?? unnamed {
                 at = found
@@ -629,7 +629,7 @@ public struct Analytics: Sendable {
         for entry in e {
             let value = entry.value
             guard let date = value["date"]?.stringValue, JSText.utf8Equal(date, dateKey) else { continue }
-            let seconds = MetricMath.numberOrZero(value["value"])
+            let seconds = jsNumberOrZero(value["value"])
             let startedAt = Self.text(value["startedAt"]) ?? Self.text(value["createdAt"])
             var endedAt = Self.text(value["endedAt"])
             if endedAt == nil, let startedAt, let start = JSDate.parse(startedAt, cal: cal) {
@@ -665,7 +665,7 @@ public struct Analytics: Sendable {
             for entry in byTracker[trackerUri] ?? [] {
                 guard let startedAt = text(entry.value["startedAt"]), let endedAt = text(entry.value["endedAt"]) else { continue }
                 let stop = SessionConflict.Stop(rkey: entry.rkey, endedAt: endedAt,
-                                                seconds: MetricMath.numberOrZero(entry.value["value"]))
+                                                seconds: jsNumberOrZero(entry.value["value"]))
                 byStart.update(startedAt, default: []) { $0.append(stop) }
             }
             for (startedAt, sessions) in zip(byStart.keys, byStart.values) where sessions.count > 1 {

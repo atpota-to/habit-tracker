@@ -245,7 +245,8 @@ public struct GoalFormModel: Sendable {
             return GoalBinding(basis: .count, key: nil, scale: 0, unit: "rows")
         case "field":
             let field = key.flatMap { key in fields.first { field in field.key.map { JSText.utf8Equal($0, key) } ?? false } }
-            return GoalBinding(basis: .field, key: key, scale: field?.effectiveScale ?? 0, unit: text(field?.raw["unit"]) ?? "")
+            return GoalBinding(basis: .field, key: key, scale: field?.effectiveScale ?? 0,
+                               unit: jsTruthyText(field?.raw["unit"]) ?? "")
         case "rollup":
             return GoalBinding(basis: .rollup, key: key, scale: 0, unit: "")
         default:
@@ -265,13 +266,13 @@ public struct GoalFormModel: Sendable {
         for field in fields where field.raw["type"]?.stringValue.map(bindable.contains) ?? false {
             options.append(GoalBindingOption(
                 id: "field:" + jsString(field.raw["key"]), basis: .field, key: field.key,
-                label: text(field.raw["label"]) ?? text(field.raw["key"]) ?? "",
-                scale: field.effectiveScale, unit: text(field.raw["unit"]) ?? ""))
+                label: jsTruthyText(field.raw["label"]) ?? jsTruthyText(field.raw["key"]) ?? "",
+                scale: field.effectiveScale, unit: jsTruthyText(field.raw["unit"]) ?? ""))
         }
         for rollup in rollups {
             options.append(GoalBindingOption(
                 id: "rollup:" + jsString(rollup.raw["key"]), basis: .rollup, key: rollup.key,
-                label: text(rollup.raw["label"]) ?? text(rollup.raw["key"]) ?? "", scale: 0, unit: ""))
+                label: jsTruthyText(rollup.raw["label"]) ?? jsTruthyText(rollup.raw["key"]) ?? "", scale: 0, unit: ""))
         }
         return options
     }
@@ -332,16 +333,16 @@ public struct GoalFormModel: Sendable {
         var form = GoalFormDraft()
         if ctx.substrate == .time, let target, !target.isNull {
             // Math.max(0, Math.floor(Number(g.targetValue)) || 0)
-            let secs = jsMathMax(0, MetricMath.numberOrZero(jsNumber(target).rounded(.down)))
+            let secs = jsMathMax(0, jsNumberOrZero(jsNumber(target).rounded(.down)))
             form.targetHours = jsNumberString((secs / 3600).rounded(.down))
             form.targetMinutes = jsNumberString((secs.truncatingRemainder(dividingBy: 3600) / 60).rounded(.down))
         }
-        form.frequency = Self.text(cadence["frequency"]) ?? "daily"
-        form.timesPerPeriod = Self.text(cadence["timesPerPeriod"]) ?? "1"
-        form.rate = Self.text(cadence["rate"]) ?? ""
-        form.aggregation = Self.text(goal["aggregation"])
+        form.frequency = jsTruthyText(cadence["frequency"]) ?? "daily"
+        form.timesPerPeriod = jsTruthyText(cadence["timesPerPeriod"]) ?? "1"
+        form.rate = jsTruthyText(cadence["rate"]) ?? ""
+        form.aggregation = jsTruthyText(goal["aggregation"])
             ?? Self.defaultAgg(ctx.substrate, ctx.inputMethod, bounds: bounds != nil).rawValue
-        form.direction = Self.text(goal["direction"]) ?? (ctx.type == .limit ? "decrease" : "increase")
+        form.direction = jsTruthyText(goal["direction"]) ?? (ctx.type == .limit ? "decrease" : "increase")
         if ctx.type == .reach, goal["basis"]?.stringValue == "count" {
             // A count is stored as it is typed.
             form.targetValue = target.map { $0.isNull ? "" : jsString($0) } ?? ""
@@ -352,11 +353,11 @@ public struct GoalFormModel: Sendable {
         form.min = orElse(numStr(goal["min"]), ctx.type == .range ? bounds.map { jsNumberString($0.min) } ?? "" : "")
         form.max = orElse(numStr(goal["max"]), ctx.type == .range ? bounds.map { jsNumberString($0.max) } ?? "" : "")
         form.deadline = dates.isoToDate(goal["deadline"]?.stringValue)
-        form.scope = Self.text(goal["scope"]) ?? "current"
-        form.period = Self.text(goal["period"]) ?? "week"
+        form.scope = jsTruthyText(goal["scope"]) ?? "current"
+        form.period = jsTruthyText(goal["period"]) ?? "week"
         // A sum goal with no period stored means "all time": keep it that way.
-        form.sumPeriod = goal["aggregation"]?.stringValue == "sum" ? Self.text(goal["period"]) ?? "all" : "all"
-        form.rollingWindowDays = Self.text(goal["rollingWindowDays"]) ?? "7"
+        form.sumPeriod = goal["aggregation"]?.stringValue == "sum" ? jsTruthyText(goal["period"]) ?? "all" : "all"
+        form.rollingWindowDays = jsTruthyText(goal["rollingWindowDays"]) ?? "7"
         return form
     }
 
@@ -456,11 +457,11 @@ public struct GoalFormModel: Sendable {
     public static func targetSpan(_ f: GoalFormDraft, _ ctx: GoalContext) -> (min: Int, max: Int) {
         let isCount = isCount(ctx)
         if let bounds = ctx.bounds {
-            return (whole(scaled(bounds.min, ctx.scale)), whole(scaled(bounds.max, ctx.scale)))
+            return (jsInt(saturating: scaled(bounds.min, ctx.scale)), jsInt(saturating: scaled(bounds.max, ctx.scale)))
         }
         let current = isCount ? typed(f.targetValue).rounded(.down) : scaled(typed(f.targetValue), ctx.scale)
         let ten = isCount ? 100 : scaled(10, ctx.scale)
-        return (0, whole(jsMathMax(current > 0 ? current * 2 : ten, isCount ? 10 : scaled(1, ctx.scale))))
+        return (0, jsInt(saturating: jsMathMax(current > 0 ? current * 2 : ten, isCount ? 10 : scaled(1, ctx.scale))))
     }
 
     /// goalForm.js#goalFormPace: `That is 2.9 km a day.`: the per-day figure
@@ -499,7 +500,7 @@ public struct GoalFormModel: Sendable {
     /// `Number(text) || 0` of a form field: `""` and text that is no number
     /// are 0, and `1,5` is no number.
     private static func typed(_ text: String) -> Double {
-        MetricMath.numberOrZero(jsStringToNumber(text))
+        jsNumberOrZero(jsStringToNumber(text))
     }
 
     /// scale.js#toStored as the JS answers it, a double:
@@ -512,19 +513,5 @@ public struct GoalFormModel: Sendable {
     /// `Int` holds it, else the double.
     private static func number(_ x: Double) -> JSONValue {
         Int(exactly: x).map(JSONValue.int) ?? .double(x)
-    }
-
-    /// A JS number as an `Int`: the nearest one, and 0 for NaN.
-    private static func whole(_ x: Double) -> Int {
-        if x.isNaN { return 0 }
-        if x >= MetricMath.intLimit { return .max }
-        if x <= -MetricMath.intLimit { return .min }
-        return Int(x.rounded(.towardZero))
-    }
-
-    /// The text of a value that is truthy (`String(x)`), nil for one that
-    /// is not.
-    private static func text(_ value: JSONValue?) -> String? {
-        jsTruthy(value) ? jsString(value) : nil
     }
 }

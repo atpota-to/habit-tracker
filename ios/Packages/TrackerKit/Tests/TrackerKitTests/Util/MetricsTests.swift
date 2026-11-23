@@ -227,6 +227,46 @@ private typealias F = JSAnalyticsFixture
         #expect(apia.lastNDays(entries, n: 4, now: now).map(\.date) == ["2011-12-29", "2011-12-31", "2011-12-31", "2012-01-01"])
     }
 
+    /// The walk's first step starts at `now`, which is no midnight: on the
+    /// day after a skipped one, stepping back lands on that same day's
+    /// midnight, another moment with the same key. The day is counted once,
+    /// at any hour.
+    @Test func theDayAfterASkippedOneIsCountedOnce() throws {
+        // (zone, the day after the one it skipped, as year, month0, day)
+        let gaps: [(String, Int, Int, Int)] = [
+            ("Pacific/Apia", 2011, 11, 31), ("Pacific/Fakaofo", 2011, 11, 31),
+            ("Pacific/Kiritimati", 1995, 0, 1), ("Pacific/Kwajalein", 1993, 7, 22),
+        ]
+        for (zone, year, month0, day) in gaps {
+            let m = Metrics(cal: JSCalendar(timeZone: try #require(TimeZone(identifier: zone))))
+            let after = m.cal.make(year, month0, day)
+            // The zone has no day before `after`: one step back from it is `after` again.
+            #expect(m.cal.addingDays(-1, to: after) == after, "\(zone)")
+            let key = m.cal.dayKey(after)
+            // That day, and the two days before the gap.
+            let before = [3, 2].map { m.cal.dayKey(m.cal.addingDays(-$0, to: after)) }
+            let entries = (before + [key]).map { DayValue(date: $0, value: 1) }
+            for hour in [0, 10, 23] {
+                let now = m.cal.make(year, month0, day, hour)
+                #expect(m.habitStreak(entries, period: "daily", target: 1, now: now) == 1, "\(zone) at \(hour):00")
+                let forgiving = m.forgivingStreak(entries, period: "daily", target: 1, ratePct: 0, now: now)
+                #expect(forgiving.streak == 1, "\(zone) at \(hour):00")
+                #expect(forgiving.total == 3)
+            }
+            // A day logged with nothing done is one period of the forgiving walk, not two.
+            let missed = before.map { DayValue(date: $0, value: 1) } + [DayValue(date: key, value: 0)]
+            let late = m.cal.make(year, month0, day, 10)
+            #expect(m.habitStreak(missed, period: "daily", target: 1, now: late) == 0, "\(zone)")
+            #expect(m.forgivingStreak(missed, period: "daily", target: 1, ratePct: 0, now: late).streak == 1, "\(zone)")
+        }
+        // The suite's own entries, read on the 31st.
+        let apia = Metrics(cal: JSCalendar(timeZone: try #require(TimeZone(identifier: "Pacific/Apia"))))
+        let entries = ["2011-12-28", "2011-12-29", "2011-12-31", "2012-01-01"].map { DayValue(date: $0, value: 1) }
+        let now = apia.cal.make(2011, 11, 31, 10)
+        #expect(apia.habitStreak(entries, period: "daily", target: 1, now: now) == 1)
+        #expect(apia.forgivingStreak(entries, period: "daily", target: 1, ratePct: 0, now: now).streak == 1)
+    }
+
     @Test func hugeAndNonFiniteNumbersNeverTrap() {
         let m = Self.metrics
         let entries = Self.october([(16, 1e308), (16, 1e308), (17, .infinity), (18, .nan), (15, -.infinity), (14, 9.3e18)])

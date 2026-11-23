@@ -126,7 +126,7 @@ private typealias G = JSGoalsFixture
     @Test func specLineOfEachKind() {
         let t = Self.text
         let kitchen = Self.tracker("project", ["targetDate": .string(ISOTime.string(Self.cal.make(2026, 10, 27, 9)))])
-        #expect(JSCoreFixture.loose(t.specLine(kitchen, now: Self.now)) == "Project \u{B7} due Nov 27 \u{B7} 6 weeks left")
+        #expect(Self.sameWords(t.specLine(kitchen, now: Self.now), "Project \u{B7} due Nov 27 \u{B7} 6 weeks left"))
         #expect(t.specLine(Self.tracker("number", ["inputMethod": "rating", "rating": ["min": 0, "max": 10]]), now: Self.now)
             == "Number \u{B7} a rating \u{B7} 0 to 10")
         #expect(t.specLine(Self.tracker("number", ["inputMethod": "rating"]), now: Self.now) == "Number \u{B7} a rating \u{B7} 1 to 5")
@@ -163,8 +163,10 @@ private typealias G = JSGoalsFixture
         let run = try #require(models["run"])
         let floss = try #require(models["floss"])
         let reading = try #require(models["reading"])
-        // The JS `null`: no goal. A goal left out reads the tracker's own.
-        #expect(t.goalWords(run, goal: .some(nil)) == "No goal, just a record")
+        // The JS `null`: no goal, written bare or held in a variable. A goal left out reads the tracker's own.
+        #expect(t.goalWords(run, goal: nil) == "No goal, just a record")
+        let none: Goal? = nil
+        #expect(t.goalWords(run, goal: none) == "No goal, just a record")
         #expect(t.goalWords(run) == "Reach 20 km \u{B7} in total")
         #expect(t.goalWords(run, goal: Self.goal(["type": "reach", "aggregation": "sum", "period": "week", "targetValue": 200]))
             == "Reach 20 km \u{B7} in total \u{B7} every week")
@@ -174,7 +176,7 @@ private typealias G = JSGoalsFixture
             == "Under 2h a day")
         let dated = t.goalWords(run, goal: Self.goal(["type": "reach", "aggregation": "latest", "targetValue": 650, "direction": "decrease",
                                                       "deadline": .string(Self.deadline)]))
-        #expect(JSCoreFixture.loose(dated) == "Down to 65 km \u{B7} latest \u{B7} by Oct 31")
+        #expect(Self.sameWords(dated, "Down to 65 km \u{B7} latest \u{B7} by Oct 31"), "\(dated)")
         #expect(t.paceWords(run, goal: Self.goal(["type": "reach", "aggregation": "sum", "period": "week", "targetValue": 200]))
             == "2.9 km a day")
     }
@@ -182,6 +184,7 @@ private typealias G = JSGoalsFixture
     /// The bench's `wordCases`: no phrase holds an em dash (spec §7).
     @Test func goalWordsHaveNoEmDash() throws {
         let models = try Self.models()
+        // nil: the tracker's own goal. `.some(nil)`: the JS `null`, no goal.
         let own: Goal?? = nil
         let cases: [(String, Goal??)] = [
             ("run", own), ("run", .some(nil)),
@@ -195,7 +198,8 @@ private typealias G = JSGoalsFixture
             ("garden", Self.goal(["type": "reach", "basis": "count", "targetValue": 10, "period": "month"])),
         ]
         for (name, goal) in cases {
-            let words = Self.text.goalWords(try #require(models[name]), goal: goal)
+            let tracker = try #require(models[name])
+            let words = goal.map { Self.text.goalWords(tracker, goal: $0) } ?? Self.text.goalWords(tracker)
             #expect(!words.isEmpty)
             #expect(!words.contains("\u{2014}"), "\(name): \(words)")
         }
@@ -262,14 +266,6 @@ private typealias G = JSGoalsFixture
         #expect(GoalText.fmtShort(.infinity, digits: nil, locale: JSCoreFixture.enUS) == "")
     }
 
-    @Test func lowercasedAsJSDoes() {
-        #expect(GoalText.lowercased("Slider") == "slider")
-        #expect(GoalText.lowercased("\u{39F}\u{394}\u{39F}\u{3A3}") == "\u{3BF}\u{3B4}\u{3BF}\u{3C2}")
-        #expect(GoalText.lowercased("\u{3A3}") == "\u{3C3}")
-        #expect(GoalText.lowercased("\u{130}") == "i\u{307}")
-        #expect(GoalText.lowercased("") == "")
-    }
-
     @Test func whatTheJSThrowsOnOrFindsOnObjectPrototype() {
         let t = Self.text
         // A word that names a member of Object.prototype is in no table (the JS prints that member).
@@ -307,18 +303,79 @@ private typealias G = JSGoalsFixture
 
     // MARK: - The web's own answers
 
-    /// A row's words against the JS's. Text that holds the words of a date
-    /// (`due …`, `by …`) is compared loosely where it is not the same:
-    /// ICU versions differ in punctuation and spacing there (04 §2.0.3).
+    /// A row's words against the JS's, part by part (the parts of a line
+    /// are joined by ` · `). Each part is the same text, code unit for code
+    /// unit, except the words of a date (`due …`, `by …`), which are
+    /// compared loosely: ICU versions differ in punctuation and spacing
+    /// there (04 §2.0.3), and nowhere else on the line. So an amount on the
+    /// same line still has to have the JS's decimal point and grouping.
     private static func sameWords(_ got: String?, _ want: String?) -> Bool {
         switch (got, want) {
         case (nil, nil): return true
         case let (got?, want?):
             if got.utf8.elementsEqual(want.utf8) { return true }
-            guard want.contains("due ") || want.contains("by ") else { return false }
-            return JSCoreFixture.loose(got) == JSCoreFixture.loose(want)
+            let gotParts = parts(got)
+            let wantParts = parts(want)
+            guard gotParts.count == wantParts.count else { return false }
+            return zip(gotParts, wantParts).allSatisfy { got, want in
+                if got.elementsEqual(want) { return true }
+                guard starts(want, with: "due ") || starts(want, with: "by ") else { return false }
+                return JSCoreFixture.loose(text(got)) == JSCoreFixture.loose(text(want))
+            }
         default: return false
         }
+    }
+
+    /// A line cut at each ` · ` (a space, U+00B7, a space), by code point.
+    private static func parts(_ line: String) -> [[Unicode.Scalar]] {
+        let separator: [Unicode.Scalar] = [" ", "\u{B7}", " "]
+        var out: [[Unicode.Scalar]] = [[]]
+        let scalars = Array(line.unicodeScalars)
+        var index = 0
+        while index < scalars.count {
+            if scalars[index...].starts(with: separator) {
+                out.append([])
+                index += separator.count
+            } else {
+                out[out.count - 1].append(scalars[index])
+                index += 1
+            }
+        }
+        return out
+    }
+
+    private static func starts(_ part: [Unicode.Scalar], with prefix: String) -> Bool {
+        part.starts(with: prefix.unicodeScalars)
+    }
+
+    private static func text(_ part: [Unicode.Scalar]) -> String {
+        var view = String.UnicodeScalarView()
+        view.append(contentsOf: part)
+        return String(view)
+    }
+
+    /// The comparison the fixture rows are held to is loose only where a
+    /// date is worded: a wrong decimal point or grouping beside it fails.
+    @Test func wordsAreComparedLooselyOnlyInTheWordsOfADate() {
+        let dot = " \u{B7} "
+        // The same line, and the punctuation and spaces ICU versions differ in.
+        #expect(Self.sameWords("Reach 6.5 km\(dot)latest\(dot)by Oct 31", "Reach 6.5 km\(dot)latest\(dot)by Oct 31"))
+        #expect(Self.sameWords("Reach 6.5 km\(dot)latest\(dot)by Oct. 31", "Reach 6.5 km\(dot)latest\(dot)by Oct 31"))
+        #expect(Self.sameWords("Project\(dot)due Nov\u{A0}27\(dot)6 weeks left", "Project\(dot)due Nov 27\(dot)6 weeks left"))
+        #expect(Self.sameWords(nil, nil))
+        // An amount is never loosened, on a line with a date or without.
+        #expect(!Self.sameWords("Reach 65 km\(dot)latest\(dot)by Oct 31", "Reach 6.5 km\(dot)latest\(dot)by Oct 31"))
+        #expect(!Self.sameWords("Reach 1.234,5 km\(dot)in total\(dot)by Oct 31", "Reach 1,234.5 km\(dot)in total\(dot)by Oct 31"))
+        #expect(!Self.sameWords("Project\(dot)due Nov 27\(dot)6 weeks left\(dot)goal 2,5 km a week",
+                                "Project\(dot)due Nov 27\(dot)6 weeks left\(dot)goal 2.5 km a week"))
+        #expect(!Self.sameWords("Reach 65 km\(dot)in total", "Reach 6.5 km\(dot)in total"))
+        // Another date, a part more or fewer, and words against none.
+        #expect(!Self.sameWords("Reach 5\(dot)by Oct 30", "Reach 5\(dot)by Oct 31"))
+        #expect(!Self.sameWords("Reach 5", "Reach 5\(dot)by Oct 31"))
+        #expect(!Self.sameWords("Reach 5\(dot)by Oct 31\(dot)x", "Reach 5\(dot)by Oct 31"))
+        #expect(!Self.sameWords(nil, "") && !Self.sameWords("", nil))
+        // A part that only holds `by ` further in is not the words of a date.
+        #expect(!Self.sameWords("Stand by 1.5", "Stand by 15"))
     }
 
     private static func checkWords(_ m: inout Mismatches, _ got: String?, _ want: JSONValue?, _ row: @autoclosure () -> String) {
@@ -348,7 +405,7 @@ private typealias G = JSGoalsFixture
             let tracker = G.tracker(try F.string(row["s"]), try F.object(row["v"]))
             let goal = row["g"]?.objectValue.map(Goal.init(raw:))
             let name = "given[\(index)] \(String(describing: row["g"])) on \(tracker.value)"
-            checkWords(&m, t.goalWords(tracker, goal: .some(goal)), row["words"], "\(name) goalWords")
+            checkWords(&m, t.goalWords(tracker, goal: goal), row["words"], "\(name) goalWords")
             checkWords(&m, t.paceWords(tracker, goal: goal), row["pace"], "\(name) paceWords")
             m.check(GoalText.goalScaleOf(tracker.tracker, goal), try F.int(row["scaleOf"]), "\(name) goalScaleOf")
             m.checkText(GoalText.goalUnit(tracker, goal), try F.string(row["unit"]), "\(name) the unit of goalMeasure")

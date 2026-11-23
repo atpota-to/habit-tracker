@@ -115,7 +115,7 @@ public struct Metrics: Sendable {
     public static func habitTarget(_ t: TrackerRef) -> Int {
         let times = jsNumber(cadence(of: t)?["timesPerPeriod"]).rounded(.down)
         guard times >= 1 else { return 1 }                      // NaN included
-        return times >= MetricMath.intLimit ? .max : Int(times)
+        return jsInt(saturating: times)
     }
 
     /// `habitRate`: `goal.cadence.rate` held to 0...100, and 0 when there is
@@ -181,10 +181,24 @@ public struct Metrics: Sendable {
         }
     }
 
+    /// One step of a streak's walk: the start of the period before the one
+    /// `d` is in, with its key, or nil when that is the period `key` names
+    /// again, so the walk cannot move (the zone skipped the day before, and
+    /// the JS steps onto the same day for ever).
+    ///
+    /// The keys are compared and not the moments: a walk starts at `now`,
+    /// which is no midnight, so its first step back onto the same day is a
+    /// different moment.
+    private func stepBack(from d: Date, key: String, _ period: String) -> (Date, String)? {
+        let previous = prevPeriodStart(d, period)
+        let previousKey = periodKey(previous, period)
+        return previousKey == key ? nil : (previous, previousKey)
+    }
+
     /// `` periodKey(new Date(`${date}T00:00:00`), period) ``: the period an
     /// entry's `date` falls in. `NaN-NaN-NaN` for a date that is no day.
     func periodKey(ofDay date: String, _ period: String) -> String {
-        guard let day = cal.parseLocal(day: date) else { return MetricMath.invalidDayKey }
+        guard let day = cal.parseLocal(day: date) else { return JSCalendar.invalidDayKey }
         return periodKey(day, period)
     }
 
@@ -195,7 +209,7 @@ public struct Metrics: Sendable {
         var map: [String: PeriodTally] = [:]
         for entry in e {
             guard let date = entry.date else { continue }
-            let value = MetricMath.numberOrZero(entry.value)
+            let value = jsNumberOrZero(entry.value)
             map[periodKey(ofDay: date, period), default: PeriodTally(count: 0, logged: false)].add(value)
         }
         return map
@@ -219,7 +233,8 @@ public struct Metrics: Sendable {
     /// passes 1 or more, and here a smaller target counts as 1. And a walk
     /// that reaches a day whose yesterday the zone skipped (Pacific/Apia had
     /// no 30 December 2011, so the day before the 31st is the 31st again):
-    /// here the run ends with that day.
+    /// here the run ends with that day, which is counted once whatever the
+    /// hour `now` is.
     public func habitStreak(_ e: [DayValue], period: String = "daily", target: Int = 1, now: Date) -> Int {
         let map = periodData(e, period: period)
         let need = Double(max(target, 1))
@@ -235,11 +250,8 @@ public struct Metrics: Sendable {
         // The run cannot be longer than the periods there are.
         while met(key), streak < map.count {
             streak += 1
-            let previous = prevPeriodStart(d, period)
-            // The same moment again: the zone skipped the day before.
-            guard previous != d else { break }
-            d = previous
-            key = periodKey(d, period)
+            guard let step = stepBack(from: d, key: key, period) else { break }
+            (d, key) = step
         }
         return streak
     }
@@ -267,7 +279,7 @@ public struct Metrics: Sendable {
         let total = map.count
         let hits = map.values.count { $0.count >= need }
         let rate = total > 0 ? Double(hits) / Double(total) : 0
-        let threshold = max(0, min(100, MetricMath.numberOrZero(ratePct))) / 100
+        let threshold = max(0, min(100, jsNumberOrZero(ratePct))) / 100
         func met(_ key: String) -> Bool { (map[key]?.count ?? 0) >= need }
 
         var d = now
@@ -285,10 +297,8 @@ public struct Metrics: Sendable {
             if met(key) { good += 1 }
             guard Double(good) / Double(seen) >= threshold else { break }
             streak = seen
-            let previous = prevPeriodStart(d, period)
-            guard previous != d else { break }
-            d = previous
-            key = periodKey(d, period)
+            guard let step = stepBack(from: d, key: key, period) else { break }
+            (d, key) = step
         }
         return ForgivingStreak(streak: streak, rate: rate, target: threshold, met: total > 0 && rate >= threshold,
                                hits: hits, total: total)
@@ -365,14 +375,14 @@ public struct Metrics: Sendable {
     /// `targetCurrentScaled`: every value added up for `sum`; otherwise the
     /// last entry's value, or `startValueScaled` with no entries.
     public static func targetCurrentScaled(_ e: [DayValue], aggregation: String?, startValueScaled: Double = 0) -> Double {
-        if aggregation == "sum" { return e.reduce(0) { $0 + MetricMath.numberOrZero($1.value) } }
-        return e.last.map { MetricMath.numberOrZero($0.value) } ?? startValueScaled
+        if aggregation == "sum" { return e.reduce(0) { $0 + jsNumberOrZero($1.value) } }
+        return e.last.map { jsNumberOrZero($0.value) } ?? startValueScaled
     }
 
     /// `meanScaled`: the mean of every entry's value, 0 with no entries.
     public static func meanScaled(_ e: [DayValue]) -> Double {
         guard !e.isEmpty else { return 0 }
-        return e.reduce(0) { $0 + MetricMath.numberOrZero($1.value) } / Double(e.count)
+        return e.reduce(0) { $0 + jsNumberOrZero($1.value) } / Double(e.count)
     }
 
     /// `recentValues`: `entries.slice(-n)`, each entry's value or 0. As in
@@ -380,7 +390,7 @@ public struct Metrics: Sendable {
     /// drops that many from the front.
     public static func recentValues(_ e: [DayValue], n: Int = 14) -> [Double] {
         let from = n > 0 ? max(e.count - n, 0) : min(n == .min ? .max : -n, e.count)
-        return e[from...].map { MetricMath.numberOrZero($0.value) }
+        return e[from...].map { jsNumberOrZero($0.value) }
     }
 
     /// `todayValueScaled`: the value logged on the day `now` is in. `.none`
@@ -406,7 +416,7 @@ public struct Metrics: Sendable {
             // `goal.startValue || 0`, as the record holds it.
             current = jsTruthy(goal["startValue"]) ? goal["startValue"] ?? 0 : 0
         }
-        let order = MetricMath.order(current, target)
+        let order = jsOrder(current, target)
         return goal["direction"]?.stringValue == "decrease" ? order.atMost : order.atLeast
     }
 
@@ -414,7 +424,7 @@ public struct Metrics: Sendable {
     public static func allTimeMaxScaled(_ e: [DayValue]) -> Double {
         var top = 0.0
         for entry in e {
-            let value = MetricMath.numberOrZero(entry.value)
+            let value = jsNumberOrZero(entry.value)
             if value > top { top = value }
         }
         return top
@@ -452,13 +462,13 @@ public struct Metrics: Sendable {
             start = cal.make(p.year, p.month0, 1)
         case "rolling":
             // start.setDate(start.getDate() - (Number(rollingWindowDays) || 7) + 1)
-            let window = MetricMath.numberOrZero(rollingWindowDays)
+            let window = jsNumberOrZero(rollingWindowDays)
             start = cal.settingDayOrInvalid(of: cal.startOfDay(now)) { $0 - (window == 0 ? 7 : window) + 1 }
         default:
             return e
         }
         let startKey = cal.dayKeyOrInvalid(start)
-        return e.filter { MetricMath.textAtLeast($0.date ?? "undefined", startKey) }
+        return e.filter { jsTextAtLeast($0.date ?? "undefined", startKey) }
     }
 }
 
@@ -467,159 +477,5 @@ private extension PeriodTally {
     mutating func add(_ value: Double) {
         logged = true
         if value > 0 { count += value }
-    }
-}
-
-// MARK: - What the metric and chart ports share
-
-/// The JS idioms `metrics.js` and `analytics.js` both lean on. Internal:
-/// `Analytics`, `GameAnalytics` and the goal engine use them too.
-enum MetricMath {
-    /// `localKey` of an Invalid Date.
-    static let invalidDayKey = "NaN-NaN-NaN"
-
-    /// 2^63: the first whole number past `Int`.
-    static let intLimit = 9_223_372_036_854_775_808.0
-
-    /// JS `Number(x) || 0`, and `x || 0`, of a number already read: 0 for
-    /// none, for NaN and for -0.
-    static func numberOrZero(_ x: Double?) -> Double {
-        guard let x, !x.isNaN, x != 0 else { return 0 }
-        return x
-    }
-
-    /// JS `Number(x) || 0` of a record's value: a string is read as a
-    /// number (`"5"`), `true` is 1, and what is no number is 0.
-    static func numberOrZero(_ value: JSONValue?) -> Double {
-        numberOrZero(jsNumber(value))
-    }
-
-    /// JS `a >= b` for two strings: by UTF-16 code unit.
-    static func textAtLeast(_ a: String, _ b: String) -> Bool {
-        !a.utf16.lexicographicallyPrecedes(b.utf16)
-    }
-
-    /// JS `a > b` for two strings.
-    static func textAfter(_ a: String, _ b: String) -> Bool {
-        b.utf16.lexicographicallyPrecedes(a.utf16)
-    }
-
-    /// JS `a <= b` and `a >= b` for two record values. Two strings compare
-    /// by code unit. Anything else compares as numbers (`Number(x)`), and a
-    /// side that is no number makes both false. A list or an object is read
-    /// as the string `String(x)` gives first.
-    static func order(_ a: JSONValue, _ b: JSONValue) -> (atMost: Bool, atLeast: Bool) {
-        if let left = primitiveText(a), let right = primitiveText(b) {
-            return (!right.utf16.lexicographicallyPrecedes(left.utf16), !left.utf16.lexicographicallyPrecedes(right.utf16))
-        }
-        let left = jsNumber(a)
-        let right = jsNumber(b)
-        return (left <= right, left >= right)
-    }
-
-    /// The string a value is once JS has made it a primitive, or nil when
-    /// that primitive is not a string.
-    private static func primitiveText(_ value: JSONValue) -> String? {
-        switch value {
-        case .string(let text): text
-        case .array, .object: jsString(value)
-        default: nil
-        }
-    }
-
-    /// JS `a === b` for two record values that are not both lists or
-    /// objects: numbers by value, strings by code unit. Two lists or two
-    /// objects from records are never the same one.
-    static func strictEquals(_ a: JSONValue?, _ b: JSONValue?) -> Bool {
-        switch (a, b) {
-        case (nil, nil), (.null?, .null?): true
-        case (.bool(let x)?, .bool(let y)?): x == y
-        case (.string(let x)?, .string(let y)?): JSText.utf8Equal(x, y)
-        case (.int(let x)?, .int(let y)?): x == y
-        case (.int?, .double?), (.double?, .int?), (.double?, .double?): a?.doubleValue == b?.doubleValue
-        default: false
-        }
-    }
-}
-
-extension JSCalendar {
-    /// `x.setDate(day(x.getDate()))` for a day worked out as any JS number,
-    /// or nil where JS is left with an Invalid Date: the number is not
-    /// finite, or the day is past what a Date holds (to within the zone's
-    /// offset at the very ends of that range). The day is cut to a whole
-    /// number toward zero, as MakeDay cuts it. `day` is handed `getDate()`
-    /// so that the caller writes the JS's own arithmetic, in its order.
-    ///
-    /// `addingDays` clips such a result to the last Date there is. Use this
-    /// where the JS goes on to read the Invalid Date (its key is
-    /// `NaN-NaN-NaN`, and every comparison with it is false).
-    func settingDayOrInvalid(of date: Date, _ day: (Double) -> Double) -> Date? {
-        let p = parts(of: date)
-        let whole = day(Double(p.day)).rounded(.towardZero)
-        guard whole.isFinite else { return nil }
-        let timeMs = Double(p.hour) * 3_600_000 + Double(p.minute) * 60_000 + Double(p.second) * 1000 + Double(p.millisecond)
-        let local = JSTime.localMs(year: Double(p.year), month0: Double(p.month0), day: whole, timeMs: timeMs)
-        guard abs(local) <= JSTime.maxMs else { return nil }
-        return JSTime.date(ms: utc(fromLocal: local))
-    }
-
-    /// `localKey(d)` of a Date that may be invalid (nil).
-    func dayKeyOrInvalid(_ date: Date?) -> String {
-        date.map(dayKey) ?? MetricMath.invalidDayKey
-    }
-}
-
-/// A JS `Map` keyed by strings: the keys are told apart by code unit and
-/// kept in the order they were first set. (A Swift dictionary has no order,
-/// and its `String` keys join canonically equivalent spellings: "é" and
-/// "e" followed by U+0301 would be one key.)
-struct JSStringMap<Value> {
-    /// A string as a JS `Map` key: two are the same key when their code
-    /// units are.
-    private struct Key: Hashable {
-        let text: String
-
-        static func == (a: Key, b: Key) -> Bool {
-            a.text.utf8.elementsEqual(b.text.utf8)
-        }
-
-        func hash(into hasher: inout Hasher) {
-            for byte in text.utf8 { hasher.combine(byte) }
-        }
-    }
-
-    private var index: [Key: Int] = [:]
-    private(set) var keys: [String] = []
-    private(set) var values: [Value] = []
-
-    var count: Int { keys.count }
-
-    subscript(key: String) -> Value? {
-        index[Key(text: key)].map { values[$0] }
-    }
-
-    /// `map.set(key, value)`.
-    mutating func set(_ key: String, _ value: Value) {
-        if let at = index[Key(text: key)] {
-            values[at] = value
-        } else {
-            index[Key(text: key)] = values.count
-            keys.append(key)
-            values.append(value)
-        }
-    }
-
-    /// Changes the value of `key` in place, starting from `initial` when
-    /// the key is new.
-    mutating func update(_ key: String, default initial: @autoclosure () -> Value, _ change: (inout Value) -> Void) {
-        if let at = index[Key(text: key)] {
-            change(&values[at])
-        } else {
-            var value = initial()
-            change(&value)
-            index[Key(text: key)] = values.count
-            keys.append(key)
-            values.append(value)
-        }
     }
 }
