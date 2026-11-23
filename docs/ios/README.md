@@ -506,9 +506,12 @@ may be re-cut as the earlier ones land.
   `GameAnalytics`, `GoalEngine`, `Pace`, `GoalText`, `GoalForm`.
 - [ ] **2c** (K2.4) 04 steps 13 and 15 to 17: `Leveling`, `LevelText`,
   `Dataset`, `Journal`, `Cricket`, `Game`, `GameScorecard`, `GamePresets`.
-- [ ] **2d** (K2.8) 06 steps 2 to 4: `RichText`, `AppLinks`, `Permalinks`,
+- [x] **2d** (K2.8) 06 steps 2 to 4: `RichText`, `AppLinks`, `Permalinks`,
   `Moderation`, `Notifications`, `EffectiveProfile` (`Engagement` waits for
   05's `OwnRecordsState`).
+  Done 2026-11-23 on Linux: 622 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current. IDNA is not
+  ported (06 §2.15): a host that is not ASCII is kept as written.
 - [ ] **2e** (K2.5 to K2.7) 05 §4.2 steps 1 and 2: the leaves and the
   catalogues (`Connections`, `TrackerList`, `EntryGuardrails`, `QuickLog`,
   `EntryActions`, `FolderMembers`, `OnboardingPresets`, `EmojiSearch`,
