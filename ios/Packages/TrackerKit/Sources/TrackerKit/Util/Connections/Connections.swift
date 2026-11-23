@@ -153,7 +153,13 @@ public enum Connections {
     /// hasConnection: `!!tracker?.value?.connection?.collection`. True for
     /// a tracker of any substrate whose record names a collection.
     public static func hasConnection(_ tracker: TrackerRef?) -> Bool {
-        jsTruthy(connection(of: tracker)?["collection"])
+        hasConnection(value: tracker?.value)
+    }
+
+    /// The same for a tracker's value alone, for one that is not a stored
+    /// record: a draft, as the tracker it would save as (`TrackerGlyph`).
+    static func hasConnection(value: JSONObject?) -> Bool {
+        jsTruthy(value?["connection"]?.objectValue?["collection"])
     }
 
     /// knownSource: the known app with this collection (trimmed), or nil.
