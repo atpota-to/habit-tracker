@@ -2177,7 +2177,9 @@ given (a project with a goal falls to the number-like branch).
 - `periodData(entries, period)`: per key `{ count, logged }`; entries without a
   date are skipped; any entry sets `logged`; `v = Number(value) || 0`; only
   `v > 0` adds to `count` (a day of 2 counts 2; a 0 logs the period without
-  completing it).
+  completing it). A date that is no day (`'junk'`, `''`, `'2026-13-01'`) is
+  an Invalid Date, whose key is `NaN-NaN-NaN` in every period: such entries
+  tally together as one logged period, in Swift too.
 - `periodStateOf(d, target)`: none if unlogged; `count >= target` hit;
   `count > 0` partial; else miss.
 - `momentOf(now)`: `now == null` → `new Date()`; else `new Date(now)`, falling
@@ -2185,6 +2187,12 @@ given (a project with a goal falls to the number-like branch).
 - `habitStreak(entries, period = 'daily', target = 1, now)`: start at the
   period of `now`; if it is not met, start at the previous one; count back
   while met (`count >= target`). The current period never breaks the streak.
+  The JS never returns in two cases, and Swift does: a `target` below 1
+  (every period is then met; every caller passes 1 or more, and Swift counts
+  a smaller target as 1), and a daily walk that reaches a day whose yesterday
+  the zone skipped (Pacific/Apia had no 30 December 2011, so
+  `setDate(getDate() - 1)` from the 31st is the 31st again; Swift ends the
+  run with that day). `forgivingStreak`'s walk ends there the same way.
 - `successCount`: periods with `count >= target`. `loggedPeriodCount`:
   number of keys.
 - `forgivingStreak(entries, period, target, ratePct = 100)`: reads the real
@@ -2230,10 +2238,17 @@ given (a project with a goal falls to the number-like branch).
   date; `[{ value: { date, value: n } }]`.
 - `dailyDurationTotals(entries)`: per date sum of `Number(value) || 0`, skipping
   entries with no date or `value == null` (absent or null); sorted by date.
+  The running total is read through `|| 0` as well (`(byDate.get(d) || 0) + …`),
+  so one that has become NaN (Infinity and -Infinity on one day) starts again
+  from 0.
 - `withinRange(entries, rangeDays, now)`: falsy `rangeDays` → all; else
   `cutoff = startOfDay(now) - (rangeDays - 1) days` (`setDate`), keep
   `String(date) >= cutoffKey` (no upper bound; entries with no date become the
-  string `'undefined'`, which sorts after digits and is kept).
+  string `'undefined'`, which sorts after digits and is kept). A `rangeDays`
+  so large (about 1e8 and up, or as far below zero) that the cutoff is past
+  what a Date holds leaves an Invalid Date, whose key `NaN-NaN-NaN` sorts
+  after every day key: every dated entry is dropped. Swift keeps that
+  (`metrics.entriesInScope` with a huge `rollingWindowDays` is the same).
 - `series(entries, { rangeDays, scale, fill, empty = 0, now })`: within range,
   with a date, `{ key: date, date: parseDay(date), value: fromStored(Number(value) || 0, scale) }`,
   sorted by key (stable; several entries on one day stay as several points),
@@ -2253,17 +2268,26 @@ given (a project with a goal falls to the number-like branch).
 - `reduce(vals, agg)`: empty → 0; mean, max, min, last, count, default sum.
 - `buckets(entries, { period = 'week', aggregation = 'sum', rangeDays, scale, fill, empty, now })`:
   group real values by bucket start key; `[{ key, date, value, label }]` sorted
-  by key; then `fillBuckets` if `fill`.
+  by key; then `fillBuckets` if `fill`. Entries whose date is no day gather
+  in one bar: key `NaN-NaN-NaN`, `date` an Invalid Date (Swift: nil), label
+  `Invalid Date` (`NaN` for a year), sorted last. `fillBuckets` then answers
+  `[]`, as `fillDays` does when its first or last key is no day.
 - `fillBuckets(list, { period, rangeDays, empty, now })`: `end =
   bucketStart(rangeDays > 0 && today > last ? today : last)`; `start =
   bucketStart(first or end)`, moved to `bucketStart(cutoff)` when earlier;
   walk **backwards** from `end` by one period while `d >= start` and fewer
   than 520 bars, then reverse (an over-long window keeps the newest end).
-  Missing → `{ key, date, value: empty, label, empty: true }`.
+  Missing → `{ key, date, value: empty, label, empty: true }`. By the day,
+  a step back from the day after one the zone skipped lands on the same day
+  (Pacific/Apia, 31 December 2011), so its bar repeats until there are 520;
+  Swift repeats it too.
 - `calendarCells(entries, { weeks = 26, scale, now })`: map date → real value
   (last wins); `end = endOfWeek(startOfDay(now))` (Sunday);
   `start = end - (weeks * 7 - 1)` days; one cell per day
   `{ key, date, value (null when unlogged), today, future: key > todayKey, weekday: (getDay() + 6) % 7 }`.
+  No cells for `weeks <= 0`, or for so many that `start` is an Invalid Date;
+  short of that the count is not capped (a caller that takes `weeks` from a
+  record bounds it).
 - `maxValue(items)`: max finite `Number(it.value)`, floor 0.
 - `distributionByChoice(entries)`: count non-null, non-empty `choice`; `pct =
   count / total`; sorted by count desc, then `label.localeCompare`.
@@ -2273,11 +2297,17 @@ given (a project with a goal falls to the number-like branch).
   `String(label).localeCompare` (`'null'` for the uncategorized group).
 - `sessionsForDay(entries, dateKey)`: `{ rkey, startedAt: startedAt || createdAt || null, endedAt, seconds, category, note, entry }`;
   `endedAt` falls back to `new Date(Date.parse(startedAt) + seconds * 1000).toISOString()`;
-  sorted by `String(startedAt || '')`.
+  sorted by `String(startedAt || '')`. Where that end is past what a Date
+  holds the JS throws a RangeError; Swift leaves `endedAt` nil.
+- Swift reads a `date`, `choice`, `startedAt`, `endedAt`, `createdAt`, `note`
+  or `opponent` that is not a string as absent in these functions (the typed
+  lenses' rule), where the JS keeps the value and often throws on it later
+  (`localeCompare` of a number). `withinRange` alone compares `String(date)`
+  as the JS does. The numbers are read as the JS reads them: an entry's or a
+  cell's `value` through `Number(x) || 0` (`"5"` is 5, `true` is 1).
 - `findSessionConflicts(entriesByTracker)`: per tracker (object key order:
   insertion order of the store's map; Swift dictionaries are unordered, so
-  iterate trackers in a deterministic order, e.g. sorted by URI, and document
-  it), group entries that have both `startedAt` and `endedAt` by the exact
+  Swift iterates trackers sorted by URI, by UTF-8 byte), group entries that have both `startedAt` and `endedAt` by the exact
   `startedAt` string; groups of 2+ → `{ trackerUri, startedAt, sessions: [{ rkey, endedAt, seconds }] }`
   with sessions sorted by `String(endedAt)`; within one tracker the groups
   come in first-seen order of their `startedAt` (Map insertion order, not
@@ -2345,7 +2375,20 @@ after expr: tokens left → throw 'Unexpected trailing input'
   `((-(reps + 2)) / 2) - ((-3) * 0.5)`.
 
 Swift: a `RollupAST` indirect enum and a `RollupParseError: Error, Equatable`
-carrying the exact JS message (the rollup editor shows it).
+carrying the exact JS message (the rollup editor shows it). The Swift parser
+and evaluator, `vars`, and `RollupAST`'s `==` and `hash(into:)` are loops
+with their own stack, not recursive functions, and give the same tree, the
+same error and the same number for every expression: an expression comes
+from a record, and a thread of an iPhone has 512 KB of stack (00 §6.4
+pitfall 43; a recursive evaluator took more than 256 KB for a tree 512
+deep, in a debug build). A tree deeper than `Rollup.maxDepth` (512, the
+deepest that the lexicon's 512 bytes of `expr` can nest) is refused with
+`RollupParseError.tooDeep`, whose message is V8's own for a parser out of
+stack, `Maximum call stack size exceeded`: a tree is still freed by
+recursion, and a caller may walk one that way.
+`'Empty expression'` cannot be reached in the JS and is never thrown. A
+character outside the BMP is named whole in `Unexpected character`, where
+the JS names the first half of its surrogate pair.
 
 ### 2.9 `goalForm.js`
 
@@ -3794,6 +3837,7 @@ public struct PeriodProgress: Sendable, Hashable { public var count: Double; pub
 public struct ForgivingStreak: Sendable, Hashable { public var streak: Int; public var rate: Double; public var target: Double; public var met: Bool; public var hits: Int; public var total: Int }
 public struct Metrics: Sendable {
     public let cal: JSCalendar
+    public init(cal: JSCalendar)
     public static let periodLabel: [String: String]   // PERIOD_LABEL
     public static let periodThis: [String: String]    // PERIOD_THIS
     public static let streakMilestones = [3, 7, 14, 30, 60, 100, 150, 200, 365, 500, 1000]
@@ -3808,16 +3852,16 @@ public struct Metrics: Sendable {
     public func habitStreak(_ e: [DayValue], period: String = "daily", target: Int = 1, now: Date) -> Int
     public func successCount(_ e: [DayValue], period: String = "daily", target: Int = 1) -> Int
     public func loggedPeriodCount(_ e: [DayValue], period: String = "daily") -> Int
-    public func forgivingStreak(_ e: [DayValue], period: String, target: Int, ratePct: Double, now: Date = Date()) -> ForgivingStreak
+    public func forgivingStreak(_ e: [DayValue], period: String = "daily", target: Int = 1, ratePct: Double = 100, now: Date) -> ForgivingStreak
     public func periodProgress(_ e: [DayValue], period: String = "daily", target: Int = 1, now: Date) -> PeriodProgress
-    public func lastNPeriods(_ e: [DayValue], period: String, n: Int = 7, target: Int = 1, now: Date = Date()) -> [(key: String, state: PeriodState, count: Double, target: Int, current: Bool)]
-    public func lastNDays(_ e: [DayValue], n: Int = 7, now: Date = Date()) -> [(date: String, state: PeriodState, today: Bool)]
-    public func heatmapDays(_ e: [DayValue], weeks: Int = 14, now: Date = Date()) -> [(date: String, state: PeriodState, today: Bool)]
-    public func todayState(_ e: [DayValue], period: String, target: Int, now: Date = Date()) -> PeriodState
+    public func lastNPeriods(_ e: [DayValue], period: String = "daily", n: Int = 7, target: Int = 1, now: Date) -> [(key: String, state: PeriodState, count: Double, target: Int, current: Bool)]
+    public func lastNDays(_ e: [DayValue], n: Int = 7, now: Date) -> [(date: String, state: PeriodState, today: Bool)]
+    public func heatmapDays(_ e: [DayValue], weeks: Int = 14, now: Date) -> [(date: String, state: PeriodState, today: Bool)]
+    public func todayState(_ e: [DayValue], period: String = "daily", target: Int = 1, now: Date) -> PeriodState
     public static func targetCurrentScaled(_ e: [DayValue], aggregation: String?, startValueScaled: Double = 0) -> Double
     public static func meanScaled(_ e: [DayValue]) -> Double
     public static func recentValues(_ e: [DayValue], n: Int = 14) -> [Double]
-    public func todayValueScaled(_ e: [DayValue], now: Date = Date()) -> Double??     // .none: no entry; .some(nil): entry without value
+    public func todayValueScaled(_ e: [DayValue], now: Date) -> Double??     // .none: no entry; .some(nil): entry without value
     public static func goalReached(_ t: TrackerRef, _ e: [DayValue]) -> Bool
     public static func allTimeMaxScaled(_ e: [DayValue]) -> Double
     public static func streakMilestone(_ streak: Int) -> Int
@@ -3833,32 +3877,35 @@ Period names stay `String` (unknown → daily behaviour), because the goal's
 ```swift
 // Util/Analytics/Analytics.swift
 public struct SeriesPoint: Sendable, Hashable { public var key: String; public var date: Date?; public var value: Double?; public var empty: Bool }
-public struct Bucket: Sendable, Hashable { public var key: String; public var date: Date; public var value: Double?; public var label: String; public var empty: Bool }
+public struct Bucket: Sendable, Hashable { public var key: String; public var date: Date?; public var value: Double?; public var label: String; public var empty: Bool }
+    // date nil: the bar of the entries whose date is no day (JS: an Invalid Date, key "NaN-NaN-NaN", label "Invalid Date")
 public struct CalendarCell: Sendable, Hashable { public var key: String; public var date: Date; public var value: Double?; public var today: Bool; public var future: Bool; public var weekday: Int }
 public struct ChoiceShare: Sendable, Hashable { public var label: String; public var count: Int; public var pct: Double }
 public struct CategoryTime: Sendable, Hashable { public var label: String?; public var seconds: Double; public var count: Int; public var pct: Double }
 public struct DaySession: Sendable, Hashable { public var rkey: String; public var startedAt: String?; public var endedAt: String?; public var seconds: Double; public var category: String?; public var note: String?; public var entry: EntryRef }
-public struct SessionConflict: Sendable, Hashable { public var trackerUri: String; public var startedAt: String; public var sessions: [Stop]
-    public struct Stop: Sendable, Hashable { public var rkey: String; public var endedAt: String; public var seconds: Double } }
-public enum BucketPeriod: String, Sendable { case day, week, month, year }
-public enum BucketAggregation: String, Sendable { case sum, mean, max, min, last, count }
+public struct SessionConflict: Sendable, Hashable, Codable { public var trackerUri: String; public var startedAt: String; public var sessions: [Stop]
+    public struct Stop: Sendable, Hashable, Codable { public var rkey: String; public var endedAt: String; public var seconds: Double } }
+public enum BucketPeriod: String, Sendable, CaseIterable { case day, week, month, year }
+public enum BucketAggregation: String, Sendable, CaseIterable { case sum, mean, max, min, last, count }
 public struct Analytics: Sendable {
     public let cal: JSCalendar; public let words: DateWords
+    public init(cal: JSCalendar, locale: Locale)      // words = DateWords(locale:cal:), so both read one zone
     public func localKey(_ d: Date) -> String
     public func parseDay(_ key: String) -> Date?
     public static func dailyItemCounts(_ e: [EntryRef]) -> [DayValue]
     public static func dailyDurationTotals(_ e: [EntryRef]) -> [DayValue]
     public func withinRange(_ e: [EntryRef], rangeDays: Int, now: Date) -> [EntryRef]
+    public func withinRange(_ e: [DayValue], rangeDays: Int, now: Date) -> [DayValue]
     public func series(_ e: [DayValue], rangeDays: Int = 0, scale: Int = 0, fill: Bool = false, empty: Double? = 0, now: Date) -> [SeriesPoint]
     public func fillDays(_ p: [SeriesPoint], rangeDays: Int = 0, empty: Double? = 0, now: Date) -> [SeriesPoint]
     public func bucketLabel(_ d: Date, _ period: BucketPeriod) -> String
     public func buckets(_ e: [DayValue], period: BucketPeriod = .week, aggregation: BucketAggregation = .sum, rangeDays: Int = 0, scale: Int = 0, fill: Bool = false, empty: Double? = 0, now: Date) -> [Bucket]
-    public func fillBuckets(_ b: [Bucket], period: BucketPeriod, rangeDays: Int, empty: Double?, now: Date) -> [Bucket]
+    public func fillBuckets(_ b: [Bucket], period: BucketPeriod = .week, rangeDays: Int = 0, empty: Double? = 0, now: Date) -> [Bucket]
     public func calendarCells(_ e: [DayValue], weeks: Int = 26, scale: Int = 0, now: Date) -> [CalendarCell]
     public static func maxValue(_ values: [Double?]) -> Double
     public static func distributionByChoice(_ e: [EntryRef]) -> [ChoiceShare]
     public func durationByCategory(_ e: [EntryRef], rangeDays: Int = 0, now: Date) -> [CategoryTime]
-    public static func sessionsForDay(_ e: [EntryRef], _ dateKey: String) -> [DaySession]
+    public func sessionsForDay(_ e: [EntryRef], _ dateKey: String) -> [DaySession]   // an instance method: a startedAt with no offset is local time
     public static func findSessionConflicts(_ byTracker: [String: [EntryRef]]) -> [SessionConflict]   // trackers in sorted-URI order
     public static func fieldSeries(_ e: [EntryRef], fieldKey: String, scale: Int) -> [DayValue]
     public static func rollupSeries(_ e: [EntryRef], rollup: RollupDef, fieldScales: [String: Int]) -> [DayValue]
@@ -3875,18 +3922,21 @@ on `[DayValue]` keep `date == nil` too, then `series` drops it.
 public indirect enum RollupAST: Sendable, Hashable {
     case num(Double), variable(String), neg(RollupAST), op(Character, RollupAST, RollupAST)
 }
-public struct RollupParseError: Error, Sendable, Equatable { public let message: String }   // the exact JS messages
+public struct RollupParseError: Error, Sendable, Equatable, CustomStringConvertible { public let message: String   // the exact JS messages
+    public static let tooDeep: RollupParseError }   // "Maximum call stack size exceeded", for a tree deeper than Rollup.maxDepth
 public enum Rollup {
+    public static let maxDepth = 512     // the deepest tree parse builds: what 512 bytes of expr can nest
     /// Throws RollupParseError("Unexpected end of expression" | "Invalid number \"1.\"" | "Unexpected character \"$\"" |
-    /// "Expected \")\"" | "Unknown field \"foo\"" | "Unexpected token" | "Unexpected trailing input" | "Empty expression")
+    /// "Expected \")\"" | "Unknown field \"foo\"" | "Unexpected token" | "Unexpected trailing input"), or .tooDeep
     public static func parse(_ expr: String, fieldKeys: [String] = []) throws(RollupParseError) -> RollupAST
     public static func eval(_ ast: RollupAST?, _ values: [String: Double]) -> Double
     public static func vars(_ ast: RollupAST?) -> [String]                         // dataset.astVars
 }
 ```
 
-`parseFloat` of a matched number token (`\d*\.?\d+`) is `Double(token)`
-(Swift accepts `".5"`; verify, else prefix `"0"`).
+`parseFloat` of a matched number token (`\d*\.?\d+`) is the number the
+token spells: `jsStringToNumber` (`Util/Core/JSNumber.swift`), which rounds
+as V8 does and reads `".5"`. `Double(_: String)` is not used.
 
 ```swift
 // Util/Analytics/GameAnalytics.swift
@@ -6026,3 +6076,11 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-23, §2.0.3 (`DateWords`, unit 2a fixer round 1): every formatter gets `gregorianStartDate` at -(2^53) ms. Left as ICU makes it, a `DateFormatter` words a day before 15 October 1582 in the Julian calendar (`shortDate('1500-03-01')` read `Feb 20`; Node says `Mar 1`, and `dayName` said the 1st), where V8 moves ICU's change to the start of time. Measured on Linux in en_US, en_GB, de_DE and ja_JP back to the first JS date; th_TH and the Japanese calendar stay as they were, as in Node. Darwin's `DateFormatter` has the same property: the rows added to `DatesTests` and `JSFormatTests` confirm it on the first Mac run.
 - 2026-11-23, §2.12.1 and §3.2 (unit 2a fixer round 1): said that V8 reads some day keys that are not `YYYY-MM-DD` (`2026`, `2026-10`, `+002026-10-18`, a key with a NUL after it) where the port reads none (01 §3.6), so `dayName('2026-10')` is `Thu 1` in JS and `undefined NaN` in Swift. The paragraph unit 2a added read as if the port kept every JS answer for a key that is no day. No code change.
 - 2026-11-23, §3.3 (`TrackerLabels`, unit 2a fixer round 1): the two `String?` overloads are `@_disfavoredOverload`. With the tracker overloads beside them a bare `nil` fitted both and did not compile (`TrackerLabels.colorIdOf(nil)`: ambiguous use); it now reads as no tracker, which answers the same.
+- 2026-11-23, §3.4 (`Metrics`, unit 2b): `init(cal:)` added; the `now:` of `forgivingStreak`, `lastNPeriods`, `lastNDays`, `heatmapDays`, `todayState` and `todayValueScaled` has no default (00 C-31 rules it; the listing still wrote `= Date()`), and the JS defaults `period = 'daily'`, `target = 1`, `ratePct = 100` are kept where the listing had dropped them.
+- 2026-11-23, §2.7 (`habitStreak`, `forgivingStreak`, unit 2b): said what Swift answers where the JS never returns. A `target` below 1 counts as 1. A daily walk that reaches a day whose yesterday the zone skipped ends there: measured with Node in Pacific/Apia, `habitStreak([1 on 2011-12-31], 'daily', 1, 1 January 2012)` does not return (`setDate(getDate() - 1)` from the 31st is the 31st again). A bug of the web's, kept out of the port.
+- 2026-11-23, §2.7 and §2.8.1 (unit 2b): added what the JS does with an Invalid Date, on which the sections were silent and the port follows: a date that is no day has the period key `NaN-NaN-NaN` (`periodData` tallies such entries as one period, `buckets` gathers them in one bar), and a window too long for a Date (`withinRange`, `entriesInScope`) drops every dated entry. Measured with Node.
+- 2026-11-23, §3.4 (`Bucket.date`, unit 2b): `Date?`, was `Date`. `buckets` gives a bar for entries whose date is no day, and the JS's `date` there is an Invalid Date (`fillBuckets` reads it and answers `[]`); a `Date` could not say so.
+- 2026-11-23, §3.4 (`Analytics`, unit 2b): `init(cal:locale:)` added (as `Dates` has); `sessionsForDay` is an instance method, was static (`Date.parse` of a `startedAt` with no offset reads the zone); `withinRange` has the `[DayValue]` overload the paragraph under the listing asks for; `fillBuckets` keeps the JS defaults; `SessionConflict` and its `Stop` are `Codable` (00 §3.16); `BucketPeriod` and `BucketAggregation` are `CaseIterable`.
+- 2026-11-23, §2.8.1 (unit 2b): said where the port reads a record more narrowly than the JS (a `date`, `choice`, timestamp, `note` or `opponent` that is not a string is absent), that `sessionsForDay` leaves `endedAt` nil where the JS throws a RangeError, that `fillBuckets` repeats a bar over a skipped day as the JS does, when `calendarCells` answers none, and that `findSessionConflicts` orders trackers by the UTF-8 bytes of their URIs.
+- 2026-11-23, §2.8.3 and §3.4 (`Rollup`, unit 2b): the Swift parser and evaluator, `vars` and `RollupAST`'s `==` and `hash(into:)` are loops with their own stack, with the JS's trees, messages and numbers (750 expressions in the fixture, 7 319 in a larger run), because recursion uses the thread's stack in proportion to what a record's `expr` nests, and a thread of an iPhone has 512 KB (measured in a debug build on Linux: a recursive `eval` of a tree 512 deep needed more than 256 KB, and the loops under 64 KB); `Rollup.maxDepth` (512) and `RollupParseError.tooDeep` added, since a tree is still freed by recursion; `'Empty expression'` is unreachable in the JS and is not thrown; a number token is read by `jsStringToNumber`, not `Double(_:)`.
+- 2026-11-23, §2.8.1 (`dailyDurationTotals`, unit 2b): the day's running total is read through `|| 0` too, so a NaN total starts again from 0 (Node: `Infinity`, `-Infinity`, 7 on one day total 7, not NaN). The section gave the sum only; the port follows the JS.

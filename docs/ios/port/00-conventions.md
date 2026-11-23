@@ -1350,16 +1350,16 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Util/Dates.swift` | `Dates`, `WeekWindow`, `WeekColumn`, `DayBlock` | 04 | |
 | `Util/Duration.swift` | `DurationText` | 04 | 05 "Duration" |
 | `Util/NumMath.swift` | `NumMath` | 04 | |
-| `Util/Metrics.swift` | `Metrics`, period types | 04 | |
+| `Util/Metrics.swift` | `Metrics`, `PeriodTally`, `PeriodState`, `PeriodProgress`, `ForgivingStreak` | 04 | |
 | `Util/Readings.swift` | `Readings`, `ProjectContext`, … | 04 | |
 | `Util/Pace.swift` | `Pace` | 04 | 12 `Pace.swift` |
 | `Util/Completions.swift` | `Completions`, `CompletionSnapshot` | 04 | |
 | `Util/Dataset.swift` | `DatasetSchema`, draft rows | 04 | 12 `Datasets/Dataset.swift` |
 | `Util/Journal.swift` | `Journal`, `JournalItem`, `JournalDay`, `JournalPage` | 04 | 12 `Lists/Journal.swift` |
 | `Util/AppVersion.swift` | `AppVersion` | 03 | |
-| `Util/Analytics/Analytics.swift` | `Analytics`, `SessionConflict`, buckets | 04 | 02 `SessionConflict` |
-| `Util/Analytics/Rollup.swift` | `RollupAST`, `Rollup` | 04 | 12 `Datasets/Rollup.swift` |
-| `Util/Analytics/GameAnalytics.swift` | `GameAnalytics` | 04 | |
+| `Util/Analytics/Analytics.swift` | `Analytics`, `SeriesPoint`, `Bucket`, `CalendarCell`, `ChoiceShare`, `CategoryTime`, `DaySession`, `SessionConflict`, `BucketPeriod`, `BucketAggregation` | 04 | 02 `SessionConflict` |
+| `Util/Analytics/Rollup.swift` | `RollupAST`, `Rollup`, `RollupParseError` | 04 | 12 `Datasets/Rollup.swift` |
+| `Util/Analytics/GameAnalytics.swift` | `GameAnalytics`, `MatchSide`, `HeadToHeadRow`, `ResultShare` | 04 | |
 | `Util/Goals/GoalEngine.swift`, `GoalForm.swift`, `GoalText.swift` | goal engine, form, words | 04 | 12 `Forms/GoalForm.swift`; 05 "Goals" |
 | `Util/Goals/GoalFormState.swift` | `GoalFormState` (useGoalForm reducer) | 12 | 12 §13 |
 | `Util/Leveling/Leveling.swift`, `LevelText.swift` | leveling, `LevelWords` | 04 | |
@@ -2710,3 +2710,4 @@ reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
 - 2026-11-23, §4.1 and §4.6 (2d): the rows of `Util/Social/Notifications.swift` and `EffectiveProfile.swift` name every public type the files declare (`NotificationRow`, `NotificationType`, `NotificationTarget`, `NotificationLine`, `NotificationDay`; `ProfileSessionLite`), so the shadow check of C-25 can be read against them. `Tests/TrackerKitTests/Util/Social/` gains `JSSocialBasicsFixture.swift`, a helper and not a suite: it reads the `js-social-basics-*` fixtures of `ios/Tools/trackerkit-data/social-basics.mjs` for `ModerationTests`, `NotificationsTests` and `EffectiveProfileTests`, from a scratch folder when `TRACKERKIT_SOCIAL_BASICS_FIXTURES` names one.
 - 2026-11-23, §4.1 and §4.6 (unit 2p): the `DesignTokens/` rows name the types as built. `A11yText.swift` also holds `DesignStrings` (10 §13 names it beside `A11yText` and no row gave it a file), `LedgerWords` and `LedgerCellContent`; `ChartGeometry.swift` also holds `ChartPoint`, `MiniBarsColumn`, `MiniBarsPending`, `MonthDayState`, `ProgressSegmentState`, `BoardPlacement` and `DayBoxState`. `DesignMetrics` groups its numbers under `Radii`, `Spacing`, `Sizes`, `Layers`, `Durations` and `MotionCurve`, because `Radius`, `Space` and `Size` are the app's types (C-25). §4.6's `Design/` row gains `DesignMetricsTests` for `DesignMetrics.swift`, which had no suite named.
 - 2026-11-23, §5 (unit 2p): two rows for 10. The Ledger primitive's cell enum, which 10 §9.9 calls `LedgerCell` and puts in the app, is TrackerKit's `LedgerCellContent`: 10 §13's `ledgerRowText(cells:)` has to read it from TrackerKit, and 05's `Kept.swift` already owns the name `LedgerCell` there, which an app type may not shadow (C-25). `DayBoxState` is declared in TrackerKit for the same reason (`DayBoxesCounts`, `dayBoxesText`), so the app's DayBoxes declares none.
+- 2026-11-23, §4.1 and §4.6 (unit 2b): the rows of `Util/Metrics.swift` and `Util/Analytics/*.swift` name every public type the files declare, so the shadow check of C-25 can be read against them. `Metrics.swift` also holds three internal helpers the metric and chart ports share and the goal engine can use: `MetricMath` (`Number(x) || 0`, JS's `>=` on strings and on record values, `===`), `JSStringMap` (a JS `Map` keyed by strings: insertion order, keys told apart by code unit) and an extension of `JSCalendar` (`settingDayOrInvalid(of:_:)`, `dayKeyOrInvalid(_:)`: `setDate` where the JS is left with an Invalid Date, which `addingDays` clips). `Tests/TrackerKitTests/Util/Analytics/` gains `JSAnalyticsFixture.swift`, a helper and not a suite (reads the `js-analytics-*.json` fixtures of `ios/Tools/trackerkit-data/analytics.mjs`).
