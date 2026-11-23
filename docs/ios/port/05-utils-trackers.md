@@ -3613,8 +3613,8 @@ body:
 → { missing: false, heading, kindWord, scope, isTime, fmt, headline, share, body }
 ```
 
-`fmt` and `format` are functions: Swift uses a `FigureFormat` enum
-(`.number` / `.duration`). Vectors in section 5.10.
+`fmt` and `format` are functions: Swift uses `ChartFormat` (section 3.3;
+`.number` / `.secondsAsDuration`). Vectors in section 5.10.
 
 ### 2.15 `dashboard.js`
 
@@ -5528,10 +5528,10 @@ outputs.
 | `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize(_:substrateHint:cal:locale:)`, `serialize(value:substrate:cal:locale:)`, `items`, `parse(_:cal:)`, `verdict(_:errors:)`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecConfig`, `SpecVerdict`; `CodeUnitPattern` (internal) |
 | `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
 | `Util/Home/HomeLetGo.swift` | `homeLetGo.js` | `HomeLetGo` (`letGoKey`, `withLetGo`, `laterWithLetGo`, `letGoContext`) |
-| `Util/Boards/Charts.swift` | `charts.js` | `Charts` (every export), `ChartType`, `ChartPeriod`, `ChartAggregation`, `ChartStat`, `CellRole`, `ProjectedSeries`, `StatFigure`, `WidgetModel`, `WidgetBody` (enum with payloads), `ChartFormat` |
+| `Util/Boards/ChartModels.swift` (00 §5) | `charts.js` | `ChartModels` (every export), `ChartType`, `ChartPeriod`, `ChartAggregation`, `ChartStat` (typealiases of 01's `WidgetType`, `WidgetPeriod`, `WidgetAggregation`, `WidgetStat`), `CellRole`, `ProjectedSeries`, `StatFigure`, `WidgetShare`, `WidgetModel`, `WidgetBody` (enum with payloads), `WidgetSplit`, `ChartFormat`, `ChartChoice`, `WidgetOptions` |
 | `Util/Boards/Dashboard.swift` | `dashboard.js` | `Dashboard` (every export), `BoardOption`, `ChartDraft`, `GoalRate`, `HeatmapColumns`, `WidgetTile` |
 | `Util/Connections/Connection.swift` | `connection.js` | `Connections` (every export), `KnownSource`, `FilterOp` (01 may already own it as `ConnectionFilterOp`: reuse), `SamplePath`, `SyntheticEntry`, `PreviewSummary` |
-| `Util/Connections/ConnectionForm.swift` | `connectionForm.js` | `ConnectionForm` (every export), `SourceChoice`, `MetricOption`, `FieldChoice`, `ConnectionDraft`, `ConditionRow`, `PreviewFacts`, `PreviewWords`, `ConnectOffer`, `SummaryRow` |
+| `Util/Connections/ConnectionForm.swift` | `connectionForm.js` (+ `ConnectionFields.jsx`'s `autoUnitHint`, `CONNECTION_HONESTY`) | `ConnectionForm` (every export), `ConnectionSource`, `SourceChoice`, `MetricOption`, `FieldChoice`, `ConnectionDraft`, `ConditionRow`, `ConditionPatch`, `ConnectionDraftChange`, `PreviewFacts`, `PreviewWords`, `ConnectOffer`, `SummaryRow` |
 | `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`trackerCsv`, `trackerJson`, `exportDocument`, `filename(for:)`), `ExportFile` (`name`, `mime`, `data`) |
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
 | `Util/Emoji/EmojiCatalog.swift` | `constants/emojis.js` | `EmojiCatalog` (`categories`, `all`, `suggested`, `isEmojiGlyph`), `EmojiCategory`, `EmojiEntry`; data in `Resources/emojis.json` |
@@ -5879,10 +5879,10 @@ public enum BoardTiles {
 ```
 
 `TileChart.format` (a JS closure `m => fmtDur(m * 60)` etc.) becomes a
-`ChartFormat` enum (`.plain(scale:)`, `.minutesAsDuration`,
-`.secondsAsDuration`, `.unit(String, scale:)`) with a `func text(_:)`, so
+`ChartFormat` enum (`.number`, `.plain(scale:)`, `.minutesAsDuration`,
+`.secondsAsDuration`, `.unit(String, scale:)`) with a `func text(_:locale:)`, so
 the model stays `Sendable` and `Hashable`. Same for `WidgetModel.fmt` /
-`body.format` in `Charts` (bench: `m3.body.format(3960) === '1h 06m'`).
+`body.format` in `ChartModels` (bench: `m3.body.format(3960) === '1h 06m'`).
 
 ```swift
 // Util/Trackers/EntryActions.swift
@@ -5959,10 +5959,10 @@ the view models compare with `==` instead of `===`.
 ```swift
 // Util/Connections/ConnectionForm.swift (what the editor holds)
 public struct ConditionRow: Sendable, Hashable, Identifiable {
-    public var id: String; public var path: String; public var op: FilterOp; public var equals: String?
+    public var id: String; public var path: String; public var op: String; public var equals: String?   // op as written; filterOp the known one
 }
-public struct ConnectionDraft: Sendable, Hashable {        // editableConnection output
-    public var collection: String?; public var metric: ConnectionMetric   // count | distinct | sum (01)
+public struct ConnectionDraft: Sendable, Hashable {        // editableConnection output, or init(_ config:) a stored one as it is
+    public var collection: String?; public var metric: String?   // as written; metricChoice: ConnectionMetric
     public var field: String?; public var dateField: String?
     public var filters: [ConditionRow]
     public var connectedAt: String?; public var backfilledAt: String?
@@ -5970,8 +5970,8 @@ public struct ConnectionDraft: Sendable, Hashable {        // editableConnection
 public enum ConnectionForm {
     public static func readyConnection(_ d: ConnectionDraft?) -> ConnectionConfig?     // the clean record or nil
     public static func connectionBlocker(_ d: ConnectionDraft?) -> String
-    public static func previewFacts(_ res: ConnectionPreviewResult?, scale: Int = 0, connectedAt: String? = nil, now: Date = Date()) -> PreviewFacts?
-    public static func previewWords(_ f: PreviewFacts, connection: ConnectionDraft?, unit: String = "", connectedAt: String? = nil, backfilledAt: String? = nil, changed: Bool = false, counted: Bool = false) -> PreviewWords
+    public static func previewFacts(_ res: ConnectionPreview?, scale: Int = 0, connectedAt: String? = nil, now: Date, cal: JSCalendar) -> PreviewFacts?
+    public static func previewWords(_ f: PreviewFacts?, connection: ConnectionDraft?, unit: String = "", connectedAt: String? = nil, backfilledAt: String? = nil, changed: Bool = false, counted: Bool = false, cal: JSCalendar, locale: Locale) -> PreviewWords
     // ... one static func per export of section 1.22
 }
 ```
@@ -6089,7 +6089,7 @@ Every enum below has `String` raw values equal to the JS strings and
 | `DeleteAction` | `clearDay deleteTimeEntry deleteListEntry deleteRow deleteGameSession` | `deleteActionFor` |
 | `QuickLogMode` | `off full square` | `QL_MODES` |
 | `TapOptionValue` | `done missed clock next write open` (+ preset ids as plain strings) | `tapOptions` |
-| `ChartType` | `heatmap line area bar stat distribution` (words `Calendar Days Days Periods Figure Split`) | `charts.TYPE_WORD` keys |
+| `ChartType` | `heatmap line area bar stat distribution` (words `Calendar Days Days Periods Figure Split`; this and the next two are typealiases of 01's `WidgetType`, `WidgetPeriod`, `WidgetStat`) | `charts.TYPE_WORD` keys |
 | `ChartPeriod` | `day week month year` (words `Daily Weekly Monthly Yearly`) | `PERIOD_WORD` |
 | `ChartStat` | `total average current streak best days rate` (words `Total Average Current Streak`, `Best day`, `Days logged`, `Success rate`) | `charts.STAT_WORD` |
 | `CellRole` | `solid mark mid soft` | `CELL_ROLES` |
@@ -8796,3 +8796,8 @@ the Swift tests.
 - 2026-11-23, §2.0.3 and §2.8.4 (2i): spec.js's regular expressions are not handed to `NSRegularExpression`, which 2e measured differing from the JS in `(?i)`, `\s`, `\b` and `\w`: each is written out as `CodeUnitPattern` nodes in `Spec.swift` and matched by hand over UTF-16 code units, backtracking in V8's order, and held to V8 by `js-readers-spec-parse.json`.
 - 2026-11-23, §2.8.3 (2i): `INPUT_METHOD_META[inputMethod]` reads a plain object, so `constructor` and `__proto__` (the two keys of Object.prototype that are lower case already) answer and are no input error; the port keeps that. One read differs on purpose: serializeSpec's `FILTER_OP_LABEL[f.op || 'eq']` reads own keys only, so a stored `op` naming an Object.prototype member (`toString`), which no writer stores, prints `is` where the JS prints the function's source.
 - 2026-11-23, §3.1 (2i, as built): `Spec.serialize` takes `cal:` and `locale:` for the goal line (`GoalText(cal:locale:).goalLine`), and its `value:` form has no `saved in` (a value does not say where it lives); `parse(_:cal:)` reads a typed deadline as local midnight in `cal`. `SpecValue` is typed (`Substrate?`, `TrackerVisibility?`, `Engagement?`, `TrackerLabel?`, `Goal?`, `ShareConfig?`, nil where the JS holds `''` or `null`, the unknown `inputMethod` kept as a `String`), with `json` for the JS's shape, and `config` is `SpecConfig`, a new lens over the raw object, so `draftFromSpec` (2j) reads lexicon-shaped figures through 01's lenses.
+- 2026-11-23, §3.1 and §3.3 (2i, connectionForm): `ConnectionDraft.metric` is `String?` and `ConditionRow.op` a `String`, the values as written, with `metricChoice` and `filterOp` the typed ones; the section had `ConnectionMetric` and `FilterOp`. A metric or an operator a newer client wrote is kept by every edit, as the JS keeps it, so a save writes it back (`cleanConnection` keeps it): typed, a draft would have turned it into `count` or `eq` on the next save. `ConnectionDraft(_:)` reads a stored connection as it is, with none of `editableConnection`'s defaults, since the JS hands stored connections to the same readers (`summaryRows` shows a `Day from` row for a stored teal.fm connection with no `dateField`; through `editableConnection` it would not). `ConditionRow.id` is `""` on a stored condition; `equals` is the text `String(x)` gives, nil for none.
+- 2026-11-23, §1.22 and §3.3 (2i, connectionForm): `withSource(name:unit:connection:collection:newId:)` and `withMetric(unit:connection:metric:newId:)` take the three parts of the tracker draft they read and answer `ConnectionDraftChange` (the connection, and the name and unit to set, nil where the draft keeps its own), because `TrackerDraft` is unit 2j's; 2j can wrap them. `editableConnection`, `chooseSource`, `chooseMetric` and the three condition edits take `newId:` (fact 20's `rowId`), default `ConnectionForm.newRowId` (a UUID), so a fixture can hold their answers; `updateCondition` takes a `ConditionPatch` (path, op, equals; nil leaves one as it is). `previewFacts(_:scale:connectedAt:now:cal:)` takes 03's `ConnectionPreview` (00 §5) and, like `previewWords`, `last7Label`, `recordsWords`, `keptDays`, `recountWords`, `summaryRows` and `connectedDay`, the `cal:` and `locale:` it reads; none has a default (00 C-31). `sourceOf` answers `ConnectionSource`; `fieldChoices`' `sub` and `dateChoices` share `FieldChoice`. The file also holds 12 §13's `autoUnitHint` and `CONNECTION_HONESTY` (`connectionHonesty`), the two exports of `ConnectionFields.jsx`.
+- 2026-11-23, §2.22 (2i, connectionForm): nothing in connectionForm.js calls `hasConnection`, so 00 C-8 adds no `healthDevice:` here. Its four regular expressions (`NUMERIC`, `DATE_LIKE`, `/(^|\.)\$type$/`, `/\s*check-?in$/i`) are matched by hand over UTF-16 code units (§2.0.3); the last folds ASCII letters only, as `i` without `u` does, so a Kelvin sign is no `k`. A `fieldChoices` preview cut inside a surrogate pair loses the half the JS keeps (`JSText.utf16Prefix`).
+- 2026-11-23, §3.1, §3.3 and §3.4 (2i, charts): the file is `Util/Boards/ChartModels.swift` and the namespace `ChartModels` (00 §5). `ChartType`, `ChartPeriod`, `ChartAggregation` and `ChartStat` are typealiases of 01's `WidgetType`, `WidgetPeriod`, `WidgetAggregation` and `WidgetStat` (the lens enums of the widget record, the same cases), with the words as `word`, so there is one type for each. `ChartFormat` has a fifth case, `.number` (`formatNum`), the widget's `fmt` for anything but time, and `text(_:locale:)` takes the locale `formatNum` needs; `.plain` and `.unit` read `readings.js#fmtReal`, which sits in `ChartModels.swift` under a `MOVE(2g)` note until `Readings` lands (unit 2g writes the first `Readings.swift`). §2.14.2's "`FigureFormat` enum" is `ChartFormat`. Added: `ChartChoice<ID>` (`{ id, label }`), `WidgetOptions` (WIDGET_OPTIONS), `WidgetShare` (the model's `share`: 06 owns `ShareFigure`) and `WidgetSplit` (a split's rows, `valueKey` and `format`).
+- 2026-11-23, §2.14 (2i, charts): `computeStat` takes `fmt` as a closure (`(Double) -> String`, `formatNum` when nil), because `Dashboard.widgetTile` hands it a one-decimal average format no `ChartFormat` case names. A stored `config` is read raw where the JS's fallback is not the absent key's: a `period` this app does not know is "Weekly bars" bucketed by the day and `WidgetBody.bars.period` is nil; an `aggregation` it does not know sums with no empty value; a `basis` it does not know counts rows without zero days. A `type` or `stat` it does not know reads as none (§3.4), so an unknown stat's `kindWord` is `Total` where the JS's is `STAT_WORD[stat]`, undefined. `rangeDays` is a whole JSON number, else all time (the lexicon's integer; the JS would compute with a string or a fraction). A dataset field's or a series' `scale` is `Scale.clamp`ed (§2.0.1's open question 2).

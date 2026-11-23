@@ -594,7 +594,7 @@ public enum ChartModels {
 
     // MARK: Private
 
-    // MOVE(2g2): belongs in Util/Readings.swift as Readings.fmtReal.
+    // MOVE(2g): belongs in Util/Readings.swift as Readings.fmtReal.
     /// readings.js#fmtReal: a real number as a reading, `""` when it is not
     /// finite; with a scale, that many decimals (at most three, `toFixed`),
     /// else `formatNum`.
