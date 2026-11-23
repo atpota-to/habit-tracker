@@ -13,12 +13,11 @@ import TrackerKit
     private static let online = GateSync(online: true)
     private static let offline = GateSync(online: false)
 
-    /// A store as check-shell writes one, with what utils/onboarding.js
-    /// answers for it: first run is looked for in a store with no trackers,
-    /// no folders and no `onboardedAt`, and opens once a whole load has
-    /// confirmed it online.
-    private static func store(_ status: GateLoadStatus = .ready, loaded: Bool = true, settled: Bool = false, empty: Bool = false, online: Bool = true) -> Store {
-        Store(status: status, loaded: loaded, settled: settled, needsOnboarding: status == .ready && loaded && online && empty, looksFirstRun: empty)
+    /// A store as check-shell writes one. An `empty` one has no trackers,
+    /// no folders and no `onboardedAt`: it looks like first run, and the
+    /// gate says whether first run opens.
+    private static func store(_ status: GateLoadStatus = .ready, loaded: Bool = true, settled: Bool = false, empty: Bool = false) -> Store {
+        Store(status: status, loaded: loaded, settled: settled, looksFirstRun: empty)
     }
 
     // MARK: check-shell
@@ -45,12 +44,12 @@ import TrackerKit
         // Empty from a snapshot after a partial load: not first run.
         #expect(phase(store: Self.store(loaded: false, settled: true, empty: true)) == .ready)
         // An empty snapshot offline, or with the backend unreachable, opens (no hold).
-        #expect(phase(store: Self.store(loaded: false, empty: true, online: false), sync: Self.offline) == .ready)
+        #expect(phase(store: Self.store(loaded: false, empty: true), sync: Self.offline) == .ready)
         #expect(phase(auth: Auth(isReady: true, isAuthenticated: true, offline: true), store: Self.store(loaded: false, empty: true)) == .ready)
         // A snapshot with trackers, and an onboarded empty one, open at once.
         #expect(phase(store: Self.store(loaded: false)) == .ready)
         // Empty while offline: not first run. Onboarded already: not first run.
-        #expect(phase(store: Self.store(empty: true, online: false), sync: Self.offline) == .ready)
+        #expect(phase(store: Self.store(empty: true), sync: Self.offline) == .ready)
         #expect(phase(store: Self.store()) == .ready)
         // A replay.
         #expect(phase(open: true) == .onboarding)
@@ -59,6 +58,38 @@ import TrackerKit
         let out = Auth(isReady: true, isAuthenticated: false)
         #expect(phase(auth: out, store: Store(status: .idle)) == .signedOut)
         #expect(phase(auth: out, store: Store(status: .idle), sync: Self.offline, open: true) == .signedOut)
+    }
+
+    /// gate.js asks utils/onboarding.js#needsOnboarding itself, so the store's
+    /// facts decide first run and nothing else is handed in. Node, for
+    /// `{ status: 'ready', loadedAt: 1, trackers: [], folders: [], preferences: null }`
+    /// online: `onboarding`; the same store with status `error`, on or
+    /// offline: `ready`.
+    @Test func theGateAsksFirstRunItself() {
+        func phase(_ store: Store, sync: GateSync = Self.online) -> GatePhase {
+            GatePhase.of(auth: Self.signedIn, store: store, sync: sync, onboardingOpen: false)
+        }
+        #expect(phase(Store(status: .ready, loaded: true, looksFirstRun: true)) == .onboarding)
+        #expect(phase(Store(status: .ready, loaded: true, settled: true, looksFirstRun: true)) == .onboarding)
+        #expect(phase(Store(status: .error, loaded: true, looksFirstRun: true)) == .ready)
+        #expect(phase(Store(status: .error, loaded: true, looksFirstRun: true), sync: Self.offline) == .ready)
+        #expect(phase(Store(status: .ready, loaded: true, looksFirstRun: true), sync: Self.offline) == .ready)
+        #expect(phase(Store(status: .ready, loaded: true)) == .ready)
+
+        func needs(_ status: GateLoadStatus = .ready, loaded: Bool = true, looks: Bool = true, online: Bool = true) -> Bool {
+            GatePhase.needsOnboarding(store: Store(status: status, loaded: loaded, looksFirstRun: looks), sync: GateSync(online: online))
+        }
+        // 05 §5.13: needsOnboarding({ status: 'ready', loadedAt: 1, trackers: [], folders: [] }, { online: true }) is true; with a tracker, false.
+        #expect(needs())
+        // Each of its four conditions alone.
+        #expect(!needs(.error))
+        #expect(!needs(.loading))
+        #expect(!needs(.idle))
+        #expect(!needs(loaded: false))
+        #expect(!needs(looks: false))
+        #expect(!needs(online: false))
+        // A partial load that came back is not a whole one.
+        #expect(!GatePhase.needsOnboarding(store: Store(status: .ready, settled: true, looksFirstRun: true), sync: Self.online))
     }
 
     @Test func awaitingFirstLoad() {
@@ -161,7 +192,7 @@ import TrackerKit
         // An empty onboardedAt is none, as the web reads it.
         #expect(chrome(onboardedAt: "") == .bare)
         // The rule bootChrome stands on: onboardedAt means first run never opens.
-        let ready = Store(status: .ready, loaded: true, settled: true, needsOnboarding: false, looksFirstRun: false)
+        let ready = Store(status: .ready, loaded: true, settled: true, looksFirstRun: false)
         #expect(GatePhase.of(auth: Self.signedIn, store: ready, sync: Self.online, onboardingOpen: false) == .ready)
     }
 
@@ -179,8 +210,9 @@ import TrackerKit
             ("/profile/mira.test/people", .sub), ("/profile/mira.test/Following", .sub), ("/profile/mira.test/activity", .profile),
             // A new challenge or group is a form; a path that names no page is a page of rows.
             ("/friends/groups/new", .form), ("/friends/groups/new-group", .form), ("/nowhere", .sub), ("", .home),
-            // Where the web's function throws (a query pasted into the path), a profile.
-            ("/profile/mira.test/badges?x=%E0%A4%A", .profile),
+            // Where the web's function throws (a ? or # left in the path, then a tab that does not decode), a profile.
+            ("/profile/mira.test/badges?x=%E0%A4%A", .profile), ("/profile/x/#%", .profile), ("/profile/imani.tracker.test/Followers#%E0%A4%A", .profile),
+            ("/profile/x?a/%", .profile),
         ]
         for (path, want) in rows {
             #expect(GatePhase.bootShape(path: path) == want, "\(path) → \(want)")
@@ -219,20 +251,23 @@ import TrackerKit
         for row in fixture.phase {
             let auth = Auth(isReady: row.ready ?? false, isAuthenticated: row.authed ?? false, offline: row.unreachable ?? false)
             let status = try #require(GateLoadStatus(rawValue: row.status), "\(row.status) is no status")
-            let store = Store(status: status, loaded: row.loaded ?? false, settled: row.settled ?? false,
-                              needsOnboarding: row.needs ?? false, looksFirstRun: row.looks ?? false)
+            // What looksFirstRun answered goes in; what needsOnboarding answered is asked of the gate.
+            let store = Store(status: status, loaded: row.loaded ?? false, settled: row.settled ?? false, looksFirstRun: row.looks ?? false)
             let sync = GateSync(online: row.online ?? false)
             let name = "\(auth), \(row.status), loaded \(store.loaded), settled \(store.settled), \(row.holds), online \(sync.online), open \(row.open ?? false)"
             rows.check(GatePhase.of(auth: auth, store: store, sync: sync, onboardingOpen: row.open ?? false).rawValue, row.r, "gatePhase(\(name))")
+            rows.check(GatePhase.needsOnboarding(store: store, sync: sync), row.needs ?? false, "needsOnboarding(\(name))")
             rows.check(GatePhase.awaitingFirstLoad(auth: auth, store: store, sync: sync), row.awaiting ?? false, "awaitingFirstLoad(\(name))")
             counts[row.r, default: 0] += 1
             if row.awaiting == true { counts["awaiting", default: 0] += 1 }
+            if row.needs == true { counts["needs", default: 0] += 1 }
+            if row.looks == true, row.needs != true { counts["looks only", default: 0] += 1 }
         }
         rows.report("GatePhase.of")
-        for key in ["booting", "signed-out", "onboarding", "ready", "awaiting"] {
+        for key in ["booting", "signed-out", "onboarding", "ready", "awaiting", "needs", "looks only"] {
             #expect(counts[key, default: 0] >= 2, "\(key) rows")
         }
-        #expect(rows.checked >= 1200)
+        #expect(rows.checked >= 1800)
     }
 
     @Test func flowBootShapeMatchesJS() throws {

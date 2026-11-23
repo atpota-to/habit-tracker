@@ -172,7 +172,9 @@ public enum JSText {
             if scalar == capitalSigma {
                 out.append(isFinalSigma(at: index, in: scalars) ? "\u{3C2}" : "\u{3C3}")
             } else {
-                out.append(contentsOf: scalar.properties.lowercaseMapping.unicodeScalars)
+                // One scalar at a time: `append(contentsOf:)` on a scalar
+                // view copies the whole text for every call.
+                for mapped in scalar.properties.lowercaseMapping.unicodeScalars { out.append(mapped) }
             }
         }
         return String(out)

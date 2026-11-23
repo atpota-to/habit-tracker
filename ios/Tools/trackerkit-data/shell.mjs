@@ -139,6 +139,12 @@ function listedAddresses(nav) {
     '/challenges', '/challenges/', '/challenges/new', '/challenges/new/', '/challenges/NEW', '/challenges/new/x', '/challenges//new', '/challenges/x', '/Challenges/New',
     '/insights', '/insights/x', '/folder', '/folder/', '/folder/x', '/folder/x/y', '/log', '/log/', '/log/x', '/logs', '/quick-log', '/quick-log/x', '/quick-logs', '/record', '/record/', '/record/x',
     '/SIGN-IN', '/sign-in/x', '/create-account/x', '/Create-Account/', '/sign-in?x=1', '/feed?x=/y', '/feed#/x',
+    // What follows a `/*` stem holds no line break: LF, CR, U+2028 and U+2029 are breaks; U+0085, a vertical tab and a form feed are not.
+    '/feed/%0D', '/feed/x%0Dy', '/feed/%E2%80%A9', '/feed/x%E2%80%A9y', '/folder/%0D', '/log/a/%E2%80%A9', '/feed/%C2%85', '/feed/%0B', '/feed/%0C',
+    // A DID is compared as written: your DID in another case is someone else.
+    '/profile/DID:PLC:ME', `/profile/DID:PLC:ME/${NS}.number/run1`, '/profile/Did:plc:me/badges',
+    // A `?` or `#` left in the path, then a tab that does not decode: shapeOf throws.
+    '/profile/x/#%', `/profile/imani.tracker.test/Followers#${BAD}`, '/profile/x?a/%', `/profile/${MIRA}/#${BAD}`,
     // Crafted: cases, escapes, slashes, queries and hashes in every place.
     '/Trackers', '/TRACKERS/board', '/trackers/Board', '/trackers/board/', '//trackers/board', 'trackers/board', '/trackers/new/', '/trackers//new', '/trackers/new//goal', '/trackers/new/all', '/trackers/new/who/x', '/trackers?group=folder', '/trackers#x',
     '/Check-in/ev', '/check-in/a%2Fb/done', '/check-in/é/done/', 'check-in/ev/done', '/check-in//done', '/check-in/ev/Done', '/check-in/ev//done', '/check-in/%20', '/check-in/a%2Fb', '/check-in/ev?x=1', '/check-in/é', '/check-in/ev\n',
@@ -314,7 +320,7 @@ async function pathsFixture(load, fail, more = ONCE) {
 
   // The builders. A key left out is an argument not given.
   const uris = [RUN, RUN9, SPACE_RUN, CH, ENTRY, SPACE_CH, SPACE_ENTRY, 'nonsense', 'x', '', null, 'at://bad', 'at://a/b/c/d', 'at://did:plc:a/b c/é', `at://${ME}/space/${NS}.personal/self`, `at://${MIRA}/${NS}.list/a%2Fb`]
-  const ids = ['evening', 'new', 'a b', 'é', 'a/b', "it's", 'x?y#z', '😀', '', 'did:plc:a', '-_.!~*()', 'A%20B', '\u212a']
+  const ids = ['evening', 'new', 'a b', 'é', 'a/b', "it's", 'x?y#z', '😀', '', 'did:plc:a', '-_.!~*()', 'A%20B', '\u212a', 'é@:/?']
   const built = []
   const add = (fn, args, call) => built.push(row({ fn, ...args, r: call() }))
   for (const uri of uris) {
@@ -349,14 +355,14 @@ async function pathsFixture(load, fail, more = ONCE) {
 
   // isMe.
   const mine = []
-  for (const actor of [ME, MIRA, 'me.test', '@me.test', 'ME.TEST', '@Me.Test', 'alexrivera.bsky.social', 'mira.test', '', null, '@', 'me.test ', '\u212ae.test', 'ΜΕ.TEST']) {
+  for (const actor of [ME, MIRA, 'me.test', '@me.test', 'ME.TEST', '@Me.Test', 'alexrivera.bsky.social', 'mira.test', '', null, '@', 'me.test ', '\u212ae.test', 'ΜΕ.TEST', 'DID:PLC:ME', 'Did:plc:me', '@did:plc:me']) {
     for (const me of MES) mine.push(row({ actor, me, r: withMe(nav.isMe, fail, 'isMe')(actor, me) }))
   }
   if (nav.isMe('x', null) !== false || nav.isMe('x', '') !== false) fail('nav.js#isMe no longer refuses no account')
 
   // One list of addresses, and everything that reads one.
   const r = random(211 + seed)
-  const list = addressesFor(nav, r, 480 * times)
+  const list = addressesFor(nav, r, 496 * times)
   const tab = withMe(nav.tabForPath, fail, 'tabForPath')
   const some = (v) => v ?? undefined
   const addresses = list.map((p) => {
@@ -415,7 +421,7 @@ async function pathsFixture(load, fail, more = ONCE) {
       built: 'A path builder (`fn`) and its arguments by name; a key left out was not given. `uri` is the first argument of activityPath too (a DID or an at-uri).',
       mine: 'isMe(actor, me).',
       addresses:
-        'For an address `p`, with every answer that is null left out: `pub` publicPageOf(p); `view` gate.js#signedOutView(p); `flow` flowOf(p); `shape` BootScreen.jsx#shapeOf(p), a place being its own path, left out where the JS throws (a tab after a query that does not decode); `target` the screen recordTarget(p) names (Tracker, TrackerSettings, Challenge, Activity), `redirect` for a folder, left out for NotFound, with `suffix` or `section` where the screen has one and `to` where a folder goes; `redirect` where app/routes.jsx sends p, as React Router matches it, left out when p draws a screen or is not found; `tab` tabForPath(p, { did: "did:plc:me", handle: "me.test" }); `holds` (true or left out) overlays.js#holdsCompose(p) with no overlay open.',
+        'For an address `p`, with every answer that is null left out: `pub` publicPageOf(p); `view` gate.js#signedOutView(p); `flow` flowOf(p); `shape` BootScreen.jsx#shapeOf(p), a place being its own path, left out where the JS throws (a `?` or `#` left in the path, then a tab that does not decode); `target` the screen recordTarget(p) names (Tracker, TrackerSettings, Challenge, Activity), `redirect` for a folder, left out for NotFound, with `suffix` or `section` where the screen has one and `to` where a folder goes; `redirect` where app/routes.jsx sends p, as React Router matches it, left out when p draws a screen or is not found; `tab` tabForPath(p, { did: "did:plc:me", handle: "me.test" }); `holds` (true or left out) overlays.js#holdsCompose(p) with no overlay open.',
       tabs: 'tabForPath(p, me) for the other accounts: every address where one of them changes the answer, and a draw of the rest. `r` left out is null.',
       profileTabs: 'friendsProfile.js: `r` profileTab(param), `people` isPeopleTab(profileTab(param)).',
       bootPlaces: 'BootScreen.jsx#PLACES: the boot each place path draws.',

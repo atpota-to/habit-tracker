@@ -27,12 +27,18 @@ public enum TrackerSettingsSection: String, Sendable, Hashable, Codable, CaseIte
     case details, input, goal, checkins, sharing, connection, health, more   // health: native only (25 §3.3)
 }
 
+// MOVE(2j2): owed to this enum, not moved from it. 00 §3.14 gives
+// `NewTrackerStep` a member
+//     public var formStep: FormStep? { FormStep(rawValue: rawValue) }
+// (nil for `.all`, the one page). `FormStep` is 05's
+// (Util/Forms/TrackerForm.swift, the unit that builds `TrackerForm`: 2j2,
+// which was 2j before the plan was cut again) and is not in the tree yet.
+// The unit that adds `FormStep` adds this member here, with a case in
+// PathsTests.routeNames.
+
 /// New tracker's steps, and the one page with every setting:
 /// `/trackers/new[/details|goal|who|all]` (utils/trackerForm.js#STEPS and
 /// ONE_PAGE).
-///
-/// 00 §3.14 also gives it `formStep: FormStep?`. `FormStep` is 05's
-/// (`Util/Forms/TrackerForm.swift`), so that member arrives with it.
 public enum NewTrackerStep: String, Sendable, Hashable, Codable, CaseIterable {
     case kind, details, goal, who, all
 
@@ -123,15 +129,19 @@ public enum Paths {
     }
 
     /// A tracker's settings, or one section of them (`…/edit/:section`).
-    /// nil and `""` are the whole page.
-    public static func trackerSettingsPath(_ uri: String?, section: String? = nil) -> String {
-        let suffix = if let section, !section.isEmpty { "edit/\(URIComponent.encode(section))" } else { "edit" }
-        return Permalinks.recordPath(forUri: uri, suffix: suffix) ?? trackersPath
+    /// No section is the whole page. Takes the section as a route carries
+    /// it (`AppRoute.trackerSettings(uri:section:)`, 00 §3.14).
+    public static func trackerSettingsPath(_ uri: String?, section: TrackerSettingsSection? = nil) -> String {
+        trackerSettingsPath(uri, sectionNamed: section?.rawValue)
     }
 
-    /// One section of a tracker's settings.
-    public static func trackerSettingsPath(_ uri: String?, section: TrackerSettingsSection) -> String {
-        trackerSettingsPath(uri, section: section.rawValue)
+    /// trackerSettingsPath as nav.js takes it: the section by the word a
+    /// path spells, whatever it is (`RecordTarget.trackerSettings` keeps a
+    /// name that is no `TrackerSettingsSection`). nil and `""` are the
+    /// whole page.
+    public static func trackerSettingsPath(_ uri: String?, sectionNamed section: String?) -> String {
+        let suffix = if let section, !section.isEmpty { "edit/\(URIComponent.encode(section))" } else { "edit" }
+        return Permalinks.recordPath(forUri: uri, suffix: suffix) ?? trackersPath
     }
 
     /// A tracker's whole history.
@@ -315,7 +325,7 @@ public enum RouteParser {
         if JSText.utf8Equal(first, "challenge") { return segs.count == 3 ? .challenge : nil }
         if JSText.utf8Equal(first, "activity") { return segs.count == 3 ? .activity : nil }
         guard JSText.utf8Equal(first, "profile"), segs.count >= 2 else { return nil }
-        if segs.count == 2 { return JSText.utf8Equal(JSText.lowercased(words[1]), "edit") ? nil : .profile }
+        if segs.count == 2 { return PathText.lowers(words[1], to: "edit") ? nil : .profile }
         if segs.count == 3 { return ProfileTabName.resolve(words[2]) != nil ? .profile : nil }
         switch recordTarget("/\(segs.joined(separator: "/"))") {
         case .tracker(let suffix): return suffix == .log ? nil : .tracker
@@ -447,7 +457,7 @@ public enum RouteParser {
                 let splat = PathText.ends(pattern, with: "/*")
                 guard splat != whole else { continue }
                 let stem = Array("/\(splat ? String(pattern.dropLast(2)) : pattern)".utf8)
-                guard decoded.count >= stem.count, zip(decoded, stem).allSatisfy({ sameLetter($0, $1) }) else { continue }
+                guard decoded.count >= stem.count, zip(decoded, stem).allSatisfy({ PathText.sameLetter($0, $1) }) else { continue }
                 let rest = decoded[stem.count...]
                 if rest.allSatisfy({ $0 == PathText.slash }) { return target }
                 // `\/(.+)$`: a slash, then anything but a line break.
@@ -467,13 +477,6 @@ public enum RouteParser {
             out.append(String(decoding: word.utf8.flatMap { $0 == PathText.slash ? Array("%2F".utf8) : [$0] }, as: UTF8.self))
         }
         return out.joined(separator: "/")
-    }
-
-    /// Two bytes that are one letter to a pattern matched without regard to
-    /// case. Only the ASCII letters fold: a pattern here has no other.
-    private static func sameLetter(_ a: UInt8, _ b: UInt8) -> Bool {
-        func lower(_ byte: UInt8) -> UInt8 { byte >= 65 && byte <= 90 ? byte | 0x20 : byte }
-        return lower(a) == lower(b)
     }
 
     /// LF, CR, U+2028 or U+2029, which `.` in a pattern does not match.
@@ -573,6 +576,22 @@ enum PathText {
     /// `text.endsWith(suffix)`.
     static func ends(_ text: String, with suffix: String) -> Bool {
         text.utf8.reversed().starts(with: suffix.utf8.reversed())
+    }
+
+    /// Two bytes that are one letter to a match made without regard to
+    /// case. Only the ASCII letters fold: a route's pattern has no other.
+    static func sameLetter(_ a: UInt8, _ b: UInt8) -> Bool {
+        func lower(_ byte: UInt8) -> UInt8 { byte >= 65 && byte <= 90 ? byte | 0x20 : byte }
+        return lower(a) == lower(b)
+    }
+
+    /// `text.toLowerCase() === word`, for a word of lower-case ASCII letters
+    /// with no "k" in it. Only the same letters in either case lower to
+    /// those: the Kelvin sign lowers to "k", and a dotted capital I becomes
+    /// two code points, never "i". Told by the bytes, so a long text is not
+    /// lowered whole to be told from a short word.
+    static func lowers(_ text: String, to word: String) -> Bool {
+        text.utf8.elementsEqual(word.utf8, by: sameLetter)
     }
 
     /// `text.replace(/^X/, '')` for one byte `X`.

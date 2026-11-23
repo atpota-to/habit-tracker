@@ -62,10 +62,25 @@ import Testing
         #expect(Paths.trackerPath(Self.run, suffix: .log) == "/profile/did:plc:me/\(Self.ns).number/run1/log")
         #expect(Paths.trackerHistoryPath(Self.run) == "/profile/did:plc:me/\(Self.ns).number/run1/history")
         #expect(Paths.trackerSettingsPath(Self.run) == "/profile/did:plc:me/\(Self.ns).number/run1/edit")
-        #expect(Paths.trackerSettingsPath(Self.run, section: "goal") == "/profile/did:plc:me/\(Self.ns).number/run1/edit/goal")
+        #expect(Paths.trackerSettingsPath(Self.run, sectionNamed: "goal") == "/profile/did:plc:me/\(Self.ns).number/run1/edit/goal")
         #expect(Paths.trackerSettingsPath(Self.run, section: .goal) == "/profile/did:plc:me/\(Self.ns).number/run1/edit/goal")
-        #expect(Paths.trackerSettingsPath(Self.run, section: "") == "/profile/did:plc:me/\(Self.ns).number/run1/edit")
+        #expect(Paths.trackerSettingsPath(Self.run, sectionNamed: "") == "/profile/did:plc:me/\(Self.ns).number/run1/edit")
+        #expect(Paths.trackerSettingsPath(Self.run, sectionNamed: nil) == "/profile/did:plc:me/\(Self.ns).number/run1/edit")
         #expect(Paths.trackerSettingsPath("nonsense", section: .goal) == "/trackers")
+        // The section as a route carries it (00 §3.14: `AppRoute.trackerSettings(uri:section:)`), one or none.
+        let carried: [TrackerSettingsSection?] = [.goal, nil, .health]
+        #expect(carried.map { Paths.trackerSettingsPath(Self.run, section: $0) } == [
+            "/profile/did:plc:me/\(Self.ns).number/run1/edit/goal",
+            "/profile/did:plc:me/\(Self.ns).number/run1/edit",
+            "/profile/did:plc:me/\(Self.ns).number/run1/edit/health",
+        ])
+        #expect(Paths.trackerSettingsPath(Self.run, section: nil) == "/profile/did:plc:me/\(Self.ns).number/run1/edit")
+        // What a parsed path says of its section goes back into a path as the word it was.
+        if case .trackerSettings(let section) = RouteParser.recordTarget("/profile/did:plc:me/\(Self.ns).number/run1/edit/zzz") {
+            #expect(Paths.trackerSettingsPath(Self.run, sectionNamed: section) == "/profile/did:plc:me/\(Self.ns).number/run1/edit/zzz")
+        } else {
+            Issue.record("…/edit/zzz is a tracker's settings")
+        }
         #expect(Paths.checkinPath("evening") == "/check-in/evening")
         #expect(Paths.checkinDonePath("evening") == "/check-in/evening/done")
         #expect(Paths.checkinSetupPath("new") == "/check-ins/new")
@@ -90,6 +105,10 @@ import Testing
     @Test func pathsOfTheSpec() {
         #expect(Paths.activityPath("did:plc:a", "r1") == "/activity/did%3Aplc%3Aa/r1")
         #expect(Paths.checkinPath("a b") == "/check-in/a%20b")
+        // The encoder's own vector: encodeURIComponent('é@:/?').
+        #expect(URIComponent.encode("\u{E9}@:/?") == "%C3%A9%40%3A%2F%3F")
+        #expect(Paths.checkinPath("\u{E9}@:/?") == "/check-in/%C3%A9%40%3A%2F%3F")
+        #expect(Paths.profilePath("\u{E9}@:/?", tab: "\u{E9}@:/?") == "/profile/%C3%A9%40%3A%2F%3F/%C3%A9%40%3A%2F%3F")
         #expect(Paths.groupPagePath("at://did:plc:a/x") == "/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Aa%2Fx")
         #expect(Paths.groupPagePath(nil) == "/friends/groups")
         #expect(Paths.groupPagePath("") == "/friends/groups")
@@ -318,6 +337,16 @@ import Testing
         // A malformed actor is someone's profile that cannot be found; /profile/Edit is your editor.
         #expect(RouteParser.tabForPath("/profile/%E0%A4%A", me: Self.account) == .friends)
         #expect(RouteParser.tabForPath("/profile/Edit", me: Self.account) == .you)
+        // A DID is compared as it is written (`actor === did`): only a handle is read in lower case.
+        #expect(RouteParser.isMe("did:plc:me", Self.account))
+        #expect(!RouteParser.isMe("DID:PLC:ME", Self.account))
+        #expect(!RouteParser.isMe("Did:plc:me", named))
+        #expect(!RouteParser.isMe("did:plc:ME", RouteParser.Me(did: me, handle: "me.test")))
+        #expect(RouteParser.tabForPath("/profile/DID:PLC:ME", me: Self.account) == .friends)
+        #expect(RouteParser.tabForPath("/profile/DID:PLC:ME", me: named) == .friends)
+        #expect(RouteParser.tabForPath("/profile/DID:PLC:ME/\(ns).number/run1", me: Self.account) == .friends)
+        // A handle that is the DID's letters in another case is the handle, read in lower case.
+        #expect(RouteParser.isMe("DID:PLC:ME", RouteParser.Me(did: "did:plc:other", handle: "did:plc:me")))
     }
 
     /// 11 §2.2's vectors, for me = did:plc:me / me.test.
@@ -386,8 +415,11 @@ import Testing
             ("/record/x", nil), ("/feedx", nil), ("/logs", nil), ("//feed", nil), ("feed", nil), ("/", nil), ("", nil), ("/friends", nil), ("/sign-in/x", nil),
             // Under /challenges, only "new" itself is the flow.
             ("/challenges/new/x", "/friends/groups"), ("/challenges//new", "/friends/groups"),
-            // A line break is not part of what follows.
-            ("/feed/%0A", nil),
+            // A line break is not part of what follows: LF, CR, U+2028 and U+2029, alone or inside.
+            ("/feed/%0A", nil), ("/feed/%0D", nil), ("/feed/%E2%80%A8", nil), ("/feed/%E2%80%A9", nil),
+            ("/feed/x%0Ay", nil), ("/feed/x%0Dy", nil), ("/feed/x%E2%80%A9y", nil), ("/folder/%0D", nil), ("/log/a/%E2%80%A9", nil),
+            // The breaks that are none: U+0085, a vertical tab, a form feed.
+            ("/feed/%C2%85", "/friends"), ("/feed/%0B", "/friends"), ("/feed/%0C", "/friends"),
             // A segment that does not decode leaves the whole path as written.
             ("/feed/%E0%A4%A", "/friends"), ("/%66eed/%E0%A4%A", nil),
         ]
@@ -395,6 +427,47 @@ import Testing
             #expect(RouteParser.redirect(path) == want, "\(path) → \(want ?? "nil")")
         }
         #expect(RouteParser.redirects.count == 15)
+    }
+
+    /// `actor.toLowerCase() === 'edit'`, told by the bytes.
+    @Test func lowersToAWord() {
+        for text in ["edit", "Edit", "EDIT", "eDiT"] {
+            #expect(PathText.lowers(text, to: "edit"), "\(text)")
+        }
+        // A dotted capital I is two code points in lower case, a dotless i stays one: neither is "i".
+        for text in ["", "edi", "edit ", " edit", "edits", "ed\u{130}t", "ed\u{131}t", "\u{FF25}dit", "edi\u{307}t", "%45dit", "e\u{0}it"] {
+            #expect(!PathText.lowers(text, to: "edit"), "\(JSShellFixture.show(text))")
+        }
+        #expect(PathText.lowers(String(repeating: "E", count: 4), to: "eeee"))
+        // A long actor is told from the word without being lowered whole.
+        #expect(!PathText.lowers("edit" + String(repeating: "X", count: 100_000), to: "edit"))
+        #expect(PathText.sameLetter(UInt8(ascii: "Z"), UInt8(ascii: "z")))
+        #expect(!PathText.sameLetter(UInt8(ascii: "@"), UInt8(ascii: "`")))
+        #expect(!PathText.sameLetter(UInt8(ascii: "["), UInt8(ascii: "{")))
+    }
+
+    /// What `lowers` stands on: of every code point, only an ASCII letter
+    /// lowers to one of "e", "d", "i" and "t", so the fold of the bytes and
+    /// `toLowerCase() === 'edit'` say the same of any text. ("k" is the
+    /// letter it would not hold for: the Kelvin sign lowers to it.)
+    @Test func onlyAsciiLettersLowerToTheLettersOfEdit() {
+        let letters = ["e", "d", "i", "t"]
+        var lowering: [String] = []
+        for value in UInt32(0)...0x10FFFF {
+            guard let scalar = Unicode.Scalar(value) else { continue }
+            let text = String(Character(scalar))
+            let lowered = JSText.lowercased(text)
+            if letters.contains(where: { JSText.utf8Equal(lowered, $0) }) { lowering.append(text) }
+            for letter in letters where PathText.lowers(text, to: letter) != JSText.utf8Equal(lowered, letter) {
+                Issue.record("U+\(String(value, radix: 16, uppercase: true)) and \(letter): lowers says \(PathText.lowers(text, to: letter))")
+            }
+        }
+        #expect(lowering == ["D", "E", "I", "T", "d", "e", "i", "t"])
+        #expect(JSText.utf8Equal(JSText.lowercased("\u{212A}"), "k"))
+        // A whole actor, each way: one answer for the spellings a link can carry.
+        for actor in ["edit", "EDIT", "Edit", "ed\u{130}t", "\u{212A}dit", "edit\u{301}", "e\u{3A3}it", "edi\u{1E6D}", "\u{FF45}\u{FF44}\u{FF49}\u{FF54}", "edit/", "editt", ""] {
+            #expect(PathText.lowers(actor, to: "edit") == JSText.utf8Equal(JSText.lowercased(actor), "edit"), "\(JSShellFixture.show(actor))")
+        }
     }
 
     /// The helper that stands in for 06's `FriendsProfile.profileTab`.
@@ -479,6 +552,7 @@ import Testing
     @Test func buildersMatchJS() throws {
         var rows = Mismatches()
         var seen: Set<String> = []
+        var typed = 0
         for row in try Self.fixture().built {
             seen.insert(row.fn)
             let got: String
@@ -489,9 +563,13 @@ import Testing
                 got = Paths.trackerPath(row.uri, suffix: suffix)
             case "trackerHistoryPath": got = Paths.trackerHistoryPath(row.uri)
             case "trackerSettingsPath":
-                got = Paths.trackerSettingsPath(row.uri, section: row.section)
-                if let section = row.section.flatMap(TrackerSettingsSection.init(rawValue:)) {
-                    rows.checkText(Paths.trackerSettingsPath(row.uri, section: section), row.r, "trackerSettingsPath(\(JSShellFixture.show(row.uri)), .\(section.rawValue))")
+                got = Paths.trackerSettingsPath(row.uri, sectionNamed: row.section)
+                // The typed spelling, for a section the enum has and for none.
+                let section = row.section.flatMap(TrackerSettingsSection.init(rawValue:))
+                if section != nil || (row.section ?? "").isEmpty {
+                    typed += 1
+                    rows.checkText(Paths.trackerSettingsPath(row.uri, section: section), row.r,
+                                   "trackerSettingsPath(\(JSShellFixture.show(row.uri)), \(section.map { ".\($0.rawValue)" } ?? "nil"))")
                 }
             case "challengePath": got = Paths.challengePath(row.uri)
             case "groupPagePath": got = Paths.groupPagePath(row.uri)
@@ -509,6 +587,7 @@ import Testing
         }
         rows.report("Paths")
         #expect(seen.count == 10, "the builders the fixture ran: \(seen.sorted())")
+        #expect(typed >= 40, "the settings paths asked by a typed section")
     }
 
     @Test func isMeMatchesJS() throws {

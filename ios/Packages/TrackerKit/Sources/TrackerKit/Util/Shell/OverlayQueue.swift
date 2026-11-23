@@ -20,6 +20,25 @@ public enum OverlayKind: String, Sendable, Hashable, CaseIterable {
     public var needsAccount: Bool { true }
 }
 
+/// The rule that holds the composer back (overlays.js#holdsCompose). It
+/// reads no queue, so it stands outside `OverlayQueue<Payload>`: a caller
+/// with no payload type in hand can ask it.
+public enum OverlayRules {
+    /// holdsCompose: whether a composer request should wait. True while the
+    /// check-in's cards are on screen (the check-in, not its summary) and
+    /// while any other overlay is open.
+    public static func holdsCompose(route: FlowKind?, openCount: Int) -> Bool {
+        route == .checkin || openCount > 0
+    }
+
+    /// holdsCompose, from the address on screen: the cards are up at
+    /// `/check-in/:id`, with or without a trailing slash, and not at
+    /// `/check-in/:id/done`.
+    public static func holdsCompose(path: String, openCount: Int) -> Bool {
+        holdsCompose(route: RouteParser.flowOf(path), openCount: openCount)
+    }
+}
+
 /// One overlay of an `OverlayQueue`, open or held.
 public struct QueuedOverlay<Payload>: Identifiable {
     /// `ov1`, `ov2`, … from one counter that open and held overlays share,
@@ -94,23 +113,10 @@ public struct OverlayQueue<Payload> {
 
     // MARK: The hold
 
-    /// holdsCompose: whether a composer request should wait. True while the
-    /// check-in's cards are on screen (the check-in, not its summary) and
-    /// while any other overlay is open.
-    public static func holdsCompose(route: FlowKind?, openCount: Int) -> Bool {
-        route == .checkin || openCount > 0
-    }
-
-    /// holdsCompose, from the address on screen: the cards are up at
-    /// `/check-in/:id`, with or without a trailing slash, and not at
-    /// `/check-in/:id/done`.
-    public static func holdsCompose(path: String, openCount: Int) -> Bool {
-        holdsCompose(route: RouteParser.flowOf(path), openCount: openCount)
-    }
-
-    /// holdsCompose for this queue.
+    /// holdsCompose for this queue: `OverlayRules.holdsCompose` with what
+    /// is open here.
     public func holdsCompose(route: FlowKind?) -> Bool {
-        Self.holdsCompose(route: route, openCount: open.count)
+        OverlayRules.holdsCompose(route: route, openCount: open.count)
     }
 
     /// OverlayHost's two effects, run until nothing changes. Call it after

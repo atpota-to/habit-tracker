@@ -72,9 +72,11 @@ public struct GateAuth: Sendable, Hashable {
 /// The tracker store's load status, as the gate reads it.
 public enum GateLoadStatus: String, Sendable, Hashable, CaseIterable { case idle, loading, ready, error }
 
-/// What the gate reads of the tracker store. The two first-run readings
-/// are 05's `Onboarding.needsOnboarding` and `Onboarding.looksFirstRun` of
-/// the same store, handed in as they answered.
+/// What the gate reads of the tracker store: three facts of its load, and
+/// 05's `Onboarding.looksFirstRun` of the same store as it answered.
+/// Whether first run opens is not handed in: the gate works it out of
+/// these (`GatePhase.needsOnboarding`), as gate.js asks it, so no store
+/// can say one thing by its facts and another by a flag.
 public struct GateStore: Sendable, Hashable {
     public var status: GateLoadStatus
     /// A load whose every read came back has landed this session
@@ -83,18 +85,14 @@ public struct GateStore: Sendable, Hashable {
     /// Any load has come back this session, partial and failed ones
     /// included (`settledAt` is set).
     public var settled: Bool
-    /// A complete online load has just confirmed an empty account that has
-    /// never finished first run.
-    public var needsOnboarding: Bool
     /// What the store holds looks like first run (no trackers, no folders,
     /// no `onboardedAt`), whether or not a load has confirmed it.
     public var looksFirstRun: Bool
 
-    public init(status: GateLoadStatus, loaded: Bool = false, settled: Bool = false, needsOnboarding: Bool = false, looksFirstRun: Bool = false) {
+    public init(status: GateLoadStatus, loaded: Bool = false, settled: Bool = false, looksFirstRun: Bool = false) {
         self.status = status
         self.loaded = loaded
         self.settled = settled
-        self.needsOnboarding = needsOnboarding
         self.looksFirstRun = looksFirstRun
     }
 }
@@ -114,9 +112,20 @@ extension GatePhase {
         if !auth.isReady { return .booting }
         if !auth.isAuthenticated { return .signedOut }
         if store.status == .idle || store.status == .loading { return .booting }
-        if onboardingOpen || store.needsOnboarding { return .onboarding }
+        if onboardingOpen || needsOnboarding(store: store, sync: sync) { return .onboarding }
         if awaitingFirstLoad(auth: auth, store: store, sync: sync) { return .booting }
         return .ready
+    }
+
+    /// utils/onboarding.js#needsOnboarding, over what the gate holds:
+    /// whether first run opens on its own. Only for an account a whole
+    /// load has just confirmed is empty, online: never from the snapshot,
+    /// after a failed or partial load, or offline.
+    public static func needsOnboarding(store: GateStore, sync: GateSync) -> Bool {
+        if store.status != .ready { return false }
+        if !store.loaded { return false }
+        if !sync.online { return false }
+        return store.looksFirstRun
     }
 
     /// awaitingFirstLoad: an empty snapshot painted, online, with no load
@@ -177,10 +186,12 @@ extension GatePhase {
     /// people `.sub`. A challenge, and a tracker's permalink that does not
     /// end in `/history`, are `.record`. Anything else is `.sub`.
     ///
-    /// `path` is a URL's path (`location.pathname`), without a query. The
-    /// web's function throws for a three-part profile path whose tab does
-    /// not percent-decode, which only a query pasted into the path can
-    /// make; this answers `.profile` there.
+    /// `path` is a URL's path (`location.pathname`), which holds no `?` and
+    /// no `#`. With one left in the path the web's function can throw: it
+    /// finds the page from the path cut at the mark and the tab from the
+    /// path uncut, and a tab that does not percent-decode throws
+    /// (`/profile/x/badges?x=%E0%A4%A`, `/profile/x/#%`). This answers
+    /// `.profile` there.
     public static func bootShape(path: String) -> BootShape {
         let p = PathText.rooted(path)
         let places: [(String, BootShape)] = [

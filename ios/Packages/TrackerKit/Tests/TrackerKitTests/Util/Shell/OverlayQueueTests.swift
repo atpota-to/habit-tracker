@@ -8,7 +8,7 @@ import TrackerKit
     private typealias Queue = OverlayQueue<String>
 
     private static func holds(_ path: String, open: Int = 0) -> Bool {
-        Queue.holdsCompose(path: path, openCount: open)
+        OverlayRules.holdsCompose(path: path, openCount: open)
     }
 
     // MARK: check-shell
@@ -58,14 +58,21 @@ import TrackerKit
         #expect(queue.open.isEmpty && queue.held.isEmpty)
     }
 
-    /// 11 §2.8: the cards hold the composer, by the flow on screen.
+    /// 11 §2.8: the cards hold the composer, by the flow on screen. The
+    /// rule is asked with no payload type named: it is not the queue's.
     @Test func holdsComposeByRoute() {
-        #expect(Queue.holdsCompose(route: .checkin, openCount: 0))
-        #expect(!Queue.holdsCompose(route: .summary, openCount: 0))
-        #expect(!Queue.holdsCompose(route: .form, openCount: 0))
-        #expect(!Queue.holdsCompose(route: nil, openCount: 0))
-        #expect(Queue.holdsCompose(route: nil, openCount: 1))
-        #expect(Queue.holdsCompose(route: .summary, openCount: 2))
+        #expect(OverlayRules.holdsCompose(route: .checkin, openCount: 0))
+        #expect(!OverlayRules.holdsCompose(route: .summary, openCount: 0))
+        #expect(!OverlayRules.holdsCompose(route: .form, openCount: 0))
+        #expect(!OverlayRules.holdsCompose(route: nil, openCount: 0))
+        #expect(OverlayRules.holdsCompose(route: nil, openCount: 1))
+        #expect(OverlayRules.holdsCompose(route: .summary, openCount: 2))
+        // A queue of any payload asks the same rule with what it has open.
+        var units = OverlayQueue<Int>()
+        #expect(units.holdsCompose(route: .checkin))
+        #expect(!units.holdsCompose(route: .summary))
+        units.open(.log, 1)
+        #expect(units.holdsCompose(route: .summary))
         // A check-in's setup is not its cards.
         #expect(!Self.holds("/check-ins/evening"))
         #expect(!Self.holds("/check-in"))
@@ -185,9 +192,9 @@ import TrackerKit
         var held = 0
         for row in fixture.addresses {
             if row.holds == true { held += 1 }
-            rows.check(Queue.holdsCompose(path: row.p, openCount: 0), row.holds ?? false, "holdsCompose(\(JSShellFixture.show(row.p)))")
+            rows.check(OverlayRules.holdsCompose(path: row.p, openCount: 0), row.holds ?? false, "holdsCompose(\(JSShellFixture.show(row.p)))")
         }
-        rows.report("OverlayQueue.holdsCompose")
+        rows.report("OverlayRules.holdsCompose")
         #expect(held >= 5, "the addresses that are a check-in's cards")
     }
 
@@ -220,7 +227,7 @@ import TrackerKit
                 case "holds":
                     let path = try #require(step.path)
                     answer = .flag(queue.holdsCompose(route: RouteParser.flowOf(path)))
-                    rows.check(Queue.holdsCompose(path: path, openCount: queue.open.count), queue.holdsCompose(route: RouteParser.flowOf(path)), "\(name): the two spellings")
+                    rows.check(OverlayRules.holdsCompose(path: path, openCount: queue.open.count), queue.holdsCompose(route: RouteParser.flowOf(path)), "\(name): the two spellings")
                 case "closeAll":
                     queue.closeAll()
                 default:
