@@ -134,7 +134,7 @@ enum JSGamesFixture {
 
     /// A row maker for `makeId`: `#1`, `#2`, … in the order asked, as the
     /// exporter writes the ids the JS made.
-    final class Minter: @unchecked Sendable {
+    final class Minter {
         private(set) var count = 0
         func next() -> String {
             count += 1

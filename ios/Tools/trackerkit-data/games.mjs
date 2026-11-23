@@ -422,7 +422,8 @@ function cellFor(r, col) {
   if (r.chance(0.05)) delete cell.key
   if (col.type === 'text') cell.text = r.pick(['Windy', ' calm ', '', 0, 'x'.repeat(3)])
   else if (col.type === 'choice') cell.choice = r.pick(['Red', 'Blue', '', 'Red '])
-  else if (col.type === 'toggle') cell.value = r.pick([0, 1, 1, 2, '1', true, null])
+  // Another client can write a yes or no as any number: 0.5 and -1 are below the `>= 1` line.
+  else if (col.type === 'toggle') cell.value = r.pick([0, 1, 1, 2, '1', true, null, 0.5, '0.5', -1])
   else if (r.chance(0.9)) cell.value = r.pick([0, 1, 3, 12, 44, 38, 140, 161, -3, 100, 1505, 7, 29, 35])
   else cell.value = r.pick([null, '45', 2.5, 'x', 'Infinity', true, 2 ** 53 + 2])
   return cell

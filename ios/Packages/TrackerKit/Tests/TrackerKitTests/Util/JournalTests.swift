@@ -108,7 +108,7 @@ private typealias X = JSLevelingDatasetFixture
         #expect(Set(names).count == names.count, "distinct names: \(names)")
         #expect(names[0] == "\u{201C}Cloudy\u{201D} from today, 07:00")
         #expect(names[1] == "\u{201C}Cloudy\u{201D} from yesterday, 07:00")
-        #expect(names[2].wholeMatch(of: /the entry from \w+,? \d+ \w+, 07:00/) != nil, "an untitled entry: \(names[2])")
+        #expect(names[2].wholeMatch(of: /the entry from \w+ \d+ \w+, 07:00/) != nil, "an untitled entry: \(names[2])")
         // A title wins over a word.
         #expect(Journal.entryName(title: "Bean rows", choice: "Rain", time: "20:47", day: "Tuesday 13 October")
             == "\u{201C}Bean rows\u{201D} from Tuesday 13 October, 20:47")

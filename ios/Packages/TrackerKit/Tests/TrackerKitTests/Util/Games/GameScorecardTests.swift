@@ -288,6 +288,25 @@ private typealias G = JSGamesFixture
         #expect(Self.card.sideWords(unnamed, [FieldValue(raw: ["key": "p", "value": 1])]) == "undefined 1")
     }
 
+    // `Number(fv.value) >= 1` in sideDraft and sideWords: another client
+    // can write a yes or no as any number, and below 1 it is no. The
+    // answers are what the web's module printed for each value.
+    @Test(arguments: [
+        (JSONValue.double(0.5), false), (.string("0.5"), false), (.int(-1), false), (.double(0.999), false), (.string("x"), false), (.null, false),
+        (.int(1), true), (.double(1.5), true), (.string("2"), true), (.bool(true), true),
+    ])
+    func aYesIsOneOrMore(value: JSONValue, yes: Bool) {
+        let fields = Scorecard.roundFields(Self.tracker(["roundFields": [["key": "p", "label": "P", "type": "number"],
+                                                                         ["key": "w", "label": "Won", "type": "toggle"]]]))
+        let round = GameRound(raw: ["fields": [Self.cell("p", 3), Self.cell("w", value)], "oppFields": [Self.cell("w", value)]])
+        let draft = Scorecard.roundToDraft(fields, round)
+        #expect(draft.mine == ["p": .text("3"), "w": .flag(yes)])
+        #expect(draft.opp == ["p": .text(""), "w": .flag(yes)])
+        #expect(Self.card.sideWords(fields, round.fields) == (yes ? "P 3 \u{B7} Won" : "P 3"))
+        let toggleOnly = Array(fields.suffix(1))
+        #expect(Self.card.sideWords(toggleOnly, round.oppFields) == (yes ? "Won" : ""))
+    }
+
     @Test func recentOpponentsAtEveryLimit() {
         let entries = [Self.match("a", [], ["opponent": " Sam ", "startedAt": "2026-10-12T10:00:00Z"]), Self.match("b", [], ["opponent": "sam", "startedAt": "2026-10-11T10:00:00Z"]),
                        Self.match("c", [], ["opponent": "Ada", "startedAt": "2026-10-10T10:00:00Z"]), Self.match("d", [], ["startedAt": "2026-10-13T10:00:00Z"])]
