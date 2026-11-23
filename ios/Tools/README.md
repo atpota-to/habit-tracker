@@ -82,6 +82,8 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/analytics.mjs` | `js-analytics-*.json`: what the web's `metrics.js` and `analytics.js` answer: every function of `metrics.js` over lists of `{ date, value }` and over tracker records, the chart series, bars and calendar of `analytics.js`, its readers of whole entries, the rollup parser and evaluator, the game helpers, and both modules over two whole accounts; the date-reading files in three time zones |
 | `trackerkit-data/store-leaf.mjs` | `js-store-leaf-*.json`: what the web's small stores do, one step at a time (`state/toastStore.js`, `syncStore.js`, `celebrationStore.js`, `shareStore.js`, and what `spaceStore.js` paints from its cache and writes back), each store bundled as it is and run through sequences of calls with `setTimeout`, `Date.now` and localStorage stood in for |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
+| `trackerkit-data/trackers-leaves.mjs` | `js-leaves-*.json`: what the web's `connection.js`, `trackers.js`, `folders.js`, `quicklog.js`, `guardrails.js`, `entryActions.js`, `youNotifications.js`, `firstRunProfile.js` (its pure half), `emojis.js` and `landingSample.js` answer: the leaves of 05 (05 §4.2 step 1). Connections and the landing's week in two time zones |
+| `trackerkit-data/trackers-catalogues.mjs` | `js-catalogues-*.json`: what the web's `constants/onboardingPresets.js`, `presetShape.js`, `emojiSearch.js`, `trackerGlyph.js` and `firstRunIdeas.js` answer: the catalogues of 05 (05 §4.2 step 2), with the trackers of the preview fixtures by the glyph each wears |
 | `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
@@ -148,6 +150,49 @@ typed lens reads it (`r`), which is the one the Swift port gives. Like
 `links.mjs` it exports `build(name, { load, fail, times, seed })` for a
 comparison too large to commit (`JSSocialBasicsFixture.swift` says how the
 suites read one); run the `-gb` file's build with `LC_ALL=en_GB.UTF-8`.
+
+`trackers-leaves.mjs` stops when one of its ten modules exports a name it
+does not read. It keeps out, and stops on, the inputs the port answers
+differently on purpose: a timestamp only V8's older parser reads (the rows
+that show the difference are marked `v8`), and a path that reads what a
+value inherits or a character of a string (marked `beyond` in `paths`), since
+`Connections.getByPath` reads keys, items and `length` alone. A day whose
+derived figure no record can store is listed under `left`. `quicklog.js`
+names a new folder with `generateRkey()`, which reads the clock: the rows
+write those ids `new0`, `new1`, in the order they were made. Its last five
+arrangements name URIs that differ only in how one character is spelled,
+written with escapes so that nothing which normalizes the module's text can
+turn one spelling into the other; a larger run draws from one such pair
+too. `deleteEntry` is handed store calls, a toast and a confirm that record
+what they were told, and each toast is then handed to
+`state/toastStore.js#pushToast` itself, with `setTimeout` stood in for while
+it runs, to read how long the web keeps it up; the module stops if
+`deleteEntry` shows a toast that stays, which the port has no way to ask
+for.
+The landing's week is compared by a digest (SHA-256 of its JSON with every
+object's keys sorted), so hundreds of moments cost a line each. It exports
+`build(name, { load, fail, times, seed })` and `zoneOf(name)` for a
+comparison too large to commit (`JSLeavesFixture.swift` says how the suites
+read one); run each file's build with `TZ` set to its zone.
+
+`trackers-catalogues.mjs` stops when one of its five modules exports a name
+it does not read. `buildPresetFields` and `generateRkey` read the clock
+themselves, so the module pins it (to 05's moment, 20:20 on 18 October 2026
+in London, the one `preset-fields.json` is built at) while they run, and
+leaves out the ids they make at random. It stops if `buildPresetFields`
+throws on a drawn preset, since the port does not throw: a list key that is
+no list, or a deadline that is no date, is kept out of the draws. A goal
+target that is no number is NaN in the JS, which JSON cannot hold; the row
+says `nanTarget` and leaves the key out. For the glyphs it gathers the
+preview's trackers the way `scripts/check-glyphs.mjs` does (every variant of
+the account, its space, the people around it) and stops if a check-in card's
+kind changes a tracker's glyph, or if a name pattern has another flag than
+`i`. The `patterns` rows are not `trackerGlyph.js`'s: they are small
+patterns in the syntax its ten are written with, each run by the engine
+against a list of texts, to hold the port's own matcher to V8. It exports
+`build(name, { load, fail, times, seed })` for a comparison too large to
+commit (`JSCataloguesFixture.swift` says how the suites read one).
+
 `analytics.mjs` stops when `metrics.js` or `analytics.js` exports a name it
 does not read. It only asks what the Swift port is meant to answer as the JS
 does: a day key is `YYYY-MM-DD` or text V8 reads no date in, a list of

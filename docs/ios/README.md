@@ -402,6 +402,17 @@ needs no Swift and can land in any session, in any order.
     `@_disfavoredOverload` so a bare `nil` compiles
     (`LabelsTests.aBareNilIsNoTracker`): confirm Xcode's toolchain takes it
     without a warning.
+    Also from Phase 2: (h) the suites that read a bundled resource
+    (`PackageResourcesTests`, `EmojiSearchTests`, `OnboardingPresetsTests`,
+    `FirstRunIdeasTests`) prove `Bundle.module` finds `emojis.json` and
+    `onboarding-presets.json` on a Mac, and a Debug app or widget run now
+    stops on first use if either is missing; (i) `MetricsTests`'
+    skipped-day cases need the OS's zone data to have the four days Apia,
+    Fakaofo, Kiritimati and Kwajalein skipped; (j) A4.3's `ShortcutLayer`:
+    check that Escape arrives as U+001B or `UIKeyInputEscape`, the left
+    arrow as U+F702 or `UIKeyInputLeftArrow`, and that `UIKeyInputDelete`
+    is the backward delete, which is what `KeyboardRules.keyName(native:)`
+    assumes.
   - That a throwaway `AppIntent` and `AppShortcutsProvider` in
     `TrackerIntents` shows up in Shortcuts. If it doesn't, apply C-40's
     framework-target fallback now, before anything depends on the layout.
@@ -529,10 +540,17 @@ units that do not wait for each other run side by side.
   Done 2026-11-23 on Linux: 622 tests pass with no build warnings; no target
   repeats a file name and the generated files are current. IDNA is not
   ported (06 §2.15): a host that is not ASCII is kept as written.
-- [ ] **2e** (K2.5 to K2.7) 05 §4.2 steps 1 and 2: the leaves and the
+- [x] **2e** (K2.5 to K2.7) 05 §4.2 steps 1 and 2: the leaves and the
   catalogues (`Connections`, `TrackerList`, `EntryGuardrails`, `QuickLog`,
   `EntryActions`, `FolderMembers`, `OnboardingPresets`, `EmojiSearch`,
   `PresetShape`, `TrackerGlyph`, `FirstRunIdeas` and the rest). After 2a.
+  Done 2026-11-23 on Linux: 1064 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
+  Left for the units that own what it reads: `Connections.logsItself`
+  (C-8) needs `HealthLink`, so K2.10a adds it and K2.10b switches the
+  callers; `TrackerGlyph.draftAsTracker` takes the five things it reads of
+  a draft until 2j adds the `TrackerDraft` form; `HistoryItem` sits in
+  `EntryActions.swift` under a `MOVE(2k2)` note; `probeBskyProfile` is 3e's.
 - [ ] **2f** (K2.3) 04 steps 18 and 19: `CheckinModel`, `CheckinQueue`,
   `CheckinStreak`, `CheckinFlowMerge`. After 2e (`Connections`).
 - [ ] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
@@ -644,11 +662,18 @@ work: they are built with K3.5's `Store/Social` and after K3.8.
 
 K2.10 is two units:
 
-- [ ] **K2.10a** the Health model and gate: `Model/Defs/HealthLink.swift`
+- [x] **K2.10a** the Health model and gate: `Model/Defs/HealthLink.swift`
   (which K1.2 left to 20), `HealthMetric` with `HealthMapping`,
   `HealthSyncID`, `Intervals`, `MoodMapping`, `HealthDayValue`,
   `HealthPolicy`, `HealthConsent`, `HealthGate`, `HealthAccess`. Needs only
   Phase 1.
+  Done 2026-11-23 on Linux: 1153 tests pass with no build warnings; the four
+  Health suites' 87 tests pass, no target repeats a file name and the
+  generated files are current.
+  It also added `Connections.logsItself(_:device:)` (C-8), which 2e could
+  not build: `device` has no default, because a sensitive link lives only
+  on the device. `HealthFlags.shipping` reads K2.10b's words, so K2.10b
+  declares it.
 - [ ] **K2.10b** the Health words and flows: `HealthWords`,
   `HealthLinkFlow`, `HealthJoinConsent`, `HealthReview`. After K2.10a and
   2e (`HapticIntent`).
@@ -866,7 +891,10 @@ vectors again. Nothing is stubbed.
   publishing only on `.publish` (C-84); plus `Platform/Health/`
   `HealthAccessProbe` and `HealthDeviceFileStore` (25 §9.7). Decisions
   I-12 (decided) to I-16. Not 20 §10: I-13 and C-8 keep the off-lexicon
-  `health` key (+ `publishFrom`). After K3.7.
+  `health` key (+ `publishFrom`). Build each `HKUnit` from
+  `HealthMapping.unit(for:)`'s catalogued string, never from the record's
+  `unit`, and check on a device that all 16 catalogued strings parse (20
+  §12 item 16). After K3.7.
 - [ ] **N6.3b** The Apple Health opt-in screens (25 §2–§8): the link sheet
   (choose, stop, copy confirmation, the one-button explainer, Apple's sheet,
   the outcome); a tracker's Apple Health section; the Apple Health review
@@ -1130,9 +1158,9 @@ Things the research could not confirm without Xcode. Each spec's
     stack. Both are fixed and tested; nesting now stops at 64 levels
     everywhere a text is read (`TrackerJSON.maxDepth`). Verified: 339 tests,
     no warnings, every lexicon covered by a lens.
-    One name differs from the specs until 20 is built: a tracker's Health
-    link is read as `healthRaw` (the plain object), because `HealthLink` is
-    20's type.
+    A tracker's Health link was read as `healthRaw` (the plain object)
+    until K2.10a added `HealthLink` and `TrackerValue.health`; `healthRaw`
+    still works.
   - The three Phase 1 items verified on their own but could not push: each
     merge with this branch conflicted in docs that two items had both added
     to. They were merged by hand afterwards, and the merged tree was
@@ -1197,7 +1225,51 @@ Things the research could not confirm without Xcode. Each spec's
     shares `AppLinks`' IDNA limit: for a host a browser's IDNA step
     refuses, the web answers `/` and the port answers that address's path,
     which is still a path in this app.
-  - Twice this day a usage limit stopped every lane mid-unit. A stopped
+  - **2b** (K2.2). The reviews found that a habit streak counted the day
+    after a skipped day twice in the four zones that once skipped a whole
+    day (Apia, Fakaofo, Kiritimati, Kwajalein), because the walk back
+    compared moments, not period keys; that the goal-words test compared a
+    whole line loosely whenever it worded a date, so a wrong decimal point
+    passed (only the date's own words are loose now); and that
+    `goalWords(_:goal:)` read a bare `nil` as "use the stored goal" where
+    the JS null means no goal. A goal status or a pace can hold NaN (a date
+    that is no date), which is not equal to itself and would make SwiftUI
+    see a change on every pass: `GoalStatus`, `TargetPace` and
+    `ProjectPaceResult` now write their equality out with NaN equal to
+    NaN, and `jsInt(saturating:)` is the reader for a figure that becomes
+    an `Int` (`Int(_:)` traps on NaN and the infinities). The JS idioms
+    the engine needed (`Number(x) || 0`, `>=` on strings, `===`) are in
+    `Util/Core/JSIdioms.swift` for every later unit.
+  - **2e** (K2.5 to K2.7). The leaves and the catalogues of 05, built
+    while 2w landed beside it: the fixer merged this branch, dropped 2e's
+    stand-ins for the toast types and moved `ConnectionPreview` (with
+    `SampleFields`) to `Services/ConnectionService.swift`. The reviews
+    found Quick Log compared tracker addresses through a `Set<String>`,
+    which reads two spellings of one text as the same address where the
+    web compares them exactly (and, once the fixture rows were compared as
+    written, a second bug of the same kind in `moveChildTo`); and that a
+    delete toast with no Undo was handed no lifetime, which `ToastCenter`
+    reads as "stays". The ten name patterns that pick a tracker's glyph no
+    longer go through `NSRegularExpression`: the reviewer measured ICU
+    differing from JS in `(?i)`, `\s` and `\b`, and nothing on Linux can
+    vouch for Apple's ICU, so they are matched by a small hand-written
+    matcher that agrees with V8. 05's spec parser (2i) is told the same.
+    A connected tracker's day whose sum is past `Int` is left out, where
+    the JS keeps a number no PDS would take.
+  - **K2.10a**. The Health model and gate, from the spec's tables (the web
+    has no Health feature, so the tests are 25 §9.6's vector rows and a
+    reviewer that tries to break each rule the spec states). The reviews
+    found that a mindful-session or workout link whose stored
+    `aggregation` the app cannot read was taken as having none, which let
+    the save gate pass where the spec's fail-safe says it holds; that Water
+    was offered for a whole-cups counter, a unit 25 §5.2 says cannot map;
+    and that nothing turned a link's stored `unit` (record data anyone can
+    write) into a catalogued one, which on a device would have handed an
+    unchecked string to `HKUnit`. 25 §5.1 and §5.2 disagree about a
+    tracker whose unit cannot map, so 25 §12 now holds it as an owner
+    question; its default is §5.1's (no Apple Health section).
+  - Three times this day a usage limit stopped every lane mid-unit, the
+    third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
     changes in the worktree, and the brief now tells the next one to read
     that diff and re-check every finding.
