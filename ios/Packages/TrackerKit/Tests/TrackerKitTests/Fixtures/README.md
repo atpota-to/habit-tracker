@@ -15,7 +15,7 @@ Run it after any change under `lexicons/`, `src/constants/`, `src/utils/`
 or `scripts/preview/`, to the fixture at the top of
 `scripts/check-tracker-models.mjs`, to a primitive under `src/ui/`, to the
 shell's pure modules under `src/app/` (with `src/screens/auth/authWords.js`
-and `src/config/pdsHosts.js`), or to
+and `src/config/pdsHosts.js`), to `oauth-client-backend.js`, or to
 `src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
@@ -396,3 +396,32 @@ exports `build(name, { load, fail, times, seed })` for it, which draws
 `times` as many rows from seeds moved on by `seed` and writes nothing; a
 script outside the repository writes its answer as
 `js-callback-query.json` into a scratch folder.
+
+## The backend client, step by step (`js-bff-client.json`)
+
+Written by `ios/Tools/trackerkit-data/bff.mjs` for `Net/BFF/BFFClient.swift`
+(03 §5.1, §5.2, unit 3a): the web's own
+`oauth-client-backend.js#BackendOAuthClient`, bundled with its backend
+address set and run over a fake window, `localStorage`, `navigator` and
+`fetch`. Every scenario is one client and a list of calls; 03 §5.2's rows
+come first, then every answer of every endpoint (03 §2.4) and the ways
+between the states, then scenarios drawn from a seeded generator.
+Zone-free, and nothing in it depends on the clock. Left out, and the
+exporter stops if one slips in: what the port does differently on purpose
+(an upload with no session, which the web sends as `Bearer null`), answers
+no backend sends and the port reads without the odd key (a `code` that is
+not text or is a name every JS object has, an `error` that is not text, a
+session's `user` with no `did`, a body that is the JSON `null`), and two
+calls at once other than two `revalidate()`s (the port drops an answer
+about a token the client no longer holds; `BFFClient.swift` says why).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-bff-client.json` | `backend`, `origin`; `timeout`, the seconds the session check may take; `scenarios`, each `name`, `storage` (localStorage before the client is made), `online: false` where `navigator.onLine` is false, `backend: false` where `VITE_BACKEND_URL` is not set, and `steps`. A step: `do` (`initialize`, `callback`, `revalidate`, `revalidateTwice`, `proxy`, `readSpace`, `upload`, `signOut`, `net`) and the call's arguments (`query`, the trip's parameters a `callback` came back with; `method`, `nsid`, `params` as `[name, value]` pairs, `body`, `atprotoProxy`; `space`, `collections`, `dids`; `bytes`, `encoding`; `online`); `answers`, what `fetch` answered in the order the requests took them (`{ status, body }` with the body as text, or `{ throws: true }`); `requests` (`method`, `url`, `headers`, `body` as text, `timeout` in seconds when it carried an abort signal); `background: true` when the last request is the session check a proxy call started and did not wait for; `result` (`authenticated`, `session`, `offline` of a launch; a status; `{ ok, value }`; or `{ threw: { message, code, status } }`, `{ threw: { network: true } }` for a request with no answer); `emitted`, each status the listener was handed; `state` (`token`, `did`, `session`, `spaces`, `authError`, `offline`, `needsSignIn`, `reason`) and `storage` (`active`, `tokens` and `profiles` by DID), each only when the step changed it. In `state`, `result` and `emitted` a key is absent where the JS has null, undefined or false. `logins`: `handle`, `callback` and `url`, `${backend}/oauth/login` as `signIn()` builds one (`new URL`, `searchParams.set`), with the native callback where the web puts its page and nonce. | `BFFClientTests` (`BFFClientTests+Differential.swift`) |
+
+**A larger run.** The suite reads the file from the folder
+`TRACKERKIT_BFF_FIXTURES` names, when it is set. `bff.mjs` exports
+`build(name, { fail, times, seed })` for it, which draws `times` as many
+scenarios from a seed moved on by `seed` and writes nothing; a script
+outside the repository writes its answer as `js-bff-client.json` into a
+scratch folder.

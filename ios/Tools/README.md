@@ -82,6 +82,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 | `trackerkit-data/callback.mjs` | `js-callback-query.json`: `oauth-client-backend.js#readCallbackQuery` over searches and whole addresses, with `CALLBACK_PARAMS` (the sign-in trip's parameters, 03 §5.16) |
+| `trackerkit-data/bff.mjs` | `js-bff-client.json`: `oauth-client-backend.js#BackendOAuthClient` run step by step over a fake window, storage, navigator and fetch: each call's requests, answer, state, saved keys and reported statuses (03 §5.1, §5.2), and the login address as `signIn()` writes one |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -193,6 +194,28 @@ its own rows) and at an address the URL parser respells outside its query,
 so every row is one a browser and the Swift port agree to be asked about.
 It exports `build(name, { load, fail, times, seed })` for a comparison too
 large to commit (`CallbackQueryTests` says how it reads one).
+
+`bff.mjs` runs the web's backend client itself. It bundles
+`oauth-client-backend.js` with esbuild, twice: with `VITE_BACKEND_URL` set
+and with it empty (as `scripts/check-shell.mjs` bundles it; the
+constructor reads `import.meta.env`, which Node does not have). Each
+scenario is one client with `localStorage` seeded (the tokens, the
+pointer, the profile cache) and `window`, `navigator`, `fetch` and
+`setTimeout` stood in for while it runs; `fetch` answers from the step's
+list, or from a seeded draw by the path asked for, and keeps each request.
+A step is one call (`initialize`, back from a sign-in with a nonce the
+browser holds, `revalidate` once or twice at once, `proxyCall`,
+`readSpace`, `agent.uploadBlob`, `signOut`), written with what it sent,
+what it answered, the client's fields, the three kinds of saved key and
+every status its listener was handed, once the session check a proxy call
+may start without waiting for has ended. The module's header lists what it
+leaves out and stops at: the calls and answers where the port differs on
+purpose (an upload with no session, a body that is the JSON `null`, a
+`code` every JS object has). It exports `build(name, { fail, times, seed })`
+for a comparison too large to commit (`BFFClientTests+Differential.swift`
+reads one from the folder `TRACKERKIT_BFF_FIXTURES` names). It needs the
+root's `npm install` (esbuild) and nothing else; run the tool after
+changing `oauth-client-backend.js`.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
