@@ -88,6 +88,32 @@ import Testing
         #expect(DateWords(locale: enUS, cal: losAngeles).timeZone == losAngeles.timeZone)
     }
 
+    @Test func aDayBeforeOctober1582IsAGregorianDay() {
+        // A JS date is counted in the Gregorian calendar all the way back, and so are its words. A
+        // formatter left alone turns Julian before 15 October 1582: 1 January 1000 read "Wednesday,
+        // December 27". Each row is Node's answer, en-GB then en-US.
+        func words(_ date: Date, _ template: DateTemplate, _ locale: Locale) -> String {
+            JSCoreFixture.loose(DateWords(locale: locale, cal: london).string(date, template))
+        }
+        let rows: [(Date, DateTemplate, String, String)] = [
+            (london.make(1000, 0, 1, 12), .weekdayDayMonthYear, "Wednesday 1 January 1000", "Wednesday January 1 1000"),
+            (london.make(1000, 0, 1, 12), .monthDayYearShort, "1 Jan 1000", "Jan 1 1000"),
+            (london.make(1000, 0, 1, 12), .weekdayLong, "Wednesday", "Wednesday"),
+            (london.make(100, 2, 1, 12), .weekdayMonthDayYearShort, "Mon 1 Mar 100", "Mon Mar 1 100"),
+            // The ten days the change of calendar skipped are days like any other, and the 15th is where the two counts meet.
+            (london.make(1582, 9, 4, 12), .weekdayDayMonthYear, "Monday 4 October 1582", "Monday October 4 1582"),
+            (london.make(1582, 9, 14, 12), .weekdayDayMonth, "Thursday 14 October", "Thursday October 14"),
+            (london.make(1582, 9, 14, 12), .dayMonthLong, "14 October", "October 14"),
+            (london.make(1582, 9, 15, 12), .weekdayDayMonthYear, "Friday 15 October 1582", "Friday October 15 1582"),
+            // 1400 was a leap year by the Julian count only: its sixtieth day is 1 March.
+            (london.make(1400, 1, 29, 12), .weekdayDayMonthYear, "Saturday 1 March 1400", "Saturday March 1 1400"),
+        ]
+        for (date, template, british, american) in rows {
+            #expect(words(date, template, enGB) == british, "\(template) en-GB")
+            #expect(words(date, template, enUS) == american, "\(template) en-US")
+        }
+    }
+
     /// `Intl.DateTimeFormat` words every date in the Gregorian calendar: V8
     /// moves ICU's change from the Julian calendar (15 October 1582) to the
     /// start of time, and `DateWords` does the same. Left as ICU makes it, a

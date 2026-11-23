@@ -230,11 +230,19 @@ public enum Notifications {
     /// last group, `unknown`, labelled "Earlier".
     ///
     /// "Today", "Yesterday" and "Earlier" are English, as on the web; an
-    /// older day is the locale's long weekday, day and month (`words`). The
-    /// day keys are `cal`'s, so `words` should be in the same zone.
+    /// older day is the long weekday, day and month in the locale of
+    /// `words`. Only that locale is read: a day is worded in `cal`'s zone,
+    /// the one its key was made in, whatever zone `words` was made for, so
+    /// a heading never names another day than its key.
+    ///
+    /// The days come newest first by their keys read as plain text, in
+    /// every locale. That is the web's order for any key of the shape
+    /// YYYY-MM-DD; a year outside 1000...9999 writes a key of another
+    /// length, which the web sorts by the device's locale (06 §2.12).
     public static func groupByDay(_ rows: [NotificationRow], now: Date, cal: JSCalendar, words: DateWords) -> [NotificationDay] {
         let today = cal.dayKey(now)
         let yesterday = cal.dayKey(cal.addingDays(-1, to: now))
+        let words = DateWords(locale: words.locale, cal: cal)
         var order: [String] = []
         var lines: [String: [NotificationLine]] = [:]
         for n in rows {

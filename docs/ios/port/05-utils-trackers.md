@@ -4410,7 +4410,10 @@ header row also goes through `csvCell`. Vectors in section 5.11.
 - `exportDocument(state = {}, now)` (exact key order):
   `exportedAt: now.toISOString(), trackers || [], entriesByTracker || {}, folders, challenges, participations, follows, likes, blocks, dashboards, widgets` (each `|| []`),
   `preferences ?? null, profile ?? null, progress ?? null, referral ?? null, runningTimer ?? null, checkins ?? null, checkinRecords || []`.
-  Device-local check-in times, windows and Later are NOT in it. Swift:
+  Device-local check-in times, windows and Later are NOT in it. A running
+  clock is written as the store holds it, with all four keys, `category`
+  and `note` as `null` when there is none: Swift `state.runningTimer?.json`
+  (02 §3.2), never a map that leaves a nil's key out. Swift:
   `ExportData.document(state:now:) -> JSONObject` then
   `JSONSerialization`/`JSONEncoder` pretty-printed with 2-space indent
   (`JSON.stringify(doc, null, 2)`; Foundation's `.prettyPrinted` uses 2
@@ -7500,6 +7503,11 @@ document; `exportedAt === now.toISOString()`; `blocks.length 2`;
 an empty state → `trackers []`, `entriesByTracker {}`, `preferences null`,
 `runningTimer null`; the JSON never contains `"times":`, `"window":`,
 `"remind":` or `"later":` (device settings stay on the device, D-1).
+A state with a clock running and no category or note (JS-run):
+`exportDocument({ runningTimer: { trackerUri: u, startedAt: '2026-10-18T19:00:00.000Z', category: null, note: null } }, now).runningTimer`
+→ `{ trackerUri: u, startedAt: '2026-10-18T19:00:00.000Z', category: null, note: null }`, all four keys
+(Swift: `StoreSnapshot(runningTimer: RunningClock(trackerUri: u, startedAt: "2026-10-18T19:00:00.000Z"))`);
+with `category: 'Novel'` → `category: 'Novel', note: null`.
 A game CSV: header
 `date,startedAt,endedAt,opponent,result,score,opponentScore,rounds,note`,
 first row `2026-10-17,2026-10-17T19:00:00.000Z,2026-10-17T20:10:00.000Z,Sam,win,21.5,17.5,2,`
@@ -8725,3 +8733,4 @@ the Swift tests.
 - 2026-11-22, §4.2 step 0: the preview variant written as `default` is keyed `artboard` (`fixture.mjs`'s own name for it, and what check-home passes); the 70 `presetFields` outputs go to `Fixtures/preset-fields.json` rather than into `onboarding-presets.json` (they are test data, and that resource ships in the app); a note says what S0.4's tool writes and where its file list is.
 - 2026-11-22, §0 fact 9 and §2.0.4 (K1.1 fixer round 1): "Swift `Character` iteration matches `Intl.Segmenter`" is wrong for stacked consonants: `clampText('ស្រី', 1)` keeps the whole word in JS (one cluster, four code points) and a `Character` cuts it after the joining sign. Node 22 and Chromium (Unicode 17) join consonant + joining sign + consonant in twenty scripts; the Swift 6.4 standard library in six. `JSText.graphemes` writes the rule out with its own tables.
 - 2026-11-22, §2.0.6 (K1.1 fixer round 1): `JSDate.parse` reads two more forms V8 reads, `±HHMM` and a space for the `T`, because `recordLocalDate` parses other apps' timestamps (01 §3.6).
+- 2026-11-23, §2.23 and §5.11 `exportDocument` (unit 2w fixer round 1): the document's `runningTimer` has all four of the clock's keys, `category` and `note` as `null` when there is none, as trackerStore.js holds every clock it makes; the section did not say, and its one vector has no clock running. `RunningClock.json` (02 §3.2, Build corrections) is that object, and a vector with a clock is added. Found in 2w's review: built from the Swift clock's optionals with a map, the export would have lost the two keys.
