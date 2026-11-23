@@ -15,7 +15,9 @@ Run it after any change under `lexicons/`, `src/constants/`, `src/utils/`
 or `scripts/preview/`, to the fixture at the top of
 `scripts/check-tracker-models.mjs`, to a primitive under `src/ui/`, to the
 shell's pure modules under `src/app/` (with `src/screens/auth/authWords.js`
-and `src/config/pdsHosts.js`), or to
+and `src/config/pdsHosts.js`), to the small stores under `src/state/`
+(`toastStore.js`, `syncStore.js`, `celebrationStore.js`, `shareStore.js`,
+`spaceStore.js`), or to
 `src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
@@ -372,3 +374,38 @@ absent. Zone-free.
 | File | What it holds | Read by |
 |---|---|---|
 | `js-value-types.json` | `referrals`: `services/referralService.js`, `xp` (`REFERRAL_XP`), `premiumSchemesAt`, `supporterAt`, `tiers` (`REFERRAL_TIERS`), and for each count `n` of `counts` (below zero, 0 to 30, and far out) `tier` (`referralTier(n)`), `next` (`nextReferralReward(n)`) and `perks` (`referralPerks(n)`). `actors`: an `actor` as Bluesky sends one and `out`, what `bskyService.js#searchActorsTypeahead` (`search`) and `friendsService.js#loadBskyFollows` (`follows`) made of it; `out` is absent for an actor the follow list leaves out (no `did`). The search rows all have a `did` and a `handle`, and no row holds a name or an avatar that is not text: the JS passes those through as they are, which an `ActorSummary` cannot hold. `openChallenges`: `listed`, each `row` of `trackerapp_challenge_records` and the `item` `challengeService.js#loadOpenChallenges` listed for it (`joined` from the count the fake AppView gave: a number, a fraction, an error); `dropped`, rows it did not list, a row with no `record` among them. `clocks`: `steps`, the running clock `state/trackerStore.js` left in its snapshot after each way of making or changing one, in order: `how` (`startClock`, `restoreClock` and `load` begin with no clock running; `setClockCategory` and `setClockNote` change the clock of the step before), the call's `args` (a `load`'s is the timer record another device left on the PDS) and the `clock`, which always has its four keys, `category` and `note` as `null` when there is none; the exporter stops if the state's clock or `exportData.js#exportDocument`'s differs from it. `keys`: `rows`, 44 keys as their UTF-16 code `units`, each with `same`, the rows a `Map` holding it finds it under (itself only), and `startsWith`, the rows it starts with by `String#startsWith`, both as places in the list; the keys are ones Swift's `==` or `hasPrefix` reads otherwise (a composed and a decomposed letter, the Kelvin sign and K, CR before CR LF, part of an emoji) beside the app's own. | 03 §5.12: `SocialServicesTests`; 03 §5.9: `BskyFriendsServiceTests`; 03 §5.11: `ChallengeServiceTests`; `clocks`: `SnapshotTests`; `keys`: `SmallStoresTests` |
+
+## The small stores, step by step (`js-store-leaf-*.json`)
+
+Written by `ios/Tools/trackerkit-data/store-leaf.mjs` for the leaf stores of
+02 §1.17 (`Store/ToastCenter.swift`, `SyncStatus.swift`,
+`CelebrationCenter.swift`, `ShareLedger.swift` and the state half of
+`SpaceStore.swift`): sequences of calls to the web's own store, and what the
+store held or answered after each, so the Swift store is run through the
+same steps and compared at every one. A store is a state machine, so its
+rows are steps, not inputs.
+
+Each store is bundled as it is, with `react` replaced by a
+`useSyncExternalStore` that answers the snapshot (which is how
+`useToasts()` is read outside a component); each sequence has a module of
+its own, since a store's state is its module's. While a sequence runs,
+`setTimeout`, `clearTimeout` and `Date.now` are a clock the exporter moves
+(an `advance` step, in ms: a timer runs when the clock reaches its time, the
+earliest first), and localStorage is a `Map`. The Swift side moves the same
+kind of clock (`Tests/TrackerKitTests/Support/ManualStoreTimers.swift`).
+Every file starts with a list of awkward sequences, the first of them the
+web's own check (`scripts/check-shell.mjs`'s groups, 02 §5.15's and §5.22's
+cases), followed by about a hundred drawn from a seeded generator. An
+argument the JS was not given is a key left out. Zone-free.
+
+The committed files are one helping. `store-leaf.mjs#build` writes as many
+as it is asked for from other seeds; a test reads those from the folder
+`TRACKERKIT_STORE_LEAF_FIXTURES` names (`Store/JSStoreLeafFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-leaf-toasts.json` | `state/toastStore.js`. `actionTTL`: `ACTION_TTL`. `sequences`: `steps` of `do`: `push` (`pushToast(message, type, ttl, action, { dismissible })` with what was given of them: a missing `ttl` is the default and `ttl: null` is no timer; `action` is its label; `id` is the answer and `toast` the `kind` and `dismissible` the list holds for it), `hold` (`holdToast(id, held)`), `dismiss` (`dismissToast(id)`), `advance` (`ms`). `up`: the ids `useToasts()` lists after the step, in order; the exporter stops if `toastShowing` disagrees. Left out: a `ttl` that is NaN, a fraction of a millisecond, or past 2^31 - 1 ms. | 02 §5.22: `SmallStoresTests` |
+| `js-store-leaf-sync.json` | `state/syncStore.js`, loaded as in a browser that is online. `waitMs`: `WAIT_MS`. `sequences`: `steps` of `do`: `set` (`setSync(patch)`, the patch being what the step has of `online`, `pending`, `syncing`) or `advance` (`ms`). `state`: `getSync()` after the step. | 02 §5.22: `SmallStoresTests` |
+| `js-store-leaf-celebration.json` | `state/celebrationStore.js`. `payloads`: the payloads a step and a state name by their place in this list. `sequences`: `steps` of `do`: `celebrate` (`payload`; `id` is the answer), `retract` (`retractCelebration(id)`; the id may be null, or one never given), `clear`, `hold` (`holdCelebrations()`), `release` (`hold`: which of the sequence's holds, counted from 0; one can be released twice). `state`: `getCelebration()` after the step, its `pending` as `{ id, payload }`. Left out: a payload with a key `id`. | 02 §5.22: `SmallStoresTests` |
+| `js-store-leaf-share.json` | `state/shareStore.js`. `dids`, `uris`: the accounts and trackers a step names by their place (the last of each is `""`, for none). `sequences`: `stored`, localStorage before the steps (key to text: nothing, a text that is not JSON, texts the store wrote, with counts at and below zero, flags that are not `true`, and keys it does not know); `steps` of `do`: `bump` (`bumpAndShouldShare(did, uri, every)`, `every` as the 16 hex digits of the double's bits or left out; the answer is `count` and `fire`), `has` (`hasSharedBefore`; the answer is `is`), `mark` (`markSharedBefore`), `fired` (`hasFiredMilestone(did, uri, event)`; `is`), `latch` (`markMilestone`); `left`, localStorage after them. Left out: a stored text the JS throws on, and a count that is not a whole number (`ShareLedger.swift`'s header; `SharingStoreTests` holds the Swift's reading of those). | 02 §5.15: `SharingStoreTests` |
+| `js-store-leaf-spaces.json` | `state/spaceStore.js`, bundled with its private `writeCache` exported as well. `idle`: the state after `resetSpaces`. `rows`: for an account `did` and its cached text `stored` (left out for none: no text, texts that are not JSON, every kind of JSON value, caches the store writes, and ones with keys missing or falsy), `painted`: the state `initSpaces` leaves before its first `await` (the cache painted, the network not yet read); `uris`: `allSpaceUris()` then; `rewritten`: the text `writeCache` writes from that state; `forget`: whether the `resetSpaces` that followed was asked to forget the cache. The exporter stops unless the listener was called once for the paint, not at all for a second `initSpaces` of the same account, and once for the reset, the reset left `idle`, and the cache was kept or removed as asked. `rebinds`: two accounts (`first`, `second`) bound one after the other with no reset between, and the same four answers: what the second cache does not paint is still the first's. Left out: a cache whose `personal`, `groups` or `labelsBySpace` holds what a Swift value cannot (`SpaceStore.swift`; `SpaceStoreTests` holds the Swift's reading of those). | 02 §1.17, §2.23: `SpaceStoreTests` |

@@ -1,0 +1,1674 @@
+{
+  "payloads": [
+    {
+      "title": "Goal reached · Stretch",
+      "kind": "goal"
+    },
+    {
+      "title": "Goal reached · Water",
+      "kind": "goal"
+    },
+    {
+      "title": "Project complete",
+      "kind": "project"
+    },
+    {
+      "title": "30 days · Run",
+      "kind": "streak"
+    },
+    {
+      "title": "",
+      "kind": "goal"
+    },
+    {}
+  ],
+  "sequences": [
+    {
+      "name": "check-shell: retractCelebration",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"retract","id":3,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":2}}
+      ]
+    },
+    {
+      "name": "during a hold only the last one waits",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "holds nest: the last release says it",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "a hold keeps what was pending before it",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "taking back the one before the last",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "taking back the pending one during a hold",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "an id never given, and none",
+      "steps": [
+        {"do":"retract","id":null,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":99,"state":{"pending":null,"held":false,"retracted":99}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":0}},
+        {"do":"retract","id":null,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":0}},
+        {"do":"retract","id":99,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":99}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":99}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "clearing with nothing pending",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 1",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":1}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 2",
+      "steps": [
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":5},"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 3",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":{"id":2,"payload":2},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":{"id":3,"payload":2},"held":false,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 4",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":3},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":3,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 5",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 6",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":1},"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":2},"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 7",
+      "steps": [
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"retract","id":3,"state":{"pending":{"id":1,"payload":4},"held":true,"retracted":3}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":{"id":1,"payload":4},"held":true,"retracted":3}},
+        {"do":"celebrate","payload":5,"id":3,"state":{"pending":{"id":1,"payload":4},"held":true,"retracted":3}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":4},"held":true,"retracted":3}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":4},"held":true,"retracted":3}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":3}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":3}},
+        {"do":"celebrate","payload":3,"id":4,"state":{"pending":null,"held":true,"retracted":3}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":3}}
+      ]
+    },
+    {
+      "name": "drawn 8",
+      "steps": [
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 9",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":{"id":2,"payload":3},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":3},"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 10",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":3,"state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":4,"state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":5,"state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"release","hold":3,"state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 11",
+      "steps": [
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":5},"held":true,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":{"id":2,"payload":5},"held":true,"retracted":0}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":5},"held":true,"retracted":0}},
+        {"do":"release","hold":1,"state":{"pending":{"id":2,"payload":5},"held":true,"retracted":0}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":5},"held":true,"retracted":0}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":5},"held":true,"retracted":0}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 12",
+      "steps": [
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":3,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":4,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":5,"state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 13",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":{"id":2,"payload":0},"held":false,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":{"id":2,"payload":0},"held":false,"retracted":0}},
+        {"do":"retract","id":1,"state":{"pending":{"id":2,"payload":0},"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":0},"held":true,"retracted":1}},
+        {"do":"celebrate","payload":1,"id":3,"state":{"pending":{"id":2,"payload":0},"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 14",
+      "steps": [
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":3,"state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":1},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":3,"payload":1},"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 15",
+      "steps": [
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":5},"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":{"id":2,"payload":5},"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 16",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":{"id":2,"payload":3},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":3,"payload":0},"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 17",
+      "steps": [
+        {"do":"retract","id":null,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":{"id":2,"payload":3},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 18",
+      "steps": [
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":1}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":3,"id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":1,"id":4,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 19",
+      "steps": [
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":{"id":2,"payload":2},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":{"id":3,"payload":2},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":3,"payload":2},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":4,"state":{"pending":{"id":3,"payload":2},"held":true,"retracted":null}},
+        {"do":"retract","id":3,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":4,"payload":2},"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 20",
+      "steps": [
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 21",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":2}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 22",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 23",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 24",
+      "steps": [
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 25",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 26",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"retract","id":null,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 27",
+      "steps": [
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":{"id":2,"payload":0},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":{"id":3,"payload":2},"held":false,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":{"id":3,"payload":2},"held":false,"retracted":2}},
+        {"do":"retract","id":null,"state":{"pending":{"id":3,"payload":2},"held":false,"retracted":2}},
+        {"do":"celebrate","payload":2,"id":4,"state":{"pending":{"id":4,"payload":2},"held":false,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 28",
+      "steps": [
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 29",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":2,"state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 30",
+      "steps": [
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":3,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":4,"state":{"pending":{"id":4,"payload":5},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"retract","id":4,"state":{"pending":null,"held":false,"retracted":4}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":4}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":4}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":4}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":4}}
+      ]
+    },
+    {
+      "name": "drawn 31",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 32",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":null,"held":true,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 33",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 34",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":3,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":0}},
+        {"do":"celebrate","payload":3,"id":4,"state":{"pending":{"id":4,"payload":3},"held":false,"retracted":0}},
+        {"do":"retract","id":5,"state":{"pending":{"id":4,"payload":3},"held":false,"retracted":5}},
+        {"do":"celebrate","payload":4,"id":5,"state":{"pending":{"id":5,"payload":4},"held":false,"retracted":5}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":5}}
+      ]
+    },
+    {
+      "name": "drawn 35",
+      "steps": [
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":5},"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":2},"held":false,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":{"id":3,"payload":2},"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":3,"payload":2},"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":3,"payload":2},"held":true,"retracted":1}},
+        {"do":"celebrate","payload":1,"id":4,"state":{"pending":{"id":3,"payload":2},"held":true,"retracted":1}},
+        {"do":"celebrate","payload":3,"id":5,"state":{"pending":{"id":3,"payload":2},"held":true,"retracted":1}},
+        {"do":"celebrate","payload":4,"id":6,"state":{"pending":{"id":3,"payload":2},"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 36",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":2}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"celebrate","payload":3,"id":3,"state":{"pending":null,"held":true,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 37",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":3,"state":{"pending":{"id":3,"payload":1},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":4,"state":{"pending":{"id":4,"payload":1},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":5,"state":{"pending":{"id":5,"payload":1},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":6,"state":{"pending":{"id":6,"payload":3},"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 38",
+      "steps": [
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":{"id":2,"payload":0},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":3,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":3},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 39",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":3,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":4,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":5,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":7,"state":{"pending":null,"held":true,"retracted":7}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":7}},
+        {"do":"celebrate","payload":5,"id":6,"state":{"pending":null,"held":true,"retracted":7}}
+      ]
+    },
+    {
+      "name": "drawn 40",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 41",
+      "steps": [
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":3,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":4,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":5,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 42",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 43",
+      "steps": [
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":{"id":2,"payload":3},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":3},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":3,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 44",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":5,"id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 45",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"retract","id":3,"state":{"pending":null,"held":true,"retracted":3}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":3}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 46",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":0}},
+        {"do":"celebrate","payload":5,"id":3,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":0}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 47",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 48",
+      "steps": [
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 49",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":1,"id":4,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 50",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":{"id":2,"payload":2},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":3,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":null}},
+        {"do":"retract","id":3,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":4,"state":{"pending":{"id":4,"payload":5},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":{"id":4,"payload":5},"held":false,"retracted":1}},
+        {"do":"retract","id":2,"state":{"pending":{"id":4,"payload":5},"held":false,"retracted":2}},
+        {"do":"release","hold":0,"state":{"pending":{"id":4,"payload":5},"held":false,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 51",
+      "steps": [
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 52",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":0}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":0}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 53",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":3,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 54",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 55",
+      "steps": [
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":2}},
+        {"do":"retract","id":3,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":3}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":5},"held":true,"retracted":3}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":3}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":null,"held":true,"retracted":3}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":3}}
+      ]
+    },
+    {
+      "name": "drawn 56",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"celebrate","payload":4,"id":3,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"celebrate","payload":3,"id":4,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"release","hold":2,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"release","hold":1,"state":{"pending":{"id":4,"payload":3},"held":false,"retracted":2}},
+        {"do":"hold","state":{"pending":{"id":4,"payload":3},"held":true,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 57",
+      "steps": [
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":0}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":0}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 58",
+      "steps": [
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":3,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":3,"payload":5},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":5},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":4,"state":{"pending":{"id":4,"payload":3},"held":false,"retracted":null}},
+        {"do":"retract","id":4,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":4,"state":{"pending":null,"held":true,"retracted":4}}
+      ]
+    },
+    {
+      "name": "drawn 59",
+      "steps": [
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 60",
+      "steps": [
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":{"id":2,"payload":0},"held":false,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":{"id":3,"payload":2},"held":false,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 61",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":{"id":3,"payload":2},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":4,"state":{"pending":{"id":4,"payload":4},"held":false,"retracted":null}},
+        {"do":"retract","id":3,"state":{"pending":{"id":4,"payload":4},"held":false,"retracted":3}},
+        {"do":"hold","state":{"pending":{"id":4,"payload":4},"held":true,"retracted":3}}
+      ]
+    },
+    {
+      "name": "drawn 62",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":1,"id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":1},"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 63",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 64",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 65",
+      "steps": [
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":0}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":{"id":2,"payload":0},"held":false,"retracted":0}},
+        {"do":"celebrate","payload":1,"id":3,"state":{"pending":{"id":3,"payload":1},"held":false,"retracted":0}},
+        {"do":"retract","id":null,"state":{"pending":{"id":3,"payload":1},"held":false,"retracted":0}},
+        {"do":"retract","id":5,"state":{"pending":{"id":3,"payload":1},"held":false,"retracted":5}},
+        {"do":"hold","state":{"pending":{"id":3,"payload":1},"held":true,"retracted":5}},
+        {"do":"celebrate","payload":3,"id":4,"state":{"pending":{"id":3,"payload":1},"held":true,"retracted":5}},
+        {"do":"celebrate","payload":5,"id":5,"state":{"pending":{"id":3,"payload":1},"held":true,"retracted":5}},
+        {"do":"retract","id":4,"state":{"pending":{"id":3,"payload":1},"held":true,"retracted":4}},
+        {"do":"retract","id":4,"state":{"pending":{"id":3,"payload":1},"held":true,"retracted":4}},
+        {"do":"celebrate","payload":5,"id":6,"state":{"pending":{"id":3,"payload":1},"held":true,"retracted":4}}
+      ]
+    },
+    {
+      "name": "drawn 66",
+      "steps": [
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":4,"state":{"pending":{"id":4,"payload":1},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 67",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":5},"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 68",
+      "steps": [
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 69",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":0}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 70",
+      "steps": [
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":4,"state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":4,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 71",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":3,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":4,"state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 72",
+      "steps": [
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":4,"state":{"pending":{"id":4,"payload":5},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":4,"payload":5},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":4,"payload":5},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":5,"state":{"pending":{"id":5,"payload":2},"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 73",
+      "steps": [
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":{"id":2,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":3,"payload":0},"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 74",
+      "steps": [
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":null}},
+        {"do":"retract","id":3,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":4,"state":{"pending":{"id":4,"payload":3},"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 75",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 76",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":{"id":1,"payload":0},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":2},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":4,"state":{"pending":{"id":4,"payload":3},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":{"id":4,"payload":3},"held":false,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":4,"payload":3},"held":false,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"celebrate","payload":5,"id":5,"state":{"pending":{"id":5,"payload":5},"held":false,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":5,"payload":5},"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 77",
+      "steps": [
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":2}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":2}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":2}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":2}},
+        {"do":"retract","id":1,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":4,"state":{"pending":{"id":4,"payload":2},"held":false,"retracted":1}},
+        {"do":"retract","id":3,"state":{"pending":{"id":4,"payload":2},"held":false,"retracted":3}},
+        {"do":"retract","id":2,"state":{"pending":{"id":4,"payload":2},"held":false,"retracted":2}},
+        {"do":"hold","state":{"pending":{"id":4,"payload":2},"held":true,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 78",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":3,"state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":4,"state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 79",
+      "steps": [
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":1},"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":4,"state":{"pending":{"id":4,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":5,"state":{"pending":{"id":5,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":6,"state":{"pending":{"id":6,"payload":2},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":6,"payload":2},"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 80",
+      "steps": [
+        {"do":"retract","id":null,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 81",
+      "steps": [
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":{"id":1,"payload":0},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":{"id":2,"payload":3},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 82",
+      "steps": [
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":{"id":2,"payload":3},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":{"id":2,"payload":3},"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":3},"held":true,"retracted":1}},
+        {"do":"celebrate","payload":1,"id":3,"state":{"pending":{"id":2,"payload":3},"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":1},"held":false,"retracted":1}},
+        {"do":"celebrate","payload":3,"id":4,"state":{"pending":{"id":4,"payload":3},"held":false,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":5,"state":{"pending":{"id":5,"payload":0},"held":false,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":5,"payload":0},"held":false,"retracted":1}},
+        {"do":"celebrate","payload":4,"id":6,"state":{"pending":{"id":6,"payload":4},"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":6,"payload":4},"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 83",
+      "steps": [
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":4,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":4,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 84",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 85",
+      "steps": [
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 86",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":1,"id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 87",
+      "steps": [
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 88",
+      "steps": [
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":3},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":1},"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":1,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":3,"payload":0},"held":true,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":4,"state":{"pending":{"id":3,"payload":0},"held":true,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":5,"state":{"pending":{"id":3,"payload":0},"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":0},"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 89",
+      "steps": [
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":4},"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":{"id":2,"payload":2},"held":false,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":3,"state":{"pending":{"id":3,"payload":3},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":{"id":3,"payload":3},"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":3,"payload":3},"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 90",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 91",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":{"id":2,"payload":2},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":2},"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":2,"payload":2},"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":3,"state":{"pending":{"id":2,"payload":2},"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 92",
+      "steps": [
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":{"id":2,"payload":0},"held":false,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":1}},
+        {"do":"release","hold":1,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":0},"held":false,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 93",
+      "steps": [
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":2},"held":false,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 94",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":1,"state":{"pending":{"id":1,"payload":4},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 95",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":3},"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 96",
+      "steps": [
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 97",
+      "steps": [
+        {"do":"retract","id":1,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":1}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":1},"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":0,"id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":4,"state":{"pending":null,"held":true,"retracted":4}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":4}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":3,"id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"celebrate","payload":4,"id":4,"state":{"pending":null,"held":true,"retracted":2}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 98",
+      "steps": [
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":5},"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 99",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":1,"state":{"pending":{"id":1,"payload":3},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":3},"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":1,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":1}},
+        {"do":"celebrate","payload":4,"id":3,"state":{"pending":{"id":3,"payload":4},"held":false,"retracted":1}},
+        {"do":"retract","id":2,"state":{"pending":{"id":3,"payload":4},"held":false,"retracted":2}},
+        {"do":"retract","id":null,"state":{"pending":{"id":3,"payload":4},"held":false,"retracted":2}}
+      ]
+    },
+    {
+      "name": "drawn 100",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":1}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 101",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":null}},
+        {"do":"retract","id":4,"state":{"pending":{"id":2,"payload":5},"held":false,"retracted":4}},
+        {"do":"celebrate","payload":1,"id":3,"state":{"pending":{"id":3,"payload":1},"held":false,"retracted":4}},
+        {"do":"celebrate","payload":2,"id":4,"state":{"pending":{"id":4,"payload":2},"held":false,"retracted":4}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":4}},
+        {"do":"celebrate","payload":2,"id":5,"state":{"pending":{"id":5,"payload":2},"held":false,"retracted":4}},
+        {"do":"celebrate","payload":1,"id":6,"state":{"pending":{"id":6,"payload":1},"held":false,"retracted":4}},
+        {"do":"retract","id":4,"state":{"pending":{"id":6,"payload":1},"held":false,"retracted":4}},
+        {"do":"retract","id":6,"state":{"pending":null,"held":false,"retracted":4}}
+      ]
+    },
+    {
+      "name": "drawn 102",
+      "steps": [
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"retract","id":3,"state":{"pending":{"id":1,"payload":2},"held":true,"retracted":3}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":3}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":3}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":3}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":3}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":1,"payload":2},"held":true,"retracted":3}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":3}},
+        {"do":"release","hold":1,"state":{"pending":null,"held":true,"retracted":3}}
+      ]
+    },
+    {
+      "name": "drawn 103",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":4,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":2,"payload":4},"held":false,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":3,"state":{"pending":{"id":3,"payload":1},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":3,"payload":1},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 104",
+      "steps": [
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":null,"held":true,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 105",
+      "steps": [
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":0}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":5},"held":true,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":5},"held":false,"retracted":0}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":0}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 106",
+      "steps": [
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"celebrate","payload":5,"id":3,"state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":1,"id":4,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"retract","id":4,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 107",
+      "steps": [
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"release","hold":1,"state":{"pending":{"id":1,"payload":2},"held":true,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"release","hold":0,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"celebrate","payload":3,"id":2,"state":{"pending":{"id":2,"payload":3},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}}
+      ]
+    },
+    {
+      "name": "drawn 108",
+      "steps": [
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":0,"state":{"pending":null,"held":false,"retracted":0}},
+        {"do":"celebrate","payload":1,"id":1,"state":{"pending":{"id":1,"payload":1},"held":false,"retracted":0}},
+        {"do":"hold","state":{"pending":{"id":1,"payload":1},"held":true,"retracted":0}},
+        {"do":"celebrate","payload":5,"id":2,"state":{"pending":{"id":1,"payload":1},"held":true,"retracted":0}},
+        {"do":"celebrate","payload":0,"id":3,"state":{"pending":{"id":1,"payload":1},"held":true,"retracted":0}},
+        {"do":"celebrate","payload":4,"id":4,"state":{"pending":{"id":1,"payload":1},"held":true,"retracted":0}},
+        {"do":"release","hold":0,"state":{"pending":{"id":4,"payload":4},"held":false,"retracted":0}},
+        {"do":"celebrate","payload":0,"id":5,"state":{"pending":{"id":5,"payload":0},"held":false,"retracted":0}}
+      ]
+    },
+    {
+      "name": "drawn 109",
+      "steps": [
+        {"do":"celebrate","payload":2,"id":1,"state":{"pending":{"id":1,"payload":2},"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"clear","state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"retract","id":null,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"celebrate","payload":1,"id":2,"state":{"pending":{"id":2,"payload":1},"held":false,"retracted":null}},
+        {"do":"retract","id":2,"state":{"pending":null,"held":false,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":3,"id":3,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    },
+    {
+      "name": "drawn 110",
+      "steps": [
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"hold","state":{"pending":null,"held":true,"retracted":null}},
+        {"do":"retract","id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":5,"id":1,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"clear","state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":2,"state":{"pending":null,"held":true,"retracted":1}},
+        {"do":"celebrate","payload":2,"id":3,"state":{"pending":null,"held":true,"retracted":1}}
+      ]
+    }
+  ]
+}
