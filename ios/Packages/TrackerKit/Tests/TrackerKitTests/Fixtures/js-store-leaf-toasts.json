@@ -1,0 +1,1676 @@
+{
+  "actionTTL": 8000,
+  "sequences": [
+    {
+      "name": "check-shell: a toast waits while held, and an action buys time",
+      "steps": [
+        {"do":"push","message":"Saved","type":"info","ttl":40,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":90,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":90,"up":[]},
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":40,"action":"Undo","id":2,"toast":{"kind":"info","dismissible":true},"up":[2]},
+        {"do":"advance","ms":90,"up":[2]},
+        {"do":"dismiss","id":2,"up":[]},
+        {"do":"hold","id":2,"held":true,"up":[]},
+        {"do":"hold","id":2,"held":false,"up":[]},
+        {"do":"push","message":"Signed out","type":"info","ttl":0,"id":3,"toast":{"kind":"info","dismissible":true},"up":[3]},
+        {"do":"hold","id":3,"held":true,"up":[3]},
+        {"do":"hold","id":3,"held":false,"up":[3]},
+        {"do":"advance","ms":20,"up":[3]},
+        {"do":"dismiss","id":3,"up":[]}
+      ]
+    },
+    {
+      "name": "the defaults: a plain notice, gone at 3500 ms",
+      "steps": [
+        {"do":"push","message":"Saved","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":3499,"up":[1]},
+        {"do":"advance","ms":1,"up":[]}
+      ]
+    },
+    {
+      "name": "ids count from 1, and a toast with no ttl stays",
+      "steps": [
+        {"do":"push","message":"a","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"b","ttl":null,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"c","ttl":0,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"advance","ms":3500,"up":[2,3]},
+        {"do":"advance","ms":100000,"up":[2,3]},
+        {"do":"dismiss","id":2,"up":[3]},
+        {"do":"dismiss","id":3,"up":[]}
+      ]
+    },
+    {
+      "name": "held, it keeps what it had left",
+      "steps": [
+        {"do":"push","message":"Saved","ttl":100,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":30,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":1000,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":69,"up":[1]},
+        {"do":"advance","ms":1,"up":[]}
+      ]
+    },
+    {
+      "name": "held twice is held once, and so is let go",
+      "steps": [
+        {"do":"push","message":"Saved","ttl":100,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":30,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":10,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":10,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":10,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":59,"up":[1]},
+        {"do":"advance","ms":1,"up":[]}
+      ]
+    },
+    {
+      "name": "held in its last millisecond",
+      "steps": [
+        {"do":"push","message":"Saved","ttl":100,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":99,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":500,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"advance","ms":1,"up":[]}
+      ]
+    },
+    {
+      "name": "held, let go and held again",
+      "steps": [
+        {"do":"push","message":"Saved","ttl":100,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":5,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":5,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":19,"up":[1]},
+        {"do":"advance","ms":1,"up":[]}
+      ]
+    },
+    {
+      "name": "an action buys time only up to 8000 ms",
+      "steps": [
+        {"do":"push","message":"a","ttl":40,"action":"Undo","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"b","ttl":12000,"action":"See it","id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":7999,"up":[1,2]},
+        {"do":"advance","ms":1,"up":[2]},
+        {"do":"advance","ms":3999,"up":[2]},
+        {"do":"advance","ms":1,"up":[]}
+      ]
+    },
+    {
+      "name": "an action with no ttl buys nothing: the toast stays",
+      "steps": [
+        {"do":"push","message":"a","ttl":null,"action":"Undo","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"b","ttl":0,"action":"Undo","id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":100000,"up":[1,2]},
+        {"do":"hold","id":1,"held":true,"up":[1,2]},
+        {"do":"hold","id":1,"held":false,"up":[1,2]},
+        {"do":"advance","ms":100000,"up":[1,2]}
+      ]
+    },
+    {
+      "name": "a ttl below nothing",
+      "steps": [
+        {"do":"push","message":"a","ttl":-5,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"b","ttl":-5,"action":"Undo","id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":0,"up":[2]},
+        {"do":"advance","ms":7999,"up":[2]},
+        {"do":"advance","ms":1,"up":[]}
+      ]
+    },
+    {
+      "name": "a ttl below nothing, held before it goes",
+      "steps": [
+        {"do":"push","message":"a","ttl":-5,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":100,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":0,"up":[]}
+      ]
+    },
+    {
+      "name": "a toast that is not there",
+      "steps": [
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"hold","id":7,"held":false,"up":[]},
+        {"do":"push","message":"a","ttl":40,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":7,"up":[1]},
+        {"do":"hold","id":7,"held":true,"up":[1]},
+        {"do":"advance","ms":40,"up":[]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]}
+      ]
+    },
+    {
+      "name": "dismissed while held",
+      "steps": [
+        {"do":"push","message":"a","ttl":40,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"advance","ms":1000,"up":[]},
+        {"do":"push","message":"b","ttl":40,"id":2,"toast":{"kind":"info","dismissible":true},"up":[2]},
+        {"do":"advance","ms":40,"up":[]}
+      ]
+    },
+    {
+      "name": "each kind, and no close button",
+      "steps": [
+        {"do":"push","message":"a","type":"success","ttl":2500,"id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"push","message":"b","type":"error","id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"c","type":"info","ttl":0,"dismissible":false,"id":3,"toast":{"kind":"info","dismissible":false},"up":[1,2,3]},
+        {"do":"push","message":"d","dismissible":true,"id":4,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4]},
+        {"do":"advance","ms":2500,"up":[2,3,4]},
+        {"do":"advance","ms":1000,"up":[3]}
+      ]
+    },
+    {
+      "name": "two that go in the same millisecond",
+      "steps": [
+        {"do":"push","message":"a","ttl":100,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"b","ttl":100,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":99,"up":[1,2]},
+        {"do":"advance","ms":1,"up":[]}
+      ]
+    },
+    {
+      "name": "the later one first",
+      "steps": [
+        {"do":"push","message":"a","ttl":1000,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":100,"up":[1]},
+        {"do":"push","message":"b","ttl":40,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"advance","ms":859,"up":[1]},
+        {"do":"advance","ms":1,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 1",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","ttl":null,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":12000,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 2",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","ttl":3500,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","action":"See it","dismissible":true,"id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":500,"up":[1,2]},
+        {"do":"advance","ms":4500,"up":[2]},
+        {"do":"hold","id":1,"held":false,"up":[2]},
+        {"do":"advance","ms":90,"up":[2]},
+        {"do":"hold","id":2,"held":false,"up":[2]},
+        {"do":"advance","ms":40,"up":[2]},
+        {"do":"hold","id":2,"held":false,"up":[2]},
+        {"do":"hold","id":1,"held":true,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 3",
+      "steps": [
+        {"do":"push","message":"Saved","type":"info","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","type":"success","ttl":8000,"id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":3,"held":true,"up":[1,2]},
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":8000,"action":"See it","dismissible":false,"id":3,"toast":{"kind":"info","dismissible":false},"up":[1,2,3]},
+        {"do":"hold","id":2,"held":true,"up":[1,2,3]}
+      ]
+    },
+    {
+      "name": "drawn 4",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","action":"See it","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":8000,"dismissible":true,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":20000,"up":[]},
+        {"do":"hold","id":2,"held":false,"up":[]},
+        {"do":"advance","ms":12000,"up":[]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"","type":"info","ttl":40,"id":3,"toast":{"kind":"info","dismissible":true},"up":[3]},
+        {"do":"push","message":"Level 7 · Sapling","type":"success","action":"Undo","id":4,"toast":{"kind":"success","dismissible":true},"up":[3,4]},
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":-5,"dismissible":true,"id":5,"toast":{"kind":"success","dismissible":true},"up":[3,4,5]},
+        {"do":"hold","id":3,"held":false,"up":[3,4,5]},
+        {"do":"hold","id":2,"held":true,"up":[3,4,5]},
+        {"do":"advance","ms":20000,"up":[]},
+        {"do":"advance","ms":4500,"up":[]},
+        {"do":"advance","ms":999,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 5",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","type":"error","ttl":100,"dismissible":true,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"advance","ms":10,"up":[1]},
+        {"do":"advance","ms":3501,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 6",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","ttl":8000,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":3499,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":10,"up":[1]},
+        {"do":"advance","ms":3500,"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","ttl":3500,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":2,"held":true,"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 7",
+      "steps": [
+        {"do":"push","message":"Saved","ttl":1,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"","ttl":2500,"dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[2]},
+        {"do":"hold","id":2,"held":true,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 8",
+      "steps": [
+        {"do":"push","message":"Saved","ttl":1000,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"","type":"success","dismissible":true,"id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","ttl":12000,"dismissible":true,"id":3,"toast":{"kind":"success","dismissible":true},"up":[1,2,3]},
+        {"do":"push","message":"Unblocked @sam.","ttl":3500,"id":4,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4]},
+        {"do":"push","message":"Level 7 · Sapling","type":"error","action":"Undo","id":5,"toast":{"kind":"error","dismissible":true},"up":[1,2,3,4,5]},
+        {"do":"hold","id":5,"held":true,"up":[1,2,3,4,5]},
+        {"do":"hold","id":4,"held":false,"up":[1,2,3,4,5]},
+        {"do":"advance","ms":60,"up":[1,2,3,4,5]}
+      ]
+    },
+    {
+      "name": "drawn 9",
+      "steps": [
+        {"do":"push","message":"Saved","type":"info","ttl":7999,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":500,"up":[1]},
+        {"do":"advance","ms":39,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"advance","ms":0,"up":[]},
+        {"do":"advance","ms":3499,"up":[]},
+        {"do":"advance","ms":3500,"up":[]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":2500,"id":2,"toast":{"kind":"info","dismissible":true},"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 10",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"error","ttl":1000,"dismissible":true,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"push","message":"Signed out","type":"error","ttl":8001,"id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":3499,"up":[2]},
+        {"do":"hold","id":2,"held":false,"up":[2]},
+        {"do":"dismiss","id":1,"up":[2]},
+        {"do":"advance","ms":39,"up":[2]},
+        {"do":"push","message":"Level 7 · Sapling","type":"success","action":"Undo","id":3,"toast":{"kind":"success","dismissible":true},"up":[2,3]}
+      ]
+    },
+    {
+      "name": "drawn 11",
+      "steps": [
+        {"do":"push","message":"","ttl":1,"dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":3500,"action":"See it","id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":1,"held":true,"up":[1,2]},
+        {"do":"hold","id":1,"held":false,"up":[1,2]},
+        {"do":"hold","id":2,"held":true,"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 12",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","ttl":100,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":2500,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"advance","ms":41,"up":[]},
+        {"do":"advance","ms":3501,"up":[]},
+        {"do":"push","message":"Signed out","ttl":0,"action":"See it","id":2,"toast":{"kind":"info","dismissible":true},"up":[2]},
+        {"do":"push","message":"","type":"error","ttl":3500,"id":3,"toast":{"kind":"error","dismissible":true},"up":[2,3]},
+        {"do":"dismiss","id":3,"up":[2]},
+        {"do":"advance","ms":10,"up":[2]},
+        {"do":"push","message":"","type":"error","ttl":6000,"dismissible":true,"id":4,"toast":{"kind":"error","dismissible":true},"up":[2,4]},
+        {"do":"hold","id":1,"held":false,"up":[2,4]},
+        {"do":"advance","ms":8001,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 13",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":3500,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"Signed out","type":"success","ttl":8000,"id":2,"toast":{"kind":"success","dismissible":true},"up":[2]},
+        {"do":"dismiss","id":2,"up":[]},
+        {"do":"dismiss","id":2,"up":[]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"hold","id":2,"held":true,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"hold","id":2,"held":true,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"advance","ms":3500,"up":[]},
+        {"do":"dismiss","id":2,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 14",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"error","id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"push","message":"Unblocked @sam.","ttl":7999,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":1,"held":true,"up":[1,2]},
+        {"do":"advance","ms":100,"up":[1,2]},
+        {"do":"hold","id":2,"held":false,"up":[1,2]},
+        {"do":"push","message":"Unblocked @sam.","type":"error","ttl":2500,"action":"Undo","id":3,"toast":{"kind":"error","dismissible":true},"up":[1,2,3]},
+        {"do":"hold","id":3,"held":true,"up":[1,2,3]},
+        {"do":"push","message":"Level 7 · Sapling","type":"error","ttl":8000,"dismissible":false,"id":4,"toast":{"kind":"error","dismissible":false},"up":[1,2,3,4]},
+        {"do":"hold","id":2,"held":false,"up":[1,2,3,4]},
+        {"do":"advance","ms":20000,"up":[1,3]}
+      ]
+    },
+    {
+      "name": "drawn 15",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","ttl":6000,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":999,"up":[1]},
+        {"do":"advance","ms":90,"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"advance","ms":2500,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"advance","ms":3499,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 16",
+      "steps": [
+        {"do":"push","message":"Signed out","type":"success","action":"See it","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":20000,"up":[1]},
+        {"do":"push","message":"Saved","type":"error","dismissible":true,"id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 17",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"success","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","ttl":40,"dismissible":false,"id":2,"toast":{"kind":"success","dismissible":false},"up":[1,2]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"advance","ms":60,"up":[1]},
+        {"do":"advance","ms":10,"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":0,"action":"See it","id":3,"toast":{"kind":"info","dismissible":true},"up":[1,3]},
+        {"do":"hold","id":1,"held":false,"up":[1,3]}
+      ]
+    },
+    {
+      "name": "drawn 18",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","ttl":-5,"action":"Undo","dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":8001,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":3500,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"Shared to Bluesky","ttl":null,"action":"See it","dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[2]},
+        {"do":"dismiss","id":1,"up":[2]},
+        {"do":"push","message":"Shared to Bluesky","ttl":3500,"id":3,"toast":{"kind":"info","dismissible":true},"up":[2,3]},
+        {"do":"push","message":"","type":"info","ttl":1000,"id":4,"toast":{"kind":"info","dismissible":true},"up":[2,3,4]},
+        {"do":"hold","id":2,"held":true,"up":[2,3,4]}
+      ]
+    },
+    {
+      "name": "drawn 19",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":6000,"action":"Undo","dismissible":false,"id":1,"toast":{"kind":"success","dismissible":false},"up":[1]},
+        {"do":"dismiss","id":0,"up":[1]},
+        {"do":"advance","ms":3499,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":1000,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"push","message":"Saved","type":"error","ttl":7999,"id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":1,"held":false,"up":[1,2]},
+        {"do":"advance","ms":41,"up":[1,2]},
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":1,"action":"See it","dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"advance","ms":4500,"up":[2,3]}
+      ]
+    },
+    {
+      "name": "drawn 20",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"success","dismissible":true,"id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":8001,"up":[]},
+        {"do":"advance","ms":90,"up":[]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":3500,"dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[2]},
+        {"do":"advance","ms":2500,"up":[2]},
+        {"do":"push","message":"Saved","type":"success","ttl":6000,"dismissible":false,"id":3,"toast":{"kind":"success","dismissible":false},"up":[2,3]}
+      ]
+    },
+    {
+      "name": "drawn 21",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"error","ttl":8000,"action":"Undo","dismissible":false,"id":1,"toast":{"kind":"error","dismissible":false},"up":[1]},
+        {"do":"push","message":"","type":"info","ttl":100,"dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[1,2]},
+        {"do":"hold","id":1,"held":true,"up":[1,2]},
+        {"do":"push","message":"Unblocked @sam.","ttl":2500,"dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"push","message":"Unblocked @sam.","ttl":6000,"action":"See it","id":4,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4]},
+        {"do":"advance","ms":500,"up":[1,3,4]},
+        {"do":"hold","id":3,"held":true,"up":[1,3,4]},
+        {"do":"hold","id":1,"held":true,"up":[1,3,4]},
+        {"do":"advance","ms":3501,"up":[1,3,4]},
+        {"do":"advance","ms":100,"up":[1,3,4]},
+        {"do":"advance","ms":10,"up":[1,3,4]}
+      ]
+    },
+    {
+      "name": "drawn 22",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"error","ttl":7999,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"push","message":"","type":"info","ttl":7999,"action":"See it","id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":0,"up":[1,2]},
+        {"do":"advance","ms":40,"up":[1,2]},
+        {"do":"advance","ms":1000,"up":[1,2]},
+        {"do":"hold","id":2,"held":false,"up":[1,2]},
+        {"do":"push","message":"Signed out","type":"error","action":"Undo","dismissible":false,"id":3,"toast":{"kind":"error","dismissible":false},"up":[1,2,3]},
+        {"do":"push","message":"Saved","ttl":0,"action":"See it","id":4,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4]},
+        {"do":"advance","ms":39,"up":[1,2,3,4]},
+        {"do":"advance","ms":41,"up":[1,2,3,4]},
+        {"do":"advance","ms":500,"up":[1,2,3,4]},
+        {"do":"advance","ms":8000,"up":[4]}
+      ]
+    },
+    {
+      "name": "drawn 23",
+      "steps": [
+        {"do":"push","message":"Saved","type":"success","ttl":8001,"dismissible":false,"id":1,"toast":{"kind":"success","dismissible":false},"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":1,"held":true,"up":[1,2]},
+        {"do":"dismiss","id":2,"up":[1]},
+        {"do":"push","message":"Saved","type":"error","ttl":null,"dismissible":false,"id":3,"toast":{"kind":"error","dismissible":false},"up":[1,3]},
+        {"do":"advance","ms":100,"up":[1,3]},
+        {"do":"dismiss","id":1,"up":[3]}
+      ]
+    },
+    {
+      "name": "drawn 24",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":1000,"dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","ttl":-5,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Signed out","type":"success","ttl":8001,"action":"See it","dismissible":true,"id":3,"toast":{"kind":"success","dismissible":true},"up":[1,2,3]},
+        {"do":"hold","id":1,"held":false,"up":[1,2,3]},
+        {"do":"advance","ms":20000,"up":[]},
+        {"do":"advance","ms":10,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 25",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"error","ttl":3500,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"push","message":"","type":"error","ttl":8000,"id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":100,"up":[1,2]},
+        {"do":"advance","ms":60,"up":[1,2]},
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":1,"action":"See it","dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"dismiss","id":2,"up":[1,3]},
+        {"do":"advance","ms":41,"up":[1,3]},
+        {"do":"push","message":"Shared to Bluesky","ttl":null,"dismissible":false,"id":4,"toast":{"kind":"info","dismissible":false},"up":[1,3,4]},
+        {"do":"hold","id":4,"held":true,"up":[1,3,4]}
+      ]
+    },
+    {
+      "name": "drawn 26",
+      "steps": [
+        {"do":"push","message":"","type":"error","ttl":12000,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"push","message":"Unblocked @sam.","type":"error","ttl":100,"id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":12000,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"hold","id":0,"held":true,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 27",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"info","action":"See it","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":7999,"up":[1]},
+        {"do":"advance","ms":90,"up":[]},
+        {"do":"advance","ms":41,"up":[]},
+        {"do":"advance","ms":7999,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"push","message":"Level 7 · Sapling","type":"success","ttl":-5,"action":"Undo","dismissible":true,"id":2,"toast":{"kind":"success","dismissible":true},"up":[2]},
+        {"do":"push","message":"Unblocked @sam.","type":"error","ttl":null,"id":3,"toast":{"kind":"error","dismissible":true},"up":[2,3]},
+        {"do":"push","message":"Unblocked @sam.","id":4,"toast":{"kind":"info","dismissible":true},"up":[2,3,4]},
+        {"do":"push","message":"Level 7 · Sapling","ttl":3500,"action":"Undo","dismissible":false,"id":5,"toast":{"kind":"info","dismissible":false},"up":[2,3,4,5]},
+        {"do":"advance","ms":20000,"up":[3]},
+        {"do":"push","message":"Saved","type":"success","ttl":8001,"dismissible":true,"id":6,"toast":{"kind":"success","dismissible":true},"up":[3,6]},
+        {"do":"hold","id":7,"held":false,"up":[3,6]}
+      ]
+    },
+    {
+      "name": "drawn 28",
+      "steps": [
+        {"do":"push","message":"Saved","type":"info","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":7999,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"advance","ms":41,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 29",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"success","action":"See it","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"advance","ms":20000,"up":[]},
+        {"do":"advance","ms":2500,"up":[]},
+        {"do":"push","message":"Signed out","type":"success","ttl":6000,"id":2,"toast":{"kind":"success","dismissible":true},"up":[2]},
+        {"do":"advance","ms":12000,"up":[]},
+        {"do":"advance","ms":3501,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 30",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":2500,"action":"See it","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"push","message":"Signed out","type":"error","id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":41,"up":[1,2]},
+        {"do":"push","message":"Saved","ttl":6000,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"advance","ms":999,"up":[1,2,3]},
+        {"do":"advance","ms":39,"up":[1,2,3]},
+        {"do":"hold","id":2,"held":true,"up":[1,2,3]},
+        {"do":"hold","id":2,"held":false,"up":[1,2,3]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":3500,"dismissible":false,"id":4,"toast":{"kind":"info","dismissible":false},"up":[1,2,3,4]},
+        {"do":"advance","ms":12000,"up":[]},
+        {"do":"hold","id":2,"held":false,"up":[]},
+        {"do":"advance","ms":3499,"up":[]},
+        {"do":"dismiss","id":3,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 31",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":6000,"dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"advance","ms":999,"up":[]},
+        {"do":"advance","ms":1,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"advance","ms":3501,"up":[]},
+        {"do":"advance","ms":39,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 32",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"error","ttl":3500,"dismissible":false,"id":1,"toast":{"kind":"error","dismissible":false},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"push","message":"","type":"success","ttl":7999,"id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":0,"up":[1,2]},
+        {"do":"hold","id":2,"held":false,"up":[1,2]},
+        {"do":"dismiss","id":1,"up":[2]},
+        {"do":"advance","ms":500,"up":[2]},
+        {"do":"hold","id":1,"held":true,"up":[2]},
+        {"do":"advance","ms":3500,"up":[2]},
+        {"do":"advance","ms":1,"up":[2]},
+        {"do":"hold","id":2,"held":false,"up":[2]},
+        {"do":"push","message":"Saved","type":"error","ttl":6000,"id":3,"toast":{"kind":"error","dismissible":true},"up":[2,3]}
+      ]
+    },
+    {
+      "name": "drawn 33",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","ttl":100,"dismissible":true,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"advance","ms":90,"up":[1]},
+        {"do":"advance","ms":3500,"up":[]},
+        {"do":"advance","ms":3500,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 34",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"success","ttl":12000,"action":"Undo","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"hold","id":2,"held":false,"up":[]},
+        {"do":"advance","ms":4500,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 35",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"info","action":"See it","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"advance","ms":500,"up":[]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"advance","ms":10,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 36",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":100,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","type":"success","ttl":8000,"action":"Undo","id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Signed out","type":"info","ttl":6000,"dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"push","message":"Unblocked @sam.","type":"success","ttl":40,"id":4,"toast":{"kind":"success","dismissible":true},"up":[1,2,3,4]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","dismissible":false,"id":5,"toast":{"kind":"info","dismissible":false},"up":[1,2,3,4,5]},
+        {"do":"dismiss","id":1,"up":[2,3,4,5]},
+        {"do":"push","message":"Level 7 · Sapling","type":"success","ttl":8001,"id":6,"toast":{"kind":"success","dismissible":true},"up":[2,3,4,5,6]},
+        {"do":"hold","id":5,"held":false,"up":[2,3,4,5,6]},
+        {"do":"push","message":"Shared to Bluesky","type":"error","ttl":6000,"id":7,"toast":{"kind":"error","dismissible":true},"up":[2,3,4,5,6,7]},
+        {"do":"push","message":"Saved","ttl":8000,"dismissible":true,"id":8,"toast":{"kind":"info","dismissible":true},"up":[2,3,4,5,6,7,8]}
+      ]
+    },
+    {
+      "name": "drawn 37",
+      "steps": [
+        {"do":"push","message":"Saved","ttl":1000,"action":"See it","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":1,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":4500,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":7999,"up":[]},
+        {"do":"push","message":"Signed out","type":"error","ttl":1,"id":2,"toast":{"kind":"error","dismissible":true},"up":[2]},
+        {"do":"hold","id":1,"held":true,"up":[2]},
+        {"do":"hold","id":2,"held":true,"up":[2]},
+        {"do":"advance","ms":2500,"up":[2]},
+        {"do":"advance","ms":4500,"up":[2]},
+        {"do":"advance","ms":0,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 38",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":3500,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":12000,"up":[]},
+        {"do":"advance","ms":20000,"up":[]},
+        {"do":"push","message":"Shared to Bluesky","type":"info","action":"Undo","id":2,"toast":{"kind":"info","dismissible":true},"up":[2]},
+        {"do":"hold","id":1,"held":true,"up":[2]},
+        {"do":"push","message":"Saved","ttl":40,"dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[2,3]},
+        {"do":"advance","ms":40,"up":[2]},
+        {"do":"push","message":"Level 7 · Sapling","type":"error","ttl":0,"dismissible":false,"id":4,"toast":{"kind":"error","dismissible":false},"up":[2,4]},
+        {"do":"dismiss","id":1,"up":[2,4]},
+        {"do":"advance","ms":1,"up":[2,4]},
+        {"do":"advance","ms":0,"up":[2,4]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","ttl":100,"action":"Undo","id":5,"toast":{"kind":"success","dismissible":true},"up":[2,4,5]},
+        {"do":"push","message":"Shared to Bluesky","type":"error","ttl":3500,"id":6,"toast":{"kind":"error","dismissible":true},"up":[2,4,5,6]},
+        {"do":"dismiss","id":1,"up":[2,4,5,6]}
+      ]
+    },
+    {
+      "name": "drawn 39",
+      "steps": [
+        {"do":"push","message":"","type":"success","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":1000,"action":"See it","id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":2500,"up":[1,2]},
+        {"do":"hold","id":1,"held":false,"up":[1,2]},
+        {"do":"push","message":"Saved","type":"success","ttl":1000,"dismissible":false,"id":3,"toast":{"kind":"success","dismissible":false},"up":[1,2,3]},
+        {"do":"dismiss","id":3,"up":[1,2]},
+        {"do":"hold","id":2,"held":true,"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 40",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":100,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":90,"up":[1]},
+        {"do":"advance","ms":10,"up":[]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":100,"action":"See it","dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[2]},
+        {"do":"advance","ms":0,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 41",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":12000,"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":null,"dismissible":true,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":0,"dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"dismiss","id":2,"up":[1,3]}
+      ]
+    },
+    {
+      "name": "drawn 42",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":1,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":10,"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","type":"success","action":"See it","id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"","type":"info","ttl":3500,"dismissible":false,"id":3,"toast":{"kind":"info","dismissible":false},"up":[1,2,3]},
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":null,"dismissible":false,"id":4,"toast":{"kind":"info","dismissible":false},"up":[1,2,3,4]},
+        {"do":"hold","id":1,"held":false,"up":[1,2,3,4]}
+      ]
+    },
+    {
+      "name": "drawn 43",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":1,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"advance","ms":999,"up":[]},
+        {"do":"advance","ms":1,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 44",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","ttl":40,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"Shared to Bluesky","ttl":6000,"action":"See it","dismissible":true,"id":2,"toast":{"kind":"info","dismissible":true},"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 45",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"error","ttl":8001,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":3500,"dismissible":true,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":500,"up":[1,2]},
+        {"do":"push","message":"Signed out","type":"info","ttl":0,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"advance","ms":20000,"up":[3]},
+        {"do":"advance","ms":1,"up":[3]},
+        {"do":"push","message":"Signed out","type":"info","id":4,"toast":{"kind":"info","dismissible":true},"up":[3,4]},
+        {"do":"advance","ms":1,"up":[3,4]},
+        {"do":"push","message":"Saved","type":"success","action":"Undo","id":5,"toast":{"kind":"success","dismissible":true},"up":[3,4,5]}
+      ]
+    },
+    {
+      "name": "drawn 46",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":6000,"action":"See it","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"advance","ms":500,"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":3500,"action":"Undo","dismissible":true,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":8001,"dismissible":true,"id":3,"toast":{"kind":"success","dismissible":true},"up":[1,2,3]},
+        {"do":"push","message":"Signed out","ttl":12000,"id":4,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4]},
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":2500,"dismissible":false,"id":5,"toast":{"kind":"info","dismissible":false},"up":[1,2,3,4,5]}
+      ]
+    },
+    {
+      "name": "drawn 47",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","action":"See it","dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"advance","ms":39,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"push","message":"Level 7 · Sapling","type":"error","ttl":12000,"id":2,"toast":{"kind":"error","dismissible":true},"up":[2]},
+        {"do":"push","message":"Saved","type":"info","ttl":2500,"dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[2,3]}
+      ]
+    },
+    {
+      "name": "drawn 48",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","type":"success","ttl":6000,"id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":39,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":39,"up":[1]},
+        {"do":"advance","ms":41,"up":[1]}
+      ]
+    },
+    {
+      "name": "drawn 49",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":40,"id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":null,"dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[1,2]},
+        {"do":"advance","ms":8000,"up":[1,2]},
+        {"do":"push","message":"Unblocked @sam.","ttl":8001,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"push","message":"","type":"error","action":"See it","id":4,"toast":{"kind":"error","dismissible":true},"up":[1,2,3,4]},
+        {"do":"advance","ms":0,"up":[1,2,3,4]},
+        {"do":"advance","ms":41,"up":[1,2,3,4]},
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":8000,"action":"See it","id":5,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4,5]},
+        {"do":"hold","id":4,"held":true,"up":[1,2,3,4,5]},
+        {"do":"push","message":"Level 7 · Sapling","ttl":-5,"action":"See it","dismissible":true,"id":6,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4,5,6]},
+        {"do":"hold","id":2,"held":false,"up":[1,2,3,4,5,6]},
+        {"do":"advance","ms":20000,"up":[1,2,4]},
+        {"do":"push","message":"Shared to Bluesky","type":"error","ttl":6000,"action":"Undo","id":7,"toast":{"kind":"error","dismissible":true},"up":[1,2,4,7]}
+      ]
+    },
+    {
+      "name": "drawn 50",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":1,"action":"Undo","dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":90,"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"push","message":"Unblocked @sam.","type":"success","ttl":-5,"id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":2,"held":false,"up":[1,2]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"push","message":"Signed out","type":"info","ttl":40,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,3]},
+        {"do":"advance","ms":3501,"up":[1]},
+        {"do":"push","message":"Saved","type":"error","ttl":-5,"dismissible":true,"id":4,"toast":{"kind":"error","dismissible":true},"up":[1,4]}
+      ]
+    },
+    {
+      "name": "drawn 51",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","ttl":12000,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"advance","ms":8000,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":10,"up":[1]},
+        {"do":"push","message":"","type":"success","ttl":7999,"action":"See it","dismissible":true,"id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":60,"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 52",
+      "steps": [
+        {"do":"push","message":"","ttl":1000,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":500,"up":[1]},
+        {"do":"advance","ms":8001,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"push","message":"Signed out","ttl":6000,"action":"Undo","id":2,"toast":{"kind":"info","dismissible":true},"up":[2]},
+        {"do":"dismiss","id":2,"up":[]},
+        {"do":"advance","ms":0,"up":[]},
+        {"do":"push","message":"Signed out","ttl":1,"action":"Undo","dismissible":false,"id":3,"toast":{"kind":"info","dismissible":false},"up":[3]},
+        {"do":"hold","id":3,"held":true,"up":[3]},
+        {"do":"advance","ms":40,"up":[3]}
+      ]
+    },
+    {
+      "name": "drawn 53",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":12000,"dismissible":true,"id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","ttl":1,"action":"See it","dismissible":true,"id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":999,"up":[1,2]},
+        {"do":"push","message":"Unblocked @sam.","type":"success","ttl":3500,"dismissible":false,"id":3,"toast":{"kind":"success","dismissible":false},"up":[1,2,3]},
+        {"do":"hold","id":3,"held":true,"up":[1,2,3]},
+        {"do":"advance","ms":999,"up":[1,2,3]},
+        {"do":"advance","ms":8001,"up":[1,3]}
+      ]
+    },
+    {
+      "name": "drawn 54",
+      "steps": [
+        {"do":"push","message":"","type":"success","ttl":null,"action":"See it","dismissible":false,"id":1,"toast":{"kind":"success","dismissible":false},"up":[1]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"Unblocked @sam.","type":"error","ttl":12000,"action":"Undo","dismissible":true,"id":2,"toast":{"kind":"error","dismissible":true},"up":[2]},
+        {"do":"hold","id":2,"held":false,"up":[2]},
+        {"do":"hold","id":2,"held":true,"up":[2]},
+        {"do":"advance","ms":1,"up":[2]},
+        {"do":"push","message":"Unblocked @sam.","type":"success","ttl":8001,"action":"Undo","id":3,"toast":{"kind":"success","dismissible":true},"up":[2,3]},
+        {"do":"hold","id":5,"held":true,"up":[2,3]},
+        {"do":"advance","ms":500,"up":[2,3]},
+        {"do":"hold","id":3,"held":false,"up":[2,3]},
+        {"do":"push","message":"Signed out","type":"error","id":4,"toast":{"kind":"error","dismissible":true},"up":[2,3,4]},
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":7999,"id":5,"toast":{"kind":"info","dismissible":true},"up":[2,3,4,5]},
+        {"do":"advance","ms":1000,"up":[2,3,4,5]}
+      ]
+    },
+    {
+      "name": "drawn 55",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"success","ttl":-5,"action":"See it","dismissible":true,"id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"push","message":"Saved","type":"success","ttl":null,"action":"Undo","id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":1,"held":false,"up":[1,2]},
+        {"do":"hold","id":2,"held":false,"up":[1,2]},
+        {"do":"advance","ms":20000,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 56",
+      "steps": [
+        {"do":"push","message":"Signed out","ttl":3500,"action":"See it","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":999,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"advance","ms":12000,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 57",
+      "steps": [
+        {"do":"push","message":"","type":"error","id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":1000,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":8001,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 58",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":null,"action":"See it","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Shared to Bluesky","ttl":7999,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Signed out","ttl":100,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"advance","ms":100,"up":[1,2]},
+        {"do":"hold","id":3,"held":true,"up":[1,2]},
+        {"do":"advance","ms":20000,"up":[1]},
+        {"do":"advance","ms":10,"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":12000,"dismissible":false,"id":4,"toast":{"kind":"info","dismissible":false},"up":[1,4]},
+        {"do":"hold","id":2,"held":true,"up":[1,4]},
+        {"do":"advance","ms":2500,"up":[1,4]},
+        {"do":"advance","ms":2500,"up":[1,4]},
+        {"do":"hold","id":3,"held":true,"up":[1,4]}
+      ]
+    },
+    {
+      "name": "drawn 59",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":-5,"action":"Undo","dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"push","message":"Saved","ttl":8001,"action":"See it","id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":0,"up":[1,2]},
+        {"do":"hold","id":1,"held":false,"up":[1,2]},
+        {"do":"push","message":"Signed out","type":"error","ttl":3500,"dismissible":false,"id":3,"toast":{"kind":"error","dismissible":false},"up":[1,2,3]},
+        {"do":"push","message":"Saved","type":"success","ttl":2500,"id":4,"toast":{"kind":"success","dismissible":true},"up":[1,2,3,4]},
+        {"do":"advance","ms":2500,"up":[1,2,3]},
+        {"do":"advance","ms":90,"up":[1,2,3]},
+        {"do":"push","message":"Level 7 · Sapling","type":"success","ttl":12000,"action":"See it","id":5,"toast":{"kind":"success","dismissible":true},"up":[1,2,3,5]},
+        {"do":"push","message":"","type":"info","ttl":2500,"action":"Undo","dismissible":false,"id":6,"toast":{"kind":"info","dismissible":false},"up":[1,2,3,5,6]}
+      ]
+    },
+    {
+      "name": "drawn 60",
+      "steps": [
+        {"do":"push","message":"","type":"success","ttl":8001,"action":"Undo","dismissible":false,"id":1,"toast":{"kind":"success","dismissible":false},"up":[1]},
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":100,"dismissible":false,"id":2,"toast":{"kind":"success","dismissible":false},"up":[1,2]},
+        {"do":"advance","ms":39,"up":[1,2]},
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":1000,"action":"Undo","id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"advance","ms":90,"up":[1,3]}
+      ]
+    },
+    {
+      "name": "drawn 61",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","type":"success","ttl":2500,"action":"Undo","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"push","message":"Unblocked @sam.","type":"error","ttl":1,"dismissible":true,"id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":0,"up":[1,2]},
+        {"do":"advance","ms":60,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"advance","ms":0,"up":[]},
+        {"do":"dismiss","id":2,"up":[]},
+        {"do":"push","message":"","type":"info","ttl":0,"id":3,"toast":{"kind":"info","dismissible":true},"up":[3]},
+        {"do":"advance","ms":100,"up":[3]},
+        {"do":"advance","ms":2500,"up":[3]},
+        {"do":"advance","ms":60,"up":[3]}
+      ]
+    },
+    {
+      "name": "drawn 62",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":0,"action":"See it","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Saved","dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[1,2]},
+        {"do":"push","message":"Saved","ttl":0,"dismissible":false,"id":3,"toast":{"kind":"info","dismissible":false},"up":[1,2,3]},
+        {"do":"hold","id":3,"held":false,"up":[1,2,3]},
+        {"do":"dismiss","id":1,"up":[2,3]}
+      ]
+    },
+    {
+      "name": "drawn 63",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","ttl":1000,"action":"See it","dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"advance","ms":3500,"up":[1]},
+        {"do":"advance","ms":4500,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 64",
+      "steps": [
+        {"do":"push","message":"","dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":8001,"up":[]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":null,"action":"See it","id":2,"toast":{"kind":"info","dismissible":true},"up":[2]},
+        {"do":"push","message":"","type":"info","ttl":3500,"action":"Undo","dismissible":false,"id":3,"toast":{"kind":"info","dismissible":false},"up":[2,3]},
+        {"do":"dismiss","id":1,"up":[2,3]},
+        {"do":"hold","id":1,"held":true,"up":[2,3]},
+        {"do":"advance","ms":7999,"up":[2,3]},
+        {"do":"dismiss","id":3,"up":[2]},
+        {"do":"advance","ms":100,"up":[2]},
+        {"do":"hold","id":3,"held":true,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 65",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":0,"action":"See it","dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","type":"error","action":"Undo","dismissible":true,"id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"dismiss","id":2,"up":[1]},
+        {"do":"advance","ms":39,"up":[1]},
+        {"do":"advance","ms":3499,"up":[1]},
+        {"do":"hold","id":2,"held":false,"up":[1]},
+        {"do":"hold","id":2,"held":true,"up":[1]},
+        {"do":"push","message":"Signed out","ttl":2500,"dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,3]},
+        {"do":"advance","ms":60,"up":[1,3]}
+      ]
+    },
+    {
+      "name": "drawn 66",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":8000,"action":"See it","dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":2500,"up":[1]},
+        {"do":"advance","ms":60,"up":[1]},
+        {"do":"advance","ms":2500,"up":[1]},
+        {"do":"push","message":"Saved","type":"error","ttl":8000,"dismissible":true,"id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":40,"up":[1,2]},
+        {"do":"hold","id":2,"held":true,"up":[1,2]},
+        {"do":"advance","ms":39,"up":[1,2]},
+        {"do":"dismiss","id":2,"up":[1]},
+        {"do":"advance","ms":3499,"up":[]},
+        {"do":"advance","ms":0,"up":[]},
+        {"do":"hold","id":2,"held":false,"up":[]},
+        {"do":"push","message":"Unblocked @sam.","type":"info","dismissible":false,"id":3,"toast":{"kind":"info","dismissible":false},"up":[3]}
+      ]
+    },
+    {
+      "name": "drawn 67",
+      "steps": [
+        {"do":"push","message":"Signed out","type":"info","ttl":8000,"dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"hold","id":0,"held":true,"up":[]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"push","message":"","ttl":40,"action":"See it","dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 68",
+      "steps": [
+        {"do":"push","message":"Saved","type":"error","id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"advance","ms":100,"up":[1]},
+        {"do":"advance","ms":41,"up":[1]},
+        {"do":"push","message":"Unblocked @sam.","ttl":1000,"action":"See it","dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[1,2]},
+        {"do":"hold","id":2,"held":false,"up":[1,2]},
+        {"do":"push","message":"","ttl":2500,"dismissible":false,"id":3,"toast":{"kind":"info","dismissible":false},"up":[1,2,3]},
+        {"do":"hold","id":3,"held":false,"up":[1,2,3]},
+        {"do":"advance","ms":500,"up":[1,2,3]},
+        {"do":"advance","ms":100,"up":[1,2,3]}
+      ]
+    },
+    {
+      "name": "drawn 69",
+      "steps": [
+        {"do":"push","message":"Saved","action":"Undo","dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"push","message":"","type":"info","ttl":7999,"dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[1,2]},
+        {"do":"advance","ms":100,"up":[1,2]},
+        {"do":"dismiss","id":1,"up":[2]},
+        {"do":"push","message":"Level 7 · Sapling","type":"error","ttl":-5,"id":3,"toast":{"kind":"error","dismissible":true},"up":[2,3]},
+        {"do":"advance","ms":40,"up":[2]},
+        {"do":"dismiss","id":2,"up":[]},
+        {"do":"hold","id":2,"held":true,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 70",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":8001,"action":"Undo","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"advance","ms":60,"up":[1]},
+        {"do":"advance","ms":8001,"up":[1]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"push","message":"Shared to Bluesky","ttl":100,"dismissible":true,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":500,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 71",
+      "steps": [
+        {"do":"push","message":"Saved","type":"success","ttl":12000,"dismissible":true,"id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"push","message":"Saved","ttl":null,"action":"See it","dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[1,2]},
+        {"do":"advance","ms":999,"up":[1,2]},
+        {"do":"push","message":"","id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]}
+      ]
+    },
+    {
+      "name": "drawn 72",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"error","dismissible":false,"id":1,"toast":{"kind":"error","dismissible":false},"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":1,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":2,"held":false,"up":[1,2]},
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":8001,"dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]}
+      ]
+    },
+    {
+      "name": "drawn 73",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","ttl":8000,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"advance","ms":3500,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 74",
+      "steps": [
+        {"do":"push","message":"","ttl":-5,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Saved","type":"error","ttl":8000,"dismissible":false,"id":2,"toast":{"kind":"error","dismissible":false},"up":[1,2]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":7999,"dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"advance","ms":3501,"up":[2,3]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","id":4,"toast":{"kind":"info","dismissible":true},"up":[2,3,4]},
+        {"do":"hold","id":6,"held":false,"up":[2,3,4]}
+      ]
+    },
+    {
+      "name": "drawn 75",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"success","action":"See it","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"advance","ms":4500,"up":[1]},
+        {"do":"advance","ms":8000,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"push","message":"Signed out","type":"success","dismissible":true,"id":2,"toast":{"kind":"success","dismissible":true},"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 76",
+      "steps": [
+        {"do":"push","message":"Signed out","type":"success","ttl":null,"dismissible":false,"id":1,"toast":{"kind":"success","dismissible":false},"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","ttl":-5,"action":"Undo","id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Saved","ttl":null,"action":"See it","dismissible":false,"id":3,"toast":{"kind":"info","dismissible":false},"up":[1,2,3]},
+        {"do":"advance","ms":2500,"up":[1,2,3]},
+        {"do":"dismiss","id":2,"up":[1,3]},
+        {"do":"dismiss","id":1,"up":[3]},
+        {"do":"advance","ms":40,"up":[3]},
+        {"do":"dismiss","id":2,"up":[3]},
+        {"do":"dismiss","id":2,"up":[3]}
+      ]
+    },
+    {
+      "name": "drawn 77",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":1,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":20000,"up":[1]},
+        {"do":"advance","ms":10,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"advance","ms":7999,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"advance","ms":999,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 78",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","ttl":1000,"action":"Undo","id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"push","message":"","type":"error","ttl":7999,"dismissible":false,"id":2,"toast":{"kind":"error","dismissible":false},"up":[1,2]},
+        {"do":"advance","ms":10,"up":[1,2]},
+        {"do":"push","message":"Level 7 · Sapling","type":"success","ttl":6000,"action":"Undo","id":3,"toast":{"kind":"success","dismissible":true},"up":[1,2,3]},
+        {"do":"dismiss","id":3,"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 79",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":8001,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Saved","ttl":null,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":3501,"up":[1,2]},
+        {"do":"advance","ms":8000,"up":[2]},
+        {"do":"push","message":"Signed out","type":"success","ttl":3500,"dismissible":false,"id":3,"toast":{"kind":"success","dismissible":false},"up":[2,3]},
+        {"do":"hold","id":1,"held":true,"up":[2,3]},
+        {"do":"advance","ms":10,"up":[2,3]},
+        {"do":"hold","id":3,"held":true,"up":[2,3]},
+        {"do":"dismiss","id":3,"up":[2]},
+        {"do":"dismiss","id":3,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 80",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"error","id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"advance","ms":7999,"up":[]},
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":6000,"dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[2]},
+        {"do":"hold","id":2,"held":true,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 81",
+      "steps": [
+        {"do":"push","message":"Saved","type":"error","ttl":12000,"dismissible":true,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","ttl":6000,"dismissible":true,"id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":2,"held":false,"up":[1,2]},
+        {"do":"dismiss","id":1,"up":[2]},
+        {"do":"push","message":"Signed out","type":"error","id":3,"toast":{"kind":"error","dismissible":true},"up":[2,3]},
+        {"do":"push","message":"","type":"info","ttl":0,"action":"See it","dismissible":true,"id":4,"toast":{"kind":"info","dismissible":true},"up":[2,3,4]},
+        {"do":"hold","id":3,"held":true,"up":[2,3,4]},
+        {"do":"hold","id":3,"held":false,"up":[2,3,4]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":7999,"action":"See it","dismissible":true,"id":5,"toast":{"kind":"info","dismissible":true},"up":[2,3,4,5]}
+      ]
+    },
+    {
+      "name": "drawn 82",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"advance","ms":1000,"up":[]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":8001,"dismissible":true,"id":2,"toast":{"kind":"info","dismissible":true},"up":[2]},
+        {"do":"advance","ms":39,"up":[2]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":8000,"dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[2,3]}
+      ]
+    },
+    {
+      "name": "drawn 83",
+      "steps": [
+        {"do":"push","message":"Saved","type":"success","ttl":6000,"dismissible":true,"id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":7999,"id":2,"toast":{"kind":"info","dismissible":true},"up":[2]},
+        {"do":"hold","id":2,"held":true,"up":[2]},
+        {"do":"dismiss","id":2,"up":[]},
+        {"do":"advance","ms":3499,"up":[]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"","type":"success","action":"See it","id":3,"toast":{"kind":"success","dismissible":true},"up":[3]}
+      ]
+    },
+    {
+      "name": "drawn 84",
+      "steps": [
+        {"do":"push","message":"Signed out","type":"info","ttl":1,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"push","message":"Unblocked @sam.","type":"success","ttl":6000,"id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":10,"up":[2]},
+        {"do":"advance","ms":12000,"up":[]},
+        {"do":"hold","id":2,"held":false,"up":[]},
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":0,"id":3,"toast":{"kind":"info","dismissible":true},"up":[3]},
+        {"do":"dismiss","id":1,"up":[3]},
+        {"do":"hold","id":1,"held":false,"up":[3]},
+        {"do":"advance","ms":100,"up":[3]}
+      ]
+    },
+    {
+      "name": "drawn 85",
+      "steps": [
+        {"do":"push","message":"Signed out","ttl":100,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"Shared to Bluesky","type":"error","id":2,"toast":{"kind":"error","dismissible":true},"up":[2]},
+        {"do":"advance","ms":8001,"up":[]},
+        {"do":"advance","ms":12000,"up":[]},
+        {"do":"advance","ms":999,"up":[]},
+        {"do":"advance","ms":4500,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 86",
+      "steps": [
+        {"do":"push","message":"","type":"success","ttl":12000,"action":"Undo","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"push","message":"Unblocked @sam.","type":"success","ttl":null,"action":"Undo","dismissible":true,"id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":8000,"up":[1,2]},
+        {"do":"push","message":"Saved","ttl":null,"action":"Undo","dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"advance","ms":1,"up":[1,2,3]},
+        {"do":"advance","ms":3500,"up":[1,2,3]},
+        {"do":"dismiss","id":1,"up":[2,3]},
+        {"do":"advance","ms":8001,"up":[2,3]},
+        {"do":"push","message":"Level 7 · Sapling","type":"error","ttl":40,"id":4,"toast":{"kind":"error","dismissible":true},"up":[2,3,4]},
+        {"do":"push","message":"","ttl":3500,"id":5,"toast":{"kind":"info","dismissible":true},"up":[2,3,4,5]},
+        {"do":"push","message":"Signed out","type":"success","ttl":12000,"dismissible":false,"id":6,"toast":{"kind":"success","dismissible":false},"up":[2,3,4,5,6]},
+        {"do":"advance","ms":8000,"up":[2,3,6]},
+        {"do":"hold","id":6,"held":true,"up":[2,3,6]},
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":40,"action":"Undo","dismissible":false,"id":7,"toast":{"kind":"info","dismissible":false},"up":[2,3,6,7]}
+      ]
+    },
+    {
+      "name": "drawn 87",
+      "steps": [
+        {"do":"push","message":"Signed out","type":"error","ttl":2500,"action":"See it","dismissible":false,"id":1,"toast":{"kind":"error","dismissible":false},"up":[1]},
+        {"do":"advance","ms":90,"up":[1]},
+        {"do":"advance","ms":12000,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"advance","ms":1000,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 88",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","action":"See it","dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"Unblocked @sam.","type":"error","ttl":null,"dismissible":true,"id":2,"toast":{"kind":"error","dismissible":true},"up":[2]},
+        {"do":"advance","ms":60,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 89",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","type":"success","ttl":6000,"id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":20000,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","ttl":1000,"action":"Undo","id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 90",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"info","ttl":40,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":10,"up":[1,2]},
+        {"do":"hold","id":1,"held":false,"up":[1,2]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","ttl":2500,"dismissible":true,"id":3,"toast":{"kind":"success","dismissible":true},"up":[1,2,3]},
+        {"do":"hold","id":1,"held":true,"up":[1,2,3]},
+        {"do":"advance","ms":500,"up":[1,2,3]},
+        {"do":"advance","ms":39,"up":[1,2,3]},
+        {"do":"dismiss","id":2,"up":[1,3]},
+        {"do":"hold","id":2,"held":false,"up":[1,3]},
+        {"do":"push","message":"Shared to Bluesky","ttl":3500,"id":4,"toast":{"kind":"info","dismissible":true},"up":[1,3,4]},
+        {"do":"advance","ms":100,"up":[1,3,4]}
+      ]
+    },
+    {
+      "name": "drawn 91",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":8001,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":3499,"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","ttl":3500,"action":"Undo","dismissible":true,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":3500,"up":[1,2]},
+        {"do":"push","message":"Shared to Bluesky","ttl":0,"action":"See it","id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"push","message":"Saved","type":"info","ttl":0,"id":4,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4]},
+        {"do":"advance","ms":20000,"up":[3,4]},
+        {"do":"hold","id":4,"held":false,"up":[3,4]},
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":null,"id":5,"toast":{"kind":"success","dismissible":true},"up":[3,4,5]}
+      ]
+    },
+    {
+      "name": "drawn 92",
+      "steps": [
+        {"do":"push","message":"Saved","type":"success","dismissible":false,"id":1,"toast":{"kind":"success","dismissible":false},"up":[1]},
+        {"do":"push","message":"Level 7 · Sapling","type":"info","ttl":1000,"dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[1,2]},
+        {"do":"push","message":"Signed out","type":"info","id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"push","message":"Level 7 · Sapling","ttl":0,"dismissible":true,"id":4,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4]},
+        {"do":"push","message":"","type":"info","ttl":3500,"id":5,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4,5]},
+        {"do":"advance","ms":12000,"up":[4]},
+        {"do":"push","message":"Signed out","type":"info","id":6,"toast":{"kind":"info","dismissible":true},"up":[4,6]},
+        {"do":"advance","ms":3500,"up":[4]},
+        {"do":"advance","ms":8001,"up":[4]},
+        {"do":"advance","ms":20000,"up":[4]},
+        {"do":"hold","id":5,"held":false,"up":[4]},
+        {"do":"hold","id":5,"held":true,"up":[4]},
+        {"do":"hold","id":3,"held":true,"up":[4]}
+      ]
+    },
+    {
+      "name": "drawn 93",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","ttl":40,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Saved","type":"error","ttl":1000,"dismissible":true,"id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","action":"Undo","id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"push","message":"Signed out","type":"success","ttl":2500,"id":4,"toast":{"kind":"success","dismissible":true},"up":[1,2,3,4]}
+      ]
+    },
+    {
+      "name": "drawn 94",
+      "steps": [
+        {"do":"push","message":"Signed out","ttl":-5,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":8001,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":3500,"up":[2]},
+        {"do":"dismiss","id":1,"up":[2]},
+        {"do":"dismiss","id":1,"up":[2]},
+        {"do":"advance","ms":1000,"up":[2]},
+        {"do":"advance","ms":7999,"up":[]},
+        {"do":"hold","id":2,"held":true,"up":[]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","ttl":2500,"dismissible":true,"id":3,"toast":{"kind":"success","dismissible":true},"up":[3]},
+        {"do":"advance","ms":100,"up":[3]},
+        {"do":"push","message":"","type":"info","ttl":12000,"dismissible":false,"id":4,"toast":{"kind":"info","dismissible":false},"up":[3,4]},
+        {"do":"dismiss","id":1,"up":[3,4]},
+        {"do":"advance","ms":500,"up":[3,4]},
+        {"do":"push","message":"Saved","type":"error","action":"See it","id":5,"toast":{"kind":"error","dismissible":true},"up":[3,4,5]}
+      ]
+    },
+    {
+      "name": "drawn 95",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","ttl":7999,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"advance","ms":1000,"up":[1]},
+        {"do":"advance","ms":90,"up":[1]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"advance","ms":2500,"up":[1]},
+        {"do":"advance","ms":40,"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"push","message":"Level 7 · Sapling","type":"success","action":"Undo","id":2,"toast":{"kind":"success","dismissible":true},"up":[2]},
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":40,"dismissible":true,"id":3,"toast":{"kind":"success","dismissible":true},"up":[2,3]},
+        {"do":"push","message":"","type":"error","action":"Undo","id":4,"toast":{"kind":"error","dismissible":true},"up":[2,3,4]},
+        {"do":"hold","id":2,"held":true,"up":[2,3,4]},
+        {"do":"advance","ms":7999,"up":[2,4]},
+        {"do":"advance","ms":3500,"up":[2]},
+        {"do":"advance","ms":500,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 96",
+      "steps": [
+        {"do":"push","message":"","type":"info","ttl":null,"action":"Undo","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":0,"action":"Undo","id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Saved","type":"error","ttl":7999,"action":"Undo","dismissible":false,"id":3,"toast":{"kind":"error","dismissible":false},"up":[1,2,3]},
+        {"do":"push","message":"","type":"error","ttl":3500,"action":"Undo","dismissible":false,"id":4,"toast":{"kind":"error","dismissible":false},"up":[1,2,3,4]},
+        {"do":"dismiss","id":4,"up":[1,2,3]},
+        {"do":"advance","ms":10,"up":[1,2,3]},
+        {"do":"push","message":"Saved","type":"success","ttl":7999,"action":"Undo","id":5,"toast":{"kind":"success","dismissible":true},"up":[1,2,3,5]},
+        {"do":"hold","id":3,"held":false,"up":[1,2,3,5]},
+        {"do":"hold","id":4,"held":false,"up":[1,2,3,5]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","ttl":100,"dismissible":true,"id":6,"toast":{"kind":"error","dismissible":true},"up":[1,2,3,5,6]},
+        {"do":"advance","ms":12000,"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 97",
+      "steps": [
+        {"do":"push","message":"","type":"error","ttl":1,"dismissible":true,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"push","message":"","type":"info","ttl":null,"dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[1,2]},
+        {"do":"push","message":"Level 7 · Sapling","type":"error","ttl":1000,"action":"Undo","id":3,"toast":{"kind":"error","dismissible":true},"up":[1,2,3]},
+        {"do":"dismiss","id":1,"up":[2,3]},
+        {"do":"hold","id":1,"held":true,"up":[2,3]},
+        {"do":"push","message":"Unblocked @sam.","type":"info","id":4,"toast":{"kind":"info","dismissible":true},"up":[2,3,4]},
+        {"do":"hold","id":2,"held":true,"up":[2,3,4]},
+        {"do":"push","message":"Signed out","ttl":8001,"dismissible":false,"id":5,"toast":{"kind":"info","dismissible":false},"up":[2,3,4,5]},
+        {"do":"advance","ms":10,"up":[2,3,4,5]},
+        {"do":"advance","ms":20000,"up":[2]}
+      ]
+    },
+    {
+      "name": "drawn 98",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"error","ttl":0,"action":"See it","id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"push","message":"","type":"error","ttl":0,"action":"Undo","id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Signed out","type":"success","ttl":2500,"action":"See it","id":3,"toast":{"kind":"success","dismissible":true},"up":[1,2,3]},
+        {"do":"push","message":"Saved","type":"info","ttl":6000,"dismissible":true,"id":4,"toast":{"kind":"info","dismissible":true},"up":[1,2,3,4]},
+        {"do":"advance","ms":8001,"up":[1,2]},
+        {"do":"hold","id":3,"held":true,"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 99",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":1000,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":4500,"up":[1]},
+        {"do":"advance","ms":1000,"up":[1]},
+        {"do":"advance","ms":999,"up":[1]},
+        {"do":"advance","ms":8000,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]}
+      ]
+    },
+    {
+      "name": "drawn 100",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"success","dismissible":true,"id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"push","message":"Signed out","ttl":7999,"action":"Undo","id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":2,"held":true,"up":[1,2]},
+        {"do":"push","message":"Shared to Bluesky","type":"error","ttl":1,"action":"See it","dismissible":false,"id":3,"toast":{"kind":"error","dismissible":false},"up":[1,2,3]},
+        {"do":"hold","id":3,"held":false,"up":[1,2,3]},
+        {"do":"hold","id":3,"held":false,"up":[1,2,3]},
+        {"do":"hold","id":3,"held":true,"up":[1,2,3]},
+        {"do":"advance","ms":2500,"up":[1,2,3]},
+        {"do":"push","message":"Couldn’t queue an offline change.","dismissible":false,"id":4,"toast":{"kind":"info","dismissible":false},"up":[1,2,3,4]},
+        {"do":"advance","ms":40,"up":[1,2,3,4]},
+        {"do":"hold","id":2,"held":false,"up":[1,2,3,4]}
+      ]
+    },
+    {
+      "name": "drawn 101",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"advance","ms":0,"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":7999,"up":[1]},
+        {"do":"push","message":"Signed out","type":"info","ttl":12000,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 102",
+      "steps": [
+        {"do":"push","message":"Level 7 · Sapling","type":"error","ttl":1000,"id":1,"toast":{"kind":"error","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"push","message":"Signed out","ttl":40,"dismissible":true,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"hold","id":1,"held":false,"up":[1,2]},
+        {"do":"advance","ms":3500,"up":[]},
+        {"do":"push","message":"Shared to Bluesky","ttl":3500,"id":3,"toast":{"kind":"info","dismissible":true},"up":[3]}
+      ]
+    },
+    {
+      "name": "drawn 103",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","id":1,"toast":{"kind":"success","dismissible":true},"up":[1]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"success","ttl":12000,"action":"Undo","id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":2500,"up":[1,2]},
+        {"do":"advance","ms":1,"up":[1,2]},
+        {"do":"hold","id":1,"held":false,"up":[1,2]}
+      ]
+    },
+    {
+      "name": "drawn 104",
+      "steps": [
+        {"do":"push","message":"Signed out","ttl":100,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"dismiss","id":1,"up":[]},
+        {"do":"advance","ms":10,"up":[]},
+        {"do":"hold","id":1,"held":true,"up":[]},
+        {"do":"advance","ms":4500,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]},
+        {"do":"advance","ms":3499,"up":[]},
+        {"do":"hold","id":1,"held":false,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 105",
+      "steps": [
+        {"do":"push","message":"Saved","type":"info","ttl":8001,"action":"See it","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"Signed out","type":"success","ttl":40,"dismissible":false,"id":2,"toast":{"kind":"success","dismissible":false},"up":[1,2]},
+        {"do":"push","message":"Shared to Bluesky","type":"error","ttl":8000,"action":"See it","dismissible":false,"id":3,"toast":{"kind":"error","dismissible":false},"up":[1,2,3]},
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":7999,"dismissible":false,"id":4,"toast":{"kind":"info","dismissible":false},"up":[1,2,3,4]},
+        {"do":"hold","id":4,"held":true,"up":[1,2,3,4]},
+        {"do":"advance","ms":3499,"up":[1,3,4]},
+        {"do":"advance","ms":3500,"up":[1,3,4]},
+        {"do":"push","message":"","ttl":6000,"dismissible":false,"id":5,"toast":{"kind":"info","dismissible":false},"up":[1,3,4,5]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":-5,"dismissible":false,"id":6,"toast":{"kind":"info","dismissible":false},"up":[1,3,4,5,6]},
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":1000,"id":7,"toast":{"kind":"success","dismissible":true},"up":[1,3,4,5,6,7]},
+        {"do":"push","message":"Saved","type":"success","action":"Undo","dismissible":true,"id":8,"toast":{"kind":"success","dismissible":true},"up":[1,3,4,5,6,7,8]},
+        {"do":"advance","ms":999,"up":[1,3,4,5,7,8]},
+        {"do":"push","message":"","type":"error","ttl":8001,"id":9,"toast":{"kind":"error","dismissible":true},"up":[1,3,4,5,7,8,9]},
+        {"do":"advance","ms":500,"up":[4,5,8,9]}
+      ]
+    },
+    {
+      "name": "drawn 106",
+      "steps": [
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":1000,"dismissible":false,"id":1,"toast":{"kind":"info","dismissible":false},"up":[1]},
+        {"do":"push","message":"Saved","ttl":8001,"id":2,"toast":{"kind":"info","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":7999,"up":[2]},
+        {"do":"advance","ms":8000,"up":[]},
+        {"do":"advance","ms":3501,"up":[]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":6000,"dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[3]},
+        {"do":"advance","ms":3500,"up":[3]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":-5,"id":4,"toast":{"kind":"info","dismissible":true},"up":[3,4]},
+        {"do":"advance","ms":500,"up":[3]},
+        {"do":"hold","id":2,"held":false,"up":[3]}
+      ]
+    },
+    {
+      "name": "drawn 107",
+      "steps": [
+        {"do":"push","message":"Saved","ttl":40,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"","type":"error","ttl":0,"dismissible":false,"id":2,"toast":{"kind":"error","dismissible":false},"up":[1,2]},
+        {"do":"advance","ms":100,"up":[2]},
+        {"do":"push","message":"Shared to Bluesky","ttl":0,"id":3,"toast":{"kind":"info","dismissible":true},"up":[2,3]},
+        {"do":"advance","ms":12000,"up":[2,3]}
+      ]
+    },
+    {
+      "name": "drawn 108",
+      "steps": [
+        {"do":"push","message":"Unblocked @sam.","type":"info","ttl":40,"action":"See it","id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"push","message":"","type":"error","ttl":0,"action":"See it","id":2,"toast":{"kind":"error","dismissible":true},"up":[1,2]},
+        {"do":"advance","ms":0,"up":[1,2]},
+        {"do":"advance","ms":4500,"up":[1,2]},
+        {"do":"dismiss","id":2,"up":[1]}
+      ]
+    },
+    {
+      "name": "drawn 109",
+      "steps": [
+        {"do":"push","message":"Saved","ttl":8001,"dismissible":true,"id":1,"toast":{"kind":"info","dismissible":true},"up":[1]},
+        {"do":"hold","id":1,"held":true,"up":[1]},
+        {"do":"advance","ms":100,"up":[1]},
+        {"do":"hold","id":1,"held":false,"up":[1]},
+        {"do":"push","message":"Shared to Bluesky","ttl":1000,"dismissible":false,"id":2,"toast":{"kind":"info","dismissible":false},"up":[1,2]},
+        {"do":"push","message":"Signed out","ttl":1,"action":"Undo","dismissible":false,"id":3,"toast":{"kind":"info","dismissible":false},"up":[1,2,3]},
+        {"do":"advance","ms":90,"up":[1,2,3]},
+        {"do":"advance","ms":7999,"up":[]},
+        {"do":"push","message":"Level 7 · Sapling","type":"error","ttl":3500,"dismissible":false,"id":4,"toast":{"kind":"error","dismissible":false},"up":[4]},
+        {"do":"advance","ms":8000,"up":[]},
+        {"do":"advance","ms":3500,"up":[]}
+      ]
+    },
+    {
+      "name": "drawn 110",
+      "steps": [
+        {"do":"push","message":"Shared to Bluesky","type":"success","ttl":-5,"dismissible":false,"id":1,"toast":{"kind":"success","dismissible":false},"up":[1]},
+        {"do":"push","message":"Signed out","type":"success","id":2,"toast":{"kind":"success","dismissible":true},"up":[1,2]},
+        {"do":"push","message":"Couldn’t queue an offline change.","type":"info","ttl":8000,"action":"Undo","dismissible":true,"id":3,"toast":{"kind":"info","dismissible":true},"up":[1,2,3]},
+        {"do":"advance","ms":3499,"up":[2,3]},
+        {"do":"dismiss","id":3,"up":[2]},
+        {"do":"advance","ms":100,"up":[]},
+        {"do":"push","message":"","ttl":null,"action":"See it","id":4,"toast":{"kind":"info","dismissible":true},"up":[4]},
+        {"do":"dismiss","id":2,"up":[4]},
+        {"do":"push","message":"Unblocked @sam.","id":5,"toast":{"kind":"info","dismissible":true},"up":[4,5]},
+        {"do":"dismiss","id":5,"up":[4]},
+        {"do":"advance","ms":3500,"up":[4]},
+        {"do":"push","message":"Saved","id":6,"toast":{"kind":"info","dismissible":true},"up":[4,6]}
+      ]
+    }
+  ]
+}

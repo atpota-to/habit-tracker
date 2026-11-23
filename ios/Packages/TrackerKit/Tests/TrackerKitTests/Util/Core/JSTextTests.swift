@@ -95,6 +95,22 @@ import TrackerKit
         #expect(JSText.utf8Equal("é", "é"))
     }
 
+    /// `String#includes`, which 05's connection filters, the Trackers list's
+    /// search and the emoji search go through.
+    @Test func includesGoesByCodeUnit() {
+        #expect(JSText.includes("abc", ""))
+        #expect(JSText.includes("", ""))
+        #expect(!JSText.includes("", "a"))
+        #expect(JSText.includes("Live at Leeds", "Live"))
+        #expect(!JSText.includes("Live at Leeds", "live"))
+        #expect(JSText.includes("e\u{301}", "e"))            // Swift's `contains` says no: it goes by character
+        #expect(!JSText.includes("\u{E9}", "e"))
+        #expect(!JSText.includes("\u{E9}", "e\u{301}"))       // and yes here: the two spell one character
+        #expect(JSText.includes("a😀b", "😀b"))
+        #expect(JSText.includes("aaab", "aab"))
+        #expect(!JSText.includes("ab", "abc"))
+    }
+
     @Test func lowercaseIsToLowerCase() {
         func lower(_ s: String) -> [UInt32] { JSText.lowercased(s).unicodeScalars.map(\.value) }
         func scalars(_ s: String) -> [UInt32] { s.unicodeScalars.map(\.value) }

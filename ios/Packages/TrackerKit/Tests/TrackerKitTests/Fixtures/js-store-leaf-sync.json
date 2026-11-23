@@ -1,0 +1,1538 @@
+{
+  "waitMs": 3000,
+  "sequences": [
+    {
+      "name": "check-shell: waited",
+      "steps": [
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","online":true,"pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "check-shell: the online flag follows the browser",
+      "steps": [
+        {"do":"set","online":true,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "a busy spell is timed from its first busy set",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2000,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":999,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":2,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "a break starts the wait again",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "a flush alone is busy",
+      "steps": [
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "waited stays while it is busy, and goes the moment it is not",
+      "steps": [
+        {"do":"set","pending":3,"state":{"online":true,"pending":3,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":3,"syncing":false,"waited":true}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":true}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"advance","ms":10000,"state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "offline is not busy",
+      "steps": [
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":10000,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":false,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "fewer than none is not busy",
+      "steps": [
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":true,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":-1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "a patch of nothing",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 1",
+      "steps": [
+        {"do":"set","online":true,"pending":1,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 2",
+      "steps": [
+        {"do":"set","online":true,"pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 3",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"pending":5,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":5,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 4",
+      "steps": [
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"syncing":false,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 5",
+      "steps": [
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 6",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"syncing":true,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"pending":2,"state":{"online":false,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 7",
+      "steps": [
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":-1,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"syncing":true,"state":{"online":false,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 8",
+      "steps": [
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 9",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":1,"syncing":true,"waited":true}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 10",
+      "steps": [
+        {"do":"set","pending":2,"syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":true,"waited":true}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":5,"syncing":true,"waited":true}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":5,"syncing":true,"waited":true}},
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":5,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","online":true,"pending":-1,"syncing":true,"state":{"online":true,"pending":-1,"syncing":true,"waited":true}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 11",
+      "steps": [
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 12",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":false,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 13",
+      "steps": [
+        {"do":"set","pending":5,"syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":5,"syncing":false,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 14",
+      "steps": [
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":2,"syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":5,"syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 15",
+      "steps": [
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"syncing":true,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"syncing":true,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":false,"pending":1,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 16",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 17",
+      "steps": [
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":5,"syncing":false,"waited":true}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":true}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":5,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 18",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"syncing":true,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"advance","ms":1500,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 19",
+      "steps": [
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 20",
+      "steps": [
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":5,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":false,"pending":5,"syncing":false,"waited":true}},
+        {"do":"set","state":{"online":false,"pending":5,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 21",
+      "steps": [
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":5,"syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 22",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":2,"syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":2,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 23",
+      "steps": [
+        {"do":"set","online":true,"pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 24",
+      "steps": [
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 25",
+      "steps": [
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","pending":1,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 26",
+      "steps": [
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 27",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 28",
+      "steps": [
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 29",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"syncing":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":false,"pending":1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 30",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":1,"syncing":true,"state":{"online":false,"pending":1,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 31",
+      "steps": [
+        {"do":"set","online":true,"pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":true,"waited":true}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":5,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 32",
+      "steps": [
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":-1,"syncing":true,"state":{"online":false,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":false,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 33",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 34",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":2,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 35",
+      "steps": [
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"syncing":true,"state":{"online":false,"pending":5,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 36",
+      "steps": [
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":2,"syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":2,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 37",
+      "steps": [
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","syncing":true,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","pending":2,"syncing":true,"state":{"online":false,"pending":2,"syncing":true,"waited":true}},
+        {"do":"set","pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","online":false,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","online":false,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"advance","ms":0,"state":{"online":false,"pending":1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 38",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 39",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 40",
+      "steps": [
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"syncing":true,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":-1,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 41",
+      "steps": [
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":-1,"syncing":true,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"syncing":true,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 42",
+      "steps": [
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"syncing":true,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":false,"pending":1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 43",
+      "steps": [
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"syncing":false,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":false,"pending":5,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 44",
+      "steps": [
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"syncing":false,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":false,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":true,"state":{"online":false,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"pending":2,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":5,"syncing":true,"waited":true}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":5,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 45",
+      "steps": [
+        {"do":"set","online":false,"pending":-1,"syncing":false,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":-1,"syncing":false,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 46",
+      "steps": [
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":false,"pending":2,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 47",
+      "steps": [
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 48",
+      "steps": [
+        {"do":"set","pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","online":true,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 49",
+      "steps": [
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":false,"pending":0,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 50",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 51",
+      "steps": [
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":2,"syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 52",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 53",
+      "steps": [
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 54",
+      "steps": [
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"syncing":true,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 55",
+      "steps": [
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"syncing":true,"state":{"online":false,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":false,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":2,"syncing":true,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":false,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":2,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 56",
+      "steps": [
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","online":true,"pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"syncing":true,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"syncing":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 57",
+      "steps": [
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"pending":2,"state":{"online":false,"pending":2,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 58",
+      "steps": [
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":5,"syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":true,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":-1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 59",
+      "steps": [
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"syncing":false,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 60",
+      "steps": [
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"syncing":true,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":false,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 61",
+      "steps": [
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 62",
+      "steps": [
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"pending":2,"state":{"online":false,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":false,"pending":2,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 63",
+      "steps": [
+        {"do":"set","online":true,"pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":1,"syncing":false,"state":{"online":false,"pending":1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 64",
+      "steps": [
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 65",
+      "steps": [
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":false,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":0,"state":{"online":false,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","syncing":true,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":true,"waited":true}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":true,"waited":true}},
+        {"do":"advance","ms":500,"state":{"online":false,"pending":0,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 66",
+      "steps": [
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":-1,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"syncing":true,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"pending":0,"state":{"online":false,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 67",
+      "steps": [
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 68",
+      "steps": [
+        {"do":"set","pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","online":false,"syncing":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":false,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 69",
+      "steps": [
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","online":true,"pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 70",
+      "steps": [
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":2,"syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","online":true,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","online":false,"syncing":false,"state":{"online":false,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 71",
+      "steps": [
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 72",
+      "steps": [
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":true,"waited":true}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":-1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 73",
+      "steps": [
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 74",
+      "steps": [
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"syncing":false,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":false,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","online":true,"pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 75",
+      "steps": [
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 76",
+      "steps": [
+        {"do":"set","online":false,"syncing":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"syncing":false,"state":{"online":false,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":false,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":false,"pending":2,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 77",
+      "steps": [
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 78",
+      "steps": [
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 79",
+      "steps": [
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":true,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":-1,"syncing":true,"waited":true}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":-1,"syncing":true,"waited":true}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":true,"waited":true}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":5,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","online":false,"pending":0,"syncing":true,"state":{"online":false,"pending":0,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 80",
+      "steps": [
+        {"do":"set","pending":5,"syncing":true,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","online":true,"pending":5,"syncing":true,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"advance","ms":500,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 81",
+      "steps": [
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"set","pending":1,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":true}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","online":false,"pending":-1,"syncing":false,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 82",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":true,"waited":true}},
+        {"do":"set","pending":5,"syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":true}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 83",
+      "steps": [
+        {"do":"set","pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":5,"syncing":false,"waited":true}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":5,"syncing":false,"waited":true}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":true}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":5,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 84",
+      "steps": [
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 85",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"set","online":true,"pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":true}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 86",
+      "steps": [
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":5,"syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":-1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 87",
+      "steps": [
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 88",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":2,"syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"syncing":false,"state":{"online":false,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":false,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 89",
+      "steps": [
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":2,"syncing":true,"waited":true}},
+        {"do":"set","online":true,"syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":false,"waited":true}},
+        {"do":"set","online":true,"state":{"online":true,"pending":2,"syncing":false,"waited":true}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 90",
+      "steps": [
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":true,"state":{"online":false,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":false,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":false,"pending":-1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 91",
+      "steps": [
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"set","online":true,"pending":5,"state":{"online":true,"pending":5,"syncing":true,"waited":true}},
+        {"do":"advance","ms":2999,"state":{"online":true,"pending":5,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 92",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":true,"waited":true}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":true,"waited":true}},
+        {"do":"advance","ms":0,"state":{"online":false,"pending":1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 93",
+      "steps": [
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":2,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 94",
+      "steps": [
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 95",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":1,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3050,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"syncing":true,"state":{"online":false,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","online":false,"pending":1,"syncing":true,"state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":false,"pending":1,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 96",
+      "steps": [
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":false,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"syncing":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"syncing":true,"state":{"online":false,"pending":2,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 97",
+      "steps": [
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":2,"syncing":false,"waited":true}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":true}},
+        {"do":"set","online":true,"pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 98",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":-1,"syncing":true,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 99",
+      "steps": [
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 100",
+      "steps": [
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":2,"syncing":false,"waited":true}},
+        {"do":"advance","ms":3001,"state":{"online":true,"pending":2,"syncing":false,"waited":true}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":false,"waited":true}},
+        {"do":"set","online":false,"pending":2,"state":{"online":false,"pending":2,"syncing":false,"waited":true}},
+        {"do":"set","pending":5,"state":{"online":false,"pending":5,"syncing":false,"waited":true}},
+        {"do":"set","pending":2,"syncing":false,"state":{"online":false,"pending":2,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 101",
+      "steps": [
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"syncing":false,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":1,"syncing":false,"state":{"online":false,"pending":1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":false,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":2999,"state":{"online":false,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":500,"state":{"online":false,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":3000,"state":{"online":false,"pending":1,"syncing":false,"waited":true}},
+        {"do":"advance","ms":6000,"state":{"online":false,"pending":1,"syncing":false,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 102",
+      "steps": [
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"syncing":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":-1,"state":{"online":false,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":false,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":false,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 103",
+      "steps": [
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":2,"syncing":false,"waited":true}},
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 104",
+      "steps": [
+        {"do":"set","pending":-1,"syncing":false,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"advance","ms":0,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":500,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":5,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":-1,"syncing":true,"waited":true}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 105",
+      "steps": [
+        {"do":"advance","ms":3050,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"syncing":true,"state":{"online":true,"pending":-1,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":2,"syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":1,"syncing":true,"waited":false}},
+        {"do":"set","syncing":true,"state":{"online":true,"pending":1,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 106",
+      "steps": [
+        {"do":"advance","ms":6000,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 107",
+      "steps": [
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":1,"state":{"online":true,"pending":1,"syncing":false,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":3000,"state":{"online":true,"pending":0,"syncing":true,"waited":true}}
+      ]
+    },
+    {
+      "name": "drawn 108",
+      "steps": [
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":-1,"state":{"online":true,"pending":-1,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"pending":2,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","online":true,"syncing":true,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":true,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 109",
+      "steps": [
+        {"do":"set","pending":2,"syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1500,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":2,"syncing":false,"waited":false}},
+        {"do":"set","online":false,"pending":0,"syncing":false,"state":{"online":false,"pending":0,"syncing":false,"waited":false}}
+      ]
+    },
+    {
+      "name": "drawn 110",
+      "steps": [
+        {"do":"set","online":true,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":5,"state":{"online":true,"pending":5,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","state":{"online":true,"pending":0,"syncing":false,"waited":false}},
+        {"do":"set","pending":0,"syncing":true,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"advance","ms":1,"state":{"online":true,"pending":0,"syncing":true,"waited":false}},
+        {"do":"set","pending":2,"state":{"online":true,"pending":2,"syncing":true,"waited":false}},
+        {"do":"set","syncing":false,"state":{"online":true,"pending":2,"syncing":false,"waited":false}}
+      ]
+    }
+  ]
+}
