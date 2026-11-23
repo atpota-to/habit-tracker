@@ -488,6 +488,52 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   `HealthMapping` (20 §9's table as data), `HealthSyncID`, `Intervals`,
   `MoodMapping`, `HealthDayValue`. After K2.9.
 
+**The order K2.1 to K2.8 are built in.** The items above group the work by
+subject; the specs' own port orders (04 §4, 05 §4.2, 06 §4) cut across
+them. Each unit below is one cycle of build, three reviews, fix and verify,
+ticked when it lands. An item above is ticked when every unit that names it
+is. Units with no line between them can run side by side; the later ones
+may be re-cut as the earlier ones land.
+
+- [ ] **2a** (K2.1) 04 steps 1 to 4: `DayValue`, `DurationText`, `NumMath`,
+  `ColorSchemes`, `Dates`, and the tracker overloads of `labelOf` and
+  `colorIdOf` that K1.4 owes.
+- [ ] **2b** (K2.2) 04 steps 5 to 10: `Metrics`, `Rollup`, `Analytics`,
+  `GameAnalytics`, `GoalEngine`, `Pace`, `GoalText`, `GoalForm`.
+- [ ] **2c** (K2.4) 04 steps 13 and 15 to 17: `Leveling`, `LevelText`,
+  `Dataset`, `Journal`, `Cricket`, `Game`, `GameScorecard`, `GamePresets`.
+- [ ] **2d** (K2.8) 06 steps 2 to 4: `RichText`, `AppLinks`, `Permalinks`,
+  `Moderation`, `Notifications`, `EffectiveProfile` (`Engagement` waits for
+  05's `OwnRecordsState`).
+- [ ] **2e** (K2.5 to K2.7) 05 §4.2 steps 1 and 2: the leaves and the
+  catalogues (`Connections`, `TrackerList`, `EntryGuardrails`, `QuickLog`,
+  `EntryActions`, `FolderMembers`, `OnboardingPresets`, `EmojiSearch`,
+  `PresetShape`, `TrackerGlyph`, `FirstRunIdeas` and the rest). After 2a.
+- [ ] **2f** (K2.3) 04 steps 18 and 19: `CheckinModel`, `CheckinQueue`,
+  `CheckinStreak`, `CheckinFlowMerge`. After 2e (`Connections`).
+- [ ] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
+  each other function by function: 04 step 11 (`Project`, `ProjectSteps`,
+  `Completions`), 05's `Kept` and the `TrackerPage` helpers they call, 06
+  step 5 (`FeedItem`), then 04 step 12 (`Readings`). After 2b, 2c and 2e.
+- [ ] **2h** (K2.3, K2.4) 04 steps 14, 20 and 21: `ClockMemory`,
+  `TimeTracking`, `TimeEntry`, `CheckinFlow`, `CheckinSetup`, `Reminders`.
+  After 2f and 2g.
+- [ ] **2i** (K2.5 to K2.7) 05 step 3, the readers: `OneTap`, `Spec`,
+  `TrackerSettings`, `Charts`, `HomeLetGo`, `ConnectionForm`, `ExportData`,
+  `AgentInstructions`.
+- [ ] **2j** (K2.5) 05 step 4: `TrackerDraft`, `Drafts`, `TrackerForm`.
+- [ ] **2k** (K2.5, K2.6) 05 step 5: `TrackerPage`, `OwnRecords`,
+  `TrackerPageLog`, `BoardTiles`, `BoardGroups`, `Dashboard`.
+- [ ] **2l** (K2.8) 06 step 3's `Engagement` and steps 6 and 7: `Challenge`,
+  `ChallengeReadings`, `Groups`, `ChallengeEdit`, `GroupsNotes`.
+- [ ] **2m** (K2.8) 06 steps 8 to 10: `FriendsOccurrences`, `FriendsFeed`,
+  `FriendsProfile`, `FriendsGroups`, `FriendsBluesky`, `SpacesCreate`,
+  `SpacesView`.
+- [ ] **2n** (K2.6, K2.7) 05 step 6: `HomeModel`, `Onboarding`, `FirstRun`,
+  `LandingModel`, `YouSettings`. After 2l (`Groups.gapWords`).
+- [ ] **2o** (K2.8) 06 steps 11 and 12: `ShareText`, `ShareCompose`,
+  `ShareTriggers`, `ShareLog`, `ShareBoard`, `Referrals`.
+
 ### Phase 3 · Network, services, store
 
 - [ ] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
