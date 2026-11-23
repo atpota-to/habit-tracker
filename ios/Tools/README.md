@@ -79,6 +79,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
+| `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, and a challenge row as `challengeService.js#loadOpenChallenges` lists it |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -142,6 +143,17 @@ typed lens reads it (`r`), which is the one the Swift port gives. Like
 `links.mjs` it exports `build(name, { load, fail, times, seed })` for a
 comparison too large to commit (`JSSocialBasicsFixture.swift` says how the
 suites read one); run the `-gb` file's build with `LC_ALL=en_GB.UTF-8`.
+`value-types.mjs` runs each service as it is. `services/supabase.js` reads
+`import.meta.env`, which Node does not have, so a service that imports it is
+bundled with esbuild and that one module replaced (as
+`scripts/check-referrals.mjs` loads `referralService.js`): by no AppView for
+the ladder and the follow list, and for `loadOpenChallenges` by one that
+answers each query from the module's own rows. `fetch` is stood in for while
+a Bluesky read runs and put back after. The exporter stops if the ladder
+loses an export it reads, if the follow list stops leaving out an actor with
+no `did`, or if `loadOpenChallenges` lists other rows than the ones the
+module holds as open. It needs the root's `npm install` and nothing else.
+
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
 `src/ui` with esbuild (as `export-icons.mjs` bundles `icons.jsx`), renders

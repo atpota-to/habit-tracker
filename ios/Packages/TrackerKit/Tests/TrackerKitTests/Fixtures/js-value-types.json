@@ -1,0 +1,96 @@
+{
+  "referrals": {
+    "xp": 100,
+    "premiumSchemesAt": 3,
+    "supporterAt": 10,
+    "tiers": [
+      {"min":1,"name":"Friend"},
+      {"min":3,"name":"Advocate"},
+      {"min":10,"name":"Ambassador"},
+      {"min":25,"name":"Champion"}
+    ],
+    "counts": [
+      {"n":-1000,"tier":null,"next":{"at":3,"reward":"all premium color schemes"},"perks":{"count":0,"xp":0,"premiumSchemes":false,"supporter":false,"tier":null}},
+      {"n":-4,"tier":null,"next":{"at":3,"reward":"all premium color schemes"},"perks":{"count":0,"xp":0,"premiumSchemes":false,"supporter":false,"tier":null}},
+      {"n":-1,"tier":null,"next":{"at":3,"reward":"all premium color schemes"},"perks":{"count":0,"xp":0,"premiumSchemes":false,"supporter":false,"tier":null}},
+      {"n":0,"tier":null,"next":{"at":3,"reward":"all premium color schemes"},"perks":{"count":0,"xp":0,"premiumSchemes":false,"supporter":false,"tier":null}},
+      {"n":1,"tier":"Friend","next":{"at":3,"reward":"all premium color schemes"},"perks":{"count":1,"xp":100,"premiumSchemes":false,"supporter":false,"tier":"Friend"}},
+      {"n":2,"tier":"Friend","next":{"at":3,"reward":"all premium color schemes"},"perks":{"count":2,"xp":200,"premiumSchemes":false,"supporter":false,"tier":"Friend"}},
+      {"n":3,"tier":"Advocate","next":{"at":10,"reward":"supporter perks, free"},"perks":{"count":3,"xp":300,"premiumSchemes":true,"supporter":false,"tier":"Advocate"}},
+      {"n":4,"tier":"Advocate","next":{"at":10,"reward":"supporter perks, free"},"perks":{"count":4,"xp":400,"premiumSchemes":true,"supporter":false,"tier":"Advocate"}},
+      {"n":5,"tier":"Advocate","next":{"at":10,"reward":"supporter perks, free"},"perks":{"count":5,"xp":500,"premiumSchemes":true,"supporter":false,"tier":"Advocate"}},
+      {"n":6,"tier":"Advocate","next":{"at":10,"reward":"supporter perks, free"},"perks":{"count":6,"xp":600,"premiumSchemes":true,"supporter":false,"tier":"Advocate"}},
+      {"n":7,"tier":"Advocate","next":{"at":10,"reward":"supporter perks, free"},"perks":{"count":7,"xp":700,"premiumSchemes":true,"supporter":false,"tier":"Advocate"}},
+      {"n":8,"tier":"Advocate","next":{"at":10,"reward":"supporter perks, free"},"perks":{"count":8,"xp":800,"premiumSchemes":true,"supporter":false,"tier":"Advocate"}},
+      {"n":9,"tier":"Advocate","next":{"at":10,"reward":"supporter perks, free"},"perks":{"count":9,"xp":900,"premiumSchemes":true,"supporter":false,"tier":"Advocate"}},
+      {"n":10,"tier":"Ambassador","next":null,"perks":{"count":10,"xp":1000,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":11,"tier":"Ambassador","next":null,"perks":{"count":11,"xp":1100,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":12,"tier":"Ambassador","next":null,"perks":{"count":12,"xp":1200,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":13,"tier":"Ambassador","next":null,"perks":{"count":13,"xp":1300,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":14,"tier":"Ambassador","next":null,"perks":{"count":14,"xp":1400,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":15,"tier":"Ambassador","next":null,"perks":{"count":15,"xp":1500,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":16,"tier":"Ambassador","next":null,"perks":{"count":16,"xp":1600,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":17,"tier":"Ambassador","next":null,"perks":{"count":17,"xp":1700,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":18,"tier":"Ambassador","next":null,"perks":{"count":18,"xp":1800,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":19,"tier":"Ambassador","next":null,"perks":{"count":19,"xp":1900,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":20,"tier":"Ambassador","next":null,"perks":{"count":20,"xp":2000,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":21,"tier":"Ambassador","next":null,"perks":{"count":21,"xp":2100,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":22,"tier":"Ambassador","next":null,"perks":{"count":22,"xp":2200,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":23,"tier":"Ambassador","next":null,"perks":{"count":23,"xp":2300,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":24,"tier":"Ambassador","next":null,"perks":{"count":24,"xp":2400,"premiumSchemes":true,"supporter":true,"tier":"Ambassador"}},
+      {"n":25,"tier":"Champion","next":null,"perks":{"count":25,"xp":2500,"premiumSchemes":true,"supporter":true,"tier":"Champion"}},
+      {"n":26,"tier":"Champion","next":null,"perks":{"count":26,"xp":2600,"premiumSchemes":true,"supporter":true,"tier":"Champion"}},
+      {"n":27,"tier":"Champion","next":null,"perks":{"count":27,"xp":2700,"premiumSchemes":true,"supporter":true,"tier":"Champion"}},
+      {"n":28,"tier":"Champion","next":null,"perks":{"count":28,"xp":2800,"premiumSchemes":true,"supporter":true,"tier":"Champion"}},
+      {"n":29,"tier":"Champion","next":null,"perks":{"count":29,"xp":2900,"premiumSchemes":true,"supporter":true,"tier":"Champion"}},
+      {"n":30,"tier":"Champion","next":null,"perks":{"count":30,"xp":3000,"premiumSchemes":true,"supporter":true,"tier":"Champion"}},
+      {"n":99,"tier":"Champion","next":null,"perks":{"count":99,"xp":9900,"premiumSchemes":true,"supporter":true,"tier":"Champion"}},
+      {"n":100,"tier":"Champion","next":null,"perks":{"count":100,"xp":10000,"premiumSchemes":true,"supporter":true,"tier":"Champion"}},
+      {"n":1000,"tier":"Champion","next":null,"perks":{"count":1000,"xp":100000,"premiumSchemes":true,"supporter":true,"tier":"Champion"}},
+      {"n":123456,"tier":"Champion","next":null,"perks":{"count":123456,"xp":12345600,"premiumSchemes":true,"supporter":true,"tier":"Champion"}}
+    ]
+  },
+  "actors": {
+    "search": [
+      {"actor":{"did":"did:plc:miraokafor","handle":"miraokafor.bsky.social","displayName":"Mira Okafor","avatar":"https://cdn.example/avatar/mira.jpg"},"out":{"did":"did:plc:miraokafor","handle":"miraokafor.bsky.social","displayName":"Mira Okafor","avatar":"https://cdn.example/avatar/mira.jpg"}},
+      {"actor":{"did":"did:plc:jonasberg","handle":"jonasberg.bsky.social"},"out":{"did":"did:plc:jonasberg","handle":"jonasberg.bsky.social","displayName":"","avatar":""}},
+      {"actor":{"did":"did:plc:empty","handle":"empty.test","displayName":"","avatar":""},"out":{"did":"did:plc:empty","handle":"empty.test","displayName":"","avatar":""}},
+      {"actor":{"did":"did:plc:nulls","handle":"nulls.test","displayName":null,"avatar":null},"out":{"did":"did:plc:nulls","handle":"nulls.test","displayName":"","avatar":""}},
+      {"actor":{"did":"did:plc:nameonly","handle":"nameonly.test","displayName":"Name Only"},"out":{"did":"did:plc:nameonly","handle":"nameonly.test","displayName":"Name Only","avatar":""}},
+      {"actor":{"did":"did:plc:avataronly","handle":"avataronly.test","avatar":"https://cdn.example/avatar/only.jpg"},"out":{"did":"did:plc:avataronly","handle":"avataronly.test","displayName":"","avatar":"https://cdn.example/avatar/only.jpg"}},
+      {"actor":{"did":"did:web:sam.example","handle":"sam.example","displayName":"Sam 🏃🏽‍♀️ Lee","avatar":"https://cdn.example/avatar/sam.jpg","description":"Runs slowly.","labels":[],"viewer":{"muted":false},"indexedAt":"2026-10-01T08:00:00.000Z"},"out":{"did":"did:web:sam.example","handle":"sam.example","displayName":"Sam 🏃🏽‍♀️ Lee","avatar":"https://cdn.example/avatar/sam.jpg"}},
+      {"actor":{"did":"did:plc:spaces","handle":"spaces.test","displayName":"  Padded  ","avatar":" "},"out":{"did":"did:plc:spaces","handle":"spaces.test","displayName":"  Padded  ","avatar":" "}}
+    ],
+    "follows": [
+      {"actor":{"did":"did:plc:miraokafor","handle":"miraokafor.bsky.social","displayName":"Mira Okafor","avatar":"https://cdn.example/avatar/mira.jpg"},"out":{"did":"did:plc:miraokafor","handle":"miraokafor.bsky.social","displayName":"Mira Okafor","avatar":"https://cdn.example/avatar/mira.jpg"}},
+      {"actor":{"did":"did:plc:jonasberg","handle":"jonasberg.bsky.social"},"out":{"did":"did:plc:jonasberg","handle":"jonasberg.bsky.social","displayName":"","avatar":""}},
+      {"actor":{"did":"did:plc:empty","handle":"empty.test","displayName":"","avatar":""},"out":{"did":"did:plc:empty","handle":"empty.test","displayName":"","avatar":""}},
+      {"actor":{"did":"did:plc:nulls","handle":"nulls.test","displayName":null,"avatar":null},"out":{"did":"did:plc:nulls","handle":"nulls.test","displayName":"","avatar":""}},
+      {"actor":{"did":"did:plc:nameonly","handle":"nameonly.test","displayName":"Name Only"},"out":{"did":"did:plc:nameonly","handle":"nameonly.test","displayName":"Name Only","avatar":""}},
+      {"actor":{"did":"did:plc:avataronly","handle":"avataronly.test","avatar":"https://cdn.example/avatar/only.jpg"},"out":{"did":"did:plc:avataronly","handle":"avataronly.test","displayName":"","avatar":"https://cdn.example/avatar/only.jpg"}},
+      {"actor":{"did":"did:web:sam.example","handle":"sam.example","displayName":"Sam 🏃🏽‍♀️ Lee","avatar":"https://cdn.example/avatar/sam.jpg","description":"Runs slowly.","labels":[],"viewer":{"muted":false},"indexedAt":"2026-10-01T08:00:00.000Z"},"out":{"did":"did:web:sam.example","handle":"sam.example","displayName":"Sam 🏃🏽‍♀️ Lee","avatar":"https://cdn.example/avatar/sam.jpg"}},
+      {"actor":{"did":"did:plc:spaces","handle":"spaces.test","displayName":"  Padded  ","avatar":" "},"out":{"did":"did:plc:spaces","handle":"spaces.test","displayName":"  Padded  ","avatar":" "}},
+      {"actor":{"did":"did:plc:nohandle"},"out":{"did":"did:plc:nohandle","handle":"","displayName":"","avatar":""}},
+      {"actor":{"did":"did:plc:nullhandle","handle":null,"displayName":"Null Handle"},"out":{"did":"did:plc:nullhandle","handle":"","displayName":"Null Handle","avatar":""}},
+      {"actor":{"did":"did:plc:emptyhandle","handle":"","avatar":"https://cdn.example/avatar/e.jpg"},"out":{"did":"did:plc:emptyhandle","handle":"","displayName":"","avatar":"https://cdn.example/avatar/e.jpg"}},
+      {"actor":{"handle":"nodid.test","displayName":"No did"}},
+      {"actor":{"did":"","handle":"emptydid.test"}},
+      {"actor":{"did":null,"handle":"nulldid.test"}},
+      {"actor":{}}
+    ]
+  },
+  "openChallenges": {
+    "listed": [
+      {"row":{"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kopen1","did":"did:plc:jonasberg","handle":"jonasberg.bsky.social","name":"100 km in November","start_date":"2026-11-01T00:00:00+00:00","end_date":"2026-11-30T23:59:59.999+00:00","visibility":"public","record":{"$type":"to.atpota.tracker.challenge","name":"100 km in November","substrate":"number","startDate":"2026-11-01T00:00:00.000Z","endDate":"2026-11-30T23:59:59.999Z","visibility":"public","createdAt":"2026-10-10T09:00:00.000Z","goal":{"type":"reach","aggregation":"sum","target":1000},"template":{"unit":"km","scale":1}}},"item":{"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kopen1","did":"did:plc:jonasberg","handle":"jonasberg.bsky.social","value":{"$type":"to.atpota.tracker.challenge","name":"100 km in November","substrate":"number","startDate":"2026-11-01T00:00:00.000Z","endDate":"2026-11-30T23:59:59.999Z","visibility":"public","createdAt":"2026-10-10T09:00:00.000Z","goal":{"type":"reach","aggregation":"sum","target":1000},"template":{"unit":"km","scale":1}},"joined":214}},
+      {"row":{"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kopen2","did":"did:plc:jonasberg","handle":null,"name":"Read every day","start_date":"2026-11-02T00:00:00+00:00","end_date":null,"visibility":"public","record":{"$type":"to.atpota.tracker.challenge","name":"Read every day","substrate":"time","startDate":"2026-11-01T00:00:00.000Z","endDate":"2026-11-30T23:59:59.999Z","visibility":"public","createdAt":"2026-10-10T09:00:00.000Z","goal":{"type":"streak"}}},"item":{"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kopen2","did":"did:plc:jonasberg","handle":"","value":{"$type":"to.atpota.tracker.challenge","name":"Read every day","substrate":"time","startDate":"2026-11-01T00:00:00.000Z","endDate":"2026-11-30T23:59:59.999Z","visibility":"public","createdAt":"2026-10-10T09:00:00.000Z","goal":{"type":"streak"}},"joined":0}},
+      {"row":{"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kopen3","did":"did:plc:jonasberg","handle":"","name":"Notes","start_date":"2026-11-03T00:00:00+00:00","end_date":"2026-11-30T00:00:00+00:00","visibility":"public","record":{"$type":"to.atpota.tracker.challenge","name":"A challenge","substrate":"list","startDate":"2026-11-01T00:00:00.000Z","endDate":"2026-11-30T23:59:59.999Z","visibility":"public","createdAt":"2026-10-10T09:00:00.000Z","allowlist":[]}},"item":{"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kopen3","did":"did:plc:jonasberg","handle":"","value":{"$type":"to.atpota.tracker.challenge","name":"A challenge","substrate":"list","startDate":"2026-11-01T00:00:00.000Z","endDate":"2026-11-30T23:59:59.999Z","visibility":"public","createdAt":"2026-10-10T09:00:00.000Z","allowlist":[]},"joined":1}},
+      {"row":{"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kopen4","did":"did:plc:jonasberg","name":"No handle column","start_date":"2026-11-04T00:00:00+00:00","end_date":"2026-11-30T00:00:00+00:00","visibility":"public","record":{"$type":"to.atpota.tracker.challenge","name":"A challenge","substrate":"dataset","startDate":"2026-11-01T00:00:00.000Z","endDate":"2026-11-30T23:59:59.999Z","visibility":"public","createdAt":"2026-10-10T09:00:00.000Z"}},"item":{"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kopen4","did":"did:plc:jonasberg","handle":"","value":{"$type":"to.atpota.tracker.challenge","name":"A challenge","substrate":"dataset","startDate":"2026-11-01T00:00:00.000Z","endDate":"2026-11-30T23:59:59.999Z","visibility":"public","createdAt":"2026-10-10T09:00:00.000Z"},"joined":0}},
+      {"row":{"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kopen5","did":"did:plc:jonasberg","handle":"jonasberg.bsky.social","name":null,"start_date":"2026-11-05T00:00:00+00:00","end_date":"2026-11-30T00:00:00+00:00","visibility":"public","record":{"substrate":"project"}},"item":{"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kopen5","did":"did:plc:jonasberg","handle":"jonasberg.bsky.social","value":{"substrate":"project"},"joined":2}}
+    ],
+    "dropped": [
+      {"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kdrop1","did":"did:plc:jonasberg","handle":"jonasberg.bsky.social","name":"No record","start_date":"2026-11-06T00:00:00+00:00","end_date":null,"visibility":"public","record":null},
+      {"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kdrop2","did":"did:plc:jonasberg","handle":"jonasberg.bsky.social","name":"A game","start_date":"2026-11-07T00:00:00+00:00","end_date":null,"visibility":"public","record":{"$type":"to.atpota.tracker.challenge","name":"A challenge","substrate":"game","startDate":"2026-11-01T00:00:00.000Z","endDate":"2026-11-30T23:59:59.999Z","visibility":"public","createdAt":"2026-10-10T09:00:00.000Z"}},
+      {"uri":"at://did:plc:jonasberg/to.atpota.tracker.challenge/3kdrop3","did":"did:plc:jonasberg","handle":"jonasberg.bsky.social","name":"Empty record","start_date":"2026-11-08T00:00:00+00:00","end_date":null,"visibility":"public","record":{}}
+    ]
+  }
+}

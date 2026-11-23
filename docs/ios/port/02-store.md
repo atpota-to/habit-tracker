@@ -3809,3 +3809,7 @@ were checked through check-shell's timed groups, not re-derived at other
 durations. The early-preferences "a retry publishes nothing early" row of
 5.26 follows from the code's `status === 'loading'` test; the vector cannot
 tell an early row from the first load's.
+
+## Build corrections
+
+- 2026-11-23, §3.2, §3.6, §3.8 (unit 2w): the value types Phase 2's utils take and return are declared ahead of the rest of their files, each in the file 00 §4.1 gives it, because 04, 05 and 06 name them in signatures and nothing of Phase 3 exists yet: `LoadStatus`, `RunningClock` and `CounterOp` (`Store/Core/StoreTypes.swift`), `KeyValueStore` with `MemoryKeyValueStore` (`Store/Persistence/KeyValueStore.swift`, as 00 §3.9 has them), `ToastKind` and `ToastAction` (`Store/ToastCenter.swift`, as 00 §3.12 has them), and `StoreSnapshot` (`Store/Persistence/StoreSnapshot.swift`), which 05's `ExportData.exportDocument` takes. Each file's header says what K3.3 adds. `StoreSnapshot` is §3.6's fields as a `public`, `Sendable`, `Hashable` struct with an initializer whose slices default to nil; it is not `Codable` yet, since its coding is the snapshot reader of 00 §3.3, which is K3.3's.
