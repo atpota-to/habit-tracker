@@ -78,6 +78,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/design-pure.mjs` | `js-design-*.json`: what the web's own primitives answer for the design system's pure half (10 §13). `js-design-metrics.json`: the radius, space, size, layer and motion tokens of `src/ui/tokens.css`. `js-design-step.json`: the rounding, clamping, printing and reading of a typed figure in `Stepper.jsx`, `AmountInput.jsx` and `CountInput.jsx`. `js-design-charts.json`: what `src/ui/charts/*.jsx` and `Progress.jsx` draw and say for plain numbers. `js-design-text.json`: the words the primitives compose (initials, the clock, counts, badges, names, ordinals, the ledger's hidden words) and their default words |
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
+| `trackerkit-data/analytics.mjs` | `js-analytics-*.json`: what the web's `metrics.js` and `analytics.js` answer: every function of `metrics.js` over lists of `{ date, value }` and over tracker records, the chart series, bars and calendar of `analytics.js`, its readers of whole entries, the rollup parser and evaluator, the game helpers, and both modules over two whole accounts; the date-reading files in three time zones |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
@@ -142,6 +143,18 @@ typed lens reads it (`r`), which is the one the Swift port gives. Like
 `links.mjs` it exports `build(name, { load, fail, times, seed })` for a
 comparison too large to commit (`JSSocialBasicsFixture.swift` says how the
 suites read one); run the `-gb` file's build with `LC_ALL=en_GB.UTF-8`.
+`analytics.mjs` stops when `metrics.js` or `analytics.js` exports a name it
+does not read. It only asks what the Swift port is meant to answer as the JS
+does: a day key is `YYYY-MM-DD` or text V8 reads no date in, a list of
+`{ date, value }` holds numbers, a timestamp is in a form `JSDate.parse`
+reads. And it never asks what the JS does not answer: `habitStreak` and
+`forgivingStreak` do not return for a target below 1, nor when their walk
+reaches the day after one a zone skipped whole (Pacific/Apia, 31 December
+2011), so a list with an entry on such a day is read by the week. Where the
+JS reads the clock itself the clock is pinned (`atClock`). It exports its
+`builders`, each taking a `scale`, for a comparison too large to commit
+(`Fixtures/README.md`).
+
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
 `src/ui` with esbuild (as `export-icons.mjs` bundles `icons.jsx`), renders

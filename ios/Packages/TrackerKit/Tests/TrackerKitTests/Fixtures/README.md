@@ -149,6 +149,54 @@ calls each with a larger `scale` (the date builder in a process whose `TZ`
 is the zone) and writes the JSON to such a folder gives the same tests
 thousands of rows. Nothing of it is committed.
 
+## The web's metrics and analytics (`js-analytics-*.json`)
+
+Written by `ios/Tools/trackerkit-data/analytics.mjs` for `Util/Metrics` and
+`Util/Analytics` (`Analytics`, `Rollup`, `GameAnalytics`; 04 §2.7, §2.8,
+§5.9, §5.10): each row is an input and what the web's own `metrics.js` or
+`analytics.js` made of it, and a Swift suite runs every row. The inputs are
+the specs' vectors, lists of awkward cases and draws from a seeded generator,
+so the files are stable; they change only when `src/utils/metrics.js`,
+`analytics.js` or `scale.js` does (the zone files also with Node's time zone
+database, and `js-analytics-accounts.json` with the two accounts it reads).
+The exporter stops when either module exports a name it does not read.
+
+A number is itself when it is a whole number JSON holds exactly, else the 16
+hex digits of its bits, as a string (so a fraction, NaN, an infinity and -0
+all pass). An instant is whole milliseconds since 1970, `null` for an Invalid
+Date. Each file's `about` says what its rows hold. A row is only ever an
+input the Swift port is meant to answer as the JS does; where the port is
+narrower on purpose the input is left out and the exporter stops if one
+slips in (a day key that V8 reads and is not `YYYY-MM-DD`; a value in a list
+of `{ date, value }` that is not a number; a date, choice, opponent, note or
+timestamp that is not a string; a timestamp `JSDate.parse` does not read;
+`rounds` or `fields` that are not a list), and so is what the JS never
+answers (`habitStreak` with a target below 1, or walking onto the day after
+one a zone skipped). The hand-written tests beside each suite say what Swift
+answers there.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-analytics-metrics-<zone>.json` | One per zone, built with `TZ` set to it: `metrics.js` over lists of `{ date, value }`, each list read at a moment, in a period, against a target: `valuesByDate`, `periodData`, `habitStreak`, `successCount`, `loggedPeriodCount`, `periodProgress`, `targetCurrentScaled`, `meanScaled`, `recentValues`, `allTimeMaxScaled`, `entriesInScope` for several scopes and windows, and, with the clock pinned at the moment, `forgivingStreak`, `lastNPeriods`, `lastNDays`, `todayState` and `todayValueScaled`. The lists hold dates that are no day, days a month lacks, entries with no date or no value, and numbers no record should hold (fractions, negatives, 1e300, NaN, the infinities). `tz` and `offsets` are as in `js-core-date-<zone>.json`. Zones: `london` (the fullest: 04 §5.9's lists in all four periods, and years below 100), `santiago` (midnight is skipped), `apia` (30 December 2011 never happened). | `MetricsTests` |
+| `js-analytics-charts-<zone>.json` | The same zones: `analytics.js` over lists of `{ date, value }`: `localKey`, `withinRange`, `series` and `buckets`, each plain and filled (`fillDays`, `fillBuckets`), `calendarCells` and `maxValue`, for a range, a scale, a period, an aggregation and what an empty day is worth. A filled answer of more than 70 rows is kept as its length, its ends and the rows that are not filled in. London also holds windows too long to draw whole (1830 days, 520 bars) and too long to have a start; Apia the bars around its skipped day. The bar labels are date words, compared loosely. | `AnalyticsTests` |
+| `js-analytics-trackers.json` | `metrics.js` where it reads a tracker record: `habitPeriod`, `habitTarget`, `habitRate`, `habitMultiPerDay` and `habitPerDayMax` of trackers with every kind of value where a cadence's frequency and numbers are; `goalReached` of every kind of goal, with what should never stand where its target and start are; `STREAK_MILESTONES`, `PERIOD_LABEL`, `PERIOD_THIS` whole, and `streakMilestone`. Zone-free. | `MetricsTests` |
+| `js-analytics-entries.json` | `analytics.js` over whole entries (`{ rkey, value }`), in London at 20:20 on 18 October 2026: `dailyItemCounts`, `dailyDurationTotals`, `distributionByChoice`, `withinRange`, `durationByCategory`, `sessionsForDay`, `fieldSeries` and `rollupSeries` over time sessions, list entries and dataset rows whose `value` and cells hold every kind of JSON value; `conflicts`: `findSessionConflicts` over maps of entries by tracker, the trackers put in by URI. | `AnalyticsTests` |
+| `js-analytics-rollup.json` | `parse`: `parseRollupExpr(expr, keys)` as the tree (one line, in the order it is read) or the message of the error it threw: 04 §5.10's rows, the grammar's corners (numbers, signs, brackets, what is no character of it), trees as deep as 512, and 260 well-formed expressions each with one or two edits. `eval`: `evalRollup` of each tree over three rows of values. Zone-free. | `RollupTests` |
+| `js-analytics-games.json` | The game helpers: `gameSessionTotal` for both sides and `deriveGameResult` of matches whose rounds and cells hold every kind of value, against 32 scorings (every aggregation and direction, and what is neither); `isFinishedMatch`, `winLossRecord`, `headToHead` and `sessionScoreSeries` over lists of matches. Zone-free. | `GameAnalyticsTests` |
+| `js-analytics-accounts.json` | Both modules over two whole accounts, by tracker URI, at each account's own moment: `models` is `models-fixture.json`, `preview` the `artboard` and `dashboards` variants of `preview-london-2026-10-18T2020.json`. The inputs are read from those files; this one holds the answers: the cadence readers, streaks, progress, sums, the daily projections, a series, weeks and months of bars, the calendar, choices, categories, today's sessions, a dataset's field and rollup series, a game's totals and tallies, and the account's double stops. | `AnalyticsTests` (it runs `Metrics` and `GameAnalytics` too) |
+
+A row near a date where the machine's time zone database differs from Node's
+is a warning, as for `js-core-date-<zone>.json`.
+
+**A larger run.** The committed files are the exporter at scale 1. The
+suites read a fixture from the folder the environment variable
+`TRACKERKIT_ANALYTICS_FIXTURES` names, when it is set and holds the file
+(`JSAnalyticsFixture.load`), and then print how many comparisons each made.
+`analytics.mjs` exports its `builders`; a script that calls each with a
+larger `scale` (the zone builders in a process whose `TZ` is the zone) and
+writes the JSON to such a folder gives the same tests tens of thousands of
+rows. Nothing of it is committed.
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
