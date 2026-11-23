@@ -72,6 +72,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/registry.mjs` | `js-model-registry.json`: `trackerService.js`'s `NS`, `TRACKER_COLLECTIONS`, `TRACKER_SUBSTRATES` and `buildAtUri`, and the collection `folders.js` reads out of a public record URI |
 | `trackerkit-data/enums.mjs` | `js-model-enums.json`: the lists the web has for the enums no lexicon declares (`GOAL_TYPES`, `REACH_AGG_FOR_INPUT`, the share triggers, `DESTINATION`, a chart's types and what it draws of a dataset) and the ones it keeps beside a lexicon's, `kinds.js#hasActiveGoal` of whole and broken goals, and `images.js#imageCid` of whole and broken blobs |
 | `trackerkit-data/records.mjs` | `js-model-records.json`: a record with every declared key set for each of the 23 record lexicons, made from `lexicons/*.json` itself, with the keys the web writes beyond the lexicons (`quicklog.js`, `charts.js`, `challenge.js`, `shareTriggers.js`), and how the web reads a key that is missing or holds something else (`engagement.js`, `game.js`, `checkin.js`, `youSettings.js`, and three readings it has inline) |
+| `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -87,6 +88,17 @@ run still changes nothing.
 `folders.js#collectionOf` reads a public URI with out of that file's text
 (the function is private), and stops if it is no longer there or no longer
 agrees with `isChallengeUri`.
+
+`model.mjs` runs `trackerService.js`'s writers as they are: each is handed an
+agent that keeps the record it is asked to put, with the clock pinned
+(`atClock`), so a row is the record the web would have written. The module
+keeps `stripLinkedDone` and its newest-first comparator to itself; the first
+is reached through `mutateProject` and the second through the loaders, and
+the exporter stops if two loaders sort differently. `toggleMilestone`'s
+mapper is watched through the list it maps: the project's steps are handed
+over in a list whose own `map` keeps what the mapper returned. It also stops when
+`app.js`, `features.js`, `kinds.js` or `spaces.js` exports a name it does
+not read, so a new constant or predicate cannot go unported unnoticed.
 
 `ids.mjs` gives `tid.js#generateTid` its clock and its random draw: each
 sequence imports its own copy of the module (a query string on the URL) with

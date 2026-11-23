@@ -1,0 +1,12 @@
+{
+  "about": "app: every export of src/constants/app.js, by its JS name (AppInfo.name is APP_NAME, shortName APP_SHORT_NAME, tagline APP_TAGLINE, description APP_DESCRIPTION). features: every export of src/constants/features.js (FeatureFlags.showProfileBanner is SHOW_PROFILE_BANNER).",
+  "app": {
+    "APP_NAME": "[App name]",
+    "APP_SHORT_NAME": "[App name]",
+    "APP_TAGLINE": "Check in once or twice a day. Track anything.",
+    "APP_DESCRIPTION": "Check in once or twice a day. Track anything. Your data lives in your own account."
+  },
+  "features": {
+    "SHOW_PROFILE_BANNER": false
+  }
+}
