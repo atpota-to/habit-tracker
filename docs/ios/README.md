@@ -607,6 +607,12 @@ for. What changed and why:
   those files yet. Needs only Phase 1.
   Done 2026-11-23 on Linux: 669 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
+  It also declared `Store/Persistence/StoreSnapshot.swift` (the value
+  only: K3.3 adds its coding) and `Net/XRPCError.swift` (`XRPCError`,
+  `HTTPStatusError`, `isRecordNotFound`, `isTransientStatus`: K3.1 adds
+  the rest), which 05's signatures name. `ConnectionPreview` and
+  `SampleFields` name 2e's types, so they are declared in
+  `Services/ConnectionService.swift` when 2e lands.
 
 K2.9's first unit needed none of 2a to 2o. 2q needs 2d's `Permalinks`,
 and three of its rows read later units (`GatePhase` reads 05's
@@ -656,6 +662,11 @@ K2.10 is two units:
   `AuthWords`, `PDSHosts`. After 2d.
   Done 2026-11-23 on Linux: 751 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
+  Left for the units that own what it reads: `NewTrackerStep.formStep`
+  (2j2 adds it to `Paths.swift` once `FormStep` exists); the profile tab
+  names sit in `Paths.swift` under a `MOVE(2m)` note until `FriendsProfile`
+  is built; `GatePhase` takes 05's `Onboarding.looksFirstRun` as a plain
+  input, so nothing of it waits for 2n.
 
 ### Phase 3 · Network, services, store
 
@@ -1080,3 +1091,30 @@ Things the research could not confirm without Xcode. Each spec's
     constant is kept and both units' tests stay (622 tests on the merged
     tree, no warnings). The builders' brief now tells a unit to look at
     this branch before it changes a file another unit owns.
+  - The remaining units were re-cut the same day from a read of every
+    remaining file's imports (the note under the unit list says what
+    changed). Phase 3 was scoped the same way while Phase 2 ran.
+  - **2w**. The value types of 02 and 03 that the utils name, ahead of
+    their stores and services. The reviews found the running clock was
+    written without `category` and `note` when they are nil, where the
+    web's clock always has all four keys (as null); and that the in-memory
+    key-value store compared keys as Swift strings, so two keys a browser's
+    `localStorage` keeps apart (one precomposed, one with a combining mark)
+    were one key. Keys are now compared by their bytes, and 00 §3.9 says
+    so for the `UserDefaults` store K3.3 writes.
+  - **2q** (K2.9). The reviews found the gate could answer what the web's
+    `gate.js` cannot, because it took "needs onboarding" as an input beside
+    the facts it is derived from (it derives it now); that `KeyboardRules`
+    read Escape and the arrow keys of a native key press as character keys,
+    which would have switched them off with the Keyboard shortcuts setting
+    (A4.3's `ShortcutLayer` must name keys with `keyName(native:)` or
+    `keyName(character:)`, and the first Mac session checks how Escape, the
+    arrows and Delete arrive); and that `JSText.lowercased`, which this
+    unit feeds link text, was quadratic (linear now). `returnPathFor`
+    shares `AppLinks`' IDNA limit: for a host a browser's IDNA step
+    refuses, the web answers `/` and the port answers that address's path,
+    which is still a path in this app.
+  - Twice this day a usage limit stopped every lane mid-unit. A stopped
+    step runs again on resume; a fixer that was cut off mid-edit leaves its
+    changes in the worktree, and the brief now tells the next one to read
+    that diff and re-check every finding.
