@@ -160,15 +160,56 @@ public struct StoreFiles: Sendable, Hashable {
         root.appendingPathComponent("snapshots", isDirectory: true)
     }
 
-    /// `snapshots/<did>.json`: an account's snapshot, the web's
+    /// `snapshots/<name>.json`: an account's snapshot, the web's
     /// `localStorage['tracker-cache-v2-<did>']`.
     ///
-    /// The DID is written as `encodeURIComponent` writes it
-    /// (`did%3Aplc%3Aabc.json`), so no DID names a folder or another
-    /// account's file: a `/` becomes `%2F`, and a `%` that is already there
-    /// (a did:web with a port) becomes `%25`.
+    /// A localStorage key can be any text; a file name cannot. So that no
+    /// DID names a folder or another account's file, on any volume, the
+    /// name is the DID as `encodeURIComponent` writes it, with capitals
+    /// escaped too (`did%3Aplc%3Aabc.json`, `did%3Aplc%3A%41%42%43.json`):
+    ///
+    /// - A `/` becomes `%2F`, and a `%` that is already there (a did:web
+    ///   with a port) becomes `%25`.
+    /// - The name's only capitals are an escape's hex digits, so a volume
+    ///   that ignores case (macOS's, the Simulator's) still tells
+    ///   `did:web:A.com` from `did:web:a.com`. The name is ASCII, so a
+    ///   volume that ignores Unicode normalization does too.
+    /// - A name longer than a file name may be (255 bytes, on APFS as on
+    ///   Linux: a did:web host past 238 characters) is
+    ///   `sha256=<the SHA-256 of the DID's UTF-8, in hex>.json`. An escaped
+    ///   DID never holds `=`, so the two kinds never meet.
+    ///
+    /// `URIComponent.decode` gives the DID back from an escaped name.
     public func snapshot(did: String) -> URL {
-        snapshotsDirectory.appendingPathComponent("\(URIComponent.encode(did)).json", isDirectory: false)
+        snapshotsDirectory.appendingPathComponent(Self.snapshotName(did: did), isDirectory: false)
+    }
+
+    /// The longest file name APFS and Linux's file systems take, in bytes.
+    private static let longestName = 255
+
+    private static func snapshotName(did: String) -> String {
+        let upper = Array("0123456789ABCDEF".utf8)
+        var name: [UInt8] = []
+        name.reserveCapacity(did.utf8.count + 5)
+        for byte in did.utf8 {
+            switch byte {
+            case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "0")...UInt8(ascii: "9"):
+                name.append(byte)
+            case _ where "-_.!~*'()".utf8.contains(byte):
+                name.append(byte)
+            default:
+                name += [UInt8(ascii: "%"), upper[Int(byte >> 4)], upper[Int(byte & 0x0F)]]
+            }
+        }
+        name += ".json".utf8
+        guard name.count > longestName else { return String(decoding: name, as: UTF8.self) }
+        let lower = Array("0123456789abcdef".utf8)
+        var hashed = Array("sha256=".utf8)
+        for byte in SHA256.hash(Array(did.utf8)) {
+            hashed += [lower[Int(byte >> 4)], lower[Int(byte & 0x0F)]]
+        }
+        hashed += ".json".utf8
+        return String(decoding: hashed, as: UTF8.self)
     }
 
     /// `outbox/`.
@@ -230,6 +271,11 @@ public struct StoreFiles: Sendable, Hashable {
 /// the main actor, the one whose time came first runs first, as on a
 /// page's event loop.
 ///
+/// Each is a strict timer with no leeway. `asyncAfter` lets a timer run up
+/// to a tenth of its delay late (libdispatch's leeway), which Linux ignores
+/// and an Apple device may use to group wake-ups: a 3.5 s toast could stay
+/// 3.85 s. A strict timer is held to its time on both.
+///
 /// Time is the device's uptime, for the timers and for `now` alike: it
 /// stands still while the device sleeps.
 @MainActor final class SystemStoreTimers: StoreTimers {
@@ -242,25 +288,40 @@ public struct StoreFiles: Sendable, Hashable {
     }
 
     func after(_ delay: Duration, _ body: @escaping @MainActor () -> Void) -> StoreTimer {
-        let item = DispatchWorkItem {
-            MainActor.assumeIsolated { body() }
+        // A time that never comes (more nanoseconds than can be counted,
+        // or a moment past what dispatch can name, which it reads as
+        // never): nothing to set and nothing to keep.
+        guard let interval = Self.interval(delay) else { return StoreTimer {} }
+        let deadline = DispatchTime.now() + interval
+        guard deadline != .distantFuture else { return StoreTimer {} }
+        let source = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
+        let timer = StoreTimer { source.cancel() }
+        // The source keeps the handle and the handle the source, so a timer
+        // runs whether or not its caller keeps the handle, on every platform.
+        // Cancelling, which the timer does as it runs, lets both go. A
+        // cancel on the main actor before the body has started holds, even
+        // when its time has passed.
+        source.setEventHandler {
+            MainActor.assumeIsolated {
+                timer.cancel()
+                body()
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.interval(delay), execute: item)
-        // Cancelled on the main actor, an item that has not started never
-        // does, even when its time has passed.
-        return StoreTimer { item.cancel() }
+        source.schedule(deadline: deadline, repeating: .never, leeway: .nanoseconds(0))
+        source.resume()
+        return timer
     }
 
     /// The delay in whole nanoseconds, rounded up so that a timer is never
     /// early. Nothing or less is no delay; more than can be counted is
-    /// never.
-    private static func interval(_ delay: Duration) -> DispatchTimeInterval {
+    /// never (nil).
+    private static func interval(_ delay: Duration) -> DispatchTimeInterval? {
         guard delay > .zero else { return .nanoseconds(0) }
         let (seconds, attoseconds) = delay.components
         let whole = seconds.multipliedReportingOverflow(by: 1_000_000_000)
         let part = (attoseconds + 999_999_999) / 1_000_000_000
         let sum = whole.partialValue.addingReportingOverflow(part)
-        guard !whole.overflow, !sum.overflow, let nanoseconds = Int(exactly: sum.partialValue) else { return .never }
+        guard !whole.overflow, !sum.overflow, let nanoseconds = Int(exactly: sum.partialValue) else { return nil }
         return .nanoseconds(nanoseconds)
     }
 }

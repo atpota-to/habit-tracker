@@ -287,4 +287,47 @@ extension SmallStoresTests.RealTime {
         await Self.sleep(40)
         #expect(ran.order == ["kept"])
     }
+
+    private final class Held {}
+
+    /// A timer keeps itself until it has run or been cancelled, whether or
+    /// not its caller keeps the handle, and then lets its body go; one set
+    /// for a time that never comes keeps nothing.
+    @MainActor @Test func aRealTimerKeepsItselfUntilItHasRunOrIsCancelled() async {
+        let timers = SystemStoreTimers()
+        let ran = Ran()
+        weak var runBody: Held?
+        weak var cancelledBody: Held?
+        weak var neverBody: Held?
+        weak var pastDispatchBody: Held?
+        do {
+            let run = Held(), cancelled = Held(), never = Held(), pastDispatch = Held()
+            runBody = run
+            cancelledBody = cancelled
+            neverBody = never
+            pastDispatchBody = pastDispatch
+            _ = timers.after(.milliseconds(10)) {
+                _ = run
+                ran.order.append("dropped")
+            }
+            timers.after(.milliseconds(10)) {
+                _ = cancelled
+                ran.order.append("cancelled")
+            }.cancel()
+            _ = timers.after(.seconds(Int64.max / 4)) {
+                _ = never
+                ran.order.append("never")
+            }
+            // Nanoseconds that can be counted, from a moment past any that
+            // dispatch names (it reads one as never).
+            _ = timers.after(.seconds(9_000_000_000)) {
+                _ = pastDispatch
+                ran.order.append("past dispatch")
+            }
+        }
+        #expect(neverBody == nil && pastDispatchBody == nil, "a time that never comes holds nothing")
+        await Self.until { !ran.order.isEmpty && runBody == nil && cancelledBody == nil }
+        #expect(ran.order == ["dropped"], "a timer runs with its handle let go")
+        #expect(runBody == nil && cancelledBody == nil, "once run or cancelled, a timer lets its body go")
+    }
 }

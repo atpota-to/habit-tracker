@@ -142,13 +142,35 @@ import TrackerKit
         #expect(files == StoreFiles(root: root) && files != StoreFiles(root: root.appendingPathComponent("other")))
     }
 
-    /// A snapshot's name is the DID as `encodeURIComponent` writes it, so
-    /// whatever a DID holds it names one file, in the snapshots folder, and
-    /// two DIDs never name the same one.
-    @Test(arguments: [
+    /// A did:web host of labels `sizes` long, the first all a, the next all
+    /// b, and so on, joined by dots.
+    private static func host(_ sizes: [Int]) -> String {
+        sizes.enumerated().map { index, size in
+            String(repeating: String(UnicodeScalar(UInt8(ascii: "a") + UInt8(index))), count: size)
+        }.joined(separator: ".")
+    }
+
+    /// The longest name a file system takes (238 characters of host), one
+    /// past it, the longest host DNS allows, and that one in capitals.
+    private static let longDIDs = [
+        "did:web:" + host([63, 63, 63, 46]), "did:web:" + host([63, 63, 63, 47]),
+        "did:web:" + host([63, 63, 63, 61]), "did:web:" + host([63, 63, 63, 61]).uppercased(),
+    ]
+
+    /// Every DID the file cases try: the awkward ones, and pairs that only
+    /// a case-sensitive volume, or only a length, would tell apart.
+    private static let dids = [
         "did:plc:abc123", "did:web:example.com", "did:web:example.com%3A8080", "did:web:example.com:user:alice", "../../outbox/outbox", "a/b", "..", ".", "",
         "did:plc:\u{E9}", "did:plc:e\u{301}", "did plc", "did:plc:ABC", "did:plc:abc?x=1#y", "did%3Aplc%3Aabc123",
-    ])
+        "did:plc:abc", "did%3Aplc%3Aabc", "did:web:a.com%3A1", "did:web:a.com:1", "did:web:Example.com", "did:web:EXAMPLE.COM",
+        "did:web:a.com%3a1", "did:web:a.com%3A1".uppercased(), "sha256=abc", "%41", "A", "a",
+    ] + longDIDs
+
+    /// A snapshot's name is the DID as `encodeURIComponent` writes it, with
+    /// capitals escaped too, or its SHA-256 when that is longer than a file
+    /// name may be. Whatever a DID holds, it names one file, in the
+    /// snapshots folder.
+    @Test(arguments: dids)
     func aSnapshotIsOneFileInTheSnapshotsFolder(_ did: String) {
         let files = StoreFiles(root: URL(fileURLWithPath: "/tmp/trackerkit-tests/TrackerStore", isDirectory: true))
         let url = files.snapshot(did: did)
@@ -156,17 +178,88 @@ import TrackerKit
         #expect(url.deletingLastPathComponent().standardizedFileURL.path == files.snapshotsDirectory.standardizedFileURL.path, "\(url.path)")
         #expect(url.standardizedFileURL.path == url.path, "\(url.path) has a step in it")
         let name = url.lastPathComponent
-        #expect(name.utf8.elementsEqual("\(URIComponent.encode(did)).json".utf8), "\(name)")
-        #expect(!name.contains("/"))
+        #expect(!name.contains("/") && name.hasSuffix(".json"))
+        #expect(name.utf8.count <= 255, "\(name) is longer than a file name may be")
+        #expect(name.utf8.allSatisfy { $0 > 0x20 && $0 < 0x7F }, "\(name) is not printable ASCII")
+        let stem = String(name.dropLast(5))
+        // How long the escaped name is: a byte kept is one, an escape three.
+        let kept = Array("abcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()".utf8)
+        let escapedLength = did.utf8.reduce(5) { $0 + (kept.contains($1) ? 1 : 3) }
+        if escapedLength > 255 {
+            // Too long for a file name: its hash.
+            #expect(stem.hasPrefix("sha256=") && stem.utf8.count == 7 + 64, "\(name)")
+            #expect(stem.utf8.dropFirst(7).allSatisfy { "0123456789abcdef".utf8.contains($0) })
+            return
+        }
+        #expect(name.utf8.count == escapedLength && !stem.contains("="), "\(name)")
+        // No capital but in an escape, so folding case changes nothing.
+        let bytes = Array(stem.utf8)
+        var index = 0
+        while index < bytes.count {
+            if bytes[index] == UInt8(ascii: "%") {
+                index += 3
+                continue
+            }
+            #expect(!(0x41...0x5A).contains(bytes[index]), "\(name)")
+            index += 1
+        }
+        // With no capital in it, it is the web's encodeURIComponent.
+        if !did.utf8.contains(where: { (0x41...0x5A).contains($0) }) {
+            #expect(stem.utf8.elementsEqual(URIComponent.encode(did).utf8), "\(name)")
+        }
         // The name gives the DID back.
-        #expect(URIComponent.decode(String(name.dropLast(5)))?.utf8.elementsEqual(did.utf8) == true)
+        #expect(URIComponent.decode(stem)?.utf8.elementsEqual(did.utf8) == true)
     }
 
+    /// The names themselves.
+    @Test func aSnapshotsNameIsTheDidEscapedOrItsHash() {
+        let files = StoreFiles(root: URL(fileURLWithPath: "/tmp/trackerkit-tests/TrackerStore", isDirectory: true))
+        let names: [(String, String)] = [
+            ("did:plc:abc123", "did%3Aplc%3Aabc123.json"),
+            ("did:plc:ABC", "did%3Aplc%3A%41%42%43.json"),
+            ("did:web:Example.com%3A8080", "did%3Aweb%3A%45xample.com%253%418080.json"),
+            ("did:plc:\u{E9}", "did%3Aplc%3A%C3%A9.json"),
+            ("did:plc:e\u{301}", "did%3Aplc%3Ae%CC%81.json"),
+            ("a/b", "a%2Fb.json"), ("..", "...json"), ("", ".json"),
+            ("sha256=abc", "sha256%3Dabc.json"), ("%41", "%2541.json"), ("A", "%41.json"),
+            ("did:web:" + Self.host([63, 63, 63, 46]), "did%3Aweb%3A" + Self.host([63, 63, 63, 46]) + ".json"),
+            ("did:web:" + Self.host([63, 63, 63, 47]), "sha256=1e026cbebe2a41009062b111c2a2c63d35b637e22399eec4cc40aaec954f96d5.json"),
+            ("did:web:" + Self.host([63, 63, 63, 61]), "sha256=145e1befc734ef7fd334bae5c10c4cd055b191cbeff96b63269788b6c0a92f3e.json"),
+            ("did:web:" + Self.host([63, 63, 63, 61]).uppercased(), "sha256=083ff8ff624271cf27f4c30fc9a9dc8612c2c627f44dbd5731ca838ebbb3c6c9.json"),
+        ]
+        for (did, name) in names {
+            #expect(files.snapshot(did: did).lastPathComponent.utf8.elementsEqual(name.utf8), "\(did.prefix(40)): \(files.snapshot(did: did).lastPathComponent)")
+        }
+        #expect(files.snapshot(did: Self.longDIDs[0]).lastPathComponent.utf8.count == 255)
+    }
+
+    /// No two DIDs name one file, even on a volume that ignores case
+    /// (macOS's and the Simulator's): their names differ once case is
+    /// folded.
     @Test func twoAccountsNeverShareASnapshot() {
         let files = StoreFiles(root: URL(fileURLWithPath: "/tmp/trackerkit-tests/TrackerStore", isDirectory: true))
-        let dids = ["did:plc:abc", "did:plc:ABC", "did%3Aplc%3Aabc", "did:plc:\u{E9}", "did:plc:e\u{301}", "did:web:a.com%3A1", "did:web:a.com:1", ""]
-        let paths = dids.map { Array(files.snapshot(did: $0).path.utf8) }
-        #expect(Set(paths).count == dids.count)
+        let folded = Self.dids.map { did in
+            files.snapshot(did: did).path.utf8.map { (0x41...0x5A).contains($0) ? $0 + 0x20 : $0 }
+        }
+        #expect(Set(Self.dids.map { Array($0.utf8) }).count == Self.dids.count)
+        #expect(Set(folded).count == Self.dids.count)
+    }
+
+    /// Every DID's snapshot, written to one real folder, is its own file and
+    /// reads back as written: a did:web host too long for a file name, and,
+    /// on a volume that ignores case, two DIDs that differ only in case.
+    @Test func everyAccountsSnapshotIsWrittenAndReadBack() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("trackerkit-tests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = StoreFiles(root: root)
+        try FileManager.default.createDirectory(at: files.snapshotsDirectory, withIntermediateDirectories: true)
+        for (index, did) in Self.dids.enumerated() {
+            try Data("{\"n\":\(index)}".utf8).write(to: files.snapshot(did: did), options: .atomic)
+        }
+        for (index, did) in Self.dids.enumerated() {
+            #expect(try Data(contentsOf: files.snapshot(did: did)) == Data("{\"n\":\(index)}".utf8), "\(did.prefix(40))")
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: files.snapshotsDirectory.path).count == Self.dids.count)
     }
 
     /// 00 §2 "App Group files", C-18: the store's folder inside the App
@@ -190,7 +283,7 @@ import TrackerKit
         let snapshot = files.snapshot(did: "did:web:example.com%3A8080")
         try Data("{}".utf8).write(to: snapshot)
         try Data("{\"del\":\"k\"}\n".utf8).write(to: files.outboxLog)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: files.snapshotsDirectory.path) == ["did%3Aweb%3Aexample.com%253A8080.json"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: files.snapshotsDirectory.path) == ["did%3Aweb%3Aexample.com%253%418080.json"])
         #expect(try FileManager.default.contentsOfDirectory(atPath: files.outboxDirectory.path) == ["outbox.jsonl"])
         #expect(try Data(contentsOf: snapshot) == Data("{}".utf8))
     }
