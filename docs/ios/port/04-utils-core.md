@@ -747,13 +747,15 @@ lock). `undefined` locale in JS = the device locale. Test vectors pin
 date-word tests must assert with the same tolerance the JS benches use
 (regexes such as `/^Wednesday,? 31 December 2025$/`).
 
-Every formatter also gets `gregorianStartDate = Date(timeIntervalSince1970: -8.64e12)`,
-the first date a JS `Date` holds. `Intl.DateTimeFormat` counts every day in
-the Gregorian calendar (1 January 1000 is a Wednesday), where a
-`DateFormatter` left alone turns Julian before 15 October 1582 and words
-that day `Wednesday, December 27`. The setting reaches only a locale whose
-calendar is the Gregorian one itself, which is also where JS applies it
-(th-TH's Buddhist calendar words such a day by the Julian count on both sides).
+Every formatter also gets `gregorianStartDate =
+Date(timeIntervalSince1970: -9_007_199_254_740.992)` (-(2^53) ms, before the
+first JS date). ICU's Gregorian calendar is the Julian one before 15 October
+1582, and V8 moves that change to this instant, so JS words every date in the
+Gregorian calendar: `new Date('1500-03-01T12:00:00Z')` reads `Mar 1`, where a
+formatter left as it is made writes `Feb 20` (and `JSCalendar`, so `dayName`,
+says the 1st). ICU moves it for the Gregorian calendar alone: a locale whose
+calendar is Buddhist or Japanese keeps the Julian days before 1582, as it
+does in V8 (th-TH: `20 ก.พ.`).
 
 The **English-only** helpers do not localize: `dates.dayName`
 (`DAY_SHORT = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']`),
@@ -2737,6 +2739,21 @@ Note the `monthly: 30` here versus `PER_DAY.month = 30.4` in goal words.
 - `weekdayName(d)`: English `DAY_LONG[getDay()]`.
 - `groupByDay(entries, now)`: in first-appearance order of `value.date`
   (entries without a date skipped): `{ date, label: dayName(parseDayKey(date)), sub: date === today ? 'today' : '', count, items }`.
+- A day key that is no day (measured): `dayName` → `'undefined NaN'` (so a
+  block of `groupByDay` is labelled that), `plusDays` → `'NaN-NaN-NaN'`,
+  `weekdayName` → `undefined` (Swift `""`). V8 also reads some keys that are
+  not `YYYY-MM-DD` once `T00:00:00` follows them (`2026`, `2026-10`,
+  `+002026-10-18`, a key with a NUL after it), so `dayName('2026-10')` is
+  `'Thu 1'` and `format.js#dayLabel('2026-10')` `'Thu, Oct 1'` there; the port
+  reads none of them (01 §3.6: `parseLocal(day:)` takes exactly `YYYY-MM-DD`)
+  and answers as for a key that is no day, in `parseDayKey`, `dayName`,
+  `weekdayName`, `plusDays`, a block's label and `dayLabel`. (`shortDate`,
+  `isoToDate` and `hhmm` read anything else through `JSDate.parse`, narrower
+  than V8 in the same way: `shortDate('2026-10')` is `'Oct 1'` in JS, `""`
+  in Swift.) `groupByDay` keeps its blocks in
+  a plain object, so a `date` of `constructor` or `__proto__` throws; Swift
+  makes a block of it. A `date` that is not a string reads as none in Swift
+  (the lens), where the JS makes a block of a number.
 
 #### 2.12.2 `duration.js` (verbatim rules)
 
@@ -2782,10 +2799,12 @@ initials(name):               s = trimmed; '' → '?'; parts = s.replace(/^@/, '
                               0 → '?'; 1 → parts[0].slice(0, 2).toUpperCase(); else (parts[0][0] + parts[1][0]).toUpperCase()
 ```
 
-`Math.round` is `jsRound` (ties toward +∞: `snapToStep(-2.5, 1)` → -2).
+`Math.round` is `jsRound` (ties toward +∞: `snapToStep(-2.5, 1, -10, 10)` →
+-2; with the default range the clamp then answers 0).
 `slice(0, 2)` and `[0]` are UTF-16 code units (an emoji name gives a lone
 surrogate in JS; Swift should take `Character`s and accept the divergence for
-astral characters).
+astral characters, and for a letter written with a combining mark, which is
+two units there and one character here).
 
 ### 2.13 `labels.js`
 
@@ -2807,7 +2826,12 @@ v.toLowerCase()`; a label id → it; `grey`/`gray`/`none` → null; else
 `hexToHsl(v)` (`#` optional; 3 or 6 hex digits; else null → null); a
 saturation `< 0.12`, lightness `< 0.08` or `> 0.94` → null; else the label with
 the smallest circular hue distance `min(|h - hue|, 360 - |h - hue|)` (first
-wins on a tie, in LABELS order).
+wins on a tie, in LABELS order). `String(raw)` is literal: a tracker whose
+`color` is not a string answers as its text does (the number `123456` is
+`#123456`, slate; `123` is `#123`; `['brick']` is brick; `true`, `{}` and
+most numbers spell no label), and an object with a `toString` key of its own
+throws (Swift: no label). The Swift overload reads `value["color"]` through
+`jsString`, not the typed `color` lens.
 
 `hexToHsl`: `r,g,b /255`; `max, min, d = max - min, l = (max + min) / 2`;
 `d === 0` → `{ h: 0, s: 0, l }`; `h = max === r ? ((g - b) / d) % 6 : max ===
@@ -3664,7 +3688,8 @@ public struct JSCalendar: Sendable {
     public func startOfWeek(_ date: Date) -> Date                   // Monday: startOfDay, then setDate back (00:00 unless the day's midnight was skipped)
     public func dayKey(_ date: Date) -> String                      // `${y}-${MM}-${dd}` (year unpadded)
     /// new Date(`${key}T00:00:00`) and new Date(`${key}T${HH:MM}:00`); nil when V8 would give Invalid Date
-    /// (month 1...12 and day 1...31 accepted, overflow rolls like V8: 2026-02-31 → 2026-03-03).
+    /// (month 1...12 and day 1...31 accepted, overflow rolls like V8: 2026-02-31 → 2026-03-03), and for
+    /// every key that is not exactly YYYY-MM-DD (V8 reads a few of those: 2.12.1).
     public func parseLocal(day key: String, hour: Int = 0, minute: Int = 0) -> Date?
 }
 ```
@@ -3703,9 +3728,10 @@ public extension EntryRef { var dayValue: DayValue { get } }   // date: value.da
 // Util/Dates.swift  (dates.js)
 public struct WeekColumn: Sendable, Hashable { public var key: String, label: String, long: String, short: String; public var today: Bool, future: Bool }
 public struct WeekWindow: Sendable, Hashable { public var start: Date, end: Date; public var cols: [WeekColumn] }
-public struct DayBlock: Sendable { public var date: String, label: String, sub: String; public var count: Int; public var items: [EntryRef] }
+public struct DayBlock: Sendable, Hashable { public var date: String, label: String, sub: String; public var count: Int; public var items: [EntryRef] }
 public struct Dates: Sendable {
     public let cal: JSCalendar; public let words: DateWords
+    public init(cal: JSCalendar, locale: Locale)      // words = DateWords(locale:cal:), so both read one zone
     public static let dayShort = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]
     public static let dayLong = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
     public func dayKey(_ d: Date) -> String
@@ -3720,7 +3746,7 @@ public struct Dates: Sendable {
     public func plusDays(_ n: Int, from: Date) -> String; public func plusDays(_ n: Int, fromDay: String) -> String
     public func hhmm(_ iso: String?) -> String; public func hhmm(_ date: Date) -> String
     public func shortDate(_ iso: String?) -> String
-    public func weekdayName(_ key: String) -> String
+    public func weekdayName(_ key: String) -> String; public func weekdayName(_ d: Date) -> String
     public func groupByDay(_ entries: [EntryRef], now: Date) -> [DayBlock]
 }
 
@@ -3731,7 +3757,8 @@ public enum DurationText {
     public static func formatDurationPadded(_ seconds: Double?) -> String
     public static func hoursMins(_ seconds: Double?) -> String
     public static func hoursSpaced(_ seconds: Double?) -> String
-    public static func hmsToSeconds(hours: String?, minutes: String?, seconds: String? = nil) -> Int   // floor(Number(x)) || 0 each
+    public static func hmsToSeconds(hours: String?, minutes: String?, seconds: String? = nil) -> Int   // floor(Number(x)) || 0 each;
+                                                              // Int.max where the JS total is past an Int (or Infinity), 0 where it is NaN
 }
 
 // Util/NumMath.swift
@@ -3748,7 +3775,8 @@ public enum NumMath {
 public enum LabelID: String, CaseIterable, Sendable { case brick, slate, mustard, moss, plum, kraft }   // picker order
 public enum TrackerLabels {
     public static let labels: [(id: LabelID, name: String, hue: Double)]
-    public static func labelOf(_ raw: String?) -> LabelID?
+    public static func labelOf(_ raw: String?) -> LabelID?          // @_disfavoredOverload, as colorIdOf(_ raw: String?) is:
+                                                                    // a bare nil then compiles, and reads as no tracker
     public static func labelOf(_ tracker: TrackerRef?) -> LabelID?
     public static func labelName(_ id: LabelID?) -> String          // "None" for nil
     public static func colorIdOf(_ tracker: TrackerRef?) -> String  // trackerGlyph.colorIdOf: id or "grey"
@@ -4052,6 +4080,7 @@ public struct LevelWords: Sendable, Hashable { public var head: String, xp: Stri
 public struct ColorSchemeDef: Sendable, Hashable { public let id: PaletteScheme; public let label: String; public let unlockLevel: Int? }
 public enum ColorSchemes {
     public static let all: [ColorSchemeDef]; public static let defaultScheme: PaletteScheme = .sky
+    public static var ids: [PaletteScheme] { get }             // SCHEME_IDS
     public static var unlockable: [ColorSchemeDef] { get }
     public static func isUnlocked(_ id: String, level: Int = 1, referralPremium: Bool = false) -> Bool
 }
@@ -5986,7 +6015,15 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-22, §3.2 (`JSCalendar.make`): a year from 0 to 99 means 1900 + year, as `new Date(y, …)` does (Node: `new Date(99, 0, 1)` is 1999); `setFullYear` and a parsed day key take the year as written.
 - 2026-11-22, §3.2 (`JSCalendar.startOfWeek`): "Monday 00:00" is the JS's `startOfDay` followed by `setDate`, which keeps the start of day's wall time: in a zone whose clocks skipped midnight on the day asked about (America/Santiago), the Monday reads 01:00, as `dates.js#weekWindow().start` does.
 - 2026-11-22, §2.0.3 and §3.1 (`DateWords` on Linux): swift-corelibs-foundation's `DateFormatter` traps when its time zone's identifier is not a file under `/usr/share/zoneinfo` (`Asia/Katmandu`, ICU's spelling, on a machine that only has `Asia/Kathmandu`), although `TimeZone(identifier:)` accepts it. Tests name zones the machine has under that name.
-- 2026-11-23, §2.0.3 (`DateWords`, 2d fixer round 1): the formatter's `gregorianStartDate` is set to the first JS date. Without it a day before 15 October 1582 was worded by the Julian count (`1000-01-01`: `Wednesday, December 27`; `1582-10-14`: `Thursday, October 4`), where Node words the Gregorian day (`Wednesday, January 1`; `Thursday, October 14`). Found through 06's `Notifications.groupByDay`; equal to Node on about 3,650 such days in each of 25 locales (a scratch run; spacing aside in ja and zh), th-TH and fa-IR among them, whose calendars are not the Gregorian one.
+- 2026-11-23, §2.0.3 (`DateWords`, 2d fixer round 1): the formatter's `gregorianStartDate` is moved back. Unit 2a found and fixed the same thing in its own review round (the entry below), and where the two met its constant is the one kept: -(2^53) ms, not the first JS date this entry first set. Without it a day before 15 October 1582 was worded by the Julian count (`1000-01-01`: `Wednesday, December 27`; `1582-10-14`: `Thursday, October 4`), where Node words the Gregorian day (`Wednesday, January 1`; `Thursday, October 14`). Found through 06's `Notifications.groupByDay`; equal to Node on about 3,650 such days in each of 25 locales (a scratch run; spacing aside in ja and zh), th-TH and fa-IR among them, whose calendars are not the Gregorian one.
 - 2026-11-22, §2.0.3 and §3.2 (`DateTemplate.hourMinute`, K1.1 fixer round 1): the template `jmm` alone pads the hour in 24-hour locales (`09:05` in en-GB, de-DE, fr-FR; `09.05` in da-DK), where JS `hour: 'numeric'` writes `9:05` and `0:00` (Node 22). The table pinned 20:20 only. The hour field of the localized pattern is now cut to one letter.
 - 2026-11-22, §2.0.3 and §3.2 (`DateTemplate`, K1.1 fixer round 1): two cases added, `weekdayMonthDayYearShort` (`EEEMMMdy`; 05 §2.0.5's `yEEEdMMM`, the same fields) and `monthDayYearShort` (`MMMdy`, 06 §2.0.3). The enum is closed and `DateWords.string` takes nothing else, so the items that port `youSettings.js#shortDay` and `challengeView.js#fmtDate` would each have needed a second formatter path.
 - 2026-11-22, §2.0.1 (`addingDays`, `addingMonths`, `addingYears`, K1.1 fixer round 1): the sum with `n` is made in `Double`. As `Int` it trapped for an `n` near `Int.max`, and `n` is record data (a goal's `rollingWindowDays`, a chart's `rangeDays`). JS answers an Invalid Date there, which compares false with everything; Swift stops at ±8.64e15 ms, so a JS loop that ends by running off the range must be ended another way.
+- 2026-11-23, §2.12.4 (`snapToStep`, unit 2a): the example `snapToStep(-2.5, 1)` → -2 is the rounding before the clamp; with the default range 0...100 the JS answers 0 (Node). The example now names a range that holds -2.
+- 2026-11-23, §2.12.4 (`initials`, unit 2a): taking `Character`s differs from the JS for a letter written with a combining mark too, not only for astral characters (`'e\u0301a'` is `É` in JS, two units, and `ÉA` in Swift).
+- 2026-11-23, §2.12.1 (unit 2a): added what the JS answers for a day key that is no day (`dayName` `'undefined NaN'`, `plusDays` `'NaN-NaN-NaN'`, `weekdayName` `undefined`), which the port keeps (`""` for `undefined`), and that `groupByDay` throws in JS for a `date` of `constructor` or `__proto__`. Measured with Node; the section was silent.
+- 2026-11-23, §2.13 (`labelOf` of a tracker, unit 2a; K1.4's debt): `String(raw)` means a `color` that is not a string answers as its text (K1.4 measured slate for `{ value: { color: 123456 } }`: `"123456"` is six hex digits). The Swift overload reads the raw value through `jsString`, since the typed `color` lens reads nil there.
+- 2026-11-23, §3.3 (unit 2a): `Dates` gets `init(cal:locale:)` (the listing had no initializer, and `words` must be in `cal`'s zone) and `weekdayName(_ d: Date)` (the JS takes a Date too); `DayBlock` is `Hashable`; `hmsToSeconds` says what it answers where the JS double is no `Int`. §3.7: `ColorSchemes.ids` added for `SCHEME_IDS`.
+- 2026-11-23, §2.0.3 (`DateWords`, unit 2a fixer round 1): every formatter gets `gregorianStartDate` at -(2^53) ms. Left as ICU makes it, a `DateFormatter` words a day before 15 October 1582 in the Julian calendar (`shortDate('1500-03-01')` read `Feb 20`; Node says `Mar 1`, and `dayName` said the 1st), where V8 moves ICU's change to the start of time. Measured on Linux in en_US, en_GB, de_DE and ja_JP back to the first JS date; th_TH and the Japanese calendar stay as they were, as in Node. Darwin's `DateFormatter` has the same property: the rows added to `DatesTests` and `JSFormatTests` confirm it on the first Mac run.
+- 2026-11-23, §2.12.1 and §3.2 (unit 2a fixer round 1): said that V8 reads some day keys that are not `YYYY-MM-DD` (`2026`, `2026-10`, `+002026-10-18`, a key with a NUL after it) where the port reads none (01 §3.6), so `dayName('2026-10')` is `Thu 1` in JS and `undefined NaN` in Swift. The paragraph unit 2a added read as if the port kept every JS answer for a key that is no day. No code change.
+- 2026-11-23, §3.3 (`TrackerLabels`, unit 2a fixer round 1): the two `String?` overloads are `@_disfavoredOverload`. With the tracker overloads beside them a bare `nil` fitted both and did not compile (`TrackerLabels.colorIdOf(nil)`: ambiguous use); it now reads as no tracker, which answers the same.

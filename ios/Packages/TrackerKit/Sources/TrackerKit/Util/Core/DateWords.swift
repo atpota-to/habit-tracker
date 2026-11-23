@@ -42,11 +42,10 @@ public enum DateTemplate: String, Sendable, CaseIterable {
 /// differ in punctuation and spacing (a comma after the weekday, a narrow
 /// no-break space before PM, "Sep" or "Sept" in en-GB), so nothing may
 /// compare these strings exactly; the tests compare them loosely. The
-/// formatter keeps the locale's own calendar, as JS does, and on a device
+/// formatter keeps the locale's own calendar, as JS does (a Gregorian one
+/// is Gregorian in every year, as V8's is: `startOfTime`), and on a device
 /// the locale carries the user's own settings (12 or 24 hours), as the
-/// browser's does. Where that calendar is the Gregorian one, a day before
-/// it was adopted (15 October 1582) is a Gregorian day too, as in JS:
-/// 1 January 1000 is a Wednesday, not the 27 December of the Julian count.
+/// browser's does.
 public struct DateWords: Sendable {
     public let locale: Locale
     public let cal: JSCalendar
@@ -69,12 +68,7 @@ public struct DateWords: Sendable {
             let formatter = DateFormatter()
             formatter.locale = locale
             formatter.timeZone = timeZone
-            // A formatter's Gregorian calendar turns Julian before 15
-            // October 1582 unless it is told the change came earlier. JS
-            // tells it so (the calendar of a JS date is Gregorian all the
-            // way back), and only where the locale's calendar is the
-            // Gregorian one itself, which is all this setting reaches.
-            formatter.gregorianStartDate = Self.firstJSDate
+            formatter.gregorianStartDate = Self.startOfTime
             formatter.setLocalizedDateFormatFromTemplate(template.rawValue)
             if template == .hourMinute, let pattern = formatter.dateFormat {
                 formatter.dateFormat = Self.unpaddedHour(pattern)
@@ -105,6 +99,18 @@ public struct DateWords: Sendable {
         return String(out)
     }
 
+    /// Where every formatter's Gregorian calendar starts: -(2^53) ms, before
+    /// the first instant a JS Date holds.
+    ///
+    /// ICU's Gregorian calendar is the Julian one before 15 October 1582,
+    /// so a formatter left as it is made writes 1 March 1500 as 20 February
+    /// while `JSCalendar` (and `dayName`) say 1 March. JS words every date
+    /// in the Gregorian calendar: V8 moves ICU's change to this same
+    /// instant. ICU moves it for the Gregorian calendar alone, so a locale
+    /// whose calendar is another one (Buddhist, Japanese) keeps its Julian
+    /// days before 1582, as it does in V8.
+    static let startOfTime = Date(timeIntervalSince1970: -9_007_199_254_740.992)
+
     private struct Key: Hashable {
         var locale: Locale
         var timeZone: TimeZone
@@ -112,9 +118,6 @@ public struct DateWords: Sendable {
     }
 
     private static let formatters = Mutex<[Key: DateFormatter]>([:])
-
-    /// The earliest time a JS `Date` holds: 100,000,000 days before 1970.
-    private static let firstJSDate = Date(timeIntervalSince1970: -8.64e12)
 }
 
 // What a cache is keyed by. The autoupdating locale and the autoupdating

@@ -13,8 +13,8 @@ node ios/Tools/export-trackerkit-data.mjs --check   # exit 1 if a file here is m
 
 Run it after any change under `lexicons/`, `src/constants/`, `src/utils/`
 or `scripts/preview/`, to the fixture at the top of
-`scripts/check-tracker-models.mjs`, or to `src/ui/tokens.css` and
-`scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
+`scripts/check-tracker-models.mjs`, to a primitive under `src/ui/`, or to
+`src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
 The package copies this folder as it is (`.copy("Fixtures")`, 00 §1.2), so a
@@ -108,6 +108,47 @@ disagreement is reported as a warning that names the database, and every
 other row still has to match. With tz 2026e in Node and 2025b on this Linux
 the seven zones agree throughout.
 
+## The web's small modules (`js-small-*.json`)
+
+Written by `ios/Tools/trackerkit-data/small.mjs` for `Util/Dates`,
+`Util/Duration`, `Util/NumMath`, the tracker overloads of `Util/Labels` and
+`Model/Schemes` (04 §2.12 to §2.14, §5.12, §5.13): each row is an input and
+what the web's own function made of it, and a Swift suite runs every row.
+The inputs are the specs' vectors, a list of awkward cases and draws from a
+seeded generator, so the files are stable; they change only when
+`src/utils/dates.js`, `duration.js`, `format.js`, `num.js`, `labels.js`,
+`trackerGlyph.js` or `src/constants/schemes.js` does (the date files also
+with Node's time zone database, as `js-core-date-<zone>.json` does).
+
+Values are spelled as in the `js-core-*` files: a double is the 16 hex
+digits of its bits, an instant is whole milliseconds since 1970, and a key
+the JS left `undefined` is absent. Each file's `about` says what its rows
+hold. A row is only ever an input the Swift port is meant to answer as the
+JS does; where the port is narrower on purpose the input is left out (a day
+key that is not `YYYY-MM-DD`, a timestamp of a day its month lacks, a name
+whose characters are more than one UTF-16 unit), and the hand-written tests
+beside each suite say what Swift answers there.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-small-dates-<zone>.json` | One per zone, built with `TZ` set to it, in en-US: `dates.js` whole (`dayName` and `weekdayName` of a Date and of a day key, `isoWeek`, `weekWindow` with each column as `key\|label\|long\|short\|today\|future`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `hhmm`, `shortDate`, `plusDays`, `groupByDay` with each block as `date\|label\|sub\|count\|the places of its entries`), and `format.js` where it reads the zone and the clock (`dayLabel` and `relativeTime` from a week on, each with the clock pinned at `now`, and `timeLabel`). `tz` and `offsets` are as in `js-core-date-<zone>.json`. The moments crowd around each change of the zone's clocks. Zones: `london` (the fullest, with a few years below 100, and days before 15 October 1582 for `shortDate`, `dayLabel` and `relativeTime`: JS words those in the Gregorian calendar, where ICU's own is the Julian one), `los-angeles`, `santiago` (midnight is skipped), `lord-howe` (a half-hour change), `apia` (30 December 2011 never happened, so its week has one day twice). | `DatesTests`, `JSFormatTests` |
+| `js-small-duration.json` | `duration.js`: `formatDuration`, `formatDurationPadded`, `formatClock`, `hoursMins` and `hoursSpaced` of the same 331 numbers of seconds (`null` stands for null and undefined, which answer alike), and `hmsToSeconds` of three form fields, a field left out being `undefined`; its answer `r` is a double, which can be an infinity or NaN. | `DurationTests` |
+| `js-small-num.json` | `num.js`: `clamp`, `snapToStep` (a row that leaves the step or the range out leaves it to the default), `ratio` with `pct` and `pctStr`, and `initials` of names built from characters that are one UTF-16 unit each. | `NumMathTests` |
+| `js-small-labels.json` | `labels.js#labelOf(tracker)` (`label`, `null` for none) and `trackerGlyph.js#colorIdOf(tracker)` (`color`) of whole tracker records and of things that are not one, with every kind of JSON value where `color` is. A row with `throws` is one the JS throws on (an object with a `toString` key of its own). Zone-free. | `LabelsTests` |
+| `js-small-schemes.json` | `constants/schemes.js`, whole: `schemes` (`COLOR_SCHEMES`), `defaultScheme`, `ids` (`SCHEME_IDS`), `unlockable` (the ids of `UNLOCKABLE_SCHEMES`), and `unlocked`: `isSchemeUnlocked(id, level, premium)`, an argument a row leaves out left to its default. The exporter stops on an export it does not read. Zone-free. | `SchemesTests` |
+
+The date words (`shortDate`, `dayLabel`, `relativeTime`, `timeLabel`) are
+compared loosely, and a row near a date where the machine's time zone
+database differs from Node's is a warning, both as for `js-core-date-<zone>.json`.
+
+**A larger run.** The committed files are the exporter at scale 1. The
+suites read a fixture from the folder the environment variable
+`TRACKERKIT_SMALL_FIXTURES` names, when it is set and holds the file
+(`JSSmallFixture.load`). `small.mjs` exports its `builders`; a script that
+calls each with a larger `scale` (the date builder in a process whose `TZ`
+is the zone) and writes the JSON to such a folder gives the same tests
+thousands of rows. Nothing of it is committed.
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
@@ -183,6 +224,45 @@ of the same exporter from a scratch folder when
 | `js-social-basics-notifications.json` | `notifications.js`, in Europe/London and `en_US`. `typeWord`: `TYPE_WORD`. `rows`: for a `trackerapp_notifications` row `n`, `notificationTime(n)` as `t` (whole milliseconds, `0` for a row with no time, `null` for NaN), `textFor(n)`, `targetFor(n)` and `clockFor(n)`: check-social-models' ten rows, a `record` of every kind of JSON, and each form a timestamp comes in (with `Z`, PostgREST's microseconds and `+00:00`, another meridian, no offset, a date alone, the epoch, and what is no time). `groups`: `groupByDay(items, now)`, a day's `rows` naming each row by its place in `items` (`i`) with its time (`at`): the first minutes of a day, both days the clocks change, a year's first day, a year that is not four digits (keys of unequal length, in the order plain text gives them), and days before 15 October 1582, which JS words in the Gregorian calendar all the same (`1000-01-01` is `Wednesday, January 1`). Every timestamp is one `JSDate.parse` reads (01 §3.6) or one V8 calls NaN; the exporter stops on any other. | `NotificationsTests` |
 | `js-social-basics-notifications-gb.json` | `groups` again, built with `LC_ALL=en_GB.UTF-8` (`locale`): the words of a day older than yesterday are the locale's (`Thursday 15 October`). | `NotificationsTests` |
 | `js-social-basics-profile.json` | `profile.js`. `limits`: `DISPLAY_NAME_MAX` and `BIO_MAX`. `rows`: `effectiveProfile(value, session)` as `r`, for a profile record's `value` and the Bluesky side `session`. A row marked `coerced` has a record whose name or bio is not a string, or whose avatar or banner is not an object: `js` is what the JS answered (it hands the value on as it is) and `r` its answer for the record as a typed lens reads it, with that field missing, which is what `EffectiveProfile.resolve` answers; `hasCustom` is the same in both. | `EffectiveProfileTests` |
+## The design system's pure half (`js-design-*.json`)
+
+Written by `ios/Tools/trackerkit-data/design-pure.mjs` for
+`Sources/TrackerKit/DesignTokens/` (10 §5, §9, §10, §13): `DesignMetrics`,
+`StepValue`, `ChartGeometry` and `A11yText` with `DesignStrings`. A row is
+what a primitive of `src/ui/` was given and what it answered. The module
+renders the web's own components and reads their markup back, so a chart's
+text, a control's name and a bar's height are the component's, not a second
+copy of its code; the three number inputs' rounding and reading, which only
+run on an event, are taken from the files' text (`ios/Tools/README.md` has
+the how). The rows are the spec's vectors, a list of awkward cases and draws
+from a seeded generator, so the files are stable; they change when a
+primitive's maths or words do. Each file's `about` says what its rows hold.
+
+A double a function or a component is handed is the 16 hex digits of its
+bits, so a row's input is exact on every platform, can be NaN, an infinity
+or -0, and no suite asks a JSON reader what a decimal means: every number of
+`js-design-step.json`, and in `js-design-charts.json` and
+`js-design-text.json` a chart's values, the ends of its scale, a pending
+amount, a baseline, a ring's value and target, a segment's value, a total
+and a clock's seconds. A whole number that counts or names something (an
+index, a day, a level, a length) is a JSON number, and so is a token of
+`js-design-metrics.json`, which is the short decimal `tokens.css` writes. A
+number a chart drew is the text it wrote into the markup (`"43.75"` of
+`height:max(8px, 43.75%)`), which is how JS prints the double: a suite
+prints its own with `jsNumberString` and compares the strings. A prop the
+component was not given is a key left out. All four are zone-free (built in
+Europe/London, en_US: `toLocaleString` groups a level's XP in en-US).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-design-metrics.json` | `src/ui/tokens.css`: every declaration of the `Radius`, `Space`, `Sizes`, `Layers` and `Motion` groups of `:root`, in order, as `{ token, px }`, `{ token, ms }`, `{ token, number }`, `{ token, bezier: [x1, y1, x2, y2] }`, `{ token, clamp: [px, vw, px] }` or `{ token, env }`; `reducedMotion`, what the `prefers-reduced-motion` block sets (`{ token, var }` names the token it becomes). | `DesignMetricsTests` |
+| `js-design-step.json` | `decimals`: `decimalsOf(x)`. `round`: `clamp(v)` at a `step`, `min` and `max` (`null` is no bound), with both sides of every tie the two `toFixed` calls are there for. `parse`: the number a typed draft `s` commits in Stepper and CountInput (`n`) and in AmountInput (`amount`), `null` where the field goes back; the two differ only for a draft of nothing but whitespace. `filter`: what Stepper and CountInput keep of a keystroke at a whole step and at a decimal one. `prints`: the three inputs rendered with a value, a step, a unit and a target: the figure, the value text, the nudges' names and the Log label. `mathMaxMin`: `Math.max(a, b)` and `Math.min(a, b)` of every pair of 13 zeros, infinities, NaN and plain numbers, which `clamp` holds a value with. | `StepValueTests`; `JSNumberTests` (`mathMaxMin`, for `jsMathMax` and `jsMathMin`) |
+| `js-design-charts.json` | `bars` (MiniBars: `alt`, each column as a bar or a pending outline with its percentage of the plot's height, or a stub, and the column marked today), `line` (MiniLine: `alt`, the dots, each polyline's points, the pending point, the baseline), `trend` (TrendLine: `alt`, the points, `null` when no line is drawn), `ring` (`alt`, the arc as `none`, `full` or its dash array, the centre), `month` (MonthGrid: `alt`, the leading blanks, each day's state), `hbar` (`alt` and `flex-grow` of the stacked bar, the fill widths of the same segments as rows), `boxes` (DayBoxes: `alt`), `progress` (the value text, the clamped numbers, each segment's state, the printed count). | `ChartGeometryTests` |
+| `js-design-text.json` | `initials` (`Avatar.jsx#initialsOf`), `elapsed` (`ClockFace.jsx#formatElapsed` and the timer's name in words), `counts` (`TextArea.jsx#countShows` and what `CharCount` draws), `badges` and `sidebar` (the names TabBar and Sidebar give a place with a badge and the check-in button), `likes`, `replies`, `figures`, `replyFields` (FeedCard), `sections` (a Section action's name: the spec's pairs, pairs with a Greek capital sigma, and draws of words that change with their case), `lower` (`s.toLowerCase()` as `r`, which that name is decided through: a capital sigma in every kind of company, the letters whose case mapping is not one to one, and draws), `finalSigma` (every code point that `toLowerCase()` reads as a letter before a capital sigma, `letters`, or passes over on the way to one, `passedOver`, as runs `[first, last]`), `levels` (LevelCard's name and drawn XP line), `heroes` (CheckinHero's big line and Start word per state), `steps` (StepList), `queue` (CheckinQueue's done rows), `ordinals` (MonthGrid's), `ledgerCells`, `ledgerWords`, `ledgerNames` and `ledgerMissing` (what a reader hears for each kind of Ledger cell, with the default words and with `ledgerWords`, a row's name, and the cells of a row that has none), `strings` (every default word of 10 §10 that a primitive renders, read off that primitive). | `A11yTextTests`; `JSTextTests` (`lower` and `finalSigma`, for `JSText.lowercased`) |
+
+The web's initials are code points and TrackerKit's are graphemes (10 §9.6):
+`A11yTextTests` lists the names of `initials` where the two differ on
+purpose and holds every other row to the web's answer.
 
 ## JSON itself, the web's registry, its enums and its records (`js-json.json`, `js-model-registry.json`, `js-model-enums.json`, `js-model-records.json`)
 

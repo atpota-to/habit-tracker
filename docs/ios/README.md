@@ -454,7 +454,8 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 `Connections` and 06's `FeedItem`; Project and CheckinSetup need 05's
 `TrackerPage` helpers.
 
-- [ ] **K2.1** Dates, durations, number formats (04).
+- [x] **K2.1** Dates, durations, number formats (04).
+  Done 2026-11-23: built as unit 2a, below.
 - [ ] **K2.2** Goals, metrics, analytics, the rollup parser, readings (04).
 - [ ] **K2.3** The check-in model, flow, merge, setup, and the reminder
   planner (04; 03's local reminders).
@@ -495,9 +496,12 @@ ticked when it lands. An item above is ticked when every unit that names it
 is. Units with no line between them can run side by side; the later ones
 may be re-cut as the earlier ones land.
 
-- [ ] **2a** (K2.1) 04 steps 1 to 4: `DayValue`, `DurationText`, `NumMath`,
+- [x] **2a** (K2.1) 04 steps 1 to 4: `DayValue`, `DurationText`, `NumMath`,
   `ColorSchemes`, `Dates`, and the tracker overloads of `labelOf` and
   `colorIdOf` that K1.4 owes.
+  Done 2026-11-23 on Linux: 611 tests pass with no build warnings; every
+  fixture row was compared strictly, no target repeats a file name and the
+  generated files are current.
 - [ ] **2b** (K2.2) 04 steps 5 to 10: `Metrics`, `Rollup`, `Analytics`,
   `GameAnalytics`, `GoalEngine`, `Pace`, `GoalText`, `GoalForm`.
 - [ ] **2c** (K2.4) 04 steps 13 and 15 to 17: `Leveling`, `LevelText`,
@@ -533,6 +537,21 @@ may be re-cut as the earlier ones land.
   `LandingModel`, `YouSettings`. After 2l (`Groups.gapWords`).
 - [ ] **2o** (K2.8) 06 steps 11 and 12: `ShareText`, `ShareCompose`,
   `ShareTriggers`, `ShareLog`, `ShareBoard`, `Referrals`.
+
+K2.9's first two units need none of 2a to 2o (2q needs only 2d's
+`Permalinks`), so they run beside them. The rest of K2.9 (12 §13, 13 §20
+and the rows of 11 §16 that read the utils, such as `CheckinFlowEngine`)
+is cut into units once those utils have landed.
+
+- [x] **2p** (K2.9) 10 §13, the design system's pure half:
+  `DesignMetrics`, `StepValue`, `ChartGeometry`, `A11yText`, and the label
+  composites.
+  Done 2026-11-23 on Linux: 616 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
+- [ ] **2q** (K2.9) the shell logic of 11 §16 that stands alone: `Paths`,
+  `RouteParser`, `PageTransition`, `GatePhase`, `SyncWords`,
+  `OverlayQueue`, `StateToastRule`, `KeyboardRules`, `Theme`, `LevelClaim`,
+  `AuthWords`, `PDSHosts`. After 2d.
 
 ### Phase 3 · Network, services, store
 
