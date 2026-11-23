@@ -149,7 +149,9 @@ extension CheckinModel {
         for uri in CheckinText.uniqueStrings(checkin?.raw["trackers"]) {
             if SpaceURI.isSpace(uri) { continue }
             guard let tracker = byUri[uri], !jsTruthy(tracker.value["archivedAt"]) else { continue }
-            if Connections.hasConnection(tracker) { continue }   // C-8: logsItself (unit K2.10b switches this)
+            // C-8: logsItself. K2.10b switches this, and gives queueFor and
+            // progressFor this device's Health entries for it (04 §3.11).
+            if Connections.hasConnection(tracker) { continue }
             var logged = false
             if let date, tracker.substrate.usesDayRkey {
                 logged = Self.entries(of: uri, in: entriesByTracker).contains { entry in

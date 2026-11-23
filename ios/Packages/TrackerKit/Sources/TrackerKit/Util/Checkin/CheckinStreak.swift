@@ -127,7 +127,7 @@ extension CheckinModel {
         func unpaused(_ key: String?) -> Judgement {
             if let key, (kept[key] ?? 0) >= need { return .met }
             if isPending(key) { return .pending }
-            if !weekly, !(key.map { runsOn(checkin, $0) } ?? false) { return .off }
+            if !weekly, !(key.map { runsOn(schedule, $0) } ?? false) { return .off }
             return .miss
         }
         /// The period before `key`, or nil where the walk ends: no key, or
@@ -172,35 +172,83 @@ extension CheckinModel {
             let judgement = unpaused(key)
             return judgement == .miss && Self.overlaps(spans, startOf(key), endOf(key)) ? .off : judgement
         }
+
+        // Every run end walks back toward `earliest`, as in the JS, and the
+        // walks pass over the same periods again: in a check-in kept six
+        // days a week each one goes back to the first record. So a period
+        // a walk reads (a kept one, or a miss) is a stop, judged once and
+        // linked to the next stop below it, the neutral periods between
+        // passed over once; a later walk steps from stop to stop. A walk
+        // reads nothing else, so its answer is the JS's.
+        let keptStop = -1
+        let unknownNext = -2
+        let noNext = -1
+        var stops = JSStringMap<Int>()
+        /// A kept stop's `keptStop`, a miss's week number (`weekNumber`).
+        var stopWeek: [Int] = []
+        /// The stop below, `noNext` where the walk ends, `unknownNext`
+        /// until a walk first steps on.
+        var stopNext: [Int] = []
+        var weekNumbers = JSStringMap<Int>()
+        var nilWeek: Int?
+        var weekCount = 0
+        /// A number per Monday-start week, the same for two periods when
+        /// their `weekStart` keys have the same code units (or both have
+        /// none), as the JS's `Set` of weeks tells them apart.
+        func weekNumber(_ period: String) -> Int {
+            let week = weekStart(period)
+            let known = if let week { weekNumbers[week] } else { nilWeek }
+            if let known { return known }
+            if let week { weekNumbers.set(week, weekCount) } else { nilWeek = weekCount }
+            weekCount += 1
+            return weekCount - 1
+        }
+        /// The first stop at or below `from`, walking back, or nil where the
+        /// walk ends before one.
+        func stop(atOrBelow from: String?) -> Int? {
+            var key = from
+            while let period = key, jsTextAtLeast(period, earliest) {
+                if let known = stops[period] { return known }
+                let week: Int
+                switch judge(period) {
+                case .met: week = keptStop
+                case .miss: week = restAllowed ? weekNumber(period) : 0
+                case .pending, .off:
+                    key = before(period)
+                    continue
+                }
+                stops.set(period, stopWeek.count)
+                stopWeek.append(week)
+                stopNext.append(unknownNext)
+                return stopWeek.count - 1
+            }
+            return nil
+        }
+        func next(_ at: Int) -> Int? {
+            if stopNext[at] == unknownNext {
+                let below = stop(atOrBelow: before(stops.keys[at])) ?? noNext
+                stopNext[at] = below
+            }
+            return stopNext[at] == noNext ? nil : stopNext[at]
+        }
         /// The run ending at `from`, walking back.
         func walk(_ from: String?) -> (length: Int, rested: Int) {
             var length = 0
             var rested = 0
             var restsSinceKept = 0
-            var usedWeeks: [String?] = []
-            var key = from
-            while let period = key, jsTextAtLeast(period, earliest) {
-                switch judge(period) {
-                case .met:
+            var usedWeeks = Set<Int>()
+            var at = stop(atOrBelow: from)
+            while let here = at {
+                let week = stopWeek[here]
+                if week == keptStop {
                     length += 1
                     rested += restsSinceKept
                     restsSinceKept = 0
-                case .miss:
-                    let week = weekStart(period)
-                    let used = usedWeeks.contains { other in
-                        switch (other, week) {
-                        case (nil, nil): true
-                        case let (other?, week?): JSText.utf8Equal(other, week)
-                        default: false
-                        }
-                    }
-                    if !restAllowed || used { return (length, rested) }
-                    usedWeeks.append(week)
+                } else {
+                    if !restAllowed || !usedWeeks.insert(week).inserted { return (length, rested) }
                     restsSinceKept += 1
-                case .pending, .off:
-                    break
                 }
-                key = before(period)
+                at = next(here)
             }
             return (length, rested)
         }

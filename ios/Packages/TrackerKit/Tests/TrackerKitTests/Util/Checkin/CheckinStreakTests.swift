@@ -239,6 +239,59 @@ import Testing
         #expect(streak(B.review, [r(B.back(1), 1, nil)], today).length == 0)
     }
 
+    // MARK: long histories
+
+    /// Walks over years of records, where every run end walks back toward
+    /// the first record over the same periods (the walk remembers what it
+    /// judged; the weeks used are a set, as the JS's `Set`). Each answer
+    /// was measured with Node in Europe/London from the same records
+    /// (`occ` at 20:31 to 20:52, as `B.occ` writes them).
+    @Test func longHistories() {
+        let evening = B.checkin(["id": "evening", "schedule": ["kind": "times", "count": 1]])
+        let now = at(today, "20:20")
+        // Two years kept six days a week, every Wednesday missed.
+        var rest: [OccurrenceRecord] = []
+        for back in 1...730 {
+            let day = m.addDays(today, Double(-back))!
+            if m.isoWeekday(day) != 3 { rest.append(B.occ("evening", day, 1)) }
+        }
+        #expect(streak(evening, rest, now) == StreakResult(length: 626, unit: .day, longest: 626, thisPeriodMet: false, rested: 104))
+        // A Tuesday missed too in two weeks: the walks break there.
+        let broken = rest.filter { !["2026-03-03", "2025-06-17"].contains($0.value["date"]?.stringValue ?? "") }
+        #expect(streak(evening, broken, now) == StreakResult(length: 195, unit: .day, longest: 221, thisPeriodMet: false, rested: 32))
+        // And a paused fortnight with nothing kept in it.
+        let fortnight = B.with(evening, ["pauses": [["start": .string(B.iso("2025-12-01", "09:00")), "end": .string(B.iso("2025-12-15", "09:00"))]]])
+        let gap = broken.filter { record in
+            let date = record.value["date"]?.stringValue ?? ""
+            return !(date >= "2025-12-01" && date < "2025-12-15")
+        }
+        #expect(streak(fortnight, gap, now) == StreakResult(length: 195, unit: .day, longest: 209, thisPeriodMet: false, rested: 32))
+        // Paused for two years with a record every other day: each record
+        // ends a run, and each run walks back to the first.
+        let sparse = stride(from: 2.0, through: 730.0, by: 2.0).map { back in B.occ("evening", m.addDays(today, -back)!, 1) }
+        let pauseDay = m.addDays(today, -731.0)!
+        let paused = B.with(evening, ["pauses": [["start": .string(B.iso(pauseDay, "00:00"))]]])
+        #expect(streak(paused, sparse, now) == StreakResult(length: 365, unit: .day, longest: 365, thisPeriodMet: false, rested: 0))
+        #expect(sundays(back: "1926-01-03") == StreakResult(length: 3, unit: .day, longest: 3, thisPeriodMet: false, rested: 5262))
+    }
+
+    /// A Sunday-only check-in, two recent Sundays and one long ago (a
+    /// profile reads other people's records): no week misses twice, so the
+    /// walk goes all the way back.
+    func sundays(back old: String) -> StreakResult {
+        let sunday = B.checkin(["id": "a", "name": "Sunday", "trackers": [], "schedule": ["kind": "times", "count": 1, "days": [7]]])
+        let records = ["2026-11-15", "2026-11-08", old].map { B.occ("a", $0, 1) }
+        return streak(sunday, records, B.london.make(2026, 10, 23, 12))
+    }
+
+    /// Five hundred years of Sundays: 26,133 rests in one walk. When the
+    /// used weeks were a list, each rest searched every one before it:
+    /// 16.5 s in a release build (the JS, 2 s), and this test ran 300 s in
+    /// a debug build, past its limit. It takes about 3 s now.
+    @Test(.timeLimit(.minutes(2))) func fiveHundredYearsOfSundays() {
+        #expect(sundays(back: "1526-01-03") == StreakResult(length: 3, unit: .day, longest: 3, thisPeriodMet: false, rested: 26133))
+    }
+
     // MARK: js-checkin-streaks.json, and the Santiago file's
 
     static func checkStreaks(_ f: JSCheckinStreaksFixture, cal: JSCalendar, _ name: String) throws {

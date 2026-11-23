@@ -278,6 +278,14 @@ parser reads (01 §3.6). The suites read the files through
 `Util/Checkin/JSCheckinFixture.swift`, which reads a larger run of the same
 exporter from a scratch folder when `TRACKERKIT_CHECKIN_FIXTURES` names one.
 
+The files are made in Europe/London and America/Santiago, whose rules are
+the same in Node's time zone database (2026e) and this Linux toolchain's
+(`TimeZone.timeZoneDataVersion` 2025b). These files hold no `offsets` check,
+so a run in a zone whose rules changed between the two differs from the
+change on, with every rule right: Africa/Casablanca is +00 on 20 October
+2026 in 2026e and +01 in 2025b, and every row there after mid-September
+2026 is an hour apart. Choose zones whose rules have not changed since 2025b.
+
 | File | What it holds | Read by |
 |---|---|---|
 | `js-checkin-model.json` | `checkin.js`'s helpers, in Europe/London. `constants`: every exported constant. `days`: for each day text (real days, the clock-change Sundays, leap days, impossible days, the years 99, 100, 999, 1000 and 9999, other digits, other shapes) `isDay`, `parseDay`, `isoWeekday`, `weekStart`, `weekDays`, and `addDays(d, n)` and `atClock(d, c)` for each of `dayArgs`. `dates`: `dayKey`, `hhmm`, `parseDay`, `addDays(d, 1)` and `addDays(d, -7)` of instants. `clocks`: `parseClock` of text, every kind of space and digit among it. `schedules`: `normalizeSchedule` of whatever a record can hold, and `runsOn` for each day of one week. `seeds`, `lcgs`, `draws`: `seedFor`, the first six of `lcg(seed)`, `randomMinutes(id, date, count, window)` with counts and windows of every kind. `rkeys`, `parses`: `occurrenceRkey` and `parseOccurrenceRkey`. `reads`: `readOccurrence` of records of every shape (placed by the value, the rkey or the URI; bare values; lists with junk), its `record` left out (it is the input). `device`: `withoutDeviceFields`. `paused`: `isPaused(c, now, pausedUntil)`. `slots`: `occurrencesFor`. `nexts`: `nextOccurrenceN` over pools with records of other ids that look like this one's. | `CheckinModelTests` |

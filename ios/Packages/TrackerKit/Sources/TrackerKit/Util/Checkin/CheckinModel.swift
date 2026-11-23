@@ -719,8 +719,13 @@ public struct CheckinModel: Sendable, Hashable {
     /// Does the check-in run on this day? Only `times` and `random` have
     /// weekdays: the other kinds run every day. False if `day` is no day.
     public func runsOn(_ checkin: CheckinDef, _ day: String) -> Bool {
+        runsOn(Self.normalizeSchedule(checkin.schedule), day)
+    }
+
+    /// `runsOn` with the check-in's schedule already normalized, for a
+    /// walk that asks it of every day.
+    func runsOn(_ schedule: NormalizedSchedule, _ day: String) -> Bool {
         guard let weekday = isoWeekday(day) else { return false }
-        let schedule = Self.normalizeSchedule(checkin.schedule)
         if schedule.kind != .times, schedule.kind != .random { return true }
         return schedule.days.isEmpty || schedule.days.contains(weekday)
     }

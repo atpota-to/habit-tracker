@@ -3729,7 +3729,7 @@ swift-foundation on Linux).
 | `Util/Journal.swift` | `journal.js` | `Journal`, `JournalItem`, `JournalDay`, `JournalPage` |
 | `Util/Checkin/CheckinModel.swift` | `checkin.js` (days, schedules, PRNG, rkeys, records, slots, states) | `CheckinModel`, `NormalizedSchedule`, `CheckinDevice`, `CheckinWindow`, `CheckinPRNG`, `OccurrenceRecord`, `ReadOccurrence`, `CheckinSlot`, `SlotState`, `OccurrenceState`, `CatchUp`, `StartTarget`, `SlotProgress`, `RankedCheckin`, `CheckinOptions` |
 | `Util/Checkin/CheckinQueue.swift` | `checkin.js` queue | `QueueItem`, `QueueProgress`, `QueueStatus` |
-| `Util/Checkin/CheckinStreak.swift` | `checkin.js#streak` | `CheckinStreak`, `StreakResult` |
+| `Util/Checkin/CheckinStreak.swift` | `checkin.js#streak` | `StreakResult` (and `CheckinModel.streak`, an extension) |
 | `Util/Checkin/CheckinFlow.swift` | `checkinFlow.js` | `CheckinFlow`, `CardKind`, `RatingOption`, `QuickPick`, `WeekSeries`, `AnswerReading`, `AnswerInput`, `SequenceItem`, `FlowAction`, `PrivacySentence`, `StreakWords`, `RowChanges` |
 | `Util/Checkin/CheckinFlowMerge.swift` | `checkinFlowMerge.js` | `OccurrenceMerge` |
 | `Util/Checkin/CheckinSetup.swift` | `checkinSetup.js` | `CheckinSetup`, `CheckinDraft`, `DraftSlotPatch`, `DaysPhrase`, `CheckinRow`, `TrackerChoice`, `OrderRow`, `DraftErrors`, `PauseState` |
@@ -4607,7 +4607,7 @@ public struct CheckinModel: Sendable {
     public static func randomMinutes(id: String, date: String, count: Int?, window: CheckinWindow?) -> [Int]
     // records
     public static func occurrenceRkey(_ id: String?, _ date: String?, _ n: Int?) -> String?   // 00 §5: the free occurrenceRkey(checkinId:date:n:)
-    public static func parseOccurrenceRkey(_ rkey: String?) -> (id: String, date: String, n: Int)?
+    public static func parseOccurrenceRkey(_ rkey: String?) -> (id: String, date: String, n: Int)?   // the day checked with no zone; readOccurrence asks isDay in cal's
     public func readOccurrence(_ r: OccurrenceRecord?) -> ReadOccurrence?
     public func nextOccurrenceN(_ records: [OccurrenceRecord], checkinId: String, date: String) -> Int?
     // slots and states
@@ -4644,6 +4644,14 @@ public extension CheckinModel {
 the dictionary and offers `queueFor(..., trackers: [TrackerRef], ...)` that
 builds it (only trackers with a string URI, last one wins on a duplicate URI,
 as `new Map(list.map(...))` does).
+
+A tracker that logs itself is never asked (00 C-8; 25 §11.1, I-16). Until
+K2.10b the queue reads that as `Connections.hasConnection`, the web's rule.
+`Connections.logsItself(_:device:)` (K2.10a) also needs this device's Health
+entry, since a sensitive link is in no record, so K2.10b gives `queueFor` and
+`progressFor` (each overload) a parameter carrying this device's Health
+entries by tracker URI, and the callers built before it (05's `HomeModel`,
+`CheckinFlow.sequenceFor` and `FlowContext`) pass them on.
 
 ```swift
 // Util/Checkin/CheckinFlow.swift
@@ -6174,3 +6182,6 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-23, §2.6.9, §2.15, §3.5 and §3.8 (`GoalStatus`, `TargetPace`, `ProjectPaceResult`, unit 2b fixer round 1): said which figures can be NaN and from which inputs, and the three types write `==` and `hash(into:)` out with NaN equal to NaN. With the synthesized ones a status or a pace holding NaN was not equal to itself (`s == s` false, `Set([s, s]).count` 2), which nothing on Linux observes and a SwiftUI `onChange(of:)` or `animation(value:)` would on every pass. `jsInt(saturating:)` (00 §3.10) is the reader for an `Int` of such a figure, since `Int(_:)` traps on NaN and on an infinity.
 - 2026-11-23, §3.11 (`CheckinModel.isPaused`, unit 2f): an instance method with `pausedUntil` defaulting to nil, was static. `Date.parse` reads a `pausedUntil` with no offset as local time, so the model's zone is needed, as it was for `GoalText.runOut`.
 - 2026-11-23, §3.11 (`OccurrenceMerge.merge`, unit 2f): takes `cal: JSCalendar`. `earliest` compares `startedAt`, `createdAt` and `finishedAt` through `Date.parse`, which reads a timestamp with no offset in the zone; 00 C-31 rules out reading the device's. The listing's `occurrenceRkey` and `isValidCheckinId` lines now say they are 00 §5's free functions.
+- 2026-11-23, §3.1 (unit 2f fixer round 1): the row for `CheckinStreak.swift` named a `CheckinStreak` type that does not exist. The file declares `StreakResult`, and `streak` is an extension of `CheckinModel`.
+- 2026-11-23, §2.1.5 and §3.11 (`parseOccurrenceRkey`, unit 2f fixer round 1): the static parse, like 00 §5's free `occurrenceRkey`, checks the date as a calendar day with no zone, where the JS's `isDay` reads it in the zone (Pacific/Apia: `parseOccurrenceRkey('a-2011-12-30-1')` is null in JS, a parse here). A static function has no zone; `readOccurrence`, `nextOccurrenceN` and the model's other readers ask `isDay` in `cal`'s, so their answers are the JS's.
+- 2026-11-23, §3.11 (`queueFor`, `progressFor`, unit 2f fixer round 1): said that the queue reads "logs itself" as `hasConnection` until K2.10b, and that K2.10b adds a parameter with this device's Health entries to both (and to their callers), since `Connections.logsItself(_:device:)` needs the device's entry. Found in review: a tracker Apple Health fills in would be asked as a card until then.

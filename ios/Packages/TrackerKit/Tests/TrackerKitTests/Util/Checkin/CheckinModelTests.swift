@@ -103,6 +103,21 @@ import Testing
         #expect(m.nextOccurrenceN(recs, checkinId: "review", date: "not a day") == nil)
     }
 
+    /// Pacific/Apia has no 30 December 2011. The static parse and 00 §5's
+    /// `occurrenceRkey` have no zone, so they take that day (04's Build
+    /// corrections); the model's readers ask `isDay` in theirs and answer
+    /// as the JS does there (Node, `TZ=Pacific/Apia`: `readOccurrence` of
+    /// either spelling is null, `isDay('2011-12-30')` false).
+    @Test func aDayTheZoneLeftOut() throws {
+        let apia = CheckinModel(cal: JSCalendar(timeZone: try #require(TimeZone(identifier: "Pacific/Apia"))))
+        #expect(CheckinModel.parseOccurrenceRkey("a-2011-12-30-1").map { "\($0.id)|\($0.date)|\($0.n)" } == "a|2011-12-30|1")
+        #expect(occurrenceRkey(checkinId: "ab--c", date: "2011-12-30", n: 68) == "ab--c-2011-12-30-68")
+        #expect(!apia.isDay("2011-12-30") && apia.isDay("2011-12-31") && apia.isDay("2011-12-29"))
+        #expect(apia.readOccurrence(OccurrenceRecord(uri: nil, rkey: "a-2011-12-30-1", value: [:])) == nil)
+        #expect(apia.readOccurrence(OccurrenceRecord(uri: nil, rkey: "x", value: ["checkin": "a", "date": "2011-12-30", "n": 1])) == nil)
+        #expect(apia.readOccurrence(OccurrenceRecord(uri: nil, rkey: "a-2011-12-29-1", value: [:]))?.rkey == "a-2011-12-29-1")
+    }
+
     // MARK: records
 
     @Test func storedOccurrencesRead() {
