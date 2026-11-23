@@ -140,11 +140,14 @@ check-you child processes).
    order) → the plug (number + connection) → input method → the caller's card
    kind → substrate → `'amount'`. Lookups use own properties only
    (`'toString'` as an input method is not an answer). The two name regexes
-   use **lookbehind** and JS **ASCII** `\b`/`\w`; port them with
-   `NSRegularExpression` (ICU supports bounded lookbehind and its
-   behaviour is the same on Darwin and Linux; do not rely on Swift `Regex`
-   lookbehind support, which varies by toolchain) and test the name and
-   emoji vectors of section 5.7.
+   use **lookbehind** and JS **ASCII** `\b`/`\w`; match all ten by hand,
+   with `NamePattern` (in `TrackerGlyph.swift`), which reads a pattern's own
+   source and has nothing of ICU or Foundation in it, so one platform's
+   tests vouch for the others (do not use `NSRegularExpression`, whose
+   `\b`, `\w`, `\s` and `(?i)` are not the JS's, nor Swift `Regex`
+   lookbehind, which varies by toolchain), against the name lowered in
+   ASCII (section 2.7.1), and test the name and emoji vectors of
+   section 5.7.
 8. **Emoji parts:** iterate Unicode **scalars** (JS `Array.from` = code
    points, not grapheme clusters), drop U+FE0E, U+FE0F, U+1F3FB...U+1F3FF,
    U+20E3 and U+E0020...U+E007F, treat U+200D as a joiner; a second
@@ -908,7 +911,8 @@ custom word boundary `(?<![A-Za-z0-9_])` / `(?![A-Za-z0-9_])` for `\b` when
 the text can contain non-ASCII letters (tracker names can). ICU's own `\b`
 and `\w` are Unicode-aware and differ: in JS `é` is a non-word character, so
 `/\bwalk/.test('Caféwalk')` is `true`; ICU's `\bwalk` does not match there.
-Tests pin the ASCII behaviour. `String.prototype.replace` with a global regex
+Tests pin the ASCII behaviour. (The ten name patterns of 2.7.1 are not
+handed to ICU at all: `NamePattern` matches them by hand.) `String.prototype.replace` with a global regex
 and a function replacer = enumerate matches left to right, non-overlapping.
 
 #### 2.0.4 Text units
@@ -2532,12 +2536,21 @@ export const SUBSTRATE_GLYPH = { number: 'amount', time: 'time', list: 'notes', 
 Note `\s` inside the lookbehinds is a single whitespace char (`"sleep
 cycles"` with two spaces is NOT excluded); `\w*` is ASCII. The `run` regex
 has two alternatives at the top level: the first `\b(...)\b`, the second
-the lookbehind-guarded `cycl...`. In ICU, write `\b` as
-`(?:(?<![A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<=[A-Za-z0-9_])(?![A-Za-z0-9_]))`
-or simply use `(?<![A-Za-z0-9_])` before a word and `(?![A-Za-z0-9_])` after
-it (every `\b` here sits at a word edge), and `[A-Za-z0-9_]*` for `\w*`;
-`(?i)` folds ASCII the same way for these ASCII words. The lookbehind
-contents are bounded (fixed alternatives), which ICU accepts.
+the lookbehind-guarded `cycl...`. The port matches them with `NamePattern`,
+a matcher of its own that reads each pattern's source as it is written
+here: ASCII literals, `\b`, `\w` (`[A-Za-z0-9_]`), `\s` (the JS whitespace
+set, `JSText.isWhitespace`), groups, `|`, the greedy `*`, `+` and `?` after
+one character, `(?<!…)` and `(?!…)`; a source with anything else in it is
+refused. ICU is not asked: it folds U+017F (long s) and U+212A (the Kelvin
+sign) to `s` and `k` under `(?i)`, where the JS `i` flag without `u` folds
+ASCII letters only (`/\bsleep/i.test('ſleep')` is `false`); its `\b` and
+`\w` take "é" for a word character; its `\s` has U+0085 and no U+FEFF; and
+whether it compiles a lookbehind is its version's to say. Lower A to Z in
+the name, leave every other character, and match the patterns as written
+(their letters are lower case). The lookbehind contents are bounded (fixed
+alternatives), so the matcher looks back no further than twelve code
+points, and a repeat is counted in a loop: a name of any length is matched
+in time that goes by its length, on a small stack.
 
 #### 2.7.2 `emojiParts(icon)` (exact)
 
@@ -4037,8 +4050,11 @@ toast: photos → toast(deletedWords(photos), 'info')                           
 
 Swift: `EntryDeleteActions` protocol (`clearDay`, `deleteTimeEntry`,
 `deleteListEntry`, `deleteRow`, `deleteGameSession`, `toggleMilestone`,
-`restoreEntry`), `confirm: (@Sendable (Int) async -> Bool)?`, `toast` a
-closure `(String, ToastKind, TimeInterval?, ToastAction?)`. A project entry
+`restoreEntry`), `confirm: (@MainActor (Int) async -> Bool)?`, `toast` a
+closure `(String, ToastKind, Duration?, ToastAction?)`, whose four
+arguments are `ToastCenter.push`'s (00 §3.12): the time is 6000 ms with
+Undo and, for the two-argument call, the 3500 ms `pushToast` then defaults
+to (`toastStore.js`), never nil, which `push` reads as "stays". A project entry
 (no delete action) returns false; a project with no `milestoneId` is false.
 An entry with photos has no Undo (the blobs cannot come back), so without a
 `confirm` it is refused: `false`, no action called, no toast (at 80b1978 it
@@ -4107,7 +4123,8 @@ export const FILTER_OPS = [
   path `'text.length'` reads a string's length in JS). Swift over `JSONValue`:
   object key lookup; array element by an integer segment; `length` of a
   string/array → its length (UTF-16 for strings) to match; anything else
-  nil (open question 7).
+  nil, a character of a string by its index (`'text.0'`) included (open
+  question 7; 00 C-52).
 - `recordLocalDate(rec, dateField = 'createdAt')`:
   `raw = getByPath(rec, dateField) ?? rec?.createdAt ?? rec?.indexedAt`;
   `!raw` → null; `d = new Date(raw)` (a string → JS date parse, a NUMBER →
@@ -4177,6 +4194,9 @@ with the same keys in another order); a missing `field` reads `undefined`
 → skipped. `sum` with `Number(true)` = 1, `Number(null)` = 0 (finite, so a
 null field adds 0 to that day and makes the day exist), `Number('12')` = 12.
 Use `jsNumber` (01). Per-day sums are doubles; `toStored` rounds once.
+`SyntheticEntry.value` is the `Int` a record stores: a day whose figure is
+past an `Int` or not finite (where the JS has a number no PDS takes) is
+left out.
 
 - `cleanConnection(draft)` (exact, key order matters for `definitionChanged`):
 
@@ -4438,7 +4458,9 @@ header row also goes through `csvCell`. Vectors in section 5.11.
 - `seedMembers(folder, trackers)`: members that are strings and either a
   known tracker uri (archived included) or a challenge uri; order kept.
 - `folderCandidates(trackers, folder = null)`: not archived and
-  `sameRepo(t, folder)` (01; `null` folder = the public repo).
+  `sameRepo(t, folder)` (01; `null` folder = the public repo). Swift passes
+  each record's `spaceURI` (its `space`, else the space its URI is in), as
+  01's `SpaceURI.sameRepo` asks.
 - `shownMembers(members, candidates)`: members mapped to candidate trackers,
   missing dropped (member order).
 - `outsideMembers(members, candidates)`: candidates not in members (store order).
@@ -5060,8 +5082,13 @@ Vectors in section 5.13.
   `connectedAt`, `startDate`, deadlines); the bench asserts
   `presetFields(p)` equals it modulo ids, `connectedAt`, `startDate`,
   `deadline`, a toggle's explicit `scale: 0` and a manual step's
-  `done: false`. Swift ports only `presetFields`; `buildPresetFields` is not
-  needed (keep it as a test oracle in the JS-exported fixture if wanted).
+  `done: false`. The app calls only `presetFields`. `buildPresetFields` is
+  ported too (unit 2e's task names it), as
+  `OnboardingPresets.buildPresetFields(_:now:newId:)`: `now` where the JS
+  reads the clock, `newId` where it calls `generateRkey()`. It is the Swift
+  side of that bench (`OnboardingPresetsTests` holds it to
+  `preset-fields.json` and to the JS's own answers), and its goal builder
+  `presetGoal(_:scale:now:)` is the one `Drafts` needs.
 
 #### 2.33.2 Presets (all 70, in catalogue order)
 
@@ -5163,7 +5190,7 @@ Notes on the table: `input` blank means the preset omits `inputMethod` and the s
 | `gamer` | Gamer | 🎮 | Play, scores & backlog | `games-backlog`, `games-score`, `games-playtime` |
 | `essentials` | Essentials | ✨ | A simple starter set | `gen-water`, `gen-sleep`, `gen-mood`, `gen-meditate`, `gen-steps` |
 
-`ESSENTIALS` is not part of `PERSONAS` (a separate export; `getPersona(id)` searches `PERSONAS` only and returns `null` for `"essentials"` or any unknown id; `getPreset(id)` returns the preset or `null`; despite the source comment "Freeze each preset", nothing calls `Object.freeze`, so the JS objects are mutable and only convention keeps them unchanged; Swift `let` values are immutable anyway). Shared presets (`gen-sleep`, `gen-mood`, `gen-water`) appear in several personas and dedupe in `onboarding.js#buildGroups` (section 2.30): Essentials first when on, then personas in catalogue order (never pick order), each preset assigned to the first chooser naming it, empty groups dropped. `PRESETS` entries are `{ id, color: PRESET_COLOR[id] || "", ...raw }` (a raw preset carrying its own `color` would win; none does).
+`ESSENTIALS` is not part of `PERSONAS` (a separate export; `getPersona(id)` searches `PERSONAS` only and returns `null` for `"essentials"` or any unknown id; `getPreset(id)` returns the preset or `null` (and, being `PRESETS[id]`, whatever every object inherits for an id like `toString`, which Swift answers nil); despite the source comment "Freeze each preset", nothing calls `Object.freeze`, so the JS objects are mutable and only convention keeps them unchanged; Swift `let` values are immutable anyway). Shared presets (`gen-sleep`, `gen-mood`, `gen-water`) appear in several personas and dedupe in `onboarding.js#buildGroups` (section 2.30): Essentials first when on, then personas in catalogue order (never pick order), each preset assigned to the first chooser naming it, empty groups dropped. `PRESETS` entries are `{ id, color: PRESET_COLOR[id] || "", ...raw }` (a raw preset carrying its own `color` would win; none does).
 
 #### 2.33.4 `presetFields(p)` output for every preset
 
@@ -5485,14 +5512,14 @@ outputs.
 | `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (+ `at`), `PageFoot`, `FootAction`, `FootActionKind`, `LoadFacts`, `MissingState`, `RemoteReadFailure` (the last three new, 2.5.8) |
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` (new) | `OwnRecords.ownRecordsState(_:online:)`, `OwnRecordsState` (2.36) |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`) |
-| `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `colorId(of:)` = `colorIdOf`), `GlyphName` |
+| `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`; `colorIdOf` is `TrackerLabels.colorIdOf`, 00 §5), `GlyphName`, `GlyphSubject`; `NamePattern` (internal), the matcher of the ten name patterns |
 | `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:)` (11's name) → `OneTapAction?`, `OneTapKind` |
 | `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
-| `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol), `DeleteToast` |
+| `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol) |
 | `Util/Trackers/EntryGuardrails.swift` | `guardrails.js` | `EntryGuardrails` (`check`, `has`), `GuardrailResult`. NOT named `Guardrails`: the app target imports FoundationModels, whose `SystemLanguageModel.Guardrails` 22 uses unqualified |
 | `Util/Trackers/QuickLog.swift` | `quicklog.js` | `QuickLog` (every export), `QuickLogMode`, `QuickLogState` (`items`, `removed`), `TapOption`, `TapOptions`; the items are 01's `QuickLogItem` |
 | `Util/Trackers/FolderMembers.swift` | `folders.js` | `FolderMembers` (`isChallengeUri`, `seedMembers`, `folderCandidates`, `shownMembers`, `outsideMembers`, `setMember`, `moveMember(_:from:to:isShown:)`) |
-| `Util/Trackers/PresetShape.swift` | `presetShape.js` | `PresetShape: String` enum + `PresetShapes.shape(of:)`, `personaShape` |
+| `Util/Trackers/PresetShape.swift` | `presetShape.js` | `PresetShape: String` enum + `PresetShapes.shape(of:)`, `shape(substrate:inputMethod:)` (the rule over the two strings it reads), `personaShape(_:lookup:)` |
 | `Util/Forms/TrackerDraft.swift` | `trackerDraft.js` | `TrackerDraft` (struct), `DraftConfig`, `PresetRow`, `RatingDraft`, `MilestoneRow`, `DraftOption`, `DraftOptionGroup`, `Drafts` (every function), `DraftLimits` (the constants) |
 | `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `VisibilityChoice`, `Locks`, `CheckinMembership` |
 | `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export), `GoalMeasure`, `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
@@ -5507,10 +5534,10 @@ outputs.
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
 | `Util/Emoji/EmojiCatalog.swift` | `constants/emojis.js` | `EmojiCatalog` (`categories`, `all`, `suggested`, `isEmojiGlyph`), `EmojiCategory`, `EmojiEntry`; data in `Resources/emojis.json` |
 | `Util/FirstRun/FirstRun.swift` | `firstRun.js` | `FirstRun` (every export), `CheckinPlan`, `PlannedCheckin`, `SeedItem`, `CheckinWrite`, `FirstCheckin`, `StartTimes` |
-| `Util/FirstRun/FirstRunIdeas.swift` | `firstRunIdeas.js` | `FirstRunIdeas` (`IDEAS` as `ideas`, `ideaGroups`, `customName`, `customIdea`, `findIdea`, `ideaIndex`), `TrackerIdea` (22 mirrors it as `IdeaShape`), `IdeaGroup` |
+| `Util/FirstRun/FirstRunIdeas.swift` | `firstRunIdeas.js` | `FirstRunIdeas` (`IDEAS` as `ideas`, `ideaGroups`, `customName`, `customIdea`, `findIdea`, `ideaIndex`), `FirstRunIdea` (00 §5; `{ id, key?, label, note?, prompt?, slot: .morning or .evening, sensitive?, custom, asked, preset: OnboardingPreset }`), `IdeaGroup`, `IdeaIndex` (the JS `Map`: `values`, `[id]`, `has`) |
 | `Util/FirstRun/FirstRunProfile.swift` | `firstRunProfile.js` (pure half) | `FirstRunProfile` (`isRecordNotFound`, `inviterName`, `inviterHandle`, `profileWrite`), `ProfileProbe` (`found`/`absent`/`failed`); `probeBskyProfile` lives in `Services/ProfileProbe.swift` over `RepoClient` |
 | `Util/FirstRun/Onboarding.swift` | `onboarding.js` | `Onboarding` (`needsOnboarding`, `looksFirstRun`, `buildGroups`, `groupPresetIds`, `defaultFolderIds`, `folderDefsFor`, `seedItemsFor`; 11 calls `Onboarding.needsOnboarding/looksFirstRun`), `SuggestionGroup`, `FolderDef` |
-| `Model/OnboardingPresets.swift` | `constants/onboardingPresets.js` | `OnboardingPreset`, `Persona`, `OnboardingPresets` (`personas`, `essentials`, `all`, `preset(_:)`, `persona(_:)`); data in `Resources/onboarding-presets.json` |
+| `Model/OnboardingPresets.swift` | `constants/onboardingPresets.js` | `OnboardingPreset`, `Persona`, `OnboardingPresets` (`personas`, `essentials`, `all`, `order`, `presets`, `preset(_:)`, `persona(_:)`, `buildPresetFields(_:now:newId:)`); data in `Resources/onboarding-presets.json` |
 | `Util/Landing/Landing.swift` | `landingModel.js`, `landingSample.js` | `LandingSample` (`weekDid`, `time`, `moment(_:)`, `buildWeek(_:)`), `LandingModel` (`tiles`, `challenge`, `model(now:)`), `LandingWeek`, `LandingScreen` |
 | `Util/You/YouSettings.swift` | `youSettings.js` | `YouSettings` (all 55 exports; 13's name), `PauseChoice`, `PauseEnd`, `LevelCard`, `BadgeLook`, `BadgeGallery`, `XPRow`, `YouName`, `BlockedAccountWords` (`BackParent` is NOT in `youSettings.js`: it ports `hooks/useYouBack.js#backParent`, outside this scope, owned by 13; check-you tests both) |
 | `Util/You/YouNotifications.swift` | `youNotifications.js` | `YouNotifications` (`title`, `quote`, `meta`, `actorInitials`) |
@@ -5528,7 +5555,8 @@ and `Resources/onboarding-presets.json`, declared in `Package.swift` as
 (works on Linux with swift-corelibs-foundation). Both are generated from
 the JS, never hand-typed (section 4, step 0).
 
-Tests: `Tests/TrackerKitTests/Trackers/{BoardGroupsTests, BoardTilesTests,
+Tests, under `Tests/TrackerKitTests/Util/`, each in the subfolder of its
+source file (00 §4.6): `Trackers/{BoardGroupsTests, BoardTilesTests,
 TrackerPageTests, OwnRecordsTests, TrackerPageLogTests, TrackerGlyphTests, OneTapTests,
 KeptTests, EntryActionsTests, EntryGuardrailsTests, QuickLogTests,
 FolderMembersTests, PresetShapeTests}.swift`, `Forms/{TrackerDraftTests,
@@ -5539,7 +5567,7 @@ ConnectionFormTests}.swift`, `ExportDataTests.swift`, `EmojiSearchTests.swift`,
 `FirstRun/{FirstRunTests, FirstRunIdeasTests, FirstRunProfileTests,
 OnboardingTests, OnboardingPresetsTests}.swift`, `LandingTests.swift`,
 `You/{YouSettingsTests, YouNotificationsTests}.swift`,
-`AgentInstructionsTests.swift`; fixtures under `Tests/TrackerKitTests/Fixtures/`
+`AgentInstructionsTests.swift`, `Platform/HapticIntentTests.swift`; fixtures under `Tests/TrackerKitTests/Fixtures/`
 (section 5.0). Swift Testing (`@Test`, `#expect`) or XCTest; every test sets
 `JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)` and
 `Locale(identifier: "en_US")` unless the vector names `UTC` or `en-GB`.
@@ -5808,18 +5836,22 @@ public enum GlyphName: String, Sendable, CaseIterable {   // TRACKER_GLYPHS, in 
 }
 public enum TrackerGlyph {
     public static let fallback: GlyphName = .amount
-    public static func name(for t: GlyphSubject?, kind: String? = nil) -> GlyphName   // glyphNameFor
+    public static func name(for t: TrackerRef?, kind: String? = nil) -> GlyphName     // glyphNameFor, of a stored tracker
+    public static func name(for t: GlyphSubject?, kind: String? = nil) -> GlyphName   // glyphNameFor, of a draft or a challenge's setup
     public static func emojiParts(_ icon: String?) -> [String]
     public static func glyph(forEmoji icon: String?) -> GlyphName?
     public static func glyph(forName name: String?) -> GlyphName?
-    public static func draftAsTracker(_ d: TrackerDraft?) -> GlyphSubject?
+    public static func draftAsTracker(_ d: TrackerDraft?) -> GlyphSubject?            // with TrackerDraft (step 4); until then:
+    public static func draftAsTracker(substrate: Substrate?, name: String, icon: String?, inputMethod: InputMethod?, connection: ConnectionConfig?) -> GlyphSubject?
     public static func challengeAsTracker(_ c: ChallengeValue?) -> GlyphSubject?
-    public static func colorId(of x: ColorSource?) -> LabelID                         // colorIdOf; 04 LabelID incl. .grey
+    // the tables: emojiGlyph, nameGlyph (the JS patterns' sources), inputGlyph, substrateGlyph
 }
 /// What glyphNameFor reads: `substrate ?? kind` and the value's name, icon, inputMethod, connection.
 public struct GlyphSubject: Sendable, Hashable { public var substrate: String?; public var value: TrackerValue }
-public enum ColorSource: Sendable { case tracker(TrackerRef), raw(String) }
 ```
+
+`colorIdOf` is `TrackerLabels.colorIdOf(_:)` (04; 00 §5 removed
+`TrackerGlyph.colorId(of:)` and `ColorSource`).
 
 (The case order is `TRACKER_GLYPHS` verbatim. The
 icons themselves are 10-design-system's `TrackerIcon` set: every case must
@@ -5858,7 +5890,7 @@ public struct EditTarget: Sendable, Hashable {
     public var date: String?; public var rkey: String?; public var entry: EntryRef?; public var item: HistoryItem?
 }
 public enum DeleteAction: String, Sendable { case clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession }
-public protocol EntryDeleteActions: Sendable {
+@MainActor public protocol EntryDeleteActions: Sendable {
     func clearDay(_ t: TrackerRef, date: String?) async
     func deleteTimeEntry(_ t: TrackerRef, _ e: EntryRef) async
     func deleteListEntry(_ t: TrackerRef, _ e: EntryRef) async
@@ -5872,13 +5904,17 @@ public enum EntryActions {
     public static func deleteAction(for t: TrackerRef) -> DeleteAction?
     public static func photoCount(_ e: EntryRef?) -> Int
     public static func deletedWords(photos: Int = 0) -> String
-    /// toast(text, kind, durationSeconds, undo). The JS passes 6000 ms with Undo; 2 arguments without.
+    public static let undoTTL: Duration = .milliseconds(6000)    // the toast with Undo
+    public static let plainTTL: Duration = .milliseconds(3500)   // the toast without: pushToast's default, which the JS leaves to it
+    /// toast(text, kind, ttl, undo). The JS passes 6000 ms with Undo and 2 arguments without, which pushToast keeps up for
+    /// its default 3500 ms: the closure is handed `undoTTL` or `plainTTL`, never nil (to `ToastCenter.push` nil is a toast that stays).
+    @MainActor
     public static func deleteEntry(_ t: TrackerRef?, _ e: EntryRef?, actions: some EntryDeleteActions,
-                                   toast: (@Sendable (String, ToastKind, Double?, ToastAction?) -> Void)? = nil,
+                                   toast: (@MainActor (String, ToastKind, Duration?, ToastAction?) -> Void)? = nil,
                                    milestoneId: String? = nil,
-                                   confirm: (@Sendable (_ photos: Int) async -> Bool)? = nil) async -> Bool
+                                   confirm: (@MainActor (_ photos: Int) async -> Bool)? = nil) async -> Bool
     public static func liveEntry(for t: TrackerRef, _ entries: [EntryRef], rkey: String? = nil, date: String? = nil) -> EntryRef?
-    public static func reading(of t: TrackerRef, _ e: EntryRef?, milestone: Bool = false) -> String
+    public static func reading(of t: TrackerRef, _ e: EntryRef?, milestone: Bool = false, locale: Locale) -> String
 }
 ```
 
@@ -5890,8 +5926,8 @@ public enum EntryActions {
 public enum QuickLogMode: String, Sendable, CaseIterable { case off, full, square }   // QL_MODES
 public struct QuickLogState: Sendable, Hashable { public var items: [QuickLogItem]; public var removed: [String] }
 public enum QuickLog {
-    public static func normalize(_ raw: JSONValue?) -> QuickLogState                    // normalizeQuickLog (generateRkey for a folder without id)
-    public static func referencedUris(_ items: [QuickLogItem]) -> Set<String>
+    public static func normalize(_ raw: JSONValue?, newId: () -> String) -> QuickLogState   // normalizeQuickLog (newId for a folder without id: ids.tid or generateRkey)
+    public static func referencedUris(_ items: [QuickLogItem]) -> [String]   // the JS Set's values: each URI once (by code unit), in first-seen order
     public static func findItemSize(_ items: [QuickLogItem], _ uri: String) -> QuickLogSize?
     public static func findTap(_ items: [QuickLogItem], _ uri: String) -> String?
     public static func mode(for s: QuickLogState, _ uri: String) -> QuickLogMode
@@ -5901,11 +5937,11 @@ public enum QuickLog {
     public static func setTap(_ items: [QuickLogItem], _ uri: String, _ tap: String?) -> [QuickLogItem]
     public static func moveTopTo(_ items: [QuickLogItem], from: Int, to: Int) -> [QuickLogItem]
     public static func moveChildTo(_ items: [QuickLogItem], folderId: String, from: Int, to: Int) -> [QuickLogItem]
-    public static func addFolder(_ items: [QuickLogItem], name: String?) -> (items: [QuickLogItem], id: String)
+    public static func addFolder(_ items: [QuickLogItem], name: String?, newId: () -> String) -> (items: [QuickLogItem], id: String)
     public static func updateFolder(_ items: [QuickLogItem], folderId: String, name: String?, icon: String?) -> [QuickLogItem]
     public static func ungroupFolder(_ items: [QuickLogItem], folderId: String) -> [QuickLogItem]
     public static func assignFolder(_ items: [QuickLogItem], uri: String, folderId: String?) -> [QuickLogItem]
-    public static func tapOptions(_ t: TrackerRef, labelFor: ((Preset) -> String)? = nil) -> (options: [TapOption], def: String?)
+    public static func tapOptions(_ t: TrackerRef, labelFor: ((Preset) -> String)? = nil) -> TapOptions   // { options: [TapOption], def: String? }
     public static func resolveTap(_ t: TrackerRef, item: QuickLogItem?) -> String?
     public static func applyMode(_ s: QuickLogState, uri: String, mode: QuickLogMode) -> QuickLogState
 }
@@ -5984,8 +6020,9 @@ enum ImagePrep {
 ```swift
 // Model/OnboardingPresets.swift (decoded from Resources/onboarding-presets.json)
 public struct OnboardingPreset: Sendable, Hashable, Identifiable {
-    public let id: String
+    public let id: String           // "" for a preset with no id (a first-run idea's own)
     public let substrate: Substrate
+    public init?(raw: JSONObject)   // nil unless `raw.substrate` is one of the six
     public let raw: JSONObject      // every catalogue key as the JS has it (name, icon, color, inputMethod, unit, scale,
                                     // rating, presets, categories, vocabulary, fields, rollups, roundFields, scoring,
                                     // format, entryMode, resultMode, milestones, connection, goal, blurb, prompt ...)
@@ -6005,8 +6042,10 @@ public enum OnboardingPresets {
     public static let essentials: Persona          // ESSENTIALS
     public static let all: [String: OnboardingPreset]   // PRESETS (id → preset, colour baked in)
     public static let order: [String]              // catalogue order (section 2.33.2)
-    public static func preset(_ id: String) -> OnboardingPreset?     // getPreset
-    public static func persona(_ id: String) -> Persona?             // getPersona (never essentials)
+    public static let presets: [OnboardingPreset]  // Object.values(PRESETS), in that order
+    public static func preset(_ id: String?) -> OnboardingPreset?    // getPreset
+    public static func persona(_ id: String?) -> Persona?            // getPersona (never essentials)
+    public static func buildPresetFields(_ p: OnboardingPreset, now: Date, newId: () -> String) -> JSONObject   // section 2.33.1
 }
 ```
 
@@ -8733,4 +8772,18 @@ the Swift tests.
 - 2026-11-22, §4.2 step 0: the preview variant written as `default` is keyed `artboard` (`fixture.mjs`'s own name for it, and what check-home passes); the 70 `presetFields` outputs go to `Fixtures/preset-fields.json` rather than into `onboarding-presets.json` (they are test data, and that resource ships in the app); a note says what S0.4's tool writes and where its file list is.
 - 2026-11-22, §0 fact 9 and §2.0.4 (K1.1 fixer round 1): "Swift `Character` iteration matches `Intl.Segmenter`" is wrong for stacked consonants: `clampText('ស្រី', 1)` keeps the whole word in JS (one cluster, four code points) and a `Character` cuts it after the joining sign. Node 22 and Chromium (Unicode 17) join consonant + joining sign + consonant in twenty scripts; the Swift 6.4 standard library in six. `JSText.graphemes` writes the rule out with its own tables.
 - 2026-11-22, §2.0.6 (K1.1 fixer round 1): `JSDate.parse` reads two more forms V8 reads, `±HHMM` and a space for the `T`, because `recordLocalDate` parses other apps' timestamps (01 §3.6).
+- 2026-11-23, §3.1 (2e): the tests are under `Tests/TrackerKitTests/Util/`, each in the subfolder of its source file, as 00 §4.6 has it; the section said `Tests/TrackerKitTests/Trackers/` and so on. `Platform/HapticIntentTests.swift` is added: `HapticsGate` had no suite. `TrackerList`'s tests are in `BoardGroupsTests` and `EmojiCatalog`'s in `EmojiSearchTests`, the suites of the files they share.
+- 2026-11-23, §3.1 and §3.3 (2e, entryActions): `DeleteToast` is removed from the type list: no section declared it and `deleteEntry` hands its toast's four arguments to a closure. `EntryDeleteActions`, `deleteEntry` and its two closures are `@MainActor` and the toast's time is a `Duration?` (00 §5); a `@MainActor` closure type is `Sendable`, so a caller's closure may capture main-actor state. `reading(of:)` takes `locale:` (C-31). `EditTarget.date` and the cleared day are the entry's `date` when it is a string.
+- 2026-11-23, §3.3 (2e, quicklog): `normalize` and `addFolder` take `newId:`, the maker of a folder's id, where the section called `generateRkey()` inside: only `TIDGenerator.shared` and `SystemIDSource` read the clock (00 §3.8), and a fixture can then hold the answer. `tapOptions` returns `TapOptions` (§3.1's type) and `TapOption.value` is `String?`, nil for a preset with no id (JS `undefined`); `TapOptionValue` is declared with its six cases. `updateFolder`'s `name` and `icon` are each left alone when nil.
+- 2026-11-23, §2.21.2 (2e): `getByPath` does not read a character of a string by its index (`text.0`), which is an own property in JS and no inherited one; C-52 has keys, list indices and `.length` only. A day `deriveEntries` cannot store is left out (`SyntheticEntry.value` is an `Int`). `matchesFilters` is typed (`[ConnectionFilter]?`); `deriveEntries` reads the connection's own list, where a `null` item fails every record. `cleanConnection` takes and returns a `ConnectionConfig` and reads a `collection`, `field`, `dateField` or `path` that is not a string as blank, where the JS throws. FILTER_OPS is `Connections.filterOps` with `label` and `needsValue` on 01's `ConnectionFilterOp`. `summarizeEntries` returns `(days, total, metric)`.
+- 2026-11-23, §2.24 (2e): `folderCandidates` compares `RepoRecord.spaceURI`, so a tracker with a space URI and no `space` is not offered to a public folder; the JS reads `space` alone. No store holds such a record.
+- 2026-11-23, §3.1 (2e, as built): `FirstRunProfile.isRecordNotFound(code:error:status:message:)`, `inviterName(ref:displayName:handle:)`, `inviterHandle(ref:handle:)` and `profileWrite(_:draft:typedName:typedBio:)` take the fields the JS reads (03's error and profile types and 02's `PendingReferrer` are not built yet), with `FirstRunProfile.Mode` (`sync`, `import`, `fresh`) and `Fields`; `ProfileProbe` is `{ status, record }` with `Status`. `LandingSample.moment(_:cal:)` and `buildWeek(_:cal:)` take the calendar; an invalid `now` has no Swift counterpart. `LandingWeek.device` is the raw object (`{ times, window, remind }` by check-in id) until 04's `CheckinDevice` exists. `EmojiCatalog.all` is `[EmojiEntry]`; a bundle without the resource gives an empty catalogue.
+- 2026-11-23, §0 fact 7 and §2.7.1 (2e): "`(?i)` folds ASCII the same way for these ASCII words" is wrong. ICU's `(?i)` folds U+017F (long s) and U+212A (Kelvin sign) to `s` and `k` (measured on Linux: `(?i)sleep` matches `ſleep`, `(?i)walk` matches `walK`); the JS `i` flag without `u` does not (both are `false` in Node). `TrackerGlyph` lowers A to Z in the name and matches without `(?i)`; ICU's `\s` is not the JS set either (measured: it has U+0085 and no U+FEFF), so the class is written out.
+- 2026-11-23, §2.33.1, §3.1 and §3.3 (2e): `buildPresetFields` is ported, as `OnboardingPresets.buildPresetFields(_:now:newId:)`; the section said Swift ports only `presetFields`, and unit 2e's task asks for it checked against `preset-fields.json`. The app still calls only `presetFields`. `OnboardingPreset` has `init?(raw:)` (nil without one of the six substrates) and `id` is `""` for a preset with none; `OnboardingPresets.presets` is the catalogue in order; `preset(_:)` and `persona(_:)` take an optional id. `getPreset` of an inherited name (`toString`) is a function in JS and nil here (§2.33.3).
+- 2026-11-23, §3.1 and §3.3 (2e, trackerGlyph): `colorId(of:)` and `ColorSource` are gone from the listing (00 §5 moved them to `TrackerLabels.colorIdOf`). `name(for:kind:)` has an overload for a stored `TrackerRef` beside the `GlyphSubject` one (a bare `nil` reads as no tracker). `draftAsTracker` is built over the five things the JS reads of a draft, because `TrackerDraft` is step 4's; the `TrackerDraft` form joins then. `challengeAsTracker` reads the record raw, so a substrate this app does not know still makes a tracker, as in the JS. The four tables are public.
+- 2026-11-23, §3.1 (2e, as built): `PresetShapes.shape(substrate:inputMethod:)` is the rule of `shapeOf` over the two strings it reads (an `OnboardingPreset` cannot be made without a substrate, and the JS reads the input method whatever the substrate). `FirstRunIdea` (00 §5's name for `TrackerIdea`) holds `slot` as `FirstRunIdea.Slot` and `custom` as a `Bool`; `ideaIndex` returns `IdeaIndex`, ordered as the JS `Map` is, its ids compared by code unit. `EmojiSearch` tells letters and digits by `Unicode.Scalar.Properties.generalCategory` (the `\p{L}` and `\p{N}` of §2.26.2) and uses no regular expression.
 - 2026-11-23, §2.23 and §5.11 `exportDocument` (unit 2w fixer round 1): the document's `runningTimer` has all four of the clock's keys, `category` and `note` as `null` when there is none, as trackerStore.js holds every clock it makes; the section did not say, and its one vector has no clock running. `RunningClock.json` (02 §3.2, Build corrections) is that object, and a vector with a clock is added. Found in 2w's review: built from the Swift clock's optionals with a map, the export would have lost the two keys.
+- 2026-11-23, §3.3 and §2.18 (2e fixer round 1, quicklog): `referencedUris` returns `[String]`, each URI once in first-seen order, where the section had `Set<String>`. The JS answers with a `Set`, which tells two URIs apart by code unit; a `Set<String>` calls two spellings of one character one URI (`at://d/c/é` typed as one code point and as `e` + U+0301: `referencedUris(items).size` is 2 in Node, and the port said 1), and `resolveLayout`, which read that set, then listed an arranged tracker a second time as a trailing row. `moveChildTo` had the same fault another way: it told "no move was made" by comparing the folder's lists with `==`, so a move that swapped two spellings was dropped; it now asks the places, as `moveIndex` does (the JS's `next === kids`). The rows of `js-leaves-quicklog.json` now hold arrangements with both spellings, and the suite compares every answer as written, not by Swift's `==`. No real URI is affected (a DID, an NSID and a record key are ASCII).
+- 2026-11-23, §2.19 and §3.3 (2e fixer round 1, entryActions): `deleteEntry` hands its toast closure a time every time: `undoTTL` (6000 ms) with Undo and `plainTTL` (3500 ms) without, where the section said nil for "the toast's usual life". The JS hands the toast without Undo no time and `pushToast` gives it its default 3500 ms; but the closure's `Duration?` is `ToastCenter.push`'s (00 §3.12), where nil is a toast that stays, so the plain wiring `{ toasts.push($0, $1, ttl: $2, action: $3) }` would have left "Entry and its 2 photos deleted" up until dismissed. `js-leaves-entries.json` now holds, for each toast, how long the web's own toast store keeps it (`stays`). `ToastKind` and `ToastAction` are 2w's, in `Store/ToastCenter.swift`: the stand-ins this unit had are gone.
+- 2026-11-23, §0 fact 7, §2.0.3 and §2.7.1 (2e fixer round 1, trackerGlyph): the ten name patterns are matched by `NamePattern`, a matcher written out in `TrackerGlyph.swift` that reads each pattern's JS source, and not by `NSRegularExpression`. Fact 7's "its behaviour is the same on Darwin and Linux" could not be checked from Linux, the unit had already found ICU differing from the JS three ways (`(?i)`, `\s`, `\b`), and a pattern Apple's ICU refused would have been dropped without a word (`try?`). The matcher has no ICU and no Foundation in it, so the Linux tests vouch for every platform. It was held to the ICU matching it replaces over 400,000 generated names (none differed), to V8 over the names of `js-catalogues-glyphs.json` and, for its syntax, over 66 small patterns against 125 texts (`patterns`, added). It refuses a source it does not read, counts a repeat in a loop and bounds a lookbehind, so a 200,000-character name is matched on a 512 KB stack.
+- 2026-11-23, §3.1 (2e fixer round 1): `FirstRunProfile.isRecordNotFound(_ error: any Error)` is added over the four-key form, now that 2w has declared 03's `XRPCError` and `HTTPStatusError`: the probe hands it what it caught. `ConnectionPreview` is declared in `Services/ConnectionService.swift` (00 §3.7), with `SampleFields`, and no longer in `Connections.swift`. `JSText.includes` moved to `Util/Core/JSText.swift`, public (00 §3.10). `EmojiCatalog` and `OnboardingPresets` still answer an empty catalogue when the bundle has no file they can read, and a debug build now stops there (`assertionFailure`), so an app or widget target built without the resource says so on its first run.
