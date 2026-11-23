@@ -388,6 +388,20 @@ needs no Swift and can land in any session, in any order.
     differ by CLDR version; (d) `DateWords` rewrites the localized pattern
     for an unpadded hour, and with `Locale.current` on a device it follows
     the person's 12/24-hour setting, which nothing on Linux can exercise.
+    Phase 2 adds: (e) `DateWords` sets every formatter's
+    `gregorianStartDate` so a day before 15 October 1582 is worded in the
+    Gregorian calendar, as JS words it; that Darwin's `DateFormatter`
+    honours the setting as Linux's does is expected (both go through ICU)
+    but unmeasured, and `JSFormatTests.dateWordsAreGregorianInEveryYear` and
+    `aDayBeforeOctober1582IsAGregorianDay` say (the first holds one th_TH
+    row that also depends on CLDR's Thai name for February); (f)
+    `JSText.lowercased` reads the standard library's Unicode tables, so on
+    an OS whose tables are another Unicode version
+    `theFinalSigmaTakesEveryCodePointAsJSDoes` can fail on newly assigned
+    letters; (g) `TrackerLabels.labelOf` and `colorIdOf` use
+    `@_disfavoredOverload` so a bare `nil` compiles
+    (`LabelsTests.aBareNilIsNoTracker`): confirm Xcode's toolchain takes it
+    without a warning.
   - That a throwaway `AppIntent` and `AppShortcutsProvider` in
     `TrackerIntents` shows up in Shortcuts. If it doesn't, apply C-40's
     framework-target fallback now, before anything depends on the layout.
@@ -943,3 +957,39 @@ Things the research could not confirm without Xcode. Each spec's
     to. They were merged by hand afterwards, and the merged tree was
     rebuilt and retested from clean (371 tests in 33 suites, no warnings,
     all three generators current).
+- 2026-11-23 (Linux cloud session, no Xcode), Phase 2. K2.1 to K2.8 were
+  cut into the units 2a to 2o, in the order the specs' own port orders
+  allow (the list under Phase 2), with 2p and 2q for the parts of K2.9 that
+  stand alone. Units are built in up to three worktrees at once, each
+  through the same build, three reviews, fix and verify as Phase 1, and
+  each lands on this branch by merging it first and re-checking the merged
+  tree.
+  - **2a** (K2.1). The three reviews found one bug three times: date words
+    for a day before 15 October 1582 were the Julian date (`shortDate` of
+    1 March 1500 read `Feb 20`; Node says `Mar 1`). `DateWords` now moves
+    every formatter's Gregorian start to -(2^53) ms, where V8 moves it. A
+    bare `nil` passed to `labelOf` or `colorIdOf` did not compile (two
+    overloads, ambiguous); it does now. `JSDate.parse` reads fewer shapes
+    than V8 (a day key that is not `YYYY-MM-DD` reads as none): 04 §2.12.1
+    says so, and no caller passes one.
+  - **2p** (K2.9). `A11yText.sectionActionName` lowercased a word-final
+    Greek capital sigma as `σ` where the web's `toLowerCase` gives `ς`;
+    `JSText.lowercased` now applies the final-sigma rule and equals Node on
+    about 8 million strings. `jsMathMax` and `jsMathMin` moved into
+    `Util/Core/JSNumber.swift`. The chart fixtures carry each double as
+    its bits, so no platform JSON parser stands between the web's numbers
+    and the Swift.
+  - **2d** (K2.8). `AppLinks` reads addresses with its own `WebURL` (the URL
+    standard by hand), not Foundation's `URLComponents`, which on Linux
+    answered differently from a browser on every case that matters to a
+    shared link's safety (`http:example.com`, a tab between two slashes,
+    `%2e%2e`, a port past 65535); every refusal has a test. IDNA is not
+    ported: a host that is not ASCII is kept as written, which can only
+    send a shared link to Home where the web would keep its path (06
+    §2.15, §2.21). The reviews fixed `clampPostText` cutting a surrogate
+    pair at a negative limit and `groupByDay` wording a day in a second
+    zone. 2d also fixed the date words before 1582, its own way, the same
+    day 2a did; the two met at the merge, which was done by hand: 2a's
+    constant is kept and both units' tests stay (622 tests on the merged
+    tree, no warnings). The builders' brief now tells a unit to look at
+    this branch before it changes a file another unit owns.
