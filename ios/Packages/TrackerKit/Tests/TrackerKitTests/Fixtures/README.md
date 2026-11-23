@@ -257,6 +257,121 @@ suites read a fixture from the folder the environment variable
 words with `LC_ALL=en_GB.UTF-8`) and writes the JSON to such a folder gives
 the same tests tens of thousands of rows. Nothing of it is committed.
 
+## Leveling, datasets and journals (`js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`)
+
+Written by `ios/Tools/trackerkit-data/leveling-dataset.mjs` for
+`Util/Leveling` (`Leveling`, `LevelText`), `Util/Dataset.swift` and
+`Util/Journal.swift` (04 §2.14, §2.17, §2.20, §5.13, §5.16, §5.19): each row
+is an input and what the web's own `leveling.js`, `levelText.js`,
+`dataset.js` or `journal.js` made of it, and a Swift suite runs every row.
+The inputs are the specs' vectors, the check scripts' rows, lists of awkward
+cases and draws from a seeded generator, so the files are stable; they
+change only when one of those four modules, `metrics.js`, `analytics.js`,
+`scale.js`, `dates.js`, `format.js`, `constants/kinds.js` or
+`constants/schemes.js` does (the words of a date with the Node version, and
+the `accounts` files and sections with the accounts they read). The exporter
+stops when one of the four modules exports a name it does not read, when
+`XP` gains or loses a key, and when a badge's test is no longer "one stat
+has reached a number".
+
+A number is spelled as in the `js-analytics-*` files: itself when it is a
+whole number JSON holds exactly, else the 16 hex digits of its bits. An
+instant is whole milliseconds since 1970. Each file's `about` says what its
+rows hold. A row is only ever an input the Swift port is meant to answer as
+the JS does; where the port is narrower on purpose the input is left out and
+the exporter stops if one slips in (the `key` of a field, a rollup or a cell
+that is not a string, or a field key that names a member of
+`Object.prototype`; an entry's `date` that is not a string where a day is
+read from it, or a day key V8 reads and is not `YYYY-MM-DD` (`2026/10/18`,
+which its older parser takes after a dataset's best); a timestamp that
+is a date to V8 in a form `JSDate.parse` does not read; a typed figure JSON
+cannot hold once stored; a flag in a choice field; the step of a scale with
+a fraction, which is `Math.pow`'s to the last digit; XP past 2^53; a record
+the JS throws on). The hand-written tests beside each suite say what Swift
+answers there.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-leveling-curve.json` | `leveling.js`'s tables and curve, zone-free: `xp` (the `XP` table, which `XPWeights` must equal key for key), `titles`, `badges` (each with the `stat` its test reads and the number it asks for, found by asking the test), `cumulative`, `levels` (`levelProgress`, `levelForXp` and `levelingFromXp` of totals at, beside and far from every boundary, up to 2^53), `titlesAt`, `unlocks` (`schemesUnlockedBetween` and `titleUnlockedBetween` of every pair of 25 levels), `nextScheme`, `xpOf` (`computeXp` and the badges earned over drawn stats), and `words`: `levelText.js#levelWords` in en-US. | `LevelingTests`, `LevelTextTests` |
+| `js-leveling-words-de.json` | `levelWords` again, built with `LC_ALL=de_DE.UTF-8`: the figures are grouped with full stops. | `LevelTextTests` |
+| `js-leveling-stats.json` | `deriveLeveling` over 118 accounts, in London: the eight rows of 04 §5.13 first (`what` names each), then drawn accounts with every substrate (and one this app does not know), entries by hand, by connection and backfilled, many a day, under a URI that is no tracker, under two trackers of one URI, with a record key that is empty or reads like a day, and with a `date` of every kind (a number, a list, `true`) on trackers whose streak is not read; streak goals of every cadence; projects with steps ticked by hand and linked. Each answer is the stats, the XP, its sources, the level, the title, the progress and the badges earned. | `LevelingTests` |
+| `js-leveling-accounts.json` | `deriveLeveling` over two whole accounts: `models-fixture.json` at its moment, and each variant of `preview-london-2026-10-18T2020.json` at its moment (4160 XP, a best streak of 13: check-you), on 1 March 2027 (the same XP, no streak) and with one like more (4162: check-preview-social). The inputs are read from those files; this one holds the answers. | `LevelingTests` |
+| `js-dataset-schema.json` | `dataset.js`'s schema half, zone-free: the constants; `slug`; `newField` and the order of its keys; `serialize`: tables of draft rows (check-tracker-models' first) with `serializeFields`, `numericFieldKeys`, `fieldsToRows` of the result, `serializeFields` of that, and `detailOf` of each row; `toRows`: `fieldsToRows` of stored fields as a record may hold them; `rollups`: `serializeRollups` of draft rollup rows; `rollupRows`: `rollupsToRows` of stored rollups and `serializeRollups` of those; `valid`: `isValidExpr`; `rating`: `ratingOptions`. | `DatasetTests` |
+| `js-dataset-rows.json` | Its row half over 63 schemas, in London and en-US: three named ones (two names with one best and a name whose best comes twice; a field that shares the naming field's key; no rows), then 60 drawn ones, each with up to twelve rows. It holds for every row `fieldDisplay`, `fieldFigure`, `rowLine` (whole and without the first field), `rowToDraft`, `rowRollup` of every rollup and `measureValue`; for the schema `bestPerField`, `bestByName` at five limits, `blankDraft`, `fieldHead`, `fieldKeyLine`, `namingField`, `fieldScalesOf`, `rollupAstsFor` with `astVars`, `headlineMeasure`, `tableLayout`, `newestFirst` and `lastSession`; and three typed drafts with `draftToFields` and `missingRequired`. The drawn rows hold what a row should not and can: a value that is text, a cell twice, a cell with no key or for no field, a scalar among the cells, `fields` that is no list. | `DatasetTests` |
+| `js-dataset-rows-gb.json` | For each case of the file above, in its order, what prints a number or a date, built with `LC_ALL=en_GB.UTF-8` (`15 Sept` for `Sep 15`). It holds the answers alone. | `DatasetTests` |
+| `js-dataset-volume-<zone>.json` | `weeklyVolume` in `london` and `santiago`: weeks at each zone's changes of clocks in 2026 and away from them, as a Monday-to-Sunday week, as seven days, one day and none from the day itself, and with a key that is no day; and a last case whose values are text that reads as an infinity, where a day's sum is NaN and starts again from 0. The week before starts seven times 24 hours before the first day's midnight, so after the clocks go forward it holds eight days (04 §2.0.1). | `DatasetTests` |
+| `js-dataset-accounts.json` | The row half over the dataset trackers of the two whole accounts (`models-fixture.json`'s `strength`, the preview account's `Strength`), by tracker URI, with the week of each account's moment and every row typed back (`draftToFields` of `rowToDraft`). | `DatasetTests` |
+| `js-journal-composer.json` | `journal.js`'s zone-free half: the constants; `newestEntries` over lists with ties on the day, the time and the record key; `photosOf`, `keptPhotos`, `photoRoom` and `imagesForEdit` over `images` of every kind (six photos, more than an entry may hold, among them); `entryName`, `photoLabel`, `photoName`, `stepPhoto`, `composerBlocker`, `choiceOptions`, `deleteEntryWords` and `savedWords`. | `JournalTests` |
+| `js-journal-days-<name>.json` | `dayHeading`, `journalItem` and `journalDays` (check-journalboard's thirty notes first), one file per zone and locale: `london` (en-US), `gb` (London, en-GB), `santiago` (the clocks skip midnight) and `utc`. `london` also holds the journals of `models-fixture.json`'s two lists, and `utc` those of the `journal` variant of `preview-utc-2026-10-18T2020.json`, whole and five to a page (`account`). | `JournalTests` |
+
+The words of a date (a day's heading, the day in an entry's name, the date
+after a best) are compared as date words are (04 §2.0.3): without commas,
+full stops and the kind of space, which ICU versions disagree about, and
+with `Sept` read as `Sep` after a best (CLDR 42 and later shorten September
+that way in en-GB, and swift-corelibs-foundation's ICU does not yet).
+Everything else is compared by code unit. Where this machine's time zone
+database differs from Node's for London or Santiago between 2024 and 2028
+(read from `js-small-dates-<zone>.json`'s `offsets`), a row of that zone
+that differs is a warning.
+
+**A larger run.** The committed files are one helping of draws. The suites
+read a fixture from the folder the environment variable
+`TRACKERKIT_LEVELING_DATASET_FIXTURES` names, when it is set and holds the
+file (`JSLevelingDatasetFixture.load`), and then print how many comparisons
+each made. `leveling-dataset.mjs` exports `names`, `zoneOf`, `localeOf` and
+`build(name, { load, fail, times, seed })`; a script that calls `build` with
+more `times` (each file in a process whose `TZ` and `LC_ALL` are the file's)
+and writes the JSON to such a folder gives the same tests tens of thousands
+of rows. Nothing of it is committed. `js-dataset-rows-gb.json` is read
+beside `js-dataset-rows.json`, so build the two with the same `times` and
+`seed`.
+
+## Games (`js-games-*.json`)
+
+Written by `ios/Tools/trackerkit-data/games.mjs` for `Util/Games`
+(`Cricket`, `GameModel`, `Scorecard`) and `Model/GamePresets.swift` (04
+§2.19, §5.18): each row is an input and what the web's own `cricket.js`,
+`game.js`, `gameScorecard.js` or `constants/gamePresets.js` made of it, and a
+Swift suite runs every row. The inputs are the specs' vectors, the check
+scripts' rows (check-timeprojgame's NIGHT, GOLF and DARTS, check-tracker-models'
+darts), lists of awkward cases and draws from a seeded generator, so the
+files are stable; they change only when one of those four modules,
+`analytics.js`, `scale.js`, `format.js` or `dataset.js` does. The exporter
+stops when one of the four exports a name it does not read.
+
+A number is spelled as in the `js-analytics-*` files: itself when it is a
+whole number JSON holds exactly, else the 16 hex digits of its bits. Each
+file's `about` says what its rows hold. A row is only ever an input the
+Swift ports are meant to answer as the JS does; where they are narrower on
+purpose the input is left out and the exporter stops if one slips in (a round
+column whose key is not a string, a cell keyed by a list, an index that reads
+as NaN, `rounds` or a side that is no list, an opponent or a date that is not
+a string, a result named for a member of `Object.prototype`, rounds that
+differ only in the order of their keys, a figure JSON cannot hold once
+stored, an editor row's words that are not strings). The hand-written tests
+beside each suite say what Swift answers there. A row id that
+`tid.js#generateRkey` made is written as `#1`, `#2`, … in the order made; the
+suites hand the ports a `makeId` that counts the same way.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-games-cricket.json` | `cricket.js` whole, zone-free: the tables, `faceValue` of 26 keys, `markGlyph` of 12 counts; 60 matches (04 §5.18's first, then matches at the edges of the rules, then drawn ones, a quarter of them long games at every target) played turn by turn through legal and illegal throws (marks past nine, fractions, text, a list, `Infinity`, keys for no target, cells with no key, scalars, rounds out of order, without an index or with `"2"`), each with both sides' marks, points, closed count and whether all are closed after every turn, `cricketDecided` and `deriveCricketResult`; each turn's `cricketTurnWords` and the whole match's `cricketGrid` for a pending turn and a thrower; and `marksWords`, `pendingWords` and `cricketTurnWords` of awkward inputs. | `CricketTests`, `GameScorecardTests` |
+| `js-games-matches.json` | 44 game trackers in London and en-US: check-timeprojgame's three and check-tracker-models' darts with their benches' matches, then 40 drawn ones of every format (and `Solo`), entry mode, result mode and scoring rule (sum, last, mean, count, `max`, none, a key that names no column or a rollup, a scoring that is no object), with round columns of every type and scale, each with up to five matches played round by round. For each tracker `scoreScale`, `resultModeOf`, `scoreWord`, `totalUnit`, `isVersus`, `isCricket`, `roundFieldsOf`, `blankRound`, `gameLocks`, what no match reads, `liveMatchRkey`, `matchRecord`, `recordRows`, `headToHeadRows` and `recentOpponents` at four limits; for each match `matchTotals`, `matchReading` (also as the match in play), `matchWho` and `derivedResult` after every round, and its `roundRows`, `matchHead`, `oppName` and `readingOf` whole; and `endButton` whole. | `GameTests`, `GameScorecardTests` |
+| `js-games-matches-de.json` | For each case of the file above, in its order, what prints a number (`bestText`, `recordRows`, `matchTotals`, `matchReading`, `roundRows`), built with `LC_ALL=de_DE.UTF-8`. It holds the answers alone. | `GameTests`, `GameScorecardTests` |
+| `js-games-form.json` | The round form: `RESULTS`, `resultModes`, `draftResultMode` of every pair, `parseNumber` of 35 typed words; 51 sets of round columns (check-timeprojgame's NIGHT and GOLF first) with `blankRound` and three typed drafts each (the benches' drafts first), and for each draft, against someone and solo, `roundFromDraft`, `roundErrors`, `roundToDraft` of the round and `sideWords` of its sides; 30 stored rounds read back the same way; `restoreRoundOps` over 43 cases (the bench's three first); `scoreFieldOptions` of editor rows. | `GameScorecardTests` |
+| `js-games-presets.json` | `GAME_TEMPLATES` whole, each config made; `toDraftRoundFields` of 26 lists of stored columns and editor rows (ids held and missing, `rating` objects whole and in part, bounds that are text or `null`), with `dataset.js`'s `serializeFields` of the rows and `detailOf` of each. | `GameScorecardTests` |
+
+**A larger run.** The committed files are one helping of draws. The suites
+read a fixture from the folder the environment variable
+`TRACKERKIT_GAMES_FIXTURES` names, when it is set and holds the file
+(`JSGamesFixture.load`), and then print how many comparisons each made.
+`games.mjs` exports `names`, `zoneOf`, `localeOf` and `build(name, { load,
+fail, times, seed })`; a script that calls `build` with more `times` (each
+file in a process whose `TZ` and `LC_ALL` are the file's) and writes the JSON
+to such a folder gives the same tests a quarter of a million comparisons.
+Nothing of it is committed. `js-games-matches-de.json` is read beside
+`js-games-matches.json`, so build the two with the same `times` and `seed`.
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
