@@ -970,7 +970,9 @@ plus `note` when truthy. Service `appendEntry`:
 - `projectPercent(projectValue, { resolveDone })` (service): empty → 0;
   `total = Σ (m.weight || 1)`; done when linked ? `resolveDone?.(m) === true` :
   `!!m.done`; returns `total ? doneWeight / total : 0`. JS truthiness: weight
-  `0`, missing, `NaN` → 1; a negative weight stays negative. (The store has its
+  `0`, missing, `NaN` → 1; a negative weight stays negative; a weight that is not
+  a number is joined on as text by JS `+` (`0 + "2" + 1` is `"021"`), and the
+  port does the same (Build corrections). (The store has its
   own `projectPercent` returning `{ percent, indeterminate, done, total }` with
   `Number(w) > 0 ? Number(w) : 1`; that one belongs to the store spec.)
 
@@ -1270,8 +1272,8 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Records/Singletons.swift` | `PreferencesValue`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
 | `Model/Records/Checkins.swift` | `CheckinsValue`, `CheckinDef`, `PauseStretch`, `CheckinSchedule`, `CheckinOccurrenceValue`. |
 | `Model/Kinds.swift` | `kinds.js` constants and predicates. |
-| `Model/Spaces.swift` | `SpaceType`, `spaceCollections`, `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `SpaceCopy`. |
-| `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`. |
+| `Model/Spaces.swift` | `SpaceType` (with its `collections`), `personalSkey`, `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `SpaceCopy`. |
+| `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`, `healthCopying = true` (25 §10.2). |
 | `Model/AppInfo.swift` | `AppInfo` (`app.js`, section 4.17): `name`, `shortName`, `tagline`, `description`. |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `stableSorted(by:)`. |
 | `Model/RecordBuilders.swift` | Pure halves of `trackerService.js` (record shapes, `stripLinkedDone`, `toggledMilestones`, `projectPercent`, tracker create/update merges). |
@@ -1289,7 +1291,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Services/TrackerService.swift` | Network halves of `trackerService.js` over `RepoClient` (owned by `Net/`). |
 | `Services/ProjectWriteQueue.swift` | The global FIFO behind `mutateProject`. |
 
-Tests: `Tests/TrackerKitTests/{JSONValueTests, LensRoundTripTests, CollectionsTests, ScaleTests, JSNumberTests, SHA256Tests, Base32Tests, TIDTests, RecordKeyTests, SpaceURITests, KindsTests, SpacesTests, AppInfoTests, LocalDayTests, RecordOrderTests, RecordBuilderTests, TrackerServiceTests}.swift`
+Tests: `Tests/TrackerKitTests/{JSONValueTests, LensRoundTripTests, CollectionsTests, ScaleTests, JSNumberTests, SHA256Tests, Base32Tests, TIDTests, RecordKeyTests, SpaceURITests, KindsTests, SpacesTests, AppInfoTests, FeaturesTests, LocalDayTests, RecordOrderTests, RecordBuilderTests, TrackerServiceTests}.swift`
 (section 6 lists the vectors). `TrackerServiceTests` uses an in-memory
 `RepoClient` fake.
 
@@ -1948,6 +1950,10 @@ public extension Substrate {
     var isChallengeEligible: Bool { true }            // all six; new challenges still exclude .game (CHALLENGE_SUBSTRATES)
     var canAttachImages: Bool { [.list, .dataset].contains(self) }
 }
+public extension Optional where Wrapped == Substrate {   // the same five; nil answers false to each
+    var usesDayRkey: Bool { get }; var usesTidRkey: Bool { get }; var isConnectable: Bool { get }
+    var isChallengeEligible: Bool { get }; var canAttachImages: Bool { get }
+}
 public extension TrackerRef {
     var inputMethod: InputMethod? { value.inputMethod }      // inputMethodOf
     var goal: Goal? { value.goal }                           // goalOf
@@ -2228,12 +2234,13 @@ public func jsLocaleCompare(_ a: String, _ b: String) -> Int      // -1, 0, 1
 /// a.localeCompare(b, 'en', { sensitivity: 'base' }): the primary pass alone, 0 on a tie (04 fact 13, trackerChoices).
 public func jsLocaleCompareBase(_ a: String, _ b: String) -> Int  // -1, 0, 1
 
-public protocol HasRecordValue { var rkey: String { get }; var recordRaw: JSONObject { get } }   // RecordRef / TrackerRef conform (value.raw)
+// No HasRecordValue: every record is a RepoRecord (00 §5).
 public func byEntryTime(_ a: EntryRef, _ b: EntryRef) -> Bool      // date, then createdAt ("" when absent)
 public func byOccurrence(_ a: OccurrenceRef, _ b: OccurrenceRef) -> Bool   // date, startedAt, rkey
-public func byNewest(_ a: some HasRecordValue, _ b: some HasRecordValue) -> Bool   // (updatedAt || createdAt || "") descending
-/// Array#sort is stable; Swift's sort is not documented as stable. Sort (index, element) pairs.
-public extension Array { func stableSorted(by areInIncreasingOrder: (Element, Element) -> Bool) -> [Element] }
+public func byNewest(_ a: RepoRecord, _ b: RepoRecord) -> Bool   // (updatedAt || createdAt || "") descending
+/// Array#sort is stable, and so is Swift's sort (documented, 00 §6.4 pitfall 31): this is `sorted(by:)`
+/// under the one name every port of a JS sort uses. Pass a strict order (true only for "before").
+public extension Array { func stableSorted(by areInIncreasingOrder: (Element, Element) throws -> Bool) rethrows -> [Element] }
 ```
 
 `String(x || '')` in the comparators: a missing or empty value is `""`; a
@@ -3160,3 +3167,8 @@ enum).
 - 2026-11-22, §4.7 (K1.2, `QuickLogTrackerItem`): two changes to the listing, both to read what `quicklog.js` reads. `init?(json:)` is nil unless `uri` is a string, so a folder's `items` keep what `normTracker` keeps; the listing checked that only for an item at the top of the layout, and a folder's typed children included objects the web drops. `effectiveTap` reads `raw`: `it.tap ?? it.presetId` falls back for a missing or `null` `tap` only, where `(tap ?? legacyPresetId)` also fell back for a `tap` that is not a string, and so named a preset the JS does not. A `tap` that is not a string names no action on either side (the JS keeps the value; `effectiveTap` is nil).
 - 2026-11-22, §4.7 (K1.2, `TrackerValue.healthRaw`): the off-lexicon `health` key of 00 C-8 is exposed as the object held, `healthRaw: JSONObject?`. The typed `health: HealthLink?` needs `HealthLink`, which is 20's (`Model/Defs/HealthLink.swift`), and is added over the same key with it.
 - 2026-11-22, §6.13 test 14 and §6.14 (K1.2): the "maximal record" of each of the 23 record lexicons is not built from §2's field tables by hand. `ios/Tools/trackerkit-data/records.mjs` makes it from `lexicons/*.json` itself (00 C-57), with every declared key set at every depth and the off-lexicon keys of §2.10 added through the web's own functions, and the test checks against the lexicon files, read in place, that no declared key is missing. §6.14's heading said the suite was optional and read copies of the lexicons in the test resources; 00 C-51 has it read `<repo>/lexicons/` in place, and it does. Its row "`SpaceType.*.collections` equal the space files" is asserted against §2.9's two lists written as `TrackerCollection`s; the line that compares `SpaceType` itself joins when `Model/Spaces.swift` exists. §6.13 test 3's last assertion (`Kinds.goalsForInput`) belongs with `Kinds`' tables, in `KindsTests`.
+- 2026-11-22, §4.9 (K1.2, `Kinds`): "a `Substrate?` that is nil answers false to every predicate" had no declaration behind it. The five predicates are also declared on `Optional<Substrate>`, so `record.substrate.usesDayRkey` reads as `usesDayRkey(tracker)` does. `substrateOf` has no function of its own: it is `RepoRecord.substrate`, and its fallback to `kind` is `RepoRecord`'s decoding, through which §6.8's legacy rows are run. That decoding reads on to `kind` when `substrate` is there and names no substrate; the JS reads `substrate` as it is and so knows none. No snapshot holds such a tracker (`js-model-kinds.json`, `lenient`). Where `inputMethod` or `substrate` is a list, the JS joins it into `GOALS_FOR_INPUT`'s key, so `['toggle']` finds the goals of `toggle`; the typed readers know no such value and offer `[none]` (`coerced`).
+- 2026-11-22, §4.1 and §4.10 (K1.2, `Spaces`): §4.1's row named a `spaceCollections` that §4.10 does not declare; it is `SpaceType.collections`. Where the JS throws, the port answers: `policyLabel` is `Unknown` for a `$type` that is truthy and not a string (a number has no `endsWith`), and `spaceAcceptsCollection` is false for a type named like something every JS object has (`constructor`, `__proto__`). `policyLabel` compares the ending on bytes, for the reason the `SpaceURI` correction above gives: `hasSuffix` goes by `Character`, and differs from `endsWith` where a character joins the `#` (`js-model-spaces.json` has such a row).
+- 2026-11-22, §4.14 (K1.2, `RecordOrder`): `stableSorted(by:)` is the standard library's `sorted(by:)`, not a sort of (index, element) pairs. The section said Swift's sort is not documented as stable; the Swift 6.4 standard library says "The sorting algorithm is guaranteed to be stable" (00 §6.4 pitfall 31, read out of the toolchain's `Swift.swiftdoc`), and `RecordOrderTests` holds it to the JS's order for lists of up to 160 records with many ties. It rethrows. `HasRecordValue` is not declared, and the three comparators take `RepoRecord` (00 §5).
+- 2026-11-22, §3.9 and §4.15 (K1.2, `projectPercent`, `toggledMilestones`): §3.9 gave the weight for `0`, a missing one, NaN and a negative one, and not for a weight that is no number. JS `+` joins such a weight on as text (`0 + "2" + 1` is `"021"`, so steps weighing `"2"`, done, and 1 are 2 of 21, and text that spells no number gives NaN). The port adds the same way, so every row of `js-model-builders.json` matches Node bit for bit. Where the JS throws (a `null` among the steps: it reads `.weight` and `.id` off it), `projectPercent` counts the `null` as it counts every item that is no object, weight 1 and not done, and `toggledMilestones` passes it through. Steps that are not a list (text, an object) are no steps: 0.
+- 2026-11-22, §4.1 and §6 (K1.2): `Model/Features.swift` also holds `FeatureFlags.healthCopying = true` (00 §4.1, 25 §10.2), and `FeaturesTests` is added for the file. Beside §6's vectors, `KindsTests`, `SpacesTests`, `RecordOrderTests`, `RecordBuilderTests`, `AppInfoTests` and `FeaturesTests` each run every row of a fixture written from the JS module itself (`js-model-kinds.json`, `-spaces`, `-order`, `-builders`, `-app`; `ios/Tools/trackerkit-data/model.mjs`), so a constant that changes on the web fails here until the Swift follows. §6.9's "if the lexicon JSON is bundled as a test resource" is the files read in place (00 C-51). §6.10's `jsLocaleCompare` rows are in `JSCollationTests`, with the function.
