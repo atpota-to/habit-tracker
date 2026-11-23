@@ -137,6 +137,29 @@ import TrackerKit
         #expect(cut.unicodeScalars.count == 151)
     }
 
+    @Test func aPairCutInTwoKeepsWhatStoodBeforeIt() {
+        // A `max` of -2 or less and no space in the cut: -1 is past `max * 0.6`, so the JS takes
+        // `cut.slice(0, -1)`, one UTF-16 unit off the end, which can be the second half of an emoji.
+        // The first half is no whitespace, so trimEnd stops at it: "a\n\ud83d…" in Node. The port
+        // leaves that half out and nothing else (06 §2.0.1).
+        #expect(RichText.clampPostText("a\n😀xxx", max: -2) == "a\n…")
+        #expect(RichText.clampPostText("a\u{A0}😀xxx", max: -2) == "a\u{A0}…")
+        #expect(RichText.clampPostText("a\n😀xxxx", max: -3) == "a\n…")
+        #expect(RichText.clampPostText("\u{FEFF}😀xxx", max: -2) == "\u{FEFF}…")
+        #expect(RichText.clampPostText("a\n😀\n😀xxx", max: -2) == "a\n😀\n…")
+        #expect(RichText.clampPostText("😀xxx", max: -2) == "…")
+        // A whole character off the end leaves the line break bare, and trimEnd takes it.
+        #expect(RichText.clampPostText("a\nbxxx", max: -2) == "a…")
+        #expect(RichText.clampPostText("a\t\n😀xxx", max: -4) == "a…")
+        // With a space in the cut, the cut is at the space, as for any `max`.
+        #expect(RichText.clampPostText("a \n😀xxx", max: -2) == "a…")
+        #expect(RichText.clampPostText("a, \n😀xxx", max: -2) == "a,…")
+        // At -1 and above nothing is taken off a cut with no space, so no pair is cut.
+        #expect(RichText.clampPostText("a\n😀xxx", max: -1) == "a\n😀x…")
+        #expect(RichText.clampPostText("a\n😀xxx", max: 0) == "a\n😀xx…")
+        #expect(RichText.clampPostText("a\n😀xxx", max: 1) == "…")
+    }
+
     @Test func postBudgetVectors() {
         #expect(RichText.postBudget("Hello", mentionHandles: []) == PostBudget(used: 5, left: 295, max: 300))
         #expect(RichText.postBudget("Hello", mentionHandles: ["mira.bsky.social"]) == PostBudget(used: 25, left: 275, max: 300))
@@ -261,7 +284,7 @@ import TrackerKit
 
         struct Build: Decodable { var segments: [Segment?]; var result: Result }
         struct Result: Decodable { var text: String; var facets: [JSONValue]? }
-        struct Clamp: Decodable { var text: String; var max: Int?; var r: String }
+        struct Clamp: Decodable { var text: String; var max: Int?; var lone: Bool?; var r: String }
         struct Budget: Decodable { var message: String?; var handles: [String?]; var max: Int?; var r: Answer }
         struct Answer: Decodable { var used: Int; var left: Int; var max: Int }
         struct Embed: Decodable {
@@ -311,11 +334,19 @@ import TrackerKit
 
     @Test func clampPostTextMatchesJS() throws {
         var rows = Mismatches()
+        var cutPairs = 0
+        var noRoom = 0
         for (index, row) in try Self.posts().clamp.enumerated() {
             let got = row.max.map { RichText.clampPostText(row.text, max: $0) } ?? RichText.clampPostText(row.text)
+            // Where the JS cut a pair in two (`lone`), the row holds its text without the half, which is the port's answer.
             rows.checkText(got, row.r, "clamp[\(index)] at \(row.max.map(String.init) ?? "300")")
+            if row.lone == true { cutPairs += 1 }
+            if let max = row.max, max < 1 { noRoom += 1 }
         }
         rows.report("RichText.clampPostText")
+        #expect(rows.checked >= 350)
+        #expect(noRoom >= 40, "the rows with a limit below 1")
+        #expect(cutPairs >= 10, "the rows that cut a surrogate pair")
     }
 
     @Test func postBudgetMatchesJS() throws {

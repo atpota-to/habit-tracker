@@ -241,14 +241,29 @@ public enum RichText {
     /// looked for by UTF-16 offset and compared with `max * 0.6`, as the JS
     /// does: emoji count two units each, so a text of emoji is cut at a
     /// space that a count of code points would call too early (06 fact 2).
+    ///
+    /// Any `max` is answered as the JS answers it, below 1 too. One corner
+    /// is the JS's less a unit: with a `max` of -2 or less and no space in
+    /// the cut, the JS takes one more UTF-16 unit off the end, which can be
+    /// the second half of a pair. It keeps the first half, and that half
+    /// stops the trim of what stands before it. A Swift `String` cannot
+    /// hold the half, so it alone is left out (06 §2.0.1).
     public static func clampPostText(_ text: String?, max: Int = 300) -> String {
         let s = text ?? ""
         guard JSText.scalars(s).count > max else { return s }
         // `slice(0, max - 1)`. Nothing is left either way at Int.min.
         let cut = JSText.scalarPrefix(s, max > .min ? max - 1 : max)
         let lastSpace = JSText.utf16LastIndex(of: " ", in: cut)
-        let kept = Double(lastSpace) > Double(max) * 0.6 ? JSText.utf16Prefix(cut, lastSpace) : cut
-        return JSText.trimEnd(kept) + "\u{2026}"
+        guard Double(lastSpace) > Double(max) * 0.6 else { return JSText.trimEnd(cut) + "\u{2026}" }
+        // `cut.slice(0, lastSpace)`. A space is never half a pair, so the
+        // slice ends inside one only when it is slice(0, -1).
+        let units = Array(cut.utf16)
+        let kept = units.prefix(lastSpace < 0 ? Swift.max(units.count + lastSpace, 0) : lastSpace)
+        if let last = kept.last, UTF16.isLeadSurrogate(last) {
+            // The half is no whitespace: trimEnd takes nothing off before it.
+            return String(decoding: kept.dropLast(), as: UTF16.self) + "\u{2026}"
+        }
+        return JSText.trimEnd(String(decoding: kept, as: UTF16.self)) + "\u{2026}"
     }
 
     /// postBudget: what the message and the mention line use of a post.

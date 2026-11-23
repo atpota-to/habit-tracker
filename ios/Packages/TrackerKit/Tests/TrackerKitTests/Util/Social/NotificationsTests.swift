@@ -249,6 +249,61 @@ import TrackerKit
         #expect(days[0].label == "Invalid Date")
     }
 
+    @Test func aDayIsWordedInTheZoneItsKeyWasMadeIn() {
+        // The key is `cal`'s day, so its words are too. A `words` made for another zone (one kept from before
+        // the device moved) lends its locale and nothing else: midnight on the 15th in London is still the
+        // 14th in Los Angeles, and the heading must not say so.
+        let losAngeles = JSCalendar(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
+        let here = Notifications.groupByDay(Self.rows, now: Self.now, cal: Self.cal, words: Self.enUS)
+        let mixed = Notifications.groupByDay(Self.rows, now: Self.now, cal: Self.cal, words: DateWords(locale: Self.enUS.locale, cal: losAngeles))
+        #expect(mixed.map(\.key) == ["2026-10-18", "2026-10-17", "2026-10-15", "2026-10-12", "unknown"])
+        #expect(mixed.map(\.label) == here.map(\.label))
+        #expect(JSCoreFixture.loose(mixed[2].label) == "Thursday October 15")
+        #expect(JSCoreFixture.loose(mixed[3].label) == "Monday October 12")
+        // The locale is still the one handed over.
+        let british = Notifications.groupByDay(Self.rows, now: Self.now, cal: Self.cal, words: DateWords(locale: Self.enGB.locale, cal: losAngeles))
+        #expect(JSCoreFixture.loose(british[2].label) == "Thursday 15 October")
+        // The other way round: days in Los Angeles, worded by a `words` made for London.
+        let west = Notifications.groupByDay(Self.rows, now: Self.now, cal: losAngeles, words: Self.enUS)
+        #expect(west.map(\.label) == Notifications.groupByDay(Self.rows, now: Self.now, cal: losAngeles,
+                                                               words: DateWords(locale: Self.enUS.locale, cal: losAngeles)).map(\.label))
+    }
+
+    @Test func aDayBeforeOctober1582IsWordedInTheGregorianCalendar() {
+        // A JS date counts every day in the Gregorian calendar, back past the day it was adopted
+        // (15 October 1582), and so do the words of one. Each row is Node's answer.
+        let rows = [
+            ("1000-01-01T12:00:00Z", "1000-01-01", "Wednesday January 1"),
+            ("1100-03-01T12:00:00Z", "1100-03-01", "Thursday March 1"),
+            ("1200-02-29T12:00:00Z", "1200-02-29", "Tuesday February 29"),
+            ("1500-03-01T12:00:00Z", "1500-03-01", "Thursday March 1"),
+            // The ten days the change of calendar skipped are days like any other.
+            ("1582-10-04T12:00:00Z", "1582-10-04", "Monday October 4"),
+            ("1582-10-05T12:00:00Z", "1582-10-05", "Tuesday October 5"),
+            ("1582-10-14T12:00:00Z", "1582-10-14", "Thursday October 14"),
+            ("1582-10-15T12:00:00Z", "1582-10-15", "Friday October 15"),
+            ("1700-03-01T12:00:00Z", "1700-03-01", "Monday March 1"),
+        ]
+        for (stamp, key, label) in rows {
+            let days = Notifications.groupByDay([NotificationRow(indexedAt: stamp)], now: Self.now, cal: Self.cal, words: Self.enUS)
+            #expect(days.map(\.key) == [key], "\(stamp)")
+            #expect(days.first.map { JSCoreFixture.loose($0.label) } == label, "\(stamp)")
+        }
+        let british = Notifications.groupByDay([NotificationRow(indexedAt: "1000-01-01T12:00:00Z")], now: Self.now, cal: Self.cal, words: Self.enGB)
+        #expect(british.first.map { JSCoreFixture.loose($0.label) } == "Wednesday 1 January")
+    }
+
+    @Test func keysOfUnequalLengthSortAsPlainText() {
+        // A year before 1000 writes a shorter key. The web sorts keys with localeCompare, which in English
+        // puts "-" before every digit, as plain text does; that order is the port's in every locale (06 §2.12).
+        let stamps = ["0001-01-01T12:00:00Z", "1000-01-01T12:00:00Z", "0010-01-01T12:00:00Z", "0999-12-31T12:00:00Z", "0100-01-01T12:00:00Z",
+                      "0000-06-01T12:00:00Z", "9999-12-31T12:00:00Z", "0099-12-31T12:00:00Z"]
+        let days = Notifications.groupByDay(stamps.map { NotificationRow(indexedAt: $0) }, now: Self.now, cal: Self.cal, words: Self.enUS)
+        #expect(days.map(\.key) == ["9999-12-31", "999-12-31", "99-12-31", "1000-01-01", "100-01-01", "10-01-01", "1-01-01", "0-06-01"])
+        #expect(days.map { JSCoreFixture.loose($0.label) }
+            == ["Friday December 31", "Invalid Date", "Invalid Date", "Wednesday January 1", "Invalid Date", "Invalid Date", "Invalid Date", "Invalid Date"])
+    }
+
     @Test func aRowIsTheTablesRow() throws {
         let json = """
             {"id": 7, "recipient_did": "did:plc:alex", "type": "comment", "actor_did": "did:plc:mira", "actor_handle": "mira.test",

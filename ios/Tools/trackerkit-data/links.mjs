@@ -7,7 +7,8 @@
 //                             and the posts services/postService.js#sendComposedPost makes of them
 //   js-richtext-host.json     richtext.js#hostOf: `new URL(x).host` over whole and broken addresses
 //   js-links-og.json          og.js#ogImageUrl and #shareUrl, appLink.js#buildAppLink and its origin
-//   js-links-share.json       where api/share.js sends a person who opens a /s link
+//   js-links-share.json       where api/share.js sends a person who opens a /s link (and the rows
+//                             the port answers otherwise, having no IDNA: `idna`)
 //   js-links-permalinks.json  permalinks.js: every function, over whole and broken URIs and paths
 //
 // Every case is either on a list of awkward inputs or drawn from a seeded
@@ -17,7 +18,7 @@
 // How values are spelled, because JSON cannot hold them all:
 // - an argument the JS was not given (`undefined`) is a key left out;
 // - a string JS cut inside a surrogate pair is written without the lone
-//   half, and the row says so (`titleLone`, `descriptionLone`).
+//   half, and the row says so (`titleLone`, `descriptionLone`, `lone`).
 // The Swift suites that read these are RichTextTests, OGTests and
 // PermalinksTests.
 
@@ -151,8 +152,34 @@ async function postsFixture(load, fail, more = ONCE) {
     const text = sentence(rc, max + rc.int(-3, 12))
     clamps.push(rc.chance(0.06) && max === 300 ? [text] : [text, max])
   }
-  const clamp = clamps.map(([text, max]) => row({ text, max, r: max === undefined ? clampPostText(text) : clampPostText(text, max) }))
-  for (const c of clamp) if (hasLoneSurrogate(c.r)) fail(`clampPostText cut inside a surrogate pair: ${JSON.stringify(c.text)}`)
+  // A limit of -2 or less and no space in the cut: -1 is past max * 0.6, so the JS takes slice(0, -1),
+  // one UTF-16 unit, which can be the second half of a pair. The first half then stops trimEnd.
+  clamps.push(
+    ['a\n😀xxx', -2], ['a\u00a0😀xxx', -2], ['a\n😀xxxx', -3], ['\ufeff😀xxx', -2], ['a\n😀\n😀xxx', -2], ['😀xxx', -2], ['a\nbxxx', -2], ['a\t\n😀xxx', -4], ['a \n😀xxx', -2], ['a, \n😀xxx', -2],
+    ['a\n😀xxx', -1], ['a\n😀xxx', 0], ['a\n😀xxx', 1],
+  )
+  // Any limit below 1, which no caller passes and the JS answers all the same: short strings of
+  // letters, pairs and the whitespace trimEnd strips, so a cut pair has something before it to keep.
+  const rn = random(66 + seed)
+  const SMALL = ['a', 'b', ' ', '\n', '\u00a0', '\ufeff', '😀', '🏃', ',', 'é']
+  const some = (n, from) => Array.from({ length: n }, () => rn.pick(from)).join('')
+  for (let i = 0; i < 40 * times; i++) {
+    const max = rn.int(-6, 0)
+    // Half the rows end their cut on a pair, with no space before it; the rest fall where they fall.
+    if (max <= -2 && rn.chance(0.5)) clamps.push([some(rn.int(0, 4), SMALL.filter((c) => c !== ' ')) + rn.pick(['😀', '🏃']) + some(1 - max, ['a', 'b', ',', 'é', '\n']), max])
+    else clamps.push([some(rn.int(1, 9), SMALL), max])
+  }
+  const clamp = clamps.map(([text, max]) => {
+    const r = max === undefined ? clampPostText(text) : clampPostText(text, max)
+    // Where the JS cut a pair in two, its answer ends with the pair's first half and the "…". No Swift
+    // string can hold the half, so the row holds the text without it and says so.
+    const lone = /[\ud800-\udbff]…$/.test(r)
+    const out = lone ? `${r.slice(0, -2)}…` : r
+    if (hasLoneSurrogate(out)) fail(`clampPostText left a lone surrogate inside its text: ${JSON.stringify(text)}`)
+    if (lone && !(max <= -2)) fail(`clampPostText cut a pair in two at a limit of ${max}: only -2 and below should (06 §2.15)`)
+    return row({ text, max, lone: lone || undefined, r: out })
+  })
+  if (clamp.filter((c) => c.lone).length < 10) fail('fewer than ten clamp rows cut a pair in two')
 
   // postBudget. A mention is { did, handle }; one with no handle, or null, counts 2.
   const rb = random(63 + seed)
@@ -271,7 +298,7 @@ async function postsFixture(load, fail, more = ONCE) {
 
   return {
     about:
-      'richtext.js, and the posts postService.js makes with it. build: buildRichText(segments), a segment being a string, null or { text?, mention?, link?, tag? }; `result` is what it returned, with no `facets` key when there are none. clamp: clampPostText(text, max), `max` left out where the JS was given none. budget: postBudget(message, mentions, max), `handles` being each mention\'s handle (null for a mention that is null or has none). embed: externalEmbed({ uri, title, description, image }); `r` is null or the embed; titleLone or descriptionLone says the JS text ends with one more UTF-16 unit, the first half of a pair the cut fell inside, which the row leaves out. composed: sendComposedPost(agent, did, { message, mentions }): `text` and `facets` of the record it put, or `error` where it threw.',
+      'richtext.js, and the posts postService.js makes with it. build: buildRichText(segments), a segment being a string, null or { text?, mention?, link?, tag? }; `result` is what it returned, with no `facets` key when there are none. clamp: clampPostText(text, max), `max` left out where the JS was given none; `lone` says the JS text holds one more UTF-16 unit before its "…", the first half of a pair the cut fell inside (a limit of -2 or less), which the row leaves out. budget: postBudget(message, mentions, max), `handles` being each mention\'s handle (null for a mention that is null or has none). embed: externalEmbed({ uri, title, description, image }); `r` is null or the embed; titleLone or descriptionLone says the JS text ends with one more UTF-16 unit, the first half of a pair the cut fell inside, which the row leaves out. composed: sendComposedPost(agent, did, { message, mentions }): `text` and `facets` of the record it put, or `error` where it threw.',
     build,
     clamp,
     budget,
@@ -520,6 +547,17 @@ const SHARE_QUERIES = [
   'session=abc&did=did:plc:evil&to=/x&signin=n&error=e',
 ]
 
+// A `to` whose host only IDNA maps onto the site's: this site to api/share.js,
+// another site to AppLinks.shareDestination, which runs no IDNA and lands on
+// Home (06 §2.21). Listed with both answers, not compared.
+const IDNA_TOS = [
+  '//\\a\ufeffpp.test/[', '//ａｐｐ.ｔｅｓｔ/x', '//ａpp.test/profile/x?tab=1&session=s', '//APP。test/x', '//a\u00adpp.test/x', '//app\u200b.test/x#f', '/\\ＡＰＰ.test\\x', '//u@ａpp.test:443/x',
+]
+// The same on a site whose name is not ASCII, which a browser's origin spells
+// with "xn--": a `to` that writes the name out is this site only through IDNA.
+const IDN_ORIGIN = 'https://xn--bcher-kva.de'
+const IDN_TOS = ['//bücher.de/x', '//BÜCHER.de/x?a=1', '//bu\u0308cher.de/x', '/\\bücher.de:443/profile/x']
+
 async function shareFixture(load, fail, more = ONCE) {
   const { times, seed } = more
   const { default: handler } = await load('api/share.js')
@@ -548,7 +586,7 @@ async function shareFixture(load, fail, more = ONCE) {
   // A query with every `to` taken out: where the same link lands when it names no place.
   const withoutTo = (q) => new URLSearchParams([...new URLSearchParams(q)].filter(([k]) => k !== 'to')).toString()
 
-  const rowsFor = async (origin, queries) => {
+  const rowsFor = async (origin, queries, idna = []) => {
     const seen = new Set()
     const out = []
     for (const q of queries) {
@@ -561,6 +599,16 @@ async function shareFixture(load, fail, more = ONCE) {
         if (home === null) fail(`api/share.js threw for ${JSON.stringify(q)} with its "to" taken out`)
         out.push({ q, throws: true, home })
       }
+    }
+    for (const q of idna) {
+      const to = new URLSearchParams(q).get('to')
+      // The name as the link writes it: not ASCII, so only IDNA makes it this site's.
+      if (!/^[/\\]{2,}[^/\\?#]*[^\u0000-\u007f]/.test(to)) fail(`${JSON.stringify(to)} names no host outside ASCII: it is no IDNA row`)
+      const dest = await destination(origin, q)
+      const home = await destination(origin, withoutTo(q))
+      if (dest === null || home === null) fail(`api/share.js threw for the IDNA row ${JSON.stringify(q)}`)
+      if (dest === home) fail(`${JSON.stringify(q)} lands where it would with no "to": api/share.js no longer reads its host as this site's, so it shows no difference`)
+      out.push({ q, dest, idna: true, home })
     }
     return out
   }
@@ -625,13 +673,17 @@ async function shareFixture(load, fail, more = ONCE) {
     (to) => [withRef(to), withRef(to, '@r')],
   )
 
+  const both = (tos) => tos.flatMap((to) => [withRef(to), withRef(to, '@alex.test')])
+  const named = ['/x', '//xn--bcher-kva.de/x', '//XN--BCHER-KVA.de:443/x?session=1', '//xn--bcher-kva.de', '//evil.test/x', '//xn--bcher-kva.de.evil.test/x', '//bcher-kva.de/x', '//xn--bcher.de/x']
+
   return {
     about:
-      'api/share.js: where a person who opens `<origin>/s?<q>` is sent, read out of the page\'s location.replace(…). `dest` is that address. Where `throws` is true the handler threw (the link\'s `to` is no address a browser can read) and `home` is where the same query lands with every `to` taken out, which is what AppLinks.shareDestination answers (06 §2.21: land on / when the parse fails).',
+      'api/share.js: where a person who opens `<origin>/s?<q>` is sent, read out of the page\'s location.replace(…). `dest` is that address. Where `throws` is true the handler threw (the link\'s `to` is no address a browser can read) and `home` is where the same query lands with every `to` taken out, which is what AppLinks.shareDestination answers (06 §2.21: land on / when the parse fails). Rows marked `idna` have a `to` whose host is not ASCII and is this site\'s only once IDNA has mapped it: api/share.js keeps its path (`dest`), and AppLinks.shareDestination, which runs no IDNA, reads another site and answers `home` (06 §2.21); they are listed with both answers and not compared with `dest`.',
     sites: [
-      { origin: 'https://app.test', rows: await rowsFor('https://app.test', main) },
+      { origin: 'https://app.test', rows: await rowsFor('https://app.test', main, both(IDNA_TOS)) },
       { origin: 'http://localhost:3000', rows: await rowsFor('http://localhost:3000', local) },
       { origin: 'http://127.0.0.1:3000', rows: await rowsFor('http://127.0.0.1:3000', numbered) },
+      { origin: IDN_ORIGIN, rows: await rowsFor(IDN_ORIGIN, both(named), both(IDN_TOS)) },
     ],
   }
 }

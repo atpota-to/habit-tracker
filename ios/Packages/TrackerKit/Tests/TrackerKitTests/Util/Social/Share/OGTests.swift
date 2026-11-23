@@ -204,6 +204,27 @@ import TrackerKit
         #expect(landing("//127.0.0.2:3000/x", on: numbered) == "/")
     }
 
+    @Test func aHostOnlyIDNAMapsOntoThisSiteIsAnotherSite() {
+        // The page runs a host through IDNA before it asks whose it is; the port compares it as written,
+        // lowercased and unescaped (06 §2.21). Each of these is `/x` on the web and Home here: never
+        // another site, never a session.
+        #expect(landing("//\u{FF41}\u{FF50}\u{FF50}.\u{FF54}\u{FF45}\u{FF53}\u{FF54}/x") == "/")        // app.test in fullwidth letters
+        #expect(landing("//APP\u{3002}test/x") == "/")                                                    // an ideographic full stop
+        #expect(landing("//a\u{AD}pp.test/x") == "/")                                                     // a soft hyphen
+        #expect(landing("//\\a\u{FEFF}pp.test/[", ref: "@alex.test") == "/?ref=alex.test")
+        // A site whose own name is not ASCII: the same site only when the link spells it as the origin does.
+        let named = AppLinks(origin: "https://xn--bcher-kva.de")
+        #expect(landing("//xn--bcher-kva.de/x", on: named) == "/x")
+        #expect(landing("//XN--BCHER-KVA.de:443/x", on: named) == "/x")
+        #expect(landing("//bücher.de/x", on: named) == "/")
+        let written = AppLinks(origin: "https://bücher.de")
+        #expect(landing("//bücher.de/x", on: written) == "/x")
+        #expect(landing("//BÜCHER.de/x", on: written) == "/x")
+        #expect(landing("//xn--bcher-kva.de/x", on: written) == "/")
+        // A path on the site is the same path whatever the site is called.
+        #expect(landing("/x?session=s&tab=1", ref: "@alex.test", on: written) == "/x?tab=1&ref=alex.test")
+    }
+
     @Test func aSignInsOwnParamsNeverRide() {
         #expect(landing("/profile/did:plc:me?session=abc&did=did:plc:evil&signin=n&error=e&tab=1") == "/profile/did:plc:me?tab=1")
         #expect(landing("/x?a=1&session=s&b=2&did=d&c=3&signin=n&d=4&error=e") == "/x?a=1&b=2&c=3&d=4")
@@ -307,20 +328,27 @@ import TrackerKit
     private struct Landings: Decodable {
         var sites: [Site]
         struct Site: Decodable { var origin: String; var rows: [Row] }
-        struct Row: Decodable { var q: String; var dest: String?; var `throws`: Bool?; var home: String? }
+        struct Row: Decodable { var q: String; var dest: String?; var `throws`: Bool?; var idna: Bool?; var home: String? }
     }
 
     @Test func shareDestinationMatchesTheSharePage() throws {
         let fixture: Landings = try JSLinksFixture.load("js-links-share")
         var rows = Mismatches()
         var unreadable = 0
+        var mapped = 0
         for site in fixture.sites {
             let links = AppLinks(origin: site.origin)
             for row in site.rows {
                 let got = links.shareDestination(query: FormURLEncoding.decodeForm(row.q))
                 // Where the page threw, the app lands where the link lands with its `to` taken out.
                 if row.throws == true { unreadable += 1 }
-                rows.checkText(got, row.throws == true ? row.home : row.dest, "\(site.origin)/s?\(row.q)")
+                // So it does for a host that is this site's only once IDNA has mapped it, which the
+                // page reads as this site and the port, with no IDNA, as another (06 §2.21).
+                if row.idna == true {
+                    mapped += 1
+                    rows.check(row.dest == row.home, false, "\(row.q) is a row the page and the port read differently")
+                }
+                rows.checkText(got, row.throws == true || row.idna == true ? row.home : row.dest, "\(site.origin)/s?\(row.q)")
 
                 // Whatever the link said: a path on this site, with no session in it.
                 let bytes = Array(got.utf8)
@@ -334,5 +362,7 @@ import TrackerKit
         rows.report("AppLinks.shareDestination")
         #expect(rows.checked >= 4 * 600)
         #expect(unreadable >= 20, "the rows whose `to` no browser can read")
+        #expect(mapped == 24, "the rows whose host only IDNA maps onto the site's")
+        #expect(fixture.sites.map(\.origin) == ["https://app.test", "http://localhost:3000", "http://127.0.0.1:3000", "https://xn--bcher-kva.de"])
     }
 }
