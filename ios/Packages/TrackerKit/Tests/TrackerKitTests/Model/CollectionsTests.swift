@@ -87,6 +87,74 @@ import TrackerKit
         #expect(!TrackerCollection.checkin.isSingleton)
     }
 
+    /// 01 §6.8's rows about the registry, as the spec writes them.
+    @Test func theSpecsVectors() {
+        #expect(TrackerCollection.allCases.map(\.nsid) == [
+            "to.atpota.tracker.number", "to.atpota.tracker.time", "to.atpota.tracker.list", "to.atpota.tracker.dataset",
+            "to.atpota.tracker.game", "to.atpota.tracker.project", "to.atpota.tracker.entry", "to.atpota.tracker.folder",
+            "to.atpota.tracker.challenge", "to.atpota.tracker.challengeParticipant", "to.atpota.tracker.comment",
+            "to.atpota.tracker.follow", "to.atpota.tracker.like", "to.atpota.tracker.block", "to.atpota.tracker.dashboard",
+            "to.atpota.tracker.dashboard.widget", "to.atpota.tracker.preferences", "to.atpota.tracker.progress",
+            "to.atpota.tracker.referral", "to.atpota.tracker.profile", "to.atpota.tracker.timer", "to.atpota.tracker.checkins",
+            "to.atpota.tracker.checkin",
+        ])
+        #expect(TrackerCollection.allCases.count == 23)
+        #expect(TrackerCollection.dashboardWidget.nsid == "to.atpota.tracker.dashboard.widget")
+        #expect(TrackerCollection(nsid: "to.atpota.tracker.checkin") == .checkin)
+        #expect(TrackerCollection(nsid: "to.atpota.tracker.checkins") == .checkins)
+        #expect(Substrate.allCases.map(\.collection.nsid) == [
+            "to.atpota.tracker.number", "to.atpota.tracker.time", "to.atpota.tracker.list", "to.atpota.tracker.dataset",
+            "to.atpota.tracker.game", "to.atpota.tracker.project",
+        ])
+    }
+
+    /// 01 §4.8: the input method a lexicon gives a tracker that names
+    /// none. `EnumsTests` reads the same out of each substrate's lexicon.
+    @Test func theInputMethodALexiconDefaultsTo() {
+        #expect(Substrate.allCases.map(\.lexiconDefaultInputMethod) == [nil, .clock, nil, .form, .scorecard, nil])
+        #expect(Substrate.time.lexiconDefaultInputMethod == .clock)
+        #expect(Substrate.dataset.lexiconDefaultInputMethod == .form)
+        #expect(Substrate.game.lexiconDefaultInputMethod == .scorecard)
+        #expect(Substrate.number.lexiconDefaultInputMethod == nil)
+        #expect(Substrate.list.lexiconDefaultInputMethod == nil)
+        #expect(Substrate.project.lexiconDefaultInputMethod == nil)
+    }
+
+    /// The registry against `lexicons/*.json` (01 §1.1): a collection for
+    /// every record lexicon and a record lexicon for every collection, each
+    /// with the key rule its records are written by.
+    @Test(.lexicons) func everyCollectionIsARecordLexicon() throws {
+        let lexicons = try LexiconFiles.all()
+        #expect(lexicons.count == 25)
+        let records = lexicons.filter { $0.mainType == "record" }
+        let spaces = lexicons.filter { $0.mainType == "space" }
+        #expect(records.count == 23 && spaces.count == 2)
+        #expect(records.map(\.id).sorted() == TrackerCollection.allCases.map(\.nsid).sorted())
+
+        var keyRules: [String: [String]] = [:]
+        for lexicon in records {
+            let collection = try #require(TrackerCollection(nsid: lexicon.id), "\(lexicon.fileName) is no collection")
+            #expect(lexicon.fileName == "\(collection.nsid).json")
+            #expect(lexicon.name == collection.rawValue)
+            // The six singletons are the six records keyed `self`.
+            #expect(collection.isSingleton == (lexicon.key == "literal:self"), "\(lexicon.name) is keyed \(lexicon.key)")
+            keyRules[lexicon.key, default: []].append(lexicon.name)
+        }
+        // 01 §1.1's Key column.
+        #expect(Set(keyRules.keys) == ["tid", "any", "literal:self"])
+        func named(_ collections: [TrackerCollection]) -> [String] { collections.map(\.rawValue).sorted() }
+        #expect(keyRules["tid"] == named(Substrate.order.map(\.collection) + [.folder, .challenge, .comment, .dashboard, .dashboardWidget]))
+        #expect(keyRules["any"] == named([.entry, .challengeParticipant, .follow, .like, .block, .checkin]))
+        #expect(keyRules["literal:self"] == named(TrackerCollection.allCases.filter(\.isSingleton)))
+
+        // A space declaration is no collection: no record is written to it.
+        #expect(spaces.map(\.name) == ["group", "personal"])
+        for space in spaces {
+            #expect(TrackerCollection(nsid: space.id) == nil, "\(space.id)")
+            #expect(Substrate(collection: space.id) == nil, "\(space.id)")
+        }
+    }
+
     /// A lexicon enum is its raw string in JSON and in `Codable`, and an
     /// unknown string is nil, not an error, when read from a record.
     @Test func aLexEnumIsItsRawString() throws {

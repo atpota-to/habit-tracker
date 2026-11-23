@@ -7,8 +7,9 @@ import TrackerKit
 /// way the record lenses are, and the `RepoRecord` envelope.
 ///
 /// 01 §6.13's rows that need no record type are here (5, 7, 11 and 12, and
-/// 1, 2, 3 and 13 at the level of the infrastructure). The round trips of
-/// the record lenses themselves join this suite with those lenses.
+/// 1, 2, 3 and 13 at the level of the infrastructure), and so are its rows
+/// about the shared defs (4, 9 and 10). The round trips of the record
+/// lenses themselves join this suite with those lenses.
 @Suite struct LensRoundTripTests {
     // MARK: Lenses written as 01 §4.3 writes them
 
@@ -342,6 +343,78 @@ import TrackerKit
         folder.stampType()
         #expect(folder.raw == ["name": "Mornings", "$type": "to.atpota.tracker.folder"])
         #expect(ProbeFolder.collection.nsid == "to.atpota.tracker.folder")
+    }
+
+    // MARK: The shared defs (01 §4.6)
+
+    /// 01 §6.13 test 1, for the two objects inside its record: the typed
+    /// reads of `share` and `goal`, and an edit inside each keeps the keys
+    /// this app does not know there.
+    @Test func theSharedDefsOfARecord() throws {
+        var probe = try Self.decode(Self.run, as: Probe.self)
+        var share = try #require(probe.read("share", as: ShareConfig.self))
+        #expect(share.trigger == .goal)
+        #expect(share.every == 3)
+        #expect(share.enabled == true)
+        var goal = try #require(probe.read("goal", as: Goal.self))
+        #expect(goal.type == .reach)
+        #expect(goal.aggregation == .sum)
+        #expect(goal.targetValue == 4000)
+        #expect(goal.isActive)
+
+        share.every = 5
+        goal.targetValue = 5000
+        probe.write("share", share)
+        probe.write("goal", goal)
+        var want = try Self.object(Self.run)
+        want["share"] = ["enabled": true, "every": 5, "trigger": "goal", "futureShareKey": 7]
+        want["goal"] = ["type": "reach", "aggregation": "sum", "targetValue": 5000, "futureGoalKey": "x"]
+        #expect(probe.raw == want)
+    }
+
+    /// 01 §6.13 test 4: a goal is active by its `type` being there, a type
+    /// this app does not know included.
+    @Test func aGoalIsActiveByPresence() throws {
+        let unknown = try Self.decode(#"{"type":"frobnicate"}"#, as: Goal.self)
+        #expect(unknown.type == nil)
+        #expect(unknown.isActive == true)
+        #expect(try Self.text(unknown) == #"{"type":"frobnicate"}"#)
+
+        let empty = try Self.decode("{}", as: Goal.self)
+        #expect(empty.isActive == false)
+
+        let null = try Self.decode(#"{"type":null}"#, as: Goal.self)
+        #expect(null.isActive == false)
+        #expect(try Self.text(null) == #"{"type":null}"#)
+    }
+
+    /// 01 §6.13 test 9: a blob's CID from `ref.$link`, or from a `ref` that
+    /// is a bare string, and the blob written back as it was read.
+    @Test func blobRefs() throws {
+        let text = #"{"$type":"blob","ref":{"$link":"bafkreiabc"},"mimeType":"image/jpeg","size":12345}"#
+        let blob = try Self.decode(text, as: BlobRef.self)
+        #expect(blob.cid == "bafkreiabc")
+        // Byte for byte, once the keys are in one order: the writer's own,
+        // and `.sortedKeys` through Codable.
+        #expect(try Self.text(blob) == #"{"$type":"blob","mimeType":"image/jpeg","ref":{"$link":"bafkreiabc"},"size":12345}"#)
+        let encoder = TrackerJSON.encoder
+        encoder.outputFormatting.insert(.sortedKeys)
+        let read = try Self.decode(text, as: JSONValue.self)
+        #expect(try encoder.encode(blob) == encoder.encode(read))
+        #expect(try Self.object(text) == blob.raw)
+
+        let bare = try Self.decode(#"{"ref":"bafkreixyz"}"#, as: BlobRef.self)
+        #expect(bare.cid == "bafkreixyz")
+        #expect(try Self.text(bare) == #"{"ref":"bafkreixyz"}"#)
+    }
+
+    /// 01 §6.13 test 10: a step is linked when its `trackerUri` is truthy.
+    @Test func linkedByTruthiness() throws {
+        let manual = try Self.decode(#"{"id":"m","title":"T","trackerUri":""}"#, as: Milestone.self)
+        #expect(manual.isLinked == false)
+        #expect(manual.trackerUri == "")
+        let linked = try Self.decode(#"{"id":"m","title":"T","trackerUri":"at://did:plc:abc/to.atpota.tracker.number/3kabc"}"#, as: Milestone.self)
+        #expect(linked.isLinked == true)
     }
 
     // MARK: RecordPatch

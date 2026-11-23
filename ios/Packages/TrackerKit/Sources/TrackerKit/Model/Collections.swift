@@ -76,8 +76,20 @@ public extension Substrate {
         self = substrate
     }
 
-    // `lexiconDefaultInputMethod` (01 §4.8) is still to be added here: it
-    // needs `InputMethod`, which `Model/Enums.swift` does not have yet.
+    /// The `inputMethod` this substrate's lexicon gives a tracker that
+    /// names none: a time, dataset or game tracker has only the one. nil
+    /// for number and list, whose lexicons require the key and give no
+    /// default, and for a project, which has no input method.
+    ///
+    /// A reading only. Nothing writes it for a record that lacks the key.
+    var lexiconDefaultInputMethod: InputMethod? {
+        switch self {
+        case .time: .clock
+        case .dataset: .form
+        case .game: .scorecard
+        case .number, .list, .project: nil
+        }
+    }
 }
 
 /// The record key of every singleton.
