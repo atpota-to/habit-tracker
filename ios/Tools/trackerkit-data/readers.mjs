@@ -75,6 +75,13 @@ const ONCE = { times: 1, seed: 0 }
 const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/
 const sha256 = (s) => createHash('sha256').update(s).digest('hex')
 
+// Stops when a module exports a name this file does not read, so a new
+// function cannot go unported unnoticed.
+function readsAll(fail, file, module, read) {
+  for (const name of Object.keys(module)) if (!read.includes(name)) fail(`${file} exports ${name}, which readers.mjs does not read: add its rows, and its port`)
+  for (const name of read) if (!(name in module)) fail(`${file} no longer exports ${name}`)
+}
+
 // Runs the JS on one case: a throw stops the run, naming the case.
 function run(fail, what, fn) {
   try {
@@ -368,6 +375,9 @@ function randomSpecText(r) {
 function specFixture(load, fail, { times, seed } = ONCE) {
   return (async () => {
     const S = await load('src/utils/spec.js')
+    // `goalLine` is goalText.js's own, re-exported (goals.mjs has its rows).
+    readsAll(fail, 'spec.js', S, ['goalLine', 'serializeSpec', 'specItems', 'parseSpec', 'specVerdict'])
+    if (S.goalLine !== (await load('src/utils/goalText.js')).goalLine) fail('spec.js#goalLine is no longer goalText.js#goalLine')
     const models = await load('ios/Tools/models-fixture.mjs')
     const r = random(9101 + seed)
 
@@ -468,7 +478,9 @@ function oneTapCases(r, i) {
 
 function onetapFixture(load, fail, atClock, { times, seed } = ONCE) {
   return (async () => {
-    const { oneTapFor } = await load('src/utils/oneTap.js')
+    const oneTap = await load('src/utils/oneTap.js')
+    readsAll(fail, 'oneTap.js', oneTap, ['oneTapFor'])
+    const { oneTapFor } = oneTap
     const r = random(9202 + seed)
     const rows = []
     const add = async (name, { tracker, entries, running, now }) => {
@@ -585,6 +597,7 @@ function tableRows(doc) {
 function agentFixture(load, fail, { times, seed } = ONCE) {
   return (async () => {
     const AI = await load('src/utils/agentInstructions.js')
+    readsAll(fail, 'agentInstructions.js', AI, ['loggableTrackers', 'spaceTrackersLeftOut', 'buildAgentInstructions', 'buildSkillFile'])
     const r = random(9303 + seed)
     const sets = agentSets(r, times)
     const docs = []

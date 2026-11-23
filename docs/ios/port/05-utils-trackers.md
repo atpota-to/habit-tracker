@@ -905,14 +905,15 @@ value prints `null` and is a real difference from absence.
 JS regexes here are non-Unicode (`u` flag absent) except in `emojiSearch.js`
 (`/[^\p{L}\p{N}]+/u`, `/[^\p{L}\p{N}\s'-]/u`). In non-Unicode JS, `\b`, `\w`,
 `\d`, `\s` mean ASCII word chars `[A-Za-z0-9_]`, ASCII digits, and the JS
-whitespace set; `i` folds ASCII only. Port with `NSRegularExpression` and
-explicit classes: write `[A-Za-z0-9_]` for `\w`, `[0-9]` for `\d`, and a
+whitespace set; `i` folds ASCII only. Match them by hand, never with
+`NSRegularExpression` (whose `(?i)`, `\s`, `\b` and `\w` are not the JS's), with these
+classes: write `[A-Za-z0-9_]` for `\w`, `[0-9]` for `\d`, and a
 custom word boundary `(?<![A-Za-z0-9_])` / `(?![A-Za-z0-9_])` for `\b` when
 the text can contain non-ASCII letters (tracker names can). ICU's own `\b`
 and `\w` are Unicode-aware and differ: in JS `é` is a non-word character, so
 `/\bwalk/.test('Caféwalk')` is `true`; ICU's `\bwalk` does not match there.
 Tests pin the ASCII behaviour. (The ten name patterns of 2.7.1 are not
-handed to ICU at all: `NamePattern` matches them by hand.) `String.prototype.replace` with a global regex
+handed to ICU at all: `NamePattern` matches them by hand; spec.js's are `CodeUnitPattern` nodes in `Spec.swift`, matched over UTF-16 code units.) `String.prototype.replace` with a global regex
 and a function replacer = enumerate matches left to right, non-overlapping.
 
 #### 2.0.4 Text units
@@ -2674,7 +2675,7 @@ for rawLine: line = trim; skip blank and '#…'
   else → error `Unknown line "${key}".`
 splitList(s) = String(s || '').split(/[,\n]/).map(trim).filter(Boolean)
 inputMethod = (single.input || '').trim().toLowerCase() || null
-  unknown (not in INPUT_METHOD_META) → error `Input: "${inputMethod}" is not an input this app knows.` (kept in value!)
+  unknown (not in INPUT_METHOD_META) → error `Input: "${inputMethod}" is not an input this app knows.` (kept in value!; `constructor` and `__proto__`, Object.prototype's lower-case keys, answer, so are no error)
 substrate = (single.substrate || '').trim().toLowerCase() || ''
   not in SUBSTRATE_ORDER → error `Substrate: "${substrate}" is not a kind of tracker.`; substrate = ''
   !substrate && inputMethod → INPUT_METHOD_META[inputMethod]?.substrate || ''
@@ -2773,8 +2774,8 @@ Note the first regex: `h` is NOT followed by `(?!\w)` when there are no
 minutes, so in `"reach 10 hours"` `\b(\d+)\s*h` matches `10 h`, the optional
 group fails on `ours`, and the text becomes `"reach 36000ours"`: not a number,
 so the goal parses as `{ type: 'reach', targetValue: 0 }` with the error
-`'Goal: reach needs a number.'` (verified). Reproduce exactly with
-`NSRegularExpression` (case-insensitive; `\b` and `\w` ASCII, 2.0.3). The
+`'Goal: reach needs a number.'` (verified). Reproduce exactly by hand
+(`CodeUnitPattern`; `i` folds ASCII only, `\b` and `\w` ASCII, 2.0.3). The
 three passes run in order over the whole goal text, each global.
 
 ```
@@ -3955,7 +3956,7 @@ oneTapFor(tracker, entries = [], running = null):
 ```
 
 `+${stepReal}` prints the raw number (`+2.5`, not `formatNum`), unlike
-`mainAction`'s `+${formatNum(stepReal)}`. Swift: add `now: Date = Date()`.
+`mainAction`'s `+${formatNum(stepReal)}`. Swift: takes `now:` and `cal:` (no defaults, 00 C-31) and `healthDevice:` (00 C-8: `hasConnection` here is `logsItself`).
 The toggle's name no longer changes with its state (since 80b1978): the
 row's button is a toggle button whose state is its pressed trait, so
 SwiftUI gives it `.accessibilityLabel("\(name) done today")` and
@@ -5285,7 +5286,8 @@ sheet (`AgentInstructions.build(...)`).
 - `LOGGABLE_SUBSTRATES = ['number', 'time', 'list', 'dataset']` (no `game`,
   no `project`).
 - `loggable(t)` (private) = `LOGGABLE_SUBSTRATES.includes(substrateOf(t)) &&
-  !t.value?.archivedAt && !t.value?.connection`; `inSpace(t)` (private) =
+  !t.value?.archivedAt && !t.value?.connection` (Swift: and not
+  `Connections.logsItself`, 00 C-8); `inSpace(t)` (private) =
   `!!t.space || isSpaceUri(t.uri)` (01's `SpaceURI`).
 - `loggableTrackers(trackers = [])` = `(trackers || []).filter(t =>
   loggable(t) && !inSpace(t))`. Never a tracker in a space (new since
@@ -5513,7 +5515,7 @@ outputs.
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` (new) | `OwnRecords.ownRecordsState(_:online:)`, `OwnRecordsState` (2.36) |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`) |
 | `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`; `colorIdOf` is `TrackerLabels.colorIdOf`, 00 §5), `GlyphName`, `GlyphSubject`; `NamePattern` (internal), the matcher of the ten name patterns |
-| `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:)` (11's name) → `OneTapAction?`, `OneTapKind` |
+| `Util/Trackers/OneTap.swift` | `oneTap.js` (+ 12's `TrackerListRow.sheetWord`) | `OneTap.action(for:entries:running:now:cal:healthDevice:)` → `OneTapAction?`, `OneTapKind`; `sheetWord`, `sheetAccessibilityLabel` |
 | `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
 | `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol) |
 | `Util/Trackers/EntryGuardrails.swift` | `guardrails.js` | `EntryGuardrails` (`check`, `has`), `GuardrailResult`. NOT named `Guardrails`: the app target imports FoundationModels, whose `SystemLanguageModel.Guardrails` 22 uses unqualified |
@@ -5523,7 +5525,7 @@ outputs.
 | `Util/Forms/TrackerDraft.swift` | `trackerDraft.js` | `TrackerDraft` (struct), `DraftConfig`, `PresetRow`, `RatingDraft`, `MilestoneRow`, `DraftOption`, `DraftOptionGroup`, `Drafts` (every function), `DraftLimits` (the constants) |
 | `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `VisibilityChoice`, `Locks`, `CheckinMembership` |
 | `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export), `GoalMeasure`, `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
-| `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize`, `items`, `parse`, `verdict`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecVerdict` |
+| `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize(_:substrateHint:cal:locale:)`, `serialize(value:substrate:cal:locale:)`, `items`, `parse(_:cal:)`, `verdict(_:errors:)`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecConfig`, `SpecVerdict`; `CodeUnitPattern` (internal) |
 | `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
 | `Util/Home/HomeLetGo.swift` | `homeLetGo.js` | `HomeLetGo` (`letGoKey`, `withLetGo`, `laterWithLetGo`, `letGoContext`) |
 | `Util/Boards/Charts.swift` | `charts.js` | `Charts` (every export), `ChartType`, `ChartPeriod`, `ChartAggregation`, `ChartStat`, `CellRole`, `ProjectedSeries`, `StatFigure`, `WidgetModel`, `WidgetBody` (enum with payloads), `ChartFormat` |
@@ -5541,7 +5543,7 @@ outputs.
 | `Util/Landing/Landing.swift` | `landingModel.js`, `landingSample.js` | `LandingSample` (`weekDid`, `time`, `moment(_:)`, `buildWeek(_:)`), `LandingModel` (`tiles`, `challenge`, `model(now:)`), `LandingWeek`, `LandingScreen` |
 | `Util/You/YouSettings.swift` | `youSettings.js` | `YouSettings` (all 55 exports; 13's name), `PauseChoice`, `PauseEnd`, `LevelCard`, `BadgeLook`, `BadgeGallery`, `XPRow`, `YouName`, `BlockedAccountWords` (`BackParent` is NOT in `youSettings.js`: it ports `hooks/useYouBack.js#backParent`, outside this scope, owned by 13; check-you tests both) |
 | `Util/You/YouNotifications.swift` | `youNotifications.js` | `YouNotifications` (`title`, `quote`, `meta`, `actorInitials`) |
-| `Util/Agent/AgentInstructions.swift` | `agentInstructions.js` | `AgentInstructions` (`loggableTrackers`, `spaceTrackersLeftOut`, `build(_:)`, `skillFile(_:)`; 13 calls `AgentInstructions.build`), `AgentContext` |
+| `Util/Agent/AgentInstructions.swift` | `agentInstructions.js` | `AgentInstructions` (`loggableTrackers(_:healthDevice:)`, `spaceTrackersLeftOut(_:healthDevice:)`, `build(_:healthDevice:)`, `skillFile(_:healthDevice:)`; 13 calls `AgentInstructions.build`), `AgentContext` |
 | `Services/ImageService.swift` | `images.js` network half | `ImageService` (`uploadEntryImages`, `uploadBlobImage`, `resolveImageUrl(did:image:)`; 12's name; 13 writes `Images.uploadBlobImage`, the same function), `EntryImageDraft`, `PreparedImage` (protocol the app's `ImagePrep` output satisfies), `maxEntryImages = 4` |
 | `Util/Platform/HapticIntent.swift` | `haptics.js` names only | `HapticIntent`, `HapticsGate` |
 | `ios/Tracker/Platform/ImagePrep.swift` | `images.js#prepareImage` | `ImagePrep.prepare(_:) async throws -> PreparedJPEG` (ImageIO; 23 sketches it) |
@@ -8788,3 +8790,9 @@ the Swift tests.
 - 2026-11-23, §0 fact 7, §2.0.3 and §2.7.1 (2e fixer round 1, trackerGlyph): the ten name patterns are matched by `NamePattern`, a matcher written out in `TrackerGlyph.swift` that reads each pattern's JS source, and not by `NSRegularExpression`. Fact 7's "its behaviour is the same on Darwin and Linux" could not be checked from Linux, the unit had already found ICU differing from the JS three ways (`(?i)`, `\s`, `\b`), and a pattern Apple's ICU refused would have been dropped without a word (`try?`). The matcher has no ICU and no Foundation in it, so the Linux tests vouch for every platform. It was held to the ICU matching it replaces over 400,000 generated names (none differed), to V8 over the names of `js-catalogues-glyphs.json` and, for its syntax, over 66 small patterns against 125 texts (`patterns`, added). It refuses a source it does not read, counts a repeat in a loop and bounds a lookbehind, so a 200,000-character name is matched on a 512 KB stack.
 - 2026-11-23, §3.1 (2e fixer round 1): `FirstRunProfile.isRecordNotFound(_ error: any Error)` is added over the four-key form, now that 2w has declared 03's `XRPCError` and `HTTPStatusError`: the probe hands it what it caught. `ConnectionPreview` is declared in `Services/ConnectionService.swift` (00 §3.7), with `SampleFields`, and no longer in `Connections.swift`. `JSText.includes` moved to `Util/Core/JSText.swift`, public (00 §3.10). `EmojiCatalog` and `OnboardingPresets` still answer an empty catalogue when the bundle has no file they can read, and a debug build now stops there (`assertionFailure`), so an app or widget target built without the resource says so on its first run.
 - 2026-11-23, §6 Q19 and `Connections` (K2.10a fixer round 1): `Connections.logsItself(_:device:)` is in `Util/Connections/Connections.swift`, as 00 C-8 (amended by 25 §11.1) defines it: `hasConnection`, or the Apple Health link in effect (`HealthGate.effectiveLink`: this device's entry's link, else the record's `health`) reads. `hasConnection` keeps its JS meaning. The "logs itself" surfaces of Q19 still key on `hasConnection` until K2.10b switches them.
+- 2026-11-23, §2.17 and §3.1 (2i): `OneTap.action(for:entries:running:now:cal:healthDevice:)`. `running` is 02's `RunningClock` (the store's `state.runningTimer`, which names the tracker `trackerUri`), not 01's `TimerValue` record. `now` and `cal` have no defaults (00 C-31). The trailing `healthDevice: HealthDeviceState?` has no default (00 C-8): the JS's `hasConnection` in the number branch means "fills itself in", so it is `Connections.logsItself(tracker, device: healthDevice?.trackers[uri])`. The other branches keep the JS's, so a time tracker Apple Health reads still offers Start; K2.10b decides that with 25 §9.5 step 8's `both` input. The file also holds 12 §13's `TrackerListRow.sheetWord` as `sheetWord` and `sheetAccessibilityLabel`.
+- 2026-11-23, §2.34 and §3.1 (2i): `loggableTrackers`, `spaceTrackersLeftOut`, `build` and `skillFile` take a trailing `healthDevice: HealthDeviceState?` (00 C-8): a tracker whose Apple Health link reads is left out of the agent's table as a connected one is, since an agent's hand entry would be one more hand-logged day over the figures Health fills in. The JS's `!t.value?.connection` stays too (a connection object without a collection is left out, where `hasConnection` is false). §5.16's documents are byte-identical.
+- 2026-11-23, §2.34 (2i): `10 ** scale` of a fractional stored `scale` is the platform's `pow`, which can differ from V8's in the last place (`10 ** 2.5`: V8 316.2277660168379, glibc 316.22776601683796). No writer stores one; a whole scale is exact on both (to 10^22), and the fixtures draw whole scales only.
+- 2026-11-23, §2.0.3 and §2.8.4 (2i): spec.js's regular expressions are not handed to `NSRegularExpression`, which 2e measured differing from the JS in `(?i)`, `\s`, `\b` and `\w`: each is written out as `CodeUnitPattern` nodes in `Spec.swift` and matched by hand over UTF-16 code units, backtracking in V8's order, and held to V8 by `js-readers-spec-parse.json`.
+- 2026-11-23, §2.8.3 (2i): `INPUT_METHOD_META[inputMethod]` reads a plain object, so `constructor` and `__proto__` (the two keys of Object.prototype that are lower case already) answer and are no input error; the port keeps that. One read differs on purpose: serializeSpec's `FILTER_OP_LABEL[f.op || 'eq']` reads own keys only, so a stored `op` naming an Object.prototype member (`toString`), which no writer stores, prints `is` where the JS prints the function's source.
+- 2026-11-23, §3.1 (2i, as built): `Spec.serialize` takes `cal:` and `locale:` for the goal line (`GoalText(cal:locale:).goalLine`), and its `value:` form has no `saved in` (a value does not say where it lives); `parse(_:cal:)` reads a typed deadline as local midnight in `cal`. `SpecValue` is typed (`Substrate?`, `TrackerVisibility?`, `Engagement?`, `TrackerLabel?`, `Goal?`, `ShareConfig?`, nil where the JS holds `''` or `null`, the unknown `inputMethod` kept as a `String`), with `json` for the JS's shape, and `config` is `SpecConfig`, a new lens over the raw object, so `draftFromSpec` (2j) reads lexicon-shaped figures through 01's lenses.
