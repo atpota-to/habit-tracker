@@ -17,7 +17,7 @@ or `scripts/preview/`, to the fixture at the top of
 shell's pure modules under `src/app/` (with `src/screens/auth/authWords.js`
 and `src/config/pdsHosts.js`), to the small stores under `src/state/`
 (`toastStore.js`, `syncStore.js`, `celebrationStore.js`, `shareStore.js`,
-`spaceStore.js`), or to
+`spaceStore.js`), to `src/state/outbox.js` or `trackerStore.js`, or to
 `src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
@@ -606,3 +606,35 @@ as it is asked for from other seeds; a test reads those from the folder
 | `js-store-leaf-celebration.json` | `state/celebrationStore.js`. `payloads`: the payloads a step and a state name by their place in this list. `sequences`: `steps` of `do`: `celebrate` (`payload`; `id` is the answer), `retract` (`retractCelebration(id)`; the id may be null, or one never given), `clear`, `hold` (`holdCelebrations()`), `release` (`hold`: which of the sequence's holds, counted from 0; one can be released twice). `state`: `getCelebration()` after the step, its `pending` as `{ id, payload }`. Left out: a payload with a key `id`. | 02 §5.22: `SmallStoresTests` |
 | `js-store-leaf-share.json` | `state/shareStore.js`. `dids`, `uris`: the accounts and trackers a step names by their place (the last of each is `""`, for none). `sequences`: `stored`, localStorage before the steps (key to text: nothing, a text that is not JSON, texts the store wrote, with counts at and below zero, flags that are not `true`, and keys it does not know); `steps` of `do`: `bump` (`bumpAndShouldShare(did, uri, every)`, `every` as the 16 hex digits of the double's bits or left out; the answer is `count` and `fire`), `has` (`hasSharedBefore`; the answer is `is`), `mark` (`markSharedBefore`), `fired` (`hasFiredMilestone(did, uri, event)`; `is`), `latch` (`markMilestone`); `left`, localStorage after them. Left out: a stored text the JS throws on, and a count that is not a whole number (`ShareLedger.swift`'s header; `SharingStoreTests` holds the Swift's reading of those). | 02 §5.15: `SharingStoreTests` |
 | `js-store-leaf-spaces.json` | `state/spaceStore.js`, bundled with its private `writeCache` exported as well. `idle`: the state after `resetSpaces`. `rows`: for an account `did` and its cached text `stored` (left out for none: no text, texts that are not JSON, every kind of JSON value, caches the store writes, and ones with keys missing or falsy), `painted`: the state `initSpaces` leaves before its first `await` (the cache painted, the network not yet read); `uris`: `allSpaceUris()` then; `rewritten`: the text `writeCache` writes from that state; `forget`: whether the `resetSpaces` that followed was asked to forget the cache. The exporter stops unless the listener was called once for the paint, not at all for a second `initSpaces` of the same account, and once for the reset, the reset left `idle`, and the cache was kept or removed as asked. `rebinds`: two accounts (`first`, `second`) bound one after the other with no reset between, and the same four answers: what the second cache does not paint is still the first's. Left out: a cache whose `personal`, `groups` or `labelsBySpace` holds what a Swift value cannot (`SpaceStore.swift`; `SpaceStoreTests` holds the Swift's reading of those). | 02 §1.17, §2.23: `SpaceStoreTests` |
+
+## The outbox and the journal, step by step (`js-store-outbox*.json`)
+
+Written by `ios/Tools/trackerkit-data/store-outbox.mjs` for unit 3i of K3.3
+(02 §1.1, §1.17, §2.3, §2.4, §2.6: `Store/Outbox/*.swift`,
+`Store/Pure/LoadJournal.swift`, `Store/Pure/Retryable.swift`,
+`Store/Core/StoreTypes.swift` and `StoreCollections.swift`). The outbox and
+the journal are state machines, so their rows are sequences of steps, each
+run through the Swift as through the JS and compared at every step. Each
+file starts with 02 §5.3's or §5.4's cases as sequences of their own,
+followed by about ninety drawn from a seeded generator. An op is the object
+the JS holds, named by its place in the file's `pool`: no `id` on a legacy
+op, no `record` on a delete, `space` null in the public repo. Zone-free.
+
+How the JS is run: `state/outbox.js` as it is, with `indexedDB` a small one
+of the exporter's (one object store keyed by `key`, requests answered in
+order, `getAll` in key order by UTF-16 code unit, values stored as given);
+the journal of `state/trackerStore.js`, its source from `let writeClock = 0`
+to the end of `localWritesFor` run as it is, a fresh copy per sequence (the
+exporter stops if that section moves); and the store bundled (esbuild, as
+`scripts/check-shell.mjs` bundles it) with its outbox in memory and its
+private names exported.
+
+The committed files are one helping. `store-outbox.mjs#build` writes as many
+as it is asked for from other seeds; a test reads those from the folder
+`TRACKERKIT_STORE_OUTBOX_FIXTURES` names (`Store/JSStoreOutboxFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-outbox.json` | `state/outbox.js`. `keys`: `opKey(...args)`, the space the fourth argument (null, `""` or left out for none). `pool`: the ops. `sequences`: from an empty outbox, `steps` of `do`: `add` (`addOp(pool[op])`), `adds` (`addOps`, a key twice in some), `delete` (`deleteOp(key)`, some of a key not queued), `deleteIf` (`deleteOpIf(key, pool[op])`: the op stored, or one with the same key and the same or another `id` and `ts`, or none), `get` (`getOp(key)`; `answer` the op's place or null), `ops` (`getOps(did)`; `answer` the places), `count` (`countOps(did)`); `end`: `getOps` of each account after the last step. | 02 §5.1, §5.3: `OutboxTests` (each sequence's log is also read back into a new outbox) |
+| `js-store-outbox-journal.json` | `trackerStore.js`'s journal. `pool`: the ops. `sequences`: `steps` of `do`: `write` (`journalWrite`), `flushed` (`journalFlushed(op, dropped)`; no `dropped` key is false), `forget` (`journalForget`), `begin` (`beginLoad()`; `answer` the token), `end` (`endLoad(token)`), `local` (`localWritesFor(token, queued)`, `queued` mostly as `getOps` orders them; `answer` the Map's values in order as `[op, queued]`), `reset` (what `resetTrackers` does to the journal: `journal.clear()`, `activeLoads.clear()`). After each step, `journal`: the entries in the Map's order as `[op, done]`, `done` null while queued (the JS `Infinity`); `clock`: `writeClock`. A token of 99 was never given. | 02 §5.4: `LoadJournalTests` |
+| `js-store-outbox-store.json` | `trackerStore.js`, bundled. `retryable`: for each `online`, no error (`error: null`) and an error of each status and code, a key left out where the JS error lacks it; `retry` is the answer. `slices`: `LIST_SLICE`, `SINGLETON_SLICE`, `SUBSTRATE_OF` as `[key, value]` pairs in the objects' order. `words`: `LEAK_REFUSED` and `NOT_LOADED` as pairs, `droppedWords(n)` for five `n`, and `toasts`, the first argument of every `pushToast` the store words itself (a string literal, or a template filled with the constants), in source order. `constants`: the numbers of 02 §1.1, `PROMPT_MAX` and `scheduleFlush`'s debounce. | 02 §5.2: `RetryableTests`; 02 §1.1, §2.21: `StoreTypesTests` |

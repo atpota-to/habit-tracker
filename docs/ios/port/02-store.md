@@ -2266,8 +2266,8 @@ public enum PatchValue: Sendable { case set(JSONValue), remove }       // .remov
 public typealias RecordPatch = [String: PatchValue]
 public enum ToastKind: String, Sendable { case info, success, error }
 public enum HapticKind: String, Sendable { case light, medium }
-public struct OkResult: Sendable, Equatable { public var ok: Bool; public var rkey: String? = nil }
-public struct CounterResult: Sendable, Equatable { public var ok: Bool; public var value: Int64? }
+public struct OkResult: Sendable, Hashable { public var ok: Bool; public var rkey: String? = nil; public var refusal: StoreRefusal? = nil }
+public struct CounterResult: Sendable, Hashable { public var ok: Bool; public var value: Int? }
 public struct ConnectionSyncResult: Sendable, Equatable { public var ok: Bool; public var capped: Bool? = nil; public var changed: Int? = nil }
 // `none` is NOT a case name: inside `ReferralReason?` the expression `.none` means nil
 // (swiftc only warns), so `res.reason == .none` would silently test for "no reason".
@@ -2644,17 +2644,17 @@ the main actor, mutated synchronously, and persists durably before returning:
 public struct OutboxOp: Codable, Sendable, Hashable {
   public enum Kind: String, Codable, Sendable { case put, delete }
   public var key: String
-  public var id: String
+  public var id: String?             // nil: an op from before ids (deleteIf matches it on ts)
   public var did: String
   public var type: Kind
   public var collection: String
   public var rkey: String
   public var record: JSONObject?      // put only
   public var space: String?           // encoded as null when absent (JS writes null)
-  public var ts: Int64                // ms since epoch
+  public var ts: Int                  // ms since epoch
   public var base: JSONObject?        // occurrence puts only; absent ≠ present (encodeIfPresent)
   public static func key(did: String, collection: String, rkey: String, space: String? = nil) -> String {
-    if let space { return "\(did)::\(space)::\(collection)::\(rkey)" }
+    if let space, !space.isEmpty { return "\(did)::\(space)::\(collection)::\(rkey)" }   // JS `space ? … : …`
     return "\(did)::\(collection)::\(rkey)"
   }
 }
@@ -2662,7 +2662,7 @@ public struct OutboxOp: Codable, Sendable, Hashable {
 @MainActor public final class Outbox {
   public init(log: OutboxLog) throws          // replays the log into `ops`
   private var ops: [String: OutboxOp]
-  public func add(_ op: OutboxOp) throws       // replace by key, then log.append(.put(op)) (fsync-free append; durable on return)
+  public func add(_ op: OutboxOp) throws       // log.write(.put(op)) first (fsync-free append; durable on return), then replace by key; a throw changes nothing
   public func add(_ ops: [OutboxOp]) throws    // one append batch
   public func delete(key: String) throws
   public func deleteIf(key: String, matching op: OutboxOp) throws   // id rule, else ts (§2.3)
@@ -2671,7 +2671,10 @@ public struct OutboxOp: Codable, Sendable, Hashable {
   public func count(for did: String) -> Int
 }
 
+public protocol OutboxLogStorage: AnyObject { func read() throws -> Data?; func append(_ bytes: Data) throws; func replace(with bytes: Data) throws }
+public final class OutboxLogFile: OutboxLogStorage { public init(url: URL) }   // the file; tests: MemoryOutboxLog
 public final class OutboxLog: @unchecked Sendable {   // only touched from the main actor
+  public init(storage: any OutboxLogStorage); public convenience init(file url: URL)
   // File: <root>/outbox/outbox.jsonl. One JSON object per line:
   //   {"put": <OutboxOp>}   |   {"del": "<key>"}
   // Replay in order; an unparsable trailing line (torn write) is ignored.
@@ -3831,3 +3834,10 @@ tell an early row from the first load's.
 - 2026-11-23, §5.22, §5.15 (unit 3h): the toast and sync cases are run twice: in real time through the public initializers, with check-shell's own waits (`SmallStoresTests.RealTime`, serialized), and step by step on a clock moved by hand beside the JS (`SmallStoresStepTests.swift`). The celebration cases and §5.15's ledger case are among the first sequences of `js-store-leaf-celebration.json` and `js-store-leaf-share.json`, and are hand-written cases of `SmallStoresTests` and `SharingStoreTests` too. A larger run from other seeds, not committed: 4,416 toast sequences (39,652 steps), 4,409 sync (35,100), 4,408 celebration (39,346): no difference.
 - 2026-11-23, §3.6 (unit 3h fixer round 1): `StoreFiles.snapshot(did:)` names the file so that no two DIDs share one on any volume. A localStorage key can be any text and a file name cannot, so `encodeURIComponent(did)` alone fell short twice: (1) on a volume that ignores case (macOS's default APFS, which the Simulator and `swift test` on a Mac run on) `did:web:A.com` and `did:web:a.com` were one file; capitals are now escaped too (`A` is `%41`, so the only capitals left are an escape's hex, and `URIComponent.decode` still gives the DID back). (2) A name is at most 255 bytes, on APFS as on Linux, and a did:web host past 238 characters made a longer one, so its write failed (`File name too long`, measured); such a name is now `sha256=<hex of the SHA-256 of the DID's UTF-8>.json`, which an escaped name, never holding `=`, cannot be. A DID with no capital is named as before. The table row says so; `StoreEnvironmentTests` writes every case to one real folder and reads each back.
 - 2026-11-23, §3.7 (unit 3h fixer round 1): `SystemStoreTimers` sets a strict main-queue timer with no leeway (`DispatchSource.makeTimerSource(flags: .strict, queue: .main)`, `leeway: .nanoseconds(0)`) in place of `asyncAfter`. libdispatch gives an `asyncAfter` a leeway of a tenth of its delay (1 ms to 60 s); Linux ignores it, which is why the Linux runs looked exact, and an Apple device may use it to group wake-ups, so a 3.5 s toast could stay up to 3.85 s and the sync words' 3 s wait end 300 ms late. Everything else is as before (the main queue, a time fixed when it is set, a cancel on the main actor that holds). The source and its handle keep each other until it runs or is cancelled, so a timer runs whether or not its caller keeps the handle (on Linux a source let go before its time never ran, measured); a delay too long to count, or one past any moment dispatch can name, sets nothing. No Linux test can see a leeway; `SmallStoresTests.RealTime` runs the new timer through the old cases and one more (`aRealTimerKeepsItselfUntilItHasRunOrIsCancelled`).
+- 2026-11-23, §3.5 `OutboxOp` (unit 3i): as built. `id` is `String?`: nil is an op from before ids existed, which `deleteIf` matches on `ts` (§2.3's rule and §5.3 case 3 need such an op); every op the store queues has one. `ts` is an `Int`, as `JSONValue.int` holds a number (00 §3.1). `key(did:collection:rkey:space:)` takes an empty space as none, as the JS's `space ? … : …` does (the snippet's `if let space` gave the space form). Added: `put(did:collection:rkey:record:space:ts:id:base:)` and `delete(did:collection:rkey:space:ts:id:)`, which key the op by its own fields (`enqueuePut`'s and `enqueueDelete`'s ops), and `json` / `init(json:)`, the object the JS holds and the log stores (`space` null in the public repo; `id`, `record` and `base` only when there), which `Codable` goes through as one value.
+- 2026-11-23, §3.5 `Outbox`, `OutboxLog` (unit 3i): `OutboxLog` is a final class over `OutboxLogStorage` (`read() -> Data?`, `append(_:)`, `replace(with:)`, all or nothing), the smallest shape that lets the tests' `MemoryOutboxLog` stand in for the file with the line format, replay and compaction unchanged; `OutboxLogFile` is the file (`StoreFiles.outboxLog`): it makes its folder on its first write and marks that folder excluded from backup on Apple platforms (behind `#if !os(Linux)`), keeps the container's default file protection, and replaces the file by writing `outbox.jsonl.tmp` and renaming it over. Each change is written to the log first and made in memory only after (the snippet had memory first), so a write that throws leaves the outbox as it was, as an aborted IndexedDB transaction does. Because a crash or a failed append can leave a half line that the next append would join, the log keeps the file on line boundaries: replay skips every line that is not a put or a delete (not only a torn last one), and when it skipped one or the file did not end with a line break it rewrites the live ops at once (or, if that fails, before the next write); an append that throws is taken back the same way, from what the outbox held before. Compaction (past `2 * live + 64` lines) writes one put per live op, oldest `ts` first, ties by key; one that fails is tried again on a later write. Keys are told apart and ordered by code unit, as IndexedDB's. `Outbox.removeQueued(where:)` (00 §4.1) is unit 3p's (K3.7), as the build plan gives it, and is not built here.
+- 2026-11-23, §2.6, §3.1 `LoadJournal` (unit 3i): a value type the store holds, with the JS's functions as `write(_:)` (`journalWrite`), `flushed(_:dropped:)`, `forget(_:)`, `beginLoad()`, `endLoad(_:)` and `localWrites(for:queued:)`, which returns the writes in the JS `Map`'s order (an array of `LocalWrite { op, queued }`): the overlay applies ops of one `ts` in that order (its sort is stable), so a Swift dictionary would not do. The journal keeps the `Map`'s order too (a key journaled again keeps its place; one forgotten and journaled again goes to the end). An entry's `done` is nil while queued (the JS `Infinity`). Also: `entries`, `entry(forKey:)` (`journal.get`, for `enqueueOccurrence`), `loadsInFlight`, `setRecord(_:forKey:)` (`occurrenceFlushed`'s `j.op = { ...j.op, record }`) and `reset()`, which is what `resetTrackers` does to it (the journal and the loads in flight are cleared; `writeClock` and the token count go on).
+- 2026-11-23, §3.2 (unit 3i): `StoreTypes.swift` as built: `SingletonSlice`, `PendingReferrer`, `OkResult` (with 00 §3.16's `refusal`), `CounterResult` (`value: Int?`, as `JSONValue` holds an integer), `ConnectionSyncResult`, `ReferralReason`, `ReferralResult`, `ProfileImportResult`, `LikeResult`, `ProjectPercent` and `SpaceBundle` (00 §3.7's shape, each list defaulting to empty), every one with a public initializer and `Hashable` where the snippet had `Equatable`; `StoreRefusal` with `LeakRefusal` and `NotLoadedRefusal` beside it (`LEAK_REFUSED` and `NOT_LOADED` are their `message`s, so `LeakRule` names them and keeps no strings of its own). `RecordPatch`, `SessionConflict`, `ToastKind` and `HapticKind` are where 00 puts them; `MilestoneStatus` holds 04's `GoalStatus` and is added with the project actions (unit 3m). The words were compared with the JS's own: `LEAK_REFUSED`, `NOT_LOADED`, `droppedWords` and every toast the store words itself (`js-store-outbox-store.json`).
+- 2026-11-23, §1.1, §3.1 `StoreCollections.swift` (unit 3i): `ListSlice` (`LIST_SLICE`'s values, in its order, with `collection` and `init?(collection:)` / `init?(nsid:)`) is here, not in `StoreTypes.swift`; `SingletonSlice` gains the same three; `SUBSTRATE_OF` is `TrackerCollection.substrate` (01). `StoreConstants` holds the numbers of §1.1 and `droppedWords`, internal but for `promptMax` (`PROMPT_MAX`, which the JS exports for the setup screen); `CHECKIN_ID_RE`, `ISO_DATE_RE`, `KNOWN_SCHEDULE_KINDS` and `PARENT_URI_FIELDS` are left to the code that reads them (`CheckinSetupNormalize`, `LeakRule`), and the snapshot's key is a file (`StoreFiles.snapshot(did:)`).
+- 2026-11-23, §2.4 `retryable` (unit 3i): `retryable(_:online:)` takes `(any Error)?`. An `XRPCError` gives its `code` and `status`, an `HTTPStatusError` its `status`, and any other error (a cancellation, a transport error that is no `XRPCError`) has neither and stays queued, as a JS error with no `status` does; the codes are compared by code unit, as `===` compares them.
+- 2026-11-23, §5.1 to §5.4 (unit 3i): ported in `OutboxTests` (§5.1's two key rows, §5.3 cases 1 to 5), `OutboxLogTests` (case 6, with the file in a real folder), `RetryableTests` (§5.2, and 03 §5.3's table) and `LoadJournalTests` (§5.4 and its three "Also" lines). Beside them, the web's own code step by step (`ios/Tools/trackerkit-data/store-outbox.mjs`): outbox.js over an IndexedDB of the exporter's, 99 sequences (each also read back from the log it left); the journal's source run as it is, 98 sequences, compared after every step; `retryable` over 618 rows. A larger run from other seeds, not committed: 2,709 outbox sequences (27,098 steps) and 2,708 journal sequences (30,749 steps), no difference.
