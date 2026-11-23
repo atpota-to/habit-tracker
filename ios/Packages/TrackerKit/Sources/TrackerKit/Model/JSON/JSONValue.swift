@@ -1,16 +1,19 @@
 // The raw JSON every record is stored as (00 §3.1, 01 §4.2).
 //
-// K1.3 wrote this file, because `Scale.clamp` reads a tracker's `scale` as
-// whatever JSON the record holds. It is the whole of this file as 00 §3.1
-// declares it. The rest of `Model/JSON/` (`TrackerJSON`, `OrderedJSON`) is
-// K1.2's; the JS coercions over these values are
-// `Util/Core/JSCoercion.swift`.
+// A record is kept as the JSON it was read as, so a key or a value this app
+// does not know survives a read, an edit and a write (01 §0 fact 1). The
+// typed views over it are the lenses (`Model/Lens/`); the JS coercions over
+// these values are `Util/Core/JSCoercion.swift`.
 //
-// For K1.2: decoding through `Codable` costs about 2 microseconds a value
-// (42 ms for a 736 KB snapshot of 20,000 values, in release on Linux), four
-// times `JSONSerialization`, because `JSONDecoder` can only be asked kind by
-// kind. Where a whole document becomes a `JSONValue` (`TrackerJSON.decode`),
-// the parser `OrderedJSON.parse` needs can build it in one pass.
+// There are two ways in from JSON text, and they build the same value:
+// - `TrackerJSON.decode(_:)` (`JSONCoding.swift`) reads a whole document in
+//   one pass. Use it wherever the text becomes a `JSONValue`.
+// - `init(from:)` below is the `Codable` way, for a `JSONValue` inside
+//   another `Codable` type. It costs about six times as much (43 ms against
+//   7 ms for a 736 KB snapshot, in release on Linux), because a `Decoder`
+//   can only be asked for a value kind by kind.
+// Both make a number `.int` unless it has a fraction or is past `Int`; the
+// rules are at the top of `JSONCoding.swift`.
 
 /// A record's value, or any object inside one: an unordered JSON object.
 /// The paths that depend on key order use `OrderedJSON` (00 §3.1b).
@@ -37,6 +40,12 @@ public enum JSONValue: Sendable, Hashable, Codable {
     /// `DecodingError`. Strings and objects are most of a record and come
     /// first; the rest keep 01 §4.2's order.
     ///
+    /// How an integer is told from a float: the decoder is asked for an
+    /// `Int` first, and a decoder gives one only for a number that is whole
+    /// and inside `Int`, read from its digits. Only when it refuses is the
+    /// number read as a `Double`. No number passes through a type that
+    /// forgets which it was (`NSNumber`).
+    ///
     /// A number is an `.int` when it is whole and inside `Int`, however it
     /// was written (`1.0`, `1e2`): the same atproto value. That is settled
     /// here, so it does not rest on the decoder giving an `Int` for `1.0`.
@@ -61,13 +70,19 @@ public enum JSONValue: Sendable, Hashable, Codable {
         }
     }
 
+    /// An `.int` is handed to the encoder as an `Int`, so it is written as
+    /// its digits, and a `.double` as a `Double`. NaN and the infinities are
+    /// written as `null`, as `JSON.stringify` writes them: JSON has no
+    /// spelling for them, and `JSONEncoder` would throw, taking the whole
+    /// record (or the snapshot it is in) with it.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {
         case .null: try container.encodeNil()
         case .bool(let value): try container.encode(value)
         case .int(let value): try container.encode(value)
-        case .double(let value): try container.encode(value)
+        case .double(let value):
+            if value.isFinite { try container.encode(value) } else { try container.encodeNil() }
         case .string(let value): try container.encode(value)
         case .array(let value): try container.encode(value)
         case .object(let value): try container.encode(value)

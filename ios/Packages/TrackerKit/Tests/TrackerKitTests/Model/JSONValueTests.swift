@@ -2,8 +2,9 @@ import Foundation
 import Testing
 import TrackerKit
 
-/// `JSONValue` as 00 §3.1 and 01 §4.2 declare it: what K1.3 wrote the type
-/// against. K1.2 adds the rest of the model's JSON vectors here.
+/// `JSONValue` as 00 §3.1 and 01 §4.2 declare it, by both ways in: its
+/// `Codable` (through `JSONDecoder`) and `TrackerJSON` (the package's own
+/// reader and writer, checked against Node in `js-json.json`).
 @Suite struct JSONValueTests {
     private static func decode(_ json: String) throws -> JSONValue {
         try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
@@ -151,6 +152,234 @@ import TrackerKit
         #expect(JSONValue.null.isNull)
         #expect(!JSONValue.int(0).isNull)
         #expect(!JSONValue.string("").isNull)
+    }
+
+    // MARK: TrackerJSON
+
+    private static func read(_ json: String) throws -> JSONValue {
+        try TrackerJSON.decode(Data(json.utf8))
+    }
+
+    private static func write(_ value: JSONValue) throws -> String {
+        String(decoding: try TrackerJSON.encode(value), as: UTF8.self)
+    }
+
+    /// `TrackerJSON.decode` on every text of the fixture: JSON or not as
+    /// `JSON.parse` says, the value `OrderedJSON.parse` reads with its order
+    /// dropped, and written back by `TrackerJSON.encode` as `JSON.stringify`
+    /// writes it with each object's keys sorted.
+    @Test func trackerJSONReadsAndWritesAsJSDoes() throws {
+        let fixture = try JSJSONFixture.load()
+        var verdicts = Mismatches()
+        var written = Mismatches()
+        var again = Mismatches()
+        for row in fixture.parse {
+            let value: JSONValue?
+            do {
+                value = try Self.read(row.text)
+            } catch is JSONSyntaxError {
+                value = nil
+            }
+            verdicts.check(value != nil, row.ok, "is \(row.text.debugDescription) JSON")
+            guard let value, row.ok else { continue }
+            let text = try Self.write(value)
+            // Two keys that are one String are one key here, and a whole
+            // number past 2^53 keeps the digits JS rounds.
+            if row.equivalentKeys != true, !value.holdsWholePastDouble {
+                written.checkText(text, row.sorted, "written back: \(row.text.debugDescription)")
+            }
+            // What was written reads back as the same value. An infinity
+            // (from `1e400`) is written as null, as JS writes it.
+            again.check(try Self.read(text), value.withNullForNonFinite, "read again: \(row.text.debugDescription)")
+        }
+        verdicts.report("TrackerJSON.decode: is the text JSON")
+        written.report("TrackerJSON.encode of what was decoded")
+        again.report("TrackerJSON.decode of what was encoded")
+    }
+
+    /// 01 §6.13 test 7, and the rule behind it (the top of JSONCoding.swift):
+    /// digits alone are an Int with every digit kept; a whole number written
+    /// with a fraction or an exponent is the same Int; anything else is the
+    /// double JS reads, and an Int again when that double is whole.
+    @Test func integersStayIntegersAndFloatsFloats() throws {
+        #expect(try Self.read(#"{"value":1.0}"#) == .object(["value": .int(1)]))
+        #expect(try Self.write(try Self.read(#"{"value":1.0}"#)) == #"{"value":1}"#)
+        #expect(try Self.read(#"{"value":1.5}"#) == .object(["value": .double(1.5)]))
+        #expect(try Self.read(#"{"value":1.5}"#).objectValue?["value"]?.intValue == nil)
+        #expect(try Self.write(try Self.read(#"{"value":1.5}"#)) == #"{"value":1.5}"#)
+
+        let rows: [(String, JSONValue, String)] = [
+            ("0", .int(0), "0"), ("-0", .int(0), "0"), ("-0.0", .int(0), "0"), ("0e5", .int(0), "0"),
+            ("15", .int(15), "15"), ("-3", .int(-3), "-3"), ("1e2", .int(100), "100"), ("0.1e1", .int(1), "1"), ("3.00000", .int(3), "3"),
+            ("15e-1", .double(1.5), "1.5"), ("0.1", .double(0.1), "0.1"), ("1e-7", .double(1e-7), "1e-7"),
+            // Past 2^53, where a double no longer holds every whole number.
+            ("9007199254740993", .int(9_007_199_254_740_993), "9007199254740993"),
+            ("-9007199254740993", .int(-9_007_199_254_740_993), "-9007199254740993"),
+            ("9007199254740993.0", .int(9_007_199_254_740_993), "9007199254740993"),
+            ("9.007199254740993e15", .int(9_007_199_254_740_993), "9007199254740993"),
+            ("9223372036854775807", .int(.max), "9223372036854775807"),
+            ("-9223372036854775808", .int(.min), "-9223372036854775808"),
+            ("9223372036854775807.0", .int(.max), "9223372036854775807"),
+            ("1e18", .int(1_000_000_000_000_000_000), "1000000000000000000"),
+            // Not whole as written: the double JS reads, which is whole.
+            ("7.0000000000000001", .int(7), "7"), ("9007199254740993.5", .int(9_007_199_254_740_994), "9007199254740994"),
+            // Past Int: a double.
+            ("9223372036854775808", .double(9_223_372_036_854_775_808), "9223372036854776000"),
+            ("1e19", .double(1e19), "10000000000000000000"), ("1e21", .double(1e21), "1e+21"),
+            ("18446744073709551616", .double(18_446_744_073_709_551_616), "18446744073709552000"),
+            ("-9223372036854775809", .int(.min), "-9223372036854775808"),      // the nearest double is -2^63, which an Int holds
+        ]
+        for (text, want, back) in rows {
+            let got = try Self.read(text)
+            #expect(got == want, "\(text)")
+            #expect(try Self.write(got) == back, "\(text) written back")
+            #expect(try Self.read("[\(text)]") == .array([want]), "\(text) in a list")
+        }
+        // A number past the largest double is an infinity, as in JS, and is
+        // written as null, as JS writes it.
+        #expect(try Self.read("1e400") == .double(.infinity))
+        #expect(try Self.read("-1e400") == .double(-.infinity))
+        #expect(try Self.write(.double(.infinity)) == "null")
+        #expect(try Self.read("1e-400") == .int(0))
+    }
+
+    /// Every number spelling of the fixture, read as `OrderedJSON.parse`
+    /// reads it (`OrderedJSONTests.numbersAreReadByTheirDigits` checks those
+    /// against JS), and read back the same after `TrackerJSON.encode`.
+    @Test func numbersReadTheSameBothWaysAndComeBack() throws {
+        var rows = Mismatches()
+        for row in try JSJSONFixture.load().numbers {
+            let data = Data(row.text.utf8)
+            let got = try TrackerJSON.decode(data)
+            rows.check(got, try OrderedJSON.parse(data).json, row.text)
+            rows.check(try TrackerJSON.decode(try TrackerJSON.encode(got)), got.withNullForNonFinite, "\(row.text) written and read")
+            if case .int(let number) = got {
+                rows.checkText(try Self.write(got), String(number), "\(row.text) written")
+            }
+        }
+        rows.report("TrackerJSON on each number spelling")
+    }
+
+    /// The same value always gives the same bytes: array-index keys by
+    /// number, then the rest by code unit. `/` and what is past ASCII are
+    /// written as they are.
+    @Test func encodeIsCompactAndTheSameEveryTime() throws {
+        let value: JSONValue = [
+            "name": "Run", "$type": "to.atpota.tracker.number", "b": [1, 1.5, true, .null, [:], []], "a": ["z": 1, "10": 2, "9": 3],
+            "uri": "at://did:plc:me/to.atpota.tracker.number/3kabc", "text": "é 日本 😀 \" \\ \n \t \u{01} \u{7F} \u{2028}", "": false,
+        ]
+        let text = #"{"":false,"$type":"to.atpota.tracker.number","a":{"9":3,"10":2,"z":1},"b":[1,1.5,true,null,{},[]],"name":"Run","#
+            + #""text":"é 日本 😀 \" \\ \n \t \u0001 "# + "\u{7F} \u{2028}" + #"","uri":"at://did:plc:me/to.atpota.tracker.number/3kabc"}"#
+        #expect(try Self.write(value) == text)
+        #expect(try Self.read(text) == value)
+        // A dictionary built another way round is the same value, and the
+        // same bytes.
+        var other: JSONObject = [:]
+        for (key, member) in (value.objectValue ?? [:]).sorted(by: { $0.key > $1.key }) { other[key] = member }
+        #expect(try TrackerJSON.encode(.object(other)) == TrackerJSON.encode(value))
+        #expect(try Self.write(.string("a/b")) == #""a/b""#)
+        #expect(try Self.write(.object([:])) == "{}")
+        #expect(try Self.write(.array([])) == "[]")
+    }
+
+    /// A `.double` holding a whole number is written without a fraction, as
+    /// JS writes it, and so reads back as an `.int`: the same atproto value.
+    @Test func aWholeDoubleIsWrittenAsAWholeNumber() throws {
+        #expect(try Self.write(.double(5)) == "5")
+        #expect(try Self.read(try Self.write(.double(5))) == .int(5))
+        #expect(try Self.write(.double(-0.0)) == "0")
+        #expect(try Self.write(.double(1e21)) == "1e+21")
+        #expect(try Self.read("1e+21") == .double(1e21))
+        #expect(try Self.write(.double(.nan)) == "null")
+        #expect(try Self.write(.array([.double(-.infinity), 2.5])) == "[null,2.5]")
+    }
+
+    /// The `Codable` way writes NaN and the infinities as null too, where
+    /// `JSONEncoder` would throw and take the whole document with it.
+    @Test func codableWritesNonFiniteAsNull() throws {
+        #expect(try Self.encode(.array([.double(.nan), .double(.infinity), .double(-.infinity), .double(1.5), .int(2)])) == "[null,null,null,1.5,2]")
+        #expect(try Self.encode(.object(["x": .double(.infinity)])) == #"{"x":null}"#)
+        #expect(try Self.decode(try Self.encode(.double(.nan))) == .null)
+    }
+
+    /// `TrackerJSON.decode` and `JSONValue`'s `Codable` build the same value
+    /// from every generated file of the package, and each way's own text
+    /// reads back as that value by either way.
+    @Test func theTwoWaysInAgreeOnEveryCommittedFile() throws {
+        let files = try JSJSONFixture.committedFiles()
+        #expect(files.count >= 30)
+        for url in files {
+            let data = try Data(contentsOf: url)
+            let value = try TrackerJSON.decode(data)
+            #expect(value == (try TrackerJSON.decoder.decode(JSONValue.self, from: data)), "\(url.lastPathComponent)")
+            #expect(value.objectValue != nil, "\(url.lastPathComponent)")
+            let mine = try TrackerJSON.encode(value)
+            #expect(try TrackerJSON.decode(mine) == value, "\(url.lastPathComponent), TrackerJSON.encode")
+            // The Codable way is slow in a debug build: the largest files
+            // are left to the comparison above.
+            guard data.count < 100_000 else { continue }
+            let theirs = try TrackerJSON.encoder.encode(value)
+            #expect(try TrackerJSON.decode(theirs) == value, "\(url.lastPathComponent), JSONEncoder")
+            #expect(try TrackerJSON.decoder.decode(JSONValue.self, from: mine) == value, "\(url.lastPathComponent), JSONDecoder")
+        }
+    }
+
+    /// The `Codable` way reads a number as `TrackerJSON.decode` does: every
+    /// whole number written as digits, every number below 2^53, and every
+    /// number as `JSON.stringify` writes it. Past that the two can differ,
+    /// as the top of JSONCoding.swift says (measured on Linux, and not
+    /// asserted here, since it is Foundation's to change): `JSONDecoder`
+    /// refuses a number past the largest double, and where a number of 2^53
+    /// or more is written with a fraction it cuts the fraction off.
+    @Test func theTwoWaysInAgreeOnTheNumbersThatAreWritten() throws {
+        var rows = Mismatches()
+        func compare(_ text: String) throws {
+            let data = Data(text.utf8)
+            rows.check(try TrackerJSON.decoder.decode(JSONValue.self, from: data), try TrackerJSON.decode(data), text)
+        }
+        for row in try JSJSONFixture.load().numbers {
+            let double = try JSCoreFixture.double(row.x)
+            guard double.isFinite else { continue }
+            let isDigits = row.text.utf8.allSatisfy { $0 == UInt8(ascii: "-") || ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9")) }
+            if isDigits || double.magnitude < 9_007_199_254_740_992 { try compare(row.text) }
+            try compare(jsNumberString(double))                       // the same number as JS writes it
+        }
+        rows.report("JSONDecoder and TrackerJSON.decode on a number")
+        #expect(rows.checked > 900)
+        // Where they can differ, `TrackerJSON.decode` holds the number JS holds.
+        #expect(try Self.read("9007199254740993.5") == .int(9_007_199_254_740_994))
+        #expect(try Self.read("1e400") == .double(.infinity))
+    }
+
+    /// 01 §4.2: `/` is not escaped, and each use gets an encoder of its own,
+    /// so a test's `.sortedKeys` stays with that test.
+    @Test func theSharedConfiguration() throws {
+        let encoder = TrackerJSON.encoder
+        #expect(encoder.outputFormatting == [.withoutEscapingSlashes])
+        #expect(String(decoding: try encoder.encode(JSONValue.string("at://did/c/r")), as: UTF8.self) == #""at://did/c/r""#)
+        encoder.outputFormatting.insert(.sortedKeys)
+        #expect(TrackerJSON.encoder.outputFormatting == [.withoutEscapingSlashes])
+        #expect(try TrackerJSON.decoder.decode(JSONValue.self, from: Data("[1]".utf8)) == .array([.int(1)]))
+    }
+
+    /// Where `TrackerJSON.decode` is `JSON.parse` and `JSONDecoder` is not.
+    @Test func aKeyWrittenTwiceKeepsItsLastValue() throws {
+        #expect(try Self.read(#"{"a":1,"b":2,"a":3}"#) == .object(["a": .int(3), "b": .int(2)]))
+        #expect(try Self.read(#"{"a":{"x":1},"a":{"y":2}}"#) == .object(["a": .object(["y": .int(2)])]))
+        #expect(try Self.read(#"{"a":1,"a":2}"#) == .object(["a": .int(2)]))
+    }
+}
+
+private extension JSONValue {
+    /// The value as it reads after being written: NaN and the infinities
+    /// are written as null.
+    var withNullForNonFinite: JSONValue {
+        switch self {
+        case .double(let number) where !number.isFinite: .null
+        case .array(let items): .array(items.map(\.withNullForNonFinite))
+        case .object(let members): .object(members.mapValues(\.withNullForNonFinite))
+        default: self
+        }
     }
 }
 
