@@ -51,8 +51,8 @@ import Foundation
         counts[trackerUri] = .int(n)
         data["counts"] = .object(counts)
         write(did, data)
-        let floored = every.rounded(.down)
-        let step = floored.isNaN || floored == 0 ? 1 : jsMathMax(1, floored)
+        // Math.max(1, Math.floor(every) || 1)
+        let step = jsMathMax(1, jsNumberOrOne(every.rounded(.down)))
         return (n, Double(n).truncatingRemainder(dividingBy: step) == 0)
     }
 
