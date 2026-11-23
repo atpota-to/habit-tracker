@@ -2,9 +2,15 @@
 //
 // K1.3 wrote this file, because `Scale.clamp` reads a tracker's `scale` as
 // whatever JSON the record holds. It is the whole of this file as 00 §3.1
-// declares it. The rest of `Model/JSON/` (`TrackerJSON`, `OrderedJSON`) and
-// the JS coercions over these values (`Util/Core/JSCoercion.swift`) are
-// K1.2's.
+// declares it. The rest of `Model/JSON/` (`TrackerJSON`, `OrderedJSON`) is
+// K1.2's; the JS coercions over these values are
+// `Util/Core/JSCoercion.swift`.
+//
+// For K1.2: decoding through `Codable` costs about 2 microseconds a value
+// (42 ms for a 736 KB snapshot of 20,000 values, in release on Linux), four
+// times `JSONSerialization`, because `JSONDecoder` can only be asked kind by
+// kind. Where a whole document becomes a `JSONValue` (`TrackerJSON.decode`),
+// the parser `OrderedJSON.parse` needs can build it in one pass.
 
 /// A record's value, or any object inside one: an unordered JSON object.
 /// The paths that depend on key order use `OrderedJSON` (00 §3.1b).
@@ -23,25 +29,33 @@ public enum JSONValue: Sendable, Hashable, Codable {
     case array([JSONValue])
     case object(JSONObject)
 
-    /// Tried in this order: null, Bool, Int, Double, String, array, object.
-    /// `JSONDecoder` never reads `0` or `1` as a Bool, and it reads `1.0` as
-    /// the Int 1, which is the same atproto value.
+    /// Tried in this order: null, String, object, Bool, Int, Double, array.
+    ///
+    /// A JSON value is one kind, and `JSONDecoder` reads no kind as another
+    /// (`0` and `1` are never a Bool, `"2"` is never a number), so the order
+    /// decides only what the tries cost: each one that fails builds a
+    /// `DecodingError`. Strings and objects are most of a record and come
+    /// first; the rest keep 01 §4.2's order.
+    ///
+    /// A number is an `.int` when it is whole and inside `Int`, however it
+    /// was written (`1.0`, `1e2`): the same atproto value. That is settled
+    /// here, so it does not rest on the decoder giving an `Int` for `1.0`.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
             self = .null
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? container.decode(JSONObject.self) {
+            self = .object(value)
         } else if let value = try? container.decode(Bool.self) {
             self = .bool(value)
         } else if let value = try? container.decode(Int.self) {
             self = .int(value)
         } else if let value = try? container.decode(Double.self) {
-            self = .double(value)
-        } else if let value = try? container.decode(String.self) {
-            self = .string(value)
+            self = Int(exactly: value).map(JSONValue.int) ?? .double(value)
         } else if let value = try? container.decode([JSONValue].self) {
             self = .array(value)
-        } else if let value = try? container.decode(JSONObject.self) {
-            self = .object(value)
         } else {
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "Not a JSON value")
         }
