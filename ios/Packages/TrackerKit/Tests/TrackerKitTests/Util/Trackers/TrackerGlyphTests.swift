@@ -44,9 +44,12 @@ import Testing
         // Every input method and every substrate has a glyph.
         for input in InputMethod.allCases { #expect(TrackerGlyph.inputGlyph[input.rawValue] != nil, "\(input)") }
         for substrate in Substrate.allCases { #expect(TrackerGlyph.substrateGlyph[substrate.rawValue] != nil, "\(substrate)") }
-        // The ten name patterns, in the order they are tried, and each compiled.
+        // The ten name patterns, in the order they are tried, and each one read.
         #expect(TrackerGlyph.nameGlyph.map(\.glyph) == [.run, .water, .mood, .stretch, .strength, .garden, .book, .meditate, .weight, .sleep])
         #expect(TrackerGlyph.namePatterns.count == 10)
+        #expect(TrackerGlyph.namePatterns.map(\.glyph) == TrackerGlyph.nameGlyph.map(\.glyph))
+        // Each can begin only with a few letters, so most of a name is passed over.
+        #expect(TrackerGlyph.namePatterns.allSatisfy { $0.pattern.starts != nil })
     }
 
     /// 05 §5.7's code points, grouped by glyph in the table's order. Each
@@ -290,20 +293,16 @@ import Testing
     }
 
     /// The whitespace of the name patterns is ECMAScript's, code point for
-    /// code point, where ICU's own `\s` has U+0085 and no U+FEFF.
+    /// code point (ICU's own `\s` has U+0085 and no U+FEFF, which is one
+    /// reason the patterns are not handed to it).
     @Test func theWhitespaceOfANameIsTheJSSet() throws {
-        let regex = try NSRegularExpression(pattern: "^" + TrackerGlyph.whitespaceClass + "$")
+        let spaced = try #require(NamePattern(#"a\sb"#))
         var differ: [String] = []
         for value in UInt32(0)...0xFFFF {
             guard let scalar = Unicode.Scalar(value) else { continue }
-            let text = String(Character(scalar))
-            let matched = regex.firstMatch(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count)) != nil
-            if matched != JSText.isWhitespace(scalar) { differ.append(String(value, radix: 16)) }
+            if spaced.test(["a", scalar, "b"]) != JSText.isWhitespace(scalar) { differ.append(String(value, radix: 16)) }
         }
         #expect(differ.isEmpty, "\(differ)")
-        #expect(TrackerGlyph.whitespaceClass.unicodeScalars.allSatisfy { $0.isASCII })
-        // Each of the ten patterns, as ICU is handed it, is ASCII too.
-        #expect(TrackerGlyph.nameGlyph.allSatisfy { entry in TrackerGlyph.icuPattern(entry.pattern).unicodeScalars.allSatisfy { $0.isASCII } })
         #expect(TrackerGlyph.glyph(forName: "sleep\u{FEFF}cycle") == .sleep)
         #expect(TrackerGlyph.glyph(forName: "sleep\u{85}cycle") == .run)
         #expect(TrackerGlyph.glyph(forName: "sleep\u{200B}cycle") == .run)
@@ -623,6 +622,61 @@ import Testing
         rows.check(answered, fixture.picker.answered.map { $0.map { Array($0.utf8) } }, "glyphForEmoji over ALL_EMOJIS")
         rows.check(none, fixture.picker.none, "how many emoji of the picker pick no glyph")
         rows.report("trackerGlyph.js#emojiParts, glyphForEmoji")
+    }
+
+    /// `NamePattern` against V8 on the syntax NAME_GLYPH is written with, in
+    /// patterns smaller than the ten: every source against every text.
+    @Test func theMatcherReadsAPatternAsV8Does() throws {
+        let fixture: JSGlyphsFixture = try JSCataloguesFixture.load("js-catalogues-glyphs")
+        let (sources, texts, matches) = (fixture.patterns.sources, fixture.patterns.texts, fixture.patterns.matches)
+        try #require(sources.count == matches.count && sources.count > 60 && texts.count > 100)
+        var rows = Mismatches()
+        for (source, wanted) in zip(sources, matches) {
+            let pattern = try #require(NamePattern(source), "NamePattern does not read /\(source)/")
+            let wanted = Array(wanted.utf8)
+            try #require(wanted.count == texts.count)
+            for (text, bit) in zip(texts, wanted) {
+                rows.check(pattern.test(NamePattern.subject(text)), bit == UInt8(ascii: "1"),
+                           "/\(source)/i.test(\"\(text)\") (\(text.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: " ")))")
+            }
+        }
+        rows.report("NamePattern against new RegExp(source, 'i')")
+    }
+
+    /// What the matcher does not read is refused, so that a pattern is
+    /// either matched as V8 matches it or missing from `namePatterns`,
+    /// whose count is held at ten: never matched some other way.
+    @Test func theMatcherRefusesWhatItDoesNotRead() {
+        let refused = [
+            "[a-z]", "a.b", "A", "bEd", "a{2}", "a{1,2}", "(?=a)", "(?<=a)", "(?<n>a)", "a*?", "a+?", "a??", "a**", #"\d"#, #"\S"#, #"\W"#, #"\B"#, #"\."#, #"\n"#, "^a", "a$",
+            "(a", "a)", "(", ")", #"\"#, #"a\"#, #"\b*"#, #"\b?"#, "(ab)?", "(a)*", "(?:a|b)+", "(?!a)*", "*a", "+", "?", "\u{E9}", "a-b", "a_b", "a,b",
+            // A lookbehind with no limit to how far back it reads.
+            #"(?<!a*)b"#, #"(?<!\w+)b"#, #"(?<!a\s*)b"#, #"(?<!(?:a|b\w*))c"#,
+        ]
+        for source in refused { #expect(NamePattern(source) == nil, "/\(source)/") }
+        // The same, bounded or without the repeat, is read.
+        for source in ["a", "ab?", "(ab)", "(?:a|b)", #"(?<!a?)b"#, #"(?<!\w)b"#, #"(?<!(?:a|b\w?))c"#, #"\b"#, ""] { #expect(NamePattern(source) != nil, "/\(source)/") }
+    }
+
+    /// A name is whatever a record holds, so it can be long. The matcher's
+    /// work goes by the name's length and its depth of calls by the pattern
+    /// alone: these run on the stack of an iPhone's background thread, which
+    /// a call for each repeated character would run out of.
+    @Test func aLongNameIsMatchedOnASmallStack() throws {
+        let long: [(String, GlyphName?)] = [
+            (String(repeating: "a", count: 200_000), nil),
+            ("jog" + String(repeating: "g", count: 200_000), .run),
+            ("cycle" + String(repeating: " ", count: 200_000) + "x", .run),
+            ("cycle" + String(repeating: " ", count: 200_000) + "day", nil),
+            (String(repeating: " ", count: 200_000) + "nap", .sleep),
+            (String(repeating: "moon cycle tracker ", count: 5_000), nil),
+            (String(repeating: "made the ", count: 10_000) + "bed", nil),
+            (String(repeating: "made the ", count: 10_000) + " bed", .sleep),
+        ]
+        for (name, wanted) in long {
+            let got = try onThread(stackKilobytes: iPhoneThreadStackKilobytes) { TrackerGlyph.glyph(forName: name) }
+            #expect(got == wanted, "\(name.prefix(24))… (\(name.unicodeScalars.count) code points)")
+        }
     }
 
     @Test func namesAsTheJSReadsThem() throws {

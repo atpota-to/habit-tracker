@@ -704,7 +704,13 @@ async function quicklogFixture(load, fail, more = ONCE) {
     return out
   }
 
-  const URIS = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+  // Two spellings of one character are two URIs to the JS (`===`, a Set, `includes`) and one to Swift's `==`: a composed and a
+  // decomposed e with an acute, K and the Kelvin sign, a Hangul syllable and its two jamo. Written with escapes, so that nothing
+  // which normalizes this file's text can turn one into the other.
+  const SPELLED = ['at://d/c/\u00e9', 'at://d/c/e\u0301', 'at://d/c/K', 'at://d/c/\u212a', 'at://d/c/\uac00', 'at://d/c/\u1100\u1161']
+  if (new Set(SPELLED).size !== SPELLED.length || new Set(SPELLED.map((u) => u.normalize('NFC'))).size !== SPELLED.length / 2) fail('SPELLED is no longer three pairs of spellings')
+  // The committed rows draw from plain names; a larger run draws from the first pair of spellings too.
+  const URIS = times > 1 ? ['a', 'b', 'c', 'd', 'e', 'f', 'g', SPELLED[0], SPELLED[1]] : ['a', 'b', 'c', 'd', 'e', 'f', 'g']
   const wildTracker = () =>
     r.pick([
       null, 'junk', 5, [], {}, { uri: 5 }, { type: 'tracker' }, { uri: r.pick(URIS) }, { type: 'tracker', uri: r.pick(URIS), size: r.pick(['square', 'full', 'huge', 5, null, undefined]) },
@@ -734,6 +740,17 @@ async function quicklogFixture(load, fail, more = ONCE) {
   const n = normalized(normalizeCases[0])
   const states = [n, { items: [], removed: [] }]
   while (states.length < 18 * times) states.push(state())
+  // Arrangements that hold one spelling of a URI where the other is asked for, removed or live. They come last, so the draws above stay as they were.
+  const [E1, E2, K1, K2, H1, H2] = SPELLED
+  const spelledFrom = states.length
+  states.push(
+    Q.normalizeQuickLog({ items: [{ type: 'tracker', uri: E1, size: 'square', tap: 'p1' }, { type: 'tracker', uri: E2 }], removed: [] }),
+    Q.normalizeQuickLog({ items: [{ type: 'folder', id: 'f', name: 'Morning', items: [{ uri: E1, size: 'square', tap: 'p2' }, { uri: K1 }] }, { type: 'tracker', uri: H2 }], removed: [E2, K2] }),
+    Q.normalizeQuickLog({ items: [{ type: 'tracker', uri: K2, size: 'square' }, { type: 'folder', id: 'g', name: 'Evening', items: [{ uri: K1 }, { uri: H1, tap: 'done' }] }, { type: 'tracker', uri: K2 }], removed: [H2, H2] }),
+    Q.normalizeQuickLog({ items: [], removed: [E1] }),
+    // A folder whose trackers differ only by spelling: a move among them changes the list, though Swift's `==` calls the two lists equal.
+    Q.normalizeQuickLog({ items: [{ type: 'folder', id: 'h', name: 'Twins', items: [{ uri: E1 }, { uri: E2 }, { uri: K1 }, { uri: K2 }] }, { type: 'tracker', uri: H1 }, { type: 'tracker', uri: H2 }], removed: [] }),
+  )
 
   const active = (uris) => uris.map((uri) => ({ substrate: 'number', uri, rkey: uri, value: { name: uri } }))
   const ops = []
@@ -741,21 +758,33 @@ async function quicklogFixture(load, fail, more = ONCE) {
   states.forEach((s, on) => {
     const { items } = s
     // The first state is 05 §5.17's and gets every call; the rest get a helping.
-    const whole = on === 0
+    const spelled = on >= spelledFrom
+    const whole = on === 0 || spelled
     const some = (list, count) => (whole ? list : Array.from({ length: count }, () => r.pick(list)))
-    const uris = whole ? ['a', 'b', 'c', 'd', 'z'] : [r.pick(URIS), r.pick([...URIS, 'z'])]
+    const uris = spelled ? SPELLED : whole ? ['a', 'b', 'c', 'd', 'z'] : [r.pick(URIS), r.pick([...URIS, 'z'])]
     const folderIds = [...new Set(items.filter((it) => it.type === 'folder').map((it) => it.id)), 'nope']
-    push(on, 'referenced', {}, [...Q.referencedUris(items)].sort())
+    // A Set's values, in the order they were first added.
+    const referenced = [...Q.referencedUris(items)]
+    if (referenced.some((uri) => typeof uri !== 'string')) fail('quicklog.js#referencedUris holds something that is no URI')
+    push(on, 'referenced', {}, referenced)
     for (const uri of uris) {
       const tap = Q.findTap(items, uri)
       push(on, 'find', { uri }, row({ size: Q.findItemSize(items, uri) ?? undefined, tap, mode: Q.modeFor(s, uri) }))
       push(on, 'strip', { uri }, Q.stripUri(items, uri))
-      for (const size of some(['full', 'square'], 1)) push(on, 'setSize', { uri, size }, Q.setUriSize(items, uri, size))
-      for (const tapTo of some(['p9', '', undefined], 1)) push(on, 'setTap', { uri, tap: tapTo }, Q.setTap(items, uri, tapTo))
-      for (const folderId of some([undefined, '', ...folderIds], 2)) push(on, 'assign', { uri, folderId }, Q.assignFolder(items, uri, folderId))
+      // A spelled arrangement gets one of each kind of change: what it is there for is which items a URI finds.
+      for (const size of spelled ? ['square'] : some(['full', 'square'], 1)) push(on, 'setSize', { uri, size }, Q.setUriSize(items, uri, size))
+      for (const tapTo of spelled ? ['p9', undefined] : some(['p9', '', undefined], 1)) push(on, 'setTap', { uri, tap: tapTo }, Q.setTap(items, uri, tapTo))
+      for (const folderId of spelled ? [undefined, folderIds[0]] : some([undefined, '', ...folderIds], 2)) push(on, 'assign', { uri, folderId }, Q.assignFolder(items, uri, folderId))
       for (const mode of some(Q.QL_MODES, 2)) push(on, 'mode', { uri, mode }, Q.applyMode(s, uri, mode))
     }
-    for (const list of whole ? [['a', 'b', 'e', 'd']] : [URIS, [r.pick(URIS), r.pick(URIS), r.pick(URIS)]]) push(on, 'resolve', { active: list }, Q.resolveLayout(s, active(list)))
+    const lives = spelled ? [[E2], [E1], [E1, E2], [E2, E1], SPELLED, [...SPELLED].reverse(), [K2, H1, 'a'], []] : whole ? [['a', 'b', 'e', 'd']] : [URIS, [r.pick(URIS), r.pick(URIS), r.pick(URIS)]]
+    for (const list of lives) push(on, 'resolve', { active: list }, Q.resolveLayout(s, active(list)))
+    // Of the calls that name no URI, these arrangements get the moves alone: the arrangements above have the rest.
+    if (spelled) {
+      for (const [from, to] of [[0, 1], [1, 0], [0, items.length - 1]]) push(on, 'moveTop', { from, to }, Q.moveTopTo(items, from, to))
+      for (const folderId of folderIds) for (const [from, to] of [[0, 1], [1, 0], [2, 3], [0, 3], [0, 0], [0, 9]]) push(on, 'moveChild', { folderId, from, to }, Q.moveChildTo(items, folderId, from, to))
+      return
+    }
     for (const [from, to] of some([[0, 0], [0, 1], [1, 0], [0, items.length - 1], [items.length - 1, 0], [0, items.length], [-1, 0], [r.int(0, 5), r.int(0, 5)]], 3)) push(on, 'moveTop', { from, to }, Q.moveTopTo(items, from, to))
     for (const folderId of some(folderIds, 2)) {
       for (const [from, to] of some([[0, 1], [1, 0], [0, 0], [0, 3], [2, 0], [0, 9]], 2)) push(on, 'moveChild', { folderId, from, to }, Q.moveChildTo(items, folderId, from, to))
@@ -800,7 +829,7 @@ async function quicklogFixture(load, fail, more = ONCE) {
 
   return {
     about:
-      'quicklog.js. modes: QL_MODES. normalize: normalizeQuickLog(raw); a folder that had no id is given `new0`, `new1`, ... in the order they were made, where the JS made a TID. states: arrangements as normalizeQuickLog returns them. ops: for the state `on`, by `op`: referenced (referencedUris, sorted), find (findItemSize, findTap and modeFor of `uri` as `size`, `tap` and `mode`), strip (stripUri), setSize (setUriSize), setTap (setTap), assign (assignFolder), mode (applyMode, the whole state), resolve (resolveLayout against trackers with the URIs of `active`), moveTop (moveTopTo), moveChild (moveChildTo), ungroup (ungroupFolder), update (updateFolder with { name, icon }), addFolder (addFolder\'s items, the new folder\'s id written `new0`). taps: tapOptions(t) as `options` and `def`, its labels with labelFor = (p) => `#${p.id ?? \'\'}` as `labelled`, and resolveTap(t, item) for each `item` as `resolved`. A key left out is an argument or a property the JS was not given, or an answer that is undefined.',
+      'quicklog.js. modes: QL_MODES. normalize: normalizeQuickLog(raw); a folder that had no id is given `new0`, `new1`, ... in the order they were made, where the JS made a TID. states: arrangements as normalizeQuickLog returns them. ops: for the state `on`, by `op`: referenced (referencedUris, the values of the Set in the order they were added), find (findItemSize, findTap and modeFor of `uri` as `size`, `tap` and `mode`), strip (stripUri), setSize (setUriSize), setTap (setTap), assign (assignFolder), mode (applyMode, the whole state), resolve (resolveLayout against trackers with the URIs of `active`), moveTop (moveTopTo), moveChild (moveChildTo), ungroup (ungroupFolder), update (updateFolder with { name, icon }), addFolder (addFolder\'s items, the new folder\'s id written `new0`). taps: tapOptions(t) as `options` and `def`, its labels with labelFor = (p) => `#${p.id ?? \'\'}` as `labelled`, and resolveTap(t, item) for each `item` as `resolved`. A key left out is an argument or a property the JS was not given, or an answer that is undefined.',
     modes: Q.QL_MODES,
     normalize,
     states,
@@ -915,6 +944,27 @@ async function entriesFixture(load, fail, more = ONCE) {
     ['run', e('d3', { value: 80 }), { toast: true }], ['run', e('d4', { date: '', value: 80 }), { toast: true }], ['run', e('d5', { date: '2026-10-15' }), {}], ['darts', e('d6', { date: '2026-10-15' }), { toast: true }], ['strength', e('d7', { date: '2026-10-15' }), { toast: true }],
     ['garden', plain, {}], ['garden', withPhotos, { confirm: 'yes' }], ['kitchen', plain, { milestoneId: 'm1', confirm: 'no' }], ['run', undefined, { milestoneId: 'm1', toast: true }], ['run', plain, { milestoneId: '', toast: true }], ['floss', e('', { date: '2026-10-15' }), { toast: true }],
   ]
+  // How long the web keeps a toast handed these arguments: the delay of the
+  // timer toastStore.js#pushToast starts for it (no timer: it stays). The
+  // toast store is asked, so its default is its own and is typed nowhere.
+  const T = await load('src/state/toastStore.js')
+  if (typeof T.pushToast !== 'function' || typeof T.dismissToast !== 'function') fail('toastStore.js no longer exports pushToast and dismissToast')
+  function staysFor(args) {
+    const real = globalThis.setTimeout
+    const delays = []
+    globalThis.setTimeout = (fn, ms) => (delays.push(ms), 0)
+    let id
+    try {
+      id = T.pushToast(...args)
+    } finally {
+      globalThis.setTimeout = real
+    }
+    T.dismissToast(id)
+    if (delays.length > 1 || (delays.length && !(Number.isInteger(delays[0]) && delays[0] > 0))) fail('toastStore.js#pushToast times a toast another way now')
+    return delays[0]
+  }
+  if (staysFor(['x', 'info', 0]) !== undefined) fail('toastStore.js#pushToast no longer keeps a toast with a ttl of 0 up')
+
   const deletes = []
   for (const [key, entry, opts] of DELETES) {
     const tracker = key ? byKey[key] : null
@@ -932,9 +982,13 @@ async function entriesFixture(load, fail, more = ONCE) {
     })
     const result = await E.deleteEntry(tracker, entry ?? null, deps)
     const said = []
-    for (const [text, kind, ttl, action, ...more] of toasts) {
+    for (const args of toasts) {
+      const [text, kind, ttl, action, ...more] = args
       if (more.length || (action && (Object.keys(action).join() !== 'label,onAction' || typeof action.onAction !== 'function'))) fail('entryActions.js#deleteEntry hands its toast something else now')
-      said.push(row({ text, kind, ttl, undo: action?.label }))
+      const stays = staysFor(args)
+      // The port hands its toast a time every time (00 §3.12: to ToastCenter.push no time is a toast that stays), so the JS must not hand one that stays.
+      if (stays === undefined) fail('entryActions.js#deleteEntry shows a toast that stays now')
+      said.push(row({ text, kind, ttl, undo: action?.label, stays }))
       if (action) await action.onAction()
     }
     if (calls.some((c) => c[1] !== null || c[2] === 'ANOTHER ENTRY')) fail('entryActions.js#deleteEntry called the store with another tracker or entry')
@@ -944,7 +998,7 @@ async function entriesFixture(load, fail, more = ONCE) {
 
   return {
     about:
-      'guardrails.js and entryActions.js, in en_US. guardrails: checkGuardrail(entry, final, scale, unit) as `ok` and `message`, and hasGuardrail(entry) as `has`. trackers: the trackers the rows below name by `t` (their rkey). edits: editTargetFor(tracker, entry, { milestoneId, item }) as `kind`, `date` and `rkey`. actions: deleteActionFor(tracker). photos: photoCount(entry). words: deletedWords(n). liveEntries and live: liveEntryFor(tracker, liveEntries, { rkey, date }) as the place of the entry it found in `liveEntries`, -1 for none. readings: readingOf(tracker, entry, { milestone }). deletes: deleteEntry(tracker, entry, { actions, toast, milestoneId, confirm }) as `r`; `confirm` is how the confirm handed in answers (none where the key is left out) and `asked` the photo count it was told; `toast` says a toast function was handed in; `calls` are the store calls in order, each with what it was handed after the tracker (a date, a milestone id, or `entry <rkey>` for the entry itself), the Undo\'s `restoreEntry` last where a toast offered one and it was pressed; `toasts` are the toast\'s arguments (`ttl` in milliseconds, `undo` the action\'s label). A key left out is an argument or a property the JS was not given.',
+      'guardrails.js and entryActions.js, in en_US. guardrails: checkGuardrail(entry, final, scale, unit) as `ok` and `message`, and hasGuardrail(entry) as `has`. trackers: the trackers the rows below name by `t` (their rkey). edits: editTargetFor(tracker, entry, { milestoneId, item }) as `kind`, `date` and `rkey`. actions: deleteActionFor(tracker). photos: photoCount(entry). words: deletedWords(n). liveEntries and live: liveEntryFor(tracker, liveEntries, { rkey, date }) as the place of the entry it found in `liveEntries`, -1 for none. readings: readingOf(tracker, entry, { milestone }). deletes: deleteEntry(tracker, entry, { actions, toast, milestoneId, confirm }) as `r`; `confirm` is how the confirm handed in answers (none where the key is left out) and `asked` the photo count it was told; `toast` says a toast function was handed in; `calls` are the store calls in order, each with what it was handed after the tracker (a date, a milestone id, or `entry <rkey>` for the entry itself), the Undo\'s `restoreEntry` last where a toast offered one and it was pressed; `toasts` are the toast\'s arguments (`ttl` in milliseconds, left out where the JS handed none; `undo` the action\'s label) and `stays`, how many milliseconds state/toastStore.js#pushToast keeps a toast handed those arguments (the delay of the timer it starts: its own default where there is no `ttl`, and at least ACTION_TTL where there is an action). A key left out is an argument or a property the JS was not given.',
     guardrails,
     trackers: TRACKERS,
     edits,

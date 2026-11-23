@@ -1,5 +1,3 @@
-import Foundation
-
 // utils/trackerGlyph.js (05 §2.7): the one glyph a tracker wears, the same
 // on Home, the check-in card, the board, its page, the log sheet, groups
 // and challenges.
@@ -202,15 +200,8 @@ public enum TrackerGlyph {
     /// (`Caféwalk` holds a walk).
     public static func glyph(forName name: String?) -> GlyphName? {
         guard let name, !JSText.trim(name).isEmpty else { return nil }
-        // The JS flag `i` folds ASCII letters and nothing else here: the
-        // long s and the Kelvin sign are not an "s" and a "k". So the name
-        // is lowered in ASCII alone and matched as it is.
-        let subject = asciiLowercased(name)
-        let range = NSRange(location: 0, length: subject.utf16.count)
-        for entry in namePatterns where entry.regex.firstMatch(in: subject, options: [], range: range) != nil {
-            return entry.glyph
-        }
-        return nil
+        let subject = NamePattern.subject(name)
+        return namePatterns.first { $0.pattern.test(subject) }?.glyph
     }
 
     // MARK: Trackers that are not stored yet
@@ -298,52 +289,351 @@ public enum TrackerGlyph {
         key.flatMap { table[$0] }
     }
 
-    /// A to Z as a to z, and every other character as it is.
-    private static func asciiLowercased(_ s: String) -> String {
-        var out = String.UnicodeScalarView()
-        for scalar in s.unicodeScalars {
-            if scalar.value >= 0x41, scalar.value <= 0x5A, let lower = Unicode.Scalar(scalar.value + 0x20) {
-                out.append(lower)
-            } else {
-                out.append(scalar)
+    /// The patterns of `nameGlyph`, read once. A pattern `NamePattern` does
+    /// not read is left out, on every platform alike (`TrackerGlyphTests`
+    /// holds the count at ten).
+    static let namePatterns: [(pattern: NamePattern, glyph: GlyphName)] = nameGlyph.compactMap { entry in
+        NamePattern(entry.pattern).map { ($0, entry.glyph) }
+    }
+}
+
+/// One JS regular expression of NAME_GLYPH, read from its own source and
+/// matched by hand, as V8 matches it without the `u` flag.
+///
+/// Nothing here is ICU's or Foundation's, so a name picks the same glyph
+/// on every platform, and the tests of one vouch for the others. (ICU's
+/// `\b`, `\w`, `\s` and `(?i)` each differ from the JS's, and whether a
+/// pattern compiles is the ICU version's to say.)
+///
+/// It reads what the ten patterns are written with and nothing else: a
+/// lower-case letter, a digit or a space as itself, `\b`, `\w`, `\s`,
+/// groups (capturing or not; nothing reads a capture), `|`, the greedy
+/// `*`, `+` and `?` after a single character, `(?<!…)` over text of a
+/// bounded length, and `(?!…)`. A word character is `[A-Za-z0-9_]`, a
+/// boundary lies between one and something else, and a space is
+/// ECMAScript's (`JSText.isWhitespace`). The patterns' flag is `i`, which
+/// without `u` folds ASCII letters alone: the caller lowers A to Z in the
+/// text (`subject`), and a pattern with a capital in it is refused, since
+/// it would then match nothing.
+///
+/// A name can be any length (a record is whatever its repo holds), so the
+/// work is kept in step with it: a repeat is counted in a loop, not by a
+/// call a character, a lookbehind looks back no further than its pattern
+/// can reach, and a place where no match can begin is passed over by its
+/// first character. The depth of calls goes by the pattern alone.
+struct NamePattern: Sendable {
+    /// A set of ASCII code points.
+    struct ASCIISet: Sendable, Hashable {
+        private var low: UInt64 = 0
+        private var high: UInt64 = 0
+
+        init(_ ranges: ClosedRange<UInt32>...) {
+            for range in ranges { for value in range { insert(value) } }
+        }
+
+        func contains(_ value: UInt32) -> Bool {
+            value < 64 ? low & (1 << UInt64(value)) != 0 : value < 128 && high & (1 << UInt64(value - 64)) != 0
+        }
+
+        /// Adds an ASCII code point; any other is not held.
+        mutating func insert(_ value: UInt32) {
+            if value < 64 { low |= 1 << UInt64(value) } else if value < 128 { high |= 1 << UInt64(value - 64) }
+        }
+
+        mutating func formUnion(_ other: ASCIISet) {
+            low |= other.low
+            high |= other.high
+        }
+
+        /// `\w` without the `u` flag: `[A-Za-z0-9_]`.
+        static let word = ASCIISet(0x30...0x39, 0x41...0x5A, 0x5F...0x5F, 0x61...0x7A)
+    }
+
+    indirect enum Node: Sendable, Hashable {
+        /// Literal code points in a row, each itself.
+        case text([Unicode.Scalar])
+        /// `\w`.
+        case word
+        /// `\s`.
+        case space
+        /// `\b`.
+        case boundary
+        /// One after another.
+        case sequence([Node])
+        /// `a|b`, tried in order.
+        case either([Option])
+        /// `x*`, `x+`, `x?` of one literal, `\w` or `\s`: as many as it can
+        /// take, giving back one at a time.
+        case repeated(Node, atLeast: Int, atMost: Int?)
+        /// `(?<!x)`: no match of `x` ends here. `reach` is the most code
+        /// points `x` can take.
+        case notBehind(Node, reach: Int)
+        /// `(?!x)`: no match of `x` starts here.
+        case notAhead(Node)
+    }
+
+    /// One side of an `a|b`. `starts` holds the code points a match of it
+    /// can begin with, so a side that cannot begin here is not tried; nil
+    /// when that is not known (it can take nothing, or begin with a space
+    /// that is not ASCII).
+    struct Option: Sendable, Hashable {
+        var starts: ASCIISet?
+        var node: Node
+    }
+
+    let root: Node
+    /// The code points a match can begin with, as in `Option`.
+    let starts: ASCIISet?
+
+    /// nil for a source that holds something this does not read.
+    init?(_ source: String) {
+        var parser = Parser(source: Array(source.unicodeScalars))
+        guard let node = parser.alternation(), parser.atEnd else { return nil }
+        root = node
+        starts = Self.starts(of: node)
+    }
+
+    /// A name as `test` takes it, for a pattern whose flag is `i`: its code
+    /// points, A to Z lowered and every other as it is. The flag folds
+    /// ASCII letters and nothing else here: the long s and the Kelvin sign
+    /// are not an "s" and a "k".
+    static func subject(_ name: String) -> [Unicode.Scalar] {
+        name.unicodeScalars.map { scalar in
+            scalar.value >= 0x41 && scalar.value <= 0x5A ? Unicode.Scalar(scalar.value + 0x20) ?? scalar : scalar
+        }
+    }
+
+    /// `re.test(text)`: does the pattern match anywhere in the text?
+    func test(_ text: [Unicode.Scalar]) -> Bool {
+        guard let starts else { return (0...text.count).contains { Self.match(root, text, $0) { _ in true } } }
+        for at in text.indices where starts.contains(text[at].value) {
+            if Self.match(root, text, at, { _ in true }) { return true }
+        }
+        return false
+    }
+
+    /// Does `node` match at `at`, with `then` true of where it ends? `then`
+    /// is the rest of the pattern, so a part that could end in several
+    /// places is tried at each (backtracking).
+    private static func match(_ node: Node, _ text: [Unicode.Scalar], _ at: Int, _ then: (Int) -> Bool) -> Bool {
+        switch node {
+        case .text(let wanted):
+            guard at + wanted.count <= text.count else { return false }
+            for offset in wanted.indices where text[at + offset] != wanted[offset] { return false }
+            return then(at + wanted.count)
+        case .word:
+            return at < text.count && ASCIISet.word.contains(text[at].value) && then(at + 1)
+        case .space:
+            return at < text.count && JSText.isWhitespace(text[at]) && then(at + 1)
+        case .boundary:
+            let before = at > 0 && ASCIISet.word.contains(text[at - 1].value)
+            let after = at < text.count && ASCIISet.word.contains(text[at].value)
+            return before != after && then(at)
+        case .sequence(let nodes):
+            return matchAll(nodes[...], text, at, then)
+        case .either(let options):
+            let head = at < text.count ? text[at].value : nil
+            for option in options {
+                if let starts = option.starts {
+                    guard let head, starts.contains(head) else { continue }
+                }
+                if match(option.node, text, at, then) { return true }
+            }
+            return false
+        case .repeated(let inner, let atLeast, let atMost):
+            // `inner` takes one code point at a time: count the run, then
+            // try the rest after the whole of it, and after one fewer.
+            var end = at
+            while end < text.count, atMost.map({ end - at < $0 }) ?? true, takes(inner, text[end]) { end += 1 }
+            while end - at >= atLeast {
+                if then(end) { return true }
+                end -= 1
+            }
+            return false
+        case .notBehind(let inner, let reach):
+            // V8 reads a lookbehind backwards; with no captures to fill, that
+            // finds a match exactly when some start gives one that ends here.
+            for start in stride(from: at, through: max(0, at - reach), by: -1) where match(inner, text, start, { $0 == at }) { return false }
+            return then(at)
+        case .notAhead(let inner):
+            return !match(inner, text, at, { _ in true }) && then(at)
+        }
+    }
+
+    private static func matchAll(_ nodes: ArraySlice<Node>, _ text: [Unicode.Scalar], _ at: Int, _ then: (Int) -> Bool) -> Bool {
+        guard let first = nodes.first else { return then(at) }
+        return match(first, text, at) { matchAll(nodes.dropFirst(), text, $0, then) }
+    }
+
+    /// Does a node that takes one code point take this one?
+    private static func takes(_ node: Node, _ scalar: Unicode.Scalar) -> Bool {
+        switch node {
+        case .text(let wanted): wanted.count == 1 && wanted[0] == scalar
+        case .word: ASCIISet.word.contains(scalar.value)
+        case .space: JSText.isWhitespace(scalar)
+        default: false
+        }
+    }
+
+    /// The most code points a node can take, or nil when there is no limit.
+    private static func reach(_ node: Node) -> Int? {
+        switch node {
+        case .text(let wanted): return wanted.count
+        case .word, .space: return 1
+        case .boundary, .notBehind, .notAhead: return 0
+        case .sequence(let nodes):
+            var total = 0
+            for node in nodes {
+                guard let part = reach(node) else { return nil }
+                total += part
+            }
+            return total
+        case .either(let options):
+            var most = 0
+            for option in options {
+                guard let part = reach(option.node) else { return nil }
+                most = max(most, part)
+            }
+            return most
+        case .repeated(_, _, let atMost):
+            return atMost
+        }
+    }
+
+    /// The code points a match of `node` can begin with, or nil when that
+    /// is not known: the node can take nothing at all, or can begin with a
+    /// space, which need not be ASCII.
+    private static func starts(of node: Node) -> ASCIISet? {
+        guard let first = firsts(node), !first.empty else { return nil }
+        return first.set
+    }
+
+    /// What a match of `node` can begin with, and whether it can take
+    /// nothing; nil when it can begin with a space.
+    private static func firsts(_ node: Node) -> (set: ASCIISet, empty: Bool)? {
+        switch node {
+        case .text(let wanted):
+            guard let first = wanted.first else { return (ASCIISet(), true) }
+            return (ASCIISet(first.value...first.value), false)
+        case .word:
+            return (.word, false)
+        case .space:
+            return nil
+        case .boundary, .notBehind, .notAhead:
+            return (ASCIISet(), true)
+        case .sequence(let nodes):
+            var set = ASCIISet()
+            for node in nodes {
+                guard let part = firsts(node) else { return nil }
+                set.formUnion(part.set)
+                if !part.empty { return (set, false) }
+            }
+            return (set, true)
+        case .either(let options):
+            var set = ASCIISet()
+            var empty = false
+            for option in options {
+                guard let part = firsts(option.node) else { return nil }
+                set.formUnion(part.set)
+                empty = empty || part.empty
+            }
+            return (set, empty)
+        case .repeated(let inner, let atLeast, _):
+            guard let part = firsts(inner) else { return nil }
+            return (part.set, part.empty || atLeast == 0)
+        }
+    }
+
+    /// Reads a pattern's source: `alternation := sequence ('|' sequence)*`,
+    /// `sequence := (atom ('*' | '+' | '?')?)*`.
+    private struct Parser {
+        let source: [Unicode.Scalar]
+        var at = 0
+
+        var atEnd: Bool { at == source.count }
+        private var next: Unicode.Scalar? { at < source.count ? source[at] : nil }
+
+        private mutating func take(_ text: String) -> Bool {
+            let wanted = Array(text.unicodeScalars)
+            guard at + wanted.count <= source.count, Array(source[at..<(at + wanted.count)]) == wanted else { return false }
+            at += wanted.count
+            return true
+        }
+
+        mutating func alternation() -> Node? {
+            var options: [Node] = []
+            repeat {
+                guard let option = sequence() else { return nil }
+                options.append(option)
+            } while take("|")
+            return options.count == 1 ? options[0] : .either(options.map { Option(starts: NamePattern.starts(of: $0), node: $0) })
+        }
+
+        private mutating func sequence() -> Node? {
+            var nodes: [Node] = []
+            while let scalar = next, scalar != "|", scalar != ")" {
+                guard let piece = atom() else { return nil }
+                let repeats: (atLeast: Int, atMost: Int?)? =
+                    take("*") ? (0, nil) : take("+") ? (1, nil) : take("?") ? (0, 1) : nil
+                // A second quantifier (`x*?`, lazy) is not read.
+                if repeats != nil, let after = next, after == "*" || after == "+" || after == "?" { return nil }
+                if let repeats {
+                    // Only a single character is repeated: a literal, `\w` or `\s`.
+                    switch piece {
+                    case .text, .word, .space: nodes.append(.repeated(piece, atLeast: repeats.atLeast, atMost: repeats.atMost))
+                    default: return nil
+                    }
+                } else if case .text(let one) = piece, case .text(let run)? = nodes.last {
+                    // Literals in a row are one run.
+                    nodes[nodes.count - 1] = .text(run + one)
+                } else {
+                    nodes.append(piece)
+                }
+            }
+            return nodes.count == 1 ? nodes[0] : .sequence(nodes)
+        }
+
+        private mutating func atom() -> Node? {
+            if take("(") {
+                let inner: Node?
+                if take("?:") {
+                    inner = alternation()
+                } else if take("?<!") {
+                    // A lookbehind with no limit to what it takes is not read.
+                    inner = alternation().flatMap { behind in NamePattern.reach(behind).map { .notBehind(behind, reach: $0) } }
+                } else if take("?!") {
+                    inner = alternation().map(Node.notAhead)
+                } else if next == "?" {
+                    return nil                   // a group of another kind: (?=, (?<=, (?<name>
+                } else {
+                    inner = alternation()
+                }
+                guard let inner, take(")") else { return nil }
+                // A group that holds one run of literals is still a group: `(ab)c` and `(ab)?` are not `abc` and `ab?`.
+                if case .text = inner { return .sequence([inner]) }
+                return inner
+            }
+            if take("\\") {
+                guard let escaped = next else { return nil }
+                at += 1
+                switch escaped {
+                case "b": return .boundary
+                case "w": return .word
+                case "s": return .space
+                default: return nil
+                }
+            }
+            guard let scalar = next else { return nil }
+            // A lower-case letter, a digit or a space is itself. Anything else
+            // is a capital, which the lowered text never holds, or a sign of
+            // the syntax this does not read (`.`, `[`, `{`, `^`, `$`, `*`).
+            switch scalar.value {
+            case 0x61...0x7A, 0x30...0x39, 0x20:
+                at += 1
+                return .text([scalar])
+            default:
+                return nil
             }
         }
-        return String(out)
     }
-
-    /// The patterns of `nameGlyph`, compiled once. A pattern that did not
-    /// compile is left out (`TrackerGlyphTests` holds the count at ten).
-    static let namePatterns: [(regex: NSRegularExpression, glyph: GlyphName)] = nameGlyph.compactMap { entry in
-        (try? NSRegularExpression(pattern: icuPattern(entry.pattern), options: [])).map { ($0, entry.glyph) }
-    }
-
-    /// A JS pattern of `nameGlyph` as ICU reads the same thing.
-    ///
-    /// The JS patterns have no `u` flag, so `\b`, `\w` and `\s` are the
-    /// ASCII word characters and the JS whitespace set, where ICU's are
-    /// Unicode's ("é" is a word character to ICU and not to JS, and ICU's
-    /// `\s` has U+0085 and no U+FEFF). Each is written out. The pattern is
-    /// matched against a name lowered in ASCII (`glyph(forName:)`), so its
-    /// classes hold lower case alone.
-    static func icuPattern(_ js: String) -> String {
-        let word = "[a-z0-9_]"
-        // A word boundary: a word character on one side and not on the other.
-        let edge = "(?:(?<!\(word))(?=\(word))|(?<=\(word))(?!\(word)))"
-        return js.replacingOccurrences(of: #"\b"#, with: edge)
-            .replacingOccurrences(of: #"\w"#, with: word)
-            .replacingOccurrences(of: #"\s"#, with: whitespaceClass)
-    }
-
-    /// ECMAScript's whitespace (`JSText.isWhitespace`) as an ICU character
-    /// class, each code point by its number: tab to carriage return, the
-    /// space, the no-break space, U+1680, U+2000 to U+200A, the two line
-    /// separators, U+202F, U+205F, U+3000 and U+FEFF.
-    static let whitespaceClass: String = {
-        let ranges: [ClosedRange<UInt32>] = [
-            0x09...0x0D, 0x20...0x20, 0xA0...0xA0, 0x1680...0x1680, 0x2000...0x200A, 0x2028...0x2029, 0x202F...0x202F,
-            0x205F...0x205F, 0x3000...0x3000, 0xFEFF...0xFEFF,
-        ]
-        let point = { (value: UInt32) in "\\x{" + String(value, radix: 16) + "}" }
-        return "[" + ranges.map { $0.count == 1 ? point($0.lowerBound) : point($0.lowerBound) + "-" + point($0.upperBound) }.joined() + "]"
-    }()
 }

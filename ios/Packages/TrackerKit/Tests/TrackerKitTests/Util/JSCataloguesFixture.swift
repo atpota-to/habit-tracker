@@ -180,6 +180,7 @@ struct JSGlyphsFixture: Decodable {
     var parts: [Parts]
     var picker: Picker
     var forName: [ForName]
+    var patterns: Patterns
     var trackers: [Tracker]
     var fixtures: [Fixture]
     var drafts: [Draft]
@@ -192,6 +193,10 @@ struct JSGlyphsFixture: Decodable {
     struct Picker: Decodable { var answered: [[String]]; var none: Int }
 
     struct ForName: Decodable { var none: Bool?; var name: String?; var r: String? }
+
+    /// `matches[i]` has a `1` or a `0` for each of `texts`: whether
+    /// `new RegExp(sources[i], 'i').test(text)`.
+    struct Patterns: Decodable { var sources: [String]; var texts: [String]; var matches: [String] }
 
     /// `t` is `{ substrate?, kind?, value? }`, or missing for no tracker.
     struct Tracker: Decodable { var t: JSONValue?; var kind: String?; var r: String }

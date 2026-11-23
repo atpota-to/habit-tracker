@@ -5,9 +5,10 @@ import Foundation
 // found and cleared by date; every other substrate appends entries, found
 // and deleted by record key.
 
-// MOVE(2k): belongs in Util/Trackers/TrackerPage.swift, with `historyItems`,
-// which builds it (05 §2.5.6). Declared here until then because an
-// `EditTarget` can carry the line the caller has.
+// MOVE(2k2): belongs in Util/Trackers/TrackerPage.swift, with `historyItems`,
+// which builds it (05 §2.5.6; unit 2k2 builds the rest of that file).
+// Declared here until then because an `EditTarget` can carry the line the
+// caller has.
 /// One line of a tracker's history: the entry, its day in words, the
 /// clock time the line shows (`time`) and the one that tells two entries of
 /// a day apart (`at`), its reading, title and text, and `Imported` or
@@ -102,6 +103,11 @@ public enum EntryActions {
     /// How long the toast that offers Undo stays: the JS's 6000 ms.
     public static let undoTTL: Duration = .milliseconds(6000)
 
+    /// How long the toast with no Undo stays. The JS hands that toast no
+    /// time, and `pushToast` then gives it its own: 3500 ms
+    /// (state/toastStore.js), which is `ToastCenter.push`'s default too.
+    public static let plainTTL: Duration = .milliseconds(3500)
+
     /// editTargetFor: where editing an entry happens.
     ///
     /// A project step opens its tracker. A number entry edits its day (the
@@ -168,9 +174,11 @@ public enum EntryActions {
     /// `confirm` it is refused: false, nothing called, no toast.
     ///
     /// `toast` gets the words, the tone, how long the toast stays and its
-    /// action. Without photos that is "Entry deleted" for `undoTTL` with
-    /// Undo; with photos the words alone. A nil time is the JS passing
-    /// none: the toast's usual life, not a toast that stays.
+    /// action, as `ToastCenter.push` takes them (00 §3.12), so the closure
+    /// can hand all four straight on. Without photos that is "Entry
+    /// deleted" for `undoTTL` with Undo; with photos the words alone, for
+    /// `plainTTL`. The time is never nil: to `ToastCenter.push` a nil time
+    /// is a toast that stays, and neither of these does.
     @MainActor
     public static func deleteEntry(_ tracker: TrackerRef?, _ entry: EntryRef?, actions: some EntryDeleteActions,
                                    toast: (@MainActor (String, ToastKind, Duration?, ToastAction?) -> Void)? = nil,
@@ -195,7 +203,7 @@ public enum EntryActions {
         }
         if let toast {
             if photos > 0 {
-                toast(deletedWords(photos: photos), .info, nil, nil)
+                toast(deletedWords(photos: photos), .info, plainTTL, nil)
             } else {
                 toast(deletedWords(), .info, undoTTL, ToastAction(label: "Undo") {
                     Task { await actions.restoreEntry(tracker, entry) }

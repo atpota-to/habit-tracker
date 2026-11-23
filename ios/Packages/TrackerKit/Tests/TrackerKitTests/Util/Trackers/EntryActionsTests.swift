@@ -209,7 +209,10 @@ import TrackerKit
         #expect(store.calls.last == ["deleteRow", "entry r1"])
         #expect(toasts.said.last?.text == "Entry and its 2 photos deleted")
         #expect(toasts.said.last?.kind == .info)
-        #expect(toasts.said.last?.ttl == nil)
+        // The JS hands this toast no time and `pushToast` gives it its own 3500 ms. The port hands that time
+        // on: to `ToastCenter.push` (00 §3.12) a nil time is a toast that stays, and this one goes.
+        #expect(toasts.said.last?.ttl == .milliseconds(3500))
+        #expect(toasts.said.last?.ttl == EntryActions.plainTTL)
         #expect(toasts.said.last?.action == nil)
 
         // No photos: no question, and Undo as before.
@@ -290,15 +293,28 @@ import TrackerKit
             mismatches.check(got, row.r, "\(what): result")
             mismatches.check(store.calls, row.calls, "\(what): calls")
             mismatches.check(asked.photos, row.asked, "\(what): asked")
+            // The time handed on is the JS's `ttl`, and where the JS handed none, the time the web's toast store
+            // then keeps the toast up (`stays`). No toast is handed nil, which would be one that stays.
             let said = toasts.said.map { toast in
-                JSEntriesFixture.Delete.Toast(text: toast.text, kind: toast.kind.rawValue, ttl: toast.ttl.map { Int($0 / .milliseconds(1)) },
-                                              undo: toast.action?.label)
+                JSEntriesFixture.Delete.Said(text: toast.text, kind: toast.kind.rawValue, ttl: toast.ttl.map { Int($0 / .milliseconds(1)) },
+                                             undo: toast.action?.label)
             }
-            mismatches.check(said, row.toasts, "\(what): toasts")
+            let wanted = row.toasts.map { JSEntriesFixture.Delete.Said(text: $0.text, kind: $0.kind, ttl: $0.ttl ?? $0.stays, undo: $0.undo) }
+            mismatches.check(said, wanted, "\(what): toasts")
+            // The web's own life for the toast: its default with no `ttl`, and no less than an action needs.
+            for toast in row.toasts {
+                mismatches.check(toast.stays >= (toast.ttl ?? toast.stays), true, "\(what): the web keeps the toast up at least as long as it was asked to")
+                if toast.ttl == nil { mismatches.check(toast.stays, Int(EntryActions.plainTTL / .milliseconds(1)), "\(what): plainTTL is pushToast's default") }
+                if toast.undo != nil { mismatches.check(toast.ttl, Int(EntryActions.undoTTL / .milliseconds(1)), "\(what): undoTTL") }
+            }
             // Every call is about the tracker and the entry it was handed.
             mismatches.check(store.trackers.allSatisfy { $0 == tracker }, true, "\(what): the tracker")
             mismatches.check(store.entries.allSatisfy { $0 == entry }, true, "\(what): the entry")
         }
         mismatches.report("deleteEntry")
+        // Both kinds of toast are among the rows: one with Undo, one with the words alone.
+        let all = fixture.deletes.flatMap(\.toasts)
+        #expect(all.contains { $0.undo != nil && $0.ttl != nil })
+        #expect(all.contains { $0.undo == nil && $0.ttl == nil })
     }
 }

@@ -384,7 +384,13 @@ struct JSEntriesFixture: Decodable {
         var toasts: [Toast]
         var asked: Int?
 
-        struct Toast: Decodable, Equatable { var text: String; var kind: String; var ttl: Int?; var undo: String? }
+        /// A toast as the JS asked for it: `ttl` is left out where it handed
+        /// none, and `stays` is how long state/toastStore.js#pushToast keeps
+        /// a toast handed those arguments, both in milliseconds.
+        struct Toast: Decodable { var text: String; var kind: String; var ttl: Int?; var undo: String?; var stays: Int }
+
+        /// A toast as the port asks for it, with the time it hands on.
+        struct Said: Equatable { var text: String; var kind: String; var ttl: Int?; var undo: String? }
     }
 }
 

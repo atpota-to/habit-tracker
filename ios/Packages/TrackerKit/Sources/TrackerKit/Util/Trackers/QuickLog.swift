@@ -85,13 +85,21 @@ public enum QuickLog {
     // MARK: Queries
 
     /// referencedUris: every tracker URI in the arrangement, at the top or
-    /// in a folder.
-    public static func referencedUris(_ items: [QuickLogItem]) -> Set<String> {
-        var uris: Set<String> = []
+    /// in a folder, each once, in the order it first comes.
+    ///
+    /// The JS answers with a `Set`, which tells two URIs apart by their
+    /// code units and lists them in that order. A `Set<String>` would call
+    /// two spellings of one character the same URI, so this is the list.
+    public static func referencedUris(_ items: [QuickLogItem]) -> [String] {
+        var seen: Set<OrderedJSON.ExactKey> = []
+        var uris: [String] = []
+        func add(_ uri: String?) {
+            if let uri, seen.insert(OrderedJSON.ExactKey(uri)).inserted { uris.append(uri) }
+        }
         for item in items {
             switch item {
-            case .folder(let folder): for child in children(of: folder) { if let uri = child.uri { uris.insert(uri) } }
-            case .tracker(let tracker): if let uri = tracker.uri { uris.insert(uri) }
+            case .folder(let folder): for child in children(of: folder) { add(child.uri) }
+            case .tracker(let tracker): add(tracker.uri)
             }
         }
         return uris
@@ -186,8 +194,11 @@ public enum QuickLog {
         items.map { item in
             guard case .folder(let folder) = item, isFolder(folder, folderId) else { return item }
             let kids = children(of: folder)
-            let moved = moveIndex(kids, from, to)
-            return moved == kids ? item : .folder(with(folder, children: moved))
+            // `next === kids`: no move was made. Asked of the places and not
+            // of the lists, which Swift would call equal after a move that
+            // swapped two spellings of one URI.
+            guard from != to, kids.indices.contains(from), kids.indices.contains(to) else { return item }
+            return .folder(with(folder, children: moveIndex(kids, from, to)))
         }
     }
 

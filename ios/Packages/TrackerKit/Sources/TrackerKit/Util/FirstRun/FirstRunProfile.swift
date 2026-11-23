@@ -46,15 +46,27 @@ public enum FirstRunProfile {
         }
     }
 
-    /// isRecordNotFound: the PDS's "no such record", from what an error
-    /// carries. The name `RecordNotFound` as the error's `code` (through the
-    /// BFF) or its `error` (from a PDS, where it comes with a 400), a 404,
-    /// or a message that says "could not locate record" in any case.
+    /// isRecordNotFound: the PDS's "no such record", from the four keys
+    /// the JS reads of an error. The name `RecordNotFound` as the error's
+    /// `code` (through the BFF) or its `error` (from a PDS, where it comes
+    /// with a 400), a 404, or a message that says "could not locate record"
+    /// in any case. `isRecordNotFound(_:)` reads them off 03's error types.
     public static func isRecordNotFound(code: String? = nil, error: String? = nil, status: Int? = nil, message: String? = nil) -> Bool {
         if let code, JSText.utf8Equal(code, "RecordNotFound") { return true }
         if let error, JSText.utf8Equal(error, "RecordNotFound") { return true }
         if status == 404 { return true }
         return containsIgnoringASCIICase(message ?? "", "could not locate record")
+    }
+
+    /// isRecordNotFound, of what a read threw. An `XRPCError` (a read
+    /// through the backend) is read by its code, status and message, and an
+    /// `HTTPStatusError` (a public host) by its status and message, as the
+    /// JS reads those keys of whatever it caught. Any other error (no
+    /// connection, a timeout) names no record: the read failed.
+    public static func isRecordNotFound(_ error: any Error) -> Bool {
+        if let error = error as? XRPCError { return isRecordNotFound(code: error.code, status: error.status, message: error.message) }
+        if let error = error as? HTTPStatusError { return isRecordNotFound(status: error.status, message: error.message) }
+        return false
     }
 
     /// inviterName: who invited you, in words. Their display name, else

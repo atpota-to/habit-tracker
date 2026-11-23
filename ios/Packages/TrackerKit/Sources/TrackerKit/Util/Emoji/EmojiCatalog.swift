@@ -68,13 +68,18 @@ public enum EmojiCatalog {
     // MARK: Loading
 
     /// The resource, read once. A bundle without it, or with a file that is
-    /// not the generator's, gives an empty catalogue: the picker shows
-    /// nothing and nothing traps. `EmojiSearchTests` holds the counts, so a
-    /// build that lost the file fails there.
+    /// not the generator's, gives an empty catalogue: in a release build
+    /// the picker shows nothing and nothing traps. A debug build stops
+    /// there, so a target that was built without the file (the app, the
+    /// widgets) says so the first time it is run, and not by an empty
+    /// picker. `EmojiSearchTests` holds the counts for the package itself.
     private static let loaded: (categories: [EmojiCategory], suggested: [String]) = {
         guard let url = TrackerKitResource.emojis.url, let data = try? Data(contentsOf: url),
               let root = (try? TrackerJSON.decode(data))?.objectValue
-        else { return ([], []) }
+        else {
+            assertionFailure("TrackerKit's bundle has no emojis.json it can read: run node ios/Tools/export-trackerkit-data.mjs and build again")
+            return ([], [])
+        }
         let categories = (root["categories"]?.arrayValue ?? []).compactMap { value -> EmojiCategory? in
             guard let category = value.objectValue, let id = category["id"]?.stringValue else { return nil }
             // Each entry is `[emoji, "space separated keywords"]`.

@@ -39,6 +39,16 @@ import TrackerKit
         #expect(!FirstRunProfile.isRecordNotFound(message: "Failed to fetch"))
         #expect(!FirstRunProfile.isRecordNotFound())
         #expect(FirstRunProfile.isRecordNotFound(status: 404))
+        // The same three as the errors 03 throws: what the probe catches.
+        #expect(FirstRunProfile.isRecordNotFound(XRPCError(status: 400, code: "RecordNotFound", message: "Could not locate record")))
+        #expect(!FirstRunProfile.isRecordNotFound(XRPCError(status: 502, code: nil, message: "Proxy call failed (502)")))
+        #expect(!FirstRunProfile.isRecordNotFound(XRPCError(status: nil, code: nil, message: "Failed to fetch")))
+        #expect(!FirstRunProfile.isRecordNotFound(XRPCError.notAuthenticated))
+        #expect(FirstRunProfile.isRecordNotFound(HTTPStatusError(status: 404, message: "HTTP 404")))
+        #expect(FirstRunProfile.isRecordNotFound(HTTPStatusError(status: 400, message: "Could not locate record: at://did:plc:a/app.bsky.actor.profile/self")))
+        #expect(!FirstRunProfile.isRecordNotFound(HTTPStatusError(status: 500, message: "HTTP 500")))
+        // An error that is neither names no record: a failed read.
+        #expect(!FirstRunProfile.isRecordNotFound(CancellationError()))
         #expect(ProfileProbe.Status.allCases.map(\.rawValue) == ["found", "absent", "failed"])
         #expect(ProfileProbe(status: .found, record: ["displayName": "Alex"]).record == ["displayName": "Alex"])
         #expect(ProfileProbe(status: .absent).record == nil)
@@ -51,7 +61,14 @@ import TrackerKit
         var mismatches = Mismatches()
         for (index, row) in fixture.notFound.enumerated() {
             let got = FirstRunProfile.isRecordNotFound(code: row.e?.code, error: row.e?.error, status: row.e?.status, message: row.e?.message)
-            mismatches.check(got, row.r, "isRecordNotFound row \(index) (\(row.e?.code ?? "-"), \(row.e?.error ?? "-"), \(row.e?.status.map(String.init) ?? "-"), \(row.e?.message ?? "-"))")
+            let what = "isRecordNotFound row \(index) (\(row.e?.code ?? "-"), \(row.e?.error ?? "-"), \(row.e?.status.map(String.init) ?? "-"), \(row.e?.message ?? "-"))"
+            mismatches.check(got, row.r, what)
+            // An error with no `error` key is one 03's `XRPCError` can hold: read off it, and by 03's own rule, the answer is the JS's.
+            if row.e?.error == nil {
+                let thrown = XRPCError(status: row.e?.status, code: row.e?.code, message: row.e?.message ?? "")
+                mismatches.check(FirstRunProfile.isRecordNotFound(thrown), row.r, "\(what), as an XRPCError")
+                mismatches.check(thrown.isRecordNotFound, row.r, "\(what), by XRPCError.isRecordNotFound")
+            }
         }
         for (index, row) in fixture.inviters.enumerated() {
             let what = "row \(index) (ref \(row.ref?.ref.map { "\"\($0)\"" } ?? "nil"), name \(row.profile?.displayName.map { "\"\($0)\"" } ?? "nil"), handle \(row.profile?.handle.map { "\"\($0)\"" } ?? "nil"))"

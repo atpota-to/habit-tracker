@@ -155,8 +155,16 @@ value inherits or a character of a string (marked `beyond` in `paths`), since
 `Connections.getByPath` reads keys, items and `length` alone. A day whose
 derived figure no record can store is listed under `left`. `quicklog.js`
 names a new folder with `generateRkey()`, which reads the clock: the rows
-write those ids `new0`, `new1`, in the order they were made. `deleteEntry` is
-handed store calls, a toast and a confirm that record what they were told.
+write those ids `new0`, `new1`, in the order they were made. Its last five
+arrangements name URIs that differ only in how one character is spelled,
+written with escapes so that nothing which normalizes the module's text can
+turn one spelling into the other; a larger run draws from one such pair
+too. `deleteEntry` is handed store calls, a toast and a confirm that record
+what they were told, and each toast is then handed to
+`state/toastStore.js#pushToast` itself, with `setTimeout` stood in for while
+it runs, to read how long the web keeps it up; the module stops if
+`deleteEntry` shows a toast that stays, which the port has no way to ask
+for.
 The landing's week is compared by a digest (SHA-256 of its JSON with every
 object's keys sorted), so hundreds of moments cost a line each. It exports
 `build(name, { load, fail, times, seed })` and `zoneOf(name)` for a
@@ -174,7 +182,10 @@ target that is no number is NaN in the JS, which JSON cannot hold; the row
 says `nanTarget` and leaves the key out. For the glyphs it gathers the
 preview's trackers the way `scripts/check-glyphs.mjs` does (every variant of
 the account, its space, the people around it) and stops if a check-in card's
-kind changes a tracker's glyph. It exports
+kind changes a tracker's glyph, or if a name pattern has another flag than
+`i`. The `patterns` rows are not `trackerGlyph.js`'s: they are small
+patterns in the syntax its ten are written with, each run by the engine
+against a list of texts, to hold the port's own matcher to V8. It exports
 `build(name, { load, fail, times, seed })` for a comparison too large to
 commit (`JSCataloguesFixture.swift` says how the suites read one).
 

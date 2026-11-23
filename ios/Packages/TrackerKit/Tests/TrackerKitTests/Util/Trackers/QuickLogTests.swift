@@ -22,6 +22,13 @@ import TrackerKit
         .array(items.map(\.json))
     }
 
+    /// A JSON value as the text it is written as, keys sorted. `JSONValue`'s
+    /// `==` is Swift's, which calls two spellings of one character the same
+    /// string; the JS tells them apart, and so does this.
+    static func written(_ value: JSONValue) -> String {
+        (try? TrackerJSON.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "not JSON: \(value)"
+    }
+
     static func tracker(_ substrate: Substrate, _ value: JSONObject) -> TrackerRef {
         TrackerRef(uri: "at://did:plc:test/\(substrate.collection.nsid)/t", rkey: "t", collection: substrate.collection.nsid, value: value)
     }
@@ -76,6 +83,46 @@ import TrackerKit
         #expect(QuickLog.findTap(Self.n.items, "b") == nil)
         #expect(["a", "b", "d", "z"].map { QuickLog.mode(for: Self.n, $0) } == [.square, .full, .off, .full])
         #expect(QuickLogMode.allCases.map(\.rawValue) == ["off", "full", "square"])
+    }
+
+    /// A URI is its code units, as in the JS (`===`, a `Set`): "é" typed as
+    /// one code point and as "e" with a combining acute are two trackers.
+    /// Run in Node: `referencedUris(items).size` is 2, and `resolveLayout`
+    /// with only the second live is its one row, not that row and a second,
+    /// trailing one.
+    @Test func twoSpellingsOfOneCharacterAreTwoUris() {
+        let (composed, decomposed) = ("at://d/c/\u{E9}", "at://d/c/e\u{301}")
+        #expect(composed == decomposed)                      // Swift's ==
+        let state = QuickLog.normalize(["items": [["uri": .string(composed), "size": "square"], ["uri": .string(decomposed)]]]) { "unused" }
+        let live = { (uri: String) in TrackerRef(uri: uri, rkey: "r", collection: TrackerCollection.number.nsid, value: [:]) }
+        func uris(_ items: [QuickLogItem]) -> [[UInt8]] { items.map { Array(($0.json.objectValue?["uri"]?.stringValue ?? "").utf8) } }
+
+        #expect(QuickLog.referencedUris(state.items).map { Array($0.utf8) } == [Array(composed.utf8), Array(decomposed.utf8)])
+        #expect(uris(QuickLog.resolveLayout(state, active: [live(decomposed)])) == [Array(decomposed.utf8)])
+        #expect(uris(QuickLog.resolveLayout(state, active: [live(composed)])) == [Array(composed.utf8)])
+        #expect(uris(QuickLog.resolveLayout(state, active: [live(decomposed), live(composed)])) == [Array(composed.utf8), Array(decomposed.utf8)])
+        // One spelling arranged and the other not: the other follows as a row of its own.
+        let one = QuickLogState(items: [state.items[0]], removed: [])
+        #expect(uris(QuickLog.resolveLayout(one, active: [live(decomposed), live(composed)])) == [Array(composed.utf8), Array(decomposed.utf8)])
+        // Removed in one spelling, live in the other: still shown.
+        #expect(uris(QuickLog.resolveLayout(QuickLogState(removed: [composed]), active: [live(decomposed)])) == [Array(decomposed.utf8)])
+        #expect(QuickLog.resolveLayout(QuickLogState(removed: [composed]), active: [live(composed)]).isEmpty)
+        // The same URI twice is listed once, where it first comes.
+        let twice = QuickLog.normalize(["items": [["uri": "b"], ["type": "folder", "id": "f", "items": [["uri": "a"], ["uri": "b"]]], ["uri": "a"]]]) { "unused" }
+        #expect(QuickLog.referencedUris(twice.items) == ["b", "a"])
+
+        // A move inside a folder that swaps the two spellings is a move: the JS puts the second first.
+        let twins = QuickLog.normalize(["items": [["type": "folder", "id": "h", "name": "Twins", "items": [["uri": .string(composed)], ["uri": .string(decomposed)]]]]]) { "unused" }
+        func children(_ items: [QuickLogItem]) -> [[UInt8]] {
+            (items.first?.json.objectValue?["items"]?.arrayValue ?? []).map { Array(($0.objectValue?["uri"]?.stringValue ?? "").utf8) }
+        }
+        #expect(children(twins.items) == [Array(composed.utf8), Array(decomposed.utf8)])
+        #expect(children(QuickLog.moveChildTo(twins.items, folderId: "h", from: 0, to: 1)) == [Array(decomposed.utf8), Array(composed.utf8)])
+        #expect(children(QuickLog.moveChildTo(twins.items, folderId: "h", from: 1, to: 0)) == [Array(decomposed.utf8), Array(composed.utf8)])
+        // No move: equal places, or one out of range.
+        #expect(children(QuickLog.moveChildTo(twins.items, folderId: "h", from: 1, to: 1)) == [Array(composed.utf8), Array(decomposed.utf8)])
+        #expect(children(QuickLog.moveChildTo(twins.items, folderId: "h", from: 0, to: 2)) == [Array(composed.utf8), Array(decomposed.utf8)])
+        #expect(children(QuickLog.moveTopTo(twins.items + twins.items, from: 0, to: 1)).count == 2)
     }
 
     @Test func resolvingAgainstTheLiveTrackers() {
@@ -142,8 +189,8 @@ import TrackerKit
             let counter = Counter()
             let got = QuickLog.normalize(row.raw, newId: counter.next)
             let what = "normalizeQuickLog row \(index): \(row.raw.map { "\($0)" } ?? "nil")"
-            mismatches.check(Self.json(got.items), .array(row.r.items), "\(what): items")
-            mismatches.check(got.removed, row.r.removed, "\(what): removed")
+            mismatches.checkText(Self.written(Self.json(got.items)), Self.written(.array(row.r.items)), "\(what): items")
+            mismatches.checkText(Self.written(.array(got.removed.map(JSONValue.string))), Self.written(.array(row.r.removed.map(JSONValue.string))), "\(what): removed")
             // What it returns is well-formed: normalizing it again changes nothing.
             mismatches.check(QuickLog.normalize(["items": Self.json(got.items), "removed": .array(got.removed.map(JSONValue.string))]) { "again" }, got,
                              "\(what): normalized twice")
@@ -164,41 +211,44 @@ import TrackerKit
             let uri = op.uri ?? ""
             switch op.op {
             case "referenced":
-                mismatches.check(QuickLog.referencedUris(items).sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }, op.r.arrayValue?.compactMap(\.stringValue) ?? [], what)
+                mismatches.checkText(Self.written(.array(QuickLog.referencedUris(items).map(JSONValue.string))), Self.written(op.r), what)
             case "find":
                 let want = op.r.objectValue ?? [:]
                 mismatches.check(QuickLog.findItemSize(items, uri)?.rawValue, want["size"]?.stringValue, "\(what): size of \(uri)")
-                mismatches.check(QuickLog.findTap(items, uri), want["tap"]?.stringValue, "\(what): tap of \(uri)")
+                mismatches.checkText(QuickLog.findTap(items, uri), want["tap"]?.stringValue, "\(what): tap of \(uri)")
                 mismatches.check(QuickLog.mode(for: state, uri).rawValue, want["mode"]?.stringValue ?? "", "\(what): mode of \(uri)")
             case "strip":
-                mismatches.check(Self.json(QuickLog.stripUri(items, uri)), op.r, "\(what) \(uri)")
+                mismatches.checkText(Self.written(Self.json(QuickLog.stripUri(items, uri))), Self.written(op.r), "\(what) \(uri)")
             case "setSize":
                 let size = try #require(op.size.flatMap(QuickLogSize.init(rawValue:)))
-                mismatches.check(Self.json(QuickLog.setUriSize(items, uri, size)), op.r, "\(what) \(uri) \(size)")
+                mismatches.checkText(Self.written(Self.json(QuickLog.setUriSize(items, uri, size))), Self.written(op.r), "\(what) \(uri) \(size)")
             case "setTap":
-                mismatches.check(Self.json(QuickLog.setTap(items, uri, op.tap)), op.r, "\(what) \(uri) \(op.tap ?? "nil")")
+                mismatches.checkText(Self.written(Self.json(QuickLog.setTap(items, uri, op.tap))), Self.written(op.r), "\(what) \(uri) \(op.tap ?? "nil")")
             case "assign":
-                mismatches.check(Self.json(QuickLog.assignFolder(items, uri: uri, folderId: op.folderId)), op.r, "\(what) \(uri) → \(op.folderId ?? "nil")")
+                mismatches.checkText(Self.written(Self.json(QuickLog.assignFolder(items, uri: uri, folderId: op.folderId))), Self.written(op.r),
+                                     "\(what) \(uri) → \(op.folderId ?? "nil")")
             case "mode":
                 let mode = try #require(op.mode.flatMap(QuickLogMode.init(rawValue:)))
                 let got = QuickLog.applyMode(state, uri: uri, mode: mode)
-                mismatches.check(["items": Self.json(got.items), "removed": .array(got.removed.map(JSONValue.string))], op.r, "\(what) \(uri) \(mode)")
+                mismatches.checkText(Self.written(["items": Self.json(got.items), "removed": .array(got.removed.map(JSONValue.string))]), Self.written(op.r),
+                                     "\(what) \(uri) \(mode)")
             case "resolve":
                 let active = (op.active ?? []).map { TrackerRef(uri: $0, rkey: $0, collection: TrackerCollection.number.nsid, value: ["name": .string($0)]) }
-                mismatches.check(Self.json(QuickLog.resolveLayout(state, active: active)), op.r, "\(what) \(op.active ?? [])")
+                mismatches.checkText(Self.written(Self.json(QuickLog.resolveLayout(state, active: active))), Self.written(op.r), "\(what) \(op.active ?? [])")
             case "moveTop":
-                mismatches.check(Self.json(QuickLog.moveTopTo(items, from: try #require(op.from), to: try #require(op.to))), op.r, what)
+                mismatches.checkText(Self.written(Self.json(QuickLog.moveTopTo(items, from: try #require(op.from), to: try #require(op.to)))), Self.written(op.r), what)
             case "moveChild":
-                mismatches.check(Self.json(QuickLog.moveChildTo(items, folderId: try #require(op.folderId), from: try #require(op.from), to: try #require(op.to))), op.r,
-                                 "\(what) in \(op.folderId ?? "")")
+                let moved = QuickLog.moveChildTo(items, folderId: try #require(op.folderId), from: try #require(op.from), to: try #require(op.to))
+                mismatches.checkText(Self.written(Self.json(moved)), Self.written(op.r), "\(what) in \(op.folderId ?? "")")
             case "ungroup":
-                mismatches.check(Self.json(QuickLog.ungroupFolder(items, folderId: try #require(op.folderId))), op.r, "\(what) \(op.folderId ?? "")")
+                mismatches.checkText(Self.written(Self.json(QuickLog.ungroupFolder(items, folderId: try #require(op.folderId)))), Self.written(op.r),
+                                     "\(what) \(op.folderId ?? "")")
             case "update":
-                mismatches.check(Self.json(QuickLog.updateFolder(items, folderId: try #require(op.folderId), name: op.name, icon: op.icon)), op.r,
-                                 "\(what) \(op.folderId ?? "")")
+                let updated = QuickLog.updateFolder(items, folderId: try #require(op.folderId), name: op.name, icon: op.icon)
+                mismatches.checkText(Self.written(Self.json(updated)), Self.written(op.r), "\(what) \(op.folderId ?? "")")
             case "addFolder":
                 let added = QuickLog.addFolder(items, name: op.name) { "new0" }
-                mismatches.check(Self.json(added.items), op.r, "\(what) \(op.name ?? "nil")")
+                mismatches.checkText(Self.written(Self.json(added.items)), Self.written(op.r), "\(what) \(op.name ?? "nil")")
                 mismatches.check(added.id, "new0", "\(what): id")
             default:
                 Issue.record("js-leaves-quicklog.json has an op this suite does not run: \(op.op)")

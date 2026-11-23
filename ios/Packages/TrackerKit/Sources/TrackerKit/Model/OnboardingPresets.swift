@@ -306,14 +306,20 @@ public enum OnboardingPresets {
     // MARK: Loading
 
     /// The resource, read once. A bundle without it, or with a file that is
-    /// not the generator's, gives an empty catalogue: first run offers
-    /// nothing from it and nothing traps. `OnboardingPresetsTests` holds
-    /// the counts, so a build that lost the file fails there.
+    /// not the generator's, gives an empty catalogue: in a release build
+    /// first run offers nothing from it and nothing traps. A debug build
+    /// stops there, so a target that was built without the file (the app,
+    /// the widgets) says so the first time it is run, and not by five of
+    /// first run's chips going missing. `OnboardingPresetsTests` holds the
+    /// counts for the package itself.
     private static let loaded: (presets: [OnboardingPreset], personas: [Persona], essentials: Persona) = {
         let none = Persona(id: "essentials", label: "", emoji: "", blurb: "", presetIds: [])
         guard let url = TrackerKitResource.onboardingPresets.url, let data = try? Data(contentsOf: url),
               let root = (try? TrackerJSON.decode(data))?.objectValue
-        else { return ([], [], none) }
+        else {
+            assertionFailure("TrackerKit's bundle has no onboarding-presets.json it can read: run node ios/Tools/export-trackerkit-data.mjs and build again")
+            return ([], [], none)
+        }
         // A JSON object's keys have no order once read: `order` is the JS's.
         let byId = root["presets"]?.objectValue ?? [:]
         let presets = (root["order"]?.arrayValue ?? []).compactMap { id -> OnboardingPreset? in

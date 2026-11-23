@@ -69,22 +69,6 @@ public struct SyntheticEntry: Sendable, Hashable {
     }
 }
 
-// MOVE(K3.2): belongs in Services/ConnectionService.swift (00 §3.7), which
-// builds it. Declared here until then because `summarizePreview` reads it.
-/// What a connection preview read: how many records, the per-day entries
-/// they come to, and whether the read stopped at its page limit.
-public struct ConnectionPreview: Sendable, Hashable {
-    public var records: Int
-    public var entries: [SyntheticEntry]
-    public var capped: Bool
-
-    public init(records: Int, entries: [SyntheticEntry], capped: Bool) {
-        self.records = records
-        self.entries = entries
-        self.capped = capped
-    }
-}
-
 /// `summarizePreview`'s answer: the preview, with the days that have a
 /// value, the real (unscaled) total, and how many of those days fall before
 /// the connection's window and so arrive only through an import.
@@ -593,28 +577,5 @@ public enum Connections {
     private static func preview(_ value: OrderedJSON) -> String {
         let text = value == .null ? "" : jsString(value.json)
         return JSText.utf16Count(text) > 40 ? JSText.utf16Prefix(text, 39) + "\u{2026}" : text
-    }
-}
-
-// MOVE(Util/Core): belongs in Util/Core/JSText.swift, beside `utf8Equal`.
-// Kept here, internal, so that this unit does not edit a file other lanes
-// are adding to; `TrackerList.matchesQuery` uses it too.
-extension JSText {
-    /// `s.includes(needle)`: is `needle` in `s`, code unit for code unit?
-    /// Swift's own `contains` goes by character, where `"é"` holds no `"e"`
-    /// however it is typed and `"e"` + U+0301 equals `"é"`. The empty string
-    /// is in every string.
-    static func includes(_ s: String, _ needle: String) -> Bool {
-        let pin = Array(needle.utf8)
-        guard let first = pin.first else { return true }
-        let hay = Array(s.utf8)
-        guard hay.count >= pin.count else { return false }
-        // UTF-8 starts every character on a byte no other position can
-        // hold, so a match of bytes is a match of whole characters, as a
-        // match of UTF-16 units is.
-        for start in 0...(hay.count - pin.count) where hay[start] == first {
-            if hay[start..<(start + pin.count)].elementsEqual(pin) { return true }
-        }
-        return false
     }
 }

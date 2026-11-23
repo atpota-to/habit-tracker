@@ -479,18 +479,4 @@ import Testing
         let huge = Array(repeating: SyntheticEntry(date: "2026-10-01", value: .max), count: 3)
         #expect(Connections.summarizeEntries(huge).total == 3 * Double(Int.max))
     }
-
-    @Test func includesGoesByCodeUnit() {
-        #expect(JSText.includes("abc", ""))
-        #expect(JSText.includes("", ""))
-        #expect(!JSText.includes("", "a"))
-        #expect(JSText.includes("Live at Leeds", "Live"))
-        #expect(!JSText.includes("Live at Leeds", "live"))
-        #expect(JSText.includes("e\u{301}", "e"))            // Swift's `contains` says no: it goes by character
-        #expect(!JSText.includes("\u{E9}", "e"))
-        #expect(!JSText.includes("\u{E9}", "e\u{301}"))       // and yes here: the two spell one character
-        #expect(JSText.includes("a😀b", "😀b"))
-        #expect(JSText.includes("aaab", "aab"))
-        #expect(!JSText.includes("ab", "abc"))
-    }
 }

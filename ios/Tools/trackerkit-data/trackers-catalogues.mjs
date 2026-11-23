@@ -510,6 +510,40 @@ async function glyphsFixture(load, fail, more = ONCE) {
   const forName = [{ none: true, r: G.glyphForName(null) }, ...names.map((name) => ({ name, r: G.glyphForName(name) }))]
   if (G.glyphForName(undefined) !== null) fail('trackerGlyph.js: an undefined name no longer reads as none')
 
+  /* -- the syntax of NAME_GLYPH -- */
+
+  // The port matches a name by hand: its `NamePattern` reads a pattern's own source, with nothing of ICU in it. These hold that
+  // matcher to V8 on the syntax it reads, in patterns smaller than the ten: every source against every text, with NAME_GLYPH's flag.
+  const PATTERN_SOURCES = [
+    'bed', '\\bbed', 'bed\\b', '\\bbed\\b', '\\b(run|runs|running)\\b', '\\b(?:run|runs|running)\\b', 'run|bed', '\\brun|bed\\b', '5k', '\\b10k\\b',
+    'jog\\w*', '\\bjog\\w*\\b', 'a\\w*b', 'a\\w+b', 'ab?c', 'ab*c', 'ab+c', 'a\\s*b', 'a\\s+b', 'a\\s?b', 'a b', 'a  b', '\\w', '\\s', '\\b', '\\b\\b', '\\w\\b\\w', 'x\\b y', '\\w\\s\\w', '\\s\\s',
+    '\\bcycl(?:e|es|ed|ing)\\b', '\\bcycl(e|es|ed|ing)', 'cycl(?:es|e)\\b', '(?:flower|raised|seed|veg\\w*) bed', '\\b(?:a|ab)(?:c|bcd)(?:d|)\\b', '(a|ab)(c|bcd)',
+    '(?<!a)b', '(?<!\\w)x', '(?<!\\s)x', '(?<!a|bc)d', '(?<!\\bsleep\\s)\\bcycle\\b', '(?<!sleep\\s?)cycle', '(?<!\\b(?:make|made) (?:the|my) )\\bbed\\b', '(?<!x)(?<!y)z', '(?<!(?<!a)b)c', '(?<!\\b)x',
+    'x(?!y)', 'x(?!\\s+y)', 'x(?!\\w)', '\\bcycle\\b(?!\\s+(?:track\\w*|day\\w*))', '(?!a)\\w', 'x(?!y(?!z))', '(?!\\b)x', 'a(?!b|c)\\w',
+    'a|', '|a', '', '()', '(?:)', '(a)(b)', '((a|b)c)d', 'a||b', '(|a)b', '(?<!)x', '(?!)x', 'x(?!)',
+  ]
+  const PATTERN_TEXTS = [
+    '', ' ', 'bed', 'Bed', 'BED', 'beds', 'a bed', 'bed_', '_bed', 'bed-time', 'b\u00e9d', 'the bed', 'make the bed', 'Made My Bed', 'make  the bed', 'remake the bed', 'made my bedtime', 'in bed', 'run', 'RUN', 'runs', 'running', 'brunch', 'run_club',
+    'run-club', 'Caf\u00e9run', '5k', '5K', '10k', '110k', '10km', 'a 10K!', 'jog', 'jogging', 'jogs!', 'ajog', 'jog_', 'ab', 'axxb', 'axb', 'a b', 'a  b', 'a\tb', 'a\nb', 'a\u00a0b', 'a\ufeffb', 'a\u0085b', 'a\u200bb', 'a\u3000b', 'abc',
+    'ac', 'abbc', 'abbbbc', 'xy', 'x y', 'x  y', 'x\ty', 'x', 'y', 'xz', 'xyz', 'ax', ' x', '_x', '\u00e9x', 'z', 'xz yz', 'az', 'c', 'bc', 'abc d', 'd', 'ad', 'bcd', 'abcd', 'cd', 'acd', 'abbcd',
+    'sleep cycle', 'Sleep Cycle', 'sleep  cycle', 'sleep\tcycle', 'sleep\u00a0cycle', 'sleepcycle', 'asleep cycle', 'cycle', 'cycles', 'cycled', 'cycling', 'cyclist', 'recycle', 'cycle_', 'cycle tracker', 'cycle day', 'cycle  days',
+    'cycle\u00a0day', 'cycle daily', 'cycle to work', 'cycle-day', 'flower bed', 'raised bed', 'veggie bed', 'veg bed', 'seed  bed', 'flower beds', 'sunflower bed',
+    '\u017fleep', 'wal\u212a', '\u212a', '\u0131', '\u0130', 'x\ud83d\ude00y', '\ud83d\ude00', 'a\ud83d\ude00b', '\u00e9', 'e\u0301x', 'w', '9', '_', '-', '\n', 'ww', 'w w', ' w ', '  ',
+  ]
+  for (const text of PATTERN_TEXTS) if (!text.isWellFormed()) fail(`${JSON.stringify(text)} is not well-formed UTF-16, so no Swift String holds it`)
+  if (new Set(PATTERN_SOURCES).size !== PATTERN_SOURCES.length || new Set(PATTERN_TEXTS).size !== PATTERN_TEXTS.length) fail('a pattern or a text of the syntax rows is there twice')
+  const patterns = {
+    sources: PATTERN_SOURCES,
+    texts: PATTERN_TEXTS,
+    // One line a source: '1' where `new RegExp(source, 'i').test(text)`, text by text.
+    matches: PATTERN_SOURCES.map((source) => {
+      const re = new RegExp(source, 'i')
+      return PATTERN_TEXTS.map((text) => (re.test(text) ? '1' : '0')).join('')
+    }),
+  }
+  // Each of the ten is written with that syntax alone, and with the flag the rows are made with.
+  for (const [re] of G.NAME_GLYPH) if (re.flags !== 'i') fail(`trackerGlyph.js: a name pattern has the flags "${re.flags}"; the port matches with "i" alone`)
+
   /* -- glyphNameFor -- */
 
   const CONNECTED = { collection: 'app.bsky.feed.post', metric: 'count' }
@@ -674,7 +708,7 @@ async function glyphsFixture(load, fail, more = ONCE) {
 
   return {
     about:
-      'utils/trackerGlyph.js. glyphs: TRACKER_GLYPHS. fallback: FALLBACK_GLYPH. emoji: EMOJI_GLYPH as [emoji, glyph] pairs, in order. names: NAME_GLYPH as [source, flags, glyph]. input, substrate: INPUT_GLYPH, SUBSTRATE_GLYPH. parts: emojiParts(icon) and glyphForEmoji(icon) (`glyph`), `none` being a null icon. picker: glyphForEmoji over every emoji of ALL_EMOJIS: `answered` as [emoji, glyph], and how many answer none. forName: glyphForName(name). trackers: glyphNameFor(t, { kind }), `t` as { substrate?, kind?, value? }: check-glyphs.mjs\'s cases in its order, then records whose keys are not text, connections of every kind, then draws. fixtures: every different tracker of the preview account (every variant), its space and the people around it, as check-glyphs gathers them: what the glyph rule reads of its value, `cardKind` (checkinFlow.js#cardKindFor), its glyph `r` and colorIdOf (`color`); the exporter stopped if a card kind changed a glyph. drafts: for what draftAsTracker reads of a draft (`draft`: substrate, name, icon, inputMethod, connection; `of` says where a real one came from), the tracker it makes (`subject`, null for none) and glyphNameFor(subject, { kind }). challenges: challengeAsTracker(v) (`subject`) and its glyph, null where there is no tracker.',
+      'utils/trackerGlyph.js. glyphs: TRACKER_GLYPHS. fallback: FALLBACK_GLYPH. emoji: EMOJI_GLYPH as [emoji, glyph] pairs, in order. names: NAME_GLYPH as [source, flags, glyph]. patterns: the syntax NAME_GLYPH is written with, in smaller patterns: `matches[i]` has a 1 or a 0 for each of `texts`, 1 where new RegExp(sources[i], \'i\').test(text). input, substrate: INPUT_GLYPH, SUBSTRATE_GLYPH. parts: emojiParts(icon) and glyphForEmoji(icon) (`glyph`), `none` being a null icon. picker: glyphForEmoji over every emoji of ALL_EMOJIS: `answered` as [emoji, glyph], and how many answer none. forName: glyphForName(name). trackers: glyphNameFor(t, { kind }), `t` as { substrate?, kind?, value? }: check-glyphs.mjs\'s cases in its order, then records whose keys are not text, connections of every kind, then draws. fixtures: every different tracker of the preview account (every variant), its space and the people around it, as check-glyphs gathers them: what the glyph rule reads of its value, `cardKind` (checkinFlow.js#cardKindFor), its glyph `r` and colorIdOf (`color`); the exporter stopped if a card kind changed a glyph. drafts: for what draftAsTracker reads of a draft (`draft`: substrate, name, icon, inputMethod, connection; `of` says where a real one came from), the tracker it makes (`subject`, null for none) and glyphNameFor(subject, { kind }). challenges: challengeAsTracker(v) (`subject`) and its glyph, null where there is no tracker.',
     glyphs: G.TRACKER_GLYPHS,
     fallback: G.FALLBACK_GLYPH,
     emoji: Object.entries(G.EMOJI_GLYPH),
@@ -684,6 +718,7 @@ async function glyphsFixture(load, fail, more = ONCE) {
     parts,
     picker: { answered, none: unanswered },
     forName,
+    patterns,
     trackers,
     fixtures,
     drafts,
