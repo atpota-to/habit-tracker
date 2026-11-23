@@ -607,7 +607,8 @@ The Swift model must read, write and preserve these exactly like the web app.
    to `tpl.inputMethod || (dataset ? 'form' : time ? 'clock' : 'value')`, so a
    template-less **list** challenge clones a list tracker with
    `inputMethod: 'value'`, which the list lexicon's enum does not allow.
-   Mirror it (the lens keeps the raw string; `inputMethod` reads nil).
+   Mirror it (the lens keeps the raw string; `inputMethod` reads `.value`:
+   one `InputMethod` enum serves all six substrates).
 4. number `inputMethod: 'timer'` is retired but legal; `goalsForInput('number','timer')` is `['none']`.
 5. `preferences.quickLog` declares a lexicon union but the wire uses `type`.
 6. Lexicon limits differ between copies: template `fields` 64 / `rollups` 32 /
@@ -1269,7 +1270,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Records/Singletons.swift` | `PreferencesValue`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
 | `Model/Records/Checkins.swift` | `CheckinsValue`, `CheckinDef`, `PauseStretch`, `CheckinSchedule`, `CheckinOccurrenceValue`. |
 | `Model/Kinds.swift` | `kinds.js` constants and predicates. |
-| `Model/Spaces.swift` | `SpaceType`, `spaceCollections`, `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `TrackerDestination`, `SpaceCopy`. |
+| `Model/Spaces.swift` | `SpaceType`, `spaceCollections`, `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `SpaceCopy`. |
 | `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`. |
 | `Model/AppInfo.swift` | `AppInfo` (`app.js`, section 4.17): `name`, `shortName`, `tagline`, `description`. |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `stableSorted(by:)`. |
@@ -1656,39 +1657,43 @@ struct Cadence {        // #cadence
 struct TrackerSource { uri: String?; did: String?; handle: String? }
 struct ShareConfig {    // #share (+ off-lexicon trigger)
     enabled: Bool?; every: Int?; includeStreak: Bool?; message: String?; trigger: ShareTrigger?
-    // read defaults: enabled false, every 1, includeStreak true, trigger .cadence
+    // read defaults: effectiveEnabled false, effectiveEvery 1, effectiveIncludeStreak true, effectiveTrigger .cadence
 }
-struct Reminder { time: String?; daysOfWeek: [Int]?; enabled: Bool? }   // daysOfWeek 0 = Sunday
+struct Reminder { time: String?; daysOfWeek: [Int]?; enabled: Bool? }   // daysOfWeek 0 = Sunday; effectiveEnabled true
 struct RatingDef { min: Int?; max: Int?; labels: [String]? }
-struct Preset { id: String?; label: String?; value: Int?; op: PresetOp?; note: String? }
-struct EntryConfig { method: EntryControlMethod?; min: Int?; max: Int?; step: Int?; options: [EntryOption]? }   // key "entry"
+struct Preset { id: String?; label: String?; value: Int?; op: PresetOp?; note: String? }   // effectiveOp .set
+struct EntryConfig { method: EntryControlMethod?; min: Int?; max: Int?; step: Int?; options: [EntryOption]? }   // key "entry"; effectiveMethod .manual
 struct EntryOption { label: String?; value: Int? }
 struct ConnectionConfig {
     collection: String?; metric: ConnectionMetric?; field: String?; dateField: String?
     filters: [ConnectionFilter]?; connectedAt: String?; backfilledAt: String?
-    // read defaults: metric .count, dateField "createdAt"
+    // read defaults: effectiveMetric .count, effectiveDateField "createdAt" (also for "", JS `dateField || 'createdAt'`)
 }
-struct ConnectionFilter { path: String?; op: ConnectionFilterOp?; equals: String? }   // op default .eq
+struct ConnectionFilter { path: String?; op: ConnectionFilterOp?; equals: String? }   // effectiveOp .eq
 struct FieldDef {       // #field
     key: String?; label: String?; type: FieldType?; unit: String?; scale: Int?
     min: Int?; max: Int?; labels: [String]?; vocabulary: [String]?; required: Bool?
     var effectiveType: FieldType { type ?? .number }           // JS `f.type || 'number'`
+    var effectiveScale: Int { Scale.clamp(raw["scale"]) }      // as TrackerValue.effectiveScale
+    var effectiveRequired: Bool { required ?? false }
 }
-struct RollupDef { key: String?; label: String?; expr: String?; unit: String?; scale: Int? }
-struct ScoringRule { key: String?; aggregation: ScoringAggregation?; direction: ScoringDirection? }  // defaults .sum / .high
+struct RollupDef { key: String?; label: String?; expr: String?; unit: String?; scale: Int? }   // effectiveScale, as FieldDef's
+struct ScoringRule { key: String?; aggregation: ScoringAggregation?; direction: ScoringDirection? }  // effectiveAggregation .sum, effectiveDirection .high
 struct Milestone {      // #milestone
     id: String?; title: String?; done: Bool?; trackerUri: String?; weight: Int?
     dueDate: String?; doneAt: String?; order: Int?
     var isLinked: Bool                                          // raw-based, see 4.3
+    var effectiveWeight: Int { weight ?? 1 }                    // the lexicon's default; projectPercent reads raw (3.9)
 }
 struct FieldValue { key: String (fallback ""); value: Int?; text: String?; choice: String? }
 struct GameRound { index: Int?; fields: [FieldValue]?; oppFields: [FieldValue]? }
 struct EntryImage { image: BlobRef?; alt: String? }
 struct BlobRef {        // {"$type":"blob","ref":{"$link":cid},"mimeType":..,"size":..}
     lexType: String?; mimeType: String?; size: Int?
-    var cid: String? {  // utils/images.js#imageCid: ref as string, else ref.$link
-        if let s = raw["ref"]?.stringValue { return s }
-        return raw["ref"]?.objectValue?["$link"]?.stringValue
+    var cid: String? {  // utils/images.js#imageCid: ref as string, else ref.$link; "" is nil (JS `!ref`, `if (ref.$link)`)
+        let found = raw["ref"]?.stringValue ?? raw["ref"]?.objectValue?["$link"]?.stringValue
+        guard let found, !found.isEmpty else { return nil }
+        return found
     }
 }
 ```
@@ -2774,8 +2779,9 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
    `.square`) and `.tracker` (uri `at://x/y/z`, `effectiveTap == "p1"`); the raw
    array still has 4 until a typed setter writes it.
 9. **Blob refs.** `{"$type":"blob","ref":{"$link":"bafkreiabc"},"mimeType":"image/jpeg","size":12345}`
-   → `cid == "bafkreiabc"`, round-trips byte-identical; `{"ref":"bafkreixyz"}`
-   → `cid == "bafkreixyz"`.
+   → `cid == "bafkreiabc"`, round-trips byte-identical (compared as test 1
+   is, with both sides' keys in one order: the literal is not key-sorted);
+   `{"ref":"bafkreixyz"}` → `cid == "bafkreixyz"`.
 10. **Linked by truthiness.** milestone `{"id":"m","title":"T","trackerUri":""}`
     → `isLinked == false`; `trackerUri:"at://…"` → true.
 11. **Legacy cached tracker.** `TrackerRef` from
@@ -3132,3 +3138,8 @@ enum).
 - 2026-11-22, §4.1 and §4.2 (`TrackerJSON`, K1.2): `decode(_:)` and `encode(_:)` are the package's own reader and writer, not `JSONDecoder` and `JSONEncoder` (00 Build corrections has what was measured of those two). For the 736 KB preview snapshot in release on Linux: `TrackerJSON.decode` 7 ms, `JSONSerialization` 10 ms, `JSONValue`'s `Codable` 43 ms; `TrackerJSON.encode` 4 ms, `JSONEncoder` 18 ms. Every text is checked against Node (`js-json.json`: 1,300 texts, 630 number spellings). The reader's number rule is the one §4.2 now states. It differs from `JSONValue.init(from:)` only where a number of 2^53 or more is written with a fraction or an exponent (`9007199254740993.5`, `9223372036854775807.0`), which no JS writes, and for a number past the largest double, which it reads as an infinity as JS does.
 - 2026-11-22, §4.2 (`JSONValue.encode(to:)`, K1.2): NaN and the infinities are written as `null`, as `JSON.stringify` writes them. `JSONEncoder` throws on them, which would have failed the whole record or snapshot holding one.
 - 2026-11-22, §4.3 (`Double.json`, K1.2): a whole `Double` inside `Int` is written as `.int`, the case the same number has once it is read back, so a record built in memory equals its reloaded copy.
+- 2026-11-22, §2.11 item 3 (K1.2): "`inputMethod` reads nil" for a list tracker cloned with `inputMethod: 'value'` is `.value`. §4.5's one `InputMethod` enum holds every substrate's methods, so the typed getter knows the string, as the JS reads `'value'`. The goal table has no `list:value` on either side, so `goalsForInput` gives `[none]` for it either way.
+- 2026-11-22, §4.1 (K1.2): `TrackerDestination` is declared in `Model/Enums.swift` with the other enums of §4.5 (00 §3.16), not in `Model/Spaces.swift`.
+- 2026-11-22, §4.6 (K1.2): the read defaults the listing gave as comments have names: `ShareConfig.effectiveEnabled`, `effectiveEvery`, `effectiveIncludeStreak` and `effectiveTrigger`, `Reminder.effectiveEnabled`, `Preset.effectiveOp`, `EntryConfig.effectiveMethod`, `ConnectionConfig.effectiveMetric` and `effectiveDateField`, `ConnectionFilter.effectiveOp`, `FieldDef.effectiveScale` and `effectiveRequired`, `RollupDef.effectiveScale`, `ScoringRule.effectiveAggregation` and `effectiveDirection`, `Milestone.effectiveWeight`. Each is the lexicon's `default` for a key that is missing or not of its kind, and `DefLensTests` reads those defaults out of `lexicons/*.json`. Two are the web's reading where it is not the plain default: `effectiveDateField` is `createdAt` for an empty string too (`connection.dateField || 'createdAt'`), and the two scales go through `Scale.clamp`. The web's other call sites each coerce in their own way (`Number(sh.every) || 1`, `!!sh.enabled`, `m.weight || 1`); a port of one of those keeps that site's coercion over `raw`.
+- 2026-11-22, §4.6 (K1.2, `BlobRef.cid`): an empty `ref` or an empty `ref.$link` is nil, not `""`: `imageCid` tests `!ref` and `if (ref.$link)`. For a `ref` that is truthy and no CID (a number, a list, an object with no `$link`) the JS answers with `ref.toString()` (`[object Object]`) and hands back a `$link` that is not a string as it is; the port gives nil for those (`js-model-enums.json`, `coerced`).
+- 2026-11-22, §6.13 test 9 (K1.2): "round-trips byte-identical" is compared with both sides' keys in one order, as test 1 is. The literal has `ref` before `mimeType`, and a record's object keeps no key order.
