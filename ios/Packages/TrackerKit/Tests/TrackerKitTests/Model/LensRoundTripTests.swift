@@ -2,14 +2,13 @@ import Foundation
 import Testing
 import TrackerKit
 
-/// The lens infrastructure (00 §3.2 to §3.4, 01 §4.3 and §4.4): what every
-/// record lens is built from, tried here through small lenses written the
-/// way the record lenses are, and the `RepoRecord` envelope.
+/// 01 §6.13: what a lens keeps through a read, an edit and a write.
 ///
-/// 01 §6.13's rows that need no record type are here (5, 7, 11 and 12, and
-/// 1, 2, 3 and 13 at the level of the infrastructure), and so are its rows
-/// about the shared defs (4, 9 and 10). The round trips of the record
-/// lenses themselves join this suite with those lenses.
+/// First the lens infrastructure (00 §3.2 to §3.4, 01 §4.3 and §4.4), tried
+/// through small lenses written the way the record lenses are, and the
+/// `RepoRecord` envelope: §6.13's rows 5, 7, 11 and 12, and 1, 2, 3 and 13
+/// at that level, and its rows about the shared defs (4, 9 and 10). Then,
+/// at the end, the fourteen rows with the record lenses themselves.
 @Suite struct LensRoundTripTests {
     // MARK: Lenses written as 01 §4.3 writes them
 
@@ -740,5 +739,264 @@ import TrackerKit
             }
         }
         #expect(seen > 10)
+    }
+
+    // MARK: 01 §6.13 with the record lenses
+
+    private static func sorted(_ value: some Encodable) throws -> String {
+        let encoder = TrackerJSON.encoder
+        encoder.outputFormatting.insert(.sortedKeys)
+        return String(decoding: try encoder.encode(value), as: UTF8.self)
+    }
+
+    /// Test 1: unknown and off-lexicon keys survive an edit.
+    @Test func aTrackerKeepsWhatItDoesNotKnow() throws {
+        var tracker = try Self.decode(Self.run, as: TrackerValue.self)
+        #expect(tracker.name == "Run")
+        #expect(tracker.unit == "km")
+        #expect(tracker.scale == 1)
+        #expect(tracker.share?.trigger == .goal)
+        #expect(tracker.share?.every == 3)
+        #expect(tracker.goal?.type == .reach)
+        #expect(tracker.goal?.targetValue == 4000)
+        #expect(tracker.goal?.isActive == true)
+        #expect(tracker.lexType == "to.atpota.tracker.number" && tracker.inputMethod == .value && tracker.visibility == .public)
+
+        tracker.unit = "mi"
+        // Identical to the input, itself decoded and written with sorted
+        // keys, except for the unit.
+        let input = try Self.sorted(try Self.decode(Self.run, as: JSONValue.self))
+        let written = try Self.sorted(tracker)
+        #expect(input.contains(#""unit":"km""#))
+        #expect(written == input.replacingOccurrences(of: #""unit":"km""#, with: #""unit":"mi""#))
+        for kept in [#"{"b":null}"#, #""futureField":{"a":[1,2,{"b":null}]}"#, #""futureShareKey":7"#, #""futureGoalKey":"x""#] {
+            #expect(written.contains(kept), "\(kept)")
+        }
+        // The package's own writer agrees.
+        var want = try Self.object(Self.run)
+        want["unit"] = "mi"
+        #expect(tracker.raw == want)
+        #expect(try Self.text(tracker) == String(decoding: try TrackerJSON.encode(.object(want)), as: UTF8.self))
+    }
+
+    /// Test 2: a mistyped value.
+    @Test func aTrackersScaleThatIsAString() throws {
+        var tracker = try Self.decode(#"{"name":"Run","scale":"2"}"#, as: TrackerValue.self)
+        #expect(tracker.scale == nil)
+        #expect(tracker.effectiveScale == 0)
+        #expect(try Self.sorted(tracker) == #"{"name":"Run","scale":"2"}"#)
+        tracker.scale = 3
+        #expect(try Self.sorted(tracker) == #"{"name":"Run","scale":3}"#)
+        #expect(tracker.scale == 3 && tracker.effectiveScale == 3)
+    }
+
+    /// Test 3: an unknown enum value. Its last line,
+    /// `Kinds.goalsForInput(substrate: "number", inputMethod: "hologram") == [.none]`,
+    /// belongs with that function and the table it reads (`KindsTests`).
+    @Test func aTrackersInputMethodThisAppDoesNotKnow() throws {
+        var tracker = try Self.decode(#"{"inputMethod":"hologram","name":"Run"}"#, as: TrackerValue.self)
+        #expect(tracker.inputMethod == nil)
+        #expect(try Self.sorted(tracker) == #"{"inputMethod":"hologram","name":"Run"}"#)
+        // An edit beside it leaves it; a set writes over it.
+        tracker.name = "Walk"
+        #expect(try Self.sorted(tracker) == #"{"inputMethod":"hologram","name":"Walk"}"#)
+        tracker.inputMethod = .counter
+        #expect(try Self.sorted(tracker) == #"{"inputMethod":"counter","name":"Walk"}"#)
+    }
+
+    /// Test 4: an active goal by presence, read off the tracker.
+    @Test func aTrackersGoalIsActiveByPresence() throws {
+        let unknown = try Self.decode(#"{"name":"Run","goal":{"type":"frobnicate"}}"#, as: TrackerValue.self)
+        #expect(unknown.goal?.type == nil)
+        #expect(unknown.goal?.isActive == true)
+        let empty = try Self.decode(#"{"name":"Run","goal":{}}"#, as: TrackerValue.self)
+        #expect(empty.goal != nil && empty.goal?.isActive == false)
+        let null = try Self.decode(#"{"name":"Run","goal":{"type":null}}"#, as: TrackerValue.self)
+        #expect(null.goal?.isActive == false)
+        #expect(try Self.sorted(null) == #"{"goal":{"type":null},"name":"Run"}"#)
+        // No goal at all.
+        #expect(try Self.decode(#"{"name":"Run"}"#, as: TrackerValue.self).goal == nil)
+        #expect(try Self.decode(#"{"name":"Run","goal":null}"#, as: TrackerValue.self).goal == nil)
+    }
+
+    /// Test 5: removal, not empty.
+    @Test func removingATrackersGoal() throws {
+        let tracker = try Self.decode(Self.run, as: TrackerValue.self)
+        let merged = tracker.merged(with: RecordPatch([:], removing: ["goal"]))
+        #expect(!merged.has("goal") && merged.goal == nil)
+        // Not `{}` and not `null`: the key is gone from what is written.
+        // (`"goal"` is still there as the share's trigger.)
+        let written = try Self.sorted(merged)
+        let hasGoalKey = written.contains(#""goal":"#)
+        #expect(!hasGoalKey, "\(written)")
+        #expect(try TrackerJSON.decode(Data(written.utf8)).objectValue?["goal"] == nil)
+        var patch = RecordPatch()
+        patch.set("goal", nil as Goal?)
+        #expect(tracker.merged(with: patch) == merged)
+        #expect(patch.touches("goal"))
+        // The same through the typed setter.
+        var edited = tracker
+        edited.goal = nil
+        #expect(edited == merged)
+        #expect(merged.unit == "km" && merged.share?.every == 3 && merged.raw["futureField"] != nil)
+    }
+
+    /// Test 6: a dataset entry has no value.
+    @Test func aDatasetEntryHasNoValue() throws {
+        let text = #"{"tracker":"T","trackerKind":"dataset","date":"2026-10-20","fields":[{"key":"reps","value":10}],"visibility":"unlisted","createdAt":"N"}"#
+        let entry = try Self.decode(text, as: EntryValue.self)
+        #expect(entry.hasValueKey == false)
+        #expect(entry.value == nil)
+        #expect(entry.trackerKind == .dataset && entry.tracker == "T" && entry.date == "2026-10-20" && entry.createdAt == "N")
+        #expect(entry.fields?.first?.key == "reps" && entry.fields?.first?.value == 10)
+        // Written back as it came, with no `value` at its top.
+        let written = try Self.sorted(entry)
+        #expect(written == (try Self.sorted(try Self.decode(text, as: JSONValue.self))))
+        #expect(try TrackerJSON.decode(Data(written.utf8)).objectValue?["value"] == nil)
+        #expect(Set(entry.raw.keys) == ["tracker", "trackerKind", "date", "fields", "visibility", "createdAt"])
+    }
+
+    /// Test 7: integers stay integers, in an entry's `value`.
+    @Test func anEntrysValueStaysAnInteger() throws {
+        let whole = try Self.decode(#"{"value":1.0}"#, as: EntryValue.self)
+        #expect(whole.raw["value"] == .int(1))
+        #expect(whole.value == 1)
+        #expect(try Self.sorted(whole) == #"{"value":1}"#)
+        let half = try Self.decode(#"{"value":1.5}"#, as: EntryValue.self)
+        #expect(half.raw["value"] == .double(1.5))
+        #expect(half.value == nil)
+        #expect(half.hasValueKey)                                      // the key is there; it holds no Int
+        #expect(try Self.sorted(half) == #"{"value":1.5}"#)
+    }
+
+    /// Test 8: the Quick Log's wire shape.
+    @Test func theQuickLogsWireShape() throws {
+        let text = #"{"quickLog":{"items":[{"type":"folder","id":"f1","name":"AM","items":[{"type":"tracker","uri":"at://a/b/c","size":"square"}]},{"uri":"at://x/y/z","size":"full","presetId":"p1"},{"type":"tracker"},"junk"]}}"#
+        var preferences = try Self.decode(text, as: PreferencesValue.self)
+        let items = try #require(preferences.quickLog?.items)
+        #expect(items.count == 2)
+        guard case .folder(let folder) = items[0], case .tracker(let tracker) = items[1] else {
+            Issue.record("the items are a folder and a tracker: \(items)")
+            return
+        }
+        #expect(folder.id == "f1")
+        #expect(folder.items?.count == 1)
+        #expect(folder.items?.first?.size == .square)
+        #expect(tracker.uri == "at://x/y/z")
+        #expect(tracker.effectiveTap == "p1")
+        #expect(tracker.tap == nil && tracker.legacyPresetId == "p1" && tracker.size == .full)
+
+        // The raw list still has four, until a typed setter writes it.
+        #expect(preferences.raw["quickLog"]?.objectValue?["items"]?.arrayValue?.count == 4)
+        #expect(try Self.sorted(preferences) == Self.sorted(try Self.decode(text, as: JSONValue.self)))
+        var layout = try #require(preferences.quickLog)
+        layout.items = items
+        preferences.quickLog = layout
+        #expect(preferences.raw["quickLog"]?.objectValue?["items"]?.arrayValue?.count == 2)
+        #expect(preferences.quickLog?.items == items)
+    }
+
+    /// Test 9: blob refs, where a record holds one: a profile's pictures
+    /// and an entry's image.
+    @Test func aRecordsBlobs() throws {
+        let blob = #"{"$type":"blob","ref":{"$link":"bafkreiabc"},"mimeType":"image/jpeg","size":12345}"#
+        let profileText = #"{"avatar":\#(blob),"banner":{"ref":"bafkreixyz"},"displayName":"Alex"}"#
+        let profile = try Self.decode(profileText, as: ProfileValue.self)
+        #expect(profile.avatar?.cid == "bafkreiabc")
+        #expect(profile.banner?.cid == "bafkreixyz")
+        #expect(try Self.sorted(profile) == Self.sorted(try Self.decode(profileText, as: JSONValue.self)))
+
+        let entryText = #"{"images":[{"alt":"A tomato plant","image":\#(blob)}],"note":"Planted"}"#
+        var entry = try Self.decode(entryText, as: EntryValue.self)
+        #expect(entry.images?.first?.image?.cid == "bafkreiabc")
+        #expect(entry.images?.first?.image?.mimeType == "image/jpeg" && entry.images?.first?.image?.size == 12345)
+        #expect(try Self.sorted(entry) == Self.sorted(try Self.decode(entryText, as: JSONValue.self)))
+        // An edit beside the image keeps the blob as the PDS made it.
+        entry.note = "Planted tomatoes"
+        #expect(entry.raw["images"] == (try Self.object(entryText))["images"])
+    }
+
+    /// Test 10: linked by truthiness, in a project's steps.
+    @Test func aProjectsStepIsLinkedByTruthiness() throws {
+        let text = #"{"milestones":[{"id":"m","title":"T","trackerUri":""},{"id":"n","title":"U","trackerUri":"at://did:plc:abc/to.atpota.tracker.number/3kabc"}],"name":"Kitchen"}"#
+        let project = try Self.decode(text, as: TrackerValue.self)
+        #expect(project.milestones?.map(\.isLinked) == [false, true])
+        #expect(project.milestones?.first?.trackerUri == "")
+        #expect(try Self.sorted(project) == text)
+    }
+
+    /// Test 11, read on through the named lens: a tracker cached by an
+    /// older build.
+    @Test func aLegacyCachedTrackerThroughItsLens() throws {
+        let ref: TrackerRef = try Self.decode(#"{"kind":"list","uri":"at://did/to.atpota.tracker.list/r","rkey":"r","value":{"name":"x"}}"#)
+        #expect(ref.substrate == .list)
+        #expect(ref.tracker.name == "x")
+        #expect(ref.tracker.effectiveInputMethod(.list) == nil && ref.tracker.effectiveVisibility == .unlisted)
+    }
+
+    /// Test 12: a null is kept.
+    @Test func aTrackersNullIsKept() throws {
+        var tracker = try Self.decode(#"{"name":"x","color":null}"#, as: TrackerValue.self)
+        #expect(try Self.sorted(tracker) == #"{"color":null,"name":"x"}"#)
+        #expect(tracker.color == nil)
+        tracker.name = "y"
+        #expect(try Self.sorted(tracker) == #"{"color":null,"name":"y"}"#)
+        tracker.write("color", nil as String?)
+        #expect(try Self.sorted(tracker) == #"{"name":"y"}"#)
+        // The typed setter does the same.
+        var other = try Self.decode(#"{"name":"x","color":null}"#, as: TrackerValue.self)
+        other.color = nil
+        #expect(!other.has("color"))
+    }
+
+    /// Test 13: defaults are not written.
+    @Test func aNewTrackerWritesOnlyWhatWasSet() throws {
+        var tracker = TrackerValue()
+        tracker.name = "Run"
+        #expect(try Self.sorted(tracker) == #"{"name":"Run"}"#)
+        #expect(try Self.text(tracker) == #"{"name":"Run"}"#)
+        #expect(tracker.effectiveVisibility == .unlisted)
+        // Reading every default writes none of them.
+        _ = (tracker.effectiveEngagement, tracker.effectiveScale, tracker.effectiveFormat, tracker.effectiveEntryMode, tracker.effectiveResultMode)
+        _ = (tracker.isArchived, tracker.effectiveInputMethod(.time), tracker.goal?.effectiveBasis, tracker.share?.effectiveEvery)
+        #expect(tracker.raw == ["name": "Run"])
+        for key in ["visibility", "scale", "engagement", "inputMethod", "format", "entryMode", "resultMode"] {
+            #expect(!tracker.has(key), "\(key)")
+        }
+        // The same for the other records with a default to read.
+        var entry = EntryValue()
+        entry.date = "2026-10-20"
+        _ = (entry.effectiveVisibility, entry.substrateOrNumber)
+        #expect(entry.raw == ["date": "2026-10-20"])
+        var preferences = PreferencesValue()
+        preferences.theme = .dark
+        _ = (preferences.effectiveHaptics, preferences.effectiveAutoShareEnabled, preferences.effectiveDefaultVisibility, preferences.effectiveShowStreak)
+        #expect(preferences.raw == ["theme": "dark"])
+    }
+
+    /// Test 14: every lexicon example. For each of the 23 record lexicons,
+    /// a record with every declared key set (made from the lexicon by
+    /// `records.mjs`), decoded with the matching lens and written back
+    /// byte for byte, and each typed getter gives the value set, at every
+    /// depth.
+    @Test(.lexicons) func everyLexiconExample() throws {
+        let lexicons = try LexiconFiles.all().filter { $0.mainType == "record" }
+        let web = try JSRecordsFixture.load()
+        #expect(lexicons.count == 23)
+        #expect(web.records.map(\.id) == lexicons.map(\.id))
+        var objects = 0
+        for lexicon in lexicons {
+            let collection = try #require(TrackerCollection(nsid: lexicon.id), "\(lexicon.id)")
+            let whole = try web.whole(collection).record
+            #expect(whole["$type"] == .string(lexicon.id))
+            // The record is whole: it has every key its lexicon declares,
+            // in every object inside it.
+            #expect(RecordLensTests.missingKeys(in: whole, of: lexicon) == [], "\(lexicon.name): run node ios/Tools/export-trackerkit-data.mjs")
+            let table = try RecordLensTests.table(of: collection)
+            try table.checkRoundTrip(whole, at: lexicon.name)
+            objects += try RecordLensTests.checkDeep(whole, of: lexicon, at: lexicon.name)
+        }
+        // 23 records and the objects inside them.
+        #expect(objects > 100, "\(objects)")
     }
 }

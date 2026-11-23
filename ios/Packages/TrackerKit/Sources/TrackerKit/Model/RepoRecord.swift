@@ -74,8 +74,114 @@ public extension RepoRecord {
     }
 }
 
-// The named lenses (`record.tracker`, `record.entry`, ...) are added with the
-// record lenses they return (00 §3.3).
+// MARK: - The named lenses
+
+/// The record's value seen as the record it is (00 §3.3): `record.tracker`
+/// for a tracker of any substrate, `record.entry` for an entry, and so on.
+/// Use the one that matches `collection`. Nothing checks that it does: a
+/// lens over another kind of record finds the keys the two share and
+/// none of the rest.
+///
+/// Each reads `value` and writes back into it, so an edit reads
+/// `record.tracker.name = "Run"`, and what the lens does not know in the
+/// value stays.
+public extension RepoRecord {
+    /// A tracker of any of the six substrates. `substrate` says which.
+    var tracker: TrackerValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var entry: EntryValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var folder: FolderValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var challenge: ChallengeValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    /// A challenge participant.
+    var participant: ChallengeParticipantValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var comment: CommentValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var follow: FollowValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var like: LikeValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var block: BlockValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var dashboard: DashboardValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    /// A chart on a board (`dashboard.widget`).
+    var widget: DashboardWidgetValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    /// One check-in occurrence (`checkin`).
+    var occurrence: CheckinOccurrenceValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    /// The check-in setup (`checkins`).
+    var checkins: CheckinsValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var preferences: PreferencesValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var progress: ProgressValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var referral: ReferralValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    var profile: ProfileValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+
+    /// The running clock's record (`timer`).
+    var timer: TimerValue {
+        get { lens() }
+        set { value = newValue.raw }
+    }
+}
 
 // What kind of record a parameter expects. Each is the same type: they
 // document, they do not check.

@@ -102,6 +102,13 @@ public protocol LexiconRecord: LexiconObject {
 }
 
 public extension LexiconRecord {
+    /// `$type` as the record holds it: its collection's NSID. Writers set
+    /// it through `stampType()`.
+    var lexType: String? {
+        get { read("$type") }
+        set { write("$type", newValue) }
+    }
+
     /// Sets `$type` to the record's NSID. A writer calls it last, after
     /// every other change, as the JS stamps `$type` after its spread so
     /// that no patch can override it (01 §3.8).

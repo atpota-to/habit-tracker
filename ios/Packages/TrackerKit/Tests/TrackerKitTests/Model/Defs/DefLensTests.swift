@@ -7,7 +7,8 @@ import TrackerKit
 /// defaults are the lexicon files' own, read where they are (00 C-51).
 ///
 /// 01 §6.13's rows about these lenses (4, 9 and 10) are in
-/// `LensRoundTripTests`.
+/// `LensRoundTripTests`, and §6.14's row on `#goal` and `#cadence` in
+/// `LexiconFixtureTests`.
 @Suite struct DefLensTests {
     // MARK: One typed property of a lens
 
@@ -80,13 +81,13 @@ import TrackerKit
     }
 
     /// Values of every kind, to put where a property expects one kind.
-    fileprivate static let anything: [JSONValue] = [
+    static let anything: [JSONValue] = [
         .null, true, false, 0, 7, -1, 1.5, "", "2", "true", "hologram", [], [1, "a"], [:], ["a": 1],
     ]
 
     /// Whether a property whose sample is `sample` reads `value` as
     /// something: the kinds match.
-    fileprivate static func takes(_ value: JSONValue, like sample: JSONValue, isEnum: Bool) -> Bool {
+    static func takes(_ value: JSONValue, like sample: JSONValue, isEnum: Bool) -> Bool {
         switch (sample, value) {
         case (.string, .string): !isEnum
         case (.int, .int), (.bool, .bool), (.array, .array), (.object, .object): true
@@ -95,7 +96,7 @@ import TrackerKit
     }
 
     /// Whether `value` is what a lexicon property's schema allows.
-    fileprivate static func fits(_ value: JSONValue, _ schema: JSONObject) -> Bool {
+    static func fits(_ value: JSONValue, _ schema: JSONObject) -> Bool {
         switch schema["type"]?.stringValue {
         case "string":
             guard let text = value.stringValue else { return false }
@@ -114,7 +115,7 @@ import TrackerKit
             guard let items = value.arrayValue, let item = schema["items"]?.objectValue else { return false }
             if let most = schema["maxLength"]?.intValue, items.count > most { return false }
             return items.allSatisfy { fits($0, item) }
-        case "ref", "blob":
+        case "ref", "blob", "union":
             return value.objectValue != nil
         default:
             return false
@@ -384,8 +385,8 @@ import TrackerKit
     }
 
     /// The defs whose lenses are the record lenses' own (`Model/Records/`),
-    /// checked with them.
-    private static let defsOfTheRecordLenses: Set<String> = [
+    /// checked with them (`RecordLensTests`).
+    static let defsOfTheRecordLenses: Set<String> = [
         "template", "config", "quickLog", "trackerItem", "folderItem", "checkin", "pause", "schedule",
     ]
 
@@ -418,24 +419,6 @@ import TrackerKit
         let here = Set(lenses.compactMap { $0.name })
         #expect(here.isDisjoint(with: Self.defsOfTheRecordLenses))
         #expect(declared == here.union(Self.defsOfTheRecordLenses), "defs with no lens: \(declared.subtracting(here).subtracting(Self.defsOfTheRecordLenses).sorted())")
-    }
-
-    /// 01 §1.2 and §6.14: `#goal` and `#cadence` are one shape in the six
-    /// lexicons that declare them, descriptions aside.
-    @Test(.lexicons) func goalAndCadenceAreOneShapeInSixLexicons() throws {
-        let lexicons = try LexiconFiles.all()
-        let six: [TrackerCollection] = [.number, .time, .list, .dataset, .game, .challenge]
-        for def in ["goal", "cadence"] {
-            let copies = try six.map { try LexiconFiles.lexicon(of: $0, in: lexicons) }
-            let first = try #require(copies.first)
-            let shape = LexiconFiles.withoutDescriptions(try #require(first.defs[def]))
-            #expect(Set(lexicons.filter { $0.defs[def] != nil }.map(\.id)) == Set(six.map(\.nsid)))
-            #expect(!first.properties(of: def).isEmpty)
-            for copy in copies {
-                #expect(Set(copy.properties(of: def).keys) == Set(first.properties(of: def).keys), "\(copy.name) #\(def)")
-                #expect(copy.defs[def].map(LexiconFiles.withoutDescriptions) == shape, "\(copy.name) #\(def)")
-            }
-        }
     }
 
     /// The `effective…` properties: the key's value when it is there and of
@@ -777,7 +760,8 @@ extension DefLensTests.Def: DefLensTests.Checked {
         for property in props {
             guard let schema = properties[property.key]?.objectValue else { continue }
             #expect(DefLensTests.fits(property.sample, schema), "\(label).\(property.key): \(property.sample) is not what #\(name) declares")
-            #expect(property.isEnum == (schema["enum"] != nil), "\(label).\(property.key)")
+            // A `knownValues` is an open list, mirrored by an enum all the same.
+            #expect(property.isEnum == (schema["enum"] != nil || schema["knownValues"] != nil), "\(label).\(property.key)")
         }
 
         // The same defaults.
