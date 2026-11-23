@@ -372,3 +372,27 @@ absent. Zone-free.
 | File | What it holds | Read by |
 |---|---|---|
 | `js-value-types.json` | `referrals`: `services/referralService.js`, `xp` (`REFERRAL_XP`), `premiumSchemesAt`, `supporterAt`, `tiers` (`REFERRAL_TIERS`), and for each count `n` of `counts` (below zero, 0 to 30, and far out) `tier` (`referralTier(n)`), `next` (`nextReferralReward(n)`) and `perks` (`referralPerks(n)`). `actors`: an `actor` as Bluesky sends one and `out`, what `bskyService.js#searchActorsTypeahead` (`search`) and `friendsService.js#loadBskyFollows` (`follows`) made of it; `out` is absent for an actor the follow list leaves out (no `did`). The search rows all have a `did` and a `handle`, and no row holds a name or an avatar that is not text: the JS passes those through as they are, which an `ActorSummary` cannot hold. `openChallenges`: `listed`, each `row` of `trackerapp_challenge_records` and the `item` `challengeService.js#loadOpenChallenges` listed for it (`joined` from the count the fake AppView gave: a number, a fraction, an error); `dropped`, rows it did not list, a row with no `record` among them. `clocks`: `steps`, the running clock `state/trackerStore.js` left in its snapshot after each way of making or changing one, in order: `how` (`startClock`, `restoreClock` and `load` begin with no clock running; `setClockCategory` and `setClockNote` change the clock of the step before), the call's `args` (a `load`'s is the timer record another device left on the PDS) and the `clock`, which always has its four keys, `category` and `note` as `null` when there is none; the exporter stops if the state's clock or `exportData.js#exportDocument`'s differs from it. `keys`: `rows`, 44 keys as their UTF-16 code `units`, each with `same`, the rows a `Map` holding it finds it under (itself only), and `startsWith`, the rows it starts with by `String#startsWith`, both as places in the list; the keys are ones Swift's `==` or `hasPrefix` reads otherwise (a composed and a decomposed letter, the Kelvin sign and K, CR before CR LF, part of an emoji) beside the app's own. | 03 §5.12: `SocialServicesTests`; 03 §5.9: `BskyFriendsServiceTests`; 03 §5.11: `ChallengeServiceTests`; `clocks`: `SnapshotTests`; `keys`: `SmallStoresTests` |
+
+## The sign-in trip's parameters on an address (`js-callback-query.json`)
+
+Written by `ios/Tools/trackerkit-data/callback.mjs` for
+`Net/BFF/CallbackQuery.swift` (03 §5.16, unit 3a): the web's own
+`oauth-client-backend.js#readCallbackQuery` for each row, over 03 §5.16's
+table, the cases of `scripts/check-shell.mjs`, a list of awkward queries
+and draws from a seeded generator. Zone-free. Two kinds of input are left
+out, and the exporter stops if one slips in: a search where a name or a
+value holds both a broken escape and a character past U+007F (Node's
+`URLSearchParams` reads it wrongly there, as `core.mjs` says of its own
+rows), and an address the URL parser respells outside its query (the Swift
+keeps everything outside the query as it was written).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-callback-query.json` | `params`: `CALLBACK_PARAMS`, in its order. `rows`: a search `s` (null for none) and `readCallbackQuery(s)`: `found`, `session`, `did`, `signin`, `error`, and `query`, its `search` without the "?". `urls`: a whole address `url`, `readCallbackQuery(new URL(url).search)`, and `out`, the address `initialize()` leaves the page on: scheme and host, `pathname`, the trip's `search` and `hash` when one of the four was found, else the address as it was. | `CallbackQueryTests` |
+
+**A larger run.** `CallbackQueryTests` reads the file from the folder
+`TRACKERKIT_CALLBACK_FIXTURES` names, when it is set. `callback.mjs`
+exports `build(name, { load, fail, times, seed })` for it, which draws
+`times` as many rows from seeds moved on by `seed` and writes nothing; a
+script outside the repository writes its answer as
+`js-callback-query.json` into a scratch folder.

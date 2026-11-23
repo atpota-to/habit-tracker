@@ -81,6 +81,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
+| `trackerkit-data/callback.mjs` | `js-callback-query.json`: `oauth-client-backend.js#readCallbackQuery` over searches and whole addresses, with `CALLBACK_PARAMS` (the sign-in trip's parameters, 03 §5.16) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -180,6 +181,18 @@ in the snapshot, or one that is not the state's and
 `exportData.js#exportDocument`'s. The keys are written with escapes, so the
 list is ASCII and no editor can turn one spelling into another. It needs the
 root's `npm install` and nothing else.
+
+`callback.mjs` calls `oauth-client-backend.js#readCallbackQuery` as it is
+(the module loads in Node: only the client's constructor reads
+`import.meta.env`), so run the tool after changing that file too. A row of
+`urls` is the function over
+`new URL(url).search`, as `initialize()` calls it, with the address it
+would leave the page on. It stops at a search Node's `URLSearchParams`
+reads other than the URL standard does (the corner `core.mjs` leaves out of
+its own rows) and at an address the URL parser respells outside its query,
+so every row is one a browser and the Swift port agree to be asked about.
+It exports `build(name, { load, fail, times, seed })` for a comparison too
+large to commit (`CallbackQueryTests` says how it reads one).
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
