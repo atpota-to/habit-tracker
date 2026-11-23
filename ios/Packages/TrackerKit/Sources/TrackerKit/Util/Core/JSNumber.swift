@@ -1,7 +1,9 @@
 // JS number semantics (00 §3.10, 01 §3.5 and §4.11): Math.round,
 // Number#toString and Number#toFixed, each computed on the exact binary
-// value with whole-number arithmetic. Nothing here calls a formatter, so the
-// answers are the same on Linux and on Apple platforms.
+// value with whole-number arithmetic, and the number a string spells
+// (`Number(text)`, for `jsNumber`), rounded from its exact decimal value.
+// Nothing here calls a formatter or a parser, so the answers are the same on
+// Linux and on Apple platforms.
 
 /// JS `Math.round`: the nearest whole number, a tie going toward +infinity
 /// (`2.5` is `3`, `-2.5` is `-2`). NaN and the infinities pass through.
@@ -254,6 +256,216 @@ private func asciiDigits(_ digits: ArraySlice<UInt8>) -> String {
     String(decoding: digits.map { $0 + 48 }, as: UTF8.self)
 }
 
+// MARK: - A string as a number
+
+/// JS `Number(text)` for a string (ECMA-262 StringToNumber), which is what
+/// `jsNumber` gives a `.string`.
+///
+/// Whitespace at either end is dropped, as `trim` drops it, and what is left
+/// is one of:
+/// - nothing: `0`;
+/// - `Infinity`, with or without a sign, spelled exactly so;
+/// - `0x`, `0o` or `0b` and digits of that base, with no sign (`"0x1A"` is
+///   26, `"-0x10"` is NaN);
+/// - decimal digits with an optional sign, point and exponent (`"-7"`,
+///   `".5"`, `"5."`, `"1e3"`). A zero in front does not make it octal
+///   (`"010"` is 10).
+/// Anything else is NaN: `"12px"`, `"1,5"`, `"1_000"`, `"inf"`, `"nan"`,
+/// `"0x1p3"`, digits that are not ASCII.
+///
+/// The answer is the double nearest to the exact value written, a tie going
+/// to the even mantissa, however many digits there are: what V8 gives.
+/// `Double(_: String)` is not used. It reads `"inf"`, `"nan"` and hex floats
+/// as numbers, and its rounding is the platform's.
+func jsStringToNumber(_ text: String) -> Double {
+    let bytes = Array(JSText.trim(text).utf8)
+    guard let first = bytes.first else { return 0 }
+
+    if first == UInt8(ascii: "0"), bytes.count >= 2 {
+        let bitsPerDigit: Int? = switch bytes[1] | 0x20 {
+        case UInt8(ascii: "x"): 4
+        case UInt8(ascii: "o"): 3
+        case UInt8(ascii: "b"): 1
+        default: nil
+        }
+        if let bitsPerDigit { return radixNumber(bytes[2...], bitsPerDigit: bitsPerDigit) }
+    }
+
+    var index = 0
+    var negative = false
+    if first == UInt8(ascii: "+") || first == UInt8(ascii: "-") {
+        negative = first == UInt8(ascii: "-")
+        index = 1
+    }
+    if bytes[index...].elementsEqual("Infinity".utf8) { return negative ? -.infinity : .infinity }
+
+    func isDigit(_ byte: UInt8) -> Bool {
+        byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")
+    }
+
+    // value = digits * 10^exponent, the first digit not 0. No midpoint
+    // between two doubles has more than 768 significant digits, so digits
+    // past 800 can only matter by not all being 0: one more digit, a 1,
+    // stands for them.
+    let most = 800
+    var digits: [UInt8] = []
+    var exponent = 0
+    var sawDigit = false
+    var droppedMore = false
+    while index < bytes.count, isDigit(bytes[index]) {
+        sawDigit = true
+        let digit = bytes[index] - UInt8(ascii: "0")
+        if digits.count == most {
+            exponent += 1
+            if digit != 0 { droppedMore = true }
+        } else if digit != 0 || !digits.isEmpty {
+            digits.append(digit)
+        }
+        index += 1
+    }
+    if index < bytes.count, bytes[index] == UInt8(ascii: ".") {
+        index += 1
+        while index < bytes.count, isDigit(bytes[index]) {
+            sawDigit = true
+            let digit = bytes[index] - UInt8(ascii: "0")
+            if digits.count == most {
+                if digit != 0 { droppedMore = true }
+            } else {
+                if digit != 0 || !digits.isEmpty { digits.append(digit) }
+                exponent -= 1
+            }
+            index += 1
+        }
+    }
+    guard sawDigit else { return .nan }                          // "", "+", ".", "e5", "abc"
+
+    if index < bytes.count, (bytes[index] | 0x20) == UInt8(ascii: "e") {
+        index += 1
+        var down = false
+        if index < bytes.count, bytes[index] == UInt8(ascii: "+") || bytes[index] == UInt8(ascii: "-") {
+            down = bytes[index] == UInt8(ascii: "-")
+            index += 1
+        }
+        guard index < bytes.count, isDigit(bytes[index]) else { return .nan }   // "1e", "1e+"
+        var written = 0
+        while index < bytes.count, isDigit(bytes[index]) {
+            // Held where it already decides the answer, so no run of digits overflows.
+            written = min(written * 10 + Int(bytes[index] - UInt8(ascii: "0")), 1_000_000_000)
+            index += 1
+        }
+        exponent += down ? -written : written
+    }
+    guard index == bytes.count else { return .nan }              // "12px", "1.2.3", "1e5e5"
+
+    guard !digits.isEmpty else { return negative ? -0.0 : 0 }    // "-0" is -0
+    if droppedMore {
+        digits.append(1)
+        exponent -= 1
+    }
+    let magnitude = decimalNumber(digits, exponent: exponent)
+    return negative ? -magnitude : magnitude
+}
+
+/// The double nearest to `digits * 10^exponent`, for digits that do not
+/// start with 0.
+private func decimalNumber(_ digits: [UInt8], exponent: Int) -> Double {
+    // The value is at least 10^(order - 1) and below 10^order.
+    let order = digits.count + exponent
+    if order > 309 { return .infinity }                          // 1e309 or more
+    if order < -324 { return 0 }                                 // under 1e-324: less than half the smallest double
+    var numerator = BigNatural(decimalDigits: digits)
+    var denominator = BigNatural(1)
+    if exponent >= 0 {
+        numerator.multiplyByPowerOfTen(exponent)
+    } else {
+        denominator.multiplyByPowerOfTen(-exponent)
+    }
+    return nearestDouble(numerator, over: denominator)
+}
+
+/// `0x`, `0o` or `0b` and the digits after it: the whole number they spell,
+/// as the nearest double. NaN with no digits or with one that is not of the
+/// base.
+private func radixNumber(_ digits: ArraySlice<UInt8>, bitsPerDigit: Int) -> Double {
+    guard !digits.isEmpty else { return .nan }
+    var value = BigNatural(0)
+    var significant = 0
+    var pastEveryDouble = false
+    for byte in digits {
+        let digit: UInt32
+        switch byte {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"): digit = UInt32(byte - UInt8(ascii: "0"))
+        case UInt8(ascii: "a")...UInt8(ascii: "f"): digit = UInt32(byte - UInt8(ascii: "a")) + 10
+        case UInt8(ascii: "A")...UInt8(ascii: "F"): digit = UInt32(byte - UInt8(ascii: "A")) + 10
+        default: return .nan
+        }
+        guard digit < 1 << UInt32(bitsPerDigit) else { return .nan }
+        if digit == 0, significant == 0 { continue }
+        significant += 1
+        // With this many digits the number is 2^1024 or more, whatever the
+        // rest are; they are still read, since a wrong one makes it NaN.
+        if bitsPerDigit * (significant - 1) >= 1024 { pastEveryDouble = true }
+        if !pastEveryDouble {
+            value.shiftLeft(bitsPerDigit)
+            value.add(BigNatural(UInt64(digit)))
+        }
+    }
+    if pastEveryDouble { return .infinity }
+    if significant == 0 { return 0 }
+    return nearestDouble(value, over: BigNatural(1))
+}
+
+/// The double nearest to `numerator / denominator`, both above zero: IEEE
+/// round to nearest, a tie going to the even mantissa, and infinity from
+/// half way past the largest double.
+private func nearestDouble(_ numerator: BigNatural, over denominator: BigNatural) -> Double {
+    func scaled(by shift: Int) -> (BigNatural, BigNatural) {
+        var top = numerator
+        var bottom = denominator
+        if shift >= 0 { top.shiftLeft(shift) } else { bottom.shiftLeft(-shift) }
+        return (top, bottom)
+    }
+
+    // The mantissa is the whole part of numerator * 2^shift / denominator,
+    // 53 bits of it. This shift gives a quotient between 2^52 and 2^54, so
+    // 53 bits or one too many.
+    var shift = 53 - numerator.bitWidth + denominator.bitWidth
+    var (top, bottom) = scaled(by: shift)
+    var limit = bottom
+    limit.shiftLeft(53)
+    if BigNatural.compare(top, limit) >= 0 { shift -= 1 }
+    // Nothing is finer than 2^-1074: a subnormal keeps fewer bits.
+    shift = min(shift, 1074)
+    (top, bottom) = scaled(by: shift)
+
+    var mantissa: UInt64 = 0
+    var bit: UInt64 = 0x0010_0000_0000_0000                      // 2^52
+    var divisor = bottom
+    divisor.shiftLeft(52)
+    while bit != 0 {
+        if BigNatural.compare(top, divisor) >= 0 {
+            top.subtract(divisor)
+            mantissa |= bit
+        }
+        divisor.shiftRight(1)
+        bit >>= 1
+    }
+    // What is left of `top` is the remainder: against half of `bottom`.
+    top.shiftLeft(1)
+    let half = BigNatural.compare(top, bottom)
+    if half > 0 || (half == 0 && mantissa & 1 == 1) { mantissa += 1 }
+
+    if mantissa == 0x0020_0000_0000_0000 {                       // rounded up to 2^53
+        mantissa = 0x0010_0000_0000_0000
+        shift -= 1
+    }
+    // Zero or a subnormal: so many units of 2^-1074.
+    guard mantissa >= 0x0010_0000_0000_0000 else { return Double(bitPattern: mantissa) }
+    let exponent = 52 - shift
+    guard exponent <= 1023 else { return .infinity }
+    return Double(bitPattern: UInt64(exponent + 1023) << 52 | (mantissa & 0x000F_FFFF_FFFF_FFFF))
+}
+
 // MARK: - Whole-number arithmetic
 
 /// A natural number of any size, for the exact arithmetic above: 32-bit
@@ -267,6 +479,31 @@ private struct BigNatural {
             limbs.append(UInt32(truncatingIfNeeded: value))
             if value >> 32 != 0 { limbs.append(UInt32(truncatingIfNeeded: value >> 32)) }
         }
+    }
+
+    /// The number a run of decimal digits spells, each 0...9.
+    init(decimalDigits digits: [UInt8]) {
+        limbs = []
+        var index = 0
+        while index < digits.count {
+            let end = min(index + 9, digits.count)
+            var group: UInt32 = 0
+            var scale: UInt32 = 1
+            for digit in digits[index..<end] {
+                group = group * 10 + UInt32(digit)
+                scale *= 10
+            }
+            multiply(by: scale)
+            add(BigNatural(UInt64(group)))
+            index = end
+        }
+    }
+
+    /// How many bits the number takes: the place of its highest set bit,
+    /// counted from 1. Zero takes none.
+    var bitWidth: Int {
+        guard let top = limbs.last else { return 0 }
+        return limbs.count * 32 - top.leadingZeroBitCount
     }
 
     mutating func multiply(by factor: UInt32) {

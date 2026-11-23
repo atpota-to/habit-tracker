@@ -3,6 +3,7 @@
 // and not against a second reading of the spec.
 //
 //   js-core-number.json      Math.round, String(x), x.toFixed(d)
+//   js-core-coercion.json    !!v, Number(v) and String(v) of JSON values, and Number(string) at length
 //   js-core-text.json        \s, trim, slice, lastIndexOf, Array.from, UTF-8 length, clampText, graphemesOf, ===
 //   js-core-url.json         encodeURIComponent, decodeURIComponent, URLSearchParams both ways, og.js#qs
 //   js-core-collation.json   String#localeCompare: pairs, whole lists sorted by it, and the same
@@ -1115,10 +1116,225 @@ async function dateFixture(load, { zone, full }, seed) {
   }
 }
 
+/* ---- coercions ---------------------------------------------------------------- */
+
+// What a record may hold where the web's code writes !!v, Number(v) or
+// String(v). No object here has its own `toString` or `valueOf`: with one,
+// Number and String throw.
+const COERCED_VALUES = [
+  null, true, false, 0, 1, -1, 5, 42, 1.5, -2.5, 0.1, 1e21, 1e-7, 123456789012345680000, 9007199254740991, 9007199254740992, -9007199254740992,
+  '', ' ', '\t\n', 'a', '0', '00', '0.0', 'false', 'null', 'undefined', 'NaN', '[object Object]', '5', '4.2', 'abc', 'é', '​',
+  [], [5], ['5'], [null], [[]], [[7]], [1, 2], [true], [false], [' 12 '], ['0x10'], [[['1e3']]], [''], [' '], [[], []], [null, null], [null, 5], [{}], [1.5], [0],
+  ['abc'], [1, [2, 3]], [1, null, [2, 3]], [[null]], ['a', ['b', ['c']]], [1e21], [1e-7], [true, false], ['', ''], [[5]], [['5', '6']], [[[]]], [[], 5], [5, []],
+  ['Infinity'], ['-0'], [0.5], [-7], [123456789012345680000], [{ a: 1 }, 2], [null, null, null], [[null, null]],
+  {}, { a: 1 }, { value: 5 }, { length: 0 }, { 0: 5 }, { a: { b: [] } },
+]
+
+// Whole numbers past 2^53 as a record's JSON spells them: JS holds the
+// nearest double, the even one from half way.
+const BIG_WHOLE_NUMBERS = [
+  '9007199254740993', '9007199254740994', '9007199254740995', '9007199254740997', '-9007199254740993', '-9007199254740995', '18014398509481985',
+  '18014398509481986', '18014398509481987', '36028797018963969', '36028797018963972', '1152921504606846977', '4611686018427387905', '9223372036854775295',
+  '9223372036854775296', '9223372036854775297', '9223372036854775807', '-9223372036854775807', '-9223372036854775808', '1234567890123456789',
+  '-1234567890123456789', '999999999999999999', '1000000000000000001',
+]
+
+// Strings Number() is asked about: every part of the grammar and what is
+// just outside it, the edges of what a double holds, and the spellings
+// another reader would take for a number.
+const NUMBER_STRINGS = [
+  '', ' ', '  ', '\t', '\n', '\t\n\u000b\u000c\r ', ' ', '　', '﻿', '  ', '​', '\u0085', '᠎', '0', '-0', '+0', '00', '000', '007', '-007',
+  '0.0', '-0.0', '0.', '.0', '-.0', '0e0', '-0e5', '0e-5', '0.000e-5', '0e99999999999999999999', '-0e-99999999999999999999', '1', '-1', '+1', '42', ' 42 ', '\n42\t',
+  ' 42　', '﻿42', '42﻿', '​42', '42​', '\u008542', '᠎42', '4 2', '4\t2', '1.5', '.5', '5.', '-.5', '+.5', '-5.', '.', '+', '-', '+.',
+  '-.', 'e', 'E', 'e5', '.e5', '+e5', '1e', '1E', '1e+', '1e-', '1e5', '1E5', '1e+5', '1e-5', '1e05', '1e+05', '1e-05', '1.e5', '.5e1', '5.e-1', '1e1.5', '1e5e5',
+  '1ee5', '1e++5', '1e+-5', '1e 5', '1 e5', '--1', '++1', '+-1', '-+1', '1-', '1+', '- 1', '+ 1', '1.2.3', '..5', '5..', '1,5', '1,000', '1_000', '1__0', '_1', '1_',
+  '$5', '5%', '5px', '12px', 'abc', 'a1', '1a', '4.2', '0.1', '0.2', '0.3', '0.30000000000000004', '0.1e1', '10e-1', '1e21', '1e-7', '0.0000001', '1e22', '1e23',
+  '8.5e22', '9.5e22', '1e308', '1e309', '-1e309', '1e400', '-1e400', '1e-400', '-1e-400', '1e-323', '1e-324', '-1e-324', '1e-325', '4.9e-324', '5e-324', '3e-324',
+  '2e-324', '2.5e-324', '2.4e-324', '2.47e-324', '2.48e-324', '2.4703282292062327e-324', '2.4703282292062328e-324', '1.5e-323', '7.4e-324', '7.5e-324',
+  '2.2250738585072011e-308', '2.2250738585072012e-308', '2.2250738585072014e-308', '2.225073858507201e-308', '2.2250738585072009e-308', '1.7976931348623157e308',
+  '1.7976931348623158e308', '1.7976931348623159e308', '1.797693134862315807e308', '1.797693134862315808e308', '1.8e308', '17976931348623157e292',
+  '0.00000000000000000000017976931348623157e330', '9007199254740991', '9007199254740992', '9007199254740993', '9007199254740994', '9007199254740995',
+  '9007199254740993.0', '9007199254740993.000000000000000000000000000001', '9007199254740992.999999999999999999999999999999', '9007199254740993e0',
+  '900719925474099.3e1', '18014398509481985', '18014398509481986', '18014398509481987', '123456789012345678901234567890', '1.0000000000000001',
+  '1.00000000000000011', '1.00000000000000011102230246251565404236316680908203125', '1.00000000000000011102230246251565404236316680908203124',
+  '1.00000000000000011102230246251565404236316680908203126', '1.00000000000000033306690738754696212708950042724609375', '0.5', '0.49999999999999994',
+  '0.499999999999999944488848768742172978818416595458984375', '0x', '0X', '0x0', '0x00', '0x10', '0X10', '0x1A', '0x1a', '0X1f', '0xFF', '0xff', '0xfF', '0xg',
+  '0x1g', '0x1.8', '0x1p3', '0x1e3', '-0x10', '+0x10', '0x-10', '0x 10', ' 0x10 ', '00x10', '0x1fffffffffffff', '0x20000000000000', '0x20000000000001',
+  '0x20000000000002', '0x20000000000003', '0x3fffffffffffff', '0x40000000000001', '0x40000000000002', '0x40000000000003', '0x7ffffffffffffc00',
+  '0x7ffffffffffffdff', '0x7ffffffffffffe00', '0xffffffffffffffff', '0x10000000000000000', '0b', '0B', '0b0', '0b1', '0b101', '0B11', '0b102', '0b2', '-0b1',
+  '0b1.1', '0o', '0O', '0o0', '0o7', '0o17', '0O17', '0o8', '0o18', '-0o7', '010', '08', '0e', '0b1e3', '0o1e3', 'Infinity', '+Infinity', '-Infinity',
+  ' Infinity ', 'infinity', 'INFINITY', 'Infinit', 'Infinityx', 'Infinity5', 'InfinityE1', 'Infinity.', '.Infinity', '--Infinity', '+-Infinity', 'Inf', 'inf',
+  '-inf', 'INF', '∞', 'NaN', 'nan', '-NaN', 'true', 'false', 'null', 'undefined', '[object Object]', '1 2', '1 2', '١٢٣', '１２３',
+  '½', '²', '1́', '−1', '1e−5', '0x١', '1😀', '1\u0000', '\u00001', '1\n\n', '\n\n1', '1\r\n', 'e', 'E5', '+e', '1.e', '1.e+',
+  '.e', '5e', '5e.', '5.5.', '5e5.', '5e5.5', '0.1.', '1d5', '1f', '1L', '1n', '0n', '1e5n', '0x10n', '#10', '1/2', '1:2', '(1)', '[1]', '"1"', "'1'",
+]
+
+// x = m * 2^e, for a finite x above zero.
+function binaryParts(x) {
+  view.setFloat64(0, x)
+  const bits = view.getBigUint64(0)
+  const biased = Number((bits >> 52n) & 0x7ffn)
+  const fraction = bits & 0xfffffffffffffn
+  return biased === 0 ? [fraction, -1074] : [fraction | (1n << 52n), biased - 1075]
+}
+
+// m * 2^e exactly, as a whole number of digits and a power of ten.
+function exactDecimal(m, e) {
+  if (e >= 0) return [(m << BigInt(e)).toString(), 0]
+  return [(m * 5n ** BigInt(-e)).toString(), e]
+}
+
+// The same number written out, where that is not too long, or with its exponent.
+function spellDecimal(r, digits, exp10) {
+  if (exp10 === 0) return digits
+  const point = digits.length + exp10
+  const long = point > 0 ? `${digits.slice(0, point)}.${digits.slice(point)}` : `0.${'0'.repeat(-point)}${digits}`
+  if (long.length <= 120 && r.chance(0.7)) return long
+  // Move the point somewhere inside the digits: the same value.
+  if (r.chance(0.5)) return `${digits}e${exp10}`
+  const cut = r.int(1, digits.length)
+  return `${digits.slice(0, cut)}${cut < digits.length ? `.${digits.slice(cut)}` : ''}e${exp10 + digits.length - cut}`
+}
+
+// The point half way from x to the next double up, a hair above it and a
+// hair below it: where Number() has to round to the even one, up and down.
+// `deep` puts the hair past 800 digits, where a reader that stops counting
+// digits loses it.
+function midpointStrings(r, x, deep) {
+  const [m, e] = binaryParts(x)
+  const [digits, exp10] = exactDecimal(2n * m + 1n, e - 1)
+  const zeros = deep ? Math.max(0, 810 - digits.length) + r.int(0, 40) : r.int(0, 4)
+  const above = `${digits}${'0'.repeat(zeros)}${r.int(1, 9)}`
+  const below = (BigInt(digits) * 10n ** BigInt(zeros + 1) - BigInt(r.int(1, 9))).toString()
+  return [spellDecimal(r, digits, exp10), spellDecimal(r, above, exp10 - zeros - 1), spellDecimal(r, below, exp10 - zeros - 1)]
+}
+
+function generatedNumberStrings(seed) {
+  const r = random(seed)
+  const out = []
+  const digitRun = (n) => Array.from({ length: n }, () => r.int(0, 9)).join('')
+  const sign = () => r.pick(['', '', '', '-', '+'])
+  const anyDouble = () => {
+    for (;;) {
+      const x = Math.abs(fromBits(r.int(0, 0xffffffff), r.int(0, 0xffffffff)))
+      if (Number.isFinite(x) && x > 0) return x
+    }
+  }
+  const everyday = () => (1 + r.next()) * 2 ** r.int(-40, 70)
+  const subnormal = () => fromBits(r.int(0, 0xfffff), r.int(0, 0xffffffff)) || 5e-324
+  const smallNormal = () => fromBits(r.int(0x00100000, 0x004fffff), r.int(0, 0xffffffff))
+  const large = () => fromBits(r.int(0x7fb00000, 0x7fefffff), r.int(0, 0xffffffff))
+
+  // A double as JS writes it reads back as itself, in each way JS writes one.
+  for (let i = 0; i < 240; i++) {
+    const x = r.pick([anyDouble, everyday, everyday, subnormal, large])() * (r.chance(0.3) ? -1 : 1)
+    const kind = i % 4
+    if (kind === 0) out.push(String(x))
+    else if (kind === 1) out.push(x.toExponential(r.int(0, 20)))
+    else if (kind === 2) out.push(x.toPrecision(r.int(1, 21)))
+    else out.push(x.toFixed(r.int(0, 20)))
+  }
+
+  // Digits as a person or another app writes them.
+  for (let i = 0; i < 260; i++) {
+    let s = sign() + digitRun(r.int(0, r.pick([3, 8, 25])))
+    if (r.chance(0.55)) s += `.${digitRun(r.int(0, r.pick([3, 8, 25])))}`
+    if (r.chance(0.4)) s += `${r.pick(['e', 'E'])}${r.pick(['', '', '+', '-'])}${r.int(0, r.pick([9, 40, 400]))}`
+    out.push(s)
+  }
+
+  // Where a double starts and stops: 1e308 and 1e-324, each way.
+  for (let i = 0; i < 120; i++) {
+    const digits = `${r.int(1, 9)}${r.chance(0.6) ? `.${digitRun(r.int(1, 18))}` : ''}`
+    out.push(`${sign()}${digits}e${r.chance(0.5) ? r.int(300, 312) : -r.int(300, 345)}`)
+  }
+
+  // Half way between two doubles, and a hair to each side.
+  for (let i = 0; i < 130; i++) out.push(...midpointStrings(r, r.pick([everyday, everyday, everyday, everyday, everyday, anyDouble, subnormal, smallNormal, large])(), false))
+  for (const x of [5e-324, 1e-323, 2.225073858507201e-308, 2.2250738585072014e-308, 1.7976931348623155e308, 1.7976931348623157e308, 1, 9007199254740992, 0.1, 1e23]) {
+    out.push(...midpointStrings(r, x, false))
+  }
+  for (let i = 0; i < 10; i++) out.push(...midpointStrings(r, r.pick([everyday, subnormal, smallNormal, anyDouble])(), true))
+  // Zero and the smallest double: half way is 2^-1075.
+  const [half, halfExp] = exactDecimal(1n, -1075)
+  out.push(`${half}e${halfExp}`, `${half}1e${halfExp - 1}`, `${BigInt(half) - 1n}e${halfExp}`, `${half}${'0'.repeat(400)}1e${halfExp - 401}`)
+
+  // Very long runs of digits.
+  for (let i = 0; i < 16; i++) {
+    const n = r.pick([300, 310, 400, 799, 800, 801, 802, 1000])
+    const kind = i % 4
+    if (kind === 0) out.push(`${r.int(1, 9)}${digitRun(n)}`)
+    else if (kind === 1) out.push(`0.${'0'.repeat(r.int(0, 330))}${digitRun(n)}`)
+    else if (kind === 2) out.push(`${r.int(1, 9)}${digitRun(n)}e-${n + r.int(-20, 340)}`)
+    else out.push(`${'0'.repeat(n)}${digitRun(20)}.${'0'.repeat(n)}${r.int(1, 9)}`)
+  }
+
+  // 0x, 0o and 0b: short, around 2^53 where the whole number is rounded,
+  // and around 2^1024.
+  const RADIX = [['0x', '0123456789abcdefABCDEF', 16], ['0X', '0123456789abcdef', 16], ['0o', '01234567', 8], ['0O', '01234567', 8], ['0b', '01', 2], ['0B', '01', 2]]
+  for (let i = 0; i < 150; i++) {
+    const [prefix, alphabet, base] = r.pick(RADIX)
+    const kind = i % 5
+    let body
+    if (kind < 2) {
+      body = Array.from({ length: r.int(1, 14) }, () => r.pick([...alphabet])).join('')
+    } else if (kind === 2) {
+      // 54 to 70 bits: past what a double holds whole
+      const n = (1n << BigInt(r.int(53, 69))) + BigInt(r.int(0, 0xffffffff)) * BigInt(r.int(1, 0xffffffff)) + BigInt(r.int(0, 7))
+      body = n.toString(base)
+    } else if (kind === 3) {
+      // exactly half way between two doubles, then one more and one less
+      const [m, e] = binaryParts(2 ** r.int(53, 80) * (1 + r.next()))
+      body = (((2n * m + 1n) << BigInt(e - 1)) + BigInt(r.pick([0, 0, 1, -1]))).toString(base)
+    } else {
+      body = ((1n << BigInt(r.int(1010, 1030))) - (r.chance(0.5) ? 1n << BigInt(r.int(900, 975)) : 0n)).toString(base)
+    }
+    if (r.chance(0.12)) body += r.pick(['g', '8', '2', '.', ' ', 'p3', '_', 'x'])
+    out.push(prefix + (r.chance(0.2) ? '0'.repeat(r.int(1, 4)) : '') + body)
+  }
+
+  // A good spelling with one thing wrong, or with space around it.
+  const good = out.filter((s) => s.length <= 40)
+  const ODD = ['x', 'e', 'E', '.', '+', '-', ' ', '_', ',', '0', 'I', 'n', 'p', ' ', '​', '́']
+  for (let i = 0; i < 260; i++) {
+    let s = r.pick(good)
+    const kind = i % 4
+    if (kind === 0) {
+      const at = r.int(0, s.length)
+      s = s.slice(0, at) + r.pick(ODD) + s.slice(at)
+    } else if (kind === 1 && s.length > 1) {
+      const at = r.int(0, s.length - 1)
+      s = s.slice(0, at) + s.slice(at + 1)
+    } else if (kind === 2) {
+      const pad = () => Array.from({ length: r.int(0, 3) }, () => (r.chance(0.85) ? r.pick(SPACES) : r.pick(NOT_SPACES))).join('')
+      s = pad() + s + pad()
+    } else {
+      s = r.chance(0.5) ? s.toUpperCase() : s.toLowerCase()
+    }
+    out.push(s)
+  }
+  return out
+}
+
+function coercionFixture() {
+  const three = (v) => ({ n: bitsOf(Number(v)), s: String(v), t: !!v })
+  const strings = [...new Set([...NUMBER_STRINGS, ...generatedNumberStrings(81)])]
+  return {
+    about:
+      'What JS makes of a value: n is Number(v) (a double as 16 hex digits of its bits), s is String(v), t is !!v. undefined: of undefined, a key a record does not have. values: of v, any JSON. numbers: of the double x (16 hex digits), which may be NaN, an infinity or -0. wholes: of JSON.parse(i), i a whole number past 2^53 in decimal digits. strings: n and t of the string v (its s is itself).',
+    undefined: three(undefined),
+    values: COERCED_VALUES.map((v) => ({ v, ...three(v) })),
+    numbers: [...AWKWARD_NUMBERS, ...generatedNumbers(82, 210)].map((x) => ({ x: bitsOf(x), ...three(x) })),
+    wholes: BIG_WHOLE_NUMBERS.map((i) => ({ i, ...three(JSON.parse(i)) })),
+    strings: strings.map((v) => ({ v, n: bitsOf(Number(v)), t: !!v })),
+  }
+}
+
 /* ---- registration ------------------------------------------------------------------ */
 
 export default function register({ fixture, load, atClock, LONDON }) {
   fixture('js-core-number', () => numberFixture(), { zone: LONDON, depth: 2 })
+  fixture('js-core-coercion', () => coercionFixture(), { zone: LONDON, depth: 2 })
   fixture('js-core-text', () => textFixture(load), { zone: LONDON, depth: 2 })
   fixture('js-core-url', () => urlFixture(load), { zone: LONDON, depth: 2 })
   fixture('js-core-collation', () => collationFixture(), { zone: LONDON, depth: 3 })

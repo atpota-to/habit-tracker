@@ -23,13 +23,13 @@ import TrackerKit
         #expect(toStored(1e21, scale: 0) == nil)                   // 1e21 in JS: past Int
         #expect(toStored(3.7, scale: Scale.clamp(.string("2"))) == 4)   // Number.isFinite("2") is false
 
-        // The rows the spec writes through `jsNumber` (K1.2's JSCoercion),
-        // with the number that coercion gives written out: "4.2", null, "",
-        // and undefined or "abc" (NaN).
-        #expect(toStored(4.2, scale: 1) == 42)
-        #expect(toStored(0, scale: 1) == 0)
-        #expect(toStored(0, scale: 2) == 0)
-        #expect(toStored(.nan, scale: 1) == nil)
+        // A value that is not a number yet: scale.js runs `Number()` over
+        // it, and here the caller does, with `jsNumber`.
+        #expect(toStored(jsNumber("4.2"), scale: 1) == 42)
+        #expect(toStored(jsNumber(.null), scale: 1) == 0)
+        #expect(toStored(jsNumber(.string("")), scale: 2) == 0)
+        #expect(toStored(jsNumber(nil), scale: 1) == nil)          // NaN in JS
+        #expect(toStored(jsNumber("abc"), scale: 1) == nil)
     }
 
     @Test func toStoredIsNilWhereNoIntHoldsTheAnswer() {
@@ -50,7 +50,7 @@ import TrackerKit
         #expect(fromStored(5, scale: 0) == 5)
         #expect(fromStored(1_234_567, scale: 6) == 1.234567)
         #expect(fromStored(7, scale: 9) == 0.000007)               // the scale clamps to 6
-        #expect(fromStored(42.0, scale: 1) == 4.2)                 // the spec's jsNumber("42")
+        #expect(fromStored(jsNumber("42"), scale: 1) == 4.2)
         #expect(fromStored(5) == 5)
         #expect(fromStored(15.0, scale: nil) == 15)
         #expect(fromStored(Double.nan, scale: 1).isNaN)
@@ -284,13 +284,14 @@ import TrackerKit
 
     /// Values that are not numbers yet ("4.2", null, true, a list): scale.js
     /// runs `Number()` over them, and the row carries what that gave (`x`).
-    /// The coercion itself is `jsNumber`, K1.2's; these rows check what the
-    /// three functions make of its answer.
+    /// `jsNumber` has to give the same number, and the three functions the
+    /// JS's answers from it.
     @Test func coercedValuesMatchScaleJS() throws {
         let fixture: Fixture = try JSIdsFixture.load("scale")
         var rows = Mismatches()
         for row in fixture.coerced {
-            let x = try JSCoreFixture.double(row.x)
+            let x = jsNumber(row.v)
+            rows.check(Self.bits(x), try Self.bits(hex: row.x), "Number(\(row.v))")
             let want = Answers(stored: try Self.stored(hex: row.stored), real: try Self.bits(hex: row.real), text: row.text)
             for got in Answers.all(x, scale: row.s) {
                 rows.check(got, want, "value \(row.v), Number(value) \(x), scale \(row.s.map { "\($0)" } ?? "left out")")
