@@ -108,6 +108,47 @@ disagreement is reported as a warning that names the database, and every
 other row still has to match. With tz 2026e in Node and 2025b on this Linux
 the seven zones agree throughout.
 
+## The web's small modules (`js-small-*.json`)
+
+Written by `ios/Tools/trackerkit-data/small.mjs` for `Util/Dates`,
+`Util/Duration`, `Util/NumMath`, the tracker overloads of `Util/Labels` and
+`Model/Schemes` (04 §2.12 to §2.14, §5.12, §5.13): each row is an input and
+what the web's own function made of it, and a Swift suite runs every row.
+The inputs are the specs' vectors, a list of awkward cases and draws from a
+seeded generator, so the files are stable; they change only when
+`src/utils/dates.js`, `duration.js`, `format.js`, `num.js`, `labels.js`,
+`trackerGlyph.js` or `src/constants/schemes.js` does (the date files also
+with Node's time zone database, as `js-core-date-<zone>.json` does).
+
+Values are spelled as in the `js-core-*` files: a double is the 16 hex
+digits of its bits, an instant is whole milliseconds since 1970, and a key
+the JS left `undefined` is absent. Each file's `about` says what its rows
+hold. A row is only ever an input the Swift port is meant to answer as the
+JS does; where the port is narrower on purpose the input is left out (a day
+key that is not `YYYY-MM-DD`, a timestamp of a day its month lacks, a name
+whose characters are more than one UTF-16 unit), and the hand-written tests
+beside each suite say what Swift answers there.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-small-dates-<zone>.json` | One per zone, built with `TZ` set to it, in en-US: `dates.js` whole (`dayName` and `weekdayName` of a Date and of a day key, `isoWeek`, `weekWindow` with each column as `key\|label\|long\|short\|today\|future`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `hhmm`, `shortDate`, `plusDays`, `groupByDay` with each block as `date\|label\|sub\|count\|the places of its entries`), and `format.js` where it reads the zone and the clock (`dayLabel` and `relativeTime` from a week on, each with the clock pinned at `now`, and `timeLabel`). `tz` and `offsets` are as in `js-core-date-<zone>.json`. The moments crowd around each change of the zone's clocks. Zones: `london` (the fullest, with a few years below 100, and days before 15 October 1582 for `shortDate`, `dayLabel` and `relativeTime`: JS words those in the Gregorian calendar, where ICU's own is the Julian one), `los-angeles`, `santiago` (midnight is skipped), `lord-howe` (a half-hour change), `apia` (30 December 2011 never happened, so its week has one day twice). | `DatesTests`, `JSFormatTests` |
+| `js-small-duration.json` | `duration.js`: `formatDuration`, `formatDurationPadded`, `formatClock`, `hoursMins` and `hoursSpaced` of the same 331 numbers of seconds (`null` stands for null and undefined, which answer alike), and `hmsToSeconds` of three form fields, a field left out being `undefined`; its answer `r` is a double, which can be an infinity or NaN. | `DurationTests` |
+| `js-small-num.json` | `num.js`: `clamp`, `snapToStep` (a row that leaves the step or the range out leaves it to the default), `ratio` with `pct` and `pctStr`, and `initials` of names built from characters that are one UTF-16 unit each. | `NumMathTests` |
+| `js-small-labels.json` | `labels.js#labelOf(tracker)` (`label`, `null` for none) and `trackerGlyph.js#colorIdOf(tracker)` (`color`) of whole tracker records and of things that are not one, with every kind of JSON value where `color` is. A row with `throws` is one the JS throws on (an object with a `toString` key of its own). Zone-free. | `LabelsTests` |
+| `js-small-schemes.json` | `constants/schemes.js`, whole: `schemes` (`COLOR_SCHEMES`), `defaultScheme`, `ids` (`SCHEME_IDS`), `unlockable` (the ids of `UNLOCKABLE_SCHEMES`), and `unlocked`: `isSchemeUnlocked(id, level, premium)`, an argument a row leaves out left to its default. The exporter stops on an export it does not read. Zone-free. | `SchemesTests` |
+
+The date words (`shortDate`, `dayLabel`, `relativeTime`, `timeLabel`) are
+compared loosely, and a row near a date where the machine's time zone
+database differs from Node's is a warning, both as for `js-core-date-<zone>.json`.
+
+**A larger run.** The committed files are the exporter at scale 1. The
+suites read a fixture from the folder the environment variable
+`TRACKERKIT_SMALL_FIXTURES` names, when it is set and holds the file
+(`JSSmallFixture.load`). `small.mjs` exports its `builders`; a script that
+calls each with a larger `scale` (the date builder in a process whose `TZ`
+is the zone) and writes the JSON to such a folder gives the same tests
+thousands of rows. Nothing of it is committed.
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
@@ -130,6 +171,59 @@ argument the JS was not given is a key left out (a scale `s`). Each file's
 | `js-ids-scale.json` | `scale.js`. `clampNumber` and `clampJSON`: what a scale clamps to (read through `toStored(1, s)`). `rows`: `toStored`, `fromStored` and `formatStored` of `(x, s)` as `stored`, `real` and `text`. `ints`: `formatStored(i, s)` of a whole number. `coerced`: the same three for a value `v` that is not a number, with `x` = `Number(v)`. | `ScaleTests` (`coerced` also checks `jsNumber`: `jsNumber(v)` is `x`) |
 | `js-ids-space.json` | `spaceUri.js`: `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri` and `shortSpaceLabel` of 700 whole and broken URIs (`uris`), `buildSpaceUri` and `buildSpaceRecordUri` (`build`, `buildRecord`), and `sameRepo` over two records' `space` (`sameRepo`; in `absent` the first record is `undefined`). `uriPairs`: `sameRepo` handed a tracker's URI and a challenge's, as `NewChallenge.jsx` hands them (`uris`, true for every pair, since a string has no `space`), beside the answer for the two records (`records`). | `SpaceURITests` |
 
+## Rich text, the app's links and permalinks (`js-richtext-*.json`, `js-links-*.json`)
+
+Written by `ios/Tools/trackerkit-data/links.mjs` for
+`Util/Social/Share/RichText.swift`, `OG.swift` and
+`Util/Routing/Permalinks.swift` (06 §5.2, §5.3, §5.18): each row is an input
+and what the web's own function made of it, and a Swift suite runs every
+row. The inputs are the specs' vectors, the check scripts' rows, a list of
+awkward cases and draws from a seeded generator, so the files are stable.
+They change when `src/utils/richtext.js`, `og.js`, `appLink.js`,
+`permalinks.js`, `src/services/postService.js` or `api/share.js` does;
+`js-richtext-host.json` and `js-links-share.json` also hold the engine's
+reading of an address (`new URL`), so they can move with the Node version.
+
+An argument the JS was not given is a key left out; `null` is `null`. Each
+file's `about` says what its rows hold. The suites read them through
+`Util/Social/Share/JSLinksFixture.swift`, which reads a larger run of the
+same exporter from a scratch folder when `TRACKERKIT_LINKS_FIXTURES` names
+one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-richtext-posts.json` | `richtext.js`. `build`: `buildRichText(segments)`, a segment being a string, `null` or `{ text?, mention?, link?, tag? }`; `result` has no `facets` key when there are none. `clamp`: `clampPostText(text, max)`, most rows with a small `max` so the cut, the last space and the 0.6 line are inside a short string. `budget`: `postBudget(message, mentions, max)`, `handles` being each mention's handle (`null` for a mention that is `null` or has none). `embed`: `externalEmbed({ uri, title, description, image })`; `titleLone` or `descriptionLone` says the JS text ends with one more UTF-16 unit, the first half of a surrogate pair the cut fell inside, which the row leaves out (a Swift `String` cannot hold it; 06 §2.0.1). `composed`: `services/postService.js#sendComposedPost(agent, did, { message, mentions })`: the `text` and `facets` of the record it put, or `error` where it threw (`empty post`). | `RichTextTests` (`composed` is there for 03's `PostServiceTests` too) |
+| `js-richtext-host.json` | `hosts`: `richtext.js#hostOf(s)`, which is `new URL(s).host`, or `s` itself where `parsed` is false. About 620 addresses: every scheme the URL standard knows and some it does not, each way of writing the slashes, a user, a port on both sides of 65535 and of the scheme's own, IPv4 in decimal, octal and hexadecimal, IPv6, `file:`, and what a host may not hold. Fifteen more rows, marked `idna`, have a host that is not ASCII or spells an `xn--` label: the standard runs those through IDNA and `RichText.hostOf` does not (06 §2.15), so they are listed and not compared. | `RichTextTests` |
+| `js-links-og.json` | `origins`: what `appLink.js#appOrigin` makes of `VITE_APP_URL` (`env`). `og`: `og.js#ogImageUrl(params)`. `share`: `og.js#shareUrl({ ...params, ref })`. `app`: `appLink.js#buildAppLink({ ref, path, params })`. `params` is the object's entries in order and `origin` the page's origin (`""` for none). | `OGTests` |
+| `js-links-share.json` | `sites`: for each `origin`, `rows` of a query `q` and where `api/share.js` sends a person who opens `<origin>/s?<q>` (`dest`). Where `throws` is true the handler threw, because the link's `to` is no address a browser can read, and `home` is where the same query lands with every `to` taken out, which is what `AppLinks.shareDestination` answers. About 660 queries: 06 §5.3's table, every spelling of another site (`//`, `/\`, a tab between slashes, dot segments, a user before the host), this site named, the four parameters of a sign-in, a `ref` inside `to`, and two more origins (one with a port, one an IPv4 address). `q` never holds a raw `#`, tab or line break, which the request's own address would cut. | `OGTests` |
+| `js-links-permalinks.json` | `permalinks.js`. `tabs`: `PROFILE_TABS`. `split`: `splitAtUri(uri)`. `recordPath`: `recordPathForUri(uri, suffix)`. `uri`: `recordUri(actor, nsid, rkey, space)`, `null` where a part of a record in a space is empty. `route`: `parseRecordRoute(p)`. `flow`: `isFlowPath(p, { firstRun, busy })`. `composer`: `composerForCollection(nsid)`. | `PermalinksTests` |
+
+## Moderation, notifications and the effective profile (`js-social-basics-*.json`)
+
+Written by `ios/Tools/trackerkit-data/social-basics.mjs` for
+`Util/Social/Moderation.swift`, `Notifications.swift` and
+`EffectiveProfile.swift` (06 §5.5, §5.6, §5.19): each row is an input and
+what the web's own function made of it, and a Swift suite runs every row.
+The inputs are the specs' vectors, the check scripts' rows, a list of awkward
+cases and draws from a seeded generator, so the files are stable. They
+change when `src/utils/moderation.js`, `notifications.js` or `profile.js`
+does; the words of a day older than yesterday are the engine's
+(`toLocaleDateString`), so the two notification files can also move with the
+Node version. The exporter stops when one of the three modules exports a
+name it does not read.
+
+An argument or a key the JS was not given is a key left out; `null` is
+`null`. Each file's `about` says what its rows hold. The suites read them
+through `Util/Social/JSSocialBasicsFixture.swift`, which reads a larger run
+of the same exporter from a scratch folder when
+`TRACKERKIT_SOCIAL_BASICS_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-social-basics-moderation.json` | `moderation.js`. `types`: `REPORT_TYPES`. `failureWords`: `FAILURE_WORDS`. `block`: `blockWords({ following })`. `person`: `whoWords(p)`, `personWords(p)` and `ownerWords(p)` of `{ handle, name }` (`who`, `person`, `owner`): a handle with and without its `@`, space of every kind, the placeholder `Someone` and what only looks like it. `snippet`: `snippet(text, max)`, most rows with a small `max` so the cut, the last space and the half-way line are inside a short string, some with a limit no caller passes (0, negative). `target`: for a target `t` and a `viewer`, `canReportTarget(t, viewer)` (`can`), `reportSubject(t)`, `reportTitle(t)`, `reportDetail(t)` and `reportDraftKey(t)`: check-moderation's six targets, then every type with parts missing, empty or spelled another way. `failure`: `reportFailure({ status, code }, { online })`, every status against every code. `lone` on a row says the JS text holds one more UTF-16 unit, the first half of a surrogate pair the cut fell inside, which the row leaves out (a Swift `String` cannot hold it; 06 §2.0.1). | `ModerationTests` |
+| `js-social-basics-notifications.json` | `notifications.js`, in Europe/London and `en_US`. `typeWord`: `TYPE_WORD`. `rows`: for a `trackerapp_notifications` row `n`, `notificationTime(n)` as `t` (whole milliseconds, `0` for a row with no time, `null` for NaN), `textFor(n)`, `targetFor(n)` and `clockFor(n)`: check-social-models' ten rows, a `record` of every kind of JSON, and each form a timestamp comes in (with `Z`, PostgREST's microseconds and `+00:00`, another meridian, no offset, a date alone, the epoch, and what is no time). `groups`: `groupByDay(items, now)`, a day's `rows` naming each row by its place in `items` (`i`) with its time (`at`): the first minutes of a day, both days the clocks change, a year's first day, a year that is not four digits. Every timestamp is one `JSDate.parse` reads (01 §3.6) or one V8 calls NaN; the exporter stops on any other. No day before 15 October 1582 is worded: Foundation's formatter counts those in the Julian calendar and JS does not. | `NotificationsTests` |
+| `js-social-basics-notifications-gb.json` | `groups` again, built with `LC_ALL=en_GB.UTF-8` (`locale`): the words of a day older than yesterday are the locale's (`Thursday 15 October`). | `NotificationsTests` |
+| `js-social-basics-profile.json` | `profile.js`. `limits`: `DISPLAY_NAME_MAX` and `BIO_MAX`. `rows`: `effectiveProfile(value, session)` as `r`, for a profile record's `value` and the Bluesky side `session`. A row marked `coerced` has a record whose name or bio is not a string, or whose avatar or banner is not an object: `js` is what the JS answered (it hands the value on as it is) and `r` its answer for the record as a typed lens reads it, with that field missing, which is what `EffectiveProfile.resolve` answers; `hasCustom` is the same in both. | `EffectiveProfileTests` |
 ## The design system's pure half (`js-design-*.json`)
 
 Written by `ios/Tools/trackerkit-data/design-pure.mjs` for

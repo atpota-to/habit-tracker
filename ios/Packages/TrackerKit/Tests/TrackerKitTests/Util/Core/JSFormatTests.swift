@@ -88,6 +88,64 @@ import Testing
         #expect(DateWords(locale: enUS, cal: losAngeles).timeZone == losAngeles.timeZone)
     }
 
+    /// `Intl.DateTimeFormat` words every date in the Gregorian calendar: V8
+    /// moves ICU's change from the Julian calendar (15 October 1582) to the
+    /// start of time, and `DateWords` does the same. Left as ICU makes it, a
+    /// formatter writes 1 March 1500 as 20 February. Node's answers, in London.
+    @Test func dateWordsAreGregorianInEveryYear() {
+        func words(_ ms: Int, _ template: DateTemplate, _ locale: Locale) -> String {
+            JSCoreFixture.loose(DateWords(locale: locale, cal: london).string(JSCoreFixture.date(ms: ms), template))
+        }
+        let march1500 = -14_826_628_800_000                         // 1500-03-01T12:00:00Z
+        let rows: [(Int, DateTemplate, String, String)] = [
+            (march1500, .weekdayLong, "Thursday", "Thursday"),
+            (march1500, .weekdayDayMonth, "Thursday 1 March", "Thursday March 1"),
+            (march1500, .weekdayDayMonthYear, "Thursday 1 March 1500", "Thursday March 1 1500"),
+            (march1500, .dayMonthLong, "1 March", "March 1"),
+            (march1500, .monthLong, "March", "March"),
+            (march1500, .monthDayShort, "1 Mar", "Mar 1"),
+            (march1500, .dayMonthShort, "1 Mar", "Mar 1"),
+            (march1500, .monthYear2, "Mar 00", "Mar 00"),
+            (march1500, .weekdayMonthDayShort, "Thu 1 Mar", "Thu Mar 1"),
+            (march1500, .weekdayMonthDayYearShort, "Thu 1 Mar 1500", "Thu Mar 1 1500"),
+            (march1500, .monthDayYearShort, "1 Mar 1500", "Mar 1 1500"),
+            // The two days on either side of ICU's change follow each other: no ten days are skipped.
+            (-12_219_336_000_000, .weekdayDayMonthYear, "Thursday 14 October 1582", "Thursday October 14 1582"),
+            (-12_219_249_600_000, .weekdayDayMonthYear, "Friday 15 October 1582", "Friday October 15 1582"),
+            (-12_220_200_000_000, .monthDayShort, "4 Oct", "Oct 4"),
+            // A year below 100, and the first instant a JS Date holds.
+            (-60_574_996_800_000, .monthDayYearShort, "15 Jun 50", "Jun 15 50"),
+            (-60_574_996_800_000, .weekdayMonthDayShort, "Wed 15 Jun", "Wed Jun 15"),
+            (-8_640_000_000_000_000, .monthDayYearShort, "19 Apr 271822", "Apr 19 271822"),
+            (-8_640_000_000_000_000, .weekdayLong, "Monday", "Monday"),
+        ]
+        for (ms, template, british, american) in rows {
+            #expect(words(ms, template, enGB) == british, "\(template) of \(ms) en-GB")
+            #expect(words(ms, template, enUS) == american, "\(template) of \(ms) en-US")
+        }
+        #expect(words(march1500, .dayMonthLong, Locale(identifier: "de_DE")) == "1 März")
+        #expect(words(march1500, .monthDayShort, Locale(identifier: "ja_JP")) == "3月1日")
+        // Only the plain Gregorian calendar is moved, in V8 and here: a locale
+        // whose calendar is another one keeps ICU's (th-TH counts Buddhist
+        // years on the Julian days before 1582, so this is 20 February).
+        #expect(words(march1500, .dayMonthLong, Locale(identifier: "th_TH")) == "20 กุมภาพันธ์")
+
+        // format.js through the same words.
+        func day(_ key: String) -> String { JSCoreFixture.loose(JSFormat.dayLabel(key, now: now, cal: london, locale: enUS)) }
+        #expect(day("1500-03-01") == "Thu Mar 1")
+        #expect(day("1582-10-14") == "Thu Oct 14")
+        #expect(day("1582-10-04") == "Mon Oct 4")
+        #expect(day("0099-12-31") == "Thu Dec 31")
+        #expect(day("0026-10-31") == "Sat Oct 31")
+        func relative(_ iso: String) -> String { JSCoreFixture.loose(JSFormat.relativeTime(iso, now: now, locale: enUS, cal: london)) }
+        #expect(relative("1500-03-01T12:00:00Z") == "Mar 1")
+        #expect(relative("0099-12-31T12:00:00Z") == "Dec 31")
+        // Midnight UTC is 23:58:45 the evening before by London's local mean
+        // time, and the Gregorian 1500 has no 29 February.
+        #expect(relative("1500-03-01") == "Feb 28")
+        #expect(relative("1582-10-15") == "Oct 14")
+    }
+
     @Test func theHourFieldIsCutToOneLetter() {
         // What DateWords does to a locale's time pattern, so the hour reads
         // as `hour: 'numeric'` does. Text between apostrophes is literal.
@@ -189,6 +247,45 @@ import Testing
         }
         #expect(locales == ["en_US", "en_GB", "de_DE", "fr_FR", "es_ES", "en_IN", "sv_SE"])
         rows.report("JSFormat.formatNum by locale")
+    }
+
+    /// format.js where it reads a zone and the clock, in the five zones of
+    /// `js-small-dates-<zone>.json` (ios/Tools/trackerkit-data/small.mjs):
+    /// `dayLabel` around today, `relativeTime` from a week on, `timeLabel`.
+    @Test(arguments: JSSmallFixture.dateZones)
+    func theZoneReadersMatchJS(_ name: String) throws {
+        let (fixture, cal, zone) = try JSSmallDates.load(name)
+        let loose = JSCoreFixture.loose
+        var rows = Mismatches()
+        var today = 0
+        var yesterday = 0
+        for row in fixture.dayLabel {
+            let got = JSFormat.dayLabel(row.key, now: JSCoreFixture.date(ms: row.now), cal: cal, locale: enUS)
+            if row.s == "Today" { today += 1 }
+            if row.s == "Yesterday" { yesterday += 1 }
+            rows.check(loose(got), loose(row.s), "dayLabel(\(row.key)) at \(row.now)", zoneDataDiffers: zone.differs(near: row.now))
+        }
+        #expect(today >= 5)
+        #expect(yesterday >= 5)
+        var dated = 0
+        for row in fixture.relativeTime {
+            let got = JSFormat.relativeTime(row.iso, now: JSCoreFixture.date(ms: row.now), locale: enUS, cal: cal)
+            if row.s.contains(" ") { dated += 1 }
+            rows.check(loose(got), loose(row.s), "relativeTime(\(row.iso)) at \(row.now)", zoneDataDiffers: zone.differs(near: row.now))
+        }
+        #expect(dated >= 20)
+        for row in fixture.timeLabel {
+            let near = JSDate.parse(row.iso, cal: cal).map(JSCoreFixture.ms)
+            rows.check(loose(JSFormat.timeLabel(row.iso, locale: enUS, cal: cal)), loose(row.s), "timeLabel(\(row.iso ?? "null"))",
+                       zoneDataDiffers: zone.differs(near: near))
+        }
+        #expect(fixture.timeLabel.count >= 20)
+        // The London file holds days before 15 October 1582, which JS words in the Gregorian calendar.
+        if name == "london" {
+            #expect(fixture.dayLabel.filter { JSSmallDates.isBefore1582($0.key) && $0.s != "Invalid Date" }.count >= 12)
+            #expect(fixture.relativeTime.filter { JSSmallDates.isBefore1582($0.iso) }.count >= 9)
+        }
+        rows.report("JSFormat in \(fixture.zone)", tz: fixture.tz)
     }
 
     @Test(arguments: JSCoreFixture.dateZones)

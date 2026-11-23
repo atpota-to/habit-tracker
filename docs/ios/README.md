@@ -454,7 +454,8 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 `Connections` and 06's `FeedItem`; Project and CheckinSetup need 05's
 `TrackerPage` helpers.
 
-- [ ] **K2.1** Dates, durations, number formats (04).
+- [x] **K2.1** Dates, durations, number formats (04).
+  Done 2026-11-23: built as unit 2a, below.
 - [ ] **K2.2** Goals, metrics, analytics, the rollup parser, readings (04).
 - [ ] **K2.3** The check-in model, flow, merge, setup, and the reminder
   planner (04; 03's local reminders).
@@ -495,9 +496,12 @@ ticked when it lands. An item above is ticked when every unit that names it
 is. Units with no line between them can run side by side; the later ones
 may be re-cut as the earlier ones land.
 
-- [ ] **2a** (K2.1) 04 steps 1 to 4: `DayValue`, `DurationText`, `NumMath`,
+- [x] **2a** (K2.1) 04 steps 1 to 4: `DayValue`, `DurationText`, `NumMath`,
   `ColorSchemes`, `Dates`, and the tracker overloads of `labelOf` and
   `colorIdOf` that K1.4 owes.
+  Done 2026-11-23 on Linux: 611 tests pass with no build warnings; every
+  fixture row was compared strictly, no target repeats a file name and the
+  generated files are current.
 - [ ] **2b** (K2.2) 04 steps 5 to 10: `Metrics`, `Rollup`, `Analytics`,
   `GameAnalytics`, `GoalEngine`, `Pace`, `GoalText`, `GoalForm`.
 - [ ] **2c** (K2.4) 04 steps 13 and 15 to 17: `Leveling`, `LevelText`,

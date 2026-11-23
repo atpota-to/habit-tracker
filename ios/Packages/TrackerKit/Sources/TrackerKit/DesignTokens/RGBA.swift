@@ -50,21 +50,11 @@ public struct RGBA: Sendable, Hashable {
         let digits = Array("0123456789ABCDEF")
         var out = "#"
         for channel in [r, g, b] {
-            let byte = Int(Self.mathRound(min(255, max(0, channel))))
+            let byte = Int(jsRound(min(255, max(0, channel))))
             out.append(digits[byte / 16])
             out.append(digits[byte % 16])
         }
         return out
-    }
-
-    /// JS `Math.round`: the nearest whole number, a tie toward +∞. Not
-    /// `(x + 0.5).rounded(.down)`: for 0.49999999999999994, the double just
-    /// under a half, that sum is 1.0 and the answer would be 1 where JS says
-    /// 0. `jsRound` (`Util/Core/JSNumber.swift`, 00 §6.4 pitfall 9) takes its
-    /// place when K1.1 is in the same tree.
-    private static func mathRound(_ x: Double) -> Double {
-        let floor = x.rounded(.down)
-        return x - floor >= 0.5 ? floor + 1 : floor
     }
 
     // MARK: Compositing
@@ -119,7 +109,7 @@ public struct RGBA: Sendable, Hashable {
     public var onGrid: RGBA {
         func snap(_ x: Double) -> Double {
             let decimal = (x * 1_000_000).rounded() / 1_000_000
-            return Self.mathRound(min(255, max(0, decimal)))
+            return jsRound(min(255, max(0, decimal)))
         }
         return RGBA(r: snap(r), g: snap(g), b: snap(b), a: a)
     }

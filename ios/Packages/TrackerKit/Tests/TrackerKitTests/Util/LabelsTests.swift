@@ -6,17 +6,48 @@ import TrackerKit
 @Suite struct LabelsTests {
     // MARK: 04 §5.12
 
-    /// `{}` in the spec's row is a tracker with no `color`: a nil raw value
-    /// here, as the row's own nil is, until the `TrackerRef?` overload of
-    /// 04 §3.3 can be written (the note above `TrackerLabels`).
+    /// `{}` in the spec's row is a record with no `color`, and its nil is
+    /// no tracker at all.
     @Test func labelOfFirstRow() {
-        let row: [(String?, TrackerLabel?)] = [
-            ("brick", .brick), (" Slate ", .slate), ("#3E6CA0", .slate), ("#888888", nil), (nil, nil),
-            ("grey", nil), (nil, nil), ("moss", .moss),
+        let row: [(String, TrackerLabel?)] = [
+            ("brick", .brick), (" Slate ", .slate), ("#3E6CA0", .slate), ("#888888", nil), ("grey", nil), ("moss", .moss),
         ]
         for (raw, expected) in row {
-            #expect(TrackerLabels.labelOf(raw) == expected, "\(raw ?? "nil")")
+            #expect(TrackerLabels.labelOf(raw) == expected, "\(raw)")
+            // The same through a tracker that holds it.
+            #expect(TrackerLabels.labelOf(Self.tracker(["name": "Run", "color": .string(raw)])) == expected, "\(raw)")
         }
+        #expect(TrackerLabels.labelOf(Self.tracker([:])) == nil)
+        #expect(TrackerLabels.labelOf(nil as TrackerRef?) == nil)
+        #expect(TrackerLabels.labelOf(nil as String?) == nil)
+    }
+
+    /// A bare `nil` compiles, though it could be no tracker or no `color`:
+    /// it reads as no tracker, and both answer alike. So does every other
+    /// way a call site spells its argument.
+    @Test func aBareNilIsNoTracker() {
+        #expect(TrackerLabels.labelOf(nil) == nil)
+        #expect(TrackerLabels.colorIdOf(nil) == .grey)
+        #expect(TrackerLabels.labelOf(.none) == nil)
+        #expect(TrackerLabels.colorIdOf(.none) == .grey)
+        // A literal, a string, an optional string and an optional chain are the raw `color`.
+        let moss = "moss"
+        let maybe: String? = "#3E6CA0"
+        let none: String? = nil
+        let record: TrackerRef? = Self.tracker(["color": "plum"])
+        #expect(TrackerLabels.labelOf("brick") == .brick)
+        #expect(TrackerLabels.colorIdOf("brick") == .brick)
+        #expect(TrackerLabels.labelOf(moss) == .moss)
+        #expect(TrackerLabels.colorIdOf(maybe) == .slate)
+        #expect(TrackerLabels.colorIdOf(none) == .grey)
+        #expect(TrackerLabels.colorIdOf(record?.tracker.color) == .plum)
+        // A record, optional or not, is the tracker.
+        #expect(TrackerLabels.colorIdOf(record) == .plum)
+        #expect(TrackerLabels.labelOf(Self.tracker(["color": 123_456])) == .slate)
+        // Either, handed over as a function.
+        let raws = ["brick", "teal"]
+        #expect(raws.map(TrackerLabels.colorIdOf) == [.brick, .grey])
+        #expect([Self.tracker(["color": "moss"]), Self.tracker([:])].map(TrackerLabels.colorIdOf) == [.moss, .grey])
     }
 
     @Test func labelOfSecondRow() {
@@ -51,6 +82,94 @@ import TrackerKit
         #expect(TrackerLabels.colorIdOf(raw) == expected)
         // labelOf never answers grey: it answers nil.
         #expect(TrackerLabels.labelOf(raw) == (expected == .grey ? nil : expected))
+    }
+
+    // MARK: A tracker's colour (04 §3.3; trackerGlyph.js#colorIdOf)
+
+    /// check-glyphs' `colorIdOf: the label, else grey`, row for row.
+    @Test func colorIdOfATracker() {
+        func color(_ value: JSONObject) -> TrackerLabel { TrackerLabels.colorIdOf(Self.tracker(value)) }
+        #expect(color(["color": "brick"]) == .brick)
+        #expect(color(["color": " Slate "]) == .slate)                 // case and spaces are forgiven
+        #expect(color(["color": "#3E6CA0"]) == .slate)                 // a legacy hex maps by hue
+        #expect(color(["color": "#888888"]) == .grey)                  // a grey hex
+        #expect(color(["color": "grey"]) == .grey)
+        #expect(color(["color": "teal"]) == .grey)                     // an unknown id
+        #expect(color(["color": ""]) == .grey)
+        #expect(color([:]) == .grey)                                   // no colour (Weight)
+        #expect(TrackerLabels.colorIdOf(nil as TrackerRef?) == .grey)
+        #expect(TrackerLabels.colorIdOf("moss") == .moss)              // the raw field reads too
+        for label in TrackerLabels.labels {
+            #expect(color(["color": .string(label.id.rawValue)]) == label.id)
+        }
+    }
+
+    /// The JS reads `String(tracker.value.color)`, so a `color` that is not
+    /// a string answers as its text does. The lexicon says string; this is
+    /// what another writer's record reads as, on the web and here.
+    @Test func aColorThatIsNotAStringReadsAsItsText() {
+        func label(_ color: JSONValue) -> TrackerLabel? { TrackerLabels.labelOf(Self.tracker(["color": color])) }
+        // String(123456) is "123456", six hex digits: #123456, a blue.
+        #expect(label(123_456) == .slate)
+        #expect(label(123) == .slate)                                   // "123": #112233
+        #expect(label(808) == .plum)                                    // "808": #880088
+        #expect(label(999_999) == nil)                                  // #999999, a grey
+        #expect(label(100_000) == nil)                                  // #100000, near black
+        #expect(label(0) == nil)                                        // "0" is no hex
+        #expect(label(12.5) == nil)
+        #expect(label(-12345) == nil)                                   // "-12345": six units, one of them no digit
+        #expect(label(1e21) == nil)                                     // "1e+21"
+        // A list is its items joined by commas.
+        #expect(label(["brick"]) == .brick)
+        #expect(label([" moss "]) == .moss)
+        #expect(label([[["plum"]]]) == .plum)
+        #expect(label(["brick", "moss"]) == nil)
+        #expect(label([]) == nil)
+        #expect(label([.null]) == nil)
+        // "true", "false" and "[object Object]" spell no label; null is no colour.
+        #expect(label(true) == nil)
+        #expect(label(false) == nil)
+        #expect(label([:]) == nil)
+        #expect(label(["color": "brick"]) == nil)
+        #expect(label(.null) == nil)
+        // Where the JS throws (an object with a `toString` key of its own), no label.
+        #expect(label(["toString": "x"]) == nil)
+        // The typed lens reads no colour there; `labelOf` reads the record itself.
+        #expect(Self.tracker(["color": 123_456]).tracker.color == nil)
+        #expect(TrackerLabels.colorIdOf(Self.tracker(["color": 123_456])) == .slate)
+    }
+
+    /// `js-small-labels.json`: `labelOf` and `colorIdOf` of whole records
+    /// and of things that are not one, as the JS answered.
+    @Test func trackersAnswerAsTheJS() throws {
+        struct Fixture: Decodable {
+            var trackers: [Row]
+            struct Row: Decodable { var tracker: JSONValue; var label: String?; var color: String?; var `throws`: Bool? }
+        }
+        let fixture: Fixture = try JSSmallFixture.load("js-small-labels")
+        var rows = Mismatches()
+        var threw = 0
+        var notStrings = 0
+        for row in fixture.trackers {
+            // A record always has an object for a value here. Where the
+            // JS was handed something else (`{}`, `{ value: 'brick' }`),
+            // it found no `color`, as an empty value has none.
+            let value = row.tracker.objectValue?["value"]?.objectValue ?? [:]
+            let tracker = Self.tracker(value)
+            if let color = value["color"], color.stringValue == nil { notStrings += 1 }
+            if row.`throws` == true {
+                // The JS throws a TypeError; here it is no label.
+                threw += 1
+                rows.check(TrackerLabels.labelOf(tracker), nil, "labelOf(\(row.tracker))")
+                continue
+            }
+            rows.check(TrackerLabels.labelOf(tracker)?.rawValue, row.label, "labelOf(\(row.tracker))")
+            rows.check(TrackerLabels.colorIdOf(tracker).rawValue, try #require(row.color), "colorIdOf(\(row.tracker))")
+        }
+        #expect(fixture.trackers.count >= 240)
+        #expect(notStrings >= 150)
+        #expect(threw == 2)
+        rows.report("TrackerLabels of a tracker")
     }
 
     // MARK: 00 C-23
@@ -166,6 +285,11 @@ import TrackerKit
     }
 
     // MARK: Helpers
+
+    /// A number tracker holding `value`.
+    private static func tracker(_ value: JSONObject) -> TrackerRef {
+        JSSmallFixture.record(.number, rkey: "t", value: value)
+    }
 
     /// Holds `labelOf` to the JS's answer for every hex of the rows, and
     /// answers how many were asked.
