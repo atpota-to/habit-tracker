@@ -81,6 +81,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/analytics.mjs` | `js-analytics-*.json`: what the web's `metrics.js` and `analytics.js` answer: every function of `metrics.js` over lists of `{ date, value }` and over tracker records, the chart series, bars and calendar of `analytics.js`, its readers of whole entries, the rollup parser and evaluator, the game helpers, and both modules over two whole accounts; the date-reading files in three time zones |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
 | `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
+| `trackerkit-data/leveling-dataset.mjs` | `js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`: what the web's `leveling.js`, `levelText.js`, `dataset.js` and `journal.js` answer: the XP table, the level curve, the badges and `deriveLeveling` over drawn accounts and two whole ones; a dataset's schema as it is edited and stored, its rows as they are typed, printed and summed, and a week's volume in two time zones; a journal's order, days, names, photos and composer, the days in three time zones and two locales; the level words also in `de_DE`, and what a dataset prints in `en_GB` |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 
@@ -172,6 +173,25 @@ unit of `goalMeasure` are read beside the goal words, since `GoalText` ports
 them (04 §2.10.5). It exports its `builders`, each taking a `scale`, for a
 comparison too large to commit (`Fixtures/README.md`); the en-GB words are
 built with `LC_ALL=en_GB.UTF-8`.
+
+`leveling-dataset.mjs` stops when `leveling.js`, `levelText.js`,
+`dataset.js` or `journal.js` exports a name it does not read, when `XP` has
+other keys than `XPWeights` holds, and when a badge's test reads more than
+one stat or is not "at least a number": the Swift `Badge` is that stat and
+that number, found here by asking the test. It only asks what the Swift
+ports are meant to answer as the JS does, and stops on an input that is not
+one: a field, a rollup or a cell whose `key` is not a string, or a field
+keyed by a member of `Object.prototype`; a `date` that is not a string where
+a day is read from it; a timestamp that is a date to V8 in a form
+`JSDate.parse` does not read; a typed figure JSON cannot hold once stored; a
+flag in a choice field; XP past 2^53; a record the JS throws on. An account's
+state is cloned before it is handed over, so every record is an object of
+its own, as in the store (the JS counts a `date` that is a list once for
+each record that holds one). `deriveLeveling` is always given its `now`, so
+nothing reads the clock. The two whole accounts are read as `goals.mjs`
+reads them. It exports `names`, `zoneOf`, `localeOf` and `build(name, {
+load, fail, times, seed })` for a comparison too large to commit
+(`Fixtures/README.md`).
 
 `shell.mjs` reads three things Node cannot import, from their text.
 `BootScreen.jsx#shapeOf` (private, in a JSX file) is evaluated unchanged
