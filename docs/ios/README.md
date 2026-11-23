@@ -670,6 +670,10 @@ K2.10 is two units:
   Done 2026-11-23 on Linux: 1153 tests pass with no build warnings; the four
   Health suites' 87 tests pass, no target repeats a file name and the
   generated files are current.
+  It also added `Connections.logsItself(_:device:)` (C-8), which 2e could
+  not build: `device` has no default, because a sensitive link lives only
+  on the device. `HealthFlags.shipping` reads K2.10b's words, so K2.10b
+  declares it.
 - [ ] **K2.10b** the Health words and flows: `HealthWords`,
   `HealthLinkFlow`, `HealthJoinConsent`, `HealthReview`. After K2.10a and
   2e (`HapticIntent`).
@@ -759,11 +763,15 @@ wait for.
   `SupporterService`. After 3a and 3c.
 - [ ] **3g** (K3.2) `FeedService` (blocks fail closed), `NotificationService`,
   `ChallengeService`. After 3f, 2g (`FeedItem`) and 2l.
-- [ ] **3h** (K3.3) the leaf stores that need nothing of Phase 2: the store
+- [x] **3h** (K3.3) the leaf stores that need nothing of Phase 2: the store
   environment (clock, ids, connectivity, `StoreFiles`), `LogSink`,
   `ToastCenter`, `SyncStatus`, `CelebrationCenter`, `OnboardingState`,
   `ShareLedger`, the state half of `SpaceStore`, and the `UserDefaults`
   key-value store. After 2w.
+  Done 2026-11-23 on Linux: 1217 tests pass with no build warnings; the
+  leaf-store suites (`SmallStoresTests` with its real-time suite,
+  `SharingStoreTests`, `SpaceStoreTests`, `StoreEnvironmentTests`,
+  `LogSinkTests`) passed and the `js-store-leaf-*` fixtures are current.
 - [ ] **3i** (K3.3) the outbox (op, queue, the JSONL log with replay and
   compaction), the load journal, the snapshot's coding and `SnapshotCache`,
   `retryable`, the slice maps, the rest of `StoreTypes`, and the two value
@@ -887,7 +895,10 @@ vectors again. Nothing is stubbed.
   publishing only on `.publish` (C-84); plus `Platform/Health/`
   `HealthAccessProbe` and `HealthDeviceFileStore` (25 §9.7). Decisions
   I-12 (decided) to I-16. Not 20 §10: I-13 and C-8 keep the off-lexicon
-  `health` key (+ `publishFrom`). After K3.7.
+  `health` key (+ `publishFrom`). Build each `HKUnit` from
+  `HealthMapping.unit(for:)`'s catalogued string, never from the record's
+  `unit`, and check on a device that all 16 catalogued strings parse (20
+  §12 item 16). After K3.7.
 - [ ] **N6.3b** The Apple Health opt-in screens (25 §2–§8): the link sheet
   (choose, stop, copy confirmation, the one-button explainer, Apple's sheet,
   the outcome); a tracker's Apple Health section; the Apple Health review
@@ -1151,9 +1162,9 @@ Things the research could not confirm without Xcode. Each spec's
     stack. Both are fixed and tested; nesting now stops at 64 levels
     everywhere a text is read (`TrackerJSON.maxDepth`). Verified: 339 tests,
     no warnings, every lexicon covered by a lens.
-    One name differs from the specs until 20 is built: a tracker's Health
-    link is read as `healthRaw` (the plain object), because `HealthLink` is
-    20's type.
+    A tracker's Health link was read as `healthRaw` (the plain object)
+    until K2.10a added `HealthLink` and `TrackerValue.health`; `healthRaw`
+    still works.
   - The three Phase 1 items verified on their own but could not push: each
     merge with this branch conflicted in docs that two items had both added
     to. They were merged by hand afterwards, and the merged tree was
@@ -1249,7 +1260,20 @@ Things the research could not confirm without Xcode. Each spec's
     matcher that agrees with V8. 05's spec parser (2i) is told the same.
     A connected tracker's day whose sum is past `Int` is left out, where
     the JS keeps a number no PDS would take.
-  - Twice this day a usage limit stopped every lane mid-unit. A stopped
+  - **K2.10a**. The Health model and gate, from the spec's tables (the web
+    has no Health feature, so the tests are 25 §9.6's vector rows and a
+    reviewer that tries to break each rule the spec states). The reviews
+    found that a mindful-session or workout link whose stored
+    `aggregation` the app cannot read was taken as having none, which let
+    the save gate pass where the spec's fail-safe says it holds; that Water
+    was offered for a whole-cups counter, a unit 25 §5.2 says cannot map;
+    and that nothing turned a link's stored `unit` (record data anyone can
+    write) into a catalogued one, which on a device would have handed an
+    unchecked string to `HKUnit`. 25 §5.1 and §5.2 disagree about a
+    tracker whose unit cannot map, so 25 §12 now holds it as an owner
+    question; its default is §5.1's (no Apple Health section).
+  - Three times this day a usage limit stopped every lane mid-unit, the
+    third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
     changes in the worktree, and the brief now tells the next one to read
     that diff and re-check every finding.
