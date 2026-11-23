@@ -79,6 +79,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
+| `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -142,6 +143,24 @@ typed lens reads it (`r`), which is the one the Swift port gives. Like
 `links.mjs` it exports `build(name, { load, fail, times, seed })` for a
 comparison too large to commit (`JSSocialBasicsFixture.swift` says how the
 suites read one); run the `-gb` file's build with `LC_ALL=en_GB.UTF-8`.
+`shell.mjs` reads three things Node cannot import, from their text.
+`BootScreen.jsx#shapeOf` (private, in a JSX file) is evaluated unchanged
+against its real imports, with the places of that file's `PLACES`. The route
+table of `routes.jsx` is read path by path, in its order, and React Router's
+own `matchRoutes` then says which route an address draws, so
+`RouteParser.redirect` is held to the router and not to a second reading of
+its rules. The five paths `nav.js`'s movers write inline are read from its
+source. The module stops if any of the three is no longer there as it reads
+it, if `nav.js` exports a `*_PATH` it does not know, or if the route table
+changes size. `overlays.js` and `keyboard.js` keep state, so each script and
+each run of presses imports its own copy (a query string on the URL);
+`keyboard.js` is run against a fake `document`, as check-shell runs it, and
+`theme.js#resolveTheme` against a fake `matchMedia`, both taken away again.
+`returnPathFor` is `new URL(path, origin)` underneath, so its rows move with
+the Node version (22.23.5, ada 2.9.2). Like `links.mjs` it exports
+`build(name, { load, fail, times, seed })` for a comparison too large to
+commit (`JSShellFixture.swift` says how the suites read one); with `times`
+above 1 the gate's rows are every combination.
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
 `src/ui` with esbuild (as `export-icons.mjs` bundles `icons.jsx`), renders

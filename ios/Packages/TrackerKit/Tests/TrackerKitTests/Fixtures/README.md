@@ -13,7 +13,9 @@ node ios/Tools/export-trackerkit-data.mjs --check   # exit 1 if a file here is m
 
 Run it after any change under `lexicons/`, `src/constants/`, `src/utils/`
 or `scripts/preview/`, to the fixture at the top of
-`scripts/check-tracker-models.mjs`, to a primitive under `src/ui/`, or to
+`scripts/check-tracker-models.mjs`, to a primitive under `src/ui/`, to the
+shell's pure modules under `src/app/` (with `src/screens/auth/authWords.js`
+and `src/config/pdsHosts.js`), or to
 `src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
@@ -224,6 +226,37 @@ of the same exporter from a scratch folder when
 | `js-social-basics-notifications.json` | `notifications.js`, in Europe/London and `en_US`. `typeWord`: `TYPE_WORD`. `rows`: for a `trackerapp_notifications` row `n`, `notificationTime(n)` as `t` (whole milliseconds, `0` for a row with no time, `null` for NaN), `textFor(n)`, `targetFor(n)` and `clockFor(n)`: check-social-models' ten rows, a `record` of every kind of JSON, and each form a timestamp comes in (with `Z`, PostgREST's microseconds and `+00:00`, another meridian, no offset, a date alone, the epoch, and what is no time). `groups`: `groupByDay(items, now)`, a day's `rows` naming each row by its place in `items` (`i`) with its time (`at`): the first minutes of a day, both days the clocks change, a year's first day, a year that is not four digits. Every timestamp is one `JSDate.parse` reads (01 §3.6) or one V8 calls NaN; the exporter stops on any other. No day before 15 October 1582 is worded: Foundation's formatter counts those in the Julian calendar and JS does not. | `NotificationsTests` |
 | `js-social-basics-notifications-gb.json` | `groups` again, built with `LC_ALL=en_GB.UTF-8` (`locale`): the words of a day older than yesterday are the locale's (`Thursday 15 October`). | `NotificationsTests` |
 | `js-social-basics-profile.json` | `profile.js`. `limits`: `DISPLAY_NAME_MAX` and `BIO_MAX`. `rows`: `effectiveProfile(value, session)` as `r`, for a profile record's `value` and the Bluesky side `session`. A row marked `coerced` has a record whose name or bio is not a string, or whose avatar or banner is not an object: `js` is what the JS answered (it hands the value on as it is) and `r` its answer for the record as a typed lens reads it, with that field missing, which is what `EffectiveProfile.resolve` answers; `hasCustom` is the same in both. | `EffectiveProfileTests` |
+## The shell: addresses, the gate, the shell's words and sign-in (`js-shell-*.json`)
+
+Written by `ios/Tools/trackerkit-data/shell.mjs` for `Util/Routing/Paths.swift`
+and `PageTransition.swift`, `Util/Shell/GatePhase.swift`, `SyncWords.swift`,
+`OverlayQueue.swift`, `KeyboardRules.swift` and `Theme.swift`, and
+`Util/Auth/AuthWords.swift` and `PDSHosts.swift` (11 §2.1, §2.2, §2.6, §2.8,
+§2.12, §2.13, §2.15, §2.18, §11): each row is an input and what the web's own
+function made of it, and a Swift suite runs every row. The inputs are 11's
+vectors, check-shell's and check-welcome's rows, a list of awkward cases and
+draws from a seeded generator, so the files are stable. They change when
+`src/app/nav.js`, `gate.js`, `routes.jsx`, `BootScreen.jsx`,
+`pageTransition.js`, `syncWords.js`, `overlays.js`, `keyboard.js` or
+`theme.js`, `src/utils/onboarding.js` or `friendsProfile.js`,
+`src/screens/auth/authWords.js` or `src/config/pdsHosts.js` does.
+`js-shell-auth.json` also holds the engine's reading of an address
+(`new URL`), and `js-shell-paths.json` React Router's matching of one, so
+those two can move with the Node version and with `react-router`.
+
+An argument the JS was not given is a key left out; `null` is `null`. Each
+file's `about` says what its rows hold. The suites read them through
+`Util/Shell/JSShellFixture.swift`, which reads a larger run of the same
+exporter from a scratch folder when `TRACKERKIT_SHELL_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-shell-paths.json` | `nav.js`. `constants`: every `*_PATH` it exports; `movers`: the five paths its movers write inline. `kinds`: `recordKind(nsid)`. `built`: each path builder (`fn`) with its arguments by name. `mine`: `isMe(actor, me)`. `addresses`: about 480 addresses `p` (check-shell's, 11's, the legacy paths in every spelling, crafted ones, drawn routes and, one draw in seven, the words and marks of a path in any order) with every reading of each, an answer that is null left out: `pub` `publicPageOf(p)`; `view` `gate.js#signedOutView(p)`; `flow` `flowOf(p)`; `shape` `BootScreen.jsx#shapeOf(p)` (a place is its own path; left out on the one row where the JS throws); `target`, `suffix`, `section` and `to` for `recordTarget(p)` (no `target` is NotFound, `redirect` is a folder); `redirect`, where `app/routes.jsx` sends `p`, as React Router itself matches it against the route table read from that file; `tab` `tabForPath(p, me)` for `{ did: "did:plc:me", handle: "me.test" }`; `holds`, true where `overlays.js#holdsCompose(p)` holds the composer with nothing open. `tabs`: `tabForPath(p, me)` for nine other accounts (a DID alone, a handle alone, an empty DID, none), on every address where one of them changes the answer and a draw of the rest. `profileTabs`: `friendsProfile.js#profileTab(param)` and whether it is a list of people, which `publicPageOf` and `shapeOf` ask. `bootPlaces`: `BootScreen.jsx#PLACES`. `redirects`: `routes.jsx`'s `REDIRECTS`, then the two ways in. `me` is always `{ did, handle }`: the exporter stops if the JS answers differently for the bare DID. | `PathsTests`; `GatePhaseTests` (`view`, `shape`); `OverlayQueueTests` (`holds`) |
+| `js-shell-transitions.json` | `pageTransition.js`. `places`: `PLACE_PATHS`. `steps`: `NEW_TRACKER_STEPS` (held to `trackerForm.js`). `kinds`: `transitionFor(from, to, { action, me })`, 400 pairs: check-shell's and 11 §2.18's, then pairs drawn from a pool of pages of every sort, half of them within one place. `same`: `sameScreen(from, to)`, each pair both ways round. | `PageTransitionTests` |
+| `js-shell-gate.json` | `gate.js`. `phases`: `GATE_PHASES`. `phase`: `gatePhase` and `awaitingFirstLoad` for every store a signed-in session can meet (four statuses, with and without `loadedAt` and `settledAt`, five things it can hold, online and off, the backend reachable or not, a replay open or not: 640 rows) and a few for a session that is not signed in. `needs` and `looks` are what `utils/onboarding.js#needsOnboarding` and `looksFirstRun` answered for the same store: `GatePhase.of` is handed those two, as the JS gate asks for them. A flag is written only where it is true. `flowBoot`: `flowBootShape`, all 16 cases. `chrome`: `bootChrome`, for no store, no preferences, a record without `onboardedAt`, an empty one and a date. | `GatePhaseTests` |
+| `js-shell-words.json` | `sync`: `syncWords.js`'s `syncWords`, `syncShown` and `connectionOf` over every state. `overlays`: 16 scripts of calls to `overlays.js` (a fresh copy of the module each), with what each call answered and the store after it; the first is check-shell's own run. `keys`: `keyboard.js#keyName`, and whether a plain press reaches the layers with the Keyboard shortcuts setting on and off. `presses`: `keyboard.js#onKeyDown` against a fake document, as check-shell runs it: 420 presses, each rule alone and in pairs for five keys, then draws; `set` names what is true of the press. `layers`: stacks of layers that take a key, pass it down or do not bind it, with the layers asked and whether one took it. `theme`: `theme.js`'s `THEME_KEY`, `THEME_CHOICES` and `PAGE_COLORS`, and `resolveTheme(choice)` on a light and on a dark device (a fake `matchMedia`). | `SyncWordsTests`, `OverlayQueueTests`, `KeyboardRulesTests`, `ThemeTests` |
+| `js-shell-auth.json` | `authWords.js`. `words`: `SIGN_IN_WORDS`; `noHandle`; `appName`. `errors`: `signInErrorWords(raw)`: each rule's words in every spelling, and letters that only look like a match. `handles`: `cleanHandle(raw)` and `handleProblem(raw)`. `returns`: `returnPathFor(path)`, 420 paths: check-shell's, check-welcome's and 11 §11.1's, the sign-in pages in every spelling, what a browser's reading changes (dot segments, `\`, tabs, what a path may not hold), queries as `URLSearchParams` writes them again, addresses that name a host, then draws. Rows marked `idna` name a host that is not ASCII or spells an `xn--` label: the standard runs those through IDNA and `WebURL` does not (06 §2.15); `refused` says whether a browser refuses that address outright, the one case where the two may differ, so those rows are listed and not compared. `hosts`: `config/pdsHosts.js`'s `PDS_HOSTS`, whole. | `AuthWordsTests` |
+
 ## The design system's pure half (`js-design-*.json`)
 
 Written by `ios/Tools/trackerkit-data/design-pure.mjs` for
