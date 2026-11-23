@@ -65,7 +65,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/preview.mjs` | `preview-*.json`, `fixture-snapshot.json` |
 | `trackerkit-data/models.mjs` | `models-fixture.json` |
 | `trackerkit-data/landing.mjs` | `landing-weeks-london.json` |
-| `trackerkit-data/core.mjs` | `js-core-*.json`: what JavaScript itself answers for the helpers of `Util/Core` (numbers, strings, URLs, `localeCompare`, `format.js`, and dates in seven time zones) |
+| `trackerkit-data/core.mjs` | `js-core-*.json`: what JavaScript itself answers for the helpers of `Util/Core` (numbers, `Number()` / `String()` / `!!` of a JSON value, strings, URLs, `localeCompare`, `format.js`, and dates in seven time zones) |
 | `trackerkit-data/ids.mjs` | `js-ids-*.json`: what the web's `tid.js`, `scale.js`, `spaceUri.js` and `checkin.js` answer for SHA-256 and base32, the worked-out record keys, TIDs, scaled integers and space URIs |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from

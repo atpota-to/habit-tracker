@@ -1317,12 +1317,13 @@ extension JSONValue: Codable {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.singleValueContainer()
         if c.decodeNil() { self = .null; return }
+        // Strings and objects first: a try that fails builds a DecodingError (Build corrections).
+        if let v = try? c.decode(String.self) { self = .string(v); return }
+        if let v = try? c.decode(JSONObject.self) { self = .object(v); return }
         if let v = try? c.decode(Bool.self) { self = .bool(v); return }   // JSONDecoder never reads 0/1 as Bool
         if let v = try? c.decode(Int.self) { self = .int(v); return }
-        if let v = try? c.decode(Double.self) { self = .double(v); return }
-        if let v = try? c.decode(String.self) { self = .string(v); return }
+        if let v = try? c.decode(Double.self) { self = Int(exactly: v).map(JSONValue.int) ?? .double(v); return }
         if let v = try? c.decode([JSONValue].self) { self = .array(v); return }
-        if let v = try? c.decode(JSONObject.self) { self = .object(v); return }
         throw DecodingError.dataCorruptedError(in: c, debugDescription: "Not a JSON value")
     }
     public func encode(to encoder: any Encoder) throws {
@@ -1369,8 +1370,12 @@ data decodes as `.int(1)` and re-encodes as `1` (same atproto value).
 /// JS truthiness of a record value: nil (undefined), .null, false, 0, NaN, "" are false; arrays/objects true.
 public func jsTruthy(_ v: JSONValue?) -> Bool
 /// JS Number(x): nil→NaN, .null→0, .bool→0/1, numbers as is, .string→trimmed parse
-/// ("" → 0, "0x1A" → 26, "Infinity" → inf, else Double(s) ?? NaN), [] → 0, [x] → Number(String(x)), else NaN.
+/// ("" → 0, "0x1A" → 26, "Infinity" → inf, else the decimal JS reads or NaN; never `Double(s)`,
+/// Build corrections), a list → Number(String(list)) ([] → 0, [x] → Number(String(x))), an object → NaN.
 public func jsNumber(_ v: JSONValue?) -> Double
+/// JS String(x): "undefined", "null", "true", a number as `jsNumberString`, a list joined by "," (null → ""),
+/// an object "[object Object]".
+public func jsString(_ v: JSONValue?) -> String
 ```
 
 ### 4.3 Lenses: typed, lenient views over the raw object
@@ -3113,3 +3118,5 @@ enum).
 - 2026-11-22, §4.12 (`TID.encode`): the listing wrote 64 of the 65 bits that 13 characters hold, so a `micros` of 2^54 or more (a date past the year 2540) lost the bit the JS BigInt keeps. The first character now takes it from bit 54 of `micros`; checked against `tid.js` up to the last JS date (`js-ids-tid.json`).
 - 2026-11-22, §3.4 and §4.10 (`SpaceURI`): the notes said `hasPrefix("at://")` and `split(separator: "/")`. Swift compares and cuts by `Character`, so a `/` followed by a combining mark is not a slash to it and the URI parsed differently from `spaceUri.js`; `==` also calls two spellings of one letter (or `K` and the Kelvin sign) the same `space`. The functions work on `utf8` and compare bytes; checked against `spaceUri.js` (`js-ids-space.json`).
 - 2026-11-22, §4.11 (`formatStored(_: Int)`): "exact integer formatting" holds below 2^53. The JS holds a larger stored number as the nearest double, and the port formats that double, so both apps print the same digits.
+- 2026-11-22, §4.2 (`jsNumber`, K1.3 fixer round 1): "else `Double(s) ?? NaN`" is not `Number(s)`. Swift's `Double("inf")`, `"nan"`, `"infinity"`, `"-INF"` and `"0x1p3"` are numbers where JS gives NaN, `"0b11"` and `"0o7"` are nil where JS gives 3 and 7, and its rounding is the platform's `strtod`. `jsNumber` reads a string by ECMA-262 StringToNumber (`trim`'s whitespace, `Infinity`, `0x` / `0o` / `0b` with no sign, a decimal with optional sign, point and exponent) and rounds the exact decimal to the nearest double with whole-number arithmetic (`jsStringToNumber` in `Util/Core/JSNumber.swift`); every row of `js-core-coercion.json` matches Node bit for bit. A list is `Number(String(list))` for any list, and `jsString` is added to the listing (00 §3.10 has it). An object with its own `toString` or `valueOf` makes `Number` and `String` throw in JS; the port gives NaN and `[object Object]`. The file was written in K1.3's fix round, because §6.4's Scale vectors call `jsNumber`.
+- 2026-11-22, §4.2 (`JSONValue.init(from:)`, K1.3 fixer round 1): two changes to the listing, neither changing what any JSON decodes to (all 30 committed fixtures and resources decode to the same tree). The tries are ordered String, object, Bool, Int, Double, array: each try that fails builds a `DecodingError`, and with Bool, Int and Double ahead of String a record's strings cost three errors each (120 ms for the 736 KB preview snapshot in release on Linux, 42 ms now; `JSONSerialization` takes 10). A JSON value is one kind and `JSONDecoder` reads no kind as another, so only Int before Double matters (`JSONValueTests.jsonDecoderReadsNoKindAsAnother`). And a Double that is whole and inside `Int` becomes `.int` in the initializer itself, so "a `1.0` reads as `.int(1)`" no longer rests on the decoder giving an `Int` for `1.0`. Left for K1.2: where a whole document becomes a `JSONValue` (`TrackerJSON.decode`), build it in one pass with the parser `OrderedJSON.parse` needs, which removes the rest of the cost and can read the numbers `JSONDecoder` refuses where `JSON.parse` does not (past the largest double: `1e400` is Infinity in JS).
