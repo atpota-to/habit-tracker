@@ -543,9 +543,11 @@ K2.9's first two units need none of 2a to 2o (2q needs only 2d's
 and the rows of 11 §16 that read the utils, such as `CheckinFlowEngine`)
 is cut into units once those utils have landed.
 
-- [ ] **2p** (K2.9) 10 §13, the design system's pure half:
+- [x] **2p** (K2.9) 10 §13, the design system's pure half:
   `DesignMetrics`, `StepValue`, `ChartGeometry`, `A11yText`, and the label
   composites.
+  Done 2026-11-23 on Linux: 616 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
 - [ ] **2q** (K2.9) the shell logic of 11 §16 that stands alone: `Paths`,
   `RouteParser`, `PageTransition`, `GatePhase`, `SyncWords`,
   `OverlayQueue`, `StateToastRule`, `KeyboardRules`, `Theme`, `LevelClaim`,
