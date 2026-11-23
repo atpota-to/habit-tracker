@@ -1993,24 +1993,28 @@ ios/Tracker/                      (app target, Apple-only)
 ### 3.2 Configuration
 
 ```swift
-public struct AppConfig: Sendable, Equatable {
-  public var backendURL: URL?          // VITE_BACKEND_URL (trailing "/" stripped); nil → auth/report/support "not configured"
+public struct AppConfig: Sendable, Hashable {
+  public var backendURL: URL?          // VITE_BACKEND_URL; nil → auth/report/support "not configured"
   public var supabaseURL: URL?         // VITE_SUPABASE_URL
   public var supabaseAnonKey: String?  // VITE_SUPABASE_ANON_KEY
   public var webAppURL: URL?           // VITE_APP_URL: invite links, share URLs, OG image URLs
-  public var patreonURL: URL?          // VITE_PATREON_URL
-  public var oauthCallbackURL: URL     // default URL(string: "tracker://oauth/callback")!; must be in the backend's NATIVE_REDIRECT_URIS
+  public var oauthCallbackURL: URL     // default to.atpota.tracker://oauth/callback (00 C-15); must be in the backend's NATIVE_REDIRECT_URIS
   public var supabaseSchema: String = "trackerapp"
-  public init(backendURL: URL?, supabaseURL: URL?, supabaseAnonKey: String?, webAppURL: URL?, patreonURL: URL?, oauthCallbackURL: URL)
+  public static let defaultOAuthCallbackURL: URL
+  public init(backendURL: URL?, supabaseURL: URL?, supabaseAnonKey: String?, webAppURL: URL?,
+              oauthCallbackURL: URL = AppConfig.defaultOAuthCallbackURL)
   public var appViewConfigured: Bool { supabaseURL != nil && !(supabaseAnonKey ?? "").isEmpty }
-  public var callbackScheme: String { oauthCallbackURL.scheme! }
+  public var callbackScheme: String { oauthCallbackURL.scheme ?? "" }
+  public var backendBase: String? { get }                                   // (VITE_BACKEND_URL || '').replace(/\/+$/, ''); nil where the JS has ''
+  public func backendEndpoint(_ path: String, query: String = "") -> URL?   // `${backendUrl}${path}`, then "?" + query when it is not empty
 }
 ```
 
 App: Info.plist keys `TrackerBackendURL`, `TrackerSupabaseURL`,
-`TrackerSupabaseAnonKey`, `TrackerWebAppURL`, `TrackerPatreonURL`,
+`TrackerSupabaseAnonKey`, `TrackerWebAppURL`,
 `TrackerOAuthCallbackURL`, `TrackerCommit`, `TrackerBuildTimestamp`, set from
-per-environment `.xcconfig` files. Empty strings read as nil.
+per-environment `.xcconfig` files. Empty strings read as nil. (`termsURL`
+and `privacyPolicyURL` are added with supporters, 24 §6.6.)
 
 ### 3.3 Net primitives
 
@@ -2027,25 +2031,29 @@ public enum JSEncoding {
 
 // HTTPTransport.swift
 public enum HTTPMethod: String, Sendable { case GET, POST, HEAD }
-public struct HTTPRequest: Sendable {
+public struct HTTPRequest: Sendable, Hashable {
   public var method: HTTPMethod
   public var url: URL
   public var headers: [String: String] = [:]
   public var body: Data? = nil
-  public var timeout: TimeInterval? = nil       // the 8 s session check
-  public var followRedirects: Bool = true       // false only for the Stripe link-out
+  public var timeout: TimeInterval? = nil       // the 8 s session check: a limit on the whole request, as the web's abort timer is
+  public var followRedirects: Bool = true       // false only for the Stripe link-out (gone: 00 C-93)
 }
-public struct HTTPResponse: Sendable {
+public struct HTTPResponse: Sendable, Hashable {
   public var status: Int
-  public var headers: [String: String]          // keys lowercased
+  public var headers: [String: String]          // keys lowercased (A to Z only), however they are handed over
   public var body: Data
   public func header(_ name: String) -> String?
+  public var ok: Bool { get }                   // res.ok: 200...299
 }
 public protocol HTTPTransport: Sendable {
   /// Throws only when there is no HTTP response (offline, DNS, TLS, timeout, cancellation).
   func send(_ request: HTTPRequest) async throws -> HTTPResponse
 }
-public final class URLSessionTransport: HTTPTransport, @unchecked Sendable  // URLSession + a delegate for followRedirects=false
+public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {  // URLSession + a delegate for followRedirects=false
+  public static var defaultConfiguration: URLSessionConfiguration { get }    // ephemeral: no cache, no cookies
+  public init(configuration: URLSessionConfiguration = URLSessionTransport.defaultConfiguration)
+}
 
 // XRPCError.swift  (the shape 02-store §3.3 expects)
 public struct XRPCError: Error, Sendable, Equatable, CustomStringConvertible {
@@ -2061,26 +2069,35 @@ public func isTransientStatus(_ s: Int) -> Bool   // s >= 500 || s == 408 || s =
 /// A read's `onError` (the JS `{ onError }` option): called at most once, before the read returns its empty
 /// answer, so a caller can tell "didn't load" from "none". (Not `ReadFailed`: that name is 13's view.)
 public typealias ReadErrorHandler = @Sendable (any Error) -> Void
+// PostgRESTError (§3.6) and WebAuthError (§3.4) are declared in this file too, and every error here is Hashable (00 §3.5).
 ```
 
 ### 3.4 The BFF client and auth
 
 ```swift
-public enum SignInReason: String, Sendable, Codable { case expired, reauth }
-public struct BFFCapabilities: Codable, Sendable, Equatable { public var spaces: Bool = false }
-public struct BFFSessionInfo: Codable, Sendable, Equatable {
+public enum SignInReason: String, Sendable, Hashable, Codable { case expired, reauth
+  public init?(code: String?)                       // SIGN_IN_CODES[code]
+  public var code: String { get }                   // FRONTEND_SESSION_INVALID, OAUTH_SESSION_MISSING
+}
+public struct BFFCapabilities: Codable, Sendable, Hashable { public var spaces: Bool = false }   // read: only the boolean true is true
+public struct BFFSessionInfo: Codable, Sendable, Hashable {
   public var did: String; public var sub: String
   public var handle: String?; public var displayName: String?; public var avatar: String?
+  public init(did: String, sub: String? = nil, handle: String? = nil, displayName: String? = nil, avatar: String? = nil)   // sub: did unless given
 }
-public struct AuthStatus: Sendable, Equatable {
+public struct AuthStatus: Sendable, Hashable {
   public var offline: Bool; public var needsSignIn: Bool; public var signInReason: SignInReason?; public var session: BFFSessionInfo?
 }
-public struct InitializeResult: Sendable, Equatable { public var authenticated: Bool; public var session: BFFSessionInfo?; public var offline: Bool? }
-/// The GET /oauth/session body (fields beyond these are ignored).
+public struct InitializeResult: Sendable, Hashable { public var authenticated: Bool; public var session: BFFSessionInfo?; public var offline: Bool?
+  public static let signedOut: InitializeResult }   // { authenticated: false, session: null }
+/// The GET /oauth/session body (fields beyond these are ignored). Read key by key from the reply's JSONValue,
+/// as the JS reads it, so no odd key makes the answer unreadable: `authenticated` and `oauthSessionMissing` are
+/// true when truthy and false only for the boolean false; `capabilities` only when an object; `user` only with a `did`.
 struct SessionResponse: Decodable {
   var success: Bool?; var authenticated: Bool?; var oauthSessionMissing: Bool?; var code: String?; var error: String?
   var capabilities: BFFCapabilities?
-  var user: User?; struct User: Decodable { var did: String; var handle: String?; var displayName: String?; var avatar: String? }
+  var user: User?; struct User { var did: String; var handle: String?; var displayName: String?; var avatar: String? }
+  init(json: JSONValue?)
 }
 
 public protocol SessionTokenStore: Sendable {
@@ -2153,12 +2170,13 @@ public struct CallbackTrip: Sendable, Hashable {
 }
 public enum CallbackQuery {
   public static let params = ["session", "did", "signin", "error"]   // CALLBACK_PARAMS, in order
-  /// `query` is a URL's query without "?" (a leading "?" is also stripped). Text past a second "?"
+  /// `query` is a URL's `search`: its query with the "?" in front, which is stripped (so a query handed
+  /// over without it reads the same, unless it starts with a "?" of its own). Text past a second "?"
   /// is parsed as more params and set over the first part's (only the first extra "?" splits).
   /// Decoding is FormURLEncoding.decodeForm ("+" → space, then percent-decode); the rest is
   /// re-encoded with FormURLEncoding.encode per name and value, joined "k=v&…" in order.
   public static func read(_ query: String?) -> CallbackTrip
-  public static func read(url: URL) -> CallbackTrip                  // read(URLComponents(...)?.percentEncodedQuery)
+  public static func read(url: URL) -> CallbackTrip                  // read of the URL's search, "?" included, cut out of absoluteString
   /// A received URL with the four removed (and the rest re-serialized when any was found;
   /// returned unchanged otherwise). The router (11) applies it to every URL the app receives
   /// (onOpenURL, onContinueUserActivity) before routing or reading `ref`.
@@ -2167,11 +2185,13 @@ public enum CallbackQuery {
 ```
 
 `completeSignIn` reads `trip.session`, `trip.did` and `trip.error` from
-`CallbackQuery.read` of the callback URL's query as received, still
-percent-encoded (`URLComponents(url:resolvingAgainstBaseURL: false)?.percentEncodedQuery`);
+`CallbackQuery.read(url:)`: the callback URL's `search` as received, still
+percent-encoded and with its "?" (the text of `absoluteString` from the
+first "?" to the first "#", as `location.search` is);
 an empty string counts as absent, as the JS `||` does. `stripped(_:)` keeps
-the scheme, host, path and fragment and sets `percentEncodedQuery` to
-`trip.query` (nil when empty), so a universal link's route is untouched.
+the scheme, host, path and fragment as they were spelled and puts
+`trip.query` in the query's place (no "?" when it is empty), so a universal
+link's route is untouched.
 Neither function ever writes a token: only `completeSignIn` does, and only
 the web auth session's completion calls it.
 
@@ -2467,9 +2487,11 @@ public struct SpaceService: Sendable {
   public func loadSpaceChallengeField(space: String, substrate: String) async throws -> SpaceChallengeField
 }
 public struct SpaceRecord: Sendable, Equatable, Codable { public var uri: String; public var cid: String?; public var rkey: String; public var did: String; public var space: String; public var collection: String; public var value: JSONValue? }
-public struct SpaceReadRecord: Sendable, Equatable, Codable { public var did: String; public var collection: String; public var rkey: String; public var cid: String?; public var uri: String; public var value: JSONValue? }
-public struct SpaceReadResult: Sendable, Equatable, Codable { public var space: String?; public var records: [SpaceReadRecord]; public var members: [String]; public var partial: Bool; public var failures: [Failure]
-  public struct Failure: Sendable, Equatable, Codable { public var did: String; public var error: String } }
+// The next two are declared in Net/BFF/BFFModels.swift (§3.1: BFFClient.readSpace returns them), not here. Read as the JS
+// reads `data` (`records || []`, `members || []`, `!!partial`): a missing key is empty, a row that is no record is left out.
+public struct SpaceReadRecord: Sendable, Hashable, Codable { public var did: String; public var collection: String; public var rkey: String; public var cid: String?; public var uri: String; public var value: JSONValue? }
+public struct SpaceReadResult: Sendable, Hashable, Codable { public var space: String?; public var records: [SpaceReadRecord]; public var members: [String]; public var partial: Bool; public var failures: [Failure]
+  public struct Failure: Sendable, Hashable, Codable { public var did: String; public var error: String } }
 public struct SpaceChallengeField: Sendable, Equatable { public var participants: [SpaceReadRecord]; public var trackers: [SpaceReadRecord]; public var entriesByTracker: [String: [SpaceReadRecord]]; public var partial: Bool; public var members: [String] }
 let unsupportedSpaceCodes: Set<String> = ["MethodNotImplemented", "InvalidRequest", "XRPCNotSupported", "NotImplemented"]
 func looksUnsupported(_ e: Error) -> Bool
@@ -3374,3 +3396,7 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-23, §3.8, §3.3, §3.10 (unit 2w): the value types Phase 2's utils take and return are declared ahead of the rest of their files, each in the file 00 §4.1 gives it, because 04, 05 and 06 name them in signatures and nothing of Phase 3 exists yet: `Mention` (`PostService.swift`, as 00 §3.7 has it), `ActorSummary` (`BskyService.swift`), `DiscoveryRow` (`DiscoveryService.swift`), `OpenChallenge` (`ChallengeService.swift`), `Relationship` (`FeedService.swift`), the pure ladder of `ReferralService.swift` (`ReferralTier`, `ReferralReward`, `ReferralPerks`, `ReferralLadder`: 06's `Referrals` imports `REFERRAL_TIERS` and `referralPerks`, and its vectors call `referralTier`), `AppVersion`, and of `Net/XRPCError.swift` `XRPCError`, `HTTPStatusError`, `isRecordNotFound` and `isTransientStatus` (05 §2.5.8's `remoteReadFailure` reads them). Each file's header says what K3.1 or K3.2 adds. Three have the reading of a row with them, which §2.8 gives and §3.8 did not declare: `ActorSummary.init?(row:)` (§2.8.5, §2.8.6; nil without a `did`), `DiscoveryRow.init(row:)` and `OpenChallenge.init(row:joined:)` (§2.8.8). `ActorSummary` and `DiscoveryRow` are `Codable` through that reading, as the row itself (`save_count`, `created_at`), so a missing `displayName` is "" and not a `keyNotFound`. `ReferralLadder.perks` stops at the largest `Int` where a count is too large to multiply. Not declared: `ConnectionPreview` and `SampleFields`, which name 05's `SyntheticEntry` and `SamplePath` (unit 2e).
 - 2026-11-23, §2.8.8, §5.11 (`loadOpenChallenges`, unit 2w): "`value` for a row with `record: null` is `{ name }`" is the mapper's expression, not something the function answers: `open` drops a row whose record names no challenge substrate, and a row with no record names none, so it is never listed (run against `challengeService.js` with a stood-in AppView: `js-value-types.json`'s `dropped`). The vector now says it is dropped.
 - 2026-11-23, §3.8 `ConnectionPreview` (unit 2w fixer round 1): the line above left open who declares it. It names 05's `SyntheticEntry`, which is unit 2e's, so 2w could not; 2e declares it as 00 §3.7 has it (`records`, `entries: [SyntheticEntry]`, `capped`, with a public initializer) in `Util/Connections/Connections.swift`, under a `MOVE(K3.2)` marker, because its `summarizePreview` reads it. That is the one declaration: when 2e and 2w are first in one tree it moves as it is to `Services/ConnectionService.swift` (a file that until K3.2 holds only it, with a header like this unit's other service files), and the stand-in and its marker go. 05's `ConnectionForm.previewFacts` (unit 2i) takes it from there, and K3.2 adds `SampleFields` and `ConnectionService` to the file without declaring the preview again. No Phase 2 util names `SampleFields`.
+- 2026-11-23, §3.4 `CallbackQuery.read(url:)` and `stripped` (unit 3a): the query is cut out of the URL's own text (`absoluteString`, from the first "?" to the first "#") and handed to `read` with its "?", not taken from `URLComponents(url:resolvingAgainstBaseURL: false)?.percentEncodedQuery`. Three reasons, each run. The JS is handed `location.search`, which has its "?" in front, and strips that one: an address whose query starts with a "?" of its own (`/x??did&a=1&did=null`) reads `did: 'null'` in the JS, and read `''` through the query without its "?" (found by a comparison of 9,000 addresses against `oauth-client-backend.js`; `js-callback-query.json` now holds such rows). With `resolvingAgainstBaseURL: false` a URL made relative to a base came back from `stripped` without the base (`x?session=T&tab=1` on `https://app.example/base/` gave `x?tab=1`). And the text keeps every byte outside the query, where a round trip through `URLComponents` is one more thing that can differ between Linux and Apple. `read(_:)`'s comment says what it is handed. An address that was only the four (`?session=T`) comes back as `?`.
+- 2026-11-23, §3.2 (unit 3a): `AppConfig` as built, which is 00 §4.1's and C-15's: no `patreonURL` and no `TrackerPatreonURL` (C-93), the callback defaults to `to.atpota.tracker://oauth/callback`, `Hashable`, and `callbackScheme` is "" for a callback with no scheme where the spec force-unwrapped. Added `backendBase` and `backendEndpoint(_:query:)`: "(trailing "/" stripped)" was a comment on a stored URL with nothing that did it, and the JS does it in four modules (`oauth-client-backend.js`, `reportService.js`, `supporterService.js`, `pushService.js`), so the port has one place. `termsURL` and `privacyPolicyURL` (24 §6.6) are K3.8's.
+- 2026-11-23, §3.3 (unit 3a): `HTTPRequest` and `HTTPResponse` are `Hashable` (the tests compare whole requests); `HTTPResponse` lowercases its header names itself (A to Z only), whoever builds it, and gains `ok` (`res.ok`); `URLSessionTransport` takes a configuration, by default one that keeps no cache and no cookies. `timeout` is a limit on the whole request, as the web's `AbortController` timer is: `URLRequest.timeoutInterval` counts idle time only (and nothing at all for a custom `URLProtocol` on Linux: run), so the transport also races the request against a clock and throws `URLError(.timedOut)`. Not testable on Linux and so not tested: `followRedirects: false` (swift-corelibs-foundation stops with a fatal error when a `URLProtocol` reports a redirect, and no test may use a real host).
+- 2026-11-23, §3.4, §3.8 (unit 3a): the BFF models are `Hashable`, and each is read from the reply's `JSONValue` the way the JS reads it, with its `Decodable` going through the same reading. A synthesized `Decodable` fails as a whole on one odd key: `capabilities: {}` (no `spaces`) or a `handle` that is not text would have made a good session answer unreadable, which the client reads as signed out. `SessionResponse.authenticated` and `oauthSessionMissing` are true when truthy and false only for the boolean false (`data.authenticated`, `data?.authenticated === false`); `BFFCapabilities.spaces` is true only for the boolean true (`capabilities.spaces !== true`); a `user` without a non-empty `did` is read as no user (the JS would go on with `undefined` for a DID; the backend always sends it). Added: `SignInReason(code:)` and `.code` (`SIGN_IN_CODES`), `BFFSessionInfo.init` with `sub` defaulting to the DID, `InitializeResult.signedOut`. `SpaceReadRecord` and `SpaceReadResult` are declared in `BFFModels.swift` as §3.1 says, read as the JS reads the answer (`records || []`, `members || []`, `!!partial`); `SpaceService` uses them.
