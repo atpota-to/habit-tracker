@@ -140,12 +140,14 @@ check-you child processes).
    order) → the plug (number + connection) → input method → the caller's card
    kind → substrate → `'amount'`. Lookups use own properties only
    (`'toString'` as an input method is not an answer). The two name regexes
-   use **lookbehind** and JS **ASCII** `\b`/`\w`; port them with
-   `NSRegularExpression` (ICU supports bounded lookbehind and its
-   behaviour is the same on Darwin and Linux; do not rely on Swift `Regex`
-   lookbehind support, which varies by toolchain), matched without `(?i)`
-   against the name lowered in ASCII (section 2.7.1), and test the name and
-   emoji vectors of section 5.7.
+   use **lookbehind** and JS **ASCII** `\b`/`\w`; match all ten by hand,
+   with `NamePattern` (in `TrackerGlyph.swift`), which reads a pattern's own
+   source and has nothing of ICU or Foundation in it, so one platform's
+   tests vouch for the others (do not use `NSRegularExpression`, whose
+   `\b`, `\w`, `\s` and `(?i)` are not the JS's, nor Swift `Regex`
+   lookbehind, which varies by toolchain), against the name lowered in
+   ASCII (section 2.7.1), and test the name and emoji vectors of
+   section 5.7.
 8. **Emoji parts:** iterate Unicode **scalars** (JS `Array.from` = code
    points, not grapheme clusters), drop U+FE0E, U+FE0F, U+1F3FB...U+1F3FF,
    U+20E3 and U+E0020...U+E007F, treat U+200D as a joiner; a second
@@ -909,7 +911,8 @@ custom word boundary `(?<![A-Za-z0-9_])` / `(?![A-Za-z0-9_])` for `\b` when
 the text can contain non-ASCII letters (tracker names can). ICU's own `\b`
 and `\w` are Unicode-aware and differ: in JS `é` is a non-word character, so
 `/\bwalk/.test('Caféwalk')` is `true`; ICU's `\bwalk` does not match there.
-Tests pin the ASCII behaviour. `String.prototype.replace` with a global regex
+Tests pin the ASCII behaviour. (The ten name patterns of 2.7.1 are not
+handed to ICU at all: `NamePattern` matches them by hand.) `String.prototype.replace` with a global regex
 and a function replacer = enumerate matches left to right, non-overlapping.
 
 #### 2.0.4 Text units
@@ -2533,19 +2536,21 @@ export const SUBSTRATE_GLYPH = { number: 'amount', time: 'time', list: 'notes', 
 Note `\s` inside the lookbehinds is a single whitespace char (`"sleep
 cycles"` with two spaces is NOT excluded); `\w*` is ASCII. The `run` regex
 has two alternatives at the top level: the first `\b(...)\b`, the second
-the lookbehind-guarded `cycl...`. In ICU, write `\b` as
-`(?:(?<![A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<=[A-Za-z0-9_])(?![A-Za-z0-9_]))`
-or simply use `(?<![A-Za-z0-9_])` before a word and `(?![A-Za-z0-9_])` after
-it (every `\b` here sits at a word edge), and `[A-Za-z0-9_]*` for `\w*`.
-Do NOT use `(?i)`: ICU folds U+017F (long s) and U+212A (the Kelvin sign) to
-`s` and `k`, where the JS `i` flag without `u` folds ASCII letters only
-(`/\bsleep/i.test('ſleep')` is `false`; ICU's `(?i)sleep` matches it). Lower
-A to Z in the name, leave every other character, and match the patterns as
-written (their letters are lower case, so the classes are `[a-z0-9_]`). `\s`
-is the JS whitespace set (`JSText.isWhitespace`), not ICU's `\s`, which has
-U+0085 and no U+FEFF. The lookbehind contents are bounded (fixed
-alternatives), which ICU accepts, a `\b` written out as lookarounds inside
-one included.
+the lookbehind-guarded `cycl...`. The port matches them with `NamePattern`,
+a matcher of its own that reads each pattern's source as it is written
+here: ASCII literals, `\b`, `\w` (`[A-Za-z0-9_]`), `\s` (the JS whitespace
+set, `JSText.isWhitespace`), groups, `|`, the greedy `*`, `+` and `?` after
+one character, `(?<!…)` and `(?!…)`; a source with anything else in it is
+refused. ICU is not asked: it folds U+017F (long s) and U+212A (the Kelvin
+sign) to `s` and `k` under `(?i)`, where the JS `i` flag without `u` folds
+ASCII letters only (`/\bsleep/i.test('ſleep')` is `false`); its `\b` and
+`\w` take "é" for a word character; its `\s` has U+0085 and no U+FEFF; and
+whether it compiles a lookbehind is its version's to say. Lower A to Z in
+the name, leave every other character, and match the patterns as written
+(their letters are lower case). The lookbehind contents are bounded (fixed
+alternatives), so the matcher looks back no further than twelve code
+points, and a repeat is counted in a loop: a name of any length is matched
+in time that goes by its length, on a small stack.
 
 #### 2.7.2 `emojiParts(icon)` (exact)
 
@@ -4046,7 +4051,10 @@ toast: photos → toast(deletedWords(photos), 'info')                           
 Swift: `EntryDeleteActions` protocol (`clearDay`, `deleteTimeEntry`,
 `deleteListEntry`, `deleteRow`, `deleteGameSession`, `toggleMilestone`,
 `restoreEntry`), `confirm: (@MainActor (Int) async -> Bool)?`, `toast` a
-closure `(String, ToastKind, Duration?, ToastAction?)`. A project entry
+closure `(String, ToastKind, Duration?, ToastAction?)`, whose four
+arguments are `ToastCenter.push`'s (00 §3.12): the time is 6000 ms with
+Undo and, for the two-argument call, the 3500 ms `pushToast` then defaults
+to (`toastStore.js`), never nil, which `push` reads as "stays". A project entry
 (no delete action) returns false; a project with no `milestoneId` is false.
 An entry with photos has no Undo (the blobs cannot come back), so without a
 `confirm` it is refused: `false`, no action called, no toast (at 80b1978 it
@@ -5504,7 +5512,7 @@ outputs.
 | `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (+ `at`), `PageFoot`, `FootAction`, `FootActionKind`, `LoadFacts`, `MissingState`, `RemoteReadFailure` (the last three new, 2.5.8) |
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` (new) | `OwnRecords.ownRecordsState(_:online:)`, `OwnRecordsState` (2.36) |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`) |
-| `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`; `colorIdOf` is `TrackerLabels.colorIdOf`, 00 §5), `GlyphName`, `GlyphSubject` |
+| `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`; `colorIdOf` is `TrackerLabels.colorIdOf`, 00 §5), `GlyphName`, `GlyphSubject`; `NamePattern` (internal), the matcher of the ten name patterns |
 | `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:)` (11's name) → `OneTapAction?`, `OneTapKind` |
 | `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
 | `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol) |
@@ -5896,7 +5904,10 @@ public enum EntryActions {
     public static func deleteAction(for t: TrackerRef) -> DeleteAction?
     public static func photoCount(_ e: EntryRef?) -> Int
     public static func deletedWords(photos: Int = 0) -> String
-    /// toast(text, kind, ttl, undo). The JS passes 6000 ms with Undo; 2 arguments without (nil: the toast's usual life).
+    public static let undoTTL: Duration = .milliseconds(6000)    // the toast with Undo
+    public static let plainTTL: Duration = .milliseconds(3500)   // the toast without: pushToast's default, which the JS leaves to it
+    /// toast(text, kind, ttl, undo). The JS passes 6000 ms with Undo and 2 arguments without, which pushToast keeps up for
+    /// its default 3500 ms: the closure is handed `undoTTL` or `plainTTL`, never nil (to `ToastCenter.push` nil is a toast that stays).
     @MainActor
     public static func deleteEntry(_ t: TrackerRef?, _ e: EntryRef?, actions: some EntryDeleteActions,
                                    toast: (@MainActor (String, ToastKind, Duration?, ToastAction?) -> Void)? = nil,
@@ -5916,7 +5927,7 @@ public enum QuickLogMode: String, Sendable, CaseIterable { case off, full, squar
 public struct QuickLogState: Sendable, Hashable { public var items: [QuickLogItem]; public var removed: [String] }
 public enum QuickLog {
     public static func normalize(_ raw: JSONValue?, newId: () -> String) -> QuickLogState   // normalizeQuickLog (newId for a folder without id: ids.tid or generateRkey)
-    public static func referencedUris(_ items: [QuickLogItem]) -> Set<String>
+    public static func referencedUris(_ items: [QuickLogItem]) -> [String]   // the JS Set's values: each URI once (by code unit), in first-seen order
     public static func findItemSize(_ items: [QuickLogItem], _ uri: String) -> QuickLogSize?
     public static func findTap(_ items: [QuickLogItem], _ uri: String) -> String?
     public static func mode(for s: QuickLogState, _ uri: String) -> QuickLogMode
@@ -8772,3 +8783,7 @@ the Swift tests.
 - 2026-11-23, §3.1 and §3.3 (2e, trackerGlyph): `colorId(of:)` and `ColorSource` are gone from the listing (00 §5 moved them to `TrackerLabels.colorIdOf`). `name(for:kind:)` has an overload for a stored `TrackerRef` beside the `GlyphSubject` one (a bare `nil` reads as no tracker). `draftAsTracker` is built over the five things the JS reads of a draft, because `TrackerDraft` is step 4's; the `TrackerDraft` form joins then. `challengeAsTracker` reads the record raw, so a substrate this app does not know still makes a tracker, as in the JS. The four tables are public.
 - 2026-11-23, §3.1 (2e, as built): `PresetShapes.shape(substrate:inputMethod:)` is the rule of `shapeOf` over the two strings it reads (an `OnboardingPreset` cannot be made without a substrate, and the JS reads the input method whatever the substrate). `FirstRunIdea` (00 §5's name for `TrackerIdea`) holds `slot` as `FirstRunIdea.Slot` and `custom` as a `Bool`; `ideaIndex` returns `IdeaIndex`, ordered as the JS `Map` is, its ids compared by code unit. `EmojiSearch` tells letters and digits by `Unicode.Scalar.Properties.generalCategory` (the `\p{L}` and `\p{N}` of §2.26.2) and uses no regular expression.
 - 2026-11-23, §2.23 and §5.11 `exportDocument` (unit 2w fixer round 1): the document's `runningTimer` has all four of the clock's keys, `category` and `note` as `null` when there is none, as trackerStore.js holds every clock it makes; the section did not say, and its one vector has no clock running. `RunningClock.json` (02 §3.2, Build corrections) is that object, and a vector with a clock is added. Found in 2w's review: built from the Swift clock's optionals with a map, the export would have lost the two keys.
+- 2026-11-23, §3.3 and §2.18 (2e fixer round 1, quicklog): `referencedUris` returns `[String]`, each URI once in first-seen order, where the section had `Set<String>`. The JS answers with a `Set`, which tells two URIs apart by code unit; a `Set<String>` calls two spellings of one character one URI (`at://d/c/é` typed as one code point and as `e` + U+0301: `referencedUris(items).size` is 2 in Node, and the port said 1), and `resolveLayout`, which read that set, then listed an arranged tracker a second time as a trailing row. `moveChildTo` had the same fault another way: it told "no move was made" by comparing the folder's lists with `==`, so a move that swapped two spellings was dropped; it now asks the places, as `moveIndex` does (the JS's `next === kids`). The rows of `js-leaves-quicklog.json` now hold arrangements with both spellings, and the suite compares every answer as written, not by Swift's `==`. No real URI is affected (a DID, an NSID and a record key are ASCII).
+- 2026-11-23, §2.19 and §3.3 (2e fixer round 1, entryActions): `deleteEntry` hands its toast closure a time every time: `undoTTL` (6000 ms) with Undo and `plainTTL` (3500 ms) without, where the section said nil for "the toast's usual life". The JS hands the toast without Undo no time and `pushToast` gives it its default 3500 ms; but the closure's `Duration?` is `ToastCenter.push`'s (00 §3.12), where nil is a toast that stays, so the plain wiring `{ toasts.push($0, $1, ttl: $2, action: $3) }` would have left "Entry and its 2 photos deleted" up until dismissed. `js-leaves-entries.json` now holds, for each toast, how long the web's own toast store keeps it (`stays`). `ToastKind` and `ToastAction` are 2w's, in `Store/ToastCenter.swift`: the stand-ins this unit had are gone.
+- 2026-11-23, §0 fact 7, §2.0.3 and §2.7.1 (2e fixer round 1, trackerGlyph): the ten name patterns are matched by `NamePattern`, a matcher written out in `TrackerGlyph.swift` that reads each pattern's JS source, and not by `NSRegularExpression`. Fact 7's "its behaviour is the same on Darwin and Linux" could not be checked from Linux, the unit had already found ICU differing from the JS three ways (`(?i)`, `\s`, `\b`), and a pattern Apple's ICU refused would have been dropped without a word (`try?`). The matcher has no ICU and no Foundation in it, so the Linux tests vouch for every platform. It was held to the ICU matching it replaces over 400,000 generated names (none differed), to V8 over the names of `js-catalogues-glyphs.json` and, for its syntax, over 66 small patterns against 125 texts (`patterns`, added). It refuses a source it does not read, counts a repeat in a loop and bounds a lookbehind, so a 200,000-character name is matched on a 512 KB stack.
+- 2026-11-23, §3.1 (2e fixer round 1): `FirstRunProfile.isRecordNotFound(_ error: any Error)` is added over the four-key form, now that 2w has declared 03's `XRPCError` and `HTTPStatusError`: the probe hands it what it caught. `ConnectionPreview` is declared in `Services/ConnectionService.swift` (00 §3.7), with `SampleFields`, and no longer in `Connections.swift`. `JSText.includes` moved to `Util/Core/JSText.swift`, public (00 §3.10). `EmojiCatalog` and `OnboardingPresets` still answer an empty catalogue when the bundle has no file they can read, and a debug build now stops there (`assertionFailure`), so an app or widget target built without the resource says so on its first run.
