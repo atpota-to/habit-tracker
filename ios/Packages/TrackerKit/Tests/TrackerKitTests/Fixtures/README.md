@@ -11,8 +11,8 @@ node ios/Tools/export-trackerkit-data.mjs
 node ios/Tools/export-trackerkit-data.mjs --check   # exit 1 if a file here is missing, stale or not the tool's
 ```
 
-Run it after any change under `src/constants/`, `src/utils/` or
-`scripts/preview/`, to the fixture at the top of
+Run it after any change under `lexicons/`, `src/constants/`, `src/utils/`
+or `scripts/preview/`, to the fixture at the top of
 `scripts/check-tracker-models.mjs`, or to `src/ui/tokens.css` and
 `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
@@ -67,3 +67,124 @@ of `ios/Tools/trackerkit-data/preview.mjs`.
 | `models-fixture.json` | The check-tracker-models fixture (F-models): `{ zone, now, trackers, entriesByTracker, runningTimer, week }`. `now` is Saturday 19 September 2026, 14:32 London; the 16 trackers are `run water floss mood weight coffee sleep posts reading garden meals strength darts kitchen old older`, by `rkey`; `week` is `dates.weekWindow(NOW, NOW)`. | 05 §5.2, §5.6, §5.10, §5.17; 04 §5.11 |
 | `preset-fields.json` | `{ zone, now, presets: [{ id, substrate, shape, glyph, fields }] }` for all 70 onboarding presets in catalogue order, at 2026-10-18 20:20 London: `shapeOf(preset)`, `presetFields(preset, { now })` and `glyphNameFor` of a tracker with those fields. The random `id` of each step and quick pick is left out; strip it from the Swift side too. The same 70 lines as 05 §2.33.4. | 05 §5.2, §5.13.5 |
 | `landing-weeks-london.json` | `{ zone, moments: [{ label, now, week }] }`: `landingSample.js#buildLandingWeek(now)` at check-welcome's four moments (F-welcome). | 05 §5.13.6 |
+
+## JavaScript's own answers (`js-core-*.json`)
+
+Written by `ios/Tools/trackerkit-data/core.mjs` for the helpers in
+`Sources/TrackerKit/Util/Core/`: each row is an input and what the JS engine
+(Node 22) or the web app's own function made of it, and a Swift suite runs
+every row. The inputs are a list of awkward cases plus draws from a seeded
+generator, so the files are stable. Most answers are the engine's, not the
+app's, so these files can also move with the Node version (`--check` tells).
+
+A double is spelled as the 16 hex digits of its bits (`x`, `r`), so it is
+exact and can be NaN, an infinity or -0. An instant is whole milliseconds
+since 1970 (`t`), `null` for an Invalid Date. Each file's `about` says what
+its rows hold.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-core-number.json` | `Math.round(x)`, `String(x)`, `x.toFixed(d)` | `JSNumberTests` |
+| `js-core-coercion.json` | `Number(v)`, `String(v)` and `!!v` (`n`, `s`, `t`). `undefined`: of a key a record does not have. `values`: of JSON values of every kind (lists inside lists, objects). `numbers`: of doubles, by their bits. `wholes`: of whole numbers past 2^53, as decimal digits. `strings`: `Number()` of about 1,700 strings: each part of the number grammar and what is just outside it, `0x` / `0o` / `0b`, whitespace JS trims and whitespace it does not, the ends of what a double holds, runs of more than 800 digits, and the decimal exactly half way between two doubles with a hair to each side | `JSCoercionTests` |
+| `js-core-text.json` | the code points `\s` matches and `trim` strips; `trim`, `trimEnd`, `replace(/\s+/g, …)`, `length`, `Array.from` and `richtext.js#utf8Len` per string; `slice(0, n)` as UTF-16 units and as code points; `lastIndexOf`; `trackerDraft.js#clampText` and `graphemesOf` (with stacked consonants in twenty scripts); `===` | `JSTextTests` |
+| `js-core-url.json` | `encodeURIComponent`, `decodeURIComponent` (`null` where it throws), `URLSearchParams` as a serializer and as a parser, an XRPC query, `og.js#qs` | `FormURLEncodingTests` |
+| `js-core-collation.json` | `localeCompare`: `pairs` with their sign; `orders`, whole lists sorted by it (every ASCII character, every accent of U+0300 to U+036F, the Latin letters plain and accented, the other Latin letters of six blocks, the signs of Latin-1 Supplement, Spacing Modifier Letters and General Punctuation, the fullwidth forms); `base`, pairs with the sign of `localeCompare(b, 'en', { sensitivity: 'base' })` | `JSCollationTests` |
+| `js-core-format.json` | `format.js` in en-US (`formatNum`, `formatCompact`, `formatReading`, `pluralize`, `relativeTime` at a pinned clock), and `toLocaleString` with at most three and with exactly `d` fraction digits in `en_US`, `en_GB`, `de_DE`, `fr_FR`, `es_ES`, `en_IN` and `sv_SE` | `JSFormatTests`, `JSLocaleNumberTests` |
+| `js-core-date-<zone>.json` | One per zone, built with `TZ` set to it (`zone`): `new Date(y, m, d, …)`, the getters, `setDate` / `setMonth` / `setFullYear` / `setHours(0, 0, 0, 0)`, `dates.js#dayKey`, `parseDayKey` and `weekWindow().start`, `Date.parse` (the ISO forms, and the two other apps write: a space for the `T`, an offset with no colon), `toISOString`, `toLocaleDateString("en-US", …)` for each `DateTemplate`, and the time of day in six locales with a 24-hour clock (`l`). `tz` is the time zone database Node read, and `offsets` the zone's every change of offset from 1971 to 2038 as Node has it. The wall times crowd around each change of the zone's clocks. Zones: `london` (Europe/London, the fullest), `los-angeles`, `santiago` (midnight is skipped), `lord-howe` (a half-hour change), `st-johns` (UTC-3:30), `chatham` (UTC+12:45), `apia` (30 December 2011 never happened). | `JSCalendarTests`, `JSDateTests`, `JSFormatTests` |
+
+The date words (`words`) are compared loosely, without commas, full stops or
+the kind of space: ICU versions differ there (04 §2.0.3). Every zone is one
+the machine's own `/usr/share/zoneinfo` has under that name, because on Linux
+`DateFormatter` crashes on a zone it cannot find there (`Asia/Katmandu`,
+ICU's spelling, on a machine that only has `Asia/Kathmandu`).
+
+The date rows hold Node's time zone database (`tz`), and the Swift side
+reads the machine's: on Linux the one in the toolchain's ICU, on Apple
+platforms the operating system's. Where the two disagree about a zone, a row
+near that date can differ with every rule right. The suites check each
+fixture's `offsets` against the machine first (`ZoneData` in
+`JSCoreFixture.swift`): a row that differs within eight days of a
+disagreement is reported as a warning that names the database, and every
+other row still has to match. With tz 2026e in Node and 2025b on this Linux
+the seven zones agree throughout.
+
+## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
+
+Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
+`TID`, `RecordKeys`, `Scale` and `SpaceURI` (01 §6.1 to §6.4, §6.7): each row
+is an input and what the web's own function made of it, and a Swift suite
+runs every row. The inputs are the specs' vectors, a list of awkward cases
+and draws from a seeded generator, so the files are stable; they change only
+when `src/utils/tid.js`, `scale.js`, `spaceUri.js` or `checkin.js` does.
+
+A double is the 16 hex digits of its bits (`x`, `stored`, `real`), bytes are
+hex (`b`, `h`), a number past 2^53 is a decimal string (`us`), and an
+argument the JS was not given is a key left out (a scale `s`). Each file's
+`about` says what its rows hold.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-ids-hash.json` | `sha256`: WebCrypto's SHA-256 (what `tid.js` asks for) of messages of every length from 0 to 130 bytes and the block edges up to 4097. `base32`: `tid.js#base32FromBytes` of 0 to 120 bytes. The function is private to `tid.js`; the exporter takes it from the file's text and checks it against `deterministicRkey`. | `SHA256Tests`, `Base32Tests` |
+| `js-ids-keys.json` | `entryRkey`: `tid.js#deterministicEntryRkey(uri, date)`. `rkey`: `tid.js#deterministicRkey(input)`. `occurrence`: `checkin.js#occurrenceRkey(id, date, n)`, `null` where it refuses; the exporter stops if `backend/lib/push-schedule.js` answers a row differently. `checkinId`: `checkin.js#isValidCheckinId`. | `RecordKeyTests` |
+| `js-ids-tid.json` | `tid.js#generateTid`: each of `sequences` is a fresh copy of the module with its clock id drawn as `clock` and `Date.now()` answering each step's `ms`. `tid` is what it returned and `us` the microseconds that TID holds. Single calls from 1970 to the last JS date (a 65-bit number from the year 2540), and runs where the clock stands still or goes back. | `TIDTests` |
+| `js-ids-scale.json` | `scale.js`. `clampNumber` and `clampJSON`: what a scale clamps to (read through `toStored(1, s)`). `rows`: `toStored`, `fromStored` and `formatStored` of `(x, s)` as `stored`, `real` and `text`. `ints`: `formatStored(i, s)` of a whole number. `coerced`: the same three for a value `v` that is not a number, with `x` = `Number(v)`. | `ScaleTests` (`coerced` also checks `jsNumber`: `jsNumber(v)` is `x`) |
+| `js-ids-space.json` | `spaceUri.js`: `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri` and `shortSpaceLabel` of 700 whole and broken URIs (`uris`), `buildSpaceUri` and `buildSpaceRecordUri` (`build`, `buildRecord`), and `sameRepo` over two records' `space` (`sameRepo`; in `absent` the first record is `undefined`). `uriPairs`: `sameRepo` handed a tracker's URI and a challenge's, as `NewChallenge.jsx` hands them (`uris`, true for every pair, since a string has no `space`), beside the answer for the two records (`records`). | `SpaceURITests` |
+
+## JSON itself, the web's registry, its enums and its records (`js-json.json`, `js-model-registry.json`, `js-model-enums.json`, `js-model-records.json`)
+
+Written by `ios/Tools/trackerkit-data/json.mjs`, `registry.mjs`, `enums.mjs`
+and `records.mjs` for `Model/JSON/` (`TrackerJSON`, `OrderedJSON`; 00 §3.1
+and §3.1b), `Model/Collections.swift`, `Util/AtURI.swift`,
+`Model/Enums.swift`, `Model/Defs/EntryDefs.swift` and the record lenses of
+`Model/Records/`.
+
+The enums and the properties a lexicon declares are not in a fixture:
+`EnumsTests`, `DefLensTests`, `RecordLensTests` and `LexiconFixtureTests`
+read `lexicons/*.json` where they are (00 C-51). `js-model-enums.json` holds
+what the lexicons cannot say: the web's own lists. `js-model-records.json`
+holds a record made from each record lexicon (one with every declared key
+set, so a test can ask each lens for each key), the keys the web writes
+beyond the lexicons, and how the web reads a key that is missing or holds
+something else.
+
+In `js-json.json` a JSON text is a string (`text`), so its key order, its
+spacing and the way it writes each number reach the Swift side untouched. A
+double is the 16 hex digits of its bits (`x`) and a whole number is decimal
+digits (`i`), past 2^53 too. The texts are a list of awkward cases plus draws
+from a seeded generator, and about 700 texts one edit away from a whole one,
+so the file is stable; the answers are the engine's (Node 22).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-json.json` | `parse`: is `text` JSON (`ok`), and if so `JSON.stringify` of what `JSON.parse` made of it: `compact`, `two` with two spaces (not on every row) and `sorted`, with each object's keys put in again in sorted order. A `lone` row's text makes half a surrogate pair by an escape, which a Swift `String` cannot hold: its three answers are of the value with each half replaced by U+FFFD. An `equivalentKeys` row has an object with two keys that are one `String` to Swift (`"é"` and `"e"` + U+0301, `"K"` and the Kelvin sign); two of them write such a pair more than once, where the value a Swift dictionary keeps depends on the order. `numbers`: the double `JSON.parse` reads each of about 630 spellings as (`x`), and the whole number the text spells exactly where 64 bits hold it (`i`; worked out from the text with BigInt, since the engine only has the double). `indents`: `JSON.stringify(JSON.parse(text), null, n)` for `n` from -1 to 100. `doubles`: `JSON.stringify(x)`, NaN, the infinities and -0 included. `wholes`: `JSON.stringify(Number(i))`, the digits JS writes for a whole number past 2^53. | `OrderedJSONTests`, `JSONValueTests` |
+| `js-model-registry.json` | `trackerService.js`: `ns` (`NS`), `collections` (`TRACKER_COLLECTIONS`, in its own key order) and `substrates` (`TRACKER_SUBSTRATES`); `buildAtUri`: `buildAtUri(...a)`. `publicCollection`: what the expression in `folders.js#collectionOf` reads as the collection of a URI (`c`), for whole and broken URIs; `uri` is `null` for a value that is not a string. That function is private to `folders.js`, so the exporter takes its expression from the file's text and checks it against `isChallengeUri`. | `CollectionsTests`, `AtURITests` |
+| `js-model-enums.json` | The web's lists, each in the JS's order: `substrateOrder` (`SUBSTRATE_ORDER`), `inputMethods` (`INPUT_METHODS`, by substrate), `inputMethodMeta` (the keys of `INPUT_METHOD_META`), `goalTypes` (`GOAL_TYPES`), `destinations` (`DESTINATION`), `widgetTypes`, `widgetPeriods`, `widgetStats` and `widgetAggregations` (`charts.js`), `engagementModes`, `scheduleKinds`. Where the JS has no list of its own, the values its tables hold, each once, in the order first met: `goalsOffered` (`GOALS_FOR_INPUT`), `reachAggs` (`REACH_AGG_FOR_INPUT`), `shareTriggers` (`shareTriggers.js#TRIGGERS`), `widgetBases` (the `basis` `charts.js#widgetConfig` writes for each of `datasetSources`). `activeGoal`: `kinds.js#hasActiveGoal({ value })` for a tracker's `value` with every kind of thing where its goal and the goal's type are. `blobCid`: `images.js#imageCid({ image: blob })` as `cid`, for whole and broken blobs, where the answer is `null` or the text the ref holds. `coerced`: the blobs whose `ref` is truthy and is no CID, with what the JS made of each (`js`: `[object Object]`, a number); `BlobRef.cid` is nil for these. | `EnumsTests`, `DefLensTests` |
+| `js-model-records.json` | `records`: for each of the 23 record lexicons (`id`), a `record` with every key its lexicon declares set, in the record and in every object inside it. Each value is made from the property's type, format, enum and bounds (an enum's last value, a boolean the default would not give, numbers that differ from key to key), so the file follows `lexicons/*.json` and nothing else; `beyond` lists, as paths, the keys the web writes that no lexicon declares (01 §2.10): `share` and `share.trigger`, `template.icon` (`challenge.js#buildTemplate`), `config.basis` and `config.fieldKey` (`charts.js#widgetConfig`), `autoShareEnabled`, and the `type` of a Quick Log item (that record's `quickLog` is `quicklog.js#normalizeQuickLog`'s). `templateKeys`: `challenge.js` `TEMPLATE_KEYS`. `quickLog`: `normalizeQuickLog(stored)` as `items` and `removed`, for whole and broken layouts (01 §6.13 test 8 first); `quickLogWholes`, the same for a layout that is not an object; `quickLogCoerced`, the same where a `tap` is not a string, which the JS keeps as it is. `widgetConfigs`: `charts.js#widgetConfig(args)` for every chart type, of a plain tracker and of a dataset's rows, field and rollup. `templates`: `challenge.js#buildTemplate({ tracker: { value } })`. `engagement`: `engagement.js#effectiveEngagement({ value })`. `resultMode`: `game.js#resultModeOf({ value })` where it is one of the three modes, and `resultModeCoerced` where the JS handed back anything else (`js`). `schedules`: `checkin.js#normalizeSchedule(schedule)`; a row with no `schedule` is the call with `undefined`. `preferences`: `youSettings.js#defaultVisibilityOf`, `engagementOf` and `showStreakOf` of `value`, and the three readings the web has inline, which the exporter repeats after checking the source still holds them: `haptics` and `theme` (`PreferencesSync.jsx`), `autoShare` (`trackerStore.js#isAutoShareEnabled`). `entrySubstrate`: `feedItem.js`'s `ev.trackerKind \|\| 'number'` where it is a substrate, and `entrySubstrateCoerced` where it is anything else. | `RecordLensTests`, `LensRoundTripTests` (01 §6.13 test 14) |
+
+## The web's constants, orders and record builders (`js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`)
+
+Written by `ios/Tools/trackerkit-data/model.mjs` for `Model/AppInfo.swift`,
+`Features.swift`, `Kinds.swift`, `Spaces.swift`, `RecordOrder.swift` and
+`RecordBuilders.swift` (01 §3.10, §3.14 to §3.16, §4.9, §4.10, §4.14, §4.15,
+§4.17). The first three hold a JS module's constants whole, so a value that
+changes on the web, or an export that is added there, fails a Swift test
+until the Swift follows (the exporter itself stops on an export it does not
+read). The rest are rows: an input, and what the web's own function made of
+it. The inputs are the specs' vectors, a list of awkward cases and draws
+from a seeded generator, so the files are stable.
+
+A key the JS left `undefined` is absent, and a row whose call throws in JS
+has `throws: true` and no answer. `trackerService.js`'s writers are run as
+they are, with the clock pinned and an agent that keeps the record it is
+asked to put, so a private function (`stripLinkedDone`, `byNewest`, the
+mapper inside `toggleMilestone`) is reached through the exported one that
+calls it. Each file's `about` says
+what its rows hold.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-model-app.json` | `app`: every export of `src/constants/app.js`, by its JS name (`APP_NAME`, `APP_SHORT_NAME`, `APP_TAGLINE`, `APP_DESCRIPTION`). `features`: every export of `src/constants/features.js` (`SHOW_PROFILE_BANNER`). | `AppInfoTests`, `FeaturesTests` |
+| `js-model-kinds.json` | `constants/kinds.js`. The tables, whole: `substrates` (`SUBSTRATES`), `substrateOrder`, `substrateMeta`, `inputMethods`, `inputMethodMeta`, `goalTypes` (`GOAL_TYPES`), `goalsForInput` (`GOALS_FOR_INPUT`), `reachAggForInput`, `presetCatalog`. `bySubstrate`: `usesDayRkey`, `usesTidRkey`, `isConnectable`, `isChallengeEligible` and `canAttachImages` (`day`, `tid`, `connectable`, `challenge`, `images`) of `{ substrate: s }`, for the six substrates and for strings that are none; `none` is the call with no tracker. `trackers`: every reader of a whole tracker `t` as the store holds one (`{ substrate, uri, rkey, value }`, or an older one with `kind`): `substrateOf`, `inputMethodOf`, `goalOf`, `hasActiveGoal` (`active`), the five predicates, and `goalsForInput(substrateOf(t), inputMethodOf(t))` (`goals`). `coerced`: the same for a tracker whose `inputMethod` or `substrate` is a list, which the JS joins into the key of `GOALS_FOR_INPUT` (`['toggle']` finds the goals of `toggle`); the typed readers offer no goal there. `lenient`: the same for a `substrate` that names no substrate beside a `kind` that names one: the JS reads `substrate` as it is, and `RepoRecord` reads on to the `kind`. `goalsFor`: `goalsForInput(s, i)` over strings, `null` and `undefined`. | `KindsTests` |
+| `js-model-spaces.json` | `constants/spaces.js`. The constants, whole: `types` (`SPACE_TYPES`), `personalSkey`, `collections` (`SPACE_COLLECTIONS`), `policy` (`POLICY.public`, `.memberList`), `appAccess` (`APP_ACCESS.open`), `destination` (`DESTINATION`), `copy` (`SPACE_COPY`). `managingApp`: `POLICY.managingApp(app)`. `allowList`: `APP_ACCESS.allowList(allowed)`. `policyLabels`: `policyLabel(policy)`; it throws for a `$type` that is truthy and no string. `accepts`: `spaceAcceptsCollection(type, collection)` (`ok`) for 20 type strings with 34 collection strings; it throws for a type that names something every JS object has (`constructor`). | `SpacesTests` |
+| `js-model-order.json` | `services/trackerService.js`. `entryTime`, `occurrence` and `newest`: lists of `records` (`{ rkey, value }`, as the store holds a record it has just made) and each list's sorted `order`, the places its records came from, counted from 0, so ties show that the sort keeps their order. The lists have many ties, values that are not strings, and up to 160 records. One list of each table (44 records) has `signs`: character b of `signs[a]` is `<`, `>` or `=`, how the comparator orders records a and b. `entryTime` is `byEntryTime`, `occurrence` `byOccurrence`, and `newest` the order the loaders return records in: the module keeps `byNewest` to itself, and the exporter stops if `loadChallenges`, `loadFolders`, the other six loaders or `loadAllTrackers` sort differently from each other. | `RecordOrderTests` |
+| `js-model-builders.json` | `services/trackerService.js`, each writer run at `now`: `record` is what it put. A patch's keys that are set to `undefined` are listed in `removed`. `created`: `createTracker(agent, did, substrate, fields)`. `typed`: the same with a `$type` among the fields, which the JS writes over the collection's and Swift does not (01 §3.8). `updated`: `updateTracker`, where a read returns `existing`. `numbers`: `logNumber`, with the `rkey` it put at. `appended`: `appendEntry(agent, did, input)`. `stripped`: `stripLinkedDone(milestones)`, through `mutateProject`. `toggled`: `toggleMilestone`: `mapped`, what its mapper makes of the steps, and `result`, the `milestones` it puts (those after `stripLinkedDone`); it throws on a `null` among the steps. `percents`: `projectPercent(project, { resolveDone })` as the 16 hex digits of a double's bits (`x`: it can be NaN, where a weight is text); `resolve` names the `resolveDone` (`none`, `true`, `false`, `null`, or `byId`: true for the step whose id is `a`, false for `b`, null for the rest); it throws on a `null` among the steps and on steps that are text. | `RecordBuilderTests` |

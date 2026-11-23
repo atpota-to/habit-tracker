@@ -3003,7 +3003,8 @@ and has a handle or a display name, as `{ did, handle, displayName }`
    carries the invitees plus you as its `allowlist`; a group's members are
    its list).
 3. Take part (`draft.takePart`): binds as it is and same repo
-   (`SpaceURI.sameRepo(tracker.uri, challenge.uri)`) → `joinChallenge({
+   (`SpaceURI.sameRepo(tracker.spaceURI, challenge.spaceURI)`: the two
+   records' spaces, never their URIs) → `joinChallenge({
    challengeUri, trackerUri, substrate, joinedVia: "bind", displayName
    })`; else `joinChallengeByClone(challenge, displayName)` and give the
    copy `challengeColor(challenge, colorTrackerFor(challenge, nil,
@@ -4531,3 +4532,9 @@ behaviour, the tabs' replace-not-push, `<wbr>` handle breaks (ported as a
 line-break rule), the view transitions (mapped to native motion). Not
 used by this slice's screens: `useJoinedChallenge` (Home's rail and the
 check-in summary, file 11).
+
+---
+
+## Build corrections
+
+- 2026-11-22, §8.5 step 3: `SpaceURI.sameRepo(tracker.uri, challenge.uri)` → `SpaceURI.sameRepo(tracker.spaceURI, challenge.spaceURI)`. The step copied `NewChallenge.jsx:444`, the one web call that hands `sameRepo` two URIs. The JS reads `.space` off its arguments, a string has none, so that call is true whatever the URIs are (run in Node), and the tracker binds whenever `bindsAsIs` passes. `SpaceURI.sameRepo` takes the two `space` values (01 §4.10), so the call as written compared two URIs, was false for every pair, and Start something together would always have gone to `joinChallengeByClone`. With the records' spaces it is true wherever `bindsAsIs` passed (a public tracker in a public challenge, or a tracker in the group the challenge is made in), which is the web's answer; the store's `joinChallenge` keeps the real guard (02 §2.16). Found in K1.3's review; `SpaceURITests` holds the case.

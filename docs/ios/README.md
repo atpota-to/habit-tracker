@@ -403,20 +403,28 @@ needs no Swift and can land in any session, in any order.
 
 ### Phase 1 · TrackerKit foundation
 
-- [ ] **K1.1** `Util/Core`, the JS-semantics helpers: `JSCalendar`,
+- [x] **K1.1** `Util/Core`, the JS-semantics helpers: `JSCalendar`,
   `JSDate`/`LocalDay`/`ISOTime`, `jsRound`, `jsToFixed`, `jsNumberString`,
   `JSText`, `URIComponent`/`FormURLEncoding`, `jsLocaleCompare`
   (00 §3.10; 01 §3.6, §4.11, §4.13–4.14; 04 §2.0, §3.2; 06 §3.2; vectors
   01 §6.5–6.6, §6.10, 04 §5.1, 06 §5.1).
-- [ ] **K1.2** Model: `JSONValue`, lenses, `RepoRecord`, `RecordPatch`,
+  Done 2026-11-22 on Linux: 75 tests pass with no build warnings; all 9
+  suites ran and the 12 `js-core-*.json` fixtures are current.
+- [x] **K1.2** Model: `JSONValue`, lenses, `RepoRecord`, `RecordPatch`,
   enums, defs, records, kinds, spaces, collections, and
   `Util/Core/JSCoercion.swift`, which needs `JSONValue`, and `AppInfo`
   (00 §3.1–3.4; 01 §4, §4.17).
   Add lexicon round-trip tests (01 §6, C-51).
-- [ ] **K1.3** Ids and scale: SHA-256, base32, TID, deterministic rkeys,
+  Done 2026-11-22 on Linux: 339 tests pass with no build warnings; the
+  eight generated `js-model-*` and `js-json` fixtures of this item are
+  current, and all 31 suites ran with nothing failed or skipped.
+- [x] **K1.3** Ids and scale: SHA-256, base32, TID, deterministic rkeys,
   `Scale`, and `SpaceURI` (the URI functions only) (01 §3.3–3.5,
   §4.10–4.12; vectors 01 §6.1–6.4, §6.7). The leak-rule helpers are
   `Store/Pure/LeakRule.swift` (C-28), in K3.3.
+  Done 2026-11-22 on Linux: 135 tests pass with no build warnings; the
+  five generated `js-ids-*` fixtures (hash, keys, TID, scale, space) are
+  current against the web's own `tid.js`, `scale.js` and `spaceUri.js`.
 - [x] **K1.4** `TrackerLabel` (`Util/Labels.swift`, 04 §3.3, C-23), `RGBA`,
   `ThemedColor`, `Contrast`; then run `ios/Tools/export-tokens.mjs`
   (10 §3.2–3.3) and port the contrast tests (10 §3.7, §13). Done

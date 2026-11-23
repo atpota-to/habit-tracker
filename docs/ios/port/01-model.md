@@ -607,7 +607,8 @@ The Swift model must read, write and preserve these exactly like the web app.
    to `tpl.inputMethod || (dataset ? 'form' : time ? 'clock' : 'value')`, so a
    template-less **list** challenge clones a list tracker with
    `inputMethod: 'value'`, which the list lexicon's enum does not allow.
-   Mirror it (the lens keeps the raw string; `inputMethod` reads nil).
+   Mirror it (the lens keeps the raw string; `inputMethod` reads `.value`:
+   one `InputMethod` enum serves all six substrates).
 4. number `inputMethod: 'timer'` is retired but legal; `goalsForInput('number','timer')` is `['none']`.
 5. `preferences.quickLog` declares a lexicon union but the wire uses `type`.
 6. Lexicon limits differ between copies: template `fields` 64 / `rollups` 32 /
@@ -742,7 +743,9 @@ Exact helper semantics (`spaceUri.js`):
   `authority`, `type` or `skey` is falsy; result
   `{ authority, type, skey, spaceUri: buildSpaceUri(...), did: did || null, collection: collection || null, rkey: rkey || null }`.
   Extra segments beyond the 7th are ignored. **JS `split` keeps empty
-  segments**; Swift must use `split(separator: "/", omittingEmptySubsequences: false)`.
+  segments**; Swift must use `split(separator:omittingEmptySubsequences: false)`
+  over the string's `utf8` (4.10's notes: a `Character` split does not cut at a
+  `/` that a combining mark follows).
 - `spaceOfUri(u)`: `parseSpaceUri(u)?.spaceUri || null`.
 - `rkeyOfUri(u)`: space form → parsed `rkey || null`; non-string → null;
   otherwise `parts = u.split('/')` and `parts.length >= 5 ? parts[last] : null`
@@ -832,7 +835,9 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   `YYYY-MM-DDTHH:mm:ss.sssZ`, UTC, exactly 3 fraction digits, the time value
   cut to whole milliseconds (JS TimeClip truncates toward zero; after 1970 that
   is a floor). Swift must truncate `timeIntervalSince1970 * 1000` before
-  formatting (`12:00:00.9999` → `.999`, never rounded up); `ISO8601DateFormatter` is not needed (format by hand from
+  formatting (`12:00:00.9999` → `.999`, never rounded up), except that a value within a
+  microsecond of a whole millisecond is that millisecond: a `Date` holds seconds from 2001 in a
+  `Double`, so one made from whole milliseconds comes back as `…122.9998`; `ISO8601DateFormatter` is not needed (format by hand from
   UTC Gregorian components so it is Sendable and identical on Linux).
 - `createdAt` and `updatedAt` of a new tracker (store path) are the same
   instant. The service path calls `nowIso()` twice; Swift uses one value.
@@ -843,12 +848,17 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   `date` and `value`.
 - **Parsing** (`Date.parse` / `new Date(x)` as used on stored strings): accept
   `YYYY-MM-DD` as **UTC midnight**; `YYYY-MM-DDTHH:mm[:ss[.fraction]]` with no
-  offset as **local time**; with `Z` or `±HH:MM` as that offset; fraction of
-  any length truncated to milliseconds; `T12:00Z` (no seconds) and a lowercase
-  `z` are accepted; anything else → nil. That last rule is a Swift choice, not
-  JS: V8's legacy fallback parser also accepts e.g. `2026-10-20 12:00:00`
-  (space, local), `+0200` offsets and `+002026-10-20`; none is ever written by
-  this app (writers emit `toISOString()`), so nil is safe. An impossible calendar date
+  offset as **local time**; with `Z`, `±HH:MM` or `±HHMM` as that offset; fraction of
+  any length truncated to milliseconds; `T12:00Z` (no seconds), a lowercase
+  `z` or `t`, and `T24:00:00` (the next midnight; a fraction after it must be all zeros) are accepted, as in V8.
+  The same with **one space where the `T` is** (`2024-05-01 10:00:00`, local with no offset) is accepted too,
+  and may also end in `±HH`; the year there must be 100 or more, and `24:00:00` may carry a fraction that cuts to 0 ms.
+  Anything else → nil. That last rule is a Swift choice, not
+  JS: V8's legacy fallback parser also accepts e.g. `+002026-10-20`, a space before the offset,
+  one-digit fields and offsets past 23:59, and reads `0010-10-16 17:00` as 10 October 2016. The app's own writers
+  emit `toISOString()`, but `connection.js#recordLocalDate` parses the date field of other apps' records
+  (05 §2.4), where `+0000` (strftime's `%z`) and the space form (Python, Postgres) do turn up, so those two are read
+  as V8 reads them and the rest is nil. An impossible calendar date
   (`2026-02-30`) rolls over to `2026-03-02` in V8 (Node, Chrome); engines
   differ here and no code path relies on it; Swift returns nil. Example
   (Europe/London, BST): `new Date('2026-10-20')` = `2026-10-20T00:00:00.000Z`
@@ -960,7 +970,9 @@ plus `note` when truthy. Service `appendEntry`:
 - `projectPercent(projectValue, { resolveDone })` (service): empty → 0;
   `total = Σ (m.weight || 1)`; done when linked ? `resolveDone?.(m) === true` :
   `!!m.done`; returns `total ? doneWeight / total : 0`. JS truthiness: weight
-  `0`, missing, `NaN` → 1; a negative weight stays negative. (The store has its
+  `0`, missing, `NaN` → 1; a negative weight stays negative; a weight that is not
+  a number is joined on as text by JS `+` (`0 + "2" + 1` is `"021"`), and the
+  port does the same (Build corrections). (The store has its
   own `projectPercent` returning `{ percent, indeterminate, done, total }` with
   `Number(w) > 0 ? Number(w) : 1`; that one belongs to the store spec.)
 
@@ -1240,7 +1252,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 |---|---|
 | `Model/JSON/JSONValue.swift` | `JSONValue`, `JSONObject`, accessors, `Codable`. |
 | `Model/JSON/JSONCoercion.swift` | `jsTruthy`, `jsNumber`, `jsString` (JS coercions for util ports). |
-| `Model/JSON/JSONCoding.swift` | `TrackerJSON.encoder` / `.decoder` (shared configuration), `encode(_:) -> Data`. |
+| `Model/JSON/JSONCoding.swift` | `TrackerJSON.encoder` / `.decoder` (shared configuration), `encode(_:) -> Data`, `decode(_:) -> JSONValue`, `JSONSyntaxError`, and the reader and writer behind them. |
 | `Model/Lens/JSONConvertible.swift` | `JSONConvertible`, conformances for `String`/`Int`/`Double`/`Bool`/`Array`/`JSONValue`, `LexEnum`. |
 | `Model/Lens/LexiconObject.swift` | `LexiconObject`, `LexiconRecord`, `get`/`set`/`has`/`remove`, `merged(with:)`. |
 | `Model/Lens/RecordPatch.swift` | `RecordPatch` (JS `fields` object with explicit removal). |
@@ -1260,8 +1272,8 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Records/Singletons.swift` | `PreferencesValue`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
 | `Model/Records/Checkins.swift` | `CheckinsValue`, `CheckinDef`, `PauseStretch`, `CheckinSchedule`, `CheckinOccurrenceValue`. |
 | `Model/Kinds.swift` | `kinds.js` constants and predicates. |
-| `Model/Spaces.swift` | `SpaceType`, `spaceCollections`, `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `TrackerDestination`, `SpaceCopy`. |
-| `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`. |
+| `Model/Spaces.swift` | `SpaceType` (with its `collections`), `personalSkey`, `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `SpaceCopy`. |
+| `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`, `healthCopying = true` (25 §10.2). |
 | `Model/AppInfo.swift` | `AppInfo` (`app.js`, section 4.17): `name`, `shortName`, `tagline`, `description`. |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `stableSorted(by:)`. |
 | `Model/RecordBuilders.swift` | Pure halves of `trackerService.js` (record shapes, `stripLinkedDone`, `toggledMilestones`, `projectPercent`, tracker create/update merges). |
@@ -1279,7 +1291,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Services/TrackerService.swift` | Network halves of `trackerService.js` over `RepoClient` (owned by `Net/`). |
 | `Services/ProjectWriteQueue.swift` | The global FIFO behind `mutateProject`. |
 
-Tests: `Tests/TrackerKitTests/{JSONValueTests, LensRoundTripTests, CollectionsTests, ScaleTests, JSNumberTests, SHA256Tests, Base32Tests, TIDTests, RecordKeyTests, SpaceURITests, KindsTests, SpacesTests, AppInfoTests, LocalDayTests, RecordOrderTests, RecordBuilderTests, TrackerServiceTests}.swift`
+Tests: `Tests/TrackerKitTests/{JSONValueTests, LensRoundTripTests, CollectionsTests, ScaleTests, JSNumberTests, SHA256Tests, Base32Tests, TIDTests, RecordKeyTests, SpaceURITests, KindsTests, SpacesTests, AppInfoTests, FeaturesTests, LocalDayTests, RecordOrderTests, RecordBuilderTests, TrackerServiceTests}.swift`
 (section 6 lists the vectors). `TrackerServiceTests` uses an in-memory
 `RepoClient` fake.
 
@@ -1308,12 +1320,14 @@ extension JSONValue: Codable {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.singleValueContainer()
         if c.decodeNil() { self = .null; return }
+        // Strings and objects first: a try that fails builds a DecodingError (Build corrections).
+        if let v = try? c.decode(String.self) { self = .string(v); return }
+        // A list or an object inside TrackerJSON.maxDepth others is refused, here and in encode(to:) (Build corrections).
+        if let v = try? c.decode(JSONObject.self) { self = .object(v); return }
         if let v = try? c.decode(Bool.self) { self = .bool(v); return }   // JSONDecoder never reads 0/1 as Bool
         if let v = try? c.decode(Int.self) { self = .int(v); return }
-        if let v = try? c.decode(Double.self) { self = .double(v); return }
-        if let v = try? c.decode(String.self) { self = .string(v); return }
+        if let v = try? c.decode(Double.self) { self = Int(exactly: v).map(JSONValue.int) ?? .double(v); return }
         if let v = try? c.decode([JSONValue].self) { self = .array(v); return }
-        if let v = try? c.decode(JSONObject.self) { self = .object(v); return }
         throw DecodingError.dataCorruptedError(in: c, debugDescription: "Not a JSON value")
     }
     public func encode(to encoder: any Encoder) throws {
@@ -1322,7 +1336,7 @@ extension JSONValue: Codable {
         case .null: try c.encodeNil()
         case .bool(let v): try c.encode(v)
         case .int(let v): try c.encode(v)
-        case .double(let v): try c.encode(v)
+        case .double(let v): if v.isFinite { try c.encode(v) } else { try c.encodeNil() }   // JSON.stringify(NaN) is null
         case .string(let v): try c.encode(v)
         case .array(let v): try c.encode(v)
         case .object(let v): try c.encode(v)
@@ -1353,6 +1367,17 @@ public extension JSONValue {
 is irrelevant to the PDS (it re-encodes as DAG-CBOR). A `1.0` read from foreign
 data decodes as `.int(1)` and re-encodes as `1` (same atproto value).
 
+`TrackerJSON.decode(_:)` and `TrackerJSON.encode(_:)` do not use those two:
+they are the package's own one-pass reader and writer (Build corrections).
+The reader tells an integer from a float by the digits of the text: digits
+alone are read straight into an `Int`; a fraction or exponent that still
+spells a whole number an `Int` holds gives that number exactly; anything else
+is the double `JSON.parse` reads, and `.int` again when that double is whole.
+The writer writes an `.int` as its digits and a `.double` as JS writes it,
+with an object's keys in a fixed order. A text may nest
+`TrackerJSON.maxDepth` (64) lists and objects and no more: both readers and
+the `Codable` pair above refuse the next level (Build corrections).
+
 `JSONCoercion.swift` (for ports of util code that call `Number(x)`, `!!x`,
 `x || fallback`):
 
@@ -1360,8 +1385,12 @@ data decodes as `.int(1)` and re-encodes as `1` (same atproto value).
 /// JS truthiness of a record value: nil (undefined), .null, false, 0, NaN, "" are false; arrays/objects true.
 public func jsTruthy(_ v: JSONValue?) -> Bool
 /// JS Number(x): nil→NaN, .null→0, .bool→0/1, numbers as is, .string→trimmed parse
-/// ("" → 0, "0x1A" → 26, "Infinity" → inf, else Double(s) ?? NaN), [] → 0, [x] → Number(String(x)), else NaN.
+/// ("" → 0, "0x1A" → 26, "Infinity" → inf, else the decimal JS reads or NaN; never `Double(s)`,
+/// Build corrections), a list → Number(String(list)) ([] → 0, [x] → Number(String(x))), an object → NaN.
 public func jsNumber(_ v: JSONValue?) -> Double
+/// JS String(x): "undefined", "null", "true", a number as `jsNumberString`, a list joined by "," (null → ""),
+/// an object "[object Object]".
+public func jsString(_ v: JSONValue?) -> String
 ```
 
 ### 4.3 Lenses: typed, lenient views over the raw object
@@ -1373,7 +1402,7 @@ public protocol JSONConvertible: Sendable {
 }
 extension String: JSONConvertible { /* .string only */ }
 extension Int: JSONConvertible    { /* JSONValue.intValue */ }
-extension Double: JSONConvertible { /* JSONValue.doubleValue */ }
+extension Double: JSONConvertible { /* JSONValue.doubleValue; `json` is `.int` for a whole number inside Int */ }
 extension Bool: JSONConvertible   { /* .bool only (no JS truthiness) */ }
 extension JSONValue: JSONConvertible { /* identity */ }
 extension Array: JSONConvertible where Element: JSONConvertible {
@@ -1417,8 +1446,9 @@ public extension LexiconObject {
 }
 // Each conforming struct writes its Codable as a pass-through of `raw`
 // (explicit, so synthesis never kicks in):
-//   public init(from d: any Decoder) throws { self.init(raw: try JSONObject(from: d)) }
-//   public func encode(to e: any Encoder) throws { try raw.encode(to: e) }
+//   public init(from d: any Decoder) throws { self.init(raw: try d.singleValueContainer().decode(JSONObject.self)) }
+//   public func encode(to e: any Encoder) throws { var c = e.singleValueContainer(); try c.encode(raw) }
+// (as one value, so a coder's key strategy never rewrites a record's keys; 00 Build corrections)
 
 /// A record lens with a fixed collection (all but TrackerValue).
 public protocol LexiconRecord: LexiconObject {
@@ -1438,6 +1468,10 @@ Why this design (and not synthesized `Codable` structs):
   milestone) and an explicit `null` all survive any read-modify-write that does
   not set that key. This is the "keep the raw JSON alongside the typed view"
   strategy without two copies that can drift: the typed view is computed.
+  One exception, from §3.12: two keys that are equal under Unicode canonical
+  equivalence (`"é"` and `"e"` + U+0301) are one key of a `JSONObject`, so an
+  object holding such a pair keeps one of the two, and a patch naming one
+  spelling sets or removes the other. A key on its own keeps its spelling.
 - **JS semantics for free.** `{ ...cur.value, ...fields }` is
   `merged(with:)`; `delete record.x` / `x: undefined` is `write(key, nil)`;
   `'prompt' in fields` is `patch.touches("prompt")`; `x?.y ?? null` is the
@@ -1544,7 +1578,8 @@ public extension TrackerRef {
 
 Snapshot JSON (store persistence) uses exactly these keys: `substrate`, `uri`,
 `cid`, `rkey`, `space`, `value`. `cid: nil` is omitted on encode; decode
-accepts null or missing.
+accepts null or missing. `RepoRecord.persisted` is that object as a
+`JSONObject` (with `collection`, 00 §3.3).
 
 ### 4.5 Enums (raw values are the wire strings)
 
@@ -1633,39 +1668,43 @@ struct Cadence {        // #cadence
 struct TrackerSource { uri: String?; did: String?; handle: String? }
 struct ShareConfig {    // #share (+ off-lexicon trigger)
     enabled: Bool?; every: Int?; includeStreak: Bool?; message: String?; trigger: ShareTrigger?
-    // read defaults: enabled false, every 1, includeStreak true, trigger .cadence
+    // read defaults: effectiveEnabled false, effectiveEvery 1, effectiveIncludeStreak true, effectiveTrigger .cadence
 }
-struct Reminder { time: String?; daysOfWeek: [Int]?; enabled: Bool? }   // daysOfWeek 0 = Sunday
+struct Reminder { time: String?; daysOfWeek: [Int]?; enabled: Bool? }   // daysOfWeek 0 = Sunday; effectiveEnabled true
 struct RatingDef { min: Int?; max: Int?; labels: [String]? }
-struct Preset { id: String?; label: String?; value: Int?; op: PresetOp?; note: String? }
-struct EntryConfig { method: EntryControlMethod?; min: Int?; max: Int?; step: Int?; options: [EntryOption]? }   // key "entry"
+struct Preset { id: String?; label: String?; value: Int?; op: PresetOp?; note: String? }   // effectiveOp .set
+struct EntryConfig { method: EntryControlMethod?; min: Int?; max: Int?; step: Int?; options: [EntryOption]? }   // key "entry"; effectiveMethod .manual
 struct EntryOption { label: String?; value: Int? }
 struct ConnectionConfig {
     collection: String?; metric: ConnectionMetric?; field: String?; dateField: String?
     filters: [ConnectionFilter]?; connectedAt: String?; backfilledAt: String?
-    // read defaults: metric .count, dateField "createdAt"
+    // read defaults: effectiveMetric .count, effectiveDateField "createdAt" (also for "", JS `dateField || 'createdAt'`)
 }
-struct ConnectionFilter { path: String?; op: ConnectionFilterOp?; equals: String? }   // op default .eq
+struct ConnectionFilter { path: String?; op: ConnectionFilterOp?; equals: String? }   // effectiveOp .eq
 struct FieldDef {       // #field
     key: String?; label: String?; type: FieldType?; unit: String?; scale: Int?
     min: Int?; max: Int?; labels: [String]?; vocabulary: [String]?; required: Bool?
     var effectiveType: FieldType { type ?? .number }           // JS `f.type || 'number'`
+    var effectiveScale: Int { Scale.clamp(raw["scale"]) }      // as TrackerValue.effectiveScale
+    var effectiveRequired: Bool { required ?? false }
 }
-struct RollupDef { key: String?; label: String?; expr: String?; unit: String?; scale: Int? }
-struct ScoringRule { key: String?; aggregation: ScoringAggregation?; direction: ScoringDirection? }  // defaults .sum / .high
+struct RollupDef { key: String?; label: String?; expr: String?; unit: String?; scale: Int? }   // effectiveScale, as FieldDef's
+struct ScoringRule { key: String?; aggregation: ScoringAggregation?; direction: ScoringDirection? }  // effectiveAggregation .sum, effectiveDirection .high
 struct Milestone {      // #milestone
     id: String?; title: String?; done: Bool?; trackerUri: String?; weight: Int?
     dueDate: String?; doneAt: String?; order: Int?
     var isLinked: Bool                                          // raw-based, see 4.3
+    var effectiveWeight: Int { weight ?? 1 }                    // the lexicon's default; projectPercent reads raw (3.9)
 }
 struct FieldValue { key: String (fallback ""); value: Int?; text: String?; choice: String? }
 struct GameRound { index: Int?; fields: [FieldValue]?; oppFields: [FieldValue]? }
 struct EntryImage { image: BlobRef?; alt: String? }
 struct BlobRef {        // {"$type":"blob","ref":{"$link":cid},"mimeType":..,"size":..}
     lexType: String?; mimeType: String?; size: Int?
-    var cid: String? {  // utils/images.js#imageCid: ref as string, else ref.$link
-        if let s = raw["ref"]?.stringValue { return s }
-        return raw["ref"]?.objectValue?["$link"]?.stringValue
+    var cid: String? {  // utils/images.js#imageCid: ref as string, else ref.$link; "" is nil (JS `!ref`, `if (ref.$link)`)
+        let found = raw["ref"]?.stringValue ?? raw["ref"]?.objectValue?["$link"]?.stringValue
+        guard let found, !found.isEmpty else { return nil }
+        return found
     }
 }
 ```
@@ -1730,6 +1769,8 @@ public struct TrackerValue: LexiconObject {      // number, time, list, dataset,
     /// Raw milestones array (for chokepoints that must pass non-object elements through untouched).
     public var milestonesRaw: [JSONValue]? { raw["milestones"]?.arrayValue }
     public mutating func stampType(_ substrate: Substrate) { raw["$type"] = .string(substrate.collection.nsid) }
+    /// 00 C-8: the off-lexicon `health` object as held. `health: HealthLink?` comes with that lens (20).
+    public var healthRaw: JSONObject? { get set }
 }
 ```
 
@@ -1770,6 +1811,7 @@ public struct EntryValue: LexiconRecord {        // collection .entry
 public struct FolderValue: LexiconRecord {       // .folder
     name: String (""); descriptionText: String? ("description"); members: [String]?
     color: String?; icon: String?; visibility: Visibility?; archivedAt: String?; createdAt: String?; updatedAt: String?
+    var effectiveVisibility: Visibility { visibility ?? .unlisted }; var isArchived: Bool   // as TrackerValue's
 }
 public struct ChallengeValue: LexiconRecord {    // .challenge
     name: String (""); descriptionText: String?; substrate: Substrate?; goal: Goal?; template: ChallengeTemplate?
@@ -1780,6 +1822,7 @@ public struct ChallengeValue: LexiconRecord {    // .challenge
 public struct ChallengeTemplate: LexiconObject { // #template (+ off-lexicon icon)
     inputMethod: InputMethod?; unit: String?; scale: Int?; rating: RatingDef?; vocabulary: [String]?
     categories: [String]?; fields: [FieldDef]?; rollups: [RollupDef]?; milestones: [Milestone]?; icon: String?
+    var effectiveScale: Int { Scale.clamp(raw["scale"]) }
     static let templateKeys = ["inputMethod","unit","scale","rating","vocabulary","categories","fields","rollups","milestones"]
 }
 public struct ChallengeParticipantValue: LexiconRecord {   // .challengeParticipant
@@ -1795,6 +1838,7 @@ public struct LikeValue: LexiconRecord   { subject: String?; subjectDid: String?
 public struct DashboardValue: LexiconRecord {    // .dashboard
     title: String (""); descriptionText: String?; widgets: [String]?; color: String?; icon: String?
     visibility: Visibility?; archivedAt: String?; createdAt: String?; updatedAt: String?
+    var effectiveVisibility: Visibility { visibility ?? .unlisted }; var isArchived: Bool   // as TrackerValue's
 }
 public struct DashboardWidgetValue: LexiconRecord {   // .dashboardWidget
     dashboard: String?; tracker: String?; type: WidgetType?; title: String?; config: WidgetConfig?; createdAt: String?; updatedAt: String?
@@ -1809,8 +1853,10 @@ public struct PreferencesValue: LexiconRecord {  // .preferences, rkey self
     defaultEngagement: Engagement?; defaultVisibility: Visibility?; showStreak: Bool?; haptics: Bool?
     autoShareEnabled: Bool?                     // off-lexicon
     createdAt: String?; updatedAt: String?
-    // read defaults: .right, .system, .sky, .default, .everyone, .unlisted, false, true;
-    // autoShareEnabled: true unless exactly false (JS `!== false`). See 2.7 for the exact JS reads.
+    // read defaults: effectiveHand .right, effectiveTheme .system, effectiveScheme .sky, effectiveUIStyle .default,
+    // effectiveDefaultEngagement .everyone, effectiveDefaultVisibility .unlisted, effectiveShowStreak false;
+    // effectiveHaptics and effectiveAutoShareEnabled: true unless exactly false (JS `!== false`, read off `raw`).
+    // See 2.7 for the exact JS reads.
 }
 public struct QuickLogLayout: LexiconObject { items: [QuickLogItem]?; removed: [String]? }
 public enum QuickLogItem: JSONConvertible, Hashable, Sendable {
@@ -1820,7 +1866,10 @@ public enum QuickLogItem: JSONConvertible, Hashable, Sendable {
 }
 public struct QuickLogTrackerItem: LexiconObject {
     type: String? (written as "tracker"); uri: String?; size: QuickLogSize?; tap: String?; legacyPresetId: String? ("presetId")
-    var effectiveTap: String? { (tap ?? legacyPresetId).flatMap { $0.isEmpty ? nil : $0 } }   // JS `it.tap ?? it.presetId`, then `if (tap)`
+    init?(json:)                                               // nil unless `uri` is a String (normTracker), in a folder's `items` too
+    var effectiveSize: QuickLogSize { size ?? .full }
+    var effectiveTap: String?   // JS `it.tap ?? it.presetId`, then `if (tap)`, read off `raw`: only a missing or null `tap` falls back
+    static let wireType = "tracker"                            // QuickLogFolderItem.wireType = "folder"
 }
 public struct QuickLogFolderItem: LexiconObject { type: String? (written as "folder"); id: String?; name: String?; icon: String?; items: [QuickLogTrackerItem]? }
 public struct ProgressValue: LexiconRecord { equippedBadge: String?; claimedLevel: Int?; createdAt: String?; updatedAt: String? }
@@ -1834,11 +1883,13 @@ public struct CheckinsValue: LexiconRecord {     // .checkins, rkey self
 }
 public struct CheckinDef: LexiconObject {
     id: String?; name: String?; trackers: [String]?; schedule: CheckinSchedule?; paused: Bool?; pauses: [PauseStretch]?
+    var effectivePaused: Bool { paused ?? false }              // JS `paused === true`
 }
 public struct PauseStretch: LexiconObject { start: String?; end: String? }
 public struct CheckinSchedule: LexiconObject {
     kindRaw: String? ("kind"); kind: ScheduleKind?; count: Int?; period: SchedulePeriod?; days: [Int]?
     var effectiveKind: ScheduleKind { kind ?? .anytime }       // unknown kinds read as anytime, raw kept
+    var effectiveCount: Int                                    // normalizeSchedule's: a whole number held to 1...24, else 1
     var effectivePeriod: SchedulePeriod { period ?? .day }
 }
 public struct CheckinOccurrenceValue: LexiconRecord {   // .checkin
@@ -1848,7 +1899,8 @@ public struct CheckinOccurrenceValue: LexiconRecord {   // .checkin
 ```
 
 (The shorthand `name: Type (fallback)` above expands to the one-line
-`get { read(...) } set { write(...) }` pattern of 4.3.)
+`get { read(...) } set { write(...) }` pattern of 4.3. Every `LexiconRecord`
+also has `lexType` over `$type`, from the protocol's extension.)
 
 ### 4.8 Collections and substrates
 
@@ -1906,6 +1958,10 @@ public extension Substrate {
     var isConnectable: Bool { self == .number }
     var isChallengeEligible: Bool { true }            // all six; new challenges still exclude .game (CHALLENGE_SUBSTRATES)
     var canAttachImages: Bool { [.list, .dataset].contains(self) }
+}
+public extension Optional where Wrapped == Substrate {   // the same five; nil answers false to each
+    var usesDayRkey: Bool { get }; var usesTidRkey: Bool { get }; var isConnectable: Bool { get }
+    var isChallengeEligible: Bool { get }; var canAttachImages: Bool { get }
 }
 public extension TrackerRef {
     var inputMethod: InputMethod? { value.inputMethod }      // inputMethodOf
@@ -1975,9 +2031,11 @@ public enum SpaceURI {
     /// JS sameRepo(a, b) over the two records' `space` values ("" == nil).
     public static func sameRepo(_ a: String?, _ b: String?) -> Bool
 }
-// Implementation notes: drop the "at://" prefix with `uri.dropFirst(5)` after a
-// `hasPrefix("at://")` check; split with `split(separator: "/", omittingEmptySubsequences: false)`;
-// "falsy" means nil or "".
+// Implementation notes: work on `uri.utf8`, as the JS works on code units: `utf8.starts(with: "at://".utf8)`,
+// `utf8.dropFirst(5).split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false)`, and compare
+// `space`, `self` and the two `sameRepo` values byte for byte (`JSText.utf8Equal`). `String.hasPrefix`,
+// a `Character` split and `==` differ from JS when a combining mark follows a `/` or one letter has two
+// spellings (Build corrections). "falsy" means nil or "".
 
 public func canReference(_ dest: String?, _ uri: String?) -> Bool   // leak rule
 public func namesSpace(_ v: JSONValue?, depth: Int = 0) -> Bool    // depth > 16 → false
@@ -2000,7 +2058,8 @@ public enum Scale {
 public func toStored(_ value: Double, scale: Int? = 0) -> Int?
 public func fromStored(_ stored: Double, scale: Int? = 0) -> Double        // stored / 10^s
 public func fromStored(_ stored: Int, scale: Int? = 0) -> Double
-/// fromStored(stored, s).toFixed(s). Integer `stored` → exact integer formatting.
+/// fromStored(stored, s).toFixed(s). Integer `stored` → exact integer formatting (below 2^53; past it the
+/// `Double(stored)` JS would hold is formatted, so the answer is still the JS's).
 public func formatStored(_ stored: Int, scale: Int? = 0) -> String
 public func formatStored(_ stored: Double, scale: Int? = 0) -> String       // via jsToFixed
 
@@ -2096,11 +2155,13 @@ public enum Base32 {
 
 public enum TID {
     static let sortable = Array("234567abcdefghijklmnopqrstuvwxyz".utf8)
-    /// (micros << 10 | clockId & 0x3ff) as 13 chars, most significant first.
+    /// (micros << 10 | clockId & 0x3ff) as 13 chars, most significant first. 13 chars are 65 bits: the
+    /// 65th is bit 54 of micros, so the answer is the JS BigInt's for every micros (Build corrections).
     public static func encode(micros: UInt64, clockId: UInt16) -> String {
         var n = (micros << 10) | UInt64(clockId & 0x3ff)
         var chars = [UInt8](repeating: 0, count: 13)
-        for i in stride(from: 12, through: 0, by: -1) { chars[i] = sortable[Int(n & 31)]; n >>= 5 }
+        for i in stride(from: 12, through: 1, by: -1) { chars[i] = sortable[Int(n & 31)]; n >>= 5 }
+        chars[0] = sortable[Int(n | ((micros >> 54) & 1) << 4)]
         return String(decoding: chars, as: UTF8.self)
     }
 }
@@ -2125,7 +2186,8 @@ public func followRkey(myDid: String, subjectDid: String) -> String      // dete
 public func blockRkey(myDid: String, subjectDid: String) -> String       // same formula as follow
 public func likeRkey(myDid: String, subjectUri: String) -> String        // deterministicRkey("\(myDid)|\(subjectUri)")
 public func participantRkey(myDid: String, challengeUri: String) -> String
-/// `${checkinId}-${date}-${n}`; nil unless id ~ ^[a-z0-9][a-z0-9-]{0,31}$, date ~ ^\d{4}-\d{2}-\d{2}$, 1 <= n <= 99.
+/// `${checkinId}-${date}-${n}` (checkin.js#occurrenceRkey); nil unless id ~ ^[a-z0-9][a-z0-9-]{0,31}$,
+/// date ~ ^\d{4}-\d{2}-\d{2}$ and a real calendar day from the year 100 on (checkin.js#isDay), 1 <= n <= 99.
 public func occurrenceRkey(checkinId: String, date: String, n: Int) -> String?
 public func isValidCheckinId(_ id: String) -> Bool
 ```
@@ -2161,21 +2223,33 @@ store passes its clock. All `Calendar` values are created with
 /// String#localeCompare in the ICU root collation, for the ASCII the model sorts.
 /// Primary pass: per character weight, letters case-insensitive, in this ASCII order (from node):
 ///   " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ"
-///   A non-ASCII character takes the weight of its diacritic- and case-folded base
-///   (`String(c).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)`, so "é" weighs as "e");
-///   one that folds to nothing ASCII sorts after all ASCII by Unicode scalar. A proper prefix sorts first.
-/// Secondary pass (primary ties): first character whose accent differs, unaccented first.
+///   (tab, LF, VT, FF and CR come before the space, in that order; the other ASCII controls weigh nothing).
+///   A non-ASCII character is decomposed (NFD): its base letter weighs as above and its accents wait for the
+///   secondary pass, so "é" weighs as "e"; ø ł đ ħ weigh as o l d h with a stroke accent and æ œ ß as ae oe ss.
+///   Every other letter of Latin-1 Supplement, Latin Extended-A and -B, IPA Extensions, Spacing Modifier Letters
+///   and Latin Extended Additional has ICU's place, from tables measured with node: between two ASCII letters
+///   (ı after i, ŋ after n, ə after e, the ʻokina after h, þ after z), or as other letters (ð ŀ ſ as d l s with
+///   a secondary weight, ĳ as ij, ʰ and ª as h and a at the third level). So has every sign of Latin-1
+///   Supplement, Spacing Modifier Letters and General Punctuation (’ and ” as ' and " at the second level, any
+///   space as the space, … as three full stops, – after the hyphen) and every fullwidth form (as its ASCII).
+///   Any other symbol or an emoji sorts before the digits; a letter of another script sorts after all ASCII
+///   by the Unicode scalar of its lower case. A proper prefix sorts first.
+/// Secondary pass (primary ties): the accents in sequence, unaccented first, two accents in ICU's order (a table from node).
 /// Tertiary pass (secondary ties): first differing character, lowercase before uppercase.
 /// The comparators in this file only ever see ISO dates/timestamps and rkeys; the
-/// non-ASCII rules matter for other modules' name sorts.
+/// non-ASCII rules matter for other modules' name sorts. Two ASCII strings are compared byte by byte, with no
+/// allocation (the store re-sorts a tracker's entries with these comparators on every write).
 public func jsLocaleCompare(_ a: String, _ b: String) -> Int      // -1, 0, 1
+/// a.localeCompare(b, 'en', { sensitivity: 'base' }): the primary pass alone, 0 on a tie (04 fact 13, trackerChoices).
+public func jsLocaleCompareBase(_ a: String, _ b: String) -> Int  // -1, 0, 1
 
-public protocol HasRecordValue { var rkey: String { get }; var recordRaw: JSONObject { get } }   // RecordRef / TrackerRef conform (value.raw)
+// No HasRecordValue: every record is a RepoRecord (00 §5).
 public func byEntryTime(_ a: EntryRef, _ b: EntryRef) -> Bool      // date, then createdAt ("" when absent)
 public func byOccurrence(_ a: OccurrenceRef, _ b: OccurrenceRef) -> Bool   // date, startedAt, rkey
-public func byNewest(_ a: some HasRecordValue, _ b: some HasRecordValue) -> Bool   // (updatedAt || createdAt || "") descending
-/// Array#sort is stable; Swift's sort is not documented as stable. Sort (index, element) pairs.
-public extension Array { func stableSorted(by areInIncreasingOrder: (Element, Element) -> Bool) -> [Element] }
+public func byNewest(_ a: RepoRecord, _ b: RepoRecord) -> Bool   // (updatedAt || createdAt || "") descending
+/// Array#sort is stable, and so is Swift's sort (documented, 00 §6.4 pitfall 31): this is `sorted(by:)`
+/// under the one name every port of a JS sort uses. Pass a strict order (true only for "before").
+public extension Array { func stableSorted(by areInIncreasingOrder: (Element, Element) throws -> Bool) rethrows -> [Element] }
 ```
 
 `String(x || '')` in the comparators: a missing or empty value is `""`; a
@@ -2299,7 +2373,8 @@ until nil/empty. A listed record's `rkey` is the last `/` segment of its `uri`.
   `ProjectWriteQueue` (actor).
 - No `Date()`, `TimeZone.current` or randomness hidden inside pure functions;
   pass them in (defaults are fine for app call sites, tests inject).
-- `String(format:)` is available on Linux Foundation (used only by `jsToFixed`).
+- `String(format:)` is available on Linux Foundation, but nothing uses it: `jsToFixed` and
+  `jsNumberString` are exact whole-number arithmetic on the double's bits (Build corrections).
 - Never use `NSRegularExpression` in hot paths; the regexes here are tiny and
   can be hand-written character checks (or Swift `Regex`, available on Linux
   with Swift 5.7+). **Caution:** JS `\d` (no `u` flag) is ASCII `0-9` only,
@@ -2432,7 +2507,9 @@ every vector above.)
 (`3kabcdefghijk`, `2026-10-20`, 99) → `3kabcdefghijk-2026-10-20-99`;
 (`Morning`, ...) → nil (uppercase); (`-x`, ...) → nil; (`a` + 32 more chars, ...)
 → nil (33 chars); (`m`, `2026-1-2`, 1) → nil; (`m`, `2026-10-20`, 0) → nil;
-(`m`, `2026-10-20`, 100) → nil.
+(`m`, `2026-10-20`, 100) → nil; (`m`, `2026-02-30`, 1) → nil (not a day);
+(`m`, `2028-02-29`, 1) → `m-2028-02-29-1`; (`m`, `0099-12-31`, 1) → nil;
+(`m`, `0100-01-01`, 1) → `m-0100-01-01-1`.
 
 ### 6.3 TID (`TIDTests`)
 
@@ -2540,7 +2617,10 @@ the helper ignores it).
 → 12:00:00.123Z; `2026-10-20T12:00:00+02:00` → 10:00:00.000Z;
 `2026-10-20T12:00Z` → 12:00:00.000Z; `2026-10-20T12:00:00.5Z` → 12:00:00.500Z;
 `2026-10-20T12:00:00z` → 12:00:00.000Z; `nope` → nil; `2026-02-30` → nil (Swift
-choice).
+choice). Other apps' forms: `2024-05-01T10:00:00+0000` → 2024-05-01T10:00:00.000Z;
+`2024-05-01 10:00:00` → 2024-05-01T09:00:00.000Z (local, BST);
+`2024-05-01 10:00:00.123456+00` → 10:00:00.123Z; `2024-05-01T10:00:00+02` → nil;
+`2026-10-20T24:00:00.0001Z` → nil; `0050-05-01 10:00:00` → nil (Swift choice: V8 reads 1950).
 
 ### 6.7 Space URIs (`SpaceURITests`)
 
@@ -2728,8 +2808,9 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
    `.square`) and `.tracker` (uri `at://x/y/z`, `effectiveTap == "p1"`); the raw
    array still has 4 until a typed setter writes it.
 9. **Blob refs.** `{"$type":"blob","ref":{"$link":"bafkreiabc"},"mimeType":"image/jpeg","size":12345}`
-   → `cid == "bafkreiabc"`, round-trips byte-identical; `{"ref":"bafkreixyz"}`
-   → `cid == "bafkreixyz"`.
+   → `cid == "bafkreiabc"`, round-trips byte-identical (compared as test 1
+   is, with both sides' keys in one order: the literal is not key-sorted);
+   `{"ref":"bafkreixyz"}` → `cid == "bafkreixyz"`.
 10. **Linked by truthiness.** milestone `{"id":"m","title":"T","trackerUri":""}`
     → `isLinked == false`; `trackerUri:"at://…"` → true.
 11. **Legacy cached tracker.** `TrackerRef` from
@@ -2746,7 +2827,7 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
     decode it with the matching lens, re-encode, and assert byte equality with
     `.sortedKeys`; then assert each typed getter returns the value set.
 
-### 6.14 Lexicon fixtures (optional `LexiconFixtureTests`, if `lexicons/*.json` is copied into test resources)
+### 6.14 Lexicon fixtures (`LexiconFixtureTests`; reads `<repo>/lexicons/` in place, 00 C-51)
 
 Port `scripts/validate-lexicons.js`: 25 files; each `lexicon == 1`; id prefix
 `to.atpota.tracker.`; filename `== id + ".json"`; records have `key` and
@@ -2963,9 +3044,15 @@ appears in a lens (6.14 asserts it).
   call sites use `v.scale || 0` with `10 ** s`. So a mistyped `"scale": "2"` is
   not uniformly 0 in the JS. `TrackerValue.effectiveScale` matches only
   `scale.js`; the util specs must port each call site's own coercion.
-- `jsLocaleCompare` is an approximation for non-ASCII (diacritic folding); the
-  ASCII order and every vector in 6.10 match node, but name sorts in other
-  specs can still differ on exotic input.
+- `jsLocaleCompare` is exact for ASCII, for the Latin letters and for the signs 4.14 lists, and an
+  approximation for other scripts, so a list of such names can come out in another order than on the
+  web without that being a bug. How often, measured against node 22 (ICU 78) on 4,000 pairs of one
+  to four random letters each: Hangul syllables 0; Greek 0.1% (the final sigma); the Russian alphabet
+  under 0.1% (й is и with an accent here and a letter of its own in ICU, so `йога` sorts before `иск`);
+  Hebrew 0.8% (final forms); Han 1.4%; emoji against emoji 1.5%; Devanagari 2%; hiragana 3%; Thai 8%;
+  Arabic 15%; symbols outside the tabled blocks (`™`, `①`, `→`) 15%; hiragana mixed with katakana 26%
+  (ICU interleaves them, code points do not); the whole Cyrillic block 37% (Ukrainian і ї є ґ and the
+  letters of other languages sort after я); two scripts against two others 2%.
 - `JSONDecoder` decoding `1.0` as `Int` was verified on Linux
   (swift-corelibs/swift-foundation) only; 6.13 test 7 must also pass on Darwin.
 - `20-healthkit.md` writes `auto: true` on **time** sessions and adds a
@@ -3060,3 +3147,42 @@ encryption" (3.15's note).
 **Not verified.** No Swift toolchain was available for this pass, so 4.17's
 declaration was not compiled (it is plain `static let` strings on a caseless
 enum).
+
+---
+
+## Build corrections
+
+- 2026-11-22, §3.6 and §4.13 (`ISOTime`): "truncate `timeIntervalSince1970 * 1000`" gains "a value within a microsecond of a whole millisecond is that millisecond". A `Date` stores seconds from 2001 in a `Double`, so one made from whole milliseconds reads back a hair off (`…122.9998`); with the plain truncation about 1 in 30 of the `setDate` / `setMonth` / `setFullYear` rows of K1.1's fixtures came out a millisecond early. `…00.9999` still reads `.999`.
+- 2026-11-22, §3.6 (`JSDate.parse`): a lowercase `t` and `T24:00:00` are accepted, because V8 accepts them in its strict format (run in Node 22); the deliberate nils (a space for `T`, `+0200`, six-digit years, `YYYY`, `YYYY-MM`, an impossible day) stand.
+- 2026-11-22, §4.11 and §4.16: `jsNumberString` and `jsToFixed` do not parse `Double.description` or call `String(format: "%.80f")`. Both work on the double's bits with whole-number arithmetic (Steele and White's shortest digits; `toFixed` exact for 0...100 digits), so no formatter that could differ between Linux and Apple platforms is involved. The results are the ones the section specifies, checked against Node row by row (`js-core-number.json`).
+- 2026-11-22, §4.14 (`jsLocaleCompare`): the non-ASCII rule no longer uses `String.folding(options:locale:)`: on Linux it leaves letters with a stroke ("ø", "ł") unfolded, where ICU sorts them with o and l, and its answers on Apple platforms cannot be checked from here. The string is decomposed (NFD) and compared at ICU's three levels with weight tables measured from Node: ASCII exactly (the five whitespace controls sort before the space; the other controls weigh nothing), accents in ICU's order (the spec's rule could not order "é" and "è"), ø ł đ ħ æ œ ß as ICU weighs them. Other scripts stay an approximation, as the Residual concerns say.
+- 2026-11-22, §3.6 (`JSDate.parse`, fixer round 1): the offset may be written without a colon (`±HHMM`), and one space may stand where the `T` is (then `±HH` is an offset too, and the year is 100 or more). The section said no writer produces these, but `connection.js#recordLocalDate` parses other apps' date fields with `new Date(raw)`, and V8 reads both forms, so a record the web counted was skipped here. After a `T`, `24:00:00` with a fraction is midnight only when every fraction digit is 0 (`T24:00:00.0001Z` is NaN in V8; the port looked at the first three digits).
+- 2026-11-22, §4.14 (`jsLocaleCompare`, fixer round 1): Latin letters that have no accent to take off (ı ð ŋ ŧ ə ɛ ɔ ĳ ſ ŀ and about 300 more) sorted after z; they now have ICU's place from measured tables, as do the signs a phone's keyboard types in place of ASCII (curly quotes, dashes, the ellipsis, the no-break space) and the fullwidth forms. `jsLocaleCompareBase` is added for `localeCompare(b, 'en', { sensitivity: 'base' })` (04 fact 13), which the three-level function cannot stand in for. Two ASCII strings are compared without building keys. The Residual concerns now give the measured rate at which other scripts differ.
+- 2026-11-22, §4.12 and §6.2 (`occurrenceRkey`): the date must be a real calendar day, not only match `^\d{4}-\d{2}-\d{2}$`. The function is `checkin.js#occurrenceRkey` (00 §4.1 folds 04's and 03's into it), which tests `isDay(date)`: `2026-02-30` gives null in Node and in 04's vectors, and so does any year below 100, which `new Date(y, …)` reads as 19xx. The shape-only rule of §3.3's row is the store's `startOccurrence`, which keeps its own check (`LocalDay.isValid`, 02 §2.19). The Swift check has no time zone, like the server's twin (`backend/lib/push-schedule.js`); the app's local-noon probe differs only for a day a zone skipped whole (30 December 2011 in Apia).
+- 2026-11-22, §4.12 (`TID.encode`): the listing wrote 64 of the 65 bits that 13 characters hold, so a `micros` of 2^54 or more (a date past the year 2540) lost the bit the JS BigInt keeps. The first character now takes it from bit 54 of `micros`; checked against `tid.js` up to the last JS date (`js-ids-tid.json`).
+- 2026-11-22, §3.4 and §4.10 (`SpaceURI`): the notes said `hasPrefix("at://")` and `split(separator: "/")`. Swift compares and cuts by `Character`, so a `/` followed by a combining mark is not a slash to it and the URI parsed differently from `spaceUri.js`; `==` also calls two spellings of one letter (or `K` and the Kelvin sign) the same `space`. The functions work on `utf8` and compare bytes; checked against `spaceUri.js` (`js-ids-space.json`).
+- 2026-11-22, §4.11 (`formatStored(_: Int)`): "exact integer formatting" holds below 2^53. The JS holds a larger stored number as the nearest double, and the port formats that double, so both apps print the same digits.
+- 2026-11-22, §4.2 (`jsNumber`, K1.3 fixer round 1): "else `Double(s) ?? NaN`" is not `Number(s)`. Swift's `Double("inf")`, `"nan"`, `"infinity"`, `"-INF"` and `"0x1p3"` are numbers where JS gives NaN, `"0b11"` and `"0o7"` are nil where JS gives 3 and 7, and its rounding is the platform's `strtod`. `jsNumber` reads a string by ECMA-262 StringToNumber (`trim`'s whitespace, `Infinity`, `0x` / `0o` / `0b` with no sign, a decimal with optional sign, point and exponent) and rounds the exact decimal to the nearest double with whole-number arithmetic (`jsStringToNumber` in `Util/Core/JSNumber.swift`); every row of `js-core-coercion.json` matches Node bit for bit. A list is `Number(String(list))` for any list, and `jsString` is added to the listing (00 §3.10 has it). An object with its own `toString` or `valueOf` makes `Number` and `String` throw in JS; the port gives NaN and `[object Object]`. The file was written in K1.3's fix round, because §6.4's Scale vectors call `jsNumber`.
+- 2026-11-22, §4.2 (`JSONValue.init(from:)`, K1.3 fixer round 1): two changes to the listing, neither changing what any JSON decodes to (all 30 committed fixtures and resources decode to the same tree). The tries are ordered String, object, Bool, Int, Double, array: each try that fails builds a `DecodingError`, and with Bool, Int and Double ahead of String a record's strings cost three errors each (120 ms for the 736 KB preview snapshot in release on Linux, 42 ms now; `JSONSerialization` takes 10). A JSON value is one kind and `JSONDecoder` reads no kind as another, so only Int before Double matters (`JSONValueTests.jsonDecoderReadsNoKindAsAnother`). And a Double that is whole and inside `Int` becomes `.int` in the initializer itself, so "a `1.0` reads as `.int(1)`" no longer rests on the decoder giving an `Int` for `1.0`. Left for K1.2: where a whole document becomes a `JSONValue` (`TrackerJSON.decode`), build it in one pass with the parser `OrderedJSON.parse` needs, which removes the rest of the cost and can read the numbers `JSONDecoder` refuses where `JSON.parse` does not (past the largest double: `1e400` is Infinity in JS).
+- 2026-11-22, §4.1 and §4.2 (`TrackerJSON`, K1.2): `decode(_:)` and `encode(_:)` are the package's own reader and writer, not `JSONDecoder` and `JSONEncoder` (00 Build corrections has what was measured of those two). For the 736 KB preview snapshot in release on Linux: `TrackerJSON.decode` 7 ms, `JSONSerialization` 10 ms, `JSONValue`'s `Codable` 43 ms; `TrackerJSON.encode` 4 ms, `JSONEncoder` 18 ms. Every text is checked against Node (`js-json.json`: 1,300 texts, 630 number spellings). The reader's number rule is the one §4.2 now states. It differs from `JSONValue.init(from:)` only where a number of 2^53 or more is written with a fraction or an exponent (`9007199254740993.5`, `9223372036854775807.0`), which no JS writes, and for a number past the largest double, which it reads as an infinity as JS does.
+- 2026-11-22, §4.2 (`JSONValue.encode(to:)`, K1.2): NaN and the infinities are written as `null`, as `JSON.stringify` writes them. `JSONEncoder` throws on them, which would have failed the whole record or snapshot holding one.
+- 2026-11-22, §4.3 (`Double.json`, K1.2): a whole `Double` inside `Int` is written as `.int`, the case the same number has once it is read back, so a record built in memory equals its reloaded copy.
+- 2026-11-22, §2.11 item 3 (K1.2): "`inputMethod` reads nil" for a list tracker cloned with `inputMethod: 'value'` is `.value`. §4.5's one `InputMethod` enum holds every substrate's methods, so the typed getter knows the string, as the JS reads `'value'`. The goal table has no `list:value` on either side, so `goalsForInput` gives `[none]` for it either way.
+- 2026-11-22, §4.1 (K1.2): `TrackerDestination` is declared in `Model/Enums.swift` with the other enums of §4.5 (00 §3.16), not in `Model/Spaces.swift`.
+- 2026-11-22, §4.6 (K1.2): the read defaults the listing gave as comments have names: `ShareConfig.effectiveEnabled`, `effectiveEvery`, `effectiveIncludeStreak` and `effectiveTrigger`, `Reminder.effectiveEnabled`, `Preset.effectiveOp`, `EntryConfig.effectiveMethod`, `ConnectionConfig.effectiveMetric` and `effectiveDateField`, `ConnectionFilter.effectiveOp`, `FieldDef.effectiveScale` and `effectiveRequired`, `RollupDef.effectiveScale`, `ScoringRule.effectiveAggregation` and `effectiveDirection`, `Milestone.effectiveWeight`. Each is the lexicon's `default` for a key that is missing or not of its kind, and `DefLensTests` reads those defaults out of `lexicons/*.json`. Two are the web's reading where it is not the plain default: `effectiveDateField` is `createdAt` for an empty string too (`connection.dateField || 'createdAt'`), and the two scales go through `Scale.clamp`. The web's other call sites each coerce in their own way (`Number(sh.every) || 1`, `!!sh.enabled`, `m.weight || 1`); a port of one of those keeps that site's coercion over `raw`.
+- 2026-11-22, §4.6 (K1.2, `BlobRef.cid`): an empty `ref` or an empty `ref.$link` is nil, not `""`: `imageCid` tests `!ref` and `if (ref.$link)`. For a `ref` that is truthy and no CID (a number, a list, an object with no `$link`) the JS answers with `ref.toString()` (`[object Object]`) and hands back a `$link` that is not a string as it is; the port gives nil for those (`js-model-enums.json`, `coerced`).
+- 2026-11-22, §6.13 test 9 (K1.2): "round-trips byte-identical" is compared with both sides' keys in one order, as test 1 is. The literal has `ref` before `mimeType`, and a record's object keeps no key order.
+- 2026-11-22, §4.7 (K1.2, the record lenses): what the listing left as comments or left out has names. Read defaults: `PreferencesValue.effectiveHand`, `effectiveTheme`, `effectiveScheme`, `effectiveUIStyle`, `effectiveDefaultEngagement`, `effectiveDefaultVisibility`, `effectiveShowStreak`, `effectiveHaptics` and `effectiveAutoShareEnabled` (the last two read `raw`: JS `!== false`, so `0` and `"false"` are on); `FolderValue` and `DashboardValue` gain `effectiveVisibility` (the lexicons' `unlisted`) and `isArchived`; `ChallengeTemplate.effectiveScale`; `CheckinDef.effectivePaused`; `CheckinSchedule.effectiveCount`, which is `normalizeSchedule`'s count (a whole number of any size held to 1...24, else 1); `QuickLogTrackerItem.effectiveSize`. Every `LexiconRecord` has `lexType` over `$type` from the protocol's extension, so each record lens reads its `$type` as `TrackerValue` does. Each reading is checked against the lexicon's `default` read from `lexicons/*.json`, and the web's own (`effectiveEngagement`, `resultModeOf`, `normalizeSchedule`, `defaultVisibilityOf`, `engagementOf`, `showStreakOf`, the theme, haptics and posting) against the JS, row by row (`js-model-records.json`).
+- 2026-11-22, §4.7 (K1.2, `QuickLogTrackerItem`): two changes to the listing, both to read what `quicklog.js` reads. `init?(json:)` is nil unless `uri` is a string, so a folder's `items` keep what `normTracker` keeps; the listing checked that only for an item at the top of the layout, and a folder's typed children included objects the web drops. `effectiveTap` reads `raw`: `it.tap ?? it.presetId` falls back for a missing or `null` `tap` only, where `(tap ?? legacyPresetId)` also fell back for a `tap` that is not a string, and so named a preset the JS does not. A `tap` that is not a string names no action on either side (the JS keeps the value; `effectiveTap` is nil).
+- 2026-11-22, §4.7 (K1.2, `TrackerValue.healthRaw`): the off-lexicon `health` key of 00 C-8 is exposed as the object held, `healthRaw: JSONObject?`. The typed `health: HealthLink?` needs `HealthLink`, which is 20's (`Model/Defs/HealthLink.swift`), and is added over the same key with it.
+- 2026-11-22, §6.13 test 14 and §6.14 (K1.2): the "maximal record" of each of the 23 record lexicons is not built from §2's field tables by hand. `ios/Tools/trackerkit-data/records.mjs` makes it from `lexicons/*.json` itself (00 C-57), with every declared key set at every depth and the off-lexicon keys of §2.10 added through the web's own functions, and the test checks against the lexicon files, read in place, that no declared key is missing. §6.14's heading said the suite was optional and read copies of the lexicons in the test resources; 00 C-51 has it read `<repo>/lexicons/` in place, and it does. Its row "`SpaceType.*.collections` equal the space files" is asserted against §2.9's two lists written as `TrackerCollection`s; the line that compares `SpaceType` itself joins when `Model/Spaces.swift` exists. §6.13 test 3's last assertion (`Kinds.goalsForInput`) belongs with `Kinds`' tables, in `KindsTests`.
+- 2026-11-22, §4.9 (K1.2, `Kinds`): "a `Substrate?` that is nil answers false to every predicate" had no declaration behind it. The five predicates are also declared on `Optional<Substrate>`, so `record.substrate.usesDayRkey` reads as `usesDayRkey(tracker)` does. `substrateOf` has no function of its own: it is `RepoRecord.substrate`, and its fallback to `kind` is `RepoRecord`'s decoding, through which §6.8's legacy rows are run. That decoding reads on to `kind` when `substrate` is there and names no substrate; the JS reads `substrate` as it is and so knows none. No snapshot holds such a tracker (`js-model-kinds.json`, `lenient`). Where `inputMethod` or `substrate` is a list, the JS joins it into `GOALS_FOR_INPUT`'s key, so `['toggle']` finds the goals of `toggle`; the typed readers know no such value and offer `[none]` (`coerced`).
+- 2026-11-22, §4.1 and §4.10 (K1.2, `Spaces`): §4.1's row named a `spaceCollections` that §4.10 does not declare; it is `SpaceType.collections`. Where the JS throws, the port answers: `policyLabel` is `Unknown` for a `$type` that is truthy and not a string (a number has no `endsWith`), and `spaceAcceptsCollection` is false for a type named like something every JS object has (`constructor`, `__proto__`). `policyLabel` compares the ending on bytes, for the reason the `SpaceURI` correction above gives: `hasSuffix` goes by `Character`, and differs from `endsWith` where a character joins the `#` (`js-model-spaces.json` has such a row).
+- 2026-11-22, §4.14 (K1.2, `RecordOrder`): `stableSorted(by:)` is the standard library's `sorted(by:)`, not a sort of (index, element) pairs. The section said Swift's sort is not documented as stable; the Swift 6.4 standard library says "The sorting algorithm is guaranteed to be stable" (00 §6.4 pitfall 31, read out of the toolchain's `Swift.swiftdoc`), and `RecordOrderTests` holds it to the JS's order for lists of up to 160 records with many ties. It rethrows. `HasRecordValue` is not declared, and the three comparators take `RepoRecord` (00 §5).
+- 2026-11-22, §3.9 and §4.15 (K1.2, `projectPercent`, `toggledMilestones`): §3.9 gave the weight for `0`, a missing one, NaN and a negative one, and not for a weight that is no number. JS `+` joins such a weight on as text (`0 + "2" + 1` is `"021"`, so steps weighing `"2"`, done, and 1 are 2 of 21, and text that spells no number gives NaN). The port adds the same way, so every row of `js-model-builders.json` matches Node bit for bit. Where the JS throws (a `null` among the steps: it reads `.weight` and `.id` off it), `projectPercent` counts the `null` as it counts every item that is no object, weight 1 and not done, and `toggledMilestones` passes it through. Steps that are not a list (text, an object) are no steps: 0.
+- 2026-11-22, §4.1 and §6 (K1.2): `Model/Features.swift` also holds `FeatureFlags.healthCopying = true` (00 §4.1, 25 §10.2), and `FeaturesTests` is added for the file. Beside §6's vectors, `KindsTests`, `SpacesTests`, `RecordOrderTests`, `RecordBuilderTests`, `AppInfoTests` and `FeaturesTests` each run every row of a fixture written from the JS module itself (`js-model-kinds.json`, `-spaces`, `-order`, `-builders`, `-app`; `ios/Tools/trackerkit-data/model.mjs`), so a constant that changes on the web fails here until the Swift follows. §6.9's "if the lexicon JSON is bundled as a test resource" is the files read in place (00 C-51). §6.10's `jsLocaleCompare` rows are in `JSCollationTests`, with the function.
+- 2026-11-22, §4.2 (K1.2 fixer round 1, nesting): a text may nest `TrackerJSON.maxDepth` = 64 lists and objects. `TrackerJSON.decode` and `OrderedJSON.parse` refused the 513th level before, and `JSONValue`'s `Codable` refused none, so a `JSONDecoder` (which reads 512) went down the stack once for each level: 3 KB a level in release, more than the 512 KB a thread of an iPhone has at about 200 levels. `init(from:)` and `encode(to:)` now refuse a list or an object whose `codingPath` is already 64 long (`DecodingError.dataCorrupted`, `EncodingError.invalidValue`), and an error from inside a list or an object is thrown as it is, not as "Not a JSON value". 00 Build corrections has the measurements.
+- 2026-11-22, §4.2 (K1.2 fixer round 1, the reader): reading an object took time that grew with the square of its members (32,000 members: 7.2 s in release, four times that for each doubling). The loop read the open object's key inside the call that added the member, and the copy made for that read was a second owner of the members, so each member copied the object read so far. The key is read on a line of its own: 32,000 members take 13 ms, and the 1.38 MB preview snapshot 9.5 ms where it took 12.9. `OrderedJSONTests.noMemberCopiesTheObjectReadSoFar` counts the copies and `aWideObjectIsReadInOnePass` holds the time.
+- 2026-11-22, §4.2 and §4.3 (K1.2 fixer round 1): the float literal of a `JSONValue` (and of a `PatchValue`) is `.int` for a whole number inside `Int`. It was `.double(2.0)`, which no other way in makes, so `(2.0 as JSONValue) != 2.0.json` and a record a patch literal was applied to did not equal its reloaded copy.
+- 2026-11-22, §4.3 (K1.2 fixer round 1): "Round-trip by construction" has its one exception written beside it, the collapse of canonically equivalent keys that §3.12 states. It is the only place where what a record holds is lost (the review's differential run against the JS found nothing else behind it), and it stays: exact keys would need a key type of their own through the whole model, a record's own keys are ASCII, and a key on its own keeps its spelling. Which of the two values the one key keeps is the last written for `TrackerJSON.decode`, the first for a `JSONDecoder`, and the last member's for `OrderedJSON.json`; `js-json.json` gained three texts with such pairs (`"K"` and the Kelvin sign among them), two of which write a pair more than once.
+- 2026-11-22, §4.4 (K1.2 fixer round 1): `RepoRecord.persisted` (00 §3.3) is the snapshot object as a `JSONObject`, the writing twin of `init(persisted:defaultCollection:did:)`; `encode(to:)` writes it.

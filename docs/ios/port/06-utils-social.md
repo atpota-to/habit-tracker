@@ -543,8 +543,11 @@ file defines it with the rest of the string primitives the social modules use.
 - `scalars(s)` = `Array(s.unicodeScalars)` (JS `Array.from(s)`; the JS names it
   "graphemes" or "code points"). `scalarPrefix(s, n)` joins the first `n`.
 - Grapheme clusters (`Intl.Segmenter`) only via `TrackerDraft.clampText`
-  (12-screens-trackers), which `SpacesView.cleanGroupDraft` calls. Swift
-  `Character` is a grapheme cluster (Unicode 15 rules on both platforms).
+  (12-screens-trackers), which `SpacesView.cleanGroupDraft` calls. In Swift
+  they are `JSText.graphemes(_:)`: a `Character`, joined to the next where
+  consonants stack (Khmer `ស្រី` is one cluster to `Intl.Segmenter` and two
+  `Character`s; the engines carry Unicode 17's rule for twenty scripts, the
+  standard library for six).
 - `jsStringOf(_ v: JSONValue?)`: JS `String(x)`: number → `jsNumberString`,
   `true` → `"true"`, null → `"null"`, undefined → `"undefined"`. Only reached in
   `String(f.value)` (dataset detail) and `String(status.current)` (project
@@ -616,7 +619,7 @@ Where each length is used (exhaustive for this scope):
   `{ day: 'numeric', month: 'long' }` (`dMMMM`; "31 October"),
   `{ month: 'long' }` (`MMMM`), `{ month: 'short', day: 'numeric' }`
   (`MMMd`; en-US "Oct 1", en-GB "1 Oct"), the same with `year: 'numeric'`
-  (`MMMdy`; en-US "Oct 1, 2026", en-GB "1 Oct 2026").
+  (`MMMdy`, `DateTemplate.monthDayYearShort`; en-US "Oct 1, 2026", en-GB "1 Oct 2026").
 - **`toLocaleDateString` of an Invalid Date returns the string
   `"Invalid Date"`; it does not throw.** `groups.fmtDay`'s `try/catch` never
   fires for that; `challengeView.fmtDate('nope')` returns `"Invalid Date"`.
@@ -5056,3 +5059,10 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - `shareDestination`'s Swift recipe (backslash replacement,
   `URL(string:relativeTo:)` with `standardized`) is reasoned from the WHATWG
   and RFC 3986 rules, not run; the 5.3 rows are the JS answers it must give.
+
+---
+
+## Build corrections
+
+- 2026-11-22, §2.0.1 (K1.1 fixer round 1): "Swift `Character` is a grapheme cluster (Unicode 15 rules on both platforms)" is not so. Node 22 and Chromium 157 segment with Unicode 17, whose conjunct rule (UAX #29 GB9c) covers twenty scripts; the Swift 6.4 standard library, which ships with the operating system, covers six. `clampText` cuts between the clusters of `JSText.graphemes` (00 §3.10), which carries the rule itself. One difference is left: U+16D63, a Kirat Rai vowel sign, joins as a Hangul vowel does since Unicode 16.
+- 2026-11-22, §2.0.3 (K1.1 fixer round 1): the `MMMdy` template is `DateTemplate.monthDayYearShort`, added to 04 §3.2.

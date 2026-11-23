@@ -459,11 +459,14 @@ The classes this covers include `ToastCenter`, `SyncStatus`, `SpaceStore`,
 
 ```swift
 // Model/JSON/JSONValue.swift
-public typealias JSONObject = [String: JSONValue]        // unordered; order-sensitive paths use OrderedJSON (§3.1b)
+public typealias JSONObject = [String: JSONValue]        // unordered; order-sensitive paths use OrderedJSON (§3.1b).
+                                                         // Two keys equal under Unicode canonical equivalence are ONE key (01 §3.12)
 public enum JSONValue: Sendable, Hashable, Codable {
     case null, bool(Bool), int(Int), double(Double), string(String), array([JSONValue]), object(JSONObject)
 }
-// Decode order: nil, Bool, Int, Double, String, array, object (01 §4.2). A foreign 1.0 reads as .int(1).
+// Decode order: nil, String, object, Bool, Int, Double, array (01 §4.2). A whole number reads as .int however
+// it is written: a foreign 1.0 is .int(1), and so is the float literal 1.0. The Codable pair refuses a list or
+// an object inside TrackerJSON.maxDepth others (the coder's codingPath), as the readers do.
 extension JSONValue: ExpressibleByBooleanLiteral, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral,
                      ExpressibleByStringLiteral, ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral {}
 // NOT ExpressibleByNilLiteral: in a patch or JSONObject literal `nil` would silently become .null. Write `.null`.
@@ -474,10 +477,16 @@ public extension JSONValue {
 }
 // Model/JSON/JSONCoding.swift
 public enum TrackerJSON {                                 // absorbs 03's Net/JSONBody.swift
+    public static let maxDepth = 64                       // lists and objects inside one another in a text; decode,
+                                                          // OrderedJSON.parse and JSONValue's Codable refuse one more
     public static var encoder: JSONEncoder { get }        // [.withoutEscapingSlashes]; tests add .sortedKeys
     public static var decoder: JSONDecoder { get }
-    public static func encode(_ value: JSONValue) throws -> Data
-    public static func decode(_ data: Data) throws -> JSONValue
+    public static func encode(_ value: JSONValue) throws -> Data   // the package's own writer: the same bytes for the same
+                                                                   // value (keys in OrderedJSON(value)'s order), every digit of an .int
+    public static func decode(_ data: Data) throws -> JSONValue    // the package's own one-pass reader: JSON.parse's grammar
+}
+public struct JSONSyntaxError: Error, Sendable, Hashable, CustomStringConvertible {   // thrown by decode and OrderedJSON.parse
+    public let problem: Problem; public let offset: Int              // which rule, and at which byte
 }
 ```
 
@@ -493,7 +502,7 @@ public enum OrderedJSON: Sendable, Hashable {
     public struct Member: Sendable, Hashable { public var key: String; public var value: OrderedJSON
         public init(_ key: String, _ value: OrderedJSON) }
     public static func parse(_ data: Data) throws -> OrderedJSON   // RFC 8259, members in JS order (below)
-    public init(_ value: JSONValue)                                 // array-index keys ascending, then code-unit order
+    public init(_ value: JSONValue)                                 // array-index keys ascending, then UTF-16 code-unit order
     public var json: JSONValue { get }                              // drops order
     public func stringify(indent: Int = 0) -> String                // JSON.stringify(v, null, indent): numbers via
                                                                     // jsNumberString, "/" unescaped, non-ASCII raw
@@ -533,8 +542,10 @@ public protocol LexiconObject: JSONConvertible, Codable, Hashable, Sendable {
     init(raw: JSONObject)
 }
 public extension LexiconObject {
-    init(from decoder: any Decoder) throws { self.init(raw: try JSONObject(from: decoder)) }   // the one pass-through
-    func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
+    // The one pass-through. `raw` is decoded and encoded as ONE value (a single-value container), so a coder's
+    // key strategy (convertFromSnakeCase) never rewrites a record's keys.
+    init(from decoder: any Decoder) throws { self.init(raw: try decoder.singleValueContainer().decode(JSONObject.self)) }
+    func encode(to encoder: any Encoder) throws { var c = encoder.singleValueContainer(); try c.encode(raw) }
     func read<T: JSONConvertible>(_ key: String, as: T.Type = T.self) -> T?
     mutating func write<T: JSONConvertible>(_ key: String, _ value: T?)   // nil removes; never writes .null
     func has(_ key: String) -> Bool
@@ -570,6 +581,8 @@ public extension RepoRecord {
     var substrate: Substrate? { get }                 // Substrate(collection:); nil for non-tracker records
     var trackerCollection: TrackerCollection? { get }
     var spaceURI: String? { get }                     // JS spaceOf(record): space || SpaceURI.spaceOf(uri) ("" = nil)
+    var persisted: JSONObject { get }                 // the snapshot shape encode(to:) writes; init(persisted:defaultCollection:did:)
+                                                      // reads it back, so a snapshot can be one JSONValue through TrackerJSON
     func lens<V: LexiconObject>(_ type: V.Type = V.self) -> V                     // V(raw: value)
     mutating func modify<V: LexiconObject, R>(_ type: V.Type, _ body: (inout V) throws -> R) rethrows -> R
     // Named lenses (get/set over `value`); use the one matching `collection`:
@@ -625,6 +638,7 @@ public typealias TimerRef = RepoRecord
 ```swift
 // Model/Lens/RecordPatch.swift
 public enum PatchValue: Sendable, Hashable { case set(JSONValue), remove }     // .remove == JS `undefined`/`delete`
+// PatchValue takes the literals JSONValue takes (not nil), so ["theme": "dark", "goal": .remove] is a RecordPatch.
 public struct RecordPatch: Sendable, Hashable, ExpressibleByDictionaryLiteral {
     public private(set) var changes: [String: PatchValue]
     public init()
@@ -812,7 +826,7 @@ public struct JSCalendar: Sendable, Hashable {
     public func make(_ y: Int, _ m0: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0, _ s: Int = 0, _ ms: Int = 0) -> Date
     public func parts(of date: Date) -> JSDateParts
     public func startOfDay(_ date: Date) -> Date
-    public func addingDays(_ n: Int, to date: Date) -> Date
+    public func addingDays(_ n: Int, to date: Date) -> Date     // any n: summed in Double, the result stops at ±8.64e15 ms
     public func addingMonths(_ n: Int, to date: Date) -> Date
     public func addingYears(_ n: Int, to date: Date) -> Date
     public func startOfWeek(_ date: Date) -> Date            // Monday 00:00 (D-18)
@@ -851,12 +865,15 @@ public enum JSText {
     public static func scalars(_ s: String) -> [Unicode.Scalar]    // Array.from(s)
     public static func scalarPrefix(_ s: String, _ n: Int) -> String   // Array.from(s).slice(0, n).join('') (01 clampCodePoints)
     public static func utf8Count(_ s: String) -> Int
+    public static func graphemes(_ s: String) -> [Substring]       // ADDED: trackerDraft.graphemesOf, as Intl.Segmenter cuts (a Character,
+                                                                   // plus Unicode's conjunct rule for the scripts Swift lacks it for)
     public static func clampText(_ s: String, graphemes: Int, bytes: Int = .max) -> String   // trackerDraft.clampText (05)
     public static func utf8Equal(_ a: String, _ b: String) -> Bool // JS === on strings (code units), for dedupe/identity
 }
 
 // Util/Core/JSCollation.swift (owner 01)
 public func jsLocaleCompare(_ a: String, _ b: String) -> Int      // String#localeCompare (ICU root, 01 §4.14): -1, 0, 1
+public func jsLocaleCompareBase(_ a: String, _ b: String) -> Int  // ADDED: localeCompare(b, 'en', { sensitivity: 'base' }) (04 fact 13)
 
 // Util/Core/FormURLEncoding.swift (owner 06; absorbs 03 JSEncoding and 11's jsURIComponent)
 public enum URIComponent { public static func encode(_ s: String) -> String      // encodeURIComponent
@@ -878,6 +895,7 @@ public enum JSLocaleNumber { public static func fixed(_ n: Double, digits: Int, 
 // Util/Core/DateWords.swift (owner 04)
 public struct DateWords: Sendable { public init(locale: Locale, cal: JSCalendar)
                                     public func string(_ date: Date, _ template: DateTemplate) -> String }
+                                    // DateTemplate: the twelve cases of 04 §3.2
 // Util/Core/DayValue.swift (owner 04)
 public struct DayValue: Sendable, Hashable { public var date: String?; public var value: Double? }
 ```
@@ -1279,7 +1297,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | Canonical path | Contents | Owner | Proposed as |
 |---|---|---|---|
 | `Model/JSON/JSONValue.swift` | `JSONValue`, `JSONObject`, literals, accessors | 01 | 02 `Model/JSONValue.swift` |
-| `Model/JSON/JSONCoding.swift` | `TrackerJSON` | 01 | 03 `Net/JSONBody.swift` |
+| `Model/JSON/JSONCoding.swift` | `TrackerJSON`, `JSONSyntaxError`, and the reader and writer behind `TrackerJSON` and `OrderedJSON` | 01 | 03 `Net/JSONBody.swift` |
 | `Model/JSON/OrderedJSON.swift` | `OrderedJSON` | 01 (§3.1b) | — |
 | `Model/Lens/JSONConvertible.swift` | `JSONConvertible`, `LexEnum` (+ `Codable`) | 01 | |
 | `Model/Lens/LexiconObject.swift` | `LexiconObject`, `LexiconRecord` | 01 | |
@@ -1289,7 +1307,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Model/Enums.swift` | every lexicon enum incl. `Substrate`, `Engagement`, `GoalScope` | 01 | 02 `Substrate` |
 | `Model/Defs/Goal.swift`, `TrackerDefs.swift`, `Connection.swift`, `SchemaDefs.swift`, `Milestone.swift`, `EntryDefs.swift` | shared def lenses | 01 | |
 | `Model/Defs/HealthLink.swift` | `HealthLink` (+ `publishFrom`, 25 §9.3), `HealthLinkDirection`, `HealthAggregation`, `HealthCategoryMap` | 20 | 20 §10 proposal |
-| `Model/Records/TrackerValue.swift` | `TrackerValue` (+ `health: HealthLink?`) | 01 | |
+| `Model/Records/TrackerValue.swift` | `TrackerValue` (+ `healthRaw: JSONObject?`, the `health` object as held; + `health: HealthLink?` over the same key once 20's lens exists), `Kinds.allowedKeys` | 01 | |
 | `Model/Records/EntryValue.swift`, `SocialRecords.swift`, `ReportRecords.swift`, `Singletons.swift`, `Checkins.swift` | record lenses | 01 | |
 | `Model/Kinds.swift` | `kinds.js`: `SubstrateMeta`, `PresetTile`, `Kinds` | 01 | 05 lists it too (reader only) |
 | `Model/Spaces.swift` | `SpaceType`, `SpacePolicy`, `AppAccess`, `SpaceCopy`, `policyLabel` | 01 | |
@@ -1657,9 +1675,9 @@ its own file.
 | Folder | Suites | Owner |
 |---|---|---|
 | `Tests/TrackerKitTests/` (root) | `PackageResourcesTests` (both resource bundles load: the generated JSON in `Resources/`, the fixtures in `Fixtures/`) | 00 (S0.2) |
-| `Tests/TrackerKitTests/Model/` | `JSONValueTests`, `OrderedJSONTests`, `LensRoundTripTests`, `CollectionsTests`, `KindsTests`, `SpacesTests`, `RecordOrderTests`, `RecordBuilderTests`, `LexiconFixtureTests` (C-51: from `URL(fileURLWithPath: #filePath).deletingLastPathComponent()` walk up until a directory holds both `lexicons/` and `ios/`, i.e. six levels, `<repo>/lexicons`; skips only when no ancestor contains `ios/` (outside a repo checkout); records an `Issue` when one contains `ios/` but no ancestor holds `lexicons/`), `AppInfoTests` (`AppInfo` equals `src/constants/app.js`, 01 §6.16) | 01 |
-| `Tests/TrackerKitTests/Util/Core/` | `JSCalendarTests`, `JSFormatTests` (04); `JSNumberTests`, `JSDateTests` (was `LocalDayTests`), `JSCollationTests` (01); `JSTextTests`, `JSLocaleNumberTests`, `FormURLEncodingTests` (06; absorbs 03 `JSEncodingTests`) | 04, 01, 06 |
-| `Tests/TrackerKitTests/Util/` | 01: `ScaleTests`, `SHA256Tests`, `Base32Tests`, `TIDTests`, `RecordKeyTests`, `SpaceURITests`; 04: `DatesTests`, `DurationTests`, `NumMathTests`, `LabelsTests`, `MetricsTests`, `AnalyticsTests`, `RollupTests`, `GameAnalyticsTests`, `GoalEngineTests`, `GoalFormTests`, `GoalTextTests`, `ReadingsTests`, `LevelingTests`, `LevelTextTests`, `SchemesTests`, `PaceTests`, `TimeTrackingTests`, `TimeEntryTests`, `DatasetTests`, `ProjectTests`, `ProjectStepsTests`, `CompletionsTests`, `CricketTests`, `GameTests`, `GameScorecardTests`, `JournalTests`, `CheckinModelTests`, `CheckinStreakTests`, `CheckinFlowTests`, `CheckinFlowMergeTests`, `CheckinSetupTests`, `RemindersTests`, `PushScheduleParityTests`; 05: every suite of 05 §3.1 with `ChartsTests` → `ChartModelsTests` (including `OwnRecordsTests`, and `missingState`/`remoteReadFailure` in `TrackerPageTests`); 06: every suite of 06 §5; 11: `GatePhaseTests`, `SyncWordsTests`, `PathsTests`, `OverlayQueueTests`, `StateToastRuleTests`, `KeyboardRulesTests`, `ThemeTests`, `LevelClaimTests`, `NextCheckinTests`, `CheckinFlowEngineTests`, `CheckinSetupStateTests`, `AuthWordsTests`, `PageTransitionTests` (check-shell's `transitionFor` cases; `publicPageOf`, `signedOutView`, `bootChrome` and `bootShape` join `PathsTests` and `GatePhaseTests`); 12: `TrackersViewStateTests`, `FolderSheetDraftTests`, `ChartSheetStateTests`, `TrackerSettingsDraftTests`, `CreateTrackerStateTests`, `GoalFormStateTests`, `ConnectionEditorStateTests`, `ConnectionFormStateTests`, `ProjectStepsEditorTests`, `CategoryListEditorTests`, `GameMatchStateTests`, `CricketTurnTests`, `PhotoViewerStateTests`, `ClockWordsTests`, `LoadNoticeTests` (12 §1.5); 13: `SettingsRowsTests`, `ThreadGateTests`, `BlockSetTests`, `ActorSearchTests`, `SupportStatusTests`, `ChallengeBoardsTests`; 24: `SupportSheetModelTests` (in `Util/Social/`, 24 §6.8) (each in the subfolder of its source file) | per owner |
+| `Tests/TrackerKitTests/Model/` | `JSONValueTests`, `OrderedJSONTests`, `LensRoundTripTests`, `CollectionsTests`, `EnumsTests`, `Defs/DefLensTests`, `Records/RecordLensTests`, `KindsTests`, `SpacesTests`, `FeaturesTests`, `RecordOrderTests`, `RecordBuilderTests`, `LexiconFixtureTests` (C-51: from `URL(fileURLWithPath: #filePath).deletingLastPathComponent()` walk up until a directory holds both `lexicons/` and `ios/`, i.e. six levels, `<repo>/lexicons`; skips only when no ancestor contains `ios/` (outside a repo checkout); records an `Issue` when one contains `ios/` but no ancestor holds `lexicons/`), `AppInfoTests` (`AppInfo` equals `src/constants/app.js`, 01 §6.16) | 01 |
+| `Tests/TrackerKitTests/Util/Core/` | `JSCalendarTests`, `JSFormatTests` (04); `JSNumberTests`, `JSCoercionTests`, `JSDateTests` (was `LocalDayTests`), `JSCollationTests` (01); `JSTextTests`, `JSLocaleNumberTests`, `FormURLEncodingTests` (06; absorbs 03 `JSEncodingTests`) | 04, 01, 06 |
+| `Tests/TrackerKitTests/Util/` | 01: `ScaleTests`, `SHA256Tests`, `Base32Tests`, `TIDTests`, `RecordKeyTests`, `SpaceURITests`, `AtURITests`; 04: `DatesTests`, `DurationTests`, `NumMathTests`, `LabelsTests`, `MetricsTests`, `AnalyticsTests`, `RollupTests`, `GameAnalyticsTests`, `GoalEngineTests`, `GoalFormTests`, `GoalTextTests`, `ReadingsTests`, `LevelingTests`, `LevelTextTests`, `SchemesTests`, `PaceTests`, `TimeTrackingTests`, `TimeEntryTests`, `DatasetTests`, `ProjectTests`, `ProjectStepsTests`, `CompletionsTests`, `CricketTests`, `GameTests`, `GameScorecardTests`, `JournalTests`, `CheckinModelTests`, `CheckinStreakTests`, `CheckinFlowTests`, `CheckinFlowMergeTests`, `CheckinSetupTests`, `RemindersTests`, `PushScheduleParityTests`; 05: every suite of 05 §3.1 with `ChartsTests` → `ChartModelsTests` (including `OwnRecordsTests`, and `missingState`/`remoteReadFailure` in `TrackerPageTests`); 06: every suite of 06 §5; 11: `GatePhaseTests`, `SyncWordsTests`, `PathsTests`, `OverlayQueueTests`, `StateToastRuleTests`, `KeyboardRulesTests`, `ThemeTests`, `LevelClaimTests`, `NextCheckinTests`, `CheckinFlowEngineTests`, `CheckinSetupStateTests`, `AuthWordsTests`, `PageTransitionTests` (check-shell's `transitionFor` cases; `publicPageOf`, `signedOutView`, `bootChrome` and `bootShape` join `PathsTests` and `GatePhaseTests`); 12: `TrackersViewStateTests`, `FolderSheetDraftTests`, `ChartSheetStateTests`, `TrackerSettingsDraftTests`, `CreateTrackerStateTests`, `GoalFormStateTests`, `ConnectionEditorStateTests`, `ConnectionFormStateTests`, `ProjectStepsEditorTests`, `CategoryListEditorTests`, `GameMatchStateTests`, `CricketTurnTests`, `PhotoViewerStateTests`, `ClockWordsTests`, `LoadNoticeTests` (12 §1.5); 13: `SettingsRowsTests`, `ThreadGateTests`, `BlockSetTests`, `ActorSearchTests`, `SupportStatusTests`, `ChallengeBoardsTests`; 24: `SupportSheetModelTests` (in `Util/Social/`, 24 §6.8) (each in the subfolder of its source file) | per owner |
 | `Tests/TrackerKitTests/Store/` | `OutboxTests`, `OutboxLogTests`, `RetryableTests` (absorbs 03 §5.3), `LoadJournalTests`, `LocalOverlayTests`, `ClockResolutionTests`, `LeakRuleTests`, `MilestoneOpsTests`, `CheckinSetupNormalizeTests`, `AutoEntryDiffTests`, `SnapshotTests`, `EntryWriterTests`, `RunningClockStoreTests`, `DrainLoadTests`, `SingletonTests`, `CheckinDeviceStoreTests`, `ComposeRequestsTests`, `SpaceStoreTests`, `ReferralStoreTests`, `SharingStoreTests`, `SmallStoresTests`, `IntentInboxTests`, `HealthOverlayTests` (overlay entries never enqueued or persisted; 25 §9.5 step 3's merge: copied days never counted twice, a manual day wins, held days still show), `StoreSignOutTests`; `EntryWriterTests` includes the case "an edit keeps `createdAt` and never writes `updatedAt`" (01 correction 10); 13: `AppViewTrustTests`, `SocialCachesTests`, `ChallengeListModelTests`, `ChallengeBoardModelTests`, `GroupRowsModelTests`, `LevelingModelTests`; 24: `SupportModelTests` (new, 24 §10.1); 25: `HealthDeviceStoreTests` (25 §9.6 D6: a failed read holds writes until `reload()`) | 02, 13, 24, 25 |
 | `Tests/TrackerKitTests/Net/` | `BFFClientTests`, `PostgRESTQueryTests`, `AppViewClientTests`, `IdentityTests`, `CallbackQueryTests` (03 §5.16) | 03 |
 | `Tests/TrackerKitTests/Services/` | `TrackerServiceTests` (absorbs 01 §6.15), `SpaceServiceTests`, `ConnectionServiceTests`, `PostServiceTests`, `BskyFriendsServiceTests`, `FeedServiceTests`, `ChallengeServiceTests`, `SocialServicesTests` (+ 24 §10.1's `SupporterService` cases: `appAccountToken`, `verifyAppStore`, `sources`), `ReminderPlannerTests` (was `ReminderMathTests`), `ImageServiceTests` (05) | 03 |
@@ -2090,6 +2108,12 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 42. StoreKit's `RenewalState`, `OwnershipType`, `RevocationType` and
     `AppStore.Environment` are `RawRepresentable` structs: a `switch` on them
     needs `default:` (24 §2.4).
+43. Every thread of an iPhone but the main one has 512 KB of stack (the main
+    one 1 MB); a thread on Linux has 8 MB, so a recursion that ends the app
+    passes the Linux tests. What bounds a recursion over a `JSONValue` is
+    `TrackerJSON.maxDepth` (§3.1), which holds for a value read from text; a
+    test of one runs it on such a thread (`onThread(stackKilobytes:)` in
+    `Tests/TrackerKitTests/Model/SmallStack.swift`).
 
 ---
 
@@ -2663,3 +2687,19 @@ reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
 - 2026-11-22, §1.1 and §4.1 (K1.4): `export-tokens.mjs` also has `Fixtures/design-tokens.json` written, by the data tool's own exporter (`trackerkit-data/design-tokens.mjs`, which calls it), so C-57 holds and one run writes the Swift and the fixture. The `DesignTokens/` rows name the types as built: `TokenTheme` (light, dark: the token tables' columns; `Theme` is 11's), the generated `NeutralToken`, `LabelRole` and `LabelColors`, and `Contrast`, `ContrastPair`, `ContrastColor`, `CompositeKind`.
 - 2026-11-22, §7 C-23 (K1.4): the ruling names `TrackerLabel`'s conformances, `Codable` among them, declared in `Util/Labels.swift`. §3.16 and §3.17 store a typed label in `Codable` snapshots, and without it they do not synthesize (§6.4 pitfall 32).
 - 2026-11-22, §1.1 (K1.4): a run of `export-tokens.mjs`, and its `--check`, also covers `Fixtures/contrast-checks.json`, which follows `tokens.css` through `scripts/design/check-tokens.mjs`; before, a token change left that fixture stale and `ContrastTests` red while the tool's own `--check` passed. The tool gained `--self-test`.
+- 2026-11-22, §3.10 (K1.1 fixer round 1): three names are added. `jsLocaleCompareBase(_:_:)` is `localeCompare(b, 'en', { sensitivity: 'base' })`, which 04 fact 13 needs and the three-level `jsLocaleCompare` cannot give (it differs on 1 ASCII pair in 10). `JSText.graphemes(_:)` is `trackerDraft.js#graphemesOf`: a Swift `Character` is not always the cluster `Intl.Segmenter` cuts (Khmer, Burmese and twelve more scripts stack consonants into one cluster that a `Character` splits), so ports of `graphemesOf` and `clampText` count these, not `Character`s. `DateTemplate` gains `weekdayMonthDayYearShort` and `monthDayYearShort`, the two option sets 05 §2.0.5 and 06 §2.0.3 ask for. `addingDays`/`addingMonths`/`addingYears` take any `Int` without trapping.
+- 2026-11-22, §3.1 and §4.6 (K1.3 fixer round 1): the decode order of `JSONValue` is nil, String, object, Bool, Int, Double, array, and a whole Double inside `Int` is made `.int` by the initializer (01 §4.2, Build corrections: the same trees, a third of the time). §4.6's `Util/Core/` row gains `JSCoercionTests` for `Util/Core/JSCoercion.swift`, which had no suite named.
+- 2026-11-22, §3.1 and §4.1 (K1.2): `TrackerJSON.decode` and `TrackerJSON.encode` are the package's own reader and writer, in `JSONCoding.swift`, shared with `OrderedJSON`; they do not go through `JSONDecoder` and `JSONEncoder`. Measured on Linux 6.4.1, `JSONDecoder` is not `JSON.parse`: it keeps the first of a key written twice (JS the last), reads a comma before a closing bracket and a NUL between tokens, refuses a number past the largest double (`1e400`; JS reads Infinity), and cuts the fraction off a number of 2^53 or more asked for as an `Int`; `JSONEncoder` throws on NaN and the infinities (JS writes `null`) and writes keys in the dictionary's order of the moment. The reader follows `JSON.parse` on each (checked against Node on 1,300 texts, `js-json.json`), with four differences kept on purpose: half a surrogate pair and bytes that are not UTF-8 become U+FFFD inside a string, a byte order mark at the start is skipped, nesting stops at `TrackerJSON.maxDepth` (64; the fixer line below has why it is not `JSONDecoder`'s 512), and a whole number an `Int` holds is read exactly from its digits. `JSONSyntaxError` is added for what it throws. The writer gives the same bytes for the same value and writes NaN and the infinities as `null`; `JSONValue.encode(to:)` now writes them as `null` too.
+- 2026-11-22, §3.1b (K1.2): "code-unit order" is UTF-16 code-unit order, what `Object.keys(o).sort()` gives (an emoji sorts before U+FF21). `stringify` writes an `.int` past 2^53 as the nearest double, as the section's "numbers via jsNumberString" implies and as JS writes it; `TrackerJSON.encode` keeps every digit.
+- 2026-11-22, §3.3 (K1.2): `CodingUserInfoKey.trackerDid` is declared in `RepoRecord.swift`, and the plain `init(from:)` reads it too, to build a missing `uri`. Not said before: a record cached with a `space` and no `uri` gets the space form of its URI; a missing `rkey` is the URI's; a missing `value` is `{}`; both inits throw `DecodingError.dataCorrupted`.
+- 2026-11-22, §3.4 (K1.2): `PatchValue` takes Boolean, integer, float, string, array and dictionary literals (as `.set`). 02 §5's vectors write `savePreferences(["theme": "dark"])` and `saveProfile(["avatar": .remove, "displayName": "Al"])`, which did not compile against the declaration.
+- 2026-11-22, §4.6 (K1.2): the `Util/` row gains `AtURITests` for `Util/AtURI.swift`, which had no suite named.
+- 2026-11-22, §4.6 (K1.2): the `Model/` row gains `EnumsTests` for `Model/Enums.swift` and `Defs/DefLensTests` for `Model/Defs/`, which had no suite named. Both read `lexicons/*.json` in place through `Model/LexiconFiles.swift` (a helper, not a suite), which finds the folder by C-51's walk and gives a test the `.lexicons` trait: skipped only where no folder above holds `ios/`, failed in a checkout with no `lexicons/`. The helper is there for `LexiconFixtureTests` too, when it is written.
+- 2026-11-22, §4.6 (K1.2): the `Model/` row gains `Records/RecordLensTests` for `Model/Records/` and the named lenses of §3.3, which had no suite named. Its tables list every property of every record lens beside its JSON key, as `DefLensTests`'s list the shared defs; `LensRoundTripTests` (01 §6.13 test 14) and `LexiconFixtureTests` (01 §6.14) check the lenses through them, against `lexicons/*.json` read in place and against `js-model-records.json` (`Model/JSRecordsFixture.swift`, a helper).
+- 2026-11-22, §4.1 (K1.2): the `TrackerValue.swift` row said `health: HealthLink?`. That property needs `HealthLink`, which is 20's file and is not written yet, so `TrackerValue` has `healthRaw: JSONObject?` (the `health` object as the record holds it, get and set), and the typed `health: HealthLink?` is added over the same key when 20 writes the lens. `Kinds.allowedKeys` (01 §4.7) is in `TrackerValue.swift` too, as an extension of `Kinds`; `Model/Kinds.swift` holds the namespace.
+- 2026-11-22, §4.6 (K1.2): the `Model/` row gains `FeaturesTests` for `Model/Features.swift`, which had no suite named: `FeatureFlags.showProfileBanner` against `src/constants/features.js` (`js-model-app.json`), and `healthCopying` on.
+- 2026-11-22, §3.1 (K1.2 fixer round 1): `TrackerJSON.maxDepth = 64` is added, and it is the one depth every way in stops at: `TrackerJSON.decode`, `OrderedJSON.parse`, and `JSONValue`'s `Codable`, which now refuses a list or an object inside 64 others in both directions (counted on the coder's `codingPath`, so from the top of the document). The reader stopped at 512 before and the `Codable` pair nowhere. Every thread of an iPhone but the main one has 512 KB of stack, and a `JSONDecoder` comes back into `init(from:)` once a level through several frames of its own: measured on Linux x86_64, 3 KB a level in release and 4 KB in debug, so a text of about 200 nested objects (a goal inside a public tracker would do) ended the process on a 512 KB thread, where the Linux tests, on 8 MB, saw nothing. At 64 levels the costliest path (`JSONEncoder` over objects) needs 192 KB in release and 244 KB in debug; a record with every key set nests 6 deep and the deepest committed file 12. `JSONValueTests.theDeepestTextFitsTheStackOfAnIPhoneThread` runs every consumer on a 512 KB thread. The check costs the `Codable` way a fifth (the 1.38 MB preview snapshot: decoding 76 to 91 ms, encoding 37 to 47 ms); `TrackerJSON.decode` takes 9.5 ms for it. The limit is on a text: a record read within a few levels of it cannot be written inside a snapshot that reads back.
+- 2026-11-22, §3.1 (K1.2 fixer round 1): a float literal of a `JSONValue` or a `PatchValue` is `.int` for a whole number inside `Int`, as `Double.json` and both readers make it, so `["scale": 2.0]` equals its reloaded copy. And the listing says what 01 §3.12 already had: two keys that are canonically equivalent are one key of a `JSONObject`.
+- 2026-11-22, §3.3 (K1.2 fixer round 1): `RepoRecord.persisted` is added, the object `encode(to:)` writes, and `encode(to:)` is written over it. With `init(persisted:defaultCollection:did:)` a snapshot can be one `JSONValue` through `TrackerJSON.encode` and `TrackerJSON.decode`: the same bytes on every platform, nothing of Foundation's JSON coders in it, and 9.5 ms against 91 to read the 1.38 MB preview snapshot (02 §3.6's `StoreSnapshot: Codable` is K3's to settle).
+- 2026-11-22, §4.6 and §6.4 (K1.2 fixer round 1): `Tests/TrackerKitTests/Model/` gains two helpers that are not suites: `SmallStack.swift` (`onThread(stackKilobytes:)`, which runs a body on a thread with an iPhone thread's 512 KB) and `JSONReaderProbe.swift` (a tree for the reader to build that counts the members added to an object something else still held; it is the one file there with `@testable import`). Pitfall 43 is added for the stack: nothing on Linux shows a recursion that an iPhone thread cannot hold.
+- 2026-11-22, §3.2 and §3.3 (K1.2 fixer round 1): the lens pass-through and `RepoRecord`'s `Codable` take `raw` and the envelope as one value through a single-value container, where the lens called `JSONObject(from: decoder)` and `raw.encode(to: encoder)`. A `JSONDecoder` or `JSONEncoder` with a key strategy leaves the keys of a dictionary it is asked for alone and rewrites those of one that takes a keyed container itself, so a lens decoded with `convertFromSnakeCase` (the AppView's rows have snake-case columns) read `{"snake_key":1,"snakeKey":2}` as one key, and `convertToSnakeCase` wrote `targetValue` as `target_value`. `JSONObject`, `JSONValue` and `RepoRecord.value` were already left alone. `TrackerJSON`'s coders set no strategy; this was found while checking the depth change, not by the review (`LensRoundTripTests.aKeyStrategyLeavesARecordsKeysAlone`).
