@@ -763,11 +763,15 @@ wait for.
   `SupporterService`. After 3a and 3c.
 - [ ] **3g** (K3.2) `FeedService` (blocks fail closed), `NotificationService`,
   `ChallengeService`. After 3f, 2g (`FeedItem`) and 2l.
-- [ ] **3h** (K3.3) the leaf stores that need nothing of Phase 2: the store
+- [x] **3h** (K3.3) the leaf stores that need nothing of Phase 2: the store
   environment (clock, ids, connectivity, `StoreFiles`), `LogSink`,
   `ToastCenter`, `SyncStatus`, `CelebrationCenter`, `OnboardingState`,
   `ShareLedger`, the state half of `SpaceStore`, and the `UserDefaults`
   key-value store. After 2w.
+  Done 2026-11-23 on Linux: 1217 tests pass with no build warnings; the
+  leaf-store suites (`SmallStoresTests` with its real-time suite,
+  `SharingStoreTests`, `SpaceStoreTests`, `StoreEnvironmentTests`,
+  `LogSinkTests`) passed and the `js-store-leaf-*` fixtures are current.
 - [ ] **3i** (K3.3) the outbox (op, queue, the JSONL log with replay and
   compaction), the load journal, the snapshot's coding and `SnapshotCache`,
   `retryable`, the slice maps, the rest of `StoreTypes`, and the two value
