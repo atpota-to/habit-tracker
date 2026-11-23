@@ -27,7 +27,8 @@ It writes the JSON the Swift package reads, so none of it is typed by hand
 **Run it** before the package's first build (the manifest declares both
 resource folders), and after changing anything under `lexicons/`,
 `src/constants/`, `src/utils/` or `scripts/preview/`, the fixture at the top
-of `scripts/check-tracker-models.mjs`, or `src/ui/tokens.css` and
+of `scripts/check-tracker-models.mjs`, a primitive under `src/ui/` (its
+maths or its words: `design-pure.mjs` below), or `src/ui/tokens.css` and
 `scripts/design/check-tokens.mjs` (for those two, run `export-tokens.mjs`
 below as well). `--check` says whether anything moved.
 Commit what changes with the JS change that caused it.
@@ -74,7 +75,10 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/registry.mjs` | `js-model-registry.json`: `trackerService.js`'s `NS`, `TRACKER_COLLECTIONS`, `TRACKER_SUBSTRATES` and `buildAtUri`, and the collection `folders.js` reads out of a public record URI |
 | `trackerkit-data/enums.mjs` | `js-model-enums.json`: the lists the web has for the enums no lexicon declares (`GOAL_TYPES`, `REACH_AGG_FOR_INPUT`, the share triggers, `DESTINATION`, a chart's types and what it draws of a dataset) and the ones it keeps beside a lexicon's, `kinds.js#hasActiveGoal` of whole and broken goals, and `images.js#imageCid` of whole and broken blobs |
 | `trackerkit-data/records.mjs` | `js-model-records.json`: a record with every declared key set for each of the 23 record lexicons, made from `lexicons/*.json` itself, with the keys the web writes beyond the lexicons (`quicklog.js`, `charts.js`, `challenge.js`, `shareTriggers.js`), and how the web reads a key that is missing or holds something else (`engagement.js`, `game.js`, `checkin.js`, `youSettings.js`, and three readings it has inline) |
+| `trackerkit-data/design-pure.mjs` | `js-design-*.json`: what the web's own primitives answer for the design system's pure half (10 §13). `js-design-metrics.json`: the radius, space, size, layer and motion tokens of `src/ui/tokens.css`. `js-design-step.json`: the rounding, clamping, printing and reading of a typed figure in `Stepper.jsx`, `AmountInput.jsx` and `CountInput.jsx`. `js-design-charts.json`: what `src/ui/charts/*.jsx` and `Progress.jsx` draw and say for plain numbers. `js-design-text.json`: the words the primitives compose (initials, the clock, counts, badges, names, ordinals, the ledger's hidden words) and their default words |
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
+| `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
+| `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -109,6 +113,51 @@ mapper is watched through the list it maps: the project's steps are handed
 over in a list whose own `map` keeps what the mapper returned. It also stops when
 `app.js`, `features.js`, `kinds.js` or `spaces.js` exports a name it does
 not read, so a new constant or predicate cannot go unported unnoticed.
+
+`links.mjs` runs `api/share.js` as it is: the handler is handed a `Request`
+for `<origin>/s?<query>` and the address it sends a person to is read out of
+the page's `location.replace(…)`. The exporter stops if that address is ever
+not a path on the page's own site, or keeps one of a sign-in's parameters:
+the rule 06 §2.21 ports is checked on the web's side too. `og.js` and
+`appLink.js` read the page's origin, so each row is built with `window`
+pinned to that origin and taken away again; the one line that strips
+`VITE_APP_URL` is read out of `appLink.js`'s text, since `import.meta.env`
+cannot be set from Node. `sendComposedPost` is given an agent that keeps the
+record it is asked to put. `hostOf` is `new URL(x).host`, so its rows move
+with the Node version (22.23.5, ada 2.9.2), not with the app. The module
+also exports `build(name, { load, fail, times, seed })`, which no file is
+written from: it gives the same rows with `times` as many draws, for a
+comparison too large to commit (the header of `JSLinksFixture.swift` says
+how the Swift suites read one).
+
+`social-basics.mjs` stops when `moderation.js`, `notifications.js` or
+`profile.js` exports a name it does not read, so a new function cannot go
+unported unnoticed. It also stops on a timestamp that only V8's older parser
+reads (a bare `0` or `2026` is a year to it), since `JSDate.parse` takes the
+ISO forms alone. Where the JS cuts a snippet inside a surrogate pair, the row
+holds the text without the lone half and says so (`lone`). A profile row
+whose record holds a name, a bio, an avatar or a banner of the wrong kind
+holds two answers: the JS's own (`js`), and its answer for the record as a
+typed lens reads it (`r`), which is the one the Swift port gives. Like
+`links.mjs` it exports `build(name, { load, fail, times, seed })` for a
+comparison too large to commit (`JSSocialBasicsFixture.swift` says how the
+suites read one); run the `-gb` file's build with `LC_ALL=en_GB.UTF-8`.
+`design-pure.mjs` reads a primitive where its answer comes out. A primitive
+keeps its maths and its words inside the component, so the module bundles
+`src/ui` with esbuild (as `export-icons.mjs` bundles `icons.jsx`), renders
+each component with React's server renderer and reads the static markup
+back: an `aria-label`, a hidden span, a bar's height, a polyline's points.
+What a primitive exports is called as it is (`initialsOf`, `formatElapsed`,
+`countShows`, `badgeText`). What runs only on an event is taken from the
+file's text: `decimalsOf`, `clamp`, the reading of a typed draft and the
+filter on a keystroke, which `Stepper.jsx`, `AmountInput.jsx` and
+`CountInput.jsx` each carry a copy of. The module stops if one is no longer
+there, or if the three no longer agree where `StepValue` follows one rule,
+and it stops if a component no longer renders what a row reads (a name, a
+column for each value). The metrics are every declaration of five
+`/* @group */` blocks of `tokens.css`; one written a way the module does not
+read (a new unit, a `calc()`) stops it. It needs the root's `npm install`
+and nothing else.
 
 `ids.mjs` gives `tid.js#generateTid` its clock and its random draw: each
 sequence imports its own copy of the module (a query string on the URL) with

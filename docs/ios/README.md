@@ -534,6 +534,19 @@ may be re-cut as the earlier ones land.
 - [ ] **2o** (K2.8) 06 steps 11 and 12: `ShareText`, `ShareCompose`,
   `ShareTriggers`, `ShareLog`, `ShareBoard`, `Referrals`.
 
+K2.9's first two units need none of 2a to 2o (2q needs only 2d's
+`Permalinks`), so they run beside them. The rest of K2.9 (12 §13, 13 §20
+and the rows of 11 §16 that read the utils, such as `CheckinFlowEngine`)
+is cut into units once those utils have landed.
+
+- [ ] **2p** (K2.9) 10 §13, the design system's pure half:
+  `DesignMetrics`, `StepValue`, `ChartGeometry`, `A11yText`, and the label
+  composites.
+- [ ] **2q** (K2.9) the shell logic of 11 §16 that stands alone: `Paths`,
+  `RouteParser`, `PageTransition`, `GatePhase`, `SyncWords`,
+  `OverlayQueue`, `StateToastRule`, `KeyboardRules`, `Theme`, `LevelClaim`,
+  `AuthWords`, `PDSHosts`. After 2d.
+
 ### Phase 3 · Network, services, store
 
 - [ ] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
