@@ -402,6 +402,17 @@ needs no Swift and can land in any session, in any order.
     `@_disfavoredOverload` so a bare `nil` compiles
     (`LabelsTests.aBareNilIsNoTracker`): confirm Xcode's toolchain takes it
     without a warning.
+    Also from Phase 2: (h) the suites that read a bundled resource
+    (`PackageResourcesTests`, `EmojiSearchTests`, `OnboardingPresetsTests`,
+    `FirstRunIdeasTests`) prove `Bundle.module` finds `emojis.json` and
+    `onboarding-presets.json` on a Mac, and a Debug app or widget run now
+    stops on first use if either is missing; (i) `MetricsTests`'
+    skipped-day cases need the OS's zone data to have the four days Apia,
+    Fakaofo, Kiritimati and Kwajalein skipped; (j) A4.3's `ShortcutLayer`:
+    check that Escape arrives as U+001B or `UIKeyInputEscape`, the left
+    arrow as U+F702 or `UIKeyInputLeftArrow`, and that `UIKeyInputDelete`
+    is the backward delete, which is what `KeyboardRules.keyName(native:)`
+    assumes.
   - That a throwaway `AppIntent` and `AppShortcutsProvider` in
     `TrackerIntents` shows up in Shortcuts. If it doesn't, apply C-40's
     framework-target fallback now, before anything depends on the layout.
@@ -535,6 +546,11 @@ units that do not wait for each other run side by side.
   `PresetShape`, `TrackerGlyph`, `FirstRunIdeas` and the rest). After 2a.
   Done 2026-11-23 on Linux: 1064 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
+  Left for the units that own what it reads: `Connections.logsItself`
+  (C-8) needs `HealthLink`, so K2.10a adds it and K2.10b switches the
+  callers; `TrackerGlyph.draftAsTracker` takes the five things it reads of
+  a draft until 2j adds the `TrackerDraft` form; `HistoryItem` sits in
+  `EntryActions.swift` under a `MOVE(2k2)` note; `probeBskyProfile` is 3e's.
 - [ ] **2f** (K2.3) 04 steps 18 and 19: `CheckinModel`, `CheckinQueue`,
   `CheckinStreak`, `CheckinFlowMerge`. After 2e (`Connections`).
 - [ ] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
@@ -1199,6 +1215,37 @@ Things the research could not confirm without Xcode. Each spec's
     shares `AppLinks`' IDNA limit: for a host a browser's IDNA step
     refuses, the web answers `/` and the port answers that address's path,
     which is still a path in this app.
+  - **2b** (K2.2). The reviews found that a habit streak counted the day
+    after a skipped day twice in the four zones that once skipped a whole
+    day (Apia, Fakaofo, Kiritimati, Kwajalein), because the walk back
+    compared moments, not period keys; that the goal-words test compared a
+    whole line loosely whenever it worded a date, so a wrong decimal point
+    passed (only the date's own words are loose now); and that
+    `goalWords(_:goal:)` read a bare `nil` as "use the stored goal" where
+    the JS null means no goal. A goal status or a pace can hold NaN (a date
+    that is no date), which is not equal to itself and would make SwiftUI
+    see a change on every pass: `GoalStatus`, `TargetPace` and
+    `ProjectPaceResult` now write their equality out with NaN equal to
+    NaN, and `jsInt(saturating:)` is the reader for a figure that becomes
+    an `Int` (`Int(_:)` traps on NaN and the infinities). The JS idioms
+    the engine needed (`Number(x) || 0`, `>=` on strings, `===`) are in
+    `Util/Core/JSIdioms.swift` for every later unit.
+  - **2e** (K2.5 to K2.7). The leaves and the catalogues of 05, built
+    while 2w landed beside it: the fixer merged this branch, dropped 2e's
+    stand-ins for the toast types and moved `ConnectionPreview` (with
+    `SampleFields`) to `Services/ConnectionService.swift`. The reviews
+    found Quick Log compared tracker addresses through a `Set<String>`,
+    which reads two spellings of one text as the same address where the
+    web compares them exactly (and, once the fixture rows were compared as
+    written, a second bug of the same kind in `moveChildTo`); and that a
+    delete toast with no Undo was handed no lifetime, which `ToastCenter`
+    reads as "stays". The ten name patterns that pick a tracker's glyph no
+    longer go through `NSRegularExpression`: the reviewer measured ICU
+    differing from JS in `(?i)`, `\s` and `\b`, and nothing on Linux can
+    vouch for Apple's ICU, so they are matched by a small hand-written
+    matcher that agrees with V8. 05's spec parser (2i) is told the same.
+    A connected tracker's day whose sum is past `Int` is left out, where
+    the JS keeps a number no PDS would take.
   - Twice this day a usage limit stopped every lane mid-unit. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
     changes in the worktree, and the brief now tells the next one to read
