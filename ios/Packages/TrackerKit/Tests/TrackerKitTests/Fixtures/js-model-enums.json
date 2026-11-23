@@ -1,0 +1,173 @@
+{
+  "about": "The lists the web has for enums no lexicon declares, or keeps beside a lexicon, and two readings of a record. substrateOrder: kinds.js SUBSTRATE_ORDER. inputMethods: INPUT_METHODS, by substrate. inputMethodMeta: the keys of INPUT_METHOD_META. goalTypes: the values of GOAL_TYPES. goalsOffered and reachAggs: every value in GOALS_FOR_INPUT and in REACH_AGG_FOR_INPUT, each once. shareTriggers: every `value` in shareTriggers.js TRIGGERS, each once. destinations: the values of spaces.js DESTINATION. widgetTypes, widgetPeriods and widgetStats: the keys of charts.js TYPE_WORD, PERIOD_WORD and STAT_WORD; widgetAggregations: the ids of WIDGET_OPTIONS.aggregation; widgetBases: the `basis` charts.js#widgetConfig writes for each of datasetSources (the rows, a field, a rollup). engagementModes: engagement.js ENGAGEMENT_MODES. scheduleKinds: checkin.js SCHEDULE_KINDS. activeGoal: kinds.js#hasActiveGoal({ value }) for the `value` of a tracker. blobCid: images.js#imageCid({ image: blob }) as `cid`, where it is null or the text the ref holds; coerced: the blobs where the JS made its answer (`js`) out of something that is not a CID.",
+  "substrateOrder": [
+    "number",
+    "time",
+    "list",
+    "dataset",
+    "game",
+    "project"
+  ],
+  "inputMethods": {
+    "number": ["toggle","counter","value","rating"],
+    "time": ["clock"],
+    "list": ["note","composer","choice"],
+    "dataset": ["form"],
+    "game": ["scorecard"],
+    "project": []
+  },
+  "inputMethodMeta": [
+    "toggle",
+    "counter",
+    "value",
+    "rating",
+    "clock",
+    "note",
+    "composer",
+    "choice",
+    "form",
+    "scorecard"
+  ],
+  "goalTypes": [
+    "none",
+    "streak",
+    "reach",
+    "range",
+    "limit"
+  ],
+  "goalsOffered": [
+    "none",
+    "streak",
+    "reach",
+    "limit",
+    "range"
+  ],
+  "reachAggs": [
+    "sum",
+    "latest",
+    "mean",
+    "count"
+  ],
+  "shareTriggers": [
+    "cadence",
+    "streak",
+    "goal",
+    "record"
+  ],
+  "destinations": [
+    "public",
+    "personal",
+    "group"
+  ],
+  "widgetTypes": [
+    "heatmap",
+    "line",
+    "area",
+    "bar",
+    "stat",
+    "distribution"
+  ],
+  "widgetPeriods": [
+    "day",
+    "week",
+    "month",
+    "year"
+  ],
+  "widgetStats": [
+    "total",
+    "average",
+    "current",
+    "streak",
+    "best",
+    "days",
+    "rate"
+  ],
+  "widgetAggregations": [
+    "sum",
+    "mean",
+    "max",
+    "min",
+    "last",
+    "count"
+  ],
+  "widgetBases": [
+    "count",
+    "field",
+    "rollup"
+  ],
+  "engagementModes": [
+    "everyone",
+    "followers",
+    "following",
+    "mutuals",
+    "nobody"
+  ],
+  "scheduleKinds": [
+    "anytime",
+    "times",
+    "random",
+    "count"
+  ],
+  "activeGoal": [
+    {"value":{"goal":{"type":"streak"}},"active":true},
+    {"value":{"goal":{}},"active":false},
+    {"value":{},"active":false},
+    {"value":{"goal":{"type":null}},"active":false},
+    {"value":{"goal":{"type":"frobnicate"}},"active":true},
+    {"value":{"goal":{"basis":"count","targetValue":10,"cadence":{"frequency":"daily"}}},"active":false},
+    {"value":{"goal":{"type":"reach","aggregation":"sum","targetValue":4000}},"active":true},
+    {"value":{"goal":{"type":""}},"active":true},
+    {"value":{"goal":{"type":"none"}},"active":true},
+    {"value":{"goal":{"type":0}},"active":true},
+    {"value":{"goal":{"type":false}},"active":true},
+    {"value":{"goal":{"type":true}},"active":true},
+    {"value":{"goal":{"type":[]}},"active":true},
+    {"value":{"goal":{"type":{}}},"active":true},
+    {"value":{"goal":null},"active":false},
+    {"value":{"goal":"streak"},"active":false},
+    {"value":{"goal":""},"active":false},
+    {"value":{"goal":5},"active":false},
+    {"value":{"goal":0},"active":false},
+    {"value":{"goal":true},"active":false},
+    {"value":{"goal":[]},"active":false},
+    {"value":{"goal":[{"type":"streak"}]},"active":false}
+  ],
+  "blobCid": [
+    {"blob":{"$type":"blob","ref":{"$link":"bafkreiabc"},"mimeType":"image/jpeg","size":12345},"cid":"bafkreiabc"},
+    {"blob":{"ref":"bafkreixyz"},"cid":"bafkreixyz"},
+    {"blob":{"$type":"blob","ref":{"$link":"bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"},"mimeType":"image/png","size":1},"cid":"bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"},
+    {"blob":{"cid":"bafkreiabc","mimeType":"image/jpeg"},"cid":null},
+    {"blob":{"ref":{"$link":"bafkreiabc","extra":1}},"cid":"bafkreiabc"},
+    {"blob":{"ref":{"$link":"bafkreiabc"},"cid":"bafkreixyz"},"cid":"bafkreiabc"},
+    {"blob":{"ref":" "},"cid":" "},
+    {"blob":{"ref":"bafkreiabc "},"cid":"bafkreiabc "},
+    {"blob":{"ref":"é"},"cid":"é"},
+    {"blob":{},"cid":null},
+    {"blob":{"ref":null},"cid":null},
+    {"blob":{"ref":""},"cid":null},
+    {"blob":{"ref":0},"cid":null},
+    {"blob":{"ref":false},"cid":null},
+    {"blob":{"ref":[]},"cid":null},
+    {"blob":{"mimeType":"image/jpeg","size":1},"cid":null},
+    {"blob":null,"cid":null},
+    {"blob":"bafkreiabc","cid":null},
+    {"blob":5,"cid":null},
+    {"blob":true,"cid":null},
+    {"blob":[],"cid":null},
+    {"blob":[{"ref":"bafkreiabc"}],"cid":null}
+  ],
+  "coerced": [
+    {"blob":{"ref":{}},"js":"[object Object]"},
+    {"blob":{"ref":{"$link":""}},"js":"[object Object]"},
+    {"blob":{"ref":{"$link":null}},"js":"[object Object]"},
+    {"blob":{"ref":{"$link":5}},"js":5},
+    {"blob":{"ref":{"$link":true}},"js":true},
+    {"blob":{"ref":{"$link":["bafkreiabc"]}},"js":["bafkreiabc"]},
+    {"blob":{"ref":{"$link":{"nested":"bafkreiabc"}}},"js":{"nested":"bafkreiabc"}},
+    {"blob":{"ref":{"link":"bafkreiabc"}},"js":"[object Object]"},
+    {"blob":{"ref":5},"js":"5"},
+    {"blob":{"ref":true},"js":"true"},
+    {"blob":{"ref":["bafkreiabc"]},"js":"bafkreiabc"},
+    {"blob":{"ref":[1,2]},"js":"1,2"}
+  ]
+}

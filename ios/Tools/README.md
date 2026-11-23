@@ -69,6 +69,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/ids.mjs` | `js-ids-*.json`: what the web's `tid.js`, `scale.js`, `spaceUri.js` and `checkin.js` answer for SHA-256 and base32, the worked-out record keys, TIDs, scaled integers and space URIs |
 | `trackerkit-data/json.mjs` | `js-json.json`: what `JSON.parse` and `JSON.stringify` answer for whole and broken JSON texts, for each way of writing a number, and at each indent |
 | `trackerkit-data/registry.mjs` | `js-model-registry.json`: `trackerService.js`'s `NS`, `TRACKER_COLLECTIONS`, `TRACKER_SUBSTRATES` and `buildAtUri`, and the collection `folders.js` reads out of a public record URI |
+| `trackerkit-data/enums.mjs` | `js-model-enums.json`: the lists the web has for the enums no lexicon declares (`GOAL_TYPES`, `REACH_AGG_FOR_INPUT`, the share triggers, `DESTINATION`, a chart's types and what it draws of a dataset) and the ones it keeps beside a lexicon's, `kinds.js#hasActiveGoal` of whole and broken goals, and `images.js#imageCid` of whole and broken blobs |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
