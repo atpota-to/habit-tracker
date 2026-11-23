@@ -402,6 +402,13 @@ needs no Swift and can land in any session, in any order.
     `@_disfavoredOverload` so a bare `nil` compiles
     (`LabelsTests.aBareNilIsNoTracker`): confirm Xcode's toolchain takes it
     without a warning.
+    From Phase 3: (k) the `UserDefaultsKeyValueStore` cases for keys that
+    are canonically equal but spelled apart (16 pairs) and two more run on
+    Apple platforms only, so the first Mac run is the first time they
+    assert anything; (l) `URL(string: "?")` and `URL(string: "//")` parse
+    there as on Linux (two `CallbackQueryTests` expectations rest on it),
+    and the redirect delegate's completion handler is `@Sendable` as
+    written (a mismatch would be a warning).
     Also from Phase 2: (h) the suites that read a bundled resource
     (`PackageResourcesTests`, `EmojiSearchTests`, `OnboardingPresetsTests`,
     `FirstRunIdeasTests`) prove `Bundle.module` finds `emojis.json` and
@@ -742,11 +749,14 @@ chains run side by side: the network and services (3a to 3g, 3r), the
 store (3h to 3q), and what is left of Phase 2, which the later store units
 wait for.
 
-- [ ] **3a** (K3.1) the net primitives and the BFF client: `AppConfig`,
+- [x] **3a** (K3.1) the net primitives and the BFF client: `AppConfig`,
   the rest of `HTTPTransport` and `XRPCError`, `CallbackQuery`,
   `BFFModels`, `SessionTokenStore`, `BFFClient`, `RepoAgent`, `XRPCAgent`,
   `AtprotoOutputs`, and the test doubles `MockTransport` and
   `FakeRepoAgent`. After 2w.
+  Done 2026-11-23 on Linux: 1332 tests pass with no build warnings; the
+  `BFFClientTests` and `CallbackQueryTests` suites passed, and the three
+  known issues are the test doubles' own self-tests.
 - [ ] **3b** (K3.1) the `AuthSession` state machine over the
   `WebAuthenticator` protocol. After 3a.
 - [ ] **3c** (K3.1) the public hosts and the AppView client: `HostSettings`,
@@ -1272,6 +1282,32 @@ Things the research could not confirm without Xcode. Each spec's
     unchecked string to `HKUnit`. 25 §5.1 and §5.2 disagree about a
     tracker whose unit cannot map, so 25 §12 now holds it as an owner
     question; its default is §5.1's (no Apple Health section).
+  - **3h** (K3.3), the first store unit and the first `@MainActor
+    @Observable` code in TrackerKit: it builds on Linux, and a `@MainActor`
+    Swift Testing suite drives it (00's Build corrections). A timer that is
+    a sleeping `Task` ran up to 8 s late under a loaded test run and fired
+    out of order, so the leaf stores take their timers through
+    `StoreTimers`, a strict main-queue timer with no leeway (Apple's
+    `asyncAfter` allows a tenth of the delay). `UserDefaults` on Linux
+    cannot tell two canonically equal keys apart, so those 16 key pairs are
+    asserted on Apple platforms only. The reviews found that a long
+    `did:web` gave a snapshot file name the file system refuses, and that
+    two DIDs differing only in case shared one file on a case-insensitive
+    volume (the Mac, the Simulator): capitals are escaped now, and a name
+    past 255 bytes is the DID's SHA-256.
+  - **3a** (K3.1), the BFF client and the net primitives, with the test
+    doubles every later service uses (`MockTransport`, `FakeRepoAgent`).
+    The differential run found that the JS strips one `?` from the search
+    it is handed, so an address whose query starts with a `?` of its own
+    read a different DID; the port now cuts the search out of the URL's
+    own text. The reviews found that a sign-in kept the previous session's
+    sign-in reason and offline flag where the web's return is a fresh page;
+    that sign-out cleared the client after its logout request, wiping a
+    session signed in while that request was in flight (it clears first
+    now); and that a request with no answer carried the platform's own
+    error words, which differ by OS and language and feed the sign-in
+    words' rules (fixed English words now). The test doubles' self-tests
+    report three expected "known issues".
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its

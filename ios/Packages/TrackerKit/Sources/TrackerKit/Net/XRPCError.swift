@@ -1,12 +1,11 @@
-// The errors a call to the backend or a public host fails with (00 §3.5,
-// 03 §2.3, §3.3).
+// The errors a call to the backend, the AppView or a public host fails
+// with, and the one the web sign-in sheet ends with (00 §3.5, 03 §2.3,
+// §3.3).
 //
-// For now this file holds only what Phase 2's utils read:
-// `XRPCError` and `HTTPStatusError` with `isRecordNotFound` and
-// `isTransientStatus`, which 05's `TrackerPage.remoteReadFailure` and
-// `FirstRunProfile` tell a missing record from a failed read by (unit 2w).
-// K3.1 adds the rest: `PostgRESTError`, `WebAuthError` and
-// `ReadErrorHandler`.
+// Unit 2w wrote `XRPCError`, `HTTPStatusError`, `isRecordNotFound` and
+// `isTransientStatus`, which Phase 2's utils read. Unit 3a added
+// `PostgRESTError`, `WebAuthError` and `ReadErrorHandler`: 00 §3.5 puts
+// them here, not in the files of the clients that throw them.
 
 /// A failed call through the backend: oauth-client-backend.js's `_failure`
 /// error, with its `status` and `code`.
@@ -67,6 +66,39 @@ public func isRecordNotFound(_ error: any Error) -> Bool {
 public func isTransientStatus(_ status: Int) -> Bool {
     status >= 500 || status == 408 || status == 429
 }
+
+/// A failed AppView read: the `error` of a PostgREST reply as supabase-js
+/// hands it over, `{ code, message, details, hint }` (03 §2.6). `code` is
+/// "" where the reply named none: a body that is not JSON, a request that
+/// never got an answer.
+public struct PostgRESTError: Error, Sendable, Hashable {
+    public var code: String
+    public var message: String
+    public var details: String?
+    public var hint: String?
+
+    public init(code: String, message: String, details: String? = nil, hint: String? = nil) {
+        self.code = code
+        self.message = message
+        self.details = details
+        self.hint = hint
+    }
+}
+
+/// How the system's web sign-in sheet ended without a callback address
+/// (03 §2.5, §3.4). The app's `WebAuthenticator` throws it.
+public enum WebAuthError: Error, Sendable, Hashable {
+    /// The person closed the sheet. `AuthSession` reads it as the
+    /// `access_denied` a refused sign-in comes back with.
+    case cancelled
+    /// The sheet could not be shown, or ended with an error: its words.
+    case failed(String)
+}
+
+/// A social read's `onError` (the JS `{ onError }` option, 03 §2.8): called
+/// at most once, before the read returns its empty answer, so a caller can
+/// tell "didn't load" from "none".
+public typealias ReadErrorHandler = @Sendable (any Error) -> Void
 
 /// JS `/could not locate record/i.test(message)`. No character outside
 /// ASCII folds onto one of its letters (checked for every code unit), so
