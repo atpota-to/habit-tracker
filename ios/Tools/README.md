@@ -89,6 +89,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 | `trackerkit-data/callback.mjs` | `js-callback-query.json`: `oauth-client-backend.js#readCallbackQuery` over searches and whole addresses, with `CALLBACK_PARAMS` (the sign-in trip's parameters, 03 §5.16) |
 | `trackerkit-data/bff.mjs` | `js-bff-client.json`: `oauth-client-backend.js#BackendOAuthClient` run step by step over a fake window, storage, navigator and fetch: each call's requests, answer, state, saved keys and reported statuses (03 §5.1, §5.2), and the login address as `signIn()` writes one |
+| `trackerkit-data/identity.mjs` | `js-identity.json`: `utils/appViewService.js`, `plcDirectoryService.js` and `didResolver.js` over a fake localStorage and fetch: the hosts read and written, the addresses they build, `extractPdsEndpoint` of whole and broken DID documents, getProfiles' query, and each resolver call's requests, answer or error (with `trackerPage.js#remoteReadFailure` of it), the handle cache across calls (03 §5.1, §5.13) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -294,6 +295,20 @@ for a comparison too large to commit (`BFFClientTests+Differential.swift`
 reads one from the folder `TRACKERKIT_BFF_FIXTURES` names). It needs the
 root's `npm install` (esbuild) and nothing else; run the tool after
 changing `oauth-client-backend.js`.
+
+`identity.mjs` imports the three modules as they are (they read the
+globals `localStorage` and `fetch` at each call), with a fresh instance of
+`didResolver.js` for each scenario, so each has its own handle cache.
+`fetch` answers from the step's list, or from a seeded draw by the address
+asked for, and keeps each address; like the real one it throws a TypeError
+for a text the URL parser refuses, before anything is sent. The module's
+header lists what it leaves out and stops at: the values the port reads as
+typed where the JS hands on what it found, a TypeError the JS throws
+reading a DID document, and an address the URL parser respells. It exports
+`build(name, { load, fail, times, seed })` for a comparison too large to
+commit (`IdentityTests` reads one from the folder
+`TRACKERKIT_IDENTITY_FIXTURES` names). It needs nothing beyond Node; run
+the tool after changing those three modules or `trackerPage.js`.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles

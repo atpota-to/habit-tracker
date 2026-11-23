@@ -626,6 +626,34 @@ about a token the client no longer holds; `BFFClient.swift` says why).
 scenarios from a seed moved on by `seed` and writes nothing; a script
 outside the repository writes its answer as `js-bff-client.json` into a
 scratch folder.
+## The public hosts and the identity resolver (`js-identity.json`)
+
+Written by `ios/Tools/trackerkit-data/identity.mjs` for
+`Net/Public/HostSettings.swift`, `PublicAppView.swift` and
+`IdentityResolver.swift` (03 §5.1, §5.13, unit 3c): the web's own
+`src/utils/appViewService.js`, `plcDirectoryService.js` and
+`didResolver.js`, run over a fake `localStorage` and `fetch`. Each scenario
+is a module instance of its own (so one handle cache) and a list of calls:
+03 §5.13's vectors first, then each answer of each host (03 §2.7, with
+`scripts/preview/socialNet.mjs`'s error bodies), then scenarios drawn from a
+seeded generator. Zone-free. Left out of the scenarios, and the exporter
+stops if one slips in: what the port reads as a typed value where the JS
+hands on whatever it found (a PDS endpoint that is not text, a record's
+`uri` or `cid` that is truthy and not text, a `value` that is truthy and not
+an object), a TypeError the JS throws reading a DID document (`extract`
+holds those), and a request address the URL parser respells.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-identity.json` | `defaults`: `appView`, `plc`, `proxyHeader`. `reads`: a `stored` override (absent for none) and `getAppViewUrl()`, `getPlcDirectoryUrl()` over it. `writes`: `before`, `set` (absent: undefined, which null answers the same), `stored` afterwards (absent: removed) and `appView` read back. `xrpc`: `stored`, `method`, `params` as `[name, value]` pairs, `text` (buildXrpcUrl's string) and `href` (`new URL(text).href`, absent where the parser refuses it). `plc`: `stored`, `did`, `subPath`, `text`, `href`. `extract`: `doc` and extractPdsEndpoint's `result` (absent for null) or `threw` (the error's name). `profiles`: `actors` and getProfiles' query for them. `scenarios`: `name`, `storage` (`appView`, `plc`), `steps` of `do` (`handle`, `did`, `doc`, `plc`, `pds`, `record`, `list`) with the call's arguments, `answers` (`{ status, body }` with the body as text, or `{ throws: true }`), `requests` (each address handed to fetch, a GET with no options), and `result` (absent for undefined) or `threw` (`name`, `message`, its own `status`, and `failure`, what `utils/trackerPage.js#remoteReadFailure` makes of it). | `IdentityTests` |
+
+**A larger run.** `IdentityTests` reads the file from the folder
+`TRACKERKIT_IDENTITY_FIXTURES` names, when it is set. `identity.mjs`
+exports `build(name, { load, fail, times, seed })` for it, which draws
+`times` as many scenarios from a seed moved on by `seed` and writes
+nothing; a script outside the repository writes its answer as
+`js-identity.json` into a scratch folder.
+
 ## The small stores, step by step (`js-store-leaf-*.json`)
 
 Written by `ios/Tools/trackerkit-data/store-leaf.mjs` for the leaf stores of
