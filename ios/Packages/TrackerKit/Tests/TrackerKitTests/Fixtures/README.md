@@ -124,3 +124,21 @@ argument the JS was not given is a key left out (a scale `s`). Each file's
 | `js-ids-tid.json` | `tid.js#generateTid`: each of `sequences` is a fresh copy of the module with its clock id drawn as `clock` and `Date.now()` answering each step's `ms`. `tid` is what it returned and `us` the microseconds that TID holds. Single calls from 1970 to the last JS date (a 65-bit number from the year 2540), and runs where the clock stands still or goes back. | `TIDTests` |
 | `js-ids-scale.json` | `scale.js`. `clampNumber` and `clampJSON`: what a scale clamps to (read through `toStored(1, s)`). `rows`: `toStored`, `fromStored` and `formatStored` of `(x, s)` as `stored`, `real` and `text`. `ints`: `formatStored(i, s)` of a whole number. `coerced`: the same three for a value `v` that is not a number, with `x` = `Number(v)`. | `ScaleTests` (`coerced` also checks `jsNumber`: `jsNumber(v)` is `x`) |
 | `js-ids-space.json` | `spaceUri.js`: `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri` and `shortSpaceLabel` of 700 whole and broken URIs (`uris`), `buildSpaceUri` and `buildSpaceRecordUri` (`build`, `buildRecord`), and `sameRepo` over two records' `space` (`sameRepo`; in `absent` the first record is `undefined`). `uriPairs`: `sameRepo` handed a tracker's URI and a challenge's, as `NewChallenge.jsx` hands them (`uris`, true for every pair, since a string has no `space`), beside the answer for the two records (`records`). | `SpaceURITests` |
+
+## JSON itself, and the web's registry (`js-json.json`, `js-model-registry.json`)
+
+Written by `ios/Tools/trackerkit-data/json.mjs` and `registry.mjs` for
+`Model/JSON/` (`TrackerJSON`, `OrderedJSON`; 00 §3.1 and §3.1b),
+`Model/Collections.swift` and `Util/AtURI.swift`.
+
+In `js-json.json` a JSON text is a string (`text`), so its key order, its
+spacing and the way it writes each number reach the Swift side untouched. A
+double is the 16 hex digits of its bits (`x`) and a whole number is decimal
+digits (`i`), past 2^53 too. The texts are a list of awkward cases plus draws
+from a seeded generator, and about 700 texts one edit away from a whole one,
+so the file is stable; the answers are the engine's (Node 22).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-json.json` | `parse`: is `text` JSON (`ok`), and if so `JSON.stringify` of what `JSON.parse` made of it: `compact`, `two` with two spaces (not on every row) and `sorted`, with each object's keys put in again in sorted order. A `lone` row's text makes half a surrogate pair by an escape, which a Swift `String` cannot hold: its three answers are of the value with each half replaced by U+FFFD. An `equivalentKeys` row has an object with two keys that are one `String` to Swift (`"é"` and `"e"` + U+0301). `numbers`: the double `JSON.parse` reads each of about 630 spellings as (`x`), and the whole number the text spells exactly where 64 bits hold it (`i`; worked out from the text with BigInt, since the engine only has the double). `indents`: `JSON.stringify(JSON.parse(text), null, n)` for `n` from -1 to 100. `doubles`: `JSON.stringify(x)`, NaN, the infinities and -0 included. `wholes`: `JSON.stringify(Number(i))`, the digits JS writes for a whole number past 2^53. | `OrderedJSONTests`, `JSONValueTests` |
+| `js-model-registry.json` | `trackerService.js`: `ns` (`NS`), `collections` (`TRACKER_COLLECTIONS`, in its own key order) and `substrates` (`TRACKER_SUBSTRATES`); `buildAtUri`: `buildAtUri(...a)`. `publicCollection`: what the expression in `folders.js#collectionOf` reads as the collection of a URI (`c`), for whole and broken URIs; `uri` is `null` for a value that is not a string. That function is private to `folders.js`, so the exporter takes its expression from the file's text and checks it against `isChallengeUri`. | `CollectionsTests`, `AtURITests` |
