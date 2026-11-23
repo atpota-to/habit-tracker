@@ -539,6 +539,10 @@ nonisolated enum Intervals {
 }
 ```
 
+As built, TrackerKit's `Intervals` also has `nightWindow(ending:cal:)` (this window, from a day key and a
+`JSCalendar`) and `unionDuration(_:within:)` (the cut to the window, then the union), so `minutesAsleep`
+keeps only its query and §11's 18:00 check runs on Linux (Build corrections).
+
 The union can over-count when a third-party app writes a looser "asleep" range than the Watch.
 Offer a per-link source filter, for example Apple Watch only:
 `HKQuery.predicateForObjects(withDeviceProperty: HKDevicePropertyKeyModel, allowedValues: ["Watch"])`.
@@ -1212,6 +1216,11 @@ Columns: what the tracker is, which HealthKit type backs it, the HK aggregation 
 page), the unit, the daily value for a local day, and the directions that make sense.
 R = Health → tracker, W = tracker → Health, B = both (ledger).
 
+**Amended by 25 §11.2 (00 C-94):** the sensitive rows are direction R only, whatever the Dir column
+says: blood pressure, daily mood, menstrual flow, menopausal state and alcoholic drinks (resting heart
+rate and HRV already were). The rows 25 §2.5 offers in v1 are data in TrackerKit, `HealthMapping`
+(`Util/Health/HealthMetric.swift`), under 25's preset ids (Build corrections has its shape).
+
 | Tracker | HealthKit type | HK style | HKUnit → tracker unit (scale) | Substrate / input | Daily value (local day) | Dir | Notes |
 |---|---|---|---|---|---|---|---|
 | Steps | `HKQuantityType(.stepCount)` | cumulative | `count()` → steps (0) | number / counter | `.cumulativeSum` | R | Devices record it. Writing it would duplicate. Background delivery is hourly at most. |
@@ -1277,12 +1286,18 @@ This is a `#healthLink` object on `number`, `time`, `list` and `dataset`, mutual
     "aggregation": { "type": "string", "enum": ["sum", "mean", "latest", "min", "max", "count", "any"] },
     "unit":        { "type": "string", "maxLength": 32, "description": "HKUnit unitString fixed at link time, e.g. mL, kg, count/min" },
     "publish":     { "type": "boolean", "default": false, "description": "explicit consent to write derived values as auto entries to this tracker's repo" },
+    "publishFrom": { "type": "string", "maxLength": 10, "description": "local day (YYYY-MM-DD) of the consent that last turned publish on; absent while publish is not true (25 §9.3)" },
     "categoryMap": { "type": "array", "maxLength": 64, "items": { "type": "ref", "ref": "#healthCategory" }, "description": "time trackers: category → workout activity or mindful" },
     "linkedAt":    { "type": "string", "format": "datetime" },
     "backfilledAt":{ "type": "string", "format": "datetime" }
   }
 }
 ```
+
+`#healthCategory`, as built, is `{ "category": string, "activity": string }`: one of the time tracker's
+categories, and `mindful` or the id of a workout activity (a stable string of this app's, mapped to
+`HKWorkoutActivityType` in the app target; the list of ids is N6.3a's to fix). A sensitive metric's link is
+never written to the record: it is kept on the device (25 §9.3).
 
 Open questions for the owner: whether the link belongs on the public record at all (it reveals
 "weight is fed from Apple Health", which the name usually reveals anyway), or local-only (then the web can't
@@ -1526,3 +1541,13 @@ Nothing here names the app. I-13 to I-16 are untouched by D-8, D-22 and
 D-23: signed out (D-22) a tracker page shows the record's setup and no
 entries (`RemoteTracker.jsx`), so a Health figure reaches a visitor only as
 25 §7 says.
+
+## Build corrections
+
+- 2026-11-23, §4 "Type catalog" (K2.10a): TrackerKit's half of `HealthMetric` (`Util/Health/HealthMetric.swift`) is the 22 ids as a `LexEnum`, `isWritable` and `mappings`; `readTypes` and `shareTypes` stay in the app's `HealthMetric+HealthKit.swift` (00 §4.3, §6.3). `isWritable` is `shareTypes`' rule with every case named and no `default`, so a metric added later has to be put on one side: the sketch's `default` would have made it writable.
+- 2026-11-23, §5.2 (K2.10a): `DayValue` is `HealthDayValue` (00 §5), with `stored(scale:multiplier:)` for "Converting to a tracker value". It rounds with `toStored` (`jsRound`, 00 §6.4 pitfall 9) where the sentence says `.rounded()`: the same for every figure that is not negative, and nil where the sketch's `Int(…)` would stop the app (a figure that is not a number, or past `Int`). `multiplier` is 100 for body fat, from the mapping's unit.
+- 2026-11-23, §5.3 (K2.10a): `Intervals` gains `nightWindow(ending:cal:) -> DateInterval?` and `unionDuration(_:within:)`. The sketch built the 18:00 window inside the HealthKit query with Foundation's calendar, so §11's "18:00 night window across DST" check had nothing to call on Linux. The window is made with `JSCalendar` and equals the sketch's two `Calendar` calls on every day of 2026 in Europe/London (`HealthLogicTests`).
+- 2026-11-23, §6.1 (K2.10a): `HealthSyncID.version` answers for every `Date` (`Int.max` or `Int.min` past `Int`, 0 for one that is not a number) where the one-line sketch would stop the app. Only `HealthSyncID` is in TrackerKit; `HealthMetadata` is the app's (00 §2).
+- 2026-11-23, §6.4 (K2.10a): `MoodMapping` takes `lo` and `hi` from a record, so it no longer subtracts them as `Int`s without a check or converts a `Double` straight to an `Int`: bounds further apart than an `Int` holds and a valence that is not a number (read as 0) have an answer. Every other input gives the sketch's result, bounds the wrong way round included.
+- 2026-11-23, §9 and §10 (K2.10a): `HealthMapping` is built, with a shape no spec gave. A row has the preset id of 25 §2.5 (`id`), `metric`, `substrate`, `input` (and `otherInputs`: brushed teeth is a toggle or a counter), `aggregation` (nil where each sample is an entry: sessions, workouts, blood pressure readings), `units`, `directions`, and what the "Substrate / input" column seeds: `vocabulary`, `fields` (`systolic`, `diastolic`) and `rating` (1...5). A unit is `HealthUnit`: `unit` (the tracker's), `healthUnit` (HealthKit's unit string, which the link's `unit` holds), `scale`, `multiplier`, `offered` and `startsIn` (25 §3.2's starting unit by `HealthUnitSystem`: metric, uk, us). Choices made where the table leaves one open: hours are written `hrs`, as the web's presets write them (first run's Sleep is `hrs`, 25's author's pass), and `hours` is read as the same unit; sleep's `aggregation` is `sum` and its `healthUnit` `hr`; stand hours' is `count`; water keeps cups (`cup_us`, scale 1) for a tracker that already counts in them and New tracker does not offer it (25 §3.2, §5.2); a counter and a typed value both fit a number row of either (20 makes Steps a counter, first run's Steps is typed); a yes-or-no tracker reads `any` where the row counts. A link names its metric and not its preset, so `HealthMapping.row(for:)` tells a metric's rows apart by the link's `aggregation`. The `healthUnit` strings (`count`, `km`, `mi`, `kcal`, `min`, `kg`, `lb`, `%`, `hr`, `mL`, `fl_oz_us`, `cup_us`, `mg`, `count/min`, `ms`, `mmHg`) are the ones `HKUnit(from:)` documents and were not run against the SDK: check each in N6.3a.
+- 2026-11-23, §10 (K2.10a): the JSON gains `publishFrom` and a line on `#healthCategory`'s keys and on the sensitive exception, as 25 §11.2 asks. `HealthLink` (`Model/Defs/HealthLink.swift`) reads every key as optional, as every lens does, and `TrackerValue.health` is declared beside it as an extension, over the key `healthRaw` reads.
