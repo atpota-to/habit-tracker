@@ -1753,7 +1753,11 @@ function is what it was, and `unliked` is ignored.
 - `snippet(text, max = 60)`: `t = clean(text)`; `utf16Count(t) <= max` → t;
   `cut = utf16Prefix(t, max - 1)`; `at = utf16LastIndex(of: ' ', in: cut)`;
   `(at > max * 0.5 ? cut.slice(0, at) : cut)` with trailing `[\s,.;:!?-]+`
-  removed, then `…`.
+  removed, then `…`. Work it in UTF-16 units, not through `utf16Prefix`:
+  where the cut falls inside a surrogate pair the JS keeps the pair's first
+  half, which that pattern does not match, so nothing before it is removed
+  (`snippet("a, 😀bbbbbbb", 5)` is `a, ` + the half + `…`). The port leaves
+  the half out and keeps the rest (`a, …`).
 - `labelOf(t)` (private) = `clean(t.label || (t.type === 'tracker' ? t.trackerName : ''))`.
 - `canReportTarget(t, viewerDid)`: known type; string `did`; not the viewer's;
   non-account needs `uri` starting `at://`.
@@ -1818,6 +1822,11 @@ displayName: v.displayName || session.displayName || handle || '',
 description: v.description || session.description || '',
 avatarBlob: v.avatar || null, bannerBlob: v.banner || null, bskyAvatarUrl: session.avatar || null }`.
 `hasCustom` counts any key (including `$type`, `createdAt`).
+The port reads the record through `ProfileValue`, so a field of the wrong
+kind reads as missing (01 §4.3): a `displayName` or a `description` that is
+not a string falls back, and an `avatar` or a `banner` that is not an object
+is nil (an empty object is still a blob). The JS hands such a value on as it
+is (`displayName: 5`), to screens that cannot draw it.
 
 ### 2.14 `referrals.js`
 
@@ -2691,7 +2700,7 @@ subfolder of its source file (00 §4.6).
 | `Util/Social/Spaces/SpacesCreate.swift` | `spacesCreate.js` | `GroupPlan`, `GroupStepOps`, `GroupStepsResult`, `GroupStepFailure`, `SpacesCreate.runGroupSteps` |
 | `Util/Social/Engagement.swift` | `engagement.js` | `extension Engagement` (the 01-model enum), `Relationship` (03-services), `LikeCount` |
 | `Util/Social/Moderation.swift` | `moderation.js` | `Moderation`, `ReportType`, `ReportTarget`, `ReportSubject`, `ReportFailure`, `PersonRef` |
-| `Util/Social/Notifications.swift` | `notifications.js` | `Notifications`, `NotificationRow`, `NotificationType`, `NotificationTarget`, `NotificationDay` |
+| `Util/Social/Notifications.swift` | `notifications.js` | `Notifications`, `NotificationRow`, `NotificationType`, `NotificationTarget`, `NotificationLine`, `NotificationDay` |
 | `Util/Social/EffectiveProfile.swift` | `profile.js` | `EffectiveProfile`, `ProfileSessionLite` (13-screens calls it `Profile.effective`; renamed, section 6) |
 | `Util/Social/Referrals.swift` | `referrals.js` | `Referrals`, `ReferralStep`, `ReferralCount`, `InvitesModel`, `InviteAnswer`, `AppViewState` |
 | `Util/Social/Share/RichText.swift` | `richtext.js` | `RichText`, `RichSegment`, `Facet`, `FacetFeature`, `RichTextResult`, `ExternalEmbed`, `PostBudget` |
@@ -3409,10 +3418,11 @@ public enum ReportType: String, CaseIterable, Sendable, Codable { case account, 
 public struct ReportTarget: Sendable, Hashable, Codable {
     public var type: String; public var did: String?; public var uri: String?; public var collection: String?
     public var handle: String?; public var name: String?; public var label: String?; public var trackerName: String?; public var noun: String?
+    // init(type: String, did: … = nil, …) and the same taking `type: ReportType`
 }
-public struct PersonRef: Sendable, Hashable { public var handle: String?; public var name: String? }
+public struct PersonRef: Sendable, Hashable, Codable { public var did: String?; public var handle: String?; public var name: String?; public var avatar: String? }   // 00 §3.16
 public struct ReportSubject: Sendable, Hashable, Codable { public var type: ReportType; public var did: String; public var uri: String?; public var collection: String? }
-public enum ReportFailure: String, Sendable { case offline, unavailable, signedOut = "signed-out", rateLimited = "rate-limited", error
+public enum ReportFailure: String, CaseIterable, Sendable { case offline, unavailable, signedOut = "signed-out", rateLimited = "rate-limited", error
     public var words: String { get } }                                              // FAILURE_WORDS
 public enum Moderation {
     public static func whoWords(_ p: PersonRef?) -> String
@@ -3434,22 +3444,32 @@ public struct NotificationRow: Sendable, Hashable, Codable {     // a trackerapp
     public var actorDid: String?; public var actorHandle: String?
     public var subjectUri: String?; public var subjectCollection: String?
     public var record: JSONObject?; public var indexedAt: String?; public var createdAt: String?
-    // CodingKeys: actor_did, actor_handle, subject_uri, subject_collection, indexed_at, created_at
+    public init(row: JSONObject)                     // 03's rows are [JSONObject]; a column of the wrong kind is nil
+    public var row: JSONObject { get }               // back under the column names, nil columns left out
+    // Codable is that row object as one value (actor_did, indexed_at, …), read as leniently as init(row:)
 }
+public enum NotificationType: String, CaseIterable, Sendable, Codable {    // TYPE_WORD's six, in its order
+    case challengeInvite = "challenge_invite", challengeJoin = "challenge_join", follow, like, comment, referral
+    public var word: String { get } }
 public enum NotificationTarget: Sendable, Hashable { case profile(did: String, handle: String?), challenge(String), activity(String), record(String) }
-public struct NotificationDay: Sendable, Hashable { public var key: String; public var label: String; public var today: Bool; public var count: Int; public var countText: String; public var rows: [(n: NotificationRow, at: Date?)] }
+public struct NotificationLine: Sendable, Hashable { public var n: NotificationRow; public var at: Date? }
+public struct NotificationDay: Sendable, Hashable { public var key: String; public var label: String; public var today: Bool; public var count: Int; public var countText: String; public var rows: [NotificationLine] }
 public enum Notifications {
+    public static let unknownDay = "unknown"          // the key of the last group
     public static let typeWord: [String: String]      // TYPE_WORD
-    public static func time(_ n: NotificationRow?) -> Double          // ms; 0 when both fields empty; NaN when unparseable
+    public static func time(_ n: NotificationRow?, cal: JSCalendar) -> Double   // ms; 0 when both fields empty; NaN when unparseable
     public static func text(_ n: NotificationRow?) -> String
     public static func target(_ n: NotificationRow?) -> NotificationTarget?
-    public static func clock(_ n: NotificationRow?, cal: JSCalendar = .current) -> String
-    public static func groupByDay(_ rows: [NotificationRow], now: Date, cal: JSCalendar = .current, words: DateWords) -> [NotificationDay]
+    public static func clock(_ n: NotificationRow?, cal: JSCalendar) -> String
+    public static func groupByDay(_ rows: [NotificationRow], now: Date, cal: JSCalendar, words: DateWords) -> [NotificationDay]
 }
 ```
 
-`NotificationDay.rows` holds a tuple, which is not `Hashable`; declare a small
-`struct NotificationLine { var n: NotificationRow; var at: Date? }` instead.
+`time` takes `cal` because a timestamp with no offset is local time
+(`JSDate.parse(_:cal:)`); none has a default (C-31). `NotificationDay.rows`
+is `[NotificationLine]`, a tuple not being `Hashable`. A day whose key JS
+cannot read back (a year that is not four digits) is labelled
+`Invalid Date`, as 2.0.3 has it.
 
 ```swift
 // Util/Social/EffectiveProfile.swift
@@ -3458,7 +3478,7 @@ public struct EffectiveProfile: Sendable, Hashable {
     public static let displayNameMax = 64, bioMax = 256
     public var hasCustom: Bool; public var handle: String; public var displayName: String; public var description: String
     public var avatarBlob: BlobRef?; public var bannerBlob: BlobRef?; public var bskyAvatarUrl: String?
-    public static func resolve(_ custom: ProfileValue?, session: ProfileSessionLite?) -> EffectiveProfile
+    public static func resolve(_ custom: ProfileValue?, session: ProfileSessionLite?) -> EffectiveProfile   // reads the lens: 2.13
 }
 
 // Util/Social/Referrals.swift
@@ -4693,7 +4713,7 @@ recomputed with the placeholder).
   Also false: `/profile/edit/followers` (a profile tab, not the editor), `/profile/did:plc:me/edit`, `/profile/%E0%A4%A`,
   `/profile/%E0%A4%A/to.atpota.tracker.number/r1/edit` (a malformed actor parses as no record, so not its settings either).
 
-### 5.19 Referrals and profile (`ReferralsTests`, `EffectiveProfileTests`; check-referrals)
+### 5.19 Referrals and profile (`ReferralsTests`, `EffectiveProfileTests`; check-referrals, the profile rows computed)
 
 - `referralSteps()` → `[(1, recruiter, Friend), (3, evangelist, Advocate), (10, ambassador, Ambassador), (25, nil, Champion)]`;
   `stepWords` → `["Recruiter badge · Friend rank", "Evangelist badge · Advocate rank", "Ambassador badge and rank", "Champion rank"]`.
@@ -5094,3 +5114,8 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - 2026-11-23, §3.10 (2d): `FacetFeature` and `Facet` are `JSONConvertible` (`json`, `init?(json:)`), because 03's `createBskyPost` takes `facets: [JSONValue]?`; their `Codable` goes through the same object. `ExternalEmbed` gains `init?(json:)` and is coded as the object `json` gives, not as its four stored properties, so there is one wire form.
 - 2026-11-23, §3.11 (2d): `recordUri` is two functions. The JS answers `null` for a record in a space when one of the six parts is empty (`buildSpaceUri`, `buildSpaceRecordUri`), which `-> String` could not say; the public form always answers, so it keeps `-> String`.
 - 2026-11-23, §5.2 and §5.3 (2d): the budget rows name their label, and §5.3 lists the `to` values `api/share.js` throws on, which §2.21 sends to `/` and no row showed.
+- 2026-11-23, §2.11 (2d): `snippet` is worked in UTF-16 units, not through `utf16Prefix` and a trim. Where the cut falls inside a surrogate pair the JS keeps the pair's first half, and that half stops the trailing `[\s,.;:!?-]+` from being removed (`snippet("a, 😀bbbbbbb", 5)` is `a, ` + the half + `…` in Node); the section's recipe dropped the half first and then removed the comma and the space. The port leaves out the half alone, so its answer is the JS's without that one unit, for any `max` (0 and negatives too, which the JS also answers).
+- 2026-11-23, §2.13 (2d): `EffectiveProfile.resolve` reads the record through `ProfileValue`, so a name or a bio that is not a string falls back and an avatar or a banner that is not an object is nil. The JS hands such a value on as it is. The fixture marks those rows (`coerced`) and holds both answers.
+- 2026-11-23, §3.9 (2d): `PersonRef` is 00 §3.16's shape (`did`, `handle`, `name`, `avatar`), and `Codable`. `ReportTarget` has two initializers (`type: String` and `type: ReportType`). `ReportFailure` is `CaseIterable`.
+- 2026-11-23, §3.9 (2d): `Notifications.time` takes `cal:`, since `JSDate.parse` needs the zone for a timestamp with no offset; `clock` and `groupByDay` have no default for it (C-31). `NotificationType`, which §3.1 named and no section declared, is the six types of `TYPE_WORD` with `word`. `NotificationLine` is declared, and `Notifications.unknownDay`. `NotificationRow`'s `Codable` is the row object as one value, read as `init(row:)` reads it (03 hands rows over as `[JSONObject]`), so a column that is `null` or of the wrong kind is nil and never a decoding error.
+- 2026-11-23, §5.19 (2d): the `EffectiveProfile` rows are computed; no check script asserts `effectiveProfile` (check-social-models reaches it only through `useUserProfile`).
