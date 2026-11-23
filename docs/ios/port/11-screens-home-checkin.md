@@ -239,8 +239,11 @@ else                                              → .ready
 
 `auth`, `store` and `sync` are plain values (`GateAuth`, `GateStore`,
 `GateSync`), so the gate reads no store type: `GateStore` holds `status`
-(`GateLoadStatus`), `loaded`, `settled`, and 05's `Onboarding.needsOnboarding`
-and `looksFirstRun` as they answered for the same store.
+(`GateLoadStatus`), `loaded`, `settled`, and 05's `Onboarding.looksFirstRun`
+as it answered for the same store. `needsOnboarding` is not handed in: the
+gate works it out of those (`GatePhase.needsOnboarding(store:sync:)`), as
+`gate.js` asks it, so a store cannot say one thing by its facts and another
+by a flag.
 
 `needsOnboarding` = status ready, `loadedAt` set (a complete online load this
 session), online, and `looksFirstRun` (no `preferences.onboardedAt`, no
@@ -346,9 +349,9 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   `/profile/mira.test/followers` sub · a tracker's permalink record · its
   `/history` sub · `/challenge/did:plc:a/r1` record · `/activity/did:plc:a/r1`
   sub · `/settings`, `/check-ins`, `/notifications` sub. The web's function
-  throws for a three-part profile path whose tab does not percent-decode,
-  which only a query pasted into the path can make (`…/badges?x=%E0%A4%A`);
-  the port answers `.profile` there.
+  throws where a `?` or `#` is left in the path and the tab then read from
+  the uncut path does not percent-decode (`…/badges?x=%E0%A4%A`,
+  `/profile/x/#%`); the port answers `.profile` there.
 - **Home**: the real header (kicker `dateLine(now)`, title
   `greetingFor(now)`, the Log pill 73 pt wide on phone / 150 on iPad and a
   44 pt bell circle as blocks). Phone: the ink hero (`--checkin`, its blocks
@@ -537,7 +540,9 @@ Path builders (`trackerPath`, `checkinPath`, `checkinDonePath`,
 `CHECKINS_PATH` `/check-ins`, `SETTINGS_PATH`) are ported to TrackerKit
 `Paths` because share links, OG URLs and App Intents need the web form.
 Also port `trackerSettingsPath(uri, section)` (`…/edit` or
-`…/edit/{section}`), `trackerHistoryPath(uri)`, `NEW_CHALLENGE_PATH`
+`…/edit/{section}`; `Paths.trackerSettingsPath(_:section:)` takes the
+`TrackerSettingsSection?` a route carries, `trackerSettingsPath(_:sectionNamed:)`
+the word a parsed path spelled, whatever it is), `trackerHistoryPath(uri)`, `NEW_CHALLENGE_PATH`
 `/friends/groups/new`, `NEW_GROUP_PATH` `/friends/groups/new-group`,
 `SPACES_PATH` `/settings/spaces`, `INVITES_PATH` `/settings/invites`, and
 `groupPagePath(uri)` (`/friends/groups?group={encodeURIComponent(uri)}`, or
@@ -872,8 +877,10 @@ so a focused control is never under them and nothing is ported.
 
 ### 2.8 Overlays (`overlays.js`, `OverlayHost.jsx`)
 
-`OverlayCenter` (`@MainActor @Observable`, app target; the pure hold rule is
-TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
+`OverlayCenter` (`@MainActor @Observable`, app target; it holds a TrackerKit
+`OverlayQueue<Payload>`, and the pure hold rule is
+`OverlayRules.holdsCompose(route:, openCount:)`, which the queue's own
+`holdsCompose(route:)` asks with what it has open):
 
 - `open: [Overlay]`, `held: [Overlay]`, where `Overlay = { id, kind: .compose
   | .log | .report, payload, busy }`.
@@ -1177,6 +1184,17 @@ On iOS these matter on iPad with a keyboard and for Full Keyboard Access.
   marked text (IME), or while a sheet is presented (the sheet owns its keys).
 - Space never steals from a focused button; digits never reach into a
   focused picker/segmented control.
+
+A key press the system hands over is named by
+`KeyboardRules.keyName(native:)` (or `keyName(character:)` for
+`KeyPress.key.character`), never by `keyName(_:)`, which is the port of the
+web's reading of `KeyboardEvent.key`. iOS writes Escape as U+001B and the
+arrows as U+F700 to U+F703 (a `KeyEquivalent`'s character), or as
+`UIKeyInputEscape` and `UIKeyInputLeftArrow` (a `UIKey`'s characters): read
+as the web's names those are character keys that match no binding, so Esc
+and ← would switch off with the setting. `keyName(native:)` gives them the
+DOM names the layers bind (`Escape`, `ArrowLeft`), and names any other
+control or function-key code `Unidentified`.
 
 Bindings in this slice: Shell N (New tracker) and / (search); Home Space
 (start the hero, §3.4); check-in 1–9 (rating answers), ← (Back), N (Add a
@@ -3409,14 +3427,14 @@ web's check scripts as XCTest/Swift Testing suites (`check-home`,
 
 | TrackerKit type | Ports | Used by |
 |---|---|---|
-| `GatePhase` (`of`, `awaitingFirstLoad`, `signedOutView`, `bootChrome`, `flowBootShape`, `bootShape(path:)`; `SignedOutView`, `BootChrome`, `FlowBootShape`, `BootShape`), `Onboarding.needsOnboarding/looksFirstRun` | `app/gate.js`, `app/BootScreen.jsx#shapeOf`, `utils/onboarding.js` | AppRootView, BootView |
+| `GatePhase` (`of`, `needsOnboarding(store:sync:)`, `awaitingFirstLoad`, `signedOutView`, `bootChrome`, `flowBootShape`, `bootShape(path:)`; `SignedOutView`, `BootChrome`, `FlowBootShape`, `BootShape`), `Onboarding.looksFirstRun` | `app/gate.js`, `app/BootScreen.jsx#shapeOf`, `utils/onboarding.js` | AppRootView, BootView |
 | `SyncWords` (`text`, `connection`, `shown`) | `app/syncWords.js` (`UPDATING_WORDS` not ported) | SyncStatusView |
 | `Paths` (+ `groupPagePath`), `RouteParser` (`recordTarget`, `tabForPath`, `isMe`, `Me`, `recordKind`, `flowOf`, `publicPageOf`, `PublicPage`, legacy redirects), `PageTransition` (`kind`, `sameScreen`), `Permalinks` (06) | `app/nav.js`, `app/pageTransition.js`, `utils/permalinks.js` | AppRouter, deep links, share links, the signed-out gate |
-| `OverlayQueue` (`holdsCompose`, open/held/release) | `app/overlays.js` | OverlayCenter |
+| `OverlayQueue` (open/held/release, `settle`), `OverlayRules.holdsCompose` | `app/overlays.js` | OverlayCenter |
 | `ToastCenter`, `CelebrationCenter` (hold counter, pending) | `state/toastStore.js`, `state/celebrationStore.js` | everywhere |
 | `StateToastRule` | `effects/useStateToast.js` | prompts |
 | `Completions` (`snapshot`, `events`, `title`), `LevelClaim` (adopt/raise rule) | `utils/completions.js`, `effects/LevelWatcher.jsx` | effects |
-| `KeyboardRules` (`isCharacterKey`, gating) | `app/keyboard.js` | ShortcutLayer |
+| `KeyboardRules` (`keyName`, `isCharacterKey`, gating; `keyName(native:)` for a key as iOS names it) | `app/keyboard.js` | ShortcutLayer |
 | `Theme` (`resolve`, choices) | `app/theme.js` | ThemeController |
 | `HomeModel` (`homeCheckins` with `remindersLive`, `describe`, `dueSoon`, `soFarToday`, `todayTrackers`, `steadySplit`, `rowReading`, `trackerSubtitle`, `newWeekReadings`, `weekLedger`, `weekFigure`, `visibilitySentence`, `spaceSentence`, `friendsToday`, `friendsQuiet` with `failed`, `FRIENDS_FAILED`, `friendsCountText`, `pickChallenge`, `rankLine` over `Groups.gapWords`, `daysFmt`, `whenAsked`, `greetingFor`, `dateLine`, `partOfDay`, `timeWords`, `streakText`, `randomStretch`, `remindsHere(_:_:live:)`, `listWords`, `lastFinishedRkey`) | `utils/homeModel.js`, `utils/homeLetGo.js` | Home, sidebar |
 | `NextCheckin.summary` (asks `HomeModel.dueSoon`) | `hooks/useNextCheckin.js#nextCheckinSummary` | sidebar, widget, Siri |
@@ -3596,7 +3614,10 @@ only: `LevelWatcher.jsx`, `PreferencesSync.jsx`, `duration.js`.
 ## Build corrections
 
 - 2026-11-23, §2.1 (2q): `bootChrome`'s `onboardedAt != nil` is the JS's truthiness: nil and `""` are none (`store?.preferences?.value?.onboardedAt ? 'shell' : 'bare'`).
-- 2026-11-23, §2.1 (2q): `GatePhase.of` takes plain values (`GateAuth`, `GateStore`, `GateSync`), with 05's `needsOnboarding` and `looksFirstRun` handed in as they answered: `LoadStatus` (02) and `Onboarding` (05) are other units', and the gate needs neither type.
-- 2026-11-23, §2.1 (2q): `BootScreen.jsx#shapeOf` throws (`decodeURIComponent`) for a three-part profile path whose tab does not decode; `bootShape(path:)` cannot throw and answers `.profile`. Measured with node: `/profile/did:plc:mira/badges?x=%E0%A4%A`.
+- 2026-11-23, §2.1 (2q): `GatePhase.of` takes plain values (`GateAuth`, `GateStore`, `GateSync`): `LoadStatus` (02) and `Onboarding` (05) are other units', and the gate needs neither type. `GateStore` carries 05's `looksFirstRun` as it answered and the gate derives `needsOnboarding` from it (`status == .ready && loaded && online && looksFirstRun`), as `gate.js` calls it: handed in as a second flag it could disagree with the store's facts and open, or never open, first run where the web does not.
+- 2026-11-23, §2.1 (2q): `BootScreen.jsx#shapeOf` throws (`decodeURIComponent`) where a `?` or `#` is left in the path and the fourth piece of the uncut path does not decode (`publicPageOf` cuts the path at the mark, `shapeOf` splits it uncut); `bootShape(path:)` cannot throw and answers `.profile`. Measured with node: `/profile/did:plc:mira/badges?x=%E0%A4%A`, `/profile/x/#%`, `/profile/x?a/%`.
 - 2026-11-23, §2.2 (2q): the redirects are `RouteParser.redirect(_:)`, held to React Router 6.30.4's own matching of `routes.jsx` (`matchRoutes`): a `/*` row also takes the path itself, the match is on the decoded path without regard to case, and `/record/x` is not found. The table alone did not say.
 - 2026-11-23, §11.1 (2q): `returnPathFor`'s Swift recipe is 06's `WebURL` (as `shareDestination`'s is), not `URLComponents`. Measured on Linux 6.4.1, `URLComponents` keeps a `\` and a tab as part of the path (`/%5Cevil.example/x`, `/%09/evil.com/x`) and leaves `/%2e%2e/x` as `/../x`, where a browser answers `/x` for all three. The host-naming case and its IDNA limit are written down; 16,800 drawn paths and 30,000 random strings agree with node, the refused IDNA hosts aside.
+- 2026-11-23, §2.2 (2q): `Paths.trackerSettingsPath` has two spellings, `section: TrackerSettingsSection?` (what `AppRoute.trackerSettings` carries, 00 §3.14) and `sectionNamed: String?` (nav.js's own argument, any word): one label for both made `section: nil` ambiguous, and a non-optional typed overload could not take the route's payload.
+- 2026-11-23, §2.8, §16 (2q): the pure hold rule is `OverlayRules.holdsCompose(route:openCount:)`, not a static member of `OverlayQueue`: the queue is generic over its payload, so `OverlayQueue.holdsCompose(…)` as written does not compile ("generic parameter 'Payload' could not be inferred").
+- 2026-11-23, §2.12, §16 (2q): added `KeyboardRules.keyName(native:)` and `keyName(character:)`. `keyName(_:)` ports the web's reading of `KeyboardEvent.key`; SwiftUI and UIKit hand Escape, Return, Tab, Delete and the arrows over as one control or private-use character each (or a `UIKeyInput…` string), which that reading takes for character keys. The native code points are Apple's documented ones, not run here: check them in the first Mac session (A4.3).
