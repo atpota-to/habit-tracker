@@ -237,6 +237,11 @@ if awaitingFirstLoad(auth, store, sync)           → .booting
 else                                              → .ready
 ```
 
+`auth`, `store` and `sync` are plain values (`GateAuth`, `GateStore`,
+`GateSync`), so the gate reads no store type: `GateStore` holds `status`
+(`GateLoadStatus`), `loaded`, `settled`, and 05's `Onboarding.needsOnboarding`
+and `looksFirstRun` as they answered for the same store.
+
 `needsOnboarding` = status ready, `loadedAt` set (a complete online load this
 session), online, and `looksFirstRun` (no `preferences.onboardedAt`, no
 trackers, no folders). `awaitingFirstLoad` = status ready, no `loadedAt` and
@@ -283,8 +288,9 @@ public enum BootChrome: Sendable, Equatable { case shell, bare }
 public enum FlowBootShape: Sendable, Equatable { case flow, neutral }
 extension GatePhase {
     /// gate.js#bootChrome: auth not ready → hadSession ? .shell : .bare;
-    /// offline → .bare; else .shell only when store.preferences?.value.onboardedAt != nil
-    /// (the load publishes the preferences record as soon as its read lands, 02).
+    /// offline → .bare; else .shell only when store.preferences?.value.onboardedAt is set
+    /// (nil and "" are none, as the JS reads them; the load publishes the preferences
+    /// record as soon as its read lands, 02).
     public static func bootChrome(authReady: Bool, onboardedAt: String?, offline: Bool, hadSession: Bool) -> BootChrome
     /// gate.js#flowBootShape: nil unless isFlow and not offline; .flow when authReady || hadSession, else .neutral.
     public static func flowBootShape(authReady: Bool, isFlow: Bool, offline: Bool, hadSession: Bool) -> FlowBootShape?
@@ -339,7 +345,10 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   form · `/profile/mira.test` and `/profile/mira.test/badges` profile ·
   `/profile/mira.test/followers` sub · a tracker's permalink record · its
   `/history` sub · `/challenge/did:plc:a/r1` record · `/activity/did:plc:a/r1`
-  sub · `/settings`, `/check-ins`, `/notifications` sub.
+  sub · `/settings`, `/check-ins`, `/notifications` sub. The web's function
+  throws for a three-part profile path whose tab does not percent-decode,
+  which only a query pasted into the path can make (`…/badges?x=%E0%A4%A`);
+  the port answers `.profile` there.
 - **Home**: the real header (kicker `dateLine(now)`, title
   `greetingFor(now)`, the Log pill 73 pt wide on phone / 150 on iPad and a
   44 pt bell circle as blocks). Phone: the ink hero (`--checkin`, its blocks
@@ -437,6 +446,13 @@ logo animation, so the boot view follows seamlessly.
 | `/log`, `/log/*`, `/quick-log`, `/quick-log/*`, `/record` | redirect | Home |
 | `/sign-in`, `/create-account` while signed in | redirect | Home |
 | anything else | NotFound | `.notFound(path)` |
+
+The redirect rows are `RouteParser.redirect(_:) -> String?` (the target
+path, nil for any other address), read as React Router reads a path: the
+query and the hash dropped, each segment percent-decoded, letters in either
+case, trailing slashes passed over. A `/*` row takes the path itself too
+(`/folder` goes to Trackers), `/record/x` is not found, and under
+`/challenges` only `new` itself is the new challenge flow.
 
 `tabForPath(path, me:)` (TrackerKit, exact port; `me` is `RouteParser.Me {
 did: String?, handle: String? }`, the web's DID-or-`{ did, handle }`)
@@ -3261,8 +3277,8 @@ leading `@` and lower-cases.
 `returnPathFor(path)` (`authWords.js`, P6.18/P6.19): `path` is a path with
 its query, if any. Not a string, or not starting with a single `/` → `/`.
 Else resolve it against a dummy origin (`URL(p, 'https://app.invalid')`;
-in Swift `URLComponents` on `https://app.invalid` + path, dot segments
-removed); a resolved path that doesn't start with a single `/`, or that is
+in Swift 06's `WebURL` (`OG.swift`), the browser's reading written out by
+hand, never `URLComponents`); a resolved path that doesn't start with a single `/`, or that is
 `/sign-in` or `/create-account` (a trailing slash allowed) → `/`; else drop
 the query items `ref`, `session`, `did`, `signin`, `error` (the trip's own)
 and return the path and what is left of the query; the hash is dropped.
@@ -3274,6 +3290,11 @@ Vectors (node at HEAD): nil, `''`, `x`, `/`, `//evil.com/x`, `/sign-in`,
 `/profile/x#hash` → `/profile/x` · `/%2e%2e/x` → `/x`. Check the Swift
 resolver against these: the web's `URLSearchParams` re-serialises the query
 it keeps (form encoding), so compare the kept items, not only the string.
+An address that names a host (`/\evil.example/x`, a tab between two
+slashes) comes back as that address's path (`/x`), as on the web, or `/`
+where no browser reads the host. A host IDNA would read is kept as written
+(06 §2.15), so `/\xn--a/x` answers `/x` where the web, which refuses that
+host, answers `/`: still a path on this app.
 
 ### 11.2 Create an account (`/create-account`)
 
@@ -3571,3 +3592,11 @@ only: `LevelWatcher.jsx`, `PreferencesSync.jsx`, `duration.js`.
   web re-serialises the query it keeps through `URLSearchParams`.
 - Shape sizes in §2.1 are the web's pixel values read from `BootPlaces.jsx`;
   the PNGs of the boot shapes were not viewed.
+
+## Build corrections
+
+- 2026-11-23, §2.1 (2q): `bootChrome`'s `onboardedAt != nil` is the JS's truthiness: nil and `""` are none (`store?.preferences?.value?.onboardedAt ? 'shell' : 'bare'`).
+- 2026-11-23, §2.1 (2q): `GatePhase.of` takes plain values (`GateAuth`, `GateStore`, `GateSync`), with 05's `needsOnboarding` and `looksFirstRun` handed in as they answered: `LoadStatus` (02) and `Onboarding` (05) are other units', and the gate needs neither type.
+- 2026-11-23, §2.1 (2q): `BootScreen.jsx#shapeOf` throws (`decodeURIComponent`) for a three-part profile path whose tab does not decode; `bootShape(path:)` cannot throw and answers `.profile`. Measured with node: `/profile/did:plc:mira/badges?x=%E0%A4%A`.
+- 2026-11-23, §2.2 (2q): the redirects are `RouteParser.redirect(_:)`, held to React Router 6.30.4's own matching of `routes.jsx` (`matchRoutes`): a `/*` row also takes the path itself, the match is on the decoded path without regard to case, and `/record/x` is not found. The table alone did not say.
+- 2026-11-23, §11.1 (2q): `returnPathFor`'s Swift recipe is 06's `WebURL` (as `shareDestination`'s is), not `URLComponents`. Measured on Linux 6.4.1, `URLComponents` keeps a `\` and a tab as part of the path (`/%5Cevil.example/x`, `/%09/evil.com/x`) and leaves `/%2e%2e/x` as `/../x`, where a browser answers `/x` for all three. The host-naming case and its IDNA limit are written down; 16,800 drawn paths and 30,000 random strings agree with node, the refused IDNA hosts aside.
