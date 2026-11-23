@@ -529,10 +529,12 @@ units that do not wait for each other run side by side.
   Done 2026-11-23 on Linux: 622 tests pass with no build warnings; no target
   repeats a file name and the generated files are current. IDNA is not
   ported (06 §2.15): a host that is not ASCII is kept as written.
-- [ ] **2e** (K2.5 to K2.7) 05 §4.2 steps 1 and 2: the leaves and the
+- [x] **2e** (K2.5 to K2.7) 05 §4.2 steps 1 and 2: the leaves and the
   catalogues (`Connections`, `TrackerList`, `EntryGuardrails`, `QuickLog`,
   `EntryActions`, `FolderMembers`, `OnboardingPresets`, `EmojiSearch`,
   `PresetShape`, `TrackerGlyph`, `FirstRunIdeas` and the rest). After 2a.
+  Done 2026-11-23 on Linux: 1064 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
 - [ ] **2f** (K2.3) 04 steps 18 and 19: `CheckinModel`, `CheckinQueue`,
   `CheckinStreak`, `CheckinFlowMerge`. After 2e (`Connections`).
 - [ ] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
