@@ -600,11 +600,13 @@ for. What changed and why:
   13's `SettingsRows` (K2.9) reads `HealthReview.settingsValue`, so the
   order runs the other way.
 
-- [ ] **2w** (K2.2 to K2.9) the value types of 02 and 03 that the utils
+- [x] **2w** (K2.2 to K2.9) the value types of 02 and 03 that the utils
   name, declared in their own files (`Store/Core/StoreTypes.swift`,
   `Store/Persistence/KeyValueStore.swift`, `Store/ToastCenter.swift`, the
   files of `Services/`, `Util/AppVersion.swift`), with nothing else of
   those files yet. Needs only Phase 1.
+  Done 2026-11-23 on Linux: 669 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
 
 K2.9's first unit needed none of 2a to 2o. 2q needs 2d's `Permalinks`,
 and three of its rows read later units (`GatePhase` reads 05's
