@@ -2346,7 +2346,7 @@ else the field.
   out as` (max 200, placeholder `{key1} * {key2}` or `sets * reps`,
   monospaced-free, no autocorrect) with the error `Use the number columns
   with + - * /, like {sets * reps * weight}.` while it doesn't parse
-  (`RollupParser.isValid`); `+ Add a total` only while there is at least
+  (`Rollup.parse(_:fieldKeys:)` throws); `+ Add a total` only while there is at least
   one number column and fewer than 16 totals.
 
 #### 10.5.4 `StepsEditor` (a project's steps as a draft)
@@ -3648,3 +3648,7 @@ during this update, which were being edited at the same time. 02's
 `hold(_:_:)` / `isShowing(_:)`, the create and copy actions returning
 `RepoRecord?`) and 01's `AppInfo` were confirmed by the coordinator once
 those specs finished, and are used as such.
+
+## Build corrections
+
+- 2026-11-23, §10.5.3 (unit 2b fixer round 1): "while it doesn't parse (`RollupParser.isValid`)" named a type TrackerKit does not have. The rollup parser is `Rollup.parse(_:fieldKeys:)` in `Util/Analytics/Rollup.swift` (04 §3.4), which throws a `RollupParseError` for an expression that does not parse.

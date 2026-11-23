@@ -13,7 +13,9 @@ node ios/Tools/export-trackerkit-data.mjs --check   # exit 1 if a file here is m
 
 Run it after any change under `lexicons/`, `src/constants/`, `src/utils/`
 or `scripts/preview/`, to the fixture at the top of
-`scripts/check-tracker-models.mjs`, to a primitive under `src/ui/`, or to
+`scripts/check-tracker-models.mjs`, to a primitive under `src/ui/`, to the
+shell's pure modules under `src/app/` (with `src/screens/auth/authWords.js`
+and `src/config/pdsHosts.js`), or to
 `src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
@@ -149,6 +151,109 @@ calls each with a larger `scale` (the date builder in a process whose `TZ`
 is the zone) and writes the JSON to such a folder gives the same tests
 thousands of rows. Nothing of it is committed.
 
+## The web's metrics and analytics (`js-analytics-*.json`)
+
+Written by `ios/Tools/trackerkit-data/analytics.mjs` for `Util/Metrics` and
+`Util/Analytics` (`Analytics`, `Rollup`, `GameAnalytics`; 04 §2.7, §2.8,
+§5.9, §5.10): each row is an input and what the web's own `metrics.js` or
+`analytics.js` made of it, and a Swift suite runs every row. The inputs are
+the specs' vectors, lists of awkward cases and draws from a seeded generator,
+so the files are stable; they change only when `src/utils/metrics.js`,
+`analytics.js` or `scale.js` does (the zone files also with Node's time zone
+database, and `js-analytics-accounts.json` with the two accounts it reads).
+The exporter stops when either module exports a name it does not read.
+
+A number is itself when it is a whole number JSON holds exactly, else the 16
+hex digits of its bits, as a string (so a fraction, NaN, an infinity and -0
+all pass). An instant is whole milliseconds since 1970, `null` for an Invalid
+Date. Each file's `about` says what its rows hold. A row is only ever an
+input the Swift port is meant to answer as the JS does; where the port is
+narrower on purpose the input is left out and the exporter stops if one
+slips in (a day key that V8 reads and is not `YYYY-MM-DD`; a value in a list
+of `{ date, value }` that is not a number; a date, choice, opponent, note or
+timestamp that is not a string; a timestamp `JSDate.parse` does not read;
+`rounds` or `fields` that are not a list), and so is what the JS never
+answers (`habitStreak` with a target below 1, or walking onto the day after
+one a zone skipped). The hand-written tests beside each suite say what Swift
+answers there.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-analytics-metrics-<zone>.json` | One per zone, built with `TZ` set to it: `metrics.js` over lists of `{ date, value }`, each list read at a moment, in a period, against a target: `valuesByDate`, `periodData`, `habitStreak`, `successCount`, `loggedPeriodCount`, `periodProgress`, `targetCurrentScaled`, `meanScaled`, `recentValues`, `allTimeMaxScaled`, `entriesInScope` for several scopes and windows, and, with the clock pinned at the moment, `forgivingStreak`, `lastNPeriods`, `lastNDays`, `todayState` and `todayValueScaled`. The lists hold dates that are no day, days a month lacks, entries with no date or no value, and numbers no record should hold (fractions, negatives, 1e300, NaN, the infinities). `tz` and `offsets` are as in `js-core-date-<zone>.json`. Zones: `london` (the fullest: 04 §5.9's lists in all four periods, and years below 100), `santiago` (midnight is skipped), `apia` (30 December 2011 never happened). | `MetricsTests` |
+| `js-analytics-charts-<zone>.json` | The same zones: `analytics.js` over lists of `{ date, value }`: `localKey`, `withinRange`, `series` and `buckets`, each plain and filled (`fillDays`, `fillBuckets`), `calendarCells` and `maxValue`, for a range, a scale, a period, an aggregation and what an empty day is worth. A filled answer of more than 70 rows is kept as its length, its ends and the rows that are not filled in. London also holds windows too long to draw whole (1830 days, 520 bars) and too long to have a start; Apia the bars around its skipped day. The bar labels are date words, compared loosely. | `AnalyticsTests` |
+| `js-analytics-trackers.json` | `metrics.js` where it reads a tracker record: `habitPeriod`, `habitTarget`, `habitRate`, `habitMultiPerDay` and `habitPerDayMax` of trackers with every kind of value where a cadence's frequency and numbers are; `goalReached` of every kind of goal, with what should never stand where its target and start are; `STREAK_MILESTONES`, `PERIOD_LABEL`, `PERIOD_THIS` whole, and `streakMilestone`. Zone-free. | `MetricsTests` |
+| `js-analytics-entries.json` | `analytics.js` over whole entries (`{ rkey, value }`), in London at 20:20 on 18 October 2026: `dailyItemCounts`, `dailyDurationTotals`, `distributionByChoice`, `withinRange`, `durationByCategory`, `sessionsForDay`, `fieldSeries` and `rollupSeries` over time sessions, list entries and dataset rows whose `value` and cells hold every kind of JSON value; `conflicts`: `findSessionConflicts` over maps of entries by tracker, the trackers put in by URI. | `AnalyticsTests` |
+| `js-analytics-rollup.json` | `parse`: `parseRollupExpr(expr, keys)` as the tree (one line, in the order it is read) or the message of the error it threw: 04 §5.10's rows, the grammar's corners (numbers, signs, brackets, what is no character of it), trees as deep as 512, and 260 well-formed expressions each with one or two edits. `eval`: `evalRollup` of each tree over three rows of values. Zone-free. | `RollupTests` |
+| `js-analytics-games.json` | The game helpers: `gameSessionTotal` for both sides and `deriveGameResult` of matches whose rounds and cells hold every kind of value, against 32 scorings (every aggregation and direction, and what is neither); `isFinishedMatch`, `winLossRecord`, `headToHead` and `sessionScoreSeries` over lists of matches. Zone-free. | `GameAnalyticsTests` |
+| `js-analytics-accounts.json` | Both modules over two whole accounts, by tracker URI, at each account's own moment: `models` is `models-fixture.json`, `preview` the `artboard` and `dashboards` variants of `preview-london-2026-10-18T2020.json`. The inputs are read from those files; this one holds the answers: the cadence readers, streaks, progress, sums, the daily projections, a series, weeks and months of bars, the calendar, choices, categories, today's sessions, a dataset's field and rollup series, a game's totals and tallies, and the account's double stops. | `AnalyticsTests` (it runs `Metrics` and `GameAnalytics` too) |
+
+A row near a date where the machine's time zone database differs from Node's
+is a warning, as for `js-core-date-<zone>.json`.
+
+**A larger run.** The committed files are the exporter at scale 1. The
+suites read a fixture from the folder the environment variable
+`TRACKERKIT_ANALYTICS_FIXTURES` names, when it is set and holds the file
+(`JSAnalyticsFixture.load`), and then print how many comparisons each made.
+`analytics.mjs` exports its `builders`; a script that calls each with a
+larger `scale` (the zone builders in a process whose `TZ` is the zone) and
+writes the JSON to such a folder gives the same tests tens of thousands of
+rows. Nothing of it is committed.
+
+## The web's goals, goal words, goal form and pace (`js-goals-*.json`)
+
+Written by `ios/Tools/trackerkit-data/goals.mjs` for `Util/Goals`
+(`GoalEngine`, `GoalText`, `GoalForm`) and `Util/Pace` (04 §2.6, §2.9, §2.10,
+§2.15, §5.8, §5.14, §5.15): each row is an input and what the web's own
+`goals.js`, `goalText.js`, `goalForm.js` or `pace.js` made of it, and a Swift
+suite runs every row. The inputs are the specs' vectors, the check scripts'
+rows, lists of awkward cases and draws from a seeded generator, so the files
+are stable; they change only when one of those four modules, `metrics.js`,
+`analytics.js`, `scale.js`, `duration.js`, `dates.js`, `format.js`,
+`constants/kinds.js` or `trackerSettings.js` does (the zone files also with
+Node's time zone database, the words of a date with the Node version, and
+`js-goals-accounts.json` with the two accounts it reads). The exporter stops
+when one of the four modules exports a name it does not read.
+
+A number is spelled as in the `js-analytics-*` files: itself when it is a
+whole number JSON holds exactly, else the 16 hex digits of its bits. An
+instant is whole milliseconds since 1970. Each file's `about` says what its
+rows hold. A row is only ever an input the Swift port is meant to answer as
+the JS does; where the port is narrower on purpose the input is left out and
+the exporter stops if one slips in (a number entry that holds no number
+where the engine reads it through `metrics.js`; a date that is not a string,
+or a day key V8 reads and is not `YYYY-MM-DD`; a dataset goal's key that is
+not a string and matches a definition; a frequency, period, aggregation or
+input method that names a member of `Object.prototype`; a deadline that is a
+date to V8 in a form `JSDate.parse` does not read; a record the JS throws
+on), and so is what the JS never answers (a streak whose walk reaches the day
+after one a zone skipped). The hand-written tests beside each suite say what
+Swift answers there (04 §2.6.9).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-goals-status-<zone>.json` | One per zone, built with `TZ` set to it: `deriveGoalStatus(tracker, entries, { now })` as its eleven fields, over a table of trackers (`trackers`: a substrate and a record value) and lists of entries (`lists`), each case naming one of each and a moment. Every goal type on every substrate (number, time, list, dataset, game, project, and one this app does not know), with every aggregation, cadence, scope, period and basis, and with what a record should not hold where each is read (a frequency of `5`, a target of `" 7 "`, a scale of `"2"`, a unit of `[]`); trackers with no goal and with a type that is not one; entries not loaded; a tracker that is missing. `tz` and `offsets` are as in `js-core-date-<zone>.json`. Zones: `london` (the fullest: every row of 04 §5.8, and a number tracker's last value of every kind under no goal and under a range), `santiago` (midnight is skipped), `apia` (30 December 2011 never happened). | `GoalEngineTests` |
+| `js-goals-pace-<zone>.json` | The same zones: `pace.js`. `days`: `daysBetween` of two instants. `target`: `targetPace`, a date given as an instant, as an ISO string in each form `JSDate.parse` reads, as text that is no date, or not at all. `tracker`: `targetPaceForTracker` of record values with every kind of goal and date. `project`: `projectPace`. | `PaceTests` |
+| `js-goals-words.json` | `goalText.js` in London and en-US. `trackers`: for a tracker, at a moment, `goalClause`, `specLine` with and without the goal, `goalWords` and `paceWords` of its own goal, `trackerSettings.js#goalScaleOf` and the unit of `goalMeasure`. `given`: `goalWords` and `paceWords` for a goal that is handed in (`null`: no goal). `lines`: `goalLine(goal, scale, substrate)`. `runOut`: a due date against a moment. `inputWords`: `INPUT_WORDS` whole. `readTarget`: four calls. | `GoalTextTests` |
+| `js-goals-words-gb.json` | The rows of `trackers` and `given` that word a date (`due 31 Oct`, `by 31 Oct`) or group a number, built with `LC_ALL=en_GB.UTF-8`. | `GoalTextTests` |
+| `js-goals-form.json` | `goalForm.js`, whole: `PER_DAY`, `GOAL_KIND_WORDS` and `GOAL_FORM_OPTIONS`; `goalKindsFor`, `reachAggFor` and `defaultAgg` for every substrate and input method; `resolveBinding`, `bindingOptions` and `bindingId` over three lists of fields and rollups; `goalContext` with `goalFormSignature`; `goalFormFrom` of stored goals as the form's sixteen fields; `goalFromForm` of forms a person might type, each with `goalTargetSpan` and `goalFormPace`; `goalFormDuration`. London, en-US. | `GoalFormTests` |
+| `js-goals-accounts.json` | All four modules over two whole accounts, by tracker URI, at each account's own moment: `models` is `models-fixture.json`, `preview` the `artboard` and `dashboards` variants of `preview-london-2026-10-18T2020.json`. The inputs are read from those files; this one holds the answers: the status with entries and without, the goal clause, both spec lines, the goal words, the pace words, the goal line, the goal's scale and unit, and `targetPaceForTracker` at the status's own reading. | `GoalEngineTests`, `GoalTextTests`, `PaceTests` |
+
+A line of words is compared part by part (the parts are joined by ` · `):
+each part exactly, except the words of a date (`due …`, `by …`), which are
+compared loosely where they are not the same, so an amount on the same line
+keeps the JS's decimal point and grouping. A row near a date where the
+machine's time zone database differs from Node's is a warning. Both as for
+`js-core-date-<zone>.json`.
+
+**A larger run.** The committed files are the exporter at scale 1. The
+suites read a fixture from the folder the environment variable
+`TRACKERKIT_GOALS_FIXTURES` names, when it is set and holds the file
+(`JSGoalsFixture.load`), and then print how many comparisons each made.
+`goals.mjs` exports its `builders`; a script that calls each with a larger
+`scale` (the zone builders in a process whose `TZ` is the zone, the en-GB
+words with `LC_ALL=en_GB.UTF-8`) and writes the JSON to such a folder gives
+the same tests tens of thousands of rows. Nothing of it is committed.
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
@@ -224,6 +329,131 @@ of the same exporter from a scratch folder when
 | `js-social-basics-notifications.json` | `notifications.js`, in Europe/London and `en_US`. `typeWord`: `TYPE_WORD`. `rows`: for a `trackerapp_notifications` row `n`, `notificationTime(n)` as `t` (whole milliseconds, `0` for a row with no time, `null` for NaN), `textFor(n)`, `targetFor(n)` and `clockFor(n)`: check-social-models' ten rows, a `record` of every kind of JSON, and each form a timestamp comes in (with `Z`, PostgREST's microseconds and `+00:00`, another meridian, no offset, a date alone, the epoch, and what is no time). `groups`: `groupByDay(items, now)`, a day's `rows` naming each row by its place in `items` (`i`) with its time (`at`): the first minutes of a day, both days the clocks change, a year's first day, a year that is not four digits (keys of unequal length, in the order plain text gives them), and days before 15 October 1582, which JS words in the Gregorian calendar all the same (`1000-01-01` is `Wednesday, January 1`). Every timestamp is one `JSDate.parse` reads (01 §3.6) or one V8 calls NaN; the exporter stops on any other. | `NotificationsTests` |
 | `js-social-basics-notifications-gb.json` | `groups` again, built with `LC_ALL=en_GB.UTF-8` (`locale`): the words of a day older than yesterday are the locale's (`Thursday 15 October`). | `NotificationsTests` |
 | `js-social-basics-profile.json` | `profile.js`. `limits`: `DISPLAY_NAME_MAX` and `BIO_MAX`. `rows`: `effectiveProfile(value, session)` as `r`, for a profile record's `value` and the Bluesky side `session`. A row marked `coerced` has a record whose name or bio is not a string, or whose avatar or banner is not an object: `js` is what the JS answered (it hands the value on as it is) and `r` its answer for the record as a typed lens reads it, with that field missing, which is what `EffectiveProfile.resolve` answers; `hasCustom` is the same in both. | `EffectiveProfileTests` |
+
+## The leaves of 05: connections, the Trackers list, folders, Quick Log, entries, the landing's week (`js-leaves-*.json`)
+
+Written by `ios/Tools/trackerkit-data/trackers-leaves.mjs` for the modules of
+05 that lean on nothing else in 05 (05 §4.2 step 1, §5.15, §5.17):
+`Util/Connections/Connections.swift`, `Util/Trackers/BoardGroups.swift`
+(`TrackerList`), `FolderMembers.swift`, `QuickLog.swift`,
+`EntryGuardrails.swift`, `EntryActions.swift`, `Util/You/YouNotifications.swift`,
+`Util/FirstRun/FirstRunProfile.swift`, `Util/Emoji/EmojiCatalog.swift` and
+`Util/Landing/Landing.swift` (`LandingSample`). Each row is an input and what
+the web's own function made of it, and a Swift suite runs every row. The
+inputs are the specs' vectors, the check scripts' rows, a list of awkward
+cases and draws from a seeded generator, so the files are stable. They
+change when one of those JS modules does. The exporter stops when a module
+exports a name it does not read.
+
+An argument or a key the JS was not given is a key left out; an answer that
+is `undefined` is `undef: true`, so `null` can be told from it; a moment is
+whole milliseconds since 1970. Each file's `about` says what its rows hold.
+A record in a row is as the JS holds one, `{ substrate, uri, rkey, space?,
+value }` for a tracker and `{ rkey, value }` for an entry. The suites read
+them through `Util/JSLeavesFixture.swift`, which reads a larger run of the
+same exporter from a scratch folder when `TRACKERKIT_LEAVES_FIXTURES` names
+one.
+
+Where the port is narrower than the JS on purpose, the row says so and holds
+both sides, or the exporter keeps the input out and stops if one slips in:
+
+- A timestamp only V8's older parser reads (`May 1, 2024`, `2024/05/01`): the
+  row is marked `v8`, `r` is the JS's day, and the port has none (01 §3.6).
+  Every other timestamp is one `JSDate.parse` reads or one V8 calls NaN.
+- A path that reads what a value inherits, or a character of a string
+  (`text.constructor`, `text.0`): `getByPath` reads an object's keys, a
+  list's items and `length` alone (00 C-52). The `paths` rows marked `beyond`
+  are those, with what the value holds itself as the answer; no other row
+  uses such a path.
+- A day's figure past what a record stores (a sum beyond an `Int`, or not
+  finite): the row lists the day under `left`, and the port leaves it out.
+- A cut inside a surrogate pair (a preview, initials): the row holds the
+  text without the lone half and says so (`lone`).
+- A toast `deleteEntry` hands no time: the port hands the time the web's
+  toast store then keeps it up (`stays`), not nil (00 §3.12).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-leaves-connection.json` | `connection.js`, in Europe/London. `knownSources`, `filterOps`: `KNOWN_SOURCES`, `FILTER_OPS`. `sources`: `knownSource(c)?.name`, `usualDateField(c)`. `trackers`: `hasConnection`, `countsRecords` and `unitFor(t, n)` of trackers whose `connection`, `metric` and `unit` are of every kind. `paths`: `getByPath` over a post, a play and values that are no object. `dates`, `localDates`: `recordLocalDate(rec, field)` and `localDateOf(iso)`: each form a timestamp comes in, a number, a list, the fallbacks to `createdAt` and `indexedAt`, a field that is there but empty. `filters`: `matchesFilters` of every record against every list of conditions (`matches[i][j]`), lists with a `null` or a value that is no condition among them. `flatten`: `flattenPaths`, the record given as text so that its key order is the JS's. `pools` and `derive`: `deriveEntries(records, connection, scale, { since })` as `[date, value]` pairs, check-connection's cases and three pools of records (posts, plays, and what else a collection can hold) read by many connections each. `clean`: `cleanConnection(draft)`. `nsid`: `looksLikeNsid`. `windows`, `previews`: `previewWindowStart` and `summarizePreview` (with `summarizeEntries`). | `ConnectionTests` |
+| `js-leaves-connection-los-angeles.json` | `dates`, `localDates`, `pools`, `derive` and `windows` again, built with `TZ=America/Los_Angeles`: a record's day is the device's local day. | `ConnectionTests` |
+| `js-leaves-trackers.json` | `trackers.js` and `folders.js`. `lists`: a store's `trackers` and `folders` (the folders of check-tracker-models first, then drawn ones: archived trackers, two trackers with one URI, folders with no name, no members, members that are gone, a challenge, a space's descriptor), and for each `groupTracks` with and without a folder filter, `archivedTracks`, `trackerFolders`, `isSpaceDescriptor`, `folderWords`, `seedMembers`, `folderCandidates`, and for a list of `members`: `shownMembers`, `outsideMembers`, `moveMember` and `setMember`. A tracker is named by its place in `trackers`. `query`: `matchesQuery` of every tracker against every query (`matches[i][j]`): capitals, accents typed two ways, a final sigma, a dotted capital I, every kind of space. `challenges`: `isChallengeUri`. | `BoardGroupsTests`, `FolderMembersTests` |
+| `js-leaves-quicklog.json` | `quicklog.js`. `modes`: `QL_MODES`. `normalize`: `normalizeQuickLog(raw)` of whatever a record can hold; a folder that had no id is written `new0`, `new1`, ... where the JS made a TID. `states` and `ops`: arrangements as the store holds them, and each query and change on them by `op` (the file's `about` lists them); `referenced` is the Set's values in the order they were added. The last five arrangements hold one spelling of a URI where the other is asked for, removed, live or its neighbour in a folder (a composed and a decomposed é, K and the Kelvin sign, a Hangul syllable and its jamo: two URIs each to the JS), with the moves inside their folders, and the suite compares every answer as written, since Swift's `==` calls each pair one string. `taps`: `tapOptions` and `resolveTap` for each substrate and input method. | `QuickLogTests` |
+| `js-leaves-entries.json` | `guardrails.js` and `entryActions.js`, in `en_US`. `guardrails`: `checkGuardrail` and `hasGuardrail`, bounds of every kind. `trackers`: the trackers the rest names by rkey. `edits`: `editTargetFor`, every tracker against every entry and every `{ milestoneId, item }`. `actions`: `deleteActionFor`. `photos`: `photoCount`. `words`: `deletedWords`. `liveEntries`, `live`: `liveEntryFor`. `readings`: `readingOf`, every tracker against values of every kind. `deletes`: `deleteEntry` with the store calls, the toast and the confirm handed in recorded: what it returned, what it called and with what, what it said, what the confirm was told, and the Undo's `restoreEntry` once pressed. A toast has the arguments the JS handed it (`ttl` left out where it handed none) and `stays`, how many milliseconds `state/toastStore.js#pushToast` keeps a toast handed those arguments (the delay of the timer it starts): the port hands its toast `ttl`, and `stays` where there is none, because to `ToastCenter.push` no time is a toast that stays. `stays` with an action is there for K3.3's `ToastCenter` too. | `EntryGuardrailsTests`, `EntryActionsTests` |
+| `js-leaves-people.json` | `notifications`: `youNotifications.js` (in Europe/London): `notificationTitle(n, name)`, `notificationQuote`, `notificationMeta` (new and not) and `actorInitials` of rows of every type, with handles whose capitals are not one letter for one (`ß`, `ﬁ`, `ǆ`). `notFound`, `inviters`, `writes`: `firstRunProfile.js`'s `isRecordNotFound`, `inviterName` and `inviterHandle`, `profileWrite` (the probe reads the network and is not here). `glyphs`: `emojis.js#isEmojiGlyph`. `catalogue`: what `emojis.js` exports, to hold `Resources/emojis.json` against: each category's id, label, icon, count, first and last entry; `ALL_EMOJIS` by its length, first and last entry and every 97th emoji; `SUGGESTED_EMOJIS`. | `YouNotificationsTests`, `FirstRunProfileTests`, `EmojiSearchTests` |
+| `js-leaves-landing-london.json`, `js-leaves-landing-los-angeles.json` | `landingSample.js`, one file per zone. `did`, `time`: `LANDING_WEEK_DID`, `LANDING_TIME`. `moments`: `[now, landingMoment(now)]` for 220 visits: check-welcome's, a Sunday through its hours, the days the clocks change, and draws across two years. `weeks`: `buildLandingWeek(now)` at 160 moments (visits, and the moments of visits) by its digest, the SHA-256 and byte count of its JSON with every object's keys sorted, with its entry and occurrence counts. `landing-weeks-london.json` holds four weeks whole. | `LandingTests` |
+
+## The catalogues of 05: presets, emoji search, glyphs, first run's ideas (`js-catalogues-*.json`)
+
+Written by `ios/Tools/trackerkit-data/trackers-catalogues.mjs` for 05 §4.2
+step 2 (§5.7, §5.12, §5.13): `Model/OnboardingPresets.swift`,
+`Util/Trackers/PresetShape.swift`, `Util/Emoji/EmojiSearch.swift`,
+`Util/Trackers/TrackerGlyph.swift` and `Util/FirstRun/FirstRunIdeas.swift`.
+Each row is an input and what the web's own function made of it, and a Swift
+suite runs every row. The inputs are the specs' vectors, the check scripts'
+rows (`check-glyphs.mjs` whole), a list of awkward cases and draws from a
+seeded generator, so the files are stable. They change when one of those JS
+modules does, or the preview fixtures' trackers do. The exporter stops when
+a module exports a name it does not read.
+
+An argument or a key the JS was not given is a key left out; an answer that
+is `null` is `null`; a moment is whole milliseconds since 1970. Each file's
+`about` says what its rows hold. The suites read them through
+`Util/JSCataloguesFixture.swift`, which reads a larger run of the same
+exporter from a scratch folder when `TRACKERKIT_CATALOGUES_FIXTURES` names
+one.
+
+Where the port is narrower than the JS on purpose, the row says so, or the
+exporter keeps the input out and stops if one slips in:
+
+- `getPreset('toString')` and the like find what every JS object inherits:
+  the row is marked `inherited`, and the port has no such preset.
+- `buildPresetFields` throws on a list key that is no list and on a deadline
+  that is no date; the port does not, and no row holds one. A goal target
+  that is no number is NaN, which JSON cannot hold: the row says `nanTarget`
+  and leaves `targetValue` out, and the port's value is a NaN (written as
+  `null`, as `JSON.stringify` writes it).
+- A draft or a challenge is given with the kinds of value the typed port can
+  hold: a draft's substrate and input method are values of the enums or
+  empty, and a challenge's substrate is text.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-catalogues-presets.json` | `constants/onboardingPresets.js` and `presetShape.js`. `order`, `presets`, `personas`, `essentials`: `Object.keys(PRESETS)`, `PRESETS`, `PERSONAS`, `ESSENTIALS`, to hold `Resources/onboarding-presets.json` against. `labels`: `LABEL_IDS`. `lookups`: `getPreset(id)` and `getPersona(id)` by the id of what they found. `shapes`: `shapeOf({ substrate, inputMethod })` for every pair, known and not; `catalogueShapes`: of each preset; `personaShapes`, `drawnShapes`: `personaShape` of each persona and of drawn lists of ids. `built`: `buildPresetFields(preset)` with the clock at `now` (20:20 on 18 October 2026, London): every catalogue preset, every first-run idea's, targets and deadlines whose rounding tells `Math.round` from a tie away from zero and a cut to the millisecond from a rounding, then 300 drawn presets whose keys are missing, empty or of another kind (scales written as text, goals of every shape, connections, columns that are no object). | `OnboardingPresetsTests`, `PresetShapeTests` |
+| `js-catalogues-emoji.json` | `emojiSearch.js`. `limit`: `SEARCH_LIMIT`. `search`: `searchEmojis(q, limit, minScore)` as `{ total, emojis }`: 05 §5.12's queries, queries that are not plain words (capitals, accents, other scripts, punctuation, emoji and pieces of emoji), limits and scores no caller passes, two queries wider than the limit in full, then draws from the catalogue's own words and emoji. `suggest`: `suggestEmojis(text, limit)`: 05 §5.12's, awkward texts, every preset's name and blurb, then draws. | `EmojiSearchTests` |
+| `js-catalogues-glyphs.json` | `trackerGlyph.js`. `glyphs`, `fallback`, `emoji`, `names`, `input`, `substrate`: its tables (`names` holds each pattern's source and flags). `parts`: `emojiParts(icon)` and `glyphForEmoji(icon)`: 05 §5.7's cases, space of every kind, modifiers and joiners in every place, the ends of each range of modifiers and what lies just outside them, each table key bare and with a selector, then drawn sequences. `picker`: `glyphForEmoji` over every emoji of the picker. `forName`: `glyphForName(name)` for about 1400 names: check-glyphs' and the fixtures', the edges of each pattern (plurals, word boundaries, one space or two, every kind of space, the words a lookbehind shuts out), letters that are not ASCII, then drawn names. `patterns`: the syntax the ten patterns are written with, in 66 smaller ones, each against 125 texts: `matches[i]` has a `1` or a `0` a text, `1` where `new RegExp(sources[i], 'i').test(text)`. They hold `NamePattern`, the port's own matcher, to V8. `trackers`: `glyphNameFor(t, { kind })`, check-glyphs' cases in its order, records whose keys are not text, connections of every kind, then draws. `fixtures`: every different tracker of the preview account (all variants), its space and the people around it, with its card kind, glyph and `colorIdOf`. `drafts`: what `draftAsTracker` reads of a draft, the tracker it makes and its glyph: New tracker's kinds as `pickKind` makes them, each fixture tracker's settings draft, each preset's and idea's `draftFromIdea`, then draws. `challenges`: `challengeAsTracker(v)` and its glyph. | `TrackerGlyphTests` |
+| `js-catalogues-ideas.json` | `firstRunIdeas.js`. `ideas`, `groups`: `IDEAS` and `ideaGroups()` whole. `made`: for each chip, the tracker it makes at `now`: `fields` (`trackerDraft.js#presetFields`), `seeded` (`firstRun.js#seedItemsFor`, 05 §5.13.1's last column), the glyph of each and the chip's `shapeOf`. `names`: `customName(text)` and the id of `customIdea(text)`: every kind of space, 64 code points, first letters whose capital is two letters or lies outside the BMP. `index`: the ids of `ideaIndex(extra)`. `finds`: `findIdea(text, index)` by id, every idea by its own label typed four ways. | `FirstRunIdeasTests`, `TrackerGlyphTests` (`made`); `fields` and `seeded` are there for 05 §4.2 steps 4 and 6 too |
+
+## The shell: addresses, the gate, the shell's words and sign-in (`js-shell-*.json`)
+
+Written by `ios/Tools/trackerkit-data/shell.mjs` for `Util/Routing/Paths.swift`
+and `PageTransition.swift`, `Util/Shell/GatePhase.swift`, `SyncWords.swift`,
+`OverlayQueue.swift`, `KeyboardRules.swift` and `Theme.swift`, and
+`Util/Auth/AuthWords.swift` and `PDSHosts.swift` (11 §2.1, §2.2, §2.6, §2.8,
+§2.12, §2.13, §2.15, §2.18, §11): each row is an input and what the web's own
+function made of it, and a Swift suite runs every row. The inputs are 11's
+vectors, check-shell's and check-welcome's rows, a list of awkward cases and
+draws from a seeded generator, so the files are stable. They change when
+`src/app/nav.js`, `gate.js`, `routes.jsx`, `BootScreen.jsx`,
+`pageTransition.js`, `syncWords.js`, `overlays.js`, `keyboard.js` or
+`theme.js`, `src/utils/onboarding.js` or `friendsProfile.js`,
+`src/screens/auth/authWords.js` or `src/config/pdsHosts.js` does.
+`js-shell-auth.json` also holds the engine's reading of an address
+(`new URL`), and `js-shell-paths.json` React Router's matching of one, so
+those two can move with the Node version and with `react-router`.
+
+An argument the JS was not given is a key left out; `null` is `null`. Each
+file's `about` says what its rows hold. The suites read them through
+`Util/Shell/JSShellFixture.swift`, which reads a larger run of the same
+exporter from a scratch folder when `TRACKERKIT_SHELL_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-shell-paths.json` | `nav.js`. `constants`: every `*_PATH` it exports; `movers`: the five paths its movers write inline. `kinds`: `recordKind(nsid)`. `built`: each path builder (`fn`) with its arguments by name. `mine`: `isMe(actor, me)`. `addresses`: about 500 addresses `p` (check-shell's, 11's, the legacy paths in every spelling, crafted ones, drawn routes and, one draw in seven, the words and marks of a path in any order) with every reading of each, an answer that is null left out: `pub` `publicPageOf(p)`; `view` `gate.js#signedOutView(p)`; `flow` `flowOf(p)`; `shape` `BootScreen.jsx#shapeOf(p)` (a place is its own path; left out on the rows where the JS throws: a `?` or `#` left in the path, then a tab that does not decode); `target`, `suffix`, `section` and `to` for `recordTarget(p)` (no `target` is NotFound, `redirect` is a folder); `redirect`, where `app/routes.jsx` sends `p`, as React Router itself matches it against the route table read from that file; `tab` `tabForPath(p, me)` for `{ did: "did:plc:me", handle: "me.test" }`; `holds`, true where `overlays.js#holdsCompose(p)` holds the composer with nothing open. `tabs`: `tabForPath(p, me)` for nine other accounts (a DID alone, a handle alone, an empty DID, none), on every address where one of them changes the answer and a draw of the rest. `profileTabs`: `friendsProfile.js#profileTab(param)` and whether it is a list of people, which `publicPageOf` and `shapeOf` ask. `bootPlaces`: `BootScreen.jsx#PLACES`. `redirects`: `routes.jsx`'s `REDIRECTS`, then the two ways in. `me` is always `{ did, handle }`: the exporter stops if the JS answers differently for the bare DID. | `PathsTests`; `GatePhaseTests` (`view`, `shape`); `OverlayQueueTests` (`holds`) |
+| `js-shell-transitions.json` | `pageTransition.js`. `places`: `PLACE_PATHS`. `steps`: `NEW_TRACKER_STEPS` (held to `trackerForm.js`). `kinds`: `transitionFor(from, to, { action, me })`, 400 pairs: check-shell's and 11 §2.18's, then pairs drawn from a pool of pages of every sort, half of them within one place. `same`: `sameScreen(from, to)`, each pair both ways round. | `PageTransitionTests` |
+| `js-shell-gate.json` | `gate.js`. `phases`: `GATE_PHASES`. `phase`: `gatePhase` and `awaitingFirstLoad` for every store a signed-in session can meet (four statuses, with and without `loadedAt` and `settledAt`, five things it can hold, online and off, the backend reachable or not, a replay open or not: 640 rows) and a few for a session that is not signed in. `needs` and `looks` are what `utils/onboarding.js#needsOnboarding` and `looksFirstRun` answered for the same store: `GatePhase.of` is handed `looks` with the store's other facts, and what it makes of them (`GatePhase.needsOnboarding`) is held to `needs`. A flag is written only where it is true. `flowBoot`: `flowBootShape`, all 16 cases. `chrome`: `bootChrome`, for no store, no preferences, a record without `onboardedAt`, an empty one and a date. | `GatePhaseTests` |
+| `js-shell-words.json` | `sync`: `syncWords.js`'s `syncWords`, `syncShown` and `connectionOf` over every state. `overlays`: 16 scripts of calls to `overlays.js` (a fresh copy of the module each), with what each call answered and the store after it; the first is check-shell's own run. `keys`: `keyboard.js#keyName`, and whether a plain press reaches the layers with the Keyboard shortcuts setting on and off. `presses`: `keyboard.js#onKeyDown` against a fake document, as check-shell runs it: 420 presses, each rule alone and in pairs for five keys, then draws; `set` names what is true of the press. `layers`: stacks of layers that take a key, pass it down or do not bind it, with the layers asked and whether one took it. `theme`: `theme.js`'s `THEME_KEY`, `THEME_CHOICES` and `PAGE_COLORS`, and `resolveTheme(choice)` on a light and on a dark device (a fake `matchMedia`). | `SyncWordsTests`, `OverlayQueueTests`, `KeyboardRulesTests`, `ThemeTests` |
+| `js-shell-auth.json` | `authWords.js`. `words`: `SIGN_IN_WORDS`; `noHandle`; `appName`. `errors`: `signInErrorWords(raw)`: each rule's words in every spelling, and letters that only look like a match. `handles`: `cleanHandle(raw)` and `handleProblem(raw)`. `returns`: `returnPathFor(path)`, 420 paths: check-shell's, check-welcome's and 11 §11.1's, the sign-in pages in every spelling, what a browser's reading changes (dot segments, `\`, tabs, what a path may not hold), queries as `URLSearchParams` writes them again, addresses that name a host, then draws. Rows marked `idna` name a host that is not ASCII or spells an `xn--` label: the standard runs those through IDNA and `WebURL` does not (06 §2.15); `refused` says whether a browser refuses that address outright, the one case where the two may differ, so those rows are listed and not compared. `hosts`: `config/pdsHosts.js`'s `PDS_HOSTS`, whole. | `AuthWordsTests` |
+
 ## The design system's pure half (`js-design-*.json`)
 
 Written by `ios/Tools/trackerkit-data/design-pure.mjs` for

@@ -95,6 +95,22 @@ import TrackerKit
         #expect(JSText.utf8Equal("é", "é"))
     }
 
+    /// `String#includes`, which 05's connection filters, the Trackers list's
+    /// search and the emoji search go through.
+    @Test func includesGoesByCodeUnit() {
+        #expect(JSText.includes("abc", ""))
+        #expect(JSText.includes("", ""))
+        #expect(!JSText.includes("", "a"))
+        #expect(JSText.includes("Live at Leeds", "Live"))
+        #expect(!JSText.includes("Live at Leeds", "live"))
+        #expect(JSText.includes("e\u{301}", "e"))            // Swift's `contains` says no: it goes by character
+        #expect(!JSText.includes("\u{E9}", "e"))
+        #expect(!JSText.includes("\u{E9}", "e\u{301}"))       // and yes here: the two spell one character
+        #expect(JSText.includes("a😀b", "😀b"))
+        #expect(JSText.includes("aaab", "aab"))
+        #expect(!JSText.includes("ab", "abc"))
+    }
+
     @Test func lowercaseIsToLowerCase() {
         func lower(_ s: String) -> [UInt32] { JSText.lowercased(s).unicodeScalars.map(\.value) }
         func scalars(_ s: String) -> [UInt32] { s.unicodeScalars.map(\.value) }
@@ -130,6 +146,43 @@ import TrackerKit
         #expect(lower("STRASSE ẞ") == scalars("strasse ß"))
         #expect(lower("\u{212A}\u{212B}") == scalars("kå"))            // the Kelvin and Ångström signs
         #expect(lower("") == [])
+    }
+
+    /// The time `lowercased` takes grows with the text, not with its
+    /// square: a link's actor, a handle and a pressed key reach it as they
+    /// arrive (RouteParser.isMe, AuthWords.cleanHandle, KeyboardRules).
+    ///
+    /// Appending a mapping as a sequence to a `String.UnicodeScalarView`
+    /// copies the whole text each time, which made these 720,000 scalars
+    /// take ten seconds. The measure here is the same work with no rule in
+    /// it, each scalar's own mapping appended once, timed in this process
+    /// on this text: so the bound does not lean on how fast the machine or
+    /// the build is. `lowercased` takes up to twice that; with the copy it
+    /// took some two hundred times it.
+    @Test func lowercasingTakesTimeInStepWithTheText() {
+        let count = 80_000
+        let text = String(repeating: "AB.CD-İΣ ", count: count)
+        let clock = ContinuousClock()
+        var readings: [String] = []
+        var inStep = false
+        // A stall of the machine can stretch one timing, so one try in
+        // three that is in step is enough. The copy is out of step in all.
+        for _ in 0..<3 where !inStep {
+            var plain = String.UnicodeScalarView()
+            let measure = clock.measure {
+                for scalar in text.unicodeScalars {
+                    for mapped in scalar.properties.lowercaseMapping.unicodeScalars { plain.append(mapped) }
+                }
+            }
+            var lowered = ""
+            let taken = clock.measure { lowered = JSText.lowercased(text) }
+            // İ is two scalars in lower case, and the sigma ends a word each time.
+            #expect(lowered.utf8.elementsEqual(String(repeating: "ab.cd-i\u{307}ς ", count: count).utf8))
+            #expect(String(plain).utf8.elementsEqual(String(repeating: "ab.cd-i\u{307}σ ", count: count).utf8))
+            inStep = taken < measure * 25
+            readings.append("\(taken) against \(measure)")
+        }
+        #expect(inStep, "lowercased of \(count * 9) scalars against their mappings alone: \(readings)")
     }
 
     // MARK: Against JS

@@ -402,6 +402,17 @@ needs no Swift and can land in any session, in any order.
     `@_disfavoredOverload` so a bare `nil` compiles
     (`LabelsTests.aBareNilIsNoTracker`): confirm Xcode's toolchain takes it
     without a warning.
+    Also from Phase 2: (h) the suites that read a bundled resource
+    (`PackageResourcesTests`, `EmojiSearchTests`, `OnboardingPresetsTests`,
+    `FirstRunIdeasTests`) prove `Bundle.module` finds `emojis.json` and
+    `onboarding-presets.json` on a Mac, and a Debug app or widget run now
+    stops on first use if either is missing; (i) `MetricsTests`'
+    skipped-day cases need the OS's zone data to have the four days Apia,
+    Fakaofo, Kiritimati and Kwajalein skipped; (j) A4.3's `ShortcutLayer`:
+    check that Escape arrives as U+001B or `UIKeyInputEscape`, the left
+    arrow as U+F702 or `UIKeyInputLeftArrow`, and that `UIKeyInputDelete`
+    is the backward delete, which is what `KeyboardRules.keyName(native:)`
+    assumes.
   - That a throwaway `AppIntent` and `AppShortcutsProvider` in
     `TrackerIntents` shows up in Shortcuts. If it doesn't, apply C-40's
     framework-target fallback now, before anything depends on the layout.
@@ -517,8 +528,10 @@ units that do not wait for each other run side by side.
   Done 2026-11-23 on Linux: 611 tests pass with no build warnings; every
   fixture row was compared strictly, no target repeats a file name and the
   generated files are current.
-- [ ] **2b** (K2.2) 04 steps 5 to 10: `Metrics`, `Rollup`, `Analytics`,
+- [x] **2b** (K2.2) 04 steps 5 to 10: `Metrics`, `Rollup`, `Analytics`,
   `GameAnalytics`, `GoalEngine`, `Pace`, `GoalText`, `GoalForm`.
+  Done 2026-11-23 on Linux: 916 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
 - [ ] **2c** (K2.4) 04 steps 13 and 15 to 17: `Leveling`, `LevelText`,
   `Dataset`, `Journal`, `Cricket`, `Game`, `GameScorecard`, `GamePresets`.
 - [x] **2d** (K2.8) 06 steps 2 to 4: `RichText`, `AppLinks`, `Permalinks`,
@@ -527,10 +540,17 @@ units that do not wait for each other run side by side.
   Done 2026-11-23 on Linux: 622 tests pass with no build warnings; no target
   repeats a file name and the generated files are current. IDNA is not
   ported (06 §2.15): a host that is not ASCII is kept as written.
-- [ ] **2e** (K2.5 to K2.7) 05 §4.2 steps 1 and 2: the leaves and the
+- [x] **2e** (K2.5 to K2.7) 05 §4.2 steps 1 and 2: the leaves and the
   catalogues (`Connections`, `TrackerList`, `EntryGuardrails`, `QuickLog`,
   `EntryActions`, `FolderMembers`, `OnboardingPresets`, `EmojiSearch`,
   `PresetShape`, `TrackerGlyph`, `FirstRunIdeas` and the rest). After 2a.
+  Done 2026-11-23 on Linux: 1064 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
+  Left for the units that own what it reads: `Connections.logsItself`
+  (C-8) needs `HealthLink`, so K2.10a adds it and K2.10b switches the
+  callers; `TrackerGlyph.draftAsTracker` takes the five things it reads of
+  a draft until 2j adds the `TrackerDraft` form; `HistoryItem` sits in
+  `EntryActions.swift` under a `MOVE(2k2)` note; `probeBskyProfile` is 3e's.
 - [ ] **2f** (K2.3) 04 steps 18 and 19: `CheckinModel`, `CheckinQueue`,
   `CheckinStreak`, `CheckinFlowMerge`. After 2e (`Connections`).
 - [ ] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
@@ -586,7 +606,7 @@ for. What changed and why:
 - The specs' utils name value types that 02 and 03 own (`RunningClock`,
   `CounterOp`, `LoadStatus`, `KeyValueStore`, `ActorSummary`,
   `DiscoveryRow`, `OpenChallenge`, `Relationship`, `Mention`, the referral
-  tiers, `ConnectionPreview`, `ToastKind`), and no Phase 2 item built them.
+  tiers, `ToastKind`), and no Phase 2 item built them.
   Unit 2w declares them now, each in the file 00 §4.1 gives it; Phase 3
   adds the stores and services around them.
 - `OwnRecords` moved from 2k into 2g: it is 28 lines, needs only
@@ -607,6 +627,12 @@ for. What changed and why:
   those files yet. Needs only Phase 1.
   Done 2026-11-23 on Linux: 669 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
+  It also declared `Store/Persistence/StoreSnapshot.swift` (the value
+  only: K3.3 adds its coding) and `Net/XRPCError.swift` (`XRPCError`,
+  `HTTPStatusError`, `isRecordNotFound`, `isTransientStatus`: K3.1 adds
+  the rest), which 05's signatures name. `ConnectionPreview` and
+  `SampleFields` name 2e's types, so they are declared in
+  `Services/ConnectionService.swift` when 2e lands.
 
 K2.9's first unit needed none of 2a to 2o. 2q needs 2d's `Permalinks`,
 and three of its rows read later units (`GatePhase` reads 05's
@@ -650,10 +676,17 @@ K2.10 is two units:
   composites.
   Done 2026-11-23 on Linux: 616 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
-- [ ] **2q** (K2.9) the shell logic of 11 §16 that stands alone: `Paths`,
+- [x] **2q** (K2.9) the shell logic of 11 §16 that stands alone: `Paths`,
   `RouteParser`, `PageTransition`, `GatePhase`, `SyncWords`,
   `OverlayQueue`, `StateToastRule`, `KeyboardRules`, `Theme`, `LevelClaim`,
   `AuthWords`, `PDSHosts`. After 2d.
+  Done 2026-11-23 on Linux: 751 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
+  Left for the units that own what it reads: `NewTrackerStep.formStep`
+  (2j2 adds it to `Paths.swift` once `FormStep` exists); the profile tab
+  names sit in `Paths.swift` under a `MOVE(2m)` note until `FriendsProfile`
+  is built; `GatePhase` takes 05's `Onboarding.looksFirstRun` as a plain
+  input, so nothing of it waits for 2n.
 
 ### Phase 3 · Network, services, store
 
@@ -692,6 +725,87 @@ K2.10 is two units:
   loads when `storeChanged` reports a tokened subscription). Suites:
   `SupportSheetModelTests` (24 §6.8), the new `SupportModelTests` and
   `SocialServicesTests`' cases (24 §10.1). After K3.2 and K3.5.
+
+**The order K3.1 to K3.8 are built in.** Scoped on 2026-11-23 from the
+specs' file tables and the JS's imports, the way Phase 2 was re-cut. The
+items above group the work by subject; the units below are what is built,
+each one cycle of build, three reviews, fix and verify, ticked when it
+lands. An item above is ticked when every unit that names it is. Three
+chains run side by side: the network and services (3a to 3g, 3r), the
+store (3h to 3q), and what is left of Phase 2, which the later store units
+wait for.
+
+- [ ] **3a** (K3.1) the net primitives and the BFF client: `AppConfig`,
+  the rest of `HTTPTransport` and `XRPCError`, `CallbackQuery`,
+  `BFFModels`, `SessionTokenStore`, `BFFClient`, `RepoAgent`, `XRPCAgent`,
+  `AtprotoOutputs`, and the test doubles `MockTransport` and
+  `FakeRepoAgent`. After 2w.
+- [ ] **3b** (K3.1) the `AuthSession` state machine over the
+  `WebAuthenticator` protocol. After 3a.
+- [ ] **3c** (K3.1) the public hosts and the AppView client: `HostSettings`,
+  `PublicAppView`, `IdentityResolver`, `PostgRESTQuery`, `AppViewClient`.
+  After 3a.
+- [ ] **3d** (K3.2) the services the store writes through: `TrackerService`
+  with `ProjectWriteChain`, `ConnectionService`, `PostService`. After 3a,
+  3c, 3h (the clock and ids) and 2e.
+- [ ] **3e** (K3.2) `SpaceService`, 05's `ImageService` and `ProfileProbe`,
+  and `LiveStoreServices`. After 3d, 3i and 3k (`StoreServices`).
+- [ ] **3f** (K3.2) the social reads that need only the network layer:
+  `BskyService`, `FriendsService`, `LevelingService` with `UserLevelCache`,
+  `DiscoveryService`, `ReferralService`, `ReportService`,
+  `SupporterService`. After 3a and 3c.
+- [ ] **3g** (K3.2) `FeedService` (blocks fail closed), `NotificationService`,
+  `ChallengeService`. After 3f, 2g (`FeedItem`) and 2l.
+- [ ] **3h** (K3.3) the leaf stores that need nothing of Phase 2: the store
+  environment (clock, ids, connectivity, `StoreFiles`), `LogSink`,
+  `ToastCenter`, `SyncStatus`, `CelebrationCenter`, `OnboardingState`,
+  `ShareLedger`, the state half of `SpaceStore`, and the `UserDefaults`
+  key-value store. After 2w.
+- [ ] **3i** (K3.3) the outbox (op, queue, the JSONL log with replay and
+  compaction), the load journal, the snapshot's coding and `SnapshotCache`,
+  `retryable`, the slice maps, the rest of `StoreTypes`, and the two value
+  types `StoreServices` names from `PostService`. After 2w.
+- [ ] **3j** (K3.3) the pure load and leak logic (`LeakRule`,
+  `LocalOverlay`, `ClockResolution`, `SpaceMerge`, `AutoEntryDiff`) and the
+  device stores that read Phase 2 types: `CheckinDeviceStore`,
+  `CheckinSetupNormalize`, `ComposeRequests` (with 06's `SharePayload`
+  declared ahead of 2o). After 3h, 3i and 2f.
+- [ ] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
+  persist, enqueue, flush and the drain with refused writes and the one
+  dropped-write toast, load with `retrying`, the early preferences publish,
+  the clock, and the `StoreServices` protocol. After 3j, 2b and 2e.
+- [ ] **3l** (K3.4) the entry actions (number, counter, toggle, list,
+  dataset, game, restore, visibility) with `GameScoring`, the selectors
+  (`loadFacts`, `ownRecords`, `ownBlockRead`) and `MilestoneOps`. After 3k,
+  2c and 2g.
+- [ ] **3m** (K3.5) singletons, identity (profile, progress, referral,
+  onboarding), check-in setup, and the tracker, folder and dashboard
+  actions. After 3l, 2f and 2n2 (`SeedItem`, `FolderDef`).
+- [ ] **3n** (K3.5) project milestones, challenges and participations,
+  comments, the social graph, and check-in occurrences with the drain's
+  and the load's occurrence merge. After 3m, 2g and 2l.
+- [ ] **3o** (K3.6) `SpaceStore`'s network half and the store's space merge,
+  `NotificationStore`, connected-tracker sync, and auto-share with its
+  calls in every writer. After 3n, 3d, 3e, 3g, 2m and 2o.
+- [ ] **3p** (K3.7) Apple Health's store half: `HealthSource`,
+  `HealthDeviceStore`, `HealthOverlay`, the gated `TrackerStore+Health`
+  path, the drain re-check, `Outbox.removeQueued(where:)`, `StoreSignOut`.
+  After 3o and K2.10a.
+- [ ] **3q** (K3.7) the intent inbox, `SharedContainer`, the intent
+  facade's snapshot types, and the widget snapshot. After 3p and 2v.
+- [ ] **3r** (K3.8) supporters. After 3a, 3f and 3h (not K3.5, as the item
+  above says: nothing in 24 §6 reads it).
+- [ ] **3s** (K3.5) the store-backed social models Phase 2 left
+  (`AppViewTrust`, `SocialCaches` with `BlockSet` and `ActorSearch`,
+  `LevelingModel`, `ChallengeBoards`, the challenge and group models).
+  After 3o, 3f, 3g, 2m and 2o2.
+
+3o, 3p and 3q each change the entry writers and the drain that 3k and 3l
+write, so they land one after another, never side by side. Where the
+web's drain and load call into code a later unit owns (the occurrence
+merge, auto-share, connected-tracker sync), the earlier unit leaves the
+call out and says so; the later unit adds it and runs the earlier unit's
+vectors again. Nothing is stubbed.
 
 ### Phase 4 · App shell and design system
 
@@ -1078,3 +1192,61 @@ Things the research could not confirm without Xcode. Each spec's
     constant is kept and both units' tests stay (622 tests on the merged
     tree, no warnings). The builders' brief now tells a unit to look at
     this branch before it changes a file another unit owns.
+  - The remaining units were re-cut the same day from a read of every
+    remaining file's imports (the note under the unit list says what
+    changed). Phase 3 was scoped the same way while Phase 2 ran.
+  - **2w**. The value types of 02 and 03 that the utils name, ahead of
+    their stores and services. The reviews found the running clock was
+    written without `category` and `note` when they are nil, where the
+    web's clock always has all four keys (as null); and that the in-memory
+    key-value store compared keys as Swift strings, so two keys a browser's
+    `localStorage` keeps apart (one precomposed, one with a combining mark)
+    were one key. Keys are now compared by their bytes, and 00 §3.9 says
+    so for the `UserDefaults` store K3.3 writes.
+  - **2q** (K2.9). The reviews found the gate could answer what the web's
+    `gate.js` cannot, because it took "needs onboarding" as an input beside
+    the facts it is derived from (it derives it now); that `KeyboardRules`
+    read Escape and the arrow keys of a native key press as character keys,
+    which would have switched them off with the Keyboard shortcuts setting
+    (A4.3's `ShortcutLayer` must name keys with `keyName(native:)` or
+    `keyName(character:)`, and the first Mac session checks how Escape, the
+    arrows and Delete arrive); and that `JSText.lowercased`, which this
+    unit feeds link text, was quadratic (linear now). `returnPathFor`
+    shares `AppLinks`' IDNA limit: for a host a browser's IDNA step
+    refuses, the web answers `/` and the port answers that address's path,
+    which is still a path in this app.
+  - **2b** (K2.2). The reviews found that a habit streak counted the day
+    after a skipped day twice in the four zones that once skipped a whole
+    day (Apia, Fakaofo, Kiritimati, Kwajalein), because the walk back
+    compared moments, not period keys; that the goal-words test compared a
+    whole line loosely whenever it worded a date, so a wrong decimal point
+    passed (only the date's own words are loose now); and that
+    `goalWords(_:goal:)` read a bare `nil` as "use the stored goal" where
+    the JS null means no goal. A goal status or a pace can hold NaN (a date
+    that is no date), which is not equal to itself and would make SwiftUI
+    see a change on every pass: `GoalStatus`, `TargetPace` and
+    `ProjectPaceResult` now write their equality out with NaN equal to
+    NaN, and `jsInt(saturating:)` is the reader for a figure that becomes
+    an `Int` (`Int(_:)` traps on NaN and the infinities). The JS idioms
+    the engine needed (`Number(x) || 0`, `>=` on strings, `===`) are in
+    `Util/Core/JSIdioms.swift` for every later unit.
+  - **2e** (K2.5 to K2.7). The leaves and the catalogues of 05, built
+    while 2w landed beside it: the fixer merged this branch, dropped 2e's
+    stand-ins for the toast types and moved `ConnectionPreview` (with
+    `SampleFields`) to `Services/ConnectionService.swift`. The reviews
+    found Quick Log compared tracker addresses through a `Set<String>`,
+    which reads two spellings of one text as the same address where the
+    web compares them exactly (and, once the fixture rows were compared as
+    written, a second bug of the same kind in `moveChildTo`); and that a
+    delete toast with no Undo was handed no lifetime, which `ToastCenter`
+    reads as "stays". The ten name patterns that pick a tracker's glyph no
+    longer go through `NSRegularExpression`: the reviewer measured ICU
+    differing from JS in `(?i)`, `\s` and `\b`, and nothing on Linux can
+    vouch for Apple's ICU, so they are matched by a small hand-written
+    matcher that agrees with V8. 05's spec parser (2i) is told the same.
+    A connected tracker's day whose sum is past `Int` is left out, where
+    the JS keeps a number no PDS would take.
+  - Twice this day a usage limit stopped every lane mid-unit. A stopped
+    step runs again on resume; a fixer that was cut off mid-edit leaves its
+    changes in the worktree, and the brief now tells the next one to read
+    that diff and re-check every finding.

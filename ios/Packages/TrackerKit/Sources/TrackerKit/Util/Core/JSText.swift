@@ -172,7 +172,9 @@ public enum JSText {
             if scalar == capitalSigma {
                 out.append(isFinalSigma(at: index, in: scalars) ? "\u{3C2}" : "\u{3C3}")
             } else {
-                out.append(contentsOf: scalar.properties.lowercaseMapping.unicodeScalars)
+                // One scalar at a time: `append(contentsOf:)` on a scalar
+                // view copies the whole text for every call.
+                for mapped in scalar.properties.lowercaseMapping.unicodeScalars { out.append(mapped) }
             }
         }
         return String(out)
@@ -184,6 +186,24 @@ public enum JSText {
     /// `includes`, a distribution's keys).
     public static func utf8Equal(_ a: String, _ b: String) -> Bool {
         a.utf8.elementsEqual(b.utf8)
+    }
+
+    /// JS `s.includes(needle)`: is `needle` in `s`, code unit for code unit?
+    /// Swift's own `contains` goes by character, where "é" holds no "e"
+    /// however it is typed and "e" followed by U+0301 equals "é". The empty
+    /// string is in every string.
+    public static func includes(_ s: String, _ needle: String) -> Bool {
+        let pin = Array(needle.utf8)
+        guard let first = pin.first else { return true }
+        let hay = Array(s.utf8)
+        guard hay.count >= pin.count else { return false }
+        // UTF-8 starts every character on a byte no other position can
+        // hold, so a match of bytes is a match of whole characters, as a
+        // match of UTF-16 units is.
+        for start in 0...(hay.count - pin.count) where hay[start] == first {
+            if hay[start..<(start + pin.count)].elementsEqual(pin) { return true }
+        }
+        return false
     }
 
     // MARK: The final sigma
