@@ -83,6 +83,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/trackers-leaves.mjs` | `js-leaves-*.json`: what the web's `connection.js`, `trackers.js`, `folders.js`, `quicklog.js`, `guardrails.js`, `entryActions.js`, `youNotifications.js`, `firstRunProfile.js` (its pure half), `emojis.js` and `landingSample.js` answer: the leaves of 05 (05 §4.2 step 1). Connections and the landing's week in two time zones |
 | `trackerkit-data/trackers-catalogues.mjs` | `js-catalogues-*.json`: what the web's `constants/onboardingPresets.js`, `presetShape.js`, `emojiSearch.js`, `trackerGlyph.js` and `firstRunIdeas.js` answer: the catalogues of 05 (05 §4.2 step 2), with the trackers of the preview fixtures by the glyph each wears |
 | `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
+| `trackerkit-data/checkin.mjs` | `js-checkin-*.json`: what the web's `checkin.js` and `checkinFlowMerge.js` answer: the model's helpers, the slots, states, catch-up, hero and start of drawn check-ins, devices, records and moments, the streak, the queue and the occurrence merge; the states and streaks again in America/Santiago, where midnight is skipped and repeated |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 
@@ -217,6 +218,21 @@ unit of `goalMeasure` are read beside the goal words, since `GoalText` ports
 them (04 §2.10.5). It exports its `builders`, each taking a `scale`, for a
 comparison too large to commit (`Fixtures/README.md`); the en-GB words are
 built with `LC_ALL=en_GB.UTF-8`.
+
+`checkin.mjs` stops when `checkin.js` or `checkinFlowMerge.js` exports a
+name it does not read, and on a timestamp only V8's older parser reads
+(`JSDate.parse` takes the ISO forms alone). It never reads the clock: every
+moment is a day and a clock in the file's zone, drawn near the boundaries
+the model has (a slot's time, the catch-up's noon, midnight, a started
+occurrence's hour of grace). It checks in the JS what a slot holds
+by construction (its check-in, kind and rkey) and leaves it out of the
+rows, and writes a record a slot holds as its place in the list the case
+was handed, since the JS hands back the very object. It keeps the two
+spellings of é out of the keys of one entries table, since a Swift
+dictionary takes them for one key. It exports
+`build(name, { load, fail, times, seed })` and `zoneOf(name)` for a
+comparison too large to commit (`JSCheckinFixture.swift` says how the suites
+read one); run each file's build with `TZ` set to its zone.
 
 `shell.mjs` reads three things Node cannot import, from their text.
 `BootScreen.jsx#shapeOf` (private, in a JSX file) is evaluated unchanged

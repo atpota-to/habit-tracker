@@ -4600,13 +4600,13 @@ public struct CheckinModel: Sendable {
     public func hhmm(_ d: Date?) -> String?
     // schedules, ids, device fields
     public static func withoutDeviceFields(_ obj: JSONValue?) -> JSONObject
-    public static func isValidCheckinId(_ id: String?) -> Bool
+    public static func isValidCheckinId(_ id: String?) -> Bool         // 00 §5: the free isValidCheckinId(_:) of Util/RecordKeys.swift
     public static func normalizeSchedule(_ s: CheckinSchedule?) -> NormalizedSchedule
     public func runsOn(_ c: CheckinDef, _ day: String) -> Bool
-    public static func isPaused(_ c: CheckinDef?, now: Date?, pausedUntil: String?) -> Bool
+    public func isPaused(_ c: CheckinDef?, now: Date?, pausedUntil: String? = nil) -> Bool   // Date.parse of pausedUntil reads the zone
     public static func randomMinutes(id: String, date: String, count: Int?, window: CheckinWindow?) -> [Int]
     // records
-    public static func occurrenceRkey(_ id: String?, _ date: String?, _ n: Int?) -> String?
+    public static func occurrenceRkey(_ id: String?, _ date: String?, _ n: Int?) -> String?   // 00 §5: the free occurrenceRkey(checkinId:date:n:)
     public static func parseOccurrenceRkey(_ rkey: String?) -> (id: String, date: String, n: Int)?
     public func readOccurrence(_ r: OccurrenceRecord?) -> ReadOccurrence?
     public func nextOccurrenceN(_ records: [OccurrenceRecord], checkinId: String, date: String) -> Int?
@@ -4733,7 +4733,7 @@ public struct CheckinFlow: Sendable {
 // Util/Checkin/CheckinFlowMerge.swift
 public enum OccurrenceMerge {
     public static let maxList = 64
-    public static func merge(local: JSONObject?, server: JSONObject?, base: JSONObject?) -> JSONObject?
+    public static func merge(local: JSONObject?, server: JSONObject?, base: JSONObject?, cal: JSCalendar) -> JSONObject?
     public static func same(_ a: JSONObject?, _ b: JSONObject?) -> Bool
 }
 ```
@@ -6172,3 +6172,5 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-23, §0 fact 15 (unit 2b fixer round 1): "a `now:` parameter with a default of `Date()`" and "`calendar: JSCalendar`" contradicted 00 C-31 and the code (no function of this spec defaults `now`, and the parameter is `cal:`). §3.4's listing was corrected when the unit was built; the fact it came from was not.
 - 2026-11-23, §1.10, §3.1 and §3.4 (unit 2b fixer round 1): `dailyCountEntries`, the old name of `dailyItemCounts`, has no caller in `src`, `backend`, `api`, `mcp` or `scripts` and is not ported (`analytics.mjs` stops if the alias ever stops being `dailyItemCounts`); the inventory listed it and the listing left it out without saying so. §3.1's row for `Rollup.swift` named a `RollupParser` type that does not exist: the parser is `Rollup.parse`, beside `eval` and `vars`.
 - 2026-11-23, §2.6.9, §2.15, §3.5 and §3.8 (`GoalStatus`, `TargetPace`, `ProjectPaceResult`, unit 2b fixer round 1): said which figures can be NaN and from which inputs, and the three types write `==` and `hash(into:)` out with NaN equal to NaN. With the synthesized ones a status or a pace holding NaN was not equal to itself (`s == s` false, `Set([s, s]).count` 2), which nothing on Linux observes and a SwiftUI `onChange(of:)` or `animation(value:)` would on every pass. `jsInt(saturating:)` (00 §3.10) is the reader for an `Int` of such a figure, since `Int(_:)` traps on NaN and on an infinity.
+- 2026-11-23, §3.11 (`CheckinModel.isPaused`, unit 2f): an instance method with `pausedUntil` defaulting to nil, was static. `Date.parse` reads a `pausedUntil` with no offset as local time, so the model's zone is needed, as it was for `GoalText.runOut`.
+- 2026-11-23, §3.11 (`OccurrenceMerge.merge`, unit 2f): takes `cal: JSCalendar`. `earliest` compares `startedAt`, `createdAt` and `finishedAt` through `Date.parse`, which reads a timestamp with no offset in the zone; 00 C-31 rules out reading the device's. The listing's `occurrenceRkey` and `isValidCheckinId` lines now say they are 00 §5's free functions.
