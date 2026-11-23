@@ -3042,7 +3042,12 @@ read the real clock, so the streak badges depended on when it ran); Swift's
 `deriveStats(_:now:)` already takes it, from the store's clock (13's
 `LevelingModel` passes its minute, as `useLeveling` does). XP never depends
 on the clock (streaks feed badges only). The `days` set uses the raw
-`v.date` string (no validation). `seenManual`/`seenAuto` are per tracker.
+`v.date` value (no validation): any truthy value is a day, a string by its
+code units, a number by its value, and a list or an object once for each
+entry that holds one (Swift keeps this: XP parity). `backfill`, `auto`, a
+step's `done` and `trackerUri` are read by truthiness. Where the JS throws
+(a project whose `milestones` is truthy and no list, a `null` among them)
+Swift passes the item over. `seenManual`/`seenAuto` are per tracker.
 The SQL view (`sql/017`, re-created in `018`, `019`, `022`, `023`)
 implements the same de-duplication; the AppView XP is authoritative when
 online (`02-store.md`), this is the offline fallback.
@@ -3337,6 +3342,59 @@ export const SELECT_AT = 12
   (oldest written first); `{ date: null, rows: [] }` when none.
 - `tableLayout(fields, measure)`: `namer`, `cols` = fields other than the
   namer, `asTable = cols.length > 0 && cols.length + (measure ? 1 : 0) <= 4`.
+
+What the bullets above leave out, measured with Node (unit 2c):
+
+- `serializeFields` writes `type: f.type || 'number'` and then adds a
+  number's `unit` and `scale` by the row's own `f.type`, so a row with no
+  type is written `{ key, label, type: 'number' }` with no `scale`, and
+  `serializeFields(fieldsToRows(x))` gives that field a `scale: 0` it did
+  not have.
+- `detailOf` does not cut the scale to a whole number: a scale of `1.5`
+  reads `step 0.03162277660168379`. (`serializeFields` floors it.)
+- `Number(null)` is 0: a draft row's `rating.min` of `null` is written
+  `min: 0`, where a missing one is 1, and `ratingOptions({ min: null })`
+  starts at 0. A fractional bound steps by one from it (`1.5`, `2.5`).
+- A row's cells are filed by key before they are read (`rowToDraft`,
+  `rowLine`), so of two cells with one key the later is the one read;
+  `measureValue`, `bestPerField` and `bestByName` walk the cells.
+- `rollupAstsFor` and `headlineMeasure` parse `String(expr || '')`: a
+  rollup with no `expr` does not parse.
+
+Where `DatasetSchema` is narrower than the JS, on purpose (none is met in a
+record this app writes):
+
+- A `key` is a string. A field, a rollup or a cell whose `key` is missing or
+  not a string has none: such a field reads no cell and such a cell is read
+  by no field. (The JS files a keyless cell under the property `undefined`
+  in some places and compares keys with `===` in others.)
+- A field key that names a member of `Object.prototype` (`constructor`) is
+  a key like any other. In the JS a row's cells sit in a plain object, so
+  `rowRollup` finds such a field "present" in every row and works the
+  rollup out with 0 for it; Swift answers nil for a row that lacks it.
+- An entry's `date` and `createdAt` are strings, a day key is exactly
+  `YYYY-MM-DD` (the date after a best is `Dates.shortDate`'s, which reads
+  no other text as a day, where V8's older parser reads `2026/10/18` and
+  `2026-1-5`), and a row's name in `bestByName` is a string (the JS throws
+  on any other truthy `text`). What is printed (`label`, `unit`, a cell's
+  `text` or `choice`) is the text JS prints for a truthy value.
+- `draftToFields` writes no cell for a typed figure that is not finite or
+  is past an `Int` once scaled (`Infinity`, `1e400`: the JS writes it, and
+  JSON spells it `null`), and none for a flag in a choice field (the JS
+  writes `choice: true`). `RowDraftValue` is text or a flag, so a draft
+  holds nothing else.
+- `rollupsToRows` reads a stored `scale` as `serializeRollups` would have
+  written it (`floor(Number(scale))`, nil when that is not finite), since
+  `RollupDraftRow.scale` is an `Int?` and the JS row keeps the raw value.
+  `serializeRollups(rollupsToRows(x))` is the JS's for every `x`.
+- `detailOf`'s step for a scale with a fraction is the platform's `pow`,
+  which can differ from V8's in the last digit (`0.0012589254117941675`
+  against `…73` for 2.9 on Linux). The editor only holds whole scales.
+- `serializeRollups` cuts a unit at 32 UTF-16 units and never inside a
+  surrogate pair (the JS keeps the lone half).
+- `weeklyVolume`'s figures can be NaN (an infinity among a row's values
+  meeting its opposite), as in the JS; `WeeklyVolume` and its `Row` write
+  `==` and `hash(into:)` out so that such a week is equal to itself.
 
 ### 2.18 `project.js`, `projectSteps.js`, `completions.js`
 
@@ -3682,6 +3740,17 @@ export const SPACE_PHOTOS = 'Photos can’t go in a private space yet.'
   `{ title: `Delete ${what}?`, text: `${photos} with it. This can’t be undone.` }`.
 - `savedWords(name, { edit })` = edit ? `Saved the entry` : `Added to ${name || 'the journal'}`.
 
+Where `Journal` is narrower than the JS (unit 2c; none is met in a record
+this app writes): an entry's `date` is a string, so an entry whose `date`
+is anything else has no day and is left out of the journal (the JS keeps a
+truthy one as a day of its own, headed `Invalid Date` unless its text is a
+day); a day key is exactly
+`YYYY-MM-DD` (a string that is no day is still a day of the journal, headed
+`Invalid Date`, as in the JS); and `createdAt` is a string where the time of
+day is read from it. `title`, `note`, `choice` and a photo's `alt` are the
+text JS prints for a truthy value, and `photosOf` keeps every object whose
+`image` is truthy, of whatever kind, as the JS does.
+
 ---
 
 ## 3. Swift mapping
@@ -3718,7 +3787,7 @@ swift-foundation on Linux).
 | `Util/Time/ClockMemory.swift` | `clock.js` | `ClockMemory` (over 02-store `KeyValueStore`), `Clocks` |
 | `Util/Time/TimeTracking.swift` | `timeTracking.js` | `TimeTracking`, `CategoryWeek`, `SessionRow`, `ClockModel`, `CategoryChoice`, `ConflictChoice`, `RemovedCategory` |
 | `Util/Time/TimeEntry.swift` | `timeEntry.js` | `TimeEntryForm`, `TimeEntrySeed`, `TypedSessionTimes` |
-| `Util/Dataset.swift` | `dataset.js` | `DatasetSchema`, `FieldDraftRow`, `RollupDraftRow`, `FieldTypeInfo`, `RowDraft`, `HeadlineMeasure`, `WeeklyVolume`, `TableLayout` |
+| `Util/Dataset.swift` | `dataset.js` | `DatasetSchema`, `FieldDraftRow`, `FieldDraftRating`, `RollupDraftRow`, `FieldTypeInfo`, `FieldRatingOption`, `ParsedRollup`, `RowDraft`, `RowDraftValue`, `MissingField`, `HeadlineMeasure`, `WeeklyVolume`, `DatasetSession`, `TableLayout` |
 | `Util/Project/Project.swift` | `project.js` | `ResolvedMilestone`, `ProjectModel`, `ProjectProgress`, `ProjectSpan` |
 | `Util/Project/ProjectSteps.swift` | `projectSteps.js` | `ProjectSteps`, `StepState`, `StepRow`, `StepsModel`, `LinkCandidate`, `StepDraft`, `StepLink` |
 | `Util/Completions.swift` | `completions.js` | `CompletionSnapshot`, `CompletionEvent`, `Completions` |
@@ -4158,13 +4227,13 @@ public enum LevelCurve {
     public static func cumulativeXp(forLevel level: Int) -> Int          // 50·L·(L-1), L = max(1, level)
     public static func level(forXp xp: Int) -> Int
     public static func progress(_ xp: Int) -> LevelProgress
-    public static let titles: [(minLevel: Int, name: String)]
+    public static let titles: [LevelTitle]                               // LevelTitle { minLevel, name }
     public static func title(forLevel level: Int) -> String
     public static func schemesUnlocked(from: Int, to: Int) -> [ColorSchemeDef]
     public static func titleUnlocked(from: Int, to: Int) -> String?
     public static func nextSchemeUnlock(after level: Int) -> ColorSchemeDef?
 }
-public enum LevelStat: String, Sendable { case entries, bestStreak, trackers, milestones, activeDays, challengesJoined, follows, dashboards, referrals }
+public enum LevelStat: String, Sendable, CaseIterable { case entries, bestStreak, trackers, milestones, activeDays, challengesJoined, follows, dashboards, referrals }
 public struct Badge: Sendable, Hashable, Identifiable { public let id: String, icon: String, name: String, desc: String; public let stat: LevelStat; public let atLeast: Int
     public func test(_ s: LevelStats) -> Bool }
 public struct LevelStats: Sendable, Hashable {
@@ -4184,6 +4253,7 @@ public struct LevelingSummary: Sendable, Hashable {
 }
 public struct Leveling: Sendable {
     public let cal: JSCalendar
+    public init(cal: JSCalendar)
     public static let badges: [Badge]                      // BADGES, in order
     public static let badgesById: [String: Badge]
     public func deriveStats(_ s: LevelingInput, now: Date) -> LevelStats
@@ -4194,7 +4264,8 @@ public struct Leveling: Sendable {
 
 // Util/Leveling/LevelText.swift
 public struct LevelWords: Sendable, Hashable { public var head: String, xp: String, toNext: String; public var pct: Int; public var into: Int, span: Int, left: Int
-    public static func make(level: Int, title: String?, into: Int?, span: Int?, locale: Locale) -> LevelWords }
+    public static func make(level: Int, title: String?, into: Int?, span: Int?, locale: Locale) -> LevelWords
+    public static func make(_ leveling: LevelingSummary, locale: Locale) -> LevelWords }      // the JS takes the summary
 
 // Model/Schemes.swift
 public struct ColorSchemeDef: Sendable, Hashable { public let id: PaletteScheme; public let label: String; public let unlockLevel: Int? }
@@ -4287,23 +4358,25 @@ public struct TimeEntryForm: Sendable {
 }
 
 // Util/Dataset.swift
-public struct FieldDraftRow: Sendable, Hashable {   // the StructuredFieldBuilder / gamePresets row; keys in this order
+public struct FieldDraftRow: Sendable, Hashable, Identifiable {   // the StructuredFieldBuilder / gamePresets row; keys in this order
     public var id: String; public var key: String; public var label: String; public var type: String; public var unit: String
     public var scale: JSONValue                       // the editor may hold "0" or 9; serialize clamps
     public var rating: (min: JSONValue, max: JSONValue, labels: [String])   // use a struct
     public var vocabulary: [String]; public var required: Bool
 }
-public struct RollupDraftRow: Sendable, Hashable { public var id: String; public var key: String; public var label: String; public var expr: String; public var unit: String?; public var scale: Int? }
+public struct RollupDraftRow: Sendable, Hashable, Identifiable { public var id: String; public var key: String; public var label: String; public var expr: String; public var unit: String?; public var scale: Int? }
 public typealias RowDraft = [String: RowDraftValue]
 public enum RowDraftValue: Sendable, Hashable { case text(String), flag(Bool) }
 public enum HeadlineMeasure: Sendable, Hashable {
     case rollup(key: String, label: String, unit: String, ast: RollupAST)
     case field(key: String, label: String, unit: String, scale: Int)
+    public var key: String { get }; public var label: String { get }; public var unit: String { get }
 }
 public struct WeeklyVolume: Sendable, Hashable { public var rows: [(date: String, value: Double, pct: Double)]; public var total: Double; public var prev: Double }
 public struct TableLayout: Sendable, Hashable { public var namer: FieldDef?; public var cols: [FieldDef]; public var asTable: Bool }
 public struct DatasetSchema: Sendable {
     public let cal: JSCalendar; public let locale: Locale; public let words: DateWords
+    public init(cal: JSCalendar, locale: Locale)
     public static let numericFieldTypes: [String] = ["number", "rating", "duration", "toggle"]
     public static let measureFieldTypes: [String] = ["number", "rating", "duration"]
     public static let fieldTypes: [(id: FieldType, label: String, note: String)]
@@ -4322,6 +4395,7 @@ public struct DatasetSchema: Sendable {
     public static func rowToDraft(_ fields: [FieldDef], entry: EntryRef?) -> RowDraft
     public static func draftToFields(_ fields: [FieldDef], draft: RowDraft) -> [FieldValue]
     public static func missingRequired(_ fields: [FieldDef], draft: RowDraft) -> [(key: String, label: String)]
+    public static func cell(_ field: FieldDef, in e: EntryRef?) -> FieldValue?   // the last cell of the field's key (byKey[fv.key] = fv)
     public func fieldDisplay(_ f: FieldDef, _ fv: FieldValue?) -> String
     public func fieldFigure(_ f: FieldDef, _ fv: FieldValue?) -> String
     public static func fieldHead(_ f: FieldDef) -> String
@@ -4343,7 +4417,12 @@ public struct DatasetSchema: Sendable {
 ```
 
 (Tuples are not `Hashable`; the builder replaces each tuple above with a small
-named struct. They are written as tuples here for brevity.)
+named struct. They are written as tuples here for brevity. Built as:
+`FieldDraftRating` (a row's `rating`), `FieldTypeInfo` (`fieldTypes`),
+`FieldRatingOption` (`ratingOptions`), `MissingField` (`missingRequired`),
+`ParsedRollup` (`rollupAsts`), `WeeklyVolume.Row` (`rows`) and
+`DatasetSession` (`lastSession`). `fieldKeys` and `fieldScales` keep the JS
+defaults, `[]` and `[:]`.)
 
 ```swift
 // Util/Project/Project.swift
@@ -4499,11 +4578,12 @@ public enum GamePresets {
 
 ```swift
 // Util/Journal.swift
-public struct JournalItem: Sendable, Hashable { public var id: String; public var rkey: String?; public var date: String; public var time: String; public var title: String; public var text: String; public var choice: String; public var photos: [EntryImage]; public var entry: EntryRef; public var name: String }
+public struct JournalItem: Sendable, Hashable, Identifiable { public var id: String; public var rkey: String?; public var date: String; public var time: String; public var title: String; public var text: String; public var choice: String; public var photos: [EntryImage]; public var entry: EntryRef; public var name: String }
 public struct JournalDay: Sendable, Hashable { public var date: String; public var heading: String; public var items: [JournalItem] }
 public struct JournalPage: Sendable, Hashable { public var days: [JournalDay]; public var shown: Int; public var total: Int; public var more: Bool }
 public struct Journal: Sendable {
     public let cal: JSCalendar; public let words: DateWords; public let dates: Dates
+    public init(cal: JSCalendar, locale: Locale)
     public static let limits = (title: 200, text: 3000, alt: 1000, choice: 100, photos: 4)
     public static let page = 25
     public static let spacePhotos = "Photos can\u{2019}t go in a private space yet."
@@ -4514,7 +4594,7 @@ public struct Journal: Sendable {
     public func journalItem(_ e: EntryRef, day: String) -> JournalItem
     public func journalDays(_ e: [EntryRef], now: Date, limit: Int? = nil) -> JournalPage
     public static func photoLabel(_ i: Int, _ n: Int) -> String
-    public static func photoName(_ img: EntryImage, _ i: Int, _ n: Int) -> String
+    public static func photoName(_ img: EntryImage?, _ i: Int, _ n: Int) -> String
     public static func stepPhoto(_ i: Int, _ n: Int, _ dir: Int) -> Int
     public static func keptPhotos(_ e: EntryRef, removed: Set<Int>) -> [EntryImage]
     public static func photoRoom(_ kept: [EntryImage]) -> Int
@@ -4522,6 +4602,7 @@ public struct Journal: Sendable {
     public static func composerBlocker(kind: String, text: String, choice: String) -> String
     public static func choiceOptions(_ vocabulary: [String], current: String) -> [String]
     public static func deleteEntryWords(title: String, photoCount: Int) -> (title: String, text: String)
+    public static func deleteEntryWords(_ item: JournalItem) -> (title: String, text: String)
     public static func savedWords(_ name: String?, edit: Bool = false) -> String
 }
 ```
@@ -6172,3 +6253,10 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-23, §0 fact 15 (unit 2b fixer round 1): "a `now:` parameter with a default of `Date()`" and "`calendar: JSCalendar`" contradicted 00 C-31 and the code (no function of this spec defaults `now`, and the parameter is `cal:`). §3.4's listing was corrected when the unit was built; the fact it came from was not.
 - 2026-11-23, §1.10, §3.1 and §3.4 (unit 2b fixer round 1): `dailyCountEntries`, the old name of `dailyItemCounts`, has no caller in `src`, `backend`, `api`, `mcp` or `scripts` and is not ported (`analytics.mjs` stops if the alias ever stops being `dailyItemCounts`); the inventory listed it and the listing left it out without saying so. §3.1's row for `Rollup.swift` named a `RollupParser` type that does not exist: the parser is `Rollup.parse`, beside `eval` and `vars`.
 - 2026-11-23, §2.6.9, §2.15, §3.5 and §3.8 (`GoalStatus`, `TargetPace`, `ProjectPaceResult`, unit 2b fixer round 1): said which figures can be NaN and from which inputs, and the three types write `==` and `hash(into:)` out with NaN equal to NaN. With the synthesized ones a status or a pace holding NaN was not equal to itself (`s == s` false, `Set([s, s]).count` 2), which nothing on Linux observes and a SwiftUI `onChange(of:)` or `animation(value:)` would on every pass. `jsInt(saturating:)` (00 §3.10) is the reader for an `Int` of such a figure, since `Int(_:)` traps on NaN and on an infinity.
+- 2026-11-23, §3.7 (`LevelCurve`, `Leveling`, `LevelStats`, `LevelingInput`, `LevelingSummary`, `Badge`, `XPSource`, `LevelProgress`, unit 2c): `titles` is `[LevelTitle]`, the type §3.1 names (the listing had a tuple, which is not `Hashable`); `Leveling` gets `init(cal:)`, and every value type the `public init` 00 §3 asks of a type another module makes (`LevelStats` and `LevelingInput` default every count to 0, as the JS's `state = {}` does); `LevelStat` is `CaseIterable`. XP is an `Int` where the JS has a double: the two agree up to 2^53, and past it nothing traps (`cumulativeXp(forLevel:)` and `computeXp` stop at `Int.max`; an `Int` of XP reaches level 429,496,730).
+- 2026-11-23, §3.7 (`LevelWords`, unit 2c): a second `make(_:locale:)` takes a `LevelingSummary`, since the JS takes the summary itself (`levelWords(levelingFromXp(xp))`, 06 §2.5) and every caller would otherwise unpack it.
+- 2026-11-23, §2.14.4 (unit 2c): said what a member of `days` is (any truthy `date`, as a JS `Set` holds it), which keys are read by truthiness, and that Swift passes over what the JS throws on. The section said "the raw `v.date` string".
+- 2026-11-23, §5.13 (unit 2c): two rows have no Swift form and are not in `LevelingTests`: `levelForXp('junk')` (the parameter is an `Int`, §2.14.2) and `deriveLeveling` with `now: Invalid Date` (a `Date` is always a moment, and the caller always hands one over, 00 C-31). The suite says so where each would stand.
+- 2026-11-23, §3.8 (`DatasetSchema`, unit 2c): `init(cal:locale:)` added; the tuples are the named structs the note under the listing now lists; `fieldKeys` and `fieldScales` keep the JS defaults; `FieldDraftRow`, `RollupDraftRow`, `FieldTypeInfo` and `FieldRatingOption` are `Identifiable`; `HeadlineMeasure` has `key`, `label` and `unit` readers, which both of its cases hold; `lastSession` answers a `DatasetSession`. Added `static func cell(_:in:)`: a row's cell for a field, the last of its key, as `dataset.js` files a row's cells before it prints one and as `checkinFlow.js` and `trackerPage.js` do (`byKey[fv.key] = fv`), so their ports have one reader. §3.1's row for the file lists every type it holds.
+- 2026-11-23, §2.17 (unit 2c): added what the JS does that the bullets left out (a row with no type is written `number` with no `scale`; `detailOf` does not floor the scale; a `null` rating bound is 0; of two cells with one key the later is read) and where `DatasetSchema` is narrower than the JS, each measured with Node. The section was silent on all of it.
+- 2026-11-23, §3.10 (`Journal`, unit 2c): `init(cal:locale:)` added; `JournalItem` is `Identifiable`; `entryName`, `journalItem`, `keptPhotos`, `imagesForEdit` and `composerBlocker` keep the JS defaults; `photoName` takes an `EntryImage?` (the JS reads `img?.alt`); `deleteEntryWords(_:)` of a `JournalItem` added beside the one the listing has, since 13 §2.6 calls it with the item. §2.20 says where `Journal` is narrower than the JS.
