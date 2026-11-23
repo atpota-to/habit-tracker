@@ -1311,6 +1311,14 @@ Things the research could not confirm without Xcode. Each spec's
     error words, which differ by OS and language and feed the sign-in
     words' rules (fixed English words now). The test doubles' self-tests
     report three expected "known issues".
+  - **2c** (K2.4). Leveling, datasets, the journal and games. `XPWeights`
+    is the one XP table, key for key with `leveling.js#XP` (the SQL view
+    `trackerapp_levels` mirrors the same weights, so a change to one is a
+    change to three), and the badges are data (a stat and a threshold)
+    that the referral ladder can read. The reviews found only gaps in the
+    tests: a journal name's vector was looser than the web's own bench,
+    and nothing pinned the yes/no reading of a scorecard cell (`>= 1`),
+    so two changed thresholds went unnoticed until the cases were added.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
