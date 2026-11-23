@@ -547,7 +547,12 @@ swallowed); then `_clearToken(did)`, `_clearProfile(did)`, null token/did/
 session/agent, `capabilities = { spaces: false }`, `offline = false`,
 `needsSignIn = false`, `signInReason = null`, `_emit()`. The full sign-out
 sequence (store resets, the running clock guard, reminder removal) is the
-store/screens spec's `AuthSession.logout()`; it calls this.
+store/screens spec's `AuthSession.logout()`; it calls this. The web then
+reloads to `/` (`useAuth.js#signOutEverywhere`), so the next page's client
+holds nothing, `authError` included. iOS: the local clears (`authError`
+and a check in flight too) and the yield come first, then the POST with
+the token it held, so nothing after the request's `await` touches the
+client.
 
 **`hadSession`** (`useAuth.js`): `localStorage['tracker-had-session'] === '1'`,
 written `'1'` after an authenticated initialize and removed otherwise; a
@@ -569,7 +574,18 @@ the write) and does not raise `needsSignIn`; a late success does not clear
 answers what the client stands at (`.signedOut` with no token, else
 `{ authenticated: true, session, offline }` as they are now) and touches
 nothing. The web applies each of them (a `revalidate()` that outlives a
-`signOut()` sets `needsSignIn` on a signed-out client).
+`signOut()` sets `needsSignIn` on a signed-out client). For the same
+reason `completeSignIn(callbackURL:)` first does what the page the web's
+sign-in comes back to does, which is a new client: nothing in memory
+(token, DID, session, capabilities `{ spaces: false }`, `authError`,
+`offline`, `needsSignIn`, `signInReason`, the check in flight), and no
+yield for it; step 2 then reads the trip and step 3 restores the saved
+session when the trip brings none. So a session that ended
+(`needsSignIn`) and is signed in again with a check that gets no answer
+is offline on the new token, not still asking for a sign-in. And a
+`revalidate()` check in flight is shared only by calls about the token it
+was sent with, and clears its place when it ends only if it still holds
+it.
 
 ### 2.3 The error model
 
@@ -2171,16 +2187,23 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
   failure; else `noteSuccess()` (clears `.reauth`; when offline, starts a
   detached `revalidate()`), return `data["data"] ?? .null`.
 - `uploadBlob`: `{ blob: bytes.base64EncodedString(), encoding: encoding ?? "application/octet-stream" }`.
-- `signOut`: best-effort POST `/oauth/logout`, then local clears and yield.
+- `signOut`: the local clears (with `authError`) and the yield, then the
+  best-effort POST `/oauth/logout` with the token it held (§2.2).
 - The 8 s timeout applies only to `/oauth/session`.
 - No nonce: `BFFClient` has no `_startSignIn`/`_claimSignIn`, no
   `tracker-backend-signin` key and no `SIGN_IN_WINDOW_MS` (§2.5).
-- Single-flight `revalidate`: store `Task<AuthStatus, Never>?`; callers await
-  the same task; clear it when done. The request is made when `revalidate()`
-  is called, with the token as it is then (the JS calls `fetch` in the same
-  tick), and sent by the task.
+- Single-flight `revalidate`: store the `Task<AuthStatus, Never>` with the
+  token it was sent with; callers about that token await the same task; it
+  clears its place when done, unless another check has taken it. The
+  request is made when `revalidate()` is called, with the token as it is
+  then (the JS calls `fetch` in the same tick), and sent by the task.
 - Every error a call throws is an `XRPCError`: a request with no answer is
-  `XRPCError(status: nil, code: nil, message: <the transport error's words>)`.
+  `XRPCError(status: nil, code: nil, message:)` with fixed English words,
+  `"The request timed out"` for `URLError(.timedOut)` and `"fetch failed"`
+  (Node's) for any other, never the error's `localizedDescription`, whose
+  words differ between Linux and Apple's platforms and follow the device's
+  language. 11 §11.1 words a failed sign-in from it, and both read as the
+  host not answering there.
 - `completeSignIn(callbackURL:)` reads the trip only off the configured
   callback: when everything before the URL's query is not
   `config.oauthCallbackURL` (ASCII letters compared without case), nothing
@@ -2335,7 +2358,9 @@ public struct SpaceMember: Sendable, Hashable, Codable { public var did: String;
 
 Test double: `FakeRepoAgent` (`Tests/TrackerKitTests/Support/`): repos kept in
 memory by (space, repo, collection), listed newest first a page at a time
-with cursors, spaces with their members, uploads, a log of every call, and a
+with cursors (a page goes on with the rkeys below its cursor, by their
+bytes, as the reference PDS lists, so a record deleted between two pages
+stops nothing), spaces with their members, uploads, a log of every call, and a
 script (`failNext`, `fail`/`heal`, `answerNext`, `hold` at a `MockGate`).
 Its header lists the methods it models; any other needs an answer scripted.
 
@@ -2879,8 +2904,11 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
 17. `proxyCall` 502 with an HTML body → `XRPCError(502, nil, "Proxy call failed (502)")`.
 18. `proxyCall` 200 `{ success: false, error: "x" }` → throws `XRPCError(200, nil, "x")`.
 19. `proxyCall` with no token → `XRPCError.notAuthenticated` (status nil), no request.
-20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; then token, pointer and profile cache removed, session nil, capabilities `{ spaces: false }`, all flags false, one yield. A thrown logout request still clears everything.
+20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; token, pointer and profile cache removed, session nil, capabilities `{ spaces: false }`, all flags false, `authError` nil, one yield. A thrown logout request still clears everything.
 21. `resolveAuthURL` with `Accept: application/json` → `200 { authUrl }` → that URL; `400 { error: "Invalid redirect_uri. Must be an allowed frontend URL." }` → throws with that message (native redirect missing from `NATIVE_REDIRECT_URIS`).
+22. `needsSignIn`/`.expired` after a proxy 401, then `completeSignIn(…?session=fresh&did=did:plc:x)` whose check throws or answers 503 → `{ authenticated: true, offline: true }`, `needsSignIn == false`, `signInReason == nil`, token `fresh`; no yield.
+23. `signOut()` whose logout request is held, and a `completeSignIn` that ends meanwhile → the new session's token, pointer and profile cache stay; the one yield is the sign-out's.
+24. A request with no answer: `URLError(.timedOut)` → `XRPCError(nil, nil, "The request timed out")`; any other thrown error → `XRPCError(nil, nil, "fetch failed")`.
 
 ### 5.3 Store contract (`RetryableTests`, shared with 02-store)
 
@@ -3446,3 +3474,8 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-23, §2.5 item 3, §3.4 (unit 3a; added): `completeSignIn(callbackURL:)` reads the trip only off the configured callback address (everything before the query equal to `config.oauthCallbackURL`, ASCII letters without case). The structural rule stays (only the sheet's completion calls it); this makes the function itself refuse a universal link or another scheme carrying `?session=&did=`, the way the web refuses a return without its nonce, and is the client's half of §5.16's design check. It reads no `error` off such an address either. Item 3 said "steps 2–9"; step 1 (no backend) applies first, as in the JS.
 - 2026-11-23, §3.4 (unit 3a): the actor's block gains `config` (`AuthSession` has no other way to the callback scheme), `proxyCallData` (00 C-33, which 00 §3.6 added and this block lacked) and the words `resolveAuthURL` throws with when the answer has none (`Sign-in could not be started (<status>)`; no JS has this call). The notes name `FormURLEncoding.query(items:)` and `AppConfig.backendEndpoint` where they named the removed `JSEncoding`, and say what the spec left open: every thrown error is an `XRPCError` (a request with no answer has no status), the stream has one reader and ends with the client, `revalidate()`'s request is made at the call, and replies are parsed off the actor.
 - 2026-11-23, §3.1, §3.5 (unit 3a): `RepoAgent` has four primitives (`queryOrdered`, 00 §3.6). `AtprotoOutputs.swift` holds what §3.5 declares (§3.1 listed `DescribeRepoOutput`, `ListSpacesOutput` and `ListMembersOutput`, which §3.5's calls do not return: they answer `[String]?` and two tuples) and `SpaceMember`. The outputs are `Hashable`, have public initializers, and are read key by key as the services read `res?.data` (a synthesized decode would fail a whole page on one odd row): text keys the JS reads with `||` are nil when empty, and a listed row with no `uri`, a space row with no `rkey` and a member with no `did` are left out (the JS would throw on the first and write "undefined" into an address for the second). `describeRepo` answers nil only when the reply lists no `collections` at all. `listSpaces` sends `type` only when it is not empty (`...(type ? { type } : {})`).
+- 2026-11-23, §2.2 (the iOS-only paragraph and `signOut()`), §3.4, §5.2 rows 20 and 22 (unit 3a fixer round 1): `completeSignIn(callbackURL:)` starts from what a new `BackendOAuthClient` holds before it reads the trip, and `signOut()` clears `authError` too. On the web a sign-in comes back to a page load and a sign-out reloads to `/` (`useAuth.js`), so neither keeps anything of the session before; the port kept `needsSignIn`, `signInReason`, `offline`, the capabilities and `authError`, so a session that ended and was signed in again with a check that got no answer (offline, the 8 s limit, a 503) still asked for a sign-in on the new token. `bff.mjs` now runs a `callback` step, and the steps after a `signOut`, on a new client over the same storage (it had run both on one, which pinned the carry-over), with five listed scenarios for it; a run of 2,522 scenarios (11,184 steps, 815 returns, 836 sign-outs; seed 4242, 40 times the draws) agrees step by step.
+- 2026-11-23, §2.2 `signOut()`, §3.4, §5.2 row 23 (unit 3a fixer round 1): `signOut()` forgets the session and yields before it sends the logout, where the web sends first. Run against the port: a sign-in that ended while the logout request was out was wiped when the request came back (the token in memory, the active pointer, now the new account's, and a signed-out yield), and the next launch was signed out too. The logout carries the token the client held when it was called.
+- 2026-11-23, §2.2, §3.4 single-flight (unit 3a fixer round 1): a `revalidate()` check in flight is shared only by calls about the token it was sent with, and an ending check clears its place only if it still holds it. A new token's call had been handed the old token's check, which answers what the client stands at and never asks about the new token; and once `completeSignIn` starts afresh, an old check ending would have cleared the new one's place.
+- 2026-11-23, §3.4, §5.2 row 24 (unit 3a fixer round 1): a request with no answer is worded `"The request timed out"` (`URLError(.timedOut)`) or `"fetch failed"` (anything else), where §3.4 said "the transport error's words". `localizedDescription` differs between Linux (`The operation could not be completed. (NSURLErrorDomain error -1001.)`, which `AuthWords.signInErrorWords` reads as the generic sentence) and Apple's English (`The request timed out.`, read as the host not answering), and follows the device's language. Both fixed words read as the host not answering (11 §11.1); "fetch failed" is Node's, which `js-bff-client.json` now records for each such row and the differential compares.
+- 2026-11-23, §3.5 `FakeRepoAgent` (unit 3a fixer round 1): its repo listings go on with the rkeys below the cursor, by their bytes (the reference PDS's `rkey < cursor`, `scripts/preview/socialNet.mjs#listRecords`), where it looked for the record the cursor named and listed nothing when that record had gone, as a drain beside a load can make it. The spaces and the members are listed in the order they were made and keep the exact match.
