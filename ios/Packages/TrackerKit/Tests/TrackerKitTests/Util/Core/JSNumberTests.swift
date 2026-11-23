@@ -3,7 +3,8 @@ import Testing
 import TrackerKit
 
 /// 01 §6.5 (and the `jsRound` rows of §6.4), then every row of
-/// `js-core-number.json`.
+/// `js-core-number.json`; `jsMathMax` and `jsMathMin` against the
+/// `mathMaxMin` rows of `js-design-step.json`.
 @Suite struct JSNumberTests {
     @Test func jsNumberStringVectors() {
         let rows: [(Double, String)] = [
@@ -56,6 +57,24 @@ import TrackerKit
         #expect(jsRound(72.35 * 10) == 724)
     }
 
+    @Test func mathMaxAndMinVectors() {
+        #expect(jsMathMax(1, 2) == 2)
+        #expect(jsMathMin(1, 2) == 1)
+        // A NaN on either side is NaN, where Swift's max and min return
+        // their first argument (max(2, .nan) is 2).
+        #expect(jsMathMax(.nan, 2).isNaN)
+        #expect(jsMathMax(2, .nan).isNaN)
+        #expect(jsMathMin(.nan, 2).isNaN)
+        #expect(jsMathMin(2, .nan).isNaN)
+        // +0 is above -0, whichever comes first.
+        #expect(jsMathMax(-0.0, 0.0).sign == .plus)
+        #expect(jsMathMax(0.0, -0.0).sign == .plus)
+        #expect(jsMathMin(-0.0, 0.0).sign == .minus)
+        #expect(jsMathMin(0.0, -0.0).sign == .minus)
+        #expect(jsMathMax(-.infinity, .infinity) == .infinity)
+        #expect(jsMathMin(-.infinity, .infinity) == -.infinity)
+    }
+
     // MARK: Against JS
 
     private struct Fixture: Decodable {
@@ -99,5 +118,28 @@ import TrackerKit
             rows.check(jsToFixed(x, row.d), row.s, "(\(x)).toFixed(\(row.d))")
         }
         rows.report("jsToFixed")
+    }
+
+    /// `mathMaxMin` of `js-design-step.json` (`design-pure.mjs`, unit 2p,
+    /// which the two were written for): `Math.max(a, b)` and `Math.min(a, b)`
+    /// of every pair of a list of zeros, infinities, NaN and plain numbers.
+    private struct MaxMinFixture: Decodable {
+        var mathMaxMin: [Row]
+        struct Row: Decodable { var a: String; var b: String; var max: String; var min: String }
+    }
+
+    @Test func mathMaxAndMinMatchJS() throws {
+        let fixture: MaxMinFixture = try JSCoreFixture.load("js-design-step")
+        var rows = Mismatches()
+        // Bit for bit, so -0 and NaN count; every NaN is one NaN.
+        func bits(_ x: Double) -> String { x.isNaN ? "NaN" : String(x.bitPattern, radix: 16) }
+        for row in fixture.mathMaxMin {
+            let a = try JSCoreFixture.double(row.a)
+            let b = try JSCoreFixture.double(row.b)
+            rows.check(bits(jsMathMax(a, b)), bits(try JSCoreFixture.double(row.max)), "Math.max(\(a), \(b))")
+            rows.check(bits(jsMathMin(a, b)), bits(try JSCoreFixture.double(row.min)), "Math.min(\(a), \(b))")
+        }
+        #expect(fixture.mathMaxMin.count >= 100)
+        rows.report("jsMathMax and jsMathMin")
     }
 }

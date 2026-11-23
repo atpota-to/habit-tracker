@@ -804,6 +804,13 @@ public final class UserDefaultsKeyValueStore: KeyValueStore, @unchecked Sendable
 public final class MemoryKeyValueStore: KeyValueStore { public init() }   // Mutex-backed; tests and previews
 ```
 
+A key is its code units, as localStorage and `UserDefaults` hold one. Neither
+store compares keys with `String`'s `==` or `hasPrefix`, which go by canonical
+equivalence and by `Character`: to them the Kelvin sign is `K`, a composed é
+is `e` + U+0301, and CR is no prefix of CR LF. `MemoryKeyValueStore` keys its
+dictionary by the key's UTF-8 bytes, and `removeAll(withPrefix:)` in both
+stores tests `key.utf8.starts(with: prefix.utf8)`.
+
 Keys are the web's localStorage keys verbatim (02 §3.6, 03 `HostSettings`,
 04 `ClockMemory` `tracker-last-clock`, 11 `ui-theme`, `tracker-keyboard-shortcuts`,
 03 `tracker-had-session`, `tracker-spaces-support`, `tracker-pending-ref`).
@@ -844,6 +851,8 @@ public enum JSDate { public static func parse(_ s: String?, cal: JSCalendar) -> 
 
 // Util/Core/JSNumber.swift (owner 01; was Util/JSNumber.swift)
 public func jsRound(_ x: Double) -> Double                   // Math.round: ties toward +∞
+public func jsMathMax(_ a: Double, _ b: Double) -> Double    // ADDED: Math.max of two: NaN if either is, +0 over -0
+public func jsMathMin(_ a: Double, _ b: Double) -> Double    // ADDED: Math.min of two: NaN if either is, -0 under +0
 public func jsNumberString(_ x: Double) -> String            // Number#toString
 public func jsToFixed(_ x: Double, _ digits: Int) -> String  // Number#toFixed on the exact binary value
 
@@ -868,6 +877,8 @@ public enum JSText {
     public static func graphemes(_ s: String) -> [Substring]       // ADDED: trackerDraft.graphemesOf, as Intl.Segmenter cuts (a Character,
                                                                    // plus Unicode's conjunct rule for the scripts Swift lacks it for)
     public static func clampText(_ s: String, graphemes: Int, bytes: Int = .max) -> String   // trackerDraft.clampText (05)
+    public static func lowercased(_ s: String) -> String           // ADDED: String#toLowerCase: each code point's mapping, and a capital
+                                                                   // sigma that ends a word as "ς" (Swift's lowercased() writes "σ")
     public static func utf8Equal(_ a: String, _ b: String) -> Bool // JS === on strings (code units), for dedupe/identity
 }
 
@@ -1326,7 +1337,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 |---|---|---|---|
 | `Util/Core/JSCalendar.swift` | `JSCalendar`, `JSDateParts` | 04 | |
 | `Util/Core/JSDate.swift` | `LocalDay`, `ISOTime`, `JSDate` | 01 | 01 `Util/LocalDay.swift`; 02 `Util/ISOTime.swift`; 20 `LocalDay` |
-| `Util/Core/JSNumber.swift` | `jsRound`, `jsNumberString`, `jsToFixed` | 01 | 01 `Util/JSNumber.swift` |
+| `Util/Core/JSNumber.swift` | `jsRound`, `jsMathMax`, `jsMathMin`, `jsNumberString`, `jsToFixed` | 01 | 01 `Util/JSNumber.swift` |
 | `Util/Core/JSCoercion.swift` | `jsTruthy`, `jsNumber`, `jsString` | 01 | 01 `Model/JSON/JSONCoercion.swift`; 06 `JSText.string` |
 | `Util/Core/JSText.swift` | `JSText` | 06 | 01 `Util/JSString.swift`; 02/03 `jsTrim`; 05 `Drafts.clampText` |
 | `Util/Core/JSCollation.swift` | `jsLocaleCompare` | 01 | 01 `Util/JSCollation.swift`; 03 `compare(_:locale:)` |
@@ -1918,6 +1929,7 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 | 13 | `SocialCaches.blockedBy` | `SocialCaches.blockEdges` |
 | 13 | `YouFollowsModel`, `AgentSheetModel` | `YouFollowsViewModel`, `AgentSheetViewModel` |
 | 03 | `ReadFailed` (the `onError:` closure type) | `ReadErrorHandler` (`ReadFailed` is 13's view) |
+| 06 | `ReferralService.tiers`, `tiers: [(min: Int, name: String)]` (`Referrals.referralSteps`, `invitesModel`); `referralPerks(c)`, `referralTier(n)` | `ReferralLadder.tiers`, `tiers: [ReferralTier]`; `ReferralLadder.perks(_:)`, `ReferralLadder.tier(_:)` (03 §3.8: the pure ladder is an enum of its own; `ReferralService` is the struct with the AppView reads) |
 
 ---
 
@@ -2116,6 +2128,14 @@ Apply mechanically; a name not listed keeps its spec's spelling.
     `TrackerJSON.maxDepth` (§3.1), which holds for a value read from text; a
     test of one runs it on such a thread (`onThread(stackKilobytes:)` in
     `Tests/TrackerKitTests/Model/SmallStack.swift`).
+44. Swift's `max` and `min` are not `Math.max` and `Math.min`: with a NaN on
+    either side they return their first argument (`max(2, .nan)` is 2), and
+    `max(0, -0)` is -0. Where the JS's value can be NaN or -0: `jsMathMax`,
+    `jsMathMin` (10 §13).
+45. `String.lowercased()` writes every capital sigma as "σ"; JS
+    `toLowerCase()` writes one that ends a word as "ς" ("ΟΔΟΣ" is "οδος").
+    Where the JS lowers text a person typed before comparing or searching it:
+    `JSText.lowercased` (10 §13).
 
 ---
 
@@ -2711,3 +2731,6 @@ reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
 - 2026-11-23, §4.1 and §4.6 (unit 2p): the `DesignTokens/` rows name the types as built. `A11yText.swift` also holds `DesignStrings` (10 §13 names it beside `A11yText` and no row gave it a file), `LedgerWords` and `LedgerCellContent`; `ChartGeometry.swift` also holds `ChartPoint`, `MiniBarsColumn`, `MiniBarsPending`, `MonthDayState`, `ProgressSegmentState`, `BoardPlacement` and `DayBoxState`. `DesignMetrics` groups its numbers under `Radii`, `Spacing`, `Sizes`, `Layers`, `Durations` and `MotionCurve`, because `Radius`, `Space` and `Size` are the app's types (C-25). §4.6's `Design/` row gains `DesignMetricsTests` for `DesignMetrics.swift`, which had no suite named.
 - 2026-11-23, §5 (unit 2p): two rows for 10. The Ledger primitive's cell enum, which 10 §9.9 calls `LedgerCell` and puts in the app, is TrackerKit's `LedgerCellContent`: 10 §13's `ledgerRowText(cells:)` has to read it from TrackerKit, and 05's `Kept.swift` already owns the name `LedgerCell` there, which an app type may not shadow (C-25). `DayBoxState` is declared in TrackerKit for the same reason (`DayBoxesCounts`, `dayBoxesText`), so the app's DayBoxes declares none.
 - 2026-11-23, §4.1 and §4.6 (unit 2b): the rows of `Util/Metrics.swift` and `Util/Analytics/*.swift` name every public type the files declare, so the shadow check of C-25 can be read against them. `Metrics.swift` also holds three internal helpers the metric and chart ports share and the goal engine can use: `MetricMath` (`Number(x) || 0`, JS's `>=` on strings and on record values, `===`), `JSStringMap` (a JS `Map` keyed by strings: insertion order, keys told apart by code unit) and an extension of `JSCalendar` (`settingDayOrInvalid(of:_:)`, `dayKeyOrInvalid(_:)`: `setDate` where the JS is left with an Invalid Date, which `addingDays` clips). `Tests/TrackerKitTests/Util/Analytics/` gains `JSAnalyticsFixture.swift`, a helper and not a suite (reads the `js-analytics-*.json` fixtures of `ios/Tools/trackerkit-data/analytics.mjs`).
+- 2026-11-23, §3.10, §4.1 and §6.4 (unit 2p fixer round 1): three names are added to `Util/Core`. `jsMathMax(_:_:)` and `jsMathMin(_:_:)` are `Math.max` and `Math.min` of two numbers (NaN if either is NaN, +0 over -0), which `StepValue.round` and `ChartGeometry` hold a value with; unit 2p had left them at the foot of `StepValue.swift` under a `MOVE(K1.1)` marker, and K1.1 had already landed, so they are moved into `JSNumber.swift`, public, with their cases in `JSNumberTests`. `JSText.lowercased(_:)` is `String#toLowerCase()`: Swift's `lowercased()` maps code point by code point and writes every capital sigma as "σ", where JS writes one that ends a word as "ς" (Unicode's Final_Sigma, as ICU applies it: the nearest character before it that is not case-ignorable is a cased letter, and the nearest after it is not). Compared with Node 22 over every code point in seven places around a capital sigma and 400,000 seeded strings (8,184,448 strings): no difference; `lowercased()` alone differs on 2,274,223 of them. The rule reads two properties of the standard library's tables (cased, case-ignorable), and `JSTextTests` holds them to Node's for every code point, so a platform whose tables differ fails that test. Pitfalls 44 and 45 say when to use the three.
+- 2026-11-23, §3.9 (unit 2w fixer round 1): a key is its code units, and the section now says so. `MemoryKeyValueStore` keyed its dictionary by `String` and removed by `hasPrefix`, so it told keys apart as Swift does and not as localStorage and `UserDefaults` do: a value set under the Kelvin sign was found under `K`, a composed and a decomposed é were one key, and `removeAll(withPrefix: "\r")` left a key that begins CR LF. It now keys by the key's UTF-8 bytes and tests a prefix on them, which K3.3's `UserDefaultsKeyValueStore.removeAll(withPrefix:)` must do too. No key the app writes today is affected (each is a constant, or a constant and a DID); compared with a JS `Map` and `startsWith` over 9,000 seeded sequences of 40 calls on keys built from such characters: no difference (122 sequences differed before).
+- 2026-11-23, §5 (unit 2w fixer round 1): one row for 06. Its `Referrals` signatures default `tiers:` to `ReferralService.tiers` as `[(min: Int, name: String)]`; 03 §3.8, which owns the file, has the ladder as `ReferralLadder.tiers: [ReferralTier]` beside `ReferralLadder.perks` and `.tier`, and `ReferralService` is the struct K3.2 adds for the AppView reads. A default of one type does not convert to the other, so 06 §3.12 is corrected to 03's names.

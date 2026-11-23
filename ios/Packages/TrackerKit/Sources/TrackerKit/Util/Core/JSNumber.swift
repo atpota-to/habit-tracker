@@ -1,6 +1,6 @@
-// JS number semantics (00 §3.10, 01 §3.5 and §4.11): Math.round,
-// Number#toString and Number#toFixed, each computed on the exact binary
-// value with whole-number arithmetic, and the number a string spells
+// JS number semantics (00 §3.10, 01 §3.5 and §4.11): Math.round, Math.max
+// and Math.min; Number#toString and Number#toFixed, each computed on the exact
+// binary value with whole-number arithmetic; and the number a string spells
 // (`Number(text)`, for `jsNumber`), rounded from its exact decimal value.
 // Nothing here calls a formatter or a parser, so the answers are the same on
 // Linux and on Apple platforms.
@@ -19,6 +19,25 @@ public func jsRound(_ x: Double) -> Double {
     let rounded = x - floor >= 0.5 ? floor + 1 : floor
     if rounded == 0, x.sign == .minus { return -0.0 }
     return rounded
+}
+
+/// JS `Math.max(a, b)`: NaN when either is NaN, and +0 over -0.
+///
+/// Swift's `max(_:_:)` is not this: with a NaN on either side it returns its
+/// first argument (`max(2, .nan)` is 2 and `max(.nan, 2)` is NaN), and of
+/// two zeros its second (`max(0, -0)` is -0).
+public func jsMathMax(_ a: Double, _ b: Double) -> Double {
+    if a.isNaN || b.isNaN { return .nan }
+    if a == b { return a.sign == .minus ? b : a }
+    return a > b ? a : b
+}
+
+/// JS `Math.min(a, b)`: NaN when either is NaN, and -0 under +0. Swift's
+/// `min(_:_:)` returns its first argument for a NaN and for two zeros.
+public func jsMathMin(_ a: Double, _ b: Double) -> Double {
+    if a.isNaN || b.isNaN { return .nan }
+    if a == b { return a.sign == .minus ? a : b }
+    return a < b ? a : b
 }
 
 /// JS `Number#toString()` (ECMA-262 Number::toString, radix 10): `5` not

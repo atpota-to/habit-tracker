@@ -82,7 +82,12 @@ public struct AppLinks: Sendable, Hashable {
     /// - A `to` a browser reads as another site lands on `/` with nothing
     ///   of its own kept: `//host/x`, `/\host/x`, any run of `/` and `\`
     ///   before a host, a tab or a line break between two slashes. One that
-    ///   names this origin itself (`//app.test/x`) is the path on it.
+    ///   names this origin itself (`//app.test/x`) is the path on it. The
+    ///   origin is named when the host is its host as written, capitals and
+    ///   escapes aside. A host that only IDNA maps onto it (one that is not
+    ///   ASCII, such as the origin's in fullwidth letters, or the `xn--`
+    ///   spelling of an origin that is not ASCII) is another site here and
+    ///   lands on `/`, where the web page keeps its path (06 §2.21).
     /// - A `to` no browser can read (`//`, a host with a space, a port past
     ///   65535) lands on `/`. There the web page fails and sends the person
     ///   nowhere.
@@ -175,7 +180,9 @@ private struct QueryList {
 ///
 /// What is not here: IDNA. A host of a web scheme that is not ASCII, or
 /// that spells an `xn--` label, is lowercased and otherwise kept as written,
-/// where the standard maps it and checks it (06 §2.15).
+/// where the standard maps it and checks it (06 §2.15). So `place` takes
+/// such a host for the site's only when the two are written alike, and
+/// reads one that IDNA alone would map onto it as another site (06 §2.21).
 enum WebURL {
     /// The scheme, the host and the port of an absolute address. `host` is
     /// `""` where the address has none; `port` is nil when none is written,

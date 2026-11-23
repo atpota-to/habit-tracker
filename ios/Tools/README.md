@@ -75,12 +75,14 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/registry.mjs` | `js-model-registry.json`: `trackerService.js`'s `NS`, `TRACKER_COLLECTIONS`, `TRACKER_SUBSTRATES` and `buildAtUri`, and the collection `folders.js` reads out of a public record URI |
 | `trackerkit-data/enums.mjs` | `js-model-enums.json`: the lists the web has for the enums no lexicon declares (`GOAL_TYPES`, `REACH_AGG_FOR_INPUT`, the share triggers, `DESTINATION`, a chart's types and what it draws of a dataset) and the ones it keeps beside a lexicon's, `kinds.js#hasActiveGoal` of whole and broken goals, and `images.js#imageCid` of whole and broken blobs |
 | `trackerkit-data/records.mjs` | `js-model-records.json`: a record with every declared key set for each of the 23 record lexicons, made from `lexicons/*.json` itself, with the keys the web writes beyond the lexicons (`quicklog.js`, `charts.js`, `challenge.js`, `shareTriggers.js`), and how the web reads a key that is missing or holds something else (`engagement.js`, `game.js`, `checkin.js`, `youSettings.js`, and three readings it has inline) |
-| `trackerkit-data/design-pure.mjs` | `js-design-*.json`: what the web's own primitives answer for the design system's pure half (10 §13). `js-design-metrics.json`: the radius, space, size, layer and motion tokens of `src/ui/tokens.css`. `js-design-step.json`: the rounding, clamping, printing and reading of a typed figure in `Stepper.jsx`, `AmountInput.jsx` and `CountInput.jsx`. `js-design-charts.json`: what `src/ui/charts/*.jsx` and `Progress.jsx` draw and say for plain numbers. `js-design-text.json`: the words the primitives compose (initials, the clock, counts, badges, names, ordinals, the ledger's hidden words) and their default words |
+| `trackerkit-data/design-pure.mjs` | `js-design-*.json`: what the web's own primitives answer for the design system's pure half (10 §13). `js-design-metrics.json`: the radius, space, size, layer and motion tokens of `src/ui/tokens.css`. `js-design-step.json`: the rounding, clamping, printing and reading of a typed figure in `Stepper.jsx`, `AmountInput.jsx` and `CountInput.jsx`, and `Math.max` and `Math.min` of the pairs a clamp can meet. `js-design-charts.json`: what `src/ui/charts/*.jsx` and `Progress.jsx` draw and say for plain numbers. `js-design-text.json`: the words the primitives compose (initials, the clock, counts, badges, names, ordinals, the ledger's hidden words), their default words, and `toLowerCase()` of the strings a Section's action is named through |
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
 | `trackerkit-data/analytics.mjs` | `js-analytics-*.json`: what the web's `metrics.js` and `analytics.js` answer: every function of `metrics.js` over lists of `{ date, value }` and over tracker records, the chart series, bars and calendar of `analytics.js`, its readers of whole entries, the rollup parser and evaluator, the game helpers, and both modules over two whole accounts; the date-reading files in three time zones |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
 | `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
+| `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
+| `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -171,6 +173,43 @@ them (04 §2.10.5). It exports its `builders`, each taking a `scale`, for a
 comparison too large to commit (`Fixtures/README.md`); the en-GB words are
 built with `LC_ALL=en_GB.UTF-8`.
 
+`shell.mjs` reads three things Node cannot import, from their text.
+`BootScreen.jsx#shapeOf` (private, in a JSX file) is evaluated unchanged
+against its real imports, with the places of that file's `PLACES`. The route
+table of `routes.jsx` is read path by path, in its order, and React Router's
+own `matchRoutes` then says which route an address draws, so
+`RouteParser.redirect` is held to the router and not to a second reading of
+its rules. The five paths `nav.js`'s movers write inline are read from its
+source. The module stops if any of the three is no longer there as it reads
+it, if `nav.js` exports a `*_PATH` it does not know, or if the route table
+changes size. `overlays.js` and `keyboard.js` keep state, so each script and
+each run of presses imports its own copy (a query string on the URL);
+`keyboard.js` is run against a fake `document`, as check-shell runs it, and
+`theme.js#resolveTheme` against a fake `matchMedia`, both taken away again.
+`returnPathFor` is `new URL(path, origin)` underneath, so its rows move with
+the Node version (22.23.5, ada 2.9.2). Like `links.mjs` it exports
+`build(name, { load, fail, times, seed })` for a comparison too large to
+commit (`JSShellFixture.swift` says how the suites read one); with `times`
+above 1 the gate's rows are every combination.
+
+`value-types.mjs` runs each service as it is. `services/supabase.js` reads
+`import.meta.env`, which Node does not have, so a service that imports it is
+bundled with esbuild and that one module replaced (as
+`scripts/check-referrals.mjs` loads `referralService.js`): by no AppView for
+the ladder and the follow list, and for `loadOpenChallenges` by one that
+answers each query from the module's own rows. `fetch` is stood in for while
+a Bluesky read runs and put back after. The exporter stops if the ladder
+loses an export it reads, if the follow list stops leaving out an actor with
+no `did`, or if `loadOpenChallenges` lists other rows than the ones the
+module holds as open. For the clocks it runs `state/trackerStore.js` the way
+`scripts/check-shell.mjs` does, bundled with its outbox in memory, with a
+`Map` for localStorage, a PDS that holds only the timer record a step puts
+there, and the clock pinned by `atClock`; it stops if a step leaves no clock
+in the snapshot, or one that is not the state's and
+`exportData.js#exportDocument`'s. The keys are written with escapes, so the
+list is ASCII and no editor can turn one spelling into another. It needs the
+root's `npm install` and nothing else.
+
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
 `src/ui` with esbuild (as `export-icons.mjs` bundles `icons.jsx`), renders
@@ -185,8 +224,13 @@ there, or if the three no longer agree where `StepValue` follows one rule,
 and it stops if a component no longer renders what a row reads (a name, a
 column for each value). The metrics are every declaration of five
 `/* @group */` blocks of `tokens.css`; one written a way the module does not
-read (a new unit, a `calc()`) stops it. It needs the root's `npm install`
-and nothing else.
+read (a new unit, a `calc()`) stops it. Two of its lists are the engine's
+own answers and not a primitive's: `mathMaxMin` (`Math.max` and `Math.min`,
+which `clamp` holds a value with), and `lower` with `finalSigma`
+(`toLowerCase()`, which a Section's action is named through, and which
+moves with the Unicode version Node carries, as `core.mjs`'s answers do). A double a component is handed is
+written as its bits, so the Swift suites build each input exactly. It needs
+the root's `npm install` and nothing else.
 
 `ids.mjs` gives `tid.js#generateTid` its clock and its random draw: each
 sequence imports its own copy of the module (a query string on the URL) with

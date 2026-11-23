@@ -3,7 +3,8 @@ import Testing
 import TrackerKit
 
 /// The `JSText` rows of 06 §5.1 and the `clampText` rows of 05 §2.2.3, then
-/// every row of `js-core-text.json`.
+/// every row of `js-core-text.json`; `lowercased` against the `lower` rows
+/// and the `finalSigma` runs of `js-design-text.json`.
 @Suite struct JSTextTests {
     @Test func whitespaceVectors() {
         #expect(JSText.collapseWS("  a \u{00A0}\u{3000} b\n") == " a b ")
@@ -92,6 +93,80 @@ import TrackerKit
         #expect("é" == "e\u{301}")                                 // Swift's ==
         #expect(!JSText.utf8Equal("é", "e\u{301}"))               // JS's ===
         #expect(JSText.utf8Equal("é", "é"))
+    }
+
+    @Test func lowercaseIsToLowerCase() {
+        func lower(_ s: String) -> [UInt32] { JSText.lowercased(s).unicodeScalars.map(\.value) }
+        func scalars(_ s: String) -> [UInt32] { s.unicodeScalars.map(\.value) }
+        // A capital sigma that ends a word is the final form, ς (U+03C2);
+        // anywhere else it is σ (U+03C3). Swift's lowercased() writes σ for both.
+        #expect(lower("ΟΔΟΣ") == scalars("οδος"))
+        #expect(scalars("ΟΔΟΣ".lowercased()) == scalars("οδοσ"))
+        #expect(lower("ΟΔΟΣ ΑΛΦΑ") == scalars("οδος αλφα"))
+        #expect(lower("ΟΔΟΣΑ") == scalars("οδοσα"))
+        #expect(lower("ΑΣ") == scalars("ας"))
+        #expect(lower("ΑΣΣ") == scalars("ασς"))
+        // No letter before it: not the end of a word.
+        #expect(lower("Σ") == scalars("σ"))
+        #expect(lower(" Σ") == scalars(" σ"))
+        #expect(lower("1Σ") == scalars("1σ"))
+        // A full stop, an apostrophe, a colon and an accent are passed over
+        // on the way to the letter on either side; a hyphen and a space are not.
+        #expect(lower("a.Σ") == scalars("a.ς"))
+        #expect(lower("aΣ.b") == scalars("aσ.b"))
+        #expect(lower("aΣ’b") == scalars("aσ’b"))
+        #expect(lower("aΣ:b") == scalars("aσ:b"))
+        #expect(lower("aΣ-b") == scalars("aς-b"))
+        #expect(lower("a\u{301}Σ") == scalars("a\u{301}ς"))
+        #expect(lower("ΑΣ\u{301}Α") == scalars("ασ\u{301}α"))
+        // A modifier letter is passed over too, though it is a cased letter.
+        #expect(lower("ʰΣ") == scalars("ʰσ"))
+        #expect(lower("aΣʰ") == scalars("aςʰ"))
+        #expect(lower("aΣʰa") == scalars("aσʰa"))
+        // The rest is each code point's own mapping, with no locale.
+        #expect(lower("Hello World") == scalars("hello world"))
+        #expect(lower("İstanbul") == scalars("i\u{307}stanbul"))
+        #expect(lower("I") == scalars("i"))
+        #expect(lower("STRASSE ẞ") == scalars("strasse ß"))
+        #expect(lower("\u{212A}\u{212B}") == scalars("kå"))            // the Kelvin and Ångström signs
+        #expect(lower("") == [])
+    }
+
+    /// The time `lowercased` takes grows with the text, not with its
+    /// square: a link's actor, a handle and a pressed key reach it as they
+    /// arrive (RouteParser.isMe, AuthWords.cleanHandle, KeyboardRules).
+    ///
+    /// Appending a mapping as a sequence to a `String.UnicodeScalarView`
+    /// copies the whole text each time, which made these 720,000 scalars
+    /// take ten seconds. The measure here is the same work with no rule in
+    /// it, each scalar's own mapping appended once, timed in this process
+    /// on this text: so the bound does not lean on how fast the machine or
+    /// the build is. `lowercased` takes up to twice that; with the copy it
+    /// took some two hundred times it.
+    @Test func lowercasingTakesTimeInStepWithTheText() {
+        let count = 80_000
+        let text = String(repeating: "AB.CD-İΣ ", count: count)
+        let clock = ContinuousClock()
+        var readings: [String] = []
+        var inStep = false
+        // A stall of the machine can stretch one timing, so one try in
+        // three that is in step is enough. The copy is out of step in all.
+        for _ in 0..<3 where !inStep {
+            var plain = String.UnicodeScalarView()
+            let measure = clock.measure {
+                for scalar in text.unicodeScalars {
+                    for mapped in scalar.properties.lowercaseMapping.unicodeScalars { plain.append(mapped) }
+                }
+            }
+            var lowered = ""
+            let taken = clock.measure { lowered = JSText.lowercased(text) }
+            // İ is two scalars in lower case, and the sigma ends a word each time.
+            #expect(lowered.utf8.elementsEqual(String(repeating: "ab.cd-i\u{307}ς ", count: count).utf8))
+            #expect(String(plain).utf8.elementsEqual(String(repeating: "ab.cd-i\u{307}σ ", count: count).utf8))
+            inStep = taken < measure * 25
+            readings.append("\(taken) against \(measure)")
+        }
+        #expect(inStep, "lowercased of \(count * 9) scalars against their mappings alone: \(readings)")
     }
 
     // MARK: Against JS
@@ -189,5 +264,61 @@ import TrackerKit
             rows.check(JSText.utf8Equal(row.a, row.b), row.eq, "\"\(row.a)\" === \"\(row.b)\"")
         }
         rows.report("JSText.utf8Equal")
+    }
+
+    /// `lower` of `js-design-text.json` (`design-pure.mjs`, unit 2p, whose
+    /// Section action the helper was written for): `s.toLowerCase()`.
+    private struct LowerFixture: Decodable {
+        var lower: [Row]
+        var finalSigma: FinalSigma
+        struct Row: Decodable { var s: String; var r: String }
+        /// Runs of code points, first and last.
+        struct FinalSigma: Decodable { var letters: [[UInt32]]; var passedOver: [[UInt32]] }
+    }
+
+    @Test func lowercaseMatchesJS() throws {
+        let fixture: LowerFixture = try JSCoreFixture.load("js-design-text")
+        var rows = Mismatches()
+        var finals = 0
+        for row in fixture.lower {
+            let name = "\(row.s.unicodeScalars.map { String($0.value, radix: 16) }).toLowerCase()"
+            rows.check(JSText.lowercased(row.s).unicodeScalars.map { String($0.value, radix: 16) },
+                       row.r.unicodeScalars.map { String($0.value, radix: 16) }, name)
+            if row.r.unicodeScalars.contains("\u{3C2}"), row.s.unicodeScalars.contains("\u{3A3}") { finals += 1 }
+        }
+        // The rows do hold the one rule that looks at a letter's neighbours.
+        #expect(finals > 40)
+        #expect(fixture.lower.count > 250)
+        rows.report("JSText.lowercased")
+    }
+
+    /// Every scalar there is, before a capital sigma: a letter (the sigma
+    /// after it is final), one that is passed over on the way to a letter,
+    /// or neither, as `toLowerCase()` takes it. The two properties the rule
+    /// reads come from the standard library's tables; this holds them to
+    /// Node's on whatever platform the suite runs.
+    @Test func theFinalSigmaTakesEveryCodePointAsJSDoes() throws {
+        let fixture: LowerFixture = try JSCoreFixture.load("js-design-text")
+        var want = [UInt8](repeating: 0, count: 0x11_0000)
+        for (kind, runs) in [(UInt8(1), fixture.finalSigma.letters), (2, fixture.finalSigma.passedOver)] {
+            for run in runs {
+                let first = try #require(run.first), last = try #require(run.last)
+                try #require(run.count == 2 && first <= last && last <= 0x10_FFFF)
+                for value in first...last { want[Int(value)] = kind }
+            }
+        }
+        func endsFinal(_ scalars: [Unicode.Scalar]) -> Bool {
+            var view = String.UnicodeScalarView()
+            view.append(contentsOf: scalars)
+            return JSText.lowercased(String(view)).unicodeScalars.last == "\u{3C2}"
+        }
+        var rows = Mismatches()
+        for value in UInt32(0)...0x10_FFFF {
+            guard let scalar = Unicode.Scalar(value) else { continue }
+            let got: UInt8 = endsFinal([scalar, "\u{3A3}"]) ? 1 : endsFinal(["a", scalar, "\u{3A3}"]) ? 2 : 0
+            rows.check(got, want[Int(value)], "U+\(String(value, radix: 16, uppercase: true)) before a capital sigma (1 a letter, 2 passed over, 0 neither)")
+        }
+        #expect(fixture.finalSigma.letters.count > 100 && fixture.finalSigma.passedOver.count > 300)
+        rows.report("JSText.lowercased's final sigma")
     }
 }

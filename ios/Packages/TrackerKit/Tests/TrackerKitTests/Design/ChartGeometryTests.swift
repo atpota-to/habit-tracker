@@ -5,7 +5,10 @@ import TrackerKit
 /// 10 §13 "Geometry and values": the chart and layout maths of §9.8, §9.2
 /// and §9.11. Each type's rules as the spec words them, then every row of
 /// `js-design-charts.json`: what the web's own components drew for the same
-/// numbers (`ios/Tools/trackerkit-data/design-pure.mjs`).
+/// numbers (`ios/Tools/trackerkit-data/design-pure.mjs`). A double a
+/// component was handed is spelled there as its bits, so a row's input is
+/// the web's to the last bit on every platform, and can be NaN, an infinity
+/// or -0.
 @Suite struct ChartGeometryTests {
     // MARK: MiniBars
 
@@ -189,6 +192,13 @@ import TrackerKit
         #expect(model.rowFill(1, in: 200) == 0)        // nothing for a value not above 0
         #expect(model.rowFill(3, in: 200) == 4)        // at least 4 once it is
         #expect(model.rowFill(9, in: 200) == 0)
+        // The test is the value's, not the share's: a value above 0 whose
+        // share of the largest comes to 0 still draws the least fill
+        // (HBar.jsx writes `max(4px, 0%)` for it).
+        let apart = HBarModel(values: [1e-200, 1e200])
+        #expect(apart.rowPercents == [0, 100])
+        #expect(apart.rowFill(0, in: 200) == 4)
+        #expect(apart.rowFill(1, in: 200) == 200)
     }
 
     // MARK: Progress
@@ -282,6 +292,16 @@ import TrackerKit
         var boxes: [Boxes]
         var progress: [Progress]
 
+        /// A double a component was handed, from the 16 hex digits of its
+        /// bits: no JSON reader is asked what a decimal means.
+        struct Number: Decodable {
+            var value: Double
+
+            init(from decoder: any Decoder) throws {
+                value = try JSCoreFixture.double(try decoder.singleValueContainer().decode(String.self))
+            }
+        }
+
         /// The web's `pending`: `true`, or an amount.
         enum Pending: Decodable {
             case half
@@ -293,7 +313,7 @@ import TrackerKit
                     guard flag else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "pending: false is not written") }
                     self = .half
                 } else {
-                    self = .amount(try container.decode(Double.self))
+                    self = .amount(try container.decode(Number.self).value)
                 }
             }
         }
@@ -301,12 +321,12 @@ import TrackerKit
         struct Point: Decodable { var x: String; var y: String }
 
         struct Bars: Decodable {
-            var values: [Double?]
+            var values: [Number?]
             var labels: [String]?
             var longLabels: [String]?
             var todayIndex: Int?
             var pending: Pending?
-            var max: Double?
+            var max: Number?
             var alt: String
             var cols: [Col]
             var today: Int?
@@ -314,14 +334,14 @@ import TrackerKit
         }
 
         struct Line: Decodable {
-            var values: [Double?]
+            var values: [Number?]
             var labels: [String]?
             var longLabels: [String]?
             var todayIndex: Int?
-            var min: Double?
-            var max: Double?
+            var min: Number?
+            var max: Number?
             var pending: Bool?
-            var baseline: Double?
+            var baseline: Number?
             var alt: String
             var dots: [Dot]
             var lines: [String]
@@ -331,16 +351,16 @@ import TrackerKit
         }
 
         struct Trend: Decodable {
-            var values: [Double?]
-            var min: Double?
-            var max: Double?
+            var values: [Number?]
+            var min: Number?
+            var max: Number?
             var alt: String
             var points: String?
         }
 
         struct Ring: Decodable {
-            var value: Double?
-            var max: Double?
+            var value: Number?
+            var max: Number?
             var unit: String?
             var alt: String
             var arc: String
@@ -360,11 +380,11 @@ import TrackerKit
 
         struct HBar: Decodable {
             var segments: [Segment]
-            var total: Double?
+            var total: Number?
             var alt: String
             var grow: [String]
             var widths: [String?]
-            struct Segment: Decodable { var label: String; var value: Double }
+            struct Segment: Decodable { var label: String; var value: Number }
         }
 
         struct Boxes: Decodable {
@@ -406,8 +426,9 @@ import TrackerKit
             case .half?: .half
             case .amount(let amount)?: .amount(amount)
             }
-            let g = MiniBarsGeometry(values: row.values, todayIndex: row.todayIndex, pending: pending, max: row.max)
-            let what = "bars row \(index) \(row.values)"
+            let values = row.values.map { $0?.value }
+            let g = MiniBarsGeometry(values: values, todayIndex: row.todayIndex, pending: pending, max: row.max?.value)
+            let what = "bars row \(index) \(values)"
             let drawn = g.columns.map { column -> String in
                 switch column {
                 case .bar(let percent): "bar \(Self.js(percent))"
@@ -427,7 +448,7 @@ import TrackerKit
             if let labels = row.labels {
                 rows.check(labels.indices.contains(g.today) ? g.today : -1, row.today ?? -1, "\(what): today")
             }
-            let text = A11yText.barsText(values: row.values, labels: row.labels, longLabels: row.longLabels, today: row.todayIndex,
+            let text = A11yText.barsText(values: values, labels: row.labels, longLabels: row.longLabels, today: row.todayIndex,
                                          pending: pending.isOn)
             rows.checkText(text, row.alt, "\(what): text")
         }
@@ -437,9 +458,10 @@ import TrackerKit
     @Test func miniLineDrawsAndReadsAsOnTheWeb() throws {
         var rows = Mismatches()
         for (index, row) in try Self.load().line.enumerated() {
-            let g = MiniLineGeometry(values: row.values, todayIndex: row.todayIndex, min: row.min ?? 1, max: row.max ?? 5,
-                                     pending: row.pending ?? false, baseline: row.baseline)
-            let what = "line row \(index) \(row.values)"
+            let values = row.values.map { $0?.value }
+            let g = MiniLineGeometry(values: values, todayIndex: row.todayIndex, min: row.min?.value ?? 1, max: row.max?.value ?? 5,
+                                     pending: row.pending ?? false, baseline: row.baseline?.value)
+            let what = "line row \(index) \(values)"
             let dots = g.points.enumerated().compactMap { column, point in
                 point.map { "\(Self.js($0.x)),\(Self.js($0.y))\(column == g.last ? " last" : "")" }
             }
@@ -447,7 +469,7 @@ import TrackerKit
             rows.check(g.lines.map(Self.points), row.lines, "\(what): lines")
             rows.check(g.pending.map { "\(Self.js($0.x)),\(Self.js($0.y))" }, row.pendingAt.map { "\($0.x),\($0.y)" }, "\(what): pending")
             rows.check(g.baselineY.map(Self.js), row.baselineY, "\(what): baseline")
-            let text = A11yText.lineText(values: row.values, labels: row.labels, longLabels: row.longLabels, today: row.todayIndex,
+            let text = A11yText.lineText(values: values, labels: row.labels, longLabels: row.longLabels, today: row.todayIndex,
                                          pending: row.pending ?? false)
             rows.checkText(text, row.alt, "\(what): text")
         }
@@ -457,11 +479,12 @@ import TrackerKit
     @Test func trendLineDrawsAndReadsAsOnTheWeb() throws {
         var rows = Mismatches()
         for (index, row) in try Self.load().trend.enumerated() {
-            let g = TrendLineGeometry(values: row.values, min: row.min, max: row.max)
-            let what = "trend row \(index) \(row.values)"
+            let values = row.values.map { $0?.value }
+            let g = TrendLineGeometry(values: values, min: row.min?.value, max: row.max?.value)
+            let what = "trend row \(index) \(values)"
             // With fewer than two values the web draws no line to read back.
             rows.check(g.drawsLine ? Self.points(g.points) : nil, row.points, "\(what): points")
-            rows.checkText(A11yText.trendText(values: row.values), row.alt, "\(what): text")
+            rows.checkText(A11yText.trendText(values: values), row.alt, "\(what): text")
         }
         rows.report("TrendLineGeometry and trendText")
     }
@@ -470,8 +493,8 @@ import TrackerKit
         var rows = Mismatches()
         for row in try Self.load().ring {
             // Ring.jsx's defaults: 0 of 1.
-            let value = row.value ?? 0
-            let max = row.max ?? 1
+            let value = row.value?.value ?? 0
+            let max = row.max?.value ?? 1
             let g = RingGeometry(value: value, max: max)
             let what = "ring \(value) of \(max)"
             let arc = if let length = g.arcLength {
@@ -502,12 +525,14 @@ import TrackerKit
     @Test func hbarDrawsAndReadsAsOnTheWeb() throws {
         var rows = Mismatches()
         for (index, row) in try Self.load().hbar.enumerated() {
-            let values = row.segments.map(\.value)
-            let g = HBarModel(values: values, total: row.total)
+            let values = row.segments.map(\.value.value)
+            let total = row.total?.value
+            let g = HBarModel(values: values, total: total)
             let what = "hbar row \(index) \(values)"
             rows.check(g.weights.map(Self.js), row.grow, "\(what): weights")
-            rows.check(g.rowPercents.map { $0 > 0 ? Self.js($0) : nil }, row.widths, "\(what): row widths")
-            let text = A11yText.hbarText(segments: row.segments.map { (label: $0.label, value: $0.value) }, total: row.total)
+            // A row has a fill when its value is above 0, whatever the share comes to.
+            rows.check(zip(values, g.rowPercents).map { $0 > 0 ? Self.js($1) : nil }, row.widths, "\(what): row widths")
+            let text = A11yText.hbarText(segments: row.segments.map { (label: $0.label, value: $0.value.value) }, total: total)
             rows.checkText(text, row.alt, "\(what): text")
         }
         rows.report("HBarModel and hbarText")

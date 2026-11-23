@@ -416,8 +416,7 @@ async function notificationsFixture(load, fail, more = ONCE, { groupsOnly = fals
     [new Date(2026, 0, 1, 0, 5), [{ indexed_at: '2025-12-31T23:59:00.000Z' }, { indexed_at: '2026-01-01T00:01:00.000Z' }, { indexed_at: '2025-12-30T10:00:00.000Z' }, { created_at: '2025-01-01T00:00:00.000Z' }]],
     [new Date(2026, 2, 1, 9, 0), [{ indexed_at: '2026-02-28T09:00:00.000Z' }, { indexed_at: '2026-02-27T09:00:00.000Z' }, { indexed_at: '2026-03-01T08:00:00.000Z' }]],
     [new Date(2024, 2, 1, 9, 0), [{ indexed_at: '2024-02-29T09:00:00.000Z' }, { indexed_at: '2024-02-28T09:00:00.000Z' }]],
-    // A row from after now, a year that is not four digits, and one day held many times. (No day before
-    // 15 October 1582 is worded: Foundation's formatter counts those in the Julian calendar, and JS does not.)
+    // A row from after now, a year that is not four digits, and one day held many times.
     [new Date(2026, 9, 18, 20, 12), [{ indexed_at: at(19, 9, 0) }, { indexed_at: at(18, 23, 59) }, { indexed_at: '2027-10-18T09:00:00.000Z' }, { indexed_at: '2025-10-18T09:00:00.000Z' }]],
     [new Date(2026, 9, 18, 20, 12), [{ indexed_at: '0999-06-01T12:00:00Z' }, { indexed_at: at(18, 9, 0) }, { indexed_at: '9999-12-31T12:00:00.000Z' }, { indexed_at: '1600-01-01T12:00:00.000Z' }]],
     [new Date(2026, 9, 18, 20, 12), [{ id: 'a', indexed_at: at(17, 9, 0) }, { id: 'b', indexed_at: at(18, 9, 0) }, { id: 'c', indexed_at: at(17, 10, 0) }, { id: 'd' }, { id: 'e', indexed_at: at(18, 8, 0) }, { id: 'f', created_at: 'x' }, { id: 'g', indexed_at: at(17, 8, 0) }]],
@@ -427,6 +426,21 @@ async function notificationsFixture(load, fail, more = ONCE, { groupsOnly = fals
     const now = rg.pick(NOWS)
     const items = Array.from({ length: rg.int(0, 9) }, (_, i) => row({ id: i + 1, indexed_at: stampNear(now.getTime()), created_at: rg.chance(0.2) ? stampNear(now.getTime()) : undefined }))
     lists.push([now, items])
+  }
+  // Days from before the Gregorian calendar was adopted (15 October 1582). A JS date counts them in
+  // that calendar all the same, the ten days the change skipped among them, and so do their words.
+  const noon = (day) => ({ indexed_at: `${day}T12:00:00Z` })
+  lists.push(
+    [new Date(2026, 9, 18, 20, 12), ['1000-01-01', '1100-03-01', '1200-02-29', '1500-03-01', '1582-10-04', '1582-10-05', '1582-10-14', '1582-10-15', '1582-10-16', '1700-03-01'].map(noon)],
+    // Years before 1000 write a shorter key, which sorts as text and cannot be read back.
+    [new Date(2026, 9, 18, 20, 12), ['0001-01-01', '1000-01-01', '0010-01-01', '0999-12-31', '0100-01-01', '0000-06-01', '9999-12-31', '0099-12-31'].map(noon)],
+  )
+  const ro = random(113 + seed)
+  const first = Date.parse('1000-01-01T12:00:00Z')
+  const change = Date.parse('1582-10-15T00:00:00Z')
+  for (let i = 0; i < 6 * times; i++) {
+    const day = () => (ro.chance(0.3) ? change + ro.int(-40, 40) * 86400000 + ro.int(0, 86399999) : first + ro.int(0, 250000) * 86400000 + ro.int(0, 86399999))
+    lists.push([ro.pick(NOWS), Array.from({ length: ro.int(1, 6) }, (_, n) => ({ id: n + 1, indexed_at: stampOf(ro, day()) }))])
   }
   const groups = lists.map(([now, items]) => {
     for (const n of items) checked(n?.indexed_at || n?.created_at)

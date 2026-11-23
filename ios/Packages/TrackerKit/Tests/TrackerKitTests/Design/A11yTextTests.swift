@@ -116,6 +116,21 @@ import TrackerKit
         #expect(A11yText.sectionActionName(label: "Settings", title: "All settings") == "Settings, All settings")
     }
 
+    /// The case is taken off as `toLowerCase()` takes it: a capital sigma
+    /// that ends a word is "ς", any other "σ". Each answer is the web's
+    /// (Section.jsx rendered; the same rows are in `js-design-text.json`).
+    @Test func sectionActionReadsAFinalSigmaAsTheWebDoes() {
+        // "ΟΔΟΣ ΑΛΦΑ" lowers to "οδος αλφα": it holds "οδος", and not "οδοσ".
+        #expect(A11yText.sectionActionName(label: "ΟΔΟΣ ΑΛΦΑ", title: "οδος") == "ΟΔΟΣ ΑΛΦΑ")
+        #expect(A11yText.sectionActionName(label: "ΟΔΟΣ ΑΛΦΑ", title: "οδοσ") == "ΟΔΟΣ ΑΛΦΑ, οδοσ")
+        // "ΟΔΟΣΑ" lowers to "οδοσα" and the title "ΟΔΟΣ" to "οδος".
+        #expect(A11yText.sectionActionName(label: "ΟΔΟΣΑ", title: "ΟΔΟΣ") == "ΟΔΟΣΑ, ΟΔΟΣ")
+        #expect(A11yText.sectionActionName(label: "ΑΣ", title: "ας") == "ΑΣ")
+        #expect(A11yText.sectionActionName(label: "ΑΣ", title: "ασ") == "ΑΣ, ασ")
+        #expect(A11yText.sectionActionName(label: "Edit οδος", title: "ΟΔΟΣ") == "Edit οδος")
+        #expect(A11yText.sectionActionName(label: "Edit οδοσ", title: "ΟΔΟΣ") == "Edit οδοσ, ΟΔΟΣ")
+    }
+
     @Test func levelVectors() {
         let summary = A11yText.levelSummary(level: 9, title: "Committed", xpToNext: 340, nextLevel: 10, locale: Self.enUS)
         #expect(summary == "Level 9, Committed. 340 XP to 10.")
@@ -316,7 +331,8 @@ import TrackerKit
         var strings: Strings
 
         struct Initials: Decodable { var name: String; var r: String }
-        struct Elapsed: Decodable { var s: Double?; var clock: String; var spoken: String }
+        /// `s` is the seconds as the 16 hex digits of the double's bits.
+        struct Elapsed: Decodable { var s: String?; var clock: String; var spoken: String }
         struct Count: Decodable { var length: Int; var max: Int?; var always: Bool; var shows: Bool; var text: String? }
         struct Badge: Decodable { var n: Int; var text: String; var words: String; var name: String; var labelled: String }
         struct Sidebar: Decodable { var name: String; var text: String; var startLabel: String?; var label: String }
@@ -460,11 +476,12 @@ import TrackerKit
     @Test func theClockMatchesTheWeb() throws {
         var rows = Mismatches()
         for row in try Self.load().elapsed {
-            let what = "\(row.s.map { "\($0)" } ?? "no") seconds"
-            rows.checkText(A11yText.formatElapsed(seconds: row.s), row.clock, "formatElapsed of \(what)")
-            rows.checkText(A11yText.spokenDuration(seconds: row.s), row.spoken, "spoken \(what)")
+            let seconds = try row.s.map(JSCoreFixture.double)
+            let what = "\(seconds.map { "\($0)" } ?? "no") seconds"
+            rows.checkText(A11yText.formatElapsed(seconds: seconds), row.clock, "formatElapsed of \(what)")
+            rows.checkText(A11yText.spokenDuration(seconds: seconds), row.spoken, "spoken \(what)")
             // Whole seconds read the same through the Int form.
-            if let s = row.s, s == s.rounded(), abs(s) < 1e15 {
+            if let s = seconds, s == s.rounded(), abs(s) < 1e15 {
                 rows.checkText(A11yText.formatElapsed(seconds: Int(s)), row.clock, "formatElapsed of \(Int(s))")
                 rows.checkText(A11yText.spokenDuration(seconds: Int(s)), row.spoken, "spoken \(Int(s))")
             }

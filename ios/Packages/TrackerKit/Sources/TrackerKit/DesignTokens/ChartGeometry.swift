@@ -343,10 +343,16 @@ public struct HBarModel: Sendable, Hashable {
     }
 
     /// How wide row `index`'s fill draws in a track `width` points wide:
-    /// nothing for a value not above 0, else at least `minRowFill`.
+    /// nothing for a value not above 0, else at least `minRowFill`
+    /// (`x.value > 0 ? max(4px, …%) : 0`).
+    ///
+    /// The test is the value's, which its weight keeps, not the
+    /// percentage's: a value so far under the largest that its share comes
+    /// to 0 still draws the least fill, as on the web.
     public func rowFill(_ index: Int, in width: Double) -> Double {
-        guard rowPercents.indices.contains(index), rowPercents[index] > 0 else { return 0 }
-        return Swift.max(Self.minRowFill, rowPercents[index] / 100 * width)
+        guard weights.indices.contains(index), weights[index] > 0 else { return 0 }
+        let fill = rowPercents[index] / 100 * width
+        return fill > Self.minRowFill ? fill : Self.minRowFill
     }
 }
 
