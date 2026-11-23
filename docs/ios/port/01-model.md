@@ -1758,6 +1758,8 @@ public struct TrackerValue: LexiconObject {      // number, time, list, dataset,
     /// Raw milestones array (for chokepoints that must pass non-object elements through untouched).
     public var milestonesRaw: [JSONValue]? { raw["milestones"]?.arrayValue }
     public mutating func stampType(_ substrate: Substrate) { raw["$type"] = .string(substrate.collection.nsid) }
+    /// 00 C-8: the off-lexicon `health` object as held. `health: HealthLink?` comes with that lens (20).
+    public var healthRaw: JSONObject? { get set }
 }
 ```
 
@@ -1798,6 +1800,7 @@ public struct EntryValue: LexiconRecord {        // collection .entry
 public struct FolderValue: LexiconRecord {       // .folder
     name: String (""); descriptionText: String? ("description"); members: [String]?
     color: String?; icon: String?; visibility: Visibility?; archivedAt: String?; createdAt: String?; updatedAt: String?
+    var effectiveVisibility: Visibility { visibility ?? .unlisted }; var isArchived: Bool   // as TrackerValue's
 }
 public struct ChallengeValue: LexiconRecord {    // .challenge
     name: String (""); descriptionText: String?; substrate: Substrate?; goal: Goal?; template: ChallengeTemplate?
@@ -1808,6 +1811,7 @@ public struct ChallengeValue: LexiconRecord {    // .challenge
 public struct ChallengeTemplate: LexiconObject { // #template (+ off-lexicon icon)
     inputMethod: InputMethod?; unit: String?; scale: Int?; rating: RatingDef?; vocabulary: [String]?
     categories: [String]?; fields: [FieldDef]?; rollups: [RollupDef]?; milestones: [Milestone]?; icon: String?
+    var effectiveScale: Int { Scale.clamp(raw["scale"]) }
     static let templateKeys = ["inputMethod","unit","scale","rating","vocabulary","categories","fields","rollups","milestones"]
 }
 public struct ChallengeParticipantValue: LexiconRecord {   // .challengeParticipant
@@ -1823,6 +1827,7 @@ public struct LikeValue: LexiconRecord   { subject: String?; subjectDid: String?
 public struct DashboardValue: LexiconRecord {    // .dashboard
     title: String (""); descriptionText: String?; widgets: [String]?; color: String?; icon: String?
     visibility: Visibility?; archivedAt: String?; createdAt: String?; updatedAt: String?
+    var effectiveVisibility: Visibility { visibility ?? .unlisted }; var isArchived: Bool   // as TrackerValue's
 }
 public struct DashboardWidgetValue: LexiconRecord {   // .dashboardWidget
     dashboard: String?; tracker: String?; type: WidgetType?; title: String?; config: WidgetConfig?; createdAt: String?; updatedAt: String?
@@ -1837,8 +1842,10 @@ public struct PreferencesValue: LexiconRecord {  // .preferences, rkey self
     defaultEngagement: Engagement?; defaultVisibility: Visibility?; showStreak: Bool?; haptics: Bool?
     autoShareEnabled: Bool?                     // off-lexicon
     createdAt: String?; updatedAt: String?
-    // read defaults: .right, .system, .sky, .default, .everyone, .unlisted, false, true;
-    // autoShareEnabled: true unless exactly false (JS `!== false`). See 2.7 for the exact JS reads.
+    // read defaults: effectiveHand .right, effectiveTheme .system, effectiveScheme .sky, effectiveUIStyle .default,
+    // effectiveDefaultEngagement .everyone, effectiveDefaultVisibility .unlisted, effectiveShowStreak false;
+    // effectiveHaptics and effectiveAutoShareEnabled: true unless exactly false (JS `!== false`, read off `raw`).
+    // See 2.7 for the exact JS reads.
 }
 public struct QuickLogLayout: LexiconObject { items: [QuickLogItem]?; removed: [String]? }
 public enum QuickLogItem: JSONConvertible, Hashable, Sendable {
@@ -1848,7 +1855,10 @@ public enum QuickLogItem: JSONConvertible, Hashable, Sendable {
 }
 public struct QuickLogTrackerItem: LexiconObject {
     type: String? (written as "tracker"); uri: String?; size: QuickLogSize?; tap: String?; legacyPresetId: String? ("presetId")
-    var effectiveTap: String? { (tap ?? legacyPresetId).flatMap { $0.isEmpty ? nil : $0 } }   // JS `it.tap ?? it.presetId`, then `if (tap)`
+    init?(json:)                                               // nil unless `uri` is a String (normTracker), in a folder's `items` too
+    var effectiveSize: QuickLogSize { size ?? .full }
+    var effectiveTap: String?   // JS `it.tap ?? it.presetId`, then `if (tap)`, read off `raw`: only a missing or null `tap` falls back
+    static let wireType = "tracker"                            // QuickLogFolderItem.wireType = "folder"
 }
 public struct QuickLogFolderItem: LexiconObject { type: String? (written as "folder"); id: String?; name: String?; icon: String?; items: [QuickLogTrackerItem]? }
 public struct ProgressValue: LexiconRecord { equippedBadge: String?; claimedLevel: Int?; createdAt: String?; updatedAt: String? }
@@ -1862,11 +1872,13 @@ public struct CheckinsValue: LexiconRecord {     // .checkins, rkey self
 }
 public struct CheckinDef: LexiconObject {
     id: String?; name: String?; trackers: [String]?; schedule: CheckinSchedule?; paused: Bool?; pauses: [PauseStretch]?
+    var effectivePaused: Bool { paused ?? false }              // JS `paused === true`
 }
 public struct PauseStretch: LexiconObject { start: String?; end: String? }
 public struct CheckinSchedule: LexiconObject {
     kindRaw: String? ("kind"); kind: ScheduleKind?; count: Int?; period: SchedulePeriod?; days: [Int]?
     var effectiveKind: ScheduleKind { kind ?? .anytime }       // unknown kinds read as anytime, raw kept
+    var effectiveCount: Int                                    // normalizeSchedule's: a whole number held to 1...24, else 1
     var effectivePeriod: SchedulePeriod { period ?? .day }
 }
 public struct CheckinOccurrenceValue: LexiconRecord {   // .checkin
@@ -1876,7 +1888,8 @@ public struct CheckinOccurrenceValue: LexiconRecord {   // .checkin
 ```
 
 (The shorthand `name: Type (fallback)` above expands to the one-line
-`get { read(...) } set { write(...) }` pattern of 4.3.)
+`get { read(...) } set { write(...) }` pattern of 4.3. Every `LexiconRecord`
+also has `lexType` over `$type`, from the protocol's extension.)
 
 ### 4.8 Collections and substrates
 
@@ -2798,7 +2811,7 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
     decode it with the matching lens, re-encode, and assert byte equality with
     `.sortedKeys`; then assert each typed getter returns the value set.
 
-### 6.14 Lexicon fixtures (optional `LexiconFixtureTests`, if `lexicons/*.json` is copied into test resources)
+### 6.14 Lexicon fixtures (`LexiconFixtureTests`; reads `<repo>/lexicons/` in place, 00 C-51)
 
 Port `scripts/validate-lexicons.js`: 25 files; each `lexicon == 1`; id prefix
 `to.atpota.tracker.`; filename `== id + ".json"`; records have `key` and
@@ -3143,3 +3156,7 @@ enum).
 - 2026-11-22, §4.6 (K1.2): the read defaults the listing gave as comments have names: `ShareConfig.effectiveEnabled`, `effectiveEvery`, `effectiveIncludeStreak` and `effectiveTrigger`, `Reminder.effectiveEnabled`, `Preset.effectiveOp`, `EntryConfig.effectiveMethod`, `ConnectionConfig.effectiveMetric` and `effectiveDateField`, `ConnectionFilter.effectiveOp`, `FieldDef.effectiveScale` and `effectiveRequired`, `RollupDef.effectiveScale`, `ScoringRule.effectiveAggregation` and `effectiveDirection`, `Milestone.effectiveWeight`. Each is the lexicon's `default` for a key that is missing or not of its kind, and `DefLensTests` reads those defaults out of `lexicons/*.json`. Two are the web's reading where it is not the plain default: `effectiveDateField` is `createdAt` for an empty string too (`connection.dateField || 'createdAt'`), and the two scales go through `Scale.clamp`. The web's other call sites each coerce in their own way (`Number(sh.every) || 1`, `!!sh.enabled`, `m.weight || 1`); a port of one of those keeps that site's coercion over `raw`.
 - 2026-11-22, §4.6 (K1.2, `BlobRef.cid`): an empty `ref` or an empty `ref.$link` is nil, not `""`: `imageCid` tests `!ref` and `if (ref.$link)`. For a `ref` that is truthy and no CID (a number, a list, an object with no `$link`) the JS answers with `ref.toString()` (`[object Object]`) and hands back a `$link` that is not a string as it is; the port gives nil for those (`js-model-enums.json`, `coerced`).
 - 2026-11-22, §6.13 test 9 (K1.2): "round-trips byte-identical" is compared with both sides' keys in one order, as test 1 is. The literal has `ref` before `mimeType`, and a record's object keeps no key order.
+- 2026-11-22, §4.7 (K1.2, the record lenses): what the listing left as comments or left out has names. Read defaults: `PreferencesValue.effectiveHand`, `effectiveTheme`, `effectiveScheme`, `effectiveUIStyle`, `effectiveDefaultEngagement`, `effectiveDefaultVisibility`, `effectiveShowStreak`, `effectiveHaptics` and `effectiveAutoShareEnabled` (the last two read `raw`: JS `!== false`, so `0` and `"false"` are on); `FolderValue` and `DashboardValue` gain `effectiveVisibility` (the lexicons' `unlisted`) and `isArchived`; `ChallengeTemplate.effectiveScale`; `CheckinDef.effectivePaused`; `CheckinSchedule.effectiveCount`, which is `normalizeSchedule`'s count (a whole number of any size held to 1...24, else 1); `QuickLogTrackerItem.effectiveSize`. Every `LexiconRecord` has `lexType` over `$type` from the protocol's extension, so each record lens reads its `$type` as `TrackerValue` does. Each reading is checked against the lexicon's `default` read from `lexicons/*.json`, and the web's own (`effectiveEngagement`, `resultModeOf`, `normalizeSchedule`, `defaultVisibilityOf`, `engagementOf`, `showStreakOf`, the theme, haptics and posting) against the JS, row by row (`js-model-records.json`).
+- 2026-11-22, §4.7 (K1.2, `QuickLogTrackerItem`): two changes to the listing, both to read what `quicklog.js` reads. `init?(json:)` is nil unless `uri` is a string, so a folder's `items` keep what `normTracker` keeps; the listing checked that only for an item at the top of the layout, and a folder's typed children included objects the web drops. `effectiveTap` reads `raw`: `it.tap ?? it.presetId` falls back for a missing or `null` `tap` only, where `(tap ?? legacyPresetId)` also fell back for a `tap` that is not a string, and so named a preset the JS does not. A `tap` that is not a string names no action on either side (the JS keeps the value; `effectiveTap` is nil).
+- 2026-11-22, §4.7 (K1.2, `TrackerValue.healthRaw`): the off-lexicon `health` key of 00 C-8 is exposed as the object held, `healthRaw: JSONObject?`. The typed `health: HealthLink?` needs `HealthLink`, which is 20's (`Model/Defs/HealthLink.swift`), and is added over the same key with it.
+- 2026-11-22, §6.13 test 14 and §6.14 (K1.2): the "maximal record" of each of the 23 record lexicons is not built from §2's field tables by hand. `ios/Tools/trackerkit-data/records.mjs` makes it from `lexicons/*.json` itself (00 C-57), with every declared key set at every depth and the off-lexicon keys of §2.10 added through the web's own functions, and the test checks against the lexicon files, read in place, that no declared key is missing. §6.14's heading said the suite was optional and read copies of the lexicons in the test resources; 00 C-51 has it read `<repo>/lexicons/` in place, and it does. Its row "`SpaceType.*.collections` equal the space files" is asserted against §2.9's two lists written as `TrackerCollection`s; the line that compares `SpaceType` itself joins when `Model/Spaces.swift` exists. §6.13 test 3's last assertion (`Kinds.goalsForInput`) belongs with `Kinds`' tables, in `KindsTests`.
