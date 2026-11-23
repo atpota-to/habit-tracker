@@ -1322,6 +1322,7 @@ extension JSONValue: Codable {
         if c.decodeNil() { self = .null; return }
         // Strings and objects first: a try that fails builds a DecodingError (Build corrections).
         if let v = try? c.decode(String.self) { self = .string(v); return }
+        // A list or an object inside TrackerJSON.maxDepth others is refused, here and in encode(to:) (Build corrections).
         if let v = try? c.decode(JSONObject.self) { self = .object(v); return }
         if let v = try? c.decode(Bool.self) { self = .bool(v); return }   // JSONDecoder never reads 0/1 as Bool
         if let v = try? c.decode(Int.self) { self = .int(v); return }
@@ -1373,7 +1374,9 @@ alone are read straight into an `Int`; a fraction or exponent that still
 spells a whole number an `Int` holds gives that number exactly; anything else
 is the double `JSON.parse` reads, and `.int` again when that double is whole.
 The writer writes an `.int` as its digits and a `.double` as JS writes it,
-with an object's keys in a fixed order.
+with an object's keys in a fixed order. A text may nest
+`TrackerJSON.maxDepth` (64) lists and objects and no more: both readers and
+the `Codable` pair above refuse the next level (Build corrections).
 
 `JSONCoercion.swift` (for ports of util code that call `Number(x)`, `!!x`,
 `x || fallback`):
@@ -1443,8 +1446,9 @@ public extension LexiconObject {
 }
 // Each conforming struct writes its Codable as a pass-through of `raw`
 // (explicit, so synthesis never kicks in):
-//   public init(from d: any Decoder) throws { self.init(raw: try JSONObject(from: d)) }
-//   public func encode(to e: any Encoder) throws { try raw.encode(to: e) }
+//   public init(from d: any Decoder) throws { self.init(raw: try d.singleValueContainer().decode(JSONObject.self)) }
+//   public func encode(to e: any Encoder) throws { var c = e.singleValueContainer(); try c.encode(raw) }
+// (as one value, so a coder's key strategy never rewrites a record's keys; 00 Build corrections)
 
 /// A record lens with a fixed collection (all but TrackerValue).
 public protocol LexiconRecord: LexiconObject {
@@ -1464,6 +1468,10 @@ Why this design (and not synthesized `Codable` structs):
   milestone) and an explicit `null` all survive any read-modify-write that does
   not set that key. This is the "keep the raw JSON alongside the typed view"
   strategy without two copies that can drift: the typed view is computed.
+  One exception, from §3.12: two keys that are equal under Unicode canonical
+  equivalence (`"é"` and `"e"` + U+0301) are one key of a `JSONObject`, so an
+  object holding such a pair keeps one of the two, and a patch naming one
+  spelling sets or removes the other. A key on its own keeps its spelling.
 - **JS semantics for free.** `{ ...cur.value, ...fields }` is
   `merged(with:)`; `delete record.x` / `x: undefined` is `write(key, nil)`;
   `'prompt' in fields` is `patch.touches("prompt")`; `x?.y ?? null` is the
@@ -1570,7 +1578,8 @@ public extension TrackerRef {
 
 Snapshot JSON (store persistence) uses exactly these keys: `substrate`, `uri`,
 `cid`, `rkey`, `space`, `value`. `cid: nil` is omitted on encode; decode
-accepts null or missing.
+accepts null or missing. `RepoRecord.persisted` is that object as a
+`JSONObject` (with `collection`, 00 §3.3).
 
 ### 4.5 Enums (raw values are the wire strings)
 
@@ -3172,3 +3181,8 @@ enum).
 - 2026-11-22, §4.14 (K1.2, `RecordOrder`): `stableSorted(by:)` is the standard library's `sorted(by:)`, not a sort of (index, element) pairs. The section said Swift's sort is not documented as stable; the Swift 6.4 standard library says "The sorting algorithm is guaranteed to be stable" (00 §6.4 pitfall 31, read out of the toolchain's `Swift.swiftdoc`), and `RecordOrderTests` holds it to the JS's order for lists of up to 160 records with many ties. It rethrows. `HasRecordValue` is not declared, and the three comparators take `RepoRecord` (00 §5).
 - 2026-11-22, §3.9 and §4.15 (K1.2, `projectPercent`, `toggledMilestones`): §3.9 gave the weight for `0`, a missing one, NaN and a negative one, and not for a weight that is no number. JS `+` joins such a weight on as text (`0 + "2" + 1` is `"021"`, so steps weighing `"2"`, done, and 1 are 2 of 21, and text that spells no number gives NaN). The port adds the same way, so every row of `js-model-builders.json` matches Node bit for bit. Where the JS throws (a `null` among the steps: it reads `.weight` and `.id` off it), `projectPercent` counts the `null` as it counts every item that is no object, weight 1 and not done, and `toggledMilestones` passes it through. Steps that are not a list (text, an object) are no steps: 0.
 - 2026-11-22, §4.1 and §6 (K1.2): `Model/Features.swift` also holds `FeatureFlags.healthCopying = true` (00 §4.1, 25 §10.2), and `FeaturesTests` is added for the file. Beside §6's vectors, `KindsTests`, `SpacesTests`, `RecordOrderTests`, `RecordBuilderTests`, `AppInfoTests` and `FeaturesTests` each run every row of a fixture written from the JS module itself (`js-model-kinds.json`, `-spaces`, `-order`, `-builders`, `-app`; `ios/Tools/trackerkit-data/model.mjs`), so a constant that changes on the web fails here until the Swift follows. §6.9's "if the lexicon JSON is bundled as a test resource" is the files read in place (00 C-51). §6.10's `jsLocaleCompare` rows are in `JSCollationTests`, with the function.
+- 2026-11-22, §4.2 (K1.2 fixer round 1, nesting): a text may nest `TrackerJSON.maxDepth` = 64 lists and objects. `TrackerJSON.decode` and `OrderedJSON.parse` refused the 513th level before, and `JSONValue`'s `Codable` refused none, so a `JSONDecoder` (which reads 512) went down the stack once for each level: 3 KB a level in release, more than the 512 KB a thread of an iPhone has at about 200 levels. `init(from:)` and `encode(to:)` now refuse a list or an object whose `codingPath` is already 64 long (`DecodingError.dataCorrupted`, `EncodingError.invalidValue`), and an error from inside a list or an object is thrown as it is, not as "Not a JSON value". 00 Build corrections has the measurements.
+- 2026-11-22, §4.2 (K1.2 fixer round 1, the reader): reading an object took time that grew with the square of its members (32,000 members: 7.2 s in release, four times that for each doubling). The loop read the open object's key inside the call that added the member, and the copy made for that read was a second owner of the members, so each member copied the object read so far. The key is read on a line of its own: 32,000 members take 13 ms, and the 1.38 MB preview snapshot 9.5 ms where it took 12.9. `OrderedJSONTests.noMemberCopiesTheObjectReadSoFar` counts the copies and `aWideObjectIsReadInOnePass` holds the time.
+- 2026-11-22, §4.2 and §4.3 (K1.2 fixer round 1): the float literal of a `JSONValue` (and of a `PatchValue`) is `.int` for a whole number inside `Int`. It was `.double(2.0)`, which no other way in makes, so `(2.0 as JSONValue) != 2.0.json` and a record a patch literal was applied to did not equal its reloaded copy.
+- 2026-11-22, §4.3 (K1.2 fixer round 1): "Round-trip by construction" has its one exception written beside it, the collapse of canonically equivalent keys that §3.12 states. It is the only place where what a record holds is lost (the review's differential run against the JS found nothing else behind it), and it stays: exact keys would need a key type of their own through the whole model, a record's own keys are ASCII, and a key on its own keeps its spelling. Which of the two values the one key keeps is the last written for `TrackerJSON.decode`, the first for a `JSONDecoder`, and the last member's for `OrderedJSON.json`; `js-json.json` gained three texts with such pairs (`"K"` and the Kelvin sign among them), two of which write a pair more than once.
+- 2026-11-22, §4.4 (K1.2 fixer round 1): `RepoRecord.persisted` (00 §3.3) is the snapshot object as a `JSONObject`, the writing twin of `init(persisted:defaultCollection:did:)`; `encode(to:)` writes it.
