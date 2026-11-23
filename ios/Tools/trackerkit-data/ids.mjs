@@ -496,9 +496,24 @@ async function spaceFixture(load) {
   // A record that is not there at all is the public repo, like one with no space.
   const absent = spaces.map((b) => ({ a: null, b, same: sameRepo(undefined, { space: b }) }))
 
+  // NewChallenge.jsx hands sameRepo two URIs (`sameRepo(tracker.uri,
+  // challenge.uri)`), not two records. A string has no `space`, so `uris`
+  // is true whatever the two are. `records` is what the two records give.
+  const group = 'at://did:plc:me/space/to.atpota.tracker.group/3kgrp'
+  const tracker = (space) => (space ? `${space}/did:plc:me/${NS}.number/3kaaa` : `at://did:plc:me/${NS}.number/3kaaa`)
+  const challenge = (space) => (space ? `${space}/did:plc:me/${NS}.challenge/3kbbb` : `at://did:plc:me/${NS}.challenge/3kbbb`)
+  const repos = [null, group, personal, 'at://did:plc:you/space/to.atpota.tracker.group/3kgrp']
+  const uriPairs = []
+  for (const a of repos) {
+    for (const b of repos) {
+      const [t, c] = [tracker(a), challenge(b)]
+      uriPairs.push({ a: t, b: c, uris: sameRepo(t, c), records: sameRepo({ uri: t, space: spaceOfUri(t) }, { uri: c, space: spaceOfUri(c) }) })
+    }
+  }
+
   return {
     about:
-      'spaceUri.js. uris: isSpaceUri, parseSpaceUri, spaceOfUri, rkeyOfUri and shortSpaceLabel of uri (null is a value that is not a string). build: buildSpaceUri(...a). buildRecord: buildSpaceRecordUri(...a). sameRepo: sameRepo({ space: a }, { space: b }); in `absent` the first record is undefined.',
+      'spaceUri.js. uris: isSpaceUri, parseSpaceUri, spaceOfUri, rkeyOfUri and shortSpaceLabel of uri (null is a value that is not a string). build: buildSpaceUri(...a). buildRecord: buildSpaceRecordUri(...a). sameRepo: sameRepo({ space: a }, { space: b }); in `absent` the first record is undefined. uriPairs: a is the URI of a tracker and b of a challenge; uris is sameRepo(a, b), the URIs handed over as NewChallenge.jsx does, and records is sameRepo of the two records, each with its space.',
     uris: uris.map((uri) => ({
       uri,
       isSpace: isSpaceUri(uri),
@@ -511,6 +526,7 @@ async function spaceFixture(load) {
     buildRecord: buildRecord.map((a) => ({ a, uri: buildSpaceRecordUri(...a) })),
     sameRepo: same,
     absent,
+    uriPairs,
   }
 }
 

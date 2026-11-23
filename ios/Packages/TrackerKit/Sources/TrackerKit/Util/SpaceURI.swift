@@ -138,8 +138,15 @@ public enum SpaceURI {
     /// The rule behind every cross-reference. A record that stores another
     /// record's URI may only point inside its own repo: a public record
     /// naming a permissioned one would publish the space's URI and the fact
-    /// that the record exists. Pass the records' `space` values, not their
-    /// URIs.
+    /// that the record exists.
+    ///
+    /// Pass the records' `space` values (`RepoRecord.spaceURI`), not their
+    /// URIs: two records of one repo have two URIs, so with URIs this is
+    /// false for every pair. The JS takes the records and reads `space` off
+    /// them. Its one call that hands it URIs, NewChallenge.jsx
+    /// (`sameRepo(tracker.uri, challenge.uri)`), finds no `space` on a
+    /// string and is true whatever they are; the port of that call passes
+    /// the two records' spaces (13 §8.5 step 3).
     public static func sameRepo(_ a: String?, _ b: String?) -> Bool {
         switch (truthy(a), truthy(b)) {
         case (nil, nil): true

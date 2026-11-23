@@ -1,5 +1,5 @@
 {
-  "about": "spaceUri.js. uris: isSpaceUri, parseSpaceUri, spaceOfUri, rkeyOfUri and shortSpaceLabel of uri (null is a value that is not a string). build: buildSpaceUri(...a). buildRecord: buildSpaceRecordUri(...a). sameRepo: sameRepo({ space: a }, { space: b }); in `absent` the first record is undefined.",
+  "about": "spaceUri.js. uris: isSpaceUri, parseSpaceUri, spaceOfUri, rkeyOfUri and shortSpaceLabel of uri (null is a value that is not a string). build: buildSpaceUri(...a). buildRecord: buildSpaceRecordUri(...a). sameRepo: sameRepo({ space: a }, { space: b }); in `absent` the first record is undefined. uriPairs: a is the URI of a tracker and b of a challenge; uris is sameRepo(a, b), the URIs handed over as NewChallenge.jsx does, and records is sameRepo of the two records, each with its space.",
   "uris": [
     {"uri":"at://did:plc:me/space/to.atpota.tracker.personal/self","isSpace":true,"parse":{"authority":"did:plc:me","type":"to.atpota.tracker.personal","skey":"self","spaceUri":"at://did:plc:me/space/to.atpota.tracker.personal/self","did":null,"collection":null,"rkey":null},"spaceOf":"at://did:plc:me/space/to.atpota.tracker.personal/self","rkeyOf":null,"shortLabel":"personal"},
     {"uri":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:you/to.atpota.tracker.number/3krec","isSpace":true,"parse":{"authority":"did:plc:me","type":"to.atpota.tracker.group","skey":"3kgrp","spaceUri":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp","did":"did:plc:you","collection":"to.atpota.tracker.number","rkey":"3krec"},"spaceOf":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp","rkeyOf":"3krec","shortLabel":"group · 3kgrp"},
@@ -1001,5 +1001,23 @@
     {"a":null,"b":"K","same":false},
     {"a":null,"b":"K","same":false},
     {"a":null,"b":"self","same":false}
+  ],
+  "uriPairs": [
+    {"a":"at://did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":true},
+    {"a":"at://did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:you/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":true},
+    {"a":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:you/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":true},
+    {"a":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:you/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:you/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:you/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:you/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":false},
+    {"a":"at://did:plc:you/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.number/3kaaa","b":"at://did:plc:you/space/to.atpota.tracker.group/3kgrp/did:plc:me/to.atpota.tracker.challenge/3kbbb","uris":true,"records":true}
   ]
 }

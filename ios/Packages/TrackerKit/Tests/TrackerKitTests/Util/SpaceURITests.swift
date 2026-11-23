@@ -105,6 +105,30 @@ import TrackerKit
         #expect(SpaceURI.sameRepo(Self.group, Self.group))
     }
 
+    /// `sameRepo` compares two `space` values. NewChallenge.jsx hands the
+    /// JS two URIs, where it is true whatever they are (a string has no
+    /// `space`); a port that copied the call would get false for a tracker
+    /// and a challenge that do share a repo, and never bind the tracker.
+    /// With each record's space the answer is the web's (13 §8.5 step 3).
+    @Test func sameRepoTakesSpacesNotURIs() {
+        let tracker = "at://did:plc:me/to.atpota.tracker.number/3kaaa"
+        let challenge = "at://did:plc:me/to.atpota.tracker.challenge/3kbbb"
+        let groupTracker = "\(Self.group)/did:plc:me/to.atpota.tracker.number/3kaaa"
+        let groupChallenge = "\(Self.group)/did:plc:me/to.atpota.tracker.challenge/3kbbb"
+
+        // The URIs themselves: two strings that differ.
+        #expect(!SpaceURI.sameRepo(tracker, challenge))
+        #expect(!SpaceURI.sameRepo(groupTracker, groupChallenge))
+
+        // Each record's space: both public, or both in the group.
+        #expect(SpaceURI.sameRepo(SpaceURI.spaceOf(tracker), SpaceURI.spaceOf(challenge)))
+        #expect(SpaceURI.sameRepo(SpaceURI.spaceOf(groupTracker), SpaceURI.spaceOf(groupChallenge)))
+        #expect(SpaceURI.spaceOf(groupChallenge) == Self.group)
+        // And a public tracker is not in a group's repo.
+        #expect(!SpaceURI.sameRepo(SpaceURI.spaceOf(tracker), SpaceURI.spaceOf(groupChallenge)))
+        #expect(!SpaceURI.sameRepo(SpaceURI.spaceOf(groupTracker), SpaceURI.spaceOf(challenge)))
+    }
+
     /// JS cuts and compares code units. A character-wise `split` would not
     /// cut at a slash that an accent follows, and `==` would call two
     /// spellings of one letter the same space.
@@ -129,6 +153,7 @@ import TrackerKit
         var buildRecord: [Build]
         var sameRepo: [Same]
         var absent: [Same]
+        var uriPairs: [URIPair]
 
         struct URIRow: Decodable {
             var uri: String?
@@ -149,6 +174,7 @@ import TrackerKit
         }
         struct Build: Decodable { var a: [String?]; var uri: String? }
         struct Same: Decodable { var a: String?; var b: String?; var same: Bool }
+        struct URIPair: Decodable { var a: String; var b: String; var uris: Bool; var records: Bool }
     }
 
     /// The parts as text that shows a difference in code units, which
@@ -205,5 +231,26 @@ import TrackerKit
                        "sameRepo(\(row.a?.debugDescription ?? "null"), \(row.b?.debugDescription ?? "null"))")
         }
         rows.report("SpaceURI.sameRepo")
+    }
+
+    /// The one JS call that hands `sameRepo` two URIs (NewChallenge.jsx,
+    /// `uris`) against the two records' answer (`records`), which is what
+    /// the port of that call gives.
+    @Test func sameRepoOfTwoRecordsMatchesSpaceUriJS() throws {
+        let fixture: Fixture = try JSIdsFixture.load("space")
+        var rows = Mismatches()
+        var shared = 0
+        for row in fixture.uriPairs {
+            rows.check(SpaceURI.sameRepo(SpaceURI.spaceOf(row.a), SpaceURI.spaceOf(row.b)), row.records, "the records of \(row.a) and \(row.b)")
+            // The JS call as written is true for every pair, so it never
+            // differs from the records' answer where they share a repo.
+            rows.check(row.uris, true, "sameRepo(\(row.a.debugDescription), \(row.b.debugDescription)) in JS")
+            // The same call in Swift would compare the two URIs.
+            rows.check(SpaceURI.sameRepo(row.a, row.b), false, "the URIs \(row.a) and \(row.b)")
+            if row.records { shared += 1 }
+        }
+        rows.report("SpaceURI.sameRepo over two records' spaces")
+        #expect(shared >= 4)                                       // public with public, and each space with itself
+        #expect(shared < fixture.uriPairs.count)
     }
 }
