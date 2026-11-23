@@ -6,10 +6,13 @@ import TrackerKit
 /// `BFFClient` against the web's own client, step by step
 /// (`js-bff-client.json`, written by `ios/Tools/trackerkit-data/bff.mjs`
 /// from oauth-client-backend.js#BackendOAuthClient run over a fake
-/// window, storage and fetch). Each scenario is one client: the Swift one
-/// is given the same saved state and the same answers, makes the same
-/// calls, and must send the same requests, answer the same, end in the
-/// same state with the same things saved, and report the same statuses.
+/// window, storage and fetch). Each scenario is one browser, whose client
+/// the web makes again at each page load (a sign-in's return, the reload
+/// after a sign-out), and one Swift client, which starts afresh at those
+/// two calls: it is given the same saved state and the same answers, makes
+/// the same calls, and must send the same requests, answer the same, end
+/// in the same state with the same things saved, and report the same
+/// statuses.
 extension BFFClientTests {
     struct ClientFixture: Decodable {
         var backend: String
@@ -311,8 +314,8 @@ extension BFFClientTests {
                         rows.check(thrown != nil, true, "\(at) threw")
                         rows.check(thrown?.status, threw.status, "\(at) error status")
                         rows.checkText(thrown?.code, threw.code, "\(at) error code")
-                        // A request with no answer has the platform's words.
-                        if threw.network != true { rows.checkText(thrown?.message, threw.message, "\(at) error message") }
+                        // A request with no answer has Node's words on both sides.
+                        rows.checkText(thrown?.message, threw.message, "\(at) error message")
                     } else {
                         rows.check(thrown, nil, "\(at) threw")
                         if step.do == "readSpace" {

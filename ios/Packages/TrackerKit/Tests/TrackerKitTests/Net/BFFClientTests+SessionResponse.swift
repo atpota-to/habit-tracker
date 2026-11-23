@@ -7,6 +7,8 @@ import Testing
 /// suite with `@testable import`. Each key is read as
 /// oauth-client-backend.js reads it, and no odd key makes the answer
 /// unreadable: an answer that failed to decode would sign the person out.
+/// At the end, the client's other internal reading: which token the
+/// session check in flight was sent with.
 extension BFFClientTests {
     private func response(_ json: String) throws -> SessionResponse {
         SessionResponse(json: try TrackerJSON.decode(Data(json.utf8)))
@@ -124,5 +126,41 @@ extension BFFClientTests {
         #expect(SpaceReadResult(json: nil) == SpaceReadResult())
         #expect(SpaceReadResult(json: .null) == SpaceReadResult())
         #expect(SpaceReadRecord(json: nil) == nil)
+    }
+
+    // MARK: The check in flight
+
+    /// A check that ends after a sign-in began afresh does not take the
+    /// place of the new token's check, which calls go on sharing.
+    @Test func anOldCheckEndingLeavesTheNewOneInFlight() async throws {
+        let bench = try Bench()
+        bench.save(token: "old")
+        await bench.launch(nil)
+        let old = MockGate()
+        let new = MockGate()
+        bench.transport.enqueue(.json(401, Self.expired), after: old)
+        do {
+            let first = Task { [client = bench.client] in await client.revalidate() }
+            #expect(await bench.transport.waitForRequests(2))
+            #expect(await bench.client.revalidatingToken == "old")
+            // A sign-in begins afresh: no check is in flight for it.
+            bench.transport.enqueue(throwing: URLError(.timedOut))
+            let callback = try #require(URL(string: "tracker://oauth/callback?session=new&did=did:plc:x"))
+            #expect(await bench.client.completeSignIn(callbackURL: callback).offline == true)
+            #expect(await bench.client.revalidatingToken == nil)
+            bench.transport.enqueue(.json(200, Self.confirmed), after: new)
+            let second = Task { [client = bench.client] in await client.revalidate() }
+            #expect(await bench.transport.waitForRequests(4, within: 10))
+            #expect(await bench.client.revalidatingToken == "new")
+            // The old check ends, about a token the client no longer holds.
+            old.open()
+            #expect(await first.value == AuthStatus(offline: true, session: BFFSessionInfo(did: "did:plc:x")))
+            #expect(await bench.client.revalidatingToken == "new")
+            new.open()
+            #expect(await second.value == AuthStatus(session: Self.confirmedSession))
+            #expect(await bench.client.revalidatingToken == nil)
+        }
+        #expect(bench.transport.requests.map { $0.headers["Authorization"] } == ["Bearer old", "Bearer old", "Bearer new", "Bearer new"])
+        #expect(await bench.finish() == [AuthStatus(session: Self.confirmedSession)])
     }
 }

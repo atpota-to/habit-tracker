@@ -24,13 +24,17 @@
 //   callback.
 // - `uploadBlob` with no session throws `notAuthenticated` before sending,
 //   where the web sends `Bearer null` and gets the endpoint's 401 (§2.3).
-// - An answer changes the session's state only while the client still
-//   holds the token its request carried. On the web a sign-in is a page
-//   load, so a client never changes token while it lives. Here one client
-//   lives through a sign-out and the next sign-in, and a slow answer about
-//   the old token must not end, or stand in for, the new session.
+// - One client lives through a sign-out and the next sign-in, where the web
+//   loads a page for each: the sign-in comes back to a new page, and the
+//   sign-out reloads to `/`. So `completeSignIn(callbackURL:)` starts from
+//   what a new client holds (nothing in memory, the saved session left for
+//   step 3), and `signOut()` leaves the client that way. And an answer
+//   changes the session's state only while the client still holds the
+//   token its request carried: a slow answer about the old token must not
+//   end, or stand in for, the new session.
 // - Every thrown error is an `XRPCError`. A request with no answer is one
-//   with no status, as a thrown `fetch` is to the web's callers.
+//   with no status, as a thrown `fetch` is to the web's callers, and fixed
+//   words (`noAnswerWords`).
 
 import Foundation
 
@@ -72,8 +76,17 @@ public actor BFFClient {
     public nonisolated let statusUpdates: AsyncStream<AuthStatus>
     private let statusContinuation: AsyncStream<AuthStatus>.Continuation
     /// The session check `revalidate()` has in flight, shared by everyone
-    /// who asks meanwhile.
-    private var revalidating: Task<AuthStatus, Never>?
+    /// who asks about the same token meanwhile.
+    private var revalidating: Revalidation?
+    /// How many checks have been started, which names each one.
+    private var revalidations = 0
+
+    private struct Revalidation {
+        /// The token the check was sent with.
+        var token: String
+        var id: Int
+        var task: Task<AuthStatus, Never>
+    }
 
     /// - Parameters:
     ///   - tokens: the session tokens and which account is in use (the
@@ -126,6 +139,12 @@ public actor BFFClient {
     /// back (03 §2.2 step 2, then 3 to 9): `error` becomes `authError`, and
     /// `session` with `did`, both there, become the saved session.
     ///
+    /// It starts from what the page the web's sign-in comes back to holds:
+    /// a new client, so nothing of the session before (its token in
+    /// memory, `offline`, `needsSignIn`, `authError`, the capabilities, a
+    /// check in flight) carries over, and step 3 restores the saved session
+    /// when the trip brings none. It yields nothing for that.
+    ///
     /// Call it only with the callback the sheet's completion gave. An
     /// address that is not the configured callback (`config.oauthCallbackURL`,
     /// compared up to its query) has nothing read off it, as the web drops
@@ -133,6 +152,7 @@ public actor BFFClient {
     /// stands. Every other address the app receives goes through
     /// `CallbackQuery.stripped` and never comes here.
     public func completeSignIn(callbackURL: URL) async -> InitializeResult {
+        startAfresh()
         guard config.backendBase != nil else {
             authError = BFFClient.noBackend
             return .signedOut
@@ -196,24 +216,24 @@ public actor BFFClient {
         return await check.value
     }
 
-    /// Revokes the session on the backend, best effort, then forgets it
-    /// here: the token, the pointer, the profile cache and every flag. The
+    /// Forgets the session here (the token, the pointer, the profile cache,
+    /// every flag and `authError`, as the page the web reloads to holds
+    /// none) and yields, then revokes it on the backend, best effort. The
     /// backend signs out every device of the account (03 §2.4.4).
+    ///
+    /// The web revokes first. Here the request is the last thing, so that
+    /// nothing after it touches the client: a sign-in that ends while it is
+    /// out keeps its session.
     public func signOut() async {
         let did = userDid
-        if let token = sessionToken, let url = config.backendEndpoint("/oauth/logout") {
-            _ = try? await transport.send(HTTPRequest(method: .POST, url: url, headers: ["Authorization": "Bearer \(token)"]))
-        }
+        let token = heldToken
         tokens.clearToken(for: did)
         clearProfile(did)
-        sessionToken = nil
-        userDid = nil
-        session = nil
-        capabilities = BFFCapabilities()
-        offline = false
-        needsSignIn = false
-        signInReason = nil
+        startAfresh()
         emit()
+        if let token, let url = config.backendEndpoint("/oauth/logout") {
+            _ = try? await transport.send(HTTPRequest(method: .POST, url: url, headers: ["Authorization": "Bearer \(token)"]))
+        }
     }
 
     // MARK: - Calls
@@ -355,6 +375,20 @@ public actor BFFClient {
         writeProfile(did)
     }
 
+    /// What a new `BackendOAuthClient` holds: nothing in memory. What is
+    /// saved (the tokens, the pointer, the profile cache) is left as it is.
+    private func startAfresh() {
+        sessionToken = nil
+        userDid = nil
+        session = nil
+        capabilities = BFFCapabilities()
+        authError = nil
+        offline = false
+        needsSignIn = false
+        signInReason = nil
+        revalidating = nil
+    }
+
     /// What the client stands at, for a launch whose answer came back
     /// after the token it asked about was replaced or signed out: that
     /// answer is about nothing the client holds.
@@ -376,19 +410,30 @@ public actor BFFClient {
 
     // MARK: - Private: revalidate
 
-    /// The check in flight, or a new one. nil with no session or no
-    /// backend. The request is made here, with the token as it is now, and
-    /// sent by the task.
+    /// The check in flight about the token held now, or a new one. nil with
+    /// no session or no backend. The request is made here, with the token
+    /// as it is now, and sent by the task. A check about another token is
+    /// not shared: its answer would change nothing here.
     private func startRevalidating() -> Task<AuthStatus, Never>? {
         guard let token = heldToken, let request = sessionCheck(token) else { return nil }
-        if let revalidating { return revalidating }
-        let check = Task { await self.finishRevalidating(request, sentWith: token) }
-        revalidating = check
+        if let revalidating, JSText.utf8Equal(revalidating.token, token) { return revalidating.task }
+        revalidations += 1
+        let id = revalidations
+        let check = Task { await self.finishRevalidating(request, sentWith: token, id: id) }
+        revalidating = Revalidation(token: token, id: id, task: check)
         return check
     }
 
-    private func finishRevalidating(_ request: HTTPRequest, sentWith token: String) async -> AuthStatus {
-        defer { revalidating = nil }
+    /// The token the check in flight was sent with; nil with none. For the
+    /// tests.
+    var revalidatingToken: String? {
+        revalidating?.token
+    }
+
+    private func finishRevalidating(_ request: HTTPRequest, sentWith token: String, id: Int) async -> AuthStatus {
+        // Only this check's own place: a sign-in or a sign-out may have
+        // started afresh, and another check taken it.
+        defer { if revalidating?.id == id { revalidating = nil } }
         // Still no answer, or an answer about a session that is gone: stay
         // as we are.
         guard let response = try? await transport.send(request), holds(token), !isTransientStatus(response.status) else {
@@ -502,13 +547,23 @@ public actor BFFClient {
 
     /// Sends a request. One that got no answer (offline, a timeout, a
     /// cancelled task) is an error with no status, which every caller
-    /// reads as "try again later".
+    /// reads as "try again later", worded by `noAnswerWords`.
     private func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         do {
             return try await transport.send(request)
         } catch {
-            throw XRPCError(status: nil, code: nil, message: error.localizedDescription)
+            throw XRPCError(status: nil, code: nil, message: BFFClient.noAnswerWords(error))
         }
+    }
+
+    /// The words of a request with no answer: fixed English, never the
+    /// error's `localizedDescription`, which differs between Linux and
+    /// Apple's platforms and follows the device's language. The sign-in
+    /// screen words a failure from them (`AuthWords.signInErrorWords`), and
+    /// both read as the host not answering there. "fetch failed" is what
+    /// Node's `fetch` throws with, which that rule was written for.
+    static func noAnswerWords(_ error: any Error) -> String {
+        (error as? URLError)?.code == .timedOut ? "The request timed out" : "fetch failed"
     }
 
     /// `JSON.stringify(body)`. The package's writer does not fail.

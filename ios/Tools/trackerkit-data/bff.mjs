@@ -8,8 +8,9 @@
 //     backend, origin  the backend's address and the page's origin
 //     timeout          seconds the session check may take (SESSION_CHECK_TIMEOUT_MS, read off the
 //                      timer the client sets)
-//     scenarios        one client each: `storage` (this browser's localStorage before it is made:
-//                      the tokens, the pointer, the profile cache), `online` (false: navigator.onLine
+//     scenarios        one browser each, and the client of each page it loads (a sign-in's return
+//                      and a sign-out load one): `storage` (its localStorage before the first client
+//                      is made: the tokens, the pointer, the profile cache), `online` (false: navigator.onLine
 //                      is false), `backend` (false: VITE_BACKEND_URL is not set), and `steps`
 //     logins           `${backend}/oauth/login` with `handle` and `redirect_uri` set the way
 //                      signIn() sets them (new URL, searchParams.set, toString), for the native
@@ -37,10 +38,12 @@
 //
 // The arguments and the answer of each call:
 //     initialize        initialize() on a page with no query. `{ authenticated, session, offline }`
-//     callback          initialize() back from a sign-in this browser started: the page's query is
+//     callback          initialize() back from a sign-in this browser started, on the new page the
+//                       trip comes back to (a new client over the same storage): the page's query is
 //                       a nonce it holds and then `query`, the trip's own parameters as the backend
 //                       writes them. The port has no nonce: it is handed `query` on its callback
-//                       address (BFFClient.completeSignIn). The same answer.
+//                       address (BFFClient.completeSignIn), and starts afresh as a new page does.
+//                       The same answer.
 //     revalidate        revalidate(): the status
 //     revalidateTwice   two calls of revalidate() at once: the status, which both got
 //     proxy             proxyCall(method, nsid, Object.fromEntries(params), body, { atprotoProxy }):
@@ -48,9 +51,11 @@
 //     readSpace         readSpace(space, collections, { dids }): the same
 //     upload            agent.uploadBlob(new Uint8Array(bytes), { encoding }): `{ ok: true, value }`,
 //                       `value` being its `data`
-//     signOut           signOut(): nothing
-//   A call that threw answers `{ threw: { message, code, status } }`, or `{ threw: { network: true } }`
-//   for a request that got no answer (the fake fetch's own TypeError, whose words are Node's).
+//     signOut           signOut(), then the page reloads to '/' (hooks/useAuth.js#signOutEverywhere):
+//                       the steps after it run on a new client over the same storage. Nothing
+//   A call that threw answers `{ threw: { message, code, status } }`, or `{ threw: { network: true,
+//   message } }` for a request that got no answer: the fake fetch's own TypeError, with the words
+//   Node's fetch throws ("fetch failed"), which BFFClient gives such a request too (03 §3.4).
 //
 // Every scenario is on a list or drawn from a seeded generator (mulberry32),
 // so a second run writes the same bytes. Nothing in the output depends on
@@ -240,6 +245,12 @@ const SCENARIOS = [
   { name: 'the backend names another account than the callback', steps: [back({ session: 'abc', did: A }, confirmed(B)), init(confirmed(B))] },
   { name: 'a sign-in with the backend away', steps: [back({ session: 'abc', did: A }, X), reval(confirmed(A))] },
   { name: 'a sign-in while known offline', online: false, steps: [back({ session: 'abc', did: A }), net(true), reval(confirmed(A))] },
+  // A return is a new page, so nothing of the session before stays.
+  { name: 'signed in again after the session ended, the backend away', storage: saved(A, 'abc'), steps: [init(confirmed(A)), get(...LIST, expired), back({ session: 'fresh', did: A }, X), reval(confirmed(A))] },
+  { name: 'signed in again after the session ended, the backend busy', storage: saved(A, 'abc'), steps: [init(confirmed(A)), get(...LIST, expired), back({ session: 'fresh', did: A }, transient)] },
+  { name: 'signed in again while known offline after the grant went', online: false, storage: saved(A, 'abc', profileText(A)), steps: [init(), reval(missingGrant), back({ session: 'fresh', did: A })] },
+  { name: 'another account refused after the grant went', storage: saved(A, 'abc'), steps: [init(grantGone(A)), back({ session: 'fresh', did: B }, expired), init()] },
+  { name: 'a refused sign-in, then sign out', storage: saved(A, 'abc'), steps: [back({ error: 'access_denied' }, X), out(J(200, { success: true })), init()] },
 
   // Rows 5 and 6: no answer launches on the saved session.
   { name: 'row 5: known offline, the profile cached', online: false, storage: saved(A, 'abc', profileText(A)), steps: [init()] },
@@ -647,10 +658,15 @@ async function runScenario(clients, scenario, fail) {
     Object.defineProperty(globalThis, k, { value: fakes[k], configurable: true, writable: true })
   }
   let client
-  try {
+  let emitted = []
+  // A page load: a new client over the same storage, with the step's
+  // listener on it.
+  const load = () => {
     client = new BackendOAuthClient()
-    let emitted = []
     client.onChange((s) => emitted.push(lean({ offline: s.offline, needsSignIn: s.needsSignIn, reason: s.signInReason, session: s.session }) || {}))
+  }
+  try {
+    load()
 
     const storageNow = () => {
       const tokens = {}
@@ -685,7 +701,7 @@ async function runScenario(clients, scenario, fail) {
         const value = await promise
         return { ok: true, ...(value !== undefined ? { value } : {}) }
       } catch (e) {
-        if (e instanceof TypeError && e.message === 'fetch failed') return { threw: { network: true } }
+        if (e instanceof TypeError && e.message === 'fetch failed') return { threw: { network: true, message: e.message } }
         if (!(e instanceof Error) || e instanceof TypeError) fail(`bff.mjs: ${scenario.name}: the client threw ${e?.stack || e}`)
         return { threw: lean({ message: e.message, code: e.code, status: e.status }) }
       }
@@ -712,10 +728,12 @@ async function runScenario(clients, scenario, fail) {
           result = launched(await client.initialize())
           break
         case 'callback': {
-          // A sign-in this browser started: its nonce is in storage.
+          // A sign-in this browser started: its nonce is in storage, and
+          // the trip comes back to a new page.
           const nonce = '0123456789abcdef0123456789abcdef'
           local.setItem(SIGN_IN_KEY, JSON.stringify([{ nonce, at: Date.now() }]))
           href = `${ORIGIN}/?signin=${nonce}${step.query ? `&${step.query}` : ''}`
+          load()
           result = launched(await client.initialize())
           // Without a backend initialize() returns before it reads the address.
           if (scenario.backend !== false && local.getItem(SIGN_IN_KEY) !== null) fail(`bff.mjs: ${scenario.name}: the callback's nonce was not spent`)
@@ -743,7 +761,9 @@ async function runScenario(clients, scenario, fail) {
           break
         }
         case 'signOut':
+          // hooks/useAuth.js#signOutEverywhere then reloads the page to '/'.
           await client.signOut()
+          load()
           break
         case 'net':
           online = step.online

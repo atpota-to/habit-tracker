@@ -301,7 +301,10 @@ final class FakeRepoAgent: RepoAgent {
 
     /// One page of `items`, which are in the order they are listed in:
     /// those after `cursor` (an item's own key), `limit` at most, and the
-    /// cursor for the next page.
+    /// cursor for the next page. A cursor that names no item gives an
+    /// empty page: the spaces and the members are listed in the order they
+    /// were made, which no key sorts. The repos' listings filter by their
+    /// cursor first and pass none.
     private static func slice<Item>(_ items: [Item], limit: Int, cursor: String?, cursors: Cursors,
                                     key: (Item) -> String) -> (items: [Item], cursor: String?) {
         var rest = items[...]
@@ -354,9 +357,16 @@ final class FakeRepoAgent: RepoAgent {
         }
         func listed(space: String?) throws -> OrderedJSON {
             let key = try repoKey(space: space)
-            // Newest first, as a PDS lists a collection.
-            let newestFirst = Array((held.repos[key] ?? []).reversed())
-            let page = slice(newestFirst, limit: limit(50), cursor: call.params["cursor"], cursors: held.cursors) { $0.rkey }
+            // Newest first, as a PDS lists a collection. A cursor names a
+            // place, not a record: the page goes on with the rkeys that sort
+            // below it, by their bytes (the reference PDS's `rkey < cursor`,
+            // and scripts/preview/socialNet.mjs#listRecords), so a record
+            // deleted between two pages stops nothing.
+            var newestFirst = Array((held.repos[key] ?? []).reversed())
+            if let cursor = call.params["cursor"] {
+                newestFirst = newestFirst.filter { $0.rkey.utf8.lexicographicallyPrecedes(cursor.utf8) }
+            }
+            let page = slice(newestFirst, limit: limit(50), cursor: nil, cursors: held.cursors) { $0.rkey }
             let rows = page.items.map { record -> OrderedJSON in
                 let address: OrderedJSON.Member = space == nil
                     ? .init("uri", .string("at://\(key.repo)/\(key.collection)/\(record.rkey)"))

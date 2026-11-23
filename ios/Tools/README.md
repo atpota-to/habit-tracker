@@ -275,9 +275,11 @@ large to commit (`CallbackQueryTests` says how it reads one).
 `oauth-client-backend.js` with esbuild, twice: with `VITE_BACKEND_URL` set
 and with it empty (as `scripts/check-shell.mjs` bundles it; the
 constructor reads `import.meta.env`, which Node does not have). Each
-scenario is one client with `localStorage` seeded (the tokens, the
+scenario is one browser with `localStorage` seeded (the tokens, the
 pointer, the profile cache) and `window`, `navigator`, `fetch` and
-`setTimeout` stood in for while it runs; `fetch` answers from the step's
+`setTimeout` stood in for while it runs, and a new client for each page it
+loads (a sign-in's return, and the reload after a sign-out, as on the
+web); `fetch` answers from the step's
 list, or from a seeded draw by the path asked for, and keeps each request.
 A step is one call (`initialize`, back from a sign-in with a nonce the
 browser holds, `revalidate` once or twice at once, `proxyCall`,

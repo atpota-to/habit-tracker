@@ -377,9 +377,10 @@ extension BFFClientTests {
         let words = "tracker://oauth/callback?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again."
         _ = await bench.client.completeSignIn(callbackURL: try url(words))
         #expect(await bench.client.authError == "This sign-in link has expired or was already used. Please sign in again.")
-        // An empty `error` is none: the last one stands.
+        // An empty `error` is none. A return is a new page on the web, so
+        // the last one's words are gone too.
         _ = await bench.client.completeSignIn(callbackURL: try url("tracker://oauth/callback?error="))
-        #expect(await bench.client.authError == "This sign-in link has expired or was already used. Please sign in again.")
+        #expect(await bench.client.authError == nil)
         #expect(bench.transport.requests.isEmpty && bench.tokens.activeDid() == nil)
         #expect(await bench.finish().isEmpty)
     }
@@ -1040,6 +1041,175 @@ extension BFFClientTests {
         }
         #expect(await bench.client.sessionToken == "new")
         #expect(bench.tokens.token(for: "did:plc:x") == "new" && bench.tokens.activeDid() == "did:plc:x")
+        #expect(await bench.finish().isEmpty)
+    }
+
+    // MARK: A sign-in's return and a sign-out start from a new page
+
+    /// On the web a sign-in comes back to a page load: a new client, which
+    /// holds nothing but what the browser saved. So the flags of the
+    /// session that ended do not stay on the one that begins, even when
+    /// the backend cannot be asked about it.
+    @Test func aSignInComesBackToWhatANewPageHolds() async throws {
+        let transient: HTTPResponse = .json(503, ["success": false, "error": "Session validation temporarily unavailable, please retry",
+                                                  "authenticated": false, "code": "VALIDATION_TRANSIENT_ERROR"])
+        for late in [nil, transient] {
+            let bench = try Bench()
+            bench.save()
+            await bench.launch()
+            // The session ends on a call.
+            bench.transport.enqueue(.json(401, Self.expired))
+            _ = await thrown { try await bench.client.proxyCall(.GET, "m") }
+            let ended = AuthStatus(needsSignIn: true, signInReason: .expired, session: Self.confirmedSession)
+            #expect(await bench.client.status() == ended)
+            // Sign in again, and the check of the new token gets no answer.
+            if let late { bench.transport.enqueue(late) } else { bench.transport.enqueue(throwing: URLError(.timedOut)) }
+            let result = await bench.client.completeSignIn(callbackURL: try url("tracker://oauth/callback?session=fresh&did=did:plc:x"))
+            let name = late.map { "\($0.status)" } ?? "no answer"
+            // Offline on the new token, with the profile the launch cached, and nothing asked of the person.
+            #expect(result == InitializeResult(authenticated: true, session: Self.confirmedSession, offline: true), "\(name)")
+            #expect(await bench.client.state()
+                == ClientState(token: "fresh", did: "did:plc:x", session: Self.confirmedSession, spaces: true, offline: true), "\(name)")
+            // The sign-in yields nothing: the 401's status is the one there was.
+            #expect(await bench.finish() == [ended], "\(name)")
+        }
+
+        // Another account signs in and the backend does not know its token:
+        // signed out, with nothing of the first account's session left.
+        let other = try Bench()
+        other.save()
+        await other.launch(Self.grantGone)
+        #expect(await other.client.signInReason == .reauth)
+        other.transport.enqueue(.json(401, Self.expired))
+        #expect(await other.client.completeSignIn(callbackURL: try url("tracker://oauth/callback?session=fresh&did=did:plc:y")) == .signedOut)
+        #expect(await other.client.state() == ClientState(did: "did:plc:y"))
+        #expect(other.tokens.token(for: "did:plc:y") == nil && other.tokens.token(for: "did:plc:x") == "abc")
+
+        // A return with nothing on it restores the saved session afresh.
+        let again = try Bench()
+        again.save()
+        await again.launch(nil)
+        again.transport.enqueue(.json(401, ["code": "OAUTH_SESSION_MISSING"]))
+        #expect(await again.client.revalidate().signInReason == .reauth)
+        again.transport.enqueue(throwing: URLError(.notConnectedToInternet))
+        #expect(await again.client.completeSignIn(callbackURL: try url("tracker://oauth/callback?error=access_denied"))
+            == InitializeResult(authenticated: true, session: BFFSessionInfo(did: "did:plc:x"), offline: true))
+        #expect(await again.client.state()
+            == ClientState(token: "abc", did: "did:plc:x", session: BFFSessionInfo(did: "did:plc:x"), authError: "access_denied", offline: true))
+        #expect(again.transport.requests.map { $0.headers["Authorization"] } == ["Bearer abc", "Bearer abc", "Bearer abc"])
+    }
+
+    /// The web reloads to `/` after a sign-out, so words an earlier sign-in
+    /// left are gone with everything else.
+    @Test func aSignOutLeavesWhatANewPageHolds() async throws {
+        let bench = try Bench()
+        bench.save()
+        // Refused over a session the backend could not confirm: the words stay.
+        bench.transport.enqueue(throwing: URLError(.notConnectedToInternet))
+        _ = await bench.client.completeSignIn(callbackURL: try url("tracker://oauth/callback?error=access_denied"))
+        #expect(await bench.client.authError == "access_denied")
+        #expect(await bench.client.offline)
+        bench.transport.enqueue(.json(200, ["success": true]))
+        await bench.client.signOut()
+        #expect(await bench.client.state() == ClientState())
+        #expect(await bench.finish() == [AuthStatus()])
+    }
+
+    /// The sign-out forgets the session before it asks the backend to, so
+    /// a sign-in that ends while the logout request is still out is left
+    /// as it is.
+    @Test func aSlowLogoutLeavesTheNextSignInAlone() async throws {
+        let bench = try Bench()
+        bench.save(token: "old", did: "did:plc:old")
+        bench.transport.enqueue(.json(200, ["authenticated": true, "user": ["did": "did:plc:old"]]))
+        #expect(await bench.client.initialize().authenticated)
+        let gate = MockGate()
+        bench.transport.enqueue(.json(200, ["success": true]), after: gate)
+        do {
+            let out = Task { [client = bench.client] in await client.signOut() }
+            #expect(await bench.transport.waitForRequests(2))
+            // Signed out here while the request is still out.
+            #expect(await bench.client.state() == ClientState())
+            #expect(bench.tokens.activeDid() == nil && bench.tokens.token(for: "did:plc:old") == nil)
+            // Another account signs in meanwhile.
+            bench.transport.enqueue(.json(200, ["authenticated": true, "user": ["did": "did:plc:new"]]))
+            let result = await bench.client.completeSignIn(callbackURL: try url("tracker://oauth/callback?session=NEW&did=did:plc:new"))
+            #expect(result == InitializeResult(authenticated: true, session: BFFSessionInfo(did: "did:plc:new"), offline: false))
+            gate.open()
+            await out.value
+        }
+        #expect(await bench.client.state() == ClientState(token: "NEW", did: "did:plc:new", session: BFFSessionInfo(did: "did:plc:new")))
+        #expect(bench.tokens.activeDid() == "did:plc:new" && bench.tokens.token(for: "did:plc:new") == "NEW")
+        #expect(bench.kv.string(forKey: "tracker-backend-profile-did:plc:new") != nil)
+        // The logout carried the old token.
+        #expect(bench.transport.requests.map { $0.headers["Authorization"] } == ["Bearer old", "Bearer old", "Bearer NEW"])
+        #expect(await bench.finish() == [AuthStatus()])
+    }
+
+    /// A check in flight is shared only by calls about the token it was
+    /// sent with. Here the token changes at a launch (the old one dies,
+    /// another is saved), which starts no page of its own.
+    @Test func aCheckInFlightIsSharedOnlyAboutItsOwnToken() async throws {
+        let bench = try Bench()
+        bench.save(token: "old")
+        await bench.launch(nil)
+        let gate = MockGate()
+        bench.transport.enqueue(.json(200, Self.confirmed), after: gate)
+        do {
+            let check = Task { [client = bench.client] in await client.revalidate() }
+            #expect(await bench.transport.waitForRequests(2))
+            bench.transport.enqueue(.json(401, Self.expired))
+            #expect(await bench.client.initialize() == .signedOut)
+            bench.tokens.setToken("new", for: "did:plc:x")
+            bench.transport.enqueue(throwing: URLError(.timedOut))
+            #expect(await bench.client.initialize().offline == true)
+            // The new token's check is a request of its own.
+            bench.transport.enqueue(.json(401, ["code": "OAUTH_SESSION_MISSING"]))
+            let fresh = Task { [client = bench.client] in await client.revalidate() }
+            #expect(await bench.transport.waitForRequests(5, within: 10))
+            gate.open()
+            let want = AuthStatus(needsSignIn: true, signInReason: .reauth, session: BFFSessionInfo(did: "did:plc:x"))
+            #expect(await fresh.value == want)
+            // The old check's answer is about a token the client no longer holds.
+            #expect(await check.value == want)
+        }
+        #expect(bench.transport.requests.map { $0.headers["Authorization"] } == ["Bearer old", "Bearer old", "Bearer old", "Bearer new", "Bearer new"])
+        #expect(bench.transport.unused == 0)
+        #expect(await bench.finish() == [AuthStatus(needsSignIn: true, signInReason: .reauth, session: BFFSessionInfo(did: "did:plc:x"))])
+    }
+
+    // MARK: A request with no answer
+
+    /// Fixed words, whatever the platform and the device's language: the
+    /// sign-in screen words a failure from them (`AuthWords`), and the
+    /// system's own description of an error differs between the two.
+    @Test func aRequestWithNoAnswerIsWordedTheSameEverywhere() async throws {
+        let bench = try Bench()
+        bench.save()
+        await bench.launch()
+        let cases: [(any Error, String)] = [
+            (URLError(.timedOut), "The request timed out"),
+            (URLError(.notConnectedToInternet), "fetch failed"),
+            (URLError(.networkConnectionLost), "fetch failed"),
+            (URLError(.cannotFindHost), "fetch failed"),
+            (URLError(.cancelled), "fetch failed"),
+            (CancellationError(), "fetch failed"),
+            (Other(), "fetch failed"),
+        ]
+        for (error, words) in cases {
+            let want = XRPCError(status: nil, code: nil, message: words)
+            bench.transport.enqueue(throwing: error)
+            #expect(await thrown { try await bench.client.proxyCall(.GET, "m") } == want, "\(error)")
+            bench.transport.enqueue(throwing: error)
+            #expect(await thrown { try await bench.client.resolveAuthURL(handle: "a.test") } == want, "\(error)")
+            bench.transport.enqueue(throwing: error)
+            #expect(await thrown { try await bench.client.readSpace(space: "at://did:plc:x/space/a.b/c", collections: ["a.b"]) } == want, "\(error)")
+            bench.transport.enqueue(throwing: error)
+            #expect(await thrown { try await bench.client.uploadBlob(Data([1]), encoding: nil) } == want, "\(error)")
+            // The sign-in screen says the host is not answering.
+            #expect(AuthWords.signInErrorWords(words) == AuthWords.SignInWords.unavailable, "\(words)")
+        }
+        #expect(await bench.client.state() == ClientState(token: "abc", did: "did:plc:x", session: Self.confirmedSession, spaces: true))
         #expect(await bench.finish().isEmpty)
     }
 

@@ -468,6 +468,41 @@ extension BFFClientTests {
         #expect(fake.calls.isEmpty && fake.calls(of: "com.atproto.repo.listRecords").isEmpty)
     }
 
+    /// A cursor names a place, not a record: the next page is what sorts
+    /// below it (the reference PDS's `rkey < cursor`, and
+    /// scripts/preview/socialNet.mjs#listRecords), so a record deleted
+    /// between two pages, as a drain beside a load does, stops nothing.
+    @Test func theFakeGoesOnBelowACursorWhoseRecordHasGone() async throws {
+        let fake = FakeRepoAgent()
+        let rkeys = (0..<7).map { TID.encode(micros: 1_790_000_000_000_000 + UInt64($0) * 1_000_000, clockId: 0) }
+        for rkey in rkeys { fake.seed(["rkey": .string(rkey)], collection: Self.numbers, rkey: rkey) }
+        let space = "at://did:plc:x/space/to.atpota.tracker.personal/self"
+        for rkey in rkeys { fake.seed(["rkey": .string(rkey)], collection: Self.numbers, rkey: rkey, space: space) }
+        func names(_ page: ListRecordsOutput) -> [String] { page.records.compactMap { $0.uri.split(separator: "/").last.map(String.init) } }
+        let newest = Array(rkeys.reversed())
+
+        let first = try await fake.listRecords(repo: "did:plc:x", collection: Self.numbers, limit: 3)
+        #expect(names(first) == Array(newest[0..<3]) && first.cursor == newest[2])
+        try await fake.deleteRecord(repo: "did:plc:x", collection: Self.numbers, rkey: newest[2])
+        let second = try await fake.listRecords(repo: "did:plc:x", collection: Self.numbers, limit: 3, cursor: first.cursor)
+        #expect(names(second) == Array(newest[3..<6]) && second.cursor == newest[5])
+        let third = try await fake.listRecords(repo: "did:plc:x", collection: Self.numbers, limit: 3, cursor: second.cursor)
+        #expect(names(third) == [newest[6]] && third.cursor == nil)
+
+        // A space's listing goes on the same way.
+        let inSpace = try await fake.spaceListRecords(space: space, repo: "did:plc:x", collection: Self.numbers, limit: 3)
+        #expect(inSpace.records.map(\.rkey) == Array(newest[0..<3]))
+        try await fake.spaceDeleteRecord(space: space, repo: "did:plc:x", collection: Self.numbers, rkey: newest[2])
+        let next = try await fake.spaceListRecords(space: space, repo: "did:plc:x", collection: Self.numbers, limit: 3, cursor: inSpace.cursor)
+        #expect(next.records.map(\.rkey) == Array(newest[3..<6]))
+
+        // A cursor that names no record: what sorts below it, by its bytes.
+        let between = newest[3] + "a"
+        #expect(names(try await fake.listRecords(repo: "did:plc:x", collection: Self.numbers, limit: 2, cursor: between)) == [newest[3], newest[4]])
+        #expect(names(try await fake.listRecords(repo: "did:plc:x", collection: Self.numbers, limit: 2, cursor: "zzzzzzzzzzzzz")) == [newest[0], newest[1]])
+        #expect(try await fake.listRecords(repo: "did:plc:x", collection: Self.numbers, cursor: "2222222222222") == ListRecordsOutput())
+    }
+
     @Test func theFakeFailsAndAnswersAsScripted() async throws {
         let fake = FakeRepoAgent()
         fake.seed(["name": "Run"], collection: Self.numbers, rkey: "3k1")
