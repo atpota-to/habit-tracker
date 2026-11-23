@@ -84,6 +84,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/trackers-catalogues.mjs` | `js-catalogues-*.json`: what the web's `constants/onboardingPresets.js`, `presetShape.js`, `emojiSearch.js`, `trackerGlyph.js` and `firstRunIdeas.js` answer: the catalogues of 05 (05 §4.2 step 2), with the trackers of the preview fixtures by the glyph each wears |
 | `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
 | `trackerkit-data/leveling-dataset.mjs` | `js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`: what the web's `leveling.js`, `levelText.js`, `dataset.js` and `journal.js` answer: the XP table, the level curve, the badges and `deriveLeveling` over drawn accounts and two whole ones; a dataset's schema as it is edited and stored, its rows as they are typed, printed and summed, and a week's volume in two time zones; a journal's order, days, names, photos and composer, the days in three time zones and two locales; the level words also in `de_DE`, and what a dataset prints in `en_GB` |
+| `trackerkit-data/games.mjs` | `js-games-*.json`: what the web's `cricket.js`, `game.js`, `gameScorecard.js` and `constants/gamePresets.js` answer: Cricket matches played turn by turn through legal and illegal throws; game trackers of every format, entry mode, result mode and scoring rule with matches played round by round, the record and head to head; the round form typed in and read back; `restoreRoundOps`; the game templates and `toDraftRoundFields`; and what of it prints a number again in `de_DE` |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 
@@ -237,6 +238,27 @@ nothing reads the clock. The two whole accounts are read as `goals.mjs`
 reads them. It exports `names`, `zoneOf`, `localeOf` and `build(name, {
 load, fail, times, seed })` for a comparison too large to commit
 (`Fixtures/README.md`).
+
+`games.mjs` stops when `cricket.js`, `game.js`, `gameScorecard.js` or
+`constants/gamePresets.js` exports a name it does not read, or when
+`readingOf` is no longer `matchReading`. Like the others it only asks what
+the Swift ports are meant to answer as the JS does, and stops on an input
+that is not one: a round column whose `key` is not a string, a cell keyed by
+a list, a round's `index` that reads as NaN, `rounds`, `fields` or
+`oppFields` that are no list, an entry's `opponent`, `date`, `createdAt` or
+`startedAt` that is not a string, a result that names a member of
+`Object.prototype`, two rounds `restoreRoundOps` compares whose cells differ
+only in the order of their keys, a stored figure JSON cannot hold, a text cut
+inside a surrogate pair, an editor row whose words are not strings, a
+`rating` object holding another key, a scale with a fraction where
+`detailOf` prints its step. The game templates' factories and
+`toDraftRoundFields` mint row ids with `tid.js#generateRkey`, which runs with
+the clock pinned; each id made is written as `#` and its place in the order
+made, so a second run writes the same bytes. `scoreScale` is written as
+`clampScale` reads it, and `scoreWord` and `totalUnit` as their text, which
+is what every reader of them takes (04 §2.19.2). It exports `names`,
+`zoneOf`, `localeOf` and `build(name, { load, fail, times, seed })` for a
+comparison too large to commit (`Fixtures/README.md`).
 
 `shell.mjs` reads three things Node cannot import, from their text.
 `BootScreen.jsx#shapeOf` (private, in a JSX file) is evaluated unchanged

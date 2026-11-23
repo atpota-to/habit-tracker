@@ -323,6 +323,52 @@ of rows. Nothing of it is committed. `js-dataset-rows-gb.json` is read
 beside `js-dataset-rows.json`, so build the two with the same `times` and
 `seed`.
 
+## Games (`js-games-*.json`)
+
+Written by `ios/Tools/trackerkit-data/games.mjs` for `Util/Games`
+(`Cricket`, `GameModel`, `Scorecard`) and `Model/GamePresets.swift` (04
+§2.19, §5.18): each row is an input and what the web's own `cricket.js`,
+`game.js`, `gameScorecard.js` or `constants/gamePresets.js` made of it, and a
+Swift suite runs every row. The inputs are the specs' vectors, the check
+scripts' rows (check-timeprojgame's NIGHT, GOLF and DARTS, check-tracker-models'
+darts), lists of awkward cases and draws from a seeded generator, so the
+files are stable; they change only when one of those four modules,
+`analytics.js`, `scale.js`, `format.js` or `dataset.js` does. The exporter
+stops when one of the four exports a name it does not read.
+
+A number is spelled as in the `js-analytics-*` files: itself when it is a
+whole number JSON holds exactly, else the 16 hex digits of its bits. Each
+file's `about` says what its rows hold. A row is only ever an input the
+Swift ports are meant to answer as the JS does; where they are narrower on
+purpose the input is left out and the exporter stops if one slips in (a round
+column whose key is not a string, a cell keyed by a list, an index that reads
+as NaN, `rounds` or a side that is no list, an opponent or a date that is not
+a string, a result named for a member of `Object.prototype`, rounds that
+differ only in the order of their keys, a figure JSON cannot hold once
+stored, an editor row's words that are not strings). The hand-written tests
+beside each suite say what Swift answers there. A row id that
+`tid.js#generateRkey` made is written as `#1`, `#2`, … in the order made; the
+suites hand the ports a `makeId` that counts the same way.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-games-cricket.json` | `cricket.js` whole, zone-free: the tables, `faceValue` of 26 keys, `markGlyph` of 12 counts; 60 matches (04 §5.18's first, then matches at the edges of the rules, then drawn ones, a quarter of them long games at every target) played turn by turn through legal and illegal throws (marks past nine, fractions, text, a list, `Infinity`, keys for no target, cells with no key, scalars, rounds out of order, without an index or with `"2"`), each with both sides' marks, points, closed count and whether all are closed after every turn, `cricketDecided` and `deriveCricketResult`; each turn's `cricketTurnWords` and the whole match's `cricketGrid` for a pending turn and a thrower; and `marksWords`, `pendingWords` and `cricketTurnWords` of awkward inputs. | `CricketTests`, `GameScorecardTests` |
+| `js-games-matches.json` | 44 game trackers in London and en-US: check-timeprojgame's three and check-tracker-models' darts with their benches' matches, then 40 drawn ones of every format (and `Solo`), entry mode, result mode and scoring rule (sum, last, mean, count, `max`, none, a key that names no column or a rollup, a scoring that is no object), with round columns of every type and scale, each with up to five matches played round by round. For each tracker `scoreScale`, `resultModeOf`, `scoreWord`, `totalUnit`, `isVersus`, `isCricket`, `roundFieldsOf`, `blankRound`, `gameLocks`, what no match reads, `liveMatchRkey`, `matchRecord`, `recordRows`, `headToHeadRows` and `recentOpponents` at four limits; for each match `matchTotals`, `matchReading` (also as the match in play), `matchWho` and `derivedResult` after every round, and its `roundRows`, `matchHead`, `oppName` and `readingOf` whole; and `endButton` whole. | `GameTests`, `GameScorecardTests` |
+| `js-games-matches-de.json` | For each case of the file above, in its order, what prints a number (`bestText`, `recordRows`, `matchTotals`, `matchReading`, `roundRows`), built with `LC_ALL=de_DE.UTF-8`. It holds the answers alone. | `GameTests`, `GameScorecardTests` |
+| `js-games-form.json` | The round form: `RESULTS`, `resultModes`, `draftResultMode` of every pair, `parseNumber` of 35 typed words; 51 sets of round columns (check-timeprojgame's NIGHT and GOLF first) with `blankRound` and three typed drafts each (the benches' drafts first), and for each draft, against someone and solo, `roundFromDraft`, `roundErrors`, `roundToDraft` of the round and `sideWords` of its sides; 30 stored rounds read back the same way; `restoreRoundOps` over 43 cases (the bench's three first); `scoreFieldOptions` of editor rows. | `GameScorecardTests` |
+| `js-games-presets.json` | `GAME_TEMPLATES` whole, each config made; `toDraftRoundFields` of 26 lists of stored columns and editor rows (ids held and missing, `rating` objects whole and in part, bounds that are text or `null`), with `dataset.js`'s `serializeFields` of the rows and `detailOf` of each. | `GameScorecardTests` |
+
+**A larger run.** The committed files are one helping of draws. The suites
+read a fixture from the folder the environment variable
+`TRACKERKIT_GAMES_FIXTURES` names, when it is set and holds the file
+(`JSGamesFixture.load`), and then print how many comparisons each made.
+`games.mjs` exports `names`, `zoneOf`, `localeOf` and `build(name, { load,
+fail, times, seed })`; a script that calls `build` with more `times` (each
+file in a process whose `TZ` and `LC_ALL` are the file's) and writes the JSON
+to such a folder gives the same tests a quarter of a million comparisons.
+Nothing of it is committed. `js-games-matches-de.json` is read beside
+`js-games-matches.json`, so build the two with the same `times` and `seed`.
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
