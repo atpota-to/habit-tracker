@@ -13,8 +13,8 @@ node ios/Tools/export-trackerkit-data.mjs --check   # exit 1 if a file here is m
 
 Run it after any change under `lexicons/`, `src/constants/`, `src/utils/`
 or `scripts/preview/`, to the fixture at the top of
-`scripts/check-tracker-models.mjs`, or to `src/ui/tokens.css` and
-`scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
+`scripts/check-tracker-models.mjs`, to a primitive under `src/ui/`, or to
+`src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
 The package copies this folder as it is (`.copy("Fixtures")`, 00 §1.2), so a
@@ -129,6 +129,39 @@ argument the JS was not given is a key left out (a scale `s`). Each file's
 | `js-ids-tid.json` | `tid.js#generateTid`: each of `sequences` is a fresh copy of the module with its clock id drawn as `clock` and `Date.now()` answering each step's `ms`. `tid` is what it returned and `us` the microseconds that TID holds. Single calls from 1970 to the last JS date (a 65-bit number from the year 2540), and runs where the clock stands still or goes back. | `TIDTests` |
 | `js-ids-scale.json` | `scale.js`. `clampNumber` and `clampJSON`: what a scale clamps to (read through `toStored(1, s)`). `rows`: `toStored`, `fromStored` and `formatStored` of `(x, s)` as `stored`, `real` and `text`. `ints`: `formatStored(i, s)` of a whole number. `coerced`: the same three for a value `v` that is not a number, with `x` = `Number(v)`. | `ScaleTests` (`coerced` also checks `jsNumber`: `jsNumber(v)` is `x`) |
 | `js-ids-space.json` | `spaceUri.js`: `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri` and `shortSpaceLabel` of 700 whole and broken URIs (`uris`), `buildSpaceUri` and `buildSpaceRecordUri` (`build`, `buildRecord`), and `sameRepo` over two records' `space` (`sameRepo`; in `absent` the first record is `undefined`). `uriPairs`: `sameRepo` handed a tracker's URI and a challenge's, as `NewChallenge.jsx` hands them (`uris`, true for every pair, since a string has no `space`), beside the answer for the two records (`records`). | `SpaceURITests` |
+
+## The design system's pure half (`js-design-*.json`)
+
+Written by `ios/Tools/trackerkit-data/design-pure.mjs` for
+`Sources/TrackerKit/DesignTokens/` (10 §5, §9, §10, §13): `DesignMetrics`,
+`StepValue`, `ChartGeometry` and `A11yText` with `DesignStrings`. A row is
+what a primitive of `src/ui/` was given and what it answered. The module
+renders the web's own components and reads their markup back, so a chart's
+text, a control's name and a bar's height are the component's, not a second
+copy of its code; the three number inputs' rounding and reading, which only
+run on an event, are taken from the files' text (`ios/Tools/README.md` has
+the how). The rows are the spec's vectors, a list of awkward cases and draws
+from a seeded generator, so the files are stable; they change when a
+primitive's maths or words do. Each file's `about` says what its rows hold.
+
+In `js-design-step.json` a double is the 16 hex digits of its bits. In
+`js-design-charts.json` a number a component was handed is a JSON number,
+and a number it drew is the text it wrote into the markup (`"43.75"` of
+`height:max(8px, 43.75%)`), which is how JS prints the double: a suite
+prints its own with `jsNumberString` and compares the strings. A prop the
+component was not given is a key left out. All four are zone-free (built in
+Europe/London, en_US: `toLocaleString` groups a level's XP in en-US).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-design-metrics.json` | `src/ui/tokens.css`: every declaration of the `Radius`, `Space`, `Sizes`, `Layers` and `Motion` groups of `:root`, in order, as `{ token, px }`, `{ token, ms }`, `{ token, number }`, `{ token, bezier: [x1, y1, x2, y2] }`, `{ token, clamp: [px, vw, px] }` or `{ token, env }`; `reducedMotion`, what the `prefers-reduced-motion` block sets (`{ token, var }` names the token it becomes). | `DesignMetricsTests` |
+| `js-design-step.json` | `decimals`: `decimalsOf(x)`. `round`: `clamp(v)` at a `step`, `min` and `max` (`null` is no bound), with both sides of every tie the two `toFixed` calls are there for. `parse`: the number a typed draft `s` commits in Stepper and CountInput (`n`) and in AmountInput (`amount`), `null` where the field goes back; the two differ only for a draft of nothing but whitespace. `filter`: what Stepper and CountInput keep of a keystroke at a whole step and at a decimal one. `prints`: the three inputs rendered with a value, a step, a unit and a target: the figure, the value text, the nudges' names and the Log label. | `StepValueTests` |
+| `js-design-charts.json` | `bars` (MiniBars: `alt`, each column as a bar or a pending outline with its percentage of the plot's height, or a stub, and the column marked today), `line` (MiniLine: `alt`, the dots, each polyline's points, the pending point, the baseline), `trend` (TrendLine: `alt`, the points, `null` when no line is drawn), `ring` (`alt`, the arc as `none`, `full` or its dash array, the centre), `month` (MonthGrid: `alt`, the leading blanks, each day's state), `hbar` (`alt` and `flex-grow` of the stacked bar, the fill widths of the same segments as rows), `boxes` (DayBoxes: `alt`), `progress` (the value text, the clamped numbers, each segment's state, the printed count). | `ChartGeometryTests` |
+| `js-design-text.json` | `initials` (`Avatar.jsx#initialsOf`), `elapsed` (`ClockFace.jsx#formatElapsed` and the timer's name in words), `counts` (`TextArea.jsx#countShows` and what `CharCount` draws), `badges` and `sidebar` (the names TabBar and Sidebar give a place with a badge and the check-in button), `likes`, `replies`, `figures`, `replyFields` (FeedCard), `sections` (a Section action's name), `levels` (LevelCard's name and drawn XP line), `heroes` (CheckinHero's big line and Start word per state), `steps` (StepList), `queue` (CheckinQueue's done rows), `ordinals` (MonthGrid's), `ledgerCells`, `ledgerWords`, `ledgerNames` and `ledgerMissing` (what a reader hears for each kind of Ledger cell, with the default words and with `ledgerWords`, a row's name, and the cells of a row that has none), `strings` (every default word of 10 §10 that a primitive renders, read off that primitive). | `A11yTextTests` |
+
+The web's initials are code points and TrackerKit's are graphemes (10 §9.6):
+`A11yTextTests` lists the names of `initials` where the two differ on
+purpose and holds every other row to the web's answer.
 
 ## JSON itself, the web's registry, its enums and its records (`js-json.json`, `js-model-registry.json`, `js-model-enums.json`, `js-model-records.json`)
 

@@ -27,7 +27,8 @@ It writes the JSON the Swift package reads, so none of it is typed by hand
 **Run it** before the package's first build (the manifest declares both
 resource folders), and after changing anything under `lexicons/`,
 `src/constants/`, `src/utils/` or `scripts/preview/`, the fixture at the top
-of `scripts/check-tracker-models.mjs`, or `src/ui/tokens.css` and
+of `scripts/check-tracker-models.mjs`, a primitive under `src/ui/` (its
+maths or its words: `design-pure.mjs` below), or `src/ui/tokens.css` and
 `scripts/design/check-tokens.mjs` (for those two, run `export-tokens.mjs`
 below as well). `--check` says whether anything moved.
 Commit what changes with the JS change that caused it.
@@ -73,6 +74,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/registry.mjs` | `js-model-registry.json`: `trackerService.js`'s `NS`, `TRACKER_COLLECTIONS`, `TRACKER_SUBSTRATES` and `buildAtUri`, and the collection `folders.js` reads out of a public record URI |
 | `trackerkit-data/enums.mjs` | `js-model-enums.json`: the lists the web has for the enums no lexicon declares (`GOAL_TYPES`, `REACH_AGG_FOR_INPUT`, the share triggers, `DESTINATION`, a chart's types and what it draws of a dataset) and the ones it keeps beside a lexicon's, `kinds.js#hasActiveGoal` of whole and broken goals, and `images.js#imageCid` of whole and broken blobs |
 | `trackerkit-data/records.mjs` | `js-model-records.json`: a record with every declared key set for each of the 23 record lexicons, made from `lexicons/*.json` itself, with the keys the web writes beyond the lexicons (`quicklog.js`, `charts.js`, `challenge.js`, `shareTriggers.js`), and how the web reads a key that is missing or holds something else (`engagement.js`, `game.js`, `checkin.js`, `youSettings.js`, and three readings it has inline) |
+| `trackerkit-data/design-pure.mjs` | `js-design-*.json`: what the web's own primitives answer for the design system's pure half (10 §13). `js-design-metrics.json`: the radius, space, size, layer and motion tokens of `src/ui/tokens.css`. `js-design-step.json`: the rounding, clamping, printing and reading of a typed figure in `Stepper.jsx`, `AmountInput.jsx` and `CountInput.jsx`. `js-design-charts.json`: what `src/ui/charts/*.jsx` and `Progress.jsx` draw and say for plain numbers. `js-design-text.json`: the words the primitives compose (initials, the clock, counts, badges, names, ordinals, the ledger's hidden words) and their default words |
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
@@ -100,6 +102,23 @@ mapper is watched through the list it maps: the project's steps are handed
 over in a list whose own `map` keeps what the mapper returned. It also stops when
 `app.js`, `features.js`, `kinds.js` or `spaces.js` exports a name it does
 not read, so a new constant or predicate cannot go unported unnoticed.
+
+`design-pure.mjs` reads a primitive where its answer comes out. A primitive
+keeps its maths and its words inside the component, so the module bundles
+`src/ui` with esbuild (as `export-icons.mjs` bundles `icons.jsx`), renders
+each component with React's server renderer and reads the static markup
+back: an `aria-label`, a hidden span, a bar's height, a polyline's points.
+What a primitive exports is called as it is (`initialsOf`, `formatElapsed`,
+`countShows`, `badgeText`). What runs only on an event is taken from the
+file's text: `decimalsOf`, `clamp`, the reading of a typed draft and the
+filter on a keystroke, which `Stepper.jsx`, `AmountInput.jsx` and
+`CountInput.jsx` each carry a copy of. The module stops if one is no longer
+there, or if the three no longer agree where `StepValue` follows one rule,
+and it stops if a component no longer renders what a row reads (a name, a
+column for each value). The metrics are every declaration of five
+`/* @group */` blocks of `tokens.css`; one written a way the module does not
+read (a new unit, a `calc()`) stops it. It needs the root's `npm install`
+and nothing else.
 
 `ids.mjs` gives `tid.js#generateTid` its clock and its random draw: each
 sequence imports its own copy of the module (a query string on the URL) with
