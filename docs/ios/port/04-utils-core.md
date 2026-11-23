@@ -3542,6 +3542,16 @@ markGlyph(count) = (c = max(0, floor(Number(count) || 0))) <= 0 ? '' : c === 1 ?
 `oppFields`, so the thrower in `fields` scores against the opponent's state
 before that round's opponent marks.
 
+A round's place is `index ?? 0` read as a number (`"2"` is 2, `true` 1), and
+a mark count can be any number a record holds, so points are the JS's double
+(`"Infinity"` marks score infinity; a count past 2^53 times a face value
+passes `Int`). Where `Cricket` is narrower, met in no record the app writes: a
+cell's `key` is a string (`key in marks` reads `["n20"]` as `n20`, and finds
+`constructor` on `Object.prototype`, which changes no figure); a round whose
+`index` reads as NaN sorts as 0 (V8's sort takes the comparator's NaN as a tie
+with whatever it meets); `rounds`, `fields` and `oppFields` that are not lists
+are empty.
+
 #### 2.19.2 `game.js`
 
 - `RESULT_WORD = { win: 'Won', loss: 'Lost', draw: 'Drew' }`.
@@ -3581,6 +3591,15 @@ before that round's opponent marks.
   `END_WORD = { win: 'a win', loss: 'a loss', draw: 'a draw' }`. (`undefined`
   vs `null` result: Swift `enum EndResult { case pick(String), needsPick, derived }`
   or `result: String?` plus `needsPick: Bool`.)
+- How a tracker is read: `format`, `entryMode`, `aggregation`, `direction` and
+  a result are compared as the strings they are; a column is found with
+  `x.key === scoring?.key`, so with no scoring (or one that is no object) a
+  column with no key is the scored one. `scoreScale` hands the column's
+  `scale || 0` on as it is (`'2'`, 2.5, 9), and every reader clamps it, so
+  Swift answers `Scale.clamp` of it. `scoreWord` and `totalUnit` hand a unit
+  that is no string on as it is; Swift answers its text. `RESULT_WORD` is
+  looked up by `String(r)` (`['win']` reads `Won`); `constructor` and the
+  other members of `Object.prototype` read as themselves in Swift.
 
 #### 2.19.3 `gameScorecard.js`
 
@@ -3654,6 +3673,19 @@ before that round's opponent marks.
   `{ op: 'add', round: roundBody(target[k]) }`. `roundBody(r)` =
   `{ fields: (r.fields || []).filter(f && f.key != null), oppFields?: same when non-empty }`
   (no `index`).
+- Also kept: a column's `type` is compared as the string it is, so a column
+  with none, or one the app does not know, is a number at scale 0 that
+  `roundErrors` does not check; a typed flag in a text column is the text
+  `false`; a stored figure past `Int` is the double the JS stores;
+  `recentOpponents` asks for more only after it has looked at a match, so a
+  `limit` of 0 or less still gives the first match's opponent; a cell
+  `sideWords` finds that prints as nothing (`[]`) is still a part.
+- Narrower in Swift, met in no record the app writes: a round column's key is
+  a non-empty string (`roundFieldsOf` keeps any truthy key); `RoundRow.index`
+  is the round's place where the record's `index` is not a whole number (the
+  JS hands `"2"` or 0.5 on); `restoreRoundOps` compares rounds as JSON values,
+  where the JS compares their texts, so cells with the same keys in another
+  order are written again, unchanged, by the JS.
 
 #### 2.19.4 `constants/gamePresets.js` (verbatim catalog)
 
@@ -3695,6 +3727,14 @@ toDraftRoundFields(fields) = fields.map(f => ({ id: f.id || generateRkey(), key:
 
 `config` is a factory so every application mints fresh row ids: Swift
 `config(_ makeId: () -> String) -> GameConfigDraft`.
+
+`toDraftRoundFields` keeps a column's `id` and its `rating` object when it has
+one (an editor row passed through again), and reads the rest as
+`dataset.js#fieldsToRows` does. Swift reads an `id` that is a non-empty
+string, the words (`key`, `label`, `type`, `unit`, a word of `labels` or
+`vocabulary`) that are strings, and a bound missing from a `rating` object as
+its default (1, 5), which `serializeFields` and `detailOf` both take
+`undefined` for.
 
 ### 2.20 `journal.js`
 
@@ -3792,8 +3832,8 @@ swift-foundation on Linux).
 | `Util/Project/ProjectSteps.swift` | `projectSteps.js` | `ProjectSteps`, `StepState`, `StepRow`, `StepsModel`, `LinkCandidate`, `StepDraft`, `StepLink` |
 | `Util/Completions.swift` | `completions.js` | `CompletionSnapshot`, `CompletionEvent`, `Completions` |
 | `Util/Games/Cricket.swift` | `cricket.js` | `Cricket`, `CricketSide`, `CricketState` |
-| `Util/Games/Game.swift` | `game.js` | `GameModel`, `MatchRecord`, `EndButton` |
-| `Util/Games/GameScorecard.swift` | `gameScorecard.js` | `Scorecard`, `RoundDraft`, `RoundErrors`, `RoundRow`, `MatchTotals`, `CricketGrid`, `RecordRow`, `GameLocks`, `RoundRestoreOp` |
+| `Util/Games/Game.swift` | `game.js` | `GameModel`, `MatchRecord`, `EndResult`, `EndButton` |
+| `Util/Games/GameScorecard.swift` | `gameScorecard.js` | `Scorecard`, `GameOption`, `RoundDraft`, `RoundErrors`, `RoundRow`, `MatchTotals`, `CricketGrid`, `RecordRow`, `GameLocks`, `RoundRestoreOp` |
 | `Model/GamePresets.swift` | `constants/gamePresets.js` | `GameTemplate`, `GameVariant`, `GameConfigDraft`, `GamePresets` |
 | `Util/Journal.swift` | `journal.js` | `Journal`, `JournalItem`, `JournalDay`, `JournalPage` |
 | `Util/Checkin/CheckinModel.swift` | `checkin.js` (days, schedules, PRNG, rkeys, records, slots, states) | `CheckinModel`, `NormalizedSchedule`, `CheckinDevice`, `CheckinWindow`, `CheckinPRNG`, `OccurrenceRecord`, `ReadOccurrence`, `CheckinSlot`, `SlotState`, `OccurrenceState`, `CatchUp`, `StartTarget`, `SlotProgress`, `RankedCheckin`, `CheckinOptions` |
@@ -4493,13 +4533,13 @@ public struct Completions: Sendable {
 
 ```swift
 // Util/Games/Cricket.swift
-public struct CricketSide: Sendable, Hashable { public var marks: [String: Int]; public var points: Int; public var closedCount: Int; public var allClosed: Bool }
+public struct CricketSide: Sendable, Hashable { public var marks: [String: Int]; public var points: Double; public var closedCount: Int; public var allClosed: Bool }   // points: the JS's double
 public struct CricketState: Sendable, Hashable { public var mine: CricketSide; public var opp: CricketSide; public var keys: [String] }
 public enum Cricket {
     public static let targets = [20, 19, 18, 17, 16, 15]
     public static let keys = ["n20", "n19", "n18", "n17", "n16", "n15", "bull"]
     public static let marksToClose = 3
-    public static func faceValue(_ key: String) -> Int
+    public static func faceValue(_ key: String) -> Double                 // Number() of the text after `n`: `n2.5` is 2.5
     public static func state(_ s: EntryValue) -> CricketState
     public static func decided(_ s: EntryValue) -> Bool
     public static func deriveResult(_ s: EntryValue) -> GameResult?
@@ -4512,9 +4552,10 @@ public enum EndResult: Sendable, Hashable { case picked(GameResult), needsPick, 
 public struct EndButton: Sendable, Hashable { public var label: String; public var disabled: Bool; public var result: EndResult }
 public struct GameModel: Sendable {
     public let locale: Locale
+    public init(locale: Locale)
     public static let resultWord: [GameResult: String] = [.win: "Won", .loss: "Lost", .draw: "Drew"]
     public static func liveMatchRkey(_ e: [EntryRef]) -> String?
-    public static func scoreScale(_ t: TrackerRef) -> Int
+    public static func scoreScale(_ t: TrackerRef) -> Int                   // Scale.clamp of the column's `scale || 0`, as every reader takes it
     public static func resultModeOf(_ t: TrackerRef) -> String          // raw: derived | manual | none | unknown
     public static func scoreWord(_ t: TrackerRef) -> String
     public func matchRecord(_ t: TrackerRef, _ e: [EntryRef]) -> MatchRecord
@@ -4528,16 +4569,23 @@ public struct GameModel: Sendable {
 // Util/Games/GameScorecard.swift
 public struct RoundDraft: Sendable, Hashable { public var mine: [String: RowDraftValue]; public var opp: [String: RowDraftValue] }
 public struct RoundErrors: Sendable, Hashable { public var mine: [String]; public var opp: [String] }
-public struct RoundRow: Sendable, Hashable { public var index: Int; public var n: Int; public var mine: String; public var opp: String; public var round: GameRound }
-public struct MatchTotals: Sendable, Hashable { public var mine: Double?; public var opp: Double?; public var mineText: String; public var oppText: String; public var line: String }
-public struct CricketGrid: Sendable, Hashable { /* rows: key, label, mine/opp { marks, glyph, closed, words }, pending, scores; mine/opp { points, closed, allClosed } */ }
+public struct RoundRow: Sendable, Hashable, Identifiable { public var index: Int; public var n: Int; public var mine: String; public var opp: String; public var round: GameRound }   // id: n
+public struct MatchTotals: Sendable, Hashable { public var mine: Double?; public var opp: Double?; public var mineText: String; public var oppText: String; public var line: String }   // == and hash: NaN equals NaN
+public struct CricketGrid: Sendable, Hashable {
+    public struct Marks: Sendable, Hashable { public var marks: Int; public var glyph: String; public var closed: Bool; public var words: String }
+    public struct Row: Sendable, Hashable, Identifiable { public var key, label: String; public var mine, opp: Marks; public var pending: Int; public var scores: Bool }   // id: key
+    public struct Side: Sendable, Hashable { public var points: Double; public var closed: Int; public var allClosed: Bool }
+    public var rows: [Row]; public var mine: Side; public var opp: Side
+}
 public struct RecordRow: Sendable, Hashable { public var label: String; public var value: String; public var games: Int? }
 public struct GameLocks: Sendable, Hashable { public var count: Int; public var format: Bool; public var cricket: Bool; public var words: String }
 public enum RoundRestoreOp: Sendable, Hashable { case edit(index: Int, round: GameRound), add(round: GameRound) }
+public struct GameOption<Value: Hashable & Sendable>: Sendable, Hashable, Identifiable { public var value: Value; public var label: String }   // id: value
 public struct Scorecard: Sendable {
     public let game: GameModel; public let locale: Locale
-    public static let results: [(value: GameResult, label: String)]
-    public static func resultModes(format: String) -> [(value: String, label: String)]
+    public init(locale: Locale)
+    public static let results: [GameOption<GameResult>]
+    public static func resultModes(format: String = "versus") -> [GameOption<String>]
     public static func isVersus(_ t: TrackerRef) -> Bool; public static func isCricket(_ t: TrackerRef) -> Bool
     public static func roundFields(_ t: TrackerRef) -> [FieldDef]
     public static func blankRound(_ f: [FieldDef]) -> RoundDraft
@@ -4551,23 +4599,23 @@ public struct Scorecard: Sendable {
     public static func totalUnit(_ t: TrackerRef) -> String
     public static func cricketTurnWords(_ bag: [FieldValue]?) -> String
     public static func marksWords(_ n: Int) -> String
-    public static func cricketGrid(_ s: EntryValue?, pending: [String: Int], thrower: MatchSide = .mine) -> CricketGrid
-    public static func pendingWords(_ pending: [String: Int]) -> String
+    public static func cricketGrid(_ s: EntryValue?, pending: [String: Int] = [:], thrower: MatchSide = .mine) -> CricketGrid
+    public static func pendingWords(_ pending: [String: Int] = [:]) -> String
     public func recordRows(_ t: TrackerRef, _ e: [EntryRef]) -> [RecordRow]
     public func headToHeadRows(_ t: TrackerRef, _ e: [EntryRef]) -> [RecordRow]
     public static func recentOpponents(_ e: [EntryRef], limit: Int = 4) -> [String]
     public static func matchHead(_ t: TrackerRef, _ s: EntryValue?) -> String
     public static func oppName(_ s: EntryValue?) -> String
-    public static func gameLocks(_ t: TrackerRef, count: Int) -> GameLocks
-    public static func scoreFieldOptions(_ rows: [FieldDraftRow]) -> [(value: String, label: String)]
+    public static func gameLocks(_ t: TrackerRef, count: Int = 0) -> GameLocks
+    public static func scoreFieldOptions(_ rows: [FieldDraftRow]) -> [GameOption<String>]
     public static func draftResultMode(format: String?, resultMode: String?) -> String
     public static func restoreRoundOps(current: [GameRound], removed: GameRound?, index: Int?) -> [RoundRestoreOp]
 }
 
 // Model/GamePresets.swift
 public struct GameConfigDraft: Sendable, Hashable { public var format: GameFormat; public var entryMode: GameEntryMode?; public var roundFields: [FieldDraftRow]; public var rollups: [RollupDef]; public var scoring: ScoringRule?; public var resultMode: GameResultMode }
-public struct GameVariant: Sendable { public let id: String, label: String, blurb: String; public let config: @Sendable (_ makeId: () -> String) -> GameConfigDraft }
-public struct GameTemplate: Sendable { public let id: String, label: String, blurb: String; public let variants: [GameVariant]?; public let config: (@Sendable (_ makeId: () -> String) -> GameConfigDraft)? }
+public struct GameVariant: Sendable, Identifiable { public let id: String, label: String, blurb: String; public let config: @Sendable (_ makeId: () -> String) -> GameConfigDraft }
+public struct GameTemplate: Sendable, Identifiable { public let id: String, label: String, blurb: String; public let variants: [GameVariant]?; public let config: (@Sendable (_ makeId: () -> String) -> GameConfigDraft)? }
 public enum GamePresets {
     public static let templates: [GameTemplate]
     public static func toDraftRoundFields(_ fields: [FieldDef], makeId: () -> String) -> [FieldDraftRow]
@@ -6260,3 +6308,8 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-23, §3.8 (`DatasetSchema`, unit 2c): `init(cal:locale:)` added; the tuples are the named structs the note under the listing now lists; `fieldKeys` and `fieldScales` keep the JS defaults; `FieldDraftRow`, `RollupDraftRow`, `FieldTypeInfo` and `FieldRatingOption` are `Identifiable`; `HeadlineMeasure` has `key`, `label` and `unit` readers, which both of its cases hold; `lastSession` answers a `DatasetSession`. Added `static func cell(_:in:)`: a row's cell for a field, the last of its key, as `dataset.js` files a row's cells before it prints one and as `checkinFlow.js` and `trackerPage.js` do (`byKey[fv.key] = fv`), so their ports have one reader. §3.1's row for the file lists every type it holds.
 - 2026-11-23, §2.17 (unit 2c): added what the JS does that the bullets left out (a row with no type is written `number` with no `scale`; `detailOf` does not floor the scale; a `null` rating bound is 0; of two cells with one key the later is read) and where `DatasetSchema` is narrower than the JS, each measured with Node. The section was silent on all of it.
 - 2026-11-23, §3.10 (`Journal`, unit 2c): `init(cal:locale:)` added; `JournalItem` is `Identifiable`; `entryName`, `journalItem`, `keptPhotos`, `imagesForEdit` and `composerBlocker` keep the JS defaults; `photoName` takes an `EntryImage?` (the JS reads `img?.alt`); `deleteEntryWords(_:)` of a `JournalItem` added beside the one the listing has, since 13 §2.6 calls it with the item. §2.20 says where `Journal` is narrower than the JS.
+- 2026-11-23, §3.9 (`CricketSide.points`, `CricketGrid.Side.points`, unit 2c games): `Double`, was `Int`. A cell's marks are a record's integer, so marks past the third times a face value can pass what an `Int` holds (a trap), and a cell of `"Infinity"` scores infinity; the JS holds a double. `Cricket.faceValue` answers `Double` too: it is `Number()` of the text after `n`, so `n2.5` is 2.5 in the JS (no target's key is).
+- 2026-11-23, §3.9 (`Scorecard`, `GameModel`, unit 2c games): the tuple arrays (`results`, `resultModes`, `scoreFieldOptions`) are `GameOption<Value>`, a named `Hashable`, `Identifiable` struct, since a tuple is neither and the screens list them; `GameModel` and `Scorecard` get `init(locale:)`; `CricketGrid` is spelled out (`Marks`, `Row`, `Side`); `RoundRow` and `CricketGrid.Row` are `Identifiable`; `MatchTotals` writes `==` and `hash(into:)` with NaN equal to NaN (a total of `Infinity` and `-Infinity` cells is NaN); every value type has a `public init`; the JS defaults are kept (`resultModes(format: = "versus")`, `cricketGrid(pending: = [:])`, `pendingWords(_: = [:])`, `gameLocks(count: = 0)`); §3.1's rows name `EndResult` and `GameOption`.
+- 2026-11-23, §3.9 and §2.19.2 (`GameModel.scoreScale`, unit 2c games): answers `Scale.clamp` of the column's `scale || 0`. The JS hands the raw value on (`'2'`, 2.5, 9), and every reader of it (`gameSessionTotal`, `deriveGameResult`, through `fromStored`) clamps it so; an `Int` cannot hold the raw value.
+- 2026-11-23, §2.19.1 to §2.19.4 (unit 2c games): added what the JS does that the bullets left out (a round's place read as a number, a column with no scoring key matched by a keyless column, a unit that is no string, `RESULT_WORD` looked up by `String(r)`, a column's `type` compared as written, `recentOpponents` at a limit of 0, a figure past `Int` stored as a double) and where `Cricket`, `GameModel`, `Scorecard` and `GamePresets.toDraftRoundFields` are narrower than the JS, each measured with Node. The sections were silent on all of it.
+- 2026-11-23, §3.1 (tests, unit 2c games): `GamePresets` has no suite of its own in 00 §4.6; its rows (04 §2.19.4, and `js-games-presets.json`) are in `GameScorecardTests`, beside `scoreFieldOptions`, which reads the same editor rows.
