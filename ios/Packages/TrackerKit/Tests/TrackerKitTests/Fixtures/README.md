@@ -15,7 +15,9 @@ Run it after any change under `lexicons/`, `src/constants/`, `src/utils/`
 or `scripts/preview/`, to the fixture at the top of
 `scripts/check-tracker-models.mjs`, to a primitive under `src/ui/`, to the
 shell's pure modules under `src/app/` (with `src/screens/auth/authWords.js`
-and `src/config/pdsHosts.js`), or to
+and `src/config/pdsHosts.js`), to the small stores under `src/state/`
+(`toastStore.js`, `syncStore.js`, `celebrationStore.js`, `shareStore.js`,
+`spaceStore.js`), to `oauth-client-backend.js`, or to
 `src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
@@ -684,3 +686,92 @@ absent. Zone-free.
 | File | What it holds | Read by |
 |---|---|---|
 | `js-value-types.json` | `referrals`: `services/referralService.js`, `xp` (`REFERRAL_XP`), `premiumSchemesAt`, `supporterAt`, `tiers` (`REFERRAL_TIERS`), and for each count `n` of `counts` (below zero, 0 to 30, and far out) `tier` (`referralTier(n)`), `next` (`nextReferralReward(n)`) and `perks` (`referralPerks(n)`). `actors`: an `actor` as Bluesky sends one and `out`, what `bskyService.js#searchActorsTypeahead` (`search`) and `friendsService.js#loadBskyFollows` (`follows`) made of it; `out` is absent for an actor the follow list leaves out (no `did`). The search rows all have a `did` and a `handle`, and no row holds a name or an avatar that is not text: the JS passes those through as they are, which an `ActorSummary` cannot hold. `openChallenges`: `listed`, each `row` of `trackerapp_challenge_records` and the `item` `challengeService.js#loadOpenChallenges` listed for it (`joined` from the count the fake AppView gave: a number, a fraction, an error); `dropped`, rows it did not list, a row with no `record` among them. `clocks`: `steps`, the running clock `state/trackerStore.js` left in its snapshot after each way of making or changing one, in order: `how` (`startClock`, `restoreClock` and `load` begin with no clock running; `setClockCategory` and `setClockNote` change the clock of the step before), the call's `args` (a `load`'s is the timer record another device left on the PDS) and the `clock`, which always has its four keys, `category` and `note` as `null` when there is none; the exporter stops if the state's clock or `exportData.js#exportDocument`'s differs from it. `keys`: `rows`, 44 keys as their UTF-16 code `units`, each with `same`, the rows a `Map` holding it finds it under (itself only), and `startsWith`, the rows it starts with by `String#startsWith`, both as places in the list; the keys are ones Swift's `==` or `hasPrefix` reads otherwise (a composed and a decomposed letter, the Kelvin sign and K, CR before CR LF, part of an emoji) beside the app's own. | 03 §5.12: `SocialServicesTests`; 03 §5.9: `BskyFriendsServiceTests`; 03 §5.11: `ChallengeServiceTests`; `clocks`: `SnapshotTests`; `keys`: `SmallStoresTests` |
+
+## The sign-in trip's parameters on an address (`js-callback-query.json`)
+
+Written by `ios/Tools/trackerkit-data/callback.mjs` for
+`Net/BFF/CallbackQuery.swift` (03 §5.16, unit 3a): the web's own
+`oauth-client-backend.js#readCallbackQuery` for each row, over 03 §5.16's
+table, the cases of `scripts/check-shell.mjs`, a list of awkward queries
+and draws from a seeded generator. Zone-free. Two kinds of input are left
+out, and the exporter stops if one slips in: a search where a name or a
+value holds both a broken escape and a character past U+007F (Node's
+`URLSearchParams` reads it wrongly there, as `core.mjs` says of its own
+rows), and an address the URL parser respells outside its query (the Swift
+keeps everything outside the query as it was written).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-callback-query.json` | `params`: `CALLBACK_PARAMS`, in its order. `rows`: a search `s` (null for none) and `readCallbackQuery(s)`: `found`, `session`, `did`, `signin`, `error`, and `query`, its `search` without the "?". `urls`: a whole address `url`, `readCallbackQuery(new URL(url).search)`, and `out`, the address `initialize()` leaves the page on: scheme and host, `pathname`, the trip's `search` and `hash` when one of the four was found, else the address as it was. | `CallbackQueryTests` |
+
+**A larger run.** `CallbackQueryTests` reads the file from the folder
+`TRACKERKIT_CALLBACK_FIXTURES` names, when it is set. `callback.mjs`
+exports `build(name, { load, fail, times, seed })` for it, which draws
+`times` as many rows from seeds moved on by `seed` and writes nothing; a
+script outside the repository writes its answer as
+`js-callback-query.json` into a scratch folder.
+
+## The backend client, step by step (`js-bff-client.json`)
+
+Written by `ios/Tools/trackerkit-data/bff.mjs` for `Net/BFF/BFFClient.swift`
+(03 §5.1, §5.2, unit 3a): the web's own
+`oauth-client-backend.js#BackendOAuthClient`, bundled with its backend
+address set and run over a fake window, `localStorage`, `navigator` and
+`fetch`. Every scenario is one browser and a list of calls, with a new
+client for each page it loads (a sign-in's return, and the reload after a
+sign-out, as on the web); 03 §5.2's rows
+come first, then every answer of every endpoint (03 §2.4) and the ways
+between the states, then scenarios drawn from a seeded generator.
+Zone-free, and nothing in it depends on the clock. Left out, and the
+exporter stops if one slips in: what the port does differently on purpose
+(an upload with no session, which the web sends as `Bearer null`), answers
+no backend sends and the port reads without the odd key (a `code` that is
+not text or is a name every JS object has, an `error` that is not text, a
+session's `user` with no `did`, a body that is the JSON `null`), and two
+calls at once other than two `revalidate()`s (the port drops an answer
+about a token the client no longer holds; `BFFClient.swift` says why).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-bff-client.json` | `backend`, `origin`; `timeout`, the seconds the session check may take; `scenarios`, each `name`, `storage` (localStorage before the first client is made), `online: false` where `navigator.onLine` is false, `backend: false` where `VITE_BACKEND_URL` is not set, and `steps`. A step: `do` (`initialize`, `callback` (on a new page), `revalidate`, `revalidateTwice`, `proxy`, `readSpace`, `upload`, `signOut` (then a new page), `net`) and the call's arguments (`query`, the trip's parameters a `callback` came back with; `method`, `nsid`, `params` as `[name, value]` pairs, `body`, `atprotoProxy`; `space`, `collections`, `dids`; `bytes`, `encoding`; `online`); `answers`, what `fetch` answered in the order the requests took them (`{ status, body }` with the body as text, or `{ throws: true }`); `requests` (`method`, `url`, `headers`, `body` as text, `timeout` in seconds when it carried an abort signal); `background: true` when the last request is the session check a proxy call started and did not wait for; `result` (`authenticated`, `session`, `offline` of a launch; a status; `{ ok, value }`; or `{ threw: { message, code, status } }`, `{ threw: { network: true, message } }` for a request with no answer, `message` being Node's `fetch failed`); `emitted`, each status the listener was handed; `state` (`token`, `did`, `session`, `spaces`, `authError`, `offline`, `needsSignIn`, `reason`) and `storage` (`active`, `tokens` and `profiles` by DID), each only when the step changed it. In `state`, `result` and `emitted` a key is absent where the JS has null, undefined or false. `logins`: `handle`, `callback` and `url`, `${backend}/oauth/login` as `signIn()` builds one (`new URL`, `searchParams.set`), with the native callback where the web puts its page and nonce. | `BFFClientTests` (`BFFClientTests+Differential.swift`) |
+
+**A larger run.** The suite reads the file from the folder
+`TRACKERKIT_BFF_FIXTURES` names, when it is set. `bff.mjs` exports
+`build(name, { fail, times, seed })` for it, which draws `times` as many
+scenarios from a seed moved on by `seed` and writes nothing; a script
+outside the repository writes its answer as `js-bff-client.json` into a
+scratch folder.
+## The small stores, step by step (`js-store-leaf-*.json`)
+
+Written by `ios/Tools/trackerkit-data/store-leaf.mjs` for the leaf stores of
+02 §1.17 (`Store/ToastCenter.swift`, `SyncStatus.swift`,
+`CelebrationCenter.swift`, `ShareLedger.swift` and the state half of
+`SpaceStore.swift`): sequences of calls to the web's own store, and what the
+store held or answered after each, so the Swift store is run through the
+same steps and compared at every one. A store is a state machine, so its
+rows are steps, not inputs.
+
+Each store is bundled as it is, with `react` replaced by a
+`useSyncExternalStore` that answers the snapshot (which is how
+`useToasts()` is read outside a component); each sequence has a module of
+its own, since a store's state is its module's. While a sequence runs,
+`setTimeout`, `clearTimeout` and `Date.now` are a clock the exporter moves
+(an `advance` step, in ms: a timer runs when the clock reaches its time, the
+earliest first), and localStorage is a `Map`. The Swift side moves the same
+kind of clock (`Tests/TrackerKitTests/Support/ManualStoreTimers.swift`).
+Every file starts with a list of awkward sequences, the first of them the
+web's own check (`scripts/check-shell.mjs`'s groups, 02 §5.15's and §5.22's
+cases), followed by about a hundred drawn from a seeded generator. An
+argument the JS was not given is a key left out. Zone-free.
+
+The committed files are one helping. `store-leaf.mjs#build` writes as many
+as it is asked for from other seeds; a test reads those from the folder
+`TRACKERKIT_STORE_LEAF_FIXTURES` names (`Store/JSStoreLeafFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-leaf-toasts.json` | `state/toastStore.js`. `actionTTL`: `ACTION_TTL`. `sequences`: `steps` of `do`: `push` (`pushToast(message, type, ttl, action, { dismissible })` with what was given of them: a missing `ttl` is the default and `ttl: null` is no timer; `action` is its label; `id` is the answer and `toast` the `kind` and `dismissible` the list holds for it), `hold` (`holdToast(id, held)`), `dismiss` (`dismissToast(id)`), `advance` (`ms`). `up`: the ids `useToasts()` lists after the step, in order; the exporter stops if `toastShowing` disagrees. Left out: a `ttl` that is NaN, a fraction of a millisecond, or past 2^31 - 1 ms. | 02 §5.22: `SmallStoresTests` |
+| `js-store-leaf-sync.json` | `state/syncStore.js`, loaded as in a browser that is online. `waitMs`: `WAIT_MS`. `sequences`: `steps` of `do`: `set` (`setSync(patch)`, the patch being what the step has of `online`, `pending`, `syncing`) or `advance` (`ms`). `state`: `getSync()` after the step. | 02 §5.22: `SmallStoresTests` |
+| `js-store-leaf-celebration.json` | `state/celebrationStore.js`. `payloads`: the payloads a step and a state name by their place in this list. `sequences`: `steps` of `do`: `celebrate` (`payload`; `id` is the answer), `retract` (`retractCelebration(id)`; the id may be null, or one never given), `clear`, `hold` (`holdCelebrations()`), `release` (`hold`: which of the sequence's holds, counted from 0; one can be released twice). `state`: `getCelebration()` after the step, its `pending` as `{ id, payload }`. Left out: a payload with a key `id`. | 02 §5.22: `SmallStoresTests` |
+| `js-store-leaf-share.json` | `state/shareStore.js`. `dids`, `uris`: the accounts and trackers a step names by their place (the last of each is `""`, for none). `sequences`: `stored`, localStorage before the steps (key to text: nothing, a text that is not JSON, texts the store wrote, with counts at and below zero, flags that are not `true`, and keys it does not know); `steps` of `do`: `bump` (`bumpAndShouldShare(did, uri, every)`, `every` as the 16 hex digits of the double's bits or left out; the answer is `count` and `fire`), `has` (`hasSharedBefore`; the answer is `is`), `mark` (`markSharedBefore`), `fired` (`hasFiredMilestone(did, uri, event)`; `is`), `latch` (`markMilestone`); `left`, localStorage after them. Left out: a stored text the JS throws on, and a count that is not a whole number (`ShareLedger.swift`'s header; `SharingStoreTests` holds the Swift's reading of those). | 02 §5.15: `SharingStoreTests` |
+| `js-store-leaf-spaces.json` | `state/spaceStore.js`, bundled with its private `writeCache` exported as well. `idle`: the state after `resetSpaces`. `rows`: for an account `did` and its cached text `stored` (left out for none: no text, texts that are not JSON, every kind of JSON value, caches the store writes, and ones with keys missing or falsy), `painted`: the state `initSpaces` leaves before its first `await` (the cache painted, the network not yet read); `uris`: `allSpaceUris()` then; `rewritten`: the text `writeCache` writes from that state; `forget`: whether the `resetSpaces` that followed was asked to forget the cache. The exporter stops unless the listener was called once for the paint, not at all for a second `initSpaces` of the same account, and once for the reset, the reset left `idle`, and the cache was kept or removed as asked. `rebinds`: two accounts (`first`, `second`) bound one after the other with no reset between, and the same four answers: what the second cache does not paint is still the first's. Left out: a cache whose `personal`, `groups` or `labelsBySpace` holds what a Swift value cannot (`SpaceStore.swift`; `SpaceStoreTests` holds the Swift's reading of those). | 02 §1.17, §2.23: `SpaceStoreTests` |

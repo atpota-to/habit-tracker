@@ -454,8 +454,9 @@ Note the Stripe and App Store routes are NOT rewritten: the client calls `${BACK
 plus the active pointer `tracker-backend-did`. `_setToken(did, token)` writes
 both. `_clearToken(did)` removes that DID's token (when `did`) AND the active
 pointer. The per-DID profile cache `tracker-backend-profile-<did>` holds
-`{ session, capabilities }` as last confirmed. On iOS: tokens in the Keychain
-(§3.4), the pointer and profile cache in `KeyValueStore`. Tokens are 64
+`{ session, capabilities }` as last confirmed. On iOS: tokens and the pointer
+in the Keychain (`SessionTokenStore`, §3.4), the profile cache in
+`KeyValueStore`. Tokens are 64
 lowercase hex chars (32 random bytes) and live 30 days from creation on the
 server (fixed, not sliding; §2.4.12).
 
@@ -546,7 +547,12 @@ swallowed); then `_clearToken(did)`, `_clearProfile(did)`, null token/did/
 session/agent, `capabilities = { spaces: false }`, `offline = false`,
 `needsSignIn = false`, `signInReason = null`, `_emit()`. The full sign-out
 sequence (store resets, the running clock guard, reminder removal) is the
-store/screens spec's `AuthSession.logout()`; it calls this.
+store/screens spec's `AuthSession.logout()`; it calls this. The web then
+reloads to `/` (`useAuth.js#signOutEverywhere`), so the next page's client
+holds nothing, `authError` included. iOS: the local clears (`authError`
+and a check in flight too) and the yield come first, then the POST with
+the token it held, so nothing after the request's `await` touches the
+client.
 
 **`hadSession`** (`useAuth.js`): `localStorage['tracker-had-session'] === '1'`,
 written `'1'` after an authenticated initialize and removed otherwise; a
@@ -555,6 +561,31 @@ paint hint only.
 **Status emission rules**: `_setSignIn` emits only when `needsSignIn` or
 `signInReason` actually changes. `_applySession` does not emit (initialize's
 caller reads the result; revalidate emits after it). `signOut` always emits.
+
+**iOS only: an answer about a token the client no longer holds changes
+nothing.** The web's client lives for one page and a sign-in is a page load,
+so it never changes token while it lives. `BFFClient` lives through a
+sign-out and the next sign-in, so each request remembers the token it
+carried, and its answer touches the session's state only while that is still
+the client's token: a late `revalidate()` answer is dropped (no change, no
+yield); a late 401 still throws its error with its code (the store keeps
+the write) and does not raise `needsSignIn`; a late success does not clear
+`.reauth`; a launch whose token was signed out or replaced while it asked
+answers what the client stands at (`.signedOut` with no token, else
+`{ authenticated: true, session, offline }` as they are now) and touches
+nothing. The web applies each of them (a `revalidate()` that outlives a
+`signOut()` sets `needsSignIn` on a signed-out client). For the same
+reason `completeSignIn(callbackURL:)` first does what the page the web's
+sign-in comes back to does, which is a new client: nothing in memory
+(token, DID, session, capabilities `{ spaces: false }`, `authError`,
+`offline`, `needsSignIn`, `signInReason`, the check in flight), and no
+yield for it; step 2 then reads the trip and step 3 restores the saved
+session when the trip brings none. So a session that ended
+(`needsSignIn`) and is signed in again with a check that gets no answer
+is offline on the new token, not still asking for a sign-in. And a
+`revalidate()` check in flight is shared only by calls about the token it
+was sent with, and clears its place when it ends only if it still holds
+it.
 
 ### 2.3 The error model
 
@@ -1091,7 +1122,7 @@ does not answer "Who can receive a native redirect" below.
    cookies, like the web). User cancel → `authError = 'access_denied'`
    (the screens spec maps it to "Sign-in was cancelled…").
 3. Callback URL → `completeSignIn(callbackURL)` = §2.2 `initialize()` steps
-   2–9 with the URL's `session`, `did`, `error`, read by `CallbackQuery.read`
+   1–9 with the URL's `session`, `did`, `error`, read by `CallbackQuery.read`
    (§3.4, the port of `readCallbackQuery`). The backend builds every one of
    them with `URLSearchParams` (`searchParams.set`, the error redirects
    through `withError` too), so decode as form data: `+` → space, then
@@ -1946,10 +1977,10 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
       CallbackQuery.swift        readCallbackQuery port: the callback URL's params; strips them from every other URL
       WebAuthenticator.swift     protocol (implemented in the app with ASWebAuthenticationSession)
       AuthSession.swift          @MainActor @Observable: the useAuth.js state the UI observes
-      RepoAgent.swift            protocol RepoAgent (3 primitives) + typed extensions (repo/space/simplespace/bsky)
+      RepoAgent.swift            protocol RepoAgent (4 primitives) + typed extensions (repo/space/simplespace/bsky)
       XRPCAgent.swift            struct XRPCAgent: RepoAgent over BFFClient
-      AtprotoOutputs.swift       GetRecordOutput, ListRecordsOutput, WriteOutput, DescribeRepoOutput,
-                                 SpaceListRecordsOutput, ListSpacesOutput, ListMembersOutput
+      AtprotoOutputs.swift       WriteOutput, GetRecordOutput, ListedRecord, ListRecordsOutput,
+                                 SpaceListedRecord, SpaceListRecordsOutput, SpaceMember
     AppView/
       PostgRESTQuery.swift       query builder value type (select/eq/gt/gte/lt/lte/ilike/in/not/or/order/limit/maybeSingle/head count)
       AppViewClient.swift        executes queries; PostgRESTResponse, PostgRESTError; retries
@@ -1993,24 +2024,28 @@ ios/Tracker/                      (app target, Apple-only)
 ### 3.2 Configuration
 
 ```swift
-public struct AppConfig: Sendable, Equatable {
-  public var backendURL: URL?          // VITE_BACKEND_URL (trailing "/" stripped); nil → auth/report/support "not configured"
+public struct AppConfig: Sendable, Hashable {
+  public var backendURL: URL?          // VITE_BACKEND_URL; nil → auth/report/support "not configured"
   public var supabaseURL: URL?         // VITE_SUPABASE_URL
   public var supabaseAnonKey: String?  // VITE_SUPABASE_ANON_KEY
   public var webAppURL: URL?           // VITE_APP_URL: invite links, share URLs, OG image URLs
-  public var patreonURL: URL?          // VITE_PATREON_URL
-  public var oauthCallbackURL: URL     // default URL(string: "tracker://oauth/callback")!; must be in the backend's NATIVE_REDIRECT_URIS
+  public var oauthCallbackURL: URL     // default to.atpota.tracker://oauth/callback (00 C-15); must be in the backend's NATIVE_REDIRECT_URIS
   public var supabaseSchema: String = "trackerapp"
-  public init(backendURL: URL?, supabaseURL: URL?, supabaseAnonKey: String?, webAppURL: URL?, patreonURL: URL?, oauthCallbackURL: URL)
+  public static let defaultOAuthCallbackURL: URL
+  public init(backendURL: URL?, supabaseURL: URL?, supabaseAnonKey: String?, webAppURL: URL?,
+              oauthCallbackURL: URL = AppConfig.defaultOAuthCallbackURL)
   public var appViewConfigured: Bool { supabaseURL != nil && !(supabaseAnonKey ?? "").isEmpty }
-  public var callbackScheme: String { oauthCallbackURL.scheme! }
+  public var callbackScheme: String { oauthCallbackURL.scheme ?? "" }
+  public var backendBase: String? { get }                                   // (VITE_BACKEND_URL || '').replace(/\/+$/, ''); nil where the JS has ''
+  public func backendEndpoint(_ path: String, query: String = "") -> URL?   // `${backendUrl}${path}`, then "?" + query when it is not empty
 }
 ```
 
 App: Info.plist keys `TrackerBackendURL`, `TrackerSupabaseURL`,
-`TrackerSupabaseAnonKey`, `TrackerWebAppURL`, `TrackerPatreonURL`,
+`TrackerSupabaseAnonKey`, `TrackerWebAppURL`,
 `TrackerOAuthCallbackURL`, `TrackerCommit`, `TrackerBuildTimestamp`, set from
-per-environment `.xcconfig` files. Empty strings read as nil.
+per-environment `.xcconfig` files. Empty strings read as nil. (`termsURL`
+and `privacyPolicyURL` are added with supporters, 24 §6.6.)
 
 ### 3.3 Net primitives
 
@@ -2027,25 +2062,29 @@ public enum JSEncoding {
 
 // HTTPTransport.swift
 public enum HTTPMethod: String, Sendable { case GET, POST, HEAD }
-public struct HTTPRequest: Sendable {
+public struct HTTPRequest: Sendable, Hashable {
   public var method: HTTPMethod
   public var url: URL
   public var headers: [String: String] = [:]
   public var body: Data? = nil
-  public var timeout: TimeInterval? = nil       // the 8 s session check
-  public var followRedirects: Bool = true       // false only for the Stripe link-out
+  public var timeout: TimeInterval? = nil       // the 8 s session check: a limit on the whole request, as the web's abort timer is
+  public var followRedirects: Bool = true       // false only for the Stripe link-out (gone: 00 C-93)
 }
-public struct HTTPResponse: Sendable {
+public struct HTTPResponse: Sendable, Hashable {
   public var status: Int
-  public var headers: [String: String]          // keys lowercased
+  public var headers: [String: String]          // keys lowercased (A to Z only), however they are handed over
   public var body: Data
   public func header(_ name: String) -> String?
+  public var ok: Bool { get }                   // res.ok: 200...299
 }
 public protocol HTTPTransport: Sendable {
   /// Throws only when there is no HTTP response (offline, DNS, TLS, timeout, cancellation).
   func send(_ request: HTTPRequest) async throws -> HTTPResponse
 }
-public final class URLSessionTransport: HTTPTransport, @unchecked Sendable  // URLSession + a delegate for followRedirects=false
+public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {  // URLSession + a delegate for followRedirects=false
+  public static var defaultConfiguration: URLSessionConfiguration { get }    // ephemeral: no cache, no cookies
+  public init(configuration: URLSessionConfiguration = URLSessionTransport.defaultConfiguration)
+}
 
 // XRPCError.swift  (the shape 02-store §3.3 expects)
 public struct XRPCError: Error, Sendable, Equatable, CustomStringConvertible {
@@ -2061,26 +2100,35 @@ public func isTransientStatus(_ s: Int) -> Bool   // s >= 500 || s == 408 || s =
 /// A read's `onError` (the JS `{ onError }` option): called at most once, before the read returns its empty
 /// answer, so a caller can tell "didn't load" from "none". (Not `ReadFailed`: that name is 13's view.)
 public typealias ReadErrorHandler = @Sendable (any Error) -> Void
+// PostgRESTError (§3.6) and WebAuthError (§3.4) are declared in this file too, and every error here is Hashable (00 §3.5).
 ```
 
 ### 3.4 The BFF client and auth
 
 ```swift
-public enum SignInReason: String, Sendable, Codable { case expired, reauth }
-public struct BFFCapabilities: Codable, Sendable, Equatable { public var spaces: Bool = false }
-public struct BFFSessionInfo: Codable, Sendable, Equatable {
+public enum SignInReason: String, Sendable, Hashable, Codable { case expired, reauth
+  public init?(code: String?)                       // SIGN_IN_CODES[code]
+  public var code: String { get }                   // FRONTEND_SESSION_INVALID, OAUTH_SESSION_MISSING
+}
+public struct BFFCapabilities: Codable, Sendable, Hashable { public var spaces: Bool = false }   // read: only the boolean true is true
+public struct BFFSessionInfo: Codable, Sendable, Hashable {
   public var did: String; public var sub: String
   public var handle: String?; public var displayName: String?; public var avatar: String?
+  public init(did: String, sub: String? = nil, handle: String? = nil, displayName: String? = nil, avatar: String? = nil)   // sub: did unless given
 }
-public struct AuthStatus: Sendable, Equatable {
+public struct AuthStatus: Sendable, Hashable {
   public var offline: Bool; public var needsSignIn: Bool; public var signInReason: SignInReason?; public var session: BFFSessionInfo?
 }
-public struct InitializeResult: Sendable, Equatable { public var authenticated: Bool; public var session: BFFSessionInfo?; public var offline: Bool? }
-/// The GET /oauth/session body (fields beyond these are ignored).
+public struct InitializeResult: Sendable, Hashable { public var authenticated: Bool; public var session: BFFSessionInfo?; public var offline: Bool?
+  public static let signedOut: InitializeResult }   // { authenticated: false, session: null }
+/// The GET /oauth/session body (fields beyond these are ignored). Read key by key from the reply's JSONValue,
+/// as the JS reads it, so no odd key makes the answer unreadable: `authenticated` and `oauthSessionMissing` are
+/// true when truthy and false only for the boolean false; `capabilities` only when an object; `user` only with a `did`.
 struct SessionResponse: Decodable {
   var success: Bool?; var authenticated: Bool?; var oauthSessionMissing: Bool?; var code: String?; var error: String?
   var capabilities: BFFCapabilities?
-  var user: User?; struct User: Decodable { var did: String; var handle: String?; var displayName: String?; var avatar: String? }
+  var user: User?; struct User { var did: String; var handle: String?; var displayName: String?; var avatar: String? }
+  init(json: JSONValue?)
 }
 
 public protocol SessionTokenStore: Sendable {
@@ -2095,6 +2143,8 @@ public actor BFFClient {
               kv: any KeyValueStore,                         // profile cache: tracker-backend-profile-<did>
               isKnownOffline: @escaping @Sendable () -> Bool) // NWPathMonitor says unsatisfied (navigator.onLine === false)
 
+  public nonisolated let config: AppConfig                        // AuthSession reads its callbackScheme
+
   public private(set) var sessionToken: String?
   public private(set) var userDid: String?
   public private(set) var session: BFFSessionInfo?
@@ -2104,7 +2154,7 @@ public actor BFFClient {
   public private(set) var needsSignIn: Bool
   public private(set) var signInReason: SignInReason?
 
-  public nonisolated let statusUpdates: AsyncStream<AuthStatus>   // onChange / _emit
+  public nonisolated let statusUpdates: AsyncStream<AuthStatus>   // onChange / _emit; one reader; ends when the client is released
   public func status() -> AuthStatus                              // getStatus
 
   public func initialize() async -> InitializeResult                       // §2.2 steps 1, 3–9 (launch)
@@ -2112,11 +2162,14 @@ public actor BFFClient {
                                                                            // called ONLY with the ASWebAuthenticationSession completion's URL
   public func revalidate() async -> AuthStatus                             // single-flight (a stored Task)
   public func loginURL(handle: String) throws -> URL                       // ${backend}/oauth/login?handle=&redirect_uri=<oauthCallbackURL>
-  public func resolveAuthURL(handle: String) async throws -> URL           // the same with Accept: application/json → authUrl (§2.5)
+  public func resolveAuthURL(handle: String) async throws -> URL           // the same with Accept: application/json → authUrl (§2.5);
+                                                                           // throws XRPCError(status, code, error || "Sign-in could not be started (<status>)")
   public func signOut() async
 
   public func proxyCall(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [],
                         body: JSONObject? = nil, atprotoProxy: String? = nil) async throws -> JSONValue
+  public func proxyCallData(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [],
+                            atprotoProxy: String? = nil) async throws -> Data             // the reply's bytes, for OrderedJSON (00 C-33)
   public func readSpace(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult
   public func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue   // returns data (`{ blob }`)
 
@@ -2127,19 +2180,39 @@ public actor BFFClient {
 Implementation notes (all §2.2/§2.3 rules hold verbatim):
 - `failure(status:body:fallback:)` reproduces `_failure` and calls the
   sign-in setter (which yields on `statusUpdates` only on a change).
-- `proxyCall` GET: `URL = backend + "/oauth/proxy" + ("?" + JSEncoding.formQuery(params) when non-empty)`,
+- `proxyCall` GET: `URL = config.backendEndpoint("/oauth/proxy", query: FormURLEncoding.query(items: params))`,
   headers `Authorization`, `X-XRPC-Method`, optional `X-Atproto-Proxy`; POST:
   `Content-Type: application/json`, body `body ?? [:]`. Decode the reply as
   JSON (non-JSON → `[:]`); `!(200..<300) || success == false` → throw the
   failure; else `noteSuccess()` (clears `.reauth`; when offline, starts a
   detached `revalidate()`), return `data["data"] ?? .null`.
 - `uploadBlob`: `{ blob: bytes.base64EncodedString(), encoding: encoding ?? "application/octet-stream" }`.
-- `signOut`: best-effort POST `/oauth/logout`, then local clears and yield.
+- `signOut`: the local clears (with `authError`) and the yield, then the
+  best-effort POST `/oauth/logout` with the token it held (§2.2).
 - The 8 s timeout applies only to `/oauth/session`.
 - No nonce: `BFFClient` has no `_startSignIn`/`_claimSignIn`, no
   `tracker-backend-signin` key and no `SIGN_IN_WINDOW_MS` (§2.5).
-- Single-flight `revalidate`: store `Task<AuthStatus, Never>?`; callers await
-  the same task; clear it when done.
+- Single-flight `revalidate`: store the `Task<AuthStatus, Never>` with the
+  token it was sent with; callers about that token await the same task; it
+  clears its place when done, unless another check has taken it. The
+  request is made when `revalidate()` is called, with the token as it is
+  then (the JS calls `fetch` in the same tick), and sent by the task.
+- Every error a call throws is an `XRPCError`: a request with no answer is
+  `XRPCError(status: nil, code: nil, message:)` with fixed English words,
+  `"The request timed out"` for `URLError(.timedOut)` and `"fetch failed"`
+  (Node's) for any other, never the error's `localizedDescription`, whose
+  words differ between Linux and Apple's platforms and follow the device's
+  language. 11 §11.1 words a failed sign-in from it, and both read as the
+  host not answering there.
+- `completeSignIn(callbackURL:)` reads the trip only off the configured
+  callback: when everything before the URL's query is not
+  `config.oauthCallbackURL` (ASCII letters compared without case), nothing
+  is read off it, not `error` either, and steps 3 to 9 run on the saved
+  session, as the web drops a returned session that lacks its nonce.
+- A late answer never changes the session (§2.2, the iOS-only rule): every
+  request remembers the token it carried.
+- A proxy, space-read or upload reply is parsed off the actor (`@concurrent`,
+  00 §6.1), so calls in flight do not wait on one another's pages.
 
 ```swift
 // Net/BFF/CallbackQuery.swift: oauth-client-backend.js#readCallbackQuery, exactly (§2.2 step 2)
@@ -2153,12 +2226,13 @@ public struct CallbackTrip: Sendable, Hashable {
 }
 public enum CallbackQuery {
   public static let params = ["session", "did", "signin", "error"]   // CALLBACK_PARAMS, in order
-  /// `query` is a URL's query without "?" (a leading "?" is also stripped). Text past a second "?"
+  /// `query` is a URL's `search`: its query with the "?" in front, which is stripped (so a query handed
+  /// over without it reads the same, unless it starts with a "?" of its own). Text past a second "?"
   /// is parsed as more params and set over the first part's (only the first extra "?" splits).
   /// Decoding is FormURLEncoding.decodeForm ("+" → space, then percent-decode); the rest is
   /// re-encoded with FormURLEncoding.encode per name and value, joined "k=v&…" in order.
   public static func read(_ query: String?) -> CallbackTrip
-  public static func read(url: URL) -> CallbackTrip                  // read(URLComponents(...)?.percentEncodedQuery)
+  public static func read(url: URL) -> CallbackTrip                  // read of the URL's search, "?" included, cut out of absoluteString
   /// A received URL with the four removed (and the rest re-serialized when any was found;
   /// returned unchanged otherwise). The router (11) applies it to every URL the app receives
   /// (onOpenURL, onContinueUserActivity) before routing or reading `ref`.
@@ -2167,11 +2241,13 @@ public enum CallbackQuery {
 ```
 
 `completeSignIn` reads `trip.session`, `trip.did` and `trip.error` from
-`CallbackQuery.read` of the callback URL's query as received, still
-percent-encoded (`URLComponents(url:resolvingAgainstBaseURL: false)?.percentEncodedQuery`);
+`CallbackQuery.read(url:)`: the callback URL's `search` as received, still
+percent-encoded and with its "?" (the text of `absoluteString` from the
+first "?" to the first "#", as `location.search` is);
 an empty string counts as absent, as the JS `||` does. `stripped(_:)` keeps
-the scheme, host, path and fragment and sets `percentEncodedQuery` to
-`trip.query` (nil when empty), so a universal link's route is untouched.
+the scheme, host, path and fragment as they were spelled and puts
+`trip.query` in the query's place (no "?" when it is empty), so a universal
+link's route is untouched.
 Neither function ever writes a token: only `completeSignIn` does, and only
 the web auth session's completion calls it.
 
@@ -2236,17 +2312,21 @@ final class KeychainTokenStore: SessionTokenStore {
 ```swift
 public protocol RepoAgent: Sendable {
   func query(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> JSONValue   // GET via proxy
+  func queryOrdered(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> OrderedJSON   // the same, key order kept (00 C-33)
   func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue                       // POST via proxy
   func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue                       // { blob }
 }
 public struct XRPCAgent: RepoAgent { let client: BFFClient }
 
-public struct WriteOutput: Sendable, Equatable { public var uri: String?; public var cid: String? }
-public struct GetRecordOutput: Sendable, Equatable { public var uri: String?; public var cid: String?; public var value: JSONObject? }
-public struct ListedRecord: Sendable, Equatable { public var uri: String; public var cid: String?; public var value: JSONObject }
-public struct ListRecordsOutput: Sendable, Equatable { public var records: [ListedRecord]; public var cursor: String? }
-public struct SpaceListedRecord: Sendable, Equatable { public var collection: String?; public var rkey: String; public var cid: String?; public var value: JSONValue? }
-public struct SpaceListRecordsOutput: Sendable, Equatable { public var records: [SpaceListedRecord]; public var cursor: String? }
+// AtprotoOutputs.swift. Each has a public memberwise init and is read from the reply key by key, as the
+// services read `res?.data?.…`: a uri, cid, collection or cursor only when it is text and not empty (the JS
+// `||`), a listed row with no `uri`, a space row with no `rkey` and a member with no `did` left out.
+public struct WriteOutput: Sendable, Hashable { public var uri: String?; public var cid: String? }
+public struct GetRecordOutput: Sendable, Hashable { public var uri: String?; public var cid: String?; public var value: JSONObject? }
+public struct ListedRecord: Sendable, Hashable { public var uri: String; public var cid: String?; public var value: JSONObject }
+public struct ListRecordsOutput: Sendable, Hashable { public var records: [ListedRecord]; public var cursor: String? }
+public struct SpaceListedRecord: Sendable, Hashable { public var collection: String?; public var rkey: String; public var cid: String?; public var value: JSONValue? }
+public struct SpaceListRecordsOutput: Sendable, Hashable { public var records: [SpaceListedRecord]; public var cursor: String? }
 
 public extension RepoAgent {
   // com.atproto.repo
@@ -2273,11 +2353,16 @@ public extension RepoAgent {
   // app.bsky (through the proxy, X-Atproto-Proxy did:web:api.bsky.app#bsky_appview)
   func getProfileViaProxy(actor: String) async throws -> JSONObject
 }
-public struct SpaceMember: Sendable, Equatable, Codable { public var did: String; public var read: Bool; public var write: Bool }
+public struct SpaceMember: Sendable, Hashable, Codable { public var did: String; public var read: Bool; public var write: Bool }   // AtprotoOutputs.swift
 ```
 
-Test double: `FakeRepoAgent` (an in-memory repo per collection with TID-ish
-ordering and cursors, scripted errors) in the test support target.
+Test double: `FakeRepoAgent` (`Tests/TrackerKitTests/Support/`): repos kept in
+memory by (space, repo, collection), listed newest first a page at a time
+with cursors (a page goes on with the rkeys below its cursor, by their
+bytes, as the reference PDS lists, so a record deleted between two pages
+stops nothing), spaces with their members, uploads, a log of every call, and a
+script (`failNext`, `fail`/`heal`, `answerNext`, `hold` at a `MockGate`).
+Its header lists the methods it models; any other needs an answer scripted.
 
 ### 3.6 AppView (PostgREST)
 
@@ -2467,9 +2552,11 @@ public struct SpaceService: Sendable {
   public func loadSpaceChallengeField(space: String, substrate: String) async throws -> SpaceChallengeField
 }
 public struct SpaceRecord: Sendable, Equatable, Codable { public var uri: String; public var cid: String?; public var rkey: String; public var did: String; public var space: String; public var collection: String; public var value: JSONValue? }
-public struct SpaceReadRecord: Sendable, Equatable, Codable { public var did: String; public var collection: String; public var rkey: String; public var cid: String?; public var uri: String; public var value: JSONValue? }
-public struct SpaceReadResult: Sendable, Equatable, Codable { public var space: String?; public var records: [SpaceReadRecord]; public var members: [String]; public var partial: Bool; public var failures: [Failure]
-  public struct Failure: Sendable, Equatable, Codable { public var did: String; public var error: String } }
+// The next two are declared in Net/BFF/BFFModels.swift (§3.1: BFFClient.readSpace returns them), not here. Read as the JS
+// reads `data` (`records || []`, `members || []`, `!!partial`): a missing key is empty, a row that is no record is left out.
+public struct SpaceReadRecord: Sendable, Hashable, Codable { public var did: String; public var collection: String; public var rkey: String; public var cid: String?; public var uri: String; public var value: JSONValue? }
+public struct SpaceReadResult: Sendable, Hashable, Codable { public var space: String?; public var records: [SpaceReadRecord]; public var members: [String]; public var partial: Bool; public var failures: [Failure]
+  public struct Failure: Sendable, Hashable, Codable { public var did: String; public var error: String } }
 public struct SpaceChallengeField: Sendable, Equatable { public var participants: [SpaceReadRecord]; public var trackers: [SpaceReadRecord]; public var entriesByTracker: [String: [SpaceReadRecord]]; public var partial: Bool; public var members: [String] }
 let unsupportedSpaceCodes: Set<String> = ["MethodNotImplemented", "InvalidRequest", "XRPCNotSupported", "NotImplemented"]
 func looksUnsupported(_ e: Error) -> Bool
@@ -2817,8 +2904,11 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
 17. `proxyCall` 502 with an HTML body → `XRPCError(502, nil, "Proxy call failed (502)")`.
 18. `proxyCall` 200 `{ success: false, error: "x" }` → throws `XRPCError(200, nil, "x")`.
 19. `proxyCall` with no token → `XRPCError.notAuthenticated` (status nil), no request.
-20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; then token, pointer and profile cache removed, session nil, capabilities `{ spaces: false }`, all flags false, one yield. A thrown logout request still clears everything.
+20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; token, pointer and profile cache removed, session nil, capabilities `{ spaces: false }`, all flags false, `authError` nil, one yield. A thrown logout request still clears everything.
 21. `resolveAuthURL` with `Accept: application/json` → `200 { authUrl }` → that URL; `400 { error: "Invalid redirect_uri. Must be an allowed frontend URL." }` → throws with that message (native redirect missing from `NATIVE_REDIRECT_URIS`).
+22. `needsSignIn`/`.expired` after a proxy 401, then `completeSignIn(…?session=fresh&did=did:plc:x)` whose check throws or answers 503 → `{ authenticated: true, offline: true }`, `needsSignIn == false`, `signInReason == nil`, token `fresh`; no yield.
+23. `signOut()` whose logout request is held, and a `completeSignIn` that ends meanwhile → the new session's token, pointer and profile cache stay; the one yield is the sign-out's.
+24. A request with no answer: `URLError(.timedOut)` → `XRPCError(nil, nil, "The request timed out")`; any other thrown error → `XRPCError(nil, nil, "fetch failed")`.
 
 ### 5.3 Store contract (`RetryableTests`, shared with 02-store)
 
@@ -3375,3 +3465,17 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-23, §2.8.8, §5.11 (`loadOpenChallenges`, unit 2w): "`value` for a row with `record: null` is `{ name }`" is the mapper's expression, not something the function answers: `open` drops a row whose record names no challenge substrate, and a row with no record names none, so it is never listed (run against `challengeService.js` with a stood-in AppView: `js-value-types.json`'s `dropped`). The vector now says it is dropped.
 - 2026-11-23, §3.8 `ConnectionPreview` (unit 2w fixer round 1): the line above left open who declares it. It names 05's `SyntheticEntry`, which is unit 2e's, so 2w could not; 2e declares it as 00 §3.7 has it (`records`, `entries: [SyntheticEntry]`, `capped`, with a public initializer) in `Util/Connections/Connections.swift`, under a `MOVE(K3.2)` marker, because its `summarizePreview` reads it. That is the one declaration: when 2e and 2w are first in one tree it moves as it is to `Services/ConnectionService.swift` (a file that until K3.2 holds only it, with a header like this unit's other service files), and the stand-in and its marker go. 05's `ConnectionForm.previewFacts` (unit 2i) takes it from there, and K3.2 adds `SampleFields` and `ConnectionService` to the file without declaring the preview again. No Phase 2 util names `SampleFields`.
 - 2026-11-23, §3.8 `ConnectionPreview`, `SampleFields` (unit 2e fixer round 1): done as the line above says, once 2w was beside 2e: `ConnectionPreview` moved as it was to `Services/ConnectionService.swift`, whose header says it holds only value types until K3.2. `SampleFields` is declared there too, as 00 §3.7 has it (`sample: OrderedJSON?`, `fields: [SamplePath]`, `count: Int?`, `Hashable`), with an initializer whose defaults are the JS's answer for no collection and for a failed read (`{ sample: null, fields: [] }`, no `count`); the line above left it to K3.2, which now adds only `ConnectionService`. `ConnectionServiceTests` has the two values' cases and K3.2 adds §5.7's.
+- 2026-11-23, §3.4 `CallbackQuery.read(url:)` and `stripped` (unit 3a): the query is cut out of the URL's own text (`absoluteString`, from the first "?" to the first "#") and handed to `read` with its "?", not taken from `URLComponents(url:resolvingAgainstBaseURL: false)?.percentEncodedQuery`. Three reasons, each run. The JS is handed `location.search`, which has its "?" in front, and strips that one: an address whose query starts with a "?" of its own (`/x??did&a=1&did=null`) reads `did: 'null'` in the JS, and read `''` through the query without its "?" (found by a comparison of 9,000 addresses against `oauth-client-backend.js`; `js-callback-query.json` now holds such rows). With `resolvingAgainstBaseURL: false` a URL made relative to a base came back from `stripped` without the base (`x?session=T&tab=1` on `https://app.example/base/` gave `x?tab=1`). And the text keeps every byte outside the query, where a round trip through `URLComponents` is one more thing that can differ between Linux and Apple. `read(_:)`'s comment says what it is handed. An address that was only the four (`?session=T`) comes back as `?`.
+- 2026-11-23, §3.2 (unit 3a): `AppConfig` as built, which is 00 §4.1's and C-15's: no `patreonURL` and no `TrackerPatreonURL` (C-93), the callback defaults to `to.atpota.tracker://oauth/callback`, `Hashable`, and `callbackScheme` is "" for a callback with no scheme where the spec force-unwrapped. Added `backendBase` and `backendEndpoint(_:query:)`: "(trailing "/" stripped)" was a comment on a stored URL with nothing that did it, and the JS does it in four modules (`oauth-client-backend.js`, `reportService.js`, `supporterService.js`, `pushService.js`), so the port has one place. `termsURL` and `privacyPolicyURL` (24 §6.6) are K3.8's.
+- 2026-11-23, §3.3 (unit 3a): `HTTPRequest` and `HTTPResponse` are `Hashable` (the tests compare whole requests); `HTTPResponse` lowercases its header names itself (A to Z only), whoever builds it, and gains `ok` (`res.ok`); `URLSessionTransport` takes a configuration, by default one that keeps no cache and no cookies. `timeout` is a limit on the whole request, as the web's `AbortController` timer is: `URLRequest.timeoutInterval` counts idle time only (and nothing at all for a custom `URLProtocol` on Linux: run), so the transport also races the request against a clock and throws `URLError(.timedOut)`. Not testable on Linux and so not tested: `followRedirects: false` (swift-corelibs-foundation stops with a fatal error when a `URLProtocol` reports a redirect, and no test may use a real host).
+- 2026-11-23, §3.4, §3.8 (unit 3a): the BFF models are `Hashable`, and each is read from the reply's `JSONValue` the way the JS reads it, with its `Decodable` going through the same reading. A synthesized `Decodable` fails as a whole on one odd key: `capabilities: {}` (no `spaces`) or a `handle` that is not text would have made a good session answer unreadable, which the client reads as signed out. `SessionResponse.authenticated` and `oauthSessionMissing` are true when truthy and false only for the boolean false (`data.authenticated`, `data?.authenticated === false`); `BFFCapabilities.spaces` is true only for the boolean true (`capabilities.spaces !== true`); a `user` without a non-empty `did` is read as no user (the JS would go on with `undefined` for a DID; the backend always sends it). Added: `SignInReason(code:)` and `.code` (`SIGN_IN_CODES`), `BFFSessionInfo.init` with `sub` defaulting to the DID, `InitializeResult.signedOut`. `SpaceReadRecord` and `SpaceReadResult` are declared in `BFFModels.swift` as §3.1 says, read as the JS reads the answer (`records || []`, `members || []`, `!!partial`); `SpaceService` uses them.
+- 2026-11-23, §2.2 "Token storage" (unit 3a): "the pointer and profile cache in `KeyValueStore`" contradicted §3.4, whose `SessionTokenStore` writes the pointer with a token and reads it back (`activeDid()`), and §5.2's rows 2 and 7, which read it there. The pointer is the token store's (the Keychain, in the app); only the profile cache is in `KeyValueStore`.
+- 2026-11-23, §2.2, §3.4 (unit 3a; a deliberate difference from the web, added): an answer changes the session's state only while the client still holds the token its request carried. The web's client lives for one page, and its one way to take a token is a page load; `BFFClient` lives through a sign-out and the next sign-in (`completeSignIn` adopts a token mid-life). Run against the port before the rule: an old token's `/oauth/session` 401 arriving after a completed sign-in set `needsSignIn` on the new session, and a `revalidate()` that outlived `signOut()` set it on a signed-out client (the web's own client does the second too). §2.2 has the rule; `BFFClientTests` holds the four cases. Nothing sequential differs: `js-bff-client.json` (594 steps of the web's client) is matched step by step.
+- 2026-11-23, §2.5 item 3, §3.4 (unit 3a; added): `completeSignIn(callbackURL:)` reads the trip only off the configured callback address (everything before the query equal to `config.oauthCallbackURL`, ASCII letters without case). The structural rule stays (only the sheet's completion calls it); this makes the function itself refuse a universal link or another scheme carrying `?session=&did=`, the way the web refuses a return without its nonce, and is the client's half of §5.16's design check. It reads no `error` off such an address either. Item 3 said "steps 2–9"; step 1 (no backend) applies first, as in the JS.
+- 2026-11-23, §3.4 (unit 3a): the actor's block gains `config` (`AuthSession` has no other way to the callback scheme), `proxyCallData` (00 C-33, which 00 §3.6 added and this block lacked) and the words `resolveAuthURL` throws with when the answer has none (`Sign-in could not be started (<status>)`; no JS has this call). The notes name `FormURLEncoding.query(items:)` and `AppConfig.backendEndpoint` where they named the removed `JSEncoding`, and say what the spec left open: every thrown error is an `XRPCError` (a request with no answer has no status), the stream has one reader and ends with the client, `revalidate()`'s request is made at the call, and replies are parsed off the actor.
+- 2026-11-23, §3.1, §3.5 (unit 3a): `RepoAgent` has four primitives (`queryOrdered`, 00 §3.6). `AtprotoOutputs.swift` holds what §3.5 declares (§3.1 listed `DescribeRepoOutput`, `ListSpacesOutput` and `ListMembersOutput`, which §3.5's calls do not return: they answer `[String]?` and two tuples) and `SpaceMember`. The outputs are `Hashable`, have public initializers, and are read key by key as the services read `res?.data` (a synthesized decode would fail a whole page on one odd row): text keys the JS reads with `||` are nil when empty, and a listed row with no `uri`, a space row with no `rkey` and a member with no `did` are left out (the JS would throw on the first and write "undefined" into an address for the second). `describeRepo` answers nil only when the reply lists no `collections` at all. `listSpaces` sends `type` only when it is not empty (`...(type ? { type } : {})`).
+- 2026-11-23, §2.2 (the iOS-only paragraph and `signOut()`), §3.4, §5.2 rows 20 and 22 (unit 3a fixer round 1): `completeSignIn(callbackURL:)` starts from what a new `BackendOAuthClient` holds before it reads the trip, and `signOut()` clears `authError` too. On the web a sign-in comes back to a page load and a sign-out reloads to `/` (`useAuth.js`), so neither keeps anything of the session before; the port kept `needsSignIn`, `signInReason`, `offline`, the capabilities and `authError`, so a session that ended and was signed in again with a check that got no answer (offline, the 8 s limit, a 503) still asked for a sign-in on the new token. `bff.mjs` now runs a `callback` step, and the steps after a `signOut`, on a new client over the same storage (it had run both on one, which pinned the carry-over), with five listed scenarios for it; a run of 2,522 scenarios (11,184 steps, 815 returns, 836 sign-outs; seed 4242, 40 times the draws) agrees step by step.
+- 2026-11-23, §2.2 `signOut()`, §3.4, §5.2 row 23 (unit 3a fixer round 1): `signOut()` forgets the session and yields before it sends the logout, where the web sends first. Run against the port: a sign-in that ended while the logout request was out was wiped when the request came back (the token in memory, the active pointer, now the new account's, and a signed-out yield), and the next launch was signed out too. The logout carries the token the client held when it was called.
+- 2026-11-23, §2.2, §3.4 single-flight (unit 3a fixer round 1): a `revalidate()` check in flight is shared only by calls about the token it was sent with, and an ending check clears its place only if it still holds it. A new token's call had been handed the old token's check, which answers what the client stands at and never asks about the new token; and once `completeSignIn` starts afresh, an old check ending would have cleared the new one's place.
+- 2026-11-23, §3.4, §5.2 row 24 (unit 3a fixer round 1): a request with no answer is worded `"The request timed out"` (`URLError(.timedOut)`) or `"fetch failed"` (anything else), where §3.4 said "the transport error's words". `localizedDescription` differs between Linux (`The operation could not be completed. (NSURLErrorDomain error -1001.)`, which `AuthWords.signInErrorWords` reads as the generic sentence) and Apple's English (`The request timed out.`, read as the host not answering), and follows the device's language. Both fixed words read as the host not answering (11 §11.1); "fetch failed" is Node's, which `js-bff-client.json` now records for each such row and the differential compares.
+- 2026-11-23, §3.5 `FakeRepoAgent` (unit 3a fixer round 1): its repo listings go on with the rkeys below the cursor, by their bytes (the reference PDS's `rkey < cursor`, `scripts/preview/socialNet.mjs#listRecords`), where it looked for the record the cursor named and listed nothing when that record had gone, as a drain beside a load can make it. The spaces and the members are listed in the order they were made and keep the exact match.

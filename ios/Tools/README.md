@@ -28,7 +28,8 @@ It writes the JSON the Swift package reads, so none of it is typed by hand
 resource folders), and after changing anything under `lexicons/`,
 `src/constants/`, `src/utils/` or `scripts/preview/`, the fixture at the top
 of `scripts/check-tracker-models.mjs`, a primitive under `src/ui/` (its
-maths or its words: `design-pure.mjs` below), or `src/ui/tokens.css` and
+maths or its words: `design-pure.mjs` below), a small store under
+`src/state/` (`store-leaf.mjs` below), or `src/ui/tokens.css` and
 `scripts/design/check-tokens.mjs` (for those two, run `export-tokens.mjs`
 below as well). `--check` says whether anything moved.
 Commit what changes with the JS change that caused it.
@@ -79,6 +80,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
 | `trackerkit-data/analytics.mjs` | `js-analytics-*.json`: what the web's `metrics.js` and `analytics.js` answer: every function of `metrics.js` over lists of `{ date, value }` and over tracker records, the chart series, bars and calendar of `analytics.js`, its readers of whole entries, the rollup parser and evaluator, the game helpers, and both modules over two whole accounts; the date-reading files in three time zones |
+| `trackerkit-data/store-leaf.mjs` | `js-store-leaf-*.json`: what the web's small stores do, one step at a time (`state/toastStore.js`, `syncStore.js`, `celebrationStore.js`, `shareStore.js`, and what `spaceStore.js` paints from its cache and writes back), each store bundled as it is and run through sequences of calls with `setTimeout`, `Date.now` and localStorage stood in for |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
 | `trackerkit-data/trackers-leaves.mjs` | `js-leaves-*.json`: what the web's `connection.js`, `trackers.js`, `folders.js`, `quicklog.js`, `guardrails.js`, `entryActions.js`, `youNotifications.js`, `firstRunProfile.js` (its pure half), `emojis.js` and `landingSample.js` answer: the leaves of 05 (05 §4.2 step 1). Connections and the landing's week in two time zones |
 | `trackerkit-data/trackers-catalogues.mjs` | `js-catalogues-*.json`: what the web's `constants/onboardingPresets.js`, `presetShape.js`, `emojiSearch.js`, `trackerGlyph.js` and `firstRunIdeas.js` answer: the catalogues of 05 (05 §4.2 step 2), with the trackers of the preview fixtures by the glyph each wears |
@@ -87,6 +89,8 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/games.mjs` | `js-games-*.json`: what the web's `cricket.js`, `game.js`, `gameScorecard.js` and `constants/gamePresets.js` answer: Cricket matches played turn by turn through legal and illegal throws; game trackers of every format, entry mode, result mode and scoring rule with matches played round by round, the record and head to head; the round form typed in and read back; `restoreRoundOps`; the game templates and `toDraftRoundFields`; and what of it prints a number again in `de_DE` |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
+| `trackerkit-data/callback.mjs` | `js-callback-query.json`: `oauth-client-backend.js#readCallbackQuery` over searches and whole addresses, with `CALLBACK_PARAMS` (the sign-in trip's parameters, 03 §5.16) |
+| `trackerkit-data/bff.mjs` | `js-bff-client.json`: `oauth-client-backend.js#BackendOAuthClient` run step by step over a fake window, storage, navigator and fetch: each call's requests, answer, state, saved keys and reported statuses (03 §5.1, §5.2), and the login address as `signIn()` writes one |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -296,6 +300,42 @@ in the snapshot, or one that is not the state's and
 `exportData.js#exportDocument`'s. The keys are written with escapes, so the
 list is ASCII and no editor can turn one spelling into another. It needs the
 root's `npm install` and nothing else.
+
+`callback.mjs` calls `oauth-client-backend.js#readCallbackQuery` as it is
+(the module loads in Node: only the client's constructor reads
+`import.meta.env`), so run the tool after changing that file too. A row of
+`urls` is the function over
+`new URL(url).search`, as `initialize()` calls it, with the address it
+would leave the page on. It stops at a search Node's `URLSearchParams`
+reads other than the URL standard does (the corner `core.mjs` leaves out of
+its own rows) and at an address the URL parser respells outside its query,
+so every row is one a browser and the Swift port agree to be asked about.
+It exports `build(name, { load, fail, times, seed })` for a comparison too
+large to commit (`CallbackQueryTests` says how it reads one).
+
+`bff.mjs` runs the web's backend client itself. It bundles
+`oauth-client-backend.js` with esbuild, twice: with `VITE_BACKEND_URL` set
+and with it empty (as `scripts/check-shell.mjs` bundles it; the
+constructor reads `import.meta.env`, which Node does not have). Each
+scenario is one browser with `localStorage` seeded (the tokens, the
+pointer, the profile cache) and `window`, `navigator`, `fetch` and
+`setTimeout` stood in for while it runs, and a new client for each page it
+loads (a sign-in's return, and the reload after a sign-out, as on the
+web); `fetch` answers from the step's
+list, or from a seeded draw by the path asked for, and keeps each request.
+A step is one call (`initialize`, back from a sign-in with a nonce the
+browser holds, `revalidate` once or twice at once, `proxyCall`,
+`readSpace`, `agent.uploadBlob`, `signOut`), written with what it sent,
+what it answered, the client's fields, the three kinds of saved key and
+every status its listener was handed, once the session check a proxy call
+may start without waiting for has ended. The module's header lists what it
+leaves out and stops at: the calls and answers where the port differs on
+purpose (an upload with no session, a body that is the JSON `null`, a
+`code` every JS object has). It exports `build(name, { fail, times, seed })`
+for a comparison too large to commit (`BFFClientTests+Differential.swift`
+reads one from the folder `TRACKERKIT_BFF_FIXTURES` names). It needs the
+root's `npm install` (esbuild) and nothing else; run the tool after
+changing `oauth-client-backend.js`.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
