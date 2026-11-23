@@ -176,18 +176,20 @@ public enum HealthPresets {
     /// - the tracker counts in one of the row's units. A row with no unit
     ///   (yes or no, a rating, a session) takes a tracker with none: Water
     ///   in glasses is no candidate for brushed teeth, though both are
-    ///   counters;
+    ///   counters. A unit New tracker does not offer (cups of water) is
+    ///   taken only at a scale that holds its figures: not by a
+    ///   whole-number tracker (20 §9);
     /// - a choice list has every one of the row's words, and a form has
     ///   each of the row's columns as a number;
     /// - the tracker does not already fill in from another collection: a
     ///   Health link and a connection exclude each other (20 §10).
     ///
     /// This goes by the record's shape and nothing else. It does not read
-    /// the tracker's name, so a Coffee tracker counted in cups is a
-    /// candidate for water, which Apple Health can count in cups. The link
-    /// sheet names what it would read before anything is turned on.
+    /// the tracker's name, so a tracker counted in cups to one decimal place
+    /// is a candidate for water, whatever it is called. The link sheet
+    /// names what it would read before anything is turned on.
     public static func candidates(for tracker: TrackerRef) -> [HealthPreset] {
-        guard !fillsInFromACollection(tracker) else { return [] }
+        guard !Connections.hasConnection(tracker) else { return [] }
         let value = tracker.tracker
         return all.filter { preset in
             guard let row = HealthMapping.row(preset.id), row.fits(tracker) else { return false }
@@ -200,18 +202,15 @@ public enum HealthPresets {
         ("steps", "steps"), ("sleep", "sleep"), ("meditation", "meditated"), ("weight", "weight"),
     ]
 
-    // MOVE(2e): belongs in Util/Connections/Connections.swift, as
-    // `Connections.hasConnection` (utils/connection.js#hasConnection:
-    // `!!tracker?.value?.connection?.collection`).
-    private static func fillsInFromACollection(_ tracker: TrackerRef) -> Bool {
-        jsTruthy(tracker.value["connection"]?.objectValue?["collection"])
-    }
-
     private static func hasUnit(of row: HealthMapping, _ tracker: TrackerValue) -> Bool {
         // A form's unit is each column's (`hasColumns`).
         guard row.fields.isEmpty else { return true }
         if row.units.isEmpty { return isBlank(tracker.unit) }
-        return row.unit(written: tracker.unit) != nil
+        guard let unit = row.unit(written: tracker.unit) else { return false }
+        // A unit New tracker does not offer is taken only where the tracker
+        // can hold its figures: 20 §9 rules out a whole-number counter in
+        // cups, which would store 250 mL of water as 1 and 100 mL as 0.
+        return unit.offered || tracker.effectiveScale >= unit.scale
     }
 
     private static func hasWords(of row: HealthMapping, _ tracker: TrackerValue) -> Bool {

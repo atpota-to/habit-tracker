@@ -245,7 +245,17 @@ import TrackerKit
         #expect(number("value", "mL") == ["water"])
         #expect(number("value", "ml") == ["water"] && number("value", " ML ") == ["water"])
         #expect(number("value", "fl oz") == ["water"])
-        #expect(number("counter", "cups") == ["water"])               // 20 §9: water can be counted in cups
+        // 20 §9: water can be counted in cups, though not by a whole-number counter (250 mL would be 1, 100 mL 0).
+        #expect(number("counter", "cups") == [])
+        func cups(_ input: String, scale: JSONValue) -> [String] {
+            Self.candidates(.number, ["name": "A tracker", "inputMethod": .string(input), "unit": "cups", "scale": scale])
+        }
+        #expect(cups("counter", scale: 0) == [] && cups("value", scale: 0) == [])
+        #expect(cups("counter", scale: 1) == ["water"] && cups("value", scale: 2) == ["water"])
+        #expect(cups("value", scale: 1.9) == ["water"] && cups("value", scale: 0.9) == [] && cups("value", scale: "1") == [])
+        // Offered units are taken at any scale: the tracker keeps its own.
+        #expect(Self.candidates(.number, ["inputMethod": "value", "unit": "fl oz", "scale": 0]) == ["water"])
+        #expect(Self.candidates(.number, ["inputMethod": "value", "unit": "kg", "scale": 0]) == ["weight"])
         #expect(number("value", "kg") == ["weight"] && number("value", "lb") == ["weight"])
         #expect(number("value", "km") == ["distance"] && number("value", "mi") == ["distance"])
         #expect(number("value", "steps") == ["steps"] && number("counter", "steps") == ["steps"])
@@ -329,7 +339,8 @@ import TrackerKit
     /// Every preset of the web's catalogue (`onboardingPresets.js`, as the
     /// package ships it), made a tracker: the ones Apple Health could fill
     /// in, by shape alone. Water counts glasses there and has none; Coffee
-    /// counts cups, which is a unit of water.
+    /// counts whole cups, which cannot hold Apple Health's water (20 §9), so
+    /// it has none either.
     @Test func candidatesForTheWebsPresets() throws {
         let url = try #require(TrackerKitResource.onboardingPresets.url)
         let presets = try #require(try TrackerJSON.decode(Data(contentsOf: url)).objectValue?["presets"]?.objectValue)
@@ -351,7 +362,7 @@ import TrackerKit
             "engineer-focus": hours, "parent-read": yesOrNo, "parent-dinner": yesOrNo, "athlete-workout": yesOrNo,
             "athlete-run": ["distance"], "athlete-rhr": ["restingHeartRate"], "student-study": yesOrNo, "student-hours": hours,
             "musician-practice": yesOrNo, "musician-minutes": ["exerciseMinutes", "mindfulMinutes"], "cook-home": yesOrNo,
-            "reader-daily": yesOrNo, "reader-timer": timed, "coffee-cups": ["water"], "games-playtime": timed,
+            "reader-daily": yesOrNo, "reader-timer": timed, "games-playtime": timed,
             "athlete-timer": timed, "musician-timer": timed, "engineer-focus-timer": timed,
         ]
         #expect(found == expected)
@@ -680,8 +691,17 @@ import TrackerKit
         #expect(saves(["metric": "mindfulSession", "direction": "write", "aggregation": "latest"]) == .hold(.noSave))
         #expect(saves(["metric": "workout", "direction": "both"]) == .save)
         #expect(saves(["metric": "workout", "direction": "both", "aggregation": "any"]) == .hold(.noSave))
+        // An aggregation this build cannot read tells no row of the two metrics with several, so the
+        // link saves nothing: it is not the per-sample row, which would save a daily figure as sessions.
+        for metric in ["mindfulSession", "workout"] {
+            for aggregation: JSONValue in ["median", "SUM", 5, .null, true] {
+                #expect(saves(["metric": .string(metric), "direction": "both", "aggregation": aggregation]) == .hold(.noSave),
+                        "\(metric) \(aggregation)")
+            }
+        }
         // A metric with one row is that row, however the link adds its days up.
         #expect(saves(["metric": "bodyMass", "direction": "both", "aggregation": "mean"]) == .save)
+        #expect(saves(["metric": "water", "direction": "both", "aggregation": "median"]) == .save)
         #expect(saves(["metric": "toothbrushing", "direction": "both", "aggregation": "any"]) == .save)
         // It comes after the policy and before the rest of the order.
         #expect(saves(["metric": "stateOfMind", "direction": "both", "aggregation": "latest"]) == .hold(.sensitive))
@@ -930,6 +950,18 @@ import TrackerKit
         let minutes = Case.saving.with { $0.link = HealthLink(raw: ["metric": "mindfulSession", "direction": "both", "aggregation": "sum"]) }
         #expect(saving(minutes) == .off && saving(minutes.with { $0.facts.save = .denied }) == .off)
         #expect(saving(minutes.with { $0.facts.save = .notDetermined }) == .off)
+        // A row that cannot be told (an aggregation this build cannot read): off, and its summary
+        // names the metric's first row, never the per-sample one that saves.
+        let median = Case.saving.with { $0.link = HealthLink(raw: ["metric": "mindfulSession", "direction": "both", "aggregation": "median"]) }
+        #expect(saving(median) == .off)
+        if case .active(let active) = median.state() {
+            #expect(active.summary.preset == "mindfulMinutes" && active.summary.save)
+        } else {
+            Issue.record("a median mindful link is active")
+        }
+        let workout = Case.saving.with { $0.link = HealthLink(raw: ["metric": "workout", "direction": "both", "aggregation": 2]) }
+        #expect(saving(workout) == .off)
+        if case .active(let active) = workout.state() { #expect(active.summary.preset == "workouts") }
         // A sensitive type: locked, whatever the link's direction says and whatever Apple Health allows.
         #expect(saving(Case.saving.with { $0.link?.metric = "stateOfMind" }) == .locked)
         #expect(saving(Case.saving.with { $0.link?.metric = "stateOfMind"; $0.link?.direction = .read }) == .locked)

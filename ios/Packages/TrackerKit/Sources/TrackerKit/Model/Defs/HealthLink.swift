@@ -8,8 +8,9 @@
 // a date Apple Health gave (25 §9.1).
 //
 // Nothing here knows HealthKit (00 §6.3). The metric is a stable id of this
-// app's (`HealthMetric`), and the unit is a plain string the app target
-// hands to HealthKit.
+// app's (`HealthMetric`), and the unit names one of `HealthMapping`'s
+// catalogued units (`HealthMapping.unit(for:)`); the app target builds its
+// HealthKit unit from that catalogued one, never from the record's string.
 
 /// `health.direction`: which way the link runs (20 §7.1).
 ///
@@ -84,6 +85,9 @@ public struct HealthCategoryMap: LexiconObject {
 /// id this build does not know is still a link, and `HealthPolicy` treats
 /// it as a sensitive one (25 §2.3). `unit` is the HealthKit unit string the
 /// figures are read in, fixed when the link is made (`HealthUnit.healthUnit`).
+/// It is record data, so it is only ever looked up in the catalogue
+/// (`HealthMapping.unit(for:)`) and never handed to HealthKit as it is: a
+/// link whose unit is none of its row's is one the app cannot read.
 /// `linkedAt` and `backfilledAt` are datetime strings, as a connection's
 /// are.
 ///

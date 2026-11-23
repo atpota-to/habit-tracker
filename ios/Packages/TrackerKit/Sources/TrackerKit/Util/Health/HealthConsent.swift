@@ -238,10 +238,16 @@ public struct HealthDeviceState: Sendable, Hashable, Codable, JSONConvertible {
     /// The state a JSON value holds, or nil when it is not a device file of
     /// this version.
     ///
-    /// A key that is missing or `null` reads as nothing there, and a key
-    /// this build does not know is passed over. A value of the wrong kind
-    /// (a `syncHere` that is no Boolean, a receipt that is no object, a
-    /// repo this build has no name for) makes the whole value unreadable:
+    /// An optional key (`trackers`, an entry's `metric`, `localLink`,
+    /// `limitedFrom` and `receipt`, a receipt's `explainedAt`,
+    /// `requestedAt` and `copy`, a consent's `pastFrom`) that is missing or
+    /// `null` reads as nothing there, and a key this build does not know is
+    /// passed over. A required key that is missing or `null` (`version`,
+    /// `syncHere`, `wordsVersion`, `requestedRead`, `requestedSave`,
+    /// `confirmedAt`, `from`, `copyPast`, `repo`, `origin`), or a value of
+    /// the wrong kind (a `syncHere` that is no Boolean, a receipt that is
+    /// no object, a repo this build has no name for), makes the whole value
+    /// unreadable:
     /// an entry read by halves would be written back by halves, and the
     /// half lost could be a consent or a sensitive link.
     public init?(json: JSONValue) {

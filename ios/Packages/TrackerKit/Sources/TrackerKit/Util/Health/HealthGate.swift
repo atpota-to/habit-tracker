@@ -182,7 +182,10 @@ public enum HealthOffer: Sendable, Hashable {
     /// It can link to these presets (`HealthPresets.candidates(for:)`).
     case link([String])
     /// Apple Health counts this in another unit than the tracker's, so only
-    /// a new tracker from Apple Health can use it.
+    /// a new tracker from Apple Health can use it. Nothing produces it yet:
+    /// which preset such a tracker is about waits on the owner (25 §12, *A
+    /// tracker whose unit cannot map*), and until then a tracker with no
+    /// candidate shows no section (25 §5.1).
     case newTrackerOnly(unit: String)
 }
 

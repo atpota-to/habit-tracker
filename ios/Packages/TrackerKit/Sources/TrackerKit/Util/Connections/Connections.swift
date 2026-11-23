@@ -13,9 +13,9 @@ import Foundation
 // raw value the same way and not through a typed lens, which would turn a
 // value of the wrong kind into "missing".
 //
-// Not here: `Connections.logsItself` (00 C-8). It asks the tracker's Apple
-// Health link too, the record's or this device's (25 §9.3), and those
-// types come with K2.10.
+// `logsItself` is the app's own (00 C-8, 25 §11.1): a tracker fills itself
+// in from a connection or from Apple Health. `hasConnection` keeps the JS
+// meaning, a connection alone.
 
 /// An app this one can name (KNOWN_SOURCES): its collection, the name the
 /// picker shows, one record and many in words, the picker's line, and the
@@ -144,6 +144,33 @@ public enum Connections {
     /// record: a draft, as the tracker it would save as (`TrackerGlyph`).
     static func hasConnection(value: JSONObject?) -> Bool {
         jsTruthy(value?["connection"]?.objectValue?["collection"])
+    }
+
+    /// Whether a tracker fills itself in, so nothing is logged into it by
+    /// hand and a check-in never asks for it (00 C-8, amended by 25
+    /// §11.1): it has a connection (`hasConnection`), or its Apple Health
+    /// link in effect reads (`direction` `read` or `both`). A link that
+    /// only saves leaves the tracker logged by hand.
+    ///
+    /// The link in effect is `HealthGate.effectiveLink`'s: the one this
+    /// device keeps for the tracker (a sensitive type's, 25 §9.3), else the
+    /// record's `health`. `device` is this device's entry for the tracker
+    /// (`HealthDeviceState.trackers[uri]`), nil where it has none; it is
+    /// asked for explicitly because a sensitive link is in no record, so a
+    /// caller that left it out would offer hand logging into a tracker
+    /// Apple Health fills in.
+    public static func logsItself(_ tracker: TrackerRef?, device: HealthDeviceEntry?) -> Bool {
+        guard let tracker else { return false }
+        return logsItself(value: tracker.value, device: device)
+    }
+
+    /// The same for a tracker's value alone, for one that is not a stored
+    /// record: a draft, as the tracker it would save as.
+    static func logsItself(value: JSONObject?, device: HealthDeviceEntry?) -> Bool {
+        guard let value else { return false }
+        if hasConnection(value: value) { return true }
+        let record = value["health"]?.objectValue.map(HealthLink.init(raw:))
+        return HealthGate.effectiveLink(record: record, device: device)?.link.reads ?? false
     }
 
     /// knownSource: the known app with this collection (trimmed), or nil.

@@ -586,6 +586,48 @@ import TrackerKit
         #expect(cups.isWritten("Cups") && !cups.isWritten("cup") && !cups.isWritten(nil))
     }
 
+    /// A link's `unit` is record data: it only finds a catalogued unit, by
+    /// its HealthKit string exactly, and the app builds its HealthKit unit
+    /// from what it finds (an unparseable string would raise in HealthKit).
+    @Test func aLinksUnitFindsACataloguedOne() throws {
+        #expect(HealthMapping.all.count == 24)
+        // Every unit of every row is found again by its own string, and by no other row's.
+        for row in HealthMapping.all {
+            for unit in row.units {
+                #expect(row.unit(healthUnit: unit.healthUnit) == unit, "\(row.id) \(unit.healthUnit)")
+            }
+            #expect(row.unit(healthUnit: nil) == nil && row.unit(healthUnit: "") == nil, "\(row.id)")
+            for bad in ["count/minute", "KG", "kg ", " mL", "ml", "fl oz", "cups", "hours", "\u{212A}g", "mL\u{0}", "count/min/s"] {
+                #expect(row.unit(healthUnit: bad) == nil, "\(row.id) \(bad)")
+            }
+        }
+        // Rows with no unit find none.
+        for id in ["meditated", "workedOut", "mindfulSessions", "workouts", "brushedTeeth", "stateOfMind", "menstrualFlow", "menopause"] {
+            #expect(HealthMapping.row(id)?.units.isEmpty == true, "\(id)")
+            #expect(HealthMapping.row(id)?.unit(healthUnit: "count") == nil, "\(id)")
+        }
+        // The catalogue's strings: 16 of them, each HealthKit's own (20 §6.2).
+        let strings = Set(HealthMapping.all.flatMap { $0.units.map(\.healthUnit) })
+        #expect(strings == ["count", "km", "mi", "kcal", "min", "kg", "lb", "%", "hr", "mL", "fl_oz_us", "cup_us", "mg",
+                            "count/min", "ms", "mmHg"])
+
+        // Through a link: the row first, then its unit.
+        func unit(_ raw: JSONObject) -> String? { HealthMapping.unit(for: HealthLink(raw: raw))?.unit }
+        #expect(unit(["metric": "water", "unit": "fl_oz_us"]) == "fl oz")
+        #expect(unit(["metric": "water", "unit": "cup_us"]) == "cups")
+        #expect(unit(["metric": "bodyMass", "aggregation": "mean", "unit": "lb"]) == "lb")
+        #expect(unit(["metric": "restingHeartRate", "unit": "count/min"]) == "bpm")
+        #expect(unit(["metric": "mindfulSession", "aggregation": "sum", "unit": "min"]) == "min")
+        // Another row's unit, a unit the row does not have, a string, a number, none.
+        #expect(unit(["metric": "water", "unit": "kg"]) == nil)
+        #expect(unit(["metric": "water", "unit": "L"]) == nil)
+        #expect(unit(["metric": "water", "unit": "fl oz"]) == nil)
+        #expect(unit(["metric": "water", "unit": 1]) == nil && unit(["metric": "water"]) == nil)
+        // A row that cannot be told has no unit.
+        #expect(unit(["metric": "mindfulSession", "aggregation": "median", "unit": "min"]) == nil)
+        #expect(unit(["metric": "hrvRMSSD", "unit": "ms"]) == nil && unit(["unit": "kg"]) == nil)
+    }
+
     /// 25's author's pass: first run's Steps, Sleep, Meditation and Weight
     /// ideas map to Health presets with matching units. The records are
     /// 05's first-run rows (`firstRunIdeas.js`).
@@ -681,8 +723,19 @@ import TrackerKit
         #expect(row(["metric": "mindfulSession", "aggregation": "mean"]) == nil)
         #expect(row(["metric": "workout", "aggregation": "sum"]) == nil)
         #expect(row(["direction": "read"]) == nil && row([:]) == nil && row(["metric": 3]) == nil)
-        // An aggregation this app does not know reads as none.
-        #expect(row(["metric": "mindfulSession", "aggregation": "median"]) == "mindfulSessions")
+        // An aggregation key this build cannot read tells no row where the
+        // metric has several (25 §9.4: such a link saves nothing). It is no
+        // "no aggregation", which would be the per-sample row that saves.
+        #expect(row(["metric": "mindfulSession", "aggregation": "median"]) == nil)
+        #expect(row(["metric": "mindfulSession", "aggregation": 5]) == nil)
+        #expect(row(["metric": "mindfulSession", "aggregation": .null]) == nil)
+        #expect(row(["metric": "mindfulSession", "aggregation": "SUM"]) == nil)
+        #expect(row(["metric": "workout", "aggregation": "median"]) == nil)
+        #expect(row(["metric": "workout", "aggregation": 5]) == nil)
+        #expect(row(["metric": "workout", "aggregation": .null]) == nil)
+        // A metric with one row is still that row.
+        #expect(row(["metric": "water", "aggregation": "median"]) == "water")
+        #expect(row(["metric": "bodyMass", "aggregation": .null]) == "weight")
 
         // Every row is found again from a link made of it, for each input it can be logged with.
         for mapping in HealthMapping.all {

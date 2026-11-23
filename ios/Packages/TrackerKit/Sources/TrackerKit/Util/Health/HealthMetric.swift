@@ -76,10 +76,17 @@ public struct HealthUnit: Sendable, Hashable {
     /// specs themselves spell it two ways: 20 §9 writes `hours`.
     public let alsoWritten: [String]
     /// HealthKit's string for the unit the figures are read in, which is
-    /// what a link's `unit` holds (20 §10: `mL`, `kg`, `count/min`). The
-    /// app target hands it to HealthKit. For a type with no quantity (a
-    /// night's sleep, an hour stood), the unit the app works the figure
-    /// out in.
+    /// what a link's `unit` holds (20 §10: `mL`, `kg`, `count/min`). For a
+    /// type with no quantity (a night's sleep, an hour stood), the unit the
+    /// app works the figure out in.
+    ///
+    /// The app target builds its `HKUnit` from this catalogued string and
+    /// never from a link's `unit` as a record holds it: `HKUnit(from:)`
+    /// raises an Objective-C exception on a string it cannot parse, which
+    /// Swift cannot catch, so one odd record would stop the app on every
+    /// sync. A link's `unit` only finds the catalogued unit
+    /// (`HealthMapping.unit(for:)`), and a link whose unit finds none is one
+    /// the app cannot read.
     public let healthUnit: String
     /// The decimal places a new tracker starts with. A tracker that exists
     /// keeps its own.
@@ -227,6 +234,15 @@ public struct HealthMapping: Sendable, Hashable, Identifiable {
         units.first { $0.isWritten(written) }
     }
 
+    /// The row's unit whose HealthKit string (`HealthUnit.healthUnit`) is
+    /// `healthUnit`, byte for byte, or nil: what a link's `unit` names.
+    /// Not forgiving as `unit(written:)` is: a link's unit is written by
+    /// this app, from this table, so anything else is not one of its units.
+    public func unit(healthUnit: String?) -> HealthUnit? {
+        guard let healthUnit else { return nil }
+        return units.first { JSText.utf8Equal($0.healthUnit, healthUnit) }
+    }
+
     /// The unit a new tracker starts in where the region measures by
     /// `system` (25 §3.2): lb, mi and fl oz in the US; kg, mi and mL in the
     /// UK; kg, km and mL elsewhere. The one unit of a row with no choice,
@@ -311,10 +327,27 @@ public extension HealthMapping {
     /// A metric with one row is that row whatever the link's aggregation
     /// (weight may read `mean`, brushed teeth `any`). nil for a metric
     /// with no row, and for an aggregation none of its rows has.
+    ///
+    /// Where the rows have to be told apart, only a link with no
+    /// `aggregation` key is a per-sample row's. A key that is there and
+    /// holds nothing this build can read (a name a later build added, a
+    /// number, a `null`) tells no row, so the link is none: read as "no
+    /// aggregation" it would be the row that saves each session, and a
+    /// daily figure would be saved as sessions (25 §9.4's `noSave`).
     static func row(for link: HealthLink) -> HealthMapping? {
         guard let metric = link.metric else { return nil }
         let rows = rows(metric: metric)
         guard rows.count > 1 else { return rows.first }
+        if link.has("aggregation"), link.aggregation == nil { return nil }
         return rows.first { $0.aggregation == link.aggregation }
+    }
+
+    /// The catalogued unit a link's figures are read in: its row's unit
+    /// whose HealthKit string is the link's `unit`. nil for a link whose
+    /// row cannot be told, for one with no `unit`, and for a `unit` that is
+    /// none of its row's. The app builds its `HKUnit` from what this
+    /// returns, never from the record's string (`HealthUnit.healthUnit`).
+    static func unit(for link: HealthLink) -> HealthUnit? {
+        row(for: link)?.unit(healthUnit: link.unit)
     }
 }
