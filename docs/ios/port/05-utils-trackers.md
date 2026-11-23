@@ -143,7 +143,8 @@ check-you child processes).
    use **lookbehind** and JS **ASCII** `\b`/`\w`; port them with
    `NSRegularExpression` (ICU supports bounded lookbehind and its
    behaviour is the same on Darwin and Linux; do not rely on Swift `Regex`
-   lookbehind support, which varies by toolchain) and test the name and
+   lookbehind support, which varies by toolchain), matched without `(?i)`
+   against the name lowered in ASCII (section 2.7.1), and test the name and
    emoji vectors of section 5.7.
 8. **Emoji parts:** iterate Unicode **scalars** (JS `Array.from` = code
    points, not grapheme clusters), drop U+FE0E, U+FE0F, U+1F3FB...U+1F3FF,
@@ -2535,9 +2536,16 @@ has two alternatives at the top level: the first `\b(...)\b`, the second
 the lookbehind-guarded `cycl...`. In ICU, write `\b` as
 `(?:(?<![A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<=[A-Za-z0-9_])(?![A-Za-z0-9_]))`
 or simply use `(?<![A-Za-z0-9_])` before a word and `(?![A-Za-z0-9_])` after
-it (every `\b` here sits at a word edge), and `[A-Za-z0-9_]*` for `\w*`;
-`(?i)` folds ASCII the same way for these ASCII words. The lookbehind
-contents are bounded (fixed alternatives), which ICU accepts.
+it (every `\b` here sits at a word edge), and `[A-Za-z0-9_]*` for `\w*`.
+Do NOT use `(?i)`: ICU folds U+017F (long s) and U+212A (the Kelvin sign) to
+`s` and `k`, where the JS `i` flag without `u` folds ASCII letters only
+(`/\bsleep/i.test('ſleep')` is `false`; ICU's `(?i)sleep` matches it). Lower
+A to Z in the name, leave every other character, and match the patterns as
+written (their letters are lower case, so the classes are `[a-z0-9_]`). `\s`
+is the JS whitespace set (`JSText.isWhitespace`), not ICU's `\s`, which has
+U+0085 and no U+FEFF. The lookbehind contents are bounded (fixed
+alternatives), which ICU accepts, a `\b` written out as lookarounds inside
+one included.
 
 #### 2.7.2 `emojiParts(icon)` (exact)
 
@@ -5063,8 +5071,13 @@ Vectors in section 5.13.
   `connectedAt`, `startDate`, deadlines); the bench asserts
   `presetFields(p)` equals it modulo ids, `connectedAt`, `startDate`,
   `deadline`, a toggle's explicit `scale: 0` and a manual step's
-  `done: false`. Swift ports only `presetFields`; `buildPresetFields` is not
-  needed (keep it as a test oracle in the JS-exported fixture if wanted).
+  `done: false`. The app calls only `presetFields`. `buildPresetFields` is
+  ported too (unit 2e's task names it), as
+  `OnboardingPresets.buildPresetFields(_:now:newId:)`: `now` where the JS
+  reads the clock, `newId` where it calls `generateRkey()`. It is the Swift
+  side of that bench (`OnboardingPresetsTests` holds it to
+  `preset-fields.json` and to the JS's own answers), and its goal builder
+  `presetGoal(_:scale:now:)` is the one `Drafts` needs.
 
 #### 2.33.2 Presets (all 70, in catalogue order)
 
@@ -5166,7 +5179,7 @@ Notes on the table: `input` blank means the preset omits `inputMethod` and the s
 | `gamer` | Gamer | 🎮 | Play, scores & backlog | `games-backlog`, `games-score`, `games-playtime` |
 | `essentials` | Essentials | ✨ | A simple starter set | `gen-water`, `gen-sleep`, `gen-mood`, `gen-meditate`, `gen-steps` |
 
-`ESSENTIALS` is not part of `PERSONAS` (a separate export; `getPersona(id)` searches `PERSONAS` only and returns `null` for `"essentials"` or any unknown id; `getPreset(id)` returns the preset or `null`; despite the source comment "Freeze each preset", nothing calls `Object.freeze`, so the JS objects are mutable and only convention keeps them unchanged; Swift `let` values are immutable anyway). Shared presets (`gen-sleep`, `gen-mood`, `gen-water`) appear in several personas and dedupe in `onboarding.js#buildGroups` (section 2.30): Essentials first when on, then personas in catalogue order (never pick order), each preset assigned to the first chooser naming it, empty groups dropped. `PRESETS` entries are `{ id, color: PRESET_COLOR[id] || "", ...raw }` (a raw preset carrying its own `color` would win; none does).
+`ESSENTIALS` is not part of `PERSONAS` (a separate export; `getPersona(id)` searches `PERSONAS` only and returns `null` for `"essentials"` or any unknown id; `getPreset(id)` returns the preset or `null` (and, being `PRESETS[id]`, whatever every object inherits for an id like `toString`, which Swift answers nil); despite the source comment "Freeze each preset", nothing calls `Object.freeze`, so the JS objects are mutable and only convention keeps them unchanged; Swift `let` values are immutable anyway). Shared presets (`gen-sleep`, `gen-mood`, `gen-water`) appear in several personas and dedupe in `onboarding.js#buildGroups` (section 2.30): Essentials first when on, then personas in catalogue order (never pick order), each preset assigned to the first chooser naming it, empty groups dropped. `PRESETS` entries are `{ id, color: PRESET_COLOR[id] || "", ...raw }` (a raw preset carrying its own `color` would win; none does).
 
 #### 2.33.4 `presetFields(p)` output for every preset
 
@@ -5488,14 +5501,14 @@ outputs.
 | `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (+ `at`), `PageFoot`, `FootAction`, `FootActionKind`, `LoadFacts`, `MissingState`, `RemoteReadFailure` (the last three new, 2.5.8) |
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` (new) | `OwnRecords.ownRecordsState(_:online:)`, `OwnRecordsState` (2.36) |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`) |
-| `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `colorId(of:)` = `colorIdOf`), `GlyphName` |
+| `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`; `colorIdOf` is `TrackerLabels.colorIdOf`, 00 §5), `GlyphName`, `GlyphSubject` |
 | `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:)` (11's name) → `OneTapAction?`, `OneTapKind` |
 | `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
 | `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol) |
 | `Util/Trackers/EntryGuardrails.swift` | `guardrails.js` | `EntryGuardrails` (`check`, `has`), `GuardrailResult`. NOT named `Guardrails`: the app target imports FoundationModels, whose `SystemLanguageModel.Guardrails` 22 uses unqualified |
 | `Util/Trackers/QuickLog.swift` | `quicklog.js` | `QuickLog` (every export), `QuickLogMode`, `QuickLogState` (`items`, `removed`), `TapOption`, `TapOptions`; the items are 01's `QuickLogItem` |
 | `Util/Trackers/FolderMembers.swift` | `folders.js` | `FolderMembers` (`isChallengeUri`, `seedMembers`, `folderCandidates`, `shownMembers`, `outsideMembers`, `setMember`, `moveMember(_:from:to:isShown:)`) |
-| `Util/Trackers/PresetShape.swift` | `presetShape.js` | `PresetShape: String` enum + `PresetShapes.shape(of:)`, `personaShape` |
+| `Util/Trackers/PresetShape.swift` | `presetShape.js` | `PresetShape: String` enum + `PresetShapes.shape(of:)`, `shape(substrate:inputMethod:)` (the rule over the two strings it reads), `personaShape(_:lookup:)` |
 | `Util/Forms/TrackerDraft.swift` | `trackerDraft.js` | `TrackerDraft` (struct), `DraftConfig`, `PresetRow`, `RatingDraft`, `MilestoneRow`, `DraftOption`, `DraftOptionGroup`, `Drafts` (every function), `DraftLimits` (the constants) |
 | `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `VisibilityChoice`, `Locks`, `CheckinMembership` |
 | `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export), `GoalMeasure`, `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
@@ -5510,10 +5523,10 @@ outputs.
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
 | `Util/Emoji/EmojiCatalog.swift` | `constants/emojis.js` | `EmojiCatalog` (`categories`, `all`, `suggested`, `isEmojiGlyph`), `EmojiCategory`, `EmojiEntry`; data in `Resources/emojis.json` |
 | `Util/FirstRun/FirstRun.swift` | `firstRun.js` | `FirstRun` (every export), `CheckinPlan`, `PlannedCheckin`, `SeedItem`, `CheckinWrite`, `FirstCheckin`, `StartTimes` |
-| `Util/FirstRun/FirstRunIdeas.swift` | `firstRunIdeas.js` | `FirstRunIdeas` (`IDEAS` as `ideas`, `ideaGroups`, `customName`, `customIdea`, `findIdea`, `ideaIndex`), `TrackerIdea` (22 mirrors it as `IdeaShape`), `IdeaGroup` |
+| `Util/FirstRun/FirstRunIdeas.swift` | `firstRunIdeas.js` | `FirstRunIdeas` (`IDEAS` as `ideas`, `ideaGroups`, `customName`, `customIdea`, `findIdea`, `ideaIndex`), `FirstRunIdea` (00 §5; `{ id, key?, label, note?, prompt?, slot: .morning or .evening, sensitive?, custom, asked, preset: OnboardingPreset }`), `IdeaGroup`, `IdeaIndex` (the JS `Map`: `values`, `[id]`, `has`) |
 | `Util/FirstRun/FirstRunProfile.swift` | `firstRunProfile.js` (pure half) | `FirstRunProfile` (`isRecordNotFound`, `inviterName`, `inviterHandle`, `profileWrite`), `ProfileProbe` (`found`/`absent`/`failed`); `probeBskyProfile` lives in `Services/ProfileProbe.swift` over `RepoClient` |
 | `Util/FirstRun/Onboarding.swift` | `onboarding.js` | `Onboarding` (`needsOnboarding`, `looksFirstRun`, `buildGroups`, `groupPresetIds`, `defaultFolderIds`, `folderDefsFor`, `seedItemsFor`; 11 calls `Onboarding.needsOnboarding/looksFirstRun`), `SuggestionGroup`, `FolderDef` |
-| `Model/OnboardingPresets.swift` | `constants/onboardingPresets.js` | `OnboardingPreset`, `Persona`, `OnboardingPresets` (`personas`, `essentials`, `all`, `preset(_:)`, `persona(_:)`); data in `Resources/onboarding-presets.json` |
+| `Model/OnboardingPresets.swift` | `constants/onboardingPresets.js` | `OnboardingPreset`, `Persona`, `OnboardingPresets` (`personas`, `essentials`, `all`, `order`, `presets`, `preset(_:)`, `persona(_:)`, `buildPresetFields(_:now:newId:)`); data in `Resources/onboarding-presets.json` |
 | `Util/Landing/Landing.swift` | `landingModel.js`, `landingSample.js` | `LandingSample` (`weekDid`, `time`, `moment(_:)`, `buildWeek(_:)`), `LandingModel` (`tiles`, `challenge`, `model(now:)`), `LandingWeek`, `LandingScreen` |
 | `Util/You/YouSettings.swift` | `youSettings.js` | `YouSettings` (all 55 exports; 13's name), `PauseChoice`, `PauseEnd`, `LevelCard`, `BadgeLook`, `BadgeGallery`, `XPRow`, `YouName`, `BlockedAccountWords` (`BackParent` is NOT in `youSettings.js`: it ports `hooks/useYouBack.js#backParent`, outside this scope, owned by 13; check-you tests both) |
 | `Util/You/YouNotifications.swift` | `youNotifications.js` | `YouNotifications` (`title`, `quote`, `meta`, `actorInitials`) |
@@ -5812,18 +5825,22 @@ public enum GlyphName: String, Sendable, CaseIterable {   // TRACKER_GLYPHS, in 
 }
 public enum TrackerGlyph {
     public static let fallback: GlyphName = .amount
-    public static func name(for t: GlyphSubject?, kind: String? = nil) -> GlyphName   // glyphNameFor
+    public static func name(for t: TrackerRef?, kind: String? = nil) -> GlyphName     // glyphNameFor, of a stored tracker
+    public static func name(for t: GlyphSubject?, kind: String? = nil) -> GlyphName   // glyphNameFor, of a draft or a challenge's setup
     public static func emojiParts(_ icon: String?) -> [String]
     public static func glyph(forEmoji icon: String?) -> GlyphName?
     public static func glyph(forName name: String?) -> GlyphName?
-    public static func draftAsTracker(_ d: TrackerDraft?) -> GlyphSubject?
+    public static func draftAsTracker(_ d: TrackerDraft?) -> GlyphSubject?            // with TrackerDraft (step 4); until then:
+    public static func draftAsTracker(substrate: Substrate?, name: String, icon: String?, inputMethod: InputMethod?, connection: ConnectionConfig?) -> GlyphSubject?
     public static func challengeAsTracker(_ c: ChallengeValue?) -> GlyphSubject?
-    public static func colorId(of x: ColorSource?) -> LabelID                         // colorIdOf; 04 LabelID incl. .grey
+    // the tables: emojiGlyph, nameGlyph (the JS patterns' sources), inputGlyph, substrateGlyph
 }
 /// What glyphNameFor reads: `substrate ?? kind` and the value's name, icon, inputMethod, connection.
 public struct GlyphSubject: Sendable, Hashable { public var substrate: String?; public var value: TrackerValue }
-public enum ColorSource: Sendable { case tracker(TrackerRef), raw(String) }
 ```
+
+`colorIdOf` is `TrackerLabels.colorIdOf(_:)` (04; 00 §5 removed
+`TrackerGlyph.colorId(of:)` and `ColorSource`).
 
 (The case order is `TRACKER_GLYPHS` verbatim. The
 icons themselves are 10-design-system's `TrackerIcon` set: every case must
@@ -5989,8 +6006,9 @@ enum ImagePrep {
 ```swift
 // Model/OnboardingPresets.swift (decoded from Resources/onboarding-presets.json)
 public struct OnboardingPreset: Sendable, Hashable, Identifiable {
-    public let id: String
+    public let id: String           // "" for a preset with no id (a first-run idea's own)
     public let substrate: Substrate
+    public init?(raw: JSONObject)   // nil unless `raw.substrate` is one of the six
     public let raw: JSONObject      // every catalogue key as the JS has it (name, icon, color, inputMethod, unit, scale,
                                     // rating, presets, categories, vocabulary, fields, rollups, roundFields, scoring,
                                     // format, entryMode, resultMode, milestones, connection, goal, blurb, prompt ...)
@@ -6010,8 +6028,10 @@ public enum OnboardingPresets {
     public static let essentials: Persona          // ESSENTIALS
     public static let all: [String: OnboardingPreset]   // PRESETS (id → preset, colour baked in)
     public static let order: [String]              // catalogue order (section 2.33.2)
-    public static func preset(_ id: String) -> OnboardingPreset?     // getPreset
-    public static func persona(_ id: String) -> Persona?             // getPersona (never essentials)
+    public static let presets: [OnboardingPreset]  // Object.values(PRESETS), in that order
+    public static func preset(_ id: String?) -> OnboardingPreset?    // getPreset
+    public static func persona(_ id: String?) -> Persona?            // getPersona (never essentials)
+    public static func buildPresetFields(_ p: OnboardingPreset, now: Date, newId: () -> String) -> JSONObject   // section 2.33.1
 }
 ```
 
@@ -8739,3 +8759,7 @@ the Swift tests.
 - 2026-11-23, §2.21.2 (2e): `getByPath` does not read a character of a string by its index (`text.0`), which is an own property in JS and no inherited one; C-52 has keys, list indices and `.length` only. A day `deriveEntries` cannot store is left out (`SyntheticEntry.value` is an `Int`). `matchesFilters` is typed (`[ConnectionFilter]?`); `deriveEntries` reads the connection's own list, where a `null` item fails every record. `cleanConnection` takes and returns a `ConnectionConfig` and reads a `collection`, `field`, `dateField` or `path` that is not a string as blank, where the JS throws. FILTER_OPS is `Connections.filterOps` with `label` and `needsValue` on 01's `ConnectionFilterOp`. `summarizeEntries` returns `(days, total, metric)`.
 - 2026-11-23, §2.24 (2e): `folderCandidates` compares `RepoRecord.spaceURI`, so a tracker with a space URI and no `space` is not offered to a public folder; the JS reads `space` alone. No store holds such a record.
 - 2026-11-23, §3.1 (2e, as built): `FirstRunProfile.isRecordNotFound(code:error:status:message:)`, `inviterName(ref:displayName:handle:)`, `inviterHandle(ref:handle:)` and `profileWrite(_:draft:typedName:typedBio:)` take the fields the JS reads (03's error and profile types and 02's `PendingReferrer` are not built yet), with `FirstRunProfile.Mode` (`sync`, `import`, `fresh`) and `Fields`; `ProfileProbe` is `{ status, record }` with `Status`. `LandingSample.moment(_:cal:)` and `buildWeek(_:cal:)` take the calendar; an invalid `now` has no Swift counterpart. `LandingWeek.device` is the raw object (`{ times, window, remind }` by check-in id) until 04's `CheckinDevice` exists. `EmojiCatalog.all` is `[EmojiEntry]`; a bundle without the resource gives an empty catalogue.
+- 2026-11-23, §0 fact 7 and §2.7.1 (2e): "`(?i)` folds ASCII the same way for these ASCII words" is wrong. ICU's `(?i)` folds U+017F (long s) and U+212A (Kelvin sign) to `s` and `k` (measured on Linux: `(?i)sleep` matches `ſleep`, `(?i)walk` matches `walK`); the JS `i` flag without `u` does not (both are `false` in Node). `TrackerGlyph` lowers A to Z in the name and matches without `(?i)`; ICU's `\s` is not the JS set either (measured: it has U+0085 and no U+FEFF), so the class is written out.
+- 2026-11-23, §2.33.1, §3.1 and §3.3 (2e): `buildPresetFields` is ported, as `OnboardingPresets.buildPresetFields(_:now:newId:)`; the section said Swift ports only `presetFields`, and unit 2e's task asks for it checked against `preset-fields.json`. The app still calls only `presetFields`. `OnboardingPreset` has `init?(raw:)` (nil without one of the six substrates) and `id` is `""` for a preset with none; `OnboardingPresets.presets` is the catalogue in order; `preset(_:)` and `persona(_:)` take an optional id. `getPreset` of an inherited name (`toString`) is a function in JS and nil here (§2.33.3).
+- 2026-11-23, §3.1 and §3.3 (2e, trackerGlyph): `colorId(of:)` and `ColorSource` are gone from the listing (00 §5 moved them to `TrackerLabels.colorIdOf`). `name(for:kind:)` has an overload for a stored `TrackerRef` beside the `GlyphSubject` one (a bare `nil` reads as no tracker). `draftAsTracker` is built over the five things the JS reads of a draft, because `TrackerDraft` is step 4's; the `TrackerDraft` form joins then. `challengeAsTracker` reads the record raw, so a substrate this app does not know still makes a tracker, as in the JS. The four tables are public.
+- 2026-11-23, §3.1 (2e, as built): `PresetShapes.shape(substrate:inputMethod:)` is the rule of `shapeOf` over the two strings it reads (an `OnboardingPreset` cannot be made without a substrate, and the JS reads the input method whatever the substrate). `FirstRunIdea` (00 §5's name for `TrackerIdea`) holds `slot` as `FirstRunIdea.Slot` and `custom` as a `Bool`; `ideaIndex` returns `IdeaIndex`, ordered as the JS `Map` is, its ids compared by code unit. `EmojiSearch` tells letters and digits by `Unicode.Scalar.Properties.generalCategory` (the `\p{L}` and `\p{N}` of §2.26.2) and uses no regular expression.
