@@ -650,10 +650,12 @@ K2.10 is two units:
   composites.
   Done 2026-11-23 on Linux: 616 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
-- [ ] **2q** (K2.9) the shell logic of 11 §16 that stands alone: `Paths`,
+- [x] **2q** (K2.9) the shell logic of 11 §16 that stands alone: `Paths`,
   `RouteParser`, `PageTransition`, `GatePhase`, `SyncWords`,
   `OverlayQueue`, `StateToastRule`, `KeyboardRules`, `Theme`, `LevelClaim`,
   `AuthWords`, `PDSHosts`. After 2d.
+  Done 2026-11-23 on Linux: 751 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
 
 ### Phase 3 · Network, services, store
 
