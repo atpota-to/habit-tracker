@@ -79,6 +79,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/model.mjs` | `js-model-app.json`, `js-model-kinds.json`, `js-model-spaces.json`, `js-model-order.json`, `js-model-builders.json`: `constants/app.js`, `features.js`, `kinds.js` and `spaces.js` whole, with every predicate of `kinds.js` over substrates and whole trackers, `policyLabel` and `spaceAcceptsCollection`; and `services/trackerService.js`: its three orders over lists with ties, and the records its writers put (`createTracker`, `updateTracker`, `logNumber`, `appendEntry`, `stripLinkedDone`, `toggleMilestone`), with `projectPercent` |
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
+| `trackerkit-data/trackers-leaves.mjs` | `js-leaves-*.json`: what the web's `connection.js`, `trackers.js`, `folders.js`, `quicklog.js`, `guardrails.js`, `entryActions.js`, `youNotifications.js`, `firstRunProfile.js` (its pure half), `emojis.js` and `landingSample.js` answer: the leaves of 05 (05 §4.2 step 1). Connections and the landing's week in two time zones |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -142,6 +143,23 @@ typed lens reads it (`r`), which is the one the Swift port gives. Like
 `links.mjs` it exports `build(name, { load, fail, times, seed })` for a
 comparison too large to commit (`JSSocialBasicsFixture.swift` says how the
 suites read one); run the `-gb` file's build with `LC_ALL=en_GB.UTF-8`.
+
+`trackers-leaves.mjs` stops when one of its ten modules exports a name it
+does not read. It keeps out, and stops on, the inputs the port answers
+differently on purpose: a timestamp only V8's older parser reads (the rows
+that show the difference are marked `v8`), and a path that reads what a
+value inherits or a character of a string (marked `beyond` in `paths`), since
+`Connections.getByPath` reads keys, items and `length` alone. A day whose
+derived figure no record can store is listed under `left`. `quicklog.js`
+names a new folder with `generateRkey()`, which reads the clock: the rows
+write those ids `new0`, `new1`, in the order they were made. `deleteEntry` is
+handed store calls, a toast and a confirm that record what they were told.
+The landing's week is compared by a digest (SHA-256 of its JSON with every
+object's keys sorted), so hundreds of moments cost a line each. It exports
+`build(name, { load, fail, times, seed })` and `zoneOf(name)` for a
+comparison too large to commit (`JSLeavesFixture.swift` says how the suites
+read one); run each file's build with `TZ` set to its zone.
+
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
 `src/ui` with esbuild (as `export-icons.mjs` bundles `icons.jsx`), renders

@@ -224,6 +224,56 @@ of the same exporter from a scratch folder when
 | `js-social-basics-notifications.json` | `notifications.js`, in Europe/London and `en_US`. `typeWord`: `TYPE_WORD`. `rows`: for a `trackerapp_notifications` row `n`, `notificationTime(n)` as `t` (whole milliseconds, `0` for a row with no time, `null` for NaN), `textFor(n)`, `targetFor(n)` and `clockFor(n)`: check-social-models' ten rows, a `record` of every kind of JSON, and each form a timestamp comes in (with `Z`, PostgREST's microseconds and `+00:00`, another meridian, no offset, a date alone, the epoch, and what is no time). `groups`: `groupByDay(items, now)`, a day's `rows` naming each row by its place in `items` (`i`) with its time (`at`): the first minutes of a day, both days the clocks change, a year's first day, a year that is not four digits (keys of unequal length, in the order plain text gives them), and days before 15 October 1582, which JS words in the Gregorian calendar all the same (`1000-01-01` is `Wednesday, January 1`). Every timestamp is one `JSDate.parse` reads (01 §3.6) or one V8 calls NaN; the exporter stops on any other. | `NotificationsTests` |
 | `js-social-basics-notifications-gb.json` | `groups` again, built with `LC_ALL=en_GB.UTF-8` (`locale`): the words of a day older than yesterday are the locale's (`Thursday 15 October`). | `NotificationsTests` |
 | `js-social-basics-profile.json` | `profile.js`. `limits`: `DISPLAY_NAME_MAX` and `BIO_MAX`. `rows`: `effectiveProfile(value, session)` as `r`, for a profile record's `value` and the Bluesky side `session`. A row marked `coerced` has a record whose name or bio is not a string, or whose avatar or banner is not an object: `js` is what the JS answered (it hands the value on as it is) and `r` its answer for the record as a typed lens reads it, with that field missing, which is what `EffectiveProfile.resolve` answers; `hasCustom` is the same in both. | `EffectiveProfileTests` |
+## The leaves of 05: connections, the Trackers list, folders, Quick Log, entries, the landing's week (`js-leaves-*.json`)
+
+Written by `ios/Tools/trackerkit-data/trackers-leaves.mjs` for the modules of
+05 that lean on nothing else in 05 (05 §4.2 step 1, §5.15, §5.17):
+`Util/Connections/Connections.swift`, `Util/Trackers/BoardGroups.swift`
+(`TrackerList`), `FolderMembers.swift`, `QuickLog.swift`,
+`EntryGuardrails.swift`, `EntryActions.swift`, `Util/You/YouNotifications.swift`,
+`Util/FirstRun/FirstRunProfile.swift`, `Util/Emoji/EmojiCatalog.swift` and
+`Util/Landing/Landing.swift` (`LandingSample`). Each row is an input and what
+the web's own function made of it, and a Swift suite runs every row. The
+inputs are the specs' vectors, the check scripts' rows, a list of awkward
+cases and draws from a seeded generator, so the files are stable. They
+change when one of those JS modules does. The exporter stops when a module
+exports a name it does not read.
+
+An argument or a key the JS was not given is a key left out; an answer that
+is `undefined` is `undef: true`, so `null` can be told from it; a moment is
+whole milliseconds since 1970. Each file's `about` says what its rows hold.
+A record in a row is as the JS holds one, `{ substrate, uri, rkey, space?,
+value }` for a tracker and `{ rkey, value }` for an entry. The suites read
+them through `Util/JSLeavesFixture.swift`, which reads a larger run of the
+same exporter from a scratch folder when `TRACKERKIT_LEAVES_FIXTURES` names
+one.
+
+Where the port is narrower than the JS on purpose, the row says so and holds
+both sides, or the exporter keeps the input out and stops if one slips in:
+
+- A timestamp only V8's older parser reads (`May 1, 2024`, `2024/05/01`): the
+  row is marked `v8`, `r` is the JS's day, and the port has none (01 §3.6).
+  Every other timestamp is one `JSDate.parse` reads or one V8 calls NaN.
+- A path that reads what a value inherits, or a character of a string
+  (`text.constructor`, `text.0`): `getByPath` reads an object's keys, a
+  list's items and `length` alone (00 C-52). The `paths` rows marked `beyond`
+  are those, with what the value holds itself as the answer; no other row
+  uses such a path.
+- A day's figure past what a record stores (a sum beyond an `Int`, or not
+  finite): the row lists the day under `left`, and the port leaves it out.
+- A cut inside a surrogate pair (a preview, initials): the row holds the
+  text without the lone half and says so (`lone`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-leaves-connection.json` | `connection.js`, in Europe/London. `knownSources`, `filterOps`: `KNOWN_SOURCES`, `FILTER_OPS`. `sources`: `knownSource(c)?.name`, `usualDateField(c)`. `trackers`: `hasConnection`, `countsRecords` and `unitFor(t, n)` of trackers whose `connection`, `metric` and `unit` are of every kind. `paths`: `getByPath` over a post, a play and values that are no object. `dates`, `localDates`: `recordLocalDate(rec, field)` and `localDateOf(iso)`: each form a timestamp comes in, a number, a list, the fallbacks to `createdAt` and `indexedAt`, a field that is there but empty. `filters`: `matchesFilters` of every record against every list of conditions (`matches[i][j]`), lists with a `null` or a value that is no condition among them. `flatten`: `flattenPaths`, the record given as text so that its key order is the JS's. `pools` and `derive`: `deriveEntries(records, connection, scale, { since })` as `[date, value]` pairs, check-connection's cases and three pools of records (posts, plays, and what else a collection can hold) read by many connections each. `clean`: `cleanConnection(draft)`. `nsid`: `looksLikeNsid`. `windows`, `previews`: `previewWindowStart` and `summarizePreview` (with `summarizeEntries`). | `ConnectionTests` |
+| `js-leaves-connection-los-angeles.json` | `dates`, `localDates`, `pools`, `derive` and `windows` again, built with `TZ=America/Los_Angeles`: a record's day is the device's local day. | `ConnectionTests` |
+| `js-leaves-trackers.json` | `trackers.js` and `folders.js`. `lists`: a store's `trackers` and `folders` (the folders of check-tracker-models first, then drawn ones: archived trackers, two trackers with one URI, folders with no name, no members, members that are gone, a challenge, a space's descriptor), and for each `groupTracks` with and without a folder filter, `archivedTracks`, `trackerFolders`, `isSpaceDescriptor`, `folderWords`, `seedMembers`, `folderCandidates`, and for a list of `members`: `shownMembers`, `outsideMembers`, `moveMember` and `setMember`. A tracker is named by its place in `trackers`. `query`: `matchesQuery` of every tracker against every query (`matches[i][j]`): capitals, accents typed two ways, a final sigma, a dotted capital I, every kind of space. `challenges`: `isChallengeUri`. | `BoardGroupsTests`, `FolderMembersTests` |
+| `js-leaves-quicklog.json` | `quicklog.js`. `modes`: `QL_MODES`. `normalize`: `normalizeQuickLog(raw)` of whatever a record can hold; a folder that had no id is written `new0`, `new1`, ... where the JS made a TID. `states` and `ops`: arrangements as the store holds them, and each query and change on them by `op` (the file's `about` lists them). `taps`: `tapOptions` and `resolveTap` for each substrate and input method. | `QuickLogTests` |
+| `js-leaves-entries.json` | `guardrails.js` and `entryActions.js`, in `en_US`. `guardrails`: `checkGuardrail` and `hasGuardrail`, bounds of every kind. `trackers`: the trackers the rest names by rkey. `edits`: `editTargetFor`, every tracker against every entry and every `{ milestoneId, item }`. `actions`: `deleteActionFor`. `photos`: `photoCount`. `words`: `deletedWords`. `liveEntries`, `live`: `liveEntryFor`. `readings`: `readingOf`, every tracker against values of every kind. `deletes`: `deleteEntry` with the store calls, the toast and the confirm handed in recorded: what it returned, what it called and with what, what it said, what the confirm was told, and the Undo's `restoreEntry` once pressed. | `EntryGuardrailsTests`, `EntryActionsTests` |
+| `js-leaves-people.json` | `notifications`: `youNotifications.js` (in Europe/London): `notificationTitle(n, name)`, `notificationQuote`, `notificationMeta` (new and not) and `actorInitials` of rows of every type, with handles whose capitals are not one letter for one (`ß`, `ﬁ`, `ǆ`). `notFound`, `inviters`, `writes`: `firstRunProfile.js`'s `isRecordNotFound`, `inviterName` and `inviterHandle`, `profileWrite` (the probe reads the network and is not here). `glyphs`: `emojis.js#isEmojiGlyph`. `catalogue`: what `emojis.js` exports, to hold `Resources/emojis.json` against: each category's id, label, icon, count, first and last entry; `ALL_EMOJIS` by its length, first and last entry and every 97th emoji; `SUGGESTED_EMOJIS`. | `YouNotificationsTests`, `FirstRunProfileTests`, `EmojiSearchTests` |
+| `js-leaves-landing-london.json`, `js-leaves-landing-los-angeles.json` | `landingSample.js`, one file per zone. `did`, `time`: `LANDING_WEEK_DID`, `LANDING_TIME`. `moments`: `[now, landingMoment(now)]` for 220 visits: check-welcome's, a Sunday through its hours, the days the clocks change, and draws across two years. `weeks`: `buildLandingWeek(now)` at 160 moments (visits, and the moments of visits) by its digest, the SHA-256 and byte count of its JSON with every object's keys sorted, with its entry and occurrence counts. `landing-weeks-london.json` holds four weeks whole. | `LandingTests` |
+
 ## The design system's pure half (`js-design-*.json`)
 
 Written by `ios/Tools/trackerkit-data/design-pure.mjs` for
