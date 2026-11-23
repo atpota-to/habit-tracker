@@ -852,7 +852,9 @@ scales:
 
 All values from `tokens.css`. In Swift, `CGFloat` statics in
 `DesignSystem/Tokens/Metrics.swift`; the same numbers as `Double` in
-TrackerKit `DesignMetrics` for tests and chart maths.
+TrackerKit `DesignMetrics` for tests and chart maths (grouped there as
+`Radii`, `Spacing`, `Sizes`, `Layers`, `Durations` and `MotionCurve`: a TrackerKit
+`Radius`, `Space` or `Size` would be shadowed by the app's, 00 C-25).
 
 ### 5.1 Radius (`Radius.`)
 
@@ -1972,7 +1974,10 @@ Initials on `avatar` in `ink2`, never coloured. D1, D11, D13, D15, D16.
   Unicode **code point** (`Array.from`), so "👍🏽 Bob" gives "👍B" (the skin-tone
   modifier dropped); Swift `Character` is a grapheme and gives "👍🏽B". Prefer the
   grapheme form (it never splits a character) and treat that one difference
-  as intended.
+  as intended. It shows wherever a character is more than one code point: a
+  flag, a joined emoji, an accent written as its own code point ("e" +
+  U+0301 keeps its accent; the web drops it, or takes it as the second
+  initial of a single word). The graphemes are `JSText.graphemes`.
 - Accessibility: hidden unless `label` is given (then an image element named
   `label`); a stack is always hidden (the words beside it carry the count).
   `.accessibilityIgnoresInvertColors()` on images.
@@ -2410,7 +2415,9 @@ A yes/no streak as day boxes. D5 "Meditate", DD3 "Stretch"; project steps with
 - Swift: `DayBoxes(days: [DayBoxState], columns: 7, size: .sm | .md, tone:
   .tint | .solid, label: String? = nil, noun: String? = nil)`;
   `enum DayBoxState { case done, missed, pending, future, todo }` (an unknown
-  state draws as future). `DesignSystem/Charts/DayBoxes.swift`.
+  state draws as future; the enum is TrackerKit's, in `ChartGeometry.swift`,
+  because `DayBoxesCounts` and `dayBoxesText` read it: the app declares
+  none). `DesignSystem/Charts/DayBoxes.swift`.
 - Geometry: a grid of `columns` equal columns, gap 5 (`sm` 4); boxes 16 high,
   radius 5 (`sm` 13, radius 4); 14 days wrap to two rows.
 - States: done filled `l.mark`; missed a 2pt inner outline in the miss-line
@@ -2474,7 +2481,7 @@ A month as a calendar. D6, the DD3 inspector.
   the 2nd, 4th, 7th. Today is the 18th"** (days joined with ", ", no "and";
   ordinals 1st, 2nd, 3rd, 4th…, with 11th, 12th, 13th), or **"October: no
   entries yet"**; the "October: " prefix only when a month name is given, and
-  ". Today is the …" only when today is in the month (`today > 0`).
+  ". Today is the …" only when today is in the month (`today` set and not 0).
 
 #### HBar (`charts/HBar.jsx`)
 A distribution in horizontal bars. D5 "Reading" (stacked), time by category
@@ -2613,7 +2620,11 @@ week".
   .public | .space, minWidth: 620, nameWidth: 132, summaryWidth: 118, words:
   LedgerWords = .default)`; `enum LedgerCell { case value(String, sr:
   String?), done(sr:), note(sr:), nothing(sr:), pending(sr:), partial(String,
-  sr:), future(sr:) }`. `DesignSystem/Data/Ledger.swift`.
+  sr:), future(sr:) }`. `DesignSystem/Data/Ledger.swift`. (As built the cell
+  type is TrackerKit's `LedgerCellContent`, with these seven cases, in
+  `A11yText.swift`: `ledgerRowText` reads it, and the name `LedgerCell` is
+  05's `kept.js` cell in TrackerKit, which an app type may not shadow, 00
+  C-25.)
 - Geometry: a SwiftUI `Grid` (columns: name 132, one equal column per day,
   summary 118) with 6pt horizontal and 5pt vertical spacing, min width 620; on
   a phone (or a narrow iPad column) it scrolls sideways inside a horizontal
@@ -3531,7 +3542,8 @@ unit tests. Views call it; it never calls views.
   `ConceptIcon(rawValue: name.rawValue)!` and a test asserts every
   `ConceptIconName` case has a `ConceptIcon`.
 
-**Text that primitives compose** (`A11yText`, `DesignStrings`)
+**Text that primitives compose** (`A11yText`, `DesignStrings`; both in
+`DesignTokens/A11yText.swift`)
 - `initials(of:)` (Avatar).
 - `formatElapsed(seconds:)` and `spokenDuration(seconds:)` (ClockFace): both
   take `max(0, floor(seconds))` (nil/NaN → 0). Vectors (run against the JS):
@@ -3577,7 +3589,10 @@ unit tests. Views call it; it never calls views.
   to 13." (0 is printed). The old vectors ("… 340 XP to level 10", no
   period) are retired.
 - `heroHeadline(state:, remaining:, done:, total:, nextTime:)` and
-  `heroStartLabel(state:)` (CheckinHero).
+  `heroStartLabel(state:)` (CheckinHero). `state` is the web's word as a
+  `String` ("due", "upcoming", "waiting", "partial", "catchup"; any other
+  word reads as due, as on the web), so 05's `CheckinHeroState` passes its
+  raw value.
 - `progressValueText(current:, total:)` ("Question 3 of 6") (Progress).
 - `sidebarCheckinLabel(text:, startLabel:, name:)` (Sidebar).
 - `stepAccessibilityName(title:, value:, changeLabel:)` and the "Step 1, done:"
@@ -3590,11 +3605,14 @@ unit tests. Views call it; it never calls views.
   [7, 2, 4], 18) → "October: entries on the 2nd, 4th, 7th. Today is the 18th";
   (nil, [], 0) → "no entries yet"; ("October", [], nil) → "October: no entries
   yet".
-- `barsText(values:, labels:, today:, pending:, format:)` (MiniBars, MiniLine),
-  `dayBoxesText(days:, noun:)`, `ringText(value:, max:, unit:)`,
-  `trendText(values:, format:)`, `hbarText(segments:, total:)`.
-- `ledgerRowText(cells:, days:, summary:, words:)` and the `LedgerWords`
-  defaults.
+- `barsText(values:, labels:, longLabels:, today:, pending:, format:)`
+  (MiniBars) and `lineText` with the same parameters (MiniLine: only nil is
+  "nothing" there, a 0 is a value), `dayBoxesText(days:, noun:)`,
+  `ringText(value:, max:, unit:)`, `trendText(values:, format:)`,
+  `hbarText(segments:, total:)`.
+- `ledgerCellText(_:, words:)`, `ledgerRowName(_:, offProfile:, words:)`,
+  `ledgerRowText(cells:, days:, summary:, words:)` and the `LedgerWords`
+  defaults. `cells` are `LedgerCellContent` (§9.9).
 
 **Geometry and values**
 - `StepValue` (AmountInput, CountInput, Stepper; the three copy one
@@ -3602,22 +3620,29 @@ unit tests. Views call it; it never calls views.
   - `decimals(ofStep:)`: the digits after the point of the step as JS
     `String(step)` prints it, or the exponent of an `e-` form (`0.1` → 1,
     `0.25` → 2, `1` → 0, `1e-7` → 7). Swift's `"\(step)"` differs ("1.0",
-    "1e-07"), so strip a trailing ".0" and read the digits after "e-".
-  - `round(_ v:, toStep:, min: = 0, max: = nil)`: `q = Double(String(format:
-    "%.6f", v / step))`, `x = jsRound(q) * step` where `jsRound(t) = (t +
-    0.5).rounded(.down)` (JS `Math.round` rounds a tie toward +∞; Swift
-    `.rounded()` rounds it away from zero, which differs below 0), then `x =
-    Double(String(format: "%.\(decimals)f", x))`, then clamp to `min` and `max`
-    when set. The grid starts at 0, not at `min`. Vectors (run against the JS):
+    "1e-07"), so read `jsNumberString(step)` (`Util/Core`), which prints as
+    JS does.
+  - `round(_ v:, toStep:, min: = 0, max: = nil)`: `q = Number((v /
+    step).toFixed(6))`, `x = jsRound(q) * step` (JS `Math.round` rounds a tie
+    toward +∞; Swift `.rounded()` rounds it away from zero, which differs
+    below 0), then `x = Number(x.toFixed(decimals))`, then clamp to `min` and
+    `max` when set (as `Math.max` and `Math.min`: a NaN stays NaN). Each step
+    is `Util/Core`'s `jsToFixed`, `jsRound` and `Number(text)`, never
+    `String(format:)` (a platform formatter) or `(t + 0.5).rounded(.down)`
+    (wrong for 0.49999999999999994, 00 §6.4 pitfall 9). The grid starts at
+    0, not at `min`. Vectors (run against the JS):
     (7.35, 0.1) → 7.4; (7.349999, 0.1) → 7.3; (0.30000000000000004, 0.1) →
     0.3; (5.25, 0.5) → 5.5; (2.5, 1) → 3; (3.5, 1) → 4; (−2, 1) → 0 (min 0);
     (1e-7, 1e-7) → 1e-7. A set that leaves the value unchanged calls nothing.
-  - `parseDecimal(_:)`: trim, replace the **first** "," with ".", then parse
-    as a decimal number; empty or non-finite is "no value" (the field reverts).
-    "5." → 5, ".5" → 0.5, "1,5" → 1.5, "1,5,3" → nil. Stepper and CountInput
-    first strip every character but digits (and "." "," for a decimal step);
-    AmountInput does not filter, so trim before `Double(_:)` (which rejects
-    surrounding spaces).
+  - `parseDecimal(_:)`: trim, replace the **first** "," with ".", then read
+    it as JS `Number()` does; empty or non-finite is "no value" (the field
+    reverts). "5." → 5, ".5" → 0.5, "1,5" → 1.5, "1,5,3" → nil, and, since it
+    is `Number()`, "1e3" → 1000 and "0x10" → 16 (`Double(_:)` is not used: it
+    also takes "inf" and "nan"). Stepper and CountInput first strip every
+    character but digits (and "." "," for a decimal step:
+    `filterTyped(_:step:)`). AmountInput does not filter and tests its draft
+    untrimmed (`draft !== ''`), so there a draft of spaces alone is 0, not
+    "no value": `parseAmountDraft(_:)`.
 - `MiniBarsGeometry`: `top`, bar height fractions with the 8pt minimum, stub,
   pending height (half or amount), today index default (last).
 - `MiniLineGeometry`: x per column, y with 12% padding, runs split at nil, last
@@ -4021,3 +4046,10 @@ bar fix (§9.12 TabBar); the launch update gate and "Updating the app"
 - 2026-11-22, §3.1: `TrackerLabel` declares `Codable` (encoded as its raw id). 00 §3.16 and §3.17 store a typed label in `Codable` snapshots, and a `String` raw enum has no `Codable` unless it says so (00 §6.4 pitfall 32).
 - 2026-11-22, §3.4 (Residual concerns, and the first §3.4 line above): how far a drawn pixel sits from the table, measured again on Chromium 157 over seeded colours. One translucent layer over an opaque colour is drawn up to two steps from the half-up value, not one (`rgb(38 83 125 / .3)` on 163 is 125.5: 126 in the table's arithmetic, 124 drawn), and two layers up to three. An opaque mix is drawn as computed, except that a channel on an exact .5 tie may be drawn one below (48 at 78% with 123 is 64.5: 65, drawn 64). `export-tokens.mjs --browser` now allows a step for each layer of a stack, and the tie for a mix by itself. Today's 168 cells read as before: 87 equal, 79 one step away, 2 two.
 - 2026-11-22, §3.4 Other mixes: a sentence added on comparing a mix of a translucent token (`glass`, the washes, `on-solid-line`) with a browser. Chromium keeps a comma-syntax `rgba()` as four bytes, so `rgba(23, 22, 29, .18)` is 46/255 (0.180392) inside a `color-mix()` and its computed mix is up to about 2e-3 from `RGBA.mix` of the tokens. The Swift equals `tokens.css` as written and `check-tokens.mjs`'s parse; drawn, the two are a fraction of an 8-bit step apart. No composite of the table mixes a translucent token, so the tool's comparison of computed mixes is not touched.
+- 2026-11-23, §13 Geometry and values (unit 2p): `StepValue` is written on `Util/Core`'s `jsToFixed`, `jsRound` and `Number(text)`, and the section says so where it said `String(format:)` and `(t + 0.5).rounded(.down)`: the first is a platform formatter, the second answers 1 for 0.49999999999999994 (00 §6.4 pitfall 9). `decimals(ofStep:)` reads `jsNumberString(step)`. `parseDecimal` is JS `Number()` after the trim and the first comma, so "1e3" and "0x10" are numbers as on the web, and `Double(_:)`, which also reads "inf" and "nan", is not used. Run against the three inputs' own code (`js-design-step.json`): the section's eight rounding vectors hold.
+- 2026-11-23, §13 `parseDecimal` (unit 2p): AmountInput tests its typed draft untrimmed (`draft !== ''`, `AmountInput.jsx#finishEdit`), where Stepper and CountInput test `draft.trim()`. So a draft of spaces alone commits 0 in AmountInput (`Number("  ")` is 0) and nothing in the other two. `parseDecimal` is the other two's rule and `parseAmountDraft` AmountInput's; which the iOS AmountInput calls is the app's choice (the web's is `parseAmountDraft`).
+- 2026-11-23, §13 Text (unit 2p): the names as built. MiniBars and MiniLine word a 0 differently, so there are two functions, `barsText` and `lineText`, each taking `labels:` and `longLabels:` (a day's name falls back name by name, as on the web). `heroHeadline` and `heroStartLabel` take the state as the web's word, a `String`: `CheckinHeroState` is 05's, has a sixth case (`anytime`) and is not built yet; an unknown word reads as "due", which is what the web does with it. `ledgerRowText` takes `[LedgerCellContent]` (below). Added beside the listed ones, each a string a primitive composes: `clockName`, `navItemName`, `replyFieldName`, `levelXPText`, `progressCountText`, `stepReading` and `stepPrefix`, `queueDoneText`, `ratingAnswerName`, `standingsRowText`, `amountValueText`, `nudgeName`, `logLabel`, `countUnitLine`, `ringCentre`, `backLinkName`, `removeChipName`, `fieldLabel`, `emptyAnnouncement`, `errorToastText`, `heroKeyHint`, `ledgerCellText`, `ledgerRowName`. `formatElapsed` and `spokenDuration` take `Double?` or `Int`. `DesignStrings` (§10) is a TrackerKit enum in `A11yText.swift`; "About Mood" and "What is [App name]?" are the screens' words (11) and are not in it.
+- 2026-11-23, §9.9 Ledger and §9.8 DayBoxes (unit 2p): two of the primitives' value types are TrackerKit's, because `A11yText` and `ChartGeometry` read them. `DayBoxState` is declared in `ChartGeometry.swift`, so the app's DayBoxes declares none. The Ledger's cell is `LedgerCellContent` (`A11yText.swift`), with §9.9's seven cases: the name `LedgerCell` is 05's `kept.js` cell in TrackerKit (`Util/Trackers/Kept.swift`), so an app enum of that name would shadow a public TrackerKit type (00 C-25). The segmented bar's states are `ProgressSegmentState` (`done`, `current`, `todo`); MiniBars' pending is `MiniBarsPending`.
+- 2026-11-23, §9.8 MonthGrid (unit 2p): "today > 0" became "today set and not 0", which is what `MonthGrid.jsx` tests (`today ? …`).
+- 2026-11-23, §5 and §13 (unit 2p): `DesignMetrics` groups its numbers as `Radii`, `Spacing`, `Sizes`, `Layers`, `Durations` and `MotionCurve` (`Radius`, `Space` and `Size` are the app's, 00 C-25; a nested type's name counts in that check, so none is a plain word such as `Curve` or `Column`). It is written by hand from §5's tables, which give the Swift names, and held to `tokens.css` by `DesignMetricsTests` through `Fixtures/js-design-metrics.json`: every `--r-*`, `--s-*`, size, layer, duration and easing token must have its constant, so a token the CSS adds fails the suite. The literal radii and sizes of §5.1 and §5.3 are not in it: each lives in one module's CSS and belongs to that primitive's view. `Durations.reduced(_:)` gives a duration under Reduce Motion.
+- 2026-11-23, §9.2 Board and §13 `BoardColumns` (unit 2p): the column rule and the span placement were compared with Chromium 157's own grid over `Board.module.css` (7,866 boards from 0 to 1500pt wide, both gaps, three minimum columns, tiles of span 1 and 2). Every board wider than 16pt has the rule's column count, and every placement is the grid's. Under 16pt (narrower than a tile's gap) Chromium sometimes draws one column; `BoardColumns.count` stays at two.
