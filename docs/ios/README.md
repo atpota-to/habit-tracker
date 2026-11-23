@@ -376,6 +376,18 @@ needs no Swift and can land in any session, in any order.
     rectangles of weight and form); if not, apply 10 §7's fallback.
   - Whether the Simulator build needs `CODE_SIGNING_ALLOWED=NO` (00 §1.2).
   - That a Release archive holds no `fixture-*.json` (00 §1.3 edit 8).
+  - That `swift test` for TrackerKit passes on the Mac as it does on Linux.
+    Phase 1 was checked on Linux only, and four things can differ on Apple
+    platforms: (a) `JSONValueTests`' deep-nesting test runs every reader on a
+    512 KB thread, the size of an iPhone's; if arm64 frames are larger it
+    ends the test process, and the answer is a lower
+    `TrackerJSON.maxDepth`; (b) `JSONValueTests.jsonDecoderReadsNoKindAsAnother`
+    is what `JSONValue`'s decode order rests on; (c) a zone-data warning
+    from the date suites means the OS's tz database differs from the
+    fixtures' (2026e), not a code fault, and a few locale wordings can
+    differ by CLDR version; (d) `DateWords` rewrites the localized pattern
+    for an unpadded hour, and with `Locale.current` on a device it follows
+    the person's 12/24-hour setting, which nothing on Linux can exercise.
   - That a throwaway `AppIntent` and `AppShortcutsProvider` in
     `TrackerIntents` shows up in Shortcuts. If it doesn't, apply C-40's
     framework-target fallback now, before anything depends on the layout.
@@ -819,4 +831,47 @@ Things the research could not confirm without Xcode. Each spec's
     them a colour the generator could not read was dropped without a word,
     and no test pinned `labelOf`'s saturation cut-off. The verifier's checks
     passed (34 tests, no warnings, all three generators current).
-  - No Swift code in `ios/` yet.
+  - K1.1: `Util/Core`, the helpers that make Swift answer as JavaScript does
+    (dates and zones, number text, text length, collation, URL encoding,
+    locale numbers, date words). Every table and rule is checked against
+    Node's own answers in generated fixtures (the `js-core-*.json` files).
+    Three reviewers raised 16 findings (11 distinct), all real and minor,
+    all fixed: a 24-hour locale's time was padded (09:05 for 9:05), about
+    200 Latin letters sorted after z, `addingDays` and its kin trapped on an
+    extreme number, and comparing two plain strings was about ten times
+    slower than it needed to be. Verified: 75 tests, no warnings.
+    Known limits, written into 01's "Residual concerns": collation outside
+    Latin is approximate (Cyrillic beyond the Russian alphabet, kana,
+    Arabic, Thai), and `JSDate.parse` refuses a bare `YYYY` or `YYYY-MM`,
+    which JavaScript reads.
+  - K1.3: SHA-256, base32, TIDs, the record keys, `Scale` and `SpaceURI`,
+    against fixtures from the web's own `tid.js`, `scale.js` and
+    `spaceUri.js`. Reviewers raised four findings, all real. The major one
+    was in a spec, not the code: 13 §8.5 passed two URIs to
+    `SpaceURI.sameRepo`, which compares spaces, so the check would always
+    have refused; 13 is corrected. The same slip is in the web at
+    `src/screens/groups/NewChallenge.jsx` (`sameRepo(tracker.uri,
+    challenge.uri)` is true for any two strings); it is harmless there,
+    because two checks before and after it do the real work, and it is not
+    changed by this build. `JSCoercion` (`jsNumber`, `jsString`,
+    `jsTruthy`) was written here, ahead of K1.2, because Scale's vectors
+    call it. Verified: 135 tests, no warnings.
+  - K1.2: the model. The package's own JSON reader and writer
+    (`TrackerJSON`, `OrderedJSON`: Foundation's coders do not read JSON as
+    `JSON.parse` does), `JSONValue`, the lenses over every lexicon record
+    and shared def, the enums, `RepoRecord`, `RecordPatch`, kinds, spaces,
+    collections, `AppInfo`, the record orders and builders. Four builders
+    in turn, then three reviewers, who raised six findings, two major: one
+    object with many members took quadratic time to read (two minutes for
+    1.1 MB; now 70 ms), and a deeply nested value overflowed a thread's
+    stack. Both are fixed and tested; nesting now stops at 64 levels
+    everywhere a text is read (`TrackerJSON.maxDepth`). Verified: 339 tests,
+    no warnings, every lexicon covered by a lens.
+    One name differs from the specs until 20 is built: a tracker's Health
+    link is read as `healthRaw` (the plain object), because `HealthLink` is
+    20's type.
+  - The three Phase 1 items verified on their own but could not push: each
+    merge with this branch conflicted in docs that two items had both added
+    to. They were merged by hand afterwards, and the merged tree was
+    rebuilt and retested from clean (371 tests in 33 suites, no warnings,
+    all three generators current).
