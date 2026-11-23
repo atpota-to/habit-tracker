@@ -398,10 +398,13 @@ needs no Swift and can land in any session, in any order.
   `Util/Core/JSCoercion.swift`, which needs `JSONValue`, and `AppInfo`
   (00 §3.1–3.4; 01 §4, §4.17).
   Add lexicon round-trip tests (01 §6, C-51).
-- [ ] **K1.3** Ids and scale: SHA-256, base32, TID, deterministic rkeys,
+- [x] **K1.3** Ids and scale: SHA-256, base32, TID, deterministic rkeys,
   `Scale`, and `SpaceURI` (the URI functions only) (01 §3.3–3.5,
   §4.10–4.12; vectors 01 §6.1–6.4, §6.7). The leak-rule helpers are
   `Store/Pure/LeakRule.swift` (C-28), in K3.3.
+  Done 2026-11-22 on Linux: 135 tests pass with no build warnings; the
+  five generated `js-ids-*` fixtures (hash, keys, TID, scale, space) are
+  current against the web's own `tid.js`, `scale.js` and `spaceUri.js`.
 - [ ] **K1.4** `TrackerLabel` (`Util/Labels.swift`, 04 §3.3, C-23), `RGBA`,
   `ThemedColor`, `Contrast`; then run `ios/Tools/export-tokens.mjs`
   (10 §3.2–3.3) and port the contrast tests (10 §3.7, §13).
