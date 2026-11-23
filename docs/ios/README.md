@@ -662,11 +662,14 @@ work: they are built with K3.5's `Store/Social` and after K3.8.
 
 K2.10 is two units:
 
-- [ ] **K2.10a** the Health model and gate: `Model/Defs/HealthLink.swift`
+- [x] **K2.10a** the Health model and gate: `Model/Defs/HealthLink.swift`
   (which K1.2 left to 20), `HealthMetric` with `HealthMapping`,
   `HealthSyncID`, `Intervals`, `MoodMapping`, `HealthDayValue`,
   `HealthPolicy`, `HealthConsent`, `HealthGate`, `HealthAccess`. Needs only
   Phase 1.
+  Done 2026-11-23 on Linux: 1153 tests pass with no build warnings; the four
+  Health suites' 87 tests pass, no target repeats a file name and the
+  generated files are current.
 - [ ] **K2.10b** the Health words and flows: `HealthWords`,
   `HealthLinkFlow`, `HealthJoinConsent`, `HealthReview`. After K2.10a and
   2e (`HapticIntent`).
