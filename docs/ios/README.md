@@ -729,10 +729,11 @@ K2.10 is two units:
   Done 2026-11-24 on Linux: built as units 3a, 3b and 3c, below.
 - [ ] **K3.2** Services and `LiveStoreServices` (03 §3): every social read
   takes `onError:` and `localOutgoing:`, and block reads fail closed (C-99).
-- [ ] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
+- [x] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
   `actionTTL` and `hold`, `SyncStatus.waited`, `CelebrationCenter.retract`),
   the outbox and its JSONL log, snapshots, the pure store logic including
   `LeakRule` (02 §4 steps 1–5).
+  Done 2026-11-24 on Linux: built as units 3h, 3i and 3j, below.
 - [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
   with the `noAccount` guard first in every mutation, refused writes and the
   one dropped-write toast, `retrying`, the early preferences publish, and
@@ -839,6 +840,9 @@ wait for.
 - [ ] **3o** (K3.6) `SpaceStore`'s network half and the store's space merge,
   `NotificationStore`, connected-tracker sync, and auto-share with its
   calls in every writer. After 3n, 3d, 3e, 3g, 2m and 2o.
+  Its connection tests hold 02 §5.20's last two rows (a tracker deleted
+  while its source is read, and a tracker that is not a number, each
+  `{ ok: false }` with no ops), which 3j could not test.
 - [ ] **3p** (K3.7) Apple Health's store half: `HealthSource`,
   `HealthDeviceStore`, `HealthOverlay`, the gated `TrackerStore+Health`
   path, the drain re-check, `Outbox.removeQueued(where:)`, `StoreSignOut`.
@@ -1440,6 +1444,19 @@ Things the research could not confirm without Xcode. Each spec's
     so the item now carries the difference. A second round found a helper
     2i had left for this unit in the chart models; it now lives in
     `Readings`.
+  - **3j** (K3.3). The store's pure load and leak logic (the leak rule,
+    the local overlay, the clock's resolution, the space merge, the
+    auto-entry diff) and the device stores that read Phase 2 types; with
+    3h and 3i it completes K3.3. The reviews found two major issues. The
+    share request had no `firstRun` flag, so the store could not open a
+    tracker's first auto-share as a preview, as the web's composer does;
+    it has one now. And the overlay re-sorted a tracker's whole entry list
+    for every queued write, so 2,000 queued writes over 2,000 entries took
+    3.3 s in a release build; each list is now indexed once and sorted
+    once (13 ms), and a fixture of drawn cases checks it still gives the
+    JS's order, ties included. A check-in id spelled two Unicode ways is
+    one id here where the web keeps two; the app only makes ASCII ids, so
+    that is written down as a deviation rather than changed.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
