@@ -512,7 +512,7 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   and the rest, at 00 §4.1's paths with 00 §4.6's
   suites. The store-backed models (`LevelingModel`, `Store/Social/*`) come
   after K3.5.
-- [ ] **K2.10** The Health opt-in core (25 §2, §9.4, §9.6; 20 §4, §9, §11):
+- [x] **K2.10** The Health opt-in core (25 §2, §9.4, §9.6; 20 §4, §9, §11):
   `HealthPolicy`, `HealthConsent`, `HealthGate`, `HealthAccess`,
   `HealthLinkFlow`, `HealthJoinConsent`, `HealthReview`, `HealthWords`, with
   25 §9.6's vectors (P1–P20, S1–S8, R1–R5, T1–T9, F1–F12, W1–W13, D1–D6,
@@ -521,6 +521,7 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   `HealthMapping` (20 §9's table as data), `HealthSyncID`, `Intervals`,
   `MoodMapping`, `HealthDayValue`, and `Model/Defs/HealthLink.swift`. Built
   as K2.10a and K2.10b, below; it does not wait for K2.9.
+  Done 2026-11-24 on Linux: built as units K2.10a and K2.10b, below.
 
 **The order K2.1 to K2.8 are built in.** The items above group the work by
 subject; the specs' own port orders (04 §4, 05 §4.2, 06 §4) cut across
@@ -589,17 +590,24 @@ units that do not wait for each other run side by side.
   Done 2026-11-24 on Linux: 1743 tests pass with no build warnings; the
   unit's five suites pass, no target repeats a file name and the generated
   files are current, the eight `js-readers-*` fixtures among them.
-- [ ] **2i2** (K2.5 to K2.7) the readers that read a project or an
+- [x] **2i2** (K2.5 to K2.7) the readers that read a project or an
   occurrence: `TrackerSettings`, `ExportData`, `HomeLetGo`. After 2c, 2f
   and 2g.
+  Done 2026-11-24 on Linux: 2280 tests pass with no build warnings; no target
+  repeats a file name and the generated files, the readers-late fixtures among
+  them, are current.
 - [x] **2j** (K2.5) 05 step 4, the draft: `TrackerDraft` with `Drafts` and
   `DraftLimits`. After 2c and 2i.
   Done 2026-11-24 on Linux: 1870 tests pass with no build warnings; the 38
   `TrackerDraftTests` pass, no target repeats a file name and the generated
   files are current.
 - [ ] **2j2** (K2.5) the form: `TrackerForm`. After 2g, 2h2, 2i2 and 2j.
-- [ ] **2k** (K2.6) 05 step 5, the boards: `BoardGroups`, `Dashboard`.
+- [x] **2k** (K2.6) 05 step 5, the boards: `BoardGroups`, `Dashboard`.
   After 2f and 2i.
+  Done 2026-11-24 on Linux: 2139 tests pass with no build warnings; the
+  `BoardGroupsTests` and `DashboardTests` suites pass (the 1,095-day timing
+  guard among them), no target repeats a file name and the generated files
+  are current.
 - [ ] **2k2** (K2.5, K2.6) the pages: the rest of `TrackerPage`,
   `TrackerPageLog`, `BoardTiles`. After 2g2 and 2h2.
 - [ ] **2l** (K2.8) 06 step 3's `Engagement` and steps 6 and 7: `Challenge`,
@@ -699,9 +707,11 @@ K2.10 is two units:
   not build: `device` has no default, because a sensitive link lives only
   on the device. `HealthFlags.shipping` reads K2.10b's words, so K2.10b
   declares it.
-- [ ] **K2.10b** the Health words and flows: `HealthWords`,
+- [x] **K2.10b** the Health words and flows: `HealthWords`,
   `HealthLinkFlow`, `HealthJoinConsent`, `HealthReview`. After K2.10a and
   2e (`HapticIntent`).
+  Done 2026-11-24 on Linux: 2236 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
 
 - [x] **2p** (K2.9) 10 §13, the design system's pure half:
   `DesignMetrics`, `StepValue`, `ChartGeometry`, `A11yText`, and the label
@@ -789,9 +799,13 @@ wait for.
   identity and AppView suites passed, the `js-identity` and `js-postgrest`
   fixtures are current, and the three known issues are 3a's test doubles'
   own self-tests.
-- [ ] **3d** (K3.2) the services the store writes through: `TrackerService`
+- [x] **3d** (K3.2) the services the store writes through: `TrackerService`
   with `ProjectWriteChain`, `ConnectionService`, `PostService`. After 3a,
   3c, 3h (the clock and ids) and 2e.
+  Done 2026-11-24 on Linux: 2119 tests pass with no build warnings; the
+  `TrackerServiceTests`, `ConnectionServiceTests` and `PostServiceTests`
+  suites passed (76 tests), and the three known issues are 3a's test
+  doubles' own self-tests.
 - [ ] **3e** (K3.2) `SpaceService`, 05's `ImageService` and `ProfileProbe`,
   and `LiveStoreServices`. After 3d, 3i and 3k (`StoreServices`).
 - [ ] **3f** (K3.2) the social reads that need only the network layer:
@@ -1457,6 +1471,60 @@ Things the research could not confirm without Xcode. Each spec's
     JS's order, ties included. A check-in id spelled two Unicode ways is
     one id here where the web keeps two; the app only makes ASCII ids, so
     that is written down as a deviation rather than changed.
+  - **3d** (K3.2). The services the store writes through: `TrackerService`
+    with its per-project write chain, `ConnectionService` and `PostService`,
+    each replayed call for call against the web's services (16,000 calls
+    in the larger run). The reviews found five minor issues and no major
+    one. Three of the card image's failure paths (a 404 or 500 answer, a
+    fetch that throws, an empty content type) had no test; they have rows
+    now. Ticking a step in a project whose steps hold a null wrote the
+    project, where the web throws and writes nothing; it now throws. The
+    connection preview read up to 4,000 records on the caller's actor,
+    and two shared test doubles sat inside suite files. Two tracker URIs
+    spelled two Unicode ways share one key in the entries map here, which
+    the web keeps apart; no ASCII URI is affected, and it is written down.
+  - **2k** (K2.6). The boards: the Trackers list's groups (by check-in and
+    by folder) and the dashboards with their tiles. The reviews found one
+    major issue: editing a chart could not clear its name, because a
+    blank name was left out of the write, where the web's merge with
+    `title: undefined` removes it; the chart's fields are now a patch
+    that can remove a key, and a test clears "Run km" back to "Run". A
+    tile's goal rate copied its history again for every period it judged;
+    it now grows one list, though at 3,000 daily entries it still takes
+    about 0.45 s in a release build against the web's 67 ms, since the
+    goal engine reads every entry on each call. A tracker Apple Health
+    fills in is listed in its check-in's group but not counted as still
+    to ask (C-8).
+  - **K2.10b** (K2.10). The Apple Health words and flows: `HealthWords`,
+    `HealthLinkFlow`, `HealthJoinConsent` and `HealthReview`, which
+    completes K2.10. The three reviews found one blocker and nine major
+    issues, several of them the same issue seen twice. At a copy step
+    that takes over from another device, Keep on this iPhone turned
+    copying off for every device and could delete that device's copied
+    entries; it now keeps the record's choice and leaves copying held
+    here. A change that stopped saving and copying at once showed only
+    the stop-saving step; it now has its own step, whose words are the
+    builder's (25 §4.3 asks for the parts that apply but gives no
+    combined title), so they want the owner's eye. The Join box named
+    today for a challenge already under way, though the consent copies
+    from its first day; with copying switched off it still offered the
+    consent; and joining from a device where copying is held would have
+    moved the other device's start. Each is fixed with a test. The
+    blocker: the check-in queue now takes this device's Health state, so
+    2k's board groups were changed to pass it, and 2h2's check-in flow
+    must do the same when it lands.
+  - **2i2** (K2.5 to K2.7). The readers that read a project or an
+    occurrence: a tracker's settings summaries (`TrackerSettings`), the
+    CSV and JSON exports (`ExportData`, matched byte for byte with the
+    web's files) and Home's "let go" (`HomeLetGo`). The reviews found one
+    blocker and three major issues. A rollup's description left a `*` or
+    `/` inside a field's own label alone, where the web turns every one
+    into × and ÷ ("Speed (km/h)" reads "Speed (km÷h)" there); it now does
+    the same. The export wrote each record with a `collection` key and
+    without `cid: null`, which is not the shape the web store holds; it
+    now writes the web's shape. The export functions read the clock in
+    hidden defaults (C-31); they now take the time. One web vector, the
+    let-go route row of 05 §5.8, waits for 2h2's check-in flow.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its

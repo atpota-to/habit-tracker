@@ -1184,18 +1184,14 @@ public struct CheckinFlow: Sendable {
         return entriesByTracker[index].value
     }
 
-    /// `queueFor`, without the trackers that fill themselves in through an
-    /// Apple Health link only this device holds (00 C-8). The queue leaves
-    /// out a connected tracker itself, and judges each tracker on its own,
-    /// so taking these out after is the same as taking them out inside.
-    // K2.10b: once `queueFor` takes `healthDevice:` (no default), pass
-    // `healthDevice: healthDevice` and drop this filter, which the queue
-    // then does itself. `sequenceFor`'s own `logsItself` check stays: it
-    // is the JS's `hasConnection` in that loop.
+    /// `queueFor` with this device's Apple Health state: the queue itself
+    /// leaves out a tracker that fills itself in, a link only this device
+    /// holds included (00 C-8, K2.10b). `sequenceFor`'s own `logsItself`
+    /// check stays: it is the JS's `hasConnection` in that loop.
     private func asked(_ c: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]],
                        later: [String], day: String?, healthDevice: HealthDeviceState?) -> [QueueItem] {
-        model.queueFor(c, occurrence: occurrence, trackers: trackers, entriesByTracker: entriesByTracker, later: later, day: day)
-            .filter { !Connections.logsItself($0.tracker, device: healthDevice?.trackers[$0.uri]) }
+        model.queueFor(c, occurrence: occurrence, trackers: trackers, entriesByTracker: entriesByTracker, later: later, day: day,
+                       healthDevice: healthDevice)
     }
 
     /// sequenceFor: every tracker this occurrence can ask, for the progress

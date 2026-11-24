@@ -35,20 +35,6 @@ import Testing
         JSDraftsFixture.written(value)
     }
 
-    /// The bench's `settings.goalEquals` (trackerSettings.js) as a canonical
-    /// goal: keys the goal engine ignores for that kind of goal, or treats
-    /// as absent, are left out (`direction: increase`, a scope with no
-    /// period, `basis: value`, a cadence on a reach or a range). Written here
-    /// because `TrackerSettings` is another unit's (2i2).
-    static func goalCanon(_ goal: JSONValue?) -> JSONValue {
-        guard var g = goal?.objectValue, let type = g["type"], !type.isNull else { return .null }
-        if g["direction"] == "increase" { g.removeValue(forKey: "direction") }
-        if g["scope"] != nil, !jsTruthy(g["period"]) { g.removeValue(forKey: "scope") }
-        if g["basis"] == "value" { g.removeValue(forKey: "basis") }
-        if g["cadence"] != nil, type == "reach" || type == "range" { g.removeValue(forKey: "cadence") }
-        return .object(g)
-    }
-
     // MARK: 05 §5.2: the twelve buildFields cases
 
     @Test func aFreshDraftLeavesVisibilityToTheAccount() {
@@ -359,8 +345,10 @@ import Testing
             return out
         }
         #expect(Self.written(.object(strip(rebuilt))) == Self.written(.object(strip(stored))))
-        #expect(Self.written(Self.goalCanon(rebuilt["goal"])) == Self.written(Self.goalCanon(stored["goal"])))
-        #expect(Self.goalCanon(rebuilt["goal"]) != .null)
+        // The bench's `settings.goalEquals` (trackerSettings.js).
+        let goal = { (v: JSONObject) in v["goal"]?.objectValue.map(Goal.init(raw:)) }
+        #expect(TrackerSettings.goalEquals(goal(rebuilt), goal(stored)))
+        #expect(TrackerSettings.canon(goal(rebuilt)) != nil)
         #expect(rebuilt["name"] == "Run" && rebuilt["unit"] == "km" && rebuilt["scale"] == 1 && rebuilt["color"] == "brick")
         #expect(rebuilt["visibility"] == "public" && rebuilt["goal"]?.objectValue?["targetValue"] == 200)
 

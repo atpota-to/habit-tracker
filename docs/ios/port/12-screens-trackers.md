@@ -463,7 +463,7 @@ entries, folders, the check-ins record, this device's check-in settings or
 the minute change. Pure (port `utils/boardGroups.js` exactly):
 
 - `checkinGroups(trackers, checkins, records, entriesByTracker, now,
-  device:, later:)` → `[TrackerGroup(key, kind: .checkin|.none, checkinId,
+  cal:, devices:, later:, healthDevice:)` → `[BoardGroup(key, kind: .checkin|.none, checkinId,
   title, state: .active|.done|.paused|.none, meta, doneAt, toGo, trackers)]`.
   Live trackers only (not archived). Order: active (the one due soonest
   first, by `next.rank` then time), then done, then paused, then `Not in a
@@ -1102,8 +1102,10 @@ not):
 Foot: editing: `Remove` (secondary, → §5.3 remove) and `Save` (primary
 full, busy `Saving`); adding: `Cancel` and `Add the chart` (busy `Adding`),
 the latter left out when nothing can be charted (item 1). Disabled with no
-tracker or a refusal. Save: `draftFields(draft, tracker)`;
-an edit that clears the name writes `title: ""` (the tracker's name shows).
+tracker or a refusal. Save: `draftFields(draft, tracker)`, a `RecordPatch`
+(`createWidget` takes its `values`); an edit that clears the name removes
+`title`, as the JS's `title: undefined` does in `updateWidget`'s spread (the
+tracker's name shows).
 `createWidget` or `updateWidget` returning nil keeps the sheet open (the
 store toasted). The sheet opens (each time `open`/the widget changes) on
 `draftFromWidget(widget, tracker)` when editing, else on
@@ -3668,3 +3670,5 @@ those specs finished, and are used as such.
 - 2026-11-24, §8.2 (unit 2t): `PhotoViewer.jsx#Picture` labels the stand-in it shows while a photo loads, or after it failed, with the alt text or `A photo`, which the section left out.
 - 2026-11-24, §8.4 and §13 (unit 2t fixer round 1): the web's `useGameMatch` keeps `busy` per hook call (the page's top, its foot and `MatchSheet` each call it) and the discard toasts in one map for the module, and `GameMatchState` held both in one value, so one value per screen lost the app-wide hold (a page opened again could not take the old Undo down) and one shared value made the top's and the foot's writes refuse each other. `GameMatchState` now holds one part's `busy` (one view model per part) and `GameDiscardHolds` (in the same file) the map, kept once by the app; the `parts` rows of `js-page-state-match.json` replay the web's three hook calls through pages closed and opened again.
 - 2026-11-24, §1.4 and §13's Time row (unit 2t fixer round 1): `lastCategoryFor`, which the row lists, had no owner in 00 §4.1; it is `ClockWords.lastCategoryFor(_:entries:)` in `Util/Time/ClockWords.swift`, the port of `hooks/useTrackerClock.js`'s pure half, over the store's entries for the tracker in store order. The cross-spec note names `armedStopped`, `ToastWords` and it.
+- 2026-11-24, §2.4 (unit 2k): the group type is 05's `BoardGroup` (05 §3.1), not `TrackerGroup`, and `checkinGroups` takes `cal:`, this device's check-in settings as `devices:` (04's `CheckinDeviceLookup`) and a trailing `healthDevice:` (00 C-8: a tracker Apple Health fills in is not counted as still to ask).
+- 2026-11-24, §5.6 (unit 2k fixer round 1): an edit that clears a chart's name removes `title` from the record, where the section said it writes `title: ""`: the JS's `draftFields` gives `title: undefined` and `trackerStore.updateWidget`'s `{ ...cur.value, ...fields }` drops the key. `Dashboard.draftFields` returns a `RecordPatch` with `title` `.remove` for 02's `updateWidget(_:_:)`, and the sheet hands `createWidget(dashboardUri:fields:)` its `values`.

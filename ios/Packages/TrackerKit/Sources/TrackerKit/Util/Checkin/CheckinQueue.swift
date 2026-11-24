@@ -3,7 +3,8 @@
 // "Question 3 of 6".
 //
 // A check-in never asks about a tracker in a space (a public record must
-// never hold its URI), nor one that is deleted, archived or logs itself.
+// never hold its URI), nor one that is deleted, archived or logs itself
+// (a connection, or an Apple Health link that reads: 00 C-8).
 //
 // Strings are compared by code unit, as the JS's `===`, `Set` and `Map`
 // compare them: a tracker is found by its own `uri`, and a URI is in a
@@ -89,30 +90,40 @@ public extension CheckinModel {
     /// catch-up is judged on last night), else `day`. With no day at all
     /// nothing counts as logged. `occurrence` is nil before it is started.
     ///
+    /// A tracker logs itself when it has a connection or its Apple Health
+    /// link reads (`Connections.logsItself`, 00 C-8). `healthDevice` is
+    /// this device's Apple Health state, nil where it has none: a sensitive
+    /// type's link is kept only there, so without it a tracker Apple
+    /// Health fills in would be asked.
+    ///
     /// `trackers` is a table by URI, as a JS `Map` is: a tracker is found
     /// under its key.
     func queueFor(_ checkin: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [String: TrackerRef],
-                  entriesByTracker: [String: [EntryRef]], later: [String], day: String?) -> [QueueItem] {
-        Self.queue(classify(checkin, occurrence, Self.lookup(trackers), entriesByTracker, day), later: later)
+                  entriesByTracker: [String: [EntryRef]], later: [String], day: String?,
+                  healthDevice: HealthDeviceState?) -> [QueueItem] {
+        Self.queue(classify(checkin, occurrence, Self.lookup(trackers), entriesByTracker, day, healthDevice), later: later)
     }
 
     /// The same from a list of trackers, each found by its own `uri` (the
     /// last one wins when two share a URI).
     func queueFor(_ checkin: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [TrackerRef],
-                  entriesByTracker: [String: [EntryRef]], later: [String], day: String?) -> [QueueItem] {
-        Self.queue(classify(checkin, occurrence, Self.lookup(trackers), entriesByTracker, day), later: later)
+                  entriesByTracker: [String: [EntryRef]], later: [String], day: String?,
+                  healthDevice: HealthDeviceState?) -> [QueueItem] {
+        Self.queue(classify(checkin, occurrence, Self.lookup(trackers), entriesByTracker, day, healthDevice), later: later)
     }
 
     /// The numbers behind "6 to go", "Question 3 of 6" and "Five answered,
     /// one for later", with `queueFor`'s arguments.
     func progressFor(_ checkin: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [String: TrackerRef],
-                     entriesByTracker: [String: [EntryRef]], later: [String], day: String?) -> QueueProgress {
-        Self.progress(classify(checkin, occurrence, Self.lookup(trackers), entriesByTracker, day), later: later)
+                     entriesByTracker: [String: [EntryRef]], later: [String], day: String?,
+                     healthDevice: HealthDeviceState?) -> QueueProgress {
+        Self.progress(classify(checkin, occurrence, Self.lookup(trackers), entriesByTracker, day, healthDevice), later: later)
     }
 
     func progressFor(_ checkin: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [TrackerRef],
-                     entriesByTracker: [String: [EntryRef]], later: [String], day: String?) -> QueueProgress {
-        Self.progress(classify(checkin, occurrence, Self.lookup(trackers), entriesByTracker, day), later: later)
+                     entriesByTracker: [String: [EntryRef]], later: [String], day: String?,
+                     healthDevice: HealthDeviceState?) -> QueueProgress {
+        Self.progress(classify(checkin, occurrence, Self.lookup(trackers), entriesByTracker, day, healthDevice), later: later)
     }
 }
 
@@ -140,7 +151,8 @@ extension CheckinModel {
     /// logged on its page that day is `logged` (a skip writes no entry, so
     /// the entry came from outside).
     private func classify(_ checkin: CheckinDef?, _ occurrence: OccurrenceRecord?, _ byUri: JSStringMap<TrackerRef>,
-                          _ entriesByTracker: [String: [EntryRef]], _ day: String?) -> [Classified] {
+                          _ entriesByTracker: [String: [EntryRef]], _ day: String?,
+                          _ healthDevice: HealthDeviceState?) -> [Classified] {
         let read = readOccurrence(occurrence)
         let date = read?.date ?? (isDay(day) ? day : nil)
         let answered = read?.answered ?? []
@@ -149,9 +161,8 @@ extension CheckinModel {
         for uri in CheckinText.uniqueStrings(checkin?.raw["trackers"]) {
             if SpaceURI.isSpace(uri) { continue }
             guard let tracker = byUri[uri], !jsTruthy(tracker.value["archivedAt"]) else { continue }
-            // C-8: logsItself. K2.10b switches this, and gives queueFor and
-            // progressFor this device's Health entries for it (04 §3.11).
-            if Connections.hasConnection(tracker) { continue }
+            // The JS's `hasConnection`, which means "logs itself" (00 C-8).
+            if Connections.logsItself(tracker, device: healthDevice?.trackers[tracker.uri]) { continue }
             var logged = false
             if let date, tracker.substrate.usesDayRkey {
                 logged = Self.entries(of: uri, in: entriesByTracker).contains { entry in

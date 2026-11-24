@@ -4792,7 +4792,7 @@ public struct QueueItem: Sendable, Hashable { public var uri: String; public var
 public struct QueueProgress: Sendable, Hashable { public var toGo, done, total, answered, skipped, logged, later, position, seconds: Int }
 public extension CheckinModel {
     static func asksAgainAfterLogging(_ t: TrackerRef) -> Bool
-    func queueFor(_ c: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [String: TrackerRef], entriesByTracker: [String: [EntryRef]], later: [String], day: String?) -> [QueueItem]
+    func queueFor(_ c: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [String: TrackerRef], entriesByTracker: [String: [EntryRef]], later: [String], day: String?, healthDevice: HealthDeviceState?) -> [QueueItem]
     func progressFor(/* same */) -> QueueProgress
 }
 
@@ -4809,14 +4809,15 @@ the dictionary and offers `queueFor(..., trackers: [TrackerRef], ...)` that
 builds it (only trackers with a string URI, last one wins on a duplicate URI,
 as `new Map(list.map(...))` does).
 
-A tracker that logs itself is never asked (00 C-8; 25 §11.1, I-16). Until
-K2.10b the queue reads that as `Connections.hasConnection`, the web's rule.
-`Connections.logsItself(_:device:)` (K2.10a) also needs this device's Health
-entry, since a sensitive link is in no record, so K2.10b gives `queueFor` and
-`progressFor` (each overload) a parameter carrying this device's Health
-entries by tracker URI, and the callers built before it (05's `HomeModel`,
-`CheckinFlow.sequenceFor` and `resolveOccurrence`, each with a trailing
-`healthDevice: HealthDeviceState?` of its own) pass them on.
+A tracker that logs itself is never asked (00 C-8; 25 §11.1, I-16): the
+queue reads the web's `hasConnection` as `Connections.logsItself(_:device:)`,
+which also needs this device's Health entry, since a sensitive link is in no
+record. So `queueFor` and `progressFor` (each overload) take a trailing
+`healthDevice: HealthDeviceState?` with no default (K2.10b), and pass
+`healthDevice?.trackers[tracker.uri]`; the callers pass theirs on: 05's
+`HomeModel`, `BoardGroups.checkinGroups`, and `CheckinFlow.sequenceFor` and
+`resolveOccurrence`, each with a trailing `healthDevice: HealthDeviceState?`
+of its own. `FlowContext` carries no Health state.
 
 ```swift
 // Util/Checkin/CheckinFlow.swift
@@ -6380,3 +6381,5 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-24, §3.1 (unit 2h2 fixer round 1): the row for `CheckinFlow.swift` named a `StreakWords` type that does not exist (the listing and the code have `StreakWordsResult`) and left out `AnswerStatus`, `SessionRow`, `RowEdit` and `FlowContext`, which the file declares. It lists every public type the file holds.
 - 2026-11-24, §2.2 (unit 2h2 fixer round 1): added to the list of narrower reads that `claimedOn` keeps a record whose `rkey` is JSON null when `except` is left at its default, which the JS skips (`null === null`): `OccurrenceRecord` holds no null rkey, and no writer stores one. Measured with Node.
 - 2026-11-24, §2.2.7 (unit 2h2 fixer round 1): said that `firstWords`' 27-unit slice through a pair drops the lead half (C-60) and is not trimmed after, since the JS's `trimEnd` stops at the lone half and keeps a space before it. The port trimmed after dropping the half and lost that space (`"aaaaaaaaaaaaaaaaaaaaaaaaa \u{1F345} more"` read `aaaaaaaaaaaaaaaaaaaaaaaaa…`, the JS `aaaaaaaaaaaaaaaaaaaaaaaaa \ud83c…`); `CheckinFlowTests.answersInWords` holds the cases.
+- 2026-11-24, §3.11 (`queueFor`, `progressFor`, K2.10b): the switch is made. Both functions, each overload, take a trailing `healthDevice: HealthDeviceState?` with no default, and the queue leaves out a tracker that `Connections.logsItself(tracker, device: healthDevice?.trackers[tracker.uri])` says logs itself, where it read `hasConnection`. So a tracker whose Apple Health link reads (in the record, or kept only on this device for a sensitive type) is never asked, and one whose link only saves is. `CheckinModelTests.aTrackerAppleHealthFillsInIsNeverAsked` holds it.
+- 2026-11-24, §3.11 (unit 2h2 landing, after K2.10b): the two units rewrote the paragraph above the `CheckinFlow` block two ways, and neither text described the merged code. It now says both: `queueFor` and `progressFor` take `healthDevice` (K2.10b), `sequenceFor` and `resolveOccurrence` take their own trailing `healthDevice` (2h2), and `FlowContext` carries no Health state. `CheckinFlow` now hands `healthDevice` to `queueFor` and no longer filters the queue's answer through `logsItself` (2h2's interim step, written in its bullet above), since the queue does it.
