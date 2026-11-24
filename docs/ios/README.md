@@ -765,9 +765,13 @@ wait for.
   known issues are the test doubles' own self-tests.
 - [ ] **3b** (K3.1) the `AuthSession` state machine over the
   `WebAuthenticator` protocol. After 3a.
-- [ ] **3c** (K3.1) the public hosts and the AppView client: `HostSettings`,
+- [x] **3c** (K3.1) the public hosts and the AppView client: `HostSettings`,
   `PublicAppView`, `IdentityResolver`, `PostgRESTQuery`, `AppViewClient`.
   After 3a.
+  Done 2026-11-24 on Linux: 1584 tests pass with no build warnings; the
+  identity and AppView suites passed, the `js-identity` and `js-postgrest`
+  fixtures are current, and the three known issues are 3a's test doubles'
+  own self-tests.
 - [ ] **3d** (K3.2) the services the store writes through: `TrackerService`
   with `ProjectWriteChain`, `ConnectionService`, `PostService`. After 3a,
   3c, 3h (the clock and ids) and 2e.

@@ -18,7 +18,8 @@ shell's pure modules under `src/app/` (with `src/screens/auth/authWords.js`
 and `src/config/pdsHosts.js`), to the small stores under `src/state/`
 (`toastStore.js`, `syncStore.js`, `celebrationStore.js`, `shareStore.js`,
 `spaceStore.js`), to `oauth-client-backend.js`, to `src/state/outbox.js` or
-`trackerStore.js`, or to
+`trackerStore.js`, to the installed `@supabase/supabase-js` or
+`postgrest-js`, or to
 `src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
@@ -783,6 +784,62 @@ about a token the client no longer holds; `BFFClient.swift` says why).
 scenarios from a seed moved on by `seed` and writes nothing; a script
 outside the repository writes its answer as `js-bff-client.json` into a
 scratch folder.
+## The public hosts and the identity resolver (`js-identity.json`)
+
+Written by `ios/Tools/trackerkit-data/identity.mjs` for
+`Net/Public/HostSettings.swift`, `PublicAppView.swift` and
+`IdentityResolver.swift` (03 §5.1, §5.13, unit 3c): the web's own
+`src/utils/appViewService.js`, `plcDirectoryService.js` and
+`didResolver.js`, run over a fake `localStorage` and `fetch`. Each scenario
+is a module instance of its own (so one handle cache) and a list of calls:
+03 §5.13's vectors first, then each answer of each host (03 §2.7, with
+`scripts/preview/socialNet.mjs`'s error bodies), then scenarios drawn from a
+seeded generator. Zone-free. Left out of the scenarios, and the exporter
+stops if one slips in: what the port reads as a typed value where the JS
+hands on whatever it found (a PDS endpoint that is not text, a record's
+`uri` or `cid` that is truthy and not text, a `value` that is truthy and not
+an object), a TypeError the JS throws reading a DID document (`extract`
+holds those), and a request address the URL parser respells.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-identity.json` | `defaults`: `appView`, `plc`, `proxyHeader`. `reads`: a `stored` override (absent for none) and `getAppViewUrl()`, `getPlcDirectoryUrl()` over it. `writes`: `before`, `set` (absent: undefined, which null answers the same), `stored` afterwards (absent: removed) and `appView` read back. `xrpc`: `stored`, `method`, `params` as `[name, value]` pairs, `text` (buildXrpcUrl's string) and `href` (`new URL(text).href`, absent where the parser refuses it). `plc`: `stored`, `did`, `subPath`, `text`, `href`. `extract`: `doc` and extractPdsEndpoint's `result` (absent for null) or `threw` (the error's name). `profiles`: `actors` and getProfiles' query for them. `scenarios`: `name`, `storage` (`appView`, `plc`), `steps` of `do` (`handle`, `did`, `doc`, `plc`, `pds`, `record`, `list`) with the call's arguments, `answers` (`{ status, body }` with the body as text, or `{ throws: true }`), `requests` (each address handed to fetch, a GET with no options), and `result` (absent for undefined) or `threw` (`name`, `message`, its own `status`, and `failure`, what `utils/trackerPage.js#remoteReadFailure` makes of it). | `IdentityTests` |
+
+**A larger run.** `IdentityTests` reads the file from the folder
+`TRACKERKIT_IDENTITY_FIXTURES` names, when it is set. `identity.mjs`
+exports `build(name, { load, fail, times, seed })` for it, which draws
+`times` as many scenarios from a seed moved on by `seed` and writes
+nothing; a script outside the repository writes its answer as
+`js-identity.json` into a scratch folder.
+
+## The AppView's reads (`js-postgrest.json`)
+
+Written by `ios/Tools/trackerkit-data/postgrest.mjs` for
+`Net/AppView/PostgRESTQuery.swift` and `AppViewClient.swift` (03 §2.6,
+§5.4, unit 3c): the installed `@supabase/supabase-js` and
+`@supabase/postgrest-js` (their versions are in the file, so a dependency
+bump makes it stale), with the client made as `src/services/supabase.js`
+makes it and handed a fake `fetch`, and `setTimeout` stood in for while a
+read runs (each wait is kept and runs at once). Every query `src/services/`
+makes, 03 §5.4's seven first, then each builder rule, then queries drawn
+from a seeded generator; and 03 §5.4's responses, then each rule of
+`processResponse` and the retries, then drawn reads. Zone-free.
+supabase-js's `X-Client-Info` header is left out (the port sends none, and
+it names the Node version). A HEAD is handed no body, as a real `fetch`
+never reads one, though its answer row keeps one: the port is handed it and
+must not read it.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-postgrest.json` | `versions` (`postgrestJs`, `supabaseJs`), `supabaseURL`, `anonKey`, `schema`. `bases`: a `url` and the `request` `from('trackerapp_levels').select()` sends with it, or `threw`, createClient's words for an address it refuses. `queries`: `name` (listed rows), `table`, `steps` (builder calls: `["select", columns, { count, head }]`, `["eq" \| "gt" \| "gte" \| "lt" \| "lte" \| "ilike", column, value]`, `["in", column, [values]]`, `["not", column, op, value]`, `["or", filters]`, `["order", column, ascending]`, `["limit", n]`, `["maybeSingle"]`; `select` first and once, `maybeSingle` last), and the first request's `method`, `url` and `headers` (names lowercased). `responses`: `table`, `steps`, `answers` (one per request: `{ status, headers, body }` with the body as text, absent for none, or `{ throws: "fetch" \| "abort" }`), `requests` (`method`, and `retry`, the `X-Retry-Count` header), `delays` (each wait in ms as handed to `setTimeout`), and `result` (`data`, `error` as the JS had it, `count`, "NaN" where `parseInt` found none, and `status`; no `details` for a request with no answer, which is a stack trace). | `PostgRESTQueryTests`, `AppViewClientTests` |
+
+**A larger run.** Both suites read the file from the folder
+`TRACKERKIT_POSTGREST_FIXTURES` names, when it is set. `postgrest.mjs`
+exports `build(name, { fail, times, seed })` for it, which draws `times`
+as many queries and reads from seeds moved on by `seed` and writes nothing;
+a script outside the repository writes its answer as `js-postgrest.json`
+into a scratch folder.
+
 ## The small stores, step by step (`js-store-leaf-*.json`)
 
 Written by `ios/Tools/trackerkit-data/store-leaf.mjs` for the leaf stores of
