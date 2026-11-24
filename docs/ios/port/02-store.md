@@ -2173,17 +2173,17 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
     SnapshotCache.swift           per-DID snapshot file, debounced writes, flushNow()
     KeyValueStore.swift           protocol + UserDefaultsKeyValueStore + MemoryKeyValueStore
   Pure/                           (no store state; unit-test these first)
-    LeakRule.swift                namesSpace, canReference, spaceOf, inferSpace, LeakRefused strings
+    LeakRule.swift                namesSpace, canReference, spaceOf, inferSpace (the words: LeakRefusal, StoreTypes.swift)
     LoadJournal.swift             writeClock/journal/activeLoads + localWrites(for:queued:)
     LocalOverlay.swift            overlayLocalWrites(...)
     ClockResolution.swift         resolveClock(...) as a pure function of its inputs
     Retryable.swift               retryable(_ error:, online:)
     MilestoneOps.swift            stripLinkedDone, keepReachableLinks, move/moveTo/reorder (pure)
     CheckinSetupNormalize.swift   clampText, jsTrim use, cleanPauses, endPausesAt, normalizeSchedule,
-                                  normalizeCheckin, cleanCheckinTrackers, newCheckinId, reorderBy, dropUndefined
+                                  normalizeCheckin, cleanCheckinTrackers, namesSpaceTracker, newCheckinId, reorderBy
     GameScoring.swift             scoringScale, normalizeRound, withGameTotal, resultMode, stampResult, withRounds
     SpaceMerge.swift              mergeSpaceData core (pure over inputs + fail-streak struct)
-    ConnectionDiff.swift          the puts/deletes diff of syncConnectedTracker (pure)
+    AutoEntryDiff.swift           the puts/deletes diff of syncConnectedTracker (pure; 00 C-9, also Health's)
   TrackerStore.swift              the @Observable class: state, init, reset, set/persist helpers
   TrackerStore+Lifecycle.swift    initialize(...), reset(...), resync, refresh, foregroundResync, connectivityChanged
   TrackerStore+Load.swift         load(), settleClock, commitClockAt, spaces observer
@@ -2833,14 +2833,15 @@ an offline cold start can never show a pre-edit snapshot.
 
 @MainActor public final class ComposeRequests {          // uiStore
   public static let maxQueued = 5
-  public func open(_ payload: ComposePayload)           // queue when no handler
-  public func setHandler(_ fn: (@MainActor (ComposePayload) -> Void)?)   // drains in order
+  public func open(_ payload: SharePayload)             // queue when no handler
+  public func setHandler(_ fn: (@MainActor (SharePayload) -> Void)?)   // drains in order
   public var pendingCount: Int { get }
 }
 
-@MainActor @Observable public final class CheckinDeviceStore {
-  public struct Settings: Codable, Sendable, Equatable { public var times: [String]; public var window: Window?; public var remind: Bool }
-  public struct Window: Codable, Sendable, Equatable { public var from: String; public var to: String }
+@MainActor public protocol ReminderSink: AnyObject, Sendable { func forget(did: String) async }   // C-47; the app's ReminderCenter
+
+@MainActor @Observable public final class CheckinDeviceStore {   // values: 04's CheckinDevice, CheckinWindow (C-37)
+  public convenience init(kv: any KeyValueStore, clock: any StoreClock, reminders: (any ReminderSink)?)
   public private(set) var did: String?
   public private(set) var checkins: [String: JSONObject] = [:]  // raw stored map (times?, window?, remind?)
   public private(set) var later: [String: [String]] = [:]
@@ -2849,8 +2850,9 @@ an offline cold start can never show a pre-edit snapshot.
   public func bind(did: String?)                                 // initCheckinDevice
   public func forgetAccount(_ did: String)                       // + ReminderSink.forget(did)
   public func settleSignOut(timeout: Duration = .seconds(2)) async
-  public func settings(for id: String) -> Settings               // deviceSettingsFor
-  @discardableResult public func setSettings(_ id: String, times: [String]?? = .none, window: Window?? = .none, remind: Bool? = nil) -> Bool
+  public func settings(for id: String) -> CheckinDevice          // deviceSettingsFor: times [] for none, remind never nil
+  @discardableResult public func setSettings(_ id: String, times: [String]?? = .none, window: CheckinWindow?? = .none, remind: Bool? = nil) -> Bool
+  @discardableResult public func setSettings(_ id: String, json fields: JSONObject) -> Bool   // the JS's argument: { from, to } or { start, end }
   public func forgetCheckin(_ id: String)
   public func later(for id: String, date: String) -> [String]
   @discardableResult public func setLater(_ id: String, date: String, trackerUri: String, on: Bool = true) -> Bool
@@ -2859,7 +2861,7 @@ an offline cold start can never show a pre-edit snapshot.
   @discardableResult public func setLetGo(_ key: String, on: Bool = true) -> Bool
   public func setKeyboardShortcuts(_ on: Bool)
 }
-// setSettings: `.none` = leave; `.some(nil)` = clear (the JS `null`); windows given as {start,end} are accepted by a separate overload.
+// setSettings: `.none` = leave; `.some(nil)` = clear (the JS `null`); windows given as {start,end} are accepted by `setSettings(_:json:)`.
 
 @MainActor public final class ShareLedger {
   public init(kv: any KeyValueStore)
@@ -2986,7 +2988,7 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
 5. **Pure store logic** with the vectors in §5: `Retryable`, `LeakRule`,
    `LoadJournal`, `LocalOverlay`, `ClockResolution`, `MilestoneOps`,
    `CheckinSetupNormalize`, `GameScoring` (needs analytics/cricket utils),
-   `ConnectionDiff`, `SpaceMerge`, `checkinFlowMerge`.
+   `AutoEntryDiff`, `SpaceMerge`, `checkinFlowMerge`.
 6. **TrackerStore core**: state, `initialize`/`reset`, `persist`, `enqueue*`,
    `flush`/drain (with the one dropped-write toast and `refused`, §1.18),
    `load` (spaces stubbed as "unsupported"; `retrying` and the early
@@ -3434,7 +3436,7 @@ a named DID; `space.putRecord` records descriptor writes. Client capability
 5. `saveProgress` refused quietly (no toast) when unconfirmed.
 6. `markLevelClaimed(7.9)` → `claimedLevel: 7`; `-3` → 0.
 
-### 5.20 Connected-tracker sync (integration, `ConnectionDiff`)
+### 5.20 Connected-tracker sync (integration, `AutoEntryDiff`)
 
 Tracker `connection { collection "app.bsky.feed.post", connectedAt
 "2026-10-15T10:00:00.000Z" }` (local day 2026-10-15). Existing entries: manual
@@ -3451,6 +3453,10 @@ value 3.
 - History, capped, same derived → no deletes, `changed: 2`.
 - Tracker deleted while the source was being read → `{ ok: false }`, no ops.
 - Non-number tracker → `{ ok: false }`.
+
+The first three rows are pure diffs (`AutoEntryDiffTests`); the last two are
+the store's checks around the diff, cases of `TrackerStore+Connections`' tests
+(unit 3o).
 
 ### 5.21 Snapshot
 
@@ -3865,4 +3871,17 @@ tell an early row from the first load's.
 - 2026-11-24, §3.5 `OutboxLogFile`, §3.6 `SnapshotCache` (unit 3i fixer round 1): making a folder and marking it excluded from backup (00 §2's App Group files row, C-18) are two steps (`StoreFolder` in `SnapshotCache.swift`). Before, each folder was marked only by the write that made it, so a folder made before (by an earlier launch or anything else), or one whose mark failed, was never marked; and `SnapshotCache` failed (lost) the write when its mark threw. Now the folder is made when missing and marked whether it was made then or not: by `SnapshotCache` on the first write of a launch (and after a write that failed), by `OutboxLogFile` on its first write and whenever a write makes the folder. A mark that throws is let go (setting it again is harmless) and the next launch sets it again. Both take the mark through an internal initializer, so Linux tests see it called (`exclude:`); the platform's is `StoreFolder.excludeFromBackup`, which marks nothing on Linux. `OutboxLogFile` declares `Sendable` (00 §3 preamble, §6.2): its state is its URL, the mark and a `Mutex`.
 - 2026-11-24, §3.6 `SnapshotCache` (unit 3i fixer round 1): the waiting snapshots and the stamps on disk are keyed by the DID's UTF-8, as `StoreFiles.snapshot(did:)` names its file (00 §3.9), not by a Swift `String`, which made `did:web:caf\u{E9}.example` and `did:web:cafe\u{301}.example` one account: one read the other's waiting snapshot, and one's write went into the other's file. `SnapshotTests.Cache` writes both.
 - 2026-11-24, §2.13 (2i fixer round 1): `stepCounter`'s `base + delta` saturates at `Int`'s ends. Both are record data (a stored day value, and 05's `OneTapAction.step`, which is `Int.max` for a scaled step past `Int`), and the section's arithmetic ported with `+` would trap where the JS adds doubles.
+- 2026-11-24, §1.5, §2.10 `LeakRule` (unit 3j): as built, an enum of the JS's functions: `parentURIFields`, `namesSpace(_:depth:)` over a `JSONValue?` (and `namesSpace(_:)` of a record's value), `canReference(dest:uri:)` with `uri: String?` (the JS takes any value; a nil URI names no space, so it may be stored), `spaceOf(_:)` (`RepoRecord.spaceURI`) and `inferSpace(collection:record:)`. `namesSpace` reads a string held by a container at depth 16 and looks into no container past it (`depth > 16`), as the JS's string test comes before its depth test. The refusal words stay `LeakRefusal.message`, returned as `StoreRefusal.leak(_:)`; the file keeps no copy.
+- 2026-11-24, §2.6 `LocalOverlay` (unit 3j): as built: `LocalOverlay.Slices` (the sixteen slices a load sets, each list non-optional, with `subscript(list:)` over `ListSlice` and `subscript(singleton:)` over `SingletonSlice`) and `overlayLocalWrites(_:local:did:)`, which takes `LoadJournal.localWrites(for:queued:)`'s array in the JS `Map`'s order and sorts it by `ts`, stably. One difference: where the JS's URI of a write in a space is null (`buildSpaceRecordUri` refuses an empty part; only an empty `rkey` can be one), the record's URI is the public form, as a `RepoRecord` always has one; its `space` is kept. Compared with the JS over 934 drawn cases (`js-store-pure-overlay.json` holds 65).
+- 2026-11-24, §2.8 `resolveClock` (unit 3j): `ClockResolution.resolve(current:read:local:epochMoved:cal:)`, a pure function of `state.runningTimer`, the read (`Read.failed` for `undefined`, `.absent` for `null`, `.found(TimerRef)`), the load's write of `timer/self` and whether the epoch moved, answering `Result { running, handoff: Handoff?, dropSingleton: Bool? }` (nil where the JS answer has no key; `dropsSingleton` reads it as the store's `if`). `cal` is the zone `Date.parse` reads a start with no offset in. `clockFrom` reads a `tracker` that is not a non-empty string as no clock, a `startedAt` that is not a string as `""` (the JS keeps `undefined`; both parse to no date), and a `category` or `note` that is not a non-empty string as none. `sameClock` compares by code unit and calls two missing clocks the same, as the JS does. `settleClock` and `commitClockAt` are the store's (unit 3k).
+- 2026-11-24, §2.10 `mergeSpaceData` (unit 3j): `SpaceMerge` holds its pure steps, and the store (unit 3o) does the reading between them: `plan(_ SpaceState)` (`keepHeld` while unknown, `publicOnly`, `read(uris)`), `withHeldSpaceRecords(_:store:)`, `merge(base:bundles:store:streaks:)` and `readsThrew(base:store:streaks:)` (the JS's `catch`, which 00 §3.7's non-throwing `loadSpaceBundle` reaches only if the read is cut short as a whole). `_spaceFailStreak` is `SpaceMerge.FailStreaks { whole, bySpace }`, a value the store keeps for the session and hands in; `Result { slices, partial, reads }`, `partial` false where the JS has no key. `SpaceState` takes `SpaceStore.Status` and `.Reason` and the URIs as plain inputs. Compared with the JS over 271 drawn sequences (`js-store-pure-spaces.json` holds 19). 00 §4.6 names no suite for it: `SpaceMergeTests` is in `LocalOverlayTests.swift`.
+- 2026-11-24, §2.11, §3.1 `AutoEntryDiff` (unit 3j; 00 C-9 renamed `ConnectionDiff`, and §3.1, §4 step 5 and §5.20's heading now say so): no spec gave `Derived` and `Op`. As built: `Derived { rkey, date, fields: JSONObject }` (`fields` the keys the source decides: `value` for a connection's day, also `startedAt`, `endedAt`, `choice` for a Health session; the store builds the rest of the record); `Op` is `.delete(rkey:date:)` or `.put(Derived)`; `Mode` is C-9's three. `diff(derived:existing:mode:compareKeys:dayKeyed:)` takes `dayKeyed` (`usesDayRkey`), which C-9's signature lacked and the rule "for day-rkey substrates" needs: then entries are matched by `date`, as the JS's maps are, else by `rkey`. A key whose derived value is a number compares by JS `Number()` (JS parity for `["value"]`), any other as JSON with text by code unit. Beyond the JS: a derived entry whose rkey is a hand-logged entry's is skipped on every substrate (C-9's "only `auto` entries are ever put over"), and a vanished `auto` entry is deleted under its own rkey where the JS deletes the date's deterministic one (the same key for every entry this app writes). `connectionDerived(_:trackerUri:)`, `connectionCompareKeys` and `connectionRecord(_:tracker:connectedDay:)` (§2.9's connected shape, `backfill` before the connected day) are here for unit 3o. §5.20's three diff rows are pure cases in `AutoEntryDiffTests`; its last two (a tracker deleted mid-read, a tracker that is not a number tracker) are the store's checks, unit 3o's. Compared with the JS's queued ops over 1,053 drawn rows (`js-store-pure-connection.json` holds 73).
+- 2026-11-24, §3.8 `CheckinDeviceStore` (unit 3j): 00's rename table replaces `Settings` and `Window` with 04's `CheckinDevice` and `CheckinWindow` (C-37), and the block now says so: `settings(for:)` returns a `CheckinDevice` whose `times` is `[]` for none and whose `remind` is never nil, and `setSettings` takes a `CheckinWindow??`. "A separate overload" for `{ start, end }` is `setSettings(_:json:)`, which takes the JS's own argument (a key left out is `undefined`, `null` clears, `remind` read for truthiness, `w.from ?? w.start` per side); the typed one is built on it. No spec declared the reminder sink C-47 and this block name: it is `@MainActor public protocol ReminderSink: AnyObject, Sendable { func forget(did: String) async }` in `CheckinDeviceStore.swift`, standing for pushService.js's `forgetPushAccount` and `dropDeviceSubscription` (the app's `ReminderCenter` removes its pending reminders). `forgetAccount` starts it and `settleSignOut` waits for the latest one through `StoreTimers` (00 §6.4 pitfall 47), never a sleeping `Task`; with no sink there is nothing to wait for. The block gains `init(kv:clock:reminders:)`: the prunes' "local days ago" are `clock.cal.addingDays(-n, to: clock.now())` (`setDate`). Only this store writes its keys, so a settings entry that is not an object and a Later entry that is not a list of strings read as none (the JS carries them along). Compared with the JS over 9,097 steps in London and 3,808 in Santiago (`js-store-device-settings*.json` hold 521 and 222).
+- 2026-11-24, §3.8 `ComposeRequests` (unit 3j): `ComposePayload` is 06's `SharePayload` (00's rename table). The handler is read again before each queued payload, so one cleared while the queue is handed over leaves the rest waiting, where the JS calls the `null` it was cleared to and throws. Compared with the JS over 6,646 steps (`js-store-device-compose.json` holds 327).
+- 2026-11-24, §2.18, §3.1 `CheckinSetupNormalize` (unit 3j): the file holds `clampText` (over a `JSONValue?` or a `String?`; trim, then code points), `cleanPauses(_:cal:)`, `endPausesAt(_:at:cal:)` (`at` a `Date`, written as `toISOString()`), `normalizeSchedule(_:)` (a `JSONObject`, not 04's `NormalizedSchedule`: a kind this app does not know passes through), `normalizeCheckin(_:now:cal:)`, `cleanCheckinTrackers(_:)`, `namesSpaceTracker(_:)` (`refuseSpaceTrackers`' test; the store toasts `StoreRefusal.checkinSpaceTracker`), `newCheckinId(_:checkins:occurrences:ids:)` (ids compared by code unit, the TID from the `IDSource`) and `reorderBy` twice: check-ins by `id` (the later of two with one id placed, as the JS's `Map` keeps the last) and tracker URIs (`""` passed over, as the JS's falsy key). `dropUndefined` is `RecordPatch.applied(to:)`, so §3.1's line names `namesSpaceTracker` in its place. A timestamp is read as `JSDate.parse` reads it, narrower than V8's. Compared with the JS over 8,612 rows (`js-store-device-setup.json` holds 822).
 - 2026-11-24, §3.9 (unit 3b fixer round 1): added **Signed in again** (03 §3.4's new `SignOutCoordinator.signedInAgain()`, which `StoreSignOut` implements as `store.refresh()` and `spaces.refresh()`): a sign-in over the same account is a new page on the web, whose boot resyncs the store and probes spaces again, and the boot here is idempotent per DID, so after a re-sign-in from the prompt nothing drained the outbox the 401s had stopped and spaces not yet known to work stayed `unsupported` from the probe that ran on the dead grant. **Sign-out** says that the session is cleared before `resetAfterSignOut()` and that its store and spaces resets run before its first suspension, which keeps the web's order (resets and `setState` in one turn, then `await settleDeviceSignOut()`).
+- 2026-11-24, §3.1 (unit 3j fixer round 1): the `LeakRule.swift` line no longer says it holds the `LEAK_REFUSED` strings; they are `LeakRefusal.message` in `Core/StoreTypes.swift` (00 §3.16, §4.1).
+- 2026-11-24, §3.8 `CheckinDeviceStore` (unit 3j fixer round 1): a check-in id is a Swift `String` as a key of `checkins` and `later` and as a member of `letGoSet`, so two ids that differ only in Unicode normalisation (a composed and a decomposed é) are one id here and two in the JS, which keys its maps by code unit. Kept on purpose: the stored settings and Later are JSON objects, and two keys of a `JSONObject` that are canonically equivalent are one key (00 §3.1, 01 §3.12), so maps keyed by code unit would join them again at the next read; and the app mints only `[a-z0-9-]` slugs or TIDs (`newCheckinId`), so only a setup record another client wrote with two such ids can meet it. Everything else the store compares (a Later's tracker URIs, a let-go key, the prefix `forgetCheckin` drops, the DID) goes by code unit.
+- 2026-11-24, §2.11 `AutoEntryDiff` (unit 3j fixer round 1): `.health(deletableDays:)` is read as a set of the days' UTF-8 once per diff, so a vanished entry's day is found at once; the diff had looked through every day for each entry (O(entries × days): 3,285 entries over three years took 113 ms in a release build, against 14 ms for the same deletes in `.history`; now 14 ms). The answer is the same.
+- 2026-11-24, §2.6 `LocalOverlay` (unit 3j fixer round 1): an entry write no longer filters and sorts its whole list. Each list a write touches is indexed once by `(rkey, space)` (by code unit), a put replaces its key's records and goes after the rest, a delete takes its key out of every list that holds it, and each list a put touched is sorted once at the end. Because the JS's sort is stable and `byEntryTime` a strict weak order, that is the JS's list: the stable sort of what is left, in the order it came in. The record a put replaces is still the first of its key in the list's order at that write (a list can hold one rkey twice): the earlier in the list while no put has sorted it, the first by `byEntryTime` (a tie to the earlier) once one has. A thousand queued puts over a thousand entries took 763 ms in a release build (4.3 s in a debug one), and two thousand over two thousand 3.3 s; now 9 ms and 13 ms. `js-store-pure-overlay-entries.json` (36 drawn cases of entry writes alone, with lists that hold one rkey twice) joins the comparison; 1,244 and 720 drawn cases (20 times each committed set) gave no difference.
+- 2026-11-24, §5.20 (unit 3j fixer round 1): the section says where its rows are tested: the first three in `AutoEntryDiffTests`, the last two (a tracker deleted mid-read, a tracker that is not a number tracker) in `TrackerStore+Connections`' tests, unit 3o's, so they are not lost between the units.
