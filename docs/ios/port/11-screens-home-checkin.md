@@ -1089,8 +1089,11 @@ state still holds, it comes back. Used by:
   you sign in again.` (reason `expired`, and any unknown reason) or `Sign in
   again so your changes can sync. They are kept on this device until then.`
   (reason `reauth`), action `Sign in` →
-  `auth.login(session.handle ?? session.did)`; if that throws, toast the
-  error or `Couldn’t start signing in.` (error). Offline (whatever the
+  `await auth.login(handle: session.handle ?? session.did)`, which never
+  throws: an `auth.authError` it leaves other than `access_denied` (a closed
+  sheet says nothing) is toasted as `AuthWords.signInErrorWords(authError)`
+  (error), since no signed-in screen draws `authError` (the web toasts a
+  throw's message or `Couldn’t start signing in.`). Offline (whatever the
   reason) `You’ve been signed out. Sign in again once you’re back online.
   Your changes are kept on this device.` with no action (signing in needs
   the network); the action comes back with the connection.
@@ -1340,8 +1343,8 @@ app is).
   trip's own params dropped). Never `auth.login` from the bar: there is no
   handle, and a host would mean a new account.
 
-**The sign-in round trip.** `SignInView` and `CreateAccountView` hand `from`
-to `auth.login(…, redirectPath:)`; 03 keeps it in the router across the
+**The sign-in round trip.** `SignInView` and `CreateAccountView` call
+`auth.login(handle:)` and keep `from` in the router across the
 `ASWebAuthenticationSession` ("nothing round-trips"), and once signed in the
 app opens `from` with its controls, through first run first for a new
 account, which then ends on that page (§9.4). A sign-in that fails or is
@@ -3333,7 +3336,7 @@ host, answers `/`: still a path on this app.
   lower-cased}}`, the value being what the row shows (`Recommended`, or
   `Redirecting` on the one pressed: `…, recommended` / `…, redirecting`);
   tapping one shows `Redirecting` as its value, marks it busy and locks the
-  rest → `auth.login(host.host, redirectPath: from)` where `from` is
+  rest → `auth.login(handle: host.host)`, the router keeping `from`, which is
   `returnPathFor(start.from)` (the landing, the sign-in and a public page's
   bar pass it). The rows unlock if the session fails to start or is
   cancelled.
@@ -3622,3 +3625,4 @@ only: `LevelWatcher.jsx`, `PreferencesSync.jsx`, `duration.js`.
 - 2026-11-23, §2.8, §16 (2q): the pure hold rule is `OverlayRules.holdsCompose(route:openCount:)`, not a static member of `OverlayQueue`: the queue is generic over its payload, so `OverlayQueue.holdsCompose(…)` as written does not compile ("generic parameter 'Payload' could not be inferred").
 - 2026-11-23, §2.12, §16 (2q): added `KeyboardRules.keyName(native:)` and `keyName(character:)`. `keyName(_:)` ports the web's reading of `KeyboardEvent.key`; SwiftUI and UIKit hand Escape, Return, Tab, Delete and the arrows over as one control or private-use character each (or a `UIKeyInput…` string), which that reading takes for character keys. The native code points are Apple's documented ones, not run here: check them in the first Mac session (A4.3).
 - 2026-11-24, §11.1 (unit 3b): Sign in calls `auth.login(handle: cleanHandle(handle))`, 03 §3.4's signature: `AuthSession.login` takes no `redirectPath`, since `returnTo` stays in the router across the web sheet (03 §2.5 step 4), as the line already said. It never throws; a failure is `auth.authError`, worded by `signInErrorWords`.
+- 2026-11-24, §2.10 SignInPrompt, §2.15 (the sign-in round trip), §11.2 (unit 3b fixer round 1): the callers follow 03 §3.4's `login(handle:)`, which takes no `redirectPath` (the router keeps `from`) and never throws. The prompt's Sign in could not be built as written ("if that throws, toast"): a failure before the callback (the backend refusing to start one, no answer, the sheet failing) is only in `auth.authError`, which only `SignInView` draws, so the prompt toasts it through `signInErrorWords` unless it is a closed sheet's `access_denied`.

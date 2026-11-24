@@ -18,8 +18,12 @@ import Observation
 // - A sign-in runs in place: the backend is asked for the authorization
 //   address, the web sheet shows it, and its callback is read here. The web
 //   leaves the page and comes back to a new one, so each attempt starts with
-//   no `authError`, as each new page does, and ends with the one it brought.
-//   A closed sheet is the `access_denied` a refused sign-in comes back with.
+//   no `authError` and no sign-out refused for the clock, as each new page
+//   does, and ends with the `authError` it brought. A closed sheet is the
+//   `access_denied` a refused sign-in comes back with. What the new page's
+//   boot redoes for the account the old page was signed in on (the store
+//   resyncs, spaces are probed again) is the coordinator's `signedInAgain()`,
+//   since the app's boot runs once per account.
 // - Nothing reloads after a sign-out. The web reloads to `/`, and that page
 //   holds nothing; `logout` leaves the state it has, signed out and with no
 //   `authError` either. What else a reload clears (the caches with no reset
@@ -44,15 +48,28 @@ public protocol SignOutCoordinator: Sendable {
     /// here; false when it could not be committed (its tracker is not
     /// loaded, or is archived).
     @MainActor func settleLocalClock() -> Bool
-    /// After the backend's sign-out: `resetTrackers({ forgetSnapshot: true })`,
-    /// `resetSpaces({ forgetCache: true })` and `settleDeviceSignOut()` (this
-    /// device's reminders removed), with what 25 and 21 add (C-47, C-103).
-    /// Queued writes stay, kept by DID, for the next time the account signs
-    /// in.
+    /// After the backend's sign-out, called once the session is shown signed
+    /// out: `resetTrackers({ forgetSnapshot: true })` and
+    /// `resetSpaces({ forgetCache: true })` before its first suspension, so
+    /// they land in the turn the session was cleared in, as the web's run
+    /// beside its `setState`; then `settleDeviceSignOut()` (this device's
+    /// reminders removed), with what 25 and 21 add (C-47, C-103; what must
+    /// read the account first, such as the Spotlight ids, reads it before
+    /// the resets). Queued writes stay, kept by DID, for the next time the
+    /// account signs in.
     @MainActor func resetAfterSignOut() async
     /// spaceStore.js#refreshSpaces after an offline launch is answered: the
     /// spaces probe ran without the backend, so it asks again.
     @MainActor func spacesNeedRefresh()
+    /// A sign-in finished over a session already signed in on the same
+    /// account (Sign in once `needsSignIn` is up, or while offline). The web
+    /// comes back from it to a new page whose boot resyncs the store
+    /// (initTrackers' `resync()`: the writes the ended session held drain)
+    /// and probes spaces through the new grant (initSpaces'
+    /// `refreshSpaces()`). The app's boot runs once per account and does
+    /// neither again, so this does: `store.refresh()` and `spaces.refresh()`,
+    /// neither awaited (02 §3.9).
+    @MainActor func signedInAgain()
 }
 
 /// What `AuthSession.logout` answers: `signOutEverywhere`'s `{ ok }`, or
@@ -167,9 +184,18 @@ public final class AuthSession {
     /// for a callback it does not allow, a handle it cannot resolve), the
     /// client's when it got no answer, `access_denied` for a closed sheet.
     /// The rest of the state is left as it was.
+    ///
+    /// A callback that leaves the same account signed in as before (a
+    /// session that had ended, or was offline) asks the coordinator to do
+    /// what the web's new page does for it (`signedInAgain()`). Another
+    /// account, or one signed in from signed out, is the app's boot's.
     public func login(handle: String) async {
         // On the web a handler of useAuth runs only once ensureInit has.
         await start()
+        // `signIn` leaves the page here (`window.location.href`) unless the
+        // build has no backend (it throws first), and the page it comes back
+        // to starts with `_clockWarnedAt = 0`.
+        if client.config.backendBase != nil { clockWarnedAt = 0 }
         update { $0.authError = nil }
         let callbackURL: URL
         do {
@@ -179,7 +205,13 @@ public final class AuthSession {
             update { $0.authError = AuthSession.words(of: error) }
             return
         }
-        adopt(await client.settle(callbackURL: callbackURL))
+        let reading = await client.settle(callbackURL: callbackURL)
+        // Who is signed in as the callback is shown, read in its turn.
+        let before = isAuthenticated ? session?.did : nil
+        adopt(reading)
+        if let before, isAuthenticated, let did = session?.did, JSText.utf8Equal(before, did) {
+            coordinator.signedInAgain()
+        }
     }
 
     /// `signOutEverywhere`: signs out on this device and the backend and
@@ -205,7 +237,12 @@ public final class AuthSession {
         signOutsRunning += 1
         defer { signOutsRunning -= 1 }
         await client.signOut()
-        await coordinator.resetAfterSignOut()
+        // The web resets the stores, removes the hint and clears its state
+        // in one turn, and only then awaits the device's sign-out. The
+        // coordinator's resets run before its first suspension, in this
+        // turn (a main-actor call from the main actor), so clearing first
+        // shows no signed-in session over reset stores, and the awaited
+        // clean-up runs signed out.
         rememberSession(false)
         // What the page the web reloads to shows: `authError` too.
         update {
@@ -216,6 +253,7 @@ public final class AuthSession {
             $0.needsSignIn = false
             $0.signInReason = nil
         }
+        await coordinator.resetAfterSignOut()
         return SignOutResult(ok: true)
     }
 

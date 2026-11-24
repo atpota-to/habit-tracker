@@ -86,6 +86,10 @@ import Testing
         func spacesNeedRefresh() {
             calls.append("spacesNeedRefresh")
         }
+
+        func signedInAgain() {
+            calls.append("signedInAgain")
+        }
     }
 
     struct Boom: Error {}
@@ -439,7 +443,8 @@ import Testing
         #expect(bench.auth.isReady && bench.auth.isAuthenticated && bench.auth.session == BFFClientTests.confirmedSession)
         #expect(bench.auth.authError == nil && !bench.auth.offline && !bench.auth.needsSignIn && bench.auth.signInReason == nil)
         #expect(bench.auth.hadSession && bench.tokens.token(for: Self.did) == "abc" && bench.tokens.activeDid() == Self.did)
-        // A sign-in is not the watcher's "back online".
+        // A sign-in from signed out is the boot's, and not the watcher's
+        // "back online".
         #expect(bench.coordinator.calls.isEmpty)
     }
 
@@ -561,6 +566,8 @@ import Testing
         #expect(saved.auth.authError == nil && saved.auth.isAuthenticated)
         #expect(saved.auth.session == BFFClientTests.confirmedSession)
         #expect(saved.paths == ["/oauth/session", "/oauth/login", "/oauth/session"])
+        // The page the web comes back to boots that account again.
+        #expect(saved.coordinator.calls == ["signedInAgain"])
     }
 
     /// 03 §5.2 row 22, through the session: signing in again after the
@@ -580,6 +587,7 @@ import Testing
         await bench.auth.login(handle: "x.test")
         #expect(bench.auth.authError == "access_denied")
         #expect(bench.auth.isAuthenticated && bench.auth.needsSignIn && bench.auth.signInReason == .expired)
+        #expect(bench.coordinator.calls.isEmpty)
 
         bench.transport.enqueue(.json(200, ["authUrl": .string(Self.authURL)]))
         bench.transport.enqueue(throwing: URLError(.timedOut))
@@ -589,7 +597,8 @@ import Testing
         #expect(bench.auth.authError == nil && bench.tokens.token(for: Self.did) == "fresh")
         // Offline on the profile the first launch confirmed and cached.
         #expect(bench.auth.session == BFFClientTests.confirmedSession && bench.auth.hadSession)
-        #expect(bench.coordinator.calls.isEmpty)
+        // The web's new page boots the account whatever its check answered.
+        #expect(bench.coordinator.calls == ["signedInAgain"])
         #expect(bench.paths == ["/oauth/session", "/oauth/proxy", "/oauth/login", "/oauth/login", "/oauth/session"])
     }
 
@@ -606,17 +615,112 @@ import Testing
         #expect(bench.paths == ["/oauth/session", "/oauth/login", "/oauth/session"])
         #expect(bench.auth.isReady && bench.auth.isAuthenticated && !bench.auth.needsSignIn)
         #expect(bench.auth.session == BFFClientTests.confirmedSession)
+        #expect(bench.coordinator.calls == ["signedInAgain"])
         // The launch ran once.
         await bench.auth.start()
         #expect(bench.transport.requests.count == 3)
     }
 
+    /// 03 §5.2 row 9's session (the grant gone), signed in again from the
+    /// prompt: the web comes back to a page that resyncs the store and
+    /// probes spaces through the new grant, which a once-per-account boot
+    /// does not do again, so the coordinator is asked, once. No "back
+    /// online" is reported beside it.
+    @Test func aSignInOverAGoneGrantAsksTheStoresAgain() async throws {
+        let bench = try Bench()
+        bench.save()
+        await bench.start(BFFClientTests.grantGone)
+        #expect(bench.auth.needsSignIn && bench.auth.signInReason == .reauth && !bench.auth.offline)
+        bench.transport.enqueue(.json(200, ["authUrl": .string(Self.authURL)]))
+        bench.transport.enqueue(.json(200, BFFClientTests.confirmed))
+        bench.web.endings = [.callback(Self.callback + "?session=fresh&did=did:plc:x")]
+        await bench.auth.login(handle: "x.test")
+        #expect(bench.auth.isAuthenticated && !bench.auth.offline && !bench.auth.needsSignIn && bench.auth.signInReason == nil)
+        #expect(bench.auth.session == BFFClientTests.confirmedSession && bench.tokens.token(for: Self.did) == "fresh")
+        #expect(bench.coordinator.calls == ["signedInAgain"])
+    }
+
+    /// An offline launch whose session then ends (a proxy 401), signed in
+    /// again with a check that answers: online now, and the coordinator is
+    /// asked once. Nothing asks again after: the session is online.
+    @Test func aSignInOverAnOfflineEndedSessionAsksTheStoresAgain() async throws {
+        let bench = try Bench()
+        bench.save()
+        await bench.start(nil)
+        await bench.expireByCall()
+        await bench.read(1)
+        #expect(bench.auth.offline && bench.auth.needsSignIn && bench.auth.signInReason == .expired)
+        bench.transport.enqueue(.json(200, ["authUrl": .string(Self.authURL)]))
+        bench.transport.enqueue(.json(200, BFFClientTests.confirmed))
+        bench.web.endings = [.callback(Self.callback + "?session=fresh&did=did:plc:x")]
+        await bench.auth.login(handle: "x.test")
+        #expect(bench.auth.isAuthenticated && !bench.auth.offline && !bench.auth.needsSignIn)
+        #expect(bench.coordinator.calls == ["signedInAgain"])
+        bench.auth.connectivityRestored()
+        bench.auth.didBecomeActive()
+        #expect(bench.auth.recheckTask == nil)
+        #expect(bench.paths == ["/oauth/session", "/oauth/proxy", "/oauth/login", "/oauth/session"])
+    }
+
+    /// The same account signed in again over a session that was fine is a
+    /// new page on the web too. Another account (whose boot runs as for any
+    /// new account), a sign-in that ends signed out, and an attempt that
+    /// fails before its callback ask nothing.
+    @Test func onlyTheSameAccountSignedInAgainAsksTheStores() async throws {
+        let same = try Bench()
+        same.save()
+        await same.start()
+        same.transport.enqueue(.json(200, ["authUrl": .string(Self.authURL)]))
+        same.transport.enqueue(.json(200, BFFClientTests.confirmed))
+        same.web.endings = [.callback(Self.callback + "?session=fresh&did=did:plc:x")]
+        await same.auth.login(handle: "x.test")
+        #expect(same.coordinator.calls == ["signedInAgain"])
+
+        let other = try Bench()
+        other.save()
+        await other.start(BFFClientTests.grantGone)
+        other.transport.enqueue(.json(200, ["authUrl": .string(Self.authURL)]))
+        other.transport.enqueue(.json(200, ["authenticated": true, "user": ["did": "did:plc:y", "handle": "y.test"]]))
+        other.web.endings = [.callback(Self.callback + "?session=other&did=did:plc:y")]
+        await other.auth.login(handle: "y.test")
+        #expect(other.auth.isAuthenticated && other.auth.session?.did == "did:plc:y" && !other.auth.needsSignIn)
+        #expect(other.coordinator.calls.isEmpty)
+
+        // The new token is refused at once: signed out, so the boot's.
+        let refused = try Bench()
+        refused.save()
+        await refused.start(BFFClientTests.grantGone)
+        refused.transport.enqueue(.json(200, ["authUrl": .string(Self.authURL)]))
+        refused.transport.enqueue(.json(401, ["code": "FRONTEND_SESSION_INVALID", "authenticated": false]))
+        refused.web.endings = [.callback(Self.callback + "?session=bad&did=did:plc:x")]
+        await refused.auth.login(handle: "x.test")
+        #expect(!refused.auth.isAuthenticated && refused.coordinator.calls.isEmpty)
+
+        // A refused start, a closed sheet and a sheet that fails.
+        let endings: [(HTTPResponse, FakeWebAuthenticator.Ending?)] = [
+            (.json(400, ["error": "Bad handle"]), nil),
+            (.json(200, ["authUrl": .string(Self.authURL)]), .error(WebAuthError.cancelled)),
+            (.json(200, ["authUrl": .string(Self.authURL)]), .error(WebAuthError.failed("no window"))),
+        ]
+        for (answer, ending) in endings {
+            let bench = try Bench()
+            bench.save()
+            await bench.start(BFFClientTests.grantGone)
+            bench.transport.enqueue(answer)
+            bench.web.endings = ending.map { [$0] } ?? []
+            await bench.auth.login(handle: "x.test")
+            #expect(bench.auth.authError != nil && bench.auth.needsSignIn)
+            #expect(bench.coordinator.calls.isEmpty)
+        }
+    }
+
     // MARK: Sign-out (logout)
 
     /// `signOutEverywhere`, in its order: the clock, the backend's sign-out
-    /// (the client clears first, then asks the backend), the stores, then
-    /// the session shown, with no error left (the page the web reloads to
-    /// has none).
+    /// (the client clears first, then asks the backend), then the session
+    /// shown, with no error left (the page the web reloads to has none),
+    /// and the stores' reset in the same turn, so the device's clean-up
+    /// runs signed out.
     @Test func aSignOutGoesInOrder() async throws {
         let bench = try Bench()
         bench.save()
@@ -631,16 +735,24 @@ import Testing
         let tokens = bench.tokens
         let transport = bench.transport
         var atReset: [String] = []
+        var phase: GatePhase?
         bench.coordinator.onReset = {
             atReset = ["active: \(tokens.activeDid() ?? "none")", "last: \(transport.requests.last?.url.path ?? "none")",
-                       "authenticated: \(auth.isAuthenticated)", "hint: \(auth.hadSession)"]
+                       "authenticated: \(auth.isAuthenticated)", "hint: \(auth.hadSession)", "error: \(auth.authError ?? "none")"]
+            // The stores are reset there: the gate draws the signed-out
+            // page, as the web's does once it has reset them.
+            phase = GatePhase.of(auth: GateAuth(isReady: auth.isReady, isAuthenticated: auth.isAuthenticated, offline: auth.offline),
+                                 store: GateStore(status: .idle), sync: GateSync(online: true), onboardingOpen: false)
         }
         bench.transport.enqueue(.json(200, ["success": true]))
         let result = await bench.auth.logout(now: Self.t0)
 
         #expect(result == SignOutResult(ok: true, reason: nil))
         #expect(bench.coordinator.calls == ["settleLocalClock", "resetAfterSignOut"])
-        #expect(atReset == ["active: none", "last: /oauth/logout", "authenticated: true", "hint: true"])
+        // signOutEverywhere: `signOut()`, the resets, `rememberSession(false)`
+        // and `setState` in one turn, then `await settleDeviceSignOut()`.
+        #expect(atReset == ["active: none", "last: /oauth/logout", "authenticated: false", "hint: false", "error: none"])
+        #expect(phase == .signedOut)
         let logout = try #require(bench.transport.requests.last)
         #expect(logout.method == .POST && logout.url.absoluteString == "https://bff.test/oauth/logout")
         #expect(logout.headers == ["Authorization": "Bearer abc"])
@@ -758,6 +870,52 @@ import Testing
         #expect(bench.auth.isAuthenticated)
         #expect(await bench.auth.logout(now: Self.t0.addingTimeInterval(20)) == SignOutResult(ok: false, reason: "clock"))
         #expect(bench.auth.isAuthenticated)
+    }
+
+    /// `_clockWarnedAt` is the page's, and a sign-in comes back to a new
+    /// page: a sign-out refused for the clock, then any sign-in that leaves
+    /// for the backend (signed in, refused by the host, refused by the
+    /// backend, the sheet closed), then a sign-out within the minute is
+    /// refused again, with its warning, and starts the minute anew.
+    @Test func aSignInForgetsTheRefusal() async throws {
+        let attempts: [(String, [HTTPResponse], FakeWebAuthenticator.Ending?)] = [
+            ("signed in", [.json(200, ["authUrl": .string(Self.authURL)]), .json(200, BFFClientTests.confirmed)],
+             .callback(Self.callback + "?session=abc&did=did:plc:x")),
+            ("refused by the host", [.json(200, ["authUrl": .string(Self.authURL)]), .json(200, BFFClientTests.confirmed)],
+             .callback(Self.callback + "?error=access_denied")),
+            ("refused by the backend", [.json(400, ["error": "Bad handle"])], nil),
+            ("the sheet closed", [.json(200, ["authUrl": .string(Self.authURL)])], .error(WebAuthError.cancelled)),
+        ]
+        for (name, answers, ending) in attempts {
+            let bench = try Bench()
+            bench.save()
+            await bench.start()
+            bench.coordinator.clockSettles = false
+            #expect(await bench.auth.logout(now: Self.t0) == SignOutResult(ok: false, reason: "clock"), "\(name)")
+            for answer in answers { bench.transport.enqueue(answer) }
+            bench.web.endings = ending.map { [$0] } ?? []
+            await bench.auth.login(handle: "x.test")
+            #expect(bench.auth.isAuthenticated, "\(name)")
+            #expect(await bench.auth.logout(now: Self.t0.addingTimeInterval(30)) == SignOutResult(ok: false, reason: "clock"), "\(name)")
+            #expect(bench.auth.isAuthenticated && bench.tokens.activeDid() == Self.did, "\(name)")
+            // That refusal is the one a second sign-out confirms.
+            bench.transport.enqueue(.json(200, ["success": true]))
+            #expect(await bench.auth.logout(now: Self.t0.addingTimeInterval(89.999)) == SignOutResult(ok: true), "\(name)")
+            #expect(!bench.auth.isAuthenticated, "\(name)")
+        }
+    }
+
+    /// With no backend `signIn` throws before it leaves the page, so the
+    /// refusal stands and a sign-out within the minute goes ahead.
+    @Test func aSignInWithNoBackendKeepsTheRefusal() async throws {
+        let bench = try Bench(backend: nil)
+        await bench.auth.start()
+        bench.coordinator.clockSettles = false
+        #expect(await bench.auth.logout(now: Self.t0) == SignOutResult(ok: false, reason: "clock"))
+        await bench.auth.login(handle: "x.test")
+        #expect(bench.auth.authError == "VITE_BACKEND_URL is not set.")
+        #expect(await bench.auth.logout(now: Self.t0.addingTimeInterval(10)) == SignOutResult(ok: true))
+        #expect(bench.transport.requests.isEmpty)
     }
 
     /// The JS starts `_clockWarnedAt` at 0, so a moment within a minute of
