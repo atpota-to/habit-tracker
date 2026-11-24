@@ -111,8 +111,8 @@ import Testing
         #expect(CH.splitWord(.time) == "Categories" && CH.splitWord(.list) == "Choices")
     }
 
-    /// The formats: `fmtReal` for `plain` and `unit` (a helper under a
-    /// MOVE(2g) note until Readings lands), and a unit after it.
+    /// The formats: `Readings.fmtReal` for `plain` and `unit`, and a unit
+    /// after it.
     @Test func chartFormats() {
         #expect(ChartFormat.unit("km", scale: 1).text(26.8, locale: Self.locale) == "26.8 km")
         #expect(ChartFormat.unit("", scale: 0).text(1200, locale: Self.locale) == "1,200")
