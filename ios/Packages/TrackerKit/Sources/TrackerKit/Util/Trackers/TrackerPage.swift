@@ -303,10 +303,13 @@ public struct TrackerPage: Sendable {
     /// `trackers` list that holds the tracker's URI. A paused check-in asks
     /// for nothing: it counts only when nothing else asks, and then the
     /// words say so. A tracker that logs itself (a `connection`, whatever
-    /// its substrate) or lives in a space is `never` asked: the page has no
-    /// row for it (check-ins skip one that logs itself and cannot hold one
-    /// in a space, which are public records).
-    public static func askedIn(_ t: TrackerRef, checkins: [CheckinDef] = []) -> AskedIn {
+    /// its substrate, or an Apple Health link that reads:
+    /// `Connections.logsItself`, 00 C-8) or lives in a space is `never`
+    /// asked: the page has no row for it (check-ins skip one that logs
+    /// itself and cannot hold one in a space, which are public records).
+    /// `healthDevice` is this device's Apple Health state, nil where it has
+    /// none: a sensitive type's link is kept only there.
+    public static func askedIn(_ t: TrackerRef, checkins: [CheckinDef] = [], healthDevice: HealthDeviceState?) -> AskedIn {
         let list = checkins.compactMap { c -> AskedIn.Item? in
             let raw = c.raw
             guard let id = raw["id"], jsTruthy(id), let trackers = raw["trackers"]?.arrayValue,
@@ -317,7 +320,9 @@ public struct TrackerPage: Sendable {
         let active = list.filter { !$0.paused }
         let asking = active.isEmpty ? list : active
         let paused = active.isEmpty && !list.isEmpty
-        if Connections.hasConnection(t) || inSpace(t) { return AskedIn(list: list, words: "", href: nil, never: true) }
+        if Connections.logsItself(t, device: healthDevice?.trackers[t.uri]) || inSpace(t) {
+            return AskedIn(list: list, words: "", href: nil, never: true)
+        }
         var words = "Not in a check-in"
         if asking.count == 1 {
             let name = asking[0].name

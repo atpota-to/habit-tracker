@@ -55,9 +55,9 @@ the same, parsed. The default variant is `artboard`.
 | `preview-utc-2026-10-18T2020.json` | UTC | 20:20 | `artboard`, `connected`, `journal` | check-trackers: 05 §5.5, §5.9; 12's vectors |
 | `preview-london-2026-10-18T0900.json` | Europe/London | 09:00 | `random-due` | check-home: 05 §5.8 |
 | `preview-london-2026-10-18T1400.json` | Europe/London | 14:00 | `artboard` | check-home: 05 §5.8 (due soon) |
-| `preview-london-2026-10-18T2020.json` | Europe/London | 20:20 | `artboard`, `evening:2`, `random-due`, `count`, `no-checkins`, `dashboards` | check-home: 05 §5.8; check-you: 05 §5.14, 04 §5.13; the artboard and `dashboards` fixtures of 06 §5.0; 02 §5.21 |
-| `preview-london-2026-10-18T2040.json` | Europe/London | 20:40 | `evening:2`, `evening:3` | check-home: 05 §5.8 |
-| `preview-london-2026-10-18T2114.json` | Europe/London | 21:14 | `evening:done` | check-home: 05 §5.8 (D1b) |
+| `preview-london-2026-10-18T2020.json` | Europe/London | 20:20 | `artboard`, `evening:2`, `random-due`, `count`, `no-checkins`, `dashboards` | check-home: 05 §5.8; check-you: 05 §5.14, 04 §5.13; the artboard and `dashboards` fixtures of 06 §5.0; 02 §5.21; 04 §5.4: `CheckinFlowTests` |
+| `preview-london-2026-10-18T2040.json` | Europe/London | 20:40 | `evening:2`, `evening:3` | check-home: 05 §5.8; 04 §5.4: `CheckinFlowTests` |
+| `preview-london-2026-10-18T2114.json` | Europe/London | 21:14 | `evening:done` | check-home: 05 §5.8 (D1b); 04 §5.4: `CheckinFlowTests` |
 | `preview-space-london-2026-10-18T2020.json` | Europe/London | 20:20 | (none) `{ zone, built, space }`, `space` being `buildSpaceFixture`'s whole answer | check-spaces: 06 §5.0 |
 
 A test that needs another variant or moment adds it to the list at the top
@@ -298,6 +298,39 @@ change on, with every rule right: Africa/Casablanca is +00 on 20 October
 | `js-checkin-santiago.json` | `states` and `streaks` as above, fewer, built with `TZ=America/Santiago` around 4 to 6 April and 5 to 7 September 2026, where the clocks change at midnight (it is skipped in September and repeated in April). | `CheckinModelTests`, `CheckinStreakTests` |
 | `js-checkin-queue.json` | `queueFor` and `progressFor` over one list of `trackers` (archived, connected, in a space, a counter, two that share a URI, the two spellings of é) and one table of `entries` (the decomposed é has none, so the port is asked for a key it holds only in the other spelling), with check-in tracker lists holding junk, occurrences of every shape, Later lists and days; `entries` is `none` or `empty` where the case was handed no table or `{}`. `asks`: `asksAgainAfterLogging` of each tracker. | `CheckinModelTests` |
 | `js-checkin-merge.json` | `checkinFlowMerge.js`. `merges`: `mergeOccurrenceValues(local, server, base)` of two devices' copies and the copy last seen, with lists that overlap, junk in them, timestamps of every form (and falsy values, `true`, `{}` and `[]`, none of which is a time), finish times added, changed and removed, and keys merged nothing: `r` is the merged value. `sames`: `sameOccurrence(a, b)`. | `CheckinFlowMergeTests` |
+
+## The check-in flow (`js-checkin-flow-*.json`)
+
+Written by `ios/Tools/trackerkit-data/checkin-flow.mjs` for 04 §5.4:
+`Util/Checkin/CheckinFlow.swift` against the web's own `checkinFlow.js`, in
+Europe/London and en-US (the date words in en-GB too, where a row names
+it). Each row is an input and what the JS made of it; `CheckinFlowTests`
+(in `CheckinFlowTests.swift`, the bench's vectors, and
+`CheckinFlowTests+JS.swift`, these rows) runs every row through
+`Util/Checkin/JSCheckinFlowFixture.swift`, which reads a larger run from a
+scratch folder when `TRACKERKIT_CHECKIN_FLOW_FIXTURES` names one
+(`checkin-flow.mjs` exports `build(load, fail, times, seed)`). A number is
+itself when it is a whole number JSON holds exactly, else the 16 hex digits
+of its bits; a moment is whole milliseconds; an entry a result names is its
+index in the list the case was handed, a record its rkey, and a tracker of
+the preview account its place in that account's list (a URI that is none,
+as it is). Date words are compared without commas, full stops and the kind
+of space. The exporter stops when `checkinFlow.js` exports a name it does
+not read.
+
+The occurrence files read the preview account out of the `preview-*.json`
+files above (`sources`: a file and a variant), as the bench reads it. The
+bench builds `evening:3` and `evening:done` at 20:20, the files at 20:40 and
+21:14; the exporter stops unless the two builds hold the same trackers,
+entries, records, check-ins and device state, so 04 §5.4's vectors hold for
+the files.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-checkin-flow-numbers.json` | A drawn pool of `trackers` (every substrate and input method, junk names, prompts, units, scales, ratings, presets, goals, vocabularies, categories, fields, steps) with their `entries` around 18 October 2026 (junk dates and values among them, some with no rkey), and fixed counters and amounts whose picks a draw seldom reaches. `statics`, per tracker: `cardKindFor`, `vocabularyOf`, `categoriesOf`, `ratingOptions`, `ratingWord` of nine values, `isWorkout`, `stepFor`, `weeklySumGoal`, `dailyTarget`, `countPicks`, `realValue` of each entry, `questionFor` and `noLabelFor` on seven days (and another kind), `footHintFor`. `days`, per tracker and probe day (one of them no day): `amountPicks`, `amountStart`, `weekSum` (and excluding the day, and the 17th), `cardMeta` for its kind and another, `runOfDays`, `weekSeries` with and without a `today` and `ratingWeekNote` of it, `lastNoteBefore` and `noteTitle`, `lastSessionBefore` (and excluding its first row), `dayEntry`, `gameSessionOn` (and excluding the last entry), `sessionRows` of the day's entries. `answers`: `answerReading` of each status over chosen entries, a previous session, a running clock, a day and today. | `CheckinFlowTests` |
+| `js-checkin-flow-words.json` | `dayWords`: `dayWord`, `sameAsTitle` and `noteTitle` of day texts (real days, the clock-change Sundays, impossible days, other shapes) beside six todays, in en-US and en-GB; `dates`: `weekdayName` and `longDate`; `queueTitles`; `hints`; `keys` (`keysLine`); `numberWords`; `summaryLines`; `periods` (`challengePeriodWords`); `races` (`raceRank` of boards of every shape) and `raceTitles`; `laterWords` and `streaks` (`streakWords`) of every schedule; `privacy` (`privacySentence` of lists of names and visibilities); `sessionTimes` (`sessionTimesFor` around midnights and the clock changes); `clockOnCard`; `clockSessions` (`clockSessionFor` of readable occurrences over drawn sessions); `details` (`rowDetail`); `sameRows`; `rowChanges`; `takesNote`, `CARD_KINDS` and `APPENDING_KINDS`. | `CheckinFlowTests` |
+| `js-checkin-flow-occurrences.json` | `sources`, the preview variants (`artboard`, `evening:2`, `random-due`, `count`, `no-checkins` at 20:20, `evening:3` at 20:40, `evening:done` at 21:14); `extra`, what each gets added (a game with matches, records and Later lists for the added check-ins, their devices) and the added check-ins (anytime with a game, a daily and a weekly count, two times a day, a live random one with junk among its trackers, games only, a paused one), which are asked on the `extraOn` sources only. `resolves`: `resolveOccurrence` of each check-in at forty moments around 17 to 20 October (a few with an account-wide pause till Monday 09:00): `[source, check-in, ms, paused, action, ...]`. `summaries`: `summaryOccurrence` of each id and an unknown one on four days. `claims`: `claimedOn` of each recent record's day, with and without `except`. | `CheckinFlowTests` |
+| `js-checkin-flow-sequences.json` | Over the same sources and `extra`: `sequences`, `sequenceFor` of each check-in with no record and with each of its recent records, on its day and another, with Later lists and either order; `occEntries`, `occurrenceEntries` of each recent record for each of its trackers; `answers`, `answerReading` of those (with `lastSessionBefore` for a workout, a running clock for a time card) for the tracker's status and one other. | `CheckinFlowTests` |
 
 ## Leveling, datasets and journals (`js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`)
 
@@ -1328,6 +1361,36 @@ run of the same exporter from a scratch folder when
 | `js-boards-dashboards.json` | `dashboard.js` in Europe/London, en-US. `constants`: the limits, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS` and `chartKinds(current)`; `emptyName`: `boardName(null)`. `boards`: 40 drawn board lists (titles blank, padded, in other cases, the default board's, two spellings of é; created at the same moment or not at all; archived), each with `liveBoards` (places), `boardOptions`, `boardName`, `boardForKey` of every key and `boardNameError` of every name of `names` (200 and 201 characters and code points) for each self. `charts`: `boardCharts` over drawn widgets of this board, another and none, a list naming gone and repeated charts. `words`: `deleteBoardWords`. `moves`: `moveChart` and `placeChart`. `spans`: `phoneSpans`. `geometry`: `lineGoalTop`, `barGoalTop` over grids, and `heatmapColumns` of drawn cells. | `DashboardTests` |
 | `js-boards-rates.json` | `dashboard.js` in Europe/London, en-US, over 70 drawn trackers of every substrate with every kind of goal (streaks of each cadence, reaches latest, summed, averaged, narrowed to a period or not, limits, ranges, a type that is none, `{}`), in a space or not, archived or not. `sheet`: `chartPickList` and `archivedChartable`; their answers for no tracker; and for each tracker `chartRefusal` on four boards, `ratePeriod`, `statOptions`, `defaultDraft`, `sourceOptions` and `leadStat` for eight types and eight configs (a row a type, the stats space-separated). `rates`: `goalRate`, `rateFigure` and `hasGoalLine` over drawn entries at the moments. `drafts`: `draftFromWidget` of a drawn widget (unknown types, periods, reductions and stats among them), an edit of it, `draftFields` of both with the clock pinned at `now`, and `saved`: the drawn widget's record with each spread over it as `trackerStore.updateWidget` spreads it (a blank title takes the stored one off). | `DashboardTests` |
 | `js-boards-tiles.json` | `dashboard.js#widgetTile(widget, tracker, entries, now)` in Europe/London, en-US, with the clock pinned at `now`. `pool`: 60 drawn trackers (the first is none: a deleted tracker). `tiles`: 200 drawn widgets of every type, range, period, reduction, stat, goal line, dataset basis and field key (an unknown one of each included), each naming a tracker of the pool by its place (`t`), with drawn entries about `now`. A calendar's chart is written short: its column sizes, first and last keys, every cell's step, today's place, how many days are to come and the `[place, value]` of its days with a value. `preview`: `widgetTile` of every widget of `preview-london-2026-10-18T2020.json`'s `dashboards` variant (check-sharing's), at its moment, by the widget's URI. | `DashboardTests` |
+
+## The readers of 05 that read a project or an occurrence: tracker settings, the export, Let it go (`js-readers-late-*.json`)
+
+Written by `ios/Tools/trackerkit-data/readers-late.mjs` for unit 2i2:
+`Util/Forms/TrackerSettings.swift`, `Util/Export/ExportData.swift` and
+`Util/Home/HomeLetGo.swift`. Each row is an input and what the web's own
+function made of it, and a Swift suite runs every row. The inputs are the
+specs' vectors (05 §5.6, §5.11, §5.17), the check scripts' rows
+(check-tracker-form's goal periods, check-you's and check-timeprojgame's
+CSVs, check-home's sidebar case) and draws from a seeded generator, so the
+files are stable. The clock is pinned where the JS reads it (`goalPeriods`
+buckets on it; `configLine` and a project CSV judge a linked step's goal at
+it; the downloads stamp `exportedAt` with it). A record in a row is
+`{ substrate, uri, rkey, space?, value }` and an entry `{ rkey, value }`; a
+number is itself when whole, else the 16 hex digits of its bits. A record a
+whole document holds is drawn in the shape and key order the JS store holds
+(`{ substrate, uri, cid, rkey, space, value }`, `cid` null for none), so the
+JS's text and the port's are compared byte for byte. A drawn dataset goal
+never binds by a key that is none (the port binds nothing there, 00 C-52;
+TrackerSettingsTests pins that by hand). The
+suites read them through `Util/JSReadersLateFixture.swift`, which reads a
+larger run of the same exporter from a scratch folder when
+`TRACKERKIT_READERS_LATE_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-readers-late-settings.json` | `trackerSettings.js` in Europe/London, en-US: `plural` and `lockNote` of counts; `fieldTypeWord` and `fieldDetail` of drawn fields (every type, scales that are text, negative, `true` or past 6, vocabularies holding `null`); `rollupDetail` of drawn expressions over drawn fields (digits, `_`, a label that is `0`, a key there twice, `é`, labels holding `*` and `/`); `goalEquals` of every pair of 22 variants (`pairs`, by index into `variants`: the bench's, key order, a `null` value, two spellings of é) and of 120 drawn pairs; `goalPeriod` and `goalScaleOf` of drawn goals; `form`: check-tracker-form's five goal-period cases at a pinned today. | `TrackerSettingsTests` |
+| `js-readers-late-trackers.json` | `trackerSettings.js` over 110 drawn trackers of every substrate (and one this app does not know), their entries (dates a month lacks, `garbage`, none) and goals, at 16 moments (both of 2026's clock changes, month and year ends): `settingsSummary`, `firstEntryDay`, `visibilityWords`, `goalScaleOf`, `goalMeasure` (points, scale, unit and its `fmt` of nine samples), `goalPeriods` with `n` of 1 to 6 (bars, target, `fmt`, counts, period and its word, `current`), `categoryRows` and `configLine` (with a draft's substrate and method, and a project's linked steps resolved from `ctx`). | `TrackerSettingsTests` |
+| `js-readers-late-export.json` | `exportData.js` in Europe/London. `csv`: `trackerCsv` over 05 §5.11's five, check-you's game, cricket and number, check-timeprojgame's project with and without `ctx` (and with a `ctx` with no `now`, judged at the pinned clock), awkward cells (quotes, commas, line feeds, carriage returns, a list, an object, a `createdAt` that is no date, a number or `true`), a game whose rounds are no list, and 90 drawn trackers. `downloads`: the files `exportTrackerCsv` and `exportTrackerJson` hand `downloadFile` (a stand-in DOM), for 15 names `slug` turns into file names (`İstanbul`, the Kelvin sign, 70 letters, symbols only, `null`, a number). `documents`: what `exportAllJson` hands `downloadFile` for an empty state, the two running clocks of 05 §5.11, an optimistic follow (`cid: null`) and six drawn accounts (records in and out of a space, numbers like `1e21`, control characters). | `ExportDataTests` |
+| `js-readers-late-letgo.json` | `homeLetGo.js` in Europe/London. `keys`: `letGoKey`. `with`: `withLetGo(records, new Set(letGo), now)` over 100 drawn record lists (store records and bare values, finished or not, keys that do and do not name an occurrence: `01`, `1e0`, `0x1`, a day a month lacks, a key there twice) and moments (none, an Invalid Date), each record read back as `{ uri, rkey, value }`. `later`: `laterWithLetGo` asked of drawn days. `sidebar`: check-home's "let go: kept on this device" (the artboard variant, built 20:20 Sunday, read 09:00 Monday): the check-ins cut to the evening, the device settings, the records, the key of last night's catch-up, and `soonestCheckin` before and after `withLetGo`. | `HomeLetGoTests` |
 
 ## The store's pure load and leak logic (`js-store-pure-*.json`)
 

@@ -282,8 +282,9 @@ public enum BoardGroups {
         }
 
         // What the queue counts "to go" from: each URI's tracker once, as the
-        // queue's own map holds it, less those that fill themselves in.
-        let askable = byUri.values.filter { !Connections.logsItself($0, device: healthDevice?.trackers[$0.uri]) }
+        // queue's own map holds it. The queue leaves out those that fill
+        // themselves in, with this device's Apple Health state (00 C-8).
+        let askable = byUri.values
 
         var rated: [Rated] = []
         for (position, (id, checkin)) in list.enumerated() {
@@ -353,7 +354,8 @@ public enum BoardGroups {
             default:
                 let date = r.next?.date.flatMap { $0.isEmpty ? nil : $0 } ?? today
                 let progress = model.progressFor(r.checkin, occurrence: r.next?.record, trackers: askable,
-                                                 entriesByTracker: entriesByTracker, later: later(r.id, date), day: date)
+                                                 entriesByTracker: entriesByTracker, later: later(r.id, date), day: date,
+                                                 healthDevice: healthDevice)
                 toGo = progress.toGo
                 let when = whenWords(r.next, today: today, model: model)
                 meta = [when.isEmpty ? scheduleWords(r.checkin) : when, toGo != 0 ? "\(toGo) to go" : "Nothing left to ask"]
