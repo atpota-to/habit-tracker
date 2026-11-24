@@ -1477,6 +1477,18 @@ Things the research could not confirm without Xcode. Each spec's
     and two shared test doubles sat inside suite files. Two tracker URIs
     spelled two Unicode ways share one key in the entries map here, which
     the web keeps apart; no ASCII URI is affected, and it is written down.
+  - **2k** (K2.6). The boards: the Trackers list's groups (by check-in and
+    by folder) and the dashboards with their tiles. The reviews found one
+    major issue: editing a chart could not clear its name, because a
+    blank name was left out of the write, where the web's merge with
+    `title: undefined` removes it; the chart's fields are now a patch
+    that can remove a key, and a test clears "Run km" back to "Run". A
+    tile's goal rate copied its history again for every period it judged;
+    it now grows one list, though at 3,000 daily entries it still takes
+    about 0.45 s in a release build against the web's 67 ms, since the
+    goal engine reads every entry on each call. A tracker Apple Health
+    fills in is listed in its check-in's group but not counted as still
+    to ask (C-8).
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
