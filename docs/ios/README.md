@@ -600,7 +600,7 @@ units that do not wait for each other run side by side.
 - [ ] **2j2** (K2.5) the form: `TrackerForm`. After 2g, 2h2, 2i2 and 2j.
 - [x] **2k** (K2.6) 05 step 5, the boards: `BoardGroups`, `Dashboard`.
   After 2f and 2i.
-  Done 2026-11-24 on Linux: 2067 tests pass with no build warnings; the
+  Done 2026-11-24 on Linux: 2139 tests pass with no build warnings; the
   `BoardGroupsTests` and `DashboardTests` suites pass (the 1,095-day timing
   guard among them), no target repeats a file name and the generated files
   are current.
