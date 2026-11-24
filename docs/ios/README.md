@@ -765,9 +765,13 @@ wait for.
   known issues are the test doubles' own self-tests.
 - [ ] **3b** (K3.1) the `AuthSession` state machine over the
   `WebAuthenticator` protocol. After 3a.
-- [ ] **3c** (K3.1) the public hosts and the AppView client: `HostSettings`,
+- [x] **3c** (K3.1) the public hosts and the AppView client: `HostSettings`,
   `PublicAppView`, `IdentityResolver`, `PostgRESTQuery`, `AppViewClient`.
   After 3a.
+  Done 2026-11-24 on Linux: 1584 tests pass with no build warnings; the
+  identity and AppView suites passed, the `js-identity` and `js-postgrest`
+  fixtures are current, and the three known issues are 3a's test doubles'
+  own self-tests.
 - [ ] **3d** (K3.2) the services the store writes through: `TrackerService`
   with `ProjectWriteChain`, `ConnectionService`, `PostService`. After 3a,
   3c, 3h (the clock and ids) and 2e.
@@ -788,10 +792,13 @@ wait for.
   leaf-store suites (`SmallStoresTests` with its real-time suite,
   `SharingStoreTests`, `SpaceStoreTests`, `StoreEnvironmentTests`,
   `LogSinkTests`) passed and the `js-store-leaf-*` fixtures are current.
-- [ ] **3i** (K3.3) the outbox (op, queue, the JSONL log with replay and
+- [x] **3i** (K3.3) the outbox (op, queue, the JSONL log with replay and
   compaction), the load journal, the snapshot's coding and `SnapshotCache`,
   `retryable`, the slice maps, the rest of `StoreTypes`, and the two value
   types `StoreServices` names from `PostService`. After 2w.
+  Done 2026-11-24 on Linux: 1603 tests pass with no build warnings; the
+  outbox, log, load-journal, retryable, snapshot and store-type suites
+  pass with no known issue and the generated files are current.
 - [ ] **3j** (K3.3) the pure load and leak logic (`LeakRule`,
   `LocalOverlay`, `ClockResolution`, `SpaceMerge`, `AutoEntryDiff`) and the
   device stores that read Phase 2 types: `CheckinDeviceStore`,
@@ -1332,6 +1339,27 @@ Things the research could not confirm without Xcode. Each spec's
     the same answers). The queue still asks a tracker that Apple Health
     fills in, because `logsItself` landed after 2f began: its one call is
     marked for K2.10b, which switches it.
+  - **3c** (K3.1). The public hosts and the AppView client: the host
+    overrides, the public AppView, the identity resolver and the PostgREST
+    query builder, compared against the JS and the installed
+    `postgrest-js`. The reviews found three things. A DID document whose
+    `service` was not a list read as "missing" where the web reads
+    "failed". The PLC directory's list answers came back as an empty
+    object. And a page nested past 64 levels became an error, though the
+    web reads it. Now an unreadable document fails as the web's does,
+    the directory's answer comes back as sent, and a deep page keeps the
+    rows within the limit and leaves out the rest. Larger runs, not
+    committed, agreed on 3,646 identity cases and 6,449 queries.
+  - **3i** (K3.3). The outbox with its JSONL log, the load journal, the
+    snapshot's coding and its cache. The reviews found that a batch of
+    writes torn mid-append could come back part-queued after a relaunch,
+    where IndexedDB's `addOps` is all or nothing: a batch is now one log
+    line, replayed whole or not at all (a cut at each of 631 byte offsets
+    was tried). A failed backup-exclusion mark had lost that snapshot write
+    and was never tried again; the mark is now its own step, retried on
+    the next launch. And two DIDs that differ only by canonical
+    equivalence had shared one cache entry: entries are keyed by the
+    DID's bytes now, as the file names are.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its

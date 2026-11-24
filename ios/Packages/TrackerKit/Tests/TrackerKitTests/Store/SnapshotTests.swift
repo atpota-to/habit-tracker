@@ -1,13 +1,12 @@
 import Foundation
 import Testing
-import TrackerKit
+@testable import TrackerKit
 
-/// The snapshot's value types (02 §3.2, §3.6), which unit 2w declared ahead
-/// of the store: `StoreSnapshot` as a plain value, the running clock it
-/// holds, and the two small enums of `StoreTypes.swift`. 02 gives no case
-/// for any of them alone; these hold each to the JS's own spelling.
-///
-/// K3.3 adds 02 §5.21's cases with the snapshot's `Codable` pair.
+/// The store's snapshot (02 §3.2, §3.6, §5.21): `StoreSnapshot` as a value
+/// (unit 2w), its reader and writer and the paint (unit 3i, in
+/// `SnapshotTests+Coding.swift`), the running clock it holds, and the two
+/// small enums of `StoreTypes.swift`. `SnapshotCache`, the file, is
+/// `SnapshotTests.Cache` (`SnapshotTests+Cache.swift`).
 @Suite struct SnapshotTests {
     // MARK: StoreSnapshot
 
