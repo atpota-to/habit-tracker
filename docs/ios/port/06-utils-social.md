@@ -2558,6 +2558,10 @@ daysElapsed = min(totalDays, max(1, floor((now - start) / DAY) + 1))
 daysLeft    = max(0, jsRound((end - now) / DAY))
 ```
 
+- `Number(status?.current)` and `Number(status?.target)`: no status is NaN; a
+  status's `current` or `target` that is nil is JS `null`, so 0 (every status
+  `GoalEngine` and `Challenge.progress` answer writes its figures that way,
+  goals.js#shape); a caller holding `undefined` or a string passes `.nan`.
 - `heroReading(status, fmt = formatNum)`: `cur`, `tgt` finite and `tgt > 0` →
   `{ big: `${fmt(cur)} of ${fmt(tgt)}`, unit: status.unit || '', paired: true }`;
   cur finite → `{ big: fmt(cur), unit, paired: false }`; else `{ big: nil, unit: '', paired: false }`.
@@ -2719,7 +2723,7 @@ subfolder of its source file (00 §4.6).
 | `Util/Social/Groups/Groups.swift` | `groups.js` (words, window, rule, colour, ranks, standing) | `Groups`, `WindowDays`, `Phase`, `RankOrder`, `RankedRow`, `Standing`, `BoardMeasure`, `GroupChoice`, `RowLine` |
 | `Util/Social/Groups/GroupsJoin.swift` | `groups.js` (joining) | `JoinModel`, `JoinOption`, `JoinCheckin`, `ActionMain` |
 | `Util/Social/Groups/GroupsDraft.swift` | `groups.js` (starting one) | `ScratchKind`, `ChallengeDraft`, `DraftMetric`, `WinOption`, `DraftProblem`, `DraftStep`, `TakePart`, `ChallengeFields` |
-| `Util/Social/Groups/GroupsNotes.swift` | `groupsNotes.js` | `GroupsNotes`, `ChallengeNote`, `NoteInput` |
+| `Util/Social/Groups/GroupsNotes.swift` | `groupsNotes.js` | `GroupsNotes`, `ChallengeNote`, `ChallengeNoteInput` |
 | `Util/Social/Spaces/SpacesView.swift` | `spacesView.js` | `SpacesView`, `SpaceGateInput`, `SpaceGate`, `RecheckWords`, `GroupDraft`, `CleanGroupDraft`, `NewGroupProblem`, `FailedCreate`, `DeleteGroupWords`, `GroupBoardRow`, `RemoteSpaceReason` |
 | `Util/Social/Spaces/SpacesCreate.swift` | `spacesCreate.js` | `GroupPlan`, `GroupStepOps`, `GroupStepsResult`, `GroupStepFailure`, `SpacesCreate.runGroupSteps` |
 | `Util/Social/Engagement.swift` | `engagement.js` | `extension Engagement` (the 01-model enum), `Relationship` (03-services), `LikeCount` |
@@ -3095,11 +3099,12 @@ public enum Challenge {
     public static let templateKeys = ChallengeTemplate.templateKeys
     public static let substrates: [Substrate] = [.number, .time, .list, .dataset, .project]     // CHALLENGE_SUBSTRATES
     public static func rankDescriptor(_ v: ChallengeValue?) -> String
-    public static func lifecycle(_ v: ChallengeValue?, now: Date) -> ChallengeLifecycle           // instants (fact 5)
+    public static func lifecycle(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> ChallengeLifecycle   // instants (fact 5); cal reads a datetime with no offset
     /// challengeProgressFor: the goal engine is injected (04's GoalEngine).
     public static func progress(_ v: ChallengeValue?, tracker: TrackerRef?, entries: [EntryRef], now: Date,
                                 engine: GoalEngine) -> GoalStatus?
     public static func rankParticipants<T>(_ rows: [T], progress: (T) -> Double?) -> [T]
+    public static func rankParticipants(_ rows: [ParticipantRow]) -> [ParticipantRow]
     public static func templateFromTracker(_ t: TrackerRef?) -> JSONObject
     public static func templateFromDraft(_ draft: TrackerDraft, buildFields: (TrackerDraft) -> JSONObject?) -> JSONObject
     public static func buildTemplate(tracker: TrackerRef? = nil, challenge: ChallengeRef? = nil, draft: TrackerDraft? = nil,
@@ -3162,11 +3167,11 @@ public enum ChallengeReadings {
     public static func clamp01(_ n: Double) -> Double
     public static func fmtDate(_ iso: String?, withYear: Bool = false, words: DateWords) -> String
     public static func windowText(_ v: ChallengeValue?, withYear: Bool = false, words: DateWords) -> String
-    public static func challengeWindow(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> ChallengeWindow
+    public static func challengeWindow(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> ChallengeWindow
     public static func heroReading(_ s: GoalStatus?, fmt: (Double) -> String) -> HeroReading
     public static func readingText(_ s: GoalStatus?, fmt: (Double) -> String) -> String
     public static func paceLine(_ s: GoalStatus?, lifecycle: ChallengeLifecycle, window: ChallengeWindow?, fmt: (Double) -> String) -> String?
-    public static func valueFormatter(substrate: String?, status: GoalStatus?, locale: Locale = .current) -> (Double) -> String
+    public static func valueFormatter(substrate: String?, status: GoalStatus?, locale: Locale) -> (Double) -> String
     public static func challengeCount(total: Int, active: Int, joined: Int) -> String
     public static func whenText(_ lifecycle: ChallengeLifecycle, _ w: ChallengeWindow?) -> String?
 }
@@ -3312,11 +3317,11 @@ public extension Groups {
 }
 
 // Util/Social/Groups/GroupsNotes.swift
-public struct NoteInput: Sendable, Hashable { public var uri: String?; public var did: String?; public var text: String?; public var createdAt: String? }
+public struct ChallengeNoteInput: Sendable, Hashable { public var uri: String?; public var did: String?; public var text: String?; public var createdAt: String? }   // 00 §5: 10's NoteInput is the view
 public struct ChallengeNote: Sendable, Hashable, Identifiable { public var id: String; public var uri: String?; public var did: String?; public var text: String; public var createdAt: String; public var mine: Bool }
 public enum GroupsNotes {
     public static let noteMax = 1500
-    public static func mergeNotes(read: [NoteInput], kept: [NoteInput], myDid: String?) -> [ChallengeNote]
+    public static func mergeNotes(read: [ChallengeNoteInput], kept: [ChallengeNoteInput], myDid: String?) -> [ChallengeNote]
     public static func noteAuthor(_ note: ChallengeNote?, displayName: String?, handle: String?, space: Bool = false) -> String
     public static func notesPrivacy(visibility: String?, space: Bool = false) -> String
 }
@@ -5177,3 +5182,7 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - 2026-11-24, §2.2, §3.3 and §6 item 12 (unit 2g fixer round 1): `FeedItem` gains `valueIsNull` (the row held `value: null`; `value` is nil), set wherever a constructor copies a stored value (`init(row:)`, `buildFeed`, `forEntry`, `fromRecords`, `mine`) and written back as `null` by `row` and `entries(from:)`. `entriesFromItems` copies `it.value`, so an AppView row of an entry indexed with no value gave an entry with `value: null`, which `TrackerPage.realOf` reads as 0 (a range of 0 to 5 is kept, Node: `keptOnDate` true), where the port's missing value read as none (false). A `createdAt: null` is still left out (§6 item 12). 03's `FeedService.enrichEntries` sets the pair through `setValue(json:)` (internal) or `init(row:)`.
 - 2026-11-24, §2.2 (unit 2g fixer round 1): `runningItem`'s seconds are `jsMathMax(0, jsRound(...))`, not `max(0, ...)`: with a start up to half a second ahead of `now` (another device's clock running ahead) `jsRound` gives -0, which Swift's `max(0, -0)` returns and `Math.max` turns to +0.
 - 2026-11-24, the dependency list and verification note 3 (unit 2j): 05's field builder is `Drafts.buildFields(_:now:cal:newId:) -> JSONObject` as built (00 §5, §3.8: `cal` reads a project's `targetDate` as local midnight, `newId` names a row with no id), so the injected `buildFields` closure of `Challenge.templateFromDraft` and `buildTemplate` is `{ Drafts.buildFields($0, now: now, cal: cal, newId: ids.tid) }`.
+- 2026-11-24, §3.6 (unit 2l builder 1): `Challenge.lifecycle` takes `cal:`. `new Date(x)` of a datetime with no offset is local time, so §5.15's `{end 2026-10-18T23:59:59}` is active at 20:12 only when read in London; the sketch had no zone to read it in. `ChallengeReadings.challengeWindow` and `valueFormatter` take `cal:` and `locale:` with no default (00 C-31). `rankParticipants` gains an overload over `ParticipantRow` (its status's progress).
+- 2026-11-24, §3.1 and §3.7 (unit 2l builder 1): the notes' input is `ChallengeNoteInput`, as 00 §5 renames 06's `NoteInput` (10's `NoteInput` is the view); `mergeNotes` takes it.
+- 2026-11-24, §2.25 (unit 2l builder 1): says how `Number(status.current)` reads a Swift status: no status is NaN, a nil `current` or `target` is JS `null` (0), as every status the goal engine and `challengeProgressFor` answer holds them; a caller holding `undefined` or a string passes `.nan`. The JS readings of `{ current: null }` and of `{}` differ (`"0"` and nothing), and the section did not say which a nil was.
+- 2026-11-24, §2.23 (unit 2l builder 1): where the port is narrower than the JS, on purpose: `metric` reads a `unit` as its text, a `rating` only when it is an object and `fields` and `rollups` only when they are lists (§3.6's types), and its numeric keys are the string keys of the numeric columns (as `Drafts` hands the dataset serializer its own); `goalAggregation` answers nil for an aggregation this app does not know, while `compatibleTrackers` compares the raw value as the JS does (`median` against `sum`); a `milestones`, `fields` or `rollups` that is no list is an empty one, and a step that is no object is not done, where the JS throws. `carriesBound` hands the rollup parser a non-string template key as `""`, which matches no name, as `includes` of `undefined` matches none. `lifecycle` reads a bound through `JSDate.parse` (01 §3.6), which refuses a day its month lacks (`2026-02-30`) where V8 rolls it on; `challengeWindow`'s local noon goes through `JSCalendar.parseLocal`, which rolls it as V8 does. `js-challenges-*.json` compare every row with these applied to the JS's answer.
