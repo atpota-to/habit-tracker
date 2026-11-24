@@ -502,6 +502,84 @@ fail, times })`; with `times: 20` (each file in a process whose `TZ` is the
 file's) the suites make about 143,000 comparisons. Nothing of it is
 committed.
 
+## A project's steps, links and drafts (`js-project-steps-*.json`)
+
+Written by `ios/Tools/trackerkit-data/project-steps.mjs` for
+`Util/Project/ProjectSteps.swift` (04 §2.18.2, §5.17): each row is an input
+and what the web's own `projectSteps.js` made of it, and `ProjectStepsTests`
+runs every row. The inputs are check-timeprojgame's records, lists of
+awkward values and draws from a seeded generator, so the files are stable;
+they change only when `projectSteps.js`, `project.js`, `trackerPage.js`,
+`goalText.js`, `pace.js`, `goals.js`, `dates.js`, `trackerDraft.js`,
+`spaceUri.js` or `constants/kinds.js` does. The exporter stops when
+`projectSteps.js` exports a name it does not read, or changes its limits.
+`stepsModel` without a `ctx.now` and `paceLine`'s `projectProgress` read the
+JS's own clock, so each case runs with the clock pinned to its moment, which
+the Swift takes as `now`. London, en-US.
+
+Trackers are in the persisted form, entries `{ rkey, value }`, moments whole
+milliseconds since 1970. Left out, as the Swift is narrower there on
+purpose: a `null` step and a `milestones` that is truthy and no list (the JS
+throws), a stored date V8 reads in a form `JSDate.parse` does not and a
+number of milliseconds past the year 9999, a candidate name that is no
+string (the JS's sort throws), a draft row whose `id` or `title` is no
+string, and an edit's `dir` or `index` that is no whole number.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-project-steps-titles.json` | `clampStepTitle` and `renameStep`'s clamp of 123 titles (04 §5.17's, the limits at 199, 200 and 201 clusters and at 400 bytes, CJK, emoji sequences, Khmer stacks, every kind of space, then drawn); the line `linkedLine` makes of 120 goal labels (`goalWords`: the slash and the streak rewritten, word boundaries, digits that are not ASCII, spaces that are not U+0020), not done and done. | `ProjectStepsTests` |
+| `js-project-steps-model.json` | `stepsModel`, `stepsMeta`, `finishByWords` and `paceLine` of 128 projects (check-timeprojgame's PROJECT and seven named, then drawn with steps of every kind and dates in every form, numbers and lists among them), at six moments, a third with a `ctx.now` of another, against a pool of 13 trackers with some left out and some entry lists not loaded. | `ProjectStepsTests` |
+| `js-project-steps-links.json` | `linkCandidates` of 46 pools (check-timeprojgame's first; then drawn trackers of every substrate, archived, with goals of every kind or none, in two spaces by field and by address) from a public project, the project itself, two spaces and an empty space, with `linkedTitle` of each candidate; `canLinkFrom` of 48 pairs. | `ProjectStepsTests` |
+| `js-project-steps-drafts.json` | 72 sequences of draft edits (check-timeprojgame's first, the 100-step cap, then 70 drawn: rows whose `done` is no bool, `doneAt` no string, `trackerUri` absent, `null`, empty or no string, keys the app does not know), 327 edits in all, with the draft and each row's `untitled` after every edit. | `ProjectStepsTests` |
+
+**A larger run.** The suite reads a fixture from the folder the environment
+variable `TRACKERKIT_PROJECT_STEPS_FIXTURES` names, when it is set and holds
+the file, and then prints how many comparisons each test made.
+`project-steps.mjs` exports `names` and `build(name, { load, fail, times
+})`; with `times: 20` (in a process whose `TZ` is Europe/London) the suite
+makes about 38,000 comparisons. Nothing of it is committed.
+
+## Feed items and their words (`js-feed-item-*.json`)
+
+Written by `ios/Tools/trackerkit-data/feed-item.mjs` for
+`Util/Social/Feed/FeedItem.swift` (06 §2.1, §2.2, §5.0, §5.7): each row is an
+input and what the web's own `feed.js` or `feedItem.js` made of it, and
+`FeedItemTests` runs every row. The inputs are check-social-models' account,
+lists of awkward values and draws from a seeded generator, so the files are
+stable; they change only when one of those modules, `scale.js`,
+`format.js`, `duration.js`, `spaceUri.js`, `game.js` or `constants/kinds.js`
+does. The exporter stops when either module exports a name it does not
+read. London; en-US except the de-DE file.
+
+An item is spelled key by key: its numbers as in the `js-analytics-*` files,
+its `tracker` and `entry` as their URIs. A text that held half of a surrogate
+pair (a cut inside a pair) is written without it, and its row says so in
+`lone`: the port leaves that half out (06 §6 item 3). Left out, as the Swift
+is narrower there on purpose (the list is at the top of the module): an
+entry with no `uri` and an empty `rkey`; a stored value an item hands on in
+a field the port types (a `date`, a `name` or a `color` that is no string, a
+`scale` that is no whole number, a `value` that is no number), whose
+readings `texts` holds; two items of different trackers with one
+`createdAt` where entriesByTracker's keys are not in the trackers' order
+(06 §6 item 7); a count that is no whole number. A discovery row whose
+`kind` is no substrate is in, marked: the JS hands the kind on, the port
+reads the record's `$type`, then the URI (06 §2.2).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-feed-item-accounts.json` | 23 accounts (check-social-models' at NOW_SOCIAL, then 22 drawn: 109 trackers of every substrate, visibility and placing in a space, twins sharing a URI, 148 entries with dates, stamps, own visibilities, imports, rkeys shared, fields, results and photos of every kind, projects' steps done and not): `buildFeed`, `myFeedItems` with seven option sets (the gate on and off, `totalOf` answering words, `''` and `null`, `from` and `to`), and `feedItemFor` of each tracker's first entry. | `FeedItemTests` |
+| `js-feed-item-texts.json` | 283 rows (06 §5.7's twelve, eleven at the edges: a cut inside a pair after a space at each length, texts exactly as long as the cut, a yes/no between 0 and 1, a row's `null` and 0 cells; then drawn with values and scales of every kind, words cut inside a surrogate pair, DIDs, stamps): `feedEntryText`, `feedDetailText`, `whoOf` three ways, `trackOf`, `clockOf`, `stampOf` of two stamps, `engagementWord`, `isTextPayload`, `isNotes`. | `FeedItemTests` |
+| `js-feed-item-texts-de.json` | `feedEntryText` of the same draws' 129 number rows, built with `LC_ALL=de_DE.UTF-8`. | `FeedItemTests` |
+| `js-feed-item-records.json` | `feedItemFromRecords` of 73 entries (06 §5.7's three, then drawn with trackers and profiles missing or partial and URIs of every form), `entriesFromItems` of 41 lists, `trackerFromRow` of 43 rows (9 whose kind is no substrate) and `runningItem` of 43 clocks. | `FeedItemTests` |
+
+**A larger run.** The suite reads a fixture from the folder the environment
+variable `TRACKERKIT_FEED_ITEM_FIXTURES` names, when it is set and holds the
+file, and then prints how many comparisons each test made. `feed-item.mjs`
+exports `names`, `localeOf` and `build(name, { load, fail, times })`; with
+`times: 20` (each file in a process whose `TZ` is Europe/London and whose
+`LC_ALL` is the file's) the suite makes about 280,000 comparisons. Nothing
+of it is committed.
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
