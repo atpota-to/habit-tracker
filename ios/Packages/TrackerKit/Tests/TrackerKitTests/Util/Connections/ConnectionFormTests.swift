@@ -121,6 +121,10 @@ import Testing
         let ids = Self.ids()
         let e = C.editableConnection(nil, newId: ids)
         #expect(e.metric == "count" && e.dateField == "createdAt" && e.filters.isEmpty)
+        // 05 §5.15's row as written: the JS answers exactly
+        // { collection: 'app.bsky.feed.post', metric: 'count', dateField: 'createdAt', filters: [] }.
+        let posts = C.editableConnection(ConnectionDraft(collection: "app.bsky.feed.post"), newId: ids)
+        #expect(posts == ConnectionDraft(collection: "app.bsky.feed.post", metric: "count", dateField: "createdAt", filters: []))
         #expect(C.editableConnection(Self.plays, newId: ids).dateField == "playedTime")
         let stored = ConnectionDraft(ConnectionConfig(raw: [
             "collection": "app.bsky.feed.post", "metric": "count",
