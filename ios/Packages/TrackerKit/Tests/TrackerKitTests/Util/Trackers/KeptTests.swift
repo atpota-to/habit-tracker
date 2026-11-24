@@ -301,6 +301,18 @@ import Testing
         #expect(days[6].text.hasSuffix("so far") && days[0].text.contains(" of "), "\(days.map(\.text))")
     }
 
+    /// A rating's average is rounded to a tenth (half up) before it is
+    /// printed: 1.15 is the double just under it, which `toFixed(1)` alone
+    /// would print `1.1`. Node: `Average 1.2` both times.
+    @Test func aRatingsAverageIsRoundedBeforeItIsPrinted() {
+        var w = DD1()
+        let fine = DD1.mk("number", "fine", ["name": "Fine", "inputMethod": "rating", "scale": 2, "rating": ["min": 1, "max": 5]])
+        let one = w.ents(fine, [(2, 115)])
+        let two = w.ents(fine, [(2, 110), (3, 120)])
+        #expect(Self.kept.weekSummary(fine, entries: one, window: w.window, now: w.now) == "Average 1.2")
+        #expect(Self.kept.weekSummary(fine, entries: two, window: w.window, now: w.now) == "Average 1.2")
+    }
+
     // MARK: - The web's answers: js-kept-page-kept-<zone>.json
 
     @Test(arguments: ["london", "santiago"])
