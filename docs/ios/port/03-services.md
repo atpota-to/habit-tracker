@@ -2478,54 +2478,49 @@ public actor IdentityResolver {                  // didResolver.js
 All are `Sendable` structs (no mutable state) except where an actor is named.
 
 ```swift
-// TrackerCollections.swift
-public enum TrackerNS { public static let ns = "to.atpota.tracker" }
-public enum TrackerCollections {
-  public static let number = "to.atpota.tracker.number"   // …every key of §2.8.1, one static let each
-  public static func collection(for s: Substrate) -> String
-  public static let substrates: [Substrate] = [.number, .time, .list, .dataset, .game, .project]
-}
-public func buildAtUri(did: String, collection: String, rkey: String) -> String
-public func todayLocalDate(_ date: Date = Date(), calendar: Calendar = .current) -> String
+// TrackerCollections.swift: removed (00 §4.1). trackerNS, TrackerCollection.<case>.nsid, substrate.collection.nsid
+// and Substrate.order are Model/Collections.swift's; buildAtUri is Util/AtURI.swift's; todayLocalDate(d) is cal.dayKey(d).
 
-// TrackerService.swift
+// TrackerService.swift (as built by unit 3d, 00 §5's renames applied)
 public struct TrackerService: Sendable {
-  public init(agent: any RepoAgent, ids: any IDSource, clock: any StoreClock)
-  public func createTracker(did: String, substrate: Substrate, fields: JSONObject) async throws -> RepoRecord
-  public func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord]
-  public func loadAllTrackers(did: String, onError: (@Sendable (Substrate, Error) -> [RepoRecord])? = nil) async -> [RepoRecord]
-  public func loadFolders(did: String) async throws -> [RepoRecord]
-  public func loadOwnCollection(did: String, collection: String) async throws -> [RepoRecord]   // unsorted
-  public func loadChallenges(did: String) async throws -> [RepoRecord]       // + participations, follows, likes, blocks,
-  public func loadParticipations(did: String) async throws -> [RepoRecord]   //   dashboards, widgets: byNewest
+  public init(agent: any RepoAgent, ids: any IDSource, clock: any StoreClock)       // project writes wait in ProjectWriteChain.shared
+  init(agent: any RepoAgent, ids: any IDSource, clock: any StoreClock, projectWrites: ProjectWriteChain)   // a test's own chain
+  public static let bskyProfileCollection = "app.bsky.actor.profile"
+  public func createTracker(did: String, substrate: Substrate, fields: JSONObject = [:]) async throws -> RepoRecord
+  public func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord]                      // loadTrackersOfKind: unsorted
+  public func loadAllTrackers(did: String, onError: (@Sendable (Substrate, any Error) -> [RepoRecord])? = nil) async -> [RepoRecord]
+  public func updateTracker(did: String, substrate: Substrate, rkey: String, patch: RecordPatch = RecordPatch()) async throws -> RepoRecord
+  public func deleteTracker(did: String, substrate: Substrate, rkey: String) async throws
+  public func loadOwnCollection(did: String, collection: TrackerCollection) async throws -> [RepoRecord]        // unsorted (C-6)
+  public func loadFolders(did: String) async throws -> [RepoRecord]          // + challenges, participations, follows, likes,
+  public func loadChallenges(did: String) async throws -> [RepoRecord]       //   blocks, dashboards, widgets: byNewest
+  public func loadParticipations(did: String) async throws -> [RepoRecord]
   public func loadFollows(did: String) async throws -> [RepoRecord]
   public func loadLikes(did: String) async throws -> [RepoRecord]
   public func loadBlocks(did: String) async throws -> [RepoRecord]
   public func loadDashboards(did: String) async throws -> [RepoRecord]
   public func loadDashboardWidgets(did: String) async throws -> [RepoRecord]
-  public func loadSingleton(did: String, collection: String) async throws -> RepoRecord?       // nil = absent
-  public func loadCheckinRecords(did: String) async throws -> [RepoRecord]                     // byOccurrence
-  public func loadBskyProfileRecord(did: String) async -> JSONObject?
-  public func updateTracker(did: String, substrate: Substrate, rkey: String, fields: JSONObject) async throws -> RepoRecord
-  public func deleteTracker(did: String, substrate: Substrate, rkey: String) async throws
-  public func logNumber(did: String, trackerUri: String, date: String, value: Int64, note: String?, visibility: String = "unlisted") async throws -> RepoRecord
+  public func loadCheckinRecords(did: String) async throws -> [RepoRecord]                                      // byOccurrence
+  public func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?            // nil = absent
+  public func loadPreferences(did: String) async throws -> RepoRecord?       // + loadCheckins, loadRunningTimer, loadProgress,
+  public func loadBskyProfileRecord(did: String) async -> JSONObject?        //   loadReferral, loadProfile: loadSingleton of each
+  public func logNumber(did: String, trackerUri: String, date: String, value: Int, note: String? = nil,
+                        visibility: TrackerVisibility = .unlisted) async throws -> RepoRecord
   public func appendEntry(did: String, trackerUri: String, substrate: Substrate, date: String, note: String? = nil, title: String? = nil,
-                          choice: String? = nil, fields: [JSONValue]? = nil, images: [JSONValue]? = nil, visibility: String = "unlisted") async throws -> RepoRecord
-  public func loadEntries(did: String, trackerUri: String) async throws -> [RepoRecord]
-  public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]]
+                          choice: String? = nil, fields: [FieldValue]? = nil, images: [EntryImage]? = nil,
+                          visibility: TrackerVisibility = .unlisted) async throws -> RepoRecord
+  public func loadEntries(did: String, trackerUri: String) async throws -> [RepoRecord]                         // byEntryTime
+  public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]]                          // keyed String(tracker)
   public func deleteEntry(did: String, rkey: String) async throws
   public func deleteEntryForDate(did: String, trackerUri: String, date: String) async throws
-  public func mutateProject(did: String, rkey: String, space: String? = nil, _ mutator: @escaping @Sendable (JSONObject) -> JSONObject?) async throws -> RepoRecord   // @escaping: it is captured by ProjectWriteChain.run
+  public func mutateProject(did: String, rkey: String, space: String? = nil,
+                            _ mutator: @escaping @Sendable (inout TrackerValue) -> Void) async throws -> RepoRecord   // C-29
   public func toggleMilestone(did: String, rkey: String, milestoneId: String, space: String? = nil) async throws -> RepoRecord
 }
-public enum TrackerSort {                                  // exported comparators (stable-sort helpers)
-  public static func byNewest(_ a: RepoRecord, _ b: RepoRecord) -> Bool
-  public static func byEntryTime(_ a: RepoRecord, _ b: RepoRecord) -> Bool
-  public static func byOccurrence(_ a: RepoRecord, _ b: RepoRecord) -> Bool
-  public static func stableSorted(_ xs: [RepoRecord], by less: (RepoRecord, RepoRecord) -> Bool) -> [RepoRecord]
-}
-public func stripLinkedDone(_ milestones: [JSONValue]) -> [JSONValue]
-public func projectPercent(_ project: JSONObject?, resolveDone: ((JSONObject) -> Bool?)? = nil) -> Double
+// The comparators are Model/RecordOrder.swift's free byNewest, byEntryTime, byOccurrence and Array.stableSorted(by:);
+// stripLinkedDone, toggledMilestones and projectPercent are RecordBuilders' (01 §4.15).
+
+// ProjectWriteChain.swift
 // ONE module-global chain (JS `_projectWriteChain`). An actor alone does NOT serialize:
 // it is re-entrant at every `await`, so a plain `func run(op) { try await op() }`
 // interleaves two runs (verified with swiftc 6.4.1: a-read, b-read, b-write, a-write).
@@ -2533,6 +2528,8 @@ public func projectPercent(_ project: JSONObject?, resolveDone: ((JSONObject) ->
 actor ProjectWriteChain {
   static let shared = ProjectWriteChain()
   private var tail: Task<Void, Never>? = nil
+  private let joined: (@Sendable () -> Void)?   // told when a run has joined, before it waits: how a test queues runs without a clock
+  init(joined: (@Sendable () -> Void)? = nil)
   func run<T: Sendable>(_ op: @escaping @Sendable () async throws -> T) async throws -> T {
     let previous = tail
     let task = Task { () async throws -> T in
@@ -2540,6 +2537,7 @@ actor ProjectWriteChain {
       return try await op()
     }
     tail = Task { _ = try? await task.value }
+    joined?()
     return try await task.value
   }
 }
@@ -3516,3 +3514,6 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-24, §3.4 (unit 3b, a coordinator ruling): `AuthSession.logout(discardClock:now:)` is handed the time for the 60 s window (`now`, whole milliseconds as `Date.now()`; TrackerKit reads no clock, 00 C-31) and pushes no toast, since `ToastCenter` is the store's: a refused sign-out answers `SignOutResult(ok: false, reason: "clock")` and the caller pushes the toast, whose words and time `SignOutResult.clockWarning` and `clockWarningTTL` (6000 ms) carry. `SignOutResult` is `Hashable` (a superset of `Equatable`). `init(client:web:kv:coordinator:)` is unchanged.
 - 2026-11-24, §3.4 (unit 3b, what the block left open, where the web loads a page and the app does not): `login(handle:)` first waits for `start()` (a handler of useAuth runs after ensureInit), clears `authError` as each attempt starts (each comes back to a new page on the web), and never throws: a failure before the callback sets `authError` to the `XRPCError`'s message, `WebAuthError.failed`'s words, `access_denied` for `.cancelled`, or `error` for anything else or no words (SignIn.jsx's `err?.message || 'error'`). Its callback is shown as a launch is (`completeSignIn` and the client's `authError`, `offline`, `needsSignIn` and `signInReason`, read in the same turn of the actor) and calls no `spacesNeedRefresh` (the fixer line below adds `signedInAgain`). `logout` settles the clock, then `client.signOut()`, then removes the hint and clears the state, `authError` included (the page the web reloads to has none), then `resetAfterSignOut()` (the fixer line below); a status the client yields while a sign-out runs is read and not mirrored, so a sign-out offline is no return online. `revalidate()` answers nothing: what it finds comes through `statusUpdates`. `connectivityRestored()` and `didBecomeActive()` start a check, not awaited, only while signed in and offline.
 - 2026-11-24, §3.4 `SignOutCoordinator`, `login`, `logout` (unit 3b fixer round 1): the web's sign-in comes back to a new page, which boots the account afresh; the app's boot runs once per account. Added `signedInAgain()`, which `login(handle:)` calls when its callback leaves the same account signed in as before it (compared by code units): the new page's initTrackers resyncs (the writes an ended session held drain) and its initSpaces probes again through the new grant, where the probe on the dead grant (a 401, no evidence) had left spaces not yet known to work `unsupported`; `StoreSignOut` runs `store.refresh()` and `spaces.refresh()` (02 §3.9). Another account, or one signed in from signed out, is the boot's. Each attempt that leaves for the backend also forgets a sign-out refused for the clock (`_clockWarnedAt` is the page's; a build with no backend throws before it leaves and keeps it): a refused sign-out, a sign-in, then one within 60 s was taken as the confirmation and lost the clock with no second warning (44 of 4,137 scenarios on seed 1000, 41 on seed 2000 in a review's comparison against useAuth.js; none after). `logout` removes the hint and clears the state right after `client.signOut()`, then calls `resetAfterSignOut()`, whose store and spaces resets run before its first suspension: the web resets, clears and only then awaits `settleDeviceSignOut()`, where the port cleared after the whole awaited clean-up, so the gate drew the boot screen over reset stores and a kill then kept `tracker-had-session`. `AuthSessionTests` holds the cases.
+- 2026-11-24, §3.8 `TrackerService`, `ProjectWriteChain` (unit 3d): the block shows what was built, with 00 §5's renames applied (`TrackerCollection` where it took a `String` collection, `patch: RecordPatch` for an update, `Int`, `TrackerVisibility`, `[FieldValue]` and `[EntryImage]`, the `(inout TrackerValue) -> Void` mutator of C-29); 03's `TrackerCollections`, `todayLocalDate`, `TrackerSort` and free `stripLinkedDone` / `projectPercent` are gone from it (00 §4.1, §5: `Model/Collections.swift`, `cal.dayKey`, `Model/RecordOrder.swift`, `RecordBuilders`). Added: the six named singleton loaders, which trackerService.js exports (`loadPreferences` … `loadProfile`); `bskyProfileCollection`; `createTracker`'s `fields = [:]` (the JS default); an internal init that takes the chain; and the chain's `joined` signal, told when a run has joined and before it waits, by which `TrackerServiceTests` queue a run behind a held one without a clock.
+- 2026-11-24, §2.8.1 (unit 3d): what the port does where the JS meets an answer it was not built for. `updateTracker` and `mutateProject` throw `URLError(.badServerResponse)` and write nothing for a getRecord answer with no `data` at all (the JS throws a TypeError reading `existing.data.value`; read as `{}`, the put would carry none of the stored record's keys), and `toggleMilestone` throws the same, writing nothing, for a stored `milestones` that is not a list and not falsy (`.map is not a function`). A singleton's `uri` is the built address where the answer had none (the JS leaves it undefined; `RepoRecord.uri` is always set, 00 §3.3). `loadEntriesByTracker` files an entry whose `tracker` is not text under `String(tracker)`, as a JS object key is. A space project's `uri` is the plain join where `buildSpaceRecordUri` answers null (a part empty). `mutateProject`'s space branch is built over `RepoAgent`'s `com.atproto.space.getRecord` and `putRecord`, as the JS calls `agent.com.atproto.space` (no spaceService.js). `js-services-repo.json` (`services-repo.mjs`) runs trackerService.js over a scripted agent; a run of 2,042 list loads, 722 six-substrate reads, 139 singleton reads, 39 writes and 1,606 project chains (3,226 runs, 16,426 calls; seed 1000, 40 times the draws) agrees call by call.
+- 2026-11-24, §3.5 `FakeRepoAgent` (unit 3d): `failNext` and `fail` take an optional `collection`, so one substrate's read among the six `loadAllTrackers` makes at once can be failed (§5.5's row); without it they match every call of the method, as before.
