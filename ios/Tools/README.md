@@ -85,6 +85,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/trackers-leaves.mjs` | `js-leaves-*.json`: what the web's `connection.js`, `trackers.js`, `folders.js`, `quicklog.js`, `guardrails.js`, `entryActions.js`, `youNotifications.js`, `firstRunProfile.js` (its pure half), `emojis.js` and `landingSample.js` answer: the leaves of 05 (05 §4.2 step 1). Connections and the landing's week in two time zones |
 | `trackerkit-data/trackers-catalogues.mjs` | `js-catalogues-*.json`: what the web's `constants/onboardingPresets.js`, `presetShape.js`, `emojiSearch.js`, `trackerGlyph.js` and `firstRunIdeas.js` answer: the catalogues of 05 (05 §4.2 step 2), with the trackers of the preview fixtures by the glyph each wears |
 | `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
+| `trackerkit-data/checkin.mjs` | `js-checkin-*.json`: what the web's `checkin.js` and `checkinFlowMerge.js` answer: the model's helpers, the slots, states, catch-up, hero and start of drawn check-ins, devices, records and moments, the streak, the queue and the occurrence merge; the states and streaks again in America/Santiago, where midnight is skipped and repeated |
 | `trackerkit-data/leveling-dataset.mjs` | `js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`: what the web's `leveling.js`, `levelText.js`, `dataset.js` and `journal.js` answer: the XP table, the level curve, the badges and `deriveLeveling` over drawn accounts and two whole ones; a dataset's schema as it is edited and stored, its rows as they are typed, printed and summed, and a week's volume in two time zones; a journal's order, days, names, photos and composer, the days in three time zones and two locales; the level words also in `de_DE`, and what a dataset prints in `en_GB` |
 | `trackerkit-data/games.mjs` | `js-games-*.json`: what the web's `cricket.js`, `game.js`, `gameScorecard.js` and `constants/gamePresets.js` answer: Cricket matches played turn by turn through legal and illegal throws; game trackers of every format, entry mode, result mode and scoring rule with matches played round by round, the record and head to head; the round form typed in and read back; `restoreRoundOps`; the game templates and `toDraftRoundFields`; and what of it prints a number again in `de_DE` |
 | `trackerkit-data/projects.mjs` | `js-projects-*.json`: what the web's `project.js`, `completions.js` and the two number voices of `readings.js` (`fmtReal`, `fmtShort`) answer: drawn projects' steps resolved against a pool of linked trackers (some left out, some not loaded), their order, progress, notes, warnings and span; raw step lists ordered; accounts whose entries change step by step, with each snapshot and the completions between; and the number voices in `en_US` and again in `de_DE` |
@@ -225,6 +226,21 @@ unit of `goalMeasure` are read beside the goal words, since `GoalText` ports
 them (04 §2.10.5). It exports its `builders`, each taking a `scale`, for a
 comparison too large to commit (`Fixtures/README.md`); the en-GB words are
 built with `LC_ALL=en_GB.UTF-8`.
+
+`checkin.mjs` stops when `checkin.js` or `checkinFlowMerge.js` exports a
+name it does not read, and on a timestamp only V8's older parser reads
+(`JSDate.parse` takes the ISO forms alone). It never reads the clock: every
+moment is a day and a clock in the file's zone, drawn near the boundaries
+the model has (a slot's time, the catch-up's noon, midnight, a started
+occurrence's hour of grace). It checks in the JS what a slot holds
+by construction (its check-in, kind and rkey) and leaves it out of the
+rows, and writes a record a slot holds as its place in the list the case
+was handed, since the JS hands back the very object. It keeps the two
+spellings of é out of the keys of one entries table, since a Swift
+dictionary takes them for one key. It exports
+`build(name, { load, fail, times, seed })` and `zoneOf(name)` for a
+comparison too large to commit (`JSCheckinFixture.swift` says how the suites
+read one); run each file's build with `TZ` set to its zone.
 
 `leveling-dataset.mjs` stops when `leveling.js`, `levelText.js`,
 `dataset.js` or `journal.js` exports a name it does not read, when `XP` has
