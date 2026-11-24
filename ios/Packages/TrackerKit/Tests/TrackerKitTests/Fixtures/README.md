@@ -1008,6 +1008,67 @@ as many queries and reads from seeds moved on by `seed` and writes nothing;
 a script outside the repository writes its answer as `js-postgrest.json`
 into a scratch folder.
 
+## The repo-side services: loads, singletons, writes, the project chain (`js-services-repo.json`)
+
+Written by `ios/Tools/trackerkit-data/services-repo.mjs` for
+`Services/TrackerService.swift` and `ProjectWriteChain.swift` (03 §2.8.1,
+§5.5, unit 3d): `services/trackerService.js` itself over an agent that
+answers from a script and keeps every call it is made, with the clock
+pinned. The record shapes its writers build are `js-model-builders.json`'s;
+this is what is around them: the calls, the paging, odd answers, which
+failures read as "no record", and the order the project chain runs its
+writes in. Lists first (03 §5.5's two pages, 01 §6.15's cases), then draws
+from a seeded generator. A TID a writer drew is written as a name of its
+own (`tid001`), which the test hands out in its place: a TID is the clock
+and a random clock id. Left out, and the exporter stops if one slips in:
+what the port reads as `AtprotoOutputs.swift` says where the JS throws or
+hands on a value no host sends (a listed row with no `uri`, a cursor that
+is not text, a getRecord value that is text or a list, a tracker URI that
+names a key every JS object has).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-services-repo.json` | `did`, `now`. A `script` maps `"<nsid> <collection>"` to the answers that pair gives in turn (`{ data }`, no `data` where the proxy sent none, or `{ error: { status, code, message } }`); a call is `{ nsid, params }`, the object the service handed the agent; a record is `{ uri, rkey, cid, substrate, space, value }` as the port holds it (`cid` only when it is text and not empty, `value` `{}` where there is none or one that is no object); `throws` is the error's `status`, `code` and `message`, or `{ type: true }` where the JS throws a TypeError reading the answer. `lists`: `loader` (`substrate`, `trackerUri` where it takes one), `script`, `calls`, and `result` (a list, or loadEntriesByTracker's lists by tracker) or `throws`. `all`: loadAllTrackers, `script`, `held` (null: no onError; else its answer by substrate), `calls`, `errored` (each onError call), `result`. `singletons`: `loader`, `script`, `calls`, `result` (null, `{ rkey, uri, cid, value }` with no `uri` where the JS has none, or loadBskyProfileRecord's value) or `throws`. `writes`: `call`, `args` (`fields` and `removed` for an update), `script`, `tids`, `calls`, `result` or `throws`. `projects`: `runs` (`rkey`, `space`, and `mutator` (a name: `none`, `returnNull`, `rename`, `tickAll`, `replace`, `oddSteps`, `dropSteps`, `stamp`) or `toggle`, a milestone id), started in one tick, `script`, `calls` in order, `results` (one per run). | `TrackerServiceTests` (`TrackerServiceTests+Differential.swift`) |
+
+**A larger run.** The suite reads the file from the folder
+`TRACKERKIT_SERVICES_REPO_FIXTURES` names, when it is set.
+`services-repo.mjs` exports `build({ load, atClock, fail, times, seed })`
+for it, which draws `times` as many loads, six-substrate reads and project
+chains from seeds moved on by `seed` and writes nothing; a script outside
+the repository writes its answer as `js-services-repo.json` into a scratch
+folder.
+
+## Foreign records and Bluesky posts (`js-services-post-*.json`)
+
+Written by `ios/Tools/trackerkit-data/services-post.mjs` for
+`Services/ConnectionService.swift` and `PostService.swift` (03 §2.8.3,
+§2.8.4, §5.7, §5.8, unit 3d): `services/connectionService.js` and
+`services/postService.js` themselves, over an agent that answers from a
+script and keeps every call it is made, and, for a post's card image, a
+`fetch` that answers from the row, with the clock pinned. Lists first
+(03 §5.7's page cap and sort, 03 §5.8's posts and scripts/check-sharing.mjs's
+challenge invite), then draws from a seeded generator. Each file keeps the
+key order the JS had: the sample's keys are part of the answer, and the
+suites read the files with `OrderedJSON.parse`. Left out, and the exporter
+stops if one slips in: a cursor or a collection that is not text, an image
+type with spaces at either end, a sample preview cut inside a surrogate
+pair (05 §2.0.1), and two keys of one object that are one Swift string
+(`é` composed and decomposed, which `JSONDecoder` refuses and
+`JSONValueTests` reads every committed file with; `ConnectionServiceTests`
+builds that case in memory).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-services-post-connection.json` | `did`. A `script` maps `"<nsid> <collection>"` to the answers that pair gives in turn (`{ data }` or `{ error: { status, code, message } }`); a call is `{ nsid, params }`; `throws` is the error's `status`, `code` and `message`, or `{ type: true }` where the JS throws a TypeError reading a page. `lists`: listForeignRecords, `collection` and `maxPages` (absent: undefined, the default), `script`, `calls`, `result` (`{ records, capped }`, a record the JS read as undefined written `null`) or `throws`. `collections`: listRepoCollections, `script`, `calls`, `result` (a list or `null`). `previews`: previewConnection, `connection` (absent: undefined), `scale`, `script`, `calls`, `result` (`{ records, entries: [{ date, value }], capped }`) or `throws`. `samples`: fetchSampleFields, `collection`, `script`, `calls`, `result` (`{ sample, fields: [{ path, preview, array? }], count? }`). | `ConnectionServiceTests` |
+| `js-services-post.json` | `did`, `now`. `posts`: sendComposedPost, `did` (absent: the file's), `args` (`message`, `mentions`, `embed`, `ogImageUrl`, `langs`), `image` (what fetching the OG image answers: `{ status, type, size }`, `{ throws: true }`, or `{ slow: true }`, no answer within the five seconds; absent: nothing was fetched), `script` (only the answers the calls took), `tids` (the TIDs drawn, by name), `fetched`, `calls` (an upload is `{ nsid: "uploadBlob", size, encoding }`), `result` (`{ uri, cid, rkey }`) or `throws`. `creates`: createBskyPost, `did`, `args` (`text`, `facets`, `embed`, `langs`), `script`, `tids`, `calls`, `result` or `throws`. | `PostServiceTests` |
+
+**A larger run.** The suites read both files from the folder
+`TRACKERKIT_SERVICES_POST_FIXTURES` names, when it is set.
+`services-post.mjs` exports `build({ load, atClock, fail, times, seed })`
+for it, which draws `times` as many reads and posts from seeds moved on by
+`seed` and writes nothing; a script outside the repository writes its
+`connection` and `post` as the two files into a scratch folder.
+
 ## The small stores, step by step (`js-store-leaf-*.json`)
 
 Written by `ios/Tools/trackerkit-data/store-leaf.mjs` for the leaf stores of
