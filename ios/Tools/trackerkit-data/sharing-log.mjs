@@ -272,6 +272,24 @@ function drawnRows(L, { times, seed, small }) {
       rows.push(row({ tracker: t.rkey, entries: key, valueScaled, now: now.toISOString(), result: L.logShareFigure(t, entries, row({ valueScaled, now })) }))
     }
   }
+  // A unit that is a list: truthy, printing as "", so the JS still writes
+  // its space ("8 ", "0  avg"). Not drawn, so the drawn rows keep their
+  // bytes.
+  const at = local(PREVIEW_BUILT)
+  entrySets.listUnit = [{ date: dayKey(at), value: 8 }, { date: dayKey(addDays(at, -1)), value: 3 }]
+  const listGoals = [undefined, { type: 'reach', aggregation: 'sum', targetValue: 50, period: 'week', scope: 'current' }, { type: 'reach', aggregation: 'sum' },
+    { type: 'reach', aggregation: 'mean', period: 'week', scope: 'current' }, { type: 'reach' }, { type: 'limit', targetValue: 30 }, { type: 'range', min: 1, max: 9 }]
+  for (const [n, unit] of [[], [''], [null], [[]]].entries()) {
+    for (const [g, goal] of listGoals.entries()) {
+      const t = { substrate: 'number', rkey: `u${n}g${g}`, value: row({ name: `List unit ${n}`, unit, goal }) }
+      trackers[t.rkey] = t
+      const entries = entrySets.listUnit.map((value, k) => ({ rkey: `listUnite${k}`, value }))
+      rows.push({ tracker: t.rkey, entries: 'listUnit', now: at.toISOString(), result: L.logShareFigure(t, entries, { now: at }) })
+      if (g === 0) rows.push({ tracker: t.rkey, entries: 'listUnit', valueScaled: 12, now: at.toISOString(), result: L.logShareFigure(t, entries, { valueScaled: 12, now: at }) })
+    }
+  }
+  if (!rows.some((x) => / $/.test(x.result.valueText))) throw new Error('no list-unit row writes its space')
+
   // No tracker at all.
   const now = local(PREVIEW_BUILT)
   rows.push({ tracker: null, now: now.toISOString(), result: L.logShareFigure(null, [], { now }) })

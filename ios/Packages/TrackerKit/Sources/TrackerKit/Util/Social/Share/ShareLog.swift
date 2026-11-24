@@ -55,18 +55,21 @@ public enum ShareLog {
     /// a number tracker it is read at the tracker's `scale`; for a time
     /// tracker it is seconds, and a streak goal still counts the streak.
     ///
-    /// `engine` and `metrics` are the caller's, made in `cal`'s zone: the
-    /// goal is read through `engine` (so a summed goal is the sum in its own
-    /// window), a streak through `metrics`, and a time tracker's today is
-    /// `cal`'s day key of `now`. `locale` writes the numbers (`formatNum`).
+    /// Everything is read in `cal`'s one zone, as the JS reads the
+    /// process's: the goal (through `GoalEngine`, so a summed goal is the
+    /// sum in its own window), a streak (through `Metrics`) and a time
+    /// tracker's today (`cal`'s day key of `now`). `locale` writes the
+    /// numbers (`formatNum`).
     ///
     /// Where this is narrower than the JS: a number entry's `value` that is
     /// not a JSON number counts as none in a streak, as everywhere in the
     /// metric pipeline (`EntryRef.dayValue`, 04 §6 question 6).
     public static func logShareFigure(_ t: TrackerRef?, entries: [EntryRef], valueScaled: Int? = nil, now: Date,
-                                      engine: GoalEngine, metrics: Metrics, locale: Locale, cal: JSCalendar) -> ShareFigure {
+                                      locale: Locale, cal: JSCalendar) -> ShareFigure {
         var out = ShareFigure()
         guard let t else { return out }
+        let engine = GoalEngine(cal: cal)
+        let metrics = Metrics(cal: cal)
         let v = t.value
         // kinds.js#goalOf; a goal that is no object has no `type`.
         let goal = v["goal"]?.objectValue
@@ -74,7 +77,9 @@ public enum ShareLog {
 
         switch t.substrate {
         case .number?:
-            let unit = jsTruthyText(v["unit"]) ?? ""
+            // `v.unit || ''`: nil exactly when the JS value is falsy. A truthy
+            // one that prints as "" (a list) still writes its space.
+            let unit = jsTruthyText(v["unit"])
             if let valueScaled {
                 // fromStored(valueScaled, v.scale || 0)
                 out.valueText = withUnit(fromStored(valueScaled, scale: Scale.clamp(v["scale"])), unit, locale)
@@ -87,7 +92,9 @@ public enum ShareLog {
             }
             let s = engine.deriveGoalStatus(t, entries: entries, now: now)
             guard !s.indeterminate, let current = s.current, current.isFinite else { return out }
-            // s.unit || unit
+            // s.unit || unit. The engine's unit is `v.unit || ''` printed (or
+            // a word of its own), so where it is "" the tracker's is read
+            // again, list or not.
             let u = s.unit.isEmpty ? unit : s.unit
             if jsStrictEquals(type, .string("reach")) {
                 // goal.aggregation || 'latest': anything but sum and mean reads as latest.
@@ -132,9 +139,10 @@ public enum ShareLog {
     }
 
     /// shareLog.js#withUnit: `formatNum(n)`, then the unit after a space
-    /// when there is one.
-    private static func withUnit(_ n: Double, _ unit: String, _ locale: Locale) -> String {
+    /// when there is one. `unit` is nil exactly when the JS's is falsy, so
+    /// a list's `""` keeps the space (`"8 "`).
+    private static func withUnit(_ n: Double, _ unit: String?, _ locale: Locale) -> String {
         let number = JSFormat.formatNum(n, locale: locale)
-        return unit.isEmpty ? number : number + " " + unit
+        return unit.map { number + " " + $0 } ?? number
     }
 }

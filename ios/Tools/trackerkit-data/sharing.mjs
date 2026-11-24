@@ -22,6 +22,10 @@
 // - a string the JS cut inside a surrogate pair (a list note's 140 units, a
 //   card's 300) is written without the lone half, and the row says so
 //   (`lone`): a Swift string cannot hold the half (06 §2.0.1);
+// - a challenge payload whose link holds an empty `title=` or `subtitle=`
+//   (a name or a description that is a list) is written without those
+//   pairs, and the row says so (`emptyPairs`, with the JS's `jsLink`): the
+//   port leaves them out on purpose (06 Build corrections);
 // - clampEvery's input is `{ number }` (whole, or the 16 hex digits of its
 //   bits, so NaN, an infinity, -0 and a fraction survive), `{ text }` (the
 //   Swift side reads it with `jsNumber`), or `{}` for none.
@@ -82,6 +86,25 @@ function dropLone(v) {
 }
 // The answer as a row holds it: `lone` when the JS's held a half pair.
 const answer = (r) => ({ lone: anyLone(r) || undefined, result: json(dropLone(r)) ?? null })
+
+// A challenge payload as the port writes it: og.js keeps a `title` or a
+// `subtitle` whose raw value is truthy and prints as "" (a list) as an
+// empty pair, which AppLinks leaves out (06 Build corrections, unit 2o
+// fixer round 1). The row says so (`emptyPairs`) and keeps the JS's link
+// as it was (`jsLink`).
+const EMPTY_PAIR = /^(title|subtitle)=$/
+function withoutEmptyPairs(url) {
+  const at = url.indexOf('?')
+  if (at < 0) return url
+  return url.slice(0, at + 1) + url.slice(at + 1).split('&').filter((part) => !EMPTY_PAIR.test(part)).join('&')
+}
+function emptyPairs(a) {
+  const p = a.result
+  if (!p || withoutEmptyPairs(p.link) === p.link) return a
+  const link = withoutEmptyPairs(p.link)
+  const embed = p.embed ? { ...p.embed, external: { ...p.embed.external, uri: withoutEmptyPairs(p.embed.external.uri) } } : p.embed
+  return { ...a, emptyPairs: true, jsLink: p.link, result: { ...p, link, embed, ogImageUrl: withoutEmptyPairs(p.ogImageUrl) } }
+}
 
 // Stops when a module exports a name this file does not read, so a new
 // function cannot go unported unnoticed.
@@ -322,10 +345,20 @@ function textRows(T_, fail, { times = 1, seed = 0 } = {}) {
   for (let i = 0; i < 20 * times; i++) {
     cip.push(row({ ...r.pick(CHALLENGES), mentions: r.chance(0.7) ? r.some(MENTION_POOL, 0, 4) : undefined, session: r.pick(SESSIONS), to: r.pick(TOS), origin: r.pick(ORIGINS) }))
   }
+  // A name, a description or a unit that is a list: truthy, printing as
+  // "" (another person's record can hold one). Not drawn from above, so
+  // the drawn rows keep their bytes.
+  const listy = [
+    CH('l1', { name: [] }), CH('l2', { name: [''], template: { unit: [null] } }), CH('l3', { name: 'Lists', description: [], template: { unit: [] } }),
+    CH('l4', { description: [''], goal: { type: 'streak' }, template: { unit: [] } }), CH('l5', { name: [[]], description: [] }),
+  ]
+  for (const [k, challenge] of listy.entries()) cip.push(k % 2 ? { challenge, origin: 'https://app.test' } : { challenge, session: { did: DID, handle: 'alex.test' } })
+  cip.push({ bare: true, challenge: { name: [], template: { unit: [] } } })
   out.challengeInvitePayload = cip.map(({ origin = '', ...args }) => {
     const { bare, ...jsArgs } = args
-    return row({ origin, args: refs(args), ...answer(atOrigin(origin, () => T_.challengeInvitePayload(jsArgs))) })
+    return row({ origin, args: refs(args), ...emptyPairs(answer(atOrigin(origin, () => T_.challengeInvitePayload(jsArgs)))) })
   })
+  if (!out.challengeInvitePayload.some((x) => x.emptyPairs)) fail('no challengeInvitePayload row writes an empty pair')
 
   const DASHBOARDS = [undefined, null, { uri: `at://${DID}/${NS}.dashboard/b1`, rkey: 'b1', value: { title: 'Weekly review' } },
     { uri: `${SPACE}/${DID}/${NS}.dashboard/b2`, rkey: 'b2', value: {} }, { uri: '', rkey: 'b3', space: SPACE, value: {} }, { uri: '', rkey: 'b4', value: {} }]
@@ -517,7 +550,7 @@ const FIXTURES = {
     if (T_.APP_NAME !== APP_NAME) fail('shareText.js re-exports an APP_NAME that is not constants/app.js\'s')
     return {
       about:
-        'shareText.js. Each list is named for its function; `args` is the object the function was handed (keys left out where the JS was given undefined), `result` its answer (null for null), `lone` that the JS answer held half a surrogate pair, left out of `result`. A payload row has `origin`, the page origin the link was built on ("" for none); a challenge row with `bare` handed the JS the challenge\'s value, not a record. A record is `{ "$ref": key }` into `records`, or written in place; it always has `uri` ("" for none) and `rkey`.',
+        'shareText.js. Each list is named for its function; `args` is the object the function was handed (keys left out where the JS was given undefined), `result` its answer (null for null), `lone` that the JS answer held half a surrogate pair, left out of `result`. A payload row has `origin`, the page origin the link was built on ("" for none); a challenge row with `bare` handed the JS the challenge\'s value, not a record; one with `emptyPairs` had a `title=` or `subtitle=` with nothing after it in its link and OG image, left out of `result` as the port leaves it out, and `jsLink` is the JS\'s link as it was. A record is `{ "$ref": key }` into `records`, or written in place; it always has `uri` ("" for none) and `rkey`.',
       constants: { APP_NAME, APP_TAGLINE, GROUPS_PATH: T_.GROUPS_PATH, BOARD_PATH: T_.BOARD_PATH, SUMMARY_ANSWER_MAX: T_.SUMMARY_ANSWER_MAX },
       ...textRows(T_, fail, more),
     }

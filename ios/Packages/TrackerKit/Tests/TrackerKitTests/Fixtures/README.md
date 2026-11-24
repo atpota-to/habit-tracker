@@ -1692,7 +1692,11 @@ written in place; it always has an `rkey`, and a `uri` of `""` stands for
 none. A string the JS cut inside a surrogate pair (a list note's 140 UTF-16
 units, a card's 300) is written without the lone half, and the row says so
 (`lone`; 06 §2.0.1). A payload row has `origin`, the page origin its links
-were built on (`""` for none, as `AppLinks(origin: nil)`). Each file's
+were built on (`""` for none, as `AppLinks(origin: nil)`). A challenge
+payload whose name or description is a list (truthy, printing as `""`) has
+its links written without the empty `title=` or `subtitle=` og.js writes,
+and the row says so (`emptyPairs`, with the JS's link as `jsLink`; 06
+Build corrections, unit 2o fixer round 1). Each file's
 `about` says what its rows hold. The suites read them through
 `Util/Social/Share/JSSharingFixture.swift`, which reads a larger run of the
 same exporter (`sharing.mjs#build`) from a scratch folder when
@@ -1700,7 +1704,7 @@ same exporter (`sharing.mjs#build`) from a scratch folder when
 
 | File | What it holds | Read by |
 |---|---|---|
-| `js-sharing-text.json` | `shareText.js`: `APP_NAME`, `APP_TAGLINE`, the paths and `SUMMARY_ANSWER_MAX`; `logPostText`, `logCardEmbed` and `accountabilityPost` (06 §5.17's tables, then drawn names, kinds, events, figures, notes, share configs, handles, refs and targets); the legacy `challengeInviteText` and `challengeCardEmbed`; `referralInviteText`, `inviteCardEmbed`, `widgetPostText`, `widgetCardEmbed`; `recordSharePath`, `challengeSharePath`, `profileSharePath`, `inSpace` and `shareableTracker` over awkward URIs, sessions and trackers; `cleanMentions`; `challengeInvitePayload` (records, bare values, spaces), `reportSharePayload`, `widgetSharePayload`, `shareableAnswer`, `fitPostLines`, `checkinSummaryPayload` (check-sharing's summaries, then drawn ones) and `referralInvitePayload`. | `ShareTextTests` |
+| `js-sharing-text.json` | `shareText.js`: `APP_NAME`, `APP_TAGLINE`, the paths and `SUMMARY_ANSWER_MAX`; `logPostText`, `logCardEmbed` and `accountabilityPost` (06 §5.17's tables, then drawn names, kinds, events, figures, notes, share configs, handles, refs and targets); the legacy `challengeInviteText` and `challengeCardEmbed`; `referralInviteText`, `inviteCardEmbed`, `widgetPostText`, `widgetCardEmbed`; `recordSharePath`, `challengeSharePath`, `profileSharePath`, `inSpace` and `shareableTracker` over awkward URIs, sessions and trackers; `cleanMentions`; `challengeInvitePayload` (records, bare values, spaces, a name, a description or a unit that is a list), `reportSharePayload`, `widgetSharePayload`, `shareableAnswer`, `fitPostLines`, `checkinSummaryPayload` (check-sharing's summaries, then drawn ones) and `referralInvitePayload`. | `ShareTextTests` |
 | `js-sharing-compose.json` | `shareCompose.js`: `bskyPostUrl` of each URI with each handle; `isComposable`, `namesSpace`, `postableMentions` (the indexes kept), `draftBudget`, `budgetWords`, `overWords`, `shortDid`, `mentionName`, `mentionWords`, `composeBlocker` (each payload and message, each state, then drawn), `blockerAnnouncement`, `offProfileName` (each tracker under six on-screen visibilities), `composerPrivacy`, `firstRunLine`, `notNowWords`, `autoShareWords`, `copiedWords` and `draftChanged`. | `ShareComposeTests` |
 | `js-sharing-triggers.json` | `shareTriggers.js`: `TRIGGERS` and `STREAK_MILESTONES_NOTE`; `triggersFor` of each substrate (an unknown one among them) under each goal; `triggerFor` under each stored trigger, then drawn; `clampEvery` of numbers (NaN, the infinities, -0, fractions, past 2^53), strings, booleans, null and none; `shareUnitWords`; `everyText`. | `ShareTriggersTests` |
 
@@ -1718,8 +1722,9 @@ check-sharing reads) or as null, and its entries as a key into
 `{ "preview": uri }` or nothing (`[]`); `now` is an instant. The rows are
 the preview account's trackers at six moments (with no entries, and with
 each of seven stored values), every reach aggregation in every window and
-every streak cadence over six weeks of entries, and drawn number, time and
-other trackers. A number entry's value is never a string (04 §6 question 6).
+every streak cadence over six weeks of entries, drawn number, time and
+other trackers, and number trackers whose unit is a list under each kind of
+goal (the JS still writes the space before it). A number entry's value is never a string (04 §6 question 6).
 They change when `shareLog.js` does, or `goals.js`, `metrics.js`,
 `analytics.js`, `duration.js`, `format.js#formatNum`, `scale.js` or the
 preview fixture.

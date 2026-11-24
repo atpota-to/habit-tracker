@@ -252,7 +252,7 @@ public enum ShareText {
     /// they called a league. Kept as the web keeps it; the payload below
     /// says challenge.
     public static func challengeInviteText(challengeName: String?, unit: String?, goalType: String?) -> String {
-        inviteMessage(noun: "league", name: challengeName, unit: unit, goalType: goalType)
+        inviteMessage(noun: "league", name: truthy(challengeName), unit: truthy(unit), goalType: goalType)
     }
 
     /// challengeCardEmbed: the legacy screens' card for a challenge
@@ -368,6 +368,13 @@ public enum ShareText {
     /// `challenge` is the record. The JS also takes a challenge's bare value;
     /// pass that as `value` with `challenge` nil. A bare value is read as the
     /// JS reads the object it is handed (its own `space` and `uri` keys).
+    ///
+    /// `name`, `description` and `template.unit` are tested as the JS tests
+    /// the raw value, once: a truthy one that prints as `""` (a list) is
+    /// written as it prints (`“”`, `the most .`). Narrower than the JS, on
+    /// purpose: such a `title` or `subtitle` writes no pair into the links,
+    /// where og.js writes an empty one (`AppLinks` drops `""` as it drops
+    /// nil); api/og.js and api/share.js read an empty one as none.
     public static func challengeInvitePayload(challenge: ChallengeRef?, value: ChallengeValue? = nil, mentions: [ComposeMention?] = [],
                                               session: ShareSession? = nil, to: String? = nil, links: AppLinks) -> SharePayload? {
         let v: JSONObject
@@ -533,12 +540,14 @@ public enum ShareText {
     }
 
     /// The invite's body: shareText.js#challengeInviteMessage (`challenge`)
-    /// and the legacy `challengeInviteText` (`league`).
+    /// and the legacy `challengeInviteText` (`league`). `name` and `unit`
+    /// are nil exactly when the JS value is falsy; any text, `""` too, is
+    /// written as it is.
     private static func inviteMessage(noun: String, name: String?, unit: String?, goalType: String?) -> String {
         let how = goalType == "streak" ? "the longest streak"
             : goalType == "limit" ? "staying under the cap"
-            : truthy(unit).map { "the most \($0)" } ?? "the top spot"
-        return "I started a \(noun) on \(appName): “\(truthy(name) ?? "a \(noun)")”. Come compete for \(how)."
+            : unit.map { "the most \($0)" } ?? "the top spot"
+        return "I started a \(noun) on \(appName): “\(name ?? "a \(noun)")”. Come compete for \(how)."
     }
 
     /// `/^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/` (with `[^/?#]+` for the last

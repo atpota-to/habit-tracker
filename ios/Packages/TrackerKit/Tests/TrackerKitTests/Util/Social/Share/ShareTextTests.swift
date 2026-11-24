@@ -232,6 +232,47 @@ import TrackerKit
         #expect(card.title == "League · [App name]" && card.description == "Join this league and track together on the AT Protocol.")
     }
 
+    /// shareText.js tests a challenge's `name`, `description` and
+    /// `template.unit` as raw values, once: a list is truthy and prints as
+    /// `""`. Answers from shareText.js. Its links also carry `title=` or
+    /// `subtitle=` for such a field, which the port leaves out (06 Build
+    /// corrections, unit 2o fixer round 1); the JS's link is in each comment.
+    @Test func aChallengeFieldThatIsAListIsWrittenAsItPrints() throws {
+        func payload(_ value: JSONObject) throws -> SharePayload {
+            let record = RepoRecord(uri: Self.ch, rkey: "c1", collection: TrackerCollection.challenge.nsid, value: value)
+            return try #require(ShareText.challengeInvitePayload(challenge: record, links: links))
+        }
+        let to = "to=%2Fprofile%2Fdid%3Aplc%3Amira%2Fto.atpota.tracker.challenge%2Fc1"
+        let list: JSONValue = .array([])
+
+        let named = try payload(["name": list])
+        #expect(named.message == "I started a challenge on [App name]: “”. Come compete for the top spot.")
+        #expect(named.embed?.title == " · [App name]")
+        #expect(named.embed?.description == "Join this challenge and track together on the AT Protocol.")
+        // JS: /s?kind=challenge&title=&subtitle=Track+together&to=…
+        #expect(named.link == "/s?kind=challenge&subtitle=Track+together&\(to)")
+        #expect(named.ogImageUrl == "/api/og?kind=challenge&subtitle=Track+together")
+        #expect(try payload(["name": .array([""])]).message == named.message)
+
+        let described = try payload(["description": list])
+        #expect(described.message == "I started a challenge on [App name]: “a challenge”. Come compete for the top spot.")
+        #expect(described.embed?.title == "Challenge · [App name]" && described.embed?.description == "")
+        // JS: /s?kind=challenge&title=Challenge&subtitle=&to=…
+        #expect(described.link == "/s?kind=challenge&title=Challenge&\(to)")
+
+        let unit = try payload(["template": ["unit": list]])
+        #expect(unit.message == "I started a challenge on [App name]: “a challenge”. Come compete for the most .")
+        #expect(unit.link == "/s?kind=challenge&title=Challenge&subtitle=Track+together&\(to)")
+        #expect(try payload(["name": .array([.null]), "template": ["unit": .array([""])]]).message
+            == "I started a challenge on [App name]: “”. Come compete for the most .")
+
+        // An empty string is falsy, in the payload and in the legacy words.
+        #expect(try payload(["name": "", "template": ["unit": ""]]).message
+            == "I started a challenge on [App name]: “a challenge”. Come compete for the top spot.")
+        #expect(ShareText.challengeInviteText(challengeName: "", unit: "", goalType: nil)
+            == "I started a league on [App name]: “a league”. Come compete for the top spot.")
+    }
+
     @Test func challengeInviteFromThePreviewAccountNeverForASpace() throws {
         let p = try preview()
         let autumn = try #require(p.snapshot.challenges?.first { $0.value["name"] == "Autumn kilometres" })
@@ -541,6 +582,7 @@ import TrackerKit
             let got = ShareText.cleanMentions(mentions).map { JSONValue.object(["did": .string($0.did), "handle": .string($0.handle)]) }
             check("cleanMentions", .array(got), row, key: "mentions")
         }
+        var emptyPairRows = 0
         for row in try list("challengeInvitePayload") {
             let a = try X.F.object(row["args"])
             let bare = a["bare"]?.boolValue ?? false
@@ -549,7 +591,17 @@ import TrackerKit
             let got = ShareText.challengeInvitePayload(challenge: challenge, value: value, mentions: (a["mentions"]?.arrayValue ?? []).map(X.mention),
                                                        session: X.session(a["session"]), to: X.string(a, "to"), links: linksOf(row))
             check("challengeInvitePayload", X.json(got), row)
+            // `emptyPairs`: the JS's link held `title=` or `subtitle=` with nothing after it, which the port leaves out
+            // (06 Build corrections, unit 2o fixer round 1). The rest of the JS's link is the port's.
+            if row["emptyPairs"]?.boolValue == true {
+                emptyPairRows += 1
+                let js = try #require(row["jsLink"]?.stringValue)
+                let parts = js.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+                let kept = parts.count == 2 ? parts[1].split(separator: "&").filter { $0 != "title=" && $0 != "subtitle=" } : []
+                rows.checkText(got?.link, "\(parts[0])?\(kept.joined(separator: "&"))", "challengeInvitePayload jsLink \(X.label(row))")
+            }
         }
+        #expect(emptyPairRows >= 5, "the rows with a list for a name or a description")
         for row in try list("reportSharePayload") {
             let a = try X.F.object(row["args"])
             let got = ShareText.reportSharePayload(title: X.string(a, "title"), widgetCount: a["widgetCount"]?.intValue ?? 0, session: X.session(a["session"]),

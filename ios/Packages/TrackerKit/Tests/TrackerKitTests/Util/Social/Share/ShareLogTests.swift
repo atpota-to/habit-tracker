@@ -21,10 +21,10 @@ import TrackerKit
         try JSBoardsFixture.preview("preview-london-2026-10-18T2020", variant: "dashboards")
     }
 
-    /// `logShareFigure` with the engine and metrics made in `cal`'s zone.
-    private func figure(_ t: TrackerRef?, _ entries: [EntryRef], valueScaled: Int? = nil, now: Date, locale: Locale? = nil) -> ShareFigure {
-        ShareLog.logShareFigure(t, entries: entries, valueScaled: valueScaled, now: now, engine: GoalEngine(cal: cal),
-                                metrics: Metrics(cal: cal), locale: locale ?? gb, cal: cal)
+    /// `logShareFigure` in `cal`'s zone (London unless one is handed in).
+    private func figure(_ t: TrackerRef?, _ entries: [EntryRef], valueScaled: Int? = nil, now: Date, locale: Locale? = nil,
+                        in zone: JSCalendar? = nil) -> ShareFigure {
+        ShareLog.logShareFigure(t, entries: entries, valueScaled: valueScaled, now: now, locale: locale ?? gb, cal: zone ?? cal)
     }
 
     private func goal(_ raw: JSONObject) -> Goal { Goal(raw: raw) }
@@ -161,6 +161,64 @@ import TrackerKit
         let three = [day(16, 600), day(17, 1200), day(18, 1800)]
         #expect(figure(timed, three, now: nowFriends) == ShareFigure(valueText: "30m", streak: 3))
         #expect(figure(timed, three, valueScaled: 7200, now: nowFriends) == ShareFigure(valueText: "2h", streak: 3))
+    }
+
+    /// The goal's window, the streak and a time tracker's today are all read
+    /// in the one zone handed in, as the JS reads the process's. At 23:30
+    /// UTC on 18 October it is the 19th in London and still the 18th in New
+    /// York (answers from shareLog.js run with TZ set to each).
+    @Test func everyReadingIsInTheOneZoneHandedIn() {
+        let london = cal
+        let newYork = JSCalendar(timeZone: TimeZone(identifier: "America/New_York") ?? .gmt)
+        let now = JSDate.parse("2026-10-18T23:30:00.000Z", cal: cal) ?? Date(timeIntervalSince1970: 0)
+        func entry(_ k: String, _ date: String, _ value: Int) -> EntryRef {
+            RepoRecord(uri: "at://did:plc:alex/to.atpota.tracker.entry/\(k)", rkey: k, collection: TrackerCollection.entry.nsid,
+                       value: ["date": .string(date), "value": .int(value)])
+        }
+        func tracker(_ substrate: String, _ rkey: String, _ value: JSONObject) -> TrackerRef {
+            RepoRecord(uri: "at://did:plc:alex/to.atpota.tracker.\(substrate)/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.\(substrate)", value: value)
+        }
+        let reading = tracker("time", "read", ["name": "Reading"])
+        let sessions = [entry("a", "2026-10-17", 600), entry("b", "2026-10-18", 2700), entry("c", "2026-10-19", 900)]
+        let steps = tracker("number", "steps", ["name": "Steps", "unit": "km", "scale": 1,
+                                                "goal": ["type": "reach", "aggregation": "sum", "targetValue": 100, "period": "day", "scope": "current"]])
+        let walked = [entry("d", "2026-10-18", 42), entry("e", "2026-10-19", 7)]
+        let stretch = tracker("number", "st", ["name": "Stretch", "goal": ["type": "streak"]])
+        let stretched = [entry("f", "2026-10-15", 1), entry("g", "2026-10-16", 1), entry("h", "2026-10-17", 1)]
+
+        #expect(figure(reading, sessions, now: now, in: london) == ShareFigure(valueText: "15m"))
+        #expect(figure(steps, walked, now: now, in: london) == ShareFigure(valueText: "0.7 of 10 km", period: "today"))
+        #expect(figure(stretch, stretched, now: now, in: london) == ShareFigure(streak: 0))
+
+        #expect(figure(reading, sessions, now: now, in: newYork) == ShareFigure(valueText: "45m"))
+        #expect(figure(steps, walked, now: now, in: newYork) == ShareFigure(valueText: "4.9 of 10 km", period: "today"))
+        #expect(figure(stretch, stretched, now: now, in: newYork) == ShareFigure(streak: 3))
+    }
+
+    /// shareLog.js reads `v.unit || ''` and writes `unit ? ' ' + unit : ''`,
+    /// so a unit that is a list (truthy, printing as `""`) still writes its
+    /// space. Answers from shareLog.js (London, en-GB, 19:20 UTC on 18
+    /// October 2026).
+    @Test func aUnitThatIsAListStillWritesItsSpace() {
+        let now = JSDate.parse("2026-10-18T19:20:00.000Z", cal: cal) ?? Date(timeIntervalSince1970: 0)
+        func water(_ extra: JSONObject) -> TrackerRef {
+            var value: JSONObject = ["name": "Water"]
+            for (k, v) in extra { value[k] = v }
+            return RepoRecord(uri: "at://did:plc:a/to.atpota.tracker.number/w", rkey: "w", collection: TrackerCollection.number.nsid, value: value)
+        }
+        let eight = [RepoRecord(uri: "at://did:plc:a/to.atpota.tracker.entry/x", rkey: "x", collection: TrackerCollection.entry.nsid,
+                                value: ["date": "2026-10-18", "value": 8])]
+        let list: JSONValue = .array([])
+        #expect(figure(water(["unit": list]), eight, now: now).valueText == "8 ")
+        #expect(figure(water(["unit": list]), eight, valueScaled: 8, now: now).valueText == "8 ")
+        #expect(figure(water(["unit": .array([.null])]), eight, now: now).valueText == "8 ")
+        #expect(figure(water(["unit": list, "goal": ["type": "reach", "aggregation": "mean", "targetValue": 5]]), [], now: now).valueText == "0  avg")
+        #expect(figure(water(["unit": .array([""]), "goal": ["type": "reach", "aggregation": "sum", "targetValue": 5, "period": "week", "scope": "current"]]),
+                       eight, now: now) == ShareFigure(valueText: "8 of 5 ", period: "this week"))
+        #expect(figure(water(["unit": list, "goal": ["type": "limit", "targetValue": 5]]), eight, now: now).valueText == "8 ")
+        // A falsy unit writes none.
+        #expect(figure(water(["unit": ""]), eight, now: now).valueText == "8")
+        #expect(figure(water(["unit": 0]), eight, now: now).valueText == "8")
     }
 
     @Test func noTrackerHasNoFigure() {
