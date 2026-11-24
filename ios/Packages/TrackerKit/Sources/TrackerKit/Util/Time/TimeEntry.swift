@@ -98,7 +98,7 @@ public struct TimeEntryForm: Sendable {
             guard i < s.count, (0x30...0x39).contains(s[i].value) else { return nil }
             return Int(s[i].value - 0x30)
         }
-        // After the hours, from `i`: \s* [:.h]? \s* (\d{2})? $ — the minutes
+        // After the hours, from `i`: \s* [:.h]? \s* (\d{2})? $, the minutes
         // (nil for none) when the rest matches.
         func rest(_ start: Int) -> Int?? {
             var i = start
