@@ -61,7 +61,8 @@ import Testing
 
     @Test func kindsArePlainWords() throws {
         #expect(TrackerForm.kinds.count == 9)
-        #expect(TrackerForm.kinds.map(\.id) + [TrackerForm.autoKind.id] == KindID.allCases)
+        // The web's kinds, then the app's own `health` (00 §3.14).
+        #expect(TrackerForm.kinds.map(\.id) + [TrackerForm.autoKind.id, .health] == KindID.allCases)
         let codeWords = ["substrate", "number", "dataset", "list", "toggle", "counter", "scorecard", "composer", "inputmethod"]
         for k in TrackerForm.kinds + [TrackerForm.autoKind] {
             // /\b(…)\b/i over "title sub": a whole word, in any case.
@@ -86,6 +87,45 @@ import Testing
         #expect(TrackerForm.kind(byId: "auto") == TrackerForm.autoKind)
         #expect(TrackerForm.kind(byId: "toString") == nil)
         #expect(TrackerForm.kindOf(Self.empty) == nil)
+    }
+
+    // MARK: the app's own Apple Health kind (00 §3.14, 25 §3.2)
+
+    @Test func theHealthKindIsWhatTheJSMakesOfAnIdItDoesNotKnow() {
+        // kindById('health') is null and pickKind(d, 'health') is d.
+        #expect(TrackerForm.kind(.health) == nil)
+        #expect(TrackerForm.kind(byId: "health") == nil)
+        #expect(KindID(rawValue: "health") == .health)
+        #expect(Self.pick(Self.empty, .health) == Self.empty)
+        var d = Self.pick(Self.empty, .count)
+        d.name = "Steps"
+        #expect(Self.pick(d, .health) == d)
+        #expect(TrackerForm.kindOf(Self.pick(d, .health)) == .count)
+        let auto = Self.pick(Self.empty, .auto)
+        #expect(Self.pick(auto, .health) == auto)
+        // kindOf never answers it, whatever the draft.
+        for id in KindID.allCases { #expect(TrackerForm.kindOf(Self.pick(Self.empty, id)) != .health) }
+    }
+
+    // MARK: a kind rides FlowRoute.newTracker, so it is Codable (00 §3.14)
+
+    @Test func aKindEncodesAsItsRawValue() throws {
+        #expect(String(decoding: try JSONEncoder().encode(KindID.auto), as: UTF8.self) == "\"auto\"")
+        #expect(try JSONDecoder().decode(KindID.self, from: Data("\"auto\"".utf8)) == .auto)
+        for id in KindID.allCases {
+            let data = try JSONEncoder().encode(id)
+            #expect(String(decoding: data, as: UTF8.self) == "\"\(id.rawValue)\"")
+            #expect(try JSONDecoder().decode(KindID.self, from: data) == id)
+        }
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(KindID.self, from: Data("\"timer\"".utf8)) }
+        // 00 §3.14's route case, synthesized: it compiles only while KindID is Codable.
+        let route = RouteProbe.newTracker(step: .details, kind: .health, startIn: nil)
+        #expect(try JSONDecoder().decode(RouteProbe.self, from: try JSONEncoder().encode(route)) == route)
+    }
+
+    /// The shape of 00 §3.14's `FlowRoute.newTracker` (the app's own enum).
+    enum RouteProbe: Hashable, Codable, Sendable {
+        case newTracker(step: NewTrackerStep, kind: KindID?, startIn: TrackerDestination?)
     }
 
     // MARK: picking a kind keeps what was typed; re-picking keeps the tuned draft
@@ -485,7 +525,7 @@ import Testing
                        ["key": "reps", "label": "Reps", "type": "number"]],
             "rollups": [["key": "volume", "label": "Volume", "expr": "sets * reps", "unit": "kg", "scale": 0]],
         ])
-        let keys: Set<String> = ["exercise", "sets", "reps"]
+        let keys: ColumnKeys = ["exercise", "sets", "reps"]
         #expect(TrackerForm.settingsBlocker(d, storedKeys: keys) == "")
         var blank = d
         blank.config.fields = Self.strengthRows.map { r in
@@ -692,5 +732,64 @@ import Testing
         #expect(TrackerForm.locks(for: Self.run, count: 3) == Locks(count: 3, inputMethod: true, scale: true))
         #expect(TrackerForm.locks(for: Self.strength, count: 2) == Locks(count: 2, inputMethod: true, fieldKeys: ["exercise", "weight"]))
         #expect(TrackerForm.locks(for: Self.run, count: -2) == Locks())
+    }
+
+    // MARK: stored values of the wrong type, read as the JS reads them (Node, TZ=Europe/London)
+
+    /// labelOf(v.color): only text is read as a colour; labels.js reads any
+    /// other value as a tracker (`x?.value?.color`).
+    static let colours: [(JSONValue, String)] = [
+        (123456, ""), (123, ""), (["brick"], ""), (true, ""), (["value": "brick"], ""),
+        ("#3E6CA0", "slate"), ("Brick", "brick"), (["value": ["color": "brick"]], "brick"), (["value": ["color": 123]], "slate"),
+    ]
+
+    @Test(arguments: colours)
+    func aStoredColourThatIsNotTextIsNone(_ color: JSONValue, _ want: String) {
+        let d = Self.draft(Self.tracker(.number, "c", ["name": "X", "inputMethod": "value", "color": color]))
+        #expect(d.color == want, "labelOf(\(color))")
+        #expect(TrackerForm.previewModel(d, locale: Self.locale).color == (want.isEmpty ? "grey" : want))
+    }
+
+    /// `[...(v.categories || [])]` spreads a string into its characters.
+    @Test func aStoredListThatIsTextSpreadsIntoCharacters() {
+        #expect(Self.draft(Self.tracker(.time, "t", ["name": "T", "categories": "ab\u{1F600}"])).config.categories == ["a", "b", "\u{1F600}"])
+        #expect(Self.draft(Self.tracker(.list, "l", ["name": "L", "inputMethod": "choice", "vocabulary": "abc"])).config.vocabulary == ["a", "b", "c"])
+        let mood = Self.draft(Self.tracker(.number, "r", ["name": "R", "inputMethod": "rating", "rating": ["min": 1, "max": 3, "labels": "xy"]]))
+        #expect(mood.config.rating?.labels == ["x", "y"])
+        // [...5] throws in the JS; here it reads as none (the header's narrowing).
+        #expect(Self.draft(Self.tracker(.time, "t", ["name": "T", "categories": 5])).config.categories == [])
+    }
+
+    /// A step's link that is not text: the JS keeps `trackerUri: 5` (linked,
+    /// no `done`); a row's link is a `String?`, so here the step reads
+    /// unlinked and not done (the header's narrowing, 05 Build corrections).
+    @Test func aStepsLinkThatIsNotTextReadsAsNone() {
+        let proj = Self.tracker(.project, "p", ["name": "P", "milestones": [["id": "a", "title": "A", "trackerUri": 5, "done": true]]])
+        let d = Self.draft(proj)
+        #expect(d.config.milestones == [MilestoneRow(id: "a", title: "A", trackerUri: nil, done: nil)])
+        #expect(Self.fields(d)["milestones"] == [["id": "a", "title": "A", "order": 0, "done": false]])
+        #expect(TrackerForm.previewTracker(proj, d, newId: { "new" }).value["milestones"] == [["id": "a", "title": "A", "order": 0, "done": false]])
+    }
+
+    /// Column keys are told apart by code unit, as the JS `Set` tells them
+    /// apart: "café" (U+00E9) and "cafe" + U+0301 are two keys.
+    @Test func columnKeysAreToldApartByCodeUnit() {
+        let nfc = "caf\u{E9}"
+        let nfd = "cafe\u{301}"
+        var d = Self.empty
+        d.substrate = .dataset
+        d.inputMethod = .form
+        d.name = "D"
+        d.config = DraftConfig(fields: [FieldDraftRow(id: "r", key: nfd, label: "", type: "number")])
+        // settingsBlocker(d, { storedKeys: new Set([nfc]) }) and new Set([nfd]).
+        #expect(TrackerForm.settingsBlocker(d, storedKeys: [nfc]) == "Name your column to save")
+        #expect(TrackerForm.settingsBlocker(d, storedKeys: [nfd]) == "Name every column that holds data")
+        // locksFor(t, 1).fieldKeys holds both.
+        let two = Self.tracker(.dataset, "d", ["name": "D", "fields": [["key": .string(nfc), "label": "A", "type": "number"],
+                                                                       ["key": .string(nfd), "label": "B", "type": "number"]]])
+        let keys = TrackerForm.locks(for: two, count: 1).fieldKeys
+        #expect(keys.count == 2 && keys.keys.map(\.utf16.count) == [4, 5])
+        #expect(keys.contains(nfc) && keys.contains(nfd) && !keys.contains("cafe"))
+        #expect(ColumnKeys([nfc]) != ColumnKeys([nfd]) && ColumnKeys(["a", "b", "a"]) == ["b", "a"])
     }
 }

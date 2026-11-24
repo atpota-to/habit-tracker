@@ -108,7 +108,7 @@ extension TrackerFormTests {
             m.checkText(TrackerForm.kindOf(d)?.rawValue, row["kind"]?.stringValue, "\(name) kindOf")
             m.checkText(TrackerForm.inputWords(d), row["inputWords"]?.stringValue, "\(name) inputWords")
             m.checkText(TrackerForm.createBlocker(d), row["createBlocker"]?.stringValue, "\(name) createBlocker")
-            let stored = Set((row["storedKeys"]?.arrayValue ?? []).compactMap(\.stringValue))
+            let stored = ColumnKeys((row["storedKeys"]?.arrayValue ?? []).compactMap(\.stringValue))
             m.checkText(TrackerForm.settingsBlocker(d, storedKeys: stored), row["settingsBlocker"]?.stringValue, "\(name) settingsBlocker")
             let opts = row["opts"]?.objectValue ?? [:]
             let visibility = opts["visibility"]?.stringValue.flatMap(TrackerVisibility.init(rawValue:))
@@ -194,7 +194,7 @@ extension TrackerFormTests {
             let wantLocks = row["locks"]?.objectValue ?? [:]
             m.check(locks, Locks(count: wantLocks["count"]?.intValue ?? -1, inputMethod: wantLocks["inputMethod"] == true,
                                  scale: wantLocks["scale"] == true, ratingRange: wantLocks["ratingRange"] == true, game: wantLocks["game"] == true,
-                                 fieldKeys: Set((wantLocks["fieldKeys"]?.arrayValue ?? []).compactMap(\.stringValue))), "\(name) locksFor(\(count))")
+                                 fieldKeys: ColumnKeys((wantLocks["fieldKeys"]?.arrayValue ?? []).compactMap(\.stringValue))), "\(name) locksFor(\(count))")
 
             let edited = F.draft(row["edited"])
             let patch = TrackerForm.settingsPatch(initial, edited, t, locks, cal: F.london, newId: F.newId)

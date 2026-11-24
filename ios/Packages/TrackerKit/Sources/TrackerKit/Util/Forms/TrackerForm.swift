@@ -32,15 +32,32 @@ import Foundation
 // - a stored value read into a draft that is not text where the draft holds
 //   text (a `unit`, `name`, `entryMode`, a rating's word) reads as none, where
 //   the JS keeps it and then throws on `.trim()` in `buildFields`;
+// - a project step's stored link that is not text (`trackerUri: 5`) reads as
+//   none, so the step reads unlinked and not done (its `done` is not read, as
+//   the JS reads none for a linked step), where the JS keeps the link: a row's
+//   link is a `String?`. `buildFields` then writes the step with `done: false`
+//   and no link, and `previewTracker` merges it as a step you tick;
+// - a stored list the draft spreads (`categories`, `vocabulary`, a rating's
+//   `labels`) that is neither a list nor text reads as empty, where the JS
+//   throws (a list's items and a string's characters are read as the JS
+//   reads them);
 // - a stored column with no key whose name is blank is left out of
 //   `removedParts`' names, where the JS lists `undefined`.
 
 // MARK: - The kinds
 
 /// A kind New tracker offers (`KINDS`, then `AUTO_KIND`), in the order the
-/// list draws them.
-public enum KindID: String, Sendable, CaseIterable {
-    case yesno, count, amount, rating, time, notes, form, project, game, auto
+/// list draws them, then the app's own `health` (00 §3.14, 25 §3.2: the
+/// *From Apple Health* card and `?kind=health`, drawn by the screen from
+/// `HealthWords.newTrackerCard` only where Apple Health is available). The
+/// web has no `health` kind, so here it is what the JS makes of an id it
+/// does not know: `kind(_:)` has no row for it, `kindOf` never answers it
+/// and `pickKind` leaves the draft as it is.
+///
+/// `Codable` is declared here because it rides `FlowRoute.newTracker`
+/// (00 §3.14); it encodes as its raw value.
+public enum KindID: String, Sendable, Hashable, Codable, CaseIterable {
+    case yesno, count, amount, rating, time, notes, form, project, game, auto, health
 }
 
 /// A kind in words (`KINDS`' rows and `AUTO_KIND`).
@@ -143,6 +160,46 @@ public struct RemovedParts: Sendable, Hashable {
     }
 }
 
+/// A JS `Set` of column keys (`locksFor`'s `fieldKeys`, `settingsBlocker`'s
+/// `storedKeys`): two keys are one only when their code units are, so "é"
+/// and "e" + U+0301 are two keys, as the JS tells them apart (a
+/// `Set<String>` would join them). Two sets are equal when they hold the
+/// same keys, in any order.
+public struct ColumnKeys: Sendable, Hashable, ExpressibleByArrayLiteral {
+    /// The keys, each once, in the order they were first added.
+    public private(set) var keys: [String] = []
+    private var members: Set<OrderedJSON.ExactKey> = []
+
+    public init(_ keys: [String] = []) {
+        for key in keys { insert(key) }
+    }
+
+    public init(arrayLiteral keys: String...) {
+        self.init(keys)
+    }
+
+    public var isEmpty: Bool { keys.isEmpty }
+    public var count: Int { keys.count }
+
+    /// `set.has(key)`, by code unit.
+    public func contains(_ key: String) -> Bool {
+        members.contains(OrderedJSON.ExactKey(key))
+    }
+
+    /// `set.add(key)`.
+    public mutating func insert(_ key: String) {
+        if members.insert(OrderedJSON.ExactKey(key)).inserted { keys.append(key) }
+    }
+
+    public static func == (a: ColumnKeys, b: ColumnKeys) -> Bool {
+        a.members == b.members
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(members)
+    }
+}
+
 /// What is fixed once a tracker has entries (`locksFor`).
 public struct Locks: Sendable, Hashable {
     /// How many entries fix them; 0 frees everything.
@@ -155,11 +212,12 @@ public struct Locks: Sendable, Hashable {
     /// A game's format and Cricket scorecard.
     public var game: Bool
     /// The keys of the stored columns that hold data (a game's round
-    /// columns), whose type and precision stay as stored.
-    public var fieldKeys: Set<String>
+    /// columns), whose type and precision stay as stored. A stored key that
+    /// is not text is left out: no row's key (always text) could match it.
+    public var fieldKeys: ColumnKeys
 
     public init(count: Int = 0, inputMethod: Bool = false, scale: Bool = false, ratingRange: Bool = false, game: Bool = false,
-                fieldKeys: Set<String> = []) {
+                fieldKeys: ColumnKeys = []) {
         self.count = count
         self.inputMethod = inputMethod
         self.scale = scale
@@ -372,7 +430,8 @@ public enum TrackerForm {
         kind(id.flatMap(KindID.init(rawValue:)))
     }
 
-    /// The same for a `KindID`.
+    /// The same for a `KindID`. `health` has no row (the web's lists have
+    /// none; its card's words are `HealthWords.newTrackerCard`).
     public static func kind(_ id: KindID?) -> KindDef? {
         guard let id else { return nil }
         return id == .auto ? autoKind : kinds.first { $0.id == id }
@@ -406,8 +465,13 @@ public enum TrackerForm {
     /// tuned for the old one, keeping the name, colour and question. `auto`
     /// is an amount a day with a connection to fill in. `newId` names a
     /// form's first column, a project's first step and a game's columns.
+    /// `health` keeps the draft as it is, as the JS keeps it for an id with
+    /// no row.
     public static func pickKind(_ d: TrackerDraft, _ id: KindID, newId: () -> String) -> TrackerDraft {
         if kindOf(d) == id { return d }
+        // HOOK(N6.3b): 25 §3.2 seeds the draft from `HealthMapping` once step 2
+        // picks what it reads; picking the card itself changes nothing here.
+        if id == .health { return d }
         if id == .auto {
             // Counting records is an amount a day, whatever the draft was before.
             var base = d
@@ -580,7 +644,7 @@ public enum TrackerForm {
     /// name, a stored column (`storedKeys`) left without a name (a blank one
     /// would delete it, and what it holds), then the create rules worded
     /// for saving.
-    public static func settingsBlocker(_ d: TrackerDraft, storedKeys: Set<String> = []) -> String {
+    public static func settingsBlocker(_ d: TrackerDraft, storedKeys: ColumnKeys = []) -> String {
         if JSText.trim(d.name).isEmpty { return "Name it to save" }
         let rows = d.substrate == .dataset ? d.config.fields ?? [] : d.substrate == .game ? d.config.roundFields ?? [] : []
         if rows.contains(where: { !$0.key.isEmpty && storedKeys.contains($0.key) && JSText.trim($0.label).isEmpty }) {
@@ -1049,7 +1113,8 @@ public enum TrackerForm {
             tile = steps.isEmpty
                 ? PreviewModel.Tile(value: "", unit: "", note: "No steps yet", chart: .none)
                 : PreviewModel.Tile(value: String(done), unit: "of \(steps.count) steps", chart: .steps, steps: steps.count, done: done)
-        case nil:
+        case nil, .health?:
+            // kindOf never answers `health` (the app's own card, 25 §3.2).
             break
         }
         return PreviewModel(name: name, color: color, question: question, card: card, row: PreviewModel.Row(subtitle: subtitle, action: action),
@@ -1332,12 +1397,12 @@ public enum TrackerForm {
                 let r = v["rating"]?.objectValue ?? [:]
                 // { min: r.min ?? 1, max: r.max ?? 5, labels: [...(r.labels || [])] }
                 config.rating = RatingDraft(min: bound(r["min"], else: 1), max: bound(r["max"], else: 5),
-                                            labels: Drafts.words(r["labels"]?.arrayValue ?? []))
+                                            labels: Drafts.words(spread(r["labels"])))
             }
         case .time:
-            config.categories = Drafts.texts(v["categories"]?.arrayValue ?? [])
+            config.categories = Drafts.texts(spread(v["categories"]))
         case .list:
-            config.vocabulary = Drafts.texts(v["vocabulary"]?.arrayValue ?? [])
+            config.vocabulary = Drafts.texts(spread(v["vocabulary"]))
         case .dataset:
             config.fields = DatasetSchema.fieldsToRows(objects(v["fields"]).map(FieldDef.init(raw:)), makeId: newId)
             config.rollups = DatasetSchema.rollupsToRows(objects(v["rollups"]).map(RollupDef.init(raw:)), makeId: newId)
@@ -1363,7 +1428,7 @@ public enum TrackerForm {
         return TrackerDraft(
             substrate: substrate, inputMethod: inputMethod, presetId: Drafts.preset(for: substrate, inputMethod)?.id,
             name: v["name"]?.stringValue ?? "", description: v["description"]?.stringValue ?? "", prompt: v["prompt"]?.stringValue ?? "",
-            icon: v["icon"]?.stringValue ?? "", color: TrackerLabels.labelOf(t)?.rawValue ?? "",
+            icon: v["icon"]?.stringValue ?? "", color: storedLabel(v["color"])?.rawValue ?? "",
             visibility: v["visibility"] == "public" ? .public : .unlisted, engagement: v["engagement"]?.stringValue ?? "",
             space: nonEmpty(t.space), config: config,
             connection: v["connection"].flatMap { jsTruthy($0) ? ConnectionConfig(json: $0) : nil }.map(ConnectionDraft.init),
@@ -1406,7 +1471,7 @@ public enum TrackerForm {
         let n = max(0, count)
         let on = n > 0
         let substrate = t.substrate
-        var keys = Set<String>()
+        var keys = ColumnKeys()
         if on, substrate == .dataset || substrate == .game {
             for f in objects(t.value[substrate == .game ? "roundFields" : "fields"]) {
                 if let key = f["key"]?.stringValue { keys.insert(key) }
@@ -1589,6 +1654,32 @@ public enum TrackerForm {
     /// object passed over.
     private static func objects(_ value: JSONValue?) -> [JSONObject] {
         (value?.arrayValue ?? []).compactMap(\.objectValue)
+    }
+
+    /// `[...(x || [])]`: a list's items, and a string's characters one code
+    /// point at a time (`[...'abc']` is `['a', 'b', 'c']`). Any other truthy
+    /// value is not iterable and the JS throws; here it reads as none.
+    static func spread(_ value: JSONValue?) -> [JSONValue] {
+        switch value {
+        case .array(let items)?: items
+        case .string(let text)?: text.unicodeScalars.map { .string(String($0)) }
+        default: []
+        }
+    }
+
+    /// labels.js#labelOf(v.color): a stored colour that is text is read as
+    /// one; anything else is read as labels.js reads a tracker
+    /// (`x?.value?.color`), so a number or a list is none.
+    static func storedLabel(_ color: JSONValue?) -> TrackerLabel? {
+        switch color {
+        case .string(let text)?:
+            return TrackerLabels.labelOf(text)
+        case .object(let object)?:
+            guard let inner = object["value"]?.objectValue?["color"], !inner.isNull else { return nil }
+            return TrackerLabels.labelOf(jsString(inner))
+        default:
+            return nil
+        }
     }
 
     /// `Number(x ?? fallback)` of a rating's bound: nil where that is NaN,
