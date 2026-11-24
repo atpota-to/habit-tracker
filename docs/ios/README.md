@@ -492,7 +492,8 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   Done 2026-11-24 on Linux: built as units 2b, 2g, 2g2 and 2w, below.
 - [ ] **K2.3** The check-in model, flow, merge, setup, and the reminder
   planner (04; 03's local reminders).
-- [ ] **K2.4** Leveling, time and clock, datasets, projects, games, journal (04).
+- [x] **K2.4** Leveling, time and clock, datasets, projects, games, journal (04).
+  Done 2026-11-24 on Linux: built as units 2c, 2g, 2h and 2w, below.
 - [ ] **K2.5** Tracker drafts, forms, settings, the spec parser, presets,
   glyphs; `TrackerPage`'s `missingState` and `remoteReadFailure` and
   `OwnRecords` (05 §2.5.8, §2.36), which K2.8 needs.
@@ -1637,6 +1638,25 @@ Things the research could not confirm without Xcode. Each spec's
     same input-method reading is still loose in `Kept` and `OneTap`, on
     values the lexicon does not allow; noted for 2k2. With 2g2, K2.2 is
     done.
+  - **2h** (K2.3, K2.4). Time tracking and the clock's memory
+    (`ClockMemory`, `TimeTracking`, `TimeEntryForm`), then a check-in's
+    setup (`CheckinSetup`) and the reminders (`Reminders`), by two
+    builders, with eleven fixtures from the web's own modules and a
+    parity suite against the backend's push schedule. A tracker Apple
+    Health fills in is never asked in a check-in and says why in its own
+    words (`HealthWords.checkinSetupWhy`). The reviews found six minor
+    issues, all fixed: the setup's random-walk test drew its numbers as
+    exact integers where the web's generator loses digits as a double;
+    04 described the reminder plan in words 00 C-12 had replaced; two
+    narrowings and some file rows were not written down; and a third
+    copy of the web's `new Date(x)` now uses the shared one. Two
+    `SessionRow` types met on merge (2h2's and 2h's); 2h's is
+    `TimeSessionRow` now. One thing for the owner, in the web app: a
+    check-in window that ends at 24:00 is drawn up to midnight by
+    `checkin.js`, but `reminders.js` refuses that time and sends the
+    default window, so a web push can land at other moments than the
+    app shows. The port keeps both as the web has them, pinned by a
+    test. With 2h, K2.4 is done.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
