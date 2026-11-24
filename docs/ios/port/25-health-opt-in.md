@@ -405,7 +405,8 @@ compatible tracker card, from its `HealthLinkState`:
 | Tracker's state | The card |
 |---|---|
 | Reads, everyday, active here, figures device-only | Description adds ` Its figures from Apple Health stay on this iPhone, so they count only once you copy them in.` A `Checkbox` inside the card, **off**: label `Copy my {steps} into {Steps}`, description public challenge `Each day’s {steps} from {1 November} becomes public data, like an unlisted link.`; group challenge `Each day’s {steps} from {1 November} goes into the group’s space.` While it is the chosen card and unticked, Join is disabled and the foot's reason (announced) reads `Tick “Copy my {steps}” to count {Steps}, or pick a new tracker.` |
-| Reads, everyday, already copying (`copyingHere`) | Unchanged (13's words) |
+| Reads, everyday, already copying (`copyingHere`), or copying held here (the record copies from another device, §5.2) | Unchanged (13's words): its figures are already copied into the account, and a Join here writes no consent, so it never moves the other device's `publishFrom` (§9.3) |
+| Reads, copying switched off (`FeatureFlags.healthCopying` false, §10.2) | Disabled: `Its figures from Apple Health never leave this iPhone, so it can’t count.` |
 | Linked on another device, or no Apple Health here | Disabled: `It fills in from Apple Health on another device. Join from there, or pick a new tracker.` |
 | Apple Health would ask again here (`needsAccess`) | Disabled: `Apple Health needs to ask this iPhone again. Do that in {Steps}’s settings, or pick a new tracker.` |
 | Sensitive preset | Disabled: `Its figures from Apple Health never leave this iPhone, so it can’t count.` |
@@ -413,7 +414,10 @@ compatible tracker card, from its `HealthLinkState`:
 
 - The sheet's one privacy sentence stays 13's (`Joining is public: …` /
   the space version with `notEncrypted`). The checkbox description carries
-  the Health consequence, which that sentence cannot show.
+  the Health consequence, which that sentence cannot show. Its `{1
+  November}` is the first day the consent below copies (`pastFrom ??
+  from`): the challenge's first day when it has one, earlier or later
+  than today, else today.
 - On Join with the box ticked, before `joinChallenge`: the consent of §9.2
   with `origin: .challengeJoin`, `from` = the later of today and the
   challenge's first day (today when it has none), and, when the challenge
@@ -492,7 +496,7 @@ by the pure `HealthLinkFlow` (§9.4).
  any removal? ──yes──▶ Stop (keep or delete, counts) ──Keep using it──▶ Choose
    │ no                     │ Stop
    ▼                        ▼
- adding copying? ──yes──▶ Copy ──Keep on this iPhone──▶ (choice.destination = device)
+ adding copying? ──yes──▶ Copy ──Keep on this iPhone──▶ (choice.destination = device; take-over: the record's, unchanged)
    │ no                     │ Copy them
    ▼                        ▼
  Apple Health would ask (read or save type new, .shouldRequest/.unknown)?
@@ -561,6 +565,7 @@ shape); `.warning` haptic on appear.
 | Reading | `Stop filling in {Water} from Apple Health?` | `You log it by hand from now on.` |
 | Saving | `Stop saving {Water} to Apple Health?` | `What you log from now on stays in the tracker only.` |
 | Copying (to device) | `Keep {water} on this iPhone from now on?` | `New figures stop being copied into {Water}. They show on this iPhone only.` |
+| Saving and copying (reading goes on) | `Stop saving {Water} to Apple Health, and keep {water} on this iPhone from now on?` | `What you log from now on stays in the tracker only. New figures stop being copied into {Water}. They show on this iPhone only.` |
 
 Appended to the message when the tracker read device-only figures and stops
 reading: ` The figures it showed from Apple Health leave the tracker, since
@@ -583,7 +588,7 @@ Body, each only when it applies:
   can't be read: `Also remove the entries this app saved to Apple Health`.
 
 Foot: `Keep using it` (secondary) / the primary: `Stop` (all), `Stop filling
-in`, `Stop saving`, `Stop copying`. After a stop that is not part of a larger
+in`, `Stop saving`, `Stop copying`, `Stop saving and copying`. After a stop that is not part of a larger
 change, the sheet closes with a toast (§5.3).
 
 ### 4.4 Copy confirmation (before the first copy, per device)
@@ -716,6 +721,7 @@ Through §4.3. After apply:
 | Stop filling in | `{Water} no longer fills in from Apple Health.` |
 | Stop saving | `{Water} no longer saves to Apple Health.` |
 | Stop copying | `Its figures stay on this iPhone from now on.` |
+| Stop saving and copying | `{Water} no longer saves to Apple Health. Its figures stay on this iPhone from now on.` |
 | + deleted copied entries | ` Deleted {214} entries.` appended |
 | + removed samples | ` Removed {58} from Apple Health.` appended |
 | Removing samples failed | separate error toast `Couldn’t remove what it saved to Apple Health. You can remove it in Apple Health.` |
@@ -1139,6 +1145,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
     public var requestRead: [String] { get }; public var requestSave: [String] { get }   // metric ids this change asks for
     public var stopping: HealthWords.Stopping? { get }; public var figuresLeave: Bool { get }
     public var copyAdded: Bool { get }; public var copyTakesOver: Bool { get }; public var presets: [HealthPreset] { get }
+    public var openingEffects: [HealthFlowEffect] { get }   // run once as the sheet appears: `stopping`'s `.warning`
     public mutating func send(_ event: HealthFlowEvent, now: Date, cal: JSCalendar,
                               tracker: HealthTrackerFacts, flags: HealthFlags) -> [HealthFlowEffect]
 }
@@ -1175,7 +1182,7 @@ public enum HealthJoinConsent {
         public var disabledReason: String?; public var blocker: String?
         public static let unchanged: Card }                 // all nil: 13's card
     public static func card(state: HealthLinkState, preset: HealthPreset, trackerName: String, challengeStart: String?,
-                            today: String, isGroup: Bool, device: DeviceWord, words: DateWords) -> Card
+                            today: String, isGroup: Bool, device: DeviceWord, words: DateWords, flags: HealthFlags) -> Card
     public static func consent(challengeStart: String?, today: String, repo: HealthRepo, now: Date) -> CopyConsent
 }
 
@@ -2335,3 +2342,8 @@ recomputed; the Swift was not compiled (no iOS SDK here).
 - 2026-11-24, §4.1 to §4.4 (K2.10b builder 2), what the steps left open: a type is new when the choice reads or saves it and the link did not, or reads another metric (`mindfulMinutes` to `meditated` adds none); a take-over and an ask-again ask for every type, first run for its picks' read types and never a save. Copying is new when the choice copies and the link did not, or this device holds no consent the gate accepts (`consentHere`, false unless told: it can only ask more often). The copy step reads as a take-over when the link already copies, and its consent's origin is then `takeOver` wherever the sheet was opened, so the store, which writes `publishFrom` only when copying is turned on (§9.3), never moves another device's day. `Nothing has changed` compares the preset, the two boxes and, for a link that reads, where its figures go. A take-over's and first run's choices are read only (their set events change nothing); `setPreset` is passed over once copied entries exist (§4.2's lock); `setCopyPast` is taken at the copy step only, and only with a `pastFrom` before today; the explainer and the wait for Apple's sheet take no `cancel` (§4.5). `Delete them` counts only where the radio was offered (a stop of reading or copying with copied entries), `Also remove` only where saving stops. New tracker has no outcome step (§3.2 step 4): a completed request applies and closes, with the outcome kept for the toast; restricted or unavailable closes with nothing applied (the tracker is made without a link, step 3); a failed request shows the outcome with `Try again`. First run closes after Apple's sheet with `.recordRequest` (an empty receipt when Apple Health had nothing to ask), and with nothing recorded after restricted, unavailable or failed.
 - 2026-11-24, §3.5 and §9.4 `HealthJoinConsent` (K2.10b builder 2): `Card` gains an `init` and `Card.unchanged` (all nil, 13's card). As built: a tracker this device syncs whose record copies but whose consent is not here (`copiedElsewhere`) gets the box as a device-only one does, since its figures stay on this device; a paused (archived) tracker and one with no link are unchanged; a sensitive type is told by its figures (`device(locked: true)`) or by its preset's tier. In `consent`, a first day that is no day key is none, and a challenge that begins today takes no history.
 - 2026-11-24, §6 and §9.4 `HealthReview` (K2.10b builder 2): `rows` returns `HealthReview.Sections` (`here`, `elsewhere`, `isEmpty`), not a tuple (00 §6.4 pitfall 6). A row is `here` when this device's entry syncs the tracker, else `elsewhere` (Q2), an entry that does not sync it included. A tracker with no facts in `facts` reads as Apple Health there with nothing to say, so its line adds no status; an archived tracker another device syncs reads `Paused while archived` too. `linkedCount(trackers:device:)` is added: §3.4's count (record links plus this device's own) that `settingsValue` is given.
+- 2026-11-24, §4.1, §4.4, §5.2 and §9.3 (K2.10b fixer round 1): `Keep on this iPhone` at a copy step in take-over words (the link already copies from another device: a take-over, an ask-again, or settings where copying is held here) leaves the choice's destination as the record's. The flow had switched it to device, which read as a stop of copying: it sent the flow back to the stop step (an edge §4.1 does not draw, and from a take-over's read-only Choose the only ways out were stopping or closing) and, confirmed, stopped copying for every device, where §9.3 says a take-over leaves the record alone. It now applies with no consent and no `stopCopying`, which leaves this device as §5.2's *copying held*; only copying chosen at Choose goes back to the device. §4.1's diagram says so. With it, the toast after a change that asks nothing is the stop toast unless copying was agreed to (a consent), where it was `Saved.` whenever the copy step had been shown.
+- 2026-11-24, §4.3 and §5.3 (K2.10b fixer round 1): a change that turns off saving and copying and keeps reading read as a stop of saving alone: copying ended unseen, `Delete them` was passed over and the toast named saving only. `HealthWords.Stopping` gains `savingAndCopying`, whose title, message, button and toast join the two rows' (added to §4.3's and §5.3's tables, which had no combined words), and its stop step offers the copied entries' radio. Reading turned off with copying is still the reading stop, whose words and radio cover both.
+- 2026-11-24, §4.3, §8 and §9.4 `HealthLinkFlow` (K2.10b fixer round 1): `openingEffects` is added. `stopping(_:tracker:words:)` opens on the stop step, which no `send` reaches, so its `.warning` came from nowhere; the view runs `openingEffects` once as the sheet appears (`[.haptic(.warning)]` for that flow while it is on the stop step, empty for one that opens on Choose). And the copy-past box starts off (§4.4): `init` and `Next` clear a `copyPast` the choice came in with, so only `setCopyPast` at the copy step ticks it.
+- 2026-11-24, §3.5 and §9.4 `HealthJoinConsent` (K2.10b fixer round 1): the box names the first day the consent copies (`pastFrom ?? from`: the challenge's first day, earlier or later than today, else today); it named today for a challenge under way while the consent made the days from its first day public too. `card` takes `flags: HealthFlags` (the §9.4 sketch line is changed): with copying switched off a tracker Apple Health fills in gets a disabled card with `joinSensitive`'s sentence (a row added to §3.5's table), where it offered a consent the gate then always holds (`copyingOff`). And a tracker whose record copies from another device while this device's copying is held (`copiedElsewhere`) is unchanged, as one copying here is, reversing builder 2's line above: its figures are already in the account, and a consent given here would have had §3.5's patch write a later `publishFrom`, holding the other device's copying as `staleConsent`. So the box is offered only where the record does not copy yet, and the patch never moves another device's day.
+- 2026-11-24, §5.2 (K2.10b fixer round 1): `HealthWords.unitCannotMap(_:trackerUnit:)` holds *Not linked, unit cannot map*'s note, with the units New tracker offers for the preset joined by `or` (`mL or fl oz`); nil for a preset with no unit or a tracker with none. Nothing shows it until the owner rules (§12).

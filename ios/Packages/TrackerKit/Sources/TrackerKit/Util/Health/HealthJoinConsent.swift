@@ -50,11 +50,17 @@ public enum HealthJoinConsent {
     /// - A link that only saves, or none: unchanged, since its entries are
     ///   the person's own logs.
     /// - A sensitive type's: disabled, its figures never leave the device.
-    /// - Synced here with its figures on the device only (or held, the
-    ///   record copying from another device): the suffix, the consent box
-    ///   from the day copying would start (the later of `today` and the
-    ///   challenge's first day), and the blocker.
-    /// - Already copied from here: unchanged.
+    /// - Copying switched off (`flags.copying` false, the App Review
+    ///   fallback): disabled the same way, since nothing it reads can be
+    ///   copied in to count.
+    /// - Synced here with its figures on the device only: the suffix, the
+    ///   consent box from the first day the consent copies (`consent`'s
+    ///   `pastFrom`, else its `from`: the challenge's first day when it has
+    ///   one, else today), and the blocker.
+    /// - Already copied into the account, from here or (copying held here)
+    ///   from another device: unchanged. The Join gives no consent, so it
+    ///   never moves the record's `publishFrom` past the other device's
+    ///   (§9.3).
     /// - Synced on another device, or on a device with no Apple Health:
     ///   disabled, join from there.
     /// - Apple Health would ask again here: disabled, do that first.
@@ -64,7 +70,7 @@ public enum HealthJoinConsent {
     /// `challengeStart` and `today` are day keys; `isGroup` is a group's
     /// challenge, whose box says the figures go into the group's space.
     public static func card(state: HealthLinkState, preset: HealthPreset, trackerName: String, challengeStart: String?,
-                            today: String, isGroup: Bool, device: DeviceWord, words: DateWords) -> Card {
+                            today: String, isGroup: Bool, device: DeviceWord, words: DateWords, flags: HealthFlags) -> Card {
         let c = HealthWords.Context(device: device, dates: words, spaces: false)
         let summary: HealthLinkSummary
         switch state {
@@ -75,13 +81,14 @@ public enum HealthJoinConsent {
         guard summary.read else { return .unchanged }
         if case .device(locked: true) = summary.figures { return Card(disabledReason: HealthWords.joinSensitive(c)) }
         if HealthPolicy.tier(of: preset.metric) == .sensitive { return Card(disabledReason: HealthWords.joinSensitive(c)) }
+        if !HealthPolicy.mayCopy(preset.metric, flags: flags) { return Card(disabledReason: HealthWords.joinSensitive(c)) }
         switch state {
         case .active:
             switch summary.figures {
-            case .copied: return .unchanged
+            case .copied, .copiedElsewhere: return .unchanged
             case .notApplicable: return .unchanged
-            case .device, .copiedElsewhere:
-                let box = HealthWords.joinCheckbox(preset, tracker: trackerName, from: startDay(challengeStart, today: today),
+            case .device:
+                let box = HealthWords.joinCheckbox(preset, tracker: trackerName, from: firstDay(challengeStart, today: today),
                                                    isGroup: isGroup, c)
                 return Card(descriptionSuffix: HealthWords.joinSuffix(c),
                             checkbox: CheckboxWords(label: box.title, description: box.description),
@@ -113,6 +120,15 @@ public enum HealthJoinConsent {
     /// later than today, else today.
     private static func startDay(_ challengeStart: String?, today: String) -> String {
         guard let start = challengeStart, LocalDay.isValid(start), start > today else { return today }
+        return start
+    }
+
+    /// The first day the consent copies, which the box names (25 §3.5's
+    /// `{1 November}`): `consent`'s `pastFrom ?? from`, the challenge's
+    /// first day when it is a day key, earlier or later than today, else
+    /// today.
+    private static func firstDay(_ challengeStart: String?, today: String) -> String {
+        guard let start = challengeStart, LocalDay.isValid(start) else { return today }
         return start
     }
 }

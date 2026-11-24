@@ -87,6 +87,9 @@ public enum HealthWords {
         case saving
         /// Copying into the tracker: new figures stay on this device.
         case copying
+        /// Saving and copying, in one change that keeps reading: §4.3's
+        /// two rows joined (Build corrections).
+        case savingAndCopying
     }
 
     // MARK: - §2.4 The fixed words
@@ -480,15 +483,26 @@ public enum HealthWords {
                 title: "Stop filling in " + named(tracker, start: false) + " from Apple Health?",
                 message: "You log it by hand from now on." + (figuresLeave ? leave : ""))
         case .saving:
-            return TitleAndMessage(
-                title: "Stop saving " + named(tracker, start: false) + " to Apple Health?",
-                message: "What you log from now on stays in the tracker only.")
+            return TitleAndMessage(title: "Stop saving " + named(tracker, start: false) + " to Apple Health?", message: savingStops)
         case .copying:
+            return TitleAndMessage(title: keepHereTitle(p, start: true, c) + "?", message: copyingStops(tracker: tracker, c))
+        case .savingAndCopying:
             return TitleAndMessage(
-                title: "Keep " + dataName(p) + " on " + device(c.device) + " from now on?",
-                message: "New figures stop being copied into " + named(tracker, start: false) + ". They show on "
-                    + device(c.device) + " only.")
+                title: "Stop saving " + named(tracker, start: false) + " to Apple Health, and " + keepHereTitle(p, start: false, c) + "?",
+                message: savingStops + " " + copyingStops(tracker: tracker, c))
         }
+    }
+
+    /// `Keep water on this iPhone from now on`, the copying row's title
+    /// (`keep` after `and`).
+    private static func keepHereTitle(_ p: HealthPreset, start: Bool, _ c: Context) -> String {
+        (start ? "Keep " : "keep ") + dataName(p) + " on " + device(c.device) + " from now on"
+    }
+
+    private static let savingStops = "What you log from now on stays in the tracker only."
+
+    private static func copyingStops(tracker: String, _ c: Context) -> String {
+        "New figures stop being copied into " + named(tracker, start: false) + ". They show on " + device(c.device) + " only."
     }
 
     /// The legend of the copied entries' radio group: `The 214 entries it
@@ -524,6 +538,7 @@ public enum HealthWords {
         case .reading: "Stop filling in"
         case .saving: "Stop saving"
         case .copying: "Stop copying"
+        case .savingAndCopying: "Stop saving and copying"
         }
     }
 
@@ -761,6 +776,20 @@ public enum HealthWords {
 
     public static let useAgain = "Use Apple Health again"
 
+    /// *Not linked, unit cannot map*'s note: `Apple Health counts water in
+    /// mL or fl oz, not glasses. A new tracker from Apple Health can use
+    /// it.` The units are those New tracker offers for the preset. nil
+    /// where there is nothing to name: a preset with no unit, or a tracker
+    /// with none. Nothing shows the row until the owner rules on which
+    /// preset such a tracker is about (§12, *A tracker whose unit cannot
+    /// map*); the words wait here for it.
+    public static func unitCannotMap(_ p: HealthPreset, trackerUnit: String) -> String? {
+        let units = (HealthMapping.row(p.id)?.units ?? []).filter(\.offered).map(\.unit)
+        let theirs = JSText.trim(trackerUnit)
+        guard !units.isEmpty, !theirs.isEmpty else { return nil }
+        return "Apple Health counts " + noun(p) + " in " + orWords(units) + ", not " + theirs + ". A new tracker from Apple Health can use it."
+    }
+
     /// Archived.
     public static let pausedRow = Row(label: name, value: "Paused while archived")
 
@@ -775,6 +804,8 @@ public enum HealthWords {
         case .reading: toast = named(tracker) + " no longer fills in from Apple Health."
         case .saving: toast = named(tracker) + " no longer saves to Apple Health."
         case .copying: toast = "Its figures stay on " + device(c.device) + " from now on."
+        case .savingAndCopying:
+            toast = named(tracker) + " no longer saves to Apple Health. Its figures stay on " + device(c.device) + " from now on."
         }
         if deleted > 0 { toast += " Deleted " + entries(deleted) + "." }
         if removed > 0 { toast += " Removed \(removed) from Apple Health." }
@@ -996,6 +1027,12 @@ public enum HealthWords {
         let n = names.filter { !$0.isEmpty }
         guard n.count > 1, let last = n.last else { return n.first ?? "" }
         return n.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    /// `mL or fl oz`, `km, mi or m`: `listWords` with `or`.
+    private static func orWords(_ names: [String]) -> String {
+        guard names.count > 1, let last = names.last else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + " or " + last
     }
 
     // MARK: - §2.5's table

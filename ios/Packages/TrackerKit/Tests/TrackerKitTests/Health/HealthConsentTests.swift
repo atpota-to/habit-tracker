@@ -1576,10 +1576,14 @@ extension HealthGateTests {
     @Test func w6Limited() throws {
         let words = HealthWords.limited(try p("steps"), from: "2026-09-21", Self.phone)
         #expect(loose(words) == loose("Apple Health shares your steps from Sep 21, so earlier days stay blank. To share more, change it in Settings › Privacy & Security › Health."))
-        // The copy tables' `{21 Sep}` is the same placeholder in en_GB.
+        // The copy tables' `{21 Sep}` is the same placeholder in en_GB. ICU
+        // writes en_GB's short September "Sep" or "Sept" by its CLDR version
+        // (Linux's swift-foundation-icu and Apple's differ, as DateWords
+        // says), so the month is read either way.
         let british = HealthWords.Context(device: .iPhone, dates: DateWords(locale: Locale(identifier: "en_GB"), cal: JSCoreFixture.london),
                                           spaces: true)
-        #expect(loose(HealthWords.limited(try p("steps"), from: "2026-09-21", british)).contains("from 21 Sep so earlier"))
+        let limited = loose(HealthWords.limited(try p("steps"), from: "2026-09-21", british)).replacingOccurrences(of: "Sept ", with: "Sep ")
+        #expect(limited.contains("from 21 Sep so earlier"))
     }
 
     @Test func w7ToW9ReviewLines() {
@@ -1720,6 +1724,7 @@ extension HealthGateTests {
                         HealthWords.whatItUsesRow(preset).value, HealthWords.nothingYet(preset), HealthWords.notAllowed(preset),
                         HealthWords.aboutCountsRow(preset).value, HealthWords.firstRunRow(preset, pick: "Meditation").description]
                 out += [HealthWords.saveLine(preset), HealthWords.saveCheckbox(preset)?.title].compactMap { $0 }
+                out += ["glasses", "", "fl oz"].compactMap { HealthWords.unitCannotMap(preset, trackerUnit: $0) }
                 out += bools.map { HealthWords.saveRefused(preset, alsoReads: $0) }
                 out += days.map { HealthWords.limited(preset, from: $0, c) }
                 out += wheres.map { HealthWords.bothNote(preset, where: $0, c) }
@@ -2082,6 +2087,11 @@ extension HealthGateTests {
         #expect(HealthWords.stopConfirm(.copying, water, tracker: "Water", figuresLeave: true, Self.phone) == HealthWords.TitleAndMessage(
             title: "Keep water on this iPhone from now on?",
             message: "New figures stop being copied into Water. They show on this iPhone only."))
+        // Saving and copying in one change: the two rows, joined (Build corrections).
+        #expect(HealthWords.stopConfirm(.savingAndCopying, water, tracker: "Water", figuresLeave: true, Self.phone)
+            == HealthWords.TitleAndMessage(
+                title: "Stop saving Water to Apple Health, and keep water on this iPhone from now on?",
+                message: "What you log from now on stays in the tracker only. New figures stop being copied into Water. They show on this iPhone only."))
         #expect(HealthWords.copiedLegend(count: 214) == "The 214 entries it copied")
         #expect(HealthWords.copiedLegend(count: 1) == "The 1 entry it copied")
         #expect(HealthWords.keepCopied == HealthWords.Card(title: "Keep them", description: "They stay in your account as they are."))
@@ -2093,7 +2103,8 @@ extension HealthGateTests {
             == "Apple Health no longer lets this app change them. You can remove them in Apple Health.")
         #expect(HealthWords.removeSavedCheckbox(count: nil, allowed: true).title == "Also remove the entries this app saved to Apple Health")
         #expect(HealthWords.keepUsingIt == "Keep using it")
-        #expect(HealthWords.Stopping.allCases.map(HealthWords.stopButton) == ["Stop", "Stop filling in", "Stop saving", "Stop copying"])
+        #expect(HealthWords.Stopping.allCases.map(HealthWords.stopButton)
+            == ["Stop", "Stop filling in", "Stop saving", "Stop copying", "Stop saving and copying"])
     }
 
     // MARK: §4.4 Copy confirmation
@@ -2229,6 +2240,20 @@ extension HealthGateTests {
         #expect(HealthWords.pausedRow == HealthWords.Row(label: "Apple Health", value: "Paused while archived"))
     }
 
+    /// §5.2's *Not linked, unit cannot map* note, for the row the owner has
+    /// yet to rule on (§12): the units New tracker offers for the preset.
+    @Test func aUnitAppleHealthCannotCountIn() throws {
+        #expect(HealthWords.unitCannotMap(try p("water"), trackerUnit: "glasses")
+            == "Apple Health counts water in mL or fl oz, not glasses. A new tracker from Apple Health can use it.")
+        #expect(HealthWords.unitCannotMap(try p("caffeine"), trackerUnit: " cups ")
+            == "Apple Health counts caffeine in mg, not cups. A new tracker from Apple Health can use it.")
+        #expect(HealthWords.unitCannotMap(try p("distance"), trackerUnit: "laps")
+            == "Apple Health counts walking and running distance in km or mi, not laps. A new tracker from Apple Health can use it.")
+        // Nothing to say for a preset with no unit, or a tracker with none.
+        #expect(HealthWords.unitCannotMap(try p("meditated"), trackerUnit: "times") == nil)
+        #expect(HealthWords.unitCannotMap(try p("water"), trackerUnit: "  ") == nil)
+    }
+
     @Test func stopToasts() {
         #expect(HealthWords.stopToast(.all, tracker: "Water", deleted: 0, removed: 0, Self.phone) == "Water no longer uses Apple Health.")
         #expect(HealthWords.stopToast(.reading, tracker: "Water", deleted: 0, removed: 0, Self.phone)
@@ -2241,6 +2266,8 @@ extension HealthGateTests {
             == "Water no longer uses Apple Health. Deleted 214 entries. Removed 58 from Apple Health.")
         #expect(HealthWords.stopToast(.reading, tracker: "Water", deleted: 1, removed: 0, Self.phone)
             == "Water no longer fills in from Apple Health. Deleted 1 entry.")
+        #expect(HealthWords.stopToast(.savingAndCopying, tracker: "Water", deleted: 214, removed: 58, Self.pad)
+            == "Water no longer saves to Apple Health. Its figures stay on this iPad from now on. Deleted 214 entries. Removed 58 from Apple Health.")
         #expect(HealthWords.stopToast(.all, tracker: "", deleted: 0, removed: 0, Self.phone) == "This tracker no longer uses Apple Health.")
         #expect(HealthWords.removeFailedToast == "Couldn’t remove what it saved to Apple Health. You can remove it in Apple Health.")
     }
@@ -2728,6 +2755,50 @@ extension HealthGateTests {
         #expect(kept.flow.step == .closed)
     }
 
+    /// The flow made at the stop step has no `send` to play its haptic, so
+    /// the view runs `openingEffects` as the sheet appears (25 §4.3, §8).
+    /// A flow that opens on Choose has none: the stop step reached by Next
+    /// plays it there (F7).
+    @Test func theStopStepOpensWithItsWarning() {
+        var stop = HealthLinkFlow.stopping(Self.water, tracker: "Water", words: Self.words)
+        #expect(stop.openingEffects == [.haptic(.warning)])
+        #expect(stop.send(.cancelStop, now: Self.shown, cal: Self.cal, tracker: Self.facts, flags: Self.flags) == [.close])
+        #expect(stop.openingEffects == [])
+        #expect(Self.flow(.settings, original: Self.water, Self.choice("water")).openingEffects == [])
+        #expect(HealthLinkFlow.askAgain(Self.water, tracker: "Water", words: Self.words).openingEffects == [])
+        #expect(HealthLinkFlow.firstRun([Self.choice("steps")], words: Self.words).openingEffects == [])
+    }
+
+    /// Saving and copying turned off in one change: one stop step with both
+    /// parts (25 §4.3, Build corrections), the copied entries' radio
+    /// offered, and a toast that names both.
+    @Test func stopSavingAndCopyingInOneChange() {
+        var run = Run(Self.flow(.settings, original: Self.choice("water", save: true, .tracker), Self.choice("water")))
+        run.flow.consentHere = true
+        run.flow.savedCount = 58
+        run.tracker.copiedCount = 214
+        #expect(run.send(.next(request: .unnecessary)) == [.haptic(.warning)])
+        #expect(run.flow.step == .confirmStop)
+        #expect(run.flow.stopping == .savingAndCopying)
+        #expect(!run.flow.figuresLeave)
+        let effects = run.send(.confirmStop(keepCopied: false, removeSaved: true))
+        #expect(effects == [
+            .apply(HealthApply(choice: Self.choice("water"), linkIn: .record, stopCopying: true, deleteCopied: true, removeSaved: true)),
+            .toast("Water no longer saves to Apple Health. Its figures stay on this iPhone from now on. Deleted 214 entries. Removed 58 from Apple Health."),
+            .close,
+        ])
+        // Kept, the toast names the two stops alone.
+        var kept = Run(Self.flow(.settings, original: Self.choice("water", save: true, .tracker), Self.choice("water")))
+        kept.flow.consentHere = true
+        kept.tracker.copiedCount = 214
+        kept.send(.next(request: .unnecessary))
+        #expect(kept.send(.confirmStop(keepCopied: true, removeSaved: false)) == [
+            .apply(HealthApply(choice: Self.choice("water"), linkIn: .record, stopCopying: true)),
+            .toast("Water no longer saves to Apple Health. Its figures stay on this iPhone from now on."),
+            .close,
+        ])
+    }
+
     @Test func stoppingWhatALinkDid() {
         let copying = Self.choice("steps", .tracker)
         var run = Run(HealthLinkFlow.stopping(copying, tracker: "Steps", words: Self.words))
@@ -2758,6 +2829,9 @@ extension HealthGateTests {
         #expect(stopping(Self.water, Self.choice("water", read: false, save: true)) == .reading)
         #expect(stopping(Self.water, Self.choice("water")) == .saving)
         #expect(stopping(Self.choice("steps", .tracker), Self.choice("steps")) == .copying)
+        #expect(stopping(Self.choice("water", save: true, .tracker), Self.choice("water")) == .savingAndCopying)
+        // Reading off ends copying with it: the reading stop's words say so.
+        #expect(stopping(Self.choice("water", save: true, .tracker), Self.choice("water", read: false, save: true)) == .reading)
         #expect(stopping(Self.choice("water"), Self.water) == nil)
         #expect(Self.flow(.settings, Self.water).stopping == nil)
         // Reading stops on figures kept here: they leave the tracker.
@@ -2835,6 +2909,23 @@ extension HealthGateTests {
         #expect(!late.flow.choice.copyPast)
     }
 
+    /// The box starts off (25 §4.4): a choice handed in with `copyPast`
+    /// set is no consent to copy the earlier days until it is ticked.
+    @Test func theCopyPastBoxStartsOff() {
+        var run = Run(Self.flow(.settings, Self.choice("steps", .tracker, copyPast: true), tracker: "Steps"))
+        run.flow.pastFrom = "2026-03-12"
+        #expect(!run.flow.choice.copyPast)
+        run.send(.next(request: .unnecessary))
+        #expect(run.flow.step == .confirmCopy)
+        #expect(!run.flow.choice.copyPast)
+        guard case .apply(let apply) = run.send(.confirmCopy).first else {
+            Issue.record("no apply")
+            return
+        }
+        #expect(apply.consent?.copyPast == false && apply.consent?.pastFrom == nil)
+        #expect(apply.choice?.copyPast == false)
+    }
+
     @Test func theCopiedFiguresInAGroupsSpace() {
         var (run, _) = Self.f4()
         run.tracker.repo = .groupSpace
@@ -2894,6 +2985,58 @@ extension HealthGateTests {
         #expect(effects.last == .announce("Water uses Apple Health on this iPhone"))
     }
 
+    /// `Keep on this iPhone` in take-over words declines copying from this
+    /// device only: the record keeps copying (25 §9.3: a take-over leaves
+    /// the record alone), with no stop step, and this device is left as
+    /// §5.2's *copying held*.
+    @Test func takingOverButKeepingItOnThisDevice() {
+        let record = Self.choice("water", save: true, .tracker)
+        var run = Run(Self.flow(.takeOver, original: record, record))
+        run.send(.next(request: .unnecessary))
+        #expect(run.flow.step == .confirmCopy)
+        let effects = run.send(.keepOnDevice)
+        #expect(run.flow.choice == record)
+        #expect(run.flow.stopping == nil)
+        #expect(run.flow.step == .outcome)
+        #expect(effects == [
+            .apply(HealthApply(choice: record, linkIn: .record)),
+            .haptic(.success),
+            .announce("Water uses Apple Health on this iPhone"),
+        ])
+        // Through Apple's sheet the same: the receipt, and no consent.
+        var asked = Run(Self.flow(.takeOver, original: record, record))
+        asked.send(.next(request: .shouldRequest))
+        asked.send(.keepOnDevice)
+        #expect(asked.flow.step == .explain)
+        asked.send(.continueToSystem, at: Self.asked)
+        #expect(asked.send(.systemFinished(.completed(save: .allowed, limitedFrom: nil))).first
+            == .apply(HealthApply(choice: record, linkIn: .record, receiptRequest: Self.receipt)))
+    }
+
+    /// The same where copying is held in settings: saving stopped, then
+    /// `Keep on this iPhone` at the copy step, which reads as a take-over.
+    /// Copying goes on for the record, and the toast is saving's alone.
+    @Test func aHeldCopyKeptOnThisDeviceInSettings() {
+        var run = Run(Self.flow(.settings, original: Self.choice("water", save: true, .tracker), Self.choice("water", .tracker)))
+        #expect(run.send(.next(request: .unnecessary)) == [.haptic(.warning)])
+        #expect(run.flow.stopping == .saving)
+        #expect(run.send(.confirmStop(keepCopied: true, removeSaved: false)) == [])
+        #expect(run.flow.step == .confirmCopy && run.flow.copyTakesOver)
+        #expect(run.send(.keepOnDevice) == [
+            .apply(HealthApply(choice: Self.choice("water", .tracker), linkIn: .record)),
+            .toast("Water no longer saves to Apple Health."),
+            .close,
+        ])
+        // Asked again on a link that copies: declined here, the record is as it was.
+        let copying = Self.choice("steps", .tracker)
+        var again = Run(HealthLinkFlow.askAgain(copying, tracker: "Steps", words: Self.words))
+        again.send(.next(request: .unnecessary))
+        #expect(again.flow.step == .confirmCopy)
+        let effects = again.send(.keepOnDevice)
+        #expect(again.flow.step == .outcome)
+        #expect(effects == [.apply(HealthApply(choice: copying, linkIn: .record)), .haptic(.success), .announce("Steps uses Apple Health")])
+    }
+
     // MARK: New tracker and first run
 
     @Test func newTrackerMakesItsOwnToast() {
@@ -2949,9 +3092,10 @@ extension HealthGateTests {
 
     func steps() throws -> HealthPreset { try #require(HealthPresets.preset("steps")) }
 
-    func card(_ state: HealthLinkState, preset: HealthPreset, start: String? = "2026-11-01", group: Bool = false) -> HealthJoinConsent.Card {
+    func card(_ state: HealthLinkState, preset: HealthPreset, start: String? = "2026-11-01", group: Bool = false,
+              flags: HealthFlags = HealthFlags(copying: true, minimumWordsVersion: 1)) -> HealthJoinConsent.Card {
         HealthJoinConsent.card(state: state, preset: preset, trackerName: "Steps", challengeStart: start, today: "2026-10-20",
-                               isGroup: group, device: .iPhone, words: Self.words)
+                               isGroup: group, device: .iPhone, words: Self.words, flags: flags)
     }
 
     /// B with its figures on this device only.
@@ -2973,9 +3117,20 @@ extension HealthGateTests {
         let group = card(state, preset: try steps(), group: true)
         #expect(JSCoreFixture.loose(group.checkbox?.description ?? "")
             == JSCoreFixture.loose("Each day’s steps from November 1 goes into the group’s space."))
-        // Begun already, or with no first day: from today.
-        for start in ["2026-10-01", nil, "soon"] {
+        // Begun already: from its first day, which the consent copies as
+        // history (`pastFrom`), so the box names the first day it makes
+        // public. With no first day, or one that is no day: from today.
+        #expect(JSCoreFixture.loose(card(state, preset: try steps(), start: "2026-10-01").checkbox?.description ?? "")
+            == JSCoreFixture.loose("Each day’s steps from October 1 becomes public data, like an unlisted link."))
+        for start in [nil, "soon"] {
             #expect(card(state, preset: try steps(), start: start).checkbox?.description.contains("October 20") == true, "\(start ?? "nil")")
+        }
+        // The box names the first day the consent the Join gives copies, whichever it is.
+        for start in ["2026-10-01", "2026-10-20", "2026-11-01", nil, "soon"] {
+            let consent = HealthJoinConsent.consent(challengeStart: start, today: "2026-10-20", repo: .publicRepo, now: Date(timeIntervalSince1970: 0))
+            let first = try #require(JSCoreFixture.london.parseLocal(day: consent.pastFrom ?? consent.from))
+            let named = Self.words.string(first, .dayMonthLong)
+            #expect(card(state, preset: try steps(), start: start).checkbox?.description.contains(named) == true, "\(start ?? "nil")")
         }
         // An event preset reads `each workout`.
         let workouts = try #require(HealthPresets.preset("workouts"))
@@ -2987,8 +3142,11 @@ extension HealthGateTests {
         let steps = try steps()
         // Already copying from here: 13's card.
         #expect(card(Case.b.state(), preset: steps) == .unchanged)
-        // Copying from another device, none here: the box, as for device-only.
-        #expect(card(Case.b.with { $0.copy = nil }.state(), preset: steps).checkbox != nil)
+        // Copying from another device, none here (copying held): already
+        // copied into the account, so 13's card, and nothing the Join
+        // writes moves the other device's day.
+        #expect(card(Case.b.with { $0.copy = nil }.state(), preset: steps) == .unchanged)
+        #expect(card(Case.b.with { $0.copy?.wordsVersion = 0 }.state(), preset: steps) == .unchanged)
         let elsewhere = "It fills in from Apple Health on another device. Join from there, or pick a new tracker."
         #expect(card(Case.b.with { $0.entry = nil }.state(), preset: steps) == HealthJoinConsent.Card(disabledReason: elsewhere))
         #expect(card(Case.b.with { $0.facts.available = false }.state(), preset: steps) == HealthJoinConsent.Card(disabledReason: elsewhere))
@@ -3007,6 +3165,39 @@ extension HealthGateTests {
         #expect(card(state, preset: flow) == sensitive)
         // Whatever the state says of its figures, a sensitive preset never counts.
         #expect(card(Self.deviceOnly.state(), preset: flow) == sensitive)
+    }
+
+    /// The record copies from the phone; the iPad syncs the tracker and
+    /// holds no consent. Joining from the iPad offers no box and gives no
+    /// consent, so the phone's copying goes on (§9.3, P17's `publishFrom`).
+    @Test func joiningWhereCopyingIsHeldLeavesTheOtherDevice() throws {
+        let phone = Case.b.with { $0.link?.publishFrom = "2026-10-01"; $0.copy?.from = "2026-10-01" }
+        #expect(phone.with { $0.day = "2026-11-02" }.publish() == .publish(backfill: false))
+        let pad = phone.with { $0.entry = HealthDeviceEntry(syncHere: true); $0.facts.device = .iPad }
+        guard case .active(let active) = pad.state() else {
+            Issue.record("not active")
+            return
+        }
+        #expect(active.summary.figures == .copiedElsewhere)
+        #expect(card(pad.state(), preset: try steps()) == .unchanged)
+        #expect(phone.with { $0.day = "2026-11-02" }.publish() == .publish(backfill: false))
+    }
+
+    /// With copying switched off (`FeatureFlags.healthCopying`, the App
+    /// Review fallback: 25 §0 item 7, §10.2), no card offers the consent: a
+    /// tracker Apple Health fills in cannot count, and says so.
+    @Test func copyingSwitchedOffOffersNoConsent() throws {
+        let off = HealthFlags(copying: false, minimumWordsVersion: 1)
+        let cannot = HealthJoinConsent.Card(disabledReason: "Its figures from Apple Health never leave this iPhone, so it can’t count.")
+        let deviceOnly = Self.deviceOnly.with { $0.flags = off }
+        #expect(card(deviceOnly.state(), preset: try steps(), flags: off) == cannot)
+        // The gate would hold every publish, so even a tracker copying from here cannot count now.
+        #expect(Case.b.with { $0.flags = off }.publish() == .hold(.copyingOff))
+        #expect(card(Case.b.with { $0.flags = off }.state(), preset: try steps(), flags: off) == cannot)
+        // A link that only saves is the person's own logs, and no link is 13's card.
+        let water = try #require(HealthPresets.preset("water"))
+        #expect(card(Case.saving.with { $0.link?.direction = .write }.state(), preset: water, flags: off) == .unchanged)
+        #expect(card(Case(offer: .link(["steps"])).state(), preset: try steps(), flags: off) == .unchanged)
     }
 
     @Test func aLinkThatOnlySaves() throws {

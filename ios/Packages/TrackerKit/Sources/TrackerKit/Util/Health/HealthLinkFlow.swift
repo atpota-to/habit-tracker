@@ -184,7 +184,11 @@ public struct HealthLinkFlow: Sendable, Hashable {
         self.origin = origin
         self.step = .choose
         self.original = original.map { Self.normalized($0, copying: true) }
-        self.choice = Self.normalized(choice, copying: true)
+        // The copy step's box starts off (25 §4.4): only `setCopyPast` there
+        // ticks it, whatever the choice came in with.
+        var start = Self.normalized(choice, copying: true)
+        start.copyPast = false
+        self.choice = start
         self.trackerName = tracker
         self.device = words.device
         self.locale = words.dates.locale
@@ -204,6 +208,8 @@ public struct HealthLinkFlow: Sendable, Hashable {
 
     /// *Stop using Apple Health* for a tracker (25 §5.2, §6's swipe): the
     /// stop step alone, which takes the link off. `Keep using it` closes.
+    /// The flow opens on the stop step with no `send` to carry its
+    /// `.warning`, so the view runs `openingEffects` as the sheet appears.
     public static func stopping(_ original: HealthChoice, tracker: String, words: HealthWords.Context) -> HealthLinkFlow {
         var off = original
         off.read = false
@@ -258,10 +264,24 @@ public struct HealthLinkFlow: Sendable, Hashable {
             if original.read, original.save { return .all }
             return original.read ? .reading : original.save ? .saving : nil
         }
+        // Reading off ends copying with it, which the reading stop's own
+        // words and its copied-entries radio cover.
         if original.read, !choice.read { return .reading }
-        if original.save, !choice.save { return .saving }
-        if Self.copies(original), !Self.copies(choice) { return .copying }
+        let savingStops = original.save && !choice.save
+        let copyingStops = Self.copies(original) && !Self.copies(choice)
+        if savingStops, copyingStops { return .savingAndCopying }
+        if savingStops { return .saving }
+        if copyingStops { return .copying }
         return nil
+    }
+
+    /// The effects of the step the flow opens on, for the view to run once
+    /// as the sheet appears: the stop step's `.warning` (25 §4.3, §8) for a
+    /// flow made by `stopping(_:tracker:words:)`, while it is still on that
+    /// step; none for one that opens on Choose. A step reached through
+    /// `send` comes with its own effects (F7).
+    public var openingEffects: [HealthFlowEffect] {
+        startedAtStop && step == .confirmStop ? [.haptic(.warning)] : []
     }
 
     /// The stop step's extra sentence: the tracker showed figures that
@@ -341,7 +361,12 @@ public struct HealthLinkFlow: Sendable, Hashable {
             copyDecided = true
             return proceed(now: now, cal: cal, tracker: tracker)
         case (.confirmCopy, .keepOnDevice):
-            choice.destination = .device
+            // Copying chosen here goes back to the device (25 §4.1). In
+            // take-over words the record already copies, from another
+            // device: declining is for this device only, so the record is
+            // left as it is (§9.3), and this device is *copying held*
+            // (§5.2), with no consent.
+            if !copyTakesOver { choice.destination = .device }
             choice.copyPast = false
             consent = nil
             copyDecided = true
@@ -374,6 +399,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
     private mutating func next(_ status: HealthRequestStatus, now: Date, cal: JSCalendar, tracker: HealthTrackerFacts,
                                flags: HealthFlags) -> [HealthFlowEffect] {
         choice = Self.normalized(choice, copying: flags.copying)
+        choice.copyPast = false
         others = others.map { Self.normalized($0, copying: flags.copying) }
         guard ([choice] + others).contains(where: { $0.read || $0.save }) else {
             return block(HealthWords.chooseAtLeastOne)
@@ -455,9 +481,12 @@ public struct HealthLinkFlow: Sendable, Hashable {
             // It asked nothing: only removals or only copying (25 §4.7's foot).
             step = .closed
             guard changed else { return [.close] }
+            // A stop alone toasts what stopped; one that came with copying
+            // agreed to is a larger change, `Saved.` (§4.3's foot).
             let toast = stopping.flatMap { stopping -> String? in
-                copyAdded ? nil : HealthWords.stopToast(stopping, tracker: trackerName, deleted: deletesCopied(tracker) ? tracker.copiedCount : 0,
-                                                        removed: removesSaved ? savedCount ?? 0 : 0, words(cal))
+                guard consent == nil else { return nil }
+                return HealthWords.stopToast(stopping, tracker: trackerName, deleted: deletesCopied(tracker) ? tracker.copiedCount : 0,
+                                             removed: removesSaved ? savedCount ?? 0 : 0, words(cal))
             } ?? HealthWords.saved
             return [.apply(apply(receipt: nil, limitedFrom: nil, tracker: tracker)), .toast(toast), .close]
         }
@@ -501,7 +530,8 @@ public struct HealthLinkFlow: Sendable, Hashable {
     }
 
     /// `Delete them`: only where the stop step offered the radio, for a
-    /// stop of reading or copying with copied entries there (25 §4.3).
+    /// stop with copied entries there that ends reading or copying (every
+    /// stop but saving's alone, 25 §4.3).
     private func deletesCopied(_ tracker: HealthTrackerFacts) -> Bool {
         guard !keepCopied, tracker.copiedCount > 0, let stopping else { return false }
         return stopping != .saving
