@@ -44,11 +44,14 @@ import Testing
         let live = models.trackers.filter { !$0.tracker.isArchived && $0.substrate.map(CH.chartable.contains) == true }
         #expect(CH.chartableTrackers(models.trackers + [spaced]).map(\.tracker.name) == live.map(\.tracker.name))
 
-        #expect(CH.widgetConfig(type: .bar, rangeDays: 90, period: .month, aggregation: .mean, showGoal: true)
+        #expect(CH.widgetConfig(type: .bar, rangeDays: 90, period: .month, aggregation: .mean, showGoal: true).raw
             == ["rangeDays": 90, "period": "month", "aggregation": "mean", "showGoal": true])
-        #expect(CH.widgetConfig(type: .stat, stat: .best, isDataset: true, source: "field:weight")
-            == ["stat": "best", "basis": "field", "fieldKey": "weight"])
-        #expect(CH.widgetConfig(type: .heatmap).isEmpty && CH.widgetConfig(type: .distribution, isDataset: true).isEmpty)
+        let datasetStat = CH.widgetConfig(type: .stat, stat: .best, isDataset: true, source: "field:weight")
+        #expect(datasetStat.raw == ["stat": "best", "basis": "field", "fieldKey": "weight"])
+        // The lens reads its own keys, and sourceOf takes it back as it is.
+        #expect(datasetStat.stat == .best && datasetStat.basis == .field && datasetStat.fieldKey == "weight")
+        #expect(CH.sourceOf(datasetStat) == "field:weight")
+        #expect(CH.widgetConfig(type: .heatmap).raw.isEmpty && CH.widgetConfig(type: .distribution, isDataset: true).raw.isEmpty)
         #expect(CH.sourceOf(WidgetConfig(raw: ["basis": "rollup", "fieldKey": "volume"])) == "rollup:volume")
         #expect(CH.sourceOf(WidgetConfig()) == "count")
 
@@ -174,7 +177,7 @@ import Testing
                                       stat: a["stat"]?.stringValue.flatMap(ChartStat.init(rawValue:)) ?? .total,
                                       showGoal: a["showGoal"]?.boolValue ?? false, isDataset: a["isDataset"]?.boolValue ?? false,
                                       source: a["source"]?.stringValue ?? "count")
-            m.checkText(Self.w(.object(got)), Self.w(.object(row.config)), "widgetConfig \(i) \(Self.w(.object(a)))")
+            m.checkText(Self.w(.object(got.raw)), Self.w(.object(row.config)), "widgetConfig \(i) \(Self.w(.object(a)))")
         }
         for row in fixture.sources {
             m.checkText(CH.sourceOf(row.config.flatMap(\.objectValue).map(WidgetConfig.init(raw:))), row.result, "sourceOf(\(Self.w(row.config)))")

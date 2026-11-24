@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TrackerKit
+@testable import TrackerKit
 
 /// `AgentInstructions` against utils/agentInstructions.js: 05 §5.16's
 /// documents byte for byte (length, lines, SHA-256), check-you's space
@@ -131,6 +131,35 @@ import TrackerKit
     }
 
     // MARK: Generated (js-readers-agent.json)
+
+    /// Whole scales past 10^22 print V8's `10 ** n`, which is neither the
+    /// nearest double everywhere (26 and 29 are one ulp off it) nor glibc's
+    /// `pow` (which is off at 23). The JS's own rows.
+    @Test func largeWholeScalesPrintV8sPower() {
+        func row(_ scale: JSONValue) -> String {
+            let t = TrackerRef(uri: "at://did:plc:x/to.atpota.tracker.number/a", rkey: "a", collection: TrackerCollection.number.nsid,
+                               value: ["name": "R", "inputMethod": "value", "unit": "km", "scale": scale])
+            return AgentInstructions.valueGuidance(t)
+        }
+        #expect(row(22) == "scaled integer = round(value \u{D7} 1e+22) (scale 22, unit km; e.g. 2.5 km \u{2192} 2.5e+22)")
+        #expect(row(23) == "scaled integer = round(value \u{D7} 1e+23) (scale 23, unit km; e.g. 2.5 km \u{2192} 2.5e+23)")
+        #expect(row(26) == "scaled integer = round(value \u{D7} 9.999999999999999e+25) (scale 26, unit km; e.g. 2.5 km \u{2192} 2.4999999999999997e+26)")
+        #expect(row(29) == "scaled integer = round(value \u{D7} 1.0000000000000001e+29) (scale 29, unit km; e.g. 2.5 km \u{2192} 2.5e+29)")
+        #expect(row(308) == "scaled integer = round(value \u{D7} 1e+308) (scale 308, unit km; e.g. 2.5 km \u{2192} Infinity)")
+        #expect(row(309) == "scaled integer = round(value \u{D7} Infinity) (scale 309, unit km; e.g. 2.5 km \u{2192} Infinity)")
+        #expect(row(.double(1e21)) == "scaled integer = round(value \u{D7} Infinity) (scale 1e+21, unit km; e.g. 2.5 km \u{2192} Infinity)")
+    }
+
+    /// `v8Pow10(n)` is V8's `10 ** n` for every whole n the fixture holds.
+    @Test func powersOfTenMatchV8() throws {
+        let fixture = try Self.fixture()
+        #expect(fixture.pow10.count == 331)
+        var m = Mismatches()
+        for (n, js) in fixture.pow10.enumerated() {
+            m.checkText(jsNumberString(AgentInstructions.v8Pow10(Double(n))), js, "10 ** \(n)")
+        }
+        m.report("10 ** n")
+    }
 
     @Test func matchesTheJS() throws {
         let fixture = try Self.fixture()

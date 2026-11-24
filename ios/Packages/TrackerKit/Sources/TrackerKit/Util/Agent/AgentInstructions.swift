@@ -146,15 +146,12 @@ public enum AgentInstructions {
             return "a plain integer from \(nullish(r["min"]) ?? "1") to \(nullish(r["max"]) ?? "5") (rating)"
         }
         // `v.scale || 0`, raw: the JS reads `10 ** scale` and `scale > 0`
-        // off whatever the record holds, unclamped. A whole scale's power
-        // is exact here as in V8 (up to 10^22); a fractional one, which no
-        // writer stores, is the platform's `pow`, which can differ from
-        // V8's in the last place (`10 ** 2.5`).
+        // off whatever the record holds, unclamped.
         let scaleRaw: JSONValue = jsTruthy(v["scale"]) ? v["scale"] ?? .int(0) : .int(0)
         let scale = jsNumber(scaleRaw)
         let unitText = jsTruthyText(v["unit"])
         let unit = unitText.map { " " + $0 } ?? ""
-        let factor = pow(10, scale)
+        let factor = v8Pow10(scale)
         if scale > 0 {
             let example = "e.g. 2.5\(unit) \u{2192} \(jsNumberString(jsRound(2.5 * factor)))"
             let unitPart = unitText.map { ", unit \($0)" } ?? ""
@@ -165,6 +162,34 @@ public enum AgentInstructions {
     }
 
     // MARK: Helpers
+
+    /// `10 ** x` as V8 answers it. A whole x from 0 to 308 is the nearest
+    /// double (`Double("1e…")`, which every platform's parser rounds
+    /// correctly), except at the 36 powers where V8's own pow lands one ulp
+    /// below or above it (`10 ** 26` is 9.999999999999999e+25); past 308 it
+    /// is Infinity. No platform's `pow` is a reader of it: glibc's is off
+    /// the nearest at 10^23 and 10^210 and agrees with none of V8's 36. A
+    /// fractional x, which no writer stores, is still the platform's `pow`
+    /// (`10 ** 2.5` can differ in the last place; 05 Build corrections).
+    static func v8Pow10(_ x: Double) -> Double {
+        guard x.isFinite, x >= 0, x == x.rounded(.towardZero) else { return pow(10, x) }
+        if x > 308 { return .infinity }
+        let n = Int(x)
+        guard let nearest = Double("1e\(n)") else { return pow(10, x) }
+        if v8Pow10Below.contains(n) { return nearest.nextDown }
+        if v8Pow10Above.contains(n) { return nearest.nextUp }
+        return nearest
+    }
+
+    /// The whole powers where V8's `10 ** n` is one ulp below the nearest
+    /// double, and those where it is one above (Node 22, V8 12.4; held to
+    /// V8 by `js-readers-agent.json`'s `pow10`).
+    static let v8Pow10Below: Set<Int> = [
+        26, 36, 42, 70, 95, 96, 136, 142, 191, 218, 232, 242, 244, 260, 279, 284, 290, 294,
+    ]
+    static let v8Pow10Above: Set<Int> = [
+        29, 34, 39, 49, 58, 61, 111, 126, 165, 166, 169, 187, 210, 215, 225, 273, 274, 275,
+    ]
 
     /// `.replace(/\|/g, '\\|')`: a backslash before every `|`, scalar by
     /// scalar (Foundation's search would not see a `|` that a combining

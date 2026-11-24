@@ -479,10 +479,11 @@ public enum ChartModels {
     /// only the keys the chosen type reads, and none for a default left as
     /// it is (no `rangeDays` for all time, no `showGoal` when off). For a
     /// dataset, `source` (`count`, `field:<key>`, `rollup:<key>`) becomes
-    /// `basis` and `fieldKey`.
+    /// `basis` and `fieldKey`. 01's `WidgetConfig` lens over exactly those
+    /// keys (00 C-7), so `sourceOf` reads it back as it is.
     public static func widgetConfig(type: ChartType?, rangeDays: Int = 0, period: ChartPeriod = .week,
                                     aggregation: ChartAggregation = .sum, stat: ChartStat = .total, showGoal: Bool = false,
-                                    isDataset: Bool = false, source: String = "count") -> JSONObject {
+                                    isDataset: Bool = false, source: String = "count") -> WidgetConfig {
         var c: JSONObject = [:]
         if type != .stat, type != .distribution, rangeDays != 0 { c["rangeDays"] = .int(rangeDays) }
         if type == .bar {
@@ -498,7 +499,7 @@ public enum ChartModels {
             c["basis"] = .string(parts.first ?? "")
             if parts.count > 1, !parts[1].isEmpty { c["fieldKey"] = .string(parts[1]) }
         }
-        return c
+        return WidgetConfig(raw: c)
     }
 
     /// sourceOf: a stored config's dataset source back as the editor's one

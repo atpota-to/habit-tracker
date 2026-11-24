@@ -118,37 +118,38 @@ import Testing
     // MARK: §5.15 Drafts
 
     @Test func theDraft() throws {
-        let e = C.editableConnection(nil, newId: Self.ids())
+        let ids = Self.ids()
+        let e = C.editableConnection(nil, newId: ids)
         #expect(e.metric == "count" && e.dateField == "createdAt" && e.filters.isEmpty)
-        #expect(C.editableConnection(Self.plays).dateField == "playedTime")
+        #expect(C.editableConnection(Self.plays, newId: ids).dateField == "playedTime")
         let stored = ConnectionDraft(ConnectionConfig(raw: [
             "collection": "app.bsky.feed.post", "metric": "count",
             "filters": [["path": "embed.$type", "op": "eq", "equals": "app.bsky.embed.external"]],
             "connectedAt": "2026-10-06T09:00:00.000Z",
         ]))
-        let ed = C.editableConnection(stored, newId: Self.ids())
+        let ed = C.editableConnection(stored, newId: ids)
         #expect(!ed.filters[0].id.isEmpty && ed.filters[0].path == "embed.$type" && ed.connectedAt == stored.connectedAt)
         #expect(stored.filters[0].id.isEmpty)
         // Row ids never reach the record.
         #expect(Connections.cleanConnection(ed.config) == Connections.cleanConnection(stored.config))
         #expect(Connections.cleanConnection(ed.config)?.raw["filters"]?.arrayValue?.first?.objectValue?["id"] == nil)
 
-        var c = C.chooseSource(nil, "fm.teal.alpha.feed.play")
+        var c = C.chooseSource(nil, "fm.teal.alpha.feed.play", newId: ids)
         #expect(c.collection == "fm.teal.alpha.feed.play" && c.dateField == "playedTime")
-        c = C.chooseMetric(c, "distinct")
+        c = C.chooseMetric(c, "distinct", newId: ids)
         c.field = "artistName"
-        c = C.addCondition(c)
-        c = C.updateCondition(c, id: c.filters[0].id, ConditionPatch(path: "trackName", op: "contains", equals: "Live"))
+        c = C.addCondition(c, newId: ids)
+        c = C.updateCondition(c, id: c.filters[0].id, ConditionPatch(path: "trackName", op: "contains", equals: "Live"), newId: ids)
         #expect(c.filters.count == 1 && c.filters[0].equals == "Live")
-        let back = C.chooseSource(c, "app.bsky.feed.post")
+        let back = C.chooseSource(c, "app.bsky.feed.post", newId: ids)
         #expect(back.dateField == "createdAt" && back.field == nil && back.filters.isEmpty && back.metric == "distinct")
         var hand = c
         hand.dateField = "endedAt"
-        #expect(C.chooseSource(hand, "app.bsky.feed.post").dateField == "endedAt")
-        #expect(C.chooseSource(c, "fm.teal.alpha.feed.play").field == "artistName")
-        #expect(C.chooseMetric(c, "count").field == nil && C.chooseMetric(c, "nonsense").metric == "count")
-        let two = C.addCondition(c)
-        let gone = C.removeCondition(two, id: two.filters[0].id)
+        #expect(C.chooseSource(hand, "app.bsky.feed.post", newId: ids).dateField == "endedAt")
+        #expect(C.chooseSource(c, "fm.teal.alpha.feed.play", newId: ids).field == "artistName")
+        #expect(C.chooseMetric(c, "count", newId: ids).field == nil && C.chooseMetric(c, "nonsense", newId: ids).metric == "count")
+        let two = C.addCondition(c, newId: ids)
+        let gone = C.removeCondition(two, id: two.filters[0].id, newId: ids)
         #expect(gone.filters.count == 1 && gone.filters[0].id == two.filters[1].id)
     }
 
@@ -197,7 +198,7 @@ import Testing
         var unit: String?
         var connection: ConnectionDraft? = Self.autoConnection
         func pick(_ collection: String) {
-            let change = C.withSource(name: name, unit: unit, connection: connection, collection: collection)
+            let change = C.withSource(name: name, unit: unit, connection: connection, collection: collection, newId: Self.ids())
             name = change.name ?? name
             unit = change.unit ?? unit
             connection = change.connection
@@ -212,12 +213,12 @@ import Testing
         pick("xyz.statusphere.status")
         #expect(name == "Songs" && unit == "")
 
-        let start = C.withSource(name: "", unit: nil, connection: Self.autoConnection, collection: "fm.teal.alpha.feed.play")
-        var m = C.withMetric(unit: start.unit, connection: start.connection, metric: "distinct")
+        let start = C.withSource(name: "", unit: nil, connection: Self.autoConnection, collection: "fm.teal.alpha.feed.play", newId: Self.ids())
+        var m = C.withMetric(unit: start.unit, connection: start.connection, metric: "distinct", newId: Self.ids())
         #expect(m.connection.metric == "distinct" && m.unit == "")
-        m = C.withMetric(unit: "artists", connection: m.connection, metric: "sum")
+        m = C.withMetric(unit: "artists", connection: m.connection, metric: "sum", newId: Self.ids())
         #expect(m.unit == nil)                       // a typed unit stays
-        m = C.withMetric(unit: "", connection: m.connection, metric: "count")
+        m = C.withMetric(unit: "", connection: m.connection, metric: "count", newId: Self.ids())
         #expect(m.unit == "plays")
 
         let post = Self.posts
@@ -389,8 +390,8 @@ import Testing
         #expect(C.shapeScale("sum", chosen: 1, storedScale: 0, kept: 0) == 1)
 
         let stored = Self.draft("app.bsky.feed.post", "count", connectedAt: "2026-10-06T09:00:00.000Z")
-        #expect(!C.definitionChanged(stored, C.editableConnection(stored)))
-        var blank = C.editableConnection(stored)
+        #expect(!C.definitionChanged(stored, C.editableConnection(stored, newId: Self.ids())))
+        var blank = C.editableConnection(stored, newId: Self.ids())
         blank.filters = [ConditionRow(id: "a", path: "", op: "eq", equals: "")]
         #expect(!C.definitionChanged(stored, blank))
         blank.filters = [ConditionRow(id: "a", path: "embed.$type", op: "eq", equals: "app.bsky.embed.external")]
@@ -407,7 +408,7 @@ import Testing
             .hasSuffix("keep the old count unless you bring them in again."))
         var like = stored
         like.collection = "app.bsky.feed.like"
-        #expect(C.recountWords(stored, C.editableConnection(stored), cal: Self.cal, locale: Self.locale) == "")
+        #expect(C.recountWords(stored, C.editableConnection(stored, newId: Self.ids()), cal: Self.cal, locale: Self.locale) == "")
         #expect(C.recountWords(stored, like, cal: Self.cal, locale: Self.locale) == "")
         #expect(C.checkinStopWords(["Morning"]) == "The Morning check-in stops asking for it.")
         #expect(C.checkinStopWords(["Morning check-in", "Evening"]) == "The Morning and Evening check-ins stop asking for it.")

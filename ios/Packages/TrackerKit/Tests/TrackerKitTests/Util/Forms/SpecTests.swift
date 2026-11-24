@@ -409,4 +409,123 @@ import Testing
         }
         m.report("specVerdict")
     }
+
+    // MARK: Half a surrogate pair (00 C-60)
+
+    /// Where the JS's cut leaves half a pair, which a Swift string cannot
+    /// hold, the half is dropped (as `JSText.utf16Prefix` drops it), never
+    /// made U+FFFD. The JS answers `equals: "\ude00😀"` (a capital İ lowers
+    /// to two units, so the cut falls inside the pair), and an items row
+    /// `{ key: "\ud83d-1", label: "\ud83d", value: "😀" }` for a name
+    /// with a line feed before an emoji.
+    @Test func halfAPairIsDropped() {
+        let filters = Self.parse("substrate: number\nconnection: a.b.c\nfilter: İ😀 is😀😀").value.config.raw["connection"]?
+            .objectValue?["filters"]
+        #expect(Self.written(filters ?? .null) == Self.written([["path": "İ😀", "op": "eq", "equals": "😀"]]))
+        let run = TrackerRef(uri: "at://did:plc:x/to.atpota.tracker.number/a", rkey: "a", collection: TrackerCollection.number.nsid,
+                             value: ["name": "Run\n😀", "inputMethod": "value"])
+        let items = Spec.items(run, cal: Self.cal, locale: Self.locale)
+        #expect(items.prefix(3) == [
+            SpecItem(key: "name-0", label: "name", value: "Run"), SpecItem(key: "-1", label: "", value: "😀"),
+            SpecItem(key: "substrate-2", label: "substrate", value: "number"),
+        ])
+        #expect(!items.contains { $0.label.unicodeScalars.contains("\u{FFFD}") || $0.key.unicodeScalars.contains("\u{FFFD}") })
+        #expect(CodeUnitPattern.decode([0xD83D, 0x61, 0xDE00, 0xD83D, 0xDE00, 0xDE00][...]) == "a😀")
+    }
+
+    // MARK: The matcher
+
+    /// `\s` is `JSText.isWhitespace`, unit for unit.
+    @Test func spaceIsJSWhitespace() {
+        for unit in UInt16.min...UInt16.max {
+            let js = Unicode.Scalar(unit).map(JSText.isWhitespace) ?? false
+            if CodeUnitPattern.UnitClass.isSpace(unit) != js { Issue.record("\\s of U+\(String(unit, radix: 16))") }
+        }
+    }
+
+    /// A global replace that matches nothing moves on a unit, and the
+    /// places the last match stepped on are tried again from its end:
+    /// `"xxab".replace(/x*/g, "-")` is `"--a-b-"`, `"abc".replace(/b*?/g,
+    /// "-")` is `"-a-b-c-"` (Node 22).
+    @Test func emptyMatchesMoveOn() {
+        let xs = CodeUnitPattern(.rep(.lit("x"), min: 0, max: nil, greedy: true))
+        #expect(String(decoding: xs.replacingAll(Array("xxab".utf16)) { _ in Array("-".utf16) }, as: UTF16.self) == "--a-b-")
+        let bs = CodeUnitPattern(.rep(.lit("b"), min: 0, max: nil, greedy: false))
+        #expect(String(decoding: bs.replacingAll(Array("abc".utf16)) { _ in Array("-".utf16) }, as: UTF16.self) == "-a-b-c-")
+    }
+
+    /// `collapseNewlines` is a scan; it answers what `/\s*\n\s*/g` does,
+    /// over drawn texts of whitespace (the lexicon's and a few that are
+    /// not: U+0085, U+200B), line feeds, letters and a pair.
+    @Test func collapseNewlinesIsTheRegex() {
+        let pieces = ["a", "b", " ", "  ", "\n", "\r\n", "\t", "\u{A0}", "\u{2028}", "\u{2029}", "\u{3000}", "\u{FEFF}", "\u{85}", "\u{200B}", "😀"]
+        var seed: UInt64 = 0x2D2D
+        func next(_ n: Int) -> Int {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Int((seed >> 33) % UInt64(n))
+        }
+        for _ in 0..<3000 {
+            var text = ""
+            for _ in 0..<(1 + next(14)) { text += pieces[next(pieces.count)] }
+            let regex = String(decoding: Spec.Pattern.newlineRun.replacingAll(Array(text.utf16)) { _ in [0x20] }, as: UTF16.self)
+            if Spec.collapseNewlines(text) != regex { Issue.record("collapseNewlines(\(text.debugDescription))") }
+        }
+        #expect(Spec.collapseNewlines("a b\n c") == "a b c" && Spec.collapseNewlines(" \n ") == " ")
+    }
+
+    /// Plain backtracking is quadratic over a long run of spaces or digits
+    /// (V8 too); a place this matcher tried is not tried again, so four
+    /// times the text is about four times the steps, never sixteen, and no
+    /// search takes more than one step per instruction and position.
+    @Test func stepsGrowLinearly() {
+        func spaced(_ n: Int) -> [UInt16] { Array(("a" + String(repeating: " ", count: n) + "b").utf16) }
+        func spacedEquals(_ n: Int) -> [UInt16] { Array(("a" + String(repeating: " ", count: n) + "=" + String(repeating: " ", count: n) + "x").utf16) }
+        func digits(_ n: Int) -> [UInt16] { Array(String(repeating: "7", count: n).utf16) }
+        func brackets(_ n: Int) -> [UInt16] { Array(String(repeating: "[", count: n).utf16) }
+        func spaces(_ n: Int) -> [UInt16] { Array(String(repeating: " ", count: n).utf16) }
+        let cases: [(String, CodeUnitPattern, (Int) -> [UInt16])] = [
+            ("column", Spec.Pattern.column, spaced), ("preset", Spec.Pattern.preset, spaced), ("preset =", Spec.Pattern.preset, spacedEquals),
+            ("rollup", Spec.Pattern.rollup, spaced), ("rating", Spec.Pattern.rating, digits), ("range", Spec.Pattern.range, digits),
+            ("bracket", Spec.Pattern.bracket, brackets), ("dp", Spec.Pattern.decimalPlaces, spaces), ("newline run", Spec.Pattern.newlineRun, spaces),
+            ("hours", Spec.Pattern.hours, digits), ("goal field", Spec.Pattern.goalField, spaces),
+        ]
+        for (name, pattern, text) in cases {
+            let small = pattern.countingSteps(text(1000)).steps
+            let large = pattern.countingSteps(text(4000))
+            #expect(large.steps <= 5 * max(small, 1), "\(name): \(small) steps for 1000, \(large.steps) for 4000")
+            #expect(large.steps <= (text(4000).count + 1) * pattern.program.count, "\(name)")
+        }
+    }
+
+    /// The lines of `stepsGrowLinearly` through `parse` and `serialize`, with
+    /// the JS's answers. V8 takes 0.2 to 2.6 s over each (Node 22); the
+    /// matcher this one replaced took minutes in a debug build.
+    @Test func longRunsAreQuick() {
+        let started = ContinuousClock.now
+        let sp = String(repeating: " ", count: 30000)
+        func p(_ line: String) -> SpecParse { Self.parse("substrate: dataset\n" + line) }
+        func fields(_ r: SpecParse) -> [JSONValue] { r.value.config.raw["fields"]?.arrayValue ?? [] }
+
+        let column = p("column: a\(sp)b")
+        #expect(column.errors.isEmpty)
+        #expect(fields(column).map { $0.objectValue?["key"] } == [.string("a_b")])
+        #expect(fields(column).first?.objectValue?["label"]?.stringValue?.utf16.count == 30002)
+        let separated = p("column: a\(sp)- number")
+        #expect(separated.errors.isEmpty && fields(separated).map { $0.objectValue?["label"] } == [.string("a")])
+        #expect(p("preset: a\(sp)b").errors == ["Preset \"a\(sp)b\": write it as a name, =, then a number."])
+        #expect(p("preset: a\(sp)=\(sp)x").errors == ["Preset \"a\(sp)=\(sp)x\": write it as a name, =, then a number."])
+        #expect(p("rollup: a\(sp)b").errors == ["Rollup \"a\(sp)b\": write it as a name, =, then a sum of columns."])
+        let digits = String(repeating: "7", count: 10000)
+        #expect(p("rating: \(digits)").errors == ["Rating: write it as low-high, like 1-5."])
+        #expect(p("goal: range \(digits)").errors == ["Goal: a range needs a low and a high, like 7-9."])
+        let choice = p("column: K - choice \(String(repeating: "[", count: 10000))")
+        #expect(choice.errors.isEmpty && fields(choice).map { $0.objectValue?["type"] } == [.string("choice")])
+        #expect(Self.goal("goal: reach \(String(repeating: "1h ", count: 3000))") == Self.written(["type": "reach", "targetValue": 3600]))
+
+        let long = TrackerRef(uri: "at://did:plc:x/to.atpota.tracker.number/a", rkey: "a", collection: TrackerCollection.number.nsid,
+                              value: ["name": "D", "description": .string("a\(sp)b\(sp)\n\(sp)c")])
+        let about = Self.serialize(long).split(separator: "\n", omittingEmptySubsequences: false)[1]
+        #expect(about.utf16.count == 30011 && about.hasSuffix("  b c"))
+        #expect(ContinuousClock.now - started < .seconds(10))
+    }
 }

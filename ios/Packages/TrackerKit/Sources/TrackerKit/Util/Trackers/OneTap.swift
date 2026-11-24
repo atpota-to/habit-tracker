@@ -41,7 +41,10 @@ public struct OneTapAction: Sendable, Hashable {
     /// A toggle's pressed state, nil for every other action.
     public var pressed: Bool?
     /// A counter's step, scaled (what `stepCounter` adds), nil for every
-    /// other action.
+    /// other action. An `Int`, as 02's `stepCounter(delta:)` takes it (00
+    /// §5: record numbers are `Int`). A scaled step past `Int`'s range
+    /// (`entry.step` 1e21, or 1e13 at six decimals), which the JS keeps as
+    /// a double no record can store, is held at `Int.max`.
     public var step: Int?
 
     public init(action: OneTapKind, label: String, accessibilityLabel: String, done: Bool, pressed: Bool?, step: Int?) {
@@ -94,7 +97,8 @@ public enum OneTap {
                 // `${stepReal}` is the raw number (`+2.5`), never grouped.
                 let entryStep = jsNumber(v["entry"]?.objectValue?["step"])
                 let stepReal = entryStep > 0 ? entryStep : 1
-                // `toStored(stepReal, v.scale || 0) || 1`
+                // `toStored(stepReal, v.scale || 0) || 1`, held to `Int`'s
+                // range (`step`).
                 let stored = jsRound(stepReal * Scale.pow10[Scale.clamp(v["scale"])])
                 let step = stored == 0 || stored.isNaN ? 1 : jsInt(saturating: stored)
                 let figure = jsNumberString(stepReal)

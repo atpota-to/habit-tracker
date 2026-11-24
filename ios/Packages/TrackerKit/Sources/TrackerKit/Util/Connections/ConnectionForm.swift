@@ -508,17 +508,16 @@ public enum ConnectionForm {
 
     // MARK: The draft
 
-    /// A fresh row id. Only its uniqueness matters (the JS stamps
-    /// `Date.now()` and a counter).
-    public static func newRowId() -> String {
-        "c" + UUID().uuidString.lowercased()
-    }
-
     /// editableConnection: a connection as the form edits it. A metric is
     /// filled in (`count`), and the date field spelled out (the source's
     /// usual one); conditions get row ids, an operator and a value. With no
     /// connection: a count on `createdAt`.
-    public static func editableConnection(_ connection: ConnectionDraft?, newId: () -> String = ConnectionForm.newRowId) -> ConnectionDraft {
+    ///
+    /// `newId` makes a row id (the JS's `rowId()`, `Date.now()` and a
+    /// counter; only its uniqueness matters). It has no default: TrackerKit
+    /// reads no random source of its own (00 §3.8, C-31), so the editor
+    /// passes its `IDSource`'s, or a counter.
+    public static func editableConnection(_ connection: ConnectionDraft?, newId: () -> String) -> ConnectionDraft {
         var c = connection ?? ConnectionDraft(metric: "count", dateField: "createdAt")
         if c.metric?.isEmpty ?? true { c.metric = "count" }
         if c.dateField?.isEmpty ?? true { c.dateField = Connections.usualDateField(c.collection) }
@@ -533,7 +532,7 @@ public enum ConnectionForm {
     /// and takes that source's date field, unless it was changed by hand.
     /// The same collection (after trimming) changes nothing.
     public static func chooseSource(_ connection: ConnectionDraft?, _ collection: String?,
-                                    newId: () -> String = ConnectionForm.newRowId) -> ConnectionDraft {
+                                    newId: () -> String) -> ConnectionDraft {
         var c = editableConnection(connection, newId: newId)
         let next = JSText.trim(collection ?? "")
         if JSText.utf8Equal(next, c.collection ?? "") { return c }
@@ -551,7 +550,7 @@ public enum ConnectionForm {
     /// chooseMetric: how it counts; a metric this app does not know is a
     /// count, and counting records reads no field.
     public static func chooseMetric(_ connection: ConnectionDraft?, _ metric: String?,
-                                    newId: () -> String = ConnectionForm.newRowId) -> ConnectionDraft {
+                                    newId: () -> String) -> ConnectionDraft {
         var c = editableConnection(connection, newId: newId)
         let m = metric.flatMap(ConnectionMetric.init(rawValue:)) ?? .count
         c.metric = m.rawValue
@@ -560,7 +559,7 @@ public enum ConnectionForm {
     }
 
     /// addCondition: a blank condition row at the end.
-    public static func addCondition(_ connection: ConnectionDraft?, newId: () -> String = ConnectionForm.newRowId) -> ConnectionDraft {
+    public static func addCondition(_ connection: ConnectionDraft?, newId: () -> String) -> ConnectionDraft {
         var c = editableConnection(connection, newId: newId)
         c.filters.append(ConditionRow(id: newId(), path: "", op: "eq", equals: ""))
         return c
@@ -568,7 +567,7 @@ public enum ConnectionForm {
 
     /// updateCondition: the row with this id, edited.
     public static func updateCondition(_ connection: ConnectionDraft?, id: String, _ patch: ConditionPatch,
-                                       newId: () -> String = ConnectionForm.newRowId) -> ConnectionDraft {
+                                       newId: () -> String) -> ConnectionDraft {
         var c = editableConnection(connection, newId: newId)
         c.filters = c.filters.map { f in
             guard JSText.utf8Equal(f.id, id) else { return f }
@@ -582,7 +581,7 @@ public enum ConnectionForm {
     }
 
     /// removeCondition: the row with this id, gone.
-    public static func removeCondition(_ connection: ConnectionDraft?, id: String, newId: () -> String = ConnectionForm.newRowId) -> ConnectionDraft {
+    public static func removeCondition(_ connection: ConnectionDraft?, id: String, newId: () -> String) -> ConnectionDraft {
         var c = editableConnection(connection, newId: newId)
         c.filters.removeAll { JSText.utf8Equal($0.id, id) }
         return c
@@ -666,7 +665,7 @@ public enum ConnectionForm {
     /// draft's `name`, `config.unit` and `connection` go in; the answer's
     /// `name` and `unit` are nil where the draft keeps its own.
     public static func withSource(name: String?, unit: String?, connection: ConnectionDraft?, collection: String?,
-                                  newId: () -> String = ConnectionForm.newRowId) -> ConnectionDraftChange {
+                                  newId: () -> String) -> ConnectionDraftChange {
         let before = (connection?.collection).flatMap { $0.isEmpty ? nil : sourceOf($0) }
         let after = sourceOf(collection)
         let next = chooseSource(connection, collection, newId: newId)
@@ -683,7 +682,7 @@ public enum ConnectionForm {
     /// follows the source while it was the one filled in for it. The
     /// answer's `name` is always nil.
     public static func withMetric(unit: String?, connection: ConnectionDraft?, metric: String?,
-                                  newId: () -> String = ConnectionForm.newRowId) -> ConnectionDraftChange {
+                                  newId: () -> String) -> ConnectionDraftChange {
         let next = chooseMetric(connection, metric, newId: newId)
         var change = ConnectionDraftChange(connection: next)
         let followed = followUnit(unit, before: connection, after: next)

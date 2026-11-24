@@ -385,6 +385,33 @@ function randomSpecText(r) {
   return lines.join(r.chance(0.15) ? '\r\n' : '\n')
 }
 
+// Lines made for spec.js's regular expressions rather than for meaning: the
+// units each one turns on (the separators, the classes' edges, whitespace
+// runs, a pair, a capital İ), in any order, so Spec.swift's matcher is held
+// to V8's backtracking, captures included.
+const PATTERN_KEYS = ['column', 'column', 'preset', 'preset', 'rollup', 'rating', 'bounds', 'goal', 'goal', 'share', 'filter']
+const PATTERN_UNITS = ['a', 'Kg', 'x', '_', 'é', 'İ', '😀', '=', '+', '-', '–', '—', ':', '[', ']', '(', ')', 'dp', 'DP', '0', '1', '25', '.',
+  '-3', '2.5', 'to', 'TO', 'h', 'H', 'm', 'min', 'mins', 's', '|', ',', '·', 'number', 'rating', 'choice', 'duration', 'required',
+  'step', 'max', 'MIN', 'every', 'on', 'goal', 'streak', 'reach', 'range', 'limit', 'field', 'count', 'rollup', 'none', 'is', 'not',
+  'empty', ' ', ' ', ' ', '\t', '\u00a0', '\u3000', '\ufeff', '\u2028']
+function randomPatternText(r) {
+  const lines = [r.pick(['substrate: number', 'substrate: dataset', 'input: value', 'substrate: number\nconnection: a.b.c'])]
+  for (let k = r.int(1, 3); k > 0; k--) {
+    let value = ''
+    for (let n = r.int(1, 9); n > 0; n--) value += r.chance(0.12) ? ' '.repeat(r.int(2, 24)) : r.pick(PATTERN_UNITS)
+    lines.push(`${r.pick(PATTERN_KEYS)}: ${value}`)
+  }
+  return lines.join('\n')
+}
+// Descriptions for serializeSpec's `about:` line, whose runs of whitespace
+// holding a line feed become one space.
+const DESCRIPTION_UNITS = ['a', 'b', ' ', '  ', '\n', '\n', '\r\n', '\t', '\u00a0', '\u2028', '\u2029', '\u3000', '\ufeff', '\u0085', '\u200b', '😀', 'é']
+function randomDescription(r) {
+  let text = ''
+  for (let n = r.int(1, 12); n > 0; n--) text += r.chance(0.1) ? ' '.repeat(r.int(2, 30)) : r.pick(DESCRIPTION_UNITS)
+  return text
+}
+
 function specFixture(load, fail, { times, seed } = ONCE) {
   return (async () => {
     const S = await load('src/utils/spec.js')
@@ -405,6 +432,11 @@ function specFixture(load, fail, { times, seed } = ONCE) {
     for (const t of models.trackers) addRecord(`models ${t.value.name}`, t)
     addRecord('run as a list', specRecords().run, 'list')
     for (let i = 0; i < 120 * times; i++) addRecord(`generated ${i}`, randomRecord(r, i), undefined, i < 30)
+    // Drawn from a stream of their own, so the rows above stay as they were.
+    const rp = random(9111 + seed)
+    for (let i = 0; i < 40 * times; i++) {
+      addRecord(`description ${i}`, { substrate: 'number', uri: `at://${DID}/${NS}.number/d${i}`, value: { name: 'D', description: randomDescription(rp) } }, undefined, false)
+    }
     // A bare value and a substrate (no `value` key, no space).
     const bare = []
     for (const [name, t] of Object.entries(specRecords())) {
@@ -423,6 +455,7 @@ function specFixture(load, fail, { times, seed } = ONCE) {
     const drawn = serialize.filter((x) => x.name.startsWith('generated'))
     for (const row of serialize.filter((x) => !drawn.includes(x)).concat(drawn.slice(0, 40))) addText(`round trip of ${row.name}`, row.text)
     for (let i = 0; i < 260 * times; i++) addText(`generated ${i}`, randomSpecText(r))
+    for (let i = 0; i < 160 * times; i++) addText(`pattern ${i}`, randomPatternText(rp))
 
     const verdicts = [
       ['a: b\n# c\n\nd: e', ['x']], ['', []], ['   \n\t\n# only a comment', []], ['a: b\nc: d', ['x', 'y', 'z']],
@@ -433,7 +466,7 @@ function specFixture(load, fail, { times, seed } = ONCE) {
     return {
       serialize: {
         about:
-          'spec.js in Europe/London. serialize: { name, tracker ({ substrate, uri, space?, value }), hint?, text: serializeSpec(tracker, hint), items: specItems(tracker, hint) (for the named records and the first 30 drawn) }. bare: serializeSpec(value, hint) for a bare record value. verdicts: { text, errors, result: specVerdict(text, errors) }. -0 is written 0.',
+          'spec.js in Europe/London. serialize: { name, tracker ({ substrate, uri, space?, value }), hint?, text: serializeSpec(tracker, hint), items: specItems(tracker, hint) (for the named records and the first 30 drawn) }; the description rows draw whitespace runs for the about line. bare: serializeSpec(value, hint) for a bare record value. verdicts: { text, errors, result: specVerdict(text, errors) }. -0 is written 0.',
         zone: 'Europe/London',
         serialize,
         bare,
@@ -441,7 +474,7 @@ function specFixture(load, fail, { times, seed } = ONCE) {
       },
       parse: {
         about:
-          "spec.js in Europe/London. parse: { name, text, ok, errors, value } of parseSpec(text), with value.visibility left out where it is undefined: 05 §5.4's texts, the round trips of js-readers-spec.json's named records and of its first 40 drawn ones, and drawn texts. -0 is written 0.",
+          "spec.js in Europe/London. parse: { name, text, ok, errors, value } of parseSpec(text), with value.visibility left out where it is undefined: 05 §5.4's texts, the round trips of js-readers-spec.json's named records and of its first 40 drawn ones, drawn texts, and the pattern rows: lines drawn from the units spec.js's regular expressions turn on. -0 is written 0.",
         zone: 'Europe/London',
         parse,
       },
@@ -567,7 +600,12 @@ function agentSets(r, times) {
     { substrate: 'project', uri: `${space}/did:plc:x/to.atpota.tracker.project/e`, value: { name: 'Space project' } },
     { substrate: 'number', uri: `${space}/did:plc:x/to.atpota.tracker.number/f`, value: { name: 'Space posts', connection: { collection: 'app.bsky.feed.post' } } },
   ]
-  const sets = { spec, spaces }
+  // Whole scales past 10^22, where V8's `10 ** n` is its own pow's: the
+  // nearest double at 22, 23, 308, one ulp off it at 26 and 29, Infinity
+  // past 308 (AgentInstructions.swift#v8Pow10).
+  const scales = [22, 23, 26, 29, 308, 309, 1e21].map((scale, k) =>
+    T('number', `s${k}`, { name: `Scale ${scale}`, inputMethod: 'value', unit: 'km', scale }))
+  const sets = { spec, spaces, scales }
   for (let i = 0; i < 40 * times; i++) {
     const list = []
     const n = r.int(0, 8)
@@ -635,12 +673,16 @@ function agentFixture(load, fail, { times, seed } = ONCE) {
       spaceLeftOut: AI.spaceTrackersLeftOut(trackers).map((t) => t.uri),
       rows: tableRows(AI.buildAgentInstructions({ trackers })),
     }))
+    // `10 ** n` as the JS's table prints it (`String`), for every whole n
+    // up to past the last finite power.
+    const pow10 = Array.from({ length: 331 }, (_, n) => String(10 ** n))
     return {
       about:
-        'agentInstructions.js. sets: tracker lists by name ({ substrate, uri, space?, value }). docs: { name, call (instructions | skill), ctx (handle, did, pdsEndpoint, set: the trackers, by set name), length (UTF-16 units), lines, sha256 (of the UTF-8 bytes), text (alice only) }. lists: per set, the uris of loggableTrackers and spaceTrackersLeftOut, and rows: the table body of buildAgentInstructions({ trackers }).',
+        'agentInstructions.js. sets: tracker lists by name ({ substrate, uri, space?, value }). docs: { name, call (instructions | skill), ctx (handle, did, pdsEndpoint, set: the trackers, by set name), length (UTF-16 units), lines, sha256 (of the UTF-8 bytes), text (alice only) }. lists: per set, the uris of loggableTrackers and spaceTrackersLeftOut, and rows: the table body of buildAgentInstructions({ trackers }). pow10: String(10 ** n) for n = 0 to 330, the factor valueGuidance prints.',
       sets: clean(sets),
       docs,
       lists: clean(lists),
+      pow10,
     }
   })()
 }

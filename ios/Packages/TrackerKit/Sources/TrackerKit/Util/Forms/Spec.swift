@@ -548,9 +548,31 @@ public enum Spec {
     }
 
     /// `String(description).replace(/\s*\n\s*/g, ' ')`: each run of
-    /// whitespace that holds a line feed becomes one space.
-    private static func collapseNewlines(_ s: String) -> String {
-        string(Pattern.newlineRun.replacingAll(units(s)) { _ in [space] })
+    /// whitespace that holds a line feed becomes one space. Leftmost and
+    /// greedy, the regex's match is always a whole run (it starts where the
+    /// run does and its second `\s*` takes the rest), so this is a scan,
+    /// linear in the text; the tests hold it to `Pattern.newlineRun`.
+    static func collapseNewlines(_ s: String) -> String {
+        let u = units(s)
+        var out: [UInt16] = []
+        out.reserveCapacity(u.count)
+        var i = 0
+        while i < u.count {
+            guard CodeUnitPattern.UnitClass.isSpace(u[i]) else {
+                out.append(u[i])
+                i += 1
+                continue
+            }
+            var j = i
+            var feed = false
+            while j < u.count, CodeUnitPattern.UnitClass.isSpace(u[j]) {
+                if u[j] == 0x0A { feed = true }
+                j += 1
+            }
+            if feed { out.append(space) } else { out += u[i..<j] }
+            i = j
+        }
+        return string(out)
     }
 
     /// specItems over the serialized text: split on `\n`, blank lines
@@ -952,8 +974,9 @@ public enum Spec {
     private static func units(_ s: String) -> [UInt16] { Array(s.utf16) }
 
     /// Code units back to a string. A lone surrogate, which JS keeps and a
-    /// Swift string cannot hold, becomes U+FFFD.
-    private static func string(_ u: [UInt16]) -> String { String(decoding: u, as: UTF16.self) }
+    /// Swift string cannot hold, is dropped (00 C-60), as
+    /// `JSText.utf16Prefix` drops the half its cut leaves.
+    private static func string(_ u: [UInt16]) -> String { CodeUnitPattern.decode(u[...]) }
 
     /// `s.slice(from, to)` by code unit, clamped.
     private static func slice(_ s: [UInt16], _ from: Int, _ to: Int) -> [UInt16] {
@@ -984,7 +1007,8 @@ extension Spec {
         /// `-?\d+(?:\.\d+)?`
         static let decimal = P.seq([.opt(.lit("-")), digits, .opt(.seq([.lit("."), digits]))])
 
-        /// `/\s*\n\s*/g`
+        /// `/\s*\n\s*/g`: what `collapseNewlines` scans for (the tests
+        /// hold the scan to it).
         static let newlineRun = CodeUnitPattern(.seq([.star(.space), .lit("\n"), .star(.space)]))
         /// `/(-?\d+)\s*(?:-|–|to)\s*(-?\d+)/`
         static let rating = CodeUnitPattern(.seq([
@@ -1039,15 +1063,15 @@ extension Spec {
         /// `/\b(\d+)\s*h(?:\s*(\d+)\s*(?:mins|min|m)?(?!\w))?/gi`
         static let hours = CodeUnitPattern(.seq([
             .boundary, .group(1, digits), .star(.space), .lit("h", fold: true),
-            .opt(.seq([.star(.space), .group(2, digits), .star(.space), .opt(minuteWords), .notAhead(.unit(.word))])),
+            .opt(.seq([.star(.space), .group(2, digits), .star(.space), .opt(minuteWords), .notAhead(.word)])),
         ]))
         /// `/\b(\d+)\s*(?:mins|min|m)(?!\w)/gi`
         static let minutes = CodeUnitPattern(.seq([
-            .boundary, .group(1, digits), .star(.space), minuteWords, .notAhead(.unit(.word)),
+            .boundary, .group(1, digits), .star(.space), minuteWords, .notAhead(.word),
         ]))
         /// `/\b(\d+)\s*s(?!\w)/gi`
         static let seconds = CodeUnitPattern(.seq([
-            .boundary, .group(1, digits), .star(.space), .lit("s", fold: true), .notAhead(.unit(.word)),
+            .boundary, .group(1, digits), .star(.space), .lit("s", fold: true), .notAhead(.word),
         ]))
         /// `/^none\b/i`, `/^open\b/i`
         static let none = CodeUnitPattern(.seq([.start, .lit("none", fold: true), .boundary]))
@@ -1077,30 +1101,59 @@ extension Spec {
 /// Classes are the JS's without `u`: `\d` and `\w` ASCII, `\s` JS
 /// whitespace (`JSText.isWhitespace`), `.` any unit but a line terminator,
 /// and `fold` (the `i` flag) folds ASCII letters only. Nothing reaches ICU.
+///
+/// The nodes are compiled once into a small program, and a search runs it
+/// depth first with an explicit stack, remembering each (instruction,
+/// position) it has been at. With no back references, whether the rest of
+/// a pattern matches from there does not depend on how it was reached, so
+/// a place already tried has already failed and is not tried again. That
+/// prunes only paths that fail, so the match found, captures included, is
+/// the one plain backtracking finds; and a search does at most one step
+/// per (instruction, position), across every start it tries, so a long
+/// run of spaces is linear where plain backtracking (V8's too) is
+/// quadratic.
 struct CodeUnitPattern: Sendable {
     /// One code unit's test.
-    struct UnitClass: Sendable {
-        let test: @Sendable (UInt16) -> Bool
-
+    enum UnitClass: Sendable, Hashable {
         /// `\d`
-        static let digit = UnitClass { $0 >= 0x30 && $0 <= 0x39 }
+        case digit
         /// `\s`
-        static let space = UnitClass { isSpace($0) }
+        case space
         /// `\S`
-        static let notSpace = UnitClass { !isSpace($0) }
+        case notSpace
         /// `\w`: `[A-Za-z0-9_]`
-        static let word = UnitClass { isWord($0) }
+        case word
         /// `.`: anything but `\n`, `\r`, U+2028 and U+2029.
-        static let dot = UnitClass { $0 != 0x0A && $0 != 0x0D && $0 != 0x2028 && $0 != 0x2029 }
+        case dot
         /// `[^x]`
-        static func not(_ unit: UInt16) -> UnitClass { UnitClass { $0 != unit } }
+        case not(UInt16)
         /// `[xyz]`
-        static func any(_ units: [UInt16]) -> UnitClass { UnitClass { units.contains($0) } }
+        case any([UInt16])
 
-        static func isSpace(_ unit: UInt16) -> Bool {
-            Unicode.Scalar(unit).map(JSText.isWhitespace) ?? false
+        @inline(__always)
+        func test(_ unit: UInt16) -> Bool {
+            switch self {
+            case .digit: unit >= 0x30 && unit <= 0x39
+            case .space: Self.isSpace(unit)
+            case .notSpace: !Self.isSpace(unit)
+            case .word: Self.isWord(unit)
+            case .dot: unit != 0x0A && unit != 0x0D && unit != 0x2028 && unit != 0x2029
+            case .not(let other): unit != other
+            case .any(let units): units.contains(unit)
+            }
         }
 
+        /// `JSText.isWhitespace` of one code unit (none of the set is a
+        /// surrogate); the tests hold the two equal over every unit.
+        @inline(__always)
+        static func isSpace(_ unit: UInt16) -> Bool {
+            switch unit {
+            case 0x09...0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF: true
+            default: false
+            }
+        }
+
+        @inline(__always)
         static func isWord(_ unit: UInt16) -> Bool {
             (0x30...0x39).contains(unit) || (0x41...0x5A).contains(unit) || (0x61...0x7A).contains(unit) || unit == 0x5F
         }
@@ -1114,12 +1167,14 @@ struct CodeUnitPattern: Sendable {
         case seq([Node])
         /// `a|b`, tried in order.
         case alt([Node])
-        /// `x{min,max}`, greedy or lazy.
+        /// `x{min,max}`, greedy or lazy. `x` never matches nothing (every
+        /// repeat in spec.js takes at least a unit a time round), so the
+        /// JS's rule for an empty time round never comes up.
         case rep(Node, min: Int, max: Int?, greedy: Bool)
         /// `( )`, capture number `n` (from 1).
         case group(Int, Node)
-        /// `(?!x)`
-        case notAhead(Node)
+        /// `(?!c)` of one unit's class, the only lookahead spec.js has.
+        case notAhead(UnitClass)
         /// `\b`
         case boundary
         /// `^`, without the `m` flag.
@@ -1132,6 +1187,29 @@ struct CodeUnitPattern: Sendable {
         static func plus(_ c: UnitClass) -> Node { .rep(.unit(c), min: 1, max: nil, greedy: true) }
         static func lazyStar(_ c: UnitClass) -> Node { .rep(.unit(c), min: 0, max: nil, greedy: false) }
         static func opt(_ n: Node) -> Node { .rep(n, min: 0, max: 1, greedy: true) }
+
+        /// Whether the node can match without taking a unit.
+        var matchesEmpty: Bool {
+            switch self {
+            case .unit: false
+            case .text(let units, _): units.isEmpty
+            case .seq(let nodes): nodes.allSatisfy(\.matchesEmpty)
+            case .alt(let nodes): nodes.contains(where: \.matchesEmpty)
+            case .rep(let inner, let min, _, _): min == 0 || inner.matchesEmpty
+            case .group(_, let inner): inner.matchesEmpty
+            case .notAhead, .boundary, .start, .end: true
+            }
+        }
+
+        /// Whether a repeat in the node could go round taking nothing.
+        var hasEmptyRepeat: Bool {
+            switch self {
+            case .rep(let inner, _, _, _): inner.matchesEmpty || inner.hasEmptyRepeat
+            case .seq(let nodes), .alt(let nodes): nodes.contains(where: \.hasEmptyRepeat)
+            case .group(_, let inner): inner.hasEmptyRepeat
+            case .unit, .text, .notAhead, .boundary, .start, .end: false
+            }
+        }
     }
 
     /// A match: where it is, and where each capture is (nil for a group
@@ -1144,7 +1222,7 @@ struct CodeUnitPattern: Sendable {
         /// Capture `n`'s text, `""` when it took no part.
         func text(_ n: Int) -> String {
             guard n < groups.count, let r = groups[n] else { return "" }
-            return String(decoding: units[r], as: UTF16.self)
+            return CodeUnitPattern.decode(units[r])
         }
 
         /// `Number(m[n])` of a capture that took part.
@@ -1159,38 +1237,51 @@ struct CodeUnitPattern: Sendable {
         }
     }
 
-    let root: Node
+    /// One step of the compiled program.
+    enum Op: Sendable {
+        /// Take one unit of the class.
+        case unit(UnitClass)
+        /// Take these units.
+        case text([UInt16], fold: Bool)
+        /// Go on at the first, and come back to the second if that fails.
+        case split(Int, Int)
+        case jump(Int)
+        /// Note the position in a capture slot (`2n` its start, `2n + 1` its end).
+        case save(Int)
+        case notAhead(UnitClass)
+        case boundary
+        case start
+        case end
+        case match
+    }
+
     /// One more than the highest capture number.
     let slots: Int
+    let program: [Op]
 
     init(_ root: Node) {
-        self.root = root
+        assert(!root.hasEmptyRepeat, "a repeat that can take nothing needs the JS's empty-round rule")
         self.slots = Self.highestGroup(root) + 1
+        var program: [Op] = []
+        Self.compile(root, into: &program)
+        program.append(.match)
+        self.program = program
     }
 
     /// `s.match(re)` without `g`: the leftmost match, or nil.
     func firstMatch(_ s: [UInt16], from start: Int = 0) -> Match? {
-        var at = start
-        while at <= s.count {
-            var found: Match?
-            let begin = at
-            _ = Self.match(root, s, at, Array(repeating: nil, count: slots)) { end, caps in
-                found = Match(units: s, range: begin..<end, groups: caps)
-                return true
-            }
-            if let found { return found }
-            at += 1
-        }
-        return nil
+        var search = Search(self, s)
+        return search.first(from: start)
     }
 
     /// `s.replace(re /g, fn)`: every match, left to right and not
     /// overlapping, replaced by what `with` makes of it.
     func replacingAll(_ s: [UInt16], with replacement: (Match) -> [UInt16]) -> [UInt16] {
+        var search = Search(self, s)
         var out: [UInt16] = []
         var copied = 0
         var at = 0
-        while at <= s.count, let m = firstMatch(s, from: at) {
+        while at <= s.count, let m = search.first(from: at) {
             out += s[copied..<m.range.lowerBound]
             out += replacement(m)
             copied = m.range.upperBound
@@ -1200,103 +1291,253 @@ struct CodeUnitPattern: Sendable {
         return out
     }
 
-    // MARK: Matching
+    /// The leftmost match and the number of (instruction, position) places
+    /// the search stepped on, for the tests that hold a search linear.
+    func countingSteps(_ s: [UInt16]) -> (match: Match?, steps: Int) {
+        var search = Search(self, s)
+        let match = search.first(from: 0)
+        return (match, search.steps)
+    }
 
-    private typealias Caps = [Range<Int>?]
+    /// Code units back to a string. A lone surrogate, which JS keeps and a
+    /// Swift string cannot hold, is dropped (00 C-60), as
+    /// `JSText.utf16Prefix` drops the half its cut leaves.
+    static func decode(_ units: ArraySlice<UInt16>) -> String {
+        guard units.contains(where: UTF16.isSurrogate) else { return String(decoding: units, as: UTF16.self) }
+        var kept: [UInt16] = []
+        kept.reserveCapacity(units.count)
+        var i = units.startIndex
+        while i < units.endIndex {
+            let unit = units[i]
+            if UTF16.isLeadSurrogate(unit), i + 1 < units.endIndex, UTF16.isTrailSurrogate(units[i + 1]) {
+                kept.append(unit)
+                kept.append(units[i + 1])
+                i += 2
+                continue
+            }
+            if !UTF16.isSurrogate(unit) { kept.append(unit) }
+            i += 1
+        }
+        return String(decoding: kept, as: UTF16.self)
+    }
 
-    /// Does `node` match at `i`, with `k` true of where it ends and the
-    /// captures so far? `k` is the rest of the pattern, so a part that can
-    /// end in several places is tried at each, in the JS's order.
-    private static func match(_ node: Node, _ s: [UInt16], _ i: Int, _ caps: Caps, _ k: (Int, Caps) -> Bool) -> Bool {
+    // MARK: Compiling
+
+    private static func compile(_ node: Node, into p: inout [Op]) {
         switch node {
         case .unit(let cls):
-            return i < s.count && cls.test(s[i]) && k(i + 1, caps)
-        case .text(let wanted, let fold):
-            guard i + wanted.count <= s.count else { return false }
-            for (offset, unit) in wanted.enumerated() where !same(s[i + offset], unit, fold: fold) { return false }
-            return k(i + wanted.count, caps)
+            p.append(.unit(cls))
+        case .text(let units, let fold):
+            p.append(.text(units, fold: fold))
         case .seq(let nodes):
-            return matchAll(nodes[...], s, i, caps, k)
+            for n in nodes { compile(n, into: &p) }
         case .alt(let options):
-            for option in options where match(option, s, i, caps, k) { return true }
-            return false
-        case .rep(let inner, let min, let max, let greedy):
-            if case .unit(let cls) = inner {
-                // One unit at a time: count the run, then try the rest
-                // after each length, longest first when greedy.
-                let limit = max.map { Swift.min(s.count, i + $0) } ?? s.count
-                var end = i
-                while end < limit, cls.test(s[end]) { end += 1 }
-                guard end - i >= min else { return false }
-                if greedy {
-                    for n in stride(from: end, through: i + min, by: -1) where k(n, caps) { return true }
+            // split(a, next); a; jump(end); next: split(b, next'); b; ...
+            var jumps: [Int] = []
+            for (k, option) in options.enumerated() {
+                if k == options.count - 1 {
+                    compile(option, into: &p)
                 } else {
-                    for n in (i + min)...end where k(n, caps) { return true }
+                    let split = p.count
+                    p.append(.split(split + 1, -1))
+                    compile(option, into: &p)
+                    jumps.append(p.count)
+                    p.append(.jump(-1))
+                    p[split] = .split(split + 1, p.count)
                 }
-                return false
             }
-            return repeated(inner, min: min, max: max, greedy: greedy, count: 0, s, i, caps, k)
+            for j in jumps { p[j] = .jump(p.count) }
+        case .rep(let inner, let min, let max, let greedy):
+            for _ in 0..<min { compile(inner, into: &p) }
+            if let max {
+                // Each optional time round: split(body, out) when greedy,
+                // split(out, body) when lazy; every skip goes to the end.
+                var exits: [Int] = []
+                for _ in min..<Swift.max(min, max) {
+                    exits.append(p.count)
+                    p.append(.split(-1, -1))
+                    compile(inner, into: &p)
+                }
+                for e in exits { p[e] = greedy ? .split(e + 1, p.count) : .split(p.count, e + 1) }
+            } else {
+                // loop: split(body, out); body; jump(loop)
+                let loop = p.count
+                p.append(.split(-1, -1))
+                compile(inner, into: &p)
+                p.append(.jump(loop))
+                p[loop] = greedy ? .split(loop + 1, p.count) : .split(p.count, loop + 1)
+            }
         case .group(let index, let inner):
-            return match(inner, s, i, caps) { j, inside in
-                var caps = inside
-                caps[index] = i..<j
-                return k(j, caps)
-            }
-        case .notAhead(let inner):
-            return !match(inner, s, i, caps, { _, _ in true }) && k(i, caps)
+            p.append(.save(2 * index))
+            compile(inner, into: &p)
+            p.append(.save(2 * index + 1))
+        case .notAhead(let cls):
+            p.append(.notAhead(cls))
         case .boundary:
-            let before = i > 0 && UnitClass.isWord(s[i - 1])
-            let after = i < s.count && UnitClass.isWord(s[i])
-            return before != after && k(i, caps)
+            p.append(.boundary)
         case .start:
-            return i == 0 && k(i, caps)
+            p.append(.start)
         case .end:
-            return i == s.count && k(i, caps)
+            p.append(.end)
         }
-    }
-
-    private static func matchAll(_ nodes: ArraySlice<Node>, _ s: [UInt16], _ i: Int, _ caps: Caps, _ k: (Int, Caps) -> Bool) -> Bool {
-        guard let first = nodes.first else { return k(i, caps) }
-        return match(first, s, i, caps) { j, c in matchAll(nodes.dropFirst(), s, j, c, k) }
-    }
-
-    /// A repeat of a node wider than one unit (`(?:\.\d+)?`).
-    private static func repeated(_ inner: Node, min: Int, max: Int?, greedy: Bool, count: Int,
-                                 _ s: [UInt16], _ i: Int, _ caps: Caps, _ k: (Int, Caps) -> Bool) -> Bool {
-        if count < min { return once(inner, min: min, max: max, greedy: greedy, count: count, s, i, caps, k) }
-        if greedy {
-            return once(inner, min: min, max: max, greedy: greedy, count: count, s, i, caps, k) || k(i, caps)
-        }
-        return k(i, caps) || once(inner, min: min, max: max, greedy: greedy, count: count, s, i, caps, k)
-    }
-
-    /// One more time round a repeat, then the rest of it.
-    private static func once(_ inner: Node, min: Int, max: Int?, greedy: Bool, count: Int,
-                             _ s: [UInt16], _ i: Int, _ caps: Caps, _ k: (Int, Caps) -> Bool) -> Bool {
-        if let max, count >= max { return false }
-        return match(inner, s, i, caps) { j, c in
-            // As in the JS: once the minimum is met, a time round that
-            // takes nothing is no match.
-            if j == i && count >= min { return false }
-            return repeated(inner, min: min, max: max, greedy: greedy, count: count + 1, s, j, c, k)
-        }
-    }
-
-    /// The `i` flag without `u`: a letter matches its other case when both
-    /// are ASCII.
-    private static func same(_ a: UInt16, _ b: UInt16, fold: Bool) -> Bool {
-        if a == b { return true }
-        guard fold else { return false }
-        func lower(_ u: UInt16) -> UInt16 { (0x41...0x5A).contains(u) ? u + 0x20 : u }
-        return lower(a) == lower(b) && (0x61...0x7A).contains(lower(a))
     }
 
     private static func highestGroup(_ node: Node) -> Int {
         switch node {
         case .group(let index, let inner): Swift.max(index, highestGroup(inner))
         case .seq(let nodes), .alt(let nodes): nodes.map(highestGroup).max() ?? 0
-        case .rep(let inner, _, _, _), .notAhead(let inner): highestGroup(inner)
-        case .unit, .text, .boundary, .start, .end: 0
+        case .rep(let inner, _, _, _): highestGroup(inner)
+        case .unit, .text, .notAhead, .boundary, .start, .end: 0
+        }
+    }
+
+    /// The `i` flag without `u`: a letter matches its other case when both
+    /// are ASCII.
+    @inline(__always)
+    fileprivate static func same(_ a: UInt16, _ b: UInt16, fold: Bool) -> Bool {
+        if a == b { return true }
+        guard fold else { return false }
+        func lower(_ u: UInt16) -> UInt16 { (0x41...0x5A).contains(u) ? u + 0x20 : u }
+        return lower(a) == lower(b) && (0x61...0x7A).contains(lower(a))
+    }
+}
+
+// MARK: - A search
+
+extension CodeUnitPattern {
+    /// One text searched with one pattern. The places tried stay marked
+    /// from one start to the next (a place that failed from one start fails
+    /// from every start); `replacingAll` clears the ones at or after where
+    /// its next search begins, since the last match's own path was marked
+    /// on its way to succeeding.
+    fileprivate struct Search {
+        let program: [Op]
+        let s: [UInt16]
+        let slots: Int
+        /// Bit `pos * program.count + pc`: that place was tried.
+        var tried: [UInt64]
+        /// The furthest position marked, so a later search clears no more
+        /// than the searches before it touched.
+        var highest = -1
+        var steps = 0
+
+        enum Frame {
+            case place(pc: Int, pos: Int)
+            case restore(slot: Int, old: Int)
+        }
+
+        init(_ pattern: CodeUnitPattern, _ s: [UInt16]) {
+            self.program = pattern.program
+            self.s = s
+            self.slots = 2 * pattern.slots
+            self.tried = Array(repeating: 0, count: ((s.count + 1) * pattern.program.count + 63) / 64)
+        }
+
+        /// The leftmost match starting at `from` or after.
+        mutating func first(from: Int) -> Match? {
+            guard from <= s.count else { return nil }
+            clear(from: from)
+            var caps = Array(repeating: -1, count: slots)
+            var stack: [Frame] = []
+            var begin = from
+            while begin <= s.count {
+                if let end = run(from: begin, &caps, &stack) {
+                    let groups: [Range<Int>?] = (0..<(slots / 2)).map { g in
+                        if g == 0 { return begin..<end }
+                        let a = caps[2 * g], b = caps[2 * g + 1]
+                        return a >= 0 && b >= a ? a..<b : nil
+                    }
+                    return Match(units: s, range: begin..<end, groups: groups)
+                }
+                begin += 1
+            }
+            return nil
+        }
+
+        private mutating func clear(from: Int) {
+            guard highest >= from else { return }
+            let width = program.count
+            let low = from * width
+            let high = (highest + 1) * width
+            var bit = low
+            while bit < high {
+                if bit % 64 == 0, bit + 64 <= high {
+                    tried[bit / 64] = 0
+                    bit += 64
+                } else {
+                    tried[bit / 64] &= ~(UInt64(1) << UInt64(bit % 64))
+                    bit += 1
+                }
+            }
+            highest = from - 1
+        }
+
+        /// Runs the program from `begin`: the end of the match, or nil.
+        private mutating func run(from begin: Int, _ caps: inout [Int], _ stack: inout [Frame]) -> Int? {
+            for slot in caps.indices { caps[slot] = -1 }
+            stack.removeAll(keepingCapacity: true)
+            stack.append(.place(pc: 0, pos: begin))
+            let n = s.count
+            let width = program.count
+            while let frame = stack.popLast() {
+                var pc: Int
+                var pos: Int
+                switch frame {
+                case .restore(let slot, let old):
+                    caps[slot] = old
+                    continue
+                case .place(let p, let q):
+                    pc = p
+                    pos = q
+                }
+                thread: while true {
+                    let bit = pos * width + pc
+                    let mask = UInt64(1) << UInt64(bit % 64)
+                    if tried[bit / 64] & mask != 0 { break thread }
+                    tried[bit / 64] |= mask
+                    if pos > highest { highest = pos }
+                    steps += 1
+                    switch program[pc] {
+                    case .unit(let cls):
+                        guard pos < n, cls.test(s[pos]) else { break thread }
+                        pc += 1
+                        pos += 1
+                    case .text(let wanted, let fold):
+                        guard pos + wanted.count <= n else { break thread }
+                        for (k, unit) in wanted.enumerated() where !CodeUnitPattern.same(s[pos + k], unit, fold: fold) {
+                            break thread
+                        }
+                        pc += 1
+                        pos += wanted.count
+                    case .split(let first, let second):
+                        stack.append(.place(pc: second, pos: pos))
+                        pc = first
+                    case .jump(let target):
+                        pc = target
+                    case .save(let slot):
+                        stack.append(.restore(slot: slot, old: caps[slot]))
+                        caps[slot] = pos
+                        pc += 1
+                    case .notAhead(let cls):
+                        if pos < n, cls.test(s[pos]) { break thread }
+                        pc += 1
+                    case .boundary:
+                        let before = pos > 0 && UnitClass.isWord(s[pos - 1])
+                        let after = pos < n && UnitClass.isWord(s[pos])
+                        guard before != after else { break thread }
+                        pc += 1
+                    case .start:
+                        guard pos == 0 else { break thread }
+                        pc += 1
+                    case .end:
+                        guard pos == n else { break thread }
+                        pc += 1
+                    case .match:
+                        return pos
+                    }
+                }
+            }
+            return nil
         }
     }
 }

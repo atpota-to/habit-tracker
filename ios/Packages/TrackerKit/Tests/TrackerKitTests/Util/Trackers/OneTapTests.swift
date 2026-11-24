@@ -50,6 +50,22 @@ import TrackerKit
             == OneTapAction(action: .step, label: "+1", accessibilityLabel: "Add 1 to Water", done: false, pressed: nil, step: 1))
     }
 
+    /// A scaled step past `Int`: the JS answers `step: 1e21` (and
+    /// 10000000000000000000 for 1e13 at six decimals), a number no record
+    /// holds; the port holds it at `Int.max`, with the JS's words. Just
+    /// inside the range it is exact.
+    @Test func aStepPastIntIsHeld() {
+        func step(_ entryStep: JSONValue, scale: Int) -> OneTapAction? {
+            Self.action(Self.tracker(.number, "w", ["name": "W", "inputMethod": "counter", "scale": .int(scale), "entry": ["step": entryStep]]))
+        }
+        #expect(step(.double(1e21), scale: 0)
+            == OneTapAction(action: .step, label: "+1e+21", accessibilityLabel: "Add 1e+21 to W", done: false, pressed: nil, step: .max))
+        #expect(step(.double(1e13), scale: 6)
+            == OneTapAction(action: .step, label: "+10000000000000", accessibilityLabel: "Add 10000000000000 to W",
+                            done: false, pressed: nil, step: .max))
+        #expect(step(.double(9e12), scale: 6)?.step == 9_000_000_000_000_000_000)
+    }
+
     @Test func amountsAndOthers() {
         // A logged 0 is a log.
         #expect(Self.action(Self.tracker(.number, "run", ["name": "Run", "inputMethod": "value"]), [Self.entry("2026-10-18", 0)])

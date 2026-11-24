@@ -108,6 +108,8 @@ struct JSAgentFixture: Decodable {
     var sets: [String: [JSONValue]]
     var docs: [Doc]
     var lists: [List]
+    /// `String(10 ** n)` for n = 0 to 330.
+    var pow10: [String]
 
     struct Context: Decodable { var handle: String?; var did: String?; var pdsEndpoint: String?; var set: String? }
     struct Doc: Decodable {
