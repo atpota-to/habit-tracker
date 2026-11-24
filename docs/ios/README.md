@@ -1363,6 +1363,20 @@ Things the research could not confirm without Xcode. Each spec's
     the next launch. And two DIDs that differ only by canonical
     equivalence had shared one cache entry: entries are keyed by the
     DID's bytes now, as the file names are.
+  - **2i** (K2.5 to K2.7). The readers that need only the leaves: the
+    agent instructions (byte for byte with the web's template), the spec
+    lines' writer and parser, the one-tap row action, the connection form
+    and the chart models. The spec parser matches the JS's regular
+    expressions by hand over UTF-16 code units, since
+    `NSRegularExpression` differs from V8 in `(?i)`, `\s` and `\b`. The
+    reviews found one major issue: the connection form drew row ids from
+    a random source by default, against C-31, so its nine functions now
+    take the id source as a required parameter. They also found the
+    hand matcher quadratic on long runs of spaces (now linear: 30,000
+    spaces read in about 1.5 s in a debug build), and that the reviewer's
+    own proposed fix for powers of ten was wrong: V8's `10 ** n` is one
+    ulp off the nearest double for 36 values of n up to 308, so the port
+    keeps V8's table and a fixture holds n from 0 to 330 to it.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
