@@ -1,20 +1,111 @@
 import Foundation
 import Synchronization
 
-// What the stores take from the world around them (00 §3.8, 02 §3.3): the
-// clock, new ids, whether the device is online, and where their files are.
-// trackerStore.js reads these as globals (`new Date()`, `generateRkey()`,
-// `newOpId()`, `navigator.onLine`, localStorage); here each is handed in,
-// so a test can hand in its own.
+// What the stores take from the world around them (00 §3.7, §3.8, 02 §3.3):
+// every network call the store makes, the clock, new ids, whether the device
+// is online, and where their files are. trackerStore.js reads these as
+// globals (`agent`, `new Date()`, `generateRkey()`, `newOpId()`,
+// `navigator.onLine`, localStorage); here each is handed in, so a test can
+// hand in its own.
 //
-// For now this file holds everything but `StoreServices`, the protocol of
-// every network call the store makes (00 §3.7): it names types of units
-// that are not built yet, so unit 3k declares it here with the store.
+// `StoreServices` is unit 3k's, declared with the store; the rest came first
+// (unit 3h).
 //
 // `SystemStoreClock`, `SystemIDSource` and `TIDGenerator.shared` are the
 // only TrackerKit code that reads `Date()`, `TimeZone.current`,
 // `Locale.current` or a random source (C-31). Everything else takes `now:`,
 // `cal:` and `locale:`.
+
+// MARK: - The network
+
+/// Every call the store makes on the network (00 §3.7, C-6): the reads its
+/// `load()` makes, the raw repo writes its drain makes, and the few
+/// services the store's actions pass through. `LiveStoreServices` answers
+/// them over the BFF (03); `PreviewStoreServices` (DEBUG) over records it
+/// holds.
+///
+/// The store calls them from the main actor; each runs where its witness
+/// says (00 §6.1). A failure is thrown as the transport throws it: an
+/// `XRPCError` keeps the HTTP status and the BFF's code (nil status: no
+/// answer came back), which `retryable` reads to tell a write that should
+/// wait from one the server refused for good (02 §2.4).
+public protocol StoreServices: Sendable {
+    // MARK: trackerService.js
+
+    /// `loadTrackersOfKind`: every tracker of one substrate, every page,
+    /// newest first (`byNewest`). One failed page fails the read.
+    ///
+    /// The store reads the six substrates one by one and puts them
+    /// together as `loadAllTrackers` does (in `Substrate.order`, then
+    /// `byNewest`), so that a failed substrate keeps what the store holds
+    /// of it.
+    func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord]
+    /// `loadEntriesByTracker`: every entry in one read, by the URI of its
+    /// tracker, each list `byEntryTime`; an entry with no tracker is left
+    /// out.
+    func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]]
+    /// Every record of one of the account's own collections, sorted as
+    /// the JS loader of that collection sorts: `byNewest`, and a check-in
+    /// occurrence (`checkin`) `byOccurrence`.
+    func loadOwnCollection(did: String, collection: TrackerCollection) async throws -> [RepoRecord]
+    /// `loadSingleton`: the record at the key `self`, or nil when the PDS
+    /// says it is not there (`isRecordNotFound`). Any other failure throws,
+    /// so the store keeps what it had.
+    func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?
+    /// The value of the account's own `app.bsky.actor.profile/self`; nil
+    /// for none, and for any failure.
+    func loadBskyProfileRecord(did: String) async -> JSONObject?
+
+    // MARK: Raw repo I/O (the drain, confirmSingleton)
+
+    /// `com.atproto.repo.getRecord`'s value, or nil when the record is not
+    /// there. Any other failure throws.
+    func getRecord(did: String, collection: String, rkey: String) async throws -> JSONObject?
+    /// `com.atproto.repo.putRecord`.
+    func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws
+    /// `com.atproto.repo.deleteRecord`.
+    func deleteRecord(did: String, collection: String, rkey: String) async throws
+    /// `com.atproto.space.putRecord`: a write into the permissioned repo
+    /// `space` (a bare space URI).
+    func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws
+    /// `com.atproto.space.deleteRecord`.
+    func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws
+
+    // MARK: connectionService.js
+
+    /// `listForeignRecords`: the values of another collection of the
+    /// account's repo, page by page up to `maxPages`; `capped` says the
+    /// read stopped with more left.
+    func listForeignRecords(did: String, collection: String, maxPages: Int) async throws -> (records: [JSONValue], capped: Bool)
+    /// `previewConnection`: what a connection would count, read and
+    /// derived without touching the store.
+    func previewConnection(did: String, connection: ConnectionConfig, scale: Int) async throws -> ConnectionPreview
+    /// `listRepoCollections`: the NSIDs in the account's repo; nil when the
+    /// read failed.
+    func listRepoCollections(did: String) async -> [String]?
+    /// `fetchSampleFields`: a collection's first page, for the condition
+    /// builder; empty for any failure.
+    func fetchSampleFields(did: String, collection: String) async -> SampleFields
+
+    // MARK: spaceService.js
+
+    /// `loadSpaceBundle`: what one space holds of the account's records.
+    /// Never throws: a collection whose read failed is named in `failed`
+    /// (each once, in the order read), and the store keeps what it holds
+    /// of it.
+    func loadSpaceBundle(did: String, space: String) async -> SpaceBundle
+
+    // MARK: postService.js
+
+    /// `sendComposedPost`: a post to the account's own Bluesky, never
+    /// through the outbox.
+    func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult
+
+    // MARK: didResolver.js
+
+    /// `resolveHandleToDid`: nil when the handle names no one.
+    func resolveHandleToDid(_ handle: String) async throws -> String?
+}
 
 // MARK: - The clock
 

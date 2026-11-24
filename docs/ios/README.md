@@ -488,10 +488,12 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 
 - [x] **K2.1** Dates, durations, number formats (04).
   Done 2026-11-23: built as unit 2a, below.
-- [ ] **K2.2** Goals, metrics, analytics, the rollup parser, readings (04).
+- [x] **K2.2** Goals, metrics, analytics, the rollup parser, readings (04).
+  Done 2026-11-24 on Linux: built as units 2b, 2g, 2g2 and 2w, below.
 - [ ] **K2.3** The check-in model, flow, merge, setup, and the reminder
   planner (04; 03's local reminders).
-- [ ] **K2.4** Leveling, time and clock, datasets, projects, games, journal (04).
+- [x] **K2.4** Leveling, time and clock, datasets, projects, games, journal (04).
+  Done 2026-11-24 on Linux: built as units 2c, 2g, 2h and 2w, below.
 - [ ] **K2.5** Tracker drafts, forms, settings, the spec parser, presets,
   glyphs; `TrackerPage`'s `missingState` and `remoteReadFailure` and
   `OwnRecords` (05 §2.5.8, §2.36), which K2.8 needs.
@@ -577,10 +579,16 @@ units that do not wait for each other run side by side.
   Done 2026-11-24 on Linux: 1973 tests pass with no build warnings; the
   unit's eight suites pass, no target repeats a file name and the generated
   files are current.
-- [ ] **2g2** (K2.2) 04 step 12: `Readings`. After 2g.
-- [ ] **2h** (K2.3, K2.4) 04 steps 14 and 21: `ClockMemory`,
+- [x] **2g2** (K2.2) 04 step 12: `Readings`. After 2g.
+  Done 2026-11-24 on Linux: 2500 tests pass with no build warnings; all 29
+  `ReadingsTests` functions pass, no target repeats a file name and the
+  generated files are current.
+- [x] **2h** (K2.3, K2.4) 04 steps 14 and 21: `ClockMemory`,
   `TimeTracking`, `TimeEntry`, `CheckinSetup`, `Reminders`.
   After 2f, 2g (`TrackerPage.sourceName`), 2j (`DraftLimits`) and 2w.
+  Done 2026-11-24 on Linux: 2566 tests pass with no build warnings; the
+  unit's five suites pass, `PushScheduleParityTests` among them, and no
+  target repeats a file name.
 - [x] **2h2** (K2.3) 04 step 20: `CheckinFlow`. After 2c, 2f and 2g.
   Done 2026-11-24 on Linux: 2306 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
@@ -603,7 +611,10 @@ units that do not wait for each other run side by side.
   Done 2026-11-24 on Linux: 1870 tests pass with no build warnings; the 38
   `TrackerDraftTests` pass, no target repeats a file name and the generated
   files are current.
-- [ ] **2j2** (K2.5) the form: `TrackerForm`. After 2g, 2h2, 2i2 and 2j.
+- [x] **2j2** (K2.5) the form: `TrackerForm`. After 2g, 2h2, 2i2 and 2j.
+  Done 2026-11-24 on Linux: 2434 tests pass with no build warnings; the 34
+  `TrackerFormTests` pass, no target repeats a file name and the generated
+  files are current.
 - [x] **2k** (K2.6) 05 step 5, the boards: `BoardGroups`, `Dashboard`.
   After 2f and 2i.
   Done 2026-11-24 on Linux: 2139 tests pass with no build warnings; the
@@ -843,10 +854,13 @@ wait for.
   declared ahead of 2o). After 3h, 3i and 2f. Done 2026-11-24 on Linux: 2047
   tests pass with no build warnings; no target repeats a file name and every
   generated fixture, this unit's `js-store-pure-*` among them, is current.
-- [ ] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
+- [x] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
   persist, enqueue, flush and the drain with refused writes and the one
   dropped-write toast, load with `retrying`, the early preferences publish,
   the clock, and the `StoreServices` protocol. After 3j, 2b and 2e.
+  Done 2026-11-24 on Linux: 2475 tests pass with no build warnings;
+  `DrainLoadTests` and `RunningClockStoreTests` pass, no target repeats a
+  file name and every generated fixture is current.
 - [ ] **3l** (K3.4) the entry actions (number, counter, toggle, list,
   dataset, game, restore, visibility) with `GameScoring`, the selectors
   (`loadFacts`, `ownRecords`, `ownBlockRead`) and `MilestoneOps`. After 3k,
@@ -1548,6 +1562,106 @@ Things the research could not confirm without Xcode. Each spec's
     the interim filter. Opening a check-in on the sample account takes
     about 30 ms in a debug build, because the check-in model reads every
     record several times; that is noted for the screens' view models.
+  - **2l** (K2.8). Who can like and reply (`Engagement`), challenges
+    (`Challenge`, `ChallengeReadings`), groups and their boards (`Groups`,
+    `GroupsJoin`, `GroupsDraft`), a challenge's edit (`ChallengeEdit`)
+    and the notes (`GroupsNotes`), built by two builders. About 1.47
+    million seeded cases were compared with the web's own modules and
+    none differed. The reviews found five minor issues, all fixed. The
+    tests compared the copy with every comma and full stop taken out, so
+    the code's own punctuation went unchecked; they now forgive only what
+    ICU versions disagree on in a date (the kind of space, `Sept`, and
+    en-GB's comma after a weekday). Reading a record's date the way the
+    web's `new Date(x)` does had two copies; it is one shared function
+    now. The notes kept on the device can now be saved and read back. A
+    challenge's start and end are read in the device's time zone, as the
+    web reads them, so `lifecycle` takes the calendar. One question for
+    the owner when New challenge is built: the web offers a tracker that
+    is linked to another app as a challenge's source, so a tracker this
+    device fills from Apple Health would be offered too.
+  - **3k** (K3.4). The `TrackerStore` core, built by two builders: its
+    state and `init`, the outbox drain with its refused writes and the
+    one dropped-write toast, the load (the seventeen reads, the
+    fallbacks when one fails, the early preferences, the journal's
+    overlay), connectivity and the foreground resync, the running clock
+    and time sessions, and a DEBUG preview of the services. Calls into
+    later units (the occurrence merge, auto-share, connected trackers,
+    the pending referrer, Apple Health) are marked where they go and
+    left for those units. A fixture of 47 sequences runs the web's own
+    store beside the Swift step by step. The reviews found one major
+    and six minor issues (two reported twice). Stopping or starting a
+    clock with a time before the running clock's start threw that clock
+    away; it now keeps running. A cold start ignored a queued clock
+    start or stop. A resync's timestamp was set late, so a foreground
+    check in the same moment started a second load. A resync whose
+    drain could not clear a refused write still loaded, where the web
+    stops; it now stops too, so with failing storage and no snapshot the
+    boot screen waits for the next resync (the web's behaviour, kept on
+    purpose). One deliberate difference from the web is recorded in 02:
+    a write that lands after a sign-out changes nothing else. The second
+    round fixed a test, not the store: 2k's speed check timed the wall
+    clock and failed when the machine was busy; it reads CPU time now.
+  - **2j2** (K2.5). The tracker form (`TrackerForm`): every export of
+    the web's `trackerForm.js`, from the kinds New tracker offers through
+    the settings patch, which writes only what changed and holds locked
+    keys to the stored record. Three fixtures, about 5,300 rows, run the
+    web's own module beside the Swift. The reviews found two major and six
+    minor issues. The kind list could not be saved with the app's
+    navigation state and lacked the Apple Health kind 00 requires; both
+    are fixed, and the Health kind is offered by nothing yet (its card
+    comes with N6.3b). Reading a stored tracker into a draft took any
+    colour value as a name and treated canonically equal column keys as
+    one; both now follow the JS. A project step whose stored link is not
+    text reads as an unlinked step, a narrowing recorded in 05. The
+    preview tile rows of check-tracker-form wait for 2k2's `BoardTiles`.
+    The land stopped once: after 3k came in, the snapshot cache's tests
+    failed in the full run, because their 20-second wait for a
+    background write was too short on a busy machine (alone they pass
+    in 3 s). The coordinator gave those waits two minutes, as the other
+    suites' are, and landed the unit by hand: 2,509 tests pass.
+  - **2g2** (K2.2). Every reader of the web's `readings.js` (`Readings`):
+    a tracker's reading, the running total, an entry's words, not yet
+    today, a solo figure, the week's number figures, the quick input and
+    the picker's bounds, and what a number write stores. Four fixtures run
+    the web's module beside the Swift, in London and Santiago; a larger
+    run of about 99,000 comparisons matched. The reviews found five minor
+    issues. An input method stored as something other than text (a list
+    that spells a word) was read as that word, where the web's `===`
+    reads it as none; a rating label that is truthy but spells nothing is
+    now read as the web reads it; a write past what an Int64 holds no
+    longer traps. One finding asked for a ruling: a `both` Apple Health
+    link gets no quick input, though 25 §9.5 step 8 lets hand input
+    through on the syncing device where saving is allowed. That decision
+    needs Apple Health's authorization status, so unit 3p builds one
+    predicate every input surface takes (recorded in 25 §9.5); until
+    then no hand input, which is right while nothing can save it. The
+    same input-method reading is still loose in `Kept` and `OneTap`, on
+    values the lexicon does not allow; noted for 2k2. With 2g2, K2.2 is
+    done.
+  - **2h** (K2.3, K2.4). Time tracking and the clock's memory
+    (`ClockMemory`, `TimeTracking`, `TimeEntryForm`), then a check-in's
+    setup (`CheckinSetup`) and the reminders (`Reminders`), by two
+    builders, with eleven fixtures from the web's own modules and a
+    parity suite against the backend's push schedule. A tracker Apple
+    Health fills in is never asked in a check-in and says why in its own
+    words (`HealthWords.checkinSetupWhy`). The reviews found six minor
+    issues, all fixed: the setup's random-walk test drew its numbers as
+    exact integers where the web's generator loses digits as a double;
+    04 described the reminder plan in words 00 C-12 had replaced; two
+    narrowings and some file rows were not written down; and a third
+    copy of the web's `new Date(x)` now uses the shared one. Two
+    `SessionRow` types met on merge (2h2's and 2h's); 2h's is
+    `TimeSessionRow` now. One thing for the owner, in the web app: a
+    check-in window that ends at 24:00 is drawn up to midnight by
+    `checkin.js`, but `reminders.js` refuses that time and sends the
+    default window, so a web push can land at other moments than the
+    app shows. The coordinator checked the JS: `parseClock` reads
+    "24:00" as 1440 on purpose and `cleanClock` drops anything from 1440
+    on. No web control writes 24:00 and the window stays on the device,
+    so today only a stored value reaches it; it matters if the iOS
+    window picker offers midnight as an end (11's setup screen should
+    not, or the web should accept it). The port keeps both as the web
+    has them, pinned by a test. With 2h, K2.4 is done.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its

@@ -1022,7 +1022,10 @@ store). Errors carry `status` and `code` (`oauth-client-backend.js#_failure`:
 
 `flush()` returns the in-flight drain to re-entrant callers. This is
 load-bearing: `resync()` awaits `flush()` so that a just-started clock's put is on
-the PDS before `load()` reads the timer back.
+the PDS before `load()` reads the timer back. The permanent drop's
+`await outbox.deleteOpIf` is not caught: when the outbox cannot take the op out,
+the drain, `flush()` and every resync awaiting it reject, so that resync does
+not load (Swift: `drainOutbox` answers false, and `resync` returns).
 
 ### 2.5 `load()`, step by step
 
@@ -1282,6 +1285,14 @@ return !!p.collection && _spaceTrackerReads.get(space)?.has(p.collection)   // i
 still running after that (archived, not loaded) it returns the prior result
 without starting. Returns the prior stop result (or null), which the check-in
 Undo uses with `restoreClock`.
+
+**Swift's `at`** (00 §3.17, not in the JS): `stopClock(at:)` with a given `at`
+before the running clock's start (both dates) keeps that clock and answers nil,
+with nothing committed, queued or said: the replayed stop was for an earlier
+clock, and a later one (another device's, which a load brought in) runs. So
+`startClock(_:at:)` then starts nothing, as the later start wins in
+`resolveClock`. With no `at` the blip rule above stands, a clock started after
+now included.
 
 **`resolveClock(timerRec, timerLocal, epochAtStart)`** (verbatim):
 
@@ -2306,6 +2317,7 @@ public protocol IDSource: Sendable {
 }
 @MainActor public protocol ConnectivityProvider: AnyObject { var isOnline: Bool { get } }   // true until known otherwise
 
+// As built: 00 §3.7's StoreServices (C-6), which replaces this first draft.
 /// Everything the store calls on the network. Implemented in Services/ over Net/ (BFF XRPC).
 /// Errors: XRPCError { status: Int?, code: String?, message: String } — status nil for transport failures.
 public protocol StoreServices: Sendable {
@@ -2357,7 +2369,7 @@ disappears; that only removes interleaving points.
 ```swift
 @MainActor @Observable
 public final class TrackerStore {
-  // ---- observed state (§1.2) ----
+  // ---- observed state (§1.2); as built each is `public internal(set)`: the action files are extensions in other files ----
   public private(set) var status: LoadStatus = .idle
   public private(set) var trackers: [RepoRecord] = []
   public private(set) var entriesByTracker: [String: [RepoRecord]] = [:]
@@ -2389,7 +2401,7 @@ public final class TrackerStore {
   public init(services: any StoreServices, outbox: Outbox, snapshots: SnapshotCache, kv: any KeyValueStore,
               sync: SyncStatus, toasts: ToastCenter, spaces: SpaceStore, device: CheckinDeviceStore,
               shares: ShareLedger, compose: ComposeRequests, clock: any StoreClock, ids: any IDSource,
-              connectivity: any ConnectivityProvider, haptic: @escaping @MainActor (HapticKind) -> Void)
+              connectivity: any ConnectivityProvider, log: LogSink = .silent, haptic: @escaping @MainActor (HapticIntent) -> Void)
 
   // ---- lifecycle ----
   public func initialize(did: String, handle: String?)            // initTrackers (the agent lives in `services`)
@@ -2452,8 +2464,8 @@ public final class TrackerStore {
   public func isLocalClock(_ running: RunningClock?) -> Bool          // isSpaceUri(running?.trackerUri)
   public func isLocalClock() -> Bool                                  // = isLocalClock(runningTimer); a default argument cannot read self
   public func settleLocalClock() -> Bool
-  @discardableResult public func startClock(_ t: RepoRecord, category: String? = nil, note: String? = nil) -> OkResult?   // returns the prior stop result
-  @discardableResult public func stopClock() -> OkResult?
+  @discardableResult public func startClock(_ t: RepoRecord, category: String? = nil, note: String? = nil, at: Date? = nil) -> OkResult?   // returns the prior stop result; at (00 §3.17): nil = clock.now()
+  @discardableResult public func stopClock(at: Date? = nil) -> OkResult?   // an `at` before the running clock's start keeps it (§2.8)
   public func cancelClock()
   @discardableResult public func restoreClock(_ running: RunningClock) -> OkResult
   public func setClockCategory(_ category: String?)
@@ -2620,7 +2632,7 @@ Refusal reasons: many JS refusals only toast. For Siri/App Intents, return the
 reason as data too (`OkResult` gains `refusal: StoreRefusal?`, an enum whose
 raw value is the toast text), so an intent can speak the same words.
 
-The no-account guard: `private var noAccount: Bool { did == nil }`. Each
+The no-account guard: `var noAccount: Bool { did == nil }` (internal: the action files are other files). Each
 mutation of §1.19's table opens with it and returns its failure value before
 anything else: `OkResult(ok: false)` (refusal `nil`: the JS says nothing),
 `nil`, `[]` for `seedOnboarding`, or a plain `return`. The async ones return
@@ -2745,9 +2757,14 @@ version never overwrites a newer file), debounced to at most one write per
 250 ms, plus `persistNow()` (`write`, then `flushNow()`, synchronous) from
 `scenePhase == .background`. The outbox, not the snapshot, is the durability
 boundary; a lost snapshot write only costs a stale cold paint, which the next
-load fixes. Optional improvement (open question 3): on `initialize`, lay the
-queued outbox ops over the painted snapshot with the same overlay function, so
-an offline cold start can never show a pre-edit snapshot.
+load fixes. As built (00 C-43, open question 3): on `initialize`, the
+queued outbox ops are laid over the painted snapshot with the same overlay function, so
+an offline cold start can never show a pre-edit snapshot. The overlay leaves the
+running clock out, as the load does; a queued `timer/self` op settles it as
+`resolveClock` would with no read (`ClockResolution.resolve(current: painted,
+read: .absent, local: the queued op, epochMoved: false).running`: a put is the
+clock, a delete none, a clock kept on this device stands), with no handoff or
+singleton delete.
 
 `reset(forgetSnapshot: true)` deletes the DID's snapshot file
 (`SnapshotCache.forget(did:)`) and calls
@@ -2764,8 +2781,8 @@ an offline cold start can never show a pre-edit snapshot.
 - JS fire-and-forget (`x().catch(() => {})`) → `Task { await x() }` with errors
   swallowed. JS `setTimeout(fn, ms)` → `Task { try? await Task.sleep(for:
   .milliseconds(ms)); fn() }` (keep the handle to cancel on reset). A timer
-  whose time a person can see (a toast's life, the sync words' wait) goes
-  through `StoreTimers` instead (`StoreEnvironment.swift`, Build
+  whose time a person can see (a toast's life, the sync words' wait), and the
+  flush's debounce, go through `StoreTimers` instead (`StoreEnvironment.swift`, Build
   corrections): a sleeping task is late by however long Swift's shared
   threads are busy.
 - Re-entrant `flush()`: `private var drainTask: Task<Void, Never>?`; a caller
@@ -2991,7 +3008,8 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
    `AutoEntryDiff`, `SpaceMerge`, `checkinFlowMerge`.
 6. **TrackerStore core**: state, `initialize`/`reset`, `persist`, `enqueue*`,
    `flush`/drain (with the one dropped-write toast and `refused`, §1.18),
-   `load` (spaces stubbed as "unsupported"; `retrying` and the early
+   `load` (spaces taken as "not known yet", which keeps the space records
+   the store holds, until step 11's space merge; `retrying` and the early
    preferences, §2.5), `refresh`, connectivity, foreground resync, and the
    no-account guard on each mutation as it is written (§1.19). Integration
    tests with a fake `StoreServices`.
@@ -3547,7 +3565,7 @@ Entries reads fail with the given status (the whole load fails, §2.5);
 | that load landed | `ready` | false | nil | set | set |
 | `load()` from `ready` in flight | `ready` | false | nil | set | set |
 | it failed (`500`) | `ready` | false | nil | set | set |
-| (new session) a retry in flight, then `reset()` | `idle` | false | nil | nil | nil |
+| (new session: signed out with the snapshot forgotten, signed in, the first load failed) a retry in flight, then `reset()` | `idle` | false | nil | nil | nil |
 | the reset-dropped retry lands | `idle` | false | nil | nil | nil |
 
 ### 5.25 No account (computed; check-shell "trackerStore · signed out, every mutation refuses (P6.19)")
@@ -3885,3 +3903,17 @@ tell an early row from the first load's.
 - 2026-11-24, §2.11 `AutoEntryDiff` (unit 3j fixer round 1): `.health(deletableDays:)` is read as a set of the days' UTF-8 once per diff, so a vanished entry's day is found at once; the diff had looked through every day for each entry (O(entries × days): 3,285 entries over three years took 113 ms in a release build, against 14 ms for the same deletes in `.history`; now 14 ms). The answer is the same.
 - 2026-11-24, §2.6 `LocalOverlay` (unit 3j fixer round 1): an entry write no longer filters and sorts its whole list. Each list a write touches is indexed once by `(rkey, space)` (by code unit), a put replaces its key's records and goes after the rest, a delete takes its key out of every list that holds it, and each list a put touched is sorted once at the end. Because the JS's sort is stable and `byEntryTime` a strict weak order, that is the JS's list: the stable sort of what is left, in the order it came in. The record a put replaces is still the first of its key in the list's order at that write (a list can hold one rkey twice): the earlier in the list while no put has sorted it, the first by `byEntryTime` (a tie to the earlier) once one has. A thousand queued puts over a thousand entries took 763 ms in a release build (4.3 s in a debug one), and two thousand over two thousand 3.3 s; now 9 ms and 13 ms. `js-store-pure-overlay-entries.json` (36 drawn cases of entry writes alone, with lists that hold one rkey twice) joins the comparison; 1,244 and 720 drawn cases (20 times each committed set) gave no difference.
 - 2026-11-24, §5.20 (unit 3j fixer round 1): the section says where its rows are tested: the first three in `AutoEntryDiffTests`, the last two (a tracker deleted mid-read, a tracker that is not a number tracker) in `TrackerStore+Connections`' tests, unit 3o's, so they are not lost between the units.
+- 2026-11-24, §3.4 (unit 3k): as built, the observed state is `public internal(set)` and `noAccount` internal, since the action files are extensions in other files; `init` takes `log: LogSink = .silent` before `haptic`, whose argument is 00 §3.13's `HapticIntent`, and an internal `init(…, timers:)` takes the timers of the flush's debounce (a test's `ManualStoreTimers`). The state every file of the store needs is declared in `TrackerStore.swift`, as an extension cannot hold a stored property: unit 3k declares the core's and the load's (`journal`, `loadSeq`, `appliedLoadSeq`, `retries`, `timerEpoch`, `lastSpaceKey`, `spaceTrackerReads`, `spaceFailStreak`, `lastResyncAt`), and a later unit adds its own there with its line in `reset`, where a `HOOK(<unit>)` comment marks each (`stopping`, `_counterState`, `_syncing`, `_occSeen`, `_confirming`).
+- 2026-11-24, §2.4 (unit 3k): one difference from the JS, on §3.7's rule: after a write lands the drain takes the op out of the outbox and then, when the session changed while the write was out (a sign-out), returns; the JS goes on to its journal, its refusals and `setSync({ pending })`, which after a sign-out puts the old account's count on the sync words. A permanent failure whose op the outbox then cannot take out returns with nothing more done, as the JS's drain rejects there.
+- 2026-11-24, §3.3, §3.6, §3.7 (unit 3k): `StoreServices` is 00 §3.7's (C-6), declared in `Store/Core/StoreEnvironment.swift`; §3.3's block was the first draft and now says so. The store will read the six substrates through `loadTrackers(did:substrate:)` and put them together as `loadAllTrackers` does, so no requirement takes 03's synchronous `onError`. `initialize` lays the queued ops over the painted snapshot (00 C-43 decided open question 3), with `timerConflicts` worked out from the entries so laid. The flush's 200 ms debounce runs on `StoreTimers`, as the toasts' and the sync words' timers do, and the work the JS starts without waiting (`x().catch(() => {})`: the resync of `initialize` and of a reconnect) is a task the store keeps until it ends, which the tests wait for (`backgroundWork()`, internal).
+- 2026-11-24, §5.18, §5.21, §5.23, §5.25 (unit 3k, the core): ported in `DrainLoadTests`: §5.18 rows 1 to 7, §5.21's `initialize` half (with C-43's overlay), §5.23's twelve steps and check-shell's two other cases through the internal `enqueuePut` (unit 3m runs the table again through `createTracker`, `createFolder`, `updateTracker` and `deleteTracker`), and §5.25's core part (no account: nothing queued, written, toasted or stored). Where §5.18 rows 1, 2 and 5 and §5.23 rows 1 and 9 say a load runs, that part is checked with the load (`TrackerStore+Load.swift`, the unit's second half). Beside them, `js-store-core-drain.json` runs trackerStore.js's queue and drain over 47 sequences (427 steps) and the Swift agrees at every step.
+- 2026-11-24, §2.5 (unit 3k, the load): the Swift `load()` starts its seventeen reads together, each a task on the main actor, and waits for the entries read first: it is the only read that can fail the load, so a failure ends the load at once, as `Promise.all` rejects at once, and the reads still out run on unused. A failed list read falls back to the store's public records of it as the load began (the JS takes `keep`'s fallback then); a failed tracker substrate to the public trackers of that substrate the store holds when that read fails (the JS `onError`); a failed singleton to the record the store holds when the load lands. The early preferences publish is in the preferences read's own task, before the load takes the same read. `Promise.all`'s other awaits (the space merge, `outbox.getOps`) are synchronous here, so the session and sequence checks after them run with nothing in between.
+- 2026-11-24, §4 step 6, §2.10 (unit 3k): the load takes `mergeSpaceData`'s "not known yet" path (`SpaceMerge.withHeldSpaceRecords`), not "unsupported": no probe has answered until the space store's network half lands (unit 3o), and "unsupported" would drop every space record a snapshot painted. `spaceTrackerReads` stays empty, so a clock kept on this device whose tracker is missing is "not loaded yet" unless the space store says its space is gone. Unit 3o adds `SpaceMerge.plan`, the bundles and `SpaceMerge.merge` where `TrackerStore+Load.swift` has a HOOK(3o).
+- 2026-11-24, §2.6 (unit 3k): one difference from the JS, from 00 §3.3's rule that every record has its URI. The JS's optimistic entry (`{ rkey, value }`) names no space, so when a load holds a space tracker's entries (`withHeldSpaceRecords`, or a failed entry read in a space) and lays a queued op over them, the overlay's `isIt` does not take the row for the op's record: a queued put of it lists it twice (a double stop with itself, which persists), and a public delete of the same key takes it out. The Swift row (`TrackerStore.entryRow`) has its space-form URI and its `space`, so the put replaces it and a public delete leaves it. `js-store-load-steps.json`'s run drains before a load in that case (a `tick` step of its own), and every other step agrees.
+- 2026-11-24, §1.9, §2.8, §3.4 (unit 3k, the clock): `startClock(_:category:note:at:)` and `stopClock(at:)` take 00 §3.17's `at: Date? = nil` (nil is `clock.now()`); `startClock` stops a running clock at the same `at`. Both are synchronous, as `addTimeEntry` is; `stopClock` keeps a `stopping` flag (cleared by `reset`) that refuses a stop made from inside one, which nothing synchronous can do. A stop that keeps the clock (archived, a space tracker not loaded) or lets it go uncommitted (gone, or under a second) answers nil with its toast (`info`, 4 s), as §5.17 row 4 has it; `StoreRefusal`'s three clock cases are its words. `addTimeEntry` on an archived tracker answers `OkResult(ok: false, refusal: .archived)` after its toast. `currentTracker` and `refuseArchived` are internal helpers in `TrackerStore+Time.swift` under `MOVE(3l)` comments (`+Selectors`, `+Entries`). `editTimeEntry` reads a missing end as `new Date(a || b)` does: `null` is 1970, a missing value no date.
+- 2026-11-24, §5.24 (unit 3k): the "(new session)" row starts signed out with the account's snapshot forgotten (`reset(forgetSnapshot: true)`): after a load has landed, the account's snapshot paints `ready` at the next sign-in, and a load from `ready` is no retry.
+- 2026-11-24, §5.16, §5.17, §5.18, §5.24, §5.25, §5.26 (unit 3k, the load and the clock): ported in `RunningClockStoreTests` (§5.16 #7, #8, #12, §5.17 rows 1 to 7, the clock and time rows of §5.25, and what a load makes of the clock: a queued start, two clocks, a leaked singleton, a handoff of exactly a second, a clock changed mid-load) and `DrainLoadTests+Load.swift` (§5.18 rows 8 to 12, §5.24, §5.26, a late preferences read, the spaces observer, a whole account read). The load parts of §5.18 rows 1, 2 and 5 and §5.23 rows 1 and 9 are checked in `DrainLoadTests`, and `js-store-core-drain.json`'s `loads` at every step. `js-store-load-steps.json` runs trackerStore.js's load, sessions and clock over a PDS in memory (34 sequences, 554 steps; 1,930 sequences and 31,301 steps in a scratch run) and the Swift agrees at every step.
+- 2026-11-24, §2.8, §3.4 (unit 3k fixer round 1): `stopClock(at:)` with a given `at` before the running clock's start keeps that clock and answers nil, with nothing committed, queued or said, so `startClock(_:at:)` starts nothing then. The JS has no `at` and always stops now; without the check a replayed stop (00 §3.17) read the negative length as a blip, let a clock another device started later go and deleted the singleton. With no `at` the JS's blip rule stands, a clock started after now included (`RunningClockStoreTests`: `aReplayFromBeforeTheClockStartedKeepsIt`, `withNoMomentAClockAheadOfNowIsABlip`).
+- 2026-11-24, §3.6 (unit 3k fixer round 1): C-43's paint covers the clock too. The JS writes its snapshot before it queues an op; the Swift snapshot write waits (250 ms) while the op does not, so a lost write after a stop painted the clock running beside its queued session (a second stop committed it twice), and after a start painted no clock (the next start replaced the queued put, losing the session). A queued `timer/self` op now settles the painted clock through `ClockResolution` with no read, taking only `.running` (`DrainLoadTests.initializeSettlesTheClockAgainstTheQueuedTimerOp`).
+- 2026-11-24, §1.3, §3.9 (unit 3k fixer round 1): a resync not waited for (`initialize`, `connectivityChanged`, `foregroundResync`) is the internal `startResync()`, which takes `lastResyncAt` before it starts the task, as the JS's `resync()` sets `_lastResyncAt` before its first `await`; set inside the task, a foreground resync in the same turn as the launch's passed the 30 s floor and started a second load (`DrainLoadTests.aResyncCountsFromTheMomentItStarts`).
+- 2026-11-24, §2.4, §1.3 (unit 3k fixer round 1): the drain's rejection reaches the resync, as the JS's does. When a permanent failure's op cannot be taken out of the outbox, `drainOutbox` answers false (the JS's `_drainOutbox`, `flush()` and `resync()` reject at that uncaught `deleteOpIf`), `flush()`'s waiters see it through the internal `drained()`, and `resync` (`refresh` included) returns before its load. The earlier §2.4 line (unit 3k) said only that the drain returns; the Swift resync then still loaded, and at launch put the store `ready` where the JS stays `loading` (`DrainLoadTests`: `aResyncStopsWhenItsDrainCannotTakeOutARefusedWrite`, `aRefreshStopsWhenItsDrainCannotTakeOutARefusedWrite`, from the differential tester's A13 and A1, whose JS answers they hold).

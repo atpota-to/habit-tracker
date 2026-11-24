@@ -1654,7 +1654,8 @@ extension HealthGateTests {
                 HealthWords.removeFailedToast, HealthWords.reviewTitle, HealthWords.newTrackerFromHealth,
                 HealthWords.onOtherDevices, HealthWords.stopSwipe, HealthWords.useHereButton, HealthWords.allowsHeading,
                 HealthWords.allowsText, HealthWords.howHeading, HealthWords.stopEverythingButton,
-                HealthWords.linkedElsewhereStays, HealthWords.nothingUsesToast, HealthWords.sharingCopying]
+                HealthWords.linkedElsewhereStays, HealthWords.nothingUsesToast, HealthWords.checkinSetupWhy,
+                HealthWords.sharingCopying]
         for card in [HealthWords.newTrackerCard, HealthWords.keepCopied, HealthWords.deleteCopied] {
             out += [card.title, card.description]
         }
@@ -2342,6 +2343,7 @@ extension HealthGateTests {
         #expect(HealthWords.aboutFiguresRow(.notApplicable, here: true, Self.phone) == nil)
         #expect(HealthWords.sharingDeviceOnly(Self.phone)
             == "Its figures come from Apple Health and stay on this iPhone, so nothing posts to Bluesky.")
+        #expect(HealthWords.checkinSetupWhy == "Logs itself from Apple Health, so a check-in doesn’t ask it")
         #expect(HealthWords.sharingCopying == "It logs itself from Apple Health, so there is nothing to post to Bluesky as you log.")
         #expect(HealthWords.exportNote(Self.phone) == "Its figures from Apple Health stay on this iPhone, so they aren’t in the file.")
         #expect(HealthWords.duplicatedToast(copyName: "Steps copy") == "Made Steps copy. The copy doesn’t use Apple Health.")

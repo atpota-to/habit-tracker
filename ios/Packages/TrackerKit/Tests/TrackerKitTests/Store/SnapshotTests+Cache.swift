@@ -33,7 +33,11 @@ extension SnapshotTests {
         }
 
         /// Waits until `done` holds, polling; false when the deadline passed.
-        private static func eventually(_ seconds: Double = 20, _ done: () -> Bool) async -> Bool {
+        /// The deadline is long on purpose, as AuthSessionTests' is: the
+        /// write runs as a task, and in a whole parallel run a task can wait
+        /// behind the other suites' work for well over twenty seconds before
+        /// it gets a thread. A passing wait returns as soon as `done` holds.
+        private static func eventually(_ seconds: Double = 120, _ done: () -> Bool) async -> Bool {
             let deadline = Date().addingTimeInterval(seconds)
             while !done() {
                 if Date() > deadline { return false }

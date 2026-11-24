@@ -33,6 +33,13 @@ import Testing
         }
         #expect(NewTrackerStep(pathSegment: "kind") == nil)
         #expect(NewTrackerStep(pathSegment: "Details") == nil)
+        // The form's four steps, and none for the one page; each step's path
+        // is the form's own (trackerForm.js#pathForStep).
+        #expect(NewTrackerStep.allCases.map(\.formStep) == [.kind, .details, .goal, .who, nil])
+        for step in NewTrackerStep.allCases {
+            #expect(TrackerForm.path(for: step.rawValue) == step.pathSegment)
+            #expect(TrackerForm.step(forPath: step.pathSegment) == step.rawValue)
+        }
         #expect(FlowKind.allCases.map(\.rawValue) == ["checkin", "summary", "form"])
         #expect([PublicPage.profile, .tracker, .challenge, .activity].map(\.rawValue) == ["profile", "tracker", "challenge", "activity"])
         #expect(Place.allCases.map(Paths.placePath) == ["/", "/trackers", "/friends", "/profile"])
