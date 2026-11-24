@@ -17,7 +17,9 @@ or `scripts/preview/`, to the fixture at the top of
 shell's pure modules under `src/app/` (with `src/screens/auth/authWords.js`
 and `src/config/pdsHosts.js`), to the small stores under `src/state/`
 (`toastStore.js`, `syncStore.js`, `celebrationStore.js`, `shareStore.js`,
-`spaceStore.js`), to `oauth-client-backend.js`, or to
+`spaceStore.js`), to `oauth-client-backend.js`, to `src/state/outbox.js` or
+`trackerStore.js`, to the installed `@supabase/supabase-js` or
+`postgrest-js`, or to
 `src/ui/tokens.css` and `scripts/design/check-tokens.mjs`. Until then the Swift tests pass against
 the old JSON; `--check` tells.
 
@@ -782,6 +784,62 @@ about a token the client no longer holds; `BFFClient.swift` says why).
 scenarios from a seed moved on by `seed` and writes nothing; a script
 outside the repository writes its answer as `js-bff-client.json` into a
 scratch folder.
+## The public hosts and the identity resolver (`js-identity.json`)
+
+Written by `ios/Tools/trackerkit-data/identity.mjs` for
+`Net/Public/HostSettings.swift`, `PublicAppView.swift` and
+`IdentityResolver.swift` (03 §5.1, §5.13, unit 3c): the web's own
+`src/utils/appViewService.js`, `plcDirectoryService.js` and
+`didResolver.js`, run over a fake `localStorage` and `fetch`. Each scenario
+is a module instance of its own (so one handle cache) and a list of calls:
+03 §5.13's vectors first, then each answer of each host (03 §2.7, with
+`scripts/preview/socialNet.mjs`'s error bodies), then scenarios drawn from a
+seeded generator. Zone-free. Left out of the scenarios, and the exporter
+stops if one slips in: what the port reads as a typed value where the JS
+hands on whatever it found (a PDS endpoint that is not text, a record's
+`uri` or `cid` that is truthy and not text, a `value` that is truthy and not
+an object), a TypeError the JS throws reading a DID document (`extract`
+holds those), and a request address the URL parser respells.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-identity.json` | `defaults`: `appView`, `plc`, `proxyHeader`. `reads`: a `stored` override (absent for none) and `getAppViewUrl()`, `getPlcDirectoryUrl()` over it. `writes`: `before`, `set` (absent: undefined, which null answers the same), `stored` afterwards (absent: removed) and `appView` read back. `xrpc`: `stored`, `method`, `params` as `[name, value]` pairs, `text` (buildXrpcUrl's string) and `href` (`new URL(text).href`, absent where the parser refuses it). `plc`: `stored`, `did`, `subPath`, `text`, `href`. `extract`: `doc` and extractPdsEndpoint's `result` (absent for null) or `threw` (the error's name). `profiles`: `actors` and getProfiles' query for them. `scenarios`: `name`, `storage` (`appView`, `plc`), `steps` of `do` (`handle`, `did`, `doc`, `plc`, `pds`, `record`, `list`) with the call's arguments, `answers` (`{ status, body }` with the body as text, or `{ throws: true }`), `requests` (each address handed to fetch, a GET with no options), and `result` (absent for undefined) or `threw` (`name`, `message`, its own `status`, and `failure`, what `utils/trackerPage.js#remoteReadFailure` makes of it). | `IdentityTests` |
+
+**A larger run.** `IdentityTests` reads the file from the folder
+`TRACKERKIT_IDENTITY_FIXTURES` names, when it is set. `identity.mjs`
+exports `build(name, { load, fail, times, seed })` for it, which draws
+`times` as many scenarios from a seed moved on by `seed` and writes
+nothing; a script outside the repository writes its answer as
+`js-identity.json` into a scratch folder.
+
+## The AppView's reads (`js-postgrest.json`)
+
+Written by `ios/Tools/trackerkit-data/postgrest.mjs` for
+`Net/AppView/PostgRESTQuery.swift` and `AppViewClient.swift` (03 §2.6,
+§5.4, unit 3c): the installed `@supabase/supabase-js` and
+`@supabase/postgrest-js` (their versions are in the file, so a dependency
+bump makes it stale), with the client made as `src/services/supabase.js`
+makes it and handed a fake `fetch`, and `setTimeout` stood in for while a
+read runs (each wait is kept and runs at once). Every query `src/services/`
+makes, 03 §5.4's seven first, then each builder rule, then queries drawn
+from a seeded generator; and 03 §5.4's responses, then each rule of
+`processResponse` and the retries, then drawn reads. Zone-free.
+supabase-js's `X-Client-Info` header is left out (the port sends none, and
+it names the Node version). A HEAD is handed no body, as a real `fetch`
+never reads one, though its answer row keeps one: the port is handed it and
+must not read it.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-postgrest.json` | `versions` (`postgrestJs`, `supabaseJs`), `supabaseURL`, `anonKey`, `schema`. `bases`: a `url` and the `request` `from('trackerapp_levels').select()` sends with it, or `threw`, createClient's words for an address it refuses. `queries`: `name` (listed rows), `table`, `steps` (builder calls: `["select", columns, { count, head }]`, `["eq" \| "gt" \| "gte" \| "lt" \| "lte" \| "ilike", column, value]`, `["in", column, [values]]`, `["not", column, op, value]`, `["or", filters]`, `["order", column, ascending]`, `["limit", n]`, `["maybeSingle"]`; `select` first and once, `maybeSingle` last), and the first request's `method`, `url` and `headers` (names lowercased). `responses`: `table`, `steps`, `answers` (one per request: `{ status, headers, body }` with the body as text, absent for none, or `{ throws: "fetch" \| "abort" }`), `requests` (`method`, and `retry`, the `X-Retry-Count` header), `delays` (each wait in ms as handed to `setTimeout`), and `result` (`data`, `error` as the JS had it, `count`, "NaN" where `parseInt` found none, and `status`; no `details` for a request with no answer, which is a stack trace). | `PostgRESTQueryTests`, `AppViewClientTests` |
+
+**A larger run.** Both suites read the file from the folder
+`TRACKERKIT_POSTGREST_FIXTURES` names, when it is set. `postgrest.mjs`
+exports `build(name, { fail, times, seed })` for it, which draws `times`
+as many queries and reads from seeds moved on by `seed` and writes nothing;
+a script outside the repository writes its answer as `js-postgrest.json`
+into a scratch folder.
+
 ## The small stores, step by step (`js-store-leaf-*.json`)
 
 Written by `ios/Tools/trackerkit-data/store-leaf.mjs` for the leaf stores of
@@ -816,6 +874,7 @@ as it is asked for from other seeds; a test reads those from the folder
 | `js-store-leaf-celebration.json` | `state/celebrationStore.js`. `payloads`: the payloads a step and a state name by their place in this list. `sequences`: `steps` of `do`: `celebrate` (`payload`; `id` is the answer), `retract` (`retractCelebration(id)`; the id may be null, or one never given), `clear`, `hold` (`holdCelebrations()`), `release` (`hold`: which of the sequence's holds, counted from 0; one can be released twice). `state`: `getCelebration()` after the step, its `pending` as `{ id, payload }`. Left out: a payload with a key `id`. | 02 §5.22: `SmallStoresTests` |
 | `js-store-leaf-share.json` | `state/shareStore.js`. `dids`, `uris`: the accounts and trackers a step names by their place (the last of each is `""`, for none). `sequences`: `stored`, localStorage before the steps (key to text: nothing, a text that is not JSON, texts the store wrote, with counts at and below zero, flags that are not `true`, and keys it does not know); `steps` of `do`: `bump` (`bumpAndShouldShare(did, uri, every)`, `every` as the 16 hex digits of the double's bits or left out; the answer is `count` and `fire`), `has` (`hasSharedBefore`; the answer is `is`), `mark` (`markSharedBefore`), `fired` (`hasFiredMilestone(did, uri, event)`; `is`), `latch` (`markMilestone`); `left`, localStorage after them. Left out: a stored text the JS throws on, and a count that is not a whole number (`ShareLedger.swift`'s header; `SharingStoreTests` holds the Swift's reading of those). | 02 §5.15: `SharingStoreTests` |
 | `js-store-leaf-spaces.json` | `state/spaceStore.js`, bundled with its private `writeCache` exported as well. `idle`: the state after `resetSpaces`. `rows`: for an account `did` and its cached text `stored` (left out for none: no text, texts that are not JSON, every kind of JSON value, caches the store writes, and ones with keys missing or falsy), `painted`: the state `initSpaces` leaves before its first `await` (the cache painted, the network not yet read); `uris`: `allSpaceUris()` then; `rewritten`: the text `writeCache` writes from that state; `forget`: whether the `resetSpaces` that followed was asked to forget the cache. The exporter stops unless the listener was called once for the paint, not at all for a second `initSpaces` of the same account, and once for the reset, the reset left `idle`, and the cache was kept or removed as asked. `rebinds`: two accounts (`first`, `second`) bound one after the other with no reset between, and the same four answers: what the second cache does not paint is still the first's. Left out: a cache whose `personal`, `groups` or `labelsBySpace` holds what a Swift value cannot (`SpaceStore.swift`; `SpaceStoreTests` holds the Swift's reading of those). | 02 §1.17, §2.23: `SpaceStoreTests` |
+
 ## A tracker page's state, step by step (`js-page-state-*.json`)
 
 Written by `ios/Tools/trackerkit-data/tracker-page-state.mjs` for unit 2t of
@@ -849,3 +908,56 @@ other seeds; a test reads those from the folder
 | `js-page-state-cricket.json` | `boards`: `CricketBoard` over a match (`opponent`, `rounds`), with `steps` of `do`: `bump` (a target's button), `throw` (`side`), `score` (the Score button; the store answers `answer`, and the match gains the round unless that is `{ ok: false }`), `clear`, `busy` (`on`), `match` (another, or the same, `rkey` with `rounds`); `after` each: the round written or null, the thrower, the throw choices' words, each target's label, the status line, whether Score is inert and whether Clear shows. `turns`: the hook alone over keys the board never offers (array indices, `007`, `4294967295`, `""`, two spellings of é): `pending` as `Object.entries` lists it, the count, the thrower and what a commit wrote. | `CricketTurnTests` |
 | `js-page-state-photo.json` | `PhotoViewer` inside `Journal.jsx`'s `viewer`: an entry's photos (`alts`, `states`: loaded, loading or failed) and `steps` of `do`: `open` (`index`), `close`, `prev`, `next` (the foot's buttons, Close with one photo), `key` (`ArrowLeft`, `ArrowRight`, `Enter`), `gone`, `back` (the entry leaves the page and returns), `fewer` (`count`); `after` each: whether the sheet is open, the viewer's index, the title, the foot (`first`/`last` inert, or `Close`), the picture's label (and the stand-in's words), the caption and the polite line. | `PhotoViewerStateTests` |
 | `js-page-state-clock.json` | `now`, and rows of `stopClockWithToast` (`startedAt`, `seconds` the clock ran, `name` of its tracker when `known`), `startClockWithToast` (`running`: `other`, `same` or `none`; `other`'s name, this tracker's `name`) and `useArmedClock`'s `stop`, each with the store's `ok` and the toast or null. | `ClockWordsTests` |
+
+## The outbox and the journal, step by step (`js-store-outbox*.json`)
+
+Written by `ios/Tools/trackerkit-data/store-outbox.mjs` for unit 3i of K3.3
+(02 §1.1, §1.17, §2.3, §2.4, §2.6: `Store/Outbox/*.swift`,
+`Store/Pure/LoadJournal.swift`, `Store/Pure/Retryable.swift`,
+`Store/Core/StoreTypes.swift` and `StoreCollections.swift`). The outbox and
+the journal are state machines, so their rows are sequences of steps, each
+run through the Swift as through the JS and compared at every step. Each
+file starts with 02 §5.3's or §5.4's cases as sequences of their own,
+followed by about ninety drawn from a seeded generator. An op is the object
+the JS holds, named by its place in the file's `pool`: no `id` on a legacy
+op, no `record` on a delete, `space` null in the public repo. Zone-free.
+
+How the JS is run: `state/outbox.js` as it is, with `indexedDB` a small one
+of the exporter's (one object store keyed by `key`, requests answered in
+order, `getAll` in key order by UTF-16 code unit, values stored as given);
+the journal of `state/trackerStore.js`, its source from `let writeClock = 0`
+to the end of `localWritesFor` run as it is, a fresh copy per sequence (the
+exporter stops if that section moves); and the store bundled (esbuild, as
+`scripts/check-shell.mjs` bundles it) with its outbox in memory and its
+private names exported.
+
+The committed files are one helping. `store-outbox.mjs#build` writes as many
+as it is asked for from other seeds; a test reads those from the folder
+`TRACKERKIT_STORE_OUTBOX_FIXTURES` names (`Store/JSStoreOutboxFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-outbox.json` | `state/outbox.js`. `keys`: `opKey(...args)`, the space the fourth argument (null, `""` or left out for none). `pool`: the ops. `sequences`: from an empty outbox, `steps` of `do`: `add` (`addOp(pool[op])`), `adds` (`addOps`, a key twice in some), `delete` (`deleteOp(key)`, some of a key not queued), `deleteIf` (`deleteOpIf(key, pool[op])`: the op stored, or one with the same key and the same or another `id` and `ts`, or none), `get` (`getOp(key)`; `answer` the op's place or null), `ops` (`getOps(did)`; `answer` the places), `count` (`countOps(did)`); `end`: `getOps` of each account after the last step. | 02 §5.1, §5.3: `OutboxTests` (each sequence's log is also read back into a new outbox) |
+| `js-store-outbox-journal.json` | `trackerStore.js`'s journal. `pool`: the ops. `sequences`: `steps` of `do`: `write` (`journalWrite`), `flushed` (`journalFlushed(op, dropped)`; no `dropped` key is false), `forget` (`journalForget`), `begin` (`beginLoad()`; `answer` the token), `end` (`endLoad(token)`), `local` (`localWritesFor(token, queued)`, `queued` mostly as `getOps` orders them; `answer` the Map's values in order as `[op, queued]`), `reset` (what `resetTrackers` does to the journal: `journal.clear()`, `activeLoads.clear()`). After each step, `journal`: the entries in the Map's order as `[op, done]`, `done` null while queued (the JS `Infinity`); `clock`: `writeClock`. A token of 99 was never given. | 02 §5.4: `LoadJournalTests` |
+| `js-store-outbox-store.json` | `trackerStore.js`, bundled. `retryable`: for each `online`, no error (`error: null`) and an error of each status and code, a key left out where the JS error lacks it; `retry` is the answer. `slices`: `LIST_SLICE`, `SINGLETON_SLICE`, `SUBSTRATE_OF` as `[key, value]` pairs in the objects' order. `words`: `LEAK_REFUSED` and `NOT_LOADED` as pairs, `droppedWords(n)` for five `n`, and `toasts`, the first argument of every `pushToast` the store words itself (a string literal, or a template filled with the constants), in source order. `constants`: the numbers of 02 §1.1, `PROMPT_MAX` and `scheduleFlush`'s debounce. | 02 §5.2: `RetryableTests`; 02 §1.1, §2.21: `StoreTypesTests` |
+
+## The snapshot, painted and written back (`js-store-snapshot.json`)
+
+Written by `ios/Tools/trackerkit-data/store-snapshot.mjs` for unit 3i of K3.3
+(02 §1.2, §2.7, §3.6, §5.21: `Store/Persistence/StoreSnapshot.swift` and
+`SnapshotCache.swift`). `trackerStore.js` is bundled (esbuild, as
+`scripts/check-shell.mjs` bundles it) with its outbox in memory and `persist`
+and `known` exported, and run offline over a localStorage of the
+exporter's: a cached text is set under `tracker-cache-v2-<did>`, the store
+is reset, `initTrackers` paints (its resync reads nothing offline), and
+`persist()` writes the painted state straight back. The cases are a list of
+awkward ones, then sixty drawn from a seeded generator out of the same pools.
+Zone-free but for the preview snapshots, built in Europe/London.
+
+The committed file is one helping. `store-snapshot.mjs#build` writes as many
+as it is asked for from other seeds; a test reads those from the folder
+`TRACKERKIT_STORE_SNAPSHOT_FIXTURES` names (`Store/JSStoreSnapshotFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-snapshot.json` | `did`: the account of every case. `cases`: `text`, what localStorage held (`null`: no key; texts that are not JSON, values that are no object, each slice falsy, truthy but no list, or a list of rows of every shape: with and without `uri`, `rkey`, `collection`, `$type`, `space`, in a space or not, null, a number; trackers by `substrate`, `kind`, `$type`, URI or nothing; the clock with keys missing and of other types; `known` of every kind, `Object.prototype`'s names among them); `paints`, whether `initTrackers` painted (status `ready`, else `loading`); `threw`, its message when it threw instead (a `TypeError` in `findSessionConflicts`: an entry list that is no list, or a null entry), which paints nothing; and when it painted, `persisted`, what `persist()` wrote then, parsed, and `known`, the store's `[...known]`. `preview`: the six variants of `preview-london-2026-10-18T2020.json` (the same `buildFixture` call), each painted with `known` added: `persist()` wrote the snapshot back as it was, with `known` as `knownAfter` (the exporter stops otherwise); `trackers`, `entries` and `checkinRecords` count what was painted, so a test knows it reads the same snapshot. | 02 §5.21: `SnapshotTests` |

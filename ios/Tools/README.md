@@ -29,7 +29,8 @@ resource folders), and after changing anything under `lexicons/`,
 `src/constants/`, `src/utils/` or `scripts/preview/`, the fixture at the top
 of `scripts/check-tracker-models.mjs`, a primitive under `src/ui/` (its
 maths or its words: `design-pure.mjs` below), a small store under
-`src/state/` (`store-leaf.mjs` below), or `src/ui/tokens.css` and
+`src/state/` (`store-leaf.mjs` below), `src/state/outbox.js` or
+`src/state/trackerStore.js` (`store-outbox.mjs` and `store-snapshot.mjs` below), or `src/ui/tokens.css` and
 `scripts/design/check-tokens.mjs` (for those two, run `export-tokens.mjs`
 below as well). `--check` says whether anything moved.
 Commit what changes with the JS change that caused it.
@@ -81,6 +82,8 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/links.mjs` | `js-richtext-posts.json`, `js-richtext-host.json`, `js-links-og.json`, `js-links-share.json`, `js-links-permalinks.json`: `richtext.js` whole, with the posts `services/postService.js#sendComposedPost` puts; `og.js` and `appLink.js`; where `api/share.js` sends a person who opens a `/s` link; and `permalinks.js` whole |
 | `trackerkit-data/analytics.mjs` | `js-analytics-*.json`: what the web's `metrics.js` and `analytics.js` answer: every function of `metrics.js` over lists of `{ date, value }` and over tracker records, the chart series, bars and calendar of `analytics.js`, its readers of whole entries, the rollup parser and evaluator, the game helpers, and both modules over two whole accounts; the date-reading files in three time zones |
 | `trackerkit-data/store-leaf.mjs` | `js-store-leaf-*.json`: what the web's small stores do, one step at a time (`state/toastStore.js`, `syncStore.js`, `celebrationStore.js`, `shareStore.js`, and what `spaceStore.js` paints from its cache and writes back), each store bundled as it is and run through sequences of calls with `setTimeout`, `Date.now` and localStorage stood in for |
+| `trackerkit-data/store-outbox.mjs` | `js-store-outbox*.json`: what the web's outbox and its journal do, one step at a time: `state/outbox.js` as it is, over an IndexedDB of the exporter's (`getAll` in key order by UTF-16 code unit); the journal of `state/trackerStore.js`, its source from `let writeClock = 0` to the end of `localWritesFor` run as it is; and the store bundled with its private names exported, for `retryable` over statuses, codes and the online flag, the slice maps, the refusals' words and the constants |
+| `trackerkit-data/store-snapshot.mjs` | `js-store-snapshot.json`: what the web's store paints from a cached snapshot and writes back: `state/trackerStore.js` bundled with `persist` and `known` exported, run offline over a localStorage of the exporter's, `initTrackers` over each cached text (awkward ones, drawn ones and the preview account's snapshots) and then `persist()` |
 | `trackerkit-data/social-basics.mjs` | `js-social-basics-moderation.json`, `js-social-basics-notifications.json`, `js-social-basics-notifications-gb.json`, `js-social-basics-profile.json`: `moderation.js`, `notifications.js` and `profile.js` whole (the second notification file is `groupByDay` again, in `en_GB`) |
 | `trackerkit-data/trackers-leaves.mjs` | `js-leaves-*.json`: what the web's `connection.js`, `trackers.js`, `folders.js`, `quicklog.js`, `guardrails.js`, `entryActions.js`, `youNotifications.js`, `firstRunProfile.js` (its pure half), `emojis.js` and `landingSample.js` answer: the leaves of 05 (05 §4.2 step 1). Connections and the landing's week in two time zones |
 | `trackerkit-data/trackers-catalogues.mjs` | `js-catalogues-*.json`: what the web's `constants/onboardingPresets.js`, `presetShape.js`, `emojiSearch.js`, `trackerGlyph.js` and `firstRunIdeas.js` answer: the catalogues of 05 (05 §4.2 step 2), with the trackers of the preview fixtures by the glyph each wears |
@@ -92,6 +95,8 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 | `trackerkit-data/callback.mjs` | `js-callback-query.json`: `oauth-client-backend.js#readCallbackQuery` over searches and whole addresses, with `CALLBACK_PARAMS` (the sign-in trip's parameters, 03 §5.16) |
 | `trackerkit-data/bff.mjs` | `js-bff-client.json`: `oauth-client-backend.js#BackendOAuthClient` run step by step over a fake window, storage, navigator and fetch: each call's requests, answer, state, saved keys and reported statuses (03 §5.1, §5.2), and the login address as `signIn()` writes one |
+| `trackerkit-data/identity.mjs` | `js-identity.json`: `utils/appViewService.js`, `plcDirectoryService.js` and `didResolver.js` over a fake localStorage and fetch: the hosts read and written, the addresses they build, `extractPdsEndpoint` of whole and broken DID documents, getProfiles' query, and each resolver call's requests, answer or error (with `trackerPage.js#remoteReadFailure` of it), the handle cache across calls (03 §5.1, §5.13) |
+| `trackerkit-data/postgrest.mjs` | `js-postgrest.json`: the installed `@supabase/supabase-js` and `postgrest-js`, made as `services/supabase.js` makes the client and handed a fake fetch: the address and headers of every query `src/services/` makes and of drawn ones, and each read's requests, waits between retries and answer (03 §2.6, §5.4) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -352,6 +357,35 @@ for a comparison too large to commit (`BFFClientTests+Differential.swift`
 reads one from the folder `TRACKERKIT_BFF_FIXTURES` names). It needs the
 root's `npm install` (esbuild) and nothing else; run the tool after
 changing `oauth-client-backend.js`.
+
+`identity.mjs` imports the three modules as they are (they read the
+globals `localStorage` and `fetch` at each call), with a fresh instance of
+`didResolver.js` for each scenario, so each has its own handle cache.
+`fetch` answers from the step's list, or from a seeded draw by the address
+asked for, and keeps each address; like the real one it throws a TypeError
+for a text the URL parser refuses, before anything is sent. The module's
+header lists what it leaves out and stops at: the values the port reads as
+typed where the JS hands on what it found, and an address the URL parser
+respells (a TypeError the JS throws reading a DID document is in: the port
+throws a URLError there too). It exports
+`build(name, { load, fail, times, seed })` for a comparison too large to
+commit (`IdentityTests` reads one from the folder
+`TRACKERKIT_IDENTITY_FIXTURES` names). It needs nothing beyond Node; run
+the tool after changing those three modules or `trackerPage.js`.
+
+`postgrest.mjs` imports `@supabase/supabase-js` from the root's
+`node_modules` (it brings `postgrest-js` with it) and writes both versions
+into the fixture, so a bump of either makes `--check` fail until the file
+is written again and the suites have run against it. The client is made
+with `createClient(url, anonKey, { db: { schema: 'trackerapp' }, global: {
+fetch } })`, as `services/supabase.js` makes it, and asked for a session
+once before anything is recorded (its auth half starts timers the first
+time). While a read runs, `setTimeout` keeps each wait and runs at once,
+and the module stops if the waits are not one fewer than the requests. It
+exports `build(name, { fail, times, seed })` for a comparison too large to
+commit (both suites read one from the folder
+`TRACKERKIT_POSTGREST_FIXTURES` names). It needs the root's `npm install`
+and nothing else; run the tool after a change to either package.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
