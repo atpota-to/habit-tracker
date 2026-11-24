@@ -612,10 +612,14 @@ units that do not wait for each other run side by side.
   are current.
 - [ ] **2k2** (K2.5, K2.6) the pages: the rest of `TrackerPage`,
   `TrackerPageLog`, `BoardTiles`. After 2g2 and 2h2.
-- [ ] **2l** (K2.8) 06 step 3's `Engagement` and steps 6 and 7: `Challenge`,
+- [x] **2l** (K2.8) 06 step 3's `Engagement` and steps 6 and 7: `Challenge`,
   `ChallengeReadings`, `Groups`, `GroupsJoin`, `GroupsDraft`,
   `ChallengeEdit`, `GroupsNotes`. After 2g (`OwnRecordsState`), 2j
   (`TrackerDraft`) and 2w.
+  Done 2026-11-24 on Linux: 2400 tests pass with no build warnings; the
+  unit's 93 tests in the `EngagementTests`, `ChallengeTests`,
+  `ChallengeReadingsTests`, `ChallengeEditTests` and `GroupsTests` suites
+  pass, no target repeats a file name and the generated files are current.
 - [ ] **2m** (K2.8) 06 steps 9 and 10: `FriendsProfile`, `FriendsGroups`,
   `FriendsBluesky`, `SpacesCreate`, `SpacesView`. After 2f, 2l and 2w.
 - [ ] **2m2** (K2.8) 06 step 8: `FriendsOccurrences`, `FriendsFeed`. After
