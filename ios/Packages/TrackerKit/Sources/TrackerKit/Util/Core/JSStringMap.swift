@@ -55,3 +55,18 @@ struct JSStringMap<Value> {
         }
     }
 }
+
+/// A map of `Sendable` values can be handed across actors (unit 3f's
+/// `OrderedProfiles` is one).
+extension JSStringMap: Sendable where Value: Sendable {}
+
+/// `[...new Set(values.filter(Boolean))]` over texts: nil and "" left out,
+/// each text once, in the order it first came. Texts are told apart by
+/// their code units, as a JS `Set` tells them, not by Swift's canonical
+/// equivalence. Unit 3f wrote it for the social services' lists of DIDs;
+/// the check-in code's lists of URIs read through it too.
+func jsUniqueTexts(_ values: some Sequence<String?>) -> [String] {
+    var seen = JSStringMap<Void>()
+    for case let text? in values where !text.isEmpty { seen.set(text, ()) }
+    return seen.keys
+}
