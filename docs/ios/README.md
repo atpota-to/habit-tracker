@@ -561,8 +561,11 @@ units that do not wait for each other run side by side.
   callers; `TrackerGlyph.draftAsTracker` takes the five things it reads of
   a draft until 2j adds the `TrackerDraft` form; `HistoryItem` sits in
   `EntryActions.swift` under a `MOVE(2k2)` note; `probeBskyProfile` is 3e's.
-- [ ] **2f** (K2.3) 04 steps 18 and 19: `CheckinModel`, `CheckinQueue`,
+- [x] **2f** (K2.3) 04 steps 18 and 19: `CheckinModel`, `CheckinQueue`,
   `CheckinStreak`, `CheckinFlowMerge`. After 2e (`Connections`).
+  Done 2026-11-24 on Linux: 1504 tests pass with no build warnings; the
+  three check-in suites pass (the clock-change days in all six zones) and
+  the generated files are current.
 - [ ] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
   each other function by function. Built in the one order that has no
   cycle: 04's `Project` and `Completions` (with `ProjectContext` and the two
