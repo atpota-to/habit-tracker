@@ -612,10 +612,14 @@ units that do not wait for each other run side by side.
   are current.
 - [ ] **2k2** (K2.5, K2.6) the pages: the rest of `TrackerPage`,
   `TrackerPageLog`, `BoardTiles`. After 2g2 and 2h2.
-- [ ] **2l** (K2.8) 06 step 3's `Engagement` and steps 6 and 7: `Challenge`,
+- [x] **2l** (K2.8) 06 step 3's `Engagement` and steps 6 and 7: `Challenge`,
   `ChallengeReadings`, `Groups`, `GroupsJoin`, `GroupsDraft`,
   `ChallengeEdit`, `GroupsNotes`. After 2g (`OwnRecordsState`), 2j
   (`TrackerDraft`) and 2w.
+  Done 2026-11-24 on Linux: 2400 tests pass with no build warnings; the
+  unit's 93 tests in the `EngagementTests`, `ChallengeTests`,
+  `ChallengeReadingsTests`, `ChallengeEditTests` and `GroupsTests` suites
+  pass, no target repeats a file name and the generated files are current.
 - [ ] **2m** (K2.8) 06 steps 9 and 10: `FriendsProfile`, `FriendsGroups`,
   `FriendsBluesky`, `SpacesCreate`, `SpacesView`. After 2f, 2l and 2w.
 - [ ] **2m2** (K2.8) 06 step 8: `FriendsOccurrences`, `FriendsFeed`. After
@@ -839,10 +843,13 @@ wait for.
   declared ahead of 2o). After 3h, 3i and 2f. Done 2026-11-24 on Linux: 2047
   tests pass with no build warnings; no target repeats a file name and every
   generated fixture, this unit's `js-store-pure-*` among them, is current.
-- [ ] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
+- [x] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
   persist, enqueue, flush and the drain with refused writes and the one
   dropped-write toast, load with `retrying`, the early preferences publish,
   the clock, and the `StoreServices` protocol. After 3j, 2b and 2e.
+  Done 2026-11-24 on Linux: 2475 tests pass with no build warnings;
+  `DrainLoadTests` and `RunningClockStoreTests` pass, no target repeats a
+  file name and every generated fixture is current.
 - [ ] **3l** (K3.4) the entry actions (number, counter, toggle, list,
   dataset, game, restore, visibility) with `GameScoring`, the selectors
   (`loadFacts`, `ownRecords`, `ownBlockRead`) and `MilestoneOps`. After 3k,
@@ -1544,6 +1551,45 @@ Things the research could not confirm without Xcode. Each spec's
     the interim filter. Opening a check-in on the sample account takes
     about 30 ms in a debug build, because the check-in model reads every
     record several times; that is noted for the screens' view models.
+  - **2l** (K2.8). Who can like and reply (`Engagement`), challenges
+    (`Challenge`, `ChallengeReadings`), groups and their boards (`Groups`,
+    `GroupsJoin`, `GroupsDraft`), a challenge's edit (`ChallengeEdit`)
+    and the notes (`GroupsNotes`), built by two builders. About 1.47
+    million seeded cases were compared with the web's own modules and
+    none differed. The reviews found five minor issues, all fixed. The
+    tests compared the copy with every comma and full stop taken out, so
+    the code's own punctuation went unchecked; they now forgive only what
+    ICU versions disagree on in a date (the kind of space, `Sept`, and
+    en-GB's comma after a weekday). Reading a record's date the way the
+    web's `new Date(x)` does had two copies; it is one shared function
+    now. The notes kept on the device can now be saved and read back. A
+    challenge's start and end are read in the device's time zone, as the
+    web reads them, so `lifecycle` takes the calendar. One question for
+    the owner when New challenge is built: the web offers a tracker that
+    is linked to another app as a challenge's source, so a tracker this
+    device fills from Apple Health would be offered too.
+  - **3k** (K3.4). The `TrackerStore` core, built by two builders: its
+    state and `init`, the outbox drain with its refused writes and the
+    one dropped-write toast, the load (the seventeen reads, the
+    fallbacks when one fails, the early preferences, the journal's
+    overlay), connectivity and the foreground resync, the running clock
+    and time sessions, and a DEBUG preview of the services. Calls into
+    later units (the occurrence merge, auto-share, connected trackers,
+    the pending referrer, Apple Health) are marked where they go and
+    left for those units. A fixture of 47 sequences runs the web's own
+    store beside the Swift step by step. The reviews found one major
+    and six minor issues (two reported twice). Stopping or starting a
+    clock with a time before the running clock's start threw that clock
+    away; it now keeps running. A cold start ignored a queued clock
+    start or stop. A resync's timestamp was set late, so a foreground
+    check in the same moment started a second load. A resync whose
+    drain could not clear a refused write still loaded, where the web
+    stops; it now stops too, so with failing storage and no snapshot the
+    boot screen waits for the next resync (the web's behaviour, kept on
+    purpose). One deliberate difference from the web is recorded in 02:
+    a write that lands after a sign-out changes nothing else. The second
+    round fixed a test, not the store: 2k's speed check timed the wall
+    clock and failed when the machine was busy; it reads CPU time now.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its

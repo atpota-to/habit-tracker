@@ -665,6 +665,85 @@ exports `names`, `localeOf` and `build(name, { load, fail, times })`; with
 `LC_ALL` is the file's) the suite makes about 280,000 comparisons. Nothing
 of it is committed.
 
+## The engagement gate, challenges and their notes (`js-challenges-*.json`)
+
+Written by `ios/Tools/trackerkit-data/challenges.mjs` for the first part of
+unit 2l: `Util/Social/Engagement.swift`, `Challenges/Challenge.swift`,
+`Challenges/ChallengeReadings.swift` and `Groups/GroupsNotes.swift` (06
+§5.4, §5.15, §2.9). Each row is an input and what the web's own
+`engagement.js`, `challenge.js`, `challengeView.js` or `groupsNotes.js` made
+of it, and a Swift suite runs every row. The inputs are the specs' vectors,
+the check scripts' rows (check-social-models, check-moderation,
+check-groups), a list of awkward cases and draws from a seeded generator, so
+the files are stable. They change when one of those four modules does, or
+`goals.js` or `trackerDraft.js` (the progress rows read the goal engine, the
+draft rows the real `buildFields`); the date words are the engine's
+(`toLocaleDateString`), so the readings files can also move with the Node
+version. The exporter stops when one of the four modules exports a name it
+does not read.
+
+An argument or a key the JS was not given is a key left out (where the port
+reads `undefined` and `null` alike, it is written `null`); a number is itself
+when it is whole, else the 16 hex digits of its bits; an id `generateRkey()`
+made is `*new*`. Each file's `about` says what its rows hold. The suites read
+them through `Util/Social/Challenges/JSChallengesFixture.swift`, which reads
+a larger run of the same exporter from a scratch folder when
+`TRACKERKIT_CHALLENGES_FIXTURES` names one. Words that hold a date are
+compared exactly, but for the three things ICU versions write differently in
+one (`JSChallengesFixture.dateWords`): the kind of space, `Sept` for `Sep`,
+and en-GB's comma after a weekday before its day.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-challenges-engagement.json` | `engagement.js`: each mode (the five, unknown, empty and near spellings) through `engagementLabel`, `engagementToSave`, `needsOwnerEdge`, `needsViewerEdge`, `engagementBlockedReason` and `engagementOptions`; `effectiveEngagement` of a record and a feed item; `ENGAGEMENT_OPTIONS`, `FOLLOWS_UNKNOWN`, `FOLLOW_WAITS`; 06 §2.10's 49 cells; `canEngage` over owners, viewers (signed out, empty, another case), modes and edges; `likeCountWithLocal` (the bench's rows, then 260 drawn, `known` and `unliked` among them). | `EngagementTests` |
+| `js-challenges-model.json` | `challenge.js` in Europe/London at NOW_SOCIAL: `rankDescriptor`; `challengeLifecycle` over windows (dates alone, local datetimes, offsets, milliseconds, what is no date) and moments; `challengeProgressFor` over check-social-models' trackers and entries under eight windows and nine goals, and four projects, with the real `deriveGoalStatus`; check-groups' window case; `templateFromTracker` and `buildTemplate` of trackers; `templateFromDraft` and `buildTemplate` of drafts through the real `buildFields`; `metricFor` with and without serializers; `goalAggregation`; check-social-models' `compatibleTrackers` rows; `rankParticipants`. | `ChallengeTests` |
+| `js-challenges-compatible.json` | `compatibleTrackers` of 70 drawn challenges, each over six trackers drawn near its template (input methods, units, scales, ratings, goals, columns and totals, visibility, archive and space), and thirty of them over a pool of fifty. | `ChallengeTests` |
+| `js-challenges-readings.json` | `challengeView.js` in Europe/London and en_US: `clamp01`; `challengeWindow` over windows and moments (the clock changes, a day its month lacks, what is no date); `heroReading`, `readingText` and `paceLine` of the bench's statuses and drawn ones under each lifecycle and window, with `formatNum` and the duration voice; `valueFormatter`; `challengeCount`; `whenText`; `fmtDate` and `windowText`. | `ChallengeReadingsTests` |
+| `js-challenges-readings-gb.json` | `fmtDate` and `windowText` again with `LC_ALL=en_GB.UTF-8` (`1 Oct`). | `ChallengeReadingsTests` |
+| `js-challenges-new-york.json` | America/New_York: `fmtDate` and `windowText` (a date alone is the evening before), `challengeWindow`, and `challengeLifecycle` over the London file's windows. | `ChallengeReadingsTests`, `ChallengeTests` |
+| `js-challenges-notes.json` | `groupsNotes.js`: `NOTE_MAX`; `mergeNotes` (check-groups' rows, then 90 drawn: public and space URIs, ones with no rkey, blank text of every kind of space, stamps that are no time, two keys only code units tell apart); `noteAuthor`; `notesPrivacy`. | `GroupsTests` |
+
+## Groups, joining, starting one and the owner's edit (`js-groups-*.json`)
+
+Written by `ios/Tools/trackerkit-data/groups.mjs` for the second part of
+unit 2l: `Util/Social/Groups/Groups.swift`, `GroupsJoin.swift`,
+`GroupsDraft.swift` and `Util/Social/Challenges/ChallengeEdit.swift` (06
+§5.13, §5.14). Each row is an input and what the web's own `groups.js` or
+`challengeEdit.js` made of it, and a Swift suite runs every row. The inputs
+are the specs' vectors, check-groups' rows, a list of awkward cases and draws
+from a seeded generator, so the files are stable. They change when one of
+those two modules does, or `challenge.js` (joining reads
+`compatibleTrackers`, a draft `templateFromTracker`), `format.js`,
+`duration.js`, `dates.js`, `scale.js` or `labels.js`; the date words are the
+engine's (`toLocaleDateString`), so the rules, join, draft and start files can
+also move with the Node version. The exporter stops when either module
+exports a name it does not read.
+
+A key the JS was not given is a key left out; a number the readers take as a
+figure is itself when it is whole, else the 16 hex digits of its bits (so NaN
+and -0 survive), and a record value is written as JSON writes it. A moment is
+whole milliseconds, built from a local wall time in the file's zone. An
+edit's field set to `undefined` is `{ remove: true }`. The port's narrowings
+(06 §2.8's build corrections) are left out of the draws. Each file's `about`
+says what its rows hold. The suites read them through
+`Util/Social/Groups/JSGroupsFixture.swift`, which reads a larger run of the
+same exporter from a scratch folder when `TRACKERKIT_GROUPS_FIXTURES` names
+one. Words that hold a date are compared as the challenges files' are
+(`dateWords`), so the code's own commas and full stops are compared exactly.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-groups-words.json` | The small words: `ordinal` and `joinedCount` of numbers and strings, `peopleWords`, `memberWords`, `dayOf` and `dayIso` of strings, `tidTime`, the hash label through `challengeColor` (by URI and by name), `eyebrowFor`, `groupLine`, `copyWords`, `checkinWords`, `actionWords`; `NAME_MAX`. | `GroupsTests` |
+| `js-groups-window.json` | Europe/London: `phaseOf`, `windowDays`, `whenWords`, `wholeMonth` and `joinable` over drawn windows (day keys, noon UTC, offsets, rolled days, what is no date) and 18 moments; `daysLogged` without and with misses over drawn entries. | `GroupsTests` |
+| `js-groups-window-auckland.json` | The same in Pacific/Auckland, where a date part and the local day part ways. | `GroupsTests` |
+| `js-groups-rules.json` | en_US: per drawn challenge `whatWords`, `ruleLine`, `ruleSentence`, `rowLine`, `boardNote`, `hasTarget`, `rankOrder`, `boardMeasure`, `joinSentence`, `qualifyWords`, `challengeColor`, `challengeGlyph`, `notInvited` for five viewers; `fmtFor` of fifteen figures under five kinds. | `GroupsTests` |
+| `js-groups-rules-gb.json` | The same with `LC_ALL=en_GB.UTF-8`. | `GroupsTests` |
+| `js-groups-boards.json` | D13's board and 150 drawn: `rankRows`, `gapWords` (defaults, a figure formatter, a days one), `standingFor` of the board and of a status with entries, `boardValue`, `boardSelfValue`, `togetherWords`. | `GroupsTests` |
+| `js-groups-join.json` | en_GB: `joinModel`, `colorTrackerFor` and `challengeColor` of 90 drawn challenges (public, a group's, a personal space's) over trackers and check-ins drawn from a pool. | `GroupsTests` |
+| `js-groups-draft.json` | en_GB: per drawn draft `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `draftProblem` at each step, `draftBlocker`, `challengeFields` and `draftRule`. | `GroupsTests` |
+| `js-groups-start.json` | en_GB: `SCRATCH_KINDS`, `sourceTrackers`, `goalForWin` of hand-made metrics, wins and targets, `bindsAsIs`, `takePartWords` and `setupLeaves` of each pool tracker under six drafts, `defaultDates` and `emptyDraft`, `groupChoices` (check-groups' rows and drawn names and keys). | `GroupsTests` |
+| `js-groups-edit.json` | `challengeEdit.js`: `LOCK`, `othersJoined`, `targetField` and `targetToStored` of 120 drawn challenges, `editModel` and `editFields` of each at two moments and drawn drafts, `leaveModel` of drawn copies and participations. | `ChallengeEditTests` |
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
@@ -1451,3 +1530,59 @@ scratch folder when `TRACKERKIT_DRAFTS_FIXTURES` names one.
 | `js-drafts-spec.json` | `now`: T0. `rows`: spec texts (the bench's, then `serializeSpec` of 150 drawn drafts' fields with lines cut and added: no visibility line, `bounds: step …`, `decimals`, `input: constructor`, repeated and overlong categories, a substrate that is none) with `draftFromSpec(parseSpec(text))` (null without a substrate), `buildFields` of it and `specReadBack`. | `TrackerDraftTests` |
 | `js-drafts-presets.json` | `now`: 05 §2.33.4's moment, 18 October 2026 20:20 London. `draftFromPreset` and `presetFields` of each catalogue preset (`catalogue`, by id), each first-run idea's preset (`ideas`, the preset as it is) and 120 drawn presets (`drawn`) with every kind of value where a key is read (`scale` of `'Infinity'` and `[3]`, units of `0`, quick picks that are not a list, connections that are text, columns that are scalars, steps that are `null`). | `TrackerDraftTests` |
 | `js-drafts-parts.json` | The smaller exports: `clampText` and `graphemesOf` of texts in every script the limits meet, `cleanRating`, `cleanCategories`, `addCategory`, `serializePresets` (drawn rows) and `deserializePresets`, `serializeMilestones`, the kinds (`OPTION_GROUPS`, `NOTE_PRESET`, `presetFor` of every substrate and input method, `optionForPreset`), `applyPreset` and `pickPreset` (`same` where it answered the draft itself) and `withConnection` of drawn drafts, and the limits with `emptyPreset` and `EMPTY_DRAFT`. | `TrackerDraftTests` |
+
+## The store's queue and drain, step by step (`js-store-core-drain.json`)
+
+Written by `ios/Tools/trackerkit-data/store-core.mjs` for unit 3k of K3.4
+(02 §1.3, §1.18, §2.4, §2.21: `Store/TrackerStore+Drain.swift` and
+`TrackerStore+Lifecycle.swift`). `state/trackerStore.js` is bundled
+(esbuild, as `scripts/check-shell.mjs` bundles it) with its outbox in memory
+(ordered as IndexedDB orders it: `ts`, then the key by UTF-16 code unit), its
+toasts recorded (up until a `close` step), and `enqueuePut`,
+`enqueueDelete`, `enqueueDeletes`, `forgetRefused`, the flush timer,
+`setSync` and `getSync` exported. Each sequence starts from `resetTrackers`,
+online, and `initTrackers` for `did:plc:me` with a fake agent whose reads
+answer empty and whose writes take the step's `answers` in order (past the
+end, a write lands). `setTimeout` is the exporter's own while the sequences
+run: only the flush's debounce fires, and only at a `tick`; `Date.now()` is
+pinned to `start` and moves only at a `wait`. The sequences are 02 §5.18 and
+§5.23's rows and check-shell's "refused writes" cases, then forty drawn from
+a seeded generator. Zone-free.
+
+The committed file is one helping. `store-core.mjs#build` writes as many as
+it is asked for from other seeds; the test reads those from the folder
+`TRACKERKIT_STORE_CORE_FIXTURES` names (`Store/JSStoreCoreFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-core-drain.json` | `did`, `start` (the pinned moment), `flushDebounceMs`. `sequences`: `steps` of `do`: `put` (`enqueuePut(collection, rkey, record, space)`: trackers public or in a space, entries whose space follows their tracker, folders, some naming a space, the clock's singleton), `delete`, `deletes` (`enqueueDeletes`, none to three keys), `flush` and `tick` (the debounce runs out) with `answers` (`"ok"` or `{ status, code }`, `{}` for no answer), `claim` (`claimRefused(uri)`, the URI null in some), `wasRefused`, `forget` (`forgetRefused(uri)`, what `deleteTracker` calls), `close` (every toast taken down), `offline`, `online` (`navigator.onLine`), `wait` (`ms`), `reset`, `init`. After each step: `calls` (the writes, `kind`, `collection`, `rkey`, `space`, a put's `record`), `toasts` (`message`, `kind`), `refused`, `queued` (`key`, `type`, in the drain's order), `sync` (`online`, `pending`, `syncing`), `timer` (a flush is set to come), `loads` (the loads the step started) and `result` (a claim's or `wasRefused`'s answer). | 02 §5.18, §5.23: `DrainLoadTests` (in `DrainLoadTests+JS.swift`) |
+
+## The store's load, time sessions and clock, step by step (`js-store-load-steps.json`)
+
+Written by `ios/Tools/trackerkit-data/store-load.mjs` for unit 3k of K3.4,
+its second half (02 §1.4, §1.9, §2.5 to §2.8: `Store/TrackerStore+Load.swift`
+and `TrackerStore+Time.swift`). `state/trackerStore.js` is bundled as for
+`js-store-core-drain.json`, with `generateRkey` handing out the file's
+`tids` in order and `known` exported, and run with `localStorage` a map of
+the exporter's (what a `paint` step writes, and what `persist()` writes).
+The account is signed in with a fake agent over a PDS in memory, answering
+as TrackerKit's `PreviewStoreServices` does: `listRecords` a collection's
+records in the order first put, `getRecord` a record or `RecordNotFound`, a
+write kept there (a put's `cid` is `bafypreview<n>`, n counting the puts).
+`setTimeout` fires only the flush's debounce, at a `tick`; `Date.now()` is
+pinned to `start` and moves only at a `wait`. Each sequence starts from
+`resetTrackers`, online, over an empty PDS. Before a load with an entry of a
+space tracker queued (or a queued entry op whose key such an entry has), the
+run drains, as a `tick` step of its own: there the JS's optimistic row,
+which names no space, and the Swift's, which has its space-form URI, differ
+on purpose (02, Build corrections). The sequences are 02 §5.16 #7, #8, #12,
+§5.17, §5.18 rows 8 to 12, §5.24, §5.26 and the clock a load settles, then
+twenty-four drawn from a seeded generator. Zone: London.
+
+The committed file is one helping. `store-load.mjs#build` writes as many as
+it is asked for from other seeds; the test reads those from the folder
+`TRACKERKIT_STORE_LOAD_FIXTURES` names (`Store/JSStoreLoadFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-load-steps.json` | `did`, `start`, `tids` (the record keys each sequence hands out, in order). `sequences`: `steps` of `do`: `seed` (`records`: `collection`, `rkey`, `cid`, `value`, into the PDS), `paint` (a `snapshot` for the next sign-in), `init`, `reset`, `load` (started, not waited for), `fail` (the reads of `collection` fail with `error` `{ status, message }`, the next `times` of them or all), `clearFailures`, `hold` and `release` (the next read of `collection` held in flight, then let go, or failed with `error`), `offline`, `online`, `wait` (`ms`), `tick`, `put` (`enqueuePut`), `startClock` (`tracker`, `category`), `stopClock`, `cancelClock`, `settleLocalClock`, `restoreClock` (`running`), `setClockCategory` and `setClockNote` (`value`), `addTimeEntry` (`tracker`, `startedAt`, `endedAt`, `category`, `note`, `durationSeconds`), `editTimeEntry` (`tracker`, `rkey`, and the keys it changes; `null` clears), `deleteTimeEntry`, `resolveTimerConflict` (`tracker`, `drop`, `keep`); an `rkey` of `tid:n` is the n-th of `tids`. `result`: what the step's call answered (`{ ok, rkey }`, null, a boolean). `after`: what the store held (`status`, `retrying`, `error`, `loadedAt`, `settledAt`, `trackers`, `entries` by tracker with each `rkey` and `value`, `folders`, `preferences` and `progress` as `uri`, `cid`, `value`, `known`, `running`, `conflicts`, `queued` with a put's `record`, `toasts`, the step's `calls` and `loads`); on a later step of a sequence only the keys that changed. | 02 §5.16, §5.17, §5.18, §5.24, §5.26: `DrainLoadTests` (in `DrainLoadTests+LoadJS.swift`) |

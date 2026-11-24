@@ -155,12 +155,12 @@ import TrackerKit
                        value: ["date": .string(Self.cal.dayKey(Self.cal.addingDays(-i, to: Self.now))), "value": 1])
         }
         var items: [FeedItem] = []
-        let took = ContinuousClock().measure {
+        let took = CPUTime.measure {
             items = FeedItem.mine(trackers: [t], entriesByTracker: [t.uri: entries], now: Self.now)
         }
         #expect(items.count == 8000 && items.first?.id == "\(t.uri)-e0" && items.last?.id == "\(t.uri)-e7999")
         #expect(items.allSatisfy { $0.entry?.rkey == $0.rkey && $0.uri == $0.entry?.uri })
-        #expect(took < .seconds(3), "\(took)")
+        #expect(took < .seconds(3), "\(took) of CPU time")
     }
 
     @Test func theRunningClockIsOneLiveItem() throws {

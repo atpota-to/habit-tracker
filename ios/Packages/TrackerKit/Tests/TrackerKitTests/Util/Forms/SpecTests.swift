@@ -501,7 +501,7 @@ import Testing
     /// the JS's answers. V8 takes 0.2 to 2.6 s over each (Node 22); the
     /// matcher this one replaced took minutes in a debug build.
     @Test func longRunsAreQuick() {
-        let started = ContinuousClock.now
+        let started = CPUTime.now()
         let sp = String(repeating: " ", count: 30000)
         func p(_ line: String) -> SpecParse { Self.parse("substrate: dataset\n" + line) }
         func fields(_ r: SpecParse) -> [JSONValue] { r.value.config.raw["fields"]?.arrayValue ?? [] }
@@ -526,6 +526,6 @@ import Testing
                               value: ["name": "D", "description": .string("a\(sp)b\(sp)\n\(sp)c")])
         let about = Self.serialize(long).split(separator: "\n", omittingEmptySubsequences: false)[1]
         #expect(about.utf16.count == 30011 && about.hasSuffix("  b c"))
-        #expect(ContinuousClock.now - started < .seconds(10))
+        #expect(CPUTime.now() - started < .seconds(10))
     }
 }

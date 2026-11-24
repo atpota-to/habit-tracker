@@ -135,6 +135,36 @@ import TrackerKit
         #expect(JSDate.parse("0050-05-01T10:00:00Z", cal: london).map(ISOTime.string) == "0050-05-01T10:00:00.000Z")
     }
 
+    /// `JSDate.newDate`, the one `new Date(x)` of a record's value (Project's
+    /// span, Challenge's bounds and dates); each answer is Node 22's
+    /// `new Date(x).getTime()` with TZ=Europe/London.
+    @Test func newDateOfARecordsValue() {
+        // Whole milliseconds, as `Date` holds them (a `Date` counts from 2001, so its ms since 1970 carry rounding).
+        func ms(_ x: JSONValue?) -> Int? { JSDate.newDate(x, cal: london).map(JSCoreFixture.ms) }
+        #expect(ms(.null) == 0)
+        #expect(ms(.bool(true)) == 1)
+        #expect(ms(.bool(false)) == 0)
+        #expect(ms(.double(1.9)) == 1)
+        #expect(ms(.double(-1.9)) == -1, "TimeClip cuts toward zero")
+        #expect(ms(.double(-0.5)) == 0)
+        #expect(ms(.int(8_640_000_000_000_000)) == 8_640_000_000_000_000)
+        #expect(ms(.int(-8_640_000_000_000_000)) == -8_640_000_000_000_000)
+        #expect(ms(.int(8_640_000_000_000_001)) == nil, "past TimeClip")
+        #expect(ms(.double(.infinity)) == nil)
+        #expect(ms(.double(.nan)) == nil)
+        #expect(ms(.string("2026-10-01")) == 1_790_812_800_000, "a date alone is midnight UTC")
+        #expect(ms(.string("2026-10-01T12:00")) == 1_790_852_400_000, "no offset is local time")
+        #expect(ms(.array([.string("2026-10-01")])) == 1_790_812_800_000, "a list through its text")
+        #expect(ms(.array([.string("2026-10-01T09:30:00Z")])) == 1_790_847_000_000)
+        #expect(ms(.array([])) == nil)
+        #expect(ms(.object([:])) == nil)
+        #expect(ms(nil) == nil, "undefined")
+        #expect(ms(.string("nope")) == nil)
+        // As narrow as `parse` (01 §3.6): V8 reads "2026,10" as 1 October 2026 and rolls 30 February into March.
+        #expect(ms(.array([.string("2026"), .string("10")])) == nil)
+        #expect(ms(.string("2026-02-30")) == nil)
+    }
+
     // MARK: The machine's time zone database
 
     @Test func aRowIsJudgedOnlyWhereTheMachineAndTheFixtureAgreeAboutTheZone() throws {
