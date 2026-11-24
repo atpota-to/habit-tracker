@@ -662,8 +662,11 @@ view code and are tested on Linux:
 - [ ] **2s** (K2.9) 12 §13, the forms: `GoalFormState`,
   `ConnectionEditorState`, `ConnectionFormState`, `TrackerSettingsDraft`,
   `CreateTrackerState`. After 2i2, 2j2 and 2l.
-- [ ] **2t** (K2.9) 12 §13, a game's and a photo's state: `GameMatchState`,
+- [x] **2t** (K2.9) 12 §13, a game's and a photo's state: `GameMatchState`,
   `CricketTurn`, `PhotoViewerState`, `ClockWords`. After 2c.
+  Done 2026-11-24 on Linux: 1793 tests pass with no build warnings; no target
+  repeats a file name and the generated files, its four fixtures among them,
+  are current.
 - [ ] **2t2** (K2.9) 12 §13, the editors: `ProjectStepsEditor`,
   `CategoryListEditor`. After 2g and 2h.
 - [ ] **2u** (K2.9) 12 §13, the list, the board and a chart's sheet:
@@ -1363,6 +1366,32 @@ Things the research could not confirm without Xcode. Each spec's
     the next launch. And two DIDs that differ only by canonical
     equivalence had shared one cache entry: entries are keyed by the
     DID's bytes now, as the file names are.
+  - **2i** (K2.5 to K2.7). The readers that need only the leaves: the
+    agent instructions (byte for byte with the web's template), the spec
+    lines' writer and parser, the one-tap row action, the connection form
+    and the chart models. The spec parser matches the JS's regular
+    expressions by hand over UTF-16 code units, since
+    `NSRegularExpression` differs from V8 in `(?i)`, `\s` and `\b`. The
+    reviews found one major issue: the connection form drew row ids from
+    a random source by default, against C-31, so its nine functions now
+    take the id source as a required parameter. They also found the
+    hand matcher quadratic on long runs of spaces (now linear: 30,000
+    spaces read in about 1.5 s in a debug build), and that the reviewer's
+    own proposed fix for powers of ten was wrong: V8's `10 ** n` is one
+    ulp off the nearest double for 36 values of n up to 308, so the port
+    keeps V8's table and a fixture holds n from 0 to 330 to it.
+  - **2t** (K2.9). A game match's state, a Cricket turn, the photo viewer
+    and the clock's words, compared step by step against the web's real
+    hooks run under a small React. The reviews found that
+    `lastCategoryFor` (the category a clock starts in) was ported nowhere
+    and owned by no unit; it is now in `ClockWords`. They also found that
+    one shared match state made the page's top, its foot and the match
+    sheet wait on each other's writes, where the web gives each part its
+    own busy flag and keeps the discard Undo app-wide; the two now live
+    apart, and a fixture replays three real hook instances across closing
+    and reopening the page. A deleted round's Undo compared rounds with
+    Swift's `==`, which treats two Unicode spellings as one; it now
+    compares their bytes, as the JS's string equality does.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
