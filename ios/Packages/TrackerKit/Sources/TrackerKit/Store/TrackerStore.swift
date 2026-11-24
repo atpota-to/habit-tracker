@@ -150,7 +150,7 @@ import Observation
 
     /// `_flushP`: the drain in flight, which a re-entrant `flush()` waits
     /// for. `id` tells a drain's own completion from a later one's.
-    @ObservationIgnored var drainTask: (id: Int, task: Task<Void, Never>)?
+    @ObservationIgnored var drainTask: (id: Int, task: Task<Bool, Never>)?
     @ObservationIgnored var drainCount = 0
     /// `_flushTimer`.
     @ObservationIgnored var flushTimer: StoreTimer?
@@ -330,7 +330,7 @@ import Observation
             if let next = background.values.first {
                 await next.value
             } else if let drain = drainTask?.task {
-                await drain.value
+                _ = await drain.value
             } else {
                 return
             }

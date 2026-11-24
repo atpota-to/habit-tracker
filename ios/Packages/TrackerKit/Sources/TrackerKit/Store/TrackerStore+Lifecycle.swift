@@ -26,8 +26,9 @@ public extension TrackerStore {
     ///   `loadedAt`, `settledAt` and `error` empty. Over it the ops still
     ///   queued for the account are laid (`LocalOverlay`, 00 C-43: a
     ///   snapshot write lost before the app ended cannot show the account
-    ///   as it was before an edit). With no snapshot the state starts over,
-    ///   `loading`;
+    ///   as it was before an edit), the running clock included: a queued
+    ///   `timer/self` put or delete is the clock, as it is in a load. With
+    ///   no snapshot the state starts over, `loading`;
     /// - the sync words learn how many writes wait and whether the device
     ///   is online;
     /// - a resync starts (a flush, then a load), not waited for.
@@ -51,7 +52,7 @@ public extension TrackerStore {
         }
 
         sync.set(online: connectivity.isOnline, pending: outbox.count(for: next))
-        spawn { await self.resync() }
+        startResync()
     }
 
     /// `resetTrackers({ forgetSnapshot })`: lets the account go. The state
@@ -117,7 +118,7 @@ public extension TrackerStore {
     /// reads it.
     func connectivityChanged(online: Bool) {
         guard online, did != nil else { return }
-        spawn { await self.resync() }
+        startResync()
     }
 
     /// `startForegroundResync`'s listener: the app came to the foreground
@@ -128,7 +129,7 @@ public extension TrackerStore {
     func foregroundResync(minInterval: TimeInterval = 30) {
         guard did != nil, connectivity.isOnline else { return }
         guard !(JSTime.ms(clock.now()) - lastResyncAt < minInterval * 1000) else { return }
-        spawn { await self.resync() }
+        startResync()
     }
 }
 
@@ -137,14 +138,42 @@ extension TrackerStore {
     /// order matters: a load before the flush could read a record from
     /// before a change still queued, and `load()` waits for the flush in
     /// flight, so a clock just started is on the PDS before it is read).
+    ///
+    /// When the drain it waited for could not take a refused write out of
+    /// the outbox, the resync stops there, with no load: the JS's drain
+    /// rejects at that `deleteOpIf`, and so do `flush()` and the resync
+    /// awaiting it (02 §2.4).
     func resync() async {
         lastResyncAt = JSTime.ms(clock.now())
-        await flush()
+        await flushThenLoad()
+    }
+
+    /// `resync()` started and not waited for (`resync()` and
+    /// `resync().catch(() => {})` in the JS). The time is taken now, as the
+    /// JS takes it before its first `await`, so a foreground resync asked
+    /// for in the same turn finds it and does not start a second.
+    func startResync() {
+        lastResyncAt = JSTime.ms(clock.now())
+        spawn { await self.flushThenLoad() }
+    }
+
+    private func flushThenLoad() async {
+        guard await drained() else { return }
         await load()
     }
 
     /// The paint from a snapshot (`initTrackers`' `set({ status: 'ready',
     /// … })`), then the ops still queued laid over it (00 C-43).
+    ///
+    /// The JS writes its snapshot before it queues an op, so the two never
+    /// disagree; here the snapshot write waits (`SnapshotCache`) and the op
+    /// does not, so the app can end in between. `LocalOverlay` leaves the
+    /// clock out, as a load does, which settles it against the queued
+    /// `timer/self` op instead (`ClockResolution`). The paint does the same
+    /// with no read: a queued put is the clock, a queued delete none, and a
+    /// clock kept on this device (which writes no singleton) stands. Only
+    /// the clock is taken: no handoff and no delete of the singleton, as
+    /// the session of a clock so replaced is already queued.
     func paint(_ painted: StoreSnapshot, did: String) {
         known = painted.knownSlices
         var slices = LocalOverlay.Slices(
@@ -157,7 +186,14 @@ extension TrackerStore {
         if !queued.isEmpty { slices = LocalOverlay.overlayLocalWrites(slices, local: queued, did: did) }
         status = .ready
         setSlices(slices)
-        runningTimer = painted.runningTimer
+        let timerKey = OutboxOp.key(did: did, collection: TrackerCollection.timer.nsid, rkey: "self")
+        if let op = outbox.op(forKey: timerKey) {
+            runningTimer = ClockResolution.resolve(current: painted.runningTimer, read: .absent,
+                                                   local: LoadJournal.LocalWrite(op: op, queued: true), epochMoved: false,
+                                                   cal: clock.cal).running
+        } else {
+            runningTimer = painted.runningTimer
+        }
         timerConflicts = Analytics.findSessionConflicts(slices.entriesByTracker)
         loadedAt = nil
         settledAt = nil

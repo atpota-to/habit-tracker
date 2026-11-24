@@ -128,6 +128,57 @@ import Testing
         #expect(rig.services.count(.loadEntriesByTracker) == loads + 1, "a dropped delete loads nothing")
     }
 
+    /// A refused put the outbox then cannot take out (its storage failing):
+    /// the JS's drain rejects at that `deleteOpIf`, and so does the resync
+    /// awaiting it, before its load. Launched offline with no snapshot, then
+    /// back online, the store so stays `loading`: the put was written once
+    /// and stays queued, the sync words say so, and nothing is toasted or
+    /// noted as refused. trackerStore.js gives every answer here (the
+    /// differential tester's case A13). With the storage back, the next
+    /// resync writes the put and loads.
+    @Test func aResyncStopsWhenItsDrainCannotTakeOutARefusedWrite() async throws {
+        let rig = try StoreRig(online: false)
+        await rig.signIn(handle: nil)
+        #expect(rig.store.status == .loading)
+        Self.putTracker(rig, "3knewtrak122", name: "3knewtrak122")
+        rig.log.failAppends = true
+        rig.log.failReplaces = true
+        rig.services.script([.fail(FakeStoreServices.status(400))])
+        rig.network.isOnline = true
+        rig.store.connectivityChanged(online: true)
+        await rig.store.backgroundWork()
+        #expect(rig.store.status == .loading && rig.store.trackers.isEmpty && rig.store.loadedAt == nil)
+        #expect(rig.services.count(.loadEntriesByTracker) == 0)
+        #expect(rig.services.writeLines == ["put \(TrackerCollection.number.nsid)/3knewtrak122"])
+        #expect(rig.queued() == [Self.key(.number, "3knewtrak122")])
+        #expect(rig.sync.online && rig.sync.pending == 1 && rig.sync.syncing)
+        #expect(rig.toasts.toasts.isEmpty && rig.store.refused.isEmpty && rig.store.flushTimer != nil)
+
+        rig.log.failAppends = false
+        rig.log.failReplaces = false
+        await rig.store.refresh()
+        #expect(rig.queued().isEmpty && rig.services.writes.count == 2)
+        #expect(rig.store.status == .ready && rig.store.trackers.map(\.rkey) == ["3knewtrak122"])
+        #expect(rig.services.count(.loadEntriesByTracker) == 1)
+    }
+
+    /// The same under `refresh()` from a store that has loaded (the
+    /// tester's A1): no load, so the queued put is not laid over anything.
+    @Test func aRefreshStopsWhenItsDrainCannotTakeOutARefusedWrite() async throws {
+        let rig = try StoreRig()
+        await rig.signIn()
+        let loads = rig.services.count(.loadEntriesByTracker)
+        Self.putTracker(rig, "3knewtrak122", name: "3knewtrak122")
+        rig.log.failAppends = true
+        rig.log.failReplaces = true
+        rig.services.script([.fail(FakeStoreServices.status(400))])
+        await rig.store.refresh()
+        await rig.store.backgroundWork()
+        #expect(rig.services.count(.loadEntriesByTracker) == loads)
+        #expect(rig.store.status == .ready && rig.store.trackers.isEmpty)
+        #expect(rig.queued() == [Self.key(.number, "3knewtrak122")] && rig.toasts.toasts.isEmpty)
+    }
+
     /// Row 3: a 503 stops the pass with that op and the rest queued.
     @Test func aRetryableFailureStopsThePass() async throws {
         let rig = try StoreRig()
@@ -669,6 +720,56 @@ import Testing
         #expect(rig.sync.pending == 3 && !rig.sync.online)
     }
 
+    /// 00 C-43 for the clock: the snapshot was not written after the clock
+    /// changed, but the `timer/self` op was queued. A queued delete (the
+    /// clock stopped and its session queued) paints no clock, so it cannot
+    /// be stopped and committed twice; a queued put (a clock started) is
+    /// the clock, so the next start commits it; a clock kept on this device
+    /// stands over a queued delete, and gives way to a later public clock
+    /// whose put is queued, with nothing handed off or queued.
+    @Test func initializeSettlesTheClockAgainstTheQueuedTimerOp() async throws {
+        typealias Clock = RunningClockStoreTests
+        let (piano, reading) = (Clock.time("3ktimebbbb22", "Piano"), Clock.time("3ktimeaaaa22", "Reading"))
+        let running = RunningClock(trackerUri: piano.uri, startedAt: "2026-10-18T19:00:00.000Z")
+        let timerNS = TrackerCollection.timer.nsid
+        let timerKey = Self.key(.timer, "self")
+
+        let stopped = try StoreRig(tids: Clock.tids, online: false)
+        stopped.snapshots.write(StoreSnapshot(trackers: [piano], runningTimer: running), did: Self.me)
+        let session = Clock.session(piano, "3ksessionold1", start: running.startedAt, end: "2026-10-18T19:20:00.000Z", seconds: 1200)
+        try stopped.outbox.add(.put(did: Self.me, collection: TrackerCollection.entry.nsid, rkey: session.rkey, record: session.value,
+                                    ts: 1, id: "a"))
+        try stopped.outbox.add(.delete(did: Self.me, collection: timerNS, rkey: "self", ts: 2, id: "b"))
+        stopped.store.initialize(did: Self.me, handle: nil)
+        #expect(stopped.store.runningTimer == nil)
+        #expect(stopped.store.entriesByTracker[piano.uri]?.map(\.rkey) == ["3ksessionold1"])
+        #expect(stopped.store.stopClock() == nil && stopped.store.entriesByTracker[piano.uri]?.count == 1)
+        #expect(stopped.queued() == [Self.key(.entry, "3ksessionold1"), timerKey])
+
+        let started = try StoreRig(tids: Clock.tids, online: false)
+        started.snapshots.write(StoreSnapshot(trackers: [piano, reading]), did: Self.me)
+        try started.outbox.add(.put(did: Self.me, collection: timerNS, rkey: "self", record: Clock.timerRecord(running), ts: 1, id: "a"))
+        started.store.initialize(did: Self.me, handle: nil)
+        #expect(started.store.runningTimer == running)
+        #expect(started.store.startClock(reading) == OkResult(ok: true, rkey: "3ksession0001"))
+        #expect(started.store.entriesByTracker[piano.uri]?.first?.value["value"] == 1200)
+
+        let secret = Clock.time("3kspacetrk22", "Secret", space: Clock.personal)
+        let mine = RunningClock(trackerUri: secret.uri, startedAt: "2026-10-18T18:50:00.000Z")
+        let local = try StoreRig(tids: Clock.tids, online: false)
+        local.snapshots.write(StoreSnapshot(trackers: [secret, piano], runningTimer: mine), did: Self.me)
+        try local.outbox.add(.delete(did: Self.me, collection: timerNS, rkey: "self", ts: 1, id: "a"))
+        local.store.initialize(did: Self.me, handle: nil)
+        #expect(local.store.runningTimer == mine)
+
+        let later = try StoreRig(tids: Clock.tids, online: false)
+        later.snapshots.write(StoreSnapshot(trackers: [secret, piano], runningTimer: mine), did: Self.me)
+        try later.outbox.add(.put(did: Self.me, collection: timerNS, rkey: "self", record: Clock.timerRecord(running), ts: 1, id: "a"))
+        later.store.initialize(did: Self.me, handle: nil)
+        #expect(later.store.runningTimer == running)
+        #expect(later.store.entriesByTracker.isEmpty && later.queued() == [timerKey])
+    }
+
     // MARK: Binding and letting go
 
     @Test func initializeIsOncePerAccount() async throws {
@@ -749,6 +850,23 @@ import Testing
         rig.store.foregroundResync(minInterval: 5)
         await rig.store.backgroundWork()
         #expect(rig.store.drainCount == drains + 3, "refresh() is a resync; the foreground's waited")
+    }
+
+    /// A resync's time is taken as it starts, before its first wait, as the
+    /// JS's is: the app coming to the foreground in the same turn as the
+    /// launch's resync (or a reconnect's) finds it and starts no second
+    /// load.
+    @Test func aResyncCountsFromTheMomentItStarts() async throws {
+        let rig = try StoreRig()
+        rig.store.initialize(did: Self.me, handle: nil)
+        rig.store.foregroundResync()
+        await rig.store.backgroundWork()
+        #expect(rig.services.count(.loadEntriesByTracker) == 1 && rig.store.drainCount == 1)
+        rig.clock.advance(by: 60)
+        rig.store.connectivityChanged(online: true)
+        rig.store.foregroundResync()
+        await rig.store.backgroundWork()
+        #expect(rig.services.count(.loadEntriesByTracker) == 2 && rig.store.drainCount == 2)
     }
 
     // MARK: Fixtures

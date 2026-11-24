@@ -209,24 +209,33 @@ public extension TrackerStore {
     /// just started is on the PDS before its record is read back). Signed
     /// out there is nothing to drain.
     func flush() async {
-        guard let drain = startFlush() else { return }
-        await drain.value
+        await drained()
     }
 }
 
 extension TrackerStore {
-    /// `flush()` without the wait: the drain running, or a new one. nil
-    /// with no account.
+    /// `await flush()`, and whether it resolved: false when the drain
+    /// waited for could not take a refused write out of the outbox, where
+    /// the JS's drain (and so `flush()`) rejects. True with no account.
     @discardableResult
-    func startFlush() -> Task<Void, Never>? {
+    func drained() async -> Bool {
+        guard let drain = startFlush() else { return true }
+        return await drain.value
+    }
+
+    /// `flush()` without the wait: the drain running, or a new one. nil
+    /// with no account. The task answers `drainOutbox`'s result.
+    @discardableResult
+    func startFlush() -> Task<Bool, Never>? {
         guard did != nil else { return nil }
         if let drainTask { return drainTask.task }
         drainCount += 1
         let id = drainCount
         let gen = sessionGen
         let task = Task { @MainActor in
-            await self.drainOutbox(gen: gen)
+            let resolved = await self.drainOutbox(gen: gen)
             if self.drainTask?.id == id { self.drainTask = nil }
+            return resolved
         }
         drainTask = (id, task)
         return task
@@ -267,11 +276,17 @@ extension TrackerStore {
     ///   meanwhile, when it ends, also when a retryable failure stopped it.
     /// - A sign-out (`reset`) at any `await` stops the pass with nothing
     ///   more done.
-    func drainOutbox(gen: Int) async {
-        guard gen == sessionGen, let did else { return }
+    ///
+    /// Answers false where the JS's drain rejects: a dropped op the outbox
+    /// could not take out stops the pass there, with nothing more done (no
+    /// toast, no reload), and the resync that waited for it does not load.
+    /// True otherwise.
+    @discardableResult
+    func drainOutbox(gen: Int) async -> Bool {
+        guard gen == sessionGen, let did else { return true }
         guard connectivity.isOnline else {
             sync.set(online: false)
-            return
+            return true
         }
         let ops = outbox.ops(for: did)
         sync.set(online: true, pending: ops.count, syncing: !ops.isEmpty)
@@ -289,7 +304,7 @@ extension TrackerStore {
             if reload { spawn { await self.load() } }
         }
         for op in ops {
-            guard gen == sessionGen else { return }
+            guard gen == sessionGen else { return true }
             // The leak rule's backstop. Dropped, never stripped: a record
             // without a field it needs is worse than the last good copy.
             if op.type == .put, op.space == nil, op.record.map(LeakRule.namesSpace) ?? false {
@@ -312,25 +327,26 @@ extension TrackerStore {
                 try outbox.deleteIf(key: op.key, matching: op)
                 // The JS goes on without asking; a sign-out while the write
                 // was out stops the pass here (02 §3.7).
-                guard gen == sessionGen else { return }
+                guard gen == sessionGen else { return true }
                 journal.flushed(op)
                 if op.type == .put { clearRefused(op) }
                 // HOOK(3n): `if (occurrence) occurrenceFlushed(op, record)`
                 // (trackerStore.js 1164).
                 sync.set(pending: outbox.count(for: did))
             } catch {
-                guard gen == sessionGen else { return }
+                guard gen == sessionGen else { return true }
                 if retryable(error, online: connectivity.isOnline) {
                     sync.set(online: connectivity.isOnline, syncing: false)
                     settle()
-                    return
+                    return true
                 }
                 // Dropped for good. When the outbox cannot take it out, the
                 // JS's drain rejects there, with nothing more done.
                 do {
                     try outbox.deleteIf(key: op.key, matching: op)
                 } catch {
-                    return
+                    log(.error, "drain: could not take a dropped \(op.collection)/\(op.rkey) out of the outbox: \(error)")
+                    return false
                 }
                 journal.flushed(op, dropped: true)
                 log(.warning, "drain: dropped \(op.type.rawValue) \(op.collection)/\(op.rkey): \(error)")
@@ -341,7 +357,7 @@ extension TrackerStore {
             }
         }
         let left = outbox.count(for: did)
-        guard gen == sessionGen else { return }
+        guard gen == sessionGen else { return true }
         sync.set(online: true, pending: left, syncing: false)
         settle()
         // Every op this pass read was written or dropped, so what is left
@@ -349,6 +365,7 @@ extension TrackerStore {
         // for may have fired mid-drain and only joined this one, so nothing
         // else would pick it up: drain again.
         if left > 0 { scheduleFlush() }
+        return true
     }
 
     /// One op's write: a put or a delete, in the public repo or in the op's

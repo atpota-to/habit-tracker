@@ -248,6 +248,79 @@ import Testing
         #expect(!rig.store.settleLocalClock(), "its tracker has not loaded")
     }
 
+    // MARK: 00 §3.17, a replayed moment (`at`)
+
+    /// The moment as the intent inbox gives it: a stop at it ends the
+    /// session there (`createdAt` is when it was written), a start at it
+    /// starts the clock then.
+    @Test func aStopOrAStartAtAGivenMoment() async throws {
+        let (reading, piano) = (Self.time("3ktimeaaaa22", "Reading"), Self.time("3ktimebbbb22", "Piano"))
+        let rig = try await Self.rig(pds: [reading, piano])
+        let store = rig.store
+        store.startClock(reading)
+        rig.clock.advance(by: 600)
+        #expect(store.stopClock(at: try Self.moment("2026-10-18T19:25:00.000Z")) == OkResult(ok: true, rkey: "3ksession0001"))
+        let session = try #require(store.entriesByTracker[reading.uri]?.first?.value)
+        #expect(session["startedAt"] == .string(Self.now) && session["endedAt"] == "2026-10-18T19:25:00.000Z")
+        #expect(session["value"] == 300 && session["createdAt"] == "2026-10-18T19:30:00.000Z")
+        #expect(store.startClock(piano, at: try Self.moment("2026-10-18T19:26:00.000Z")) == nil)
+        #expect(store.runningTimer == RunningClock(trackerUri: piano.uri, startedAt: "2026-10-18T19:26:00.000Z"))
+    }
+
+    /// A replayed stop or start from before the running clock began (it
+    /// was started later, on another device, and a load brought it in):
+    /// the stop was for an earlier clock, so this one keeps running, and
+    /// nothing is committed, queued or said; the start loses to the later
+    /// clock and starts nothing. Not a blip: the negative length used to
+    /// let the later clock go and delete its singleton. At the clock's own
+    /// start the length is 0, a blip as ever.
+    @Test func aReplayFromBeforeTheClockStartedKeepsIt() async throws {
+        let (reading, piano) = (Self.time("3ktimeaaaa22", "Reading"), Self.time("3ktimebbbb22", "Piano"))
+        let theirs = RunningClock(trackerUri: piano.uri, startedAt: "2026-10-18T19:10:00.000Z")
+        let rig = try await Self.rig(pds: [reading, piano, Self.timerSingleton(theirs)])
+        let store = rig.store
+        #expect(store.runningTimer == theirs)
+        let early = try Self.moment("2026-10-18T19:05:00.000Z")
+        #expect(store.stopClock(at: early) == nil)
+        #expect(store.startClock(reading, at: early) == nil)
+        #expect(store.stopClock(at: try Self.moment("2026-10-18T19:09:59.999Z")) == nil)
+        #expect(store.runningTimer == theirs && store.entriesByTracker.isEmpty)
+        #expect(rig.queued().isEmpty && rig.toasts.toasts.isEmpty)
+
+        // A stop after its start commits as ever.
+        #expect(store.stopClock(at: try Self.moment("2026-10-18T19:15:00.000Z")) == OkResult(ok: true, rkey: "3ksession0001"))
+        #expect(store.entriesByTracker[piano.uri]?.first?.value["value"] == 300)
+        #expect(store.runningTimer == nil && rig.outbox.op(forKey: Self.timerKey)?.type == .delete)
+
+        #expect(store.restoreClock(theirs) == OkResult(ok: true))
+        #expect(store.stopClock(at: try Self.moment(theirs.startedAt)) == nil)
+        #expect(store.runningTimer == nil && store.entriesByTracker[piano.uri]?.count == 1)
+    }
+
+    /// With no `at` the JS's rule stands: a clock started after now
+    /// (another device's clock ahead of this one) is let go as a blip,
+    /// with nothing committed and the singleton deleted.
+    @Test func withNoMomentAClockAheadOfNowIsABlip() async throws {
+        let piano = Self.time("3ktimebbbb22", "Piano")
+        let ahead = RunningClock(trackerUri: piano.uri, startedAt: "2026-10-18T19:25:00.000Z")
+        let rig = try await Self.rig(pds: [piano, Self.timerSingleton(ahead)])
+        #expect(rig.store.runningTimer == ahead)
+        #expect(rig.store.stopClock() == nil)
+        #expect(rig.store.runningTimer == nil && rig.store.entriesByTracker.isEmpty)
+        #expect(rig.outbox.op(forKey: Self.timerKey)?.type == .delete)
+    }
+
+    /// An ISO instant as a `Date`.
+    static func moment(_ iso: String) throws -> Date {
+        try #require(JSDate.parse(iso, cal: JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)))
+    }
+
+    /// The PDS's `timer/self` record of a clock.
+    static func timerSingleton(_ clock: RunningClock) -> RepoRecord {
+        RepoRecord(uri: buildAtUri(did: me, collection: timerNS, rkey: "self"), rkey: "self", cid: "bafytimer", collection: timerNS,
+                   value: timerRecord(clock))
+    }
+
     // MARK: 02 §5.16, time sessions
 
     /// #7: a session dated by the local day it started on, its length

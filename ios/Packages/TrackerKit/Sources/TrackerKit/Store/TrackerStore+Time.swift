@@ -84,10 +84,11 @@ public extension TrackerStore {
     /// record: the start from `startedAt` or else `createdAt`, the end from
     /// `endedAt`, `startedAt` or `createdAt`), written as ISO instants, and
     /// `value` and `date` worked out from them; an end that is no date
-    /// refuses the edit. `category` and `note`: `.none` keeps them, nil or
-    /// text that trims to nothing takes them off, anything else is written
-    /// trimmed. The double stops are worked out again: an edited end can
-    /// settle one.
+    /// refuses the edit. `category` and `note` are `String??`: the argument
+    /// left out, or a bare `nil` literal (which Swift reads as `.none`),
+    /// keeps the value; a `String?` that is nil (`.some(nil)`) or text that
+    /// trims to nothing takes it off; anything else is written trimmed. The
+    /// double stops are worked out again: an edited end can settle one.
     @discardableResult
     func editTimeEntry(_ tracker: TrackerRef, entry: EntryRef, startedAt: String? = nil, endedAt: String? = nil,
                        category: String?? = .none, note: String?? = .none) -> OkResult {
@@ -197,9 +198,11 @@ public extension TrackerStore {
     ///
     /// A clock already running is stopped first and its session committed
     /// (ending at `at`); when it cannot be (its tracker archived, or not
-    /// loaded) it keeps running and nothing starts. Answers that stop's
-    /// result (nil when nothing ran, or it committed nothing), which the
-    /// check-in's Undo hands to `restoreClock`. nil with no account or a
+    /// loaded) it keeps running and nothing starts. So does a clock that
+    /// started after a given `at` (`stopClock(at:)`): a replayed start loses
+    /// to a later one, as the later start wins in a load. Answers that
+    /// stop's result (nil when nothing ran, or it committed nothing), which
+    /// the check-in's Undo hands to `restoreClock`. nil with no account or a
     /// tracker with no URI.
     @discardableResult
     func startClock(_ tracker: TrackerRef, category: String? = nil, note: String? = nil, at: Date? = nil) -> OkResult? {
@@ -216,8 +219,14 @@ public extension TrackerStore {
     /// `stopClock()`: the running clock stopped at `at` (nil: now) and its
     /// session committed. Answers `addTimeEntry`'s result, or nil.
     ///
+    /// - A given `at` before the clock's start (00 §3.17's replay, after a
+    ///   load brought in a clock started later, on another device): that
+    ///   stop was for an earlier clock, so this one keeps running and
+    ///   nothing is queued or said. Not in the JS, which always stops now.
     /// - Under a second (a 499 ms blip; 500 ms rounds up and commits): the
-    ///   clock is let go with nothing committed.
+    ///   clock is let go with nothing committed. With no `at`, a clock that
+    ///   started after now (another device's clock ahead) is one too, as in
+    ///   the JS.
     /// - Its tracker not held: a clock kept on this device whose tracker is
     ///   gone for good (the store `ready`, `localClockOrphaned`) is let go
     ///   with a toast; one whose tracker has not loaded keeps running, with
@@ -292,6 +301,13 @@ extension TrackerStore {
         // NaN for a start that is no date, which is not under a second: the
         // stop goes on, and addTimeEntry refuses it.
         let started = JSDate.parse(running.startedAt, cal: clock.cal).map(JSTime.ms) ?? .nan
+        // 00 §3.17: a replayed stop from before this clock began was for an
+        // earlier clock. Without the check the negative length would read as
+        // a blip and let a later clock go, with a delete of the singleton.
+        if at != nil, started > JSTime.ms(now) {
+            log(.info, "clock: a stop at \(ISOTime.string(now)) came before the running clock's start; it keeps running")
+            return nil
+        }
         let seconds = jsRound((JSTime.ms(now) - started) / 1000)
         if seconds < 1 {
             clearRunningTimer()
