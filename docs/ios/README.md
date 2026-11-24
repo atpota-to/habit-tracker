@@ -761,10 +761,11 @@ K2.10 is two units:
   the outbox and its JSONL log, snapshots, the pure store logic including
   `LeakRule` (02 §4 steps 1–5).
   Done 2026-11-24 on Linux: built as units 3h, 3i and 3j, below.
-- [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
+- [x] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
   with the `noAccount` guard first in every mutation, refused writes and the
   one dropped-write toast, `retrying`, the early preferences publish, and
   `loadFacts`, `ownRecords` and `ownBlockRead` (00 §3.18, C-97 to C-100).
+  Done 2026-11-24 on Linux: built as units 3k and 3l, below.
 - [ ] **K3.5** Trackers, projects, folders, challenges, social, dashboards,
   singletons, check-ins (02 §4 steps 8–10).
 - [ ] **K3.6** Spaces, connections, auto-share, notifications (02 §4 steps
@@ -1678,6 +1679,20 @@ Things the research could not confirm without Xcode. Each spec's
     One deliberate difference: a report note cut at 1,000 UTF-16 units
     inside an emoji drops the lone half, where the web sends it and the
     save then fails, so the iPhone saves a report the web would not.
+  - 3l (the entry actions, selectors and milestone moves) landed by its
+    lane (babe347, 2,763 tests), which finishes K3.4. Every number,
+    counter, toggle, list, dataset and game writer refuses first when no
+    one is signed in, and the steps of 6,249 random action sequences match
+    the web's store. The review made the writers take the typed values
+    00 C-7 binds (a `GameResult`, a `GameRound`, `[FieldValue]`,
+    `TrackerVisibility`) and made a nil note or title clear the field
+    rather than write the word "null". Left for later, each marked where
+    it goes: auto-share (3o), the device's Apple Health state in the
+    refusals and the Health selectors (3p), and the project actions that
+    call the new milestone moves (3n). One kept web quirk: a toggle day
+    stored as "1" or `true` reads as done when tapped (and the tap clears
+    it) while the page's readers show it as not done; no writer makes
+    such a day.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
