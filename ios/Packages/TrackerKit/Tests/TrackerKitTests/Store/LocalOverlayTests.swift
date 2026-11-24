@@ -207,14 +207,14 @@ import TrackerKit
             return Self.put("entry", rkey, ["tracker": .string(tracker), "date": .string(day(at)), "createdAt": .string("\(day(at))T12:00:00.000Z"),
                                             "value": 2, "auto": true], ts: i)
         }
-        let started = ContinuousClock.now
+        let started = CPUTime.now()
         let out = LocalOverlay.overlayLocalWrites(LocalOverlay.Slices(entriesByTracker: [tracker: have]), local: local, did: Self.me)
-        let took = ContinuousClock.now - started
+        let took = CPUTime.now() - started
         let list = out.entriesByTracker[tracker] ?? []
         #expect(list.count == 1900)
         #expect(list.map(\.rkey) == list.stableSorted(by: byEntryTime).map(\.rkey))
         #expect(list.first { $0.rkey == "e10" }.map { "\($0.cid ?? "nil") \(jsString($0.value["value"]))" } == "c10 2")
-        #expect(took < .seconds(2), "took \(took)")
+        #expect(took < .seconds(2), "took \(took) of CPU time")
     }
 
     // MARK: js-store-pure-overlay.json

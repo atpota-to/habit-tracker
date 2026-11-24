@@ -384,22 +384,21 @@ import TrackerKit
         #expect(shared == 0)
     }
 
-    /// The same, by the clock, for both ways in and for keys that come back:
+    /// The same, by this thread's CPU clock (`CPUTime`), for both ways in and for keys that come back:
     /// 40,000 members in one pass take 40 to 120 ms in a debug build here,
     /// and took 15 seconds and more when each member copied the object. Two
     /// seconds tell the two apart on any machine.
     @Test func aWideObjectIsReadInOnePass() throws {
         let members = 40_000
         let data = Data(Self.wideObject(members).utf8)
-        let clock = ContinuousClock()
 
         var value: JSONValue = .null
-        let decoding = try clock.measure { value = try TrackerJSON.decode(data) }
+        let decoding = try CPUTime.measure { value = try TrackerJSON.decode(data) }
         #expect(value.objectValue?.count == members)
         #expect(decoding < .seconds(2), "TrackerJSON.decode took \(decoding) for \(members) members")
 
         var ordered: OrderedJSON = .null
-        let parsing = try clock.measure { ordered = try OrderedJSON.parse(data) }
+        let parsing = try CPUTime.measure { ordered = try OrderedJSON.parse(data) }
         #expect(try Self.members(ordered).count == members)
         #expect(parsing < .seconds(2), "OrderedJSON.parse took \(parsing) for \(members) members")
 
@@ -408,7 +407,7 @@ import TrackerKit
         twice.removeLast()
         for n in 0..<members { twice += ",\"k\(n)\":true" }
         twice += "}"
-        let again = try clock.measure { ordered = try OrderedJSON.parse(Data(twice.utf8)) }
+        let again = try CPUTime.measure { ordered = try OrderedJSON.parse(Data(twice.utf8)) }
         #expect(try Self.members(ordered).count == members)
         #expect(try Self.members(ordered).last == Member("k\(members - 1)", .bool(true)))
         #expect(again < .seconds(4), "OrderedJSON.parse took \(again) for \(members) members written twice")

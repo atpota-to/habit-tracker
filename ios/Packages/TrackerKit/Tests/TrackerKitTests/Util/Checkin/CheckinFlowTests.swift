@@ -253,13 +253,13 @@ import Testing
         let kept = (0..<3000).map { i in
             entry(["date": .string(Self.cal.dayKey(Self.cal.make(2026, 9, 18 - i, 12))), "value": 1], rkey: "s\(i)")
         }
-        let started = ContinuousClock.now
+        let started = CPUTime.now()
         let n = flow.runOfDays(kept, date: Self.today)
         let meta = flow.cardMeta(stretch, kind: .yesno, entries: kept, date: Self.today)
-        let took = ContinuousClock.now - started
+        let took = CPUTime.now() - started
         #expect(n == 3000)
         #expect(meta == "3000-day streak")
-        #expect(took < .seconds(1), "took \(took)")
+        #expect(took < .seconds(1), "took \(took) of CPU time")
     }
 
     // MARK: - Which occurrence opens (P3.4)
