@@ -3152,12 +3152,15 @@ itself; an `Int` of one of its figures is read through `jsInt(saturating:)`.
 #### 2.16.1 `clock.js`
 
 - Device memory: key `'tracker-last-clock'`, JSON `{ [did]: trackerUri }`;
-  unreadable or non-object → `{}`; `readLastClock(did)` returns a string
+  unreadable or non-object → `{}` (a list is an object to JS: it reads, and
+  a write spreads it, as its index keys; `JSON.parse` refuses a byte order
+  mark); `readLastClock(did)` returns a string
   value or null; `writeLastClock(did, uri)` merges and writes, swallowing
   errors. Swift: `02-store.md`'s `KeyValueStore` (UserDefaults on device, an
   in-memory store on Linux tests), same key and JSON shape.
 - `elapsedSeconds(startedAt, nowMs)`: `Date.parse(startedAt || '')` not
-  finite → 0; else `max(0, floor((now - t) / 1000))`.
+  finite → 0; else `max(0, floor((now - t) / 1000))`. Swift takes `cal:`,
+  which `JSDate.parse` reads a start with no offset in.
 - `timeTrackers(trackers)`: time substrate, not archived, store order.
 - `armedClockTracker(trackers, running, lastUri)`: the running clock's tracker
   when found; else the live time tracker whose uri is `lastUri`; else the only
@@ -3181,6 +3184,8 @@ itself; an `Int` of one of its figures is read through `jsInt(saturating:)`.
 - `clockModel(running, trackers, { trackerUri, nowMs = Date.now() })`: no
   `running.trackerUri` → null; `{ uri, name: t?.value?.name || 'A tracker', category: running.category || null,
   categories: t?.value?.categories || [], seconds: elapsedSeconds, since: hhmm(startedAt), mine: !!trackerUri && equal, known: !!t }`.
+  Swift reads `categories` as its strings (one that is no list is `[]`) and
+  `name` as the text of any truthy value (`jsTruthyText`).
 - `stopWords(seconds, name)` = `Logged ${formatDurationPadded(seconds)}${name ? ` of ${name}` : ''}`.
 - `categoryChoices(categories, current)`: a current category missing from the
   list goes first; then `{ value: c, label: c }` each; then `{ value: '', label: 'No category' }`.
@@ -3238,7 +3243,10 @@ categoryOptions(categories, current) = current && !list.includes(current) ? [cur
 ```
 
 `seedFor`'s `endMin` can exceed 1440 for an edited session that ran past
-midnight (`fmtMin` wraps it on display). A typed session past midnight
+midnight (`fmtMin` wraps it on display). Two narrowings, where the JS holds
+a number no `Int` can: a stored start that is no date seeds as `now` (the
+JS seeds NaN minutes, `NaN:NaN`), and a stored length past an `Int` of
+minutes holds `endMin` to `Int`'s range (`jsInt(saturating:)`). A typed session past midnight
 belongs wholly to its start day (`sessionTimes('2026-09-19', 1380, 0)` →
 23:00 to 00:00 the next day, 3600 s). JS `%` with a negative dividend is
 negative: Swift uses the same double-mod formula with `Int` remainder
@@ -4356,7 +4364,7 @@ public struct ClockMemory: Sendable {
     public func writeLastClock(did: String?, uri: String?)
 }
 public enum Clocks {
-    public static func elapsedSeconds(_ startedAt: String?, now: Date) -> Int
+    public static func elapsedSeconds(_ startedAt: String?, now: Date, cal: JSCalendar) -> Int   // cal: a start with no offset is local time
     public static func timeTrackers(_ t: [TrackerRef]) -> [TrackerRef]
     public static func armedClockTracker(_ t: [TrackerRef], running: RunningClock?, lastUri: String?) -> TrackerRef?
 }
@@ -4371,6 +4379,7 @@ public struct ConflictChoice: Sendable, Hashable { public var id: String; public
 public struct RemovedCategory: Sendable, Hashable { public var list: [String]; public var removed: String?; public var index: Int }
 public struct TimeTracking: Sendable {
     public let cal: JSCalendar; public let dates: Dates
+    public init(cal: JSCalendar, locale: Locale)
     public static let noCategory = "No category"; public static let maxCategories = 64; public static let categoryMaxChars = 40
     public func weekEntries(_ e: [EntryRef], now: Date) -> [EntryRef]
     public func weekByCategory(_ e: [EntryRef], now: Date, running: RunningClock? = nil, trackerUri: String? = nil) -> [CategoryWeek]
@@ -4395,6 +4404,7 @@ public struct TimeEntrySeed: Sendable, Hashable { public var date: String; publi
 public struct TypedSessionTimes: Sendable, Hashable { public var startedAt: String; public var endedAt: String; public var durationSeconds: Int }
 public struct TimeEntryForm: Sendable {
     public let cal: JSCalendar
+    public init(cal: JSCalendar)
     public static let dayMin = 1440, minStep = 5
     public static func fmtMin(_ v: Double) -> String
     public static func parseMin(_ raw: String?) -> Int?
@@ -6357,3 +6367,7 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-24, §2.19.3 (unit 2t fixer round 1): `restoreRoundOps` compared two rounds with `JSONValue`'s `==`, which calls `é` and `e` + U+0301 the same, so a neighbour spelled the other way was not written back and kept the deleted round's spelling. It compares their `OrderedJSON` texts by their bytes now (`JSON.stringify(a) === JSON.stringify(b)` with the keys sorted); `GameScorecardTests` and `js-page-state-match.json`'s `rounds` hold the cases, with node's answers.
 - 2026-11-24, §3.6 Readings block (unit 2g fixer round 2): added `static func fmtReal(_:scale:locale:)`, the instance `fmtReal` in a locale alone, because `ChartFormat.text(_:locale:)` (05 §3.3) has no calendar to make a `Readings` from and the voice reads none; the `ChartModels.fmtReal` helper unit 2i left under a `MOVE(2g)` note is removed and `ChartFormat` reads this.
 - 2026-11-24, §3.11 (`queueFor`, `progressFor`, K2.10b): the switch is made. Both functions, each overload, take a trailing `healthDevice: HealthDeviceState?` with no default, and the queue leaves out a tracker that `Connections.logsItself(tracker, device: healthDevice?.trackers[tracker.uri])` says logs itself, where it read `hasConnection`. So a tracker whose Apple Health link reads (in the record, or kept only on this device for a sensitive type) is never asked, and one whose link only saves is. `CheckinModelTests.aTrackerAppleHealthFillsInIsNeverAsked` holds it.
+- 2026-11-24, §3.8 ClockMemory block (unit 2h builder 1): `Clocks.elapsedSeconds` takes `cal: JSCalendar` beside `now:`, because `Date.parse` reads a start written with no offset as local time and `JSDate.parse` needs the zone for it (fact 15); §2.16.1 says so. No caller had been written against the two-argument form.
+- 2026-11-24, §3.8 TimeTracking and TimeEntry blocks (unit 2h builder 1): the listings had no initializers; `TimeTracking.init(cal:locale:)` (its `dates: Dates` needs a locale, and `weekByCategory` and `todaySessions` read `Analytics`, which it holds) and `TimeEntryForm.init(cal:)` are added.
+- 2026-11-24, §2.16.1 (unit 2h builder 1): "unreadable or non-object → `{}`" left out that a list is an object to JS: `["a","b"]` reads as `{"0":"a","1":"b"}` and a write spreads it so; and that `JSON.parse` refuses a byte order mark, which `TrackerJSON`'s reader skips. `ClockMemory` does both, with `js-time-clock.json`'s rows from Node.
+- 2026-11-24, §2.16.2 and §2.16.3 (unit 2h builder 1): recorded the narrowings of the port where the JS holds what the Swift types cannot: `clockModel`'s `categories` keeps a list's strings and `name` is the text of any truthy value; `seedFor` seeds a stored start that is no date as `now` (the JS seeds NaN minutes) and holds a length past an `Int` of minutes to `Int`'s range.
