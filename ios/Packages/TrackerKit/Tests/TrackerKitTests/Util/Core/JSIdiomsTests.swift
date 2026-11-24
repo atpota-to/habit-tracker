@@ -206,6 +206,20 @@ import Testing
         #expect(map.count == 4)
     }
 
+    /// `[...new Set(['b', null, 'é', '', 'b', 'é', undefined, 'é'].filter(Boolean))]`
+    /// with the second é decomposed: `['b', 'é', 'é']`, each spelling once,
+    /// in the order it first came.
+    @Test func uniqueTextsAreASetOfWhatIsTruthy() {
+        let composed = "\u{E9}", decomposed = "e\u{301}"
+        let got = jsUniqueTexts(["b", nil, composed, "", "b", decomposed, nil, composed])
+        #expect(got.map { Array($0.unicodeScalars) } == [["b"], ["\u{E9}"], ["e", "\u{301}"]])
+        #expect(jsUniqueTexts([nil, ""]).isEmpty)
+        let none: [String?] = []
+        #expect(jsUniqueTexts(none).isEmpty)
+        #expect(CheckinText.uniqueStrings(["b", composed, "", "b", decomposed]).map { Array($0.unicodeScalars) }
+            == [["b"], ["\u{E9}"], ["e", "\u{301}"]])
+    }
+
     // MARK: - An Invalid Date
 
     /// `x.setDate(…)` on `new Date(2026, 9, 18, 20, 20, 5, 7)` in London.
