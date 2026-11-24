@@ -563,14 +563,16 @@ readings `texts` holds; two items of different trackers with one
 `createdAt` where entriesByTracker's keys are not in the trackers' order
 (06 §6 item 7); a count that is no whole number. A discovery row whose
 `kind` is no substrate is in, marked: the JS hands the kind on, the port
-reads the record's `$type`, then the URI (06 §2.2).
+reads the record's `$type`, then the URI (06 §2.2). An entry that
+`entriesFromItems` gives `createdAt: null` is compared without that key,
+which the port leaves out (06 §6 item 12); its `value: null` stays.
 
 | File | What it holds | Read by |
 |---|---|---|
 | `js-feed-item-accounts.json` | 23 accounts (check-social-models' at NOW_SOCIAL, then 22 drawn: 109 trackers of every substrate, visibility and placing in a space, twins sharing a URI, 148 entries with dates, stamps, own visibilities, imports, rkeys shared, fields, results and photos of every kind, projects' steps done and not): `buildFeed`, `myFeedItems` with seven option sets (the gate on and off, `totalOf` answering words, `''` and `null`, `from` and `to`), and `feedItemFor` of each tracker's first entry. | `FeedItemTests` |
 | `js-feed-item-texts.json` | 283 rows (06 §5.7's twelve, eleven at the edges: a cut inside a pair after a space at each length, texts exactly as long as the cut, a yes/no between 0 and 1, a row's `null` and 0 cells; then drawn with values and scales of every kind, words cut inside a surrogate pair, DIDs, stamps): `feedEntryText`, `feedDetailText`, `whoOf` three ways, `trackOf`, `clockOf`, `stampOf` of two stamps, `engagementWord`, `isTextPayload`, `isNotes`. | `FeedItemTests` |
 | `js-feed-item-texts-de.json` | `feedEntryText` of the same draws' 129 number rows, built with `LC_ALL=de_DE.UTF-8`. | `FeedItemTests` |
-| `js-feed-item-records.json` | `feedItemFromRecords` of 73 entries (06 §5.7's three, then drawn with trackers and profiles missing or partial and URIs of every form), `entriesFromItems` of 41 lists, `trackerFromRow` of 43 rows (9 whose kind is no substrate) and `runningItem` of 43 clocks. | `FeedItemTests` |
+| `js-feed-item-records.json` | `feedItemFromRecords` of 73 entries (06 §5.7's three, then drawn with trackers and profiles missing or partial and URIs of every form), `entriesFromItems` of 42 lists (06 §5.7's, one of rows holding `value: null` and `createdAt: null`, then drawn), `trackerFromRow` of 43 rows (9 whose kind is no substrate) and `runningItem` of 43 clocks. | `FeedItemTests` |
 
 **A larger run.** The suite reads a fixture from the folder the environment
 variable `TRACKERKIT_FEED_ITEM_FIXTURES` names, when it is set and holds the
