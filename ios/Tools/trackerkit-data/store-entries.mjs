@@ -12,6 +12,15 @@
 //                                 what the action answered and what the store
 //                                 did and holds
 //
+//   js-store-entries-milestones.json
+//                                 the store's project-step helpers
+//                                 (Store/Pure/MilestoneOps.swift): stripLinkedDone,
+//                                 keepReachableLinks and the steps each of
+//                                 moveMilestone, moveMilestoneTo and
+//                                 reorderMilestones hands putProject, lifted out of
+//                                 trackerStore.js as check-timeprojgame.mjs lifts
+//                                 the moves, over 02 §5.8's lists and drawn ones
+//
 // How it is run: trackerStore.js is bundled (esbuild, as store-core.mjs does)
 // with its outbox in memory, its toasts and haptics recorded, and its new
 // record keys (`generateRkey`) taken from the sequence's own list of TIDs, in
@@ -741,10 +750,179 @@ async function steps(load, fail, { times, seed }) {
   }
 }
 
-const FIXTURES = { 'js-store-entries-steps': steps }
+/* ---- the project-step helpers (MilestoneOps) ------------------------------------ */
+
+// The store's private helpers and its three moves, lifted out of
+// trackerStore.js's text and run over stand-ins for what they call, as
+// check-timeprojgame.mjs runs the moves: `currentTracker` finds nothing (so
+// the project handed in is the one read), `putProject` records the steps it
+// is handed (what a move writes, before putProject's own filters), and
+// `stepsInOrder` and `spaceOfUri` are the real ones.
+function liftMilestoneOps(src, spaceOfUri, stepsInOrder, fail) {
+  const grab = (name) => {
+    const at = src.search(new RegExp(`^(export )?function ${name}\\(`, 'm'))
+    if (at < 0) fail(`store-entries: no ${name} in ${STORE_JS}`)
+    let i = src.indexOf('{', src.indexOf(')', at))
+    let depth = 0
+    for (; i < src.length; i++) {
+      if (src[i] === '{') depth++
+      else if (src[i] === '}' && --depth === 0) break
+    }
+    return src.slice(at, i + 1).replace(/^export /, '')
+  }
+  const names = ['canReference', 'stripLinkedDone', 'keepReachableLinks', 'moveMilestone', 'moveMilestoneTo', 'reorderMilestones']
+  const body = names.map(grab).join('\n')
+  const written = []
+  // eslint-disable-next-line no-new-func
+  const fns = new Function('spaceOfUri', 'stepsInOrder', 'currentTracker', 'putProject', `${body}\nreturn { ${names.join(', ')} }`)(
+    spaceOfUri,
+    stepsInOrder,
+    () => null,
+    (_t, ms) => {
+      written.push(ms)
+      return Promise.resolve()
+    },
+  )
+  return { ...fns, written }
+}
+
+const SP_GROUP = `at://${ME}/space/${NS}.group/3kgroupspc22`
+const SP_OTHER = `at://did:plc:ana/space/${NS}.group/3kanagroup22`
+const LINKS = [
+  `at://${ME}/${C('number')}/3kruntrack22`,
+  `${PERSONAL}/${ME}/${C('number')}/3ksecretnm22`,
+  `${SP_GROUP}/${ME}/${C('list')}/3kgrouplst22`,
+  `${SP_OTHER}/did:plc:ana/${C('number')}/3kanatrack22`,
+  PERSONAL,
+  '',
+  7,
+  'not a uri',
+]
+const SPACES = [null, '', PERSONAL, SP_GROUP, SP_OTHER]
+
+// 02 §5.8's lists and check-timeprojgame.mjs's, then the awkward ones.
+function milestoneCases() {
+  const step = (id, order) => ({ id, title: id, ...(order === undefined ? {} : { order }) })
+  const ABC = [step('A', 2), step('B', 0), step('C', 1)]
+  const SP = `${PERSONAL}/${ME}/${C('number')}/3ksecretnm22`
+  const RUN = `at://${ME}/${C('number')}/3kruntrack22`
+  return [
+    { op: 'strip', milestones: [{ id: 'a', done: true, doneAt: 'x', trackerUri: 'N' }, { id: 'b', done: true, doneAt: 'y' }] },
+    { op: 'strip', milestones: [{ id: 'a', title: 'A', done: true, doneAt: 'X' }, { id: 'b', title: 'B', trackerUri: 'U', done: true, doneAt: 'Y', order: 1 }, 'junk', null] },
+    { op: 'strip', milestones: [{ id: 'a', trackerUri: '', done: true, doneAt: 'x' }, { id: 'b', trackerUri: 7, done: false }, { id: 'c', trackerUri: null, done: true }, 5, [1], true] },
+    { op: 'reach', milestones: [{ id: 'a', trackerUri: SP, title: 'S', done: true }, { id: 'b', trackerUri: RUN }], space: null },
+    { op: 'reach', milestones: [{ id: 'a', trackerUri: SP, title: 'S' }], space: PERSONAL },
+    { op: 'reach', milestones: [{ id: 'a', trackerUri: SP, doneAt: 'x' }, { id: 'b', trackerUri: SP_GROUP }, { id: 'c', trackerUri: 7 }, null, 'x'], space: SP_GROUP },
+    { op: 'reach', milestones: [{ id: 'a', trackerUri: SP }], space: '' },
+    { op: 'move', milestones: ABC, id: 'C', dir: -1 },
+    { op: 'moveTo', milestones: ABC, id: 'A', to: 0 },
+    { op: 'move', milestones: ABC, id: 'B', dir: -1 },
+    { op: 'reorder', milestones: ABC, ids: ['A'] },
+    { op: 'move', milestones: ABC, id: 'A', dir: 1 },
+    { op: 'move', milestones: ABC, id: 'A', dir: 0 },
+    { op: 'move', milestones: ABC, id: 'Z', dir: 1 },
+    { op: 'move', milestones: [], id: 'A', dir: 0 },
+    { op: 'moveTo', milestones: ABC, id: 'B', to: 99 },
+    { op: 'moveTo', milestones: ABC, id: 'A', to: -5 },
+    { op: 'moveTo', milestones: ABC, id: 'A', to: 2 },
+    { op: 'moveTo', milestones: ABC, id: 'Z', to: 0 },
+    { op: 'reorder', milestones: ABC, ids: ['C', 'B', 'A'] },
+    { op: 'reorder', milestones: ABC, ids: [] },
+    { op: 'reorder', milestones: ABC, ids: ['Z', 'B', 'B', 'A'] },
+    { op: 'reorder', milestones: [step('A'), { ...step('A'), title: 'again' }, step('B')], ids: ['A'] },
+    { op: 'reorder', milestones: [step('A'), { ...step('A'), title: 'again' }, step('B')], ids: ['B'] },
+    { op: 'reorder', milestones: [step('A'), null], ids: ['A'] },
+    { op: 'reorder', milestones: [step('A'), 'xy', 5, [1], { title: 'no id' }, { id: 5 }], ids: ['5', 'A'] },
+    { op: 'move', milestones: [step('a'), null, step('b')], id: 'b', dir: -1 },
+    { op: 'move', milestones: [step('a'), null, step('b')], id: 'a', dir: 1 },
+    { op: 'move', milestones: [step('a'), 'xy', 5, [1], step('b')], id: 'b', dir: -1 },
+    { op: 'moveTo', milestones: [step('a'), true, step('b')], id: 'b', to: 0 },
+    { op: 'move', milestones: [step('é'), step('é')], id: 'é', dir: -1 },
+    { op: 'reorder', milestones: [step('é'), step('é')], ids: ['é'] },
+    { op: 'move', milestones: [{ id: 'a', trackerUri: SP, done: true, order: '2' }, { id: 'b', order: true }, { id: 'c', order: 'x' }, { id: 'd', order: null }], id: 'd', dir: -2 },
+  ]
+}
+
+function drawMilestones(r) {
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  const orders = [undefined, undefined, 0, 1, 2, 3, 5, -1, 1.5, '2', 'x', '', null, true]
+  const item = () => {
+    if (r.chance(0.06)) return r.pick([null, 'xy', 5, [1, 2], true, {}])
+    const m = {}
+    if (r.chance(0.92)) m.id = r.chance(0.06) ? r.pick([5, null, '']) : r.pick(ids)
+    m.title = `Step ${r.int(1, 9)}`
+    const order = r.pick(orders)
+    if (order !== undefined) m.order = order
+    if (r.chance(0.4)) m.trackerUri = r.pick(LINKS)
+    if (r.chance(0.5)) m.done = r.chance(0.6)
+    if (r.chance(0.3)) m.doneAt = '2026-10-17T10:00:00.000Z'
+    if (r.chance(0.15)) m.weight = r.int(0, 3)
+    return m
+  }
+  return Array.from({ length: r.int(0, 7) }, item)
+}
+
+function drawMilestoneCase(r) {
+  const milestones = drawMilestones(r)
+  const known = milestones.map((m) => m?.id).filter((x) => typeof x === 'string')
+  const id = () => (known.length && r.chance(0.85) ? r.pick(known) : r.pick(['a', 'z', '']))
+  const roll = r.next()
+  if (roll < 0.15) return { op: 'strip', milestones }
+  if (roll < 0.35) return { op: 'reach', milestones, space: r.pick(SPACES) }
+  if (roll < 0.6) return { op: 'move', milestones, id: id(), dir: r.pick([-1, -1, 1, 1, 0, -2, 2, 9]) }
+  if (roll < 0.8) return { op: 'moveTo', milestones, id: id(), to: r.pick([0, 1, 2, 3, -1, 6, 99]) }
+  const ids = r.chance(0.4) ? r.shuffle([...known]) : Array.from({ length: r.int(0, 5) }, id)
+  return { op: 'reorder', milestones, ids }
+}
+
+async function milestones(load, fail, { times, seed }) {
+  const { readFileSync } = await import('node:fs')
+  const { stepsInOrder } = await load('src/utils/project.js')
+  const { spaceOfUri } = await load('src/utils/spaceUri.js')
+  const M = liftMilestoneOps(readFileSync(path.join(ROOT, STORE_JS), 'utf8'), spaceOfUri, stepsInOrder, fail)
+  const cases = [...milestoneCases()]
+  for (let t = 0; t < times; t++) {
+    const r = random(0x3e18 + seed + t)
+    r.shuffle = (list) => {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = r.int(0, i)
+        ;[list[i], list[j]] = [list[j], list[i]]
+      }
+      return list
+    }
+    for (let i = 0; i < 220; i++) cases.push(drawMilestoneCase(r))
+  }
+  const run = (c) => {
+    const input = plain(c.milestones)
+    switch (c.op) {
+      case 'strip': return { result: plain(M.stripLinkedDone(input)) }
+      case 'reach': return { result: plain(M.keepReachableLinks(input, c.space)) }
+      default: {
+        const before = M.written.length
+        const project = { uri: `at://${ME}/${C('project')}/3kprojectp22`, value: { milestones: input } }
+        try {
+          if (c.op === 'move') M.moveMilestone(project, c.id, c.dir)
+          else if (c.op === 'moveTo') M.moveMilestoneTo(project, c.id, c.to)
+          else M.reorderMilestones(project, c.ids)
+        } catch (err) {
+          if (!(err instanceof TypeError)) throw err
+          return { result: null, threw: true }
+        }
+        return { result: M.written.length === before ? null : plain(M.written.at(-1)) }
+      }
+    }
+  }
+  return {
+    about:
+      'trackerStore.js#stripLinkedDone, keepReachableLinks (with canReference and the real spaceOfUri), and moveMilestone, moveMilestoneTo and reorderMilestones (with the real stepsInOrder, currentTracker finding nothing and putProject recording the steps it is handed), lifted out of the store\'s text. `op`: strip, reach (`space`), move (`id`, `dir`), moveTo (`id`, `to`) or reorder (`ids`). `result`: the steps answered or written; null when a move wrote nothing, with `threw` when the JS threw (a TypeError reading `id` of null).',
+    cases: cases.map((c) => ({ ...c, ...run(c) })),
+  }
+}
+
+const FIXTURES = { 'js-store-entries-steps': steps, 'js-store-entries-milestones': milestones }
 
 export default function register({ fixture, load, fail, LONDON }) {
-  for (const [name, build] of Object.entries(FIXTURES)) fixture(name, () => build(load, fail, ONCE), { zone: LONDON, depth: 4 })
+  for (const [name, build] of Object.entries(FIXTURES)) fixture(name, () => build(load, fail, ONCE), { zone: LONDON, depth: name === 'js-store-entries-milestones' ? 2 : 4 })
 }
 
 /**

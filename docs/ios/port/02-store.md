@@ -2593,19 +2593,20 @@ public final class TrackerStore {
   public func isFollowing(_ did: String) -> Bool
   public func isLiked(_ uri: String) -> Bool
   public func isBlocked(_ did: String) -> Bool
-  public var blockedDids: [String] { get }
+  public var blockedDids: [String] { get }                        // string subjects only (no DID equals another value)
   public var defaultEngagement: String { get }
   public var defaultVisibility: String { get }
   public var showStreak: Bool { get }
-  public var checkinList: [JSONObject] { get }                     // getCheckins
-  public func checkin(byId id: String) -> JSONObject?
+  public var checkinList: [CheckinDef] { get }                     // getCheckins (00 §5: the lens)
+  public func checkin(byId id: String) -> CheckinDef?
   public func checkinsPaused(now: Date) -> Bool
+  public func checkinsPaused() -> Bool                             // now = clock.now()
   public func occurrence(byRkey rkey: String) -> RepoRecord?
   public func occurrences(for checkinId: String, date: String? = nil) -> [RepoRecord]
   public var checkinsKnown: Bool { get }                           // useCheckinsKnown
   public func foldersContaining(_ uri: String) -> [RepoRecord]
   public func participation(forChallenge uri: String) -> RepoRecord?
-  public func challengeSelfProgress(_ c: RepoRecord) -> ChallengeProgress?
+  public func challengeSelfProgress(_ c: RepoRecord) -> GoalStatus?   // 06's Challenge.progress at clock.now()
   public func entries(for uri: String) -> [RepoRecord]
   public func tracker(byUri uri: String) -> RepoRecord?
   public var trackersReady: Bool { get }
@@ -3927,3 +3928,6 @@ tell an early row from the first load's.
 - 2026-11-24, §2.25 (unit 3l): added #22, `String(null)` in `editDay`'s note and `editListEntry`'s title. The JS reads both with `String(x).trim()`, so a `null` is written as the text `null`; the port keeps it (`.some(nil)` of the `String??` parameter is that `null`) and the differential fixture checks it.
 - 2026-11-24, §3.1 `GameScoring` (unit 3l): as built, a public enum of trackerStore.js's helpers: `scoringScale`, `isCricket`, `resultMode`, `normalizeRound`, `withGameTotal`, `scoredResult`, `stampResult(_:_:explicit:)` and `withRounds(_:current:rounds:)`. `scoringScale` and `resultMode` are 04's `GameModel.scoreScale` and `GameModel.resultModeOf` (game.js's copies read the same keys the same way). The game actions read the match through `currentSession` and write it through `putGameSession`, whose row is built by `entryRow(rkey:record:)` (the space-form URI where the tracker is in a space, no CID), as the JS's `{ rkey, value }` drops the loaded URI and CID.
 - 2026-11-24, §5.16, §5.25 (unit 3l): ported in `EntryWriterTests` (#1 to #6 and #9 to #11, the entry rows of §5.25 with check-shell's signed-out calls for every logging, counter, toggle, list, dataset, game, restore and visibility action, 01 correction 10, 00 §3.17's `date:` and `at:`, and `GameScoring`'s cases) and step by step beside the JS (`EntryWriterTests+JS.swift`, `js-store-entries-steps.json` from `store-entries.mjs`: 36 sequences, 361 steps; a scratch run of 612 sequences and 6,208 steps also matched). The connected refusals call `Connections.logsItself(_:device: nil)` (00 C-8) until unit 3p hands the store this device's Health state.
+- 2026-11-24, §3.4 selectors (unit 3l, builder 2): `challengeSelfProgress(_:)` answers `GoalStatus?` (06's `Challenge.progress`, read at `clock.now()` with a `GoalEngine` in the clock's calendar); no `ChallengeProgress` type exists. `checkinList` and `checkin(byId:)` give `CheckinDef` (00 §5's rule: the lens where one exists). `checkinsPaused()` reads the store's clock, beside `checkinsPaused(now:)`, as `isLocalClock()` does. `blockedDids` keeps string subjects only: the JS keeps every truthy one, but every reader of the list (`loadBlockExclusion`, `useChallengeBlocks`, the notifications read) puts it in a set compared with DIDs, which no other value equals. `foldersContaining` reads a `members` that is a string as `String.includes` does, and one that is truthy and neither a list nor a string (the JS throws) as holding nothing. `currentTracker` moved here from `TrackerStore+Time.swift`.
+- 2026-11-24, §3.1 `MilestoneOps` (unit 3l, builder 2): as built, a public enum over a project's raw `milestones` list: `stripLinkedDone(_:)` (the same mapper as `RecordBuilders.stripLinkedDone`), `keepReachableLinks(_:space:)`, and the steps each move hands `putProject`: `move(_:id:by:)`, `move(_:id:to:)` and `reorder(_:orderedIds:)`, nil when the JS writes nothing. A step that is no object is written as the JS spread makes it (`{ ...m, order: k }`), and a `null` the JS reads `id` of (where it throws) makes the move answer nil. A move by 0 still writes the steps with `order` rewritten, as the JS does. The store's milestone actions that call these are unit 3n's.
+- 2026-11-24, §5.8 (unit 3l, builder 2): ported in `MilestoneOpsTests` (the two filters, the moves on `[A order 2, B order 0, C order 1]`, the three `stepsInOrder` rows, and check-timeprojgame.mjs's "the store moves the steps the page draws"), and beside the JS over `js-store-entries-milestones.json` (`store-entries.mjs` lifts `stripLinkedDone`, `keepReachableLinks`, `canReference` and the three moves out of trackerStore.js's text: 253 cases). The `projectPercent` row is the store's `projectPercent` over `projectMilestoneStatus`, unit 3n's, and is ported there.

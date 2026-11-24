@@ -432,16 +432,3 @@ extension TrackerStore {
         }
     }
 }
-
-// MARK: - Entry helpers the later entry actions share
-
-extension TrackerStore {
-    // MOVE(3l): belongs in Store/TrackerStore+Selectors.swift, beside
-    // `tracker(byUri:)` (02 §3.1).
-    /// `currentTracker(uri)`: the tracker the store holds now under `uri`,
-    /// by code unit.
-    func currentTracker(_ uri: String?) -> TrackerRef? {
-        guard let uri else { return nil }
-        return trackers.first { JSText.utf8Equal($0.uri, uri) }
-    }
-}
