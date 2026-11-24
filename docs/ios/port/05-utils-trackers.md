@@ -5840,7 +5840,7 @@ public enum GlyphName: String, Sendable, CaseIterable {   // TRACKER_GLYPHS, in 
 }
 public enum TrackerGlyph {
     public static let fallback: GlyphName = .amount
-    public static func name(for t: TrackerRef?, kind: String? = nil) -> GlyphName     // glyphNameFor, of a stored tracker
+    public static func name(for t: TrackerRef?, kind: String? = nil, healthDevice: HealthDeviceState?) -> GlyphName  // glyphNameFor, of a stored tracker (00 C-8)
     public static func name(for t: GlyphSubject?, kind: String? = nil) -> GlyphName   // glyphNameFor, of a draft or a challenge's setup
     public static func emojiParts(_ icon: String?) -> [String]
     public static func glyph(forEmoji icon: String?) -> GlyphName?
@@ -8522,7 +8522,9 @@ what this spec recommends; none blocks starting the port.
     `SystemLanguageModel.Guardrails` and 22 writes `Guardrails.default`
     unqualified; this spec names the entry-bounds helper `EntryGuardrails`
     to avoid an ambiguous type in the app target. Confirm.
-19. **How HealthKit-backed trackers present themselves here.** Every
+19. **How HealthKit-backed trackers present themselves here.** (Settled by
+    00 C-8: every surface below reads `Connections.logsItself(_:device:)`;
+    Build corrections, K2.10b.) Every
     "logs itself" surface keys on `Connections.hasConnection`
     (`value.connection.collection` truthy): the glyph (`plug`), `OneTap`
     (nil), `refusalFor`, `mainAction`'s reason, the export's `auto`
@@ -8820,3 +8822,4 @@ the Swift tests.
 - 2026-11-24, §2.2.12 (2j, trackerDraft): a preset's `scale` is `Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))`, so `'Infinity'` is 6, where 01's `Scale.clamp` (scale.js#clampScale) reads an infinity as 0; `draftFromPreset` reads it through `OnboardingPresets.clampScale` (internal), the clamp `OnboardingPresets.buildPresetFields` uses.
 - 2026-11-24, §2.3.21 (2j fixer round 1, trackerDraft): `MilestoneRow.trackerUri` stays `String?` (§3.3), not `String??` or a `linkTouched` flag, and `mergeMilestones` (unit 2j2) reads nil as "the key is there with no link": the JS's `'trackerUri' in r` only matters for a row with a stored id and no `trackerUri` key, and no path makes one. `draftFromTracker` always writes the key; projectSteps.js's `addStep` leaves it out only on a new row, whose id is fresh; `linkStep` writes the uri or `null`; `renameStep`, `moveStep` and `restoreStep` keep the row's keys.
 - 2026-11-24, §2.2.6 (2j fixer round 1, trackerDraft): a project's `targetDate` that is not a real `YYYY-MM-DD` day (an impossible day such as `2026-04-31` or `2026-02-29`, a `YYYY` or `YYYY-MM`, a six-digit year such as `+002026-12-01`) is left out, where V8 rolls it over or reads it after `T00:00:00` is appended (`2026-04-31` is 1 May's local midnight); `JSDate.parse` (01 §3.6) reads only a real day. No writer makes such a string (the date picker; `isoToDate` in `draftFromTracker`).
+- 2026-11-24, §2.7.3, §3.1 and §6 Q19 (K2.10b, 00 C-8): the "logs itself" surfaces built so far read `Connections.logsItself` where the JS reads `hasConnection`, each with a trailing `healthDevice: HealthDeviceState?` that has no default and passes `healthDevice?.trackers[uri]`. `TrackerGlyph.name(for: TrackerRef?, kind:, healthDevice:)` wears the plug for a number tracker that logs itself, an Apple Health link that reads included (in the record, or kept only on this device); the `GlyphSubject` overload, for a draft or a challenge's setup, keeps its signature and reads the subject's own value (`Connections.logsItself(value:device: nil)`), since neither is in the device's state. `TrackerPage.askedIn(_:checkins:healthDevice:)` is `never` for such a tracker too, as the check-in queue never asks it (04 §3.11). A link that only saves changes neither. `TrackerGlyphTests.aTrackerAppleHealthFillsInWearsThePlug` and `TrackerPageTests.aTrackerAppleHealthFillsIn` hold them. `OneTap` and `AgentInstructions` were switched by 2i; `refusalFor`, `mainAction`'s reason, the export's `auto` column and `kindOf` are not built yet and take the same parameter when they are. `HealthPresets.candidates` keeps `hasConnection` (a connection and a Health link exclude each other, 20 §10).

@@ -513,7 +513,7 @@ import Testing
         let left = try #require(m.catchUpFor(B.evening, device: B.devE, records: done, now: B.monAM, opts: CheckinOptions(later: [B.garden.uri])))
         #expect(left.reason == .later && left.later == [B.garden.uri] && left.date == today && left.occurrence.state == .done)
         #expect(left.until == at(monday, "12:00"))
-        let q = m.queueFor(B.evening, occurrence: left.occurrence.record, trackers: B.trackers, entriesByTracker: B.entries, later: left.later, day: m.dayKey(B.monAM))
+        let q = m.queueFor(B.evening, occurrence: left.occurrence.record, trackers: B.trackers, entriesByTracker: B.entries, later: left.later, day: m.dayKey(B.monAM), healthDevice: nil)
         #expect(q.count == 1 && q[0].uri == B.garden.uri && q[0].later)
         #expect(m.catchUpFor(B.evening, device: B.devE, records: done, now: at(monday, "12:00"), opts: CheckinOptions(later: [B.garden.uri])) == nil)
         #expect(m.catchUpFor(B.moodLive, device: B.devR, records: [], now: B.monAM) == nil)
@@ -624,10 +624,10 @@ import Testing
     @Test func whatIsStillToAsk() {
         func uris(_ q: [QueueItem]) -> [String] { q.map(\.uri) }
         func queue(_ c: CheckinDef?, _ o: OccurrenceRecord?, _ e: [String: [EntryRef]] = B.entries, later: [String] = [], day: String? = CheckinBench.today) -> [QueueItem] {
-            m.queueFor(c, occurrence: o, trackers: B.trackers, entriesByTracker: e, later: later, day: day)
+            m.queueFor(c, occurrence: o, trackers: B.trackers, entriesByTracker: e, later: later, day: day, healthDevice: nil)
         }
         func progress(_ c: CheckinDef?, _ o: OccurrenceRecord?, _ e: [String: [EntryRef]] = B.entries, later: [String] = [], day: String? = CheckinBench.today) -> QueueProgress {
-            m.progressFor(c, occurrence: o, trackers: B.trackers, entriesByTracker: e, later: later, day: day)
+            m.progressFor(c, occurrence: o, trackers: B.trackers, entriesByTracker: e, later: later, day: day, healthDevice: nil)
         }
         let all = B.uris(B.water, B.stretch, B.mood, B.run, B.strength, B.garden)
         let q0 = queue(B.evening, nil)
@@ -683,16 +683,53 @@ import Testing
         #expect(uris(queue(junk, nil)) == B.uris(B.water, B.mood))
         #expect(progress(junk, nil).total == 2)
         let byUri = Dictionary(B.trackers.map { ($0.uri, $0) }, uniquingKeysWith: { $1 })
-        #expect(uris(m.queueFor(B.evening, occurrence: two, trackers: byUri, entriesByTracker: B.entries, later: [], day: today)) == B.uris(B.mood, B.run, B.strength, B.garden))
+        #expect(uris(m.queueFor(B.evening, occurrence: two, trackers: byUri, entriesByTracker: B.entries, later: [], day: today, healthDevice: nil)) == B.uris(B.mood, B.run, B.strength, B.garden))
         #expect(uris(queue(B.evening, OccurrenceRecord(bare: two.value))) == B.uris(B.mood, B.run, B.strength, B.garden))
         #expect(uris(queue(B.evening, two, [:])) == B.uris(B.mood, B.run, B.strength, B.garden))
         #expect(uris(queue(B.evening, nil, day: nil)) == all)
         #expect(queue(nil, two).isEmpty)
-        #expect(m.queueFor(B.evening, occurrence: two, trackers: [TrackerRef](), entriesByTracker: B.entries, later: [], day: today).isEmpty)
+        #expect(m.queueFor(B.evening, occurrence: two, trackers: [TrackerRef](), entriesByTracker: B.entries, later: [], day: today, healthDevice: nil).isEmpty)
         #expect(queue(B.checkin(["id": "e", "trackers": "nope"]), nil).isEmpty)
-        #expect(m.progressFor(nil, occurrence: nil, trackers: [TrackerRef](), entriesByTracker: [:], later: [], day: nil) == QueueProgress())
+        #expect(m.progressFor(nil, occurrence: nil, trackers: [TrackerRef](), entriesByTracker: [:], later: [], day: nil, healthDevice: nil) == QueueProgress())
         let removed = B.occ("evening", today, 1, answered: B.uris(B.water) + [B.gone, B.meditate.uri], finish: nil)
         #expect(progress(B.evening, removed).answered == 1)
+    }
+
+    /// A tracker that logs itself is never asked (00 C-8): a connection, or
+    /// an Apple Health link that reads, in the record or kept only on this
+    /// device (a sensitive type's). A link that only saves is asked.
+    @Test func aTrackerAppleHealthFillsInIsNeverAsked() {
+        func uris(_ q: [QueueItem]) -> [String] { q.map(\.uri) }
+        let mood = B.mood.uri
+        let local = HealthDeviceState(trackers: [mood: HealthDeviceEntry(
+            syncHere: true, metric: "stateOfMind", localLink: ["metric": "stateOfMind", "direction": "read", "aggregation": "latest"])])
+        let all = B.uris(B.water, B.stretch, B.mood, B.run, B.strength, B.garden)
+        let without = all.filter { $0 != mood }
+        #expect(uris(m.queueFor(B.evening, occurrence: nil, trackers: B.trackers, entriesByTracker: B.entries, later: [], day: today,
+                                healthDevice: local)) == without)
+        let byUri = Dictionary(B.trackers.map { ($0.uri, $0) }, uniquingKeysWith: { $1 })
+        #expect(uris(m.queueFor(B.evening, occurrence: nil, trackers: byUri, entriesByTracker: B.entries, later: [], day: today,
+                                healthDevice: local)) == without)
+        #expect(m.progressFor(B.evening, occurrence: nil, trackers: B.trackers, entriesByTracker: B.entries, later: [], day: today,
+                              healthDevice: local).total == 5)
+        #expect(m.progressFor(B.evening, occurrence: nil, trackers: byUri, entriesByTracker: B.entries, later: [], day: today,
+                              healthDevice: local).toGo == 5)
+        // Without this device's state the link is in no record, and it is asked.
+        #expect(uris(m.queueFor(B.evening, occurrence: nil, trackers: B.trackers, entriesByTracker: B.entries, later: [], day: today,
+                                healthDevice: nil)) == all)
+        // A link in the record reads the same; one that only saves is asked.
+        func withHealth(_ direction: String) -> [TrackerRef] {
+            B.trackers.map { t in
+                guard t.uri == B.run.uri else { return t }
+                var t = t
+                t.value["health"] = ["metric": "walkingRunningDistance", "direction": .string(direction), "aggregation": "sum"]
+                return t
+            }
+        }
+        #expect(!uris(m.queueFor(B.evening, occurrence: nil, trackers: withHealth("both"), entriesByTracker: B.entries, later: [], day: today,
+                                 healthDevice: nil)).contains(B.run.uri))
+        #expect(uris(m.queueFor(B.evening, occurrence: nil, trackers: withHealth("write"), entriesByTracker: B.entries, later: [], day: today,
+                                healthDevice: nil)) == all)
     }
 
     // MARK: the device's fields (D-1)
@@ -996,7 +1033,7 @@ import Testing
             let occurrence = row.occurrence.flatMap(OccurrenceRecord.init(json:))
             let later = row.later.flatMap { [String](json: $0) } ?? []
             let entries = row.entries == nil ? shared : [:]
-            let got = m.queueFor(c, occurrence: occurrence, trackers: trackers, entriesByTracker: entries, later: later, day: row.day)
+            let got = m.queueFor(c, occurrence: occurrence, trackers: trackers, entriesByTracker: entries, later: later, day: row.day, healthDevice: nil)
             let what = "case \(index): \(row.c), \(String(describing: row.occurrence)), later \(String(describing: row.later)), \(row.day ?? "no day")"
             queue.check(got.count, row.r.count, "\(what): queueFor count")
             for (g, want) in zip(got, row.r) {
@@ -1004,7 +1041,7 @@ import Testing
                 queue.check(g.tracker, trackers[want.t], "\(what): queueFor tracker")
                 queue.check(g.later, want.later, "\(what): queueFor later")
             }
-            queue.check(JSCheckinQueueFixture.Progress(m.progressFor(c, occurrence: occurrence, trackers: trackers, entriesByTracker: entries, later: later, day: row.day)),
+            queue.check(JSCheckinQueueFixture.Progress(m.progressFor(c, occurrence: occurrence, trackers: trackers, entriesByTracker: entries, later: later, day: row.day, healthDevice: nil)),
                         row.p, "\(what): progressFor")
         }
         queue.report("queueFor, progressFor")
