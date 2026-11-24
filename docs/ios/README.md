@@ -1548,6 +1548,23 @@ Things the research could not confirm without Xcode. Each spec's
     the interim filter. Opening a check-in on the sample account takes
     about 30 ms in a debug build, because the check-in model reads every
     record several times; that is noted for the screens' view models.
+  - **2l** (K2.8). Who can like and reply (`Engagement`), challenges
+    (`Challenge`, `ChallengeReadings`), groups and their boards (`Groups`,
+    `GroupsJoin`, `GroupsDraft`), a challenge's edit (`ChallengeEdit`)
+    and the notes (`GroupsNotes`), built by two builders. About 1.47
+    million seeded cases were compared with the web's own modules and
+    none differed. The reviews found five minor issues, all fixed. The
+    tests compared the copy with every comma and full stop taken out, so
+    the code's own punctuation went unchecked; they now forgive only what
+    ICU versions disagree on in a date (the kind of space, `Sept`, and
+    en-GB's comma after a weekday). Reading a record's date the way the
+    web's `new Date(x)` does had two copies; it is one shared function
+    now. The notes kept on the device can now be saved and read back. A
+    challenge's start and end are read in the device's time zone, as the
+    web reads them, so `lifecycle` takes the calendar. One question for
+    the owner when New challenge is built: the web offers a tracker that
+    is linked to another app as a challenge's source, so a tracker this
+    device fills from Apple Health would be offered too.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
