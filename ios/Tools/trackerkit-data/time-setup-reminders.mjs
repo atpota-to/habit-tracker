@@ -958,7 +958,10 @@ function parityFixture(m, fail, { times = 1 } = {}) {
   for (let k = 0; k < 4 * times; k++) {
     const random_ = r.chance(0.5)
     const c = { id: `d${k}`, name: 'Drawn', trackers: [], schedule: { kind: random_ ? 'random' : 'times', count: r.int(1, 6), ...(r.chance(0.3) ? { days: [r.int(1, 7)] } : {}) } }
-    const d = random_ ? { window: { from: r.pick(CLOCKS), to: r.pick(CLOCKS) } } : { times: Array.from({ length: r.int(1, 6) }, () => r.pick(CLOCKS)) }
+    // No window side of 24:00: checkin.js draws up to midnight there, while reminders.js
+    // sends the default window, so the web app and its server already part (PushScheduleParityTests).
+    const sides = CLOCKS.filter((t) => t !== '24:00')
+    const d = random_ ? { window: { from: r.pick(sides), to: r.pick(sides) } } : { times: Array.from({ length: r.int(1, 6) }, () => r.pick(CLOCKS)) }
     shapes.push([c, d])
   }
   const moments = []

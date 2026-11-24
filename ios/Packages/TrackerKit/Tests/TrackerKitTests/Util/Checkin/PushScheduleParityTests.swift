@@ -146,6 +146,26 @@ import Testing
         rows.report("bench moments")
     }
 
+    /// Where the web app and its server already part, kept as the JS has
+    /// it: a device window that ends at `24:00`. checkin.js draws the app's
+    /// moments up to midnight (`parseClock('24:00')` is 1440), while
+    /// reminders.js's `cleanClock` refuses `24:00`, so the schedule a web
+    /// device sends carries the default window (values from Node, London).
+    @Test func aWindowEndingAt2400IsWhereTheJSParts() throws {
+        let late = CheckinDef(raw: ["id": "late", "name": "Late", "trackers": [], "schedule": ["kind": "random", "count": 2]])
+        let device = CheckinDevice(window: CheckinWindow(from: "22:00", to: "24:00"))
+        let london = JSSetupFixture.london
+        #expect(Self.moments(late, device, "2026-10-18", london)
+            == [Moment(date: "2026-10-18", n: 1, at: JSTime.ms(instant("2026-10-18T21:15:00.000Z"))),
+                Moment(date: "2026-10-18", n: 2, at: JSTime.ms(instant("2026-10-18T22:43:00.000Z")))])
+        let sent = try #require(R.schedule(late, device: device, timezone: "Europe/London"))
+        #expect(sent.window == CheckinWindow(from: "10:00", to: "20:00"))
+        let (def, settings) = Self.model(sent)
+        #expect(Self.moments(def, settings, "2026-10-18", london)
+            == [Moment(date: "2026-10-18", n: 1, at: JSTime.ms(instant("2026-10-18T10:16:00.000Z"))),
+                Moment(date: "2026-10-18", n: 2, at: JSTime.ms(instant("2026-10-18T17:36:00.000Z")))])
+    }
+
     // MARK: - Every row of js-reminders-parity.json
 
     @Test func theMomentsInNineZonesAreTheBackends() throws {
