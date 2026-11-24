@@ -1368,3 +1368,33 @@ scratch folder when `TRACKERKIT_DRAFTS_FIXTURES` names one.
 | `js-drafts-spec.json` | `now`: T0. `rows`: spec texts (the bench's, then `serializeSpec` of 150 drawn drafts' fields with lines cut and added: no visibility line, `bounds: step …`, `decimals`, `input: constructor`, repeated and overlong categories, a substrate that is none) with `draftFromSpec(parseSpec(text))` (null without a substrate), `buildFields` of it and `specReadBack`. | `TrackerDraftTests` |
 | `js-drafts-presets.json` | `now`: 05 §2.33.4's moment, 18 October 2026 20:20 London. `draftFromPreset` and `presetFields` of each catalogue preset (`catalogue`, by id), each first-run idea's preset (`ideas`, the preset as it is) and 120 drawn presets (`drawn`) with every kind of value where a key is read (`scale` of `'Infinity'` and `[3]`, units of `0`, quick picks that are not a list, connections that are text, columns that are scalars, steps that are `null`). | `TrackerDraftTests` |
 | `js-drafts-parts.json` | The smaller exports: `clampText` and `graphemesOf` of texts in every script the limits meet, `cleanRating`, `cleanCategories`, `addCategory`, `serializePresets` (drawn rows) and `deserializePresets`, `serializeMilestones`, the kinds (`OPTION_GROUPS`, `NOTE_PRESET`, `presetFor` of every substrate and input method, `optionForPreset`), `applyPreset` and `pickPreset` (`same` where it answered the draft itself) and `withConnection` of drawn drafts, and the limits with `emptyPreset` and `EMPTY_DRAFT`. | `TrackerDraftTests` |
+
+## The clock, time tracking and a typed session (`js-time-*.json`)
+
+Written by `ios/Tools/trackerkit-data/time-setup-reminders.mjs` for 04
+§5.15 (unit 2h, its first builder): `Util/Time/ClockMemory.swift`
+(`ClockMemory`, `Clocks`), `TimeTracking.swift` and `TimeEntry.swift`,
+against the web's own `clock.js`, `timeTracking.js` and `timeEntry.js`.
+Each row is an input and what the JS made of it, and a Swift suite runs
+every row. The inputs are a list of awkward cases and draws from a seeded
+generator, so the files are stable; they change when one of those modules
+does. The exporter stops when a module exports a name it does not read, or
+when one of their constants changes. A number is itself when it is a whole
+number JSON holds exactly, else the 16 hex digits of its bits; a moment is
+whole milliseconds since 1970; an entry is `{ rkey, value }` and a tracker
+`{ substrate, uri, value }`. Left out, as the Swift is narrower there on
+purpose: a `choice`, `note`, `startedAt`, `endedAt` or `createdAt` that is no
+string where a session is read; a tracker's `categories` that is no list of
+strings; a session start that is no date, or a length past an `Int`, in
+`seedFor`; a day text only V8 reads (`+002026-09-19`); a memory text nested
+deeper than `TrackerJSON.maxDepth`. The suites read the files through
+`Util/Time/JSTimeFixture.swift`, which reads a larger run of the same
+exporter from a scratch folder when `TRACKERKIT_TIME_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-time-clock.json` | Europe/London. `elapsed`: `elapsedSeconds(s, now)` of starts of every form (none, empty, no date, a bare day, local times, offsets, fractions, a space for the `T`) at three moments. `armed`: `armedClockTracker(trackers, running, last)` and `timeTrackers(trackers)` over drawn lists (time trackers archived and not, other substrates, none, two that share a URI, the two spellings of é), each answer an index into `trackers`. `memory`: a stand-in localStorage holding `raw` (nothing, text that is no JSON, JSON that is no object, lists, duplicate keys, nested values, numbers JSON writes another way, `__proto__`, a byte order mark, array-index keys), then `steps` of `read` (`did`, the answer `r`) and `write` (`did`, `uri`, the text left in the store `raw`), with DIDs that are array indexes, names on `Object.prototype` and both spellings of é. | `TimeTrackingTests` |
+| `js-time-tracking.json` | Europe/London. `weeks`: drawn sessions (with values, dates, starts and ends of every form the port reads as the JS does) at eight moments around both clock changes, a running clock or none and the asking page's `trackerUri`: `weekEntries` (indexes), `weekByCategory` (`cats`) and `todaySessions` (`today`, `i` the row's entry's index). `clocks`: `clockModel`. `conflicts`: `conflictChoice`, with `drop`, `dropFor` of each stop's rkey and of one that is none. `live`: `liveConflicts`. Then the rows that read no zone: `stops`, `choices`, `starts`, `fits`, `issues` (every script, emoji and ZWJ families at the limits, the final sigma, both é), `renames`, `removes`, `restores` (`index` null where the JS was handed none), `moves`, `adds`. | `TimeTrackingTests` |
+| `js-time-tracking-santiago.json` | `weeks`, `clocks` and `conflicts` in America/Santiago, around 6 September 2026 (midnight skipped) and 5 April 2026 (an hour repeated). | `TimeTrackingTests` |
+| `js-time-entry.json` | Europe/London. `fmt`: `fmtMin` of whole and half minutes, NaN, the infinities, -0 and numbers past 2^53. `parse`: `parseMin` of typed text (the spec's, every separator, the JS whitespace and what is not, other digits, the regex's backtracking, drawn strings of digits and separators). `before`: `dayBefore`. `seeds`: `seedFor` of no session and of drawn sessions (a start as an ISO instant, a local time, a number of milliseconds, a bare day, `createdAt` or none; values as text, booleans and fractions; days and categories that are no string). `spans`: `spanMinutes` and `crossesMidnight`. `saves`: `canSaveSession` over every flag. `times`: `sessionTimes` over the days of `before` and drawn minutes past either end of a day. `options`: `categoryOptions`. `locks`: `timeLocked`. | `TimeEntryTests` |
+| `js-time-entry-santiago.json` | `before`, `seeds` and `times` in America/Santiago, around the same two days. | `TimeEntryTests` |
