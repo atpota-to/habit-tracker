@@ -571,11 +571,10 @@ public struct Kept: Sendable {
 
     /// kept.js's `fmtFigure`: `""` for nil and for what is not finite;
     /// `toFixed(min(scale, 3))` above scale 0, which groups nothing;
-    /// `formatNum` at 0, which does (readings.js#fmtReal's rule).
+    /// `formatNum` at 0, which does. The JS copies readings.js#fmtReal's
+    /// rule; this reads it.
     func fmtFigure(_ n: Double?, scale: Int) -> String {
-        guard let n, n.isFinite else { return "" }
-        guard let digits = Readings.fixedDigits(scale) else { return JSFormat.formatNum(n, locale: locale) }
-        return jsToFixed(n, digits)
+        Readings.fmtReal(n, scale: scale, locale: locale)
     }
 
     /// kept.js's `fmtShort`: a target as short as it is true (`20`, not

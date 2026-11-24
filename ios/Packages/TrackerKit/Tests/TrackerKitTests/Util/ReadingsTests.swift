@@ -3,9 +3,10 @@ import Testing
 import TrackerKit
 
 /// `Readings` (04 §2.11, §3.6). For now the two number voices of 04
-/// §2.11.1, `fmtReal` and `fmtShort`, with 04 §5.11's rows of them and the
-/// web's answers in en-US and de-DE (`js-projects-numbers*.json`). Unit 2g2
-/// adds the readers' cases.
+/// §2.11.1, `fmtReal` (and its locale-only static, which `ChartFormat`
+/// reads) and `fmtShort`, with 04 §5.11's rows of them and the web's answers
+/// in en-US and de-DE (`js-projects-numbers*.json`). Unit 2g2 adds the
+/// readers' cases.
 @Suite struct ReadingsTests {
     private typealias F = JSAnalyticsFixture
     private typealias X = JSProjectsFixture
@@ -14,7 +15,7 @@ import TrackerKit
     // MARK: - 04 §5.11
 
     @Test func fmtRealOfNothing() {
-        #expect(Self.readings.fmtReal(nil) == "")
+        #expect(Self.readings.fmtReal(nil) == "" && Readings.fmtReal(nil, locale: Self.readings.locale) == "")
         // `fmtReal('x')`: Number('x') is NaN.
         #expect(Self.readings.fmtReal(.nan) == "")
         #expect(Self.readings.fmtReal(.infinity, scale: 1) == "" && Self.readings.fmtShort(-.infinity) == "")
@@ -28,6 +29,7 @@ import TrackerKit
     ] as [(Double, Int, String, String)])
     func theTwoVoices(n: Double, scale: Int, real: String, short: String) {
         #expect(Self.readings.fmtReal(n, scale: scale) == real)
+        #expect(Readings.fmtReal(n, scale: scale, locale: Self.readings.locale) == real)
         #expect(Self.readings.fmtShort(n, scale: scale) == short)
     }
 
@@ -46,6 +48,8 @@ import TrackerKit
             let n = try F.num(row[0])
             let scale = try F.int(row[1])
             m.checkText(Self.readings.fmtReal(n, scale: scale), try F.string(row[2]), "fmtReal(\(F.text(n)), \(scale))")
+            m.checkText(Readings.fmtReal(n, scale: scale, locale: Self.readings.locale), try F.string(row[2]),
+                        "static fmtReal(\(F.text(n)), \(scale))")
             m.checkText(Self.readings.fmtShort(n, scale: scale), try F.string(row[3]), "fmtShort(\(F.text(n)), \(scale))")
         }
         m.report("readings.js number voices, en-US")
@@ -67,6 +71,7 @@ import TrackerKit
             let real = try F.string(row[2])
             var short = try F.string(row[3])
             m.checkText(readings.fmtReal(n, scale: scale), real, "fmtReal(\(F.text(n)), \(scale))")
+            m.checkText(Readings.fmtReal(n, scale: scale, locale: readings.locale), real, "static fmtReal(\(F.text(n)), \(scale))")
             if scale <= 0, short != real {
                 fixed += 1
                 short = real

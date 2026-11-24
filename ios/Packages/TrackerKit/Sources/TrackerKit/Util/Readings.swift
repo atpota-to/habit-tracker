@@ -55,8 +55,14 @@ public struct Readings: Sendable {
     /// `formatNum`, which groups (`1,250`). `""` for nil and for what is not
     /// finite (JS `n == null || !Number.isFinite(Number(n))`).
     public func fmtReal(_ n: Double?, scale: Int = 0) -> String {
+        Self.fmtReal(n, scale: scale, locale: locale)
+    }
+
+    /// `fmtReal` in `locale` alone, for a caller with no calendar to make a
+    /// `Readings` from (`ChartFormat.text`): the voice reads no date.
+    public static func fmtReal(_ n: Double?, scale: Int = 0, locale: Locale) -> String {
         guard let n, n.isFinite else { return "" }
-        guard let digits = Self.fixedDigits(scale) else { return JSFormat.formatNum(n, locale: locale) }
+        guard let digits = fixedDigits(scale) else { return JSFormat.formatNum(n, locale: locale) }
         return jsToFixed(n, digits)
     }
 
