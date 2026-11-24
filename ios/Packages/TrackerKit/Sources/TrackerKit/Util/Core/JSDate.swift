@@ -164,6 +164,26 @@ public enum JSDate {
         let offset = Double((offsetHour * 60 + offsetMinute) * 60_000)
         return JSTime.date(ms: dayMs + timeMs + (b[i] == UInt8(ascii: "-") ? offset : -offset))
     }
+
+    /// JS `new Date(x)` of a value read off a record (nil is `undefined`),
+    /// or nil for an Invalid Date: a string as `parse` reads it (so as
+    /// narrow as `parse`: V8 rolls `2026-02-30` into March, this refuses
+    /// it), a list through its text (`String(x)`), a number, a boolean or
+    /// `null` as milliseconds through TimeClip (cut toward zero),
+    /// an object or `undefined` an Invalid Date. The one reading of a
+    /// record's date for every port that meets one (Project's span,
+    /// Challenge's bounds and dates).
+    public static func newDate(_ x: JSONValue?, cal: JSCalendar) -> Date? {
+        switch x {
+        case .string(let text)?: return parse(text, cal: cal)
+        case .array?: return parse(jsString(x), cal: cal)
+        case .int?, .double?, .bool?, .null?:
+            let ms = jsNumber(x)
+            guard ms.isFinite, abs(ms) <= JSTime.maxMs else { return nil }
+            return JSTime.date(ms: ms.rounded(.towardZero) + 0)
+        case .object?, nil: return nil
+        }
+    }
 }
 
 /// The time value of a JS Date (whole milliseconds since 1970 UTC) and

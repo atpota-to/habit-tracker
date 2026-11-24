@@ -309,36 +309,21 @@ public struct ProjectModel: Sendable {
         let nowMs = JSTime.ms(now)
         let start: Date?
         if let startDate = v["startDate"], jsTruthy(startDate) {
-            start = jsNewDate(startDate)
+            start = JSDate.newDate(startDate, cal: cal)
         } else if let first = dates.first {
-            start = jsNewDate(first)
+            start = JSDate.newDate(first, cal: cal)
         } else {
             start = JSTime.date(ms: nowMs)
         }
         let end: Date?
         if let targetDate = v["targetDate"], jsTruthy(targetDate) {
-            end = jsNewDate(targetDate)
+            end = JSDate.newDate(targetDate, cal: cal)
         } else if let last = dates.last {
-            end = jsNewDate(last)
+            end = JSDate.newDate(last, cal: cal)
         } else {
             end = JSTime.date(ms: min(nowMs + 30 * JSTime.msPerDay, JSTime.maxMs))
         }
         return ProjectSpan(start: start, end: end)
-    }
-
-    /// JS `new Date(x)` of a record's value: a string (and a list, through
-    /// its text) as `JSDate.parse` reads it, a number or a boolean as
-    /// milliseconds (TimeClip), anything else an Invalid Date.
-    private func jsNewDate(_ x: JSONValue) -> Date? {
-        switch x {
-        case .string(let text): return JSDate.parse(text, cal: cal)
-        case .array: return JSDate.parse(jsString(x), cal: cal)
-        case .int, .double, .bool, .null:
-            let ms = jsNumber(x)
-            guard ms.isFinite, abs(ms) <= JSTime.maxMs else { return nil }
-            return JSTime.date(ms: ms.rounded(.towardZero) + 0)
-        case .object: return nil
-        }
     }
 }
 
