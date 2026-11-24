@@ -578,9 +578,12 @@ units that do not wait for each other run side by side.
   unit's eight suites pass, no target repeats a file name and the generated
   files are current.
 - [ ] **2g2** (K2.2) 04 step 12: `Readings`. After 2g.
-- [ ] **2h** (K2.3, K2.4) 04 steps 14 and 21: `ClockMemory`,
+- [x] **2h** (K2.3, K2.4) 04 steps 14 and 21: `ClockMemory`,
   `TimeTracking`, `TimeEntry`, `CheckinSetup`, `Reminders`.
   After 2f, 2g (`TrackerPage.sourceName`), 2j (`DraftLimits`) and 2w.
+  Done 2026-11-24 on Linux: 2566 tests pass with no build warnings; the
+  unit's five suites pass, `PushScheduleParityTests` among them, and no
+  target repeats a file name.
 - [x] **2h2** (K2.3) 04 step 20: `CheckinFlow`. After 2c, 2f and 2g.
   Done 2026-11-24 on Linux: 2306 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
