@@ -4510,16 +4510,18 @@ public struct StepRow: Sendable, Hashable { public var resolved: ResolvedMilesto
 public struct StepsModel: Sendable, Hashable { public var rows: [StepRow]; public var done: Int; public var total: Int }
 public struct LinkCandidate: Sendable, Hashable { public var uri: String; public var name: String; public var goal: String; public var color: String?; public var tracker: TrackerRef }
 public enum StepLink: Sendable, Hashable { case unchanged, linked(String), unlinked }    // JS: absent / uri / null
-public struct StepDraft: Sendable, Hashable { public var id: String; public var title: String; public var done: Bool?; public var doneAt: String?; public var link: StepLink; public var rest: JSONObject }
+public struct StepDraft: Sendable, Hashable, JSONConvertible { public var id: String; public var title: String; public var done: Bool?; public var doneAt: String?; public var link: StepLink; public var rest: JSONObject
+    public init(row: JSONObject); public var row: JSONObject }     // the JS draft row: rest holds every other key, and a done or doneAt of another kind
 public struct ProjectSteps: Sendable {
-    public let project: ProjectModel; public let words: DateWords; public let dates: Dates
+    public let project: ProjectModel; public let words: DateWords; public let dates: Dates; public let page: TrackerPage; public let pace: Pace
+    public init(project: ProjectModel, locale: Locale); public init(cal: JSCalendar, locale: Locale, log: LogSink = .silent)
     public static let maxSteps = 100, titleMax = 200, titleMaxBytes = 400
     public static func clampStepTitle(_ s: String?) -> String
     public static func canLinkFrom(_ dest: String?, _ uri: String) -> Bool
-    public func linkCandidates(_ t: [TrackerRef], projectUri: String?, space: String?) -> [LinkCandidate]
+    public func linkCandidates(_ t: [TrackerRef], projectUri: String? = nil, space: String? = nil) -> [LinkCandidate]
     public static func linkedLine(_ m: ResolvedMilestone, trackers: [TrackerRef]) -> String
     public func stepNote(_ m: ResolvedMilestone, trackers: [TrackerRef]) -> String
-    public func stepsModel(_ p: TrackerRef, ctx: ProjectContext) -> StepsModel
+    public func stepsModel(_ p: TrackerRef, ctx: ProjectContext, now: Date) -> StepsModel   // a linked goal at ctx.now, else now (the JS's own clock)
     public static func stepsMeta(_ m: StepsModel?) -> String
     public func finishByWords(_ p: TrackerRef, now: Date) -> (value: String, set: Bool)
     public func paceLine(_ p: TrackerRef, ctx: ProjectContext, now: Date) -> String
@@ -6347,3 +6349,5 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-23, §2.18.1 (unit 2g builder 1): said how the steps are read where the JS is silent or throws (an item that is no object, a `null` item, a `milestones` that is no list, a `trackerUri` that is no string), each measured with Node in `js-projects-steps.json`. The section was silent. `projectSteps` and `projectProgress` judge a linked goal at the `now` they are handed; the JS hands the engine no moment (its clock), and `ctx.now` is not read there in either.
 - 2026-11-23, §2.11.1 (`fmtShort`, unit 2g builder 1): 00 I-28's default applied, as §2.10.4 has it: the zeros are stripped from a `toFixed` figure only, through the one rule `GoalText.fmtShort` holds. In en-US the JS and the port agree on every input; in de-DE the JS reads `1.250` (a thousand two hundred and fifty) as `1.25` and the port does not (`js-projects-numbers-de.json` holds both, and `ReadingsTests` says which rows the fix changes).
 - 2026-11-23, §4 step 11 (unit 2g builder 1): depends on step 5 too (`completions.js` imports `habitStreak` and `streakMilestone` from `metrics.js`); `trackerDraft.clampText` is `JSText.clampText` (00 §3.10), built in Phase 1, so step 11 does not wait for 05's draft.
+- 2026-11-24, §3.8 ProjectSteps block (unit 2g builder 3): `ProjectSteps` holds `page: TrackerPage` (`goalRowWords`, and `runOut` through its `goalText`) and `pace: Pace` beside `project`, `words` and `dates`, and has `init(project:locale:)`, so the app's one `ProjectModel` and its warn-once state are handed on, and `init(cal:locale:log:)`. `stepsModel` takes `now:`: `resolveMilestones` needs a moment, and the JS judges a linked goal at `ctx.now` or, without one, at its own clock; `ctx.now ?? now` is that. `linkCandidates`' `projectUri` and `space` default to nil, as the JS's do. `StepDraft` is `JSONConvertible`, with `init(row:)` and `row` for the JS's draft rows (2j2's `trackerForm.mergeMilestones` and `serializeMilestones` read them), and `StepLink.uri` reads a link as the JS's truthy `m.trackerUri` does.
+- 2026-11-24, §2.18.2 (unit 2g builder 3): a stored `doneAt`, `dueDate`, `startDate` or `targetDate` that is no string is read as `new Date(x)` reads it (a number or a boolean as milliseconds, a list through its text, an object as no date), through `ISOTime.string` into the string readers, so `Done`, `Due`, the finish-by words and the pace agree with Node for numbers up to the year 9999. `untitled` reads a `trackerUri` that is no string (kept in `rest`) as truthy, as the JS does.
