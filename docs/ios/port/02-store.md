@@ -1022,7 +1022,10 @@ store). Errors carry `status` and `code` (`oauth-client-backend.js#_failure`:
 
 `flush()` returns the in-flight drain to re-entrant callers. This is
 load-bearing: `resync()` awaits `flush()` so that a just-started clock's put is on
-the PDS before `load()` reads the timer back.
+the PDS before `load()` reads the timer back. The permanent drop's
+`await outbox.deleteOpIf` is not caught: when the outbox cannot take the op out,
+the drain, `flush()` and every resync awaiting it reject, so that resync does
+not load (Swift: `drainOutbox` answers false, and `resync` returns).
 
 ### 2.5 `load()`, step by step
 
@@ -1282,6 +1285,14 @@ return !!p.collection && _spaceTrackerReads.get(space)?.has(p.collection)   // i
 still running after that (archived, not loaded) it returns the prior result
 without starting. Returns the prior stop result (or null), which the check-in
 Undo uses with `restoreClock`.
+
+**Swift's `at`** (00 §3.17, not in the JS): `stopClock(at:)` with a given `at`
+before the running clock's start (both dates) keeps that clock and answers nil,
+with nothing committed, queued or said: the replayed stop was for an earlier
+clock, and a later one (another device's, which a load brought in) runs. So
+`startClock(_:at:)` then starts nothing, as the later start wins in
+`resolveClock`. With no `at` the blip rule above stands, a clock started after
+now included.
 
 **`resolveClock(timerRec, timerLocal, epochAtStart)`** (verbatim):
 
@@ -2454,7 +2465,7 @@ public final class TrackerStore {
   public func isLocalClock() -> Bool                                  // = isLocalClock(runningTimer); a default argument cannot read self
   public func settleLocalClock() -> Bool
   @discardableResult public func startClock(_ t: RepoRecord, category: String? = nil, note: String? = nil, at: Date? = nil) -> OkResult?   // returns the prior stop result; at (00 §3.17): nil = clock.now()
-  @discardableResult public func stopClock(at: Date? = nil) -> OkResult?
+  @discardableResult public func stopClock(at: Date? = nil) -> OkResult?   // an `at` before the running clock's start keeps it (§2.8)
   public func cancelClock()
   @discardableResult public func restoreClock(_ running: RunningClock) -> OkResult
   public func setClockCategory(_ category: String?)
@@ -2748,7 +2759,12 @@ version never overwrites a newer file), debounced to at most one write per
 boundary; a lost snapshot write only costs a stale cold paint, which the next
 load fixes. As built (00 C-43, open question 3): on `initialize`, the
 queued outbox ops are laid over the painted snapshot with the same overlay function, so
-an offline cold start can never show a pre-edit snapshot.
+an offline cold start can never show a pre-edit snapshot. The overlay leaves the
+running clock out, as the load does; a queued `timer/self` op settles it as
+`resolveClock` would with no read (`ClockResolution.resolve(current: painted,
+read: .absent, local: the queued op, epochMoved: false).running`: a put is the
+clock, a delete none, a clock kept on this device stands), with no handoff or
+singleton delete.
 
 `reset(forgetSnapshot: true)` deletes the DID's snapshot file
 (`SnapshotCache.forget(did:)`) and calls
@@ -3897,3 +3913,7 @@ tell an early row from the first load's.
 - 2026-11-24, §1.9, §2.8, §3.4 (unit 3k, the clock): `startClock(_:category:note:at:)` and `stopClock(at:)` take 00 §3.17's `at: Date? = nil` (nil is `clock.now()`); `startClock` stops a running clock at the same `at`. Both are synchronous, as `addTimeEntry` is; `stopClock` keeps a `stopping` flag (cleared by `reset`) that refuses a stop made from inside one, which nothing synchronous can do. A stop that keeps the clock (archived, a space tracker not loaded) or lets it go uncommitted (gone, or under a second) answers nil with its toast (`info`, 4 s), as §5.17 row 4 has it; `StoreRefusal`'s three clock cases are its words. `addTimeEntry` on an archived tracker answers `OkResult(ok: false, refusal: .archived)` after its toast. `currentTracker` and `refuseArchived` are internal helpers in `TrackerStore+Time.swift` under `MOVE(3l)` comments (`+Selectors`, `+Entries`). `editTimeEntry` reads a missing end as `new Date(a || b)` does: `null` is 1970, a missing value no date.
 - 2026-11-24, §5.24 (unit 3k): the "(new session)" row starts signed out with the account's snapshot forgotten (`reset(forgetSnapshot: true)`): after a load has landed, the account's snapshot paints `ready` at the next sign-in, and a load from `ready` is no retry.
 - 2026-11-24, §5.16, §5.17, §5.18, §5.24, §5.25, §5.26 (unit 3k, the load and the clock): ported in `RunningClockStoreTests` (§5.16 #7, #8, #12, §5.17 rows 1 to 7, the clock and time rows of §5.25, and what a load makes of the clock: a queued start, two clocks, a leaked singleton, a handoff of exactly a second, a clock changed mid-load) and `DrainLoadTests+Load.swift` (§5.18 rows 8 to 12, §5.24, §5.26, a late preferences read, the spaces observer, a whole account read). The load parts of §5.18 rows 1, 2 and 5 and §5.23 rows 1 and 9 are checked in `DrainLoadTests`, and `js-store-core-drain.json`'s `loads` at every step. `js-store-load-steps.json` runs trackerStore.js's load, sessions and clock over a PDS in memory (34 sequences, 554 steps; 1,930 sequences and 31,301 steps in a scratch run) and the Swift agrees at every step.
+- 2026-11-24, §2.8, §3.4 (unit 3k fixer round 1): `stopClock(at:)` with a given `at` before the running clock's start keeps that clock and answers nil, with nothing committed, queued or said, so `startClock(_:at:)` starts nothing then. The JS has no `at` and always stops now; without the check a replayed stop (00 §3.17) read the negative length as a blip, let a clock another device started later go and deleted the singleton. With no `at` the JS's blip rule stands, a clock started after now included (`RunningClockStoreTests`: `aReplayFromBeforeTheClockStartedKeepsIt`, `withNoMomentAClockAheadOfNowIsABlip`).
+- 2026-11-24, §3.6 (unit 3k fixer round 1): C-43's paint covers the clock too. The JS writes its snapshot before it queues an op; the Swift snapshot write waits (250 ms) while the op does not, so a lost write after a stop painted the clock running beside its queued session (a second stop committed it twice), and after a start painted no clock (the next start replaced the queued put, losing the session). A queued `timer/self` op now settles the painted clock through `ClockResolution` with no read, taking only `.running` (`DrainLoadTests.initializeSettlesTheClockAgainstTheQueuedTimerOp`).
+- 2026-11-24, §1.3, §3.9 (unit 3k fixer round 1): a resync not waited for (`initialize`, `connectivityChanged`, `foregroundResync`) is the internal `startResync()`, which takes `lastResyncAt` before it starts the task, as the JS's `resync()` sets `_lastResyncAt` before its first `await`; set inside the task, a foreground resync in the same turn as the launch's passed the 30 s floor and started a second load (`DrainLoadTests.aResyncCountsFromTheMomentItStarts`).
+- 2026-11-24, §2.4, §1.3 (unit 3k fixer round 1): the drain's rejection reaches the resync, as the JS's does. When a permanent failure's op cannot be taken out of the outbox, `drainOutbox` answers false (the JS's `_drainOutbox`, `flush()` and `resync()` reject at that uncaught `deleteOpIf`), `flush()`'s waiters see it through the internal `drained()`, and `resync` (`refresh` included) returns before its load. The earlier §2.4 line (unit 3k) said only that the drain returns; the Swift resync then still loaded, and at launch put the store `ready` where the JS stays `loading` (`DrainLoadTests`: `aResyncStopsWhenItsDrainCannotTakeOutARefusedWrite`, `aRefreshStopsWhenItsDrainCannotTakeOutARefusedWrite`, from the differential tester's A13 and A1, whose JS answers they hold).
