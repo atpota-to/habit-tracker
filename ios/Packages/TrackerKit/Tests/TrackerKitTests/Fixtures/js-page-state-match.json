@@ -1,0 +1,2316 @@
+{
+  "games": [
+    {
+      "k": "g0",
+      "v": {"name":"Darts","format":"versus","entryMode":"cricket","resultMode":"derived","roundFields":[{"key":"n20","label":"n20","type":"number"},{"key":"n19","label":"n19","type":"number"},{"key":"n18","label":"n18","type":"number"},{"key":"n17","label":"n17","type":"number"},{"key":"n16","label":"n16","type":"number"},{"key":"n15","label":"n15","type":"number"},{"key":"bull","label":"bull","type":"number"}]}
+    },
+    {
+      "k": "g1",
+      "v": {"name":"Scrabble","format":"versus","resultMode":"derived","roundFields":[{"key":"pts","label":"Points","type":"number","scale":0}],"scoring":{"key":"pts","aggregation":"sum","direction":"high"}}
+    },
+    {
+      "k": "g2",
+      "v": {"name":"Golf","format":"solo","resultMode":"none","roundFields":[{"key":"strokes","label":"Strokes","type":"number","scale":1,"unit":"strokes"}],"scoring":{"key":"strokes","aggregation":"sum","direction":"low"}}
+    },
+    {
+      "k": "g3",
+      "v": {"name":"Chess","format":"versus","resultMode":"manual","roundFields":[],"scoring":{"aggregation":"count"}}
+    },
+    {
+      "k": "g4",
+      "v": {"name":"Cards","format":"versus","resultMode":"manual","roundFields":[{"key":"pts","label":"Points","type":"number","scale":0}]}
+    },
+    {
+      "k": "g5",
+      "v": {"name":"Mini golf","format":"versus","resultMode":"derived","roundFields":[{"key":"strokes","label":"Strokes","type":"number","scale":0}],"scoring":{"key":"strokes","aggregation":"sum","direction":"low"}}
+    },
+    {
+      "k": "g6",
+      "v": {"format":"versus","roundFields":[{"key":"pts","label":"Points","type":"number","scale":0}],"scoring":{"key":"pts","aggregation":"sum"}}
+    },
+    {
+      "k": "g7",
+      "v": {"name":"","format":"versus","entryMode":"cricket","resultMode":"manual"}
+    },
+    {
+      "k": "g8",
+      "v": {"name":"Pool","format":"versus","resultMode":"derived","roundFields":[{"key":"pts","label":"Points","type":"number","scale":0}],"scoring":{"key":"pts","aggregation":"last"}}
+    }
+  ],
+  "end": [
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":112}],"oppFields":[{"key":"pts","value":98}]}],"opponent":"Sam","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 112 to 98 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":720}]}]}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 72","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"trackerKind":"game"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 0 to 0","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[]},{"index":1,"fields":[]}],"result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 2 to 2","type":"success","ttl":3500}
+    },
+    {
+      "g": 0,
+      "done": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"n20","value":3},{"key":"n19","value":3},{"key":"n18","value":3},{"key":"n17","value":3},{"key":"n16","value":3},{"key":"n15","value":3},{"key":"bull","value":3}]},{"index":1,"fields":[{"key":"n20","value":2}]}],"opponent":"Ada","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 40 to 0 against Ada","type":"success","ttl":3500}
+    },
+    {
+      "g": 0,
+      "done": {"rkey":"m1","value":{"trackerKind":"game","rounds":[],"opponent":"","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 0 to 0","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":3}]}],"opponent":"  ","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":3000}],"oppFields":[{"key":"pts","value":1234}]}],"opponent":"Zoë","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"3,000 to 1,234 against Zoë","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":5}]}],"opponent":"Sam"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 5","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": null,
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over","type":"success","ttl":3500}
+    },
+    {
+      "g": 0,
+      "done": null,
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 0 to 0","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":11}]},{"index":1,"fields":[{"key":"pts","value":36}],"oppFields":[{"key":"pts","value":7}]},{"index":2,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":14}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": false,
+      "answer": {"ok":false},
+      "toast": null
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n16","value":1},{"key":"n17","value":3},{"key":"n19","value":1}],"fields":[]},{"index":1,"fields":[{"key":"n17","value":2},{"key":"n19","value":2}]},{"index":2,"fields":[{"key":"n16","value":2},{"key":"n16","value":2}]},{"index":3,"fields":[{"key":"n16","value":3},{"key":"n18","value":3}]}],"opponent":"李雷","endedAt":"2026-10-18T20:00:00.000Z","result":""}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 64 to 0","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":11}]},{"index":1,"fields":[{"key":"pts","value":22}]},{"index":2,"fields":[{"key":"pts","value":32}],"oppFields":[{"key":"pts","value":27}]},{"index":3,"fields":[{"key":"pts","value":14}],"oppFields":[{"key":"pts","value":7}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T11:00:00.000Z","rounds":[],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost against Jo-Ann O’Neil","type":"success","ttl":3500}
+    },
+    {
+      "g": 8,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":32}],"oppFields":[{"key":"pts","value":22}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"32 to 22","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":13}]}],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 15 to 13 against Jo-Ann O’Neil","type":"success","ttl":3500}
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n18","value":2}],"fields":[]},{"index":1,"fields":[{"key":"n16","value":3},{"key":"n17","value":3},{"key":"n16","value":3}]},{"index":2,"oppFields":[{"key":"n19","value":3},{"key":"n18","value":2}],"fields":[]},{"index":3,"oppFields":[{"key":"n20","value":1},{"key":"bull","value":2}],"fields":[]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"48 to 18","type":"success","ttl":3500}
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"n18","value":1},{"key":"n17","value":3}]},{"index":1,"fields":[{"key":"bull","value":2}]},{"index":2,"oppFields":[{"key":"n19","value":3},{"key":"n15","value":3}],"fields":[]},{"index":3,"oppFields":[{"key":"n15","value":1},{"key":"bull","value":1},{"key":"n17","value":3}],"fields":[]},{"index":4,"oppFields":[{"key":"n15","value":2}],"fields":[]}],"opponent":"李雷","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"0 to 45 against 李雷","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":14}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 1 to 1 against Zoë","type":"success","ttl":3500}
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T18:00:00.000Z","rounds":[],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 0 to 0 against Jo-Ann O’Neil","type":"success","ttl":3500}
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"bull","value":3},{"key":"bull","value":2},{"key":"n20","value":1}],"fields":[]},{"index":1,"fields":[{"key":"n20","value":3}]},{"index":2,"oppFields":[{"key":"bull","value":1},{"key":"n16","value":1}],"fields":[]},{"index":3,"fields":[{"key":"n17","value":3},{"key":"n15","value":2}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":""}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 0 to 75","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":16}]},{"index":1,"fields":[{"key":"strokes","value":6}]},{"index":2,"fields":[{"key":"strokes","value":5}]},{"index":3,"fields":[{"key":"strokes","value":4}]}],"opponent":"李雷","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 3.1 against 李雷","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":3}]},{"index":1,"fields":[{"key":"strokes","value":30}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"3.3 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":40}]},{"index":1,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":12}]},{"index":2,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":6}]},{"index":3,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":5}]},{"index":4,"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":10}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 74 to 73 against Zoë","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T17:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":32}]},{"index":1,"fields":[{"key":"pts","value":34}],"oppFields":[{"key":"pts","value":31}]},{"index":2,"fields":[{"key":"pts","value":0}]},{"index":3,"fields":[{"key":"pts","value":18}],"oppFields":[{"key":"pts","value":28}]},{"index":4,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":5}]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 69 to 96","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":35}]},{"index":1,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":33}]}],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 16 to 68 against Jo-Ann O’Neil","type":"success","ttl":3500}
+    },
+    {
+      "g": 5,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":16}],"oppFields":[{"key":"strokes","value":17}]},{"index":1,"fields":[{"key":"strokes","value":26}],"oppFields":[{"key":"strokes","value":30}]},{"index":2,"fields":[{"key":"strokes","value":6}],"oppFields":[{"key":"strokes","value":37}]},{"index":3,"fields":[{"key":"strokes","value":25}],"oppFields":[{"key":"strokes","value":32}]},{"index":4,"fields":[{"key":"strokes","value":26}],"oppFields":[{"key":"strokes","value":3}]},{"index":5,"fields":[{"key":"strokes","value":24}],"oppFields":[{"key":"strokes","value":30}]}],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 123 to 149 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T19:00:00.000Z","rounds":[],"endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 0 to 0","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":38}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":""}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 2 to 38","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":12}]},{"index":1,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":8}]},{"index":2,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":3}]},{"index":3,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":26}]},{"index":4,"fields":[{"key":"pts","value":19}],"oppFields":[{"key":"pts","value":28}]},{"index":5,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":6}]}],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 89 to 83 against you","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":10}]},{"index":1,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":40}]},{"index":2,"fields":[{"key":"pts","value":35}],"oppFields":[{"key":"pts","value":0}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 3 to 3 against Zoë","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":0}]},{"index":1,"fields":[{"key":"strokes","value":30}]},{"index":2,"fields":[{"key":"strokes","value":32}]}],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 6.2 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n19","value":2},{"key":"bull","value":2}],"fields":[]},{"index":1,"oppFields":[{"key":"n18","value":3},{"key":"n19","value":3}],"fields":[]},{"index":2,"fields":[{"key":"n20","value":1},{"key":"n20","value":2},{"key":"n20","value":2}]},{"index":3,"oppFields":[{"key":"n18","value":2},{"key":"n16","value":1}],"fields":[]},{"index":4,"oppFields":[{"key":"n17","value":1},{"key":"n18","value":1},{"key":"n16","value":2}],"fields":[]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 40 to 92 against Ada","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": null,
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":14}]},{"index":1,"fields":[{"key":"strokes","value":24}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"3.8 against Zoë","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":21}]},{"index":1,"fields":[{"key":"pts","value":30}]},{"index":2,"fields":[{"key":"pts","value":16}],"oppFields":[{"key":"pts","value":32}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 67 to 32","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":24}]},{"index":1,"fields":[{"key":"pts","value":34}],"oppFields":[{"key":"pts","value":7}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 2 to 2 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T19:00:00.000Z","rounds":[],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":""}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":39}]},{"index":1,"fields":[{"key":"strokes","value":15}]},{"index":2,"fields":[{"key":"strokes","value":31}]},{"index":3,"fields":[{"key":"strokes","value":23}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"10.8","type":"success","ttl":3500}
+    },
+    {
+      "g": 8,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":16}],"oppFields":[{"key":"pts","value":40}]},{"index":1,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":12}]},{"index":2,"fields":[{"key":"pts","value":8}]},{"index":3,"fields":[{"key":"pts","value":23}],"oppFields":[{"key":"pts","value":23}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z"}},
+      "ok": false,
+      "answer": {"ok":false},
+      "toast": null
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":25}]}],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 2.5 against you","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":8}]},{"index":1,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":11}]},{"index":2,"fields":[{"key":"pts","value":1}],"oppFields":[{"key":"pts","value":14}]},{"index":3,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":39}]},{"index":4,"fields":[{"key":"pts","value":1}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost against Zoë","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":11}],"oppFields":[{"key":"pts","value":35}]},{"index":1,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":33}]}],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 2 to 2","type":"success","ttl":3500}
+    },
+    {
+      "g": 5,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":23}],"oppFields":[{"key":"strokes","value":9}]},{"index":1,"fields":[{"key":"strokes","value":24}],"oppFields":[{"key":"strokes","value":35}]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 47 to 44","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T11:00:00.000Z","rounds":[],"endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":5}]},{"index":1,"fields":[{"key":"strokes","value":17}]},{"index":2,"fields":[{"key":"strokes","value":30}]},{"index":3,"fields":[{"key":"strokes","value":18}]},{"index":4,"fields":[{"key":"strokes","value":13}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 8.3","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":24}],"oppFields":[{"key":"pts","value":14}]},{"index":1,"fields":[{"key":"pts","value":16}],"oppFields":[{"key":"pts","value":25}]},{"index":2,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":6}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 67 to 45 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":37}],"oppFields":[{"key":"pts","value":21}]},{"index":1,"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":24}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"66 to 45 against Zoë","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T15:00:00.000Z","rounds":[],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z","result":""}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":33}]},{"index":1,"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":10}]},{"index":2,"fields":[{"key":"pts","value":26}]},{"index":3,"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":5}]},{"index":4,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":29}]},{"index":5,"fields":[{"key":"pts","value":31}]}],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": false,
+      "answer": {"ok":false},
+      "toast": null
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":12}]}],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 28 to 12 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 8,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":2}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 12 to 2","type":"success","ttl":3500}
+    },
+    {
+      "g": 5,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":3}],"oppFields":[{"key":"strokes","value":37}]},{"index":1,"fields":[{"key":"strokes","value":17}],"oppFields":[{"key":"strokes","value":15}]},{"index":2,"fields":[{"key":"strokes","value":14}],"oppFields":[{"key":"strokes","value":13}]}],"opponent":"Them","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 34 to 65 against Them","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":16}]},{"index":1,"fields":[{"key":"strokes","value":34}]},{"index":2,"fields":[{"key":"strokes","value":29}]},{"index":3,"fields":[{"key":"strokes","value":4}]},{"index":4,"fields":[{"key":"strokes","value":0}]},{"index":5,"fields":[{"key":"strokes","value":30}]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 11.3 against Ada","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":22}],"oppFields":[{"key":"pts","value":11}]},{"index":1,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":38}]},{"index":2,"fields":[{"key":"pts","value":16}],"oppFields":[{"key":"pts","value":12}]},{"index":3,"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":18}]}],"opponent":"Them","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"48 to 79 against Them","type":"success","ttl":3500}
+    },
+    {
+      "g": 0,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n19","value":3}],"fields":[]},{"index":1,"oppFields":[{"key":"n18","value":2},{"key":"n17","value":3}],"fields":[]},{"index":2,"oppFields":[{"key":"n17","value":1},{"key":"n18","value":1},{"key":"n16","value":1}],"fields":[]},{"index":3,"fields":[{"key":"n20","value":1},{"key":"n19","value":2},{"key":"n19","value":3}]},{"index":4,"fields":[{"key":"bull","value":2},{"key":"n18","value":1},{"key":"n15","value":1}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 0 to 17 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":2}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 0.2","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": null,
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":37}],"oppFields":[{"key":"pts","value":14}]},{"index":1,"fields":[{"key":"pts","value":11}],"oppFields":[{"key":"pts","value":34}]},{"index":2,"fields":[{"key":"pts","value":12}]},{"index":3,"fields":[{"key":"pts","value":9}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 4 to 4","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T12:00:00.000Z","rounds":[],"endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":23}],"oppFields":[{"key":"pts","value":39}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"1 to 1 against Zoë","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T17:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":11}],"oppFields":[{"key":"pts","value":23}]},{"index":1,"fields":[{"key":"pts","value":25}],"oppFields":[{"key":"pts","value":29}]},{"index":2,"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":0}]},{"index":3,"fields":[{"key":"pts","value":16}],"oppFields":[{"key":"pts","value":3}]},{"index":4,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":11}]},{"index":5,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":14}]}],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew against Jo-Ann O’Neil","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":8}],"oppFields":[{"key":"pts","value":21}]},{"index":1,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":22}]},{"index":2,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":32}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 3 to 3","type":"success","ttl":3500}
+    },
+    {
+      "g": 5,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":29}],"oppFields":[{"key":"strokes","value":7}]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"29 to 7 against Ada","type":"success","ttl":3500}
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"n18","value":1},{"key":"n15","value":2},{"key":"n16","value":1}]},{"index":1,"oppFields":[{"key":"n20","value":1},{"key":"n15","value":2}],"fields":[]},{"index":2,"fields":[{"key":"bull","value":1},{"key":"n18","value":2},{"key":"n15","value":1}]},{"index":3,"oppFields":[{"key":"n19","value":1},{"key":"n19","value":3}],"fields":[]},{"index":4,"fields":[{"key":"n20","value":1},{"key":"n19","value":1},{"key":"n17","value":3}]},{"index":5,"fields":[{"key":"n19","value":1},{"key":"n18","value":3}]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 54 to 19","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":23}]},{"index":1,"fields":[{"key":"pts","value":18}],"oppFields":[{"key":"pts","value":30}]},{"index":2,"fields":[{"key":"pts","value":10}]},{"index":3,"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":38}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 4 to 4","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":10}]}],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": false,
+      "answer": {"ok":false},
+      "toast": null
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":9}]},{"index":1,"fields":[{"key":"strokes","value":25}]},{"index":2,"fields":[{"key":"strokes","value":4}]},{"index":3,"fields":[{"key":"strokes","value":10}]},{"index":4,"fields":[{"key":"strokes","value":34}]},{"index":5,"fields":[{"key":"strokes","value":34}]}],"opponent":"Them","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 11.6 against Them","type":"success","ttl":3500}
+    },
+    {
+      "g": 0,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n17","value":1},{"key":"n16","value":1}],"fields":[]},{"index":1,"fields":[{"key":"bull","value":1}]},{"index":2,"oppFields":[{"key":"n16","value":1},{"key":"n15","value":3}],"fields":[]},{"index":3,"oppFields":[{"key":"n17","value":1},{"key":"n20","value":1},{"key":"n18","value":1}],"fields":[]},{"index":4,"fields":[{"key":"n16","value":3},{"key":"n17","value":1}]},{"index":5,"oppFields":[{"key":"n15","value":3},{"key":"n18","value":1}],"fields":[]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 0 to 45","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":12}]},{"index":1,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":0}]},{"index":2,"fields":[{"key":"pts","value":17}],"oppFields":[{"key":"pts","value":32}]},{"index":3,"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":25}]},{"index":4,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":7}]},{"index":5,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":20}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 61 to 96","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":33}],"oppFields":[{"key":"pts","value":36}]},{"index":1,"fields":[{"key":"pts","value":40}]},{"index":2,"fields":[{"key":"pts","value":38}],"oppFields":[{"key":"pts","value":6}]},{"index":3,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":21}]},{"index":4,"fields":[{"key":"pts","value":25}]}],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":26}]},{"index":1,"fields":[{"key":"strokes","value":37}]},{"index":2,"fields":[{"key":"strokes","value":16}]},{"index":3,"fields":[{"key":"strokes","value":2}]},{"index":4,"fields":[{"key":"strokes","value":24}]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"10.5 against Ada","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": null,
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":5}]},{"index":1,"fields":[{"key":"pts","value":22}],"oppFields":[{"key":"pts","value":22}]},{"index":2,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":35}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":""}},
+      "ok": false,
+      "answer": {"ok":false},
+      "toast": null
+    },
+    {
+      "g": 8,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":19}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 5 to 19 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":14}],"oppFields":[{"key":"pts","value":25}]}],"opponent":"李雷","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"14 to 25 against 李雷","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":16}]},{"index":1,"fields":[{"key":"pts","value":14}],"oppFields":[{"key":"pts","value":7}]},{"index":2,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":23}]},{"index":3,"fields":[{"key":"pts","value":38}]},{"index":4,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":33}]},{"index":5,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":20}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 122 to 99 against Zoë","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":11}]},{"index":1,"fields":[{"key":"pts","value":17}],"oppFields":[{"key":"pts","value":5}]}],"opponent":"Them","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": false,
+      "answer": {"ok":false},
+      "toast": null
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":38}],"oppFields":[{"key":"pts","value":25}]},{"index":1,"fields":[{"key":"pts","value":4}]},{"index":2,"fields":[{"key":"pts","value":32}]},{"index":3,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":19}]},{"index":4,"fields":[{"key":"pts","value":19}],"oppFields":[{"key":"pts","value":11}]},{"index":5,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":6}]}],"opponent":"李雷","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 6 to 6 against 李雷","type":"success","ttl":3500}
+    },
+    {
+      "g": 8,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":23}],"oppFields":[{"key":"pts","value":27}]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 23 to 27 against Ada","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":19}],"oppFields":[{"key":"pts","value":0}]},{"index":1,"fields":[{"key":"pts","value":22}],"oppFields":[{"key":"pts","value":32}]},{"index":2,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":28}]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 56 to 60 against Ada","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":3}]},{"index":1,"fields":[{"key":"pts","value":1}],"oppFields":[{"key":"pts","value":17}]},{"index":2,"fields":[{"key":"pts","value":23}],"oppFields":[{"key":"pts","value":28}]},{"index":3,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":16}]},{"index":4,"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":10}]},{"index":5,"fields":[{"key":"pts","value":33}],"oppFields":[{"key":"pts","value":31}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"71 to 105","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T19:00:00.000Z","rounds":[],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":4}]}],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 0.4 against Jo-Ann O’Neil","type":"success","ttl":3500}
+    },
+    {
+      "g": 8,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":25}],"oppFields":[{"key":"pts","value":17}]},{"index":1,"fields":[{"key":"pts","value":33}],"oppFields":[{"key":"pts","value":0}]},{"index":2,"fields":[{"key":"pts","value":36}],"oppFields":[{"key":"pts","value":22}]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 36 to 22","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":24}],"oppFields":[{"key":"pts","value":24}]},{"index":1,"fields":[{"key":"pts","value":1}],"oppFields":[{"key":"pts","value":32}]}],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 25 to 56 against you","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T15:00:00.000Z","rounds":[],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won against Zoë","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":40}]},{"index":1,"fields":[{"key":"pts","value":19}],"oppFields":[{"key":"pts","value":25}]},{"index":2,"fields":[{"key":"pts","value":35}]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew","type":"success","ttl":3500}
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T14:00:00.000Z","rounds":[],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 0 to 0 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":34}]},{"index":1,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":28}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": null,
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 0 to 0","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":33}],"oppFields":[{"key":"pts","value":34}]},{"index":1,"fields":[{"key":"pts","value":20}],"oppFields":[{"key":"pts","value":15}]},{"index":2,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":28}]},{"index":3,"fields":[{"key":"pts","value":32}],"oppFields":[{"key":"pts","value":13}]},{"index":4,"fields":[{"key":"pts","value":31}],"oppFields":[{"key":"pts","value":24}]},{"index":5,"fields":[{"key":"pts","value":20}],"oppFields":[{"key":"pts","value":15}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": false,
+      "answer": {"ok":false},
+      "toast": null
+    },
+    {
+      "g": 0,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n17","value":2},{"key":"n18","value":3},{"key":"n18","value":3}],"fields":[]},{"index":1,"fields":[{"key":"n16","value":3},{"key":"n16","value":3},{"key":"n16","value":3}]},{"index":2,"fields":[{"key":"bull","value":3},{"key":"n15","value":1},{"key":"n16","value":3}]},{"index":3,"fields":[{"key":"n20","value":3},{"key":"n19","value":3}]}],"opponent":"Them","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 144 to 54 against Them","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":11}]}],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 3 to 11 against Jo-Ann O’Neil","type":"success","ttl":3500}
+    },
+    {
+      "g": 1,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":18}]},{"index":1,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":31}]},{"index":2,"fields":[{"key":"pts","value":17}],"oppFields":[{"key":"pts","value":3}]},{"index":3,"fields":[{"key":"pts","value":33}],"oppFields":[{"key":"pts","value":31}]},{"index":4,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":18}]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost 128 to 101","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":11}],"oppFields":[{"key":"pts","value":28}]},{"index":1,"fields":[{"key":"pts","value":38}],"oppFields":[{"key":"pts","value":8}]},{"index":2,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":30}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Lost","type":"success","ttl":3500}
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"bull","value":3}],"fields":[]},{"index":1,"oppFields":[{"key":"n15","value":2}],"fields":[]},{"index":2,"oppFields":[{"key":"n15","value":1},{"key":"n20","value":3}],"fields":[]},{"index":3,"fields":[{"key":"n17","value":3}]},{"index":4,"fields":[{"key":"n19","value":2}]},{"index":5,"fields":[{"key":"n15","value":2},{"key":"bull","value":2}]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 0 to 0 against Ada","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":7}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 0.7 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 7,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n15","value":1},{"key":"n18","value":3}],"fields":[]},{"index":1,"oppFields":[{"key":"n16","value":2},{"key":"n18","value":3},{"key":"n15","value":3}],"fields":[]},{"index":2,"oppFields":[{"key":"bull","value":3}],"fields":[]}],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 0 to 69","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":24}],"oppFields":[{"key":"pts","value":34}]},{"index":1,"fields":[{"key":"pts","value":16}]},{"index":2,"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":29}]},{"index":3,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":3}]}],"opponent":"李雷","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 54 to 66 against 李雷","type":"success","ttl":3500}
+    },
+    {
+      "g": 0,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n16","value":2},{"key":"n19","value":1}],"fields":[]},{"index":1,"oppFields":[{"key":"n16","value":1},{"key":"n15","value":2},{"key":"n18","value":3}],"fields":[]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"0 to 0 against Ada","type":"success","ttl":3500}
+    },
+    {
+      "g": 2,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":17}]}],"opponent":"Them","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 1.7 against Them","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":3}]},{"index":1,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":1}]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":""}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over, 29 to 1","type":"success","ttl":3500}
+    },
+    {
+      "g": 8,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":26}]},{"index":1,"fields":[{"key":"pts","value":32}],"oppFields":[{"key":"pts","value":36}]},{"index":2,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":19}]},{"index":3,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":12}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 28 to 12","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": null,
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Match over","type":"success","ttl":3500}
+    },
+    {
+      "g": 6,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":3}]}],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Drew 3 against Sam","type":"success","ttl":3500}
+    },
+    {
+      "g": 3,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T17:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":4}]}],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won 1 to 1 against you","type":"success","ttl":3500}
+    },
+    {
+      "g": 4,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":21}]},{"index":1,"fields":[{"key":"pts","value":34}],"oppFields":[{"key":"pts","value":23}]}],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"Won against Jo-Ann O’Neil","type":"success","ttl":3500}
+    },
+    {
+      "g": 8,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T15:00:00.000Z","rounds":[],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"against you","type":"success","ttl":3500}
+    },
+    {
+      "g": 0,
+      "done": {"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"n19","value":1}]},{"index":1,"oppFields":[{"key":"n18","value":3}],"fields":[]},{"index":2,"fields":[{"key":"n18","value":1},{"key":"bull","value":3}]}],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},
+      "ok": true,
+      "answer": {"ok":true},
+      "toast": {"message":"0 to 0 against you","type":"success","ttl":3500}
+    }
+  ],
+  "rounds": [
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":20}]},{"index":1,"fields":[{"key":"pts","value":11}],"oppFields":[{"key":"pts","value":21}]},{"index":2,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":22}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": {"message":"Round 2 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":20}]},{"index":1,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":22}]}]}},
+      "ops": [{"op":"edit","index":1,"round":{"fields":[{"key":"pts","value":11}],"oppFields":[{"key":"pts","value":21}]}},{"op":"add","round":{"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":22}]}}]
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":10}]},{"index":1,"fields":[{"key":"pts","value":11}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":11}]},{"index":1,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":26}]}]}},
+      "ops": [{"op":"edit","index":0,"round":{"fields":[{"key":"pts","value":10}]}},{"op":"edit","index":1,"round":{"fields":[{"key":"pts","value":11}]}},{"op":"add","round":{"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":26}]}}]
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":41}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "ops": [{"op":"add","round":{"fields":[{"key":"strokes","value":41}]}}]
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":41}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": null,
+      "ops": []
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":1}]}]}},
+      "index": 0,
+      "ok": false,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":1}]}]}},
+      "index": 3,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":1}]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":2,"fields":[{"key":"pts","value":3}]},{"index":"0","fields":[{"key":"pts","value":1}]},{"fields":[{"key":"pts","value":9}]},{"index":1,"fields":[{"key":"pts","value":2}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": {"message":"Round 3 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":3}]},{"index":1,"fields":[{"key":"pts","value":1}]},{"index":2,"fields":[{"key":"pts","value":2}]}]}},
+      "ops": [{"op":"add","round":{"fields":[{"key":"pts","value":2}]}}]
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[5,{"index":1,"fields":[{"key":"pts","value":2}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":2}]}]}},
+      "ops": [{"op":"edit","index":0,"round":{"fields":[]}},{"op":"add","round":{"fields":[{"key":"pts","value":2}]}}]
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[null,{"index":1,"fields":[{"key":"pts","value":2}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 0,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"n20","value":2}]},{"index":1,"fields":[],"oppFields":[{"key":"bull","value":1}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": {"message":"Round 2 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"n20","value":2}]}]}},
+      "ops": [{"op":"add","round":{"fields":[],"oppFields":[{"key":"bull","value":1}]}}]
+    },
+    {
+      "g": 3,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":33}]},{"index":1,"fields":[{"key":"pts","value":22}],"oppFields":[{"key":"pts","value":22}]},{"index":2,"fields":[{"key":"pts","value":19}],"oppFields":[{"key":"pts","value":32}]},{"index":3,"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":7}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": {"message":"Round 2 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":33}]},{"index":1,"fields":[{"key":"pts","value":19}],"oppFields":[{"key":"pts","value":32}]},{"index":2,"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":7}]},{"index":3,"fields":[{"key":"pts","value":25}],"oppFields":[{"key":"pts","value":15}]}]}},
+      "ops": [{"op":"edit","index":1,"round":{"fields":[{"key":"pts","value":22}],"oppFields":[{"key":"pts","value":22}]}},{"op":"edit","index":2,"round":{"fields":[{"key":"pts","value":19}],"oppFields":[{"key":"pts","value":32}]}},{"op":"edit","index":3,"round":{"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":7}]}},{"op":"add","round":{"fields":[{"key":"pts","value":25}],"oppFields":[{"key":"pts","value":15}]}}]
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":"0","fields":[{"key":"strokes","value":15}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 5,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":24}],"oppFields":[{"key":"strokes","value":8}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "ops": [{"op":"add","round":{"fields":[{"key":"strokes","value":24}],"oppFields":[{"key":"strokes","value":8}]}}]
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":34}]},{"index":1,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":2}]},{"index":2,"fields":[{"key":"pts","value":20}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": {"message":"Round 2 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":0}]},{"index":1,"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":10}]}]}},
+      "ops": [{"op":"edit","index":1,"round":{"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":2}]}},{"op":"add","round":{"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":10}]}}]
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":19}]},{"index":1,"fields":[{"key":"strokes","value":17}]},{"index":2,"fields":[{"key":"strokes","value":38}]},{"index":3,"fields":[{"key":"strokes","value":17}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":17}]},{"index":1,"fields":[{"key":"strokes","value":38}]},{"index":2,"fields":[{"key":"strokes","value":17}]}]}},
+      "ops": [{"op":"edit","index":0,"round":{"fields":[{"key":"strokes","value":19}]}},{"op":"edit","index":1,"round":{"fields":[{"key":"strokes","value":17}]}},{"op":"edit","index":2,"round":{"fields":[{"key":"strokes","value":38}]}},{"op":"add","round":{"fields":[{"key":"strokes","value":17}]}}]
+    },
+    {
+      "g": 5,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":2}]},{"index":1,"fields":[{"key":"strokes","value":17}],"oppFields":[{"key":"strokes","value":13}]},{"index":2,"fields":[{"key":"strokes","value":14}],"oppFields":[{"key":"strokes","value":16}]}]}},
+      "index": 3,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 7,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 0,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"n17","value":2}]},{"index":1,"fields":[{"key":"n20","value":3},{"key":"n20","value":3}]},{"index":2,"oppFields":[{"key":"n20","value":3}],"fields":[]},{"index":3,"fields":[{"key":"n20","value":2},{"key":"n16","value":1}]}]}},
+      "index": 3,
+      "ok": true,
+      "toast": {"message":"Round 4 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"n17","value":2}]},{"index":1,"fields":[{"key":"n20","value":3},{"key":"n20","value":3}]},{"index":2,"oppFields":[{"key":"n20","value":3}],"fields":[]}]}},
+      "ops": [{"op":"add","round":{"fields":[{"key":"n20","value":2},{"key":"n16","value":1}]}}]
+    },
+    {
+      "g": 8,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":1,"fields":[{"key":"pts","value":38}],"oppFields":[{"key":"pts","value":26}]},{"index":0,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":31}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":31}]}]}},
+      "ops": [{"op":"add","round":{"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":31}]}}]
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":1}]},{"index":1,"fields":[{"key":"strokes","value":18}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": null,
+      "ops": []
+    },
+    {
+      "g": 5,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "index": 0,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":4,"fields":[{"key":"pts","value":15}]},{"index":3,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":27}]},{"index":2,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":15}]},{"index":1,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":17}]},{"index":"0","fields":[{"key":"pts","value":34}],"oppFields":[{"key":"pts","value":36}]}]}},
+      "index": 3,
+      "ok": true,
+      "toast": {"message":"Round 4 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": null,
+      "ops": []
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "index": 0,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":9}]},{"index":1,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":31}]},{"index":2,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":1}]},{"index":3,"fields":[{"key":"pts","value":22}],"oppFields":[{"key":"pts","value":25}]},{"index":4,"fields":[{"key":"pts","value":13}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "ops": [{"op":"add","round":{"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":9}]}}]
+    },
+    {
+      "g": 8,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "index": 0,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":20}]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 0,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"bull","value":3}]},{"index":1,"oppFields":[{"key":"n16","value":1},{"key":"n19","value":3},{"key":"n18","value":1}],"fields":[]},{"index":2,"fields":[{"key":"n15","value":2},{"key":"n18","value":2},{"key":"n17","value":2}]},{"index":3,"oppFields":[{"key":"bull","value":3},{"key":"n16","value":2}],"fields":[]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 7,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"n17","value":2},{"key":"n18","value":3}]},{"index":1,"oppFields":[{"key":"n16","value":2},{"key":"n15","value":1}],"fields":[]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"oppFields":[{"key":"n16","value":2},{"key":"n15","value":1}],"fields":[]}]}},
+      "ops": [{"op":"edit","index":0,"round":{"fields":[{"key":"n17","value":2},{"key":"n18","value":3}]}},{"op":"add","round":{"fields":[],"oppFields":[{"key":"n16","value":2},{"key":"n15","value":1}]}}]
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":36}]},{"index":1,"fields":[{"key":"strokes","value":17}]},{"index":2,"fields":[{"key":"strokes","value":16}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": {"message":"Round 2 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":13}]},{"index":1,"fields":[{"key":"strokes","value":39}]}]}},
+      "ops": [{"op":"edit","index":1,"round":{"fields":[{"key":"strokes","value":17}]}},{"op":"add","round":{"fields":[{"key":"strokes","value":39}]}}]
+    },
+    {
+      "g": 7,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"n16","value":2},{"key":"n19","value":3}]},{"index":1,"oppFields":[{"key":"n16","value":3},{"key":"n18","value":2}],"fields":[]},{"index":2,"oppFields":[{"key":"bull","value":3}],"fields":[]},{"index":3,"fields":[{"key":"n20","value":2}]},{"index":4,"oppFields":[{"key":"n19","value":3},{"key":"n19","value":1},{"key":"n18","value":3}],"fields":[]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":17}],"oppFields":[{"key":"pts","value":33}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": null,
+      "ops": []
+    },
+    {
+      "g": 8,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "index": 0,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 0,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "index": -1,
+      "ok": false,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 0,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":1,"fields":[{"key":"n17","value":1}]},{"index":0,"fields":[{"key":"n18","value":2}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": {"message":"Round 2 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "ops": [{"op":"add","round":{"fields":[{"key":"n17","value":1}]}}]
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":1}]},{"index":1,"fields":[{"key":"strokes","value":34}]},{"index":2,"fields":[{"key":"strokes","value":1}]}]}},
+      "index": -1,
+      "ok": false,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 0,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"n16","value":1}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 0,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"oppFields":[{"key":"n19","value":3},{"key":"n20","value":3},{"key":"n16","value":2}],"fields":[]},{"index":1,"fields":[{"key":"n17","value":2}]},{"index":2,"oppFields":[{"key":"n18","value":3}],"fields":[]},{"index":3,"fields":[{"key":"n17","value":3},{"key":"bull","value":1}]},{"index":4,"oppFields":[{"key":"n18","value":3},{"key":"n17","value":1},{"key":"n20","value":2}],"fields":[]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":2,"fields":[{"key":"strokes","value":16}]},{"index":1,"fields":[{"key":"strokes","value":24}]},{"index":0,"fields":[{"key":"strokes","value":4}]}]}},
+      "index": 3,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 8,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":14}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 6,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":37}]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":2,"fields":[{"key":"strokes","value":34}]},{"index":1,"fields":[{"key":"strokes","value":18}]},{"index":0,"fields":[{"key":"strokes","value":21}]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 7,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"oppFields":[{"key":"n19","value":3}],"fields":[]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 8,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":13}]},{"index":1,"fields":[{"key":"pts","value":12}]},{"index":2,"fields":[{"key":"pts","value":27}]},{"index":3,"fields":[{"key":"pts","value":24}],"oppFields":[{"key":"pts","value":37}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": {"message":"Round 3 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": null,
+      "ops": []
+    },
+    {
+      "g": 7,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 0,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":"0","oppFields":[{"key":"n15","value":3},{"key":"n17","value":1},{"key":"n17","value":1}],"fields":[]},{"index":0,"fields":[{"key":"n15","value":3},{"key":"n18","value":2}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 6,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":31}],"oppFields":[{"key":"pts","value":40}]},{"index":1,"fields":[{"key":"pts","value":28}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": null,
+      "ops": []
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":24}],"oppFields":[{"key":"pts","value":10}]},{"index":1,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":19}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": null,
+      "ops": []
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":40}]},{"index":1,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":12}]}]}},
+      "index": 2,
+      "ok": false,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":37}],"oppFields":[{"key":"pts","value":8}]},{"index":1,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":19}]},{"index":2,"fields":[{"key":"pts","value":36}]},{"index":3,"fields":[{"key":"pts","value":24}],"oppFields":[{"key":"pts","value":26}]},{"index":4,"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":18}]}]}},
+      "index": 5,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 5,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":34}],"oppFields":[{"key":"strokes","value":32}]},{"index":1,"fields":[{"key":"strokes","value":31}],"oppFields":[{"key":"strokes","value":2}]},{"index":2,"fields":[{"key":"strokes","value":22}],"oppFields":[{"key":"strokes","value":12}]},{"index":3,"fields":[{"key":"strokes","value":30}],"oppFields":[{"key":"strokes","value":29}]},{"index":4,"fields":[{"key":"strokes","value":1}],"oppFields":[{"key":"strokes","value":35}]}]}},
+      "index": 3,
+      "ok": true,
+      "toast": {"message":"Round 4 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":38}],"oppFields":[{"key":"strokes","value":28}]}]}},
+      "ops": [{"op":"add","round":{"fields":[{"key":"strokes","value":30}],"oppFields":[{"key":"strokes","value":29}]}}]
+    },
+    {
+      "g": 7,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"oppFields":[{"key":"n17","value":2},{"key":"n16","value":3},{"key":"n15","value":3}],"fields":[]},{"index":1,"fields":[{"key":"n17","value":3},{"key":"n19","value":2},{"key":"bull","value":3}]},{"index":2,"fields":[{"key":"n17","value":2}]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "index": 0,
+      "ok": false,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":27}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":1}]},{"index":1,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":20}]},{"index":"2","fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":20}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": {"message":"Round 3 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": null,
+      "ops": []
+    },
+    {
+      "g": 8,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":32}],"oppFields":[{"key":"pts","value":27}]},{"index":1,"fields":[{"key":"pts","value":25}],"oppFields":[{"key":"pts","value":15}]},{"index":2,"fields":[{"key":"pts","value":32}],"oppFields":[{"key":"pts","value":21}]},{"index":3,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":8}]},{"index":4,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":7}]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 7,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"oppFields":[{"key":"n15","value":3}],"fields":[]},{"index":1,"fields":[{"key":"n17","value":3}]},{"index":2,"fields":[{"key":"n16","value":3},{"key":"n19","value":3},{"key":"n19","value":2}]},{"index":3,"oppFields":[{"key":"n20","value":2}],"fields":[]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": {"message":"Round 2 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"oppFields":[{"key":"n15","value":3}],"fields":[]},{"index":1,"fields":[{"key":"n16","value":3},{"key":"n19","value":3},{"key":"n19","value":2}]},{"index":2,"oppFields":[{"key":"n20","value":2}],"fields":[]}]}},
+      "ops": [{"op":"edit","index":1,"round":{"fields":[{"key":"n17","value":3}]}},{"op":"edit","index":2,"round":{"fields":[{"key":"n16","value":3},{"key":"n19","value":3},{"key":"n19","value":2}]}},{"op":"add","round":{"fields":[],"oppFields":[{"key":"n20","value":2}]}}]
+    },
+    {
+      "g": 6,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":36}],"oppFields":[{"key":"pts","value":16}]},{"index":1,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":30}]},{"index":2,"fields":[{"key":"pts","value":0}]}]}},
+      "index": 0,
+      "ok": false,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 6,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":"1","fields":[{"key":"pts","value":34}],"oppFields":[{"key":"pts","value":35}]},{"index":1,"fields":[{"key":"pts","value":38}],"oppFields":[{"key":"pts","value":40}]}]}},
+      "index": -1,
+      "ok": false,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":18}],"oppFields":[{"key":"pts","value":24}]},{"index":1,"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":20}]},{"index":2,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":33}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":20}]},{"index":1,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":33}]}]}},
+      "ops": [{"op":"edit","index":0,"round":{"fields":[{"key":"pts","value":18}],"oppFields":[{"key":"pts","value":24}]}},{"op":"edit","index":1,"round":{"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":20}]}},{"op":"add","round":{"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":33}]}}]
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":4}]},{"index":1,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":40}]},{"index":2,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":25}]},{"index":3,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":32}]},{"index":4,"fields":[{"key":"pts","value":35}],"oppFields":[{"key":"pts","value":33}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": {"message":"Round 3 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":4}]},{"index":1,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":40}]},{"index":2,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":32}]},{"index":3,"fields":[{"key":"pts","value":35}],"oppFields":[{"key":"pts","value":33}]}]}},
+      "ops": [{"op":"edit","index":2,"round":{"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":25}]}},{"op":"edit","index":3,"round":{"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":32}]}},{"op":"add","round":{"fields":[{"key":"pts","value":35}],"oppFields":[{"key":"pts","value":33}]}}]
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":"1","fields":[{"key":"pts","value":26}]},{"index":2,"fields":[{"key":"pts","value":14}],"oppFields":[{"key":"pts","value":25}]},{"index":1,"fields":[{"key":"pts","value":7}]},{"index":0,"fields":[{"key":"pts","value":30}],"oppFields":[{"key":"pts","value":15}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": {"message":"Round 3 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":26}]},{"index":1,"fields":[{"key":"pts","value":14}],"oppFields":[{"key":"pts","value":25}]},{"index":2,"fields":[{"key":"pts","value":30}],"oppFields":[{"key":"pts","value":15}]}]}},
+      "ops": [{"op":"edit","index":2,"round":{"fields":[{"key":"pts","value":7}]}},{"op":"add","round":{"fields":[{"key":"pts","value":30}],"oppFields":[{"key":"pts","value":15}]}}]
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":7}]},{"index":1,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":36}]},{"index":2,"fields":[{"key":"pts","value":18}]},{"index":3,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":22}]},{"index":4,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":29}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": {"message":"Round 2 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":7}]},{"index":1,"fields":[{"key":"pts","value":18}]},{"index":2,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":22}]},{"index":3,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":29}]}]}},
+      "ops": [{"op":"edit","index":1,"round":{"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":36}]}},{"op":"edit","index":2,"round":{"fields":[{"key":"pts","value":18}]}},{"op":"edit","index":3,"round":{"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":22}]}},{"op":"add","round":{"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":29}]}}]
+    },
+    {
+      "g": 4,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":0}]},{"index":1,"fields":[{"key":"pts","value":36}],"oppFields":[{"key":"pts","value":22}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":3}]},{"index":1,"fields":[{"key":"strokes","value":24}]},{"index":2,"fields":[{"key":"strokes","value":12}]},{"index":3,"fields":[{"key":"strokes","value":18}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": {"message":"Round 3 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":3}]},{"index":1,"fields":[{"key":"strokes","value":24}]},{"index":2,"fields":[{"key":"strokes","value":18}]},{"index":3,"fields":[{"key":"strokes","value":35}]}]}},
+      "ops": [{"op":"edit","index":2,"round":{"fields":[{"key":"strokes","value":12}]}},{"op":"edit","index":3,"round":{"fields":[{"key":"strokes","value":18}]}},{"op":"add","round":{"fields":[{"key":"strokes","value":35}]}}]
+    },
+    {
+      "g": 8,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":33}],"oppFields":[{"key":"pts","value":31}]},{"index":1,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":14}]},{"index":2,"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":34}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":14}]},{"index":1,"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":34}]}]}},
+      "ops": [{"op":"edit","index":0,"round":{"fields":[{"key":"pts","value":33}],"oppFields":[{"key":"pts","value":31}]}},{"op":"edit","index":1,"round":{"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":14}]}},{"op":"add","round":{"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":34}]}}]
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "index": 0,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":7}]},{"index":1,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":15}]},{"index":2,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":6}]},{"index":3,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":11}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":15}]},{"index":1,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":6}]},{"index":2,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":11}]}]}},
+      "ops": [{"op":"edit","index":0,"round":{"fields":[{"key":"pts","value":7}]}},{"op":"edit","index":1,"round":{"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":15}]}},{"op":"edit","index":2,"round":{"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":6}]}},{"op":"add","round":{"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":11}]}}]
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":2,"fields":[{"key":"strokes","value":2}]},{"index":1,"fields":[{"key":"strokes","value":4}]},{"index":0,"fields":[{"key":"strokes","value":12}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":12}]},{"index":1,"fields":[{"key":"strokes","value":8}]}]}},
+      "ops": [{"op":"edit","index":1,"round":{"fields":[{"key":"strokes","value":12}]}},{"op":"add","round":{"fields":[{"key":"strokes","value":8}]}}]
+    },
+    {
+      "g": 5,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":10}],"oppFields":[{"key":"strokes","value":40}]},{"index":1,"fields":[{"key":"strokes","value":35}],"oppFields":[{"key":"strokes","value":26}]},{"index":2,"fields":[{"key":"strokes","value":2}],"oppFields":[{"key":"strokes","value":5}]},{"index":3,"fields":[{"key":"strokes","value":39}],"oppFields":[{"key":"strokes","value":8}]},{"index":4,"fields":[{"key":"strokes","value":35}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": {"message":"Round 3 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":10}],"oppFields":[{"key":"strokes","value":40}]},{"index":1,"fields":[{"key":"strokes","value":35}],"oppFields":[{"key":"strokes","value":26}]},{"index":2,"fields":[{"key":"strokes","value":39}],"oppFields":[{"key":"strokes","value":8}]},{"index":3,"fields":[{"key":"strokes","value":35}]},{"index":4,"fields":[{"key":"strokes","value":29}],"oppFields":[{"key":"strokes","value":25}]}]}},
+      "ops": [{"op":"edit","index":2,"round":{"fields":[{"key":"strokes","value":2}],"oppFields":[{"key":"strokes","value":5}]}},{"op":"edit","index":3,"round":{"fields":[{"key":"strokes","value":39}],"oppFields":[{"key":"strokes","value":8}]}},{"op":"edit","index":4,"round":{"fields":[{"key":"strokes","value":35}]}},{"op":"add","round":{"fields":[{"key":"strokes","value":29}],"oppFields":[{"key":"strokes","value":25}]}}]
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":38}],"oppFields":[{"key":"pts","value":32}]},{"index":1,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":35}]},{"index":2,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":5}]},{"index":3,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":11}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":35}]},{"index":1,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":5}]},{"index":2,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":11}]}]}},
+      "ops": [{"op":"edit","index":0,"round":{"fields":[{"key":"pts","value":38}],"oppFields":[{"key":"pts","value":32}]}},{"op":"edit","index":1,"round":{"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":35}]}},{"op":"edit","index":2,"round":{"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":5}]}},{"op":"add","round":{"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":11}]}}]
+    },
+    {
+      "g": 8,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":11}],"oppFields":[{"key":"pts","value":3}]},{"index":1,"fields":[{"key":"pts","value":30}],"oppFields":[{"key":"pts","value":4}]},{"index":2,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":17}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": {"message":"Round 2 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":11}],"oppFields":[{"key":"pts","value":3}]},{"index":1,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":17}]},{"index":2,"fields":[{"key":"pts","value":22}]}]}},
+      "ops": [{"op":"edit","index":1,"round":{"fields":[{"key":"pts","value":30}],"oppFields":[{"key":"pts","value":4}]}},{"op":"edit","index":2,"round":{"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":17}]}},{"op":"add","round":{"fields":[{"key":"pts","value":22}]}}]
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":2}]},{"index":1,"fields":[{"key":"strokes","value":4}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 3,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":3,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":28}]},{"index":2,"fields":[{"key":"pts","value":32}]},{"index":1,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":39}]},{"index":0,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":3}]}]}},
+      "index": 4,
+      "ok": false,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 0,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"oppFields":[{"key":"n15","value":3}],"fields":[]},{"index":1,"fields":[{"key":"n16","value":1},{"key":"n18","value":1},{"key":"n15","value":1}]},{"index":2,"oppFields":[{"key":"n19","value":2}],"fields":[]},{"index":3,"fields":[{"key":"n20","value":3}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": {"message":"Round 3 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[]}},
+      "ops": [{"op":"add","round":{"fields":[],"oppFields":[{"key":"n19","value":2}]}}]
+    },
+    {
+      "g": 6,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":1,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":25}]},{"index":0,"fields":[{"key":"pts","value":29}],"oppFields":[{"key":"pts","value":24}]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 3,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":7}]}]}},
+      "index": 1,
+      "ok": false,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 6,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":24}],"oppFields":[{"key":"pts","value":17}]},{"index":1,"fields":[{"key":"pts","value":34}],"oppFields":[{"key":"pts","value":1}]},{"index":2,"fields":[{"key":"pts","value":1}],"oppFields":[{"key":"pts","value":1}]},{"index":3,"fields":[{"key":"pts","value":3}]}]}},
+      "index": 3,
+      "ok": false,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 2,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"strokes","value":10}]},{"index":1,"fields":[{"key":"strokes","value":5}]}]}},
+      "index": -1,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    },
+    {
+      "g": 6,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"pts","value":32}],"oppFields":[{"key":"pts","value":32}]},{"index":1,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":29}]}]}},
+      "index": 2,
+      "ok": true,
+      "toast": null,
+      "now": null,
+      "ops": null
+    }
+  ],
+  "foot": [
+    {
+      "g": 1,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Scrabble",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 1,
+      "entries": [{"rkey":"m1","value":{"trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T19:00:00.000Z","opponent":"Sam","rounds":[{"index":0,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":9}]}]}}],
+      "live": "m1",
+      "primary": "End as a win",
+      "past": null,
+      "status": "A match against Sam is in play.",
+      "endSheet": "12 to 9 against Sam"
+    },
+    {
+      "g": 2,
+      "entries": [{"rkey":"m1","value":{"trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T19:00:00.000Z","rounds":[]}}],
+      "live": "m1",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": null
+    },
+    {
+      "g": 3,
+      "entries": [{"rkey":"m1","value":{"trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T19:00:00.000Z","rounds":[]}}],
+      "live": "m1",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "0 to 0"
+    },
+    {
+      "g": 4,
+      "entries": [{"rkey":"m1","value":{"trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T19:00:00.000Z","opponent":"Them","rounds":[]}}],
+      "live": "m1",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "against Them"
+    },
+    {
+      "g": 0,
+      "entries": [{"rkey":"m1","value":{"trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T19:00:00.000Z","opponent":"Ada","rounds":[{"index":0,"oppFields":[{"key":"n20","value":3},{"key":"n19","value":3},{"key":"n18","value":3},{"key":"n17","value":3},{"key":"n16","value":3},{"key":"n15","value":3},{"key":"bull","value":3}],"fields":[]},{"index":1,"oppFields":[{"key":"n20","value":1}],"fields":[]}]}}],
+      "live": "m1",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match against Ada is in play.",
+      "endSheet": "0 to 20 against Ada"
+    },
+    {
+      "g": 6,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of the game",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 7,
+      "entries": [{"rkey":"m1","value":{"trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T19:00:00.000Z","opponent":"  Jo  ","rounds":[]}}],
+      "live": "m1",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match against Jo is in play.",
+      "endSheet": "0 to 0 against Jo"
+    },
+    {
+      "g": 4,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":7}]},{"index":1,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":14}]},{"index":2,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":35}]},{"index":3,"fields":[{"key":"pts","value":24}],"oppFields":[{"key":"pts","value":37}]},{"index":4,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":11}]},{"index":5,"fields":[{"key":"pts","value":22}],"oppFields":[{"key":"pts","value":5}]}],"opponent":"Them"}}],
+      "live": "m0",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "against Them"
+    },
+    {
+      "g": 7,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of the game",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 0,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"bull","value":3},{"key":"n20","value":2},{"key":"n19","value":3}],"fields":[]},{"index":1,"fields":[{"key":"n19","value":1},{"key":"n16","value":2},{"key":"n20","value":1}]},{"index":2,"oppFields":[{"key":"n15","value":1},{"key":"n16","value":2}],"fields":[]},{"index":3,"fields":[{"key":"n17","value":1}]},{"index":4,"fields":[{"key":"n17","value":3},{"key":"n17","value":2},{"key":"n20","value":3}]}],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n16","value":1},{"key":"n20","value":2}],"fields":[]},{"index":1,"oppFields":[{"key":"n15","value":2},{"key":"n17","value":3}],"fields":[]},{"index":2,"fields":[{"key":"n15","value":2},{"key":"n20","value":2}]},{"index":3,"oppFields":[{"key":"n17","value":2},{"key":"bull","value":3},{"key":"n18","value":3}],"fields":[]}],"opponent":""}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n15","value":1}],"fields":[]},{"index":1,"fields":[{"key":"n15","value":3}]},{"index":2,"oppFields":[{"key":"n16","value":2},{"key":"n17","value":2}],"fields":[]}],"opponent":"Jo-Ann O’Neil"}}],
+      "live": "m1",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "0 to 34"
+    },
+    {
+      "g": 5,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":8}]},{"index":1,"fields":[{"key":"strokes","value":24}]},{"index":2,"fields":[{"key":"strokes","value":8}],"oppFields":[{"key":"strokes","value":36}]},{"index":3,"fields":[{"key":"strokes","value":5}],"oppFields":[{"key":"strokes","value":35}]},{"index":4,"fields":[{"key":"strokes","value":35}],"oppFields":[{"key":"strokes","value":12}]},{"index":5,"fields":[{"key":"strokes","value":12}]}],"opponent":"Sam "}}],
+      "live": "m0",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match against Sam is in play.",
+      "endSheet": "92 to 83 against Sam"
+    },
+    {
+      "g": 0,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"n17","value":1},{"key":"n17","value":2},{"key":"n15","value":1}]},{"index":1,"fields":[{"key":"n19","value":2}]},{"index":2,"fields":[{"key":"bull","value":2}]},{"index":3,"fields":[{"key":"n19","value":1},{"key":"n17","value":3},{"key":"n19","value":2}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T17:00:00.000Z","rounds":[],"opponent":"李雷","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}}],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Darts",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 7,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"bull","value":3}],"fields":[]}]}}],
+      "live": "m0",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "0 to 0"
+    },
+    {
+      "g": 3,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":34}],"oppFields":[{"key":"pts","value":28}]},{"index":1,"fields":[{"key":"pts","value":17}],"oppFields":[{"key":"pts","value":8}]},{"index":2,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":7}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T16:00:00.000Z","rounds":[],"opponent":"you"}}],
+      "live": "m1",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match against you is in play.",
+      "endSheet": "0 to 0 against you"
+    },
+    {
+      "g": 2,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T17:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":29}]},{"index":1,"fields":[{"key":"strokes","value":36}]}]}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":16}]},{"index":1,"fields":[{"key":"strokes","value":34}]},{"index":2,"fields":[{"key":"strokes","value":16}]},{"index":3,"fields":[{"key":"strokes","value":7}]}],"opponent":"李雷","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}}],
+      "live": "m0",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "6.5"
+    },
+    {
+      "g": 1,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":21}]},{"index":1,"fields":[{"key":"pts","value":17}],"oppFields":[{"key":"pts","value":7}]}],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}}],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Scrabble",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 7,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n16","value":1},{"key":"n15","value":2},{"key":"n16","value":1}],"fields":[]},{"index":1,"fields":[{"key":"n16","value":1},{"key":"n15","value":2}]},{"index":2,"fields":[{"key":"n17","value":1},{"key":"n17","value":2},{"key":"n17","value":1}]},{"index":3,"oppFields":[{"key":"n15","value":2},{"key":"n18","value":3}],"fields":[]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"n17","value":2},{"key":"n15","value":2},{"key":"n20","value":3}]},{"index":1,"fields":[{"key":"n16","value":1},{"key":"n20","value":3}]},{"index":2,"oppFields":[{"key":"n16","value":1},{"key":"n16","value":3}],"fields":[]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T15:00:00.000Z","rounds":[],"opponent":"Sam"}}],
+      "live": "m2",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match against Sam is in play.",
+      "endSheet": "0 to 0 against Sam"
+    },
+    {
+      "g": 7,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T16:00:00.000Z","rounds":[],"opponent":"you"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"oppFields":[{"key":"n19","value":2},{"key":"n17","value":1},{"key":"n15","value":2}],"fields":[]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}}],
+      "live": "m0",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match against you is in play.",
+      "endSheet": "0 to 0 against you"
+    },
+    {
+      "g": 3,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Chess",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 3,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Chess",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 3,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T17:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":8}]},{"index":1,"fields":[{"key":"pts","value":5}]},{"index":2,"fields":[{"key":"pts","value":27}],"oppFields":[{"key":"pts","value":36}]},{"index":3,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":8}]}]}}],
+      "live": "m0",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "4 to 4"
+    },
+    {
+      "g": 8,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":8}],"oppFields":[{"key":"pts","value":14}]},{"index":1,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":2}]},{"index":2,"fields":[{"key":"pts","value":40}],"oppFields":[{"key":"pts","value":13}]},{"index":3,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":0}]}],"opponent":"Zoë"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":18}]}],"opponent":"Them"}}],
+      "live": "m1",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "2 to 18 against Them"
+    },
+    {
+      "g": 1,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T15:00:00.000Z","rounds":[],"opponent":"  Ada  "}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":16}],"oppFields":[{"key":"pts","value":8}]},{"index":1,"fields":[{"key":"pts","value":8}],"oppFields":[{"key":"pts","value":37}]},{"index":2,"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":17}]}]}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":30}]},{"index":1,"fields":[{"key":"pts","value":25}],"oppFields":[{"key":"pts","value":39}]},{"index":2,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":6}]},{"index":3,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":35}]},{"index":4,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":40}]},{"index":5,"fields":[{"key":"pts","value":14}],"oppFields":[{"key":"pts","value":34}]}],"opponent":"Them"}}],
+      "live": "m2",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "98 to 184 against Them"
+    },
+    {
+      "g": 8,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Pool",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 0,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"n19","value":2},{"key":"n20","value":3},{"key":"bull","value":3}]},{"index":1,"oppFields":[{"key":"n19","value":2}],"fields":[]}],"opponent":"you"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g0","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"n17","value":2},{"key":"n18","value":3},{"key":"n20","value":2}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}}],
+      "live": "m0",
+      "primary": "End as a draw",
+      "past": null,
+      "status": "A match against you is in play.",
+      "endSheet": "0 to 0 against you"
+    },
+    {
+      "g": 6,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":30}]},{"index":1,"fields":[{"key":"pts","value":12}],"oppFields":[{"key":"pts","value":28}]},{"index":2,"fields":[{"key":"pts","value":36}],"oppFields":[{"key":"pts","value":38}]},{"index":3,"fields":[{"key":"pts","value":35}],"oppFields":[{"key":"pts","value":23}]},{"index":4,"fields":[{"key":"pts","value":1}],"oppFields":[{"key":"pts","value":8}]}],"endedAt":"2026-10-18T20:00:00.000Z"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":12}]},{"index":1,"fields":[{"key":"pts","value":7}]},{"index":2,"fields":[{"key":"pts","value":19}]},{"index":3,"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":31}]}],"opponent":"Zoë"}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":31}],"oppFields":[{"key":"pts","value":31}]},{"index":1,"fields":[{"key":"pts","value":21}]},{"index":2,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":19}]},{"index":3,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":1}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"win"}}],
+      "live": "m1",
+      "primary": "End as a win",
+      "past": null,
+      "status": "A match against Zoë is in play.",
+      "endSheet": "47 to 31 against Zoë"
+    },
+    {
+      "g": 8,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Pool",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 2,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":20}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":38}]},{"index":1,"fields":[{"key":"strokes","value":0}]},{"index":2,"fields":[{"key":"strokes","value":17}]},{"index":3,"fields":[{"key":"strokes","value":20}]},{"index":4,"fields":[{"key":"strokes","value":16}]},{"index":5,"fields":[{"key":"strokes","value":17}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}}],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Golf",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 2,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":8}]},{"index":1,"fields":[{"key":"strokes","value":33}]},{"index":2,"fields":[{"key":"strokes","value":19}]},{"index":3,"fields":[{"key":"strokes","value":0}]},{"index":4,"fields":[{"key":"strokes","value":26}]}],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T17:00:00.000Z","rounds":[],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}}],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Golf",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 5,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Mini golf",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 4,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T13:00:00.000Z","rounds":[],"opponent":"Zoë"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":1}]},{"index":1,"fields":[{"key":"pts","value":37}],"oppFields":[{"key":"pts","value":5}]}],"opponent":""}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T13:00:00.000Z","rounds":[],"opponent":"Jo-Ann O’Neil"}}],
+      "live": "m2",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match against Jo-Ann O’Neil is in play.",
+      "endSheet": "against Jo-Ann O’Neil"
+    },
+    {
+      "g": 4,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":36}],"oppFields":[{"key":"pts","value":24}]},{"index":1,"fields":[{"key":"pts","value":20}],"oppFields":[{"key":"pts","value":19}]}],"opponent":"Them","endedAt":"2026-10-18T20:00:00.000Z"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g4","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":32}],"oppFields":[{"key":"pts","value":17}]},{"index":1,"fields":[{"key":"pts","value":40}],"oppFields":[{"key":"pts","value":35}]},{"index":2,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":5}]}],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}}],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Cards",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 7,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of the game",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 6,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of the game",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 6,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":34}],"oppFields":[{"key":"pts","value":29}]},{"index":1,"fields":[{"key":"pts","value":37}],"oppFields":[{"key":"pts","value":5}]},{"index":2,"fields":[{"key":"pts","value":20}],"oppFields":[{"key":"pts","value":27}]},{"index":3,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":34}]},{"index":4,"fields":[{"key":"pts","value":17}],"oppFields":[{"key":"pts","value":22}]}]}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":12}]},{"index":1,"fields":[{"key":"pts","value":39}]}],"opponent":""}}],
+      "live": "m1",
+      "primary": "End as a win",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "43 to 12"
+    },
+    {
+      "g": 8,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T19:00:00.000Z","rounds":[],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T17:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":3}]},{"index":1,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":1}]}]}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T17:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":24}],"oppFields":[{"key":"pts","value":21}]},{"index":1,"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":5}]},{"index":2,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":27}]},{"index":3,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":21}]}],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}}],
+      "live": "m1",
+      "primary": "End as a win",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "28 to 1"
+    },
+    {
+      "g": 5,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":15}],"oppFields":[{"key":"strokes","value":34}]},{"index":1,"fields":[{"key":"strokes","value":18}]},{"index":2,"fields":[{"key":"strokes","value":3}]},{"index":3,"fields":[{"key":"strokes","value":11}]}],"opponent":"李雷","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":18}],"oppFields":[{"key":"strokes","value":21}]},{"index":1,"fields":[{"key":"strokes","value":18}],"oppFields":[{"key":"strokes","value":28}]}],"opponent":"Sam"}}],
+      "live": "m1",
+      "primary": "End as a win",
+      "past": null,
+      "status": "A match against Sam is in play.",
+      "endSheet": "36 to 49 against Sam"
+    },
+    {
+      "g": 8,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T17:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":36}]},{"index":1,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":37}]},{"index":2,"fields":[{"key":"pts","value":8}],"oppFields":[{"key":"pts","value":30}]},{"index":3,"fields":[{"key":"pts","value":0}]},{"index":4,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":3}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":35}],"oppFields":[{"key":"pts","value":31}]},{"index":1,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":28}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g8","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T18:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":3}]},{"index":1,"fields":[{"key":"pts","value":32}]},{"index":2,"fields":[{"key":"pts","value":1}],"oppFields":[{"key":"pts","value":8}]},{"index":3,"fields":[{"key":"pts","value":22}],"oppFields":[{"key":"pts","value":7}]},{"index":4,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":30}]},{"index":5,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":32}]}],"opponent":"Sam "}}],
+      "live": "m2",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match against Sam is in play.",
+      "endSheet": "21 to 32 against Sam"
+    },
+    {
+      "g": 1,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T19:00:00.000Z","rounds":[],"endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":3}],"oppFields":[{"key":"pts","value":4}]},{"index":1,"fields":[{"key":"pts","value":23}]},{"index":2,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":27}]},{"index":3,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":2}]},{"index":4,"fields":[{"key":"pts","value":20}],"oppFields":[{"key":"pts","value":14}]}],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-15","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":30}]},{"index":1,"fields":[{"key":"pts","value":34}],"oppFields":[{"key":"pts","value":15}]}],"opponent":""}}],
+      "live": "m2",
+      "primary": "End as a win",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "64 to 15"
+    },
+    {
+      "g": 6,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of the game",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 5,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T17:00:00.000Z","rounds":[],"opponent":"Sam "}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":20}],"oppFields":[{"key":"strokes","value":31}]},{"index":1,"fields":[{"key":"strokes","value":16}],"oppFields":[{"key":"strokes","value":37}]},{"index":2,"fields":[{"key":"strokes","value":22}],"oppFields":[{"key":"strokes","value":30}]},{"index":3,"fields":[{"key":"strokes","value":7}],"oppFields":[{"key":"strokes","value":2}]}]}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":29}],"oppFields":[{"key":"strokes","value":2}]},{"index":1,"fields":[{"key":"strokes","value":31}]},{"index":2,"fields":[{"key":"strokes","value":15}],"oppFields":[{"key":"strokes","value":4}]},{"index":3,"fields":[{"key":"strokes","value":24}],"oppFields":[{"key":"strokes","value":17}]},{"index":4,"fields":[{"key":"strokes","value":7}],"oppFields":[{"key":"strokes","value":19}]}],"opponent":"Them"}}],
+      "live": "m2",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "106 to 42 against Them"
+    },
+    {
+      "g": 7,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T19:00:00.000Z","rounds":[],"endedAt":"2026-10-18T20:00:00.000Z"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T14:00:00.000Z","rounds":[],"opponent":""}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g7","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"n19","value":3},{"key":"n16","value":2}]},{"index":1,"oppFields":[{"key":"n16","value":3}],"fields":[]},{"index":2,"fields":[{"key":"n19","value":2}]},{"index":3,"fields":[{"key":"n15","value":1}]}],"opponent":"Them"}}],
+      "live": "m1",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "0 to 0"
+    },
+    {
+      "g": 2,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":31}]},{"index":1,"fields":[{"key":"strokes","value":36}]},{"index":2,"fields":[{"key":"strokes","value":30}]},{"index":3,"fields":[{"key":"strokes","value":24}]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}}],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Golf",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 1,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Scrabble",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 1,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":34}]},{"index":1,"fields":[{"key":"pts","value":4}]},{"index":2,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":33}]},{"index":3,"fields":[{"key":"pts","value":25}],"oppFields":[{"key":"pts","value":15}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g1","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":17}]},{"index":1,"fields":[{"key":"pts","value":22}],"oppFields":[{"key":"pts","value":23}]},{"index":2,"fields":[{"key":"pts","value":0}]},{"index":3,"fields":[{"key":"pts","value":13}],"oppFields":[{"key":"pts","value":40}]},{"index":4,"fields":[{"key":"pts","value":36}],"oppFields":[{"key":"pts","value":7}]}],"opponent":"Zoë"}}],
+      "live": "m1",
+      "primary": "End as a win",
+      "past": null,
+      "status": "A match against Zoë is in play.",
+      "endSheet": "99 to 87 against Zoë"
+    },
+    {
+      "g": 6,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":32}],"oppFields":[{"key":"pts","value":11}]},{"index":1,"fields":[{"key":"pts","value":19}],"oppFields":[{"key":"pts","value":15}]},{"index":2,"fields":[{"key":"pts","value":22}],"oppFields":[{"key":"pts","value":26}]},{"index":3,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":29}]}],"opponent":"Zoë","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T10:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":2}],"oppFields":[{"key":"pts","value":15}]}]}}],
+      "live": "m1",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "2 to 15"
+    },
+    {
+      "g": 0,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Darts",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 2,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":37}]}]}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":33}]},{"index":1,"fields":[{"key":"strokes","value":40}]},{"index":2,"fields":[{"key":"strokes","value":11}]},{"index":3,"fields":[{"key":"strokes","value":7}]}],"opponent":"you","endedAt":"2026-10-18T20:00:00.000Z"}}],
+      "live": "m0",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match is in play.",
+      "endSheet": "3.7"
+    },
+    {
+      "g": 5,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":35}],"oppFields":[{"key":"strokes","value":31}]},{"index":1,"fields":[{"key":"strokes","value":20}],"oppFields":[{"key":"strokes","value":40}]},{"index":2,"fields":[{"key":"strokes","value":27}],"oppFields":[{"key":"strokes","value":18}]},{"index":3,"fields":[{"key":"strokes","value":1}],"oppFields":[{"key":"strokes","value":40}]},{"index":4,"fields":[{"key":"strokes","value":21}],"oppFields":[{"key":"strokes","value":30}]},{"index":5,"fields":[{"key":"strokes","value":28}],"oppFields":[{"key":"strokes","value":19}]}],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}}],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Mini golf",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 0,
+      "entries": [],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Darts",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 6,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T19:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":6}],"oppFields":[{"key":"pts","value":4}]},{"index":1,"fields":[{"key":"pts","value":1}],"oppFields":[{"key":"pts","value":16}]},{"index":2,"fields":[{"key":"pts","value":11}],"oppFields":[{"key":"pts","value":31}]}],"opponent":"you"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":23}],"oppFields":[{"key":"pts","value":33}]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-16","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":17}]},{"index":1,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":36}]},{"index":2,"fields":[{"key":"pts","value":38}],"oppFields":[{"key":"pts","value":30}]},{"index":3,"fields":[{"key":"pts","value":19}],"oppFields":[{"key":"pts","value":19}]},{"index":4,"fields":[{"key":"pts","value":40}],"oppFields":[{"key":"pts","value":1}]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}}],
+      "live": "m0",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match against you is in play.",
+      "endSheet": "18 to 51 against you"
+    },
+    {
+      "g": 2,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":36}]},{"index":1,"fields":[{"key":"strokes","value":34}]}],"opponent":"Jo-Ann O’Neil","endedAt":"2026-10-18T20:00:00.000Z","result":""}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g2","trackerKind":"game","date":"2026-10-18","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":22}]},{"index":1,"fields":[{"key":"strokes","value":0}]},{"index":2,"fields":[{"key":"strokes","value":20}]},{"index":3,"fields":[{"key":"strokes","value":12}]},{"index":4,"fields":[{"key":"strokes","value":31}]},{"index":5,"fields":[{"key":"strokes","value":33}]}],"opponent":"Sam"}}],
+      "live": "m1",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match against Sam is in play.",
+      "endSheet": "11.8 against Sam"
+    },
+    {
+      "g": 3,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-17","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":32}]},{"index":1,"fields":[{"key":"pts","value":40}]},{"index":2,"fields":[{"key":"pts","value":3}]},{"index":3,"fields":[{"key":"pts","value":32}],"oppFields":[{"key":"pts","value":6}]},{"index":4,"fields":[{"key":"pts","value":19}],"oppFields":[{"key":"pts","value":35}]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"draw"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":32}]},{"index":1,"fields":[{"key":"pts","value":18}],"oppFields":[{"key":"pts","value":37}]},{"index":2,"fields":[{"key":"pts","value":10}],"oppFields":[{"key":"pts","value":25}]},{"index":3,"fields":[{"key":"pts","value":23}],"oppFields":[{"key":"pts","value":18}]},{"index":4,"fields":[{"key":"pts","value":8}],"oppFields":[{"key":"pts","value":20}]}],"opponent":"  Ada  ","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}}],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Chess",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 6,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T15:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":8}],"oppFields":[{"key":"pts","value":15}]},{"index":1,"fields":[{"key":"pts","value":28}],"oppFields":[{"key":"pts","value":22}]},{"index":2,"fields":[{"key":"pts","value":35}],"oppFields":[{"key":"pts","value":22}]},{"index":3,"fields":[{"key":"pts","value":7}],"oppFields":[{"key":"pts","value":7}]},{"index":4,"fields":[{"key":"pts","value":31}],"oppFields":[{"key":"pts","value":7}]},{"index":5,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":35}]}],"opponent":"Sam","endedAt":"2026-10-18T20:00:00.000Z","result":"win"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":26}]},{"index":1,"fields":[{"key":"pts","value":5}],"oppFields":[{"key":"pts","value":10}]},{"index":2,"fields":[{"key":"pts","value":15}],"oppFields":[{"key":"pts","value":30}]},{"index":3,"fields":[{"key":"pts","value":9}],"oppFields":[{"key":"pts","value":38}]},{"index":4,"fields":[{"key":"pts","value":26}],"oppFields":[{"key":"pts","value":20}]},{"index":5,"fields":[{"key":"pts","value":7}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g6","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T13:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":21}],"oppFields":[{"key":"pts","value":21}]},{"index":1,"fields":[{"key":"pts","value":39}],"oppFields":[{"key":"pts","value":25}]},{"index":2,"fields":[{"key":"pts","value":14}],"oppFields":[{"key":"pts","value":31}]},{"index":3,"fields":[{"key":"pts","value":4}],"oppFields":[{"key":"pts","value":18}]},{"index":4,"fields":[{"key":"pts","value":25}],"oppFields":[{"key":"pts","value":24}]}],"opponent":"Zoë"}}],
+      "live": "m2",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match against Zoë is in play.",
+      "endSheet": "103 to 119 against Zoë"
+    },
+    {
+      "g": 5,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-10","createdAt":"2026-10-18T12:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":21}],"oppFields":[{"key":"strokes","value":7}]},{"index":1,"fields":[{"key":"strokes","value":34}],"oppFields":[{"key":"strokes","value":31}]},{"index":2,"fields":[{"key":"strokes","value":10}],"oppFields":[{"key":"strokes","value":24}]}],"opponent":"Zoë"}}],
+      "live": "m0",
+      "primary": "End as a loss",
+      "past": null,
+      "status": "A match against Zoë is in play.",
+      "endSheet": "65 to 62 against Zoë"
+    },
+    {
+      "g": 5,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g5","trackerKind":"game","date":"2026-10-14","createdAt":"2026-10-18T14:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"strokes","value":7}],"oppFields":[{"key":"strokes","value":27}]},{"index":1,"fields":[{"key":"strokes","value":9}],"oppFields":[{"key":"strokes","value":34}]},{"index":2,"fields":[{"key":"strokes","value":8}],"oppFields":[{"key":"strokes","value":21}]},{"index":3,"fields":[{"key":"strokes","value":18}],"oppFields":[{"key":"strokes","value":26}]}],"endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}}],
+      "live": null,
+      "primary": "Start a match",
+      "past": "Log a past one: a match of Mini golf",
+      "status": "",
+      "endSheet": null
+    },
+    {
+      "g": 3,
+      "entries": [{"rkey":"m0","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-12","createdAt":"2026-10-18T11:00:00.000Z","rounds":[],"opponent":"Sam ","endedAt":"2026-10-18T20:00:00.000Z","result":"loss"}},{"rkey":"m1","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-11","createdAt":"2026-10-18T11:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":14}]},{"index":1,"fields":[{"key":"pts","value":14}],"oppFields":[{"key":"pts","value":38}]}],"opponent":"","endedAt":"2026-10-18T20:00:00.000Z","result":"forfeit"}},{"rkey":"m2","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:test/to.atpota.tracker.game/g3","trackerKind":"game","date":"2026-10-13","createdAt":"2026-10-18T16:00:00.000Z","rounds":[{"index":0,"fields":[{"key":"pts","value":0}],"oppFields":[{"key":"pts","value":5}]}],"opponent":"you"}}],
+      "live": "m2",
+      "primary": "End the match",
+      "past": null,
+      "status": "A match against you is in play.",
+      "endSheet": "1 to 1 against you"
+    }
+  ],
+  "sequences": [
+    {
+      "steps": [{"do":"discard"},{"do":"start"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":1,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"discard"},{"do":"undo","toast":1},{"do":"start"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":["restoreEntry"]},{"answers":[{"step":2,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"discard"},{"do":"advance","ms":5999},{"do":"drop"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"discard"},{"do":"advance","ms":6000},{"do":"drop"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"discard"},{"do":"undo","toast":1},{"do":"advance","ms":3000},{"do":"discard"},{"do":"advance","ms":3500},{"do":"drop"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":["restoreEntry"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":true}}],"busy":false,"pushed":[1,2],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1,2],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[1,2],"dismissed":[2],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"},{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"discard"},{"do":"add","hold":true},{"do":"start"},{"do":"add"},{"do":"release"},{"do":"start"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":true,"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":true,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":false}}],"busy":true,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":5,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"end","hold":true},{"do":"discard"},{"do":"release"},{"do":"discard"}],
+      "after": [{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":1,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":true}}],"busy":false,"pushed":[1,2],"dismissed":[],"calls":["deleteGameSession"]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500},{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"discard","gone":true},{"do":"drop"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":false}}],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"start"},{"do":"add"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":false,"pushed":[],"dismissed":[],"calls":["addGameRound"]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"release"},{"do":"drop"}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"discard","hold":true},{"do":"drop"}],
+      "after": [{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"release"},{"do":"start"},{"do":"discard"},{"do":"start","hold":true},{"do":"end","hold":true},{"do":"release"},{"do":"discard"},{"do":"advance","ms":1000},{"do":"add"}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":true,"pushed":[1],"dismissed":[1],"calls":["startGameSession"]},{"answers":[{"step":4,"answer":{"ok":false}}],"busy":true,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":3,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":6,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":8,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["addGameRound"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"advance","ms":7000},{"do":"discard"},{"do":"advance","ms":2000},{"do":"end","hold":true},{"do":"undo","toast":2},{"do":"add","hold":true},{"do":"drop"},{"do":"drop"},{"do":"discard","hold":true}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":true,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":5,"answer":{"ok":false}}],"busy":true,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[],"busy":true,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":8,"answer":{"ok":false}}],"busy":true,"pushed":[1],"dismissed":[1],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"drop"},{"do":"add","hold":true},{"do":"undo","toast":3},{"do":"advance","ms":7000},{"do":"undo","toast":2},{"do":"advance","ms":6000},{"do":"add","hold":true},{"do":"advance","ms":6000},{"do":"undo","toast":1}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":6,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"add"},{"do":"discard"},{"do":"add"},{"do":"add"},{"do":"start"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":3,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":4,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"discard"},{"do":"drop"},{"do":"add"},{"do":"start","hold":true},{"do":"start","hold":true}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["addGameRound"]},{"answers":[],"busy":true,"pushed":[1],"dismissed":[1],"calls":["startGameSession"]},{"answers":[{"step":4,"answer":{"ok":false}}],"busy":true,"pushed":[1],"dismissed":[1],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"advance","ms":5999},{"do":"drop"},{"do":"release"},{"do":"start"},{"do":"start"},{"do":"advance","ms":7000},{"do":"advance","ms":1000},{"do":"start"},{"do":"release"}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":4,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":7,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"undo","toast":3},{"do":"drop"}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"discard","gone":true},{"do":"release"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":false}}],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"start","hold":true},{"do":"advance","ms":5999},{"do":"undo","toast":1}],
+      "after": [{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"drop"},{"do":"start","hold":true},{"do":"undo","toast":2},{"do":"release"},{"do":"undo","toast":1},{"do":"start"},{"do":"discard"},{"do":"drop"},{"do":"add"}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":5,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":6,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":8,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["addGameRound"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"end"},{"do":"start","hold":true},{"do":"add"},{"do":"discard"},{"do":"advance","ms":2000},{"do":"release"},{"do":"drop"},{"do":"advance","ms":6000}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":true,"pushed":[1],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":true,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":false}}],"busy":true,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"start","hold":true},{"do":"end"}],
+      "after": [{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":1,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"discard"},{"do":"release"},{"do":"start"},{"do":"start"},{"do":"drop"},{"do":"add"},{"do":"end"},{"do":"discard","hold":true,"gone":true},{"do":"drop"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["startGameSession"]},{"answers":[{"step":3,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["startGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":5,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["addGameRound"]},{"answers":[{"step":6,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["endGameSession"]},{"answers":[{"step":7,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"add","hold":true},{"do":"drop"}],
+      "after": [{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"undo","toast":1},{"do":"undo","toast":1},{"do":"add"},{"do":"advance","ms":2000}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":false,"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"discard","hold":true},{"do":"add"},{"do":"discard"}],
+      "after": [{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":1,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"release"},{"do":"discard"},{"do":"advance","ms":1000}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"undo","toast":3},{"do":"advance","ms":1000},{"do":"undo","toast":1}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"advance","ms":7000},{"do":"add","hold":true},{"do":"undo","toast":3},{"do":"discard","hold":true}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"advance","ms":1000},{"do":"discard","hold":true},{"do":"start","hold":true},{"do":"advance","ms":6000}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"undo","toast":2},{"do":"start","hold":true},{"do":"start","hold":true},{"do":"add","hold":true}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"release"},{"do":"drop"},{"do":"end"}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["endGameSession"]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"undo","toast":1},{"do":"add","hold":true},{"do":"discard"},{"do":"discard","gone":true},{"do":"drop"},{"do":"discard"},{"do":"discard"},{"do":"undo","toast":2}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":5,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":6,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"discard","hold":true},{"do":"add"},{"do":"start"},{"do":"undo","toast":3},{"do":"add"},{"do":"undo","toast":2},{"do":"undo","toast":3}],
+      "after": [{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":1,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":4,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"release"},{"do":"drop"},{"do":"undo","toast":3},{"do":"advance","ms":1000},{"do":"drop"},{"do":"release"},{"do":"undo","toast":3},{"do":"add"},{"do":"release"}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":7,"answer":{"ok":true}}],"busy":false,"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"drop"},{"do":"release"},{"do":"drop"},{"do":"undo","toast":2},{"do":"advance","ms":1000},{"do":"discard","hold":true},{"do":"undo","toast":3},{"do":"add","hold":true},{"do":"discard","hold":true}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":7,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":8,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"end"},{"do":"end"},{"do":"advance","ms":7000},{"do":"end","hold":true},{"do":"add","hold":true},{"do":"drop"},{"do":"add","hold":true},{"do":"end"},{"do":"add","hold":true}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":false,"pushed":[1,2],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":false,"pushed":[1,2],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[1,2],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":4,"answer":{"ok":false}}],"busy":true,"pushed":[1,2],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[1,2],"dismissed":[],"calls":[]},{"answers":[{"step":6,"answer":{"ok":false}}],"busy":true,"pushed":[1,2],"dismissed":[],"calls":[]},{"answers":[{"step":7,"answer":{"ok":false}}],"busy":true,"pushed":[1,2],"dismissed":[],"calls":[]},{"answers":[{"step":8,"answer":{"ok":false}}],"busy":true,"pushed":[1,2],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500},{"message":"Match over","type":"success","ttl":3500},{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"discard","hold":true},{"do":"advance","ms":7000}],
+      "after": [{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"drop"},{"do":"add"},{"do":"discard"},{"do":"start"},{"do":"advance","ms":2000},{"do":"start"},{"do":"discard"}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":false,"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":3,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["startGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":5,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":["startGameSession"]},{"answers":[{"step":6,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[1],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"add"},{"do":"end","hold":true},{"do":"add"},{"do":"start"},{"do":"end"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":4,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"add"},{"do":"start"},{"do":"discard"},{"do":"discard","hold":true},{"do":"add"},{"do":"end"},{"do":"undo","toast":1}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":1,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":3,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":4,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":5,"answer":{"ok":false}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":["restoreEntry"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"drop"},{"do":"release"}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"release"},{"do":"undo","toast":2},{"do":"start","hold":true},{"do":"drop"},{"do":"start"},{"do":"end"},{"do":"advance","ms":2000}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":4,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":5,"answer":{"ok":false}}],"busy":true,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"discard","gone":true},{"do":"discard","hold":true},{"do":"release"},{"do":"undo","toast":2}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":false}}],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"undo","toast":2},{"do":"drop"}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"end"},{"do":"discard"},{"do":"advance","ms":5999},{"do":"end","hold":true},{"do":"drop"},{"do":"add"},{"do":"start","hold":true}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":false,"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":false,"pushed":[1,2],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":false,"pushed":[1,2],"dismissed":[],"calls":[]},{"answers":[],"busy":true,"pushed":[1,2],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":true,"pushed":[1,2],"dismissed":[2],"calls":[]},{"answers":[{"step":5,"answer":{"ok":false}}],"busy":true,"pushed":[1,2],"dismissed":[2],"calls":[]},{"answers":[{"step":6,"answer":{"ok":false}}],"busy":true,"pushed":[1,2],"dismissed":[2],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500},{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"advance","ms":2000},{"do":"start"},{"do":"undo","toast":3}],
+      "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    }
+  ]
+}

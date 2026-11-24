@@ -284,11 +284,11 @@ A deep link to `/trackers/board?board=<rkey>` sets `view = .board`,
     session's category if the tracker still has it).
   - `useArmedClock` (the legacy Record transport: running → last used on
     this device → the only time tracker) is **not used by any screen in
-    this slice** today; port it as `ArmedClock` in TrackerKit
-    (`armedClockTracker`, `readLastClock`/`writeLastClock` keyed by DID in
-    `UserDefaults` key `tracker-last-clock`) because the App Intents "Start
+    this slice** today; its pure choice is 04's `Clocks.armedClockTracker`
+    with `ClockMemory` (`readLastClock`/`writeLastClock` keyed by DID in
+    `UserDefaults` key `tracker-last-clock`; 00 C-27) because the App Intents "Start
     my timer" and the Control Center control need exactly that choice. Its
-    stop toast is `Logged {1h 06m}` (info, 2.5 s).
+    stop toast is `Logged {1h 06m}` (info, 2.5 s; `ClockWords.armedStopped`).
 
 ### 1.5 The shared state cards (`screens/shared/LoadNotice.jsx`, `MissingRecord.jsx`)
 
@@ -1658,7 +1658,8 @@ dialog on iPad):
 - The photo as large as the sheet allows (`scaledToFit`), its
   accessibility label the alt text (`A photo with no description` when
   none); while loading: a note icon and `Loading the photo…`; failed: `This
-  photo can’t be shown right now.` The caption under it is the alt text or
+  photo can’t be shown right now.` (either labelled the alt text, or `A
+  photo`). The caption under it is the alt text or
   `No description` (hidden from VoiceOver, which already heard it).
 - Foot: with several photos `Previous` (chevron left) and `Next` (chevron
   right, full), each inert at its end; with one, `Close` (secondary full).
@@ -3147,7 +3148,7 @@ projects, games), `check-journalboard.mjs` (journal, dashboards),
 | `Trackers/LoadNotice.swift` (12, `Util/Trackers/LoadNotice.swift`) | `screens/shared/LoadNotice.jsx#loadNotice` | `LoadNotice.make(_:total:online:stale:) -> LoadNotice?` over 05's `LoadFacts` (§1.5, with its vectors) |
 | `Trackers/TrackerPageLog.swift` | `utils/trackerPageLog.js` (shared with the log sheet, file 11) | `refusalFor`, `loggableTrackers`, `logDateFor`, `presetWrite`, `logLabel`, `privacyFor`, `longDay` |
 | `Trackers/EntryActions.swift` | `utils/entryActions.js` | `editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `deleteEntry` (an entry with photos is refused, `false` and nothing written, unless a confirm is passed and answers true; store calls injected as a `@MainActor protocol EntryDeleteActions` (05's name; `TrackerStore` is `@MainActor`, so a nonisolated protocol would not let it conform under Swift 6 strict concurrency); the photo confirm as a `@MainActor (Int) async -> Bool` closure; the toast as `(String, ToastKind, ttl, ToastAction?) -> Void`; it toasts `Entry deleted` (info, 6 s, `Undo` → `restoreEntry`) or, with photos and no Undo, `Entry and its photo deleted` / `Entry and its {n} photos deleted` (info, default ttl); a number entry is cleared by date (`clearDay(t, date)`), every other by rkey), `liveEntryFor`, `readingOf` |
-| `Time/TimeTracking.swift`, `Time/Clock.swift` | `utils/timeTracking.js`, `utils/clock.js`, the clock toasts of `useTrackerClock`/`useArmedClock` | `weekEntries`, `weekByCategory`, `todaySessions`, `clockModel`, `stopWords`, `categoryChoices`, `startCategory`, `segmentsFit`, `liveConflicts`, `conflictChoice`, `categoryIssues`, `renameCategory`, `removeCategory`, `restoreCategory`, `moveCategory`, `canAddCategory`, `NO_CATEGORY`; `elapsedSeconds`, `timeTrackers`, `armedClockTracker`, `LastClockStore` (per DID), `lastCategoryFor`, `ClockWords.stopped/startedOver` |
+| `Time/TimeTracking.swift`, `Time/Clock.swift` | `utils/timeTracking.js`, `utils/clock.js`, the clock toasts of `useTrackerClock`/`useArmedClock` | `weekEntries`, `weekByCategory`, `todaySessions`, `clockModel`, `stopWords`, `categoryChoices`, `startCategory`, `segmentsFit`, `liveConflicts`, `conflictChoice`, `categoryIssues`, `renameCategory`, `removeCategory`, `restoreCategory`, `moveCategory`, `canAddCategory`, `NO_CATEGORY`; `elapsedSeconds`, `timeTrackers`, `armedClockTracker`, `LastClockStore` (per DID), `lastCategoryFor`, `ClockWords.stopped/startedOver/armedStopped` |
 | `Lists/Journal.swift` | `utils/journal.js` | `JOURNAL_LIMITS`, `JOURNAL_PAGE`, `newestEntries`, `dayHeading(date, now, locale)`, `photosOf`, `entryName`, `journalItem`, `journalDays`, `photoLabel`, `photoName`, `stepPhoto`, `keptPhotos`, `photoRoom`, `imagesForEdit`, `composerBlocker`, `choiceOptions`, `SPACE_PHOTOS`, `deleteEntryWords`, `savedWords` |
 | `Projects/ProjectSteps.swift`, `Projects/Project.swift`, `Pace.swift` | `utils/projectSteps.js`, `utils/project.js`, `utils/pace.js` | `resolveMilestones`, `stepsInOrder`, `linkedNote`, `projectProgress`, `clampStepTitle` (graphemes and UTF-8 bytes), `canLinkFrom`, `linkCandidates`, `linkedLine`, `stepNote`, `stepsModel`, `stepsMeta`, `finishByWords`, `paceLine`, the draft edits (`addStep`, `renameStep`, `removeStep`, `restoreStep`, `moveStep`, `linkStep`, `linkedTitle`, `untitled`), `projectPace` |
 | `Games/Game.swift`, `Games/GameScorecard.swift`, `Games/Cricket.swift`, `Games/CricketTurn.swift` | `utils/game.js`, `utils/gameScorecard.js`, `utils/cricket.js`, `hooks/useCricketTurn.js` | `liveMatchRkey`, `RESULT_WORD`, `resultModeOf`, `scoreWord`, `recordLine`, `matchReading`, `matchWho`, `derivedResult`, `endButton`, `matchRecord`; `RESULTS`, `resultModes`, `isVersus`, `isCricket`, `roundFieldsOf`, `blankRound`, `parseNumber`, `roundFromDraft`, `roundErrors`, `roundToDraft`, `sideWords`, `roundRows`, `matchTotals`, `totalUnit`, `cricketTurnWords`, `marksWords`, `cricketGrid`, `pendingWords`, `recordRows`, `headToHeadRows`, `recentOpponents`, `matchHead`, `oppName`, `gameLocks`, `scoreFieldOptions`, `draftResultMode`, `restoreRoundOps`; `cricketState`, `deriveCricketResult`, `cricketDecided`, `markGlyph`; the turn as a value type (`bump`, `clear`, `commit` → field values and the thrower swap) |
@@ -3652,3 +3653,5 @@ those specs finished, and are used as such.
 ## Build corrections
 
 - 2026-11-23, §10.5.3 (unit 2b fixer round 1): "while it doesn't parse (`RollupParser.isValid`)" named a type TrackerKit does not have. The rollup parser is `Rollup.parse(_:fieldKeys:)` in `Util/Analytics/Rollup.swift` (04 §3.4), which throws a `RollupParseError` for an expression that does not parse.
+- 2026-11-24, §1.4 and §13's Time row (unit 2t): `useArmedClock` was to be ported as a TrackerKit `ArmedClock`; 00 C-27 and §4.1 put its choice in 04's `ClockMemory.swift` (`Clocks.armedClockTracker`, `ClockMemory`), so §1.4 now says so, and its stop line is `ClockWords.armedStopped(seconds:)` beside `stopped` and `startedOver` (the row lists it).
+- 2026-11-24, §8.2 (unit 2t): `PhotoViewer.jsx#Picture` labels the stand-in it shows while a photo loads, or after it failed, with the alt text or `A photo`, which the section left out.
