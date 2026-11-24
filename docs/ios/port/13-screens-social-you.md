@@ -1339,15 +1339,17 @@ sheet on iPad. A target the viewer may not report closes at once.
 `Sending the report`; offline it stays enabled but refuses, with the
 problem line saying why: `.accessibilityHint` the same words); after a
 `signed-out` failure the same button reads `Sign in` and runs
-`AuthSession.login(handle ?? did)` keeping the reason and note for this
+`await AuthSession.login(handle: handle ?? did)` keeping the reason and note for this
 report (`Moderation.reportDraftKey(target)` = `report-draft:{type}:{did}`
 for an account, else `report-draft:{type}:{uri ?? did}`; `""` without a
 type or DID, which keeps nothing; a kept draft restores its reason only if
 it is still one of `REPORT_REASONS` and its note clipped to 1000) → a
 per-launch store, the web's
 sessionStorage; on iOS keep it in memory plus `UserDefaults` keyed by the
-draft key and cleared once sent or closed). A throw starting sign-in toasts
-the error message or `Couldn’t start signing in.`
+draft key and cleared once sent or closed). `login` never throws: an
+`authError` it leaves other than a closed sheet's `access_denied` (which
+says nothing) is toasted as `AuthWords.signInErrorWords(authError)` (the
+web toasts a throw's message or `Couldn’t start signing in.`).
 
 **Send**: `ReportService.submit(oauthClient, Moderation.reportSubject(target),
 reason, details.trimmed)` (BFF, NET): POST `{BACKEND_URL}/moderation/report`
@@ -3519,10 +3521,13 @@ prints the handle: the web shipped §19.1 item 11).
 - With a warning: `ConfirmSheet` title `Sign out?`, message the warning
   (else `Everything has synced now.`), buttons `Stay signed in` / `Sign out`
   (busy `Signing out`). Without: sign out at once.
-- `AuthSession.logout()` (resets the stores, the space store and the
-  caches, removes local check-in reminders, returns to the landing); a
-  refused sign-out (a clock only this device holds) says why in a toast and
-  closes the confirm.
+- `await auth.logout(now: clock.now())` (`now` from the store's
+  `StoreClock`; it resets the stores, the space store and the caches,
+  removes local check-in reminders, returns to the landing); a refused
+  sign-out (a clock only this device holds) answers `reason: "clock"`, and
+  this screen pushes `SignOutResult.clockWarning` (`.info`, ttl
+  `SignOutResult.clockWarningTTL`), ends the busy state and closes the
+  confirm (`AuthSession` pushes no toast).
 
 ### 12.11 Agent access (`AgentSheet.jsx`, `utils/agentInstructions.js`; Settings only)
 
@@ -4538,3 +4543,4 @@ check-in summary, file 11).
 ## Build corrections
 
 - 2026-11-22, §8.5 step 3: `SpaceURI.sameRepo(tracker.uri, challenge.uri)` → `SpaceURI.sameRepo(tracker.spaceURI, challenge.spaceURI)`. The step copied `NewChallenge.jsx:444`, the one web call that hands `sameRepo` two URIs. The JS reads `.space` off its arguments, a string has none, so that call is true whatever the URIs are (run in Node), and the tracker binds whenever `bindsAsIs` passes. `SpaceURI.sameRepo` takes the two `space` values (01 §4.10), so the call as written compared two URIs, was false for every pair, and Start something together would always have gone to `joinChallengeByClone`. With the records' spaces it is true wherever `bindsAsIs` passed (a public tracker in a public challenge, or a tracker in the group the challenge is made in), which is the web's answer; the store's `joinChallenge` keeps the real guard (02 §2.16). Found in K1.3's review; `SpaceURITests` holds the case.
+- 2026-11-24, §3 (the report sheet's Sign in), §12.10 (unit 3b fixer round 1): the calls follow 03 §3.4 as built. `AuthSession.login(handle:)` never throws, so "a throw starting sign-in toasts" had nothing to catch: a failure before the callback is only in `authError`, which the sheet toasts through `signInErrorWords` unless it is a closed sheet's `access_denied`. `AuthSession.logout(discardClock:now:)` needs `now:` (00 C-31) and pushes no toast: a refusal answers `reason: "clock"` and Sign out pushes `SignOutResult.clockWarning` itself (the web's `signOutEverywhere` pushes it).
