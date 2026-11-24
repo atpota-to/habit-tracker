@@ -2927,11 +2927,21 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
 - **Boot** (`useBoot`): once a session (DID) is known: `store.initialize(did:
   handle:)`, `notifications.initialize(did:)`, `spaces.initialize(did:)` (not
   awaited).
+- **Signed in again** (03 §3.4 `SignOutCoordinator.signedInAgain()`): a
+  sign-in that leaves the same account signed in (Sign in once `needsSignIn`
+  is up, or while offline) comes back on the web to a new page, whose boot
+  resyncs and probes spaces afresh; the boot above runs once per DID, so
+  `StoreSignOut.signedInAgain()` starts `store.refresh()` and
+  `spaces.refresh()` (neither awaited): the writes the ended session held
+  drain, and spaces are asked about through the new grant.
 - **Sign-out** (`useAuth.signOutEverywhere`): `settleLocalClock()`; if false and
   not confirmed within 60 s → toast 'The running clock is only on this device
   and can’t be saved yet. Sign out again to discard it.' (`info`, 6000) and stop;
   else BFF sign-out, `store.reset(forgetSnapshot: true)`, `spaces.reset(forgetCache:
   true)`, `await device.settleSignOut()` (remove pending local notifications).
+  `AuthSession.logout` shows the session signed out before it calls
+  `StoreSignOut.resetAfterSignOut()`, whose two resets run before its first
+  suspension, so both land in one main-actor turn as the web's do.
 - **Haptics**: the store's `haptic` closure → `UIImpactFeedbackGenerator`
   (`.light` / `.medium`), skipped when `preferences.haptics == false` or Reduce
   Motion is on (haptics.js).
@@ -3865,3 +3875,4 @@ tell an early row from the first load's.
 - 2026-11-24, §3.8 `CheckinDeviceStore` (unit 3j): 00's rename table replaces `Settings` and `Window` with 04's `CheckinDevice` and `CheckinWindow` (C-37), and the block now says so: `settings(for:)` returns a `CheckinDevice` whose `times` is `[]` for none and whose `remind` is never nil, and `setSettings` takes a `CheckinWindow??`. "A separate overload" for `{ start, end }` is `setSettings(_:json:)`, which takes the JS's own argument (a key left out is `undefined`, `null` clears, `remind` read for truthiness, `w.from ?? w.start` per side); the typed one is built on it. No spec declared the reminder sink C-47 and this block name: it is `@MainActor public protocol ReminderSink: AnyObject, Sendable { func forget(did: String) async }` in `CheckinDeviceStore.swift`, standing for pushService.js's `forgetPushAccount` and `dropDeviceSubscription` (the app's `ReminderCenter` removes its pending reminders). `forgetAccount` starts it and `settleSignOut` waits for the latest one through `StoreTimers` (00 §6.4 pitfall 47), never a sleeping `Task`; with no sink there is nothing to wait for. The block gains `init(kv:clock:reminders:)`: the prunes' "local days ago" are `clock.cal.addingDays(-n, to: clock.now())` (`setDate`). Only this store writes its keys, so a settings entry that is not an object and a Later entry that is not a list of strings read as none (the JS carries them along). Compared with the JS over 9,097 steps in London and 3,808 in Santiago (`js-store-device-settings*.json` hold 521 and 222).
 - 2026-11-24, §3.8 `ComposeRequests` (unit 3j): `ComposePayload` is 06's `SharePayload` (00's rename table). The handler is read again before each queued payload, so one cleared while the queue is handed over leaves the rest waiting, where the JS calls the `null` it was cleared to and throws. Compared with the JS over 6,646 steps (`js-store-device-compose.json` holds 327).
 - 2026-11-24, §2.18, §3.1 `CheckinSetupNormalize` (unit 3j): the file holds `clampText` (over a `JSONValue?` or a `String?`; trim, then code points), `cleanPauses(_:cal:)`, `endPausesAt(_:at:cal:)` (`at` a `Date`, written as `toISOString()`), `normalizeSchedule(_:)` (a `JSONObject`, not 04's `NormalizedSchedule`: a kind this app does not know passes through), `normalizeCheckin(_:now:cal:)`, `cleanCheckinTrackers(_:)`, `namesSpaceTracker(_:)` (`refuseSpaceTrackers`' test; the store toasts `StoreRefusal.checkinSpaceTracker`), `newCheckinId(_:checkins:occurrences:ids:)` (ids compared by code unit, the TID from the `IDSource`) and `reorderBy` twice: check-ins by `id` (the later of two with one id placed, as the JS's `Map` keeps the last) and tracker URIs (`""` passed over, as the JS's falsy key). `dropUndefined` is `RecordPatch.applied(to:)`, so §3.1's line names `namesSpaceTracker` in its place. A timestamp is read as `JSDate.parse` reads it, narrower than V8's. Compared with the JS over 8,612 rows (`js-store-device-setup.json` holds 822).
+- 2026-11-24, §3.9 (unit 3b fixer round 1): added **Signed in again** (03 §3.4's new `SignOutCoordinator.signedInAgain()`, which `StoreSignOut` implements as `store.refresh()` and `spaces.refresh()`): a sign-in over the same account is a new page on the web, whose boot resyncs the store and probes spaces again, and the boot here is idempotent per DID, so after a re-sign-in from the prompt nothing drained the outbox the 401s had stopped and spaces not yet known to work stayed `unsupported` from the probe that ran on the dead grant. **Sign-out** says that the session is cleared before `resetAfterSignOut()` and that its store and spaces resets run before its first suspension, which keeps the web's order (resets and `setState` in one turn, then `await settleDeviceSignOut()`).
