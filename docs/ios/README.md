@@ -716,10 +716,11 @@ K2.10 is two units:
 
 ### Phase 3 · Network, services, store
 
-- [ ] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
+- [x] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
   state machine, the repo agent, the PostgREST AppView client, public
   Bluesky, the identity resolver (its errors keep the HTTP status, C-107),
   `CallbackQuery` (03 §3), with fake-HTTP tests (03 §5).
+  Done 2026-11-24 on Linux: built as units 3a, 3b and 3c, below.
 - [ ] **K3.2** Services and `LiveStoreServices` (03 §3): every social read
   takes `onError:` and `localOutgoing:`, and block reads fail closed (C-99).
 - [ ] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
@@ -1395,6 +1396,18 @@ Things the research could not confirm without Xcode. Each spec's
     and reopening the page. A deleted round's Undo compared rounds with
     Swift's `==`, which treats two Unicode spellings as one; it now
     compares their bytes, as the JS's string equality does.
+  - **3b** (K3.1). The sign-in state machine over a `WebAuthenticator`
+    protocol, which completes K3.1. The reviews found one major issue: a
+    sign-in over the same signed-in account (the Sign in prompt after a
+    session lapsed) asked nothing of the store or the spaces again, where
+    the web's sign-in is a new page that flushes, loads and asks about
+    spaces afresh. The session now tells its coordinator when the same
+    account signs in again, and unit 3p's sign-out coordinator answers by
+    refreshing both. A sign-in also forgets the clock refusal and its
+    60-second window, as a new page does, and sign-out now clears the
+    session before the device's clean-up rather than after it. Four
+    places in specs 11 and 13 still described the old `login` and
+    `logout` calls; they are corrected.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
