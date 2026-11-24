@@ -1022,3 +1022,36 @@ as it is asked for from other seeds; a test reads those from the folder
 | `js-store-pure-clock.json` | `cases`: `current` (`state.runningTimer`), `read` (`"failed"`, `"absent"` or the timer record's value), `local` (the load's write of `timer/self` as `type`, the put's `tracker` and `startedAt`, `ts`, `queued`; the op is `{ key, id: "timer-<ts>", did, type, collection, rkey: "self", record: { $type, tracker, startedAt, createdAt }, space: null, ts }`), `epochMoved` (the epoch at the start was 1, the store's 0) and `result`, `resolveClock`'s answer with no key for what it left out. The first fifteen are 02 §5.6's A to O; then every pairing of four clocks, eleven reads and nine writes, the epoch moved in one of seven. | 02 §5.6: `ClockResolutionTests` |
 | `js-store-pure-spaces.json` | `sequences`: one session each, `_spaceFailStreak` starting empty and `state` holding `held` (trackers, entries, folders, challenges and participations, public and in each space) at every step. A step: `space` (`state`, what `getSpaceState()` answered, and `uris`, `allSpaceUris()`), `base` (the public load), `bundles` (each space's, `failed` naming what did not read), `throws` (a space whose read threw), and `result` (`mergeSpaceData(base, read)`, no `partial` key where it gave none), `reads` (the `read` Map as `[space, collections]`) and `streak` (`_spaceFailStreak` after, as `[key, count]`). The first sequence has the reads throw three times and then read whole; 18 are drawn, one space of each failing more often than the others, so a streak reaches three. | 02 §2.10: `SpaceMergeTests` (in `LocalOverlayTests.swift`) |
 | `js-store-pure-connection.json` | `rows`: `tracker` (a connected number tracker, in a space or not, scale 0 or 1, `visibility` of every kind), `existing` (its entries: hand-logged, `auto` true or 1, `backfill`, a value as text or none), `records` (the source's, by `createdAt`), `history`, `capped`; `derived` (`utils/connection.js#deriveEntries` of the records with the sync's `since`, as `[date, value]`), `result` (`syncConnectedTracker(tracker, { history })`) and `ops` (every op it queued, in order: `type`, `rkey`, `space` where there is one, `record` for a put). The first three rows are 02 §5.20's forward, history and capped history; 70 are drawn. | 02 §5.20: `AutoEntryDiffTests` |
+
+## The device stores and the check-in setup's normalisers (`js-store-device-*.json`)
+
+Written by `ios/Tools/trackerkit-data/store-device.mjs` for unit 3j of K3.3
+(02 §1.14, §1.17, §2.18, §2.22, §2.24: `Store/Pure/CheckinSetupNormalize.swift`,
+`Store/CheckinDeviceStore.swift` and `Store/ComposeRequests.swift`).
+`trackerStore.js` is bundled (esbuild) with its private names exported and a
+setter of its `state`, and two modules stood in for: `utils/tid.js` (its
+`generateRkey` answers `tid`, the rest is the real module) and
+`state/toastStore.js` (a toast is noted, with no timer).
+`state/checkinDevice.js` is bundled with React's hook stood in for and
+`services/pushService.js` replaced by one that notes each
+`forgetPushAccount`; each sequence gets a module of its own over a
+localStorage of its own, imported once that is seeded. `state/uiStore.js`
+is loaded as it is, a module for each sequence. While a case runs `Date` is
+pinned to its moment. A key left out is an argument the JS was not given
+(`undefined`). A timestamp is one both V8's `Date.parse` and `JSDate.parse`
+read alike, or one neither reads. Each file starts with the spec's own
+cases (02 §5.9, §5.11, §5.12) and the check scripts' (`check-checkin.mjs`'s
+device group, `check-home.mjs`'s Let go, `check-shell.mjs`'s composer
+registry), then cases from a list of awkward ones and a seeded generator.
+
+The committed files are one helping. `store-device.mjs#build` writes as many
+as it is asked for from other seeds (`zones` gives each one's zone); a test
+reads those from the folder `TRACKERKIT_STORE_DEVICE_FIXTURES` names
+(`Store/JSStoreDeviceFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-device-setup.json` | `now`, the clock; `tid`, `newCheckinId`'s TID; `refusedWords`, the toast `refuseSpaceTrackers` pushes. Rows of `clampText(value, max)` (text of every kind, emoji past 64, whitespace JS trims and does not, maxes down to -2), `cleanPauses(list)` (stamps with `Z`, an offset, none, a date alone; ones that do not parse; ends at, before and after starts; ties; 70 stretches; lists that are no list), `endPausesAt(pauses, at)` (`at` an ISO instant), `normalizeSchedule(schedule)` (every kind, a kind unknown, `""` and not a string; counts as text, fractions, negatives, `"Infinity"`; periods; days of every kind; the device's keys), `normalizeCheckin(checkin)` with its own `now` (`result` null for none), `cleanCheckinTrackers(list)` and `refuseSpaceTrackers(list)` (public, space and malformed URIs, 70 of them), `newCheckinId(wanted)` over `states` (the setup's check-in ids and the occurrences' `checkin`, either of which may be no string; one with `a` to `a-999` taken), and `reorderBy` of check-ins by `id` (`reorderCheckins`) and of tracker URIs (`reorderTrackers`), `keys` left out for none. | 02 §5.9: `CheckinSetupNormalizeTests` |
+| `js-store-device-settings.json` | `zone` (London); `sequences`: `now`, the clock as the sequence starts; `stored`, localStorage before it (nothing, texts the store writes, texts that are not JSON or the wrong kind of JSON, let-go lists with keys it refuses, the shortcuts switch spelled every way); `steps`, each what it did (`bind` did, `set` id fields, `forgetCheckin` id, `setLater` id date uri on?, `clearLater` id date, `setLetGo` key on?, `shortcuts` on, `forgetAccount` did, `clock` now), `result` for the calls that answer, `forgot` (the DIDs `forgetPushAccount` was told) for `forgetAccount`, then `snapshot` (`getCheckinDevice()`), `settings` (`deviceSettingsFor` of each id the snapshot holds and of the step's) and `stored` (localStorage after). The spec's and the check scripts' sequences come first, then one at each moment of the zone list with Let go keys 2, 3 and 4 days old and Later days 13, 14 and 15 days old (the prunes' cut-offs), then 70 drawn; the moments sit around London's two clock changes. Left out: a stored settings entry that is not an object, and a Later entry that is not a list of strings (`CheckinDeviceStore.swift`'s header; `CheckinDeviceStoreTests` holds the Swift's reading of those). | 02 §5.11: `CheckinDeviceStoreTests` |
+| `js-store-device-settings-santiago.json` | The same in America/Santiago, whose clocks change at midnight (a day's 00:30 can be a time that day never has): the cut-off sequences and 30 drawn. | 02 §2.22: `CheckinDeviceStoreTests` |
+| `js-store-device-compose.json` | `maxQueued`: `MAX_QUEUED`. `sequences`: `steps` of `do`: `open` (`openBskyCompose({ n })`, or with no payload when `n` is left out) or `handler` (`setBskyComposeHandler` of `record`, which notes each payload's `n`; `echo`, which notes it and, for an `n` that leaves 1 by 4 and is below 100, opens `n + 100` from inside itself; or `none`, which clears it); then `got`, every payload a handler has had so far (its `n`, null for none), and `pending`, `pendingBskyCompose()`. The first is 02 §5.12's, then one that opens from inside the handler while the queue is handed over, then 60 drawn. | 02 §5.12: `ComposeRequestsTests` |
