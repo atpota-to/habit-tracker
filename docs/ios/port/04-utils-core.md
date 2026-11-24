@@ -1556,7 +1556,9 @@ firstWords(text, 28): collapse whitespace, trim; longer than 28 → slice(0, 27)
 ```
 
 Note `fmtReal(weekSum)` in the extra keeps the scale's decimals (`20.0 of 20
-this week`). `slice` counts UTF-16 units (01-model `jsSlice`).
+this week`). `slice` counts UTF-16 units (01-model `jsSlice`). A slice that
+splits a pair drops its lead half (C-60) and is not trimmed: the JS's
+`trimEnd` stops at that half, so a space before it stays.
 
 #### 2.2.8 `sequenceFor(checkin, occurrence, trackers, entriesByTracker, later, day, { order })`
 
@@ -1600,6 +1602,18 @@ if target → { action: 'none', next: null, logged: true }
 `summaryOccurrence(checkinId, records, today)`: readable occurrences of that
 check-in with a `startedAt`, dated today or yesterday, sorted by date then n;
 the newest of today's, else the newest of all → its `record`, else null.
+
+Where `CheckinFlow` reads a record more narrowly than the JS (unit 2h2;
+none is written by this app): an entry's `date`, `startedAt` and `choice`
+are read where they are strings (a numeric `date` the JS's `weekSum` would
+sum is no date); a dataset row's cells as `DatasetSchema` reads them (a
+field or cell whose `key` is no string has none); a `fields`, `presets`,
+`milestones` or `vocabulary` that is no list is an empty one, where the JS
+throws or reads its `length`; `fieldsKey` writes an object among a row's
+values with its keys sorted; `clockSession` takes a read occurrence;
+`claimedOn` keeps a record whose `rkey` is JSON null when `except` is left
+at its default (the JS's `null === null` skips it; an `OccurrenceRecord`
+holds no null rkey).
 
 ### 2.3 `checkinFlowMerge.js`
 
@@ -3847,7 +3861,7 @@ swift-foundation on Linux).
 | `Util/Checkin/CheckinModel.swift` | `checkin.js` (days, schedules, PRNG, rkeys, records, slots, states) | `CheckinModel`, `NormalizedSchedule`, `CheckinDevice`, `CheckinWindow`, `CheckinPRNG`, `OccurrenceRecord`, `ReadOccurrence`, `CheckinSlot`, `SlotState`, `OccurrenceState`, `CatchUp`, `StartTarget`, `SlotProgress`, `RankedCheckin`, `CheckinOptions` |
 | `Util/Checkin/CheckinQueue.swift` | `checkin.js` queue | `QueueItem`, `QueueProgress`, `QueueStatus` |
 | `Util/Checkin/CheckinStreak.swift` | `checkin.js#streak` | `StreakResult` (and `CheckinModel.streak`, an extension) |
-| `Util/Checkin/CheckinFlow.swift` | `checkinFlow.js` | `CheckinFlow`, `CardKind`, `RatingOption`, `QuickPick`, `WeekSeries`, `AnswerReading`, `AnswerInput`, `SequenceItem`, `FlowAction`, `PrivacySentence`, `StreakWords`, `RowChanges` |
+| `Util/Checkin/CheckinFlow.swift` | `checkinFlow.js` | `CheckinFlow`, `CardKind`, `RatingOption`, `QuickPick`, `WeekSeries`, `AnswerReading`, `AnswerStatus`, `AnswerInput`, `SequenceItem`, `FlowAction`, `PrivacySentence`, `StreakWordsResult`, `SessionRow`, `RowEdit`, `RowChanges`, `FlowContext` |
 | `Util/Checkin/CheckinFlowMerge.swift` | `checkinFlowMerge.js` | `OccurrenceMerge` |
 | `Util/Checkin/CheckinSetup.swift` | `checkinSetup.js` | `CheckinSetup`, `CheckinDraft`, `DraftSlotPatch`, `DaysPhrase`, `CheckinRow`, `TrackerChoice`, `OrderRow`, `DraftErrors`, `PauseState` |
 | `Util/Checkin/Reminders.swift` | `reminders.js` | `Reminders`, `ReminderSchedule`, `ReminderEligibility`, `ReminderRowInput`, `ReminderRow` |
@@ -4800,9 +4814,10 @@ queue reads the web's `hasConnection` as `Connections.logsItself(_:device:)`,
 which also needs this device's Health entry, since a sensitive link is in no
 record. So `queueFor` and `progressFor` (each overload) take a trailing
 `healthDevice: HealthDeviceState?` with no default (K2.10b), and pass
-`healthDevice?.trackers[tracker.uri]`; the callers (05's `HomeModel`,
-`CheckinFlow.sequenceFor` and `FlowContext`, `BoardGroups.checkinGroups`)
-pass theirs on.
+`healthDevice?.trackers[tracker.uri]`; the callers pass theirs on: 05's
+`HomeModel`, `BoardGroups.checkinGroups`, and `CheckinFlow.sequenceFor` and
+`resolveOccurrence`, each with a trailing `healthDevice: HealthDeviceState?`
+of its own. `FlowContext` carries no Health state.
 
 ```swift
 // Util/Checkin/CheckinFlow.swift
@@ -4823,7 +4838,9 @@ public enum FlowAction: Sendable, Hashable {
 }
 public struct PrivacySentence: Sendable, Hashable { public var kind: String; public var text: String }   // "public" | "off-profile"
 public struct StreakWordsResult: Sendable, Hashable { public var value: String; public var rule: String }
-public struct RowChanges: Sendable { public var keep: [EntryRef]; public var edit: [(entry: EntryRef, fields: [FieldValue])]; public var add: [[FieldValue]]; public var remove: [EntryRef] }
+public struct SessionRow: Sendable, Hashable, Identifiable { public var id: String; public var name: String; public var detail: String; public var entry: EntryRef }
+public struct RowEdit: Sendable, Hashable { public var entry: EntryRef; public var fields: [FieldValue] }
+public struct RowChanges: Sendable, Hashable { public var keep: [EntryRef]; public var edit: [RowEdit]; public var add: [[FieldValue]]; public var remove: [EntryRef] }
 public struct FlowContext: Sendable {
     public var device: CheckinDevice?; public var records: [OccurrenceRecord]; public var trackers: [TrackerRef]
     public var entriesByTracker: [String: [EntryRef]]; public var laterFor: @Sendable (String, String) -> [String]
@@ -4831,6 +4848,7 @@ public struct FlowContext: Sendable {
 }
 public struct CheckinFlow: Sendable {
     public let model: CheckinModel; public let words: DateWords; public let locale: Locale
+    public init(cal: JSCalendar, locale: Locale)
     public static let appendingKinds: [CardKind] = [.note, .choice, .workout, .time]
     public static func cardKind(_ t: TrackerRef) -> CardKind
     public static func vocabulary(_ t: TrackerRef) -> [String]
@@ -4865,7 +4883,7 @@ public struct CheckinFlow: Sendable {
     public func countPicks(_ t: TrackerRef) -> [QuickPick]
     public func amountStart(_ t: TrackerRef, _ e: [EntryRef], date: String) -> Double
     public func rowDetail(_ fields: [FieldDef], _ e: EntryRef?, skipKey: String? = nil) -> String
-    public func sessionRows(_ t: TrackerRef, _ e: [EntryRef]) -> [(id: String, name: String, detail: String, entry: EntryRef)]
+    public func sessionRows(_ t: TrackerRef, _ e: [EntryRef]) -> [SessionRow]
     public static func lastSessionBefore(_ e: [EntryRef], date: String, exclude: [String] = []) -> (date: String, rows: [EntryRef])?
     public static func sameRows(_ a: [EntryRef], _ b: [EntryRef]) -> Bool
     public static func rowChanges(_ e: [EntryRef], rows: [[FieldValue]]) -> RowChanges
@@ -4876,8 +4894,8 @@ public struct CheckinFlow: Sendable {
     public func noteTitle(_ noteDate: String?, date: String) -> String
     public func ratingWeekNote(_ t: TrackerRef, _ s: WeekSeries) -> String?
     public func answerReading(_ t: TrackerRef, kind: CardKind, answer: AnswerInput) -> AnswerReading
-    public func sequenceFor(_ c: CheckinDef, occurrence: OccurrenceRecord?, trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], later: [String], day: String?, checkinOrder: Bool = false) -> [SequenceItem]
-    public func resolveOccurrence(_ c: CheckinDef?, now: Date, ctx: FlowContext) -> FlowAction
+    public func sequenceFor(_ c: CheckinDef, occurrence: OccurrenceRecord?, trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], later: [String], day: String?, checkinOrder: Bool = false, healthDevice: HealthDeviceState?) -> [SequenceItem]
+    public func resolveOccurrence(_ c: CheckinDef?, now: Date, ctx: FlowContext, healthDevice: HealthDeviceState?) -> FlowAction
     public func summaryOccurrence(checkinId: String, records: [OccurrenceRecord], today: String) -> OccurrenceRecord?
     public static func numberWord(_ n: Double) -> String
     public static func summaryLine(answered: Int = 0, skipped: Int = 0, later: Int = 0, open: Int = 0, desktop: Bool = false) -> String
@@ -5423,7 +5441,7 @@ streak cadence weekly timesPerPeriod 3).
 | fresh Swim (value km scale 1, nothing) | 0; with presets 2 km (20), 1 km (10) → 1; + 15 on 12 Oct → 1.5 |
 | `countPicks(water)` | `[{6,'6'}, {8,'8', sub 'your goal'}, {10,'10'}]`; target 20 → 15, 20, 25 |
 | `rowDetail(fields, squat row)` / skipKey exercise | `Squat · 5 × 5 · 80 kg` / `5 × 5 · 80 kg` |
-| `sessionRows(strength, rows)` | `[('Squat',''), ('Squat','5 × 5 · 80 kg'), ('Bench','5 × 5 · 55 kg')]`, ids = rkeys |
+| `sessionRows(strength, rows)`, `rows` a row naming only `Squat` then Thursday's two | `[('Squat',''), ('Squat','5 × 5 · 80 kg'), ('Bench','5 × 5 · 55 kg')]`, ids = rkeys |
 | `sameAsTitle('2026-10-15', TODAY)` / 17 Oct / `'2026-10-01'` en-GB | `Same as Thursday?` / `Same as yesterday?` / `Same as 1 October?` |
 | `sameRows(rows, rows with other rkeys)`; fewer rows; `([], [])` | true; false; false |
 | mood values 3,4,2,3,4,4 for 12-17 Oct: `weekSeries(mood, e, TODAY)` | labels `M,T,W,T,F,S,Today`, long `Monday … Saturday, Today`, values `[3,4,2,3,4,4,nil]`, todayIndex 6, todayEmpty, beforeWord `Yesterday`; `ratingWeekNote` → `Average 3.3. Yesterday: Good.` |
@@ -6356,4 +6374,12 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-24, §2.18.2 (unit 2g builder 3): a stored `doneAt`, `dueDate`, `startDate` or `targetDate` that is no string is read as `new Date(x)` reads it (a number or a boolean as milliseconds, a list through its text, an object as no date), through `ISOTime.string` into the string readers, so `Done`, `Due`, the finish-by words and the pace agree with Node for numbers up to the year 9999. `untitled` reads a `trackerUri` that is no string (kept in `rest`) as truthy, as the JS does.
 - 2026-11-24, §2.19.3 (unit 2t fixer round 1): `restoreRoundOps` compared two rounds with `JSONValue`'s `==`, which calls `é` and `e` + U+0301 the same, so a neighbour spelled the other way was not written back and kept the deleted round's spelling. It compares their `OrderedJSON` texts by their bytes now (`JSON.stringify(a) === JSON.stringify(b)` with the keys sorted); `GameScorecardTests` and `js-page-state-match.json`'s `rounds` hold the cases, with node's answers.
 - 2026-11-24, §3.6 Readings block (unit 2g fixer round 2): added `static func fmtReal(_:scale:locale:)`, the instance `fmtReal` in a locale alone, because `ChartFormat.text(_:locale:)` (05 §3.3) has no calendar to make a `Readings` from and the voice reads none; the `ChartModels.fmtReal` helper unit 2i left under a `MOVE(2g)` note is removed and `ChartFormat` reads this.
+- 2026-11-24, §3.11 CheckinFlow block (unit 2h2): `CheckinFlow` gets `init(cal:locale:)` (the listing had no initializer; its `Readings` and `DatasetSchema` voices are made in the same zone and locale), and every value type a `public init` with the JS's defaults (`AnswerInput`'s `status = .answered`, empty lists, `running = false`; `FlowContext`'s `records = []`, `trackers = []`, `entriesByTracker = [:]`, `laterFor` answering `[]`). The tuples a `Hashable` value or a list a screen draws would hold are named structs: `sessionRows` answers `[SessionRow]` (`Identifiable` by its id), `RowChanges.edit` is `[RowEdit]` (`entry`, `fields`) and `RowChanges` is `Hashable`. `lastSessionBefore`, `lastNoteBefore`, `sessionTimes` and `AnswerInput.previous` keep the listing's tuples.
+- 2026-11-24, §3.11 (C-8, unit 2h2): `sequenceFor` and `resolveOccurrence` take a trailing `healthDevice: HealthDeviceState?` with no default, and leave out a tracker `Connections.logsItself(_, device: healthDevice?.trackers[uri])` says fills itself in, where the JS asks `hasConnection`; the paragraph above the block had `FlowContext` carry the entries, and a field there could be left at a default, which C-8's ruling on `logsItself` (no default, 00's Build corrections, K2.10a) rules out. Until K2.10b gives `queueFor` this parameter, the flow takes those trackers out of `queueFor`'s answer, which is the same thing: the queue judges each tracker on its own. `FlowContext` is as listed.
+- 2026-11-24, §2.2 (unit 2h2): said where `CheckinFlow` reads a record more narrowly than the JS, which the section was silent on: an entry's `date`, `startedAt` and `choice` are read where they are strings (a numeric `date` the JS's `weekSum` would sum is no date); a dataset row's cells as `DatasetSchema` reads them (a field or cell whose `key` is no string has none); a `fields`, `presets`, `milestones` or `vocabulary` that is no list is an empty one, where the JS throws (`ms.filter` of a string in `cardMeta`) or reads its `length`; `fieldsKey` writes an object among a row's values with its keys sorted; `clockSession` takes a read occurrence, as its one caller hands it. Each was compared with Node on the rest of the inputs (`js-checkin-flow-*.json`).
+- 2026-11-24, §5.4 (unit 2h2): the row `sessionRows(strength, rows)` did not say what `rows` are; they are a row naming only its exercise (`Squat`) followed by Thursday's session (15 October: Squat and Bench, 5 × 5), which gives the three rows quoted (Node).
+- 2026-11-24, §3.1 (unit 2h2 fixer round 1): the row for `CheckinFlow.swift` named a `StreakWords` type that does not exist (the listing and the code have `StreakWordsResult`) and left out `AnswerStatus`, `SessionRow`, `RowEdit` and `FlowContext`, which the file declares. It lists every public type the file holds.
+- 2026-11-24, §2.2 (unit 2h2 fixer round 1): added to the list of narrower reads that `claimedOn` keeps a record whose `rkey` is JSON null when `except` is left at its default, which the JS skips (`null === null`): `OccurrenceRecord` holds no null rkey, and no writer stores one. Measured with Node.
+- 2026-11-24, §2.2.7 (unit 2h2 fixer round 1): said that `firstWords`' 27-unit slice through a pair drops the lead half (C-60) and is not trimmed after, since the JS's `trimEnd` stops at the lone half and keeps a space before it. The port trimmed after dropping the half and lost that space (`"aaaaaaaaaaaaaaaaaaaaaaaaa \u{1F345} more"` read `aaaaaaaaaaaaaaaaaaaaaaaaa…`, the JS `aaaaaaaaaaaaaaaaaaaaaaaaa \ud83c…`); `CheckinFlowTests.answersInWords` holds the cases.
 - 2026-11-24, §3.11 (`queueFor`, `progressFor`, K2.10b): the switch is made. Both functions, each overload, take a trailing `healthDevice: HealthDeviceState?` with no default, and the queue leaves out a tracker that `Connections.logsItself(tracker, device: healthDevice?.trackers[tracker.uri])` says logs itself, where it read `hasConnection`. So a tracker whose Apple Health link reads (in the record, or kept only on this device for a sensitive type) is never asked, and one whose link only saves is. `CheckinModelTests.aTrackerAppleHealthFillsInIsNeverAsked` holds it.
+- 2026-11-24, §3.11 (unit 2h2 landing, after K2.10b): the two units rewrote the paragraph above the `CheckinFlow` block two ways, and neither text described the merged code. It now says both: `queueFor` and `progressFor` take `healthDevice` (K2.10b), `sequenceFor` and `resolveOccurrence` take their own trailing `healthDevice` (2h2), and `FlowContext` carries no Health state. `CheckinFlow` now hands `healthDevice` to `queueFor` and no longer filters the queue's answer through `logsItself` (2h2's interim step, written in its bullet above), since the queue does it.

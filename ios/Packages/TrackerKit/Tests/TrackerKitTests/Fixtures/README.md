@@ -55,9 +55,9 @@ the same, parsed. The default variant is `artboard`.
 | `preview-utc-2026-10-18T2020.json` | UTC | 20:20 | `artboard`, `connected`, `journal` | check-trackers: 05 §5.5, §5.9; 12's vectors |
 | `preview-london-2026-10-18T0900.json` | Europe/London | 09:00 | `random-due` | check-home: 05 §5.8 |
 | `preview-london-2026-10-18T1400.json` | Europe/London | 14:00 | `artboard` | check-home: 05 §5.8 (due soon) |
-| `preview-london-2026-10-18T2020.json` | Europe/London | 20:20 | `artboard`, `evening:2`, `random-due`, `count`, `no-checkins`, `dashboards` | check-home: 05 §5.8; check-you: 05 §5.14, 04 §5.13; the artboard and `dashboards` fixtures of 06 §5.0; 02 §5.21 |
-| `preview-london-2026-10-18T2040.json` | Europe/London | 20:40 | `evening:2`, `evening:3` | check-home: 05 §5.8 |
-| `preview-london-2026-10-18T2114.json` | Europe/London | 21:14 | `evening:done` | check-home: 05 §5.8 (D1b) |
+| `preview-london-2026-10-18T2020.json` | Europe/London | 20:20 | `artboard`, `evening:2`, `random-due`, `count`, `no-checkins`, `dashboards` | check-home: 05 §5.8; check-you: 05 §5.14, 04 §5.13; the artboard and `dashboards` fixtures of 06 §5.0; 02 §5.21; 04 §5.4: `CheckinFlowTests` |
+| `preview-london-2026-10-18T2040.json` | Europe/London | 20:40 | `evening:2`, `evening:3` | check-home: 05 §5.8; 04 §5.4: `CheckinFlowTests` |
+| `preview-london-2026-10-18T2114.json` | Europe/London | 21:14 | `evening:done` | check-home: 05 §5.8 (D1b); 04 §5.4: `CheckinFlowTests` |
 | `preview-space-london-2026-10-18T2020.json` | Europe/London | 20:20 | (none) `{ zone, built, space }`, `space` being `buildSpaceFixture`'s whole answer | check-spaces: 06 §5.0 |
 
 A test that needs another variant or moment adds it to the list at the top
@@ -298,6 +298,39 @@ change on, with every rule right: Africa/Casablanca is +00 on 20 October
 | `js-checkin-santiago.json` | `states` and `streaks` as above, fewer, built with `TZ=America/Santiago` around 4 to 6 April and 5 to 7 September 2026, where the clocks change at midnight (it is skipped in September and repeated in April). | `CheckinModelTests`, `CheckinStreakTests` |
 | `js-checkin-queue.json` | `queueFor` and `progressFor` over one list of `trackers` (archived, connected, in a space, a counter, two that share a URI, the two spellings of é) and one table of `entries` (the decomposed é has none, so the port is asked for a key it holds only in the other spelling), with check-in tracker lists holding junk, occurrences of every shape, Later lists and days; `entries` is `none` or `empty` where the case was handed no table or `{}`. `asks`: `asksAgainAfterLogging` of each tracker. | `CheckinModelTests` |
 | `js-checkin-merge.json` | `checkinFlowMerge.js`. `merges`: `mergeOccurrenceValues(local, server, base)` of two devices' copies and the copy last seen, with lists that overlap, junk in them, timestamps of every form (and falsy values, `true`, `{}` and `[]`, none of which is a time), finish times added, changed and removed, and keys merged nothing: `r` is the merged value. `sames`: `sameOccurrence(a, b)`. | `CheckinFlowMergeTests` |
+
+## The check-in flow (`js-checkin-flow-*.json`)
+
+Written by `ios/Tools/trackerkit-data/checkin-flow.mjs` for 04 §5.4:
+`Util/Checkin/CheckinFlow.swift` against the web's own `checkinFlow.js`, in
+Europe/London and en-US (the date words in en-GB too, where a row names
+it). Each row is an input and what the JS made of it; `CheckinFlowTests`
+(in `CheckinFlowTests.swift`, the bench's vectors, and
+`CheckinFlowTests+JS.swift`, these rows) runs every row through
+`Util/Checkin/JSCheckinFlowFixture.swift`, which reads a larger run from a
+scratch folder when `TRACKERKIT_CHECKIN_FLOW_FIXTURES` names one
+(`checkin-flow.mjs` exports `build(load, fail, times, seed)`). A number is
+itself when it is a whole number JSON holds exactly, else the 16 hex digits
+of its bits; a moment is whole milliseconds; an entry a result names is its
+index in the list the case was handed, a record its rkey, and a tracker of
+the preview account its place in that account's list (a URI that is none,
+as it is). Date words are compared without commas, full stops and the kind
+of space. The exporter stops when `checkinFlow.js` exports a name it does
+not read.
+
+The occurrence files read the preview account out of the `preview-*.json`
+files above (`sources`: a file and a variant), as the bench reads it. The
+bench builds `evening:3` and `evening:done` at 20:20, the files at 20:40 and
+21:14; the exporter stops unless the two builds hold the same trackers,
+entries, records, check-ins and device state, so 04 §5.4's vectors hold for
+the files.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-checkin-flow-numbers.json` | A drawn pool of `trackers` (every substrate and input method, junk names, prompts, units, scales, ratings, presets, goals, vocabularies, categories, fields, steps) with their `entries` around 18 October 2026 (junk dates and values among them, some with no rkey), and fixed counters and amounts whose picks a draw seldom reaches. `statics`, per tracker: `cardKindFor`, `vocabularyOf`, `categoriesOf`, `ratingOptions`, `ratingWord` of nine values, `isWorkout`, `stepFor`, `weeklySumGoal`, `dailyTarget`, `countPicks`, `realValue` of each entry, `questionFor` and `noLabelFor` on seven days (and another kind), `footHintFor`. `days`, per tracker and probe day (one of them no day): `amountPicks`, `amountStart`, `weekSum` (and excluding the day, and the 17th), `cardMeta` for its kind and another, `runOfDays`, `weekSeries` with and without a `today` and `ratingWeekNote` of it, `lastNoteBefore` and `noteTitle`, `lastSessionBefore` (and excluding its first row), `dayEntry`, `gameSessionOn` (and excluding the last entry), `sessionRows` of the day's entries. `answers`: `answerReading` of each status over chosen entries, a previous session, a running clock, a day and today. | `CheckinFlowTests` |
+| `js-checkin-flow-words.json` | `dayWords`: `dayWord`, `sameAsTitle` and `noteTitle` of day texts (real days, the clock-change Sundays, impossible days, other shapes) beside six todays, in en-US and en-GB; `dates`: `weekdayName` and `longDate`; `queueTitles`; `hints`; `keys` (`keysLine`); `numberWords`; `summaryLines`; `periods` (`challengePeriodWords`); `races` (`raceRank` of boards of every shape) and `raceTitles`; `laterWords` and `streaks` (`streakWords`) of every schedule; `privacy` (`privacySentence` of lists of names and visibilities); `sessionTimes` (`sessionTimesFor` around midnights and the clock changes); `clockOnCard`; `clockSessions` (`clockSessionFor` of readable occurrences over drawn sessions); `details` (`rowDetail`); `sameRows`; `rowChanges`; `takesNote`, `CARD_KINDS` and `APPENDING_KINDS`. | `CheckinFlowTests` |
+| `js-checkin-flow-occurrences.json` | `sources`, the preview variants (`artboard`, `evening:2`, `random-due`, `count`, `no-checkins` at 20:20, `evening:3` at 20:40, `evening:done` at 21:14); `extra`, what each gets added (a game with matches, records and Later lists for the added check-ins, their devices) and the added check-ins (anytime with a game, a daily and a weekly count, two times a day, a live random one with junk among its trackers, games only, a paused one), which are asked on the `extraOn` sources only. `resolves`: `resolveOccurrence` of each check-in at forty moments around 17 to 20 October (a few with an account-wide pause till Monday 09:00): `[source, check-in, ms, paused, action, ...]`. `summaries`: `summaryOccurrence` of each id and an unknown one on four days. `claims`: `claimedOn` of each recent record's day, with and without `except`. | `CheckinFlowTests` |
+| `js-checkin-flow-sequences.json` | Over the same sources and `extra`: `sequences`, `sequenceFor` of each check-in with no record and with each of its recent records, on its day and another, with Later lists and either order; `occEntries`, `occurrenceEntries` of each recent record for each of its trackers; `answers`, `answerReading` of those (with `lastSessionBefore` for a workout, a running clock for a time card) for the tracker's status and one other. | `CheckinFlowTests` |
 
 ## Leveling, datasets and journals (`js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`)
 
