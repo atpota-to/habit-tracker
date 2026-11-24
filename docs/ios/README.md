@@ -590,9 +590,12 @@ units that do not wait for each other run side by side.
   Done 2026-11-24 on Linux: 1743 tests pass with no build warnings; the
   unit's five suites pass, no target repeats a file name and the generated
   files are current, the eight `js-readers-*` fixtures among them.
-- [ ] **2i2** (K2.5 to K2.7) the readers that read a project or an
+- [x] **2i2** (K2.5 to K2.7) the readers that read a project or an
   occurrence: `TrackerSettings`, `ExportData`, `HomeLetGo`. After 2c, 2f
   and 2g.
+  Done 2026-11-24 on Linux: 2280 tests pass with no build warnings; no target
+  repeats a file name and the generated files, the readers-late fixtures among
+  them, are current.
 - [x] **2j** (K2.5) 05 step 4, the draft: `TrackerDraft` with `Drafts` and
   `DraftLimits`. After 2c and 2i.
   Done 2026-11-24 on Linux: 1870 tests pass with no build warnings; the 38
