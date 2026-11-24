@@ -1380,6 +1380,18 @@ Things the research could not confirm without Xcode. Each spec's
     own proposed fix for powers of ten was wrong: V8's `10 ** n` is one
     ulp off the nearest double for 36 values of n up to 308, so the port
     keeps V8's table and a fixture holds n from 0 to 330 to it.
+  - **2t** (K2.9). A game match's state, a Cricket turn, the photo viewer
+    and the clock's words, compared step by step against the web's real
+    hooks run under a small React. The reviews found that
+    `lastCategoryFor` (the category a clock starts in) was ported nowhere
+    and owned by no unit; it is now in `ClockWords`. They also found that
+    one shared match state made the page's top, its foot and the match
+    sheet wait on each other's writes, where the web gives each part its
+    own busy flag and keeps the discard Undo app-wide; the two now live
+    apart, and a fixture replays three real hook instances across closing
+    and reopening the page. A deleted round's Undo compared rounds with
+    Swift's `==`, which treats two Unicode spellings as one; it now
+    compares their bytes, as the JS's string equality does.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
