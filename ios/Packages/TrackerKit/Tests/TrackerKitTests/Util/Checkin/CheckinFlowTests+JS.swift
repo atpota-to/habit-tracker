@@ -5,8 +5,10 @@ import Testing
 /// The `js-checkin-flow-*.json` rows: what checkinFlow.js answered over a
 /// drawn pool of trackers and entries, the words that need no tracker, and
 /// the preview account's occurrences (checkin-flow.mjs). Words that name a
-/// date are compared without what ICU versions disagree about (commas,
-/// full stops, the kind of space; 04 §2.0.3).
+/// date (a weekday, a long date, a note's title, a period) are compared
+/// without what ICU versions disagree about (commas, full stops, the kind
+/// of space; 04 §2.0.3); the card's meta and an answer's reading, which
+/// carry numbers, are compared exactly.
 extension CheckinFlowTests {
     private static func loose(_ s: String?) -> String? {
         s.map(JSCoreFixture.loose)
@@ -75,7 +77,7 @@ extension CheckinFlowTests {
             m.checkNumber(flow.weekSum(t, es, date: date, excludeDate: "2026-10-17"), try F.num(d["weekSumEx17"]), "\(row) weekSum excluding the 17th")
             for meta in try F.lists(d["meta"]) {
                 let kind = try #require(CardKind(rawValue: try F.string(meta[0])))
-                m.checkText(Self.loose(flow.cardMeta(t, kind: kind, entries: es, date: date)), Self.loose(meta[1].stringValue), "\(row) cardMeta(\(kind))")
+                m.checkText(flow.cardMeta(t, kind: kind, entries: es, date: date), meta[1].stringValue, "\(row) cardMeta(\(kind))")
             }
             m.check(flow.runOfDays(es, date: date), try F.int(d["run"]), "\(row) runOfDays")
             for s in try F.lists(d["series"]) {
@@ -135,8 +137,8 @@ extension CheckinFlowTests {
                                      running: try F.bool(a["running"]), date: a["date"]?.stringValue, today: a["today"]?.stringValue)
             let got = flow.answerReading(t, kind: kind, answer: answer)
             let want = try F.list(a["r"])
-            m.checkLines([got.strip, got.value, got.extra ?? "-"].map(JSCoreFixture.loose),
-                         [try F.string(want[0]), try F.string(want[1]), want[2].stringValue ?? "-"].map(JSCoreFixture.loose),
+            m.checkLines([got.strip, got.value, got.extra ?? "-"],
+                         [try F.string(want[0]), try F.string(want[1]), want[2].stringValue ?? "-"],
                          "answer \(i): t\(ti) \(kind) \(status)")
         }
         m.report("answerReading on drawn answers")
@@ -354,8 +356,8 @@ extension CheckinFlowTests {
             let status = try #require(AnswerStatus(rawValue: try F.string(r[3])))
             let got = flow.answerReading(t, kind: kind, answer: AnswerInput(status: status, entries: mine, allEntries: es, previous: previous,
                                                                             running: try F.bool(r[4]), date: date, today: r[5].stringValue))
-            m.checkLines([got.strip, got.value, got.extra ?? "-"].map(JSCoreFixture.loose),
-                         [try F.string(r[6]), try F.string(r[7]), r[8].stringValue ?? "-"].map(JSCoreFixture.loose),
+            m.checkLines([got.strip, got.value, got.extra ?? "-"],
+                         [try F.string(r[6]), try F.string(r[7]), r[8].stringValue ?? "-"],
                          "answerReading \(r[1]) \(t.tracker.name) \(status)")
         }
         m.report("sequenceFor, occurrenceEntries and answerReading on the preview account")

@@ -993,12 +993,15 @@ public struct CheckinFlow: Sendable {
     /// runOfDays: the days in a row kept (a value above 0) up to the day
     /// before `date`, and `date` itself when it is kept.
     public func runOfDays(_ e: [EntryRef], date: String) -> Int {
-        let kept = CheckinText.uniqueStrings(e.compactMap { entry in
-            jsNumberOrZero(entry.value["value"]) > 0 ? Self.dateOf(entry) : nil
-        })
+        // The JS's Set of kept days: one lookup per day stepped back.
+        var kept = JSStringMap<Bool>()
+        for entry in e where jsNumberOrZero(entry.value["value"]) > 0 {
+            if let d = Self.dateOf(entry) { kept.set(d, true) }
+        }
         var n = 0
-        var d = CheckinText.contains(kept, date) ? date : model.addDays(date, -1)
-        while let day = d, CheckinText.contains(kept, day) {
+        var d = kept[date] != nil ? date : model.addDays(date, -1)
+        // JS `while (d && kept.has(d))`: an empty day ends the run.
+        while let day = d, !day.isEmpty, kept[day] != nil {
             n += 1
             let before = model.addDays(day, -1)
             // A zone that left a day out can step back onto the same day;
@@ -1086,7 +1089,12 @@ public struct CheckinFlow: Sendable {
         let s = JSText.trim(JSText.collapseWS(text))
         if s.isEmpty { return "" }
         guard JSText.utf16Count(s) > max else { return s }
-        return JSText.trimEnd(JSText.utf16Prefix(s, max - 1)) + "\u{2026}"
+        let cut = JSText.utf16Prefix(s, max - 1)
+        // A cut through a pair: utf16Prefix drops the lead half (C-60), which
+        // the JS keeps, so the JS's trimEnd stops there and keeps a space
+        // before it.
+        let split = JSText.utf16Count(cut) < max - 1
+        return (split ? cut : JSText.trimEnd(cut)) + "\u{2026}"
     }
 
     /// answerReading: what an answer reads as (the undo strip, the queue,
@@ -1180,8 +1188,10 @@ public struct CheckinFlow: Sendable {
     /// Apple Health link only this device holds (00 C-8). The queue leaves
     /// out a connected tracker itself, and judges each tracker on its own,
     /// so taking these out after is the same as taking them out inside.
-    // K2.10b: once `queueFor` takes this device's Health entries, this
-    // filter is what it does, and the call passes them on instead.
+    // K2.10b: once `queueFor` takes `healthDevice:` (no default), pass
+    // `healthDevice: healthDevice` and drop this filter, which the queue
+    // then does itself. `sequenceFor`'s own `logsItself` check stays: it
+    // is the JS's `hasConnection` in that loop.
     private func asked(_ c: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]],
                        later: [String], day: String?, healthDevice: HealthDeviceState?) -> [QueueItem] {
         model.queueFor(c, occurrence: occurrence, trackers: trackers, entriesByTracker: entriesByTracker, later: later, day: day)

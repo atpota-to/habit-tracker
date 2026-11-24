@@ -240,6 +240,26 @@ import Testing
         #expect(flow.cardMeta(stretch, kind: .yesno, entries: kept, date: Self.today) == "5-day streak")
         let gap = [entry(["date": "2026-10-18", "value": 1]), entry(["date": "2026-10-17", "value": 1]), entry(["date": "2026-10-16", "value": 0])]
         #expect(flow.runOfDays(gap, date: Self.today) == 2)
+        // JS `while (d && kept.has(d))`: an empty day is never a run, even
+        // when an entry is dated "".
+        #expect(flow.runOfDays([entry(["date": "", "value": 1])], date: "") == 0)
+    }
+
+    /// A daily toggle kept for years: the JS looks each day up in a Set, so
+    /// the run is linear in its length (review 2h2 r1: a list scan made it
+    /// quadratic, about 2 s a call here at 3000 days).
+    @Test func aLongRunIsCountedInLinearTime() {
+        let stretch = X.trackerRef(.number, ["name": "Stretch", "inputMethod": "toggle"])
+        let kept = (0..<3000).map { i in
+            entry(["date": .string(Self.cal.dayKey(Self.cal.make(2026, 9, 18 - i, 12))), "value": 1], rkey: "s\(i)")
+        }
+        let started = ContinuousClock.now
+        let n = flow.runOfDays(kept, date: Self.today)
+        let meta = flow.cardMeta(stretch, kind: .yesno, entries: kept, date: Self.today)
+        let took = ContinuousClock.now - started
+        #expect(n == 3000)
+        #expect(meta == "3000-day streak")
+        #expect(took < .seconds(1), "took \(took)")
     }
 
     // MARK: - Which occurrence opens (P3.4)
@@ -493,6 +513,16 @@ import Testing
             == AnswerReading(strip: "not today", value: "Not today"))
         #expect(flow.answerReading(garden, kind: .note, answer: AnswerInput(entries: [entry(["note": "Staked tomatoes along the south fence before the rain"])]))
             == AnswerReading(strip: "noted", value: "Staked tomatoes along the s\u{2026}"))
+        // The 28-unit cut splitting a pair (C-60 drops the lead half): the
+        // JS's trimEnd stops at that half, so the space before it stays.
+        let note = { (text: String) in
+            flow.answerReading(garden, kind: .note, answer: AnswerInput(entries: [entry(["note": .string(text)])])).value
+        }
+        let a = { (n: Int) in String(repeating: "a", count: n) }
+        #expect(note(a(25) + " \u{1F345} more") == a(25) + " \u{2026}")
+        #expect(note(a(26) + "\u{1F345} more") == a(26) + "\u{2026}")
+        #expect(note(a(24) + "  \u{1F345} more") == a(24) + " \u{1F345}\u{2026}")
+        #expect(note(a(26) + " b more") == a(26) + "\u{2026}")
         #expect(flow.answerReading(reading, kind: .time, answer: AnswerInput(entries: [entry(["value": 1500, "choice": "Fiction"]), entry(["value": 3960])]))
             == AnswerReading(strip: "1h 31m", value: "1h 31m"))
         #expect(flow.answerReading(mood, kind: .rating, answer: AnswerInput(status: .skipped)) == AnswerReading(strip: "not today", value: "Not today"))

@@ -1556,7 +1556,9 @@ firstWords(text, 28): collapse whitespace, trim; longer than 28 → slice(0, 27)
 ```
 
 Note `fmtReal(weekSum)` in the extra keeps the scale's decimals (`20.0 of 20
-this week`). `slice` counts UTF-16 units (01-model `jsSlice`).
+this week`). `slice` counts UTF-16 units (01-model `jsSlice`). A slice that
+splits a pair drops its lead half (C-60) and is not trimmed: the JS's
+`trimEnd` stops at that half, so a space before it stays.
 
 #### 2.2.8 `sequenceFor(checkin, occurrence, trackers, entriesByTracker, later, day, { order })`
 
@@ -1608,7 +1610,10 @@ sum is no date); a dataset row's cells as `DatasetSchema` reads them (a
 field or cell whose `key` is no string has none); a `fields`, `presets`,
 `milestones` or `vocabulary` that is no list is an empty one, where the JS
 throws or reads its `length`; `fieldsKey` writes an object among a row's
-values with its keys sorted; `clockSession` takes a read occurrence.
+values with its keys sorted; `clockSession` takes a read occurrence;
+`claimedOn` keeps a record whose `rkey` is JSON null when `except` is left
+at its default (the JS's `null === null` skips it; an `OccurrenceRecord`
+holds no null rkey).
 
 ### 2.3 `checkinFlowMerge.js`
 
@@ -3856,7 +3861,7 @@ swift-foundation on Linux).
 | `Util/Checkin/CheckinModel.swift` | `checkin.js` (days, schedules, PRNG, rkeys, records, slots, states) | `CheckinModel`, `NormalizedSchedule`, `CheckinDevice`, `CheckinWindow`, `CheckinPRNG`, `OccurrenceRecord`, `ReadOccurrence`, `CheckinSlot`, `SlotState`, `OccurrenceState`, `CatchUp`, `StartTarget`, `SlotProgress`, `RankedCheckin`, `CheckinOptions` |
 | `Util/Checkin/CheckinQueue.swift` | `checkin.js` queue | `QueueItem`, `QueueProgress`, `QueueStatus` |
 | `Util/Checkin/CheckinStreak.swift` | `checkin.js#streak` | `StreakResult` (and `CheckinModel.streak`, an extension) |
-| `Util/Checkin/CheckinFlow.swift` | `checkinFlow.js` | `CheckinFlow`, `CardKind`, `RatingOption`, `QuickPick`, `WeekSeries`, `AnswerReading`, `AnswerInput`, `SequenceItem`, `FlowAction`, `PrivacySentence`, `StreakWords`, `RowChanges` |
+| `Util/Checkin/CheckinFlow.swift` | `checkinFlow.js` | `CheckinFlow`, `CardKind`, `RatingOption`, `QuickPick`, `WeekSeries`, `AnswerReading`, `AnswerStatus`, `AnswerInput`, `SequenceItem`, `FlowAction`, `PrivacySentence`, `StreakWordsResult`, `SessionRow`, `RowEdit`, `RowChanges`, `FlowContext` |
 | `Util/Checkin/CheckinFlowMerge.swift` | `checkinFlowMerge.js` | `OccurrenceMerge` |
 | `Util/Checkin/CheckinSetup.swift` | `checkinSetup.js` | `CheckinSetup`, `CheckinDraft`, `DraftSlotPatch`, `DaysPhrase`, `CheckinRow`, `TrackerChoice`, `OrderRow`, `DraftErrors`, `PauseState` |
 | `Util/Checkin/Reminders.swift` | `reminders.js` | `Reminders`, `ReminderSchedule`, `ReminderEligibility`, `ReminderRowInput`, `ReminderRow` |
@@ -6372,3 +6377,6 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-24, §3.11 (C-8, unit 2h2): `sequenceFor` and `resolveOccurrence` take a trailing `healthDevice: HealthDeviceState?` with no default, and leave out a tracker `Connections.logsItself(_, device: healthDevice?.trackers[uri])` says fills itself in, where the JS asks `hasConnection`; the paragraph above the block had `FlowContext` carry the entries, and a field there could be left at a default, which C-8's ruling on `logsItself` (no default, 00's Build corrections, K2.10a) rules out. Until K2.10b gives `queueFor` this parameter, the flow takes those trackers out of `queueFor`'s answer, which is the same thing: the queue judges each tracker on its own. `FlowContext` is as listed.
 - 2026-11-24, §2.2 (unit 2h2): said where `CheckinFlow` reads a record more narrowly than the JS, which the section was silent on: an entry's `date`, `startedAt` and `choice` are read where they are strings (a numeric `date` the JS's `weekSum` would sum is no date); a dataset row's cells as `DatasetSchema` reads them (a field or cell whose `key` is no string has none); a `fields`, `presets`, `milestones` or `vocabulary` that is no list is an empty one, where the JS throws (`ms.filter` of a string in `cardMeta`) or reads its `length`; `fieldsKey` writes an object among a row's values with its keys sorted; `clockSession` takes a read occurrence, as its one caller hands it. Each was compared with Node on the rest of the inputs (`js-checkin-flow-*.json`).
 - 2026-11-24, §5.4 (unit 2h2): the row `sessionRows(strength, rows)` did not say what `rows` are; they are a row naming only its exercise (`Squat`) followed by Thursday's session (15 October: Squat and Bench, 5 × 5), which gives the three rows quoted (Node).
+- 2026-11-24, §3.1 (unit 2h2 fixer round 1): the row for `CheckinFlow.swift` named a `StreakWords` type that does not exist (the listing and the code have `StreakWordsResult`) and left out `AnswerStatus`, `SessionRow`, `RowEdit` and `FlowContext`, which the file declares. It lists every public type the file holds.
+- 2026-11-24, §2.2 (unit 2h2 fixer round 1): added to the list of narrower reads that `claimedOn` keeps a record whose `rkey` is JSON null when `except` is left at its default, which the JS skips (`null === null`): `OccurrenceRecord` holds no null rkey, and no writer stores one. Measured with Node.
+- 2026-11-24, §2.2.7 (unit 2h2 fixer round 1): said that `firstWords`' 27-unit slice through a pair drops the lead half (C-60) and is not trimmed after, since the JS's `trimEnd` stops at the lone half and keeps a space before it. The port trimmed after dropping the half and lost that space (`"aaaaaaaaaaaaaaaaaaaaaaaaa \u{1F345} more"` read `aaaaaaaaaaaaaaaaaaaaaaaaa…`, the JS `aaaaaaaaaaaaaaaaaaaaaaaaa \ud83c…`); `CheckinFlowTests.answersInWords` holds the cases.
