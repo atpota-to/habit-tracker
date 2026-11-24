@@ -1243,9 +1243,14 @@ service answers its dark value without a request. Schema `trackerapp`.
 `postgrest-js@2.108.2` `processResponse`): 2xx → `data` = parsed JSON (empty
 body → null; a non-JSON 2xx body → `error = { message: <body> }`), `count` as
 above (only when the request carried `Prefer: count=…` AND the response has a
-`Content-Range` with a `/`; otherwise `count` stays null even with no error).
+`Content-Range` with a `/`; otherwise `count` stays null even with no error;
+`parseInt` has no radix, so `*/0x1F` counts 31 and `0-24/*` gives NaN, which
+the port reads as nil, as `challengeService.js` reads it through `Number.isFinite`).
 Non-2xx → `error` = the parsed JSON body (`{ code, message, details, hint }`),
-`data: null`; a non-JSON error body → `error = { message: <body> }` (no code);
+`data: null`; a body that is JSON JS reads as false (`null`, `false`, `0`, `""`)
+leaves `error` null, so the read answers no rows and no error (the port keeps
+that, and reads any other JSON that is not an object as `{ code: '', message: <body> }`);
+a non-JSON error body → `error = { message: <body> }` (no code);
 two 404 special cases are NOT errors: a 404 whose body is a JSON ARRAY →
 `data: []`, `status: 200`; a 404 with an EMPTY body → `error: null`,
 `data: null`, `status: 204`. A thrown fetch → `error = { message: '<name>: <message>', code: '', details, hint }`,
@@ -1254,6 +1259,12 @@ fetch error (not an abort) or status 520/503: delay `min(1000 * 2^attempt, 30000
 (1 s, 2 s, 4 s), or for a STATUS retry `max(0, parseInt(Retry-After) || 0)`
 seconds when that header is present; header `X-Retry-Count: <n>` on retries.
 Every service checks `error` and maps to its own empty/failed answer.
+A body nested deeper than `TrackerJSON.maxDepth` (00 §3.1; `JSON.parse` has
+no limit) is read without what is past it: a list's rows one at a time,
+each row that would take the list past the limit left out (a 404 list is
+still `data: []`); `maybeSingle` counts those rows (more than one is
+PGRST116, one reads as a body that is not JSON); any other body past it
+reads as one that is not JSON.
 
 **Numbers.** `bigint` columns (`value`, `id`, counts) arrive as JSON numbers;
 `numeric` (`SUM(value)` → `total`) arrives as a JSON number; decode
@@ -1316,6 +1327,8 @@ Backend-only (service role; never from the app): `trackerapp_oauth_sessions`,
 `appView` = `getAppViewUrl()` (default `https://public.api.bsky.app`, user
 override). `plc` = `getPlcDirectoryUrl()` (default `https://plc.directory`).
 Never hardcode either at a call site (CLAUDE.md "Identity").
+A 2xx body nested deeper than `TrackerJSON.maxDepth` (00 §3.1) is a
+`JSONSyntaxError` in the port (read as failed), where `JSON.parse` reads it.
 
 did:web note: the JS takes everything after `did:web:` as the host with no
 `%3A` decoding and no path segments; atproto only allows hostname did:web, so
@@ -2367,9 +2380,14 @@ Its header lists the methods it models; any other needs an answer scripted.
 ### 3.6 AppView (PostgREST)
 
 ```swift
-public enum PostgRESTCount: String, Sendable { case exact }
-public struct PostgRESTQuery: Sendable, Equatable {
+public enum PostgRESTCount: String, Sendable, Hashable { case exact }
+public struct QueryParam: Sendable, Hashable { public var name: String; public var value: String; public init(name:value:) }  // == by code units
+public struct PostgRESTQuery: Sendable, Hashable {                       // == and hash by code units ("é" and "e\u0301" are two queries)
   public let table: String
+  public private(set) var params: [QueryParam]                           // read-only views of what was built
+  public private(set) var count: PostgRESTCount?
+  public private(set) var head: Bool
+  public private(set) var isMaybeSingle: Bool
   public init(_ table: String)
   public func select(_ columns: String = "*", count: PostgRESTCount? = nil, head: Bool = false) -> Self
   public func eq(_ column: String, _ value: String) -> Self
@@ -2386,13 +2404,12 @@ public struct PostgRESTQuery: Sendable, Equatable {
   public func maybeSingle() -> Self
   public var queryString: String { get }                                 // form-encoded, param order as built
   public var method: HTTPMethod { get }                                  // HEAD when head
-  // Storage note: keep the params as `[QueryParam]` (`struct QueryParam: Sendable, Equatable { var name: String; var value: String }`),
-  // NOT `[(String, String)]`: tuples are not Equatable, so `Equatable` would not synthesize. `select`, `order`
+  // Storage note: keep the params as `[QueryParam]`, NOT `[(String, String)]`: tuples are not Equatable. `select`, `order`
   // and `limit` REPLACE their key in place (postgrest-js `searchParams.set`, keeping the key's first position;
   // `order` appends ",col.dir" to the existing value); every filter APPENDS a new pair (`searchParams.append`).
 }
-public struct PostgRESTError: Error, Sendable, Equatable { public var code: String; public var message: String; public var details: String?; public var hint: String? }
-public struct PostgRESTResponse: Sendable {
+// PostgRESTError is Net/XRPCError.swift's (00 §3.5), not declared here.
+public struct PostgRESTResponse: Sendable, Hashable {                   // + public init(data:error:count:status:)
   public var data: JSONValue?      // array, object (maybeSingle), or nil
   public var error: PostgRESTError?
   public var count: Int?
@@ -2400,8 +2417,8 @@ public struct PostgRESTResponse: Sendable {
   public var rows: [JSONObject] { get }   // data as an array of objects, [] otherwise
 }
 public struct AppViewClient: Sendable {
-  public init?(config: AppConfig, transport: any HTTPTransport)          // nil when not configured (supabase === null)
-  public func execute(_ q: PostgRESTQuery) async -> PostgRESTResponse    // never throws; retries GET/HEAD per §2.6
+  public init?(config: AppConfig, transport: any HTTPTransport)          // nil when not configured (supabase === null), or the address is not http(s)
+  public func execute(_ q: PostgRESTQuery) async -> PostgRESTResponse    // never throws; retries GET/HEAD per §2.6; a cancelled task is an abort
 }
 ```
 
@@ -2415,28 +2432,30 @@ public struct HostSettings: Sendable {        // appViewService.js + plcDirector
   public static let defaultPLC = "https://plc.directory"
   public static let appViewKey = "tracker-appview-url"
   public static let plcKey = "tracker-plc-directory-url"
-  public static let appViewProxyHeader = "did:web:api.bsky.app#bsky_appview"
+  public static let appViewProxyHeader = AppViewProxy.header   // "did:web:api.bsky.app#bsky_appview", RepoAgent.swift's one literal
   public init(kv: any KeyValueStore)
   public func appViewURL() -> String
   public func setAppViewURL(_ url: String?)
   public func plcDirectoryURL() -> String
   public func setPLCDirectoryURL(_ url: String?)
-  public func xrpcURL(_ method: String, _ params: QueryItems = []) -> URL      // buildXrpcUrl
-  public func plcURL(did: String, subPath: String = "") -> URL                 // buildPlcDirectoryUrl
+  public func xrpcURL(_ method: String, _ params: QueryItems = []) -> URL?     // buildXrpcUrl; nil unless an http(s) address with a host
+  public func plcURL(did: String, subPath: String = "") -> URL?                // buildPlcDirectoryUrl; the same
 }
 public struct PublicAppView: Sendable {
+  public let hosts: HostSettings
   public init(hosts: HostSettings, transport: any HTTPTransport)
-  public func get(_ method: String, _ params: QueryItems) async throws -> (status: Int, json: JSONValue?)
+  public func get(_ method: String, _ params: QueryItems = []) async throws -> (status: Int, json: JSONValue?)  // json only for 2xx
   public func getProfiles(rawQuery: String) async throws -> (status: Int, json: JSONValue?)  // repeated actors=
+  public static func profilesQuery(actors: [String]) -> String                  // actors=<encodeURIComponent(d)>&…
 }
-public struct DidResolution: Sendable, Equatable { public var did: String; public var pdsEndpoint: String; public var didDoc: JSONObject }
-public struct PdsRecord: Sendable, Equatable { public var did: String; public var pdsEndpoint: String; public var uri: String; public var cid: String?; public var value: JSONObject }
-public struct HTTPStatusError: Error, Sendable, Equatable { public var status: Int?; public var message: String }   // err.status in JS
+public struct DidResolution: Sendable, Hashable { public var did: String; public var pdsEndpoint: String; public var didDoc: JSONObject }
+public struct PdsRecord: Sendable, Hashable { public var did: String; public var pdsEndpoint: String; public var uri: String; public var cid: String?; public var value: JSONObject }
+// HTTPStatusError (err.status in JS) is Net/XRPCError.swift's (00 §3.5), not declared here.
 public actor IdentityResolver {                  // didResolver.js
   public init(hosts: HostSettings, transport: any HTTPTransport)
   public func resolveDidToHandle(_ did: String?) async -> String?          // cached forever, failures cached as nil
   public func resolveHandleToDid(_ handle: String) async throws -> String?
-  public func fetchFromPlcDirectory(_ did: String, subPath: String = "") async throws -> JSONObject
+  public func fetchFromPlcDirectory(_ did: String, subPath: String = "") async throws -> JSONValue   // as it came: /log answers a list
   public func fetchDidDocument(_ did: String) async throws -> JSONObject
   public nonisolated static func extractPdsEndpoint(_ doc: JSONObject?) -> String?
   public func resolvePdsEndpoint(_ handleOrDid: String) async throws -> DidResolution
@@ -3479,3 +3498,9 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-23, §2.2, §3.4 single-flight (unit 3a fixer round 1): a `revalidate()` check in flight is shared only by calls about the token it was sent with, and an ending check clears its place only if it still holds it. A new token's call had been handed the old token's check, which answers what the client stands at and never asks about the new token; and once `completeSignIn` starts afresh, an old check ending would have cleared the new one's place.
 - 2026-11-23, §3.4, §5.2 row 24 (unit 3a fixer round 1): a request with no answer is worded `"The request timed out"` (`URLError(.timedOut)`) or `"fetch failed"` (anything else), where §3.4 said "the transport error's words". `localizedDescription` differs between Linux (`The operation could not be completed. (NSURLErrorDomain error -1001.)`, which `AuthWords.signInErrorWords` reads as the generic sentence) and Apple's English (`The request timed out.`, read as the host not answering), and follows the device's language. Both fixed words read as the host not answering (11 §11.1); "fetch failed" is Node's, which `js-bff-client.json` now records for each such row and the differential compares.
 - 2026-11-23, §3.5 `FakeRepoAgent` (unit 3a fixer round 1): its repo listings go on with the rkeys below the cursor, by their bytes (the reference PDS's `rkey < cursor`, `scripts/preview/socialNet.mjs#listRecords`), where it looked for the record the cursor named and listed nothing when that record had gone, as a drain beside a load can make it. The spaces and the members are listed in the order they were made and keep the exact match.
+- 2026-11-23, §3.7 (unit 3c): `xrpcURL` and `plcURL` answer `URL?`: nil unless the text is an http or https address with a host (`HostSettings.address`). The JS builds the text whatever the override holds and its `fetch` then throws a TypeError (an override of only "/"s reads as "", so the text has no host; a browser reads that against the page, which the app has none of), so `-> URL` could only be had by a force unwrap of the person's data; each reader throws `URLError(.badURL)` for a nil, which reads as no answer. `HTTPStatusError` is not declared here (00 §3.5 puts it in `Net/XRPCError.swift`, where unit 2w wrote it), and `appViewProxyHeader` is `AppViewProxy.header`, the one literal (`Net/BFF/RepoAgent.swift`). `PublicAppView` keeps `hosts` public, gives `get` a default of no parameters, reads the body only for a 2xx status (`json` nil otherwise; every caller reads `res.ok` first) and throws `JSONSyntaxError` for a 2xx body that is not JSON (`res.json()`'s SyntaxError, which the callers hand to `onError`); `profilesQuery(actors:)` is added, the one chunk's query bskyService.js#getProfiles builds, so §5.1's row has a function. `DidResolution` and `PdsRecord` are `Hashable` with public initializers.
+- 2026-11-23, §2.7, §2.8.16, §3.7 (unit 3c): what `IdentityResolver` throws where the JS throws something other than its own `Error`s, so `remoteReadFailure` (05 §2.5.8) reads the same: the transport's own error for a request with no answer and `URLError(.badURL)` for an address that is no URL (both the JS `fetch`'s TypeError), `JSONSyntaxError` for a 2xx body that is not JSON (its SyntaxError), and `URLError(.badServerResponse)` where the JS throws a TypeError reading the answer (a resolveHandle answer of `null`; `resolvePdsEndpoint` for a handle that resolved to no DID, `undefined.startsWith`). The JS's own `Error`s are `HTTPStatusError` with its message, and the status where there is one (C-107), none for "Unsupported DID method" and "No PDS endpoint found". Where the JS hands on a value of another type the port reads none: a `handle` or `did` that is not text is nil, a PDS endpoint that is not text is no PDS, a record's `uri` that is not text gets the fallback address, a `cid` that is not text is nil, a `value` that is not an object is `[:]`, and a fetched document or page that is not a JSON object is `[:]`. `extractPdsEndpoint` answers nil where the JS throws a TypeError reading the document (a `service` that is not a list, a `null` in it before the entry). The handle cache is keyed by the DID's UTF-8 bytes (JS's `Map` tells apart what Swift's `==` calls one). `js-identity.json` (`identity.mjs`) runs the three web modules over a fake `localStorage` and `fetch`; a run of 3,644 scenarios (9,898 calls, 4,200 of them throwing; seed 1000, 40 times the draws) agrees call by call.
+- 2026-11-23, §2.6, §3.6 (unit 3c): `PostgRESTError` is not declared beside `AppViewClient` (00 §3.5 puts it in `Net/XRPCError.swift`, where unit 3a wrote it). `PostgRESTQuery` and `QueryParam` (now public) are `Hashable` and compared by code units, where a synthesized `==` would call a query naming "é" and one naming "e" + U+0301 one request; the query shows `params`, `count`, `head` and `isMaybeSingle` read-only, and `PostgRESTResponse` is `Hashable` with a public initializer. `AppViewClient.init?` is also nil for an address supabase-js refuses (not http or https), where `createClient` throws as the web app loads; a cancelled task is the web's aborted request (never retried, nothing more sent; the web passes no AbortSignal); a wait past `setTimeout`'s 2^31 - 1 ms (a Retry-After of 25 days or more) is not waited, as the web's timer runs at once. §2.6 gains two readings the section left open, each run against postgrest-js 2.108.2: the count is `parseInt` with no radix (`*/0x1F` counts 31, `0-24/*` is NaN, read as nil), and an error body that is JSON JS reads as false (`null`, `false`, `0`, `""`) is no error, while other JSON that is not an object is read as `{ code: '', message: <body> }`. Not in §2.6, said in the code: a second `select` (the web's transform builder, which adds `Prefer: return=representation`) sets `select=` in place and keeps an earlier count or HEAD; a request with no answer is worded "TypeError: fetch failed" (Node's words, as the BFF client has them) or, aborted, "AbortError: This operation was aborted" with postgrest-js's hint, and its `details` is the error itself where the JS has a stack. `js-postgrest.json` (`postgrest.mjs`) runs the installed supabase-js over a fake fetch; a run of 6,449 queries and 6,475 reads (10,592 requests, 2,618 reads retried; seed 1000, 40 times the draws) agrees with it request by request.
+- 2026-11-24, §2.7, §2.8.16, §3.7 (unit 3c fixer round 1): `resolvePdsEndpoint` throws `URLError(.badServerResponse)` where the JS throws a TypeError reading the DID document (`didDoc?.service?.find is not a function` for a `service` that is there and is not a list: text, an object, a number, a boolean; `Cannot read properties of null (reading 'id')` for a `null` entry reached before the PDS's), so `remoteReadFailure` reads it as failed, as the web does. The 3c line above had such a document name no PDS, which threw "No PDS endpoint found" and read as missing. `extractPdsEndpoint` still answers nil for it. `js-identity.json` now lists and draws these documents (`identity.mjs`); a run of 3,646 scenarios (9,897 calls, 4,318 throwing, 449 of them on such a document; seed 1000, 40 times the draws) agrees call by call.
+- 2026-11-24, §3.7 (unit 3c fixer round 1): `fetchFromPlcDirectory` answers `JSONValue`, what the directory sent (`res.json()`), where it answered a `JSONObject` with `[:]` for anything else: the sub-paths it takes a `subPath` for, `/log` and `/log/audit`, answer lists, which came back empty. `fetchDidDocument` reads its answer as an object. `IdentityTests` compares a `plc` step's answer as it came; it had flattened the JS's to an object too, which hid this.
+- 2026-11-24, §2.6, §2.7 (unit 3c fixer round 1; a deliberate difference from the web, added): a body nested deeper than `TrackerJSON.maxDepth` (64, 00 §3.1, which `JSON.parse` does not have). `AppViewClient` read every such body as not JSON, so one row whose `record` (another person's record as the consumer stored it) nested 63 deep made a whole page unreadable (the feed, Discover) where supabase-js 2.108.2 reads every row (run over a fake fetch at depths 63 to 66). Now a list is read row by row (`AppViewClient.rowsWithinDepth`, its own stack): each row that would take the list past the limit is left out unread beyond its brackets and strings, and the rest are read; a 404 list is still `data: []`; `maybeSingle` counts the rows left out (two or more is PGRST116, as on the web; one reads as not JSON, where the web hands on the row); an object past the limit (a 2xx one, or an error's, whose `code` the web reads) reads as not JSON. On the public hosts (§2.7) such a body is a `JSONSyntaxError`, read as failed: a record or a page of the owner's own repo. `AppViewClientTests` holds the cases; a probe of 3,000 random pages (1,369 past the limit, 1,762 rows left out) kept exactly the rows within it.

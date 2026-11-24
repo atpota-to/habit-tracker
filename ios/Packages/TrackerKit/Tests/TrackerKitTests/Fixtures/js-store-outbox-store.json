@@ -1,0 +1,3173 @@
+{
+  "about": "trackerStore.js, bundled with its private names exported. retryable: for each online flag, no error (`error: null`) and an error with each status and code (a missing key is one the JS error lacks), and `retry`, what retryable answered. slices: LIST_SLICE, SINGLETON_SLICE and SUBSTRATE_OF as [key, value] pairs in the objects' order. words: LEAK_REFUSED and NOT_LOADED as pairs too, droppedWords(n) for each `dropped` n, and `toasts`, the first argument of every pushToast the store words itself (a string literal, or a template filled with the constants), in source order. constants: the numbers at the top of the file, PROMPT_MAX and scheduleFlush's debounce (ms).",
+  "retryable": [
+    {
+      "online": true,
+      "error": null,
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null,"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null,"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":null,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":0},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":0,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":0,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":0,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":0,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":0,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":0,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":0,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":0,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":0,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":0,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":200},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":200,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":200,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":200,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":200,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":200,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":200,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":200,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":200,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":200,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":200,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":204},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":204,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":204,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":204,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":204,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":204,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":204,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":204,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":204,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":204,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":204,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":301},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":301,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":301,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":301,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":301,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":301,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":301,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":301,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":301,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":301,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":301,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":399},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":399,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":399,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":399,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":399,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":399,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":399,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":399,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":399,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":399,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":399,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":400},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":400,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":400,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":400,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":400,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":400,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":400,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":400,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":400,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":400,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":400,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":401},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":401,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":401,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":401,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":401,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":401,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":401,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":401,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":401,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":401,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":401,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":403},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":403,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":403,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":403,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":403,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":403,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":403,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":403,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":403,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":403,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":403,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":404},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":404,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":404,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":404,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":404,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":404,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":404,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":404,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":404,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":404,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":404,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":407},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":407,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":407,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":407,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":407,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":407,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":407,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":407,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":407,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":407,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":407,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":408},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":408,"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":408,"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":408,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":408,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":408,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":408,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":408,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":408,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":408,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":408,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":409},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":409,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":409,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":409,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":409,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":409,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":409,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":409,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":409,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":409,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":409,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":410},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":410,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":410,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":410,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":410,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":410,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":410,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":410,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":410,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":410,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":410,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":413},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":413,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":413,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":413,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":413,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":413,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":413,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":413,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":413,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":413,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":413,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":422},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":422,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":422,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":422,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":422,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":422,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":422,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":422,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":422,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":422,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":422,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":428},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":428,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":428,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":428,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":428,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":428,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":428,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":428,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":428,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":428,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":428,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":429},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":429,"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":429,"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":429,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":429,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":429,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":429,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":429,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":429,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":429,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":429,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":430},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":430,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":430,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":430,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":430,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":430,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":430,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":430,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":430,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":430,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":430,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":499},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":499,"code":null},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":499,"code":""},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":499,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":499,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":499,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":499,"code":"RecordNotFound"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":499,"code":"SESSION_EXPIRED"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":499,"code":"InvalidRequest"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":499,"code":"frontend_session_invalid"},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":499,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": false
+    },
+    {
+      "online": true,
+      "error": {"status":500},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":500,"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":500,"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":500,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":500,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":500,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":500,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":500,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":500,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":500,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":500,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501,"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501,"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":501,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502,"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502,"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":502,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503,"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503,"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":503,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504,"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504,"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":504,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599,"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599,"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":599,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600,"code":null},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600,"code":""},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": true,
+      "error": {"status":600,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": null,
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":null,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":0,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":200,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":204,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":301,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":399,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":400,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":401,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":403,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":404,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":407,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":408,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":409,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":410,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":413,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":422,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":428,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":429,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":430,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":499,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":500,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":501,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":502,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":503,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":504,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":599,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600,"code":null},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600,"code":""},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600,"code":"FRONTEND_SESSION_INVALID"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600,"code":"OAUTH_SESSION_MISSING"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600,"code":"VALIDATION_TRANSIENT_ERROR"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600,"code":"RecordNotFound"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600,"code":"SESSION_EXPIRED"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600,"code":"InvalidRequest"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600,"code":"frontend_session_invalid"},
+      "retry": true
+    },
+    {
+      "online": false,
+      "error": {"status":600,"code":"FRONTEND_SESSION_INVALID "},
+      "retry": true
+    }
+  ],
+  "slices": {
+    "list": [
+      ["to.atpota.tracker.folder","folders"],
+      ["to.atpota.tracker.challenge","challenges"],
+      ["to.atpota.tracker.challengeParticipant","participations"],
+      ["to.atpota.tracker.follow","follows"],
+      ["to.atpota.tracker.like","likes"],
+      ["to.atpota.tracker.block","blocks"],
+      ["to.atpota.tracker.dashboard","dashboards"],
+      ["to.atpota.tracker.dashboard.widget","widgets"],
+      ["to.atpota.tracker.checkin","checkinRecords"]
+    ],
+    "singleton": [
+      ["to.atpota.tracker.preferences","preferences"],
+      ["to.atpota.tracker.progress","progress"],
+      ["to.atpota.tracker.referral","referral"],
+      ["to.atpota.tracker.profile","profile"],
+      ["to.atpota.tracker.checkins","checkins"]
+    ],
+    "substrate": [
+      ["to.atpota.tracker.number","number"],
+      ["to.atpota.tracker.time","time"],
+      ["to.atpota.tracker.list","list"],
+      ["to.atpota.tracker.dataset","dataset"],
+      ["to.atpota.tracker.game","game"],
+      ["to.atpota.tracker.project","project"]
+    ]
+  },
+  "words": {
+    "leak": [
+      ["folder","A tracker in a private space can only be in a folder in the same space."],
+      ["widget","Trackers in a private space can’t be added to a dashboard yet."],
+      ["milestone","A project can only link to a private tracker kept in the same space."],
+      ["challenge","Only a tracker kept in the same place as the challenge can join it."],
+      ["like","Likes aren’t available in a private space yet."],
+      ["comment","Replies aren’t available in a private space yet."]
+    ],
+    "notLoaded": [
+      ["preferences","Your settings haven’t loaded yet. Try again in a moment."],
+      ["profile","Your profile hasn’t loaded yet. Try again in a moment."],
+      ["checkins","Your check-ins haven’t loaded yet. Try again in a moment."]
+    ],
+    "dropped": [
+      {"n":1,"words":"A change couldn’t be saved and was reverted."},
+      {"n":2,"words":"2 changes couldn’t be saved and were reverted."},
+      {"n":3,"words":"3 changes couldn’t be saved and were reverted."},
+      {"n":17,"words":"17 changes couldn’t be saved and were reverted."},
+      {"n":100,"words":"100 changes couldn’t be saved and were reverted."}
+    ],
+    "toasts": [
+      "A change that would have made private space data public wasn’t saved.",
+      "Couldn’t queue an offline change.",
+      "Couldn’t queue an offline change.",
+      "This tracker is archived. Unarchive it to log.",
+      "Shared to Bluesky",
+      "Shared to Bluesky",
+      "It logs itself from another app, so there’s nothing to log by hand.",
+      "It logs itself from another app, so there’s nothing to log by hand.",
+      "It logs itself from another app, so there’s nothing to log by hand.",
+      "This clock’s tracker is gone, so its session wasn’t saved.",
+      "This clock’s tracker hasn’t loaded yet. Try again in a moment.",
+      "Unarchive this tracker to save the running session",
+      "This milestone completes automatically from its linked tracker.",
+      "Trackers in a private space can’t be in a check-in.",
+      "You can have up to 32 check-ins."
+    ]
+  },
+  "constants": {
+    "foregroundResyncMinMs": 30000,
+    "flushDebounceMs": 200,
+    "spaceFailLimit": 3,
+    "maxCheckins": 32,
+    "maxCheckinTrackers": 64,
+    "maxOccurrenceEntries": 128,
+    "maxPauses": 64,
+    "checkinNameMax": 64,
+    "promptMax": 120
+  }
+}

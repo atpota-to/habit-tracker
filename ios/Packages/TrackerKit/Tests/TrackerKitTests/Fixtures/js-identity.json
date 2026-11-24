@@ -1,0 +1,1621 @@
+{
+  "about": "src/utils/appViewService.js, plcDirectoryService.js and didResolver.js, run over a fake localStorage and fetch (ios/Tools/trackerkit-data/identity.mjs says what each key holds). A key is absent where the JS has undefined (and, for a result or a stored value, null).",
+  "defaults": {
+    "appView": "https://public.api.bsky.app",
+    "plc": "https://plc.directory",
+    "proxyHeader": "did:web:api.bsky.app#bsky_appview"
+  },
+  "reads": [
+    {
+      "appView": "https://public.api.bsky.app",
+      "plc": "https://plc.directory"
+    },
+    {
+      "stored": "",
+      "appView": "https://public.api.bsky.app",
+      "plc": "https://plc.directory"
+    },
+    {
+      "stored": "https://x.example",
+      "appView": "https://x.example",
+      "plc": "https://x.example"
+    },
+    {
+      "stored": "https://x.example/",
+      "appView": "https://x.example",
+      "plc": "https://x.example"
+    },
+    {
+      "stored": "https://x.example///",
+      "appView": "https://x.example",
+      "plc": "https://x.example"
+    },
+    {
+      "stored": "///",
+      "appView": "",
+      "plc": ""
+    },
+    {
+      "stored": "/",
+      "appView": "",
+      "plc": ""
+    },
+    {
+      "stored": "https://x.example/path//",
+      "appView": "https://x.example/path",
+      "plc": "https://x.example/path"
+    },
+    {
+      "stored": "https://x.example/\n",
+      "appView": "https://x.example/\n",
+      "plc": "https://x.example/\n"
+    },
+    {
+      "stored": " https://x.example/ ",
+      "appView": " https://x.example/ ",
+      "plc": " https://x.example/ "
+    },
+    {
+      "stored": "https://é.example//",
+      "appView": "https://é.example",
+      "plc": "https://é.example"
+    },
+    {
+      "stored": "http://localhost:2583/",
+      "appView": "http://localhost:2583",
+      "plc": "http://localhost:2583"
+    },
+    {
+      "stored": "x",
+      "appView": "x",
+      "plc": "x"
+    },
+    {
+      "stored": "/x/",
+      "appView": "/x",
+      "plc": "/x"
+    }
+  ],
+  "writes": [
+    {
+      "appView": "https://public.api.bsky.app"
+    },
+    {
+      "set": "",
+      "appView": "https://public.api.bsky.app"
+    },
+    {
+      "set": "https://y.example",
+      "stored": "https://y.example",
+      "appView": "https://y.example"
+    },
+    {
+      "set": "https://y.example//",
+      "stored": "https://y.example",
+      "appView": "https://y.example"
+    },
+    {
+      "set": "///",
+      "stored": "",
+      "appView": "https://public.api.bsky.app"
+    },
+    {
+      "set": "/",
+      "stored": "",
+      "appView": "https://public.api.bsky.app"
+    },
+    {
+      "set": "https://y.example/a/",
+      "stored": "https://y.example/a",
+      "appView": "https://y.example/a"
+    },
+    {
+      "set": "https://y.example/\n",
+      "stored": "https://y.example/\n",
+      "appView": "https://y.example/\n"
+    },
+    {
+      "set": "é/",
+      "stored": "é",
+      "appView": "é"
+    },
+    {
+      "before": "https://old.example",
+      "appView": "https://public.api.bsky.app"
+    },
+    {
+      "before": "https://old.example",
+      "set": "",
+      "appView": "https://public.api.bsky.app"
+    },
+    {
+      "before": "https://old.example",
+      "set": "https://y.example",
+      "stored": "https://y.example",
+      "appView": "https://y.example"
+    },
+    {
+      "before": "https://old.example",
+      "set": "https://y.example//",
+      "stored": "https://y.example",
+      "appView": "https://y.example"
+    },
+    {
+      "before": "https://old.example",
+      "set": "///",
+      "stored": "",
+      "appView": "https://public.api.bsky.app"
+    },
+    {
+      "before": "https://old.example",
+      "set": "/",
+      "stored": "",
+      "appView": "https://public.api.bsky.app"
+    },
+    {
+      "before": "https://old.example",
+      "set": "https://y.example/a/",
+      "stored": "https://y.example/a",
+      "appView": "https://y.example/a"
+    },
+    {
+      "before": "https://old.example",
+      "set": "https://y.example/\n",
+      "stored": "https://y.example/\n",
+      "appView": "https://y.example/\n"
+    },
+    {
+      "before": "https://old.example",
+      "set": "é/",
+      "stored": "é",
+      "appView": "é"
+    }
+  ],
+  "xrpc": [
+    {
+      "method": "m",
+      "params": [],
+      "text": "https://public.api.bsky.app/xrpc/m",
+      "href": "https://public.api.bsky.app/xrpc/m"
+    },
+    {
+      "method": "app.bsky.actor.getProfile",
+      "params": [["a",1],["b",null],["d","x y"],["e",false],["f",""],["g",["p","q"]]],
+      "text": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?a=1&d=x+y&e=false&f=&g=p%2Cq",
+      "href": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?a=1&d=x+y&e=false&f=&g=p%2Cq"
+    },
+    {
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["q","mira ok"],["limit",8]],
+      "text": "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?q=mira+ok&limit=8",
+      "href": "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?q=mira+ok&limit=8"
+    },
+    {
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["actor","did:plc:abc"]],
+      "text": "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aabc",
+      "href": "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aabc"
+    },
+    {
+      "method": "app.bsky.graph.getFollows",
+      "params": [["handle","alice.bsky.social"]],
+      "text": "https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?handle=alice.bsky.social",
+      "href": "https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?handle=alice.bsky.social"
+    },
+    {
+      "method": "m",
+      "params": [["q","c++ a&b=c"],["cursor","2026-10-18T19:20:00.123456+00:00"]],
+      "text": "https://public.api.bsky.app/xrpc/m?q=c%2B%2B+a%26b%3Dc&cursor=2026-10-18T19%3A20%3A00.123456%2B00%3A00",
+      "href": "https://public.api.bsky.app/xrpc/m?q=c%2B%2B+a%26b%3Dc&cursor=2026-10-18T19%3A20%3A00.123456%2B00%3A00"
+    },
+    {
+      "method": "app.bsky.actor.getProfile",
+      "params": [["x",null]],
+      "text": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile",
+      "href": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile"
+    },
+    {
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["x",null],["y",0]],
+      "text": "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?y=0",
+      "href": "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?y=0"
+    },
+    {
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["t",true],["n",-5],["z",0]],
+      "text": "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?t=true&n=-5&z=0",
+      "href": "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?t=true&n=-5&z=0"
+    },
+    {
+      "method": "app.bsky.graph.getFollows",
+      "params": [["emoji","😀 é ñ"],["tilde","~!*'()"],["slash","a/b?c#d"]],
+      "text": "https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?emoji=%F0%9F%98%80+%C3%A9+%C3%B1&tilde=%7E%21*%27%28%29&slash=a%2Fb%3Fc%23d",
+      "href": "https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?emoji=%F0%9F%98%80+%C3%A9+%C3%B1&tilde=%7E%21*%27%28%29&slash=a%2Fb%3Fc%23d"
+    },
+    {
+      "method": "m",
+      "params": [["list",[]],["one",["a,b","c"]],["spaced",["a b","+"]]],
+      "text": "https://public.api.bsky.app/xrpc/m?list=&one=a%2Cb%2Cc&spaced=a+b%2C%2B",
+      "href": "https://public.api.bsky.app/xrpc/m?list=&one=a%2Cb%2Cc&spaced=a+b%2C%2B"
+    },
+    {
+      "method": "app.bsky.actor.getProfile",
+      "params": [["",""]],
+      "text": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?=",
+      "href": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?="
+    },
+    {
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["a b","c"],["é","ü"]],
+      "text": "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?a+b=c&%C3%A9=%C3%BC",
+      "href": "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?a+b=c&%C3%A9=%C3%BC"
+    },
+    {
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["actor","did:plc:a"],["limit",100],["cursor",null]],
+      "text": "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aa&limit=100",
+      "href": "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aa&limit=100"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "m",
+      "params": [],
+      "text": "https://appview.test/xrpc/m",
+      "href": "https://appview.test/xrpc/m"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "app.bsky.actor.getProfile",
+      "params": [["a",1],["b",null],["d","x y"],["e",false],["f",""],["g",["p","q"]]],
+      "text": "https://appview.test/xrpc/app.bsky.actor.getProfile?a=1&d=x+y&e=false&f=&g=p%2Cq",
+      "href": "https://appview.test/xrpc/app.bsky.actor.getProfile?a=1&d=x+y&e=false&f=&g=p%2Cq"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["q","mira ok"],["limit",8]],
+      "text": "https://appview.test/xrpc/com.atproto.identity.resolveHandle?q=mira+ok&limit=8",
+      "href": "https://appview.test/xrpc/com.atproto.identity.resolveHandle?q=mira+ok&limit=8"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["actor","did:plc:abc"]],
+      "text": "https://appview.test/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aabc",
+      "href": "https://appview.test/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aabc"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "app.bsky.graph.getFollows",
+      "params": [["handle","alice.bsky.social"]],
+      "text": "https://appview.test/xrpc/app.bsky.graph.getFollows?handle=alice.bsky.social",
+      "href": "https://appview.test/xrpc/app.bsky.graph.getFollows?handle=alice.bsky.social"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "m",
+      "params": [["q","c++ a&b=c"],["cursor","2026-10-18T19:20:00.123456+00:00"]],
+      "text": "https://appview.test/xrpc/m?q=c%2B%2B+a%26b%3Dc&cursor=2026-10-18T19%3A20%3A00.123456%2B00%3A00",
+      "href": "https://appview.test/xrpc/m?q=c%2B%2B+a%26b%3Dc&cursor=2026-10-18T19%3A20%3A00.123456%2B00%3A00"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "app.bsky.actor.getProfile",
+      "params": [["x",null]],
+      "text": "https://appview.test/xrpc/app.bsky.actor.getProfile",
+      "href": "https://appview.test/xrpc/app.bsky.actor.getProfile"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["x",null],["y",0]],
+      "text": "https://appview.test/xrpc/com.atproto.identity.resolveHandle?y=0",
+      "href": "https://appview.test/xrpc/com.atproto.identity.resolveHandle?y=0"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["t",true],["n",-5],["z",0]],
+      "text": "https://appview.test/xrpc/app.bsky.actor.searchActorsTypeahead?t=true&n=-5&z=0",
+      "href": "https://appview.test/xrpc/app.bsky.actor.searchActorsTypeahead?t=true&n=-5&z=0"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "app.bsky.graph.getFollows",
+      "params": [["emoji","😀 é ñ"],["tilde","~!*'()"],["slash","a/b?c#d"]],
+      "text": "https://appview.test/xrpc/app.bsky.graph.getFollows?emoji=%F0%9F%98%80+%C3%A9+%C3%B1&tilde=%7E%21*%27%28%29&slash=a%2Fb%3Fc%23d",
+      "href": "https://appview.test/xrpc/app.bsky.graph.getFollows?emoji=%F0%9F%98%80+%C3%A9+%C3%B1&tilde=%7E%21*%27%28%29&slash=a%2Fb%3Fc%23d"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "m",
+      "params": [["list",[]],["one",["a,b","c"]],["spaced",["a b","+"]]],
+      "text": "https://appview.test/xrpc/m?list=&one=a%2Cb%2Cc&spaced=a+b%2C%2B",
+      "href": "https://appview.test/xrpc/m?list=&one=a%2Cb%2Cc&spaced=a+b%2C%2B"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "app.bsky.actor.getProfile",
+      "params": [["",""]],
+      "text": "https://appview.test/xrpc/app.bsky.actor.getProfile?=",
+      "href": "https://appview.test/xrpc/app.bsky.actor.getProfile?="
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["a b","c"],["é","ü"]],
+      "text": "https://appview.test/xrpc/com.atproto.identity.resolveHandle?a+b=c&%C3%A9=%C3%BC",
+      "href": "https://appview.test/xrpc/com.atproto.identity.resolveHandle?a+b=c&%C3%A9=%C3%BC"
+    },
+    {
+      "stored": "https://appview.test///",
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["actor","did:plc:a"],["limit",100],["cursor",null]],
+      "text": "https://appview.test/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aa&limit=100",
+      "href": "https://appview.test/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aa&limit=100"
+    },
+    {
+      "stored": "///",
+      "method": "m",
+      "params": [],
+      "text": "/xrpc/m"
+    },
+    {
+      "stored": "///",
+      "method": "app.bsky.actor.getProfile",
+      "params": [["a",1],["b",null],["d","x y"],["e",false],["f",""],["g",["p","q"]]],
+      "text": "/xrpc/app.bsky.actor.getProfile?a=1&d=x+y&e=false&f=&g=p%2Cq"
+    },
+    {
+      "stored": "///",
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["q","mira ok"],["limit",8]],
+      "text": "/xrpc/com.atproto.identity.resolveHandle?q=mira+ok&limit=8"
+    },
+    {
+      "stored": "///",
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["actor","did:plc:abc"]],
+      "text": "/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aabc"
+    },
+    {
+      "stored": "///",
+      "method": "app.bsky.graph.getFollows",
+      "params": [["handle","alice.bsky.social"]],
+      "text": "/xrpc/app.bsky.graph.getFollows?handle=alice.bsky.social"
+    },
+    {
+      "stored": "///",
+      "method": "m",
+      "params": [["q","c++ a&b=c"],["cursor","2026-10-18T19:20:00.123456+00:00"]],
+      "text": "/xrpc/m?q=c%2B%2B+a%26b%3Dc&cursor=2026-10-18T19%3A20%3A00.123456%2B00%3A00"
+    },
+    {
+      "stored": "///",
+      "method": "app.bsky.actor.getProfile",
+      "params": [["x",null]],
+      "text": "/xrpc/app.bsky.actor.getProfile"
+    },
+    {
+      "stored": "///",
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["x",null],["y",0]],
+      "text": "/xrpc/com.atproto.identity.resolveHandle?y=0"
+    },
+    {
+      "stored": "///",
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["t",true],["n",-5],["z",0]],
+      "text": "/xrpc/app.bsky.actor.searchActorsTypeahead?t=true&n=-5&z=0"
+    },
+    {
+      "stored": "///",
+      "method": "app.bsky.graph.getFollows",
+      "params": [["emoji","😀 é ñ"],["tilde","~!*'()"],["slash","a/b?c#d"]],
+      "text": "/xrpc/app.bsky.graph.getFollows?emoji=%F0%9F%98%80+%C3%A9+%C3%B1&tilde=%7E%21*%27%28%29&slash=a%2Fb%3Fc%23d"
+    },
+    {
+      "stored": "///",
+      "method": "m",
+      "params": [["list",[]],["one",["a,b","c"]],["spaced",["a b","+"]]],
+      "text": "/xrpc/m?list=&one=a%2Cb%2Cc&spaced=a+b%2C%2B"
+    },
+    {
+      "stored": "///",
+      "method": "app.bsky.actor.getProfile",
+      "params": [["",""]],
+      "text": "/xrpc/app.bsky.actor.getProfile?="
+    },
+    {
+      "stored": "///",
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["a b","c"],["é","ü"]],
+      "text": "/xrpc/com.atproto.identity.resolveHandle?a+b=c&%C3%A9=%C3%BC"
+    },
+    {
+      "stored": "///",
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["actor","did:plc:a"],["limit",100],["cursor",null]],
+      "text": "/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aa&limit=100"
+    },
+    {
+      "stored": "x",
+      "method": "m",
+      "params": [],
+      "text": "x/xrpc/m"
+    },
+    {
+      "stored": "x",
+      "method": "app.bsky.actor.getProfile",
+      "params": [["a",1],["b",null],["d","x y"],["e",false],["f",""],["g",["p","q"]]],
+      "text": "x/xrpc/app.bsky.actor.getProfile?a=1&d=x+y&e=false&f=&g=p%2Cq"
+    },
+    {
+      "stored": "x",
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["q","mira ok"],["limit",8]],
+      "text": "x/xrpc/com.atproto.identity.resolveHandle?q=mira+ok&limit=8"
+    },
+    {
+      "stored": "x",
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["actor","did:plc:abc"]],
+      "text": "x/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aabc"
+    },
+    {
+      "stored": "x",
+      "method": "app.bsky.graph.getFollows",
+      "params": [["handle","alice.bsky.social"]],
+      "text": "x/xrpc/app.bsky.graph.getFollows?handle=alice.bsky.social"
+    },
+    {
+      "stored": "x",
+      "method": "m",
+      "params": [["q","c++ a&b=c"],["cursor","2026-10-18T19:20:00.123456+00:00"]],
+      "text": "x/xrpc/m?q=c%2B%2B+a%26b%3Dc&cursor=2026-10-18T19%3A20%3A00.123456%2B00%3A00"
+    },
+    {
+      "stored": "x",
+      "method": "app.bsky.actor.getProfile",
+      "params": [["x",null]],
+      "text": "x/xrpc/app.bsky.actor.getProfile"
+    },
+    {
+      "stored": "x",
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["x",null],["y",0]],
+      "text": "x/xrpc/com.atproto.identity.resolveHandle?y=0"
+    },
+    {
+      "stored": "x",
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["t",true],["n",-5],["z",0]],
+      "text": "x/xrpc/app.bsky.actor.searchActorsTypeahead?t=true&n=-5&z=0"
+    },
+    {
+      "stored": "x",
+      "method": "app.bsky.graph.getFollows",
+      "params": [["emoji","😀 é ñ"],["tilde","~!*'()"],["slash","a/b?c#d"]],
+      "text": "x/xrpc/app.bsky.graph.getFollows?emoji=%F0%9F%98%80+%C3%A9+%C3%B1&tilde=%7E%21*%27%28%29&slash=a%2Fb%3Fc%23d"
+    },
+    {
+      "stored": "x",
+      "method": "m",
+      "params": [["list",[]],["one",["a,b","c"]],["spaced",["a b","+"]]],
+      "text": "x/xrpc/m?list=&one=a%2Cb%2Cc&spaced=a+b%2C%2B"
+    },
+    {
+      "stored": "x",
+      "method": "app.bsky.actor.getProfile",
+      "params": [["",""]],
+      "text": "x/xrpc/app.bsky.actor.getProfile?="
+    },
+    {
+      "stored": "x",
+      "method": "com.atproto.identity.resolveHandle",
+      "params": [["a b","c"],["é","ü"]],
+      "text": "x/xrpc/com.atproto.identity.resolveHandle?a+b=c&%C3%A9=%C3%BC"
+    },
+    {
+      "stored": "x",
+      "method": "app.bsky.actor.searchActorsTypeahead",
+      "params": [["actor","did:plc:a"],["limit",100],["cursor",null]],
+      "text": "x/xrpc/app.bsky.actor.searchActorsTypeahead?actor=did%3Aplc%3Aa&limit=100"
+    }
+  ],
+  "plc": [
+    {
+      "did": "did:plc:abc",
+      "subPath": "",
+      "text": "https://plc.directory/did%3Aplc%3Aabc",
+      "href": "https://plc.directory/did%3Aplc%3Aabc"
+    },
+    {
+      "did": "did:plc:abc",
+      "subPath": "/log",
+      "text": "https://plc.directory/did%3Aplc%3Aabc/log",
+      "href": "https://plc.directory/did%3Aplc%3Aabc/log"
+    },
+    {
+      "did": "did:plc:abc",
+      "subPath": "log",
+      "text": "https://plc.directory/did%3Aplc%3Aabc/log",
+      "href": "https://plc.directory/did%3Aplc%3Aabc/log"
+    },
+    {
+      "did": "did:plc:abc",
+      "subPath": "//log/audit",
+      "text": "https://plc.directory/did%3Aplc%3Aabc/log/audit",
+      "href": "https://plc.directory/did%3Aplc%3Aabc/log/audit"
+    },
+    {
+      "did": "did:plc:abc",
+      "subPath": "/",
+      "text": "https://plc.directory/did%3Aplc%3Aabc/",
+      "href": "https://plc.directory/did%3Aplc%3Aabc/"
+    },
+    {
+      "did": "did:plc:abc",
+      "subPath": "a b",
+      "text": "https://plc.directory/did%3Aplc%3Aabc/a b",
+      "href": "https://plc.directory/did%3Aplc%3Aabc/a%20b"
+    },
+    {
+      "did": "did:plc:abc",
+      "subPath": "data?x=1",
+      "text": "https://plc.directory/did%3Aplc%3Aabc/data?x=1",
+      "href": "https://plc.directory/did%3Aplc%3Aabc/data?x=1"
+    },
+    {
+      "did": "did:plc:abc!*'()~ +",
+      "subPath": "",
+      "text": "https://plc.directory/did%3Aplc%3Aabc!*'()~%20%2B",
+      "href": "https://plc.directory/did%3Aplc%3Aabc!*'()~%20%2B"
+    },
+    {
+      "did": "did:plc:abc!*'()~ +",
+      "subPath": "/log",
+      "text": "https://plc.directory/did%3Aplc%3Aabc!*'()~%20%2B/log",
+      "href": "https://plc.directory/did%3Aplc%3Aabc!*'()~%20%2B/log"
+    },
+    {
+      "did": "did:web:ex.com",
+      "subPath": "",
+      "text": "https://plc.directory/did%3Aweb%3Aex.com",
+      "href": "https://plc.directory/did%3Aweb%3Aex.com"
+    },
+    {
+      "did": "did:web:ex.com",
+      "subPath": "/log",
+      "text": "https://plc.directory/did%3Aweb%3Aex.com/log",
+      "href": "https://plc.directory/did%3Aweb%3Aex.com/log"
+    },
+    {
+      "did": "",
+      "subPath": "",
+      "text": "https://plc.directory/",
+      "href": "https://plc.directory/"
+    },
+    {
+      "did": "",
+      "subPath": "/log",
+      "text": "https://plc.directory//log",
+      "href": "https://plc.directory//log"
+    },
+    {
+      "did": "did:plc:é",
+      "subPath": "",
+      "text": "https://plc.directory/did%3Aplc%3A%C3%A9",
+      "href": "https://plc.directory/did%3Aplc%3A%C3%A9"
+    },
+    {
+      "did": "did:plc:é",
+      "subPath": "/log",
+      "text": "https://plc.directory/did%3Aplc%3A%C3%A9/log",
+      "href": "https://plc.directory/did%3Aplc%3A%C3%A9/log"
+    },
+    {
+      "did": "did:plc:a/b",
+      "subPath": "",
+      "text": "https://plc.directory/did%3Aplc%3Aa%2Fb",
+      "href": "https://plc.directory/did%3Aplc%3Aa%2Fb"
+    },
+    {
+      "did": "did:plc:a/b",
+      "subPath": "/log",
+      "text": "https://plc.directory/did%3Aplc%3Aa%2Fb/log",
+      "href": "https://plc.directory/did%3Aplc%3Aa%2Fb/log"
+    },
+    {
+      "did": "did:plc:a?b#c",
+      "subPath": "",
+      "text": "https://plc.directory/did%3Aplc%3Aa%3Fb%23c",
+      "href": "https://plc.directory/did%3Aplc%3Aa%3Fb%23c"
+    },
+    {
+      "did": "did:plc:a?b#c",
+      "subPath": "/log",
+      "text": "https://plc.directory/did%3Aplc%3Aa%3Fb%23c/log",
+      "href": "https://plc.directory/did%3Aplc%3Aa%3Fb%23c/log"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:abc",
+      "subPath": "",
+      "text": "https://plc.test/dir/did%3Aplc%3Aabc",
+      "href": "https://plc.test/dir/did%3Aplc%3Aabc"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:abc",
+      "subPath": "/log",
+      "text": "https://plc.test/dir/did%3Aplc%3Aabc/log",
+      "href": "https://plc.test/dir/did%3Aplc%3Aabc/log"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:abc",
+      "subPath": "log",
+      "text": "https://plc.test/dir/did%3Aplc%3Aabc/log",
+      "href": "https://plc.test/dir/did%3Aplc%3Aabc/log"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:abc",
+      "subPath": "//log/audit",
+      "text": "https://plc.test/dir/did%3Aplc%3Aabc/log/audit",
+      "href": "https://plc.test/dir/did%3Aplc%3Aabc/log/audit"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:abc",
+      "subPath": "/",
+      "text": "https://plc.test/dir/did%3Aplc%3Aabc/",
+      "href": "https://plc.test/dir/did%3Aplc%3Aabc/"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:abc",
+      "subPath": "a b",
+      "text": "https://plc.test/dir/did%3Aplc%3Aabc/a b",
+      "href": "https://plc.test/dir/did%3Aplc%3Aabc/a%20b"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:abc",
+      "subPath": "data?x=1",
+      "text": "https://plc.test/dir/did%3Aplc%3Aabc/data?x=1",
+      "href": "https://plc.test/dir/did%3Aplc%3Aabc/data?x=1"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:abc!*'()~ +",
+      "subPath": "",
+      "text": "https://plc.test/dir/did%3Aplc%3Aabc!*'()~%20%2B",
+      "href": "https://plc.test/dir/did%3Aplc%3Aabc!*'()~%20%2B"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:abc!*'()~ +",
+      "subPath": "/log",
+      "text": "https://plc.test/dir/did%3Aplc%3Aabc!*'()~%20%2B/log",
+      "href": "https://plc.test/dir/did%3Aplc%3Aabc!*'()~%20%2B/log"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:web:ex.com",
+      "subPath": "",
+      "text": "https://plc.test/dir/did%3Aweb%3Aex.com",
+      "href": "https://plc.test/dir/did%3Aweb%3Aex.com"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:web:ex.com",
+      "subPath": "/log",
+      "text": "https://plc.test/dir/did%3Aweb%3Aex.com/log",
+      "href": "https://plc.test/dir/did%3Aweb%3Aex.com/log"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "",
+      "subPath": "",
+      "text": "https://plc.test/dir/",
+      "href": "https://plc.test/dir/"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "",
+      "subPath": "/log",
+      "text": "https://plc.test/dir//log",
+      "href": "https://plc.test/dir//log"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:é",
+      "subPath": "",
+      "text": "https://plc.test/dir/did%3Aplc%3A%C3%A9",
+      "href": "https://plc.test/dir/did%3Aplc%3A%C3%A9"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:é",
+      "subPath": "/log",
+      "text": "https://plc.test/dir/did%3Aplc%3A%C3%A9/log",
+      "href": "https://plc.test/dir/did%3Aplc%3A%C3%A9/log"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:a/b",
+      "subPath": "",
+      "text": "https://plc.test/dir/did%3Aplc%3Aa%2Fb",
+      "href": "https://plc.test/dir/did%3Aplc%3Aa%2Fb"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:a/b",
+      "subPath": "/log",
+      "text": "https://plc.test/dir/did%3Aplc%3Aa%2Fb/log",
+      "href": "https://plc.test/dir/did%3Aplc%3Aa%2Fb/log"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:a?b#c",
+      "subPath": "",
+      "text": "https://plc.test/dir/did%3Aplc%3Aa%3Fb%23c",
+      "href": "https://plc.test/dir/did%3Aplc%3Aa%3Fb%23c"
+    },
+    {
+      "stored": "https://plc.test/dir//",
+      "did": "did:plc:a?b#c",
+      "subPath": "/log",
+      "text": "https://plc.test/dir/did%3Aplc%3Aa%3Fb%23c/log",
+      "href": "https://plc.test/dir/did%3Aplc%3Aa%3Fb%23c/log"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:abc",
+      "subPath": "",
+      "text": "/did%3Aplc%3Aabc"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:abc",
+      "subPath": "/log",
+      "text": "/did%3Aplc%3Aabc/log"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:abc",
+      "subPath": "log",
+      "text": "/did%3Aplc%3Aabc/log"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:abc",
+      "subPath": "//log/audit",
+      "text": "/did%3Aplc%3Aabc/log/audit"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:abc",
+      "subPath": "/",
+      "text": "/did%3Aplc%3Aabc/"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:abc",
+      "subPath": "a b",
+      "text": "/did%3Aplc%3Aabc/a b"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:abc",
+      "subPath": "data?x=1",
+      "text": "/did%3Aplc%3Aabc/data?x=1"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:abc!*'()~ +",
+      "subPath": "",
+      "text": "/did%3Aplc%3Aabc!*'()~%20%2B"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:abc!*'()~ +",
+      "subPath": "/log",
+      "text": "/did%3Aplc%3Aabc!*'()~%20%2B/log"
+    },
+    {
+      "stored": "/",
+      "did": "did:web:ex.com",
+      "subPath": "",
+      "text": "/did%3Aweb%3Aex.com"
+    },
+    {
+      "stored": "/",
+      "did": "did:web:ex.com",
+      "subPath": "/log",
+      "text": "/did%3Aweb%3Aex.com/log"
+    },
+    {
+      "stored": "/",
+      "did": "",
+      "subPath": "",
+      "text": "/"
+    },
+    {
+      "stored": "/",
+      "did": "",
+      "subPath": "/log",
+      "text": "//log"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:é",
+      "subPath": "",
+      "text": "/did%3Aplc%3A%C3%A9"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:é",
+      "subPath": "/log",
+      "text": "/did%3Aplc%3A%C3%A9/log"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:a/b",
+      "subPath": "",
+      "text": "/did%3Aplc%3Aa%2Fb"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:a/b",
+      "subPath": "/log",
+      "text": "/did%3Aplc%3Aa%2Fb/log"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:a?b#c",
+      "subPath": "",
+      "text": "/did%3Aplc%3Aa%3Fb%23c"
+    },
+    {
+      "stored": "/",
+      "did": "did:plc:a?b#c",
+      "subPath": "/log",
+      "text": "/did%3Aplc%3Aa%3Fb%23c/log"
+    }
+  ],
+  "extract": [
+    {
+      "doc": {"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]},
+      "result": "https://pds.example"
+    },
+    {
+      "doc": {"service":[{"id":"did:plc:x#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://p"}]},
+      "result": "https://p"
+    },
+    {
+      "doc": {"service":[{"id":"#atproto_pds"}]}
+    },
+    {
+      "doc": {"service":[{"id":"#x","type":"Y"}]}
+    },
+    {
+      "doc": null
+    },
+    {
+      "doc": {}
+    },
+    {
+      "doc": {"service":[]}
+    },
+    {
+      "doc": {"service":null}
+    },
+    {
+      "doc": {"service":[{"id":"#atproto_pds","serviceEndpoint":"https://a"},{"type":"AtprotoPersonalDataServer","serviceEndpoint":"https://b"}]},
+      "result": "https://a"
+    },
+    {
+      "doc": {"service":[{"type":"AtprotoPersonalDataServer","serviceEndpoint":"https://by-type"}]},
+      "result": "https://by-type"
+    },
+    {
+      "doc": {"service":[{"id":"#atproto_pds","serviceEndpoint":""},{"id":"#atproto_pds","serviceEndpoint":"https://second"}]}
+    },
+    {
+      "doc": {"service":[{"id":"#atproto_labeler","type":"AtprotoLabeler","serviceEndpoint":"https://l"},{"id":"#atproto_pds","serviceEndpoint":"https://pds/"}]},
+      "result": "https://pds/"
+    },
+    {
+      "doc": {"service":[5,"x",true,[],{"id":"#atproto_pds","serviceEndpoint":"https://after"}]},
+      "result": "https://after"
+    },
+    {
+      "doc": {"service":[{"id":"#ATPROTO_PDS","serviceEndpoint":"https://case"}]}
+    },
+    {
+      "doc": {"service":[{"id":" #atproto_pds","serviceEndpoint":"https://space"}]}
+    },
+    {
+      "doc": {"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":{"uri":"https://object"}}]},
+      "result": {"uri":"https://object"}
+    },
+    {
+      "doc": {"service":[{"id":"#atproto_pds","serviceEndpoint":["https://list"]}]},
+      "result": ["https://list"]
+    },
+    {
+      "doc": {"service":[{"id":"#atproto_pds","serviceEndpoint":5}]},
+      "result": 5
+    },
+    {
+      "doc": {"service":[{"id":5,"type":null,"serviceEndpoint":"https://typed"}]}
+    },
+    {
+      "doc": {"service":[null,{"id":"#atproto_pds","serviceEndpoint":"https://after-null"}]},
+      "threw": "TypeError"
+    },
+    {
+      "doc": {"service":[{"id":"#atproto_pds","serviceEndpoint":"https://before-null"},null]},
+      "result": "https://before-null"
+    },
+    {
+      "doc": {"service":{}},
+      "threw": "TypeError"
+    },
+    {
+      "doc": {"service":"x"},
+      "threw": "TypeError"
+    },
+    {
+      "doc": {"service":5},
+      "threw": "TypeError"
+    },
+    {
+      "doc": {"service":false},
+      "threw": "TypeError"
+    },
+    {
+      "doc": {"service":true},
+      "threw": "TypeError"
+    },
+    {
+      "doc": {"service":{"0":{"id":"#atproto_pds","serviceEndpoint":"https://object-list"},"length":1}},
+      "threw": "TypeError"
+    },
+    {
+      "doc": []
+    },
+    {
+      "doc": "text"
+    },
+    {
+      "doc": 5
+    }
+  ],
+  "profiles": [
+    {
+      "actors": ["did:plc:a","did:web:ex.com"],
+      "query": "actors=did%3Aplc%3Aa&actors=did%3Aweb%3Aex.com"
+    },
+    {
+      "actors": ["did:plc:abc"],
+      "query": "actors=did%3Aplc%3Aabc"
+    },
+    {
+      "actors": ["did:plc:abc!*'()~ +","did:plc:é","a&b=c"],
+      "query": "actors=did%3Aplc%3Aabc!*'()~%20%2B&actors=did%3Aplc%3A%C3%A9&actors=a%26b%3Dc"
+    },
+    {
+      "actors": [],
+      "query": ""
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "a did:plc document",
+      "steps": [{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}}]
+    },
+    {
+      "name": "a did:web document",
+      "steps": [{"do":"doc","did":"did:web:example.com","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://example.com/.well-known/did.json"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}}]
+    },
+    {
+      "name": "an unsupported DID method",
+      "steps": [{"do":"doc","did":"did:key:z","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}},{"do":"doc","did":"","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: ","failure":"missing"}},{"do":"doc","did":"DID:PLC:alice","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: DID:PLC:alice","failure":"missing"}},{"do":"pds","actor":"did:key:z","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}}]
+    },
+    {
+      "name": "the PLC directory has no such DID",
+      "steps": [{"do":"doc","did":"did:plc:nobody","answers":[{"status":404,"body":"{\"message\":\"DID not registered: did:plc:nobody\"}"}],"requests":["https://plc.directory/did%3Aplc%3Anobody"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 404","failure":"missing"}}]
+    },
+    {
+      "name": "a tombstone",
+      "steps": [{"do":"doc","did":"did:plc:alice","answers":[{"status":410,"body":"{\"message\":\"DID not available: did:plc:alice\"}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 410","failure":"missing"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":410,"body":"{\"message\":\"gone\"}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 410","failure":"missing"}}]
+    },
+    {
+      "name": "the PLC directory fails",
+      "steps": [{"do":"doc","did":"did:plc:alice","answers":[{"status":503,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 503","failure":"failed"}},{"do":"doc","did":"did:plc:alice","answers":[{"throws":true}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}},{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"SyntaxError","message":"Unexpected token '<', \"<html><bod\"... is not valid JSON","failure":"failed"}},{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":""}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"SyntaxError","message":"Unexpected end of JSON input","failure":"failed"}}]
+    },
+    {
+      "name": "a did:web host has no document",
+      "steps": [{"do":"doc","did":"did:web:example.com","answers":[{"status":404,"body":"{\"error\":\"NotFound\"}"}],"requests":["https://example.com/.well-known/did.json"],"threw":{"name":"Error","message":"did:web document fetch failed: HTTP 404","failure":"missing"}},{"do":"doc","did":"did:web:example.com","answers":[{"status":500,"body":""}],"requests":["https://example.com/.well-known/did.json"],"threw":{"name":"Error","message":"did:web document fetch failed: HTTP 500","failure":"failed"}}]
+    },
+    {
+      "name": "a did:web DID whose host is no host",
+      "steps": [{"do":"doc","did":"did:web:exa mple.com","answers":[],"requests":[],"threw":{"name":"TypeError","message":"Failed to parse URL from https://exa mple.com/.well-known/did.json","failure":"failed"}},{"do":"pds","actor":"did:web:exa mple.com","answers":[],"requests":[],"threw":{"name":"TypeError","message":"Failed to parse URL from https://exa mple.com/.well-known/did.json","failure":"failed"}}]
+    },
+    {
+      "name": "the PLC directory with a sub-path",
+      "steps": [{"do":"plc","did":"did:plc:alice","subPath":"/log","answers":[{"status":200,"body":"[{\"type\":\"plc_operation\"}]"}],"requests":["https://plc.directory/did%3Aplc%3Aalice/log"],"result":[{"type":"plc_operation"}]},{"do":"plc","did":"did:plc:alice","subPath":"log/audit","answers":[{"status":200,"body":"[]"}],"requests":["https://plc.directory/did%3Aplc%3Aalice/log/audit"],"result":[]},{"do":"plc","did":"did:plc:alice","subPath":"//data","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice/data"],"result":{"did":"did:plc:alice"}},{"do":"plc","did":"did:plc:alice","subPath":"","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}}]
+    },
+    {
+      "name": "a document that is not an object",
+      "steps": [{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":"[1,2]"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":[1,2]},{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":"null"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":null},{"do":"doc","did":"did:web:example.com","answers":[{"status":200,"body":"\"text\""}],"requests":["https://example.com/.well-known/did.json"],"result":"text"},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"[]"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:alice (did:plc:alice)","failure":"missing"}}]
+    },
+    {
+      "name": "a document with a byte order mark",
+      "steps": [{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":"﻿{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}}]
+    },
+    {
+      "name": "handle.invalid is no handle, and is kept",
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\",\"handle\":\"handle.invalid\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":null},{"do":"handle","did":"did:plc:alice","answers":[],"requests":[],"result":null}]
+    },
+    {
+      "name": "a 404 is kept as no handle",
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":404,"body":"{\"error\":\"NotFound\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":null},{"do":"handle","did":"did:plc:alice","answers":[],"requests":[],"result":null}]
+    },
+    {
+      "name": "no answer is kept as no handle",
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"throws":true}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":null},{"do":"handle","did":"did:plc:alice","answers":[],"requests":[],"result":null},{"do":"handle","did":"did:plc:bob","answers":[{"status":200,"body":"{\"handle\":\"bob.test\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Abob"],"result":"bob.test"}]
+    },
+    {
+      "name": "a handle is kept",
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\",\"handle\":\"alice.test\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":"alice.test"},{"do":"handle","did":"did:plc:alice","answers":[],"requests":[],"result":"alice.test"},{"do":"handle","did":"did:plc:bob","answers":[{"status":400,"body":"{\"error\":\"InvalidRequest\",\"message\":\"Profile not found\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Abob"],"result":null},{"do":"handle","did":"did:plc:bob","answers":[],"requests":[],"result":null},{"do":"handle","did":"did:plc:alice","answers":[],"requests":[],"result":"alice.test"}]
+    },
+    {
+      "name": "a body that is not JSON is kept as no handle",
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":200,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":null},{"do":"handle","did":"did:plc:alice","answers":[],"requests":[],"result":null},{"do":"handle","did":"did:web:example.com","answers":[{"status":200,"body":""}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Aexample.com"],"result":null}]
+    },
+    {
+      "name": "no DID asks nothing and keeps nothing",
+      "steps": [{"do":"handle","answers":[],"requests":[],"result":null},{"do":"handle","did":"","answers":[],"requests":[],"result":null},{"do":"handle","did":"did:plc:alice","answers":[{"status":200,"body":"{\"handle\":\"alice.test\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":"alice.test"}]
+    },
+    {
+      "name": "odd handles",
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":200,"body":"{\"handle\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":null},{"do":"handle","did":"did:plc:bob","answers":[{"status":200,"body":"{}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Abob"],"result":null},{"do":"handle","did":"did:web:example.com","answers":[{"status":200,"body":"null"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Aexample.com"],"result":null},{"do":"handle","did":"did:plc:list","answers":[{"status":200,"body":"[]"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Alist"],"result":null},{"do":"handle","did":"did:plc:num","answers":[{"status":200,"body":"{\"handle\":5}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Anum"],"result":5},{"do":"handle","did":"did:plc:num","answers":[],"requests":[],"result":5},{"do":"handle","did":"did:plc:case","answers":[{"status":200,"body":"{\"handle\":\"HANDLE.INVALID\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Acase"],"result":"HANDLE.INVALID"}]
+    },
+    {
+      "name": "the handle of a DID with odd characters",
+      "steps": [{"do":"handle","did":"did:plc:a b+c","answers":[{"status":200,"body":"{\"handle\":\"odd.test\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aa+b%2Bc"],"result":"odd.test"},{"do":"handle","did":"did:plc:a b+c","answers":[],"requests":[],"result":"odd.test"},{"do":"handle","did":"did:plc:é","answers":[{"status":200,"body":"{\"handle\":\"e.test\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3A%C3%A9"],"result":"e.test"}]
+    },
+    {
+      "name": "the handle from another AppView",
+      "storage": {"appView":"https://appview.test///"},
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":200,"body":"{\"handle\":\"alice.test\"}"}],"requests":["https://appview.test/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":"alice.test"}]
+    },
+    {
+      "name": "an AppView that is no address",
+      "storage": {"appView":"https://bad host"},
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[],"requests":[],"result":null},{"do":"handle","did":"did:plc:alice","answers":[],"requests":[],"result":null},{"do":"did","handle":"alice.test","answers":[],"requests":[],"threw":{"name":"TypeError","message":"Failed to parse URL from https://bad host/xrpc/com.atproto.identity.resolveHandle?handle=alice.test","failure":"failed"}},{"do":"pds","actor":"alice.test","answers":[],"requests":[],"threw":{"name":"TypeError","message":"Failed to parse URL from https://bad host/xrpc/com.atproto.identity.resolveHandle?handle=alice.test","failure":"failed"}}]
+    },
+    {
+      "name": "a handle no one has",
+      "steps": [{"do":"did","handle":"nobody.test","answers":[{"status":400,"body":"{\"error\":\"InvalidRequest\",\"message\":\"Unable to resolve handle\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=nobody.test"],"threw":{"name":"Error","message":"Failed to resolve handle nobody.test: HTTP 400","failure":"missing"}}]
+    },
+    {
+      "name": "a handle resolves",
+      "steps": [{"do":"did","handle":"alice.test","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"result":"did:plc:alice"},{"do":"did","handle":"alice.test","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"result":"did:plc:alice"}]
+    },
+    {
+      "name": "odd resolveHandle answers",
+      "steps": [{"do":"did","handle":"a.test","answers":[{"status":200,"body":"{}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a.test"]},{"do":"did","handle":"a.test","answers":[{"status":200,"body":"{\"did\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a.test"],"result":""},{"do":"did","handle":"a.test","answers":[{"status":200,"body":"{\"did\":5}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a.test"],"result":5},{"do":"did","handle":"a.test","answers":[{"status":200,"body":"null"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a.test"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'did')","failure":"failed"}},{"do":"did","handle":"a.test","answers":[{"status":200,"body":"[]"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a.test"]},{"do":"did","handle":"a.test","answers":[{"status":200,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a.test"],"threw":{"name":"SyntaxError","message":"Unexpected token '<', \"<html><bod\"... is not valid JSON","failure":"failed"}},{"do":"did","handle":"a.test","answers":[{"throws":true}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a.test"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}},{"do":"did","handle":"a.test","answers":[{"status":502,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a.test"],"threw":{"name":"Error","message":"Failed to resolve handle a.test: HTTP 502","failure":"failed"}},{"do":"did","handle":"a.test","answers":[{"status":429,"body":"{}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a.test"],"threw":{"name":"Error","message":"Failed to resolve handle a.test: HTTP 429","failure":"failed"}}]
+    },
+    {
+      "name": "odd handles to resolve",
+      "steps": [{"do":"did","handle":"","answers":[{"status":400,"body":"{\"error\":\"InvalidRequest\",\"message\":\"Unable to resolve handle\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle="],"threw":{"name":"Error","message":"Failed to resolve handle : HTTP 400","failure":"missing"}},{"do":"did","handle":"a b+c","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a+b%2Bc"],"result":"did:plc:alice"},{"do":"did","handle":"ünï.test","answers":[{"status":200,"body":"{\"did\":\"did:plc:bob\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=%C3%BCn%C3%AF.test"],"result":"did:plc:bob"}]
+    },
+    {
+      "name": "a DID to its PDS",
+      "steps": [{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}}},{"do":"pds","actor":"did:web:example.com","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://web-pds.example\"}]}"}],"requests":["https://example.com/.well-known/did.json"],"result":{"did":"did:web:example.com","pdsEndpoint":"https://web-pds.example","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://web-pds.example"}]}}}]
+    },
+    {
+      "name": "a handle to its PDS",
+      "steps": [{"do":"pds","actor":"alice.test","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test","https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}}}]
+    },
+    {
+      "name": "a handle that resolves to no DID",
+      "steps": [{"do":"pds","actor":"alice.test","answers":[{"status":200,"body":"{}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"threw":{"name":"TypeError","message":"Cannot read properties of undefined (reading 'startsWith')","failure":"failed"}},{"do":"pds","actor":"alice.test","answers":[{"status":200,"body":"null"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'did')","failure":"failed"}},{"do":"pds","actor":"alice.test","answers":[{"status":200,"body":"{\"did\":7}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"threw":{"name":"TypeError","message":"did.startsWith is not a function","failure":"failed"}},{"do":"pds","actor":"alice.test","answers":[{"status":200,"body":"{\"did\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"threw":{"name":"Error","message":"Unsupported DID method: ","failure":"missing"}},{"do":"pds","actor":"alice.test","answers":[{"status":200,"body":"{\"did\":\"did:key:z\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}}]
+    },
+    {
+      "name": "a handle no one has, to its PDS",
+      "steps": [{"do":"pds","actor":"nobody.test","answers":[{"status":400,"body":"{\"error\":\"InvalidRequest\",\"message\":\"Unable to resolve handle\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=nobody.test"],"threw":{"name":"Error","message":"Failed to resolve handle nobody.test: HTTP 400","failure":"missing"}}]
+    },
+    {
+      "name": "documents with no PDS",
+      "steps": [{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:alice (did:plc:alice)","failure":"missing"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"id\":\"did:plc:alice\"}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:alice (did:plc:alice)","failure":"missing"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":null}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:alice (did:plc:alice)","failure":"missing"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:alice (did:plc:alice)","failure":"missing"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#x\",\"type\":\"Y\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:alice (did:plc:alice)","failure":"missing"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"\"},{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://second.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:alice (did:plc:alice)","failure":"missing"}},{"do":"pds","actor":"alice.test","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test","https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for alice.test (did:plc:alice)","failure":"missing"}}]
+    },
+    {
+      "name": "documents with a PDS",
+      "steps": [{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"did:plc:alice#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://p\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://p","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"did:plc:alice#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://p"}]}}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"serviceEndpoint\":\"https://by-id.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://by-id.example","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","serviceEndpoint":"https://by-id.example"}]}}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://by-type.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://by-type.example","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"type":"AtprotoPersonalDataServer","serviceEndpoint":"https://by-type.example"}]}}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},5,\"x\",{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://second.example/\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://second.example/","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_labeler","type":"AtprotoLabeler","serviceEndpoint":"https://labeler.example"},5,"x",{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://second.example/"}]}}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"not a url\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"not a url","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"not a url"}]}}}]
+    },
+    {
+      "name": "a record",
+      "steps": [{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{\"uri\":\"at://did:plc:alice/to.atpota.tracker.profile/self\",\"cid\":\"bafyreib2\",\"value\":{\"$type\":\"to.atpota.tracker.profile\",\"displayName\":\"Alice\"}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.profile/self","cid":"bafyreib2","value":{"$type":"to.atpota.tracker.profile","displayName":"Alice"}}}]
+    },
+    {
+      "name": "a record that is not there",
+      "steps": [{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":400,"body":"{\"error\":\"RecordNotFound\",\"message\":\"Could not locate record: at://did:plc:alice/to.atpota.tracker.profile/self\"}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"threw":{"name":"Error","message":"getRecord 400 for did:plc:alice/to.atpota.tracker.profile/self","status":400,"failure":"missing"}}]
+    },
+    {
+      "name": "a record answer without its keys",
+      "steps": [{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.entry","rkey":"3k2abc","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{\"value\":{\"value\":5}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.entry&rkey=3k2abc"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.entry/3k2abc","cid":null,"value":{"value":5}}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.entry","rkey":"3k2abc","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.entry&rkey=3k2abc"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.entry/3k2abc","cid":null,"value":{}}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.entry","rkey":"3k2abc","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{\"uri\":\"\",\"cid\":\"\",\"value\":null}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.entry&rkey=3k2abc"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.entry/3k2abc","cid":null,"value":{}}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.entry","rkey":"3k2abc","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"null"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.entry&rkey=3k2abc"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.entry/3k2abc","cid":null,"value":{}}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.entry","rkey":"3k2abc","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"[]"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.entry&rkey=3k2abc"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.entry/3k2abc","cid":null,"value":{}}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.entry","rkey":"3k2abc","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{\"uri\":\"at://did:plc:other/a.b/c\",\"cid\":\"bafy\",\"value\":{\"a\":[1,{\"b\":null}]}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.entry&rkey=3k2abc"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:other/a.b/c","cid":"bafy","value":{"a":[1,{"b":null}]}}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.entry","rkey":"3k2abc","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{\"cid\":0,\"value\":0}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.entry&rkey=3k2abc"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.entry/3k2abc","cid":null,"value":{}}}]
+    },
+    {
+      "name": "a record by handle",
+      "steps": [{"do":"record","actor":"alice.test","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{\"uri\":\"at://did:plc:alice/to.atpota.tracker.profile/self\",\"cid\":\"bafyreib2\",\"value\":{\"$type\":\"to.atpota.tracker.profile\",\"displayName\":\"Alice\"}}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test","https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.profile/self","cid":"bafyreib2","value":{"$type":"to.atpota.tracker.profile","displayName":"Alice"}}}]
+    },
+    {
+      "name": "a record on a did:web PDS",
+      "steps": [{"do":"record","actor":"did:web:example.com","collection":"to.atpota.tracker.checkin","rkey":"morning-2026-10-18-1","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"},{"status":200,"body":"{\"uri\":\"at://did:web:example.com/to.atpota.tracker.checkin/morning-2026-10-18-1\",\"cid\":\"bafyreib2\",\"value\":{\"$type\":\"to.atpota.tracker.checkin\",\"displayName\":\"Alice\"}}"}],"requests":["https://example.com/.well-known/did.json","http://localhost:2583/xrpc/com.atproto.repo.getRecord?repo=did%3Aweb%3Aexample.com&collection=to.atpota.tracker.checkin&rkey=morning-2026-10-18-1"],"result":{"did":"did:web:example.com","pdsEndpoint":"http://localhost:2583","uri":"at://did:web:example.com/to.atpota.tracker.checkin/morning-2026-10-18-1","cid":"bafyreib2","value":{"$type":"to.atpota.tracker.checkin","displayName":"Alice"}}}]
+    },
+    {
+      "name": "a record whose PDS fails",
+      "steps": [{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":502,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"threw":{"name":"Error","message":"getRecord 502 for did:plc:alice/to.atpota.tracker.profile/self","status":502,"failure":"failed"}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"throws":true}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"threw":{"name":"SyntaxError","message":"Unexpected token '<', \"<html><bod\"... is not valid JSON","failure":"failed"}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"throws":true}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}}]
+    },
+    {
+      "name": "a record with odd parts",
+      "steps": [{"do":"record","actor":"did:plc:a b","collection":"x.y/z","rkey":"k!*()~ +é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:a b\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{\"value\":{}}"}],"requests":["https://plc.directory/did%3Aplc%3Aa%20b","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aa%20b&collection=x.y%2Fz&rkey=k!*()~%20%2B%C3%A9"],"result":{"did":"did:plc:a b","pdsEndpoint":"https://pds.example","uri":"at://did:plc:a b/x.y/z/k!*()~ +é","cid":null,"value":{}}}]
+    },
+    {
+      "name": "a record with a PDS that ends in a slash",
+      "steps": [{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"},{"status":200,"body":"{\"uri\":\"at://did:plc:alice/to.atpota.tracker.profile/self\",\"cid\":\"bafyreib2\",\"value\":{\"$type\":\"to.atpota.tracker.profile\",\"displayName\":\"Alice\"}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example//xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example/","uri":"at://did:plc:alice/to.atpota.tracker.profile/self","cid":"bafyreib2","value":{"$type":"to.atpota.tracker.profile","displayName":"Alice"}}}]
+    },
+    {
+      "name": "a record is resolved again each time",
+      "steps": [{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{\"uri\":\"at://did:plc:alice/to.atpota.tracker.profile/self\",\"cid\":\"bafyreib2\",\"value\":{\"$type\":\"to.atpota.tracker.profile\",\"displayName\":\"Alice\"}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.profile/self","cid":"bafyreib2","value":{"$type":"to.atpota.tracker.profile","displayName":"Alice"}}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://moved.example\"}]}"},{"status":200,"body":"{\"uri\":\"at://did:plc:alice/to.atpota.tracker.profile/self\",\"cid\":\"bafyreib2\",\"value\":{\"$type\":\"to.atpota.tracker.profile\",\"displayName\":\"Alice\"}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://moved.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://moved.example","uri":"at://did:plc:alice/to.atpota.tracker.profile/self","cid":"bafyreib2","value":{"$type":"to.atpota.tracker.profile","displayName":"Alice"}}}]
+    },
+    {
+      "name": "a record off another PLC directory",
+      "storage": {"plc":"https://plc.test/dir//"},
+      "steps": [{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{\"uri\":\"at://did:plc:alice/to.atpota.tracker.profile/self\",\"cid\":\"bafyreib2\",\"value\":{\"$type\":\"to.atpota.tracker.profile\",\"displayName\":\"Alice\"}}"}],"requests":["https://plc.test/dir/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.profile/self","cid":"bafyreib2","value":{"$type":"to.atpota.tracker.profile","displayName":"Alice"}}}]
+    },
+    {
+      "name": "a page of records",
+      "steps": [{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:alice","collection":"to.atpota.tracker.checkin","limit":100,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{\"answered\":2}}],\"cursor\":\"3k1\"}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.checkin&limit=100"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{"answered":2}}],"cursor":"3k1"}},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:alice","collection":"to.atpota.tracker.checkin","cursor":"3k1","limit":100,"answers":[{"status":200,"body":"{\"records\":[]}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.checkin&limit=100&cursor=3k1"],"result":{"records":[]}},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:alice","collection":"to.atpota.tracker.checkins","cursor":"","limit":1,"answers":[{"status":200,"body":"{\"records\":[]}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.checkins&limit=1"],"result":{"records":[]}},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:alice","collection":"to.atpota.tracker.checkin","cursor":"morning-2026-10-18-9","limit":50,"answers":[{"status":200,"body":"{\"records\":[]}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.checkin&limit=50&cursor=morning-2026-10-18-9"],"result":{"records":[]}}]
+    },
+    {
+      "name": "a page with odd parts",
+      "steps": [{"do":"list","pdsEndpoint":"https://pds.example/","did":"did:plc:a b","collection":"a.b","cursor":"c+d:e","limit":0,"answers":[{"status":200,"body":"{\"records\":[]}"}],"requests":["https://pds.example//xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aa+b&collection=a.b&limit=0&cursor=c%2Bd%3Ae"],"result":{"records":[]}}]
+    },
+    {
+      "name": "a page that fails",
+      "steps": [{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:alice","collection":"to.atpota.tracker.checkin","limit":100,"answers":[{"status":400,"body":"{\"error\":\"InvalidRequest\",\"message\":\"Could not find repo: did:plc:alice\"}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.checkin&limit=100"],"threw":{"name":"Error","message":"listRecords 400 for did:plc:alice/to.atpota.tracker.checkin","status":400,"failure":"missing"}},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:alice","collection":"to.atpota.tracker.checkin","limit":100,"answers":[{"status":500,"body":""}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.checkin&limit=100"],"threw":{"name":"Error","message":"listRecords 500 for did:plc:alice/to.atpota.tracker.checkin","status":500,"failure":"failed"}},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:alice","collection":"to.atpota.tracker.checkin","limit":100,"answers":[{"throws":true}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.checkin&limit=100"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:alice","collection":"to.atpota.tracker.checkin","limit":100,"answers":[{"status":200,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.checkin&limit=100"],"threw":{"name":"SyntaxError","message":"Unexpected token '<', \"<html><bod\"... is not valid JSON","failure":"failed"}},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:alice","collection":"to.atpota.tracker.checkin","limit":100,"answers":[{"status":200,"body":"null"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.checkin&limit=100"],"result":null}]
+    },
+    {
+      "name": "documents the JS cannot read",
+      "steps": [{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":\"x\"}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":5}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":false}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":0}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":\"\"}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":true}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{\"0\":{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"},\"length\":1}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'id')","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[5,null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'id')","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},null]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'id')","failure":"failed"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'id')","failure":"failed"}},{"do":"pds","actor":"did:web:example.com","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":\"x\"}"}],"requests":["https://example.com/.well-known/did.json"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"pds","actor":"alice.test","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{}}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test","https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'id')","failure":"failed"}},{"do":"record","actor":"did:web:example.com","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":\"x\"}"}],"requests":["https://example.com/.well-known/did.json"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":\"x\"}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":"x"}}]
+    },
+    {
+      "name": "a document with a null after its PDS",
+      "steps": [{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"},null]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"},null]}}},{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"},null]}"},{"status":200,"body":"{\"uri\":\"at://did:plc:alice/to.atpota.tracker.profile/self\",\"cid\":\"bafyreib2\",\"value\":{\"$type\":\"to.atpota.tracker.profile\",\"displayName\":\"Alice\"}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.profile&rkey=self"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example","uri":"at://did:plc:alice/to.atpota.tracker.profile/self","cid":"bafyreib2","value":{"$type":"to.atpota.tracker.profile","displayName":"Alice"}}}]
+    },
+    {
+      "name": "drawn 1",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"handle","did":"","answers":[],"requests":[],"result":null},{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://other.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[null,{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://other.example"}]}}]
+    },
+    {
+      "name": "drawn 2",
+      "steps": [{"do":"list","pdsEndpoint":"https://pds.example/","did":"did:plc:alice","collection":"app.bsky.feed.post","cursor":"morning-2026-10-18-9","limit":1,"answers":[{"status":200,"body":"{}"}],"requests":["https://pds.example//xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=app.bsky.feed.post&limit=1&cursor=morning-2026-10-18-9"],"result":{}},{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:plc:bob","collection":"to.atpota.tracker.profile","cursor":"","limit":50,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Abob&collection=to.atpota.tracker.profile&limit=50"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}},{"do":"did","handle":"a b+c","answers":[{"status":200,"body":"{}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a+b%2Bc"]},{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:plc:bob","collection":"to.atpota.tracker.profile","cursor":"","limit":50,"answers":[{"status":200,"body":"{}"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Abob&collection=to.atpota.tracker.profile&limit=50"],"result":{}}]
+    },
+    {
+      "name": "drawn 3",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"handle","did":"did:web:pds.example","answers":[{"status":200,"body":"{}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Apds.example"],"result":null},{"do":"record","actor":"","collection":"to.atpota.tracker.profile","rkey":"morning-2026-10-18-1","answers":[{"status":200,"body":"{\"did\":\"did:web:example.com\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=","https://example.com/.well-known/did.json"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'id')","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 4",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"pds","actor":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"result":{"did":"did:plc:é","pdsEndpoint":"https://pds.example","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_labeler","type":"AtprotoLabeler","serviceEndpoint":"https://labeler.example"},{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}}},{"do":"doc","did":"did:plc:alice","answers":[{"status":410,"body":"{}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 410","failure":"missing"}},{"do":"plc","did":"did:plc:alice","subPath":"","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":null}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":null}},{"do":"pds","actor":"","answers":[{"status":200,"body":"{\"did\":\"did:plc:bob\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=","https://plc.directory/did%3Aplc%3Abob"],"threw":{"name":"Error","message":"No PDS endpoint found for  (did:plc:bob)","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 5",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"did","handle":"bob.example","answers":[{"status":200,"body":"{\"did\":\"did:key:z\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=bob.example"],"result":"did:key:z"}]
+    },
+    {
+      "name": "drawn 6",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"doc","did":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://other.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[null,{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://other.example"}]}}]
+    },
+    {
+      "name": "drawn 7",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"record","actor":"did:plc:alice","collection":"app.bsky.feed.post","rkey":"self","answers":[{"status":502,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://plc.test/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 502","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 8",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"plc","did":"did:plc:alice","subPath":"log/audit","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.test/did%3Aplc%3Aalice/log/audit"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[null,{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}},{"do":"handle","answers":[],"requests":[],"result":null},{"do":"plc","did":"did:plc:é","subPath":"//data","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://plc.test/did%3Aplc%3A%C3%A9/data"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer"}]}}]
+    },
+    {
+      "name": "drawn 9",
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":404,"body":"{\"message\":\"nope\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":null},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{\"0\":{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"},\"length\":1}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 10",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"record","actor":"","collection":"to.atpota.tracker.entry","rkey":"a b","answers":[{"throws":true}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle="],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}},{"do":"handle","did":"did:key:z","answers":[{"status":200,"body":"{\"handle\":\"b.example\",\"did\":\"did:plc:bob\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Akey%3Az"],"result":"b.example"},{"do":"record","actor":"","collection":"to.atpota.tracker.entry","rkey":"a b","answers":[{"status":200,"body":"{\"did\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle="],"threw":{"name":"Error","message":"Unsupported DID method: ","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 11",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"pds","actor":"","answers":[{"status":200,"body":"{\"did\":\"did:key:z\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle="],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}},{"do":"handle","answers":[],"requests":[],"result":null},{"do":"record","actor":"","collection":"to.atpota.tracker.checkin","rkey":"3k2abc","answers":[{"status":200,"body":"{\"did\":\"did:plc:bob\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{\"0\":{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"},\"length\":1}}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=","https://plc.test/did%3Aplc%3Abob"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 12",
+      "steps": [{"do":"did","handle":"bob.example","answers":[{"status":299,"body":"5"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=bob.example"]},{"do":"pds","actor":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"result":{"did":"did:plc:é","pdsEndpoint":"https://pds.example/","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example/"}]}}},{"do":"pds","actor":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{\"0\":{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"},\"length\":1}}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 13",
+      "steps": [{"do":"handle","did":"did:plc:bob","answers":[{"status":300,"body":""}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Abob"],"result":null},{"do":"list","pdsEndpoint":"https://pds.example/","did":"did:plc:é","collection":"to.atpota.tracker.profile","cursor":"","limit":100,"answers":[{"status":200,"body":"{}"}],"requests":["https://pds.example//xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.profile&limit=100"],"result":{}}]
+    },
+    {
+      "name": "drawn 14",
+      "steps": [{"do":"did","handle":"did:plc:alice","answers":[{"throws":true}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 15",
+      "steps": [{"do":"did","handle":"alice.test","answers":[{"status":200,"body":"{\"did\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"result":""}]
+    },
+    {
+      "name": "drawn 16",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"did","handle":"a b+c","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=a+b%2Bc"],"result":"did:plc:alice"}]
+    },
+    {
+      "name": "drawn 17",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:web:pds.example","collection":"to.atpota.tracker.profile","cursor":"morning-2026-10-18-9","limit":50,"answers":[{"status":200,"body":"{}"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Aweb%3Apds.example&collection=to.atpota.tracker.profile&limit=50&cursor=morning-2026-10-18-9"],"result":{}},{"do":"handle","did":"did:key:z","answers":[{"status":200,"body":"{\"handle\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Akey%3Az"],"result":null},{"do":"handle","did":"did:web:example.com","answers":[{"status":200,"body":"{\"handle\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Aexample.com"],"result":null},{"do":"handle","did":"did:web:example.com","answers":[],"requests":[],"result":null}]
+    },
+    {
+      "name": "drawn 18",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":200,"body":"{}"}],"requests":["https://appview.test/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":null},{"do":"record","actor":"did:web:example.com","collection":"to.atpota.tracker.checkin","rkey":"3k2abc","answers":[{"status":429,"body":"{}"}],"requests":["https://example.com/.well-known/did.json"],"threw":{"name":"Error","message":"did:web document fetch failed: HTTP 429","failure":"failed"}},{"do":"list","pdsEndpoint":"https://pds.example/","did":"did:plc:alice","collection":"app.bsky.feed.post","cursor":"","limit":1,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["https://pds.example//xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=app.bsky.feed.post&limit=1"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}}]
+    },
+    {
+      "name": "drawn 19",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"plc","did":"did:key:z","subPath":"","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://plc.test/did%3Akey%3Az"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer"}]}}]
+    },
+    {
+      "name": "drawn 20",
+      "steps": [{"do":"list","pdsEndpoint":"https://pds.example/","did":"did:key:z","collection":"to.atpota.tracker.profile","cursor":"","limit":1,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["https://pds.example//xrpc/com.atproto.repo.listRecords?repo=did%3Akey%3Az&collection=to.atpota.tracker.profile&limit=1"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}},{"do":"plc","did":"did:plc:é","subPath":"log/audit","answers":[{"status":404,"body":"{\"message\":\"nope\"}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9/log/audit"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 404","failure":"missing"}},{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer"}]}},{"do":"pds","actor":"did:plc:bob","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{\"0\":{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://other.example\"},\"length\":1}}"}],"requests":["https://plc.directory/did%3Aplc%3Abob"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 21",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"doc","did":"did:key:z","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}},{"do":"did","handle":"did:plc:alice","answers":[{"status":200,"body":"{\"did\":\"\"}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=did%3Aplc%3Aalice"],"result":""},{"do":"doc","did":"did:key:z","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 22",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"record","actor":"did:plc:é","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://plc.test/did%3Aplc%3A%C3%A9"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:é (did:plc:é)","failure":"missing"}},{"do":"pds","actor":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.test/did%3Aplc%3A%C3%A9"],"result":{"did":"did:plc:é","pdsEndpoint":"https://pds.example","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_labeler","type":"AtprotoLabeler","serviceEndpoint":"https://labeler.example"},{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}}},{"do":"doc","did":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://plc.test/did%3Aplc%3A%C3%A9"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[]}}]
+    },
+    {
+      "name": "drawn 23",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"record","actor":"did:plc:é","collection":"to.atpota.tracker.checkin","rkey":"a b","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"did:plc:alice#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"},{"status":200,"body":"{\"value\":{\"value\":3}}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9","https://pds.example//xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.checkin&rkey=a%20b"],"result":{"did":"did:plc:é","pdsEndpoint":"https://pds.example/","uri":"at://did:plc:é/to.atpota.tracker.checkin/a b","cid":null,"value":{"value":3}}}]
+    },
+    {
+      "name": "drawn 24",
+      "steps": [{"do":"plc","did":"did:key:z","subPath":"//data","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{\"0\":{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"},\"length\":1}}"}],"requests":["https://plc.directory/did%3Akey%3Az/data"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":{"0":{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"http://localhost:2583"},"length":1}}},{"do":"record","actor":"did:key:z","collection":"app.bsky.feed.post","rkey":"3k2abc","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}},{"do":"doc","did":"did:plc:alice","answers":[{"status":502,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 502","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 25",
+      "steps": [{"do":"record","actor":"bob.example","collection":"to.atpota.tracker.entry","rkey":"self","answers":[{"status":300,"body":""}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=bob.example"],"threw":{"name":"Error","message":"Failed to resolve handle bob.example: HTTP 300","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 26",
+      "steps": [{"do":"handle","did":"did:plc:bob","answers":[{"status":200,"body":"{\"handle\":\"alice.test\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Abob"],"result":"alice.test"}]
+    },
+    {
+      "name": "drawn 27",
+      "steps": [{"do":"handle","did":"did:web:example.com","answers":[{"status":201,"body":"null"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Aexample.com"],"result":null},{"do":"record","actor":"alice.test","collection":"to.atpota.tracker.entry","rkey":"morning-2026-10-18-1","answers":[{"status":200,"body":"{\"did\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"threw":{"name":"Error","message":"Unsupported DID method: ","failure":"missing"}},{"do":"record","actor":"did:plc:é","collection":"to.atpota.tracker.profile","rkey":"morning-2026-10-18-1","answers":[{"throws":true}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}},{"do":"record","actor":"alice.test","collection":"to.atpota.tracker.entry","rkey":"morning-2026-10-18-1","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"},{"status":300,"body":""}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test","https://plc.directory/did%3Aplc%3Aalice","http://localhost:2583/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.entry&rkey=morning-2026-10-18-1"],"threw":{"name":"Error","message":"getRecord 300 for did:plc:alice/to.atpota.tracker.entry/morning-2026-10-18-1","status":300,"failure":"missing"}}]
+    },
+    {
+      "name": "drawn 28",
+      "steps": [{"do":"plc","did":"did:web:example.com","subPath":"log/audit","answers":[{"status":299,"body":"5"}],"requests":["https://plc.directory/did%3Aweb%3Aexample.com/log/audit"],"result":5}]
+    },
+    {
+      "name": "drawn 29",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"record","actor":"did:key:z","collection":"to.atpota.tracker.checkin","rkey":"a b","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{\"0\":{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"},\"length\":1}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"doc","did":"did:web:pds.example","answers":[{"status":410,"body":"{}"}],"requests":["https://pds.example/.well-known/did.json"],"threw":{"name":"Error","message":"did:web document fetch failed: HTTP 410","failure":"missing"}},{"do":"record","actor":"did:plc:alice","collection":"app.bsky.feed.post","rkey":"a b","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'id')","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 30",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:plc:bob","collection":"to.atpota.tracker.entry","cursor":"3k1","limit":1,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Abob&collection=to.atpota.tracker.entry&limit=1&cursor=3k1"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'id')","failure":"failed"}},{"do":"plc","did":"did:plc:alice","subPath":"//data","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice/data"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[]}},{"do":"doc","did":"did:key:z","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 31",
+      "steps": [{"do":"record","actor":"","collection":"to.atpota.tracker.entry","rkey":"3k2abc","answers":[{"status":200,"body":"{\"did\":\"did:plc:bob\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"did:plc:bob#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"},{"status":200,"body":"{\"value\":{\"value\":3}}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=","https://plc.directory/did%3Aplc%3Abob","https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Abob&collection=to.atpota.tracker.entry&rkey=3k2abc"],"result":{"did":"did:plc:bob","pdsEndpoint":"https://pds.example","uri":"at://did:plc:bob/to.atpota.tracker.entry/3k2abc","cid":null,"value":{"value":3}}},{"do":"doc","did":"did:web:example.com","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://example.com/.well-known/did.json"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[]}},{"do":"doc","did":"did:plc:é","answers":[{"status":200,"body":"{\"id\":\"did:plc:alice\"}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"result":{"id":"did:plc:alice"}},{"do":"doc","did":"did:plc:é","answers":[{"throws":true}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}},{"do":"doc","did":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer"}]}}]
+    },
+    {
+      "name": "drawn 32",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"plc","did":"did:web:example.com","subPath":"/log","answers":[{"status":201,"body":"null"}],"requests":["https://plc.directory/did%3Aweb%3Aexample.com/log"],"result":null},{"do":"list","pdsEndpoint":"https://pds.example/","did":"did:plc:é","collection":"app.bsky.feed.post","cursor":"a b+c","limit":100,"answers":[{"status":200,"body":"{\"records\":[]}"}],"requests":["https://pds.example//xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=app.bsky.feed.post&limit=100&cursor=a+b%2Bc"],"result":{"records":[]}},{"do":"pds","actor":"did:key:z","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}},{"do":"list","pdsEndpoint":"https://other.example","did":"did:plc:é","collection":"to.atpota.tracker.entry","cursor":"3k1","limit":50,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["https://other.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.entry&limit=50&cursor=3k1"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}},{"do":"list","pdsEndpoint":"https://pds.example/","did":"did:plc:é","collection":"app.bsky.feed.post","cursor":"a b+c","limit":100,"answers":[{"status":200,"body":"{}"}],"requests":["https://pds.example//xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=app.bsky.feed.post&limit=100&cursor=a+b%2Bc"],"result":{}}]
+    },
+    {
+      "name": "drawn 33",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"list","pdsEndpoint":"https://other.example","did":"did:plc:alice","collection":"to.atpota.tracker.checkin","cursor":"","limit":100,"answers":[{"status":200,"body":"{}"}],"requests":["https://other.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=to.atpota.tracker.checkin&limit=100"],"result":{}},{"do":"pds","actor":"alice.test","answers":[{"status":200,"body":"{\"did\":\"did:plc:bob\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":null}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=alice.test","https://plc.directory/did%3Aplc%3Abob"],"threw":{"name":"Error","message":"No PDS endpoint found for alice.test (did:plc:bob)","failure":"missing"}},{"do":"did","handle":"a b+c","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=a+b%2Bc"],"result":"did:plc:alice"}]
+    },
+    {
+      "name": "drawn 34",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"doc","did":"did:plc:bob","answers":[{"status":200,"body":"{\"id\":\"did:plc:bob\"}"}],"requests":["https://plc.test/did%3Aplc%3Abob"],"result":{"id":"did:plc:bob"}}]
+    },
+    {
+      "name": "drawn 35",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"record","actor":"","collection":"app.bsky.feed.post","rkey":"3k2abc","answers":[{"status":404,"body":"{\"message\":\"nope\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle="],"threw":{"name":"Error","message":"Failed to resolve handle : HTTP 404","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 36",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"pds","actor":"nobody.test","answers":[{"status":200,"body":"{\"did\":\"did:web:example.com\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"did:web:example.com#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=nobody.test","https://example.com/.well-known/did.json"],"result":{"did":"did:web:example.com","pdsEndpoint":"http://localhost:2583","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[{"id":"did:web:example.com#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"http://localhost:2583"}]}}},{"do":"pds","actor":"did:key:z","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}},{"do":"pds","actor":"did:key:z","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 37",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"handle","answers":[],"requests":[],"result":null},{"do":"pds","actor":"did:key:z","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 38",
+      "steps": [{"do":"pds","actor":"bob.example","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=bob.example","https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for bob.example (did:plc:alice)","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 39",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"record","actor":"","collection":"app.bsky.feed.post","rkey":"self","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=","https://plc.test/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for  (did:plc:alice)","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 40",
+      "steps": [{"do":"pds","actor":"did:key:z","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: did:key:z","failure":"missing"}},{"do":"pds","actor":"did:web:example.com","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":null}"}],"requests":["https://example.com/.well-known/did.json"],"threw":{"name":"Error","message":"No PDS endpoint found for did:web:example.com (did:web:example.com)","failure":"missing"}},{"do":"handle","did":"did:plc:bob","answers":[{"status":200,"body":"{\"handle\":\"b.example\",\"did\":\"did:plc:bob\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Abob"],"result":"b.example"}]
+    },
+    {
+      "name": "drawn 41",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"pds","actor":"nobody.test","answers":[{"status":200,"body":"{\"did\":\"did:web:example.com\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=nobody.test","https://example.com/.well-known/did.json"],"threw":{"name":"Error","message":"No PDS endpoint found for nobody.test (did:web:example.com)","failure":"missing"}},{"do":"plc","did":"did:plc:alice","subPath":"//data","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice/data"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}}]
+    },
+    {
+      "name": "drawn 42",
+      "steps": [{"do":"pds","actor":"did:plc:bob","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Abob"],"result":{"did":"did:plc:bob","pdsEndpoint":"https://pds.example/","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_labeler","type":"AtprotoLabeler","serviceEndpoint":"https://labeler.example"},{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example/"}]}}}]
+    },
+    {
+      "name": "drawn 43",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://other.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://other.example","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_labeler","type":"AtprotoLabeler","serviceEndpoint":"https://labeler.example"},{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://other.example"}]}}},{"do":"did","handle":"a b+c","answers":[{"status":500,"body":""}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=a+b%2Bc"],"threw":{"name":"Error","message":"Failed to resolve handle a b+c: HTTP 500","failure":"failed"}},{"do":"handle","did":"did:key:z","answers":[{"status":200,"body":"{\"handle\":\"b.example\",\"did\":\"did:plc:bob\"}"}],"requests":["https://appview.test/xrpc/app.bsky.actor.getProfile?actor=did%3Akey%3Az"],"result":"b.example"},{"do":"did","handle":"a b+c","answers":[{"status":200,"body":"{}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=a+b%2Bc"]}]
+    },
+    {
+      "name": "drawn 44",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"list","pdsEndpoint":"https://other.example","did":"did:plc:é","collection":"to.atpota.tracker.checkin","cursor":"a b+c","limit":100,"answers":[{"status":200,"body":"{\"records\":[]}"}],"requests":["https://other.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.checkin&limit=100&cursor=a+b%2Bc"],"result":{"records":[]}},{"do":"handle","answers":[],"requests":[],"result":null}]
+    },
+    {
+      "name": "drawn 45",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":200,"body":"{\"handle\":\"handle.invalid\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":null}]
+    },
+    {
+      "name": "drawn 46",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"pds","actor":"nobody.test","answers":[{"status":200,"body":"{\"did\":\"did:plc:bob\"}"},{"status":299,"body":""}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=nobody.test","https://plc.test/did%3Aplc%3Abob"],"threw":{"name":"SyntaxError","message":"Unexpected end of JSON input","failure":"failed"}},{"do":"record","actor":"a b+c","collection":"to.atpota.tracker.entry","rkey":"self","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":null}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a+b%2Bc","https://plc.test/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for a b+c (did:plc:alice)","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 47",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"handle","did":"did:key:z","answers":[{"status":200,"body":"{\"handle\":\"alice.test\"}"}],"requests":["https://appview.test/xrpc/app.bsky.actor.getProfile?actor=did%3Akey%3Az"],"result":"alice.test"}]
+    },
+    {
+      "name": "drawn 48",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"record","actor":"did:web:example.com","collection":"app.bsky.feed.post","rkey":"a b","answers":[{"status":200,"body":"{\"id\":\"did:plc:alice\"}"}],"requests":["https://example.com/.well-known/did.json"],"threw":{"name":"Error","message":"No PDS endpoint found for did:web:example.com (did:web:example.com)","failure":"missing"}},{"do":"pds","actor":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"did:plc:bob#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"}],"requests":["https://plc.test/did%3Aplc%3A%C3%A9"],"result":{"did":"did:plc:é","pdsEndpoint":"http://localhost:2583","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[{"id":"did:plc:bob#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"http://localhost:2583"}]}}},{"do":"record","actor":"did:plc:é","collection":"to.atpota.tracker.profile","rkey":"morning-2026-10-18-1","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://other.example\"}]}"},{"status":200,"body":"{\"uri\":\"at://did:plc:alice/to.atpota.tracker.profile/self\",\"cid\":\"bafy1\",\"value\":{\"displayName\":\"A\"}}"}],"requests":["https://plc.test/did%3Aplc%3A%C3%A9","https://other.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.profile&rkey=morning-2026-10-18-1"],"result":{"did":"did:plc:é","pdsEndpoint":"https://other.example","uri":"at://did:plc:alice/to.atpota.tracker.profile/self","cid":"bafy1","value":{"displayName":"A"}}},{"do":"record","actor":"did:plc:é","collection":"to.atpota.tracker.profile","rkey":"morning-2026-10-18-1","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://plc.test/did%3Aplc%3A%C3%A9"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:é (did:plc:é)","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 49",
+      "steps": [{"do":"record","actor":"did:plc:alice","collection":"app.bsky.feed.post","rkey":"3k2abc","answers":[{"status":502,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 502","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 50",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"did","handle":"did:plc:alice","answers":[{"status":200,"body":"{\"did\":\"did:plc:bob\"}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=did%3Aplc%3Aalice"],"result":"did:plc:bob"}]
+    },
+    {
+      "name": "drawn 51",
+      "steps": [{"do":"record","actor":"a b+c","collection":"to.atpota.tracker.entry","rkey":"a b","answers":[{"status":500,"body":""}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a+b%2Bc"],"threw":{"name":"Error","message":"Failed to resolve handle a b+c: HTTP 500","failure":"failed"}},{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":null}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":null}}]
+    },
+    {
+      "name": "drawn 52",
+      "steps": [{"do":"handle","did":"did:web:example.com","answers":[{"status":200,"body":"{}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Aexample.com"],"result":null},{"do":"doc","did":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_labeler","type":"AtprotoLabeler","serviceEndpoint":"https://labeler.example"},{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"http://localhost:2583"}]}},{"do":"doc","did":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer"}]}}]
+    },
+    {
+      "name": "drawn 53",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"record","actor":"did:plc:alice","collection":"to.atpota.tracker.checkin","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:alice (did:plc:alice)","failure":"missing"}},{"do":"record","actor":"did:plc:bob","collection":"to.atpota.tracker.entry","rkey":"self","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{\"0\":{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"},\"length\":1}}"}],"requests":["https://plc.directory/did%3Aplc%3Abob"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"plc","did":"did:plc:alice","subPath":"","answers":[{"status":300,"body":""}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 300","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 54",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"handle","did":"","answers":[],"requests":[],"result":null},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:é","collection":"to.atpota.tracker.checkin","cursor":"3k1","limit":50,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.checkin&limit=50&cursor=3k1"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}},{"do":"did","handle":"bob.example","answers":[{"status":200,"body":"{\"did\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=bob.example"],"result":""},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:plc:é","collection":"to.atpota.tracker.checkin","cursor":"3k1","limit":50,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.checkin&limit=50&cursor=3k1"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}}]
+    },
+    {
+      "name": "drawn 55",
+      "steps": [{"do":"did","handle":"alice.test","answers":[{"status":200,"body":"{\"did\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"result":""},{"do":"pds","actor":"did:web:example.com","answers":[{"throws":true}],"requests":["https://example.com/.well-known/did.json"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}},{"do":"did","handle":"alice.test","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test"],"result":"did:plc:alice"},{"do":"handle","did":"did:web:pds.example","answers":[{"status":200,"body":"{\"handle\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Apds.example"],"result":null},{"do":"handle","did":"did:web:pds.example","answers":[],"requests":[],"result":null}]
+    },
+    {
+      "name": "drawn 56",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"handle","did":"did:plc:bob","answers":[{"status":200,"body":"{\"handle\":\"b.example\",\"did\":\"did:plc:bob\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Abob"],"result":"b.example"},{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:key:z","collection":"to.atpota.tracker.profile","cursor":"","limit":50,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Akey%3Az&collection=to.atpota.tracker.profile&limit=50"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}},{"do":"doc","did":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[null,{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"http://localhost:2583"}]}}]
+    },
+    {
+      "name": "drawn 57",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:key:z","collection":"to.atpota.tracker.profile","limit":50,"answers":[{"status":200,"body":"{\"records\":[]}"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Akey%3Az&collection=to.atpota.tracker.profile&limit=50"],"result":{"records":[]}}]
+    },
+    {
+      "name": "drawn 58",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":200,"body":"{\"handle\":\"b.example\",\"did\":\"did:plc:bob\"}"}],"requests":["https://appview.test/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":"b.example"},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":null}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:alice (did:plc:alice)","failure":"missing"}},{"do":"handle","did":"did:plc:alice","answers":[],"requests":[],"result":"b.example"}]
+    },
+    {
+      "name": "drawn 59",
+      "steps": [{"do":"pds","actor":"did:plc:é","answers":[{"status":400,"body":"{\"error\":\"InvalidRequest\"}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 400","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 60",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"handle","did":"did:plc:alice","answers":[{"status":200,"body":"{\"handle\":\"b.example\",\"did\":\"did:plc:bob\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aalice"],"result":"b.example"}]
+    },
+    {
+      "name": "drawn 61",
+      "steps": [{"do":"list","pdsEndpoint":"https://pds.example","did":"","collection":"to.atpota.tracker.checkin","cursor":"a b+c","limit":1,"answers":[{"status":200,"body":"{\"records\":[]}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=&collection=to.atpota.tracker.checkin&limit=1&cursor=a+b%2Bc"],"result":{"records":[]}}]
+    },
+    {
+      "name": "drawn 62",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"handle","did":"did:plc:bob","answers":[{"status":200,"body":"{}"}],"requests":["https://appview.test/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Abob"],"result":null},{"do":"list","pdsEndpoint":"https://other.example","did":"did:web:pds.example","collection":"app.bsky.feed.post","limit":100,"answers":[{"status":300,"body":""}],"requests":["https://other.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aweb%3Apds.example&collection=app.bsky.feed.post&limit=100"],"threw":{"name":"Error","message":"listRecords 300 for did:web:pds.example/app.bsky.feed.post","status":300,"failure":"missing"}},{"do":"list","pdsEndpoint":"https://pds.example/","did":"did:key:z","collection":"to.atpota.tracker.entry","cursor":"3k1","limit":1,"answers":[{"status":200,"body":"{}"}],"requests":["https://pds.example//xrpc/com.atproto.repo.listRecords?repo=did%3Akey%3Az&collection=to.atpota.tracker.entry&limit=1&cursor=3k1"],"result":{}},{"do":"plc","did":"did:plc:bob","subPath":"//data","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":null}"}],"requests":["https://plc.directory/did%3Aplc%3Abob/data"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":null}}]
+    },
+    {
+      "name": "drawn 63",
+      "steps": [{"do":"plc","did":"did:plc:é","subPath":"//data","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9/data"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[null,{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"http://localhost:2583"}]}}]
+    },
+    {
+      "name": "drawn 64",
+      "steps": [{"do":"doc","did":"did:plc:bob","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Abob"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer"}]}}]
+    },
+    {
+      "name": "drawn 65",
+      "steps": [{"do":"did","handle":"bob.example","answers":[{"status":200,"body":"{\"did\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=bob.example"],"result":""}]
+    },
+    {
+      "name": "drawn 66",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"pds","actor":"","answers":[{"status":200,"body":"{}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle="],"threw":{"name":"TypeError","message":"Cannot read properties of undefined (reading 'startsWith')","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 67",
+      "steps": [{"do":"doc","did":"did:plc:alice","answers":[{"status":400,"body":"{\"error\":\"InvalidRequest\"}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 400","failure":"missing"}},{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:plc:é","collection":"to.atpota.tracker.profile","cursor":"","limit":100,"answers":[{"status":200,"body":"{\"records\":[]}"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.profile&limit=100"],"result":{"records":[]}},{"do":"doc","did":"did:plc:alice","answers":[{"status":404,"body":"{\"message\":\"nope\"}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"PLC directory lookup failed: HTTP 404","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 68",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"plc","did":"","subPath":"//data","answers":[{"status":200,"body":"{\"id\":\"did:plc:bob\"}"}],"requests":["https://plc.directory//data"],"result":{"id":"did:plc:bob"}}]
+    },
+    {
+      "name": "drawn 69",
+      "steps": [{"do":"pds","actor":"did:plc:é","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3A%C3%A9"],"result":{"did":"did:plc:é","pdsEndpoint":"https://pds.example/","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example/"}]}}},{"do":"handle","did":"did:web:pds.example","answers":[{"status":200,"body":"{\"handle\":\"b.example\",\"did\":\"did:plc:bob\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Apds.example"],"result":"b.example"}]
+    },
+    {
+      "name": "drawn 70",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example/","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example/"}]}}}]
+    },
+    {
+      "name": "drawn 71",
+      "steps": [{"do":"did","handle":"a b+c","answers":[{"status":200,"body":"{\"did\":\"did:key:z\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=a+b%2Bc"],"result":"did:key:z"}]
+    },
+    {
+      "name": "drawn 72",
+      "steps": [{"do":"handle","did":"did:web:example.com","answers":[{"status":200,"body":"{}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Aexample.com"],"result":null},{"do":"doc","did":"","answers":[],"requests":[],"threw":{"name":"Error","message":"Unsupported DID method: ","failure":"missing"}},{"do":"pds","actor":"did:web:pds.example","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example\"}]}"}],"requests":["https://pds.example/.well-known/did.json"],"result":{"did":"did:web:pds.example","pdsEndpoint":"https://pds.example","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_labeler","type":"AtprotoLabeler","serviceEndpoint":"https://labeler.example"},{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example"}]}}}]
+    },
+    {
+      "name": "drawn 73",
+      "steps": [{"do":"record","actor":"","collection":"to.atpota.tracker.profile","rkey":"self","answers":[{"status":200,"body":"{\"did\":\"did:plc:bob\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=","https://plc.directory/did%3Aplc%3Abob"],"threw":{"name":"Error","message":"No PDS endpoint found for  (did:plc:bob)","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 74",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:plc:bob","collection":"to.atpota.tracker.profile","cursor":"3k1","limit":1,"answers":[{"status":200,"body":"<html><body>502 Bad Gateway</body></html>"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Abob&collection=to.atpota.tracker.profile&limit=1&cursor=3k1"],"threw":{"name":"SyntaxError","message":"Unexpected token '<', \"<html><bod\"... is not valid JSON","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 75",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"Cannot read properties of null (reading 'id')","failure":"failed"}},{"do":"did","handle":"nobody.test","answers":[{"status":400,"body":"{\"error\":\"InvalidRequest\"}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=nobody.test"],"threw":{"name":"Error","message":"Failed to resolve handle nobody.test: HTTP 400","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 76",
+      "storage": {"appView":"","plc":""},
+      "steps": [{"do":"handle","answers":[],"requests":[],"result":null},{"do":"record","actor":"did:plc:alice","collection":"app.bsky.feed.post","rkey":"3k2abc","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":{\"0\":{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"},\"length\":1}}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"didDoc?.service?.find is not a function","failure":"failed"}},{"do":"handle","did":"did:web:pds.example","answers":[{"status":200,"body":"{\"handle\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Apds.example"],"result":null},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:key:z","collection":"to.atpota.tracker.profile","cursor":"3k1","limit":100,"answers":[{"status":200,"body":"{\"records\":[]}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Akey%3Az&collection=to.atpota.tracker.profile&limit=100&cursor=3k1"],"result":{"records":[]}}]
+    },
+    {
+      "name": "drawn 77",
+      "steps": [{"do":"did","handle":"did:plc:alice","answers":[{"status":200,"body":"{\"did\":\"\"}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=did%3Aplc%3Aalice"],"result":""},{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:plc:é","collection":"to.atpota.tracker.checkin","cursor":"3k1","limit":50,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.checkin&limit=50&cursor=3k1"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}},{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:plc:é","collection":"to.atpota.tracker.checkin","cursor":"3k1","limit":50,"answers":[{"status":200,"body":"[]"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.checkin&limit=50&cursor=3k1"],"result":[]}]
+    },
+    {
+      "name": "drawn 78",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"handle","did":"did:plc:é","answers":[{"status":200,"body":"{\"handle\":\"b.example\",\"did\":\"did:plc:bob\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3A%C3%A9"],"result":"b.example"},{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:web:pds.example","collection":"to.atpota.tracker.entry","cursor":"morning-2026-10-18-9","limit":100,"answers":[{"throws":true}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Aweb%3Apds.example&collection=to.atpota.tracker.entry&limit=100&cursor=morning-2026-10-18-9"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}},{"do":"handle","did":"did:key:z","answers":[{"throws":true}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Akey%3Az"],"result":null},{"do":"list","pdsEndpoint":"https://pds.example/","did":"did:plc:é","collection":"to.atpota.tracker.profile","cursor":"","limit":1,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["https://pds.example//xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.profile&limit=1"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}}]
+    },
+    {
+      "name": "drawn 79",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"pds","actor":"alice.test","answers":[{"status":200,"body":"{\"did\":\"did:plc:bob\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=alice.test","https://plc.test/did%3Aplc%3Abob"],"threw":{"name":"Error","message":"No PDS endpoint found for alice.test (did:plc:bob)","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 80",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"list","pdsEndpoint":"http://localhost:2583","did":"did:plc:é","collection":"to.atpota.tracker.entry","limit":100,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["http://localhost:2583/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3A%C3%A9&collection=to.atpota.tracker.entry&limit=100"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}}]
+    },
+    {
+      "name": "drawn 81",
+      "steps": [{"do":"pds","actor":"did:web:pds.example","answers":[{"status":200,"body":"{\"id\":\"did:plc:alice\"}"}],"requests":["https://pds.example/.well-known/did.json"],"threw":{"name":"Error","message":"No PDS endpoint found for did:web:pds.example (did:web:pds.example)","failure":"missing"}},{"do":"handle","answers":[],"requests":[],"result":null},{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"did":"did:plc:alice","pdsEndpoint":"https://pds.example/","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_labeler","type":"AtprotoLabeler","serviceEndpoint":"https://labeler.example"},{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example/"}]}}},{"do":"plc","did":"did:plc:alice","subPath":"log/audit","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice/log/audit"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[]}},{"do":"pds","actor":"did:web:pds.example","answers":[{"throws":true}],"requests":["https://pds.example/.well-known/did.json"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}}]
+    },
+    {
+      "name": "drawn 82",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"pds","actor":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":null}"}],"requests":["https://plc.test/did%3Aplc%3Aalice"],"threw":{"name":"Error","message":"No PDS endpoint found for did:plc:alice (did:plc:alice)","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 83",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"plc","did":"did:plc:alice","subPath":"/log","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[null,{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice/log"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[null,{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example/"}]}},{"do":"pds","actor":"did:web:example.com","answers":[{"status":200,"body":"\"text\""}],"requests":["https://example.com/.well-known/did.json"],"threw":{"name":"Error","message":"No PDS endpoint found for did:web:example.com (did:web:example.com)","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 84",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"handle","did":"did:web:pds.example","answers":[{"status":200,"body":"{\"handle\":\"b.example\",\"did\":\"did:plc:bob\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Apds.example"],"result":"b.example"}]
+    },
+    {
+      "name": "drawn 85",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"plc","did":"did:plc:alice","subPath":"//data","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice/data"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"http://localhost:2583"}]}},{"do":"record","actor":"did:plc:bob","collection":"to.atpota.tracker.profile","rkey":"a b","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"did:plc:alice#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://pds.example/\"}]}"},{"status":200,"body":"{\"uri\":\"\",\"cid\":\"\",\"value\":null}"}],"requests":["https://plc.directory/did%3Aplc%3Abob","https://pds.example//xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Abob&collection=to.atpota.tracker.profile&rkey=a%20b"],"result":{"did":"did:plc:bob","pdsEndpoint":"https://pds.example/","uri":"at://did:plc:bob/to.atpota.tracker.profile/a b","cid":null,"value":{}}},{"do":"plc","did":"did:key:z","subPath":"//data","answers":[{"status":200,"body":"{\"id\":\"did:web:example.com\"}"}],"requests":["https://plc.directory/did%3Akey%3Az/data"],"result":{"id":"did:web:example.com"}},{"do":"plc","did":"did:plc:alice","subPath":"//data","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_labeler\",\"type\":\"AtprotoLabeler\",\"serviceEndpoint\":\"https://labeler.example\"},{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"https://other.example\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice/data"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:alice","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_labeler","type":"AtprotoLabeler","serviceEndpoint":"https://labeler.example"},{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://other.example"}]}}]
+    },
+    {
+      "name": "drawn 86",
+      "steps": [{"do":"list","pdsEndpoint":"https://pds.example","did":"did:web:example.com","collection":"app.bsky.feed.post","cursor":"a b+c","limit":100,"answers":[{"status":200,"body":"{\"records\":[{\"uri\":\"at://did:plc:alice/to.atpota.tracker.checkin/3k1\",\"cid\":\"bafy1\",\"value\":{}}],\"cursor\":\"3k1\"}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aweb%3Aexample.com&collection=app.bsky.feed.post&limit=100&cursor=a+b%2Bc"],"result":{"records":[{"uri":"at://did:plc:alice/to.atpota.tracker.checkin/3k1","cid":"bafy1","value":{}}],"cursor":"3k1"}},{"do":"doc","did":"did:plc:alice","answers":[{"throws":true}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"threw":{"name":"TypeError","message":"fetch failed","failure":"failed"}},{"do":"did","handle":"nobody.test","answers":[{"status":500,"body":""}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=nobody.test"],"threw":{"name":"Error","message":"Failed to resolve handle nobody.test: HTTP 500","failure":"failed"}},{"do":"list","pdsEndpoint":"https://pds.example","did":"did:web:example.com","collection":"app.bsky.feed.post","cursor":"a b+c","limit":100,"answers":[{"status":200,"body":"{}"}],"requests":["https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aweb%3Aexample.com&collection=app.bsky.feed.post&limit=100&cursor=a+b%2Bc"],"result":{}}]
+    },
+    {
+      "name": "drawn 87",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"handle","did":"did:key:z","answers":[{"status":200,"body":"{\"handle\":\"alice.test\"}"}],"requests":["https://appview.test/xrpc/app.bsky.actor.getProfile?actor=did%3Akey%3Az"],"result":"alice.test"},{"do":"did","handle":"bob.example","answers":[{"status":200,"body":"{\"did\":\"did:key:z\"}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=bob.example"],"result":"did:key:z"},{"do":"did","handle":"bob.example","answers":[{"status":200,"body":"{\"did\":\"did:plc:alice\"}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=bob.example"],"result":"did:plc:alice"},{"do":"did","handle":"bob.example","answers":[{"status":200,"body":"{\"did\":\"did:plc:bob\"}"}],"requests":["https://appview.test/xrpc/com.atproto.identity.resolveHandle?handle=bob.example"],"result":"did:plc:bob"}]
+    },
+    {
+      "name": "drawn 88",
+      "storage": {"appView":"https://appview.test/"},
+      "steps": [{"do":"pds","actor":"did:plc:bob","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"did:web:example.com#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\",\"serviceEndpoint\":\"http://localhost:2583\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Abob"],"result":{"did":"did:plc:bob","pdsEndpoint":"http://localhost:2583","didDoc":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:web:example.com","alsoKnownAs":["at://alice.test"],"service":[{"id":"did:web:example.com#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"http://localhost:2583"}]}}}]
+    },
+    {
+      "name": "drawn 89",
+      "steps": [{"do":"handle","did":"","answers":[],"requests":[],"result":null},{"do":"pds","actor":"did:web:pds.example","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:web:example.com\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://pds.example/.well-known/did.json"],"threw":{"name":"Error","message":"No PDS endpoint found for did:web:pds.example (did:web:pds.example)","failure":"missing"}},{"do":"doc","did":"did:plc:alice","answers":[{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:bob\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://plc.directory/did%3Aplc%3Aalice"],"result":{"@context":["https://www.w3.org/ns/did/v1"],"id":"did:plc:bob","alsoKnownAs":["at://alice.test"],"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer"}]}},{"do":"record","actor":"","collection":"to.atpota.tracker.entry","rkey":"self","answers":[{"status":200,"body":"{\"did\":\"did:web:example.com\"}"},{"status":200,"body":"{\"@context\":[\"https://www.w3.org/ns/did/v1\"],\"id\":\"did:plc:alice\",\"alsoKnownAs\":[\"at://alice.test\"],\"service\":[{\"id\":\"#atproto_pds\",\"type\":\"AtprotoPersonalDataServer\"}]}"}],"requests":["https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=","https://example.com/.well-known/did.json"],"threw":{"name":"Error","message":"No PDS endpoint found for  (did:web:example.com)","failure":"missing"}}]
+    },
+    {
+      "name": "drawn 90",
+      "storage": {"plc":"https://plc.test"},
+      "steps": [{"do":"handle","did":"did:web:example.com","answers":[{"status":200,"body":"{\"handle\":\"alice.test\"}"}],"requests":["https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aweb%3Aexample.com"],"result":"alice.test"},{"do":"list","pdsEndpoint":"https://other.example","did":"did:plc:bob","collection":"to.atpota.tracker.checkin","cursor":"a b+c","limit":50,"answers":[{"status":300,"body":""}],"requests":["https://other.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Abob&collection=to.atpota.tracker.checkin&limit=50&cursor=a+b%2Bc"],"threw":{"name":"Error","message":"listRecords 300 for did:plc:bob/to.atpota.tracker.checkin","status":300,"failure":"missing"}}]
+    }
+  ]
+}
