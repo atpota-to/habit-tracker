@@ -662,8 +662,11 @@ view code and are tested on Linux:
 - [ ] **2s** (K2.9) 12 §13, the forms: `GoalFormState`,
   `ConnectionEditorState`, `ConnectionFormState`, `TrackerSettingsDraft`,
   `CreateTrackerState`. After 2i2, 2j2 and 2l.
-- [ ] **2t** (K2.9) 12 §13, a game's and a photo's state: `GameMatchState`,
+- [x] **2t** (K2.9) 12 §13, a game's and a photo's state: `GameMatchState`,
   `CricketTurn`, `PhotoViewerState`, `ClockWords`. After 2c.
+  Done 2026-11-24 on Linux: 1793 tests pass with no build warnings; no target
+  repeats a file name and the generated files, its four fixtures among them,
+  are current.
 - [ ] **2t2** (K2.9) 12 §13, the editors: `ProjectStepsEditor`,
   `CategoryListEditor`. After 2g and 2h.
 - [ ] **2u** (K2.9) 12 §13, the list, the board and a chart's sheet:
