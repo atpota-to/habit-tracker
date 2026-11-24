@@ -264,7 +264,8 @@ private struct JSSocialCallsFixture: Decodable {
 
     struct ReportRow: Decodable {
         struct Subject: Decodable { var type: String; var uri: String?; var did: String; var collection: String? }
-        struct Thrown: Decodable { var message: String; var status: Int?; var code: JSONValue? }
+        /// `failure` is `utils/moderation.js#reportFailure(err)` online.
+        struct Thrown: Decodable { var message: String; var status: Int?; var code: JSONValue?; var failure: String }
         var backend: String?
         var token: String?
         var subject: Subject?
@@ -642,6 +643,24 @@ extension SocialServicesTests {
         #expect(unset == XRPCError(status: 503, code: "not_configured", message: "Reporting is not set up here"))
         let lapsed = await failure(.json(401, ["success": false, "authenticated": false]))
         #expect(lapsed == XRPCError(status: 401, code: nil, message: "Report failed (401)"))
+        // 03 §5.12's rows as it writes them: bodies with no `success`, and a
+        // 503 with a code and no `error`, which words its own message.
+        #expect(await failure(.json(429, ["code": "rate_limited", "error": "Too many reports. Try again later."]))
+            == XRPCError(status: 429, code: "rate_limited", message: "Too many reports. Try again later."))
+        let bare = await failure(.json(503, ["code": "not_configured"]))
+        #expect(bare == XRPCError(status: 503, code: "not_configured", message: "Report failed (503)"))
+        #expect(await failure(.json(401, ["authenticated": false])) == XRPCError(status: 401, code: nil, message: "Report failed (401)"))
+        // A `code` that is not text is left out: the JS keeps it, and
+        // `reportFailure`'s `===` never matches it (node: a 400 with
+        // `code: ['not_configured']` reads as 'error', and so does
+        // `['rate_limited']` at 500).
+        let listed = await failure(.json(400, ["success": false, "code": ["not_configured"], "error": "e"]))
+        #expect(listed == XRPCError(status: 400, code: nil, message: "e"))
+        let listedLimit = await failure(.json(500, ["success": false, "code": ["rate_limited"]]))
+        #expect(listedLimit == XRPCError(status: 500, code: nil, message: "Report failed (500)"))
+        for code: JSONValue in [5, true, ["a": 1], ""] {
+            #expect(await failure(.json(503, ["code": code]))?.code == nil, "\(code)")
+        }
         let broken = await failure(.json(500, ["success": false, "error": "Could not save report"]))
         let page = await failure(.text(502, "<html>Bad gateway</html>"))
         #expect(page == XRPCError(status: 502, code: nil, message: "Report failed (502)"))
@@ -653,7 +672,8 @@ extension SocialServicesTests {
 
         let read = { (e: XRPCError?, online: Bool) in Moderation.reportFailure(status: e?.status, code: e?.code, online: online) }
         #expect(read(offline, false) == .offline)
-        #expect(read(none, true) == .unavailable && read(unset, true) == .unavailable)
+        #expect(read(none, true) == .unavailable && read(unset, true) == .unavailable && read(bare, true) == .unavailable)
+        #expect(read(listed, true) == .error && read(listedLimit, true) == .error)
         #expect(read(lapsed, true) == .signedOut)
         #expect(read(limited, true) == .rateLimited)
         #expect(read(broken, true) == .error && read(offline, true) == .error)
@@ -929,8 +949,12 @@ extension SocialServicesTests {
                         "reports[\(n)] requests \(transport.requests.map { "\($0.method) \($0.url) \($0.headers) \($0.bodyText ?? "")" }), JS \(row.requests)")
             if let want = row.thrown {
                 let error = thrown as? XRPCError
-                let same = error.map { $0.status == want.status && Self.sameText($0.code, want.code.map(jsString)) && Self.sameText($0.message, want.message) }
+                // A `code` that is not text is left out (the JS keeps it; no
+                // reader of it can tell, as the failure word shows).
+                let same = error.map { $0.status == want.status && Self.sameText($0.code, want.code?.stringValue) && Self.sameText($0.message, want.message) }
                 wrong.check(same, true, "reports[\(n)] threw \(String(describing: thrown)), JS \(want)")
+                let failure = Moderation.reportFailure(status: error?.status, code: error?.code)
+                wrong.check(failure.rawValue, want.failure, "reports[\(n)] reads as \(failure), JS \(want.failure)")
             } else {
                 // `return data.report`: an object, or what no caller reads.
                 let text = { (object: JSONObject?) in object.flatMap { try? TrackerJSON.encode(.object($0)) } }
@@ -938,6 +962,8 @@ extension SocialServicesTests {
             }
         }
         #expect(js.reports.count >= 60 && js.reports.contains { $0.thrown?.status == nil && $0.requests.count == 1 })
+        // Codes that are not text, among them lists whose String() spells a known one.
+        #expect(js.reports.contains { $0.thrown?.code?.arrayValue != nil && $0.thrown?.failure == "error" })
         wrong.report("submitReport")
     }
 

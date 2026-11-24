@@ -345,6 +345,44 @@ extension BskyFriendsServiceTests {
         #expect(profiles["did:plc:x"] == nil)
     }
 
+    /// Two are equal when they list the same DIDs, told apart by code
+    /// unit, in the same order, with equal profiles.
+    @Test func orderedProfilesCompareByCodeUnitAndOrder() {
+        let composed = "did:plc:caf\u{E9}", decomposed = "did:plc:cafe\u{301}"
+        func profiles(_ dids: [String], handle: String = "h.test") -> OrderedProfiles {
+            var out = OrderedProfiles()
+            for did in dids { out.set(BskyProfile(did: "did:plc:x", handle: handle), for: did) }
+            return out
+        }
+        #expect(profiles(["did:plc:a", "did:plc:b"]) == profiles(["did:plc:a", "did:plc:b"]))
+        #expect(profiles(["did:plc:a", "did:plc:b"]) != profiles(["did:plc:b", "did:plc:a"]))
+        #expect(profiles(["did:plc:a"]) != profiles(["did:plc:a"], handle: "other.test"))
+        #expect(profiles([composed]) != profiles([decomposed]))
+        #expect(profiles([composed])[decomposed] == nil && profiles([composed])[composed] != nil)
+        #expect(OrderedProfiles() == OrderedProfiles())
+    }
+
+    /// As JSON a profile is the profile object itself, read as
+    /// `getProfiles` reads one. Bluesky leaves `displayName`, `avatar` and
+    /// `description` out for an account that has none: each reads as "",
+    /// not a `keyNotFound` (00 §6.4 pitfall 5), and so does one that is not
+    /// text. Only a profile with no text `did` is refused.
+    @Test func aProfileLackingANameOrABioDecodes() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(BskyProfile.self, from: Data(json.utf8)) }
+        #expect(try decode(#"{"did":"did:plc:a","handle":"a.test","displayName":"A"}"#)
+            == BskyProfile(did: "did:plc:a", handle: "a.test", displayName: "A"))
+        #expect(try decode(#"{"did":"did:plc:a"}"#) == BskyProfile(did: "did:plc:a", handle: ""))
+        let real = #"{"did":"did:plc:a","handle":"a.test","avatar":"https://cdn.example/a.jpg","description":"Hi","labels":[],"#
+            + #""createdAt":"2024-01-01T00:00:00.000Z","followersCount":3}"#
+        #expect(try decode(real) == BskyProfile(did: "did:plc:a", handle: "a.test", avatar: "https://cdn.example/a.jpg", description: "Hi"))
+        #expect(try decode(#"{"did":"did:plc:a","handle":5,"displayName":null,"avatar":true}"#) == BskyProfile(did: "did:plc:a", handle: ""))
+        for refused in [#"{"handle":"a.test"}"#, #"{"did":5}"#, #"{"did":null}"#, "[]", "null"] {
+            #expect(throws: DecodingError.self, "\(refused)") { try decode(refused) }
+        }
+        let profile = BskyProfile(did: "did:plc:a", handle: "a.test", displayName: "A", avatar: "x", description: "bio")
+        #expect(try JSONDecoder().decode(BskyProfile.self, from: JSONEncoder().encode(profile)) == profile)
+    }
+
     // MARK: loadBskyFollows
 
     /// 03 §5.9: pages of 100 with a cursor ask 100 and then 100, and stop

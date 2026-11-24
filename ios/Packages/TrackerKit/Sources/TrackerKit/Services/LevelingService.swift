@@ -32,6 +32,21 @@ public struct UserLevel: Sendable, Equatable, Codable {
         self.xp = xp
         self.equippedBadge = equippedBadge
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case did, handle, xp, equippedBadge
+    }
+
+    /// Decodes a level under the keys it encodes to, a missing `handle`,
+    /// `xp` or `equippedBadge` read as the memberwise defaults: none, 0 and
+    /// "" (00 §6.4 pitfall 5). `did` must be there.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(did: try container.decode(String.self, forKey: .did),
+                  handle: try container.decodeIfPresent(String.self, forKey: .handle),
+                  xp: try container.decodeIfPresent(Int.self, forKey: .xp) ?? 0,
+                  equippedBadge: try container.decodeIfPresent(String.self, forKey: .equippedBadge) ?? "")
+    }
 }
 
 public struct LevelingService: Sendable {
@@ -126,7 +141,7 @@ public struct LevelingService: Sendable {
             return []
         }
         return rows.compactMap { row in
-            guard let level = Self.toLevel(value: row), Self.xpFigure(row.objectValue?["xp"]) > 0 else { return nil }
+            guard let level = Self.toLevel(value: row), jsNumberOrZero(row.objectValue?["xp"]) > 0 else { return nil }
             return level
         }
     }
@@ -140,7 +155,7 @@ public struct LevelingService: Sendable {
         guard let row else { return nil }
         let handle = row["handle"]?.stringValue
         return UserLevel(did: row["did"]?.stringValue ?? "", handle: handle?.isEmpty == false ? handle : nil,
-                         xp: jsInt(saturating: xpFigure(row["xp"])), equippedBadge: row["equipped_badge"]?.stringValue ?? "")
+                         xp: jsInt(saturating: jsNumberOrZero(row["xp"])), equippedBadge: row["equipped_badge"]?.stringValue ?? "")
     }
 
     /// `toLevel` of an answer's `data` as the JS has it: `if (!row) return
@@ -149,11 +164,5 @@ public struct LevelingService: Sendable {
     static func toLevel(value: JSONValue?) -> UserLevel? {
         guard jsTruthy(value) else { return nil }
         return toLevel(value?.objectValue ?? [:])
-    }
-
-    /// `Number(xp) || 0`: NaN is 0.
-    static func xpFigure(_ xp: JSONValue?) -> Double {
-        let figure = jsNumber(xp)
-        return figure.isNaN ? 0 : figure
     }
 }

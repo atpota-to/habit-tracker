@@ -100,6 +100,22 @@ public struct BskyProfile: Sendable, Equatable, Codable {
         self.init(did: did, handle: row["handle"]?.stringValue ?? "", displayName: row["displayName"]?.stringValue ?? "",
                   avatar: row["avatar"]?.stringValue ?? "", description: row["description"]?.stringValue ?? "")
     }
+
+    /// Decodes the profile object itself, as `getProfiles` reads one
+    /// (`init(did:row:)`): Bluesky leaves `displayName`, `avatar` and
+    /// `description` out for an account that has none, and each reads as
+    /// "", as does one that is not text (00 §6.4 pitfall 5).
+    ///
+    /// - Throws: `DecodingError.dataCorrupted` for a profile whose `did` is
+    ///   missing or not text.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let row = try container.decode(JSONObject.self)
+        guard let did = row["did"]?.stringValue else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "A profile has no did.")
+        }
+        self.init(did: did, row: row)
+    }
 }
 
 /// `getProfiles`' answer, the JS `Map` of DID to profile: the DIDs in the
@@ -108,30 +124,35 @@ public struct BskyProfile: Sendable, Equatable, Codable {
 /// does.
 ///
 /// DIDs are told apart by their code units, as the `Map`'s keys are, not by
-/// Swift's canonical equivalence; so there is no `[String: BskyProfile]`
-/// here (03 §3.8 had `byDid`; Build corrections): look a DID up with the
-/// subscript.
+/// Swift's canonical equivalence (a `JSStringMap`); so there is no
+/// `[String: BskyProfile]` here (03 §3.8 had `byDid`; Build corrections):
+/// look a DID up with the subscript. Two are equal when they list the same
+/// DIDs, by code unit, in the same order, with equal profiles.
 public struct OrderedProfiles: Sendable, Equatable {
-    public private(set) var order: [String] = []
-    private var byUnits: [[UInt8]: BskyProfile] = [:]
+    private var map = JSStringMap<BskyProfile>()
 
     public init() {}
 
+    /// The DIDs, in the order they were first set.
+    public var order: [String] { map.keys }
+
     public subscript(did: String) -> BskyProfile? {
-        byUnits[Array(did.utf8)]
+        map[did]
     }
 
     /// The profiles in `order`.
-    public var profiles: [BskyProfile] {
-        order.compactMap { self[$0] }
-    }
+    public var profiles: [BskyProfile] { map.values }
 
-    public var count: Int { order.count }
-    public var isEmpty: Bool { order.isEmpty }
+    public var count: Int { map.count }
+    public var isEmpty: Bool { map.count == 0 }
 
     /// `Map#set(did, profile)`.
     public mutating func set(_ profile: BskyProfile, for did: String) {
-        if byUnits.updateValue(profile, forKey: Array(did.utf8)) == nil { order.append(did) }
+        map.set(did, profile)
+    }
+
+    public static func == (a: OrderedProfiles, b: OrderedProfiles) -> Bool {
+        a.order.elementsEqual(b.order, by: JSText.utf8Equal) && a.profiles == b.profiles
     }
 }
 
@@ -227,17 +248,4 @@ public struct BskyService: Sendable {
             out.set(BskyProfile(did: did, row: row), for: did)
         }
     }
-}
-
-/// `[...new Set(values.filter(Boolean))]` over texts: nil and "" left out,
-/// each text once, in the order it first came. Texts are told apart by
-/// their code units, as a JS `Set` tells them, not by Swift's canonical
-/// equivalence.
-func jsUniqueTexts(_ values: some Sequence<String?>) -> [String] {
-    var seen = Set<[UInt8]>()
-    var out: [String] = []
-    for case let value? in values where !value.isEmpty && seen.insert(Array(value.utf8)).inserted {
-        out.append(value)
-    }
-    return out
 }

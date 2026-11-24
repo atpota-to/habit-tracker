@@ -26,7 +26,7 @@ import Foundation
 public actor UserLevelCache {
     /// DID → its level, or nil for one known to have none. Keyed by the
     /// DID's code units, as the JS `Map` is.
-    private var levels: [[UInt8]: UserLevel?] = [:]
+    private var levels = JSStringMap<UserLevel?>()
 
     public init() {}
 
@@ -34,14 +34,14 @@ public actor UserLevelCache {
     /// (`LevelingService.loadLevels`). Only the DIDs in `levels` are set: a
     /// DID with no row stays unknown, and is read when it is asked for.
     public func prime(_ levels: [String: UserLevel]) {
-        for (did, level) in levels { self.levels[Array(did.utf8)] = .some(level) }
+        for (did, level) in levels { self.levels.set(did, .some(level)) }
     }
 
     /// What is kept for `did`: `.none` when it is unknown (never read, or
     /// its read failed), `.some(nil)` when it is known to have no level.
     /// An empty `did` is always unknown (`!!did && cache.has(did)`).
     public func cached(_ did: String) -> UserLevel?? {
-        guard !did.isEmpty, let kept = levels[Array(did.utf8)] else { return .none }
+        guard !did.isEmpty, let kept = levels[did] else { return .none }
         return .some(kept)
     }
 
@@ -59,7 +59,7 @@ public actor UserLevelCache {
             onError?(error)
             return nil
         }
-        levels[Array(did.utf8)] = .some(level)
+        levels.set(did, level)
         return level
     }
 }

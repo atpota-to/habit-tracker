@@ -54,6 +54,23 @@ extension SocialServicesTests {
         #expect(LevelingService.toLevel(value: ["did": "d", "xp": 3]) == UserLevel(did: "d", xp: 3))
     }
 
+    /// As JSON a level is its four fields under their own names. One with
+    /// no `handle`, `xp` or `equippedBadge` reads them as the memberwise
+    /// defaults, not a `keyNotFound` (00 §6.4 pitfall 5); only `did` must
+    /// be there.
+    @Test func aLevelDecodesWithoutItsOptionalKeys() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(UserLevel.self, from: Data(json.utf8)) }
+        #expect(try decode(#"{"did":"did:plc:a","xp":5}"#) == UserLevel(did: "did:plc:a", xp: 5))
+        #expect(try decode(#"{"did":"did:plc:a"}"#) == UserLevel(did: "did:plc:a", xp: 0))
+        #expect(try decode(#"{"did":"did:plc:a","handle":null,"xp":7,"equippedBadge":null}"#) == UserLevel(did: "did:plc:a", xp: 7))
+        #expect(try decode(#"{"did":"did:plc:a","handle":"a.test","equippedBadge":"sprout"}"#)
+            == UserLevel(did: "did:plc:a", handle: "a.test", xp: 0, equippedBadge: "sprout"))
+        #expect(throws: DecodingError.self) { try decode(#"{"xp":5}"#) }
+        let level = UserLevel(did: "did:plc:a", handle: "a.test", xp: 340, equippedBadge: "sprout")
+        #expect(try JSONDecoder().decode(UserLevel.self, from: JSONEncoder().encode(level)) == level)
+        #expect(try JSONDecoder().decode(UserLevel.self, from: JSONEncoder().encode(UserLevel(did: "d", xp: 1))) == UserLevel(did: "d", xp: 1))
+    }
+
     // MARK: loadLevel (03 §5.12)
 
     /// A 500 answers nil and is heard once; no row answers nil and is not

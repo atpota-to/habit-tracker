@@ -127,7 +127,7 @@ public struct ReferralService: Sendable {
     /// (`Number(referrals) || 0`, cut toward zero to a whole number.)
     public func loadReferralCount(_ did: String?) async -> Int {
         guard let response = await countRead(did), response.error == nil else { return 0 }
-        return jsInt(saturating: Self.figure(response.data?.objectValue?["referrals"]))
+        return jsInt(saturating: jsNumberOrZero(response.data?.objectValue?["referrals"]))
     }
 
     /// referralService.js#readReferralCount: the same count, telling
@@ -138,7 +138,7 @@ public struct ReferralService: Sendable {
     /// never printed as 0.
     public func readReferralCount(_ did: String?) async -> Int? {
         guard let response = await countRead(did), response.error == nil else { return nil }
-        return jsInt(saturating: max(0, Self.figure(response.data?.objectValue?["referrals"])))
+        return jsInt(saturating: max(0, jsNumberOrZero(response.data?.objectValue?["referrals"])))
     }
 
     /// referralService.js#loadReferralStats: `loadReferralCount`'s count and
@@ -169,7 +169,7 @@ public struct ReferralService: Sendable {
         guard let rows = response.data?.arrayValue, !rows.contains(.null) else { return [] }
         return rows.compactMap { row -> (did: String, handle: String?, referrals: Int)? in
             let object = row.objectValue
-            let referrals = Self.figure(object?["referrals"])
+            let referrals = jsNumberOrZero(object?["referrals"])
             guard referrals > 0 else { return nil }
             let handle = object?["handle"]?.stringValue
             return (did: object?["referrer_did"]?.stringValue ?? "", handle: handle?.isEmpty == false ? handle : nil,
@@ -182,12 +182,6 @@ public struct ReferralService: Sendable {
     private func countRead(_ did: String?) async -> PostgRESTResponse? {
         guard let db, let did, !did.isEmpty else { return nil }
         return await db.execute(PostgRESTQuery(Self.referralsView).select("referrals").eq("referrer_did", did).maybeSingle())
-    }
-
-    /// `Number(x) || 0`: NaN is 0.
-    static func figure(_ value: JSONValue?) -> Double {
-        let number = jsNumber(value)
-        return number.isNaN ? 0 : number
     }
 
     // MARK: The invite link

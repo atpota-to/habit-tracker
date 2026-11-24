@@ -107,9 +107,13 @@ public struct ReportService: Sendable {
     ///   - no answer (offline, a timeout): no status and no code, worded as
     ///     the BFF client words it ("fetch failed");
     ///   - an answer that is not 2xx, or whose `success` is `false`: its
-    ///     status, its `code` when truthy, and its `error` when truthy
-    ///     (as `String(error)`), else "Report failed (<status>)". A body
-    ///     that is not JSON reads as `{}`;
+    ///     status, its `code` when it is text and not empty, and its
+    ///     `error` when truthy (as `String(error)`), else "Report failed
+    ///     (<status>)". A body that is not JSON reads as `{}`. A `code`
+    ///     that is not text is left out: the JS keeps it as it is, and
+    ///     `reportFailure`'s `===` never matches it, so the sheet reads it
+    ///     as it reads none (a list's `String()` could spell
+    ///     `not_configured`);
     ///   - a 2xx whose body is JSON's `null`: no status and no code, with
     ///     the words of the JS's TypeError (`data.report` of `null`).
     @discardableResult
@@ -136,8 +140,8 @@ public struct ReportService: Sendable {
         let answer = data.objectValue
         guard response.ok, answer?["success"] != .bool(false) else {
             let error = answer?["error"]
-            let code = answer?["code"]
-            throw XRPCError(status: response.status, code: jsTruthy(code) ? jsString(code) : nil,
+            let code = answer?["code"]?.stringValue
+            throw XRPCError(status: response.status, code: code?.isEmpty == false ? code : nil,
                             message: jsTruthy(error) ? jsString(error) : "Report failed (\(response.status))")
         }
         // `return data.report`, which throws for `null` alone.

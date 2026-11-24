@@ -29,8 +29,9 @@
 //     reports         submitReport({ sessionToken: token }, subject, reason, details): `backend` the
 //                     build's VITE_BACKEND_URL (absent: none), `token`, `subject` and `details` absent
 //                     for undefined; `requests` `[{ method, url, headers, body }]`; `result` (absent for
-//                     undefined) or `thrown` `{ message, status, code }` (each absent when the error
-//                     had none; `code` as the JS set it)
+//                     undefined) or `thrown` `{ message, status, code, failure }` (the first three
+//                     absent when the error had none; `code` as the JS set it; `failure` what
+//                     utils/moderation.js#reportFailure reads the error as, online)
 //     supportInfo     fetchSupportInfo({ sessionToken: token }): `backend` (absent: none), `token`
 //                     absent for undefined; `requests` `[{ method, url, headers }]`; `result`
 //                     `{ ok, supporter, stripeConfigured }` with `supporter` as the JS handed it on
@@ -146,7 +147,9 @@ async function services(fail) {
     for (const o of ORIGINS) links[o] = await bundle(REFERRAL, DARK, { VITE_APP_URL: o }, fail)
     const reports = { '': await bundle(REPORT, DARK, {}, fail) }
     for (const b of REPORT_BACKENDS) reports[b] = await bundle(REPORT, DARK, { VITE_BACKEND_URL: b }, fail)
+    const { reportFailure } = await import(pathToFileURL(path.join(ROOT, 'src/utils/moderation.js')).href)
     return {
+      reportFailure,
       discovery: { live: await bundle(DISCOVERY, LIVE, {}, fail), dark: await bundle(DISCOVERY, DARK, {}, fail) },
       referral: { live: await bundle(REFERRAL, LIVE, {}, fail), dark: links[''], links },
       reports,
@@ -548,12 +551,17 @@ const REPORT_ANSWERS = [
   THROWS,
 ]
 
+const ODD_CODES = [['not_configured'], ['rate_limited'], ['not_configured', 'x'], 'not-configured', 'NOT_CONFIGURED', 'rate_limited', 5, true, { a: 1 }, '']
+
 async function reportRows(svc, fail, r, times) {
   const B = REPORT_BACKENDS[0]
   const x1200 = 'x'.repeat(1200)
   const rows = [
     // 03 §5.12's own.
     { backend: B, token: 'tok', subject: SUBJECTS[1], reason: 'spam', details: x1200, answers: [REPORT_ANSWERS[0]] },
+    { backend: B, token: 'tok', subject: SUBJECTS[0], reason: 'spam', answers: [J(503, { code: 'not_configured' })] },
+    { backend: B, token: 'tok', subject: SUBJECTS[0], reason: 'spam', answers: [J(429, { code: 'rate_limited', error: 'Too many reports. Try again later.' })] },
+    { backend: B, token: 'tok', subject: SUBJECTS[0], reason: 'spam', answers: [J(401, { authenticated: false })] },
     { backend: B, token: 'tok', subject: SUBJECTS[1], reason: 'spam', details: '', answers: [REPORT_ANSWERS[0]] },
     { backend: B, token: 'tok', reason: 'spam', answers: [REPORT_ANSWERS[0]] },
     { token: 'tok', subject: SUBJECTS[0], reason: 'spam', answers: [] },
@@ -565,6 +573,11 @@ async function reportRows(svc, fail, r, times) {
     { backend: B, token: 'tok', subject: SUBJECTS[0], reason: 'spam', answers: [REPORT_ANSWERS[1]] },
     { backend: B, token: 'tok', subject: SUBJECTS[0], reason: 'spam', answers: [THROWS] },
   ]
+  // A `code` of every shape at the statuses reportFailure reads: a list
+  // whose String() spells a known code is no match for its `===`.
+  for (const code of ODD_CODES) {
+    for (const status of [400, 401, 429, 503]) rows.push({ backend: B, token: 'tok', subject: SUBJECTS[0], reason: 'spam', answers: [J(status, { success: false, code, error: 'e' })] })
+  }
   for (const answer of REPORT_ANSWERS) rows.push({ backend: r.pick(REPORT_BACKENDS), token: 'tok', subject: r.pick(SUBJECTS), reason: r.pick(REASONS), details: r.pick(DETAILS), answers: [answer] })
   for (let n = 0; n < 30 * times; n++) {
     const row = { reason: r.pick(REASONS), answers: [r.pick(REPORT_ANSWERS)] }
@@ -595,6 +608,7 @@ async function reportRows(svc, fail, r, times) {
       error = { message: thrown.message }
       if (thrown.status !== undefined) error.status = thrown.status
       if (thrown.code !== undefined) error.code = thrown.code
+      error.failure = svc.reportFailure(thrown)
     }
     out.push({ ...kept, requests, ...(thrown ? { thrown: error } : result === undefined ? {} : { result }) })
   }
