@@ -443,10 +443,11 @@ Note the Stripe and App Store routes are NOT rewritten: the client calls `${BACK
    before `'+'`, `'_'` before `'.'`, `"a"` before `"A"`, `"subjectid"` before
    `"subjectURI"`), so a foreign timestamp `…00.000Z` vs `…00+00:00` may
    diverge (tolerated), and any sort of USER/foreign strings (the
-   `fetchSampleFields` dot-paths, §2.8.3) must use
-   `a.compare(b, locale: Locale(identifier: "en")) == .orderedAscending`, which
-   matched node's `localeCompare` on all seven probe pairs tried (case,
-   `_` vs `.`, `$`, digits; swiftc 6.4.1 on Linux).
+   `fetchSampleFields` dot-paths, §2.8.3) must use `jsLocaleCompare(a, b) < 0`
+   (00 §3.10), whose order Foundation's
+   `a.compare(b, locale: Locale(identifier: "en")) == .orderedAscending` also
+   matched on all seven probe pairs tried (case, `_` vs `.`, `$`, digits;
+   swiftc 6.4.1 on Linux).
 
 ### 2.2 The BFF session lifecycle (state machine)
 
@@ -1475,8 +1476,8 @@ occurrence. They differ by one letter: always use the keys.)
   one truthy; Map insertion order is irrelevant because of the sort); sorted
   by `path` with `localeCompare`, which is NOT ordinal even for ASCII
   dot-paths (case-insensitive primary level: `subjectid` < `subjectURI`;
-  `track_id` < `track.id`): sort with `a.path.compare(b.path, locale: Locale(identifier: "en")) == .orderedAscending`
-  (§2.1.9); `{ sample: records[0] || null, fields, count: records.length }`.
+  `track_id` < `track.id`): sort with `jsLocaleCompare(a.path, b.path) < 0`
+  (00 §3.10; §2.1.9); `{ sample: records[0] || null, fields, count: records.length }`.
 
 #### 2.8.4 `postService`
 
@@ -2587,25 +2588,26 @@ public struct SpaceChallengeField: Sendable, Equatable { public var participants
 let unsupportedSpaceCodes: Set<String> = ["MethodNotImplemented", "InvalidRequest", "XRPCNotSupported", "NotImplemented"]
 func looksUnsupported(_ e: Error) -> Bool
 
-// ConnectionService.swift
+// ConnectionService.swift (as built by unit 3d; ConnectionPreview and SampleFields are 00 §3.7's, declared first in this file)
 public struct ConnectionService: Sendable {
   public static let page = 100, defaultMaxPages = 40
-  public init(agent: any RepoAgent)
-  public func listForeignRecords(did: String, collection: String?, maxPages: Int = 40) async throws -> (records: [JSONValue], capped: Bool)
+  public init(agent: any RepoAgent, clock: any StoreClock)       // clock.cal: the local day deriveEntries puts a record on
+  public func listForeignRecords(did: String, collection: String?, maxPages: Int = defaultMaxPages) async throws -> (records: [JSONValue], capped: Bool)
   public func listRepoCollections(did: String) async -> [String]?
-  public func previewConnection(did: String, connection: JSONObject, scale: Int = 0) async throws -> ConnectionPreview   // 02-store's type: records count, entries, capped
-  public func fetchSampleFields(did: String, collection: String?) async -> SampleFields
+  public func previewConnection(did: String, connection: ConnectionConfig?, scale: Int = 0) async throws -> ConnectionPreview
+  public func fetchSampleFields(did: String, collection: String?) async -> SampleFields   // queryOrdered (C-33); paths sorted with jsLocaleCompare
 }
-public struct SampleFields: Sendable, Equatable { public var sample: JSONValue?; public var fields: [FieldPath]; public var count: Int? }   // FieldPath {path, preview} from utils/connection
+// public struct SampleFields: Sendable, Hashable { sample: OrderedJSON?; fields: [SamplePath]; count: Int? }   (00 §3.7; SamplePath is 05's)
 
-// PostService.swift
-public struct Mention: Sendable, Equatable, Codable { public var did: String; public var handle: String }
-public struct PostResult: Sendable, Equatable { public var uri: String; public var cid: String?; public var rkey: String }
+// PostService.swift (as built by unit 3d; Mention, ComposedPost and PostResult are 00 §3.7's, declared first in this file)
+public enum PostServiceError: Error, Sendable, Hashable, CustomStringConvertible { case notSignedIn, emptyPost }   // 'not signed in', 'empty post'
 public struct PostService: Sendable {
   public static let collection = "app.bsky.feed.post", maxThumbBytes = 976 * 1024, thumbWait: Duration = .seconds(5)
   public init(agent: any RepoAgent, transport: any HTTPTransport, ids: any IDSource, clock: any StoreClock)
-  public func createBskyPost(did: String, text: String, facets: [JSONValue]? = nil, embed: JSONObject? = nil, langs: [String]? = nil) async throws -> PostResult
-  public func sendComposedPost(did: String, message: String, mentions: [Mention] = [], embed: JSONObject? = nil, ogImageUrl: URL? = nil, langs: [String]? = nil) async throws -> PostResult
+  init(agent: any RepoAgent, transport: any HTTPTransport, ids: any IDSource, clock: any StoreClock,
+       timers: @escaping @MainActor @Sendable () -> any StoreTimers)   // the thumb's wait on a test's timers (00 §6.4 pitfall 47)
+  public func createBskyPost(did: String, text: String, facets: [Facet]? = nil, embed: JSONObject? = nil, langs: [String]? = nil) async throws -> PostResult
+  public func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult   // StoreServices' shape (00 §3.7, C-6)
 }
 
 // BskyService.swift
@@ -3007,7 +3009,7 @@ Responses (`AppViewClientTests`):
 - `listRepoCollections`: throw → `nil`; `{ collections: [] }` → `[]`; missing key → `[]`.
 - `previewConnection` with no `collection` → `{ records: 0, entries: [], capped: false }`, no request.
 - `fetchSampleFields` throw → `{ sample: nil, fields: [], count: nil }`.
-- `fetchSampleFields` order (node `localeCompare`, reproduced by Swift `compare(_:locale: Locale(identifier: "en"))` on Linux):
+- `fetchSampleFields` order (node `localeCompare`, reproduced by `jsLocaleCompare`, 00 §3.10; Foundation's `compare(_:locale: Locale(identifier: "en"))` gives the same on Linux):
   paths `["subjectURI","subjectid","track.id","track_id","$type","Zebra","apple"]` →
   `["$type","apple","subjectid","subjectURI","track_id","track.id","Zebra"]` (ordinal `<` would give
   `["$type","Zebra","apple","subjectURI","subjectid","track.id","track_id"]`: wrong).
@@ -3517,3 +3519,7 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-24, §3.8 `TrackerService`, `ProjectWriteChain` (unit 3d): the block shows what was built, with 00 §5's renames applied (`TrackerCollection` where it took a `String` collection, `patch: RecordPatch` for an update, `Int`, `TrackerVisibility`, `[FieldValue]` and `[EntryImage]`, the `(inout TrackerValue) -> Void` mutator of C-29); 03's `TrackerCollections`, `todayLocalDate`, `TrackerSort` and free `stripLinkedDone` / `projectPercent` are gone from it (00 §4.1, §5: `Model/Collections.swift`, `cal.dayKey`, `Model/RecordOrder.swift`, `RecordBuilders`). Added: the six named singleton loaders, which trackerService.js exports (`loadPreferences` … `loadProfile`); `bskyProfileCollection`; `createTracker`'s `fields = [:]` (the JS default); an internal init that takes the chain; and the chain's `joined` signal, told when a run has joined and before it waits, by which `TrackerServiceTests` queue a run behind a held one without a clock.
 - 2026-11-24, §2.8.1 (unit 3d): what the port does where the JS meets an answer it was not built for. `updateTracker` and `mutateProject` throw `URLError(.badServerResponse)` and write nothing for a getRecord answer with no `data` at all (the JS throws a TypeError reading `existing.data.value`; read as `{}`, the put would carry none of the stored record's keys), and `toggleMilestone` throws the same, writing nothing, for a stored `milestones` that is not a list and not falsy (`.map is not a function`). A singleton's `uri` is the built address where the answer had none (the JS leaves it undefined; `RepoRecord.uri` is always set, 00 §3.3). `loadEntriesByTracker` files an entry whose `tracker` is not text under `String(tracker)`, as a JS object key is. A space project's `uri` is the plain join where `buildSpaceRecordUri` answers null (a part empty). `mutateProject`'s space branch is built over `RepoAgent`'s `com.atproto.space.getRecord` and `putRecord`, as the JS calls `agent.com.atproto.space` (no spaceService.js). `js-services-repo.json` (`services-repo.mjs`) runs trackerService.js over a scripted agent; a run of 2,042 list loads, 722 six-substrate reads, 139 singleton reads, 39 writes and 1,606 project chains (3,226 runs, 16,426 calls; seed 1000, 40 times the draws) agrees call by call.
 - 2026-11-24, §3.5 `FakeRepoAgent` (unit 3d): `failNext` and `fail` take an optional `collection`, so one substrate's read among the six `loadAllTrackers` makes at once can be failed (§5.5's row); without it they match every call of the method, as before.
+- 2026-11-24, §3.8 `ConnectionService`, `PostService` (unit 3d): the two blocks show what was built, with 00 §3.7 and §5 applied. `ConnectionService(agent:clock:)` takes the clock, since `previewConnection`'s `deriveEntries` puts each record on a local day (`clock.cal`, read when the read is done); `previewConnection` takes `ConnectionConfig?` (C-7); `SampleFields` is 00 §3.7's (`OrderedJSON?`, 05's `[SamplePath]`, `Hashable`). `PostService.sendComposedPost(did:post:)` takes 00 §3.7's `ComposedPost`, the shape `StoreServices` names (C-6), not six parameters; `createBskyPost` takes 06's `[Facet]?` (written with `Facet.json`) for `[JSONValue]?`. Added: `PostServiceError` (`notSignedIn`, `emptyPost`, whose descriptions are the JS's `'not signed in'` and `'empty post'`), and an internal init that takes the card image's timers.
+- 2026-11-24, §2.1.9, §2.8.3, §5.7 (unit 3d): `fetchSampleFields` sorts with `jsLocaleCompare` (00 §3.10, `Util/Core/JSCollation.swift`, which keeps its own weight tables and so one order on every platform), not Foundation's `compare(_:locale:)`. Foundation's gives the same order on Linux for §5.7's seven paths and twelve more probed (`""`, `10`, `2`, `a.b`, `e`, `E`, `é` composed and decomposed, `e_`, `e-`, `text`, `Text`), so the old wording was not wrong, only not the one canonical helper.
+- 2026-11-24, §2.8.3 (unit 3d): what the port does where the JS meets a page it was not built for. `listForeignRecords` reads a page raw (`agent.query`, not `ListRecordsOutput`, which leaves out a row with no `uri` and makes every value an object): a value is any JSON, and a row with no `value`, or one that is no object, is a record whose value is `null` (the JS pushes `undefined`; both are counted and `deriveEntries` reads them alike); a `records` that is a string is one such record per code point (`for…of`); a `null` row, or a `records` that is a number, `true` or an object, throws `URLError(.badServerResponse)` (the JS's TypeError), as `TrackerService` does. The cursor is carried while truthy, as its text. `fetchSampleFields` answers `SampleFields()` for those pages (the TypeError is inside its `try`), keeps a path by code unit (a `Map`'s keys: `é` and `e` + U+0301 are two paths) and sorts stably. `previewConnection` reads `connection.collection` as the JS does, any truthy value as its text. `listRepoCollections` goes through `RepoAgent.describeRepo`, so a name that is not text is left out. `js-services-post-connection.json` and `js-services-post.json` (`services-post.mjs`) run connectionService.js and postService.js over a scripted agent and a scripted `fetch`; a run of 2,008 listings, 1,204 previews, 979 samples and 2,417 posts (38 whose image was slower than the wait, 285 with a thumb uploaded) and 17 direct posts, 9,613 calls in all (seed 1000, 40 times the draws), agrees call by call.
+- 2026-11-24, §2.8.4 (unit 3d): `!agent` has no counterpart (the agent is not optional), so an empty `did` alone is `'not signed in'`; `sendComposedPost` fetches and uploads the card image before `createBskyPost` refuses, as the JS does. The five seconds are a `StoreTimers` timer made on the main actor (00 §6.4 pitfall 47), not a sleeping task, and the upload that loses the race is not stopped (the JS's is not; it lands with nothing waiting for it). The image is fetched with a plain GET and no headers; its type is read by code unit (`/^image\//`: `IMAGE/PNG` is refused) and an empty one is `image/png` (`|| 'image/png'`). `{ ...embed, external: { ...embed.external, thumb } }` is ported as JS spreads: an `external` that is a list or a string gives its items or its UTF-16 units under their indexes (a unit that is half a pair becomes U+FFFD, which a Swift string must), a number or a boolean gives nothing.
