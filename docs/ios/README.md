@@ -788,10 +788,13 @@ wait for.
   leaf-store suites (`SmallStoresTests` with its real-time suite,
   `SharingStoreTests`, `SpaceStoreTests`, `StoreEnvironmentTests`,
   `LogSinkTests`) passed and the `js-store-leaf-*` fixtures are current.
-- [ ] **3i** (K3.3) the outbox (op, queue, the JSONL log with replay and
+- [x] **3i** (K3.3) the outbox (op, queue, the JSONL log with replay and
   compaction), the load journal, the snapshot's coding and `SnapshotCache`,
   `retryable`, the slice maps, the rest of `StoreTypes`, and the two value
   types `StoreServices` names from `PostService`. After 2w.
+  Done 2026-11-24 on Linux: 1603 tests pass with no build warnings; the
+  outbox, log, load-journal, retryable, snapshot and store-type suites
+  pass with no known issue and the generated files are current.
 - [ ] **3j** (K3.3) the pure load and leak logic (`LeakRule`,
   `LocalOverlay`, `ClockResolution`, `SpaceMerge`, `AutoEntryDiff`) and the
   device stores that read Phase 2 types: `CheckinDeviceStore`,
