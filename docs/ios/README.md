@@ -843,10 +843,13 @@ wait for.
   declared ahead of 2o). After 3h, 3i and 2f. Done 2026-11-24 on Linux: 2047
   tests pass with no build warnings; no target repeats a file name and every
   generated fixture, this unit's `js-store-pure-*` among them, is current.
-- [ ] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
+- [x] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
   persist, enqueue, flush and the drain with refused writes and the one
   dropped-write toast, load with `retrying`, the early preferences publish,
   the clock, and the `StoreServices` protocol. After 3j, 2b and 2e.
+  Done 2026-11-24 on Linux: 2475 tests pass with no build warnings;
+  `DrainLoadTests` and `RunningClockStoreTests` pass, no target repeats a
+  file name and every generated fixture is current.
 - [ ] **3l** (K3.4) the entry actions (number, counter, toggle, list,
   dataset, game, restore, visibility) with `GameScoring`, the selectors
   (`loadFacts`, `ownRecords`, `ownBlockRead`) and `MilestoneOps`. After 3k,
