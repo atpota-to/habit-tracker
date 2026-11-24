@@ -598,8 +598,12 @@ units that do not wait for each other run side by side.
   `TrackerDraftTests` pass, no target repeats a file name and the generated
   files are current.
 - [ ] **2j2** (K2.5) the form: `TrackerForm`. After 2g, 2h2, 2i2 and 2j.
-- [ ] **2k** (K2.6) 05 step 5, the boards: `BoardGroups`, `Dashboard`.
+- [x] **2k** (K2.6) 05 step 5, the boards: `BoardGroups`, `Dashboard`.
   After 2f and 2i.
+  Done 2026-11-24 on Linux: 2139 tests pass with no build warnings; the
+  `BoardGroupsTests` and `DashboardTests` suites pass (the 1,095-day timing
+  guard among them), no target repeats a file name and the generated files
+  are current.
 - [ ] **2k2** (K2.5, K2.6) the pages: the rest of `TrackerPage`,
   `TrackerPageLog`, `BoardTiles`. After 2g2 and 2h2.
 - [ ] **2l** (K2.8) 06 step 3's `Engagement` and steps 6 and 7: `Challenge`,
@@ -729,10 +733,11 @@ K2.10 is two units:
   Done 2026-11-24 on Linux: built as units 3a, 3b and 3c, below.
 - [ ] **K3.2** Services and `LiveStoreServices` (03 §3): every social read
   takes `onError:` and `localOutgoing:`, and block reads fail closed (C-99).
-- [ ] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
+- [x] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
   `actionTTL` and `hold`, `SyncStatus.waited`, `CelebrationCenter.retract`),
   the outbox and its JSONL log, snapshots, the pure store logic including
   `LeakRule` (02 §4 steps 1–5).
+  Done 2026-11-24 on Linux: built as units 3h, 3i and 3j, below.
 - [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
   with the `noAccount` guard first in every mutation, refused writes and the
   one dropped-write toast, `retrying`, the early preferences publish, and
@@ -788,9 +793,13 @@ wait for.
   identity and AppView suites passed, the `js-identity` and `js-postgrest`
   fixtures are current, and the three known issues are 3a's test doubles'
   own self-tests.
-- [ ] **3d** (K3.2) the services the store writes through: `TrackerService`
+- [x] **3d** (K3.2) the services the store writes through: `TrackerService`
   with `ProjectWriteChain`, `ConnectionService`, `PostService`. After 3a,
   3c, 3h (the clock and ids) and 2e.
+  Done 2026-11-24 on Linux: 2119 tests pass with no build warnings; the
+  `TrackerServiceTests`, `ConnectionServiceTests` and `PostServiceTests`
+  suites passed (76 tests), and the three known issues are 3a's test
+  doubles' own self-tests.
 - [ ] **3e** (K3.2) `SpaceService`, 05's `ImageService` and `ProfileProbe`,
   and `LiveStoreServices`. After 3d, 3i and 3k (`StoreServices`).
 - [ ] **3f** (K3.2) the social reads that need only the network layer:
@@ -815,11 +824,13 @@ wait for.
   Done 2026-11-24 on Linux: 1603 tests pass with no build warnings; the
   outbox, log, load-journal, retryable, snapshot and store-type suites
   pass with no known issue and the generated files are current.
-- [ ] **3j** (K3.3) the pure load and leak logic (`LeakRule`,
+- [x] **3j** (K3.3) the pure load and leak logic (`LeakRule`,
   `LocalOverlay`, `ClockResolution`, `SpaceMerge`, `AutoEntryDiff`) and the
   device stores that read Phase 2 types: `CheckinDeviceStore`,
   `CheckinSetupNormalize`, `ComposeRequests` (with 06's `SharePayload`
-  declared ahead of 2o). After 3h, 3i and 2f.
+  declared ahead of 2o). After 3h, 3i and 2f. Done 2026-11-24 on Linux: 2047
+  tests pass with no build warnings; no target repeats a file name and every
+  generated fixture, this unit's `js-store-pure-*` among them, is current.
 - [ ] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
   persist, enqueue, flush and the drain with refused writes and the one
   dropped-write toast, load with `retrying`, the early preferences publish,
@@ -837,6 +848,9 @@ wait for.
 - [ ] **3o** (K3.6) `SpaceStore`'s network half and the store's space merge,
   `NotificationStore`, connected-tracker sync, and auto-share with its
   calls in every writer. After 3n, 3d, 3e, 3g, 2m and 2o.
+  Its connection tests hold 02 §5.20's last two rows (a tracker deleted
+  while its source is read, and a tracker that is not a number, each
+  `{ ok: false }` with no ops), which 3j could not test.
 - [ ] **3p** (K3.7) Apple Health's store half: `HealthSource`,
   `HealthDeviceStore`, `HealthOverlay`, the gated `TrackerStore+Health`
   path, the drain re-check, `Outbox.removeQueued(where:)`, `StoreSignOut`.
@@ -1438,6 +1452,43 @@ Things the research could not confirm without Xcode. Each spec's
     so the item now carries the difference. A second round found a helper
     2i had left for this unit in the chart models; it now lives in
     `Readings`.
+  - **3j** (K3.3). The store's pure load and leak logic (the leak rule,
+    the local overlay, the clock's resolution, the space merge, the
+    auto-entry diff) and the device stores that read Phase 2 types; with
+    3h and 3i it completes K3.3. The reviews found two major issues. The
+    share request had no `firstRun` flag, so the store could not open a
+    tracker's first auto-share as a preview, as the web's composer does;
+    it has one now. And the overlay re-sorted a tracker's whole entry list
+    for every queued write, so 2,000 queued writes over 2,000 entries took
+    3.3 s in a release build; each list is now indexed once and sorted
+    once (13 ms), and a fixture of drawn cases checks it still gives the
+    JS's order, ties included. A check-in id spelled two Unicode ways is
+    one id here where the web keeps two; the app only makes ASCII ids, so
+    that is written down as a deviation rather than changed.
+  - **3d** (K3.2). The services the store writes through: `TrackerService`
+    with its per-project write chain, `ConnectionService` and `PostService`,
+    each replayed call for call against the web's services (16,000 calls
+    in the larger run). The reviews found five minor issues and no major
+    one. Three of the card image's failure paths (a 404 or 500 answer, a
+    fetch that throws, an empty content type) had no test; they have rows
+    now. Ticking a step in a project whose steps hold a null wrote the
+    project, where the web throws and writes nothing; it now throws. The
+    connection preview read up to 4,000 records on the caller's actor,
+    and two shared test doubles sat inside suite files. Two tracker URIs
+    spelled two Unicode ways share one key in the entries map here, which
+    the web keeps apart; no ASCII URI is affected, and it is written down.
+  - **2k** (K2.6). The boards: the Trackers list's groups (by check-in and
+    by folder) and the dashboards with their tiles. The reviews found one
+    major issue: editing a chart could not clear its name, because a
+    blank name was left out of the write, where the web's merge with
+    `title: undefined` removes it; the chart's fields are now a patch
+    that can remove a key, and a test clears "Run km" back to "Run". A
+    tile's goal rate copied its history again for every period it judged;
+    it now grows one list, though at 3,000 daily entries it still takes
+    about 0.45 s in a release build against the web's 67 ms, since the
+    goal engine reads every entry on each call. A tracker Apple Health
+    fills in is listed in its check-in's group but not counted as still
+    to ask (C-8).
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
