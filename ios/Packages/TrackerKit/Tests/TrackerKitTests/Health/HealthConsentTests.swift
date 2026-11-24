@@ -2368,8 +2368,8 @@ extension HealthGateTests {
         #expect(HealthWords.historyRow(from: "2026-13-45", Self.phone).value == "From 2026-13-45")
     }
 
-    /// homeModel.js#listWords, which the words keep under MOVE(2n2) until
-    /// 2n2 lands, read through the two sentences that list names.
+    /// homeModel.js#listWords (`HomeModel.listWords`), read through the two
+    /// sentences that list names.
     @Test func listWords() throws {
         func join(_ names: [String]) -> String { HealthWords.firstRunJoin(names) }
         #expect(join(["Water"]).hasPrefix("Water fills in"))

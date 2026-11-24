@@ -1668,3 +1668,26 @@ it is asked for from other seeds; the test reads those from the folder
 | File | What it holds | Read by |
 |---|---|---|
 | `js-store-load-steps.json` | `did`, `start`, `tids` (the record keys each sequence hands out, in order). `sequences`: `steps` of `do`: `seed` (`records`: `collection`, `rkey`, `cid`, `value`, into the PDS), `paint` (a `snapshot` for the next sign-in), `init`, `reset`, `load` (started, not waited for), `fail` (the reads of `collection` fail with `error` `{ status, message }`, the next `times` of them or all), `clearFailures`, `hold` and `release` (the next read of `collection` held in flight, then let go, or failed with `error`), `offline`, `online`, `wait` (`ms`), `tick`, `put` (`enqueuePut`), `startClock` (`tracker`, `category`), `stopClock`, `cancelClock`, `settleLocalClock`, `restoreClock` (`running`), `setClockCategory` and `setClockNote` (`value`), `addTimeEntry` (`tracker`, `startedAt`, `endedAt`, `category`, `note`, `durationSeconds`), `editTimeEntry` (`tracker`, `rkey`, and the keys it changes; `null` clears), `deleteTimeEntry`, `resolveTimerConflict` (`tracker`, `drop`, `keep`); an `rkey` of `tid:n` is the n-th of `tids`. `result`: what the step's call answered (`{ ok, rkey }`, null, a boolean). `after`: what the store held (`status`, `retrying`, `error`, `loadedAt`, `settledAt`, `trackers`, `entries` by tracker with each `rkey` and `value`, `folders`, `preferences` and `progress` as `uri`, `cid`, `value`, `known`, `running`, `conflicts`, `queued` with a put's `record`, `toasts`, the step's `calls` and `loads`); on a later step of a sequence only the keys that changed. | 02 §5.16, §5.17, §5.18, §5.24, §5.26: `DrainLoadTests` (in `DrainLoadTests+LoadJS.swift`) |
+
+## Home and first run (`js-home-*.json`)
+
+Written by `ios/Tools/trackerkit-data/home.mjs` for unit 2n2 of K2.6 and
+K2.7 (05 §2.10, §2.27, §5.8, §5.13.2: `Util/Home/HomeModel.swift` and
+`Util/FirstRun/FirstRun.swift`), from the web's own `homeModel.js` and
+`firstRun.js`, in London, en-US. The states file reads the preview account
+through the `preview-london-*.json` files above (each case names its file
+and variant), as check-home's `stateOf` reads `buildFixture`. Drawn cases
+come from seeded generators. A moment is whole milliseconds; a described
+check-in, a catch-up card and a ledger row are arrays in a fixed order (each
+file's `about` names the slots), a JS `undefined` written as null.
+
+`home.mjs#build` writes `js-home-synth` and `js-home-firstrun` with as many
+draws as asked, from other seeds; the suites read them from the folder
+`TRACKERKIT_HOME_FIXTURES` names (`Util/Home/JSHomeFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-home-states.json` | 48 states of the preview account: check-home's moments (D1, DD1, D1b, due soon, the catch-up hero, the random moment, the weekly count, no check-ins) and the hours around them, with what a case changes (`remindersLive`, `letGo` keys, `only` the check-ins kept, `pausedUntil`, `device` settings replaced, `later` lists, `upTo` the last entry day). Per state: `homeCheckins`, `soFarToday`, `newWeekReadings`, `todayTrackers`, `whenAsked` and `lastFinishedRkey` of each tracker and check-in, `greetingFor`; for some, `weekLedger` (order hero, upcoming, others; `hrefFor` `/t/<rkey>`) and each tracker's `rowReading` and `trackerSubtitle` with and without `offProfile`. | `HomeModelTests` |
+| `js-home-synth.json` | 60 drawn check-in setups on a pool of 16 trackers (every substrate, a counter, a toggle with a weekly streak, a connected one, an archived one, one in a space): one to three check-ins of every schedule kind (an unknown one too), paused ones and an account pause, device times, windows and `remind`, occurrence records over nine days (`records`, compact), Later lists, let-go keys (malformed ones too), `remindersLive`, at 20 clocks on eight days (the changes of clocks among them). The pool's entries are one drawn set per day (`entrySets`, compact). Per case `homeCheckins`, `soFarToday`, `todayTrackers`; every fifth also `weekLedger`, `newWeekReadings` and the pool's row readings. | `HomeModelTests` |
+| `js-home-words.json` | `randomStretch` over 20 windows (both spellings, past midnight, empty, none) and drawn counts and slots; `timeWords`, `daysFmt`, `ordinal` 0 to 124, `streakText`, `listWords`, `spaceSentence`, `visibilitySentence`, `friendsQuiet` (all 128 combinations), `friendsCountText`, `FRIENDS_FAILED`; `friendsToday` over drawn feed rows; `pickChallenge` over drawn challenges and participations; `dueSoon` drawn and at exactly 60 minutes and 60 minutes and 1 ms; `remindsHere`; `greetingFor`, `partOfDay`, `dateLine` (en-GB and en-US) and `weekdayOf` of 40 moments; `weekFigure` and `dayWords` over the pool. | `HomeModelTests` |
+| `js-home-firstrun.json` | 80 drawn plans (chips, catalogue ideas and typed ones, both boxes, times, Apple Health picks for the iOS addition): `planCheckins`, `joinSentence`, `firstCheckin` at four hours with counts, `checkinWrites` and `plannedCounts` against drawn configs and URIs; `startTimes` and `existingCheckin` of 40 drawn configs and devices; `deviceTimesWrite`; `alreadyTracking` and `startVisibility` of every idea; `seedItemsFor` of 25 drawn picks with visibilities and skips (step and quick pick ids left out); `numberWord` and `pickedWords`. | `FirstRunTests` |

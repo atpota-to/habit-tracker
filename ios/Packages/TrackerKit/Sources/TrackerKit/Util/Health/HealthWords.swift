@@ -222,8 +222,8 @@ public enum HealthWords {
         let named = picks.filter { !$0.isEmpty }
         guard !named.isEmpty else { return "" }
         return named.count == 1
-            ? listWords(named) + " fills in from Apple Health, so it stays on Trackers."
-            : listWords(named) + " fill in from Apple Health, so they stay on Trackers."
+            ? HomeModel.listWords(named) + " fills in from Apple Health, so it stays on Trackers."
+            : HomeModel.listWords(named) + " fill in from Apple Health, so they stay on Trackers."
     }
 
     // MARK: - §3.2 New tracker
@@ -607,7 +607,7 @@ public enum HealthWords {
         var lines: [String] = []
         if read, let first = ps.first {
             lines.append(ps.count > 1
-                ? "It asks whether this app may read your " + listWords(ps.map(dataName)) + ". The app reads them only to fill in those trackers."
+                ? "It asks whether this app may read your " + HomeModel.listWords(ps.map(dataName)) + ". The app reads them only to fill in those trackers."
                 : "It asks whether this app may read your " + dataName(first) + ". The app reads it only to fill in " + tracker + ".")
         }
         if save {
@@ -1023,16 +1023,6 @@ public enum HealthWords {
     /// bad record shows itself rather than a made-up day.
     private static func day(_ key: String, _ template: DateTemplate, _ c: Context) -> String {
         c.dates.cal.parseLocal(day: key).map { c.dates.string($0, template) } ?? key
-    }
-
-    // MOVE(2n2): belongs in Util/Home/HomeModel.swift as `HomeModel.listWords` (05 §2.36,
-    // homeModel.js#listWords). Here until 2n2 lands; 2n2 moves it and points this file at it.
-    /// homeModel.js#listWords: `Water, Run and Mood`, empty names left out,
-    /// `""` for none.
-    static func listWords(_ names: [String]) -> String {
-        let n = names.filter { !$0.isEmpty }
-        guard n.count > 1, let last = n.last else { return n.first ?? "" }
-        return n.dropLast().joined(separator: ", ") + " and " + last
     }
 
     /// `mL or fl oz`, `km, mi or m`: `listWords` with `or`.

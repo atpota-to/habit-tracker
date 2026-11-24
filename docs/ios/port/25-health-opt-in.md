@@ -319,7 +319,7 @@ first-run Health preset (`steps`, `sleep`, `meditated` for Meditation,
 - Finish (11 §9.4): `seedOnboarding` gives each ticked tracker `health`
   (direction `read`, `publish: false`, `linkedAt` now) and its device entry
   (`syncHere: true`, the receipt of §9.2). The setup step's `joinSentence`
-  treats Health-filled picks like `Bluesky posts` (`left`, never asked):
+  treats Health-filled picks like `Bluesky posts` (never asked; held apart from `left` as `CheckinPlan.health`, whose words these are):
   `{Steps and Sleep} fill in from Apple Health, so they stay on Trackers.`
   / one pick: `{Steps} fills in from Apple Health, so it stays on
   Trackers.`
@@ -1846,7 +1846,8 @@ strips `health` from the record it copies.
   `seedOnboarding`'s presets carry no `health` of their own (only first
   run's Health step adds one, §3.1); `YouSettings.signOutMessage` gains the
   Health line; `FirstRun.joinSentence` treats Health-filled picks like
-  connected ones (`left`), with the singular and plural words of §3.1;
+  connected ones (never asked: `planCheckins(_:times:healthFilled:)` holds
+  them as `CheckinPlan.health`), with the singular and plural words of §3.1;
   `Connections.logsItself` reads the effective link (record or device).
 - **06**: `ShareCompose` and `ShareText` consult `HealthGate.mayLeaveDevice`;
   the challenge template builder needs no change (`TEMPLATE_KEYS` is a
@@ -2356,3 +2357,4 @@ recomputed; the Swift was not compiled (no iOS SDK here).
 - 2026-11-24, §5.2 (K2.10b fixer round 1): `HealthWords.unitCannotMap(_:trackerUnit:)` holds *Not linked, unit cannot map*'s note, with the units New tracker offers for the preset joined by `or` (`mL or fl oz`); nil for a preset with no unit or a tracker with none. Nothing shows it until the owner rules (§12).
 - 2026-11-24, §7 Check-ins row (unit 2h fixer round 1): a check-in setup row's reason for a tracker Apple Health fills in is `HealthWords.checkinSetupWhy`, `Logs itself from Apple Health, so a check-in doesn’t ask it`, which 04 `CheckinSetup.notAskedWhy` reads. The row had no words here, and 2h had composed the sentence in CheckinSetup around `HealthWords.name`. Kept apart from `checkinBlocked` (New tracker step 4's full sentence) because the setup list words every reason as a fragment in one pattern: the connected tracker beside it reads `Logs itself from your Bluesky posts, so a check-in doesn’t ask it`.
 - 2026-11-24, §9.5 step 8 (coordinator, from 2g2's review): where the exemption is decided. `HealthGate.save` needs the save status, which only 3p's `HealthSource` holds, so no pure reader can decide it alone and a reader that tried would disagree with `OneTap`. One predicate, `HealthGate.acceptsHandInput`, is built in 3p and handed to every input surface; until then a `both` link takes no hand input, which is right while there is nowhere to save it.
+- 2026-11-24, §3.1 and §11's 05 line (unit 2n2): the picks Apple Health fills in are not put in firstRun.js's `left`, whose sentence is `{names} stay on Trackers.`: `FirstRun.planCheckins(_:times:healthFilled:)` holds them as `CheckinPlan.health`, and `joinSentence` writes §3.1's words for them (`HealthWords.firstRunJoin`) after the `left` line, before `You can move…`, when a check-in is planned (05 Build corrections).
