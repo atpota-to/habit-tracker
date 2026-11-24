@@ -1527,6 +1527,23 @@ Things the research could not confirm without Xcode. Each spec's
     now writes the web's shape. The export functions read the clock in
     hidden defaults (C-31); they now take the time. One web vector, the
     let-go route row of 05 §5.8, waits for 2h2's check-in flow.
+  - **2h2** (K2.3). The check-in card's words and decisions
+    (`CheckinFlow`): each card's kind and question, the quick picks, the
+    week's figures, the order a check-in asks in, which occurrence a
+    check-in opens on, and the summary. The reviews found seven minor
+    issues and nothing larger. The run of kept days behind a yes/no card
+    scanned a list once per day it stepped back, so a 3,000-day run took
+    5.1 s in a debug build; it is one lookup per day now (0.1 s). The
+    differential cases compared two readings with the dots and commas
+    taken out, which hid number formatting; they compare exactly now. A
+    question cut short through an emoji lost the space before it. The
+    verifier sent one test back for a tolerance looser than the spec's
+    exact figure. It could not land on its own: K2.10b had changed the
+    check-in queue to take this device's Health state, so the coordinator
+    merged the two by hand, passing that state to the queue and dropping
+    the interim filter. Opening a check-in on the sample account takes
+    about 30 ms in a debug build, because the check-in model reads every
+    record several times; that is noted for the screens' view models.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
