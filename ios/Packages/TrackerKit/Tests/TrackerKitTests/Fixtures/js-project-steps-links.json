@@ -1,0 +1,1921 @@
+{
+  "about": "projectSteps.js#linkCandidates of drawn pools of trackers (persisted form; check-timeprojgame's first), each case: pool, the index of its pool; projectUri and space (null for none); candidates [uri, name, goal, color (null for none), linkedTitle(candidate)] in order. pairs: [dest, uri, canLinkFrom(dest, uri)].",
+  "pools": [
+    [
+      {"uri":"at://me/to.atpota.tracker.number/run","substrate":"number","value":{"name":"Run","unit":"km","scale":1,"inputMethod":"value","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}}}},
+      {"uri":"at://me/to.atpota.tracker.number/mood","substrate":"number","value":{"name":"Mood","inputMethod":"rating"}},
+      {"uri":"at://me/to.atpota.tracker.number/old","substrate":"number","value":{"name":"Old","archivedAt":"x","goal":{"type":"streak","cadence":{"frequency":"daily"}}}},
+      {"uri":"at://me/space/to.atpota.tracker.personal/self/me/to.atpota.tracker.number/p","substrate":"number","space":"at://me/space/to.atpota.tracker.personal/self","value":{"name":"Pulse","goal":{"type":"streak","cadence":{"frequency":"daily"}}}},
+      {"uri":"at://me/to.atpota.tracker.project/k","substrate":"project","value":{"name":"Kitchen","milestones":[]}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t0","rkey":"t0","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"run","goal":{"type":null},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t1","rkey":"t1","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"b","unit":"kg","goal":{"type":null},"archivedAt":0,"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Zebra","inputMethod":"counter","unit":"","goal":{"type":"range","min":70,"max":90},"archivedAt":"2026-09-01T00:00:00.000Z","color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t3","rkey":"t3","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Floss","unit":"km","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t4","rkey":"t4","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"B","unit":"","goal":"reach"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t5","rkey":"t5","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Ötzi","unit":"kg","scale":0,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t6","rkey":"t6","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"B","unit":"kg","scale":0,"goal":{},"color":5}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Floss","inputMethod":"toggle","goal":"reach"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t1","rkey":"t1","substrate":"dataset","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.dataset","name":"Ötzi","scale":2,"goal":{"type":null},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"counter","unit":"kg","scale":0,"goal":"reach","archivedAt":"2026-09-01T00:00:00.000Z"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Meditate","inputMethod":"value","goal":{"type":"range","min":70,"max":90}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t4","rkey":"t4","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Floss","inputMethod":"toggle","unit":"gl","scale":2,"goal":null,"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t5","rkey":"t5","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"apple","goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t6","rkey":"t6","substrate":"dataset","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.dataset","name":"Meditate","scale":0,"goal":{"type":"hologram"},"color":5}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t7","rkey":"t7","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Ötzi","inputMethod":"toggle","unit":"gl","goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t8","rkey":"t8","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Zebra","unit":"gl","goal":"reach"}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t0","rkey":"t0","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"apple","goal":{"type":"range","min":70,"max":90}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t1","rkey":"t1","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Ötzi","inputMethod":"rating","goal":null,"archivedAt":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Meditate","inputMethod":"value","unit":"gl","scale":1,"goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700},"color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Reading","inputMethod":"rating","scale":1,"goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}},"color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t4","rkey":"t4","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"apple","scale":2,"goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.list/t5","rkey":"t5","substrate":"list","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.list","name":"Zebra","unit":"","scale":2}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t6","rkey":"t6","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"2 km","unit":"gl","goal":{"type":"hologram"},"color":"moss"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.dataset/t7","rkey":"t7","substrate":"dataset","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.dataset","name":"Run","unit":"","goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.game","name":"Reading","unit":"gl","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t1","rkey":"t1","substrate":"dataset","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.dataset","name":"Ötzi","goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t2","rkey":"t2","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"apple","unit":"gl","goal":{"type":null},"color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t3","rkey":"t3","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Ötzi","scale":0,"goal":{"type":"hologram"},"color":""}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.project/t4","rkey":"t4","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Water","unit":"gl","goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}},"archivedAt":"2026-09-01T00:00:00.000Z"}}
+    ],
+    [],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"B","unit":"","scale":1,"goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t1","rkey":"t1","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"10 km","scale":0,"goal":{"type":"hologram"},"color":"moss"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t2","rkey":"t2","substrate":"game","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.game","name":"Ötzi","scale":1,"goal":{},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t3","rkey":"t3","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"","scale":0,"goal":{"type":"range","min":70,"max":90},"color":"brick"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.list/t4","rkey":"t4","substrate":"list","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.list","name":"2 km","unit":"","goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t5","rkey":"t5","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Floss","scale":1,"goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t6","rkey":"t6","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"b","inputMethod":"counter","unit":"km","scale":0,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t7","rkey":"t7","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Meditate","unit":"","goal":{}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.number","name":"B","inputMethod":"rating","unit":"gl","goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t1","rkey":"t1","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"B","unit":"gl","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t2","rkey":"t2","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Meditate","unit":"","archivedAt":0}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Meditate","inputMethod":"toggle","scale":1,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t4","rkey":"t4","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"2 km","inputMethod":"value","scale":2}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t5","rkey":"t5","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Water","unit":"kg","goal":null,"color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t6","rkey":"t6","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Éclair","inputMethod":"value","unit":"gl","scale":1,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":5}}
+    ],
+    [],
+    [],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Meditate","inputMethod":"rating","unit":"gl","goal":{},"color":5}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.time/t1","rkey":"t1","substrate":"time","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.time","name":"10 km","unit":"","scale":1,"goal":{"type":null},"archivedAt":"2026-09-01T00:00:00.000Z"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.number","name":"2 km","inputMethod":"rating","unit":"","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":"moss"}}
+    ],
+    [
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"2 km","scale":0,"goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}},"archivedAt":"","color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t1","rkey":"t1","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Floss","unit":"","scale":0,"goal":{},"archivedAt":"","color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t2","rkey":"t2","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"Éclair","unit":"","scale":0,"goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}},"archivedAt":0,"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t3","rkey":"t3","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"run","goal":{"type":null}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t4","rkey":"t4","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"value","unit":"km","scale":2,"goal":"reach"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t5","rkey":"t5","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"run","scale":1,"goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t6","rkey":"t6","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"B","inputMethod":"counter","unit":"gl","goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}},"color":""}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"","inputMethod":"value","goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t1","rkey":"t1","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Floss","unit":"","scale":0,"goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t2","rkey":"t2","substrate":"dataset","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.dataset","name":"Reading","unit":"km","scale":2,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Zebra","inputMethod":"counter","unit":"km","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t4","rkey":"t4","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"","goal":null}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Meditate","inputMethod":"counter","unit":"gl","goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t1","rkey":"t1","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Éclair","unit":"km","goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}},"color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Floss","inputMethod":"value","unit":"gl","scale":2,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":"brick"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t3","rkey":"t3","substrate":"dataset","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.dataset","name":"Meditate","unit":"gl","goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700},"color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t4","rkey":"t4","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Floss","goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t5","rkey":"t5","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"apple","unit":"","goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t6","rkey":"t6","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"2 km","goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t0","rkey":"t0","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Floss","unit":"gl","scale":2,"goal":{"type":null}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t1","rkey":"t1","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Floss","unit":"kg","scale":0,"goal":{"type":null},"archivedAt":"2026-09-01T00:00:00.000Z","color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"","inputMethod":"value","unit":"gl","scale":1,"goal":{},"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t3","rkey":"t3","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Reading","unit":"km","scale":0,"goal":null,"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t4","rkey":"t4","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"10 km","inputMethod":"rating","unit":"km","goal":"reach","color":null}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.list/t5","rkey":"t5","substrate":"list","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.list","name":"","goal":"reach","archivedAt":"2026-09-01T00:00:00.000Z","color":null}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t6","rkey":"t6","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.number","name":"Éclair","inputMethod":"counter","unit":"km","goal":{"type":"reach","aggregation":"sum","targetValue":4000},"archivedAt":"2026-09-01T00:00:00.000Z"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t7","rkey":"t7","substrate":"game","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.game","name":"Zebra","scale":1,"goal":{"type":null},"color":5}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t0","rkey":"t0","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Zebra","unit":"","goal":{"type":"hologram"},"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t1","rkey":"t1","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"Water","unit":"","goal":{"type":"range","min":70,"max":90}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"10 km","inputMethod":"counter","scale":1,"goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}},"color":null}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.list/t3","rkey":"t3","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Water","unit":""}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t0","rkey":"t0","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Ötzi","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"archivedAt":"","color":5}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t1","rkey":"t1","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.number","name":"2 km","inputMethod":"toggle","unit":"gl","archivedAt":"","color":null}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"toggle","unit":"km","goal":{"type":null},"archivedAt":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t1","rkey":"t1","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"run","unit":"km","goal":"reach"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t2","rkey":"t2","substrate":"game","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.game","name":"","unit":"","scale":0,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Zebra","inputMethod":"toggle","scale":1,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t4","rkey":"t4","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Water","unit":"gl","scale":2,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t5","rkey":"t5","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"apple","inputMethod":"toggle","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"archivedAt":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t6","rkey":"t6","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Floss","inputMethod":"value","unit":"","scale":1,"goal":{"type":"streak","cadence":{"frequency":"daily"}},"color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t7","rkey":"t7","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Meditate","inputMethod":"toggle","unit":"kg","scale":0,"goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"Floss","scale":2,"goal":"reach","archivedAt":0,"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t1","rkey":"t1","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Water","scale":0,"goal":{"type":"range","min":70,"max":90},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t2","rkey":"t2","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"","goal":{"type":"reach","aggregation":"sum","targetValue":4000},"color":""}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Meditate","inputMethod":"rating","unit":"","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":null}}
+    ],
+    [
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t0","rkey":"t0","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Water","scale":1,"goal":{"type":"reach","aggregation":"sum","targetValue":4000},"archivedAt":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t1","rkey":"t1","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"","inputMethod":"rating","unit":"gl","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"10 km","inputMethod":"toggle","unit":"km","scale":0,"goal":{"type":null},"archivedAt":0,"color":"moss"}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Ötzi","inputMethod":"toggle","unit":"","goal":null}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t1","rkey":"t1","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"rating","unit":"km","scale":2,"goal":"reach","color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Zebra","inputMethod":"rating","unit":"km","goal":{"type":"hologram"}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"B","inputMethod":"rating","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t4","rkey":"t4","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Water","scale":2,"goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t5","rkey":"t5","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"run","unit":"gl","goal":{"type":"reach","aggregation":"sum","targetValue":4000}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t6","rkey":"t6","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Éclair","inputMethod":"toggle","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t7","rkey":"t7","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"b","inputMethod":"value","unit":"","scale":2,"archivedAt":"","color":"moss"}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t0","rkey":"t0","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"B","unit":"km","scale":2,"goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t1","rkey":"t1","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Éclair","unit":"gl","goal":"reach","color":null}}
+    ],
+    [
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.dataset/t0","rkey":"t0","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"b","unit":"kg","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t1","rkey":"t1","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"run","inputMethod":"toggle","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.list/t2","rkey":"t2","substrate":"list","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.list","name":"Zebra","goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"2 km","inputMethod":"rating","scale":1,"goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.list/t4","rkey":"t4","substrate":"list","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.list","name":"Floss","unit":"gl","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"archivedAt":"2026-09-01T00:00:00.000Z"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t5","rkey":"t5","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"b","inputMethod":"rating","unit":"kg","scale":0,"goal":{"type":"range","min":70,"max":90}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t6","rkey":"t6","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Water","unit":"","scale":0,"goal":{"type":"hologram"},"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t7","rkey":"t7","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Meditate","unit":"gl","goal":{"type":"reach","aggregation":"sum","targetValue":4000},"color":""}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Floss","inputMethod":"value","goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}},"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t1","rkey":"t1","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"Water","scale":2,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t2","rkey":"t2","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Meditate","unit":"km","scale":0,"goal":{"type":null}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"rating","unit":"km","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}},"color":null}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t0","rkey":"t0","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"run","unit":"km","scale":2,"goal":{"type":"range","min":70,"max":90}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"10 km","inputMethod":"toggle","unit":"gl","scale":1,"goal":{"type":"range","min":70,"max":90},"archivedAt":null,"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t1","rkey":"t1","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"Run","goal":{"type":"streak","cadence":{"frequency":"daily"}}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.time/t0","rkey":"t0","substrate":"time","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.time","name":"apple","goal":{"type":"range","min":70,"max":90},"archivedAt":"","color":"moss"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.project/t1","rkey":"t1","substrate":"project","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.project","name":"","goal":{"type":"range","min":70,"max":90},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t2","rkey":"t2","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"","unit":"gl","goal":{"type":"reach","aggregation":"sum","targetValue":4000},"color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"b","inputMethod":"value","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t4","rkey":"t4","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"B","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":""}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"","goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700},"archivedAt":null}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.list/t1","rkey":"t1","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Meditate","unit":"gl","scale":1,"goal":{"type":null}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.dataset/t2","rkey":"t2","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Water","unit":"gl","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":"moss"}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t0","rkey":"t0","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"B","unit":"","scale":2,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t1","rkey":"t1","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"rating","unit":"kg","scale":1,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t2","rkey":"t2","substrate":"game","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.game","name":"b","scale":0,"goal":{"type":"reach","aggregation":"sum","targetValue":4000},"color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t3","rkey":"t3","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Floss","goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700},"color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t4","rkey":"t4","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Éclair","inputMethod":"toggle","scale":0,"goal":{"type":"range","min":70,"max":90}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t5","rkey":"t5","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"B","unit":"","goal":{"type":"streak","cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t6","rkey":"t6","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"b","unit":"","goal":{"type":"hologram"},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t7","rkey":"t7","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Floss","inputMethod":"toggle","scale":0,"goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}},"color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t8","rkey":"t8","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"apple","inputMethod":"toggle","scale":2,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":"moss"}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"Floss","scale":2,"goal":null,"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t1","rkey":"t1","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Reading","goal":{"type":"range","min":70,"max":90},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"apple","inputMethod":"counter","goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t3","rkey":"t3","substrate":"dataset","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.dataset","name":"run","goal":{"type":null}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t4","rkey":"t4","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Floss","inputMethod":"toggle","unit":"km","scale":0,"goal":null,"color":"brick"}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"b","inputMethod":"counter","unit":"gl","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t1","rkey":"t1","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Zebra","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t2","rkey":"t2","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"","unit":"","scale":1,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.dataset/t3","rkey":"t3","substrate":"dataset","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.dataset","name":"10 km","unit":"gl"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t4","rkey":"t4","substrate":"game","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.game","name":"run","unit":"km","scale":1,"goal":{"type":null}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t5","rkey":"t5","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"Ötzi","unit":"kg","goal":{},"color":null}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t0","rkey":"t0","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Water","unit":"km","scale":0,"goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t1","rkey":"t1","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Floss","goal":{"type":"streak","cadence":{"frequency":"daily"}},"archivedAt":null,"color":"moss"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.project/t2","rkey":"t2","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"10 km","unit":"","color":"moss"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"value","goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t4","rkey":"t4","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Ötzi","inputMethod":"rating","unit":"","goal":{"type":null},"color":5}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.list/t5","rkey":"t5","substrate":"list","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.list","name":"Floss","scale":0,"goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"10 km","inputMethod":"counter","unit":"","goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}},"color":""}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"run","inputMethod":"toggle","unit":"km","goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t1","rkey":"t1","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Run","scale":0,"goal":null,"color":"moss"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t2","rkey":"t2","substrate":"dataset","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.dataset","name":"Water","unit":"km","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t3","rkey":"t3","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"Water","unit":"km","scale":2,"goal":"reach"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t4","rkey":"t4","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"apple","scale":2,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t5","rkey":"t5","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Ötzi","inputMethod":"value","scale":1,"goal":null}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Floss","inputMethod":"counter","unit":"km","goal":{"type":null},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t1","rkey":"t1","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"run","unit":"","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":"brick"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.time/t2","rkey":"t2","substrate":"time","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.time","name":"Zebra","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t3","rkey":"t3","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"Éclair","scale":1,"goal":"reach","color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t4","rkey":"t4","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"apple","inputMethod":"value","unit":"kg","scale":1,"goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}},"color":""}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t5","rkey":"t5","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.number","name":"Ötzi","inputMethod":"toggle","goal":{"type":"range","min":70,"max":90},"color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t6","rkey":"t6","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"B","unit":"km","scale":0,"goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"10 km","inputMethod":"rating","scale":1,"goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}},"color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t1","rkey":"t1","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"toggle","unit":"","scale":2,"goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}},"color":"moss"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.number","name":"2 km","inputMethod":"value","unit":"km","archivedAt":null}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"rating","unit":"km","color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t4","rkey":"t4","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"10 km","scale":1,"goal":"reach","color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t5","rkey":"t5","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"counter","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t6","rkey":"t6","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"Meditate","scale":0,"goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t7","rkey":"t7","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.number","name":"Meditate","inputMethod":"counter","unit":"km","goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"Ötzi","unit":"km","goal":null,"color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t1","rkey":"t1","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Ötzi","unit":"gl","scale":2,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t2","rkey":"t2","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Éclair","scale":2,"goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.time/t3","rkey":"t3","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"10 km","unit":"gl","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":null}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.time/t4","rkey":"t4","substrate":"time","value":{"$type":"to.atpota.tracker.time","name":"Reading","unit":"gl","color":5}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t5","rkey":"t5","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"Reading","goal":{},"color":"moss"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t6","rkey":"t6","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"","inputMethod":"value","unit":"gl","scale":2,"goal":"reach","color":"brick"}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"Ötzi","scale":2,"goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t1","rkey":"t1","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"","goal":{"type":"range","min":70,"max":90},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"run","inputMethod":"rating","unit":"","scale":0,"goal":"reach"}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"b","scale":2,"goal":"reach"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t1","rkey":"t1","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Zebra","unit":"gl","scale":2,"goal":"reach","color":"moss"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.number","name":"","inputMethod":"toggle","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"B","unit":"kg","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t1","rkey":"t1","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Run","inputMethod":"value","unit":"gl","scale":0,"goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t2","rkey":"t2","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"Reading","unit":"","scale":0,"goal":{"type":"range","min":70,"max":90},"color":""}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.game/t3","rkey":"t3","substrate":"game","space":"at://did:plc:test/space/to.atpota.tracker.group/3kgroup","value":{"$type":"to.atpota.tracker.game","name":"Zebra","unit":"km","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t4","rkey":"t4","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Run","unit":"gl","scale":1,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}}}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t0","rkey":"t0","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Zebra","inputMethod":"value","scale":1,"goal":{"type":"limit","targetValue":2,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t1","rkey":"t1","substrate":"number","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.number","name":"Run","inputMethod":"counter","unit":"kg","goal":"reach"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"b","inputMethod":"counter","unit":"km","scale":0,"goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t3","rkey":"t3","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Meditate","inputMethod":"value","unit":"gl","goal":{"type":"reach","aggregation":"mean","targetValue":7,"cadence":{"frequency":"daily"}},"color":""}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t4","rkey":"t4","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Floss","inputMethod":"value","unit":"gl","goal":{"type":"reach","aggregation":"sum","targetValue":4000},"color":"moss"}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t0","rkey":"t0","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Water","goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t1","rkey":"t1","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Meditate","inputMethod":"value","scale":2,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t2","rkey":"t2","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"counter","unit":"","goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}},"color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t3","rkey":"t3","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"2 km","unit":"km","goal":{"type":"range","min":70,"max":90},"color":null}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.project/t4","rkey":"t4","substrate":"project","value":{"$type":"to.atpota.tracker.project","name":"Reading","unit":"","scale":2,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"period":"week","scope":"current","cadence":{"frequency":"weekly"}},"color":"brick"}},
+      {"uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.time/t5","rkey":"t5","substrate":"time","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.time","name":"10 km","unit":"kg","color":"brick"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t6","rkey":"t6","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"Floss","inputMethod":"rating","scale":0,"goal":{"type":"range","min":70,"max":90},"color":"moss"}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.number/t7","rkey":"t7","substrate":"number","value":{"$type":"to.atpota.tracker.number","name":"B","inputMethod":"value","scale":0,"goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700},"color":""}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.dataset/t0","rkey":"t0","substrate":"dataset","value":{"$type":"to.atpota.tracker.dataset","name":"Floss","unit":"kg","scale":0,"goal":{"type":"range","min":70,"max":90},"archivedAt":"2026-09-01T00:00:00.000Z","color":""}}
+    ],
+    [
+      {"uri":"at://did:plc:test/to.atpota.tracker.game/t0","rkey":"t0","substrate":"game","value":{"$type":"to.atpota.tracker.game","name":"apple","unit":"km","scale":1,"goal":{"type":"reach","aggregation":"latest","direction":"decrease","targetValue":700}}},
+      {"uri":"at://did:plc:test/to.atpota.tracker.list/t1","rkey":"t1","substrate":"list","value":{"$type":"to.atpota.tracker.list","name":"2 km","unit":"km","scale":1,"goal":{"type":"reach","aggregation":"latest","direction":"increase","targetValue":8,"cadence":{"frequency":"daily"}},"archivedAt":""}}
+    ]
+  ],
+  "cases": [
+    {
+      "pool": 0,
+      "projectUri": "at://me/to.atpota.tracker.project/k",
+      "space": null,
+      "candidates": [["at://me/to.atpota.tracker.number/run","Run","20 km a week",null,"Run 20 km a week"]]
+    },
+    {
+      "pool": 0,
+      "projectUri": null,
+      "space": "at://me/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://me/space/to.atpota.tracker.personal/self/me/to.atpota.tracker.number/p","Pulse","Every day",null,"Pulse every day"],["at://me/to.atpota.tracker.number/run","Run","20 km a week",null,"Run 20 km a week"]]
+    },
+    {
+      "pool": 0,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://me/to.atpota.tracker.number/run","Run","20 km a week",null,"Run 20 km a week"]]
+    },
+    {
+      "pool": 1,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t5","Ötzi","7 kg a day","","Ötzi 7 kg a day"]]
+    },
+    {
+      "pool": 1,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t2",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t5","Ötzi","7 kg a day","","Ötzi 7 kg a day"]]
+    },
+    {
+      "pool": 1,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t5","Ötzi","7 kg a day","","Ötzi 7 kg a day"]]
+    },
+    {
+      "pool": 1,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t5","Ötzi","7 kg a day","","Ötzi 7 kg a day"]]
+    },
+    {
+      "pool": 1,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t5","Ötzi","7 kg a day","","Ötzi 7 kg a day"]]
+    },
+    {
+      "pool": 2,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t5","apple","Under 2s a day","","apple under 2s a day"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","70 to 90",null,"Meditate 70 to 90"]]
+    },
+    {
+      "pool": 2,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t6",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t5","apple","Under 2s a day","","apple under 2s a day"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","70 to 90",null,"Meditate 70 to 90"]]
+    },
+    {
+      "pool": 2,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t5","apple","Under 2s a day","","apple under 2s a day"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","70 to 90",null,"Meditate 70 to 90"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t6","Meditate","0",5,"Meditate 0"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t7","Ötzi","700 gl","brick","Ötzi 700 gl"]]
+    },
+    {
+      "pool": 2,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t5","apple","Under 2s a day","","apple under 2s a day"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","70 to 90",null,"Meditate 70 to 90"]]
+    },
+    {
+      "pool": 2,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t5","apple","Under 2s a day","","apple under 2s a day"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","70 to 90",null,"Meditate 70 to 90"]]
+    },
+    {
+      "pool": 3,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t6","2 km","0 gl","moss","2 km 0 gl"],["at://did:plc:test/to.atpota.tracker.time/t0","apple","1m to 1m",null,"apple 1m to 1m"],["at://did:plc:test/to.atpota.tracker.game/t4","apple","700",null,"apple 700"],["at://did:plc:test/to.atpota.tracker.number/t2","Meditate","70 gl",null,"Meditate 70 gl"],["at://did:plc:test/to.atpota.tracker.number/t3","Reading","0.8 a day","moss","Reading 0.8 a day"]]
+    },
+    {
+      "pool": 3,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.list/t5",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t6","2 km","0 gl","moss","2 km 0 gl"],["at://did:plc:test/to.atpota.tracker.time/t0","apple","1m to 1m",null,"apple 1m to 1m"],["at://did:plc:test/to.atpota.tracker.game/t4","apple","700",null,"apple 700"],["at://did:plc:test/to.atpota.tracker.number/t2","Meditate","70 gl",null,"Meditate 70 gl"],["at://did:plc:test/to.atpota.tracker.number/t3","Reading","0.8 a day","moss","Reading 0.8 a day"]]
+    },
+    {
+      "pool": 3,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t6","2 km","0 gl","moss","2 km 0 gl"],["at://did:plc:test/to.atpota.tracker.time/t0","apple","1m to 1m",null,"apple 1m to 1m"],["at://did:plc:test/to.atpota.tracker.game/t4","apple","700",null,"apple 700"],["at://did:plc:test/to.atpota.tracker.number/t2","Meditate","70 gl",null,"Meditate 70 gl"],["at://did:plc:test/to.atpota.tracker.number/t3","Reading","0.8 a day","moss","Reading 0.8 a day"]]
+    },
+    {
+      "pool": 3,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t6","2 km","0 gl","moss","2 km 0 gl"],["at://did:plc:test/to.atpota.tracker.time/t0","apple","1m to 1m",null,"apple 1m to 1m"],["at://did:plc:test/to.atpota.tracker.game/t4","apple","700",null,"apple 700"],["at://did:plc:test/to.atpota.tracker.number/t2","Meditate","70 gl",null,"Meditate 70 gl"],["at://did:plc:test/to.atpota.tracker.number/t3","Reading","0.8 a day","moss","Reading 0.8 a day"],["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.dataset/t7","Run","Under 2 a day",null,"Run under 2 a day"]]
+    },
+    {
+      "pool": 3,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t6","2 km","0 gl","moss","2 km 0 gl"],["at://did:plc:test/to.atpota.tracker.time/t0","apple","1m to 1m",null,"apple 1m to 1m"],["at://did:plc:test/to.atpota.tracker.game/t4","apple","700",null,"apple 700"],["at://did:plc:test/to.atpota.tracker.number/t2","Meditate","70 gl",null,"Meditate 70 gl"],["at://did:plc:test/to.atpota.tracker.number/t3","Reading","0.8 a day","moss","Reading 0.8 a day"]]
+    },
+    {
+      "pool": 4,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 4,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.list/t2",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 4,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t1","Ötzi","3 times a week",null,"Ötzi 3 times a week"]]
+    },
+    {
+      "pool": 4,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.game/t0","Reading","Every day","","Reading every day"]]
+    },
+    {
+      "pool": 4,
+      "projectUri": null,
+      "space": "",
+      "candidates": []
+    },
+    {
+      "pool": 5,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 5,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 5,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": []
+    },
+    {
+      "pool": 5,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": []
+    },
+    {
+      "pool": 5,
+      "projectUri": null,
+      "space": "",
+      "candidates": []
+    },
+    {
+      "pool": 6,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","10 km","0","moss","10 km 0"],["at://did:plc:test/to.atpota.tracker.number/t6","b","7 km a day","brick","b 7 km a day"],["at://did:plc:test/to.atpota.tracker.game/t0","B","Under 2 a day","","B under 2 a day"],["at://did:plc:test/to.atpota.tracker.game/t3","Untitled","70 to 90","brick","Untitled 70 to 90"]]
+    },
+    {
+      "pool": 6,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t6",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","10 km","0","moss","10 km 0"],["at://did:plc:test/to.atpota.tracker.game/t0","B","Under 2 a day","","B under 2 a day"],["at://did:plc:test/to.atpota.tracker.game/t3","Untitled","70 to 90","brick","Untitled 70 to 90"]]
+    },
+    {
+      "pool": 6,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","10 km","0","moss","10 km 0"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.list/t4","2 km","3 times a week","brick","2 km 3 times a week"],["at://did:plc:test/to.atpota.tracker.number/t6","b","7 km a day","brick","b 7 km a day"],["at://did:plc:test/to.atpota.tracker.game/t0","B","Under 2 a day","","B under 2 a day"],["at://did:plc:test/to.atpota.tracker.game/t3","Untitled","70 to 90","brick","Untitled 70 to 90"]]
+    },
+    {
+      "pool": 6,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","10 km","0","moss","10 km 0"],["at://did:plc:test/to.atpota.tracker.number/t6","b","7 km a day","brick","b 7 km a day"],["at://did:plc:test/to.atpota.tracker.game/t0","B","Under 2 a day","","B under 2 a day"],["at://did:plc:test/to.atpota.tracker.game/t3","Untitled","70 to 90","brick","Untitled 70 to 90"]]
+    },
+    {
+      "pool": 6,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","10 km","0","moss","10 km 0"],["at://did:plc:test/to.atpota.tracker.number/t6","b","7 km a day","brick","b 7 km a day"],["at://did:plc:test/to.atpota.tracker.game/t0","B","Under 2 a day","","B under 2 a day"],["at://did:plc:test/to.atpota.tracker.game/t3","Untitled","70 to 90","brick","Untitled 70 to 90"]]
+    },
+    {
+      "pool": 7,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t1","B","7 gl a day","moss","B 7 gl a day"],["at://did:plc:test/to.atpota.tracker.number/t6","Éclair","20 gl a week",5,"Éclair 20 gl a week"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","0.7 a day","brick","Meditate 0.7 a day"]]
+    },
+    {
+      "pool": 7,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t0",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t1","B","7 gl a day","moss","B 7 gl a day"],["at://did:plc:test/to.atpota.tracker.number/t6","Éclair","20 gl a week",5,"Éclair 20 gl a week"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","0.7 a day","brick","Meditate 0.7 a day"]]
+    },
+    {
+      "pool": 7,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t1","B","7 gl a day","moss","B 7 gl a day"],["at://did:plc:test/to.atpota.tracker.number/t6","Éclair","20 gl a week",5,"Éclair 20 gl a week"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","0.7 a day","brick","Meditate 0.7 a day"]]
+    },
+    {
+      "pool": 7,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t0","B","3 times a week","brick","B 3 times a week"],["at://did:plc:test/to.atpota.tracker.game/t1","B","7 gl a day","moss","B 7 gl a day"],["at://did:plc:test/to.atpota.tracker.number/t6","Éclair","20 gl a week",5,"Éclair 20 gl a week"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","0.7 a day","brick","Meditate 0.7 a day"]]
+    },
+    {
+      "pool": 7,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t1","B","7 gl a day","moss","B 7 gl a day"],["at://did:plc:test/to.atpota.tracker.number/t6","Éclair","20 gl a week",5,"Éclair 20 gl a week"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","0.7 a day","brick","Meditate 0.7 a day"]]
+    },
+    {
+      "pool": 8,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 8,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 8,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": []
+    },
+    {
+      "pool": 8,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": []
+    },
+    {
+      "pool": 8,
+      "projectUri": null,
+      "space": "",
+      "candidates": []
+    },
+    {
+      "pool": 9,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 9,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 9,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": []
+    },
+    {
+      "pool": 9,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": []
+    },
+    {
+      "pool": 9,
+      "projectUri": null,
+      "space": "",
+      "candidates": []
+    },
+    {
+      "pool": 10,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 10,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t2",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 10,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t2","2 km","200 a week","moss","2 km 200 a week"]]
+    },
+    {
+      "pool": 10,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": []
+    },
+    {
+      "pool": 10,
+      "projectUri": null,
+      "space": "",
+      "candidates": []
+    },
+    {
+      "pool": 11,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t6","B","Under 2 gl a day","","B under 2 gl a day"],["at://did:plc:test/to.atpota.tracker.time/t2","Éclair","8s a day",5,"Éclair 8s a day"]]
+    },
+    {
+      "pool": 11,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.game/t3",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t6","B","Under 2 gl a day","","B under 2 gl a day"],["at://did:plc:test/to.atpota.tracker.time/t2","Éclair","8s a day",5,"Éclair 8s a day"]]
+    },
+    {
+      "pool": 11,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t0","2 km","8 a day",null,"2 km 8 a day"],["at://did:plc:test/to.atpota.tracker.number/t6","B","Under 2 gl a day","","B under 2 gl a day"],["at://did:plc:test/to.atpota.tracker.time/t2","Éclair","8s a day",5,"Éclair 8s a day"]]
+    },
+    {
+      "pool": 11,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t6","B","Under 2 gl a day","","B under 2 gl a day"],["at://did:plc:test/to.atpota.tracker.time/t2","Éclair","8s a day",5,"Éclair 8s a day"]]
+    },
+    {
+      "pool": 11,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t6","B","Under 2 gl a day","","B under 2 gl a day"],["at://did:plc:test/to.atpota.tracker.time/t2","Éclair","8s a day",5,"Éclair 8s a day"]]
+    },
+    {
+      "pool": 12,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","Floss","3 times a week",null,"Floss 3 times a week"],["at://did:plc:test/to.atpota.tracker.number/t0","Untitled","700","","Untitled 700"],["at://did:plc:test/to.atpota.tracker.number/t3","Zebra","Every day",null,"Zebra every day"]]
+    },
+    {
+      "pool": 12,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t2",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","Floss","3 times a week",null,"Floss 3 times a week"],["at://did:plc:test/to.atpota.tracker.number/t0","Untitled","700","","Untitled 700"],["at://did:plc:test/to.atpota.tracker.number/t3","Zebra","Every day",null,"Zebra every day"]]
+    },
+    {
+      "pool": 12,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","Floss","3 times a week",null,"Floss 3 times a week"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t2","Reading","7 km a day",null,"Reading 7 km a day"],["at://did:plc:test/to.atpota.tracker.number/t0","Untitled","700","","Untitled 700"],["at://did:plc:test/to.atpota.tracker.number/t3","Zebra","Every day",null,"Zebra every day"]]
+    },
+    {
+      "pool": 12,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","Floss","3 times a week",null,"Floss 3 times a week"],["at://did:plc:test/to.atpota.tracker.number/t0","Untitled","700","","Untitled 700"],["at://did:plc:test/to.atpota.tracker.number/t3","Zebra","Every day",null,"Zebra every day"]]
+    },
+    {
+      "pool": 12,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","Floss","3 times a week",null,"Floss 3 times a week"],["at://did:plc:test/to.atpota.tracker.number/t0","Untitled","700","","Untitled 700"],["at://did:plc:test/to.atpota.tracker.number/t3","Zebra","Every day",null,"Zebra every day"]]
+    },
+    {
+      "pool": 13,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t5","apple","Under 2 a day",null,"apple under 2 a day"],["at://did:plc:test/to.atpota.tracker.list/t1","Éclair","Under 2 km a day",null,"Éclair under 2 km a day"],["at://did:plc:test/to.atpota.tracker.number/t2","Floss","0.07 gl a day","brick","Floss 0.07 gl a day"],["at://did:plc:test/to.atpota.tracker.list/t4","Floss","700","brick","Floss 700"],["at://did:plc:test/to.atpota.tracker.number/t0","Meditate","Under 2 gl a day",null,"Meditate under 2 gl a day"]]
+    },
+    {
+      "pool": 13,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.list/t4",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t5","apple","Under 2 a day",null,"apple under 2 a day"],["at://did:plc:test/to.atpota.tracker.list/t1","Éclair","Under 2 km a day",null,"Éclair under 2 km a day"],["at://did:plc:test/to.atpota.tracker.number/t2","Floss","0.07 gl a day","brick","Floss 0.07 gl a day"],["at://did:plc:test/to.atpota.tracker.number/t0","Meditate","Under 2 gl a day",null,"Meditate under 2 gl a day"]]
+    },
+    {
+      "pool": 13,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t5","apple","Under 2 a day",null,"apple under 2 a day"],["at://did:plc:test/to.atpota.tracker.list/t1","Éclair","Under 2 km a day",null,"Éclair under 2 km a day"],["at://did:plc:test/to.atpota.tracker.number/t2","Floss","0.07 gl a day","brick","Floss 0.07 gl a day"],["at://did:plc:test/to.atpota.tracker.list/t4","Floss","700","brick","Floss 700"],["at://did:plc:test/to.atpota.tracker.number/t0","Meditate","Under 2 gl a day",null,"Meditate under 2 gl a day"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t3","Meditate","700 gl","moss","Meditate 700 gl"]]
+    },
+    {
+      "pool": 13,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t5","apple","Under 2 a day",null,"apple under 2 a day"],["at://did:plc:test/to.atpota.tracker.list/t1","Éclair","Under 2 km a day",null,"Éclair under 2 km a day"],["at://did:plc:test/to.atpota.tracker.number/t2","Floss","0.07 gl a day","brick","Floss 0.07 gl a day"],["at://did:plc:test/to.atpota.tracker.list/t4","Floss","700","brick","Floss 700"],["at://did:plc:test/to.atpota.tracker.number/t0","Meditate","Under 2 gl a day",null,"Meditate under 2 gl a day"]]
+    },
+    {
+      "pool": 13,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t5","apple","Under 2 a day",null,"apple under 2 a day"],["at://did:plc:test/to.atpota.tracker.list/t1","Éclair","Under 2 km a day",null,"Éclair under 2 km a day"],["at://did:plc:test/to.atpota.tracker.number/t2","Floss","0.07 gl a day","brick","Floss 0.07 gl a day"],["at://did:plc:test/to.atpota.tracker.list/t4","Floss","700","brick","Floss 700"],["at://did:plc:test/to.atpota.tracker.number/t0","Meditate","Under 2 gl a day",null,"Meditate under 2 gl a day"]]
+    },
+    {
+      "pool": 14,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 14,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t2",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 14,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": []
+    },
+    {
+      "pool": 14,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": []
+    },
+    {
+      "pool": 14,
+      "projectUri": null,
+      "space": "",
+      "candidates": []
+    },
+    {
+      "pool": 15,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","10 km","Under 0.2 a day",null,"10 km under 0.2 a day"],["at://did:plc:test/to.atpota.tracker.time/t1","Water","1m to 1m",null,"Water 1m to 1m"],["at://did:plc:test/to.atpota.tracker.dataset/t0","Zebra","0",5,"Zebra 0"]]
+    },
+    {
+      "pool": 15,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t2",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t1","Water","1m to 1m",null,"Water 1m to 1m"],["at://did:plc:test/to.atpota.tracker.dataset/t0","Zebra","0",5,"Zebra 0"]]
+    },
+    {
+      "pool": 15,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","10 km","Under 0.2 a day",null,"10 km under 0.2 a day"],["at://did:plc:test/to.atpota.tracker.time/t1","Water","1m to 1m",null,"Water 1m to 1m"],["at://did:plc:test/to.atpota.tracker.dataset/t0","Zebra","0",5,"Zebra 0"]]
+    },
+    {
+      "pool": 15,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","10 km","Under 0.2 a day",null,"10 km under 0.2 a day"],["at://did:plc:test/to.atpota.tracker.time/t1","Water","1m to 1m",null,"Water 1m to 1m"],["at://did:plc:test/to.atpota.tracker.dataset/t0","Zebra","0",5,"Zebra 0"]]
+    },
+    {
+      "pool": 15,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","10 km","Under 0.2 a day",null,"10 km under 0.2 a day"],["at://did:plc:test/to.atpota.tracker.time/t1","Water","1m to 1m",null,"Water 1m to 1m"],["at://did:plc:test/to.atpota.tracker.dataset/t0","Zebra","0",5,"Zebra 0"]]
+    },
+    {
+      "pool": 16,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t0","Ötzi","200 a week",5,"Ötzi 200 a week"]]
+    },
+    {
+      "pool": 16,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t1",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t0","Ötzi","200 a week",5,"Ötzi 200 a week"]]
+    },
+    {
+      "pool": 16,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t0","Ötzi","200 a week",5,"Ötzi 200 a week"]]
+    },
+    {
+      "pool": 16,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t0","Ötzi","200 a week",5,"Ötzi 200 a week"]]
+    },
+    {
+      "pool": 16,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t0","Ötzi","200 a week",5,"Ötzi 200 a week"]]
+    },
+    {
+      "pool": 17,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t5","apple","200 a week",null,"apple 200 a week"],["at://did:plc:test/to.atpota.tracker.number/t6","Floss","Every day","moss","Floss every day"],["at://did:plc:test/to.atpota.tracker.number/t7","Meditate","700 kg",null,"Meditate 700 kg"],["at://did:plc:test/to.atpota.tracker.list/t4","Water","Every day",null,"Water every day"],["at://did:plc:test/to.atpota.tracker.number/t3","Zebra","20 a week","moss","Zebra 20 a week"]]
+    },
+    {
+      "pool": 17,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t2",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t5","apple","200 a week",null,"apple 200 a week"],["at://did:plc:test/to.atpota.tracker.number/t6","Floss","Every day","moss","Floss every day"],["at://did:plc:test/to.atpota.tracker.number/t7","Meditate","700 kg",null,"Meditate 700 kg"],["at://did:plc:test/to.atpota.tracker.list/t4","Water","Every day",null,"Water every day"],["at://did:plc:test/to.atpota.tracker.number/t3","Zebra","20 a week","moss","Zebra 20 a week"]]
+    },
+    {
+      "pool": 17,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t5","apple","200 a week",null,"apple 200 a week"],["at://did:plc:test/to.atpota.tracker.number/t6","Floss","Every day","moss","Floss every day"],["at://did:plc:test/to.atpota.tracker.number/t7","Meditate","700 kg",null,"Meditate 700 kg"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t2","Untitled","7 a day",5,"Untitled 7 a day"],["at://did:plc:test/to.atpota.tracker.list/t4","Water","Every day",null,"Water every day"],["at://did:plc:test/to.atpota.tracker.number/t3","Zebra","20 a week","moss","Zebra 20 a week"]]
+    },
+    {
+      "pool": 17,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t5","apple","200 a week",null,"apple 200 a week"],["at://did:plc:test/to.atpota.tracker.number/t6","Floss","Every day","moss","Floss every day"],["at://did:plc:test/to.atpota.tracker.number/t7","Meditate","700 kg",null,"Meditate 700 kg"],["at://did:plc:test/to.atpota.tracker.list/t4","Water","Every day",null,"Water every day"],["at://did:plc:test/to.atpota.tracker.number/t3","Zebra","20 a week","moss","Zebra 20 a week"]]
+    },
+    {
+      "pool": 17,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t5","apple","200 a week",null,"apple 200 a week"],["at://did:plc:test/to.atpota.tracker.number/t6","Floss","Every day","moss","Floss every day"],["at://did:plc:test/to.atpota.tracker.number/t7","Meditate","700 kg",null,"Meditate 700 kg"],["at://did:plc:test/to.atpota.tracker.list/t4","Water","Every day",null,"Water every day"],["at://did:plc:test/to.atpota.tracker.number/t3","Zebra","20 a week","moss","Zebra 20 a week"]]
+    },
+    {
+      "pool": 18,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t2","Untitled","1h 06m in all","","Untitled 1h 06m in all"]]
+    },
+    {
+      "pool": 18,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.project/t1",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t2","Untitled","1h 06m in all","","Untitled 1h 06m in all"]]
+    },
+    {
+      "pool": 18,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t2","Untitled","1h 06m in all","","Untitled 1h 06m in all"]]
+    },
+    {
+      "pool": 18,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t2","Untitled","1h 06m in all","","Untitled 1h 06m in all"]]
+    },
+    {
+      "pool": 18,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t2","Untitled","1h 06m in all","","Untitled 1h 06m in all"]]
+    },
+    {
+      "pool": 19,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Meditate","7 a day",null,"Meditate 7 a day"]]
+    },
+    {
+      "pool": 19,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t0",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 19,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Meditate","7 a day",null,"Meditate 7 a day"]]
+    },
+    {
+      "pool": 19,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Meditate","7 a day",null,"Meditate 7 a day"]]
+    },
+    {
+      "pool": 19,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Meditate","7 a day",null,"Meditate 7 a day"]]
+    },
+    {
+      "pool": 20,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t1","Untitled","200 gl a week",null,"Untitled 200 gl a week"]]
+    },
+    {
+      "pool": 20,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t1",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 20,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t1","Untitled","200 gl a week",null,"Untitled 200 gl a week"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t0","Water","4,000 in all",null,"Water 4,000 in all"]]
+    },
+    {
+      "pool": 20,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t1","Untitled","200 gl a week",null,"Untitled 200 gl a week"]]
+    },
+    {
+      "pool": 20,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t1","Untitled","200 gl a week",null,"Untitled 200 gl a week"]]
+    },
+    {
+      "pool": 21,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","B","7 a day",null,"B 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t6","Éclair","7 a day","","Éclair 7 a day"],["at://did:plc:test/to.atpota.tracker.game/t5","run","4,000 gl in all",null,"run 4,000 gl in all"],["at://did:plc:test/to.atpota.tracker.list/t4","Water","3 times a week","brick","Water 3 times a week"],["at://did:plc:test/to.atpota.tracker.number/t2","Zebra","0 km",null,"Zebra 0 km"]]
+    },
+    {
+      "pool": 21,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t1",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","B","7 a day",null,"B 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t6","Éclair","7 a day","","Éclair 7 a day"],["at://did:plc:test/to.atpota.tracker.game/t5","run","4,000 gl in all",null,"run 4,000 gl in all"],["at://did:plc:test/to.atpota.tracker.list/t4","Water","3 times a week","brick","Water 3 times a week"],["at://did:plc:test/to.atpota.tracker.number/t2","Zebra","0 km",null,"Zebra 0 km"]]
+    },
+    {
+      "pool": 21,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","B","7 a day",null,"B 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t6","Éclair","7 a day","","Éclair 7 a day"],["at://did:plc:test/to.atpota.tracker.game/t5","run","4,000 gl in all",null,"run 4,000 gl in all"],["at://did:plc:test/to.atpota.tracker.list/t4","Water","3 times a week","brick","Water 3 times a week"],["at://did:plc:test/to.atpota.tracker.number/t2","Zebra","0 km",null,"Zebra 0 km"]]
+    },
+    {
+      "pool": 21,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","B","7 a day",null,"B 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t6","Éclair","7 a day","","Éclair 7 a day"],["at://did:plc:test/to.atpota.tracker.game/t5","run","4,000 gl in all",null,"run 4,000 gl in all"],["at://did:plc:test/to.atpota.tracker.list/t4","Water","3 times a week","brick","Water 3 times a week"],["at://did:plc:test/to.atpota.tracker.number/t2","Zebra","0 km",null,"Zebra 0 km"]]
+    },
+    {
+      "pool": 21,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","B","7 a day",null,"B 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t6","Éclair","7 a day","","Éclair 7 a day"],["at://did:plc:test/to.atpota.tracker.game/t5","run","4,000 gl in all",null,"run 4,000 gl in all"],["at://did:plc:test/to.atpota.tracker.list/t4","Water","3 times a week","brick","Water 3 times a week"],["at://did:plc:test/to.atpota.tracker.number/t2","Zebra","0 km",null,"Zebra 0 km"]]
+    },
+    {
+      "pool": 22,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 22,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.project/t0",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 22,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": []
+    },
+    {
+      "pool": 22,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": []
+    },
+    {
+      "pool": 22,
+      "projectUri": null,
+      "space": "",
+      "candidates": []
+    },
+    {
+      "pool": 23,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","2 km","3 times a week",null,"2 km 3 times a week"]]
+    },
+    {
+      "pool": 23,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t5",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","2 km","3 times a week",null,"2 km 3 times a week"]]
+    },
+    {
+      "pool": 23,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","2 km","3 times a week",null,"2 km 3 times a week"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t1","run","200 a week",null,"run 200 a week"]]
+    },
+    {
+      "pool": 23,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","2 km","3 times a week",null,"2 km 3 times a week"],["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.dataset/t0","b","200 kg a week",null,"b 200 kg a week"],["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t5","b","70 kg to 90 kg",null,"b 70 kg to 90 kg"],["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.list/t2","Zebra","3 times a week",null,"Zebra 3 times a week"]]
+    },
+    {
+      "pool": 23,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","2 km","3 times a week",null,"2 km 3 times a week"]]
+    },
+    {
+      "pool": 24,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Floss","3 times a week",5,"Floss 3 times a week"],["at://did:plc:test/to.atpota.tracker.time/t1","Water","3m a week",null,"Water 3m a week"]]
+    },
+    {
+      "pool": 24,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t0",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t1","Water","3m a week",null,"Water 3m a week"]]
+    },
+    {
+      "pool": 24,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Floss","3 times a week",5,"Floss 3 times a week"],["at://did:plc:test/to.atpota.tracker.time/t1","Water","3m a week",null,"Water 3m a week"]]
+    },
+    {
+      "pool": 24,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Floss","3 times a week",5,"Floss 3 times a week"],["at://did:plc:test/to.atpota.tracker.time/t1","Water","3m a week",null,"Water 3m a week"]]
+    },
+    {
+      "pool": 24,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Floss","3 times a week",5,"Floss 3 times a week"],["at://did:plc:test/to.atpota.tracker.time/t1","Water","3m a week",null,"Water 3m a week"]]
+    },
+    {
+      "pool": 25,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Water","Every day",null,"Water every day"]]
+    },
+    {
+      "pool": 25,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t0",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 25,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Water","Every day",null,"Water every day"]]
+    },
+    {
+      "pool": 25,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Water","Every day",null,"Water every day"]]
+    },
+    {
+      "pool": 25,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","Water","Every day",null,"Water every day"]]
+    },
+    {
+      "pool": 26,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t0","run","1m to 1m",null,"run 1m to 1m"]]
+    },
+    {
+      "pool": 26,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.time/t0",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 26,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t0","run","1m to 1m",null,"run 1m to 1m"]]
+    },
+    {
+      "pool": 26,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t0","run","1m to 1m",null,"run 1m to 1m"]]
+    },
+    {
+      "pool": 26,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t0","run","1m to 1m",null,"run 1m to 1m"]]
+    },
+    {
+      "pool": 27,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","7 gl to 9 gl","","10 km 7 gl to 9 gl"],["at://did:plc:test/to.atpota.tracker.game/t1","Run","Every day",null,"Run every day"]]
+    },
+    {
+      "pool": 27,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.game/t1",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","7 gl to 9 gl","","10 km 7 gl to 9 gl"]]
+    },
+    {
+      "pool": 27,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","7 gl to 9 gl","","10 km 7 gl to 9 gl"],["at://did:plc:test/to.atpota.tracker.game/t1","Run","Every day",null,"Run every day"]]
+    },
+    {
+      "pool": 27,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","7 gl to 9 gl","","10 km 7 gl to 9 gl"],["at://did:plc:test/to.atpota.tracker.game/t1","Run","Every day",null,"Run every day"]]
+    },
+    {
+      "pool": 27,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","7 gl to 9 gl","","10 km 7 gl to 9 gl"],["at://did:plc:test/to.atpota.tracker.game/t1","Run","Every day",null,"Run every day"]]
+    },
+    {
+      "pool": 28,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","b","200 a week",null,"b 200 a week"],["at://did:plc:test/to.atpota.tracker.time/t4","B","3m a week","","B 3m a week"]]
+    },
+    {
+      "pool": 28,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.time/t4",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","b","200 a week",null,"b 200 a week"]]
+    },
+    {
+      "pool": 28,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","b","200 a week",null,"b 200 a week"],["at://did:plc:test/to.atpota.tracker.time/t4","B","3m a week","","B 3m a week"]]
+    },
+    {
+      "pool": 28,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.time/t0","apple","1m to 1m","moss","apple 1m to 1m"],["at://did:plc:test/to.atpota.tracker.number/t3","b","200 a week",null,"b 200 a week"],["at://did:plc:test/to.atpota.tracker.time/t4","B","3m a week","","B 3m a week"]]
+    },
+    {
+      "pool": 28,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t3","b","200 a week",null,"b 200 a week"],["at://did:plc:test/to.atpota.tracker.time/t4","B","3m a week","","B 3m a week"]]
+    },
+    {
+      "pool": 29,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","Untitled","700",null,"Untitled 700"]]
+    },
+    {
+      "pool": 29,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.dataset/t2",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","Untitled","700",null,"Untitled 700"]]
+    },
+    {
+      "pool": 29,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","Untitled","700",null,"Untitled 700"]]
+    },
+    {
+      "pool": 29,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","Untitled","700",null,"Untitled 700"],["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.dataset/t2","Water","7 gl a day","moss","Water 7 gl a day"]]
+    },
+    {
+      "pool": 29,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","Untitled","700",null,"Untitled 700"]]
+    },
+    {
+      "pool": 30,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t8","apple","2 a week","moss","apple 2 a week"],["at://did:plc:test/to.atpota.tracker.list/t6","b","0","brick","b 0"],["at://did:plc:test/to.atpota.tracker.game/t5","B","Every day","","B every day"],["at://did:plc:test/to.atpota.tracker.number/t4","Éclair","70 to 90",null,"Éclair 70 to 90"],["at://did:plc:test/to.atpota.tracker.dataset/t3","Floss","700",null,"Floss 700"],["at://did:plc:test/to.atpota.tracker.number/t7","Floss","8 a day","moss","Floss 8 a day"],["at://did:plc:test/to.atpota.tracker.number/t1","Water","0.7 kg a day",null,"Water 0.7 kg a day"]]
+    },
+    {
+      "pool": 30,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.list/t6",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t8","apple","2 a week","moss","apple 2 a week"],["at://did:plc:test/to.atpota.tracker.game/t5","B","Every day","","B every day"],["at://did:plc:test/to.atpota.tracker.number/t4","Éclair","70 to 90",null,"Éclair 70 to 90"],["at://did:plc:test/to.atpota.tracker.dataset/t3","Floss","700",null,"Floss 700"],["at://did:plc:test/to.atpota.tracker.number/t7","Floss","8 a day","moss","Floss 8 a day"],["at://did:plc:test/to.atpota.tracker.number/t1","Water","0.7 kg a day",null,"Water 0.7 kg a day"]]
+    },
+    {
+      "pool": 30,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t8","apple","2 a week","moss","apple 2 a week"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t2","b","4,000 in all",null,"b 4,000 in all"],["at://did:plc:test/to.atpota.tracker.list/t6","b","0","brick","b 0"],["at://did:plc:test/to.atpota.tracker.game/t5","B","Every day","","B every day"],["at://did:plc:test/to.atpota.tracker.number/t4","Éclair","70 to 90",null,"Éclair 70 to 90"],["at://did:plc:test/to.atpota.tracker.dataset/t3","Floss","700",null,"Floss 700"],["at://did:plc:test/to.atpota.tracker.number/t7","Floss","8 a day","moss","Floss 8 a day"],["at://did:plc:test/to.atpota.tracker.number/t1","Water","0.7 kg a day",null,"Water 0.7 kg a day"]]
+    },
+    {
+      "pool": 30,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t8","apple","2 a week","moss","apple 2 a week"],["at://did:plc:test/to.atpota.tracker.list/t6","b","0","brick","b 0"],["at://did:plc:test/to.atpota.tracker.game/t5","B","Every day","","B every day"],["at://did:plc:test/to.atpota.tracker.number/t4","Éclair","70 to 90",null,"Éclair 70 to 90"],["at://did:plc:test/to.atpota.tracker.dataset/t3","Floss","700",null,"Floss 700"],["at://did:plc:test/to.atpota.tracker.number/t7","Floss","8 a day","moss","Floss 8 a day"],["at://did:plc:test/to.atpota.tracker.number/t1","Water","0.7 kg a day",null,"Water 0.7 kg a day"]]
+    },
+    {
+      "pool": 30,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t8","apple","2 a week","moss","apple 2 a week"],["at://did:plc:test/to.atpota.tracker.list/t6","b","0","brick","b 0"],["at://did:plc:test/to.atpota.tracker.game/t5","B","Every day","","B every day"],["at://did:plc:test/to.atpota.tracker.number/t4","Éclair","70 to 90",null,"Éclair 70 to 90"],["at://did:plc:test/to.atpota.tracker.dataset/t3","Floss","700",null,"Floss 700"],["at://did:plc:test/to.atpota.tracker.number/t7","Floss","8 a day","moss","Floss 8 a day"],["at://did:plc:test/to.atpota.tracker.number/t1","Water","0.7 kg a day",null,"Water 0.7 kg a day"]]
+    },
+    {
+      "pool": 31,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","apple","3 times a week",null,"apple 3 times a week"]]
+    },
+    {
+      "pool": 31,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t3",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","apple","3 times a week",null,"apple 3 times a week"]]
+    },
+    {
+      "pool": 31,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","apple","3 times a week",null,"apple 3 times a week"]]
+    },
+    {
+      "pool": 31,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","apple","3 times a week",null,"apple 3 times a week"]]
+    },
+    {
+      "pool": 31,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","apple","3 times a week",null,"apple 3 times a week"]]
+    },
+    {
+      "pool": 32,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","b","7 gl a day",null,"b 7 gl a day"],["at://did:plc:test/to.atpota.tracker.time/t2","Untitled","7s a day",null,"Untitled 7s a day"],["at://did:plc:test/to.atpota.tracker.dataset/t1","Zebra","200 a week",null,"Zebra 200 a week"]]
+    },
+    {
+      "pool": 32,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t4",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","b","7 gl a day",null,"b 7 gl a day"],["at://did:plc:test/to.atpota.tracker.time/t2","Untitled","7s a day",null,"Untitled 7s a day"],["at://did:plc:test/to.atpota.tracker.dataset/t1","Zebra","200 a week",null,"Zebra 200 a week"]]
+    },
+    {
+      "pool": 32,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","b","7 gl a day",null,"b 7 gl a day"],["at://did:plc:test/to.atpota.tracker.time/t2","Untitled","7s a day",null,"Untitled 7s a day"],["at://did:plc:test/to.atpota.tracker.dataset/t1","Zebra","200 a week",null,"Zebra 200 a week"]]
+    },
+    {
+      "pool": 32,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","b","7 gl a day",null,"b 7 gl a day"],["at://did:plc:test/to.atpota.tracker.time/t2","Untitled","7s a day",null,"Untitled 7s a day"],["at://did:plc:test/to.atpota.tracker.dataset/t1","Zebra","200 a week",null,"Zebra 200 a week"]]
+    },
+    {
+      "pool": 32,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","b","7 gl a day",null,"b 7 gl a day"],["at://did:plc:test/to.atpota.tracker.time/t2","Untitled","7s a day",null,"Untitled 7s a day"],["at://did:plc:test/to.atpota.tracker.dataset/t1","Zebra","200 a week",null,"Zebra 200 a week"]]
+    },
+    {
+      "pool": 33,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","Floss","Every day","moss","Floss every day"],["at://did:plc:test/to.atpota.tracker.list/t0","Water","Under 2 km a day","","Water under 2 km a day"]]
+    },
+    {
+      "pool": 33,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.list/t5",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","Floss","Every day","moss","Floss every day"],["at://did:plc:test/to.atpota.tracker.list/t0","Water","Under 2 km a day","","Water under 2 km a day"]]
+    },
+    {
+      "pool": 33,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","Floss","Every day","moss","Floss every day"],["at://did:plc:test/to.atpota.tracker.list/t0","Water","Under 2 km a day","","Water under 2 km a day"]]
+    },
+    {
+      "pool": 33,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","Floss","Every day","moss","Floss every day"],["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.list/t5","Floss","8 a day",null,"Floss 8 a day"],["at://did:plc:test/to.atpota.tracker.list/t0","Water","Under 2 km a day","","Water under 2 km a day"],["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t3","Water","8 a day",null,"Water 8 a day"]]
+    },
+    {
+      "pool": 33,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t1","Floss","Every day","moss","Floss every day"],["at://did:plc:test/to.atpota.tracker.list/t0","Water","Under 2 km a day","","Water under 2 km a day"]]
+    },
+    {
+      "pool": 34,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","8 a day","","10 km 8 a day"]]
+    },
+    {
+      "pool": 34,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t0",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 34,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","8 a day","","10 km 8 a day"]]
+    },
+    {
+      "pool": 34,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","8 a day","","10 km 8 a day"]]
+    },
+    {
+      "pool": 34,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","8 a day","","10 km 8 a day"]]
+    },
+    {
+      "pool": 35,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t4","apple","7 a day","","apple 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t0","run","Under 2 km a day","brick","run under 2 km a day"]]
+    },
+    {
+      "pool": 35,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t2",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t4","apple","7 a day","","apple 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t0","run","Under 2 km a day","brick","run under 2 km a day"]]
+    },
+    {
+      "pool": 35,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t4","apple","7 a day","","apple 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t0","run","Under 2 km a day","brick","run under 2 km a day"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.dataset/t2","Water","7 km a day",null,"Water 7 km a day"]]
+    },
+    {
+      "pool": 35,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t4","apple","7 a day","","apple 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t0","run","Under 2 km a day","brick","run under 2 km a day"]]
+    },
+    {
+      "pool": 35,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t4","apple","7 a day","","apple 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t0","run","Under 2 km a day","brick","run under 2 km a day"]]
+    },
+    {
+      "pool": 36,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t4","apple","3 times a week","","apple 3 times a week"],["at://did:plc:test/to.atpota.tracker.time/t1","run","3m a week","brick","run 3m a week"]]
+    },
+    {
+      "pool": 36,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t0",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t4","apple","3 times a week","","apple 3 times a week"],["at://did:plc:test/to.atpota.tracker.time/t1","run","3m a week","brick","run 3m a week"]]
+    },
+    {
+      "pool": 36,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t4","apple","3 times a week","","apple 3 times a week"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/t5","Ötzi","70 to 90","moss","Ötzi 70 to 90"],["at://did:plc:test/to.atpota.tracker.time/t1","run","3m a week","brick","run 3m a week"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.time/t2","Zebra","7s a day","","Zebra 7s a day"]]
+    },
+    {
+      "pool": 36,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t4","apple","3 times a week","","apple 3 times a week"],["at://did:plc:test/to.atpota.tracker.time/t1","run","3m a week","brick","run 3m a week"]]
+    },
+    {
+      "pool": 36,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t4","apple","3 times a week","","apple 3 times a week"],["at://did:plc:test/to.atpota.tracker.time/t1","run","3m a week","brick","run 3m a week"]]
+    },
+    {
+      "pool": 37,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","Under 0.2 a day","moss","10 km under 0.2 a day"],["at://did:plc:test/to.atpota.tracker.number/t1","Water","0.08 a day","moss","Water 0.08 a day"],["at://did:plc:test/to.atpota.tracker.number/t5","Water","200 a week",null,"Water 200 a week"]]
+    },
+    {
+      "pool": 37,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t1",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","Under 0.2 a day","moss","10 km under 0.2 a day"],["at://did:plc:test/to.atpota.tracker.number/t5","Water","200 a week",null,"Water 200 a week"]]
+    },
+    {
+      "pool": 37,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","Under 0.2 a day","moss","10 km under 0.2 a day"],["at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.game/t6","Meditate","7 a day","","Meditate 7 a day"],["at://did:plc:test/to.atpota.tracker.number/t1","Water","0.08 a day","moss","Water 0.08 a day"],["at://did:plc:test/to.atpota.tracker.number/t5","Water","200 a week",null,"Water 200 a week"]]
+    },
+    {
+      "pool": 37,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","Under 0.2 a day","moss","10 km under 0.2 a day"],["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t7","Meditate","700 km",null,"Meditate 700 km"],["at://did:plc:test/to.atpota.tracker.number/t1","Water","0.08 a day","moss","Water 0.08 a day"],["at://did:plc:test/to.atpota.tracker.number/t5","Water","200 a week",null,"Water 200 a week"]]
+    },
+    {
+      "pool": 37,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t0","10 km","Under 0.2 a day","moss","10 km under 0.2 a day"],["at://did:plc:test/to.atpota.tracker.number/t1","Water","0.08 a day","moss","Water 0.08 a day"],["at://did:plc:test/to.atpota.tracker.number/t5","Water","200 a week",null,"Water 200 a week"]]
+    },
+    {
+      "pool": 38,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t3","10 km","3m a week",null,"10 km 3m a week"]]
+    },
+    {
+      "pool": 38,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.time/t4",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t3","10 km","3m a week",null,"10 km 3m a week"]]
+    },
+    {
+      "pool": 38,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t3","10 km","3m a week",null,"10 km 3m a week"]]
+    },
+    {
+      "pool": 38,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t3","10 km","3m a week",null,"10 km 3m a week"]]
+    },
+    {
+      "pool": 38,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.time/t3","10 km","3m a week",null,"10 km 3m a week"]]
+    },
+    {
+      "pool": 39,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","Ötzi","700","","Ötzi 700"],["at://did:plc:test/to.atpota.tracker.dataset/t1","Untitled","70 to 90","brick","Untitled 70 to 90"]]
+    },
+    {
+      "pool": 39,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t2",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","Ötzi","700","","Ötzi 700"],["at://did:plc:test/to.atpota.tracker.dataset/t1","Untitled","70 to 90","brick","Untitled 70 to 90"]]
+    },
+    {
+      "pool": 39,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","Ötzi","700","","Ötzi 700"],["at://did:plc:test/to.atpota.tracker.dataset/t1","Untitled","70 to 90","brick","Untitled 70 to 90"]]
+    },
+    {
+      "pool": 39,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","Ötzi","700","","Ötzi 700"],["at://did:plc:test/to.atpota.tracker.dataset/t1","Untitled","70 to 90","brick","Untitled 70 to 90"]]
+    },
+    {
+      "pool": 39,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","Ötzi","700","","Ötzi 700"],["at://did:plc:test/to.atpota.tracker.dataset/t1","Untitled","70 to 90","brick","Untitled 70 to 90"]]
+    },
+    {
+      "pool": 40,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 40,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.list/t1",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 40,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": []
+    },
+    {
+      "pool": 40,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/t2","Untitled","7 a day",null,"Untitled 7 a day"]]
+    },
+    {
+      "pool": 40,
+      "projectUri": null,
+      "space": "",
+      "candidates": []
+    },
+    {
+      "pool": 41,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","B","7 kg a day","","B 7 kg a day"],["at://did:plc:test/to.atpota.tracker.list/t2","Reading","70 to 90","","Reading 70 to 90"],["at://did:plc:test/to.atpota.tracker.number/t1","Run","3 times a week","","Run 3 times a week"]]
+    },
+    {
+      "pool": 41,
+      "projectUri": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.game/t3",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","B","7 kg a day","","B 7 kg a day"],["at://did:plc:test/to.atpota.tracker.list/t2","Reading","70 to 90","","Reading 70 to 90"],["at://did:plc:test/to.atpota.tracker.number/t1","Run","3 times a week","","Run 3 times a week"]]
+    },
+    {
+      "pool": 41,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","B","7 kg a day","","B 7 kg a day"],["at://did:plc:test/to.atpota.tracker.list/t2","Reading","70 to 90","","Reading 70 to 90"],["at://did:plc:test/to.atpota.tracker.number/t1","Run","3 times a week","","Run 3 times a week"]]
+    },
+    {
+      "pool": 41,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","B","7 kg a day","","B 7 kg a day"],["at://did:plc:test/to.atpota.tracker.list/t2","Reading","70 to 90","","Reading 70 to 90"],["at://did:plc:test/to.atpota.tracker.number/t1","Run","3 times a week","","Run 3 times a week"],["at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.game/t3","Zebra","200 km a week",null,"Zebra 200 km a week"]]
+    },
+    {
+      "pool": 41,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.game/t0","B","7 kg a day","","B 7 kg a day"],["at://did:plc:test/to.atpota.tracker.list/t2","Reading","70 to 90","","Reading 70 to 90"],["at://did:plc:test/to.atpota.tracker.number/t1","Run","3 times a week","","Run 3 times a week"]]
+    },
+    {
+      "pool": 42,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","b","8 km a day",null,"b 8 km a day"],["at://did:plc:test/to.atpota.tracker.number/t4","Floss","4,000 gl in all","moss","Floss 4,000 gl in all"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","7 gl a day","","Meditate 7 gl a day"],["at://did:plc:test/to.atpota.tracker.number/t0","Zebra","Under 0.2 a day",null,"Zebra under 0.2 a day"]]
+    },
+    {
+      "pool": 42,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t3",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","b","8 km a day",null,"b 8 km a day"],["at://did:plc:test/to.atpota.tracker.number/t4","Floss","4,000 gl in all","moss","Floss 4,000 gl in all"],["at://did:plc:test/to.atpota.tracker.number/t0","Zebra","Under 0.2 a day",null,"Zebra under 0.2 a day"]]
+    },
+    {
+      "pool": 42,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","b","8 km a day",null,"b 8 km a day"],["at://did:plc:test/to.atpota.tracker.number/t4","Floss","4,000 gl in all","moss","Floss 4,000 gl in all"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","7 gl a day","","Meditate 7 gl a day"],["at://did:plc:test/to.atpota.tracker.number/t0","Zebra","Under 0.2 a day",null,"Zebra under 0.2 a day"]]
+    },
+    {
+      "pool": 42,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","b","8 km a day",null,"b 8 km a day"],["at://did:plc:test/to.atpota.tracker.number/t4","Floss","4,000 gl in all","moss","Floss 4,000 gl in all"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","7 gl a day","","Meditate 7 gl a day"],["at://did:plc:test/to.atpota.tracker.number/t0","Zebra","Under 0.2 a day",null,"Zebra under 0.2 a day"]]
+    },
+    {
+      "pool": 42,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.number/t2","b","8 km a day",null,"b 8 km a day"],["at://did:plc:test/to.atpota.tracker.number/t4","Floss","4,000 gl in all","moss","Floss 4,000 gl in all"],["at://did:plc:test/to.atpota.tracker.number/t3","Meditate","7 gl a day","","Meditate 7 gl a day"],["at://did:plc:test/to.atpota.tracker.number/t0","Zebra","Under 0.2 a day",null,"Zebra under 0.2 a day"]]
+    },
+    {
+      "pool": 43,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t3","2 km","70 km to 90 km",null,"2 km 70 km to 90 km"],["at://did:plc:test/to.atpota.tracker.number/t7","B","700","","B 700"],["at://did:plc:test/to.atpota.tracker.number/t6","Floss","70 to 90","moss","Floss 70 to 90"],["at://did:plc:test/to.atpota.tracker.number/t1","Meditate","Every day",null,"Meditate every day"],["at://did:plc:test/to.atpota.tracker.number/t2","Water","8 a day","brick","Water 8 a day"]]
+    },
+    {
+      "pool": 43,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.number/t7",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t3","2 km","70 km to 90 km",null,"2 km 70 km to 90 km"],["at://did:plc:test/to.atpota.tracker.number/t6","Floss","70 to 90","moss","Floss 70 to 90"],["at://did:plc:test/to.atpota.tracker.number/t1","Meditate","Every day",null,"Meditate every day"],["at://did:plc:test/to.atpota.tracker.number/t2","Water","8 a day","brick","Water 8 a day"]]
+    },
+    {
+      "pool": 43,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t3","2 km","70 km to 90 km",null,"2 km 70 km to 90 km"],["at://did:plc:test/to.atpota.tracker.number/t7","B","700","","B 700"],["at://did:plc:test/to.atpota.tracker.number/t6","Floss","70 to 90","moss","Floss 70 to 90"],["at://did:plc:test/to.atpota.tracker.number/t1","Meditate","Every day",null,"Meditate every day"],["at://did:plc:test/to.atpota.tracker.number/t2","Water","8 a day","brick","Water 8 a day"]]
+    },
+    {
+      "pool": 43,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t3","2 km","70 km to 90 km",null,"2 km 70 km to 90 km"],["at://did:plc:test/to.atpota.tracker.number/t7","B","700","","B 700"],["at://did:plc:test/to.atpota.tracker.number/t6","Floss","70 to 90","moss","Floss 70 to 90"],["at://did:plc:test/to.atpota.tracker.number/t1","Meditate","Every day",null,"Meditate every day"],["at://did:plc:test/to.atpota.tracker.number/t2","Water","8 a day","brick","Water 8 a day"]]
+    },
+    {
+      "pool": 43,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.dataset/t3","2 km","70 km to 90 km",null,"2 km 70 km to 90 km"],["at://did:plc:test/to.atpota.tracker.number/t7","B","700","","B 700"],["at://did:plc:test/to.atpota.tracker.number/t6","Floss","70 to 90","moss","Floss 70 to 90"],["at://did:plc:test/to.atpota.tracker.number/t1","Meditate","Every day",null,"Meditate every day"],["at://did:plc:test/to.atpota.tracker.number/t2","Water","8 a day","brick","Water 8 a day"]]
+    },
+    {
+      "pool": 44,
+      "projectUri": null,
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 44,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.dataset/t0",
+      "space": null,
+      "candidates": []
+    },
+    {
+      "pool": 44,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": []
+    },
+    {
+      "pool": 44,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": []
+    },
+    {
+      "pool": 44,
+      "projectUri": null,
+      "space": "",
+      "candidates": []
+    },
+    {
+      "pool": 45,
+      "projectUri": null,
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t1","2 km","8 km a day",null,"2 km 8 km a day"],["at://did:plc:test/to.atpota.tracker.game/t0","apple","700 km",null,"apple 700 km"]]
+    },
+    {
+      "pool": 45,
+      "projectUri": "at://did:plc:test/to.atpota.tracker.game/t0",
+      "space": null,
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t1","2 km","8 km a day",null,"2 km 8 km a day"]]
+    },
+    {
+      "pool": 45,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t1","2 km","8 km a day",null,"2 km 8 km a day"],["at://did:plc:test/to.atpota.tracker.game/t0","apple","700 km",null,"apple 700 km"]]
+    },
+    {
+      "pool": 45,
+      "projectUri": null,
+      "space": "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t1","2 km","8 km a day",null,"2 km 8 km a day"],["at://did:plc:test/to.atpota.tracker.game/t0","apple","700 km",null,"apple 700 km"]]
+    },
+    {
+      "pool": 45,
+      "projectUri": null,
+      "space": "",
+      "candidates": [["at://did:plc:test/to.atpota.tracker.list/t1","2 km","8 km a day",null,"2 km 8 km a day"],["at://did:plc:test/to.atpota.tracker.game/t0","apple","700 km",null,"apple 700 km"]]
+    }
+  ],
+  "pairs": [
+    [
+      null,
+      "at://did:plc:test/to.atpota.tracker.number/run",
+      true
+    ],
+    [
+      null,
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/p",
+      false
+    ],
+    [
+      null,
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/p",
+      false
+    ],
+    [
+      null,
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      false
+    ],
+    [
+      null,
+      "at://did:plc:other/space/to.atpota.tracker.personal/self/did:plc:other/to.atpota.tracker.number/q",
+      false
+    ],
+    [
+      null,
+      "",
+      true
+    ],
+    [
+      null,
+      "garbage",
+      true
+    ],
+    [
+      null,
+      "at://x",
+      true
+    ],
+    [
+      "",
+      "at://did:plc:test/to.atpota.tracker.number/run",
+      true
+    ],
+    [
+      "",
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/p",
+      false
+    ],
+    [
+      "",
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/p",
+      false
+    ],
+    [
+      "",
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      false
+    ],
+    [
+      "",
+      "at://did:plc:other/space/to.atpota.tracker.personal/self/did:plc:other/to.atpota.tracker.number/q",
+      false
+    ],
+    [
+      "",
+      "",
+      true
+    ],
+    [
+      "",
+      "garbage",
+      true
+    ],
+    [
+      "",
+      "at://x",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "at://did:plc:test/to.atpota.tracker.number/run",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/p",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/p",
+      false
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "at://did:plc:other/space/to.atpota.tracker.personal/self/did:plc:other/to.atpota.tracker.number/q",
+      false
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "garbage",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      "at://x",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "at://did:plc:test/to.atpota.tracker.number/run",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/p",
+      false
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/p",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      false
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "at://did:plc:other/space/to.atpota.tracker.personal/self/did:plc:other/to.atpota.tracker.number/q",
+      false
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "garbage",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup",
+      "at://x",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/",
+      "at://did:plc:test/to.atpota.tracker.number/run",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/",
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/p",
+      false
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/",
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/p",
+      false
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/",
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      false
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/",
+      "at://did:plc:other/space/to.atpota.tracker.personal/self/did:plc:other/to.atpota.tracker.number/q",
+      false
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/",
+      "",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/",
+      "garbage",
+      true
+    ],
+    [
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/",
+      "at://x",
+      true
+    ],
+    [
+      "at://did:plc:other/space/to.atpota.tracker.personal/self",
+      "at://did:plc:test/to.atpota.tracker.number/run",
+      true
+    ],
+    [
+      "at://did:plc:other/space/to.atpota.tracker.personal/self",
+      "at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.number/p",
+      false
+    ],
+    [
+      "at://did:plc:other/space/to.atpota.tracker.personal/self",
+      "at://did:plc:test/space/to.atpota.tracker.group/3kgroup/did:plc:test/to.atpota.tracker.number/p",
+      false
+    ],
+    [
+      "at://did:plc:other/space/to.atpota.tracker.personal/self",
+      "at://did:plc:test/space/to.atpota.tracker.personal/self",
+      false
+    ],
+    [
+      "at://did:plc:other/space/to.atpota.tracker.personal/self",
+      "at://did:plc:other/space/to.atpota.tracker.personal/self/did:plc:other/to.atpota.tracker.number/q",
+      true
+    ],
+    [
+      "at://did:plc:other/space/to.atpota.tracker.personal/self",
+      "",
+      true
+    ],
+    [
+      "at://did:plc:other/space/to.atpota.tracker.personal/self",
+      "garbage",
+      true
+    ],
+    [
+      "at://did:plc:other/space/to.atpota.tracker.personal/self",
+      "at://x",
+      true
+    ]
+  ]
+}

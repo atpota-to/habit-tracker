@@ -92,6 +92,10 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/readers.mjs` | `js-readers-*.json`: what the web's `spec.js`, `oneTap.js`, `agentInstructions.js`, `connectionForm.js` and `charts.js` answer (the readers of 05 §4.2 step 3, unit 2i): spec text written from records and read back from texts drawn with every key, case and kind of whitespace, one-tap actions at pinned moments, and the agent document's lengths, SHA-256, lists and table rows; the connection form's every export over drawn collections, samples, connections, drafts and previews; and the chart models over drawn trackers, entries, widgets and moments |
 | `trackerkit-data/leveling-dataset.mjs` | `js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`: what the web's `leveling.js`, `levelText.js`, `dataset.js` and `journal.js` answer: the XP table, the level curve, the badges and `deriveLeveling` over drawn accounts and two whole ones; a dataset's schema as it is edited and stored, its rows as they are typed, printed and summed, and a week's volume in two time zones; a journal's order, days, names, photos and composer, the days in three time zones and two locales; the level words also in `de_DE`, and what a dataset prints in `en_GB` |
 | `trackerkit-data/games.mjs` | `js-games-*.json`: what the web's `cricket.js`, `game.js`, `gameScorecard.js` and `constants/gamePresets.js` answer: Cricket matches played turn by turn through legal and illegal throws; game trackers of every format, entry mode, result mode and scoring rule with matches played round by round, the record and head to head; the round form typed in and read back; `restoreRoundOps`; the game templates and `toDraftRoundFields`; and what of it prints a number again in `de_DE` |
+| `trackerkit-data/projects.mjs` | `js-projects-*.json`: what the web's `project.js`, `completions.js` and the two number voices of `readings.js` (`fmtReal`, `fmtShort`) answer: drawn projects' steps resolved against a pool of linked trackers (some left out, some not loaded), their order, progress, notes, warnings and span; raw step lists ordered; accounts whose entries change step by step, with each snapshot and the completions between; and the number voices in `en_US` and again in `de_DE` |
+| `trackerkit-data/kept-page.mjs` | `js-kept-page-*.json`: what the web's `kept.js`, `ownRecords.js` and the head of `trackerPage.js` (its lines 1 to 289) answer: the visibility words, the Goal row with the period a figure counts over, the check-ins that ask for a tracker, a foreign copy, a list's words and the head's day words of drawn trackers; `missingState` and `ownRecordsState` of every store state and `remoteReadFailure` of errors of every kind; and the benchmark, the kept days, the week's words and the ledger of drawn accounts in London and America/Santiago and of single trackers |
+| `trackerkit-data/project-steps.mjs` | `js-project-steps-*.json`: what the web's `projectSteps.js` answers: step titles held to the lexicon's limits and the goal label a linked step's line rewrites; drawn projects' steps, counts, finish-by words and pace against a pool of linked trackers (some left out, some not loaded) at several moments; the trackers a step may link to from a public project and from two spaces; and drawn sequences of draft edits |
+| `trackerkit-data/feed-item.mjs` | `js-feed-item-*.json`: what the web's `feed.js` and `feedItem.js` answer: the day-grouped feed, your own items through the privacy gate with every option, and one entry's row, over check-social-models' account and drawn ones; the words of drawn rows in `en_US` and, for the figures, `de_DE`; someone's records read cold, items back into entries, discovery rows and the running clock |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 | `trackerkit-data/callback.mjs` | `js-callback-query.json`: `oauth-client-backend.js#readCallbackQuery` over searches and whole addresses, with `CALLBACK_PARAMS` (the sign-in trip's parameters, 03 §5.16) |
@@ -285,6 +289,52 @@ made, so a second run writes the same bytes. `scoreScale` is written as
 is what every reader of them takes (04 §2.19.2). It exports `names`,
 `zoneOf`, `localeOf` and `build(name, { load, fail, times, seed })` for a
 comparison too large to commit (`Fixtures/README.md`).
+
+`projects.mjs` stops when `project.js` or `completions.js` exports a name it
+does not read (it reads `readings.js` for `fmtReal` and `fmtShort` only, the
+rest being unit 2g2's). It only asks what the Swift ports are meant to answer
+as the JS does, and stops on a `null` step where `resolveMilestones` reads
+one, which the JS throws on; its dates are in the forms both V8 and
+`JSDate.parse` read, or are no date to either. `projectSteps`,
+`projectProgress` and `completionSnapshot` hand the goal engine no moment, so
+each runs with the clock pinned to its case's (a local `pinned`, as
+`games.mjs` has its own); the moment is written beside it. It exports
+`names`, `zoneOf`, `localeOf` and `build(name, { load, fail, times })` for a
+comparison too large to commit (`Fixtures/README.md`); the de-DE file is
+built with `LC_ALL=de_DE.UTF-8`.
+
+`kept-page.mjs` stops when `kept.js`, `ownRecords.js` or `trackerPage.js`
+exports a name it does not read (it reads the head of `trackerPage.js`, and
+names the rest, `heroModel` to `mainAction`, as unit 2k2's). `lastDayWord`
+is private: its source is cut out of `trackerPage.js` and run with the
+module's own imports, and the run stops when it is no longer there as
+written or calls something else. A project's linked steps are judged by the
+goal engine, which `kept.js` hands no moment, so every `kept.js` call runs
+with the clock pinned to its case's `now` (a local `pinned`), and
+`project.js`'s warnings are held back (`KeptTests` checks them by hand). It
+only asks what the Swift ports are meant to answer as the JS does; the list
+of what it leaves out is at the top of the module. It exports `names`,
+`zoneOf` and `build(name, { load, fail, times })` for a comparison too large
+to commit (`Fixtures/README.md`); run each file's build with `TZ` set to its
+zone.
+
+`project-steps.mjs` stops when `projectSteps.js` exports a name it does not
+read or changes its limits (100 steps, 200 clusters, 400 bytes). It only asks
+what the Swift port is meant to answer as the JS does; the list of what it
+leaves out is at the top of the module. `stepsModel` without a `ctx.now` and
+`paceLine`'s progress hand the goal engine no moment, so each runs with the
+clock pinned to its case's (a local `pinned`), and the moment is written
+beside it. It exports `names` and `build(name, { load, fail, times })` for a
+comparison too large to commit (`Fixtures/README.md`); run it with `TZ` set
+to Europe/London.
+
+`feed-item.mjs` stops when `feed.js` or `feedItem.js` exports a name it does
+not read. It builds each account's `entriesByTracker` in the trackers' order
+and stops when one is not, so the one order the port cannot copy (06 §6 item
+7) is never asked about. A text that holds half of a surrogate pair is
+written without it and marked `lone`. It exports `names`, `localeOf` and
+`build(name, { load, fail, times })` for a comparison too large to commit;
+build each file with `TZ` set to Europe/London and `LC_ALL` to its locale.
 
 `shell.mjs` reads three things Node cannot import, from their text.
 `BootScreen.jsx#shapeOf` (private, in a JSX file) is evaluated unchanged
