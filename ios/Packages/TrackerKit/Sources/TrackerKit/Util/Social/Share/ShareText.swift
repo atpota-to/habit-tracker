@@ -17,9 +17,12 @@ public enum ShareKind: String, Sendable, Codable {
 /// with.
 ///
 /// `link` is the app's own address for the post's card, `ogImageUrl` the
-/// card's picture. `trackerUri` names the tracker a log post is about.
-/// `omitted` and `omittedAll` say which of a check-in summary's answers were
-/// left out of the post (a space's, an unlisted tracker's).
+/// card's picture. `trackerUri` names the tracker a log post is about, and
+/// `firstRun` marks a tracker's first auto-share, which opens as a preview
+/// (trackerStore.js#maybeAutoShare; the composer reads it only with a
+/// `trackerUri`, app/Composer.jsx). `omitted` and `omittedAll` say which of
+/// a check-in summary's answers were left out of the post (a space's, an
+/// unlisted tracker's).
 public struct SharePayload: Sendable, Hashable {
     public var kind: ShareKind
     public var message: String
@@ -29,13 +32,14 @@ public struct SharePayload: Sendable, Hashable {
     public var ogImageUrl: String
     public var subject: String?
     public var trackerUri: String?
+    public var firstRun: Bool?
     public var visibility: String?
     public var omitted: [String]?
     public var omittedAll: Bool?
 
     public init(kind: ShareKind, message: String, mentions: [Mention]? = nil, embed: ExternalEmbed? = nil, link: String,
-                ogImageUrl: String, subject: String? = nil, trackerUri: String? = nil, visibility: String? = nil,
-                omitted: [String]? = nil, omittedAll: Bool? = nil) {
+                ogImageUrl: String, subject: String? = nil, trackerUri: String? = nil, firstRun: Bool? = nil,
+                visibility: String? = nil, omitted: [String]? = nil, omittedAll: Bool? = nil) {
         self.kind = kind
         self.message = message
         self.mentions = mentions
@@ -44,6 +48,7 @@ public struct SharePayload: Sendable, Hashable {
         self.ogImageUrl = ogImageUrl
         self.subject = subject
         self.trackerUri = trackerUri
+        self.firstRun = firstRun
         self.visibility = visibility
         self.omitted = omitted
         self.omittedAll = omittedAll

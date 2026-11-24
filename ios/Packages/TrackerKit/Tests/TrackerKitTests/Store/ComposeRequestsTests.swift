@@ -49,6 +49,27 @@ import TrackerKit
         #expect(ShareKind.allRawValues == ["log", "challenge", "invite"])
     }
 
+    /// A tracker's first auto-share (trackerStore.js#maybeAutoShare, 02
+    /// §5.15): `{ kind: 'log', trackerUri, firstRun: true, message, embed,
+    /// link, ogImageUrl }`, the flag the composer's preview reads, arrives
+    /// with it.
+    @MainActor @Test func aFirstAutoShareArrivesWithItsFlag() {
+        let compose = ComposeRequests()
+        let first = SharePayload(kind: .log, message: "Logged Run", link: "https://example.test/s?x=1",
+                                 ogImageUrl: "https://example.test/api/og?x=1",
+                                 trackerUri: "at://did:plc:me/to.atpota.tracker.number/run", firstRun: true)
+        #expect(SharePayload(kind: .log, message: "", link: "", ogImageUrl: "").firstRun == nil)   // previewTrackerShare: no `firstRun`
+        compose.open(first)
+        var received: [SharePayload] = []
+        compose.setHandler { received.append($0) }
+        #expect(received == [first])
+        #expect(received.first?.firstRun == true)
+        #expect(received.first?.trackerUri == "at://did:plc:me/to.atpota.tracker.number/run")
+        var other = first
+        other.firstRun = nil
+        #expect(other != first)                                                    // the flag is part of the payload
+    }
+
     @MainActor @Test func everyStepMatchesTheJS() throws {
         let f: JSStoreDeviceFixture.Compose = try JSStoreDeviceFixture.load("js-store-device-compose")
         #expect(f.maxQueued == ComposeRequests.maxQueued)

@@ -6,6 +6,7 @@
 //
 //   js-store-pure-leak.json        canReference, namesSpace, inferSpace and spaceOf over awkward inputs
 //   js-store-pure-overlay.json     overlayLocalWrites: slices and local writes, and the slices it leaves
+//   js-store-pure-overlay-entries.json  the same over entry writes alone, many to a list, on lists that hold one key twice
 //   js-store-pure-clock.json       resolveClock over the running clock, the read, the local write and the epoch
 //   js-store-pure-spaces.json      mergeSpaceData: sequences of loads of one session, the fail streaks carried on
 //   js-store-pure-connection.json  syncConnectedTracker: the ops it queued for a tracker's entries and a source
@@ -489,6 +490,82 @@ async function jsOverlay(load, fail, { times, seed }) {
   }
 }
 
+/* ---- js-store-pure-overlay-entries ------------------------------------------------------ */
+
+// Entry writes alone, many to a list: the lists come in unsorted, hold one
+// rkey twice (so which record a put replaces, and whose cid it keeps,
+// depends on the order the list is in at that write), tie on `date` and
+// `createdAt`, and are put to, deleted from and emptied in turn. Every
+// entry has its own cid, so the one a put keeps shows.
+function drawEntryCase(r, n) {
+  const spaces = [null, null, null, PERSONAL]
+  const rkeys = ['e0', 'e1', 'e2', 'e3', 'e4']
+  const trackers = []
+  for (let i = 0; i < r.int(1, 2); i++) {
+    const substrate = r.pick(['number', 'list'])
+    trackers.push(record(C(substrate), `t${i}`, { name: `T${i}` }, { space: r.pick(spaces), substrate }))
+  }
+  const uris = trackers.map((t) => t.uri)
+  const entryValue = (tracker) => {
+    const v = { tracker }
+    if (!r.chance(0.1)) v.date = r.pick(['2026-10-16', '2026-10-17', '2026-10-18'])
+    if (!r.chance(0.15)) v.createdAt = r.pick(STAMPS.slice(0, 3))
+    if (r.chance(0.3)) v.updatedAt = r.pick(STAMPS)
+    v.value = r.int(0, 9)
+    return v
+  }
+  const entriesByTracker = {}
+  const held = []
+  for (const uri of uris) {
+    if (r.chance(0.15)) continue
+    const list = []
+    const drawn = []
+    for (let i = 0; i < r.int(0, 9); i++) {
+      // A record of a key the list already holds, more often than chance would draw one.
+      const [rkey, space] = drawn.length && r.chance(0.5) ? r.pick(drawn) : [r.pick(rkeys), r.pick(spaces)]
+      drawn.push([rkey, space])
+      held.push([rkey, space])
+      list.push(record(C('entry'), rkey, entryValue(uri), { space, cid: `c${n}-${i}`, uriSpaceOnly: r.chance(0.2) }))
+    }
+    entriesByTracker[uri] = list
+  }
+  const local = []
+  const keys = new Set()
+  for (let i = 0; i < r.int(2, 12); i++) {
+    const type = r.chance(0.75) ? 'put' : 'delete'
+    // Mostly a key some list holds.
+    const [rkey, space] = held.length && r.chance(0.6) ? r.pick(held) : [r.pick(rkeys), r.pick(spaces)]
+    const key = `${space}|${rkey}`
+    if (keys.has(key)) continue
+    keys.add(key)
+    const rec = type === 'put' ? entryValue(r.chance(0.1) ? pubUri(C('number'), 'new') : r.pick(uris)) : undefined
+    local.push(op(type, C('entry'), rkey, { record: rec, space, ts: r.pick([1, 2, 2, 3, 4]), id: `o${n}-${i}`, queued: r.chance(0.5) }))
+  }
+  return { name: `entries ${n}`, slices: { trackers, entriesByTracker }, local }
+}
+
+async function jsOverlayEntries(load, fail, { times, seed }) {
+  const store = await bundleStore(fail)
+  store.__storePureSet({ did: ME })
+  const cases = []
+  for (let t = 0; t < times; t++) {
+    const r = random(0x3a12 + seed + t)
+    for (let n = 0; n < 36; n++) cases.push(drawEntryCase(r, t * 1000 + n))
+  }
+  const rows = cases.map(({ name, slices, local }) => {
+    const input = fullSlices(clone(slices))
+    const map = new Map(clone(local).map((w) => [w.op.key, w]))
+    const out = store.overlayLocalWrites(input, map)
+    return { name, slices: compact(fullSlices(slices)), local, result: compact(clone(out)) }
+  })
+  return {
+    about:
+      "trackerStore.js, bundled, with did = did:plc:me. overlayLocalWrites(slices, new Map(local by op.key)) over entry writes alone, spelled as js-store-pure-overlay.json spells them: up to twelve writes over one or two trackers' lists, lists that come in unsorted and hold one rkey twice, ties on date and createdAt, every entry its own cid.",
+    did: ME,
+    cases: rows,
+  }
+}
+
 /* ---- js-store-pure-clock ---------------------------------------------------------------- */
 
 const T = (hm) => `2026-10-18T${hm}:00.000Z`
@@ -803,11 +880,12 @@ async function jsConnection(load, fail, { times, seed }) {
 const FIXTURES = {
   'js-store-pure-leak': (load, fail) => jsLeak(load, fail),
   'js-store-pure-overlay': (load, fail, opts) => jsOverlay(load, fail, opts),
+  'js-store-pure-overlay-entries': (load, fail, opts) => jsOverlayEntries(load, fail, opts),
   'js-store-pure-clock': (load, fail) => jsClock(load, fail),
   'js-store-pure-spaces': (load, fail, opts) => jsSpaces(load, fail, opts),
   'js-store-pure-connection': (load, fail, opts) => jsConnection(load, fail, opts),
 }
-const DEPTH = { 'js-store-pure-leak': 2, 'js-store-pure-overlay': 2, 'js-store-pure-clock': 2, 'js-store-pure-spaces': 2, 'js-store-pure-connection': 2 }
+const DEPTH = { 'js-store-pure-leak': 2, 'js-store-pure-overlay': 2, 'js-store-pure-overlay-entries': 2, 'js-store-pure-clock': 2, 'js-store-pure-spaces': 2, 'js-store-pure-connection': 2 }
 
 export default function register({ fixture, load, fail, LONDON }) {
   for (const [name, build] of Object.entries(FIXTURES)) fixture(name, () => build(load, fail, ONCE), { zone: LONDON, depth: DEPTH[name] })

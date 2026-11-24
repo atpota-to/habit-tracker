@@ -177,6 +177,33 @@ import TrackerKit
         #expect(day.isEmpty)
     }
 
+    /// Three years of Health sessions, three a day, all gone from Health,
+    /// with Health vouching for every day: each vanished entry finds its day
+    /// in the set at once (it once looked through every day for each).
+    @Test func aLongHistoryVouchedForIsDiffedQuickly() {
+        let cal = Self.london
+        let start = cal.make(2023, 0, 1)
+        let days = (0..<1095).map { cal.dayKey(cal.addingDays($0, to: start)) }
+        var existing: [EntryRef] = []
+        for (i, day) in days.enumerated() {
+            for n in 0..<3 {
+                let rkey = "hk\(i)-\(n)"
+                existing.append(RepoRecord(uri: "at://\(Self.me)/\(Self.entryNSID)/\(rkey)", rkey: rkey, collection: Self.entryNSID,
+                                           value: ["tracker": .string(Self.trackerUri), "trackerKind": "time", "date": .string(day), "value": 60, "auto": true]))
+            }
+        }
+        // One day Health no longer vouches for keeps its three.
+        let vouched = Set(days.filter { $0 != "2024-02-29" })
+        let started = ContinuousClock.now
+        let ops = AutoEntryDiff.diff(derived: [], existing: existing, mode: .health(deletableDays: vouched),
+                                     compareKeys: ["value", "startedAt", "endedAt", "choice"], dayKeyed: false)
+        let took = ContinuousClock.now - started
+        #expect(ops.count == 3282)
+        #expect(!ops.contains { if case .delete(_, "2024-02-29"?) = $0 { true } else { false } })
+        #expect(ops.first == .delete(rkey: "hk0-0", date: "2023-01-01"))
+        #expect(took < .seconds(1), "took \(took)")
+    }
+
     // MARK: js-store-pure-connection.json
 
     @Test func everyRowOfTheJS() throws {

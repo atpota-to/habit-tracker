@@ -23,6 +23,13 @@ import Observation
 // none and is not written back, a Later entry that is not a list reads as
 // none, and the items of a Later list that are not strings are left out.
 //
+// A check-in id is a Swift `String` key of `checkins` and `later` (and a
+// member of `letGoSet`), so two ids that differ only in normalisation are
+// one id here, where the JS keeps them apart; two such keys are one key of
+// the stored `JSONObject` anyway (00 §3.1), and the app mints only ASCII
+// ids (02's Build corrections). The rest is compared by code unit: tracker
+// URIs, let-go keys, prefixes, the DID.
+//
 // What the JS has that this does not: the `storage` event (another tab of
 // the app wrote a key), which has no counterpart on a phone.
 //

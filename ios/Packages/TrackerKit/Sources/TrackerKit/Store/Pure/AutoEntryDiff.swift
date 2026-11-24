@@ -147,6 +147,10 @@ public enum AutoEntryDiff {
             puts.append(item)
         }
 
+        // The days Health vouches for, by code unit, as the rest of the diff
+        // keys days: a Swift `Set<String>` would join two spellings of one
+        // canonical string.
+        let deletable: Set<OutboxKey> = if case .health(let days) = mode { Set(days.map(OutboxKey.init)) } else { [] }
         var deletes: [(rkey: String, date: String?)] = []
         for (entryKey, entry) in autoByKey where wanted[entryKey] == nil {
             let date = dateOf(entry)
@@ -156,8 +160,8 @@ public enum AutoEntryDiff {
                 if let date, jsTextAfter(connectedDay, date) { continue }
             case .history(let capped):
                 if capped { continue }
-            case .health(let deletableDays):
-                guard let date, deletableDays.contains(where: { JSText.utf8Equal($0, date) }) else { continue }
+            case .health:
+                guard let date, deletable.contains(OutboxKey(date)) else { continue }
             }
             deletes.append((entry.rkey, date))
         }

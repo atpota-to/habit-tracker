@@ -3,8 +3,9 @@ import Testing
 import TrackerKit
 
 /// The overlay (02 §2.6): 02 §5.5's computed case and the rules under it,
-/// and every case of `js-store-pure-overlay.json`, which ran
-/// trackerStore.js's own `overlayLocalWrites`. `SpaceMerge`'s cases are
+/// and every case of `js-store-pure-overlay.json` and
+/// `js-store-pure-overlay-entries.json`, which ran trackerStore.js's own
+/// `overlayLocalWrites`. `SpaceMerge`'s cases are
 /// here too (00 §4.6 names no suite of its own for it): `SpaceMergeTests`
 /// below, with every sequence of `js-store-pure-spaces.json`.
 @Suite struct LocalOverlayTests {
@@ -148,6 +149,74 @@ import TrackerKit
         #expect(name(["name": "Mine", "updatedAt": "2026-10-18T09:00:00.000Z"], queued: true) == "Mine")
     }
 
+    /// A list holding one rkey twice: the record a put replaces (whose cid
+    /// it keeps, and which a flushed put may yield to) is the first of the
+    /// two in the list's order at that write, which is the order it came in
+    /// until a put sorts it. Each answer is the JS's (trackerStore.js
+    /// bundled, as `store-pure.mjs` runs it).
+    @Test func aPutReplacesTheFirstOfTwoRecordsOfOneKeyInTheListsOrderThen() {
+        let tracker = "at://did:plc:me/to.atpota.tracker.number/t0"
+        func entry(_ rkey: String, cid: String, _ value: JSONObject) -> RepoRecord {
+            var value = value
+            value["tracker"] = .string(tracker)
+            return RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/\(rkey)", rkey: rkey, cid: cid, collection: Self.nsid("entry"), value: value)
+        }
+        let list = [
+            entry("dup", cid: "late", ["date": "2026-10-18", "createdAt": "2026-10-18T10:00:00.000Z", "value": 1]),
+            entry("dup", cid: "early", ["date": "2026-10-16", "createdAt": "2026-10-16T08:00:00.000Z", "value": 2,
+                                        "updatedAt": "2026-10-18T12:00:00.000Z"]),
+            entry("x", cid: "cx", ["date": "2026-10-17", "value": 3]),
+        ]
+        let y = Self.put("entry", "y", ["tracker": .string(tracker), "date": "2026-10-19", "value": 4], ts: 1)
+        func dup(queued: Bool) -> LoadJournal.LocalWrite {
+            Self.put("entry", "dup", ["tracker": .string(tracker), "date": "2026-10-18", "value": 9, "updatedAt": "2026-10-18T09:00:00.000Z"],
+                     ts: 2, queued: queued)
+        }
+        func laid(_ local: [LoadJournal.LocalWrite]) -> [String] {
+            let out = LocalOverlay.overlayLocalWrites(LocalOverlay.Slices(entriesByTracker: [tracker: list]), local: local, did: Self.me)
+            return (out.entriesByTracker[tracker] ?? []).map { "\($0.rkey) \($0.cid ?? "nil") \(jsString($0.value["value"]))" }
+        }
+        // Sorted by the put of y first: "early" (16 October) is first of the two.
+        #expect(laid([y, dup(queued: true)]) == ["x cx 3", "dup early 9", "y nil 4"])
+        // Never sorted: "late" came in first.
+        #expect(laid([dup(queued: true)]) == ["x cx 3", "dup late 9"])
+        // Flushed, it yields to "early", whose updatedAt is later, and the list stays as y's put sorted it.
+        #expect(laid([y, dup(queued: false)]) == ["dup early 2", "x cx 3", "dup late 1", "y nil 4"])
+        // Flushed, with "late" first, which has no updatedAt: nothing to yield to.
+        #expect(laid([dup(queued: false)]) == ["x cx 3", "dup late 9"])
+    }
+
+    /// A backfill's queued puts, one a day, laid over three years of
+    /// entries (the overlay a load runs while a connection's history or a
+    /// Health import drains, and the cold start's, C-43). Each put once cost
+    /// a filter and a sort of the whole list, about 0.8 s for a thousand in
+    /// a release build; now the list is sorted once, at the end.
+    @Test func aThousandQueuedPutsOverAThousandEntriesAreQuick() {
+        let tracker = "at://did:plc:me/to.atpota.tracker.number/t1"
+        let cal = JSCalendar(timeZone: TimeZone(identifier: "Europe/London") ?? .gmt)
+        let start = cal.make(2023, 0, 1)
+        func day(_ i: Int) -> String { cal.dayKey(cal.addingDays(i, to: start)) }
+        let have = (0..<1000).map { i in
+            RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/e\(i)", rkey: "e\(i)", cid: "c\(i)", collection: Self.nsid("entry"),
+                       value: ["tracker": .string(tracker), "date": .string(day(i)), "createdAt": .string("\(day(i))T12:00:00.000Z"), "value": 1])
+        }
+        // Every tenth replaces a day already there; the rest are days after them.
+        let local = (0..<1000).map { i in
+            let rkey = i % 10 == 0 ? "e\(i)" : "q\(i)"
+            let at = i % 10 == 0 ? i : 1000 + i
+            return Self.put("entry", rkey, ["tracker": .string(tracker), "date": .string(day(at)), "createdAt": .string("\(day(at))T12:00:00.000Z"),
+                                            "value": 2, "auto": true], ts: i)
+        }
+        let started = ContinuousClock.now
+        let out = LocalOverlay.overlayLocalWrites(LocalOverlay.Slices(entriesByTracker: [tracker: have]), local: local, did: Self.me)
+        let took = ContinuousClock.now - started
+        let list = out.entriesByTracker[tracker] ?? []
+        #expect(list.count == 1900)
+        #expect(list.map(\.rkey) == list.stableSorted(by: byEntryTime).map(\.rkey))
+        #expect(list.first { $0.rkey == "e10" }.map { "\($0.cid ?? "nil") \(jsString($0.value["value"]))" } == "c10 2")
+        #expect(took < .seconds(2), "took \(took)")
+    }
+
     // MARK: js-store-pure-overlay.json
 
     @Test func everyCaseOfTheJS() throws {
@@ -165,6 +234,23 @@ import TrackerKit
         }
         #expect(fixture.cases.count >= 60)
         mismatches.report("js-store-pure-overlay")
+    }
+
+    // MARK: js-store-pure-overlay-entries.json
+
+    @Test func everyEntryCaseOfTheJS() throws {
+        let fixture = try JSStorePureFixture.load("js-store-pure-overlay-entries", as: JSStorePureFixture.Overlay.self)
+        var mismatches = Mismatches()
+        for row in fixture.cases {
+            let slices = try JSStorePureFixture.slices(row.slices)
+            let local = try row.local.map { LoadJournal.LocalWrite(op: try OutboxOp(json: $0.op), queued: $0.queued) }
+            let got = LocalOverlay.overlayLocalWrites(slices, local: local, did: fixture.did)
+            let want = try JSStorePureFixture.slices(row.result)
+            mismatches.check(got.trackers, want.trackers, "\(row.name) trackers")
+            mismatches.check(got.entriesByTracker, want.entriesByTracker, "\(row.name) entriesByTracker")
+        }
+        #expect(fixture.cases.count >= 36)
+        mismatches.report("js-store-pure-overlay-entries")
     }
 }
 

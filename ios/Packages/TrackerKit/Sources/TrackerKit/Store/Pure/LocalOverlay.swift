@@ -153,12 +153,18 @@ public enum LocalOverlay {
     /// is null (`buildSpaceRecordUri` refuses an empty part, here only an
     /// empty `rkey` can be one), the record's URI is the public form, since
     /// a `RepoRecord` always has one; its `space` still says where it is.
+    ///
+    /// The entry lists give the JS's answer without its work per write (a
+    /// filter and a whole sort of the list for every put, which a backfill
+    /// draining a put a day would pay for each queued day): see
+    /// `EntryLists`.
     public static func overlayLocalWrites(_ slices: Slices, local: [LoadJournal.LocalWrite], did: String) -> Slices {
         // `[...local.values()].sort((a, b) => (a.op.ts || 0) - (b.op.ts || 0))`
         let writes = local.stableSorted { $0.op.ts < $1.op.ts }
         if writes.isEmpty { return slices }
         var out = slices
         var trackersMoved = false
+        var entries = EntryLists()
         for write in writes {
             let op = write.op
             let space = op.space.flatMap { $0.isEmpty ? nil : $0 }
@@ -185,17 +191,14 @@ public enum LocalOverlay {
                 if put { out.trackers.append(rec(prev)) }
                 trackersMoved = true
             } else if JSText.utf8Equal(op.collection, TrackerCollection.entry.nsid) {
+                let key = EntryKey(rkey: op.rkey, space: space)
                 if put {
                     guard let tracker = jsTruthyText(record["tracker"]) else { continue }
-                    let list = out.entriesByTracker[tracker] ?? []
-                    let prev = list.first(where: isIt)
+                    let prev = entries.first(key, in: tracker, of: out.entriesByTracker)
                     if yields(prev) { continue }
-                    out.entriesByTracker[tracker] = (list.filter { !isIt($0) } + [rec(prev)]).stableSorted(by: byEntryTime)
+                    entries.put(rec(prev), key: key, in: tracker, of: out.entriesByTracker)
                 } else {
-                    for (tracker, list) in out.entriesByTracker where list.contains(where: isIt) {
-                        let next = list.filter { !isIt($0) }
-                        out.entriesByTracker[tracker] = next.isEmpty ? nil : next
-                    }
+                    entries.delete(key, of: out.entriesByTracker)
                 }
             } else if let slice = ListSlice(nsid: op.collection) {
                 var list = out[list: slice]
@@ -217,6 +220,7 @@ public enum LocalOverlay {
                     : nil
             }
         }
+        entries.write(into: &out.entriesByTracker)
         if trackersMoved { out.trackers = out.trackers.stableSorted(by: byNewest) }
         out.checkinRecords = out.checkinRecords.stableSorted(by: byOccurrence)
         return out
@@ -228,6 +232,158 @@ public enum LocalOverlay {
         case (nil, nil): true
         case let (a?, b?): JSText.utf8Equal(a, b)
         default: false
+        }
+    }
+
+    /// An entry as the JS's `isIt` tells entries apart: its record key and
+    /// its space (`spaceOf(r) || null`), each by code unit.
+    private struct EntryKey: Hashable {
+        let rkey: OutboxKey
+        let space: OutboxKey?
+
+        init(rkey: String, space: String?) {
+            self.rkey = OutboxKey(rkey)
+            self.space = space.flatMap { $0.isEmpty ? nil : OutboxKey($0) }
+        }
+
+        init(_ entry: EntryRef) {
+            self.init(rkey: entry.rkey, space: LeakRule.spaceOf(entry))
+        }
+    }
+
+    /// The entry lists the writes change, each indexed by `EntryKey` once,
+    /// so that a write costs no pass over its list and a list is sorted
+    /// once, at the end.
+    ///
+    /// The JS, for each put into tracker T, takes `prev = list.find(isIt)`,
+    /// then `[...list.filter((e) => !isIt(e)), rec(prev)].sort(byEntryTime)`;
+    /// a delete filters every list and sorts none. Since the sort is stable
+    /// and `byEntryTime` a strict weak order, a list a put has sorted is,
+    /// after any further puts and deletes, the stable sort of what is left
+    /// in it taken in the order it came in: the list as the overlay found
+    /// it, then each record put, oldest first. So each list here is that
+    /// sequence (`slots`, with a hole where a record was taken out), sorted
+    /// once by `write(into:)` when a put has sorted it, and left in its
+    /// order when only deletes have touched it.
+    ///
+    /// `prev` must still be the first record of its key in the list's order
+    /// at that write, which matters only for a key the list holds twice (a
+    /// load can bring back two rows with one rkey): in a list no put has
+    /// sorted, the earlier slot; in one a put has sorted, the one first by
+    /// `byEntryTime`, a tie going to the earlier slot.
+    private struct EntryLists {
+        /// One tracker's entries.
+        struct List {
+            /// The list as the overlay found it, then each record put; nil
+            /// where a record was taken out.
+            var slots: [EntryRef?]
+            /// The slots of each key still in the list, in slot order.
+            var byKey: [EntryKey: [Int]] = [:]
+            var count = 0
+            /// Whether a put has sorted the list.
+            var sorted = false
+            var changed = false
+
+            init(_ list: [EntryRef]) {
+                slots = list
+                count = list.count
+                for (at, entry) in list.enumerated() { byKey[EntryKey(entry), default: []].append(at) }
+            }
+
+            /// `list.find(isIt)`.
+            func first(_ key: EntryKey) -> EntryRef? {
+                let found = (byKey[key] ?? []).compactMap { at in slots[at] }
+                guard var best = found.first else { return nil }
+                if sorted {
+                    for entry in found.dropFirst() where byEntryTime(entry, best) { best = entry }
+                }
+                return best
+            }
+
+            func holds(_ key: EntryKey) -> Bool {
+                !(byKey[key]?.isEmpty ?? true)
+            }
+
+            /// Takes out every record of `key`; whether there was one.
+            mutating func remove(_ key: EntryKey) -> Bool {
+                guard let held = byKey.removeValue(forKey: key), !held.isEmpty else { return false }
+                for at in held { slots[at] = nil }
+                count -= held.count
+                changed = true
+                return true
+            }
+
+            mutating func append(_ entry: EntryRef, key: EntryKey) {
+                byKey[key, default: []].append(slots.count)
+                slots.append(entry)
+                count += 1
+                sorted = true
+                changed = true
+            }
+
+            var entries: [EntryRef] {
+                let kept = slots.compactMap(\.self)
+                return sorted ? kept.stableSorted(by: byEntryTime) : kept
+            }
+        }
+
+        /// The lists a write has read, by tracker URI as `entriesByTracker`
+        /// keys them.
+        private var lists: [String: List] = [:]
+        /// Which trackers' lists hold each key, kept from the first delete
+        /// on (a delete looks in every list, as the JS's does).
+        private var holders: [EntryKey: [String]]?
+
+        /// The list of `tracker`, read from `found` the first time.
+        private mutating func list(_ tracker: String, of found: [String: [EntryRef]]) -> List {
+            if let list = lists[tracker] { return list }
+            let list = List(found[tracker] ?? [])
+            lists[tracker] = list
+            return list
+        }
+
+        mutating func first(_ key: EntryKey, in tracker: String, of found: [String: [EntryRef]]) -> EntryRef? {
+            list(tracker, of: found).first(key)
+        }
+
+        /// The put: every record of `key` in the tracker's list replaced by
+        /// `entry`, which goes after every record already there. The record
+        /// is filed under the key a later write's `isIt` reads off it (the
+        /// op's own, as the record is built from the op).
+        mutating func put(_ entry: EntryRef, key: EntryKey, in tracker: String, of found: [String: [EntryRef]]) {
+            var list = list(tracker, of: found)
+            lists[tracker] = nil
+            let filed = EntryKey(entry)
+            let held = list.holds(filed)
+            _ = list.remove(key)
+            list.append(entry, key: filed)
+            lists[tracker] = list
+            if !held { holders?[filed, default: []].append(tracker) }
+        }
+
+        /// The delete: every record of `key` taken out of every list.
+        mutating func delete(_ key: EntryKey, of found: [String: [EntryRef]]) {
+            if holders == nil {
+                var all: [EntryKey: [String]] = [:]
+                for tracker in found.keys { _ = list(tracker, of: found) }
+                for (tracker, list) in lists {
+                    for (held, at) in list.byKey where !at.isEmpty { all[held, default: []].append(tracker) }
+                }
+                holders = all
+            }
+            for tracker in holders?.removeValue(forKey: key) ?? [] {
+                guard var list = lists.removeValue(forKey: tracker) else { continue }
+                _ = list.remove(key)
+                lists[tracker] = list
+            }
+        }
+
+        /// The lists the writes changed, written back: a list a delete
+        /// emptied loses its key.
+        func write(into entriesByTracker: inout [String: [EntryRef]]) {
+            for (tracker, list) in lists where list.changed {
+                entriesByTracker[tracker] = list.count == 0 ? nil : list.entries
+            }
         }
     }
 }
