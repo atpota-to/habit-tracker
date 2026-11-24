@@ -637,8 +637,10 @@ units that do not wait for each other run side by side.
   2f, 2g and 2l.
 - [ ] **2n** (K2.6, K2.7) 05 step 6, the parts that do not read Home:
   `Onboarding`, `LandingModel`, `YouSettings`. After 2j2, 2k2 and 2l.
-- [ ] **2n2** (K2.6, K2.7) `HomeModel`, then `FirstRun`. After 2g2, 2h,
-  2i2, 2j2 and 2l (`Groups.gapWords`).
+- [x] **2n2** (K2.6, K2.7) `HomeModel`, then `FirstRun`. After 2g2, 2h,
+  2i2, 2j2 and 2l (`Groups.gapWords`). Done 2026-11-24 on Linux: 2882 tests
+  pass with no build warnings; HomeModelTests' 43 tests and FirstRunTests'
+  13 pass and the generated files are current.
 - [ ] **2o** (K2.8) 06 step 11: `ShareText`, `ShareCompose`,
   `ShareTriggers`, `ShareLog`. After 2l and 2w.
 - [ ] **2o2** (K2.8) 06 step 12: `ShareBoard`, `Referrals`, `AppViewState`.
