@@ -639,8 +639,12 @@ units that do not wait for each other run side by side.
   `Onboarding`, `LandingModel`, `YouSettings`. After 2j2, 2k2 and 2l.
 - [ ] **2n2** (K2.6, K2.7) `HomeModel`, then `FirstRun`. After 2g2, 2h,
   2i2, 2j2 and 2l (`Groups.gapWords`).
-- [ ] **2o** (K2.8) 06 step 11: `ShareText`, `ShareCompose`,
+- [x] **2o** (K2.8) 06 step 11: `ShareText`, `ShareCompose`,
   `ShareTriggers`, `ShareLog`. After 2l and 2w.
+  Done 2026-11-24 on Linux: 2813 tests pass with no build warnings; the
+  unit's four suites pass (`ShareTextTests`, `ShareComposeTests`,
+  `ShareTriggersTests` and `ShareLogTests`), no target repeats a file name
+  and the generated files are current.
 - [ ] **2o2** (K2.8) 06 step 12: `ShareBoard`, `Referrals`, `AppViewState`.
   After 2k, 2n and 2o.
 
