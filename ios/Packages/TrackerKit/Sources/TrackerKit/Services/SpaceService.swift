@@ -92,8 +92,14 @@ public actor SpaceSupportCache {
     /// still holds (a `true`, or a `false` stamped less than 24 hours ago),
     /// which is then kept in memory. nil when there is none.
     ///
-    /// The device's text is read as the JS reads it: not JSON, or not an
-    /// object with `v` exactly `true` or `false`, is none. `at` is read as
+    /// The device's text is read with `TrackerJSON.decode`: not JSON, or
+    /// not an object with `v` exactly `true` or `false`, is none. That
+    /// reader is `JSON.parse` but for the differences 00 §3.1 keeps, two of
+    /// which reach this text: a byte order mark at the start is skipped
+    /// (the JS finds no JSON and asks the host), and nesting past
+    /// `TrackerJSON.maxDepth` is none (the JS reads `v` all the same). Only
+    /// `store(_:)` writes the text, `{"v":…,"at":…}`, so neither occurs on
+    /// a device. `at` is read as
     /// `Date.now() - (raw.at || 0)` reads it: a missing or falsy stamp is
     /// 0, long ago; a numeric text counts as its number; anything that
     /// coerces to NaN is never fresh.

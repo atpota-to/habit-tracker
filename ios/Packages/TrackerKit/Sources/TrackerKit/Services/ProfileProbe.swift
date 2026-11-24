@@ -11,9 +11,6 @@ import Foundation
 // is said, and asked again.
 
 extension ProfileProbe {
-    /// The collection and key of the account's Bluesky profile record.
-    static let bskyProfileCollection = "app.bsky.actor.profile"
-
     /// probeBskyProfile(agent, did): `app.bsky.actor.profile/self` read from
     /// the account's own repo with the signed-in agent. Never throws.
     ///
@@ -31,7 +28,7 @@ extension ProfileProbe {
     public static func probeBskyProfile(agent: (any RepoAgent)?, did: String?) async -> ProfileProbe {
         guard let agent, let did, !did.isEmpty else { return ProfileProbe(status: .failed) }
         do {
-            let answer = try await agent.getRecord(repo: did, collection: bskyProfileCollection, rkey: singletonRkey)
+            let answer = try await agent.getRecord(repo: did, collection: TrackerService.bskyProfileCollection, rkey: singletonRkey)
             guard let record = answer.value else { return ProfileProbe(status: .absent) }
             return ProfileProbe(status: .found, record: record)
         } catch {

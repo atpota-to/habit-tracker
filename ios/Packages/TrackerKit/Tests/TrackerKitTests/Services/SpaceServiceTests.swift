@@ -139,6 +139,25 @@ import Testing
         #expect(bench.agent.calls.isEmpty)
     }
 
+    /// The stored text is read by `TrackerJSON.decode`, not `JSON.parse`
+    /// (00 §3.1): a byte order mark before it is skipped, where the JS
+    /// finds no JSON, and nesting past `TrackerJSON.maxDepth` is none,
+    /// where the JS reads `v`. `store(_:)` writes neither.
+    @Test func theStoredTextIsReadByTrackerJSON() async throws {
+        let bom = try Bench()
+        bom.kv.setString("\u{FEFF}{\"v\":true}", forKey: SpaceSupportCache.key)
+        #expect(await bom.cache.cached() == true)
+        let deep = try Bench()
+        let depth = TrackerJSON.maxDepth
+        deep.kv.setString("{\"v\":true,\"x\":" + String(repeating: "[", count: depth) + String(repeating: "]", count: depth) + "}",
+                          forKey: SpaceSupportCache.key)
+        #expect(await deep.cache.cached() == nil)
+        let deepest = try Bench()
+        deepest.kv.setString("{\"v\":true,\"x\":" + String(repeating: "[", count: depth - 1) + String(repeating: "]", count: depth - 1) + "}",
+                             forKey: SpaceSupportCache.key)
+        #expect(await deepest.cache.cached() == true)
+    }
+
     @Test func aStoredNoOlderThanADayIsAskedAgain() async throws {
         let bench = try Bench()
         bench.kv.setString("{\"v\":false,\"at\":\(Self.nowMs - 25 * 3_600_000)}", forKey: SpaceSupportCache.key)
@@ -370,19 +389,78 @@ import Testing
         agent.heal()
     }
 
+    /// A repo agent that hands every call on to `agent` and opens `arrived`
+    /// once `count` calls have come in: a wait on the calls themselves, so
+    /// a test run that keeps every thread busy makes it slower, never
+    /// wrong.
+    final class Arrivals: RepoAgent {
+        let agent: FakeRepoAgent
+        let arrived = MockGate()
+        private let count: Int
+        private let seen = Mutex(0)
+
+        init(_ agent: FakeRepoAgent, count: Int) {
+            self.agent = agent
+            self.count = count
+        }
+
+        /// How many calls have come in.
+        var calls: Int { seen.withLock { $0 } }
+
+        private func arrive() {
+            let reached = seen.withLock { held -> Bool in
+                held += 1
+                return held == count
+            }
+            if reached { arrived.open() }
+        }
+
+        func query(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> JSONValue {
+            arrive()
+            return try await agent.query(nsid, params: params, atprotoProxy: atprotoProxy)
+        }
+
+        func queryOrdered(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> OrderedJSON {
+            arrive()
+            return try await agent.queryOrdered(nsid, params: params, atprotoProxy: atprotoProxy)
+        }
+
+        func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue {
+            arrive()
+            return try await agent.procedure(nsid, input: input)
+        }
+
+        func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue {
+            arrive()
+            return try await agent.uploadBlob(bytes, encoding: encoding)
+        }
+    }
+
     /// The ten reads are made at once: with the first held, the other nine
-    /// still arrive.
-    @Test func aBundlesReadsAreMadeAtOnce() async throws {
+    /// still arrive. A bundle that made one read after another would send
+    /// one and wait. The test waits for the ten to come in, never for a
+    /// time to pass; the time limit is only the backstop for a bundle that
+    /// never sends them, and it lets the wait go, so such a bundle fails
+    /// the test rather than hangs the run.
+    @Test(.timeLimit(.minutes(10))) func aBundlesReadsAreMadeAtOnce() async throws {
         let agent = FakeRepoAgent(did: Self.did)
         let gate = MockGate()
         agent.hold(Self.listRecords, at: gate)
-        let bench = try Bench(agent: agent)
-        async let bundle = bench.service.loadSpaceBundle(did: Self.did, space: Self.group)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(120))
-        while agent.calls.count < 10, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
-        #expect(agent.calls.count == 10)
+        let arrivals = Arrivals(agent, count: 10)
+        let service = SpaceService(agent: arrivals, client: try Self.idleClient(),
+                                   cache: SpaceSupportCache(kv: MemoryKeyValueStore(), now: { Self.now }), ids: SequenceIDSource([]),
+                                   clock: Self.clock)
+        async let bundle = service.loadSpaceBundle(did: Self.did, space: Self.group)
+        await withTaskCancellationHandler {
+            await arrivals.arrived.wait()
+        } onCancel: {
+            arrivals.arrived.open()
+        }
+        #expect(arrivals.calls == 10)
         gate.open()
         #expect(await bundle.failed.isEmpty)
+        #expect(agent.calls.count == 10)
+        #expect(agent.calls.allSatisfy { $0.nsid == Self.listRecords })
     }
 
     @Test func spaceTrackersAreNotSorted() async throws {
