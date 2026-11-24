@@ -1514,3 +1514,839 @@ extension HealthGateTests {
             == .needsAccess(HealthLinkSummary(preset: "water", read: true, save: true, figures: .device(locked: false))))
     }
 }
+
+// MARK: - HealthWordsTests
+
+/// The words (25 §2 to §8): W1 to W10 and W13 of 25 §9.6, then each copy
+/// table row for row, and `HealthFlags.shipping`, which reads the words
+/// version.
+///
+/// Environment (25 §9.6): `JSCalendar(timeZone: Europe/London)`, `en_US`.
+/// A day in words is compared loosely (W6: ICU versions differ in
+/// punctuation).
+@Suite struct HealthWordsTests {
+    static let dates = DateWords(locale: JSCoreFixture.enUS, cal: JSCoreFixture.london)
+    static let phone = HealthWords.Context(device: .iPhone, dates: dates, spaces: true)
+    static let pad = HealthWords.Context(device: .iPad, dates: dates, spaces: true)
+    static let noSpaces = HealthWords.Context(device: .iPhone, dates: dates, spaces: false)
+
+    func p(_ id: String) throws -> HealthPreset {
+        try #require(HealthPresets.preset(id), "\(id) is no preset")
+    }
+
+    func loose(_ s: String) -> String { JSCoreFixture.loose(s) }
+
+    // MARK: 25 §9.6 W1 to W10
+
+    @Test func w1CopyCardPublic() throws {
+        #expect(HealthWords.copyCard(try p("steps"), repo: .publicRepo)
+            == "Each day’s steps becomes an entry in the tracker. Entries are public data, kept off your profile and the feed.")
+    }
+
+    @Test func w2CopyCardSpace() throws {
+        #expect(HealthWords.copyCard(try p("workouts"), repo: .personalSpace)
+            == "Each workout becomes an entry in the tracker, in its private space.")
+    }
+
+    @Test func w3CopyConfirm() throws {
+        let words = HealthWords.copyConfirm(try p("water"), tracker: "Water", repo: .publicRepo, groupName: nil, takeOver: false, Self.phone)
+        #expect(words.title == "Copy your water into Water?")
+        #expect(words.message == "From today, each day’s water from Apple Health becomes an entry in Water. Entries are public data: any app can read them, though they stay off your profile and the feed.")
+    }
+
+    @Test func w4ExplainerFirstRun() throws {
+        let lines = HealthWords.explainer(
+            [try p("steps"), try p("sleep"), try p("weight")], trackers: ["Steps", "Sleep", "Weight"], read: true, save: false,
+            where: .device, repo: .publicRepo, firstRun: true, Self.phone)
+        #expect(lines == [
+            "It asks whether this app may read your steps, sleep and weight. The app reads them only to fill in those trackers.",
+            "It may then ask how much history to share. The tracker fills in only as far back as you allow.",
+            "What the app reads stays on this iPhone.",
+            "You can change what the app does in each tracker’s settings, and what Apple Health allows in Settings › Privacy & Security › Health.",
+        ])
+    }
+
+    @Test func w5NothingYet() throws {
+        #expect(HealthWords.nothingYet(try p("water"))
+            == "Nothing from Apple Health yet. If you expected some, check that this app may read water in Settings › Privacy & Security › Health.")
+    }
+
+    @Test func w6Limited() throws {
+        let words = HealthWords.limited(try p("steps"), from: "2026-09-21", Self.phone)
+        #expect(loose(words) == loose("Apple Health shares your steps from Sep 21, so earlier days stay blank. To share more, change it in Settings › Privacy & Security › Health."))
+        // The copy tables' `{21 Sep}` is the same placeholder in en_GB.
+        let british = HealthWords.Context(device: .iPhone, dates: DateWords(locale: Locale(identifier: "en_GB"), cal: JSCoreFixture.london),
+                                          spaces: true)
+        #expect(loose(HealthWords.limited(try p("steps"), from: "2026-09-21", british)).contains("from 21 Sep so earlier"))
+    }
+
+    @Test func w7ToW9ReviewLines() {
+        #expect(HealthWords.reviewLine(HealthLinkSummary(preset: "water", read: true, save: true, figures: .device(locked: false)),
+                                       status: nil, here: true, Self.phone)
+            == "Reads water, saves what you log · Only on this iPhone")
+        #expect(HealthWords.reviewLine(HealthLinkSummary(preset: "steps", read: true, save: false, figures: .copied(since: "2026-10-20")),
+                                       status: nil, here: false, Self.phone)
+            == "Reads steps · Copied into the tracker")
+        #expect(HealthWords.reviewLine(HealthLinkSummary(preset: "water", read: false, save: true, figures: .notApplicable),
+                                       status: .notAllowed, here: true, Self.phone)
+            == "Saves what you log · Saving not allowed")
+    }
+
+    @Test func w10SettingsValue() {
+        #expect(HealthWords.settingsValue(linkedCount: 1) == "1 tracker")
+        #expect(HealthWords.settingsValue(linkedCount: 3) == "3 trackers")
+        #expect(HealthWords.settingsValue(linkedCount: 0) == "Not used")
+        #expect(HealthWords.settingsValue(linkedCount: nil) == nil)
+        // A count below none is none.
+        #expect(HealthWords.settingsValue(linkedCount: -1) == "Not used")
+    }
+
+    /// W11's sentences, as the words give them (`HealthJoinConsent.card`
+    /// puts them on the card).
+    @Test func w11JoinWords() throws {
+        let steps = try p("steps")
+        #expect(HealthWords.joinSuffix(Self.phone)
+            == " Its figures from Apple Health stay on this iPhone, so they count only once you copy them in.")
+        let box = HealthWords.joinCheckbox(steps, tracker: "Steps", from: "2026-11-01", isGroup: false, Self.phone)
+        #expect(box.title == "Copy my steps into Steps")
+        #expect(loose(box.description) == loose("Each day’s steps from November 1 becomes public data, like an unlisted link."))
+        #expect(HealthWords.joinBlocker(steps, tracker: "Steps") == "Tick “Copy my steps” to count Steps, or pick a new tracker.")
+    }
+
+    // MARK: 25 §9.6 W13, over every string
+
+    /// Every string the words produce, for every preset, repo, device and
+    /// state the functions take.
+    static func everyString() -> [String] {
+        var out: [String] = []
+        let contexts = [phone, pad, noSpaces]
+        let repos: [HealthRepo] = [.publicRepo, .personalSpace, .groupSpace]
+        let trackers = ["Water", "", "  "]
+        let days = ["2026-10-20", "2026-03-12", "not a day"]
+        let counts = [0, 1, 2, 214]
+        let figures: [FiguresWhere] = [.notApplicable, .device(locked: false), .device(locked: true), .copied(since: "2026-10-12"),
+                                       .copied(since: "?"), .copiedElsewhere]
+        let savings: [SavingState] = [.off, .on, .notAllowed, .locked]
+        let stops = HealthWords.Stopping.allCases
+        let wheres: [HealthWhere] = [.device, .tracker]
+        let bools = [false, true]
+
+        out += [HealthWords.name, HealthWords.settingsPath, HealthWords.healthAppPath, HealthWords.copiedIntoTracker,
+                HealthWords.defaultBadge, HealthWords.keptHereNote, HealthWords.firstRunTitle, HealthWords.firstRunLede,
+                HealthWords.firstRunLegend, HealthWords.firstRunNote, HealthWords.whatItReadsLegend, HealthWords.saveTitle,
+                HealthWords.unitLabel, HealthWords.fixedWhileFilling, HealthWords.pickBlocker, HealthWords.checkinBlocked,
+                HealthWords.whereLegend, HealthWords.previewTile, HealthWords.notUsed, HealthWords.joinElsewhere,
+                HealthWords.elsewhereDeviceOnlyNote, HealthWords.elsewhereCopyingNote, HealthWords.elsewhereSavingNote,
+                HealthWords.whatItUsesLegend, HealthWords.whatItUsesLock, HealthWords.fillTitle, HealthWords.changeIt,
+                HealthWords.cancel, HealthWords.next, HealthWords.chooseAtLeastOne, HealthWords.nothingChanged,
+                HealthWords.keepUsingIt, HealthWords.copyThem, HealthWords.explainerTitle, HealthWords.continueButton,
+                HealthWords.continueHint, HealthWords.lastSevenDays, HealthWords.tryAgain, HealthWords.done, HealthWords.saved,
+                HealthWords.sectionTitle, HealthWords.howLoggedValue, HealthWords.howLoggedLock, HealthWords.useAppleHealth,
+                HealthWords.fillsInLabel, HealthWords.savesLabel, HealthWords.figuresLabel, HealthWords.limitedNote,
+                HealthWords.copiedPublicNote, HealthWords.copiedSpaceNote, HealthWords.stopUsing, HealthWords.useAgain,
+                HealthWords.removeFailedToast, HealthWords.reviewTitle, HealthWords.newTrackerFromHealth,
+                HealthWords.onOtherDevices, HealthWords.stopSwipe, HealthWords.useHereButton, HealthWords.allowsHeading,
+                HealthWords.allowsText, HealthWords.howHeading, HealthWords.stopEverythingButton,
+                HealthWords.linkedElsewhereStays, HealthWords.nothingUsesToast, HealthWords.sharingCopying]
+        for card in [HealthWords.newTrackerCard, HealthWords.keepCopied, HealthWords.deleteCopied] {
+            out += [card.title, card.description]
+        }
+        for row in [HealthWords.sensitiveSaveRow, HealthWords.copiedFromTodayRow, HealthWords.notUsedRow, HealthWords.needsAccessRow,
+                    HealthWords.pausedRow] {
+            out += [row.label, row.value]
+        }
+        for words in [HealthWords.outcomeFailed, HealthWords.reviewEmpty] {
+            out += [words.title, words.message]
+        }
+        out += counts.compactMap { HealthWords.settingsValue(linkedCount: $0) }
+        out += counts.map { HealthWords.firstRunStatus(ticked: $0) }
+        out += counts.map { HealthWords.copiedLegend(count: $0) }
+        out += [nil, 0, 1, 58].flatMap { count in bools.flatMap { allowed in
+            let card = HealthWords.removeSavedCheckbox(count: count, allowed: allowed)
+            return [card.title, card.description]
+        } }
+        out += stops.map(HealthWords.stopButton)
+        out += counts.flatMap { n in [HealthWords.stopEverything(count: n).title, HealthWords.stopEverything(count: n).message] }
+        out += counts.flatMap { n in counts.map { HealthWords.stopEverythingCopiedLegend(entries: n, trackers: $0) } }
+        out += [[], ["Steps"], ["Steps", "Sleep"], ["Steps", "Sleep", "Weight"]].map(HealthWords.firstRunJoin)
+        out += bools.map { HealthWords.elsewhereRow(available: $0).value }
+        // The labels of the rows whose values the loops below read, each as one element too.
+        let rows = [HealthWords.elsewhereRow(available: true), HealthWords.unitRow("steps"), HealthWords.todayRow("1,250 mL"),
+                    HealthWords.historyRow(from: "2026-09-21", phone), HealthWords.sensitiveWhereRow(phone),
+                    HealthWords.savesRow(.on), HealthWords.copiedFromTodayRow, HealthWords.notUsedRow,
+                    HealthWords.fillsInRow(HealthLinkSummary(preset: "water", read: true, save: false, figures: .device(locked: false)))]
+            + HealthPresets.all.flatMap { [HealthWords.whatItUsesRow($0), HealthWords.aboutCountsRow($0)] }
+            + [HealthWords.figuresRow(.copiedElsewhere, phone), HealthWords.aboutFiguresRow(.copiedElsewhere, here: true, phone)]
+            .compactMap { $0 }
+        out += rows.flatMap { [$0.label, $0.accessibilityLabel] }
+        out += ["Steps", "Steps copy", ""].map { HealthWords.duplicatedToast(copyName: $0) }
+
+        for c in contexts {
+            out += [HealthWords.device(c.device), HealthWords.onlyHere(c), HealthWords.firstRunPrivacy(c),
+                    HealthWords.sensitiveNameNote(c), HealthWords.joinSuffix(c), HealthWords.joinSensitive(c), HealthWords.useHere(c),
+                    HealthWords.keepOnDevice(c), HealthWords.heldNote(c), HealthWords.copyFromHereToo(c),
+                    HealthWords.onThisDevice(c), HealthWords.sharingDeviceOnly(c), HealthWords.exportNote(c),
+                    HealthWords.signOutLine(c), HealthWords.receiptNotSaved(c), HealthWords.sensitiveWhereRow(c).value,
+                    HealthWords.outcomeUnavailable(c).title, HealthWords.outcomeUnavailable(c).message]
+            out += [HealthWords.deviceCard(c).title, HealthWords.deviceCard(c).description]
+            out += HealthPresetGroup.allCases.map { HealthWords.groupHeading($0, c) }
+            out += HealthWords.facts(c)
+            out += days.flatMap { [HealthWords.historyRow(from: $0, c).value] }
+            for f in figures {
+                out += [HealthWords.figuresRow(f, c)?.value, HealthWords.aboutFiguresRow(f, here: true, c)?.value,
+                        HealthWords.aboutFiguresRow(f, here: false, c)?.value].compactMap { $0 }
+            }
+            out += savings.map { HealthWords.savesRow($0).value }
+            for tracker in trackers {
+                out += [HealthWords.readySavingRefusedToast(tracker: tracker), HealthWords.readyRestrictedToast(tracker: tracker, c),
+                        HealthWords.joinNeedsAccess(tracker: tracker, c), HealthWords.logsItself(tracker: tracker),
+                        HealthWords.onlyInApp(tracker: tracker), HealthWords.chooseTitle(tracker: tracker),
+                        HealthWords.needsAccessNote(tracker: tracker, c), HealthWords.useHereLabel(tracker: tracker, c),
+                        HealthWords.outcomeRestricted(tracker: tracker, c).title, HealthWords.outcomeRestricted(tracker: tracker, c).message,
+                        HealthWords.reviewRowLabel(tracker: tracker, line: "Reads water")]
+                out += bools.flatMap { [HealthWords.readyToast(tracker: tracker, copying: $0, c),
+                                        HealthWords.outcomeTitle(tracker: tracker, takeOver: $0, c)] }
+                for stop in stops {
+                    out += [0, 1, 214].flatMap { deleted in [0, 1, 58].map { removed in
+                        HealthWords.stopToast(stop, tracker: tracker, deleted: deleted, removed: removed, c)
+                    } }
+                }
+            }
+            for preset in HealthPresets.all {
+                out += [HealthWords.presetTitle(preset), HealthWords.presetDescription(preset), HealthWords.noun(preset),
+                        HealthWords.dataName(preset), HealthWords.sensitiveWhereLock(preset), HealthWords.sensitiveSaveLock(preset),
+                        HealthWords.whatItUsesRow(preset).value, HealthWords.nothingYet(preset), HealthWords.notAllowed(preset),
+                        HealthWords.aboutCountsRow(preset).value, HealthWords.firstRunRow(preset, pick: "Meditation").description]
+                out += [HealthWords.saveLine(preset), HealthWords.saveCheckbox(preset)?.title].compactMap { $0 }
+                out += bools.map { HealthWords.saveRefused(preset, alsoReads: $0) }
+                out += days.map { HealthWords.limited(preset, from: $0, c) }
+                out += wheres.map { HealthWords.bothNote(preset, where: $0, c) }
+                for repo in repos {
+                    out += [HealthWords.copyCard(preset, repo: repo)]
+                    out += HealthWords.whereCards(preset, repo: repo, c).flatMap { [$0.title, $0.description] }
+                    out += [HealthWords.copyPrivacyNote(repo: repo)].compactMap { $0 }
+                }
+                for saving in bools {
+                    for manual in bools {
+                        out += [HealthWords.fillCheckbox(preset, saving: saving, hasManualEntries: manual).description]
+                    }
+                }
+                for count in counts {
+                    for day in days {
+                        let card = HealthWords.copyPastCheckbox(preset, count: count, from: day, c)
+                        out += [card.title, card.description]
+                    }
+                }
+                for tracker in trackers {
+                    out += [HealthWords.joinBlocker(preset, tracker: tracker)]
+                    for isGroup in bools {
+                        let card = HealthWords.joinCheckbox(preset, tracker: tracker, from: "2026-11-01", isGroup: isGroup, c)
+                        out += [card.title, card.description]
+                    }
+                    for stop in stops {
+                        for leave in bools {
+                            let words = HealthWords.stopConfirm(stop, preset, tracker: tracker, figuresLeave: leave, c)
+                            out += [words.title, words.message]
+                        }
+                    }
+                    for repo in repos {
+                        for group in [nil, "Runners", " "] {
+                            for takeOver in bools {
+                                let words = HealthWords.copyConfirm(preset, tracker: tracker, repo: repo, groupName: group,
+                                                                    takeOver: takeOver, c)
+                                out += [words.title, words.message]
+                            }
+                        }
+                        for read in bools {
+                            for save in bools {
+                                for destination in wheres {
+                                    for firstRun in bools {
+                                        out += HealthWords.explainer([preset], trackers: [tracker], read: read, save: save,
+                                                                     where: destination, repo: repo, firstRun: firstRun, c)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            out += HealthWords.explainer(HealthPresets.all, trackers: ["A", "B"], read: true, save: false, where: .device,
+                                         repo: .publicRepo, firstRun: true, c)
+            // Every summary the gate can make, including a preset id with no words.
+            for preset in HealthPresets.all.map(\.id) + ["hrvRMSSD", "bleedingAfterMenopause", ""] {
+                for read in bools {
+                    for save in bools {
+                        for f in figures {
+                            let s = HealthLinkSummary(preset: preset, read: read, save: save, figures: f)
+                            out += [HealthWords.fillsInRow(s).value]
+                            out += HealthWords.elsewhereNotes(s)
+                            out += HealthWords.takeOverRows(s, c).flatMap { [$0.label, $0.value] }
+                            for status in [nil] + HoldReason.allCases {
+                                out += bools.map { HealthWords.reviewLine(s, status: status, here: $0, c) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    @Test func w13NoStringBreaksTheCopyRules() {
+        let strings = Self.everyString()
+        #expect(strings.count > 10_000)
+        var broken: [String] = []
+        for s in strings {
+            let lower = s.lowercased()
+            // `""` is fine: no names for `firstRunJoin`, a summary that neither reads nor saves.
+            var ok = !s.contains("!")
+            // No em dash, and no en dash either (25 §2.4: no dashes).
+            ok = ok && !s.unicodeScalars.contains { $0 == "\u{2014}" || $0 == "\u{2013}" }
+            ok = ok && !lower.contains("healthkit") && !lower.contains("encrypt")
+            // Curly apostrophes and quotes only (12 §12.3).
+            ok = ok && !s.unicodeScalars.contains { $0 == "'" || $0 == "\"" }
+            ok = ok && !s.contains("  ")
+            // "private" only in "private space".
+            ok = ok && lower.components(separatedBy: "private").dropFirst().allSatisfy { $0.hasPrefix(" space") }
+            if !ok { broken.append(s) }
+        }
+        #expect(broken.isEmpty, "\(broken.prefix(5))")
+    }
+
+    /// The property catches what it is for.
+    @Test func w13CheckWouldCatchABadString() {
+        let lower = "Copied figures stay private.".lowercased()
+        #expect(!lower.components(separatedBy: "private").dropFirst().allSatisfy { $0.hasPrefix(" space") })
+        let fine = "in its private space. in your private space".lowercased()
+        #expect(fine.components(separatedBy: "private").dropFirst().allSatisfy { $0.hasPrefix(" space") })
+    }
+
+    // MARK: §2.4 The fixed words
+
+    @Test func theFixedWords() {
+        #expect(HealthWords.name == "Apple Health")
+        #expect(HealthWords.device(.iPhone) == "this iPhone")
+        #expect(HealthWords.device(.iPad) == "this iPad")
+        #expect(HealthWords.settingsPath == "Settings › Privacy & Security › Health")
+        #expect(HealthWords.healthAppPath == "in Apple Health, tap Summary, then your picture or initials, then Apps")
+        #expect(HealthWords.consentVersion == 1)
+    }
+
+    /// `HealthFlags.shipping` is declared beside the words version it reads.
+    @Test func theShippingFlags() {
+        #expect(HealthFlags.shipping == HealthFlags(copying: FeatureFlags.healthCopying, minimumWordsVersion: HealthWords.consentVersion))
+        #expect(HealthFlags.shipping == HealthFlags(copying: true, minimumWordsVersion: 1))
+        // A receipt given under the words as they read now passes it, an older one does not.
+        var b = HealthGateTests.Case.b
+        b.flags = .shipping
+        #expect(b.publish() == .publish(backfill: false))
+        b.copy?.wordsVersion = HealthWords.consentVersion - 1
+        #expect(b.publish() == .hold(.staleConsent))
+    }
+
+    // MARK: §2.2 Where its figures go
+
+    @Test func theDestinationCards() throws {
+        #expect(HealthWords.deviceCard(Self.phone)
+            == HealthWords.Card(title: "Only on this iPhone", description: "The app shows them here and never sends them anywhere."))
+        #expect(HealthWords.deviceCard(Self.pad).title == "Only on this iPad")
+        #expect(HealthWords.defaultBadge == "Default")
+        #expect(HealthWords.copiedIntoTracker == "Copied into the tracker")
+        #expect(HealthWords.copyCard(try p("steps"), repo: .groupSpace)
+            == "Each day’s steps becomes an entry in the tracker, in its private space.")
+        #expect(HealthWords.copyCard(try p("workouts"), repo: .publicRepo)
+            == "Each workout becomes an entry in the tracker. Entries are public data, kept off your profile and the feed.")
+        #expect(HealthWords.whereCards(try p("water"), repo: .publicRepo, Self.phone) == [
+            HealthWords.deviceCard(Self.phone),
+            HealthWords.Card(title: "Copied into the tracker", description: HealthWords.copyCard(try p("water"), repo: .publicRepo)),
+        ])
+    }
+
+    // MARK: §2.5 The presets
+
+    /// 25 §2.5's table: title, description, noun in sentences, save line.
+    static let presetTable: [(id: String, title: String, description: String, noun: String, save: String?)] = [
+        ("steps", "Steps", "Each day’s steps", "steps", nil),
+        ("distance", "Walking and running", "How far you walked or ran each day", "walking and running distance", nil),
+        ("activeEnergy", "Active energy", "Energy burned moving, each day", "active energy", nil),
+        ("exerciseMinutes", "Exercise minutes", "Minutes of brisk activity each day", "exercise minutes", nil),
+        ("standHours", "Stand hours", "Hours in which you stood for a minute or more", "stand hours", nil),
+        ("flights", "Flights climbed", "Flights of stairs each day", "flights climbed", nil),
+        ("weight", "Weight", "Your latest weight each day", "weight", "Each weight you log here goes into Apple Health too."),
+        ("bodyFat", "Body fat", "Your latest body fat each day", "body fat", "Each reading you log here goes into Apple Health too."),
+        ("sleep", "Sleep", "Hours asleep each night", "sleep", nil),
+        ("mindfulMinutes", "Mindful minutes", "Minutes of mindfulness each day", "mindful minutes", nil),
+        ("meditated", "Meditated", "Yes on any day with mindful minutes", "mindful minutes", nil),
+        ("mindfulSessions", "Mindful sessions", "Each session, timed", "mindful session",
+         "Each session you time here goes into Apple Health as mindful minutes."),
+        ("workouts", "Workouts", "Each workout, as a timed session", "workout",
+         "Sessions in the categories you match to a workout go into Apple Health as workouts."),
+        ("workedOut", "Worked out", "Yes on any day with a workout", "workouts", nil),
+        ("water", "Water", "How much you drank each day", "water", "Each amount you log here goes into Apple Health too."),
+        ("caffeine", "Caffeine", "Caffeine each day, in mg", "caffeine", "Each amount you log here goes into Apple Health too."),
+        ("brushedTeeth", "Brushed teeth", "Each time you brush", "toothbrushing", "Each time you mark it here goes into Apple Health too."),
+        ("stateOfMind", "State of mind", "Your daily mood from Apple Health", "state of mind", nil),
+        ("menstrualFlow", "Menstrual flow", "Each day’s flow", "menstrual flow", nil),
+        ("menopause", "Menopause", "Your menopause stage", "menopause stage", nil),
+        ("restingHeartRate", "Resting heart rate", "Each day’s resting heart rate", "resting heart rate", nil),
+        ("hrv", "Heart rate variability", "Each day’s average, in ms", "heart rate variability", nil),
+        ("bloodPressure", "Blood pressure", "Each reading", "blood pressure", nil),
+        ("alcoholicDrinks", "Alcoholic drinks", "Drinks each day", "alcoholic drinks", nil),
+    ]
+
+    @Test func everyRowOfThePresetWords() throws {
+        #expect(HealthPresets.all.map(\.id) == Self.presetTable.map(\.id))
+        for row in Self.presetTable {
+            let preset = try p(row.id)
+            #expect(HealthWords.presetTitle(preset) == row.title, "\(row.id)")
+            #expect(HealthWords.presetDescription(preset) == row.description, "\(row.id)")
+            #expect(HealthWords.presetCard(preset) == HealthWords.Card(title: row.title, description: row.description), "\(row.id)")
+            #expect(HealthWords.noun(preset) == row.noun, "\(row.id)")
+            #expect(HealthWords.saveLine(preset) == row.save, "\(row.id)")
+            #expect(HealthWords.saveCheckbox(preset)
+                == row.save.map { HealthWords.Card(title: "Save what you log here to Apple Health", description: $0) }, "\(row.id)")
+            // A save line exactly where the mapping's row may save (25 §2.5, 20 §9).
+            #expect((row.save != nil) == (HealthMapping.row(row.id)?.canSave == true), "\(row.id)")
+            // No preset falls back to the stand-in words.
+            #expect(HealthWords.presetTitle(preset) != HealthWords.name, "\(row.id)")
+        }
+    }
+
+    /// An event preset's noun reads after `each`; every other sentence takes
+    /// its plural.
+    @Test func anEventPresetsDataName() throws {
+        for row in Self.presetTable {
+            let preset = try p(row.id)
+            let expected = row.id == "workouts" ? "workouts" : row.id == "mindfulSessions" ? "mindful sessions" : row.noun
+            #expect(HealthWords.dataName(preset) == expected, "\(row.id)")
+        }
+    }
+
+    @Test func theGroupHeadings() {
+        #expect(HealthPresetGroup.allCases.map { HealthWords.groupHeading($0, Self.phone) } == [
+            "Activity", "Body", "Sleep and mindfulness", "Workouts", "Food and drink", "Self care", "Kept on this iPhone only",
+        ])
+        #expect(HealthWords.groupHeading(.keptHere, Self.pad) == "Kept on this iPad only")
+        #expect(HealthWords.keptHereNote == "The app never sends these anywhere or saves them to Apple Health.")
+    }
+
+    // MARK: §3.1 First run
+
+    @Test func firstRunsStep() throws {
+        #expect(HealthWords.firstRunTitle == "Fill some in from Apple Health?")
+        #expect(HealthWords.firstRunLede == "Optional. You can change it any time.")
+        #expect(HealthWords.firstRunLegend == "From Apple Health")
+        let rows = try [("steps", "Steps"), ("sleep", "Sleep"), ("meditation", "Meditation"), ("weight", "Weight")].map { idea, pick in
+            HealthWords.firstRunRow(try #require(HealthPresets.firstRun(ideaKey: idea)), pick: pick)
+        }
+        #expect(rows == [
+            HealthWords.Card(title: "Steps", description: "Each day’s steps"),
+            HealthWords.Card(title: "Sleep", description: "Hours asleep each night"),
+            HealthWords.Card(title: "Meditation", description: "Yes on any day with mindful minutes"),
+            HealthWords.Card(title: "Weight", description: "Your latest weight each day"),
+        ])
+        #expect(HealthWords.firstRunNote == "These fill in by themselves, so no check-in asks for them.")
+        #expect(HealthWords.firstRunPrivacy(Self.phone) == "What Apple Health fills in stays on this iPhone.")
+        #expect(HealthWords.firstRunPrivacy(Self.pad) == "What Apple Health fills in stays on this iPad.")
+        #expect(HealthWords.firstRunStatus(ticked: 2) == "2 from Apple Health")
+        #expect(HealthWords.firstRunStatus(ticked: 1) == "1 from Apple Health")
+        #expect(HealthWords.firstRunStatus(ticked: 0) == "None from Apple Health")
+        #expect(HealthWords.firstRunJoin(["Steps", "Sleep"]) == "Steps and Sleep fill in from Apple Health, so they stay on Trackers.")
+        #expect(HealthWords.firstRunJoin(["Steps"]) == "Steps fills in from Apple Health, so it stays on Trackers.")
+        #expect(HealthWords.firstRunJoin(["Steps", "Sleep", "Weight"])
+            == "Steps, Sleep and Weight fill in from Apple Health, so they stay on Trackers.")
+        #expect(HealthWords.firstRunJoin([]) == "")
+        #expect(HealthWords.firstRunJoin(["", "Steps"]) == "Steps fills in from Apple Health, so it stays on Trackers.")
+    }
+
+    // MARK: §3.2 New tracker
+
+    @Test func newTrackersWords() throws {
+        #expect(HealthWords.newTrackerCard
+            == HealthWords.Card(title: "From Apple Health", description: "Fills in from steps, sleep, workouts and more"))
+        #expect(HealthWords.whatItReadsLegend == "What it reads")
+        #expect(HealthWords.sensitiveNameNote(Self.phone)
+            == "Its name and how it’s set up are public data. Only what Apple Health fills in stays on this iPhone.")
+        #expect(HealthWords.saveTitle == "Save what you log here to Apple Health")
+        #expect(HealthWords.unitRow("steps") == HealthWords.Row(label: "Unit", value: "steps"))
+        #expect(HealthWords.fixedWhileFilling == "Fixed while it fills in from Apple Health.")
+        #expect(HealthWords.pickBlocker == "Pick what it reads to continue")
+        #expect(HealthWords.checkinBlocked == "It fills in from Apple Health, so a check-in doesn’t ask for it.")
+        #expect(HealthWords.whereLegend == "Where its figures go")
+        #expect(HealthWords.sensitiveWhereRow(Self.phone) == HealthWords.Row(label: "Where its figures go", value: "Only on this iPhone"))
+        #expect(HealthWords.sensitiveWhereLock(try p("stateOfMind")) == "Fixed for state of mind. The app never sends it anywhere.")
+        #expect(HealthWords.readyToast(tracker: "Steps", copying: false, Self.phone)
+            == "Steps is ready. It fills in from Apple Health on this iPhone.")
+        #expect(HealthWords.readyToast(tracker: "Steps", copying: true, Self.phone)
+            == "Steps is ready. Its figures from Apple Health are copied in each day.")
+        #expect(HealthWords.readyRestrictedToast(tracker: "Steps", Self.phone)
+            == "Steps is ready to log by hand. Apple Health is restricted on this iPhone.")
+        #expect(HealthWords.readySavingRefusedToast(tracker: "Water")
+            == "Water is ready. Apple Health didn’t allow saving, so it only fills in from there.")
+        #expect(HealthWords.previewTile == "Fills in from Apple Health once it’s made")
+    }
+
+    // MARK: §3.5 A challenge's Join sheet
+
+    @Test func joinSheetsWords() throws {
+        let steps = try p("steps")
+        let group = HealthWords.joinCheckbox(steps, tracker: "Steps", from: "2026-11-01", isGroup: true, Self.phone)
+        #expect(loose(group.description) == loose("Each day’s steps from November 1 goes into the group’s space."))
+        #expect(HealthWords.joinElsewhere == "It fills in from Apple Health on another device. Join from there, or pick a new tracker.")
+        #expect(HealthWords.joinNeedsAccess(tracker: "Steps", Self.phone)
+            == "Apple Health needs to ask this iPhone again. Do that in Steps’s settings, or pick a new tracker.")
+        #expect(HealthWords.joinSensitive(Self.phone) == "Its figures from Apple Health never leave this iPhone, so it can’t count.")
+        // An event preset reads `Each workout` where the others read `Each day’s steps`.
+        let workouts = HealthWords.joinCheckbox(try p("workouts"), tracker: "Gym", from: "2026-11-01", isGroup: false, Self.phone)
+        #expect(workouts.title == "Copy my workouts into Gym")
+        #expect(loose(workouts.description) == loose("Each workout from November 1 becomes public data, like an unlisted link."))
+    }
+
+    // MARK: §3.6 and §3.7
+
+    @Test func siriAndASecondDevice() {
+        #expect(HealthWords.logsItself(tracker: "Steps") == "Steps logs itself from Apple Health, so there’s nothing to log by hand.")
+        #expect(HealthWords.onlyInApp(tracker: "Cycle") == "Cycle shows its figures only in the app.")
+        #expect(HealthWords.elsewhereRow(available: true) == HealthWords.Row(label: "Apple Health", value: "On another device"))
+        #expect(HealthWords.elsewhereRow(available: false) == HealthWords.Row(label: "Apple Health", value: "On an iPhone or iPad"))
+        #expect(HealthWords.elsewhereNotes(HealthLinkSummary(preset: "steps", read: true, save: false, figures: .device(locked: false)))
+            == ["Its figures from Apple Health show only on that device."])
+        #expect(HealthWords.elsewhereNotes(HealthLinkSummary(preset: "water", read: true, save: true, figures: .copied(since: "2026-10-12")))
+            == ["Its figures are copied in from another device.", "What you log here goes into Apple Health from that device."])
+        #expect(HealthWords.elsewhereNotes(HealthLinkSummary(preset: "water", read: false, save: true, figures: .notApplicable))
+            == ["What you log here goes into Apple Health from that device."])
+        #expect(HealthWords.useHere(Self.phone) == "Use Apple Health on this iPhone")
+        #expect(HealthWords.useHere(Self.pad) == "Use Apple Health on this iPad")
+    }
+
+    // MARK: §4.2 Choose
+
+    @Test func chooseStepsWords() throws {
+        let water = try p("water")
+        #expect(HealthWords.chooseTitle(tracker: "Water") == "Apple Health for Water")
+        #expect(HealthWords.chooseTitle(tracker: "") == "Apple Health for this tracker")
+        #expect(HealthWords.chooseTitle(tracker: " \n") == "Apple Health for this tracker")
+        #expect(HealthWords.whatItUsesLegend == "What it uses")
+        #expect(HealthWords.whatItUsesRow(water) == HealthWords.Row(label: "What it uses", value: "Water"))
+        #expect(HealthWords.whatItUsesLock == "Fixed once figures are copied in.")
+        #expect(HealthWords.fillCheckbox(water, saving: false, hasManualEntries: false) == HealthWords.Card(
+            title: "Fill it in from Apple Health",
+            description: "Each day’s water comes from Apple Health, from every app and device that adds it, and you stop logging it by hand."))
+        #expect(HealthWords.fillCheckbox(water, saving: true, hasManualEntries: false).description
+            == "Each day’s water comes from Apple Health, from every app and device that adds it.")
+        #expect(HealthWords.fillCheckbox(try p("workouts"), saving: false, hasManualEntries: false).description
+            == "Each workout in Apple Health shows here, from every app and device that adds it.")
+        #expect(HealthWords.fillCheckbox(water, saving: true, hasManualEntries: true).description
+            == "Each day’s water comes from Apple Health, from every app and device that adds it. Days you logged by hand keep their entries.")
+        #expect(HealthWords.saveCheckbox(try p("steps")) == nil)
+        #expect(HealthWords.sensitiveSaveRow == HealthWords.Row(label: "Saves to Apple Health", value: "Off"))
+        #expect(HealthWords.sensitiveSaveLock(try p("stateOfMind")) == "Not for state of mind. Log it in Apple Health, and it shows here.")
+        #expect(HealthWords.bothNote(water, where: .device, Self.phone)
+            == "What you log here goes into Apple Health. The day shows Apple Health’s total, on this iPhone only, so none of it goes into your account.")
+        #expect(HealthWords.bothNote(water, where: .tracker, Self.phone)
+            == "What you log here goes into Apple Health. The day shows Apple Health’s total, and that total is copied into the tracker.")
+        #expect(HealthWords.bothNote(try p("workouts"), where: .device, Self.phone)
+            == "What you time here is saved in the tracker and in Apple Health. Sessions other apps add show on this iPhone only.")
+        #expect(HealthWords.bothNote(try p("mindfulSessions"), where: .tracker, Self.phone)
+            == "What you time here is saved in the tracker and in Apple Health. Sessions other apps add are copied in too.")
+        let takeOver = HealthWords.takeOverRows(
+            HealthLinkSummary(preset: "water", read: true, save: true, figures: .copied(since: "2026-10-12")), Self.phone)
+        #expect(takeOver.map(\.label) == ["Fills in from Apple Health", "Saves to Apple Health", "Its figures"])
+        #expect(takeOver.map(\.value).prefix(2) == ["Water", "On"])
+        #expect(loose(takeOver[2].value) == "Copied in since Oct 12")
+        #expect(HealthWords.changeIt == "Change it")
+        #expect(HealthWords.cancel == "Cancel" && HealthWords.next == "Next")
+        #expect(HealthWords.chooseAtLeastOne == "Choose at least one to continue")
+        #expect(HealthWords.nothingChanged == "Nothing has changed")
+    }
+
+    // MARK: §4.3 Stop confirmations
+
+    @Test func stopConfirmations() throws {
+        let water = try p("water")
+        let leave = " The figures it showed from Apple Health leave the tracker, since they were never in your account. Apple Health keeps them."
+        #expect(HealthWords.stopConfirm(.all, water, tracker: "Water", figuresLeave: false, Self.phone) == HealthWords.TitleAndMessage(
+            title: "Stop using Apple Health for Water?",
+            message: "It stops filling in from Apple Health and stops saving to it. You log it by hand from now on."))
+        #expect(HealthWords.stopConfirm(.all, water, tracker: "Water", figuresLeave: true, Self.phone).message
+            == "It stops filling in from Apple Health and stops saving to it. You log it by hand from now on." + leave)
+        #expect(HealthWords.stopConfirm(.reading, water, tracker: "Water", figuresLeave: false, Self.phone) == HealthWords.TitleAndMessage(
+            title: "Stop filling in Water from Apple Health?", message: "You log it by hand from now on."))
+        #expect(HealthWords.stopConfirm(.reading, water, tracker: "Water", figuresLeave: true, Self.phone).message
+            == "You log it by hand from now on." + leave)
+        // Saving and copying go on reading, so nothing leaves.
+        #expect(HealthWords.stopConfirm(.saving, water, tracker: "Water", figuresLeave: true, Self.phone) == HealthWords.TitleAndMessage(
+            title: "Stop saving Water to Apple Health?", message: "What you log from now on stays in the tracker only."))
+        #expect(HealthWords.stopConfirm(.copying, water, tracker: "Water", figuresLeave: true, Self.phone) == HealthWords.TitleAndMessage(
+            title: "Keep water on this iPhone from now on?",
+            message: "New figures stop being copied into Water. They show on this iPhone only."))
+        #expect(HealthWords.copiedLegend(count: 214) == "The 214 entries it copied")
+        #expect(HealthWords.copiedLegend(count: 1) == "The 1 entry it copied")
+        #expect(HealthWords.keepCopied == HealthWords.Card(title: "Keep them", description: "They stay in your account as they are."))
+        #expect(HealthWords.deleteCopied == HealthWords.Card(
+            title: "Delete them", description: "They leave your account. Apps that already read them may keep a copy."))
+        #expect(HealthWords.removeSavedCheckbox(count: 58, allowed: true) == HealthWords.Card(
+            title: "Also remove the 58 entries this app saved to Apple Health", description: "Left off, they stay in Apple Health."))
+        #expect(HealthWords.removeSavedCheckbox(count: 58, allowed: false).description
+            == "Apple Health no longer lets this app change them. You can remove them in Apple Health.")
+        #expect(HealthWords.removeSavedCheckbox(count: nil, allowed: true).title == "Also remove the entries this app saved to Apple Health")
+        #expect(HealthWords.keepUsingIt == "Keep using it")
+        #expect(HealthWords.Stopping.allCases.map(HealthWords.stopButton) == ["Stop", "Stop filling in", "Stop saving", "Stop copying"])
+    }
+
+    // MARK: §4.4 Copy confirmation
+
+    @Test func copyConfirmations() throws {
+        let water = try p("water")
+        let publicSentence = "Entries are public data: any app can read them, though they stay off your profile and the feed."
+        #expect(HealthWords.copyConfirm(water, tracker: "Water", repo: .personalSpace, groupName: nil, takeOver: false, Self.phone)
+            == HealthWords.TitleAndMessage(
+                title: "Copy your water into Water?",
+                message: "From today, each day’s water from Apple Health becomes an entry in Water, in your private space."))
+        #expect(HealthWords.copyConfirm(water, tracker: "Water", repo: .groupSpace, groupName: "Runners", takeOver: false, Self.phone)
+            .message == "From today, each day’s water from Apple Health becomes an entry in Water, in the Runners group’s space.")
+        #expect(HealthWords.copyConfirm(water, tracker: "Water", repo: .groupSpace, groupName: nil, takeOver: false, Self.phone)
+            .message == "From today, each day’s water from Apple Health becomes an entry in Water, in the group’s space.")
+        #expect(HealthWords.copyConfirm(water, tracker: "Water", repo: .publicRepo, groupName: nil, takeOver: true, Self.phone).message
+            == "Water’s figures are copied into your account from another device. From now on this iPhone copies them too. " + publicSentence)
+        #expect(HealthWords.copyConfirm(water, tracker: "Water", repo: .personalSpace, groupName: nil, takeOver: true, Self.pad).message
+            == "Water’s figures are copied into your account from another device. From now on this iPad copies them too.")
+        #expect(HealthWords.copyPrivacyNote(repo: .publicRepo) == nil)
+        #expect(HealthWords.copyPrivacyNote(repo: .personalSpace) == "Only you can ask for it.")
+        #expect(HealthWords.copyPrivacyNote(repo: .groupSpace) == "Only the group’s members can ask for it.")
+        let past = HealthWords.copyPastCheckbox(water, count: 214, from: "2026-03-12", Self.phone)
+        #expect(past.title == "Also copy the 214 days already here")
+        #expect(loose(past.description) == loose("From Mar 12. Left off, copying starts today."))
+        #expect(HealthWords.copyPastCheckbox(water, count: 1, from: "2026-03-12", Self.phone).title == "Also copy the 1 day already here")
+        #expect(HealthWords.keepOnDevice(Self.phone) == "Keep on this iPhone")
+        #expect(HealthWords.copyThem == "Copy them")
+        // Event presets read `each workout` for `each day’s water`, and `sessions` for `days`.
+        let workouts = try p("workouts")
+        #expect(HealthWords.copyConfirm(workouts, tracker: "Workouts", repo: .publicRepo, groupName: nil, takeOver: false, Self.phone)
+            == HealthWords.TitleAndMessage(
+                title: "Copy your workouts into Workouts?",
+                message: "From today, each workout from Apple Health becomes an entry in Workouts. " + publicSentence))
+        #expect(HealthWords.copyPastCheckbox(workouts, count: 214, from: "2026-03-12", Self.phone).title
+            == "Also copy the 214 sessions already here")
+    }
+
+    // MARK: §4.5 The explainer
+
+    @Test func theExplainer() throws {
+        let water = try p("water")
+        #expect(HealthWords.explainerTitle == "Apple Health asks next")
+        let later = "You can change what the app does in the tracker’s settings, and what Apple Health allows in Settings › Privacy & Security › Health."
+        let history = "It may then ask how much history to share. The tracker fills in only as far back as you allow."
+        #expect(HealthWords.explainer([water], trackers: ["Water"], read: true, save: true, where: .device, repo: .publicRepo,
+                                      firstRun: false, Self.phone) == [
+            "It asks whether this app may read your water. The app reads it only to fill in Water.",
+            "It also asks whether the app may save what you log in Water.",
+            history,
+            "What the app reads stays on this iPhone.",
+            later,
+        ])
+        #expect(HealthWords.explainer([water], trackers: ["Water"], read: false, save: true, where: .device, repo: .publicRepo,
+                                      firstRun: false, Self.phone) == [
+            "It asks whether this app may save what you log in Water.",
+            later,
+        ])
+        #expect(HealthWords.explainer([water], trackers: ["Water"], read: true, save: false, where: .tracker, repo: .publicRepo,
+                                      firstRun: false, Self.phone)[2] == "Each day’s water is copied into Water as public data.")
+        #expect(HealthWords.explainer([water], trackers: ["Water"], read: true, save: false, where: .tracker, repo: .groupSpace,
+                                      firstRun: false, Self.phone)[2] == "Each day’s water is copied into Water, in its private space.")
+        #expect(HealthWords.explainer([try p("workouts")], trackers: ["Gym"], read: true, save: false, where: .tracker,
+                                      repo: .publicRepo, firstRun: false, Self.pad) == [
+            "It asks whether this app may read your workouts. The app reads it only to fill in Gym.",
+            history,
+            "Each workout is copied into Gym as public data.",
+            later,
+        ])
+        #expect(HealthWords.explainer([water], trackers: ["Water"], read: true, save: false, where: .device, repo: .publicRepo,
+                                      firstRun: false, Self.pad)[2] == "What the app reads stays on this iPad.")
+        #expect(HealthWords.continueButton == "Continue")
+        #expect(HealthWords.continueHint == "Opens Apple Health’s request")
+    }
+
+    // MARK: §4.7 Outcome
+
+    @Test func theOutcome() throws {
+        let water = try p("water")
+        #expect(HealthWords.outcomeTitle(tracker: "Water", takeOver: false, Self.phone) == "Water uses Apple Health")
+        #expect(HealthWords.outcomeTitle(tracker: "Water", takeOver: true, Self.phone) == "Water uses Apple Health on this iPhone")
+        #expect(HealthWords.todayRow("1,250 mL") == HealthWords.Row(label: "Today", value: "1,250 mL"))
+        #expect(HealthWords.lastSevenDays == "Last 7 days")
+        #expect(HealthWords.savesRow(.on) == HealthWords.Row(label: "Saves to Apple Health", value: "On"))
+        #expect(HealthWords.savesRow(.notAllowed) == HealthWords.Row(label: "Saves to Apple Health", value: "Not allowed"))
+        // 25 §8: each read row is one element.
+        #expect(HealthWords.savesRow(.notAllowed).accessibilityLabel == "Saves to Apple Health, Not allowed")
+        let refused = "Apple Health doesn’t allow saving water. To allow it, go to Settings › Privacy & Security › Health."
+        #expect(HealthWords.saveRefused(water, alsoReads: false) == refused + " What you log stays in the tracker.")
+        #expect(HealthWords.saveRefused(water, alsoReads: true) == refused + " It only fills in from there for now.")
+        #expect(HealthWords.copiedFromTodayRow == HealthWords.Row(label: "Its figures", value: "Copied in from today"))
+        #expect(HealthWords.outcomeRestricted(tracker: "Water", Self.phone) == HealthWords.TitleAndMessage(
+            title: "Apple Health isn’t available", message: "Apple Health is restricted on this iPhone, so Water can’t use it."))
+        #expect(HealthWords.outcomeUnavailable(Self.phone) == HealthWords.TitleAndMessage(
+            title: "Apple Health isn’t available", message: "This iPhone can’t use Apple Health."))
+        #expect(HealthWords.outcomeUnavailable(Self.pad).message == "This iPad can’t use Apple Health.")
+        #expect(HealthWords.outcomeFailed == HealthWords.TitleAndMessage(title: "Apple Health didn’t answer", message: "Nothing changed. Try again."))
+        #expect(HealthWords.tryAgain == "Try again" && HealthWords.done == "Done" && HealthWords.saved == "Saved.")
+    }
+
+    // MARK: §5 A tracker's Apple Health section
+
+    @Test func theSection() throws {
+        let water = try p("water")
+        #expect(HealthWords.sectionTitle == "Apple Health")
+        #expect(HealthWords.howLoggedValue == "Filled in from Apple Health")
+        #expect(HealthWords.howLoggedLock == "To log it by hand, stop it filling in from Apple Health.")
+        #expect(HealthWords.notUsedRow == HealthWords.Row(label: "Apple Health", value: "Not used"))
+        #expect(HealthWords.useAppleHealth == "Use Apple Health")
+        let both = HealthLinkSummary(preset: "water", read: true, save: true, figures: .device(locked: false))
+        #expect(HealthWords.fillsInRow(both) == HealthWords.Row(label: "Fills in from Apple Health", value: "Water"))
+        #expect(HealthWords.fillsInRow(HealthLinkSummary(preset: "water", read: false, save: true, figures: .notApplicable)).value == "Off")
+        #expect(HealthWords.savesRow(.off).value == "Off" && HealthWords.savesRow(.locked).value == "Off")
+        #expect(HealthWords.figuresRow(.device(locked: true), Self.phone) == HealthWords.Row(label: "Its figures", value: "Only on this iPhone"))
+        #expect(loose(try #require(HealthWords.figuresRow(.copied(since: "2026-10-12"), Self.phone)).value) == "Copied in since Oct 12")
+        #expect(HealthWords.figuresRow(.copiedElsewhere, Self.phone)
+            == HealthWords.Row(label: "Its figures", value: "Copied in from another device"))
+        #expect(HealthWords.figuresRow(.notApplicable, Self.phone) == nil)
+        #expect(HealthWords.historyRow(from: "2026-09-21", Self.phone).label == "History")
+        #expect(loose(HealthWords.historyRow(from: "2026-09-21", Self.phone).value) == "From Sep 21")
+        #expect(HealthWords.notAllowed(water)
+            == "Apple Health doesn’t allow saving water. To allow it, go to Settings › Privacy & Security › Health.")
+        #expect(HealthWords.limitedNote == "Earlier days stay blank. To share more, go to Settings › Privacy & Security › Health.")
+        #expect(HealthWords.copiedPublicNote == "Copied figures are public data, like an unlisted link.")
+        #expect(HealthWords.copiedSpaceNote == "Only members can ask for them.")
+        #expect(HealthWords.stopUsing == "Stop using Apple Health")
+        #expect(HealthWords.heldNote(Self.phone) == "On this iPhone they show here only.")
+        #expect(HealthWords.copyFromHereToo(Self.phone) == "Copy from this iPhone too")
+        #expect(HealthWords.needsAccessRow == HealthWords.Row(label: "Apple Health", value: "Needs to ask again"))
+        #expect(HealthWords.needsAccessNote(tracker: "Water", Self.phone)
+            == "Apple Health needs to ask this iPhone again before Water can fill in here.")
+        #expect(HealthWords.useAgain == "Use Apple Health again")
+        #expect(HealthWords.pausedRow == HealthWords.Row(label: "Apple Health", value: "Paused while archived"))
+    }
+
+    @Test func stopToasts() {
+        #expect(HealthWords.stopToast(.all, tracker: "Water", deleted: 0, removed: 0, Self.phone) == "Water no longer uses Apple Health.")
+        #expect(HealthWords.stopToast(.reading, tracker: "Water", deleted: 0, removed: 0, Self.phone)
+            == "Water no longer fills in from Apple Health.")
+        #expect(HealthWords.stopToast(.saving, tracker: "Water", deleted: 0, removed: 0, Self.phone) == "Water no longer saves to Apple Health.")
+        // F8's toast.
+        #expect(HealthWords.stopToast(.copying, tracker: "Water", deleted: 0, removed: 0, Self.phone)
+            == "Its figures stay on this iPhone from now on.")
+        #expect(HealthWords.stopToast(.all, tracker: "Water", deleted: 214, removed: 58, Self.phone)
+            == "Water no longer uses Apple Health. Deleted 214 entries. Removed 58 from Apple Health.")
+        #expect(HealthWords.stopToast(.reading, tracker: "Water", deleted: 1, removed: 0, Self.phone)
+            == "Water no longer fills in from Apple Health. Deleted 1 entry.")
+        #expect(HealthWords.stopToast(.all, tracker: "", deleted: 0, removed: 0, Self.phone) == "This tracker no longer uses Apple Health.")
+        #expect(HealthWords.removeFailedToast == "Couldn’t remove what it saved to Apple Health. You can remove it in Apple Health.")
+    }
+
+    // MARK: §6 The Apple Health screen
+
+    @Test func theReviewScreen() {
+        #expect(HealthWords.reviewTitle == "Apple Health")
+        #expect(HealthWords.reviewEmpty == HealthWords.TitleAndMessage(
+            title: "No tracker uses Apple Health",
+            message: "A tracker can fill in from steps, sleep, workouts and more, or save what you log."))
+        #expect(HealthWords.newTrackerFromHealth == "New tracker from Apple Health")
+        #expect(HealthWords.onThisDevice(Self.phone) == "On this iPhone")
+        #expect(HealthWords.onOtherDevices == "On other devices")
+        #expect(HealthWords.stopSwipe == "Stop")
+        #expect(HealthWords.useHereButton == "Use here")
+        #expect(HealthWords.useHereLabel(tracker: "Steps", Self.phone) == "Use Apple Health for Steps on this iPhone")
+        #expect(HealthWords.allowsHeading == "What Apple Health allows")
+        #expect(HealthWords.allowsText == "Apple Health decides what this app may read and save. Stopping a tracker here doesn’t change that; only you can, in Settings › Privacy & Security › Health, or in Apple Health: tap Summary, then your picture or initials, then Apps.")
+        #expect(HealthWords.howHeading == "How this app uses Apple Health")
+        #expect(HealthWords.facts(Self.phone) == [
+            "It reads only the types you link to a tracker, and only to fill that tracker in.",
+            "What it reads stays on this iPhone unless you copy a tracker’s figures in. Copied figures are public data, or stay in the tracker’s private space.",
+            "Reproductive health, state of mind, heart and blood pressure readings and alcohol never leave this iPhone.",
+            "It saves to Apple Health only what you log, never a figure it worked out.",
+            "It never uses Apple Health data for ads or marketing, never sells it, and shares it only as you choose here.",
+            "It keeps nothing from Apple Health in iCloud.",
+        ])
+        #expect(HealthWords.facts(Self.noSpaces)[1]
+            == "What it reads stays on this iPhone unless you copy a tracker’s figures in. Copied figures are public data.")
+        #expect(HealthWords.stopEverythingButton == "Stop everything")
+        #expect(HealthWords.stopEverything(count: 3) == HealthWords.TitleAndMessage(
+            title: "Stop using Apple Health?",
+            message: "All 3 trackers stop using Apple Health. Those that filled in from it are logged by hand from now on. What Apple Health allows this app stays as it is until you change it in Settings › Privacy & Security › Health."))
+        #expect(HealthWords.stopEverything(count: 1).message.hasPrefix("1 tracker stops using Apple Health."))
+        #expect(HealthWords.stopEverythingCopiedLegend(entries: 214, trackers: 2) == "The 214 entries copied into 2 trackers")
+        #expect(HealthWords.stopEverythingCopiedLegend(entries: 1, trackers: 1) == "The 1 entry copied into 1 tracker")
+        #expect(HealthWords.linkedElsewhereStays == "Anything linked only on another device stays linked there.")
+        #expect(HealthWords.nothingUsesToast == "Nothing uses Apple Health now.")
+    }
+
+    /// The parts of a review line beyond W7 to W9.
+    @Test func reviewLineParts() {
+        func line(_ preset: String, read: Bool, save: Bool, _ figures: FiguresWhere, _ status: HoldReason? = nil, here: Bool = true,
+                  _ c: HealthWords.Context = Self.phone) -> String {
+            HealthWords.reviewLine(HealthLinkSummary(preset: preset, read: read, save: save, figures: figures), status: status, here: here, c)
+        }
+        #expect(line("stateOfMind", read: true, save: false, .device(locked: true)) == "Reads state of mind · Only on this iPhone")
+        #expect(line("steps", read: true, save: false, .device(locked: false), here: false) == "Reads steps · Only on that device")
+        #expect(line("steps", read: true, save: false, .copiedElsewhere) == "Reads steps · Copied in from another device")
+        #expect(line("steps", read: true, save: false, .device(locked: false), .needsAccess) == "Reads steps · Only on this iPhone · Needs to ask again")
+        #expect(line("steps", read: true, save: false, .device(locked: false), .archived) == "Reads steps · Only on this iPhone · Paused while archived")
+        #expect(line("workouts", read: true, save: true, .device(locked: false), here: true, Self.pad)
+            == "Reads workouts, saves what you log · Only on this iPad")
+        // A reason that is no status adds nothing.
+        #expect(line("steps", read: true, save: false, .device(locked: false), .deviceOnly) == "Reads steps · Only on this iPhone")
+        // A link of a metric no preset reads still says what it does.
+        #expect(line("hrvRMSSD", read: true, save: false, .device(locked: true)) == "Reads from Apple Health · Only on this iPhone")
+        #expect(HealthWords.reviewRowLabel(tracker: "Water", line: "Reads water, saves what you log · Only on this iPhone")
+            == "Water, Reads water, saves what you log · Only on this iPhone")
+    }
+
+    // MARK: §7 Every other surface
+
+    @Test func otherSurfaces() throws {
+        #expect(HealthWords.aboutCountsRow(try p("steps")) == HealthWords.Row(label: "Counts", value: "Apple Health · Steps"))
+        #expect(HealthWords.aboutFiguresRow(.device(locked: false), here: true, Self.phone)
+            == HealthWords.Row(label: "Its figures", value: "On this iPhone only"))
+        #expect(HealthWords.aboutFiguresRow(.copied(since: "2026-10-12"), here: true, Self.phone)?.value == "Copied in")
+        #expect(HealthWords.aboutFiguresRow(.device(locked: false), here: false, Self.phone)?.value == "On another device")
+        #expect(HealthWords.aboutFiguresRow(.notApplicable, here: true, Self.phone) == nil)
+        #expect(HealthWords.sharingDeviceOnly(Self.phone)
+            == "Its figures come from Apple Health and stay on this iPhone, so nothing posts to Bluesky.")
+        #expect(HealthWords.sharingCopying == "It logs itself from Apple Health, so there is nothing to post to Bluesky as you log.")
+        #expect(HealthWords.exportNote(Self.phone) == "Its figures from Apple Health stay on this iPhone, so they aren’t in the file.")
+        #expect(HealthWords.duplicatedToast(copyName: "Steps copy") == "Made Steps copy. The copy doesn’t use Apple Health.")
+        #expect(HealthWords.signOutLine(Self.phone)
+            == "This iPhone stops reading Apple Health for this account and forgets which trackers use it here.")
+        #expect(HealthWords.signOutLine(Self.pad).hasPrefix("This iPad stops reading"))
+        #expect(HealthWords.receiptNotSaved(Self.phone) == "Couldn’t save that on this iPhone. Try again.")
+    }
+
+    // MARK: The helpers
+
+    @Test func aTrackerWithNoName() {
+        #expect(HealthWords.joinNeedsAccess(tracker: "", Self.phone)
+            == "Apple Health needs to ask this iPhone again. Do that in this tracker’s settings, or pick a new tracker.")
+        #expect(HealthWords.logsItself(tracker: "  ") == "This tracker logs itself from Apple Health, so there’s nothing to log by hand.")
+        #expect(HealthWords.outcomeTitle(tracker: "", takeOver: false, Self.phone) == "This tracker uses Apple Health")
+        // A name is trimmed as JS trims it.
+        #expect(HealthWords.chooseTitle(tracker: "\u{FEFF} Water ") == "Apple Health for Water")
+    }
+
+    @Test func aDayThatIsNoDayIsWrittenAsItIs() {
+        #expect(HealthWords.historyRow(from: "2026-13-45", Self.phone).value == "From 2026-13-45")
+    }
+
+    /// homeModel.js#listWords, which the words keep under MOVE(2n2) until
+    /// 2n2 lands, read through the two sentences that list names.
+    @Test func listWords() throws {
+        func join(_ names: [String]) -> String { HealthWords.firstRunJoin(names) }
+        #expect(join(["Water"]).hasPrefix("Water fills in"))
+        #expect(join(["Water", "Run"]).hasPrefix("Water and Run fill in"))
+        #expect(join(["Water", "Run", "Mood"]).hasPrefix("Water, Run and Mood fill in"))
+        #expect(join(["", "Water", "", "Run"]).hasPrefix("Water and Run fill in"))
+        #expect(join(["", ""]) == "")
+        let two = HealthWords.explainer([try p("steps"), try p("water")], trackers: ["Steps", "Water"], read: true, save: false,
+                                        where: .device, repo: .publicRepo, firstRun: true, Self.phone)
+        #expect(two.first == "It asks whether this app may read your steps and water. The app reads them only to fill in those trackers.")
+    }
+}
