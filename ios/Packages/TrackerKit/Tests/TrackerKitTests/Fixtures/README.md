@@ -1668,3 +1668,38 @@ it is asked for from other seeds; the test reads those from the folder
 | File | What it holds | Read by |
 |---|---|---|
 | `js-store-load-steps.json` | `did`, `start`, `tids` (the record keys each sequence hands out, in order). `sequences`: `steps` of `do`: `seed` (`records`: `collection`, `rkey`, `cid`, `value`, into the PDS), `paint` (a `snapshot` for the next sign-in), `init`, `reset`, `load` (started, not waited for), `fail` (the reads of `collection` fail with `error` `{ status, message }`, the next `times` of them or all), `clearFailures`, `hold` and `release` (the next read of `collection` held in flight, then let go, or failed with `error`), `offline`, `online`, `wait` (`ms`), `tick`, `put` (`enqueuePut`), `startClock` (`tracker`, `category`), `stopClock`, `cancelClock`, `settleLocalClock`, `restoreClock` (`running`), `setClockCategory` and `setClockNote` (`value`), `addTimeEntry` (`tracker`, `startedAt`, `endedAt`, `category`, `note`, `durationSeconds`), `editTimeEntry` (`tracker`, `rkey`, and the keys it changes; `null` clears), `deleteTimeEntry`, `resolveTimerConflict` (`tracker`, `drop`, `keep`); an `rkey` of `tid:n` is the n-th of `tids`. `result`: what the step's call answered (`{ ok, rkey }`, null, a boolean). `after`: what the store held (`status`, `retrying`, `error`, `loadedAt`, `settledAt`, `trackers`, `entries` by tracker with each `rkey` and `value`, `folders`, `preferences` and `progress` as `uri`, `cid`, `value`, `known`, `running`, `conflicts`, `queued` with a put's `record`, `toasts`, the step's `calls` and `loads`); on a later step of a sequence only the keys that changed. | 02 §5.16, §5.17, §5.18, §5.24, §5.26: `DrainLoadTests` (in `DrainLoadTests+LoadJS.swift`) |
+
+## The sharing layer's words and payloads (`js-sharing-*.json`)
+
+Written by `ios/Tools/trackerkit-data/sharing.mjs` for the first part of
+unit 2o (06 §5.17: `Util/Social/Share/ShareText.swift`, `ShareCompose.swift`
+and `ShareTriggers.swift`). Each row is an input and what the web's own
+`shareText.js`, `shareCompose.js` or `shareTriggers.js` made of it, and a
+Swift suite runs every row. The inputs are check-sharing's and
+check-social-models' cases, a list of awkward ones (a blank or non-string
+name, whitespace JS trims and does not, two spellings only code units tell
+apart, a cut inside a surrogate pair, every privacy gate: unlisted, a space
+by its key and by its URI) and draws from a seeded generator, so the files
+are stable. They change when one of those three modules does, or
+`richtext.js`, `og.js`, `appLink.js`, `challenge.js#rankDescriptor`,
+`format.js#pluralize` or `constants/app.js`. Nothing here reads the zone or
+the locale. The exporter stops when one of the three modules exports a name
+it does not read.
+
+An argument the JS was not given is a key left out. A record is written
+once under the file's `records` and named in a row as `{ "$ref": key }`, or
+written in place; it always has an `rkey`, and a `uri` of `""` stands for
+none. A string the JS cut inside a surrogate pair (a list note's 140 UTF-16
+units, a card's 300) is written without the lone half, and the row says so
+(`lone`; 06 §2.0.1). A payload row has `origin`, the page origin its links
+were built on (`""` for none, as `AppLinks(origin: nil)`). Each file's
+`about` says what its rows hold. The suites read them through
+`Util/Social/Share/JSSharingFixture.swift`, which reads a larger run of the
+same exporter (`sharing.mjs#build`) from a scratch folder when
+`TRACKERKIT_SHARING_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-sharing-text.json` | `shareText.js`: `APP_NAME`, `APP_TAGLINE`, the paths and `SUMMARY_ANSWER_MAX`; `logPostText`, `logCardEmbed` and `accountabilityPost` (06 §5.17's tables, then drawn names, kinds, events, figures, notes, share configs, handles, refs and targets); the legacy `challengeInviteText` and `challengeCardEmbed`; `referralInviteText`, `inviteCardEmbed`, `widgetPostText`, `widgetCardEmbed`; `recordSharePath`, `challengeSharePath`, `profileSharePath`, `inSpace` and `shareableTracker` over awkward URIs, sessions and trackers; `cleanMentions`; `challengeInvitePayload` (records, bare values, spaces), `reportSharePayload`, `widgetSharePayload`, `shareableAnswer`, `fitPostLines`, `checkinSummaryPayload` (check-sharing's summaries, then drawn ones) and `referralInvitePayload`. | `ShareTextTests` |
+| `js-sharing-compose.json` | `shareCompose.js`: `bskyPostUrl` of each URI with each handle; `isComposable`, `namesSpace`, `postableMentions` (the indexes kept), `draftBudget`, `budgetWords`, `overWords`, `shortDid`, `mentionName`, `mentionWords`, `composeBlocker` (each payload and message, each state, then drawn), `blockerAnnouncement`, `offProfileName` (each tracker under six on-screen visibilities), `composerPrivacy`, `firstRunLine`, `notNowWords`, `autoShareWords`, `copiedWords` and `draftChanged`. | `ShareComposeTests` |
+| `js-sharing-triggers.json` | `shareTriggers.js`: `TRIGGERS` and `STREAK_MILESTONES_NOTE`; `triggersFor` of each substrate (an unknown one among them) under each goal; `triggerFor` under each stored trigger, then drawn; `clampEvery` of numbers (NaN, the infinities, -0, fractions, past 2^53), strings, booleans, null and none; `shareUnitWords`; `everyText`. | `ShareTriggersTests` |
