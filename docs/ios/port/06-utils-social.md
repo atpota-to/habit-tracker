@@ -73,7 +73,7 @@ This spec builds on:
   `Util/Boards/Dashboard.swift` (shareBoard reads them); the draft clamp and
   field builder in `Util/Forms/TrackerDraft.swift`, which 05 declares as
   `Drafts.clampText(_:graphemes:bytes:)` (graphemes + UTF-8 bytes) and
-  `Drafts.buildFields(_:now:) -> JSONObject`. This file writes them
+  `Drafts.buildFields(_:now:cal:newId:) -> JSONObject`. This file writes them
   `TrackerDraft.clampText` / `TrackerDraft.buildFields` below; read those as
   the `Drafts` functions (naming conflict logged in the verification log).
   Also 05's `OwnRecordsState` (`.known`, `.wait`, `.offline`, `.failed`;
@@ -4952,7 +4952,7 @@ recomputed directly instead.
 2. **`Mention` conformance.** 03: `Sendable, Equatable, Codable`; 06 needs
    `Hashable` (`ChallengeDraft`, `SharePayload`).
 3. **Draft helpers.** 05 names `Drafts.clampText(_:graphemes:bytes:)` and
-   `Drafts.buildFields(_:now:) -> JSONObject` (non-optional, takes `now`);
+   `Drafts.buildFields(_:now:cal:newId:) -> JSONObject` (non-optional, takes `now`);
    06 writes `TrackerDraft.clampText` and types the injected builder
    `(TrackerDraft) -> JSONObject?` (`Challenge.templateFromDraft`,
    `buildTemplate`).
@@ -5157,3 +5157,4 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - 2026-11-23, §2.12 and §5.6 (2d fixer round 1): a day before 15 October 1582 is worded in the Gregorian calendar, as `Intl.DateTimeFormat` words it. `DateWords` left its formatter's calendar to turn Julian there (`1000-01-01` read `Wednesday, December 27`; Node `Wednesday, January 1`), and the fixture kept such days out. Fixed in `Util/Core/DateWords.swift` (04 §2.0.3), which every unit's date words go through; the fixtures now hold them.
 - 2026-11-23, §2.21 and §5.3 (2d fixer round 1): `shareDestination`'s same-site test carries `hostOf`'s IDNA deviation, which the section did not say. A `to` whose host only IDNA maps onto the origin's (`//ａｐｐ.ｔｅｓｔ/x`, or the written-out name of an `xn--` origin) is another site to the port and lands on `/`; `api/share.js` keeps its path. `js-links-share.json` lists 24 such rows (`idna`) with both answers, and a fourth site, `https://xn--bcher-kva.de`.
 - 2026-11-23, §3.12, §4 step 12 and the dependency list (unit 2w fixer round 1): `Referrals.referralSteps` and `invitesModel` take `tiers: [ReferralTier] = ReferralLadder.tiers`, where the sketch had `[(min: Int, name: String)] = ReferralService.tiers`. 03 §3.8 owns `ReferralService.swift` and has the ladder as the enum `ReferralLadder` (`tiers: [ReferralTier]`, `perks(_:)`, `tier(_:)`), which unit 2w built; `ReferralService` is K3.2's struct and has no `tiers`, and an array of `ReferralTier` does not convert to an array of tuples (compiled against the package: `cannot find 'ReferralService' in scope`, then `default argument value of type '[ReferralTier]' cannot be converted`). 00 §5 has the row. For unit 2o2: `ReferralLadder.perks` takes an `Int` and `invitesModel` holds the count as a `Double?`. The JS's `c = Math.max(0, Math.floor(Number(count) || 0))` is 0 for NaN and carries an infinity or 1e30 on as a double, which `InvitesModel.count: Int` cannot hold: stop such a count at `Int.max` (`perks` then stops `xp` there too) and never write `Int(c)`, which traps on all three.
+- 2026-11-24, the dependency list and verification note 3 (unit 2j): 05's field builder is `Drafts.buildFields(_:now:cal:newId:) -> JSONObject` as built (00 §5, §3.8: `cal` reads a project's `targetDate` as local midnight, `newId` names a row with no id), so the injected `buildFields` closure of `Challenge.templateFromDraft` and `buildTemplate` is `{ Drafts.buildFields($0, now: now, cal: cal, newId: ids.tid) }`.
