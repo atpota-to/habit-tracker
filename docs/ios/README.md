@@ -606,7 +606,10 @@ units that do not wait for each other run side by side.
   Done 2026-11-24 on Linux: 1870 tests pass with no build warnings; the 38
   `TrackerDraftTests` pass, no target repeats a file name and the generated
   files are current.
-- [ ] **2j2** (K2.5) the form: `TrackerForm`. After 2g, 2h2, 2i2 and 2j.
+- [x] **2j2** (K2.5) the form: `TrackerForm`. After 2g, 2h2, 2i2 and 2j.
+  Done 2026-11-24 on Linux: 2434 tests pass with no build warnings; the 34
+  `TrackerFormTests` pass, no target repeats a file name and the generated
+  files are current.
 - [x] **2k** (K2.6) 05 step 5, the boards: `BoardGroups`, `Dashboard`.
   After 2f and 2i.
   Done 2026-11-24 on Linux: 2139 tests pass with no build warnings; the
@@ -1593,6 +1596,24 @@ Things the research could not confirm without Xcode. Each spec's
     a write that lands after a sign-out changes nothing else. The second
     round fixed a test, not the store: 2k's speed check timed the wall
     clock and failed when the machine was busy; it reads CPU time now.
+  - **2j2** (K2.5). The tracker form (`TrackerForm`): every export of
+    the web's `trackerForm.js`, from the kinds New tracker offers through
+    the settings patch, which writes only what changed and holds locked
+    keys to the stored record. Three fixtures, about 5,300 rows, run the
+    web's own module beside the Swift. The reviews found two major and six
+    minor issues. The kind list could not be saved with the app's
+    navigation state and lacked the Apple Health kind 00 requires; both
+    are fixed, and the Health kind is offered by nothing yet (its card
+    comes with N6.3b). Reading a stored tracker into a draft took any
+    colour value as a name and treated canonically equal column keys as
+    one; both now follow the JS. A project step whose stored link is not
+    text reads as an unlinked step, a narrowing recorded in 05. The
+    preview tile rows of check-tracker-form wait for 2k2's `BoardTiles`.
+    The land stopped once: after 3k came in, the snapshot cache's tests
+    failed in the full run, because their 20-second wait for a
+    background write was too short on a busy machine (alone they pass
+    in 3 s). The coordinator gave those waits two minutes, as the other
+    suites' are, and landed the unit by hand: 2,509 tests pass.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its

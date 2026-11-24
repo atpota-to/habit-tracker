@@ -1543,6 +1543,26 @@ which reads a larger run of the same exporter from a scratch folder when
 | `js-reminders.json` | Europe/London. `schedules`: drawn check-ins and devices, zones (one that is no string, one `Intl` does not know) and account pauses: `reminderEligibility`, `reminderSchedule`, `reminderFingerprint`, and `sameMoments` with the row `against` names. `rows`: `reminderRow` of drawn inputs (keys left out where the JS had `undefined`), and of none. `privacy`, `reminds` (`deviceReminds`), `texts` (`reminderText` of names around the `check-in` suffix: case, NBSP and tab, the Kelvin sign, a non-breaking hyphen, drawn strings), `payloads` (`reminderPayload`'s `url` and `tag` of ids to encode), `paused` (`isPausedAt`). | `RemindersTests` |
 | `js-reminders-parity.json` | `bench`: check-reminders' five cases, `momentsForDay` of the schedule `reminderSchedule` sends (read back through `normalizeScheduleInput`), 21 days from Monday 12 October in London. `moments`: the same for set and drawn cases in nine zones (London, Santiago, Los Angeles, St John's, Lord Howe, Chatham, Kolkata, Kathmandu, UTC) on the days around each zone's 2026 clock changes. `instants` (`zonedInstant`), `next` (`nextMoment` of seven schedules from ten moments), `stale` (`isStale`). | `PushScheduleParityTests` |
 
+## The tracker form: New tracker and a tracker's settings (`js-tracker-form-*.json`)
+
+Written by `ios/Tools/trackerkit-data/tracker-form.mjs` for unit 2j2:
+`Util/Forms/TrackerForm.swift` (`TrackerForm`). Each row is an input and
+what the web's own `trackerForm.js` made of it, in Europe/London and
+en-US, and `TrackerFormTests` runs every row. Drafts are written as in
+`js-drafts-*.json` and read with `JSDraftsFixture.draft`; a record key the
+JS made with `generateRkey()` is `*new*`, except in `draftFromTracker`'s
+draft, whose minted ids are `tid-1`, `tid-2`, ... in the order the JS
+minted them (a counting `newId` gives the same). A step row always has its
+`trackerUri` key (05 §2.3.21). The suite reads a larger run of the same
+exporter from a scratch folder when `TRACKERKIT_TRACKER_FORM_FIXTURES`
+names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-tracker-form-drafts.json` | `rows`: check-tracker-form's drafts (each kind as `pickKind` makes it, the amount `Run`, the form `Strength` and its Save cases, the rating upside down, From another app with three sources, the yes-or-no `Smoking`, the project `Reno`, the counts), then 105 drawn drafts of every substrate (and none), with quick picks, ratings, categories, columns, totals, scorecards, steps, connections and goals bound to columns. For each: `kindOf`, `inputWords`, `createBlocker`, `settingsBlocker` with drawn `storedKeys`, each step's `stepBlocker`, `reachableStep` and `stepValue` (with drawn `visibility` and `space`), `shapeOf` (its connection with no `connectedAt`), `questionFor`, `previewModel` with a drawn `subtitle`, `projectStepsWords`, and what `pickKind` (a drawn kind), `setNoteStyle`, `setPrecision` and `setPolarity` make of it (`same` where the JS answered the draft itself). | `TrackerFormTests` |
+| `js-tracker-form-settings.json` | `rows`: check-tracker-form's stored trackers and edits, then 80 drawn stored trackers of every substrate (retired and unknown inputs, scales as text, past 6 and below 0, steps as text and 0, quick picks with and without ids, colours as hex, step rows linked, unlinked and with no id, finish-by instants near midnight and none, some in a space), each with `draftFromTracker`, `locksFor` at a drawn count, a drawn edit of the draft (names, prompts, who sees it, goals, inputs, precision, steps, quick picks, columns retyped, renamed, added, removed and blanked, totals, scorecards, project steps relinked and reordered), its `settingsPatch` (`{ set, removed }`), `draftChanged`, `previewTracker` and `removedParts`, and for columns and totals `keepRowIds` of the draft read again after a drawn stored change. `keepDrafts`: `keepRowIds` of hand-made drafts. | `TrackerFormTests` |
+| `js-tracker-form-parts.json` | The constants (`KINDS`, `AUTO_KIND`, `NOTE_STYLES`, `NUMBER_INPUTS`, `STEPS`, `ONE_PAGE`, `VISIBILITY`, `kindById`); `precisionOptions`; `rescaleGoal` of drawn goals; `goalLineFor` of 160 drawn goals over 13 shapes (a dataset column with no key among them); `defaultGoal` of every type and shape; `copyName` (CJK, emoji, ZWJ families, no-break spaces at the cut); `folderChoices`; `stepForPath` and `pathForStep`; `searchIdeas` of 35 queries (accents, compatibility letters, capitals, one letter) at two limits; `draftFromIdea` and `ideaWords` of every preset and first-run idea; `checkinsWith`, `membershipToggles` (two spellings of é), `checkinTitle` and 60 drawn `checkinWhen`; 42 `mergeMilestones` cases; 28 `setColumns`/`setTotals` cases; `autoPreviewTile` over facts, connections, units and imports; 120 drawn `sameValue` pairs. | `TrackerFormTests` |
+
 ## The store's queue and drain, step by step (`js-store-core-drain.json`)
 
 Written by `ios/Tools/trackerkit-data/store-core.mjs` for unit 3k of K3.4
