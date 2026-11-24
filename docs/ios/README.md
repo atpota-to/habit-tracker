@@ -1713,6 +1713,13 @@ Things the research could not confirm without Xcode. Each spec's
     full run stalled for two minutes; it now waits on the requests
     arriving instead, and the shared test waits were lengthened to ten
     minutes for the same reason (a passing wait still returns at once).
+  - 2o (the share text) landed by its lane (a1a062e, 2,876 tests): the
+    post words for a log, a challenge invite, a chart, a report and the
+    check-in summary, the composer's checks (a payload that names a space
+    is refused before anything else), the share triggers and the log
+    figure, each matched against the web's modules over 28,354 rows in a
+    larger scratch run. The review made the log figure read one time zone
+    throughout, where it had taken three calendars that could disagree.
   - With usage running low, three units were stopped mid-run and none of
     their work was pushed: 2k2 (built and reviewed; its fixer had begun),
     3g (its first builder was finishing) and 2m (just begun). Each starts
