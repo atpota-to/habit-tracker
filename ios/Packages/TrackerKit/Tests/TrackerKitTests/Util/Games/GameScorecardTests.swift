@@ -148,6 +148,41 @@ private typealias G = JSGamesFixture
         #expect(Scorecard.restoreRoundOps(current: [a], removed: b, index: -3) == [.edit(index: 0, round: body(b)), .add(round: body(a))])
     }
 
+    /// The JS tells two rounds apart by their JSON texts, code unit by code
+    /// unit, so a neighbour that spells a cell the other way (`é`, or `e`
+    /// and U+0301) is written again in its own spelling. The answers are
+    /// `restoreRoundOps` of `gameScorecard.js`, run with node; Swift's `==`
+    /// calls the two spellings one round, which left the neighbour in the
+    /// deleted round's spelling.
+    @Test func aRoundSpelledTheOtherWayIsWrittenAgain() {
+        let nfc = "caf\u{E9}", nfd = "cafe\u{301}"
+        let pairs: [(JSONValue, JSONValue)] = [
+            (["key": "c", "choice": .string(nfc)], ["key": "c", "choice": .string(nfd)]),
+            (["key": .string(nfc), "value": 1], ["key": .string(nfd), "value": 1]),
+        ]
+        func text(_ ops: [RoundRestoreOp]) -> String {
+            OrderedJSON(.array(ops.map {
+                switch $0 {
+                case let .edit(index, round): ["edit", .int(index), round.json]
+                case let .add(round): ["add", round.json]
+                }
+            })).stringify()
+        }
+        func body(_ cell: JSONValue) -> JSONValue { ["fields": [cell]] }
+        for (first, second) in pairs {
+            // The first deleted: the second, now at 0, is written back as it is spelled.
+            let one = Scorecard.restoreRoundOps(current: [GameRound(raw: ["index": 0, "fields": [second]])],
+                                                removed: GameRound(raw: ["index": 0, "fields": [first]]), index: 0)
+            let wantOne = OrderedJSON([["edit", 0, body(first)], ["add", body(second)]]).stringify()
+            #expect(text(one).utf8.elementsEqual(wantOne.utf8), "\(text(one)) against \(wantOne)")
+            // The second deleted: the first is left as it is.
+            let two = Scorecard.restoreRoundOps(current: [GameRound(raw: ["index": 0, "fields": [first]])],
+                                                removed: GameRound(raw: ["index": 1, "fields": [second]]), index: 1)
+            let wantTwo = OrderedJSON([["add", body(second)]]).stringify()
+            #expect(text(two).utf8.elementsEqual(wantTwo.utf8), "\(text(two)) against \(wantTwo)")
+        }
+    }
+
     // MARK: - 04 §5.18: settings
 
     @Test func whatSettingsHoldOnceMatchesExist() {

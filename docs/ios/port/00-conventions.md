@@ -966,6 +966,10 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
 
 11's `push(message, type:, ttl: 3.5s, action: (label, handler)?)` and 12's
 `tone:`/seconds are this call: `toasts.push(text, .success, ttl: .milliseconds(2500))`.
+A TrackerKit value that works out a toast without pushing it (12 §13's
+reducers, `ClockWords`) returns `ToastWords` (`Util/Time/ClockWords.swift`:
+`message`, `kind`, `ttl` and the button's label, `action`); the view model
+adds the button's closure and pushes it.
 05's `EntryActions.deleteEntry` hands its toast closure these four arguments
 with a time every time (`undoTTL`, or `plainTTL` for the toast with no
 Undo), so `{ toasts.push($0, $1, ttl: $2, action: $3) }` is the whole
@@ -1399,12 +1403,12 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Util/Leveling/Leveling.swift`, `LevelText.swift` | leveling, `LevelWords` | 04 | |
 | `Util/Time/ClockMemory.swift` | `ClockMemory`, `Clocks` (incl. `armedClockTracker`) | 04 | 12 `Time/Clock.swift`, `LastClockStore`, `ArmedClock` |
 | `Util/Time/TimeTracking.swift`, `TimeEntry.swift` | time tracking, time entry form | 04 | 12 `Time/TimeTracking.swift` |
-| `Util/Time/ClockWords.swift` | `ClockWords.stopped/startedOver` (clock toast words) | 12 | 12 §13 |
+| `Util/Time/ClockWords.swift` | `ClockWords.stopped/startedOver/armedStopped` (clock toast words), `ClockWords.lastCategoryFor` (the category a start takes); `ToastWords` (a toast as words, §3.12) | 12 | 12 §13 |
 | `Util/Time/CategoryListEditor.swift` | `CategoryListEditor` | 12 | |
 | `Util/Project/Project.swift`, `ProjectSteps.swift` | projects, steps | 04 | 12 `Projects/*` |
 | `Util/Project/ProjectStepsEditor.swift` | `ProjectStepsEditor` | 12 | |
 | `Util/Games/Cricket.swift`, `Game.swift`, `GameScorecard.swift` | games | 04 | 12 `Games/*` |
-| `Util/Games/CricketTurn.swift`, `GameMatchState.swift` | `CricketTurn`, `GameMatchState` | 12 | 12 `Games/CricketTurn.swift` |
+| `Util/Games/CricketTurn.swift`, `GameMatchState.swift` | `CricketTurn`, `GameMatchState` (one part's writes), `GameDiscardHolds` (the app's one discard Undo per tracker) | 12 | 12 `Games/CricketTurn.swift` |
 | `Util/Checkin/CheckinModel.swift`, `CheckinQueue.swift`, `CheckinStreak.swift`, `CheckinFlow.swift`, `CheckinFlowMerge.swift`, `CheckinSetup.swift`, `Reminders.swift` | the check-in model | 04 | 11 §16 (usage map) |
 | `Util/Checkin/LocalReminderPlanner.swift` | `LocalReminderPlanner`, `PlannedReminder` (built on `CheckinModel`) | 03 | 03 `Util/Reminders/LocalReminderPlanner.swift` |
 | `Util/Checkin/NextCheckin.swift` | `NextCheckin.summary` | 11 | |
@@ -2792,3 +2796,4 @@ reports were folded in here (§3.12, §3.14, §3.18, §4, §5, C-96 to C-108,
 - 2026-11-23, §4.6 (unit 3i, the snapshot): `SnapshotTests` is in three files, `SnapshotTests.swift`, `SnapshotTests+Coding.swift` and `SnapshotTests+Cache.swift` (the nested `SnapshotTests.Cache`), with the fixture reader `Store/JSStoreSnapshotFixture.swift`.
 - 2026-11-23, C-49 (unit 3c): "the rule 03 already applies to `in`" read as if `in` quoted a value holding `"`. postgrest-js 2.108.2's `in` quotes a value only for `,`, `(` or `)` (`PostgrestReservedCharsRegexp`, `[,()]`) and escapes nothing inside, and `PostgRESTQuery.in` is byte-identical to it (`js-postgrest.json`); the `"` is C-49's own addition for `or=`, which the caller builds (`PostgRESTQuery.or` passes its filters as they are). The parenthetical now says so.
 - 2026-11-24, §4.6 (unit 3b): the `Net/` row gains `AuthSessionTests` (`Net/AuthSessionTests.swift`), which no row named: `AuthSession` (03 §3.4) had no suite. Its cases are useAuth.js's (03 §5 has no table for it), run over a real `BFFClient` on `MockTransport` with a fake web sheet and a fake sign-out coordinator, and they wait for the client's statuses on the session's internal `statusesRead` count, not on time.
+- 2026-11-24, §3.12 and §4.1 (unit 2t fixer round 1): `Util/Time/ClockWords.swift` also declares `ToastWords`, the toast a pure value returns for its view model to push (message, kind, ttl, the button's label), which `GameMatchState` already returns and the other 12 §13 values that toast (2s, 2t2, 2u) are to reuse rather than declare their own; its row also names `ClockWords.armedStopped` and `ClockWords.lastCategoryFor` (`hooks/useTrackerClock.js#lastCategoryFor`, listed in 12 §13's Time row and owned by no file until now). The `GameMatchState.swift` row gains `GameDiscardHolds`: the hook module's discard map is one for the app while `busy` is one per hook call, so they are two values (12's Build corrections).

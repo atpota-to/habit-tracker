@@ -3683,9 +3683,10 @@ are empty.
 - Narrower in Swift, met in no record the app writes: a round column's key is
   a non-empty string (`roundFieldsOf` keeps any truthy key); `RoundRow.index`
   is the round's place where the record's `index` is not a whole number (the
-  JS hands `"2"` or 0.5 on); `restoreRoundOps` compares rounds as JSON values,
-  where the JS compares their texts, so cells with the same keys in another
-  order are written again, unchanged, by the JS.
+  JS hands `"2"` or 0.5 on); `restoreRoundOps` compares rounds' JSON texts
+  byte for byte, as the JS does, but with each object's keys in one order,
+  so cells with the same keys in another order are written again,
+  unchanged, by the JS only.
 
 #### 2.19.4 `constants/gamePresets.js` (verbatim catalog)
 
@@ -6326,3 +6327,4 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-23, §3.9 and §2.19.2 (`GameModel.scoreScale`, unit 2c games): answers `Scale.clamp` of the column's `scale || 0`. The JS hands the raw value on (`'2'`, 2.5, 9), and every reader of it (`gameSessionTotal`, `deriveGameResult`, through `fromStored`) clamps it so; an `Int` cannot hold the raw value.
 - 2026-11-23, §2.19.1 to §2.19.4 (unit 2c games): added what the JS does that the bullets left out (a round's place read as a number, a column with no scoring key matched by a keyless column, a unit that is no string, `RESULT_WORD` looked up by `String(r)`, a column's `type` compared as written, `recentOpponents` at a limit of 0, a figure past `Int` stored as a double) and where `Cricket`, `GameModel`, `Scorecard` and `GamePresets.toDraftRoundFields` are narrower than the JS, each measured with Node. The sections were silent on all of it.
 - 2026-11-23, §3.1 (tests, unit 2c games): `GamePresets` has no suite of its own in 00 §4.6; its rows (04 §2.19.4, and `js-games-presets.json`) are in `GameScorecardTests`, beside `scoreFieldOptions`, which reads the same editor rows.
+- 2026-11-24, §2.19.3 (unit 2t fixer round 1): `restoreRoundOps` compared two rounds with `JSONValue`'s `==`, which calls `é` and `e` + U+0301 the same, so a neighbour spelled the other way was not written back and kept the deleted round's spelling. It compares their `OrderedJSON` texts by their bytes now (`JSON.stringify(a) === JSON.stringify(b)` with the keys sorted); `GameScorecardTests` and `js-page-state-match.json`'s `rounds` hold the cases, with node's answers.
