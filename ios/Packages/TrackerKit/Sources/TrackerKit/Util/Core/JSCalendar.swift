@@ -137,11 +137,13 @@ public struct JSCalendar: Sendable, Hashable {
     }
 
     /// `` new Date(`${key}T00:00:00`) `` and `` new Date(`${key}T${HH}:${MM}:00`) ``:
-    /// a day key at a local wall time, or nil where V8 gives an Invalid Date.
+    /// a day key at a local wall time, or nil.
     ///
     /// The key is exactly `YYYY-MM-DD` in ASCII digits, month 1...12 and day
-    /// 1...31. A day its month lacks rolls on, as in V8 (`2026-02-31` is
-    /// 3 March). The time is 00:00 to 23:59, or 24:00 for the next midnight.
+    /// 1...31: nil wherever V8 gives an Invalid Date, and also for the
+    /// shorter ES forms V8 reads (`2026-09`, `2026`, `+002026-09-19`). A day
+    /// its month lacks rolls on, as in V8 (`2026-02-31` is 3 March). The
+    /// time is 00:00 to 23:59, or 24:00 for the next midnight.
     public func parseLocal(day key: String, hour: Int = 0, minute: Int = 0) -> Date? {
         let b = Array(key.utf8)
         guard LocalDay.isValid(key),

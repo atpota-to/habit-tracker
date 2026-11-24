@@ -1790,8 +1790,9 @@ const NAMES = ['Evening', 'Morning', 'Midday', 'Night', 'Weekend review']
   → `{ tracker, prompt: next }`.
 - `draftKey(d)`: `JSON.stringify({ name: trimmed, trackers, schedule:
   scheduleFromDraft(d), device: deviceFromDraft(d), paused: !!paused })` (key
-  order fixed; Swift: build a canonical JSON with sorted keys, or compare a
-  `Hashable` struct).
+  order fixed; Swift writes the same text through `OrderedJSON`, the keys in
+  the JS's order, except a kind this app does not know, whose stored
+  schedule has no order to keep and is written in `OrderedJSON`'s).
 - `isDirty(draft, initial, map)` = `draftKey` differs or any `promptChanges`.
 - `savedTrackerUris(list)`: strings starting `at://`, not space URIs, unique.
 - `validateDraft(d, { asked, missing = 0, nameHint = 'Evening' })`:
@@ -1813,6 +1814,8 @@ const NAMES = ['Evening', 'Morning', 'Midday', 'Night', 'Weekend review']
 
 - `notAskedWhy(t)`: space → `In a space, so it can’t be added: anyone can look up a check-in`;
   connected → `` `Logs itself from ${sourceName(t.value.connection.collection)}, so a check-in doesn’t ask it` ``;
+  (Swift only, 00 C-8) its Apple Health link reads → `Logs itself from Apple Health, so a check-in doesn’t ask it`
+  (`HealthWords.checkinSetupWhy`, 25 §7; a connection is named first);
   archived → `Archived, so it isn’t asked`; else `''`.
 - `trackerChoices(trackers, included)`: skip no-uri; skip archived unless
   included; `blocked = inSpace ? 'space' : connected && !on ? 'connected' : null`;
@@ -1952,7 +1955,11 @@ versions.
   minutes = `timeMinutes(times).slice(0, count)` or
   `randomMinutes(checkinId, day, count, window)`; instants by `zonedInstant`,
   nulls dropped, sorted; `[{ date: day, n: i + 1, at }]`. Equal to
-  `occurrencesFor(...).filter(o => o.at)` (date, n, at ms).
+  `occurrencesFor(...).filter(o => o.at)` (date, n, at ms), with one
+  exception the JS already has: a device window that ends at `24:00`.
+  checkin.js draws the app's moments up to midnight there, while
+  reminders.js's `cleanClock` refuses `24:00` and sends the default window,
+  so the push lands at other moments (`PushScheduleParityTests` pins both).
 - `nextMoment(schedule, afterMs)`: `start` = the zone's civil day of `afterMs`
   minus one; for `i = 0...9` (`LOOKAHEAD_DAYS`) take that day's moments with
   `at > afterMs` (strictly), keep the earliest; after a day, stop when a best
@@ -2003,15 +2010,17 @@ versions.
   credentials, ≤ 1024 characters) and `readSubscriptionInput` (`p256dh`
   16..256 and `auth` 8..128 base64url characters): server-only, not ported.
 
-**Native mapping.** The iOS app plans `UNNotificationRequest`s itself:
+**Native mapping.** The iOS app plans `UNNotificationRequest`s itself
+(00 C-12; 03's `LocalReminderPlanner` and `ReminderCenter`):
 `content.title = reminderText(checkin.name).title` (empty body), the request
-identifier `occurrenceRkey(id, date, n)` (unique per moment), the
-`threadIdentifier` `checkin-<id>` (the web `tag`: one stack per check-in), and
-`userInfo` `{ checkinId, date, n }` opening `/check-in/<id>`. Because a local
+identifier `checkin.{id}.{date}.{n}` (unique per moment), the
+`threadIdentifier` `checkin-{id}` (the web `tag`: one stack per check-in), and
+`userInfo` = the web payload with `url` (`/check-in/{id}`). Because a local
 notification cannot be vetoed when it fires, the planner leaves out moments
-for which `isPausedAt` is true at planning time and re-plans whenever
-`paused`, `pausedUntil`, the schedule, the device times/window or the zone
-change (and at launch and midnight, within iOS's 64 pending requests; 3.11).
+for which `isPausedAt` is true at planning time, and finished occurrences,
+over a 7-day horizon, keeping the earliest 60 pending. It re-plans on
+launch, foreground, `to.atpota.tracker.refresh`, a check-in save, a pause, a
+finish, a time-zone change and a permission change (C-12).
 
 ### 2.6 `goals.js` (the goal engine)
 
@@ -3181,12 +3190,15 @@ itself; an `Int` of one of its figures is read through `jsInt(saturating:)`.
 #### 2.16.1 `clock.js`
 
 - Device memory: key `'tracker-last-clock'`, JSON `{ [did]: trackerUri }`;
-  unreadable or non-object → `{}`; `readLastClock(did)` returns a string
+  unreadable or non-object → `{}` (a list is an object to JS: it reads, and
+  a write spreads it, as its index keys; `JSON.parse` refuses a byte order
+  mark); `readLastClock(did)` returns a string
   value or null; `writeLastClock(did, uri)` merges and writes, swallowing
   errors. Swift: `02-store.md`'s `KeyValueStore` (UserDefaults on device, an
   in-memory store on Linux tests), same key and JSON shape.
 - `elapsedSeconds(startedAt, nowMs)`: `Date.parse(startedAt || '')` not
-  finite → 0; else `max(0, floor((now - t) / 1000))`.
+  finite → 0; else `max(0, floor((now - t) / 1000))`. Swift takes `cal:`,
+  which `JSDate.parse` reads a start with no offset in.
 - `timeTrackers(trackers)`: time substrate, not archived, store order.
 - `armedClockTracker(trackers, running, lastUri)`: the running clock's tracker
   when found; else the live time tracker whose uri is `lastUri`; else the only
@@ -3210,6 +3222,8 @@ itself; an `Int` of one of its figures is read through `jsInt(saturating:)`.
 - `clockModel(running, trackers, { trackerUri, nowMs = Date.now() })`: no
   `running.trackerUri` → null; `{ uri, name: t?.value?.name || 'A tracker', category: running.category || null,
   categories: t?.value?.categories || [], seconds: elapsedSeconds, since: hhmm(startedAt), mine: !!trackerUri && equal, known: !!t }`.
+  Swift reads `categories` as its strings (one that is no list is `[]`) and
+  `name` as the text of any truthy value (`jsTruthyText`).
 - `stopWords(seconds, name)` = `Logged ${formatDurationPadded(seconds)}${name ? ` of ${name}` : ''}`.
 - `categoryChoices(categories, current)`: a current category missing from the
   list goes first; then `{ value: c, label: c }` each; then `{ value: '', label: 'No category' }`.
@@ -3267,7 +3281,18 @@ categoryOptions(categories, current) = current && !list.includes(current) ? [cur
 ```
 
 `seedFor`'s `endMin` can exceed 1440 for an edited session that ran past
-midnight (`fmtMin` wraps it on display). A typed session past midnight
+midnight (`fmtMin` wraps it on display). Two narrowings, where the JS holds
+a number no `Int` can: a stored start that is no date seeds as `now` (the
+JS seeds NaN minutes, `NaN:NaN`), and a stored length past an `Int` of
+minutes holds `endMin` to `Int`'s range (`jsInt(saturating:)`). A third:
+`sessionTimes` and `dayBefore` read a day key only as exactly `YYYY-MM-DD`
+(`JSCalendar.parseLocal`), where V8 also reads the shorter ES forms (`2026-09`
+is 1 September, `2026` is 1 January, `+002026-09-19` the 19th): here those
+are nil and `NaN-NaN-NaN`. The app writes only `YYYY-MM-DD`; such a key can
+come only from another client's `value.date` through `seedFor`. Since
+`2026-9-19` is null in the JS too while `canSaveSession` is true, a nil
+`sessionTimes` is a form that cannot save unless its times are locked
+(11 §8.2). A typed session past midnight
 belongs wholly to its start day (`sessionTimes('2026-09-19', 1380, 0)` →
 23:00 to 00:00 the next day, 3600 s). JS `%` with a negative dividend is
 negative: Swift uses the same double-mod formula with `Int` remainder
@@ -3862,7 +3887,7 @@ swift-foundation on Linux).
 | `Model/Schemes.swift` | `constants/schemes.js` | `ColorSchemeDef`, `ColorSchemes` (ids = 01-model `PaletteScheme`) |
 | `Util/Pace.swift` | `pace.js` | `Pace`, `TargetPace`, `ProjectPaceResult` |
 | `Util/Time/ClockMemory.swift` | `clock.js` | `ClockMemory` (over 02-store `KeyValueStore`), `Clocks` |
-| `Util/Time/TimeTracking.swift` | `timeTracking.js` | `TimeTracking`, `CategoryWeek`, `SessionRow`, `ClockModel`, `CategoryChoice`, `ConflictChoice`, `RemovedCategory` |
+| `Util/Time/TimeTracking.swift` | `timeTracking.js` | `TimeTracking`, `CategoryWeek`, `TimeSessionRow`, `ClockModel`, `CategoryChoice`, `ConflictOption`, `ConflictChoice`, `RemovedCategory` |
 | `Util/Time/TimeEntry.swift` | `timeEntry.js` | `TimeEntryForm`, `TimeEntrySeed`, `TypedSessionTimes` |
 | `Util/Dataset.swift` | `dataset.js` | `DatasetSchema`, `FieldDraftRow`, `FieldDraftRating`, `RollupDraftRow`, `FieldTypeInfo`, `FieldRatingOption`, `ParsedRollup`, `RowDraft`, `RowDraftValue`, `MissingField`, `HeadlineMeasure`, `WeeklyVolume`, `DatasetSession`, `TableLayout` |
 | `Util/Project/Project.swift` | `project.js` | `ResolvedMilestone`, `ProjectModel`, `ProjectProgress`, `ProjectSpan` |
@@ -3878,7 +3903,7 @@ swift-foundation on Linux).
 | `Util/Checkin/CheckinStreak.swift` | `checkin.js#streak` | `StreakResult` (and `CheckinModel.streak`, an extension) |
 | `Util/Checkin/CheckinFlow.swift` | `checkinFlow.js` | `CheckinFlow`, `CardKind`, `RatingOption`, `QuickPick`, `WeekSeries`, `AnswerReading`, `AnswerStatus`, `AnswerInput`, `SequenceItem`, `FlowAction`, `PrivacySentence`, `StreakWordsResult`, `SessionRow`, `RowEdit`, `RowChanges`, `FlowContext` |
 | `Util/Checkin/CheckinFlowMerge.swift` | `checkinFlowMerge.js` | `OccurrenceMerge` |
-| `Util/Checkin/CheckinSetup.swift` | `checkinSetup.js` | `CheckinSetup`, `CheckinDraft`, `DraftSlotPatch`, `DaysPhrase`, `CheckinRow`, `TrackerChoice`, `OrderRow`, `DraftErrors`, `PauseState` |
+| `Util/Checkin/CheckinSetup.swift` | `checkinSetup.js` | `CheckinSetup`, `CheckinDraft`, `DraftSlotPatch`, `DeviceFromDraft`, `DaysPhrase`, `SetupWeekday`, `SetupKind`, `CheckinRow`, `ChoiceBlock`, `TrackerChoice`, `OrderRow`, `DraftErrors`, `PauseState` |
 | `Util/Checkin/Reminders.swift` | `reminders.js` | `Reminders`, `ReminderSchedule`, `ReminderEligibility`, `ReminderRowInput`, `ReminderRow` |
 
 Tests: `Tests/TrackerKitTests/Utils/{JSCalendarTests, JSFormatTests, DatesTests,
@@ -4389,14 +4414,14 @@ public struct ClockMemory: Sendable {
     public func writeLastClock(did: String?, uri: String?)
 }
 public enum Clocks {
-    public static func elapsedSeconds(_ startedAt: String?, now: Date) -> Int
+    public static func elapsedSeconds(_ startedAt: String?, now: Date, cal: JSCalendar) -> Int   // cal: a start with no offset is local time
     public static func timeTrackers(_ t: [TrackerRef]) -> [TrackerRef]
     public static func armedClockTracker(_ t: [TrackerRef], running: RunningClock?, lastUri: String?) -> TrackerRef?
 }
 
 // Util/Time/TimeTracking.swift
 public struct CategoryWeek: Sendable, Hashable { public var label: String; public var seconds: Double; public var display: String }
-public struct SessionRow: Sendable, Hashable { public var id: String; public var rkey: String; public var entry: EntryRef; public var seconds: Double; public var title: String; public var subtitle: String?; public var value: String; public var label: String }
+public struct TimeSessionRow: Sendable, Hashable { public var id: String; public var rkey: String; public var entry: EntryRef; public var seconds: Double; public var title: String; public var subtitle: String?; public var value: String; public var label: String }
 public struct ClockModel: Sendable, Hashable { public var uri: String; public var name: String; public var category: String?; public var categories: [String]; public var seconds: Int; public var since: String; public var mine: Bool; public var known: Bool }
 public struct CategoryChoice: Sendable, Hashable { public var value: String; public var label: String }
 public struct ConflictOption: Sendable, Hashable { public var value: String; public var title: String; public var description: String }   // value = the session rkey
@@ -4404,10 +4429,11 @@ public struct ConflictChoice: Sendable, Hashable { public var id: String; public
 public struct RemovedCategory: Sendable, Hashable { public var list: [String]; public var removed: String?; public var index: Int }
 public struct TimeTracking: Sendable {
     public let cal: JSCalendar; public let dates: Dates
+    public init(cal: JSCalendar, locale: Locale)
     public static let noCategory = "No category"; public static let maxCategories = 64; public static let categoryMaxChars = 40
     public func weekEntries(_ e: [EntryRef], now: Date) -> [EntryRef]
     public func weekByCategory(_ e: [EntryRef], now: Date, running: RunningClock? = nil, trackerUri: String? = nil) -> [CategoryWeek]
-    public func todaySessions(_ e: [EntryRef], now: Date) -> [SessionRow]
+    public func todaySessions(_ e: [EntryRef], now: Date) -> [TimeSessionRow]
     public func clockModel(_ running: RunningClock?, trackers: [TrackerRef], trackerUri: String? = nil, now: Date) -> ClockModel?
     public static func stopWords(_ seconds: Double, name: String?) -> String
     public static func categoryChoices(_ categories: [String], current: String?) -> [CategoryChoice]
@@ -4428,6 +4454,7 @@ public struct TimeEntrySeed: Sendable, Hashable { public var date: String; publi
 public struct TypedSessionTimes: Sendable, Hashable { public var startedAt: String; public var endedAt: String; public var durationSeconds: Int }
 public struct TimeEntryForm: Sendable {
     public let cal: JSCalendar
+    public init(cal: JSCalendar)
     public static let dayMin = 1440, minStep = 5
     public static func fmtMin(_ v: Double) -> String
     public static func parseMin(_ raw: String?) -> Int?
@@ -4945,38 +4972,45 @@ public struct CheckinDraft: Sendable, Hashable {
     public var times: [String]; public var spare: [Bool]; public var timesCount: Int?
     public var days: [Int]; public var draws: Int; public var window: CheckinWindow; public var perPeriod: Int; public var period: String
     public var paused: Bool; public var prompts: [String: String]; public var original: CheckinSchedule?
+    public init(/* every field, defaulted to the JS's `{}`: no name, no trackers, kind "" */)
+    public func with(_ patch: DraftSlotPatch) -> CheckinDraft            // { ...d, ...patch }
 }
 public struct DraftSlotPatch: Sendable, Hashable { public var times: [String]; public var spare: [Bool]; public var timesCount: Int? }
 public struct DeviceFromDraft: Sendable, Hashable { public var touches: Bool; public var times: [String]?; public var window: CheckinWindow? }  // {} → touches false
 public struct CheckinRow: Sendable, Hashable { public var id: String?; public var title: String; public var subtitle: String; public var paused: Bool; public var count: Int }
 public enum ChoiceBlock: String, Sendable { case space, connected }
-public struct TrackerChoice: Sendable, Hashable { public var uri: String; public var name: String; public var color: String; public var included: Bool; public var blocked: ChoiceBlock?; public var archived: Bool; public var connected: Bool; public var why: String }
-public struct OrderRow: Sendable, Hashable { public var uri: String; public var tracker: TrackerRef; public var name: String; public var color: String; public var archived: Bool; public var connected: Bool; public var asked: Bool; public var why: String }
+public struct SetupWeekday: Sendable, Hashable, Identifiable { public var value: Int; public var short: String; public var long: String }
+public struct SetupKind: Sendable, Hashable, Identifiable { public var value: ScheduleKind; public var title: String; public var description: String }
+public struct TrackerChoice: Sendable, Hashable, Identifiable { public var uri: String; public var name: String; public var color: String; public var included: Bool; public var blocked: ChoiceBlock?; public var archived: Bool; public var connected: Bool; public var why: String }
+public struct OrderRow: Sendable, Hashable, Identifiable { public var uri: String; public var tracker: TrackerRef; public var name: String; public var color: String; public var archived: Bool; public var connected: Bool; public var asked: Bool; public var why: String }
 public struct PauseState: Sendable, Hashable { public var paused: Bool; public var until: Date? }
 public typealias DraftErrors = [String: String]          // keys from ERROR_ORDER
 public struct CheckinSetup: Sendable {
     public let cal: JSCalendar; public let words: DateWords
-    public static let weekdays: [(value: Int, short: String, long: String)]; public static let allDays = [1, 2, 3, 4, 5, 6, 7]
-    public static let setupKinds: [(value: ScheduleKind, title: String, description: String)]
+    public init(cal: JSCalendar, locale: Locale)
+    public static let weekdays: [SetupWeekday]; public static let allDays = [1, 2, 3, 4, 5, 6, 7]
+    public static let setupKinds: [SetupKind]
     public static let privacyLine: String; public static let nameMax = 64, maxTimes = 24, maxCheckins = 32, maxCheckinTrackers = 64
     public static let errorOrder = ["name", "trackers", "times", "days", "window"]
-    public static func howMany(_ n: JSONValue?) -> String
+    public static func howMany(_ n: JSONValue?) -> String;  public static func howMany(_ n: Int) -> String
     public static func joinWords(_ l: [String?]) -> String
     public static func cleanClock(_ t: String?) -> String?
     public static func cleanTimes(_ l: [String?]) -> [String]
-    public static func cleanDays(_ l: [JSONValue]) -> [Int]
-    public static func daysPhrase(_ days: [JSONValue]?) -> DaysPhrase
+    public static func cleanDays(_ l: [JSONValue]) -> [Int];  public static func cleanDays(_ l: [Int]) -> [Int]   // a draft's days
+    public static func daysPhrase(_ days: [JSONValue]?) -> DaysPhrase;  public static func daysPhrase(_ days: [Int]) -> DaysPhrase
     public static func windowOf(_ d: CheckinDevice?) -> CheckinWindow
     public static func scheduleWords(_ c: CheckinDef?, device: CheckinDevice?) -> String
     public static func trackerCount(_ n: Int) -> String
-    public static func canAsk(_ t: TrackerRef?) -> Bool
-    public static func askedTrackers(_ c: CheckinDef?, _ byUri: [String: TrackerRef]) -> [TrackerRef]
+    // A tracker that logs itself (00 C-8) is never asked: these read `Connections.logsItself`, with
+    // `healthDevice?.trackers[uri]`, where the JS reads `hasConnection` (no default: a sensitive link is on the device only).
+    public static func canAsk(_ t: TrackerRef?, healthDevice: HealthDeviceState?) -> Bool
+    public static func askedTrackers(_ c: CheckinDef?, _ byUri: [String: TrackerRef], healthDevice: HealthDeviceState?) -> [TrackerRef]
     public static func checkinName(_ c: CheckinDef?) -> String
-    public static func checkinRow(_ c: CheckinDef, device: CheckinDevice?, byUri: [String: TrackerRef]?) -> CheckinRow
+    public static func checkinRow(_ c: CheckinDef, device: CheckinDevice?, byUri: [String: TrackerRef]?, healthDevice: HealthDeviceState?) -> CheckinRow
     public func dayAfter(_ now: Date, _ n: Int = 1) -> String
     public func pauseEnd(for dayKey: String?) -> Date?
     public func untilWords(_ until: Date?, now: Date?) -> String
-    public static func pauseState(_ config: CheckinsValue?, now: Date?) -> PauseState
+    public func pauseState(_ config: CheckinsValue?, now: Date?) -> PauseState   // Date.parse of pausedUntil reads the zone
     public static func suggestTime(_ taken: [String]) -> String
     public static func suggestName(_ used: [String], time: String) -> String
     public static func draftFrom(_ c: CheckinDef?, device: CheckinDevice?, suggest: String = "20:30") -> CheckinDraft
@@ -4986,16 +5020,16 @@ public struct CheckinSetup: Sendable {
     public static func scheduleFromDraft(_ d: CheckinDraft) -> CheckinSchedule
     public static func deviceFromDraft(_ d: CheckinDraft) -> DeviceFromDraft
     public static func promptChanges(_ d: CheckinDraft, _ byUri: [String: TrackerRef]) -> [(tracker: TrackerRef, prompt: String)]
-    public static func draftKey(_ d: CheckinDraft?) -> String                 // canonical JSON (sorted keys)
+    public static func draftKey(_ d: CheckinDraft?) -> String                 // the JS's own JSON text (its key order)
     public static func isDirty(_ d: CheckinDraft?, initial: CheckinDraft?, _ byUri: [String: TrackerRef]) -> Bool
     public static func savedTrackerUris(_ l: [String]) -> [String]
     public static func validateDraft(_ d: CheckinDraft, asked: Int? = nil, missing: Int = 0, nameHint: String = "Evening") -> DraftErrors
     public static func windowCrossesMidnight(_ w: CheckinWindow?) -> Bool
-    public static func notAskedWhy(_ t: TrackerRef?) -> String
-    public static func trackerChoices(_ t: [TrackerRef], included: [String]) -> [TrackerChoice]
-    public static func orderRows(_ list: [String], _ byUri: [String: TrackerRef]) -> [OrderRow]
-    public static func trackerCounts(_ list: [String], _ byUri: [String: TrackerRef]) -> (asked: Int, missing: Int)
-    public static func toggleIn(_ list: [String], uri: String, on: Bool, _ byUri: [String: TrackerRef]) -> [String]
+    public static func notAskedWhy(_ t: TrackerRef?, healthDevice: HealthDeviceState?) -> String
+    public static func trackerChoices(_ t: [TrackerRef], included: [String], healthDevice: HealthDeviceState?) -> [TrackerChoice]
+    public static func orderRows(_ list: [String], _ byUri: [String: TrackerRef], healthDevice: HealthDeviceState?) -> [OrderRow]
+    public static func trackerCounts(_ list: [String], _ byUri: [String: TrackerRef], healthDevice: HealthDeviceState?) -> (asked: Int, missing: Int)
+    public static func toggleIn(_ list: [String], uri: String, on: Bool, _ byUri: [String: TrackerRef], healthDevice: HealthDeviceState?) -> [String]
     public static func moveIn(_ list: [String], uri: String, delta: Int, isShown: (String) -> Bool = { _ in true }) -> (list: [String], index: Int, total: Int)?
     public static func movedWords(_ name: String, delta: Int, index: Int, total: Int) -> String
 }
@@ -5003,13 +5037,13 @@ public struct CheckinSetup: Sendable {
 // Util/Checkin/Reminders.swift
 public enum ReminderEligibility: String, Sendable { case ok, kind, noTime = "no-time" }
 public struct ReminderSchedule: Sendable, Hashable, Codable {
-    // `kind` is the raw string ("times" | "random"): 01-model's `LexEnum` is not `Codable`, so a
-    // `ScheduleKind` stored property would stop `Codable` synthesis (verified with swiftc 6.4.1).
+    // `kind` is the raw string the server stores ("times" | "random").
     public var checkinId: String; public var name: String; public var kind: String; public var count: Int; public var days: [Int]
     public var times: [String]; public var window: CheckinWindow?; public var timezone: String; public var paused: Bool; public var pausedUntil: String?
 }
-public struct ReminderRowInput: Sendable { public var support: String?; public var eligibility: ReminderEligibility = .ok; public var config: String?
-    public var permission: String?; public var online: Bool?; public var on: Bool = false; public var pending: Bool = false; public var busy: String?; public var endsOnSave: Bool = false }
+public struct ReminderRowInput: Sendable, Hashable { public var support: String?; public var eligibility: ReminderEligibility = .ok; public var config: String?
+    public var permission: String?; public var online: Bool?; public var on: Bool = false; public var pending: Bool = false; public var busy: String?; public var endsOnSave: Bool = false
+    public init(/* every field, with these defaults */) }
 public struct ReminderRow: Sendable, Hashable { public var state: String; public var checked: Bool; public var disabled: Bool; public var description: String; public var showPrivacy: Bool }
 public enum Reminders {
     public static let kinds: [ScheduleKind] = [.times, .random]
@@ -5028,16 +5062,17 @@ public enum Reminders {
     public static func notificationTitle(_ name: String?) -> String           // reminderText(name).title
     public static func notificationThread(_ checkinId: String) -> String      // "checkin-<id>" (the web tag)
     public static func deepLink(_ checkinId: String) -> String                // "/check-in/" + percent-encoded id
-    public static func isPausedAt(paused: Bool, pausedUntil: String?, at: Date) -> Bool
+    public static func isPausedAt(paused: Bool, pausedUntil: String?, at: Date, cal: JSCalendar) -> Bool   // Date.parse reads the zone
 }
 ```
 
 `isIosLike` and `pushSupportFrom` are not ported (web only); the app maps
-`UNAuthorizationStatus` into `ReminderRowInput` (section 2.5). Scheduling the
-local notifications (`UNCalendarNotificationTrigger` per moment from
-`occurrencesFor`, re-planned on launch, on check-in edits and at midnight,
-within iOS's 64 pending-request limit) belongs to the app target, not
-TrackerKit.
+`UNAuthorizationStatus` into `ReminderRowInput` (section 2.5). The plan of
+local notifications is 03's `LocalReminderPlanner` (00 C-12: a one-shot
+`UNCalendarNotificationTrigger` per moment, horizon 7 days, at most 60
+pending, identifier `checkin.{id}.{date}.{n}`, `userInfo` the web payload
+with `url`, re-planned on C-12's triggers), and handing it to
+`UNUserNotificationCenter` is the app's `ReminderCenter`; neither is here.
 
 ---
 
@@ -6401,7 +6436,21 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-24, §2.2 (unit 2h2 fixer round 1): added to the list of narrower reads that `claimedOn` keeps a record whose `rkey` is JSON null when `except` is left at its default, which the JS skips (`null === null`): `OccurrenceRecord` holds no null rkey, and no writer stores one. Measured with Node.
 - 2026-11-24, §2.2.7 (unit 2h2 fixer round 1): said that `firstWords`' 27-unit slice through a pair drops the lead half (C-60) and is not trimmed after, since the JS's `trimEnd` stops at the lone half and keeps a space before it. The port trimmed after dropping the half and lost that space (`"aaaaaaaaaaaaaaaaaaaaaaaaa \u{1F345} more"` read `aaaaaaaaaaaaaaaaaaaaaaaaa…`, the JS `aaaaaaaaaaaaaaaaaaaaaaaaa \ud83c…`); `CheckinFlowTests.answersInWords` holds the cases.
 - 2026-11-24, §3.11 (`queueFor`, `progressFor`, K2.10b): the switch is made. Both functions, each overload, take a trailing `healthDevice: HealthDeviceState?` with no default, and the queue leaves out a tracker that `Connections.logsItself(tracker, device: healthDevice?.trackers[tracker.uri])` says logs itself, where it read `hasConnection`. So a tracker whose Apple Health link reads (in the record, or kept only on this device for a sensitive type) is never asked, and one whose link only saves is. `CheckinModelTests.aTrackerAppleHealthFillsInIsNeverAsked` holds it.
+- 2026-11-24, §3.8 ClockMemory block (unit 2h builder 1): `Clocks.elapsedSeconds` takes `cal: JSCalendar` beside `now:`, because `Date.parse` reads a start written with no offset as local time and `JSDate.parse` needs the zone for it (fact 15); §2.16.1 says so. No caller had been written against the two-argument form.
+- 2026-11-24, §3.8 TimeTracking and TimeEntry blocks (unit 2h builder 1): the listings had no initializers; `TimeTracking.init(cal:locale:)` (its `dates: Dates` needs a locale, and `weekByCategory` and `todaySessions` read `Analytics`, which it holds) and `TimeEntryForm.init(cal:)` are added.
+- 2026-11-24, §2.16.1 (unit 2h builder 1): "unreadable or non-object → `{}`" left out that a list is an object to JS: `["a","b"]` reads as `{"0":"a","1":"b"}` and a write spreads it so; and that `JSON.parse` refuses a byte order mark, which `TrackerJSON`'s reader skips. `ClockMemory` does both, with `js-time-clock.json`'s rows from Node.
+- 2026-11-24, §2.16.2 and §2.16.3 (unit 2h builder 1): recorded the narrowings of the port where the JS holds what the Swift types cannot: `clockModel`'s `categories` keeps a list's strings and `name` is the text of any truthy value; `seedFor` seeds a stored start that is no date as `now` (the JS seeds NaN minutes) and holds a length past an `Int` of minutes to `Int`'s range.
 - 2026-11-24, §3.11 (unit 2h2 landing, after K2.10b): the two units rewrote the paragraph above the `CheckinFlow` block two ways, and neither text described the merged code. It now says both: `queueFor` and `progressFor` take `healthDevice` (K2.10b), `sequenceFor` and `resolveOccurrence` take their own trailing `healthDevice` (2h2), and `FlowContext` carries no Health state. `CheckinFlow` now hands `healthDevice` to `queueFor` and no longer filters the queue's answer through `logsItself` (2h2's interim step, written in its bullet above), since the queue does it.
+- 2026-11-24, §3.1 and §3.8 TimeTracking block (unit 2h builder 2): `todaySessions` answers `[TimeSessionRow]`, was `[SessionRow]`. Unit 2h2 landed a public `SessionRow` in `CheckinFlow.swift` (the rows of `sessionRows`, §3.11), and two public types of one name in one module do not compile; the time page's row is the one renamed, since 2h2's is on the work branch.
+- 2026-11-24, §3.11 CheckinSetup block and §2.4.5 (unit 2h builder 2, 00 C-8): `canAsk`, `askedTrackers`, `checkinRow`, `notAskedWhy`, `trackerChoices`, `orderRows`, `trackerCounts` and `toggleIn` take a trailing `healthDevice: HealthDeviceState?` with no default and read `Connections.logsItself(t, device: healthDevice?.trackers[t.uri])` where the JS reads `hasConnection` (a tracker that fills itself in), since a sensitive Apple Health link is in no record. `notAskedWhy` names Apple Health (`HealthWords.name`) in the same words for a tracker whose link reads and that has no connection; a connection is named first. `TrackerChoice.connected` and `OrderRow.connected` are `logsItself`.
+- 2026-11-24, §3.11 CheckinSetup block (unit 2h builder 2): `init(cal:locale:)` added (the listing had none); `pauseState` is an instance method, was static, since `Date.parse` reads a `pausedUntil` with no offset as local time (as `CheckinModel.isPaused`); `weekdays` and `setupKinds` are `[SetupWeekday]` and `[SetupKind]`, named `Identifiable` structs where the listing had tuples, which are neither `Hashable` nor `Identifiable` and the form lists both; `TrackerChoice` and `OrderRow` are `Identifiable` by `uri`; `howMany(_: Int)`, `cleanDays(_: [Int])` and `daysPhrase(_: [Int])` overloads for a draft's numbers; `CheckinDraft` gets a public `init` whose defaults are the JS's `{}` and `with(_:)` for a slot patch.
+- 2026-11-24, §3.11 and §2.4.4 (`CheckinSetup.draftKey`, unit 2h builder 2): the JS's own text, its keys in `JSON.stringify`'s order through `OrderedJSON`, where the listing said canonical JSON with sorted keys; so the key compares with the JS byte for byte (`js-checkin-setup.json`). A kind this app does not know keeps its stored schedule, whose `JSONObject` has no order: that part is written in `OrderedJSON`'s order, and two drafts still differ exactly where the JS's do.
+- 2026-11-24, §3.11 Reminders block (unit 2h builder 2): `isPausedAt` takes `cal: JSCalendar`, since `Date.parse` reads a `pausedUntil` with no offset in the zone (00 C-31 rules out the device's); `ReminderRowInput` is `Hashable` with a public `init` holding the listed defaults; the note on `ReminderSchedule.kind` said `LexEnum` is not `Codable`, which it is now: `kind` stays the raw string the server stores.
+- 2026-11-24, §2.5.1 (unit 2h builder 2): the parity claim `momentsForDay` = `occurrencesFor(...).filter(o => o.at)` has one exception in the JS itself, found by the larger differential run: a device window ending at `24:00` (checkin.js reads it as 1440 and draws to midnight; reminders.js's `cleanClock` refuses it and sends 10:00 to 20:00). The port keeps both sides as the JS has them; `PushScheduleParityTests.aWindowEndingAt2400IsWhereTheJSParts` pins them, and the exporter draws no such window for the parity rows.
+- 2026-11-24, §2.5.1 Native mapping and §3.11's closing paragraph (unit 2h fixer round 1): the reminder plan follows 00 C-12, which is binding: the request identifier is `checkin.{id}.{date}.{n}` (was `occurrenceRkey(id, date, n)`), `userInfo` is the web payload with `url` (was `{ checkinId, date, n }`), the horizon is 7 days with at most 60 pending (was iOS's 64), finished occurrences are skipped, and the re-plan triggers are C-12's list (was launch and midnight). §3.11 said scheduling belongs to the app target; the plan is 03's `LocalReminderPlanner` in TrackerKit (00 §4.1, unit 2x) and the app's `ReminderCenter` hands it over. No 2h code reads either.
+- 2026-11-24, §3.1 (unit 2h fixer round 1): the `Util/Time/TimeTracking.swift` row adds `ConflictOption`, and the `Util/Checkin/CheckinSetup.swift` row adds `DeviceFromDraft`, `SetupWeekday`, `SetupKind` and `ChoiceBlock`, public types each file declares and §3.8 and §3.11 list.
+- 2026-11-24, §2.4.5 (unit 2h fixer round 1): `notAskedWhy`'s Apple Health reason is `HealthWords.checkinSetupWhy` (25 §7), the same words, now a named constant in HealthWords rather than composed here around `HealthWords.name`. Not `checkinBlocked`, New tracker step 4's full sentence: the setup list words every reason as a fragment in one pattern, and the connected tracker beside it reads `Logs itself from …, so a check-in doesn’t ask it`.
+- 2026-11-24, §2.16.3 (unit 2h fixer round 1): a third narrowing written down: `sessionTimes` and `dayBefore` read only an exact `YYYY-MM-DD` day key, where V8 also reads `2026-09`, `2026` and `+002026-09-19` (Node, Europe/London: 2026-09-01T06:30Z, 2026-01-01T07:30Z, 2026-09-19T06:30Z for 07:30); here those are nil and `NaN-NaN-NaN`. `parseLocal` is Phase 1 and shared, so it is not widened; 11 §8.2 makes a nil `sessionTimes` a session that cannot save unless untouched. `TimeEntryForm.seed` reads a stored start through `JSDate.newDate` (2l's shared helper) and its private copy is gone.
 - 2026-11-24, §3.6 Readings block and §2.11.5 (C-8, unit 2g2): `quickInputFor` and `pickerBounds` take a trailing `healthDevice: HealthDeviceState?` with no default and read "this tracker logs itself" as `Connections.logsItself(t, device: healthDevice?.trackers[t.uri])`, where the JS asks `hasConnection`: a sensitive Apple Health link lives only on the device, so a tracker it fills in would otherwise be offered a one-tap input and a picker. `hasConnection` keeps its JS meaning elsewhere (`figureFor`'s `unitFor`, `trackerReading`'s ` · auto`). `ReadingsTests.aTrackerAppleHealthFillsInTakesNoQuickInput` holds the case where only the device holds the link.
 - 2026-11-24, §3.6 Readings block (unit 2g2): `Readings` holds `project` (the app's one `ProjectModel`, so the missing-context warning stays once per caller), `kept`, `dates` and `metrics`, made in its zone, and gets `init(project:locale:words:)` beside `init(cal:locale:words:log:)` (`log` defaults to `.silent`, as `ProjectModel`'s does); every value type gets a public memberwise init; `notYetToday` answers `[NotYetTodayRow]`, a named `Identifiable` struct where the listing had a tuple, which a list cannot draw by id (§3.1's row names it, and `ProjectContext`, which the file has held since unit 2g); `typedStored` keeps the JS default `scale = 0`. The placeholder `FeedItem` line is now a comment naming 06's type (00 §5), which unit 2g already said and did not change in the listing.
 - 2026-11-24, §2.11.5 (unit 2g2): said where the port answers in its own types: a quick input that is none of the four reads `.value` (the JS hands `clock` or an unknown word on, and `pickerBounds` spans it as an amount), and `typedStored` of a figure past `Int` is nil (`'1e300'`; the JS writes the double). Both measured with Node in `js-readings-*.json`, which `ReadingsTests` reads with those two rules.

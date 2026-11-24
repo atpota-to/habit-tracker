@@ -1531,6 +1531,68 @@ scratch folder when `TRACKERKIT_DRAFTS_FIXTURES` names one.
 | `js-drafts-presets.json` | `now`: 05 §2.33.4's moment, 18 October 2026 20:20 London. `draftFromPreset` and `presetFields` of each catalogue preset (`catalogue`, by id), each first-run idea's preset (`ideas`, the preset as it is) and 120 drawn presets (`drawn`) with every kind of value where a key is read (`scale` of `'Infinity'` and `[3]`, units of `0`, quick picks that are not a list, connections that are text, columns that are scalars, steps that are `null`). | `TrackerDraftTests` |
 | `js-drafts-parts.json` | The smaller exports: `clampText` and `graphemesOf` of texts in every script the limits meet, `cleanRating`, `cleanCategories`, `addCategory`, `serializePresets` (drawn rows) and `deserializePresets`, `serializeMilestones`, the kinds (`OPTION_GROUPS`, `NOTE_PRESET`, `presetFor` of every substrate and input method, `optionForPreset`), `applyPreset` and `pickPreset` (`same` where it answered the draft itself) and `withConnection` of drawn drafts, and the limits with `emptyPreset` and `EMPTY_DRAFT`. | `TrackerDraftTests` |
 
+## The clock, time tracking and a typed session (`js-time-*.json`)
+
+Written by `ios/Tools/trackerkit-data/time-setup-reminders.mjs` for 04
+§5.15 (unit 2h, its first builder): `Util/Time/ClockMemory.swift`
+(`ClockMemory`, `Clocks`), `TimeTracking.swift` and `TimeEntry.swift`,
+against the web's own `clock.js`, `timeTracking.js` and `timeEntry.js`.
+Each row is an input and what the JS made of it, and a Swift suite runs
+every row. The inputs are a list of awkward cases and draws from a seeded
+generator, so the files are stable; they change when one of those modules
+does. The exporter stops when a module exports a name it does not read, or
+when one of their constants changes. A number is itself when it is a whole
+number JSON holds exactly, else the 16 hex digits of its bits; a moment is
+whole milliseconds since 1970; an entry is `{ rkey, value }` and a tracker
+`{ substrate, uri, value }`. Left out, as the Swift is narrower there on
+purpose: a `choice`, `note`, `startedAt`, `endedAt` or `createdAt` that is no
+string where a session is read; a tracker's `categories` that is no list of
+strings; a session start that is no date, or a length past an `Int`, in
+`seedFor`; a day text only V8 reads (`+002026-09-19`); a memory text nested
+deeper than `TrackerJSON.maxDepth`. The suites read the files through
+`Util/Time/JSTimeFixture.swift`, which reads a larger run of the same
+exporter from a scratch folder when `TRACKERKIT_TIME_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-time-clock.json` | Europe/London. `elapsed`: `elapsedSeconds(s, now)` of starts of every form (none, empty, no date, a bare day, local times, offsets, fractions, a space for the `T`) at three moments. `armed`: `armedClockTracker(trackers, running, last)` and `timeTrackers(trackers)` over drawn lists (time trackers archived and not, other substrates, none, two that share a URI, the two spellings of é), each answer an index into `trackers`. `memory`: a stand-in localStorage holding `raw` (nothing, text that is no JSON, JSON that is no object, lists, duplicate keys, nested values, numbers JSON writes another way, `__proto__`, a byte order mark, array-index keys), then `steps` of `read` (`did`, the answer `r`) and `write` (`did`, `uri`, the text left in the store `raw`), with DIDs that are array indexes, names on `Object.prototype` and both spellings of é. | `TimeTrackingTests` |
+| `js-time-tracking.json` | Europe/London. `weeks`: drawn sessions (with values, dates, starts and ends of every form the port reads as the JS does) at eight moments around both clock changes, a running clock or none and the asking page's `trackerUri`: `weekEntries` (indexes), `weekByCategory` (`cats`) and `todaySessions` (`today`, `i` the row's entry's index). `clocks`: `clockModel`. `conflicts`: `conflictChoice`, with `drop`, `dropFor` of each stop's rkey and of one that is none. `live`: `liveConflicts`. Then the rows that read no zone: `stops`, `choices`, `starts`, `fits`, `issues` (every script, emoji and ZWJ families at the limits, the final sigma, both é), `renames`, `removes`, `restores` (`index` null where the JS was handed none), `moves`, `adds`. | `TimeTrackingTests` |
+| `js-time-tracking-santiago.json` | `weeks`, `clocks` and `conflicts` in America/Santiago, around 6 September 2026 (midnight skipped) and 5 April 2026 (an hour repeated). | `TimeTrackingTests` |
+| `js-time-entry.json` | Europe/London. `fmt`: `fmtMin` of whole and half minutes, NaN, the infinities, -0 and numbers past 2^53. `parse`: `parseMin` of typed text (the spec's, every separator, the JS whitespace and what is not, other digits, the regex's backtracking, drawn strings of digits and separators). `before`: `dayBefore`. `seeds`: `seedFor` of no session and of drawn sessions (a start as an ISO instant, a local time, a number of milliseconds, a bare day, `createdAt` or none; values as text, booleans and fractions; days and categories that are no string). `spans`: `spanMinutes` and `crossesMidnight`. `saves`: `canSaveSession` over every flag. `times`: `sessionTimes` over the days of `before` and drawn minutes past either end of a day. `options`: `categoryOptions`. `locks`: `timeLocked`. | `TimeEntryTests` |
+| `js-time-entry-santiago.json` | `before`, `seeds` and `times` in America/Santiago, around the same two days. | `TimeEntryTests` |
+
+## The check-in setup and reminders (`js-checkin-setup*.json`, `js-reminders*.json`)
+
+Written by `ios/Tools/trackerkit-data/time-setup-reminders.mjs` for 04 §5.6
+and §5.7 (unit 2h, its second builder): `Util/Checkin/CheckinSetup.swift`
+and `Reminders.swift`, against the web's own `checkinSetup.js`,
+`reminders.js` and `backend/lib/push-schedule.js`. Each row is an input and
+what the JS made of it, and a Swift suite runs every row. The inputs are a
+list of awkward cases and draws from a seeded generator (mulberry32), so the
+files are stable; they change when one of those modules does. The exporter
+stops when `checkinSetup.js` or `reminders.js` exports a name it does not
+read, or when one of the limits it checks changes. A moment is whole
+milliseconds since 1970; a tracker is `{ substrate, uri, space?, value }`; a
+draft is the JS's draft object, every field. Left out, as the Swift is
+narrower there on purpose: a device time or a draft number that is no string
+or no whole number, a window with both spellings, a timestamp V8 reads that
+`JSDate.parse` does not (`2026-02-30T00:00:00Z`), a tracker with a `health`
+key (the Swift reads it as Apple Health's link, 00 C-8), two canonically
+equal spellings of one URI in a table, and in the parity rows a device window
+ending at `24:00` (where the web app and its server already part; 04
+§2.5.1). The suites read the files through `Util/Checkin/JSSetupFixture.swift`,
+which reads a larger run of the same exporter from a scratch folder when
+`TRACKERKIT_SETUP_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-checkin-setup.json` | Europe/London. `howMany` of record values (numbers past the limits, text, booleans, lists), `joins`, `clocks` (`cleanClock`), `cleanTimes`, `days` (`cleanDays`, `daysPhrase`), `trackerCounts`, `windows` (`windowOf` of drawn devices), `schedules` (`scheduleWords` and `checkinName` of drawn check-ins and devices). `drafts`: `draftFrom` of a drawn check-in (or none) and device, then drawn edits as the form makes them, with the draft's `schedule`, device (`saves`), `key` (`draftKey`), `note` (`timesNote`), `errors` (`validateDraft` with drawn `opts`), `add` (`addTimeSlot`), `removes` (`removeTimeSlot` at -1, 0 and the last slot), `dirty` (`isDirty` against the first draft) and `prompts` (`promptChanges`). `walks`: add, take out and type, step by step (`op`, `i`, `t`), with the slots, flags, count and key after each. `suggestTime`, `suggestName`, `moves` (`moveIn` with and without hidden URIs), `moved` (`movedWords`), `saved` (`savedTrackerUris`), `crosses` (`windowCrossesMidnight`). | `CheckinSetupTests` |
+| `js-checkin-setup-trackers.json` | Europe/London. `pool`: every tracker (archived, connected to a known app, another app, an empty or numeric collection, in a space by field or by URI, an empty `space`, names with accents and case, colours as labels, hex and numbers, a twin URI). `cases`: a drawn `set` of the pool's indexes with `ask` (`canAsk`, `notAskedWhy` per tracker), `included` and `choices` (`trackerChoices`), `list` and `order` (`orderRows`, the tracker as its index in the set), `counts` (`trackerCounts`), `asked` (`askedTrackers`, indexes), `checkin`, `device`, `row` and `bare` (`checkinRow` with the table and without), `toggles` (`toggleIn`). | `CheckinSetupTests` |
+| `js-checkin-setup-pause.json` | Europe/London, around both clock changes and the year's end. `after` (`dayAfter`, an Invalid Date at 1e9 days), `ends` (`pauseEndFor` of real and impossible days), `states` (`pauseState` of ISO instants, local times, a bare day and what is no date), `words` (`untilWords` in en-GB and en-US, with `now` and without). | `CheckinSetupTests` |
+| `js-checkin-setup-pause-santiago.json` | The same in America/Santiago, whose clocks skip midnight on 6 September 2026. | `CheckinSetupTests` |
+| `js-reminders.json` | Europe/London. `schedules`: drawn check-ins and devices, zones (one that is no string, one `Intl` does not know) and account pauses: `reminderEligibility`, `reminderSchedule`, `reminderFingerprint`, and `sameMoments` with the row `against` names. `rows`: `reminderRow` of drawn inputs (keys left out where the JS had `undefined`), and of none. `privacy`, `reminds` (`deviceReminds`), `texts` (`reminderText` of names around the `check-in` suffix: case, NBSP and tab, the Kelvin sign, a non-breaking hyphen, drawn strings), `payloads` (`reminderPayload`'s `url` and `tag` of ids to encode), `paused` (`isPausedAt`). | `RemindersTests` |
+| `js-reminders-parity.json` | `bench`: check-reminders' five cases, `momentsForDay` of the schedule `reminderSchedule` sends (read back through `normalizeScheduleInput`), 21 days from Monday 12 October in London. `moments`: the same for set and drawn cases in nine zones (London, Santiago, Los Angeles, St John's, Lord Howe, Chatham, Kolkata, Kathmandu, UTC) on the days around each zone's 2026 clock changes. `instants` (`zonedInstant`), `next` (`nextMoment` of seven schedules from ten moments), `stale` (`isStale`). | `PushScheduleParityTests` |
+
 ## The tracker form: New tracker and a tracker's settings (`js-tracker-form-*.json`)
 
 Written by `ios/Tools/trackerkit-data/tracker-form.mjs` for unit 2j2:
