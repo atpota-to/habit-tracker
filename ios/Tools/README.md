@@ -98,6 +98,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/bff.mjs` | `js-bff-client.json`: `oauth-client-backend.js#BackendOAuthClient` run step by step over a fake window, storage, navigator and fetch: each call's requests, answer, state, saved keys and reported statuses (03 §5.1, §5.2), and the login address as `signIn()` writes one |
 | `trackerkit-data/identity.mjs` | `js-identity.json`: `utils/appViewService.js`, `plcDirectoryService.js` and `didResolver.js` over a fake localStorage and fetch: the hosts read and written, the addresses they build, `extractPdsEndpoint` of whole and broken DID documents, getProfiles' query, and each resolver call's requests, answer or error (with `trackerPage.js#remoteReadFailure` of it), the handle cache across calls (03 §5.1, §5.13) |
 | `trackerkit-data/postgrest.mjs` | `js-postgrest.json`: the installed `@supabase/supabase-js` and `postgrest-js`, made as `services/supabase.js` makes the client and handed a fake fetch: the address and headers of every query `src/services/` makes and of drawn ones, and each read's requests, waits between retries and answer (03 §2.6, §5.4) |
+| `trackerkit-data/services-repo.mjs` | `js-services-repo.json`: `services/trackerService.js` over an agent that answers from a script, with the clock pinned: each loader's calls and answer over odd pages, loadAllTrackers with failing substrates and onError, the six singletons over each kind of answer and failure, the writers' calls and answers, and runs of mutateProject and toggleMilestone started at once (03 §2.8.1, §5.5) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -387,6 +388,18 @@ exports `build(name, { fail, times, seed })` for a comparison too large to
 commit (both suites read one from the folder
 `TRACKERKIT_POSTGREST_FIXTURES` names). It needs the root's `npm install`
 and nothing else; run the tool after a change to either package.
+
+`services-repo.mjs` imports `trackerService.js` as it is and hands each
+call an agent of the shape `oauth-client-backend.js#_buildAgent` gives
+one, answering from a script by method and collection, so the six reads
+`loadAllTrackers` makes at once take the same answers whichever way they
+interleave. The module stops if an answer is left unused or a call has
+none. A TID a writer draws is written as a name of its own: the clock goes
+on from every TID the process drew before. It exports
+`build({ load, atClock, fail, times, seed })` for a comparison too large to
+commit (`TrackerServiceTests` reads one from the folder
+`TRACKERKIT_SERVICES_REPO_FIXTURES` names). Run the tool after a change to
+`trackerService.js`, `tid.js` or `spaceUri.js`.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
