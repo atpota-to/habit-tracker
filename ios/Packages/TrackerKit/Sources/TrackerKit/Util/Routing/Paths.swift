@@ -27,15 +27,6 @@ public enum TrackerSettingsSection: String, Sendable, Hashable, Codable, CaseIte
     case details, input, goal, checkins, sharing, connection, health, more   // health: native only (25 §3.3)
 }
 
-// MOVE(2j2): owed to this enum, not moved from it. 00 §3.14 gives
-// `NewTrackerStep` a member
-//     public var formStep: FormStep? { FormStep(rawValue: rawValue) }
-// (nil for `.all`, the one page). `FormStep` is 05's
-// (Util/Forms/TrackerForm.swift, the unit that builds `TrackerForm`: 2j2,
-// which was 2j before the plan was cut again) and is not in the tree yet.
-// The unit that adds `FormStep` adds this member here, with a case in
-// PathsTests.routeNames.
-
 /// New tracker's steps, and the one page with every setting:
 /// `/trackers/new[/details|goal|who|all]` (utils/trackerForm.js#STEPS and
 /// ONE_PAGE).
@@ -52,6 +43,12 @@ public enum NewTrackerStep: String, Sendable, Hashable, Codable, CaseIterable {
     public init?(pathSegment: String) {
         guard let step = Self.allCases.first(where: { JSText.utf8Equal($0.pathSegment, pathSegment) }) else { return nil }
         self = step
+    }
+
+    /// The form's step this is (`TrackerForm`'s steps, 05 §3.4): nil for
+    /// `.all`, the one page (00 §3.14).
+    public var formStep: FormStep? {
+        FormStep(rawValue: rawValue)
     }
 }
 

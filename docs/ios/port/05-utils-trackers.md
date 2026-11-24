@@ -1625,9 +1625,9 @@ return { value: formatNum(today), unit: unitWord,
   summary: importPast ? `${todayWords} today, ${words(week)} in the last 7 days` : `${todayWords} today` }
 ```
 
-The unit is cut off the formatted words with an ASCII class (`[\d,.\s]`),
-so a locale with a non-ASCII group separator would leave it on (en-US/en-GB
-fine).
+The unit is cut off the formatted words with `[\d,.\s]`: ASCII digits,
+but JS `\s` is Unicode whitespace even without the `u` flag, so a group
+separator of U+00A0 or U+202F (fr-FR) is cut too (see Build corrections).
 
 #### 2.3.12 `goalLineFor(goal, shape = {})` (exact)
 
@@ -5528,7 +5528,7 @@ outputs.
 | `Util/Trackers/FolderMembers.swift` | `folders.js` | `FolderMembers` (`isChallengeUri`, `seedMembers`, `folderCandidates`, `shownMembers`, `outsideMembers`, `setMember`, `moveMember(_:from:to:isShown:)`) |
 | `Util/Trackers/PresetShape.swift` | `presetShape.js` | `PresetShape: String` enum + `PresetShapes.shape(of:)`, `shape(substrate:inputMethod:)` (the rule over the two strings it reads), `personaShape(_:lookup:)` |
 | `Util/Forms/TrackerDraft.swift` | `trackerDraft.js` | `TrackerDraft` (struct), `DraftConfig`, `PresetRow`, `RatingDraft`, `MilestoneRow`, `DraftOption`, `DraftOptionGroup`, `Drafts` (every function), `DraftLimits` (the constants) |
-| `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `VisibilityChoice`, `Locks`, `CheckinMembership` |
+| `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `StepDef`, `RemovedParts`, `DraftShape`, `PreviewModel` (`Card`, `Row`, `Tile`), `AutoPreviewTile`, `VisibilityChoice`, `Locks`, `ColumnKeys` |
 | `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export, and `stableKey(_:absent:)`), `GoalMeasure` (with `GoalMeasure.Format`), `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
 | `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize(_:substrateHint:cal:locale:)`, `serialize(value:substrate:cal:locale:)`, `items`, `parse(_:cal:)`, `verdict(_:errors:)`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecConfig`, `SpecVerdict`; `CodeUnitPattern` (internal) |
 | `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
@@ -5723,29 +5723,33 @@ public enum DraftLimits {
 
 ```swift
 // Util/Forms/TrackerForm.swift
-public enum KindID: String, Sendable, CaseIterable {      // KINDS order, then AUTO_KIND
-    case yesno, count, amount, rating, time, notes, form, project, game, auto
+public enum KindID: String, Sendable, Hashable, Codable, CaseIterable {   // KINDS order, then AUTO_KIND, then the app's health (00 §3.14)
+    case yesno, count, amount, rating, time, notes, form, project, game, auto, health
 }
 public enum NoteStyle: String, Sendable, CaseIterable { case note, composer, choice }
 public enum FormStep: String, Sendable, CaseIterable { case kind, details, goal, who }   // STEPS; ONE_PAGE = "all"
 public struct Locks: Sendable, Hashable {                 // locksFor: exactly the keys of section 2.3.17
     public var count: Int
     public var inputMethod: Bool, scale: Bool, ratingRange: Bool, game: Bool
-    public var fieldKeys: Set<String>                     // stored column keys (roundFields for a game)
+    public var fieldKeys: ColumnKeys                      // stored column keys (roundFields for a game), by code unit
+}
+public struct ColumnKeys: Sendable, Hashable, ExpressibleByArrayLiteral {   // a JS Set of keys: by code unit
+    public private(set) var keys: [String]; public var isEmpty: Bool; public var count: Int
+    public init(_ keys: [String] = []); public func contains(_ key: String) -> Bool; public mutating func insert(_ key: String)
 }
 public enum TrackerForm {
     public static let kinds: [KindDef]; public static let autoKind: KindDef
-    public static func kind(byId: String) -> KindDef?
+    public static func kind(byId: String?) -> KindDef?; public static func kind(_ id: KindID?) -> KindDef?
     public static func kindOf(_ d: TrackerDraft) -> KindID?
-    public static func pickKind(_ d: TrackerDraft, _ id: KindID) -> TrackerDraft
+    public static func pickKind(_ d: TrackerDraft, _ id: KindID, newId: () -> String) -> TrackerDraft
     public static func setNoteStyle(_ d: TrackerDraft, _ m: InputMethod) -> TrackerDraft
     public static func inputWords(_ d: TrackerDraft) -> String
     public static func precisionOptions(current: Int = 0) -> [PrecisionOption]
     public static func setPrecision(_ d: TrackerDraft, _ scale: Int) -> TrackerDraft
     public static func rescaleGoal(_ g: Goal?, from: Int, to: Int) -> Goal?
     public static func createBlocker(_ d: TrackerDraft) -> String
-    public static func settingsBlocker(_ d: TrackerDraft, storedKeys: Set<String> = []) -> String
-    public static func removedParts(_ t: TrackerRef, _ d: TrackerDraft) -> RemovedParts
+    public static func settingsBlocker(_ d: TrackerDraft, storedKeys: ColumnKeys = []) -> String
+    public static func removedParts(_ t: TrackerRef?, _ d: TrackerDraft) -> RemovedParts
     public static func setColumns(_ d: TrackerDraft, _ rows: [FieldDraftRow]) -> TrackerDraft
     public static func setTotals(_ d: TrackerDraft, _ rows: [RollupDraftRow]) -> TrackerDraft
     public static func setPolarity(_ d: TrackerDraft, _ p: Polarity) -> TrackerDraft
@@ -5755,30 +5759,30 @@ public enum TrackerForm {
     public static func path(for step: String) -> String
     public static func stepBlocker(_ s: FormStep, _ d: TrackerDraft) -> String
     public static func reachableStep(_ s: FormStep, _ d: TrackerDraft) -> FormStep
-    public static func stepValue(_ s: FormStep, _ d: TrackerDraft, visibility: Visibility? = nil, space: String? = nil) -> String
+    public static func stepValue(_ s: FormStep, _ d: TrackerDraft, visibility: TrackerVisibility? = nil, space: String? = nil, locale: Locale) -> String
     public static func searchIdeas(_ q: String, _ presets: [OnboardingPreset], limit: Int = 6) -> [OnboardingPreset]
-    public static func draftFromIdea(_ p: OnboardingPreset?, now: Date = Date()) -> TrackerDraft?
-    public static func ideaWords(_ p: OnboardingPreset) -> String
+    public static func draftFromIdea(_ p: OnboardingPreset?, now: Date, newId: () -> String) -> TrackerDraft?
+    public static func ideaWords(_ p: OnboardingPreset?) -> String
     public static func shapeOf(_ d: TrackerDraft) -> DraftShape
     public static func questionFor(_ s: DraftShape) -> String
-    public static func previewModel(_ d: TrackerDraft, subtitle: String = "No goal yet") -> PreviewModel
-    public static func autoPreviewTile(_ f: PreviewFacts?, connection: ConnectionConfig?, unit: String = "", importPast: Bool = false) -> AutoPreviewTile?
+    public static func previewModel(_ d: TrackerDraft, subtitle: String = "No goal yet", locale: Locale) -> PreviewModel
+    public static func autoPreviewTile(_ f: PreviewFacts?, connection: ConnectionDraft?, unit: String = "", importPast: Bool = false, locale: Locale) -> AutoPreviewTile?
     public static func projectStepsWords(_ d: TrackerDraft) -> String
-    public static func goalLine(for g: Goal?, shape: DraftShape = .init()) -> String       // goalLineFor
+    public static func goalLine(for g: Goal?, shape: DraftShape = .init(), locale: Locale) -> String       // goalLineFor
     public static func defaultGoal(_ type: GoalType, shape: DraftShape = .init()) -> Goal?
     public static let visibility: [String: VisibilityChoice]                             // VISIBILITY: public, unlisted, space
     public static func checkinsWith(_ c: [CheckinDef], _ uri: String) -> [String]
     public static func membershipToggles(before: [String], after: [String]) -> [String]
     public static func checkinTitle(_ c: CheckinDef) -> String
-    public static func draftFromTracker(_ t: TrackerRef) -> TrackerDraft
+    public static func draftFromTracker(_ t: TrackerRef, cal: JSCalendar, newId: () -> String) -> TrackerDraft
     public static func keepRowIds(_ prev: TrackerDraft?, _ next: TrackerDraft) -> TrackerDraft   // 2.3.22 (new)
     public static func locks(for t: TrackerRef, count: Int = 0) -> Locks
     public static func sameValue(_ a: JSONValue?, _ b: JSONValue?) -> Bool
-    public static func settingsPatch(_ initial: TrackerDraft, _ d: TrackerDraft, _ t: TrackerRef, _ locks: Locks? = nil) -> RecordPatch
-    public static func previewTracker(_ t: TrackerRef, _ d: TrackerDraft, fields: RecordPatch = .init()) -> TrackerRef
-    public static func draftChanged(_ initial: TrackerDraft, _ d: TrackerDraft) -> Bool
+    public static func settingsPatch(_ initial: TrackerDraft, _ d: TrackerDraft, _ t: TrackerRef, _ locks: Locks? = nil, cal: JSCalendar, newId: () -> String) -> RecordPatch
+    public static func previewTracker(_ t: TrackerRef, _ d: TrackerDraft, fields: RecordPatch = .init(), newId: () -> String) -> TrackerRef
+    public static func draftChanged(_ initial: TrackerDraft, _ d: TrackerDraft, cal: JSCalendar, newId: () -> String) -> Bool
     public static func checkinWhen(_ c: CheckinDef, device: CheckinDevice = .init()) -> String
-    public static func mergeMilestones(stored: [Milestone], rows: [MilestoneRow]) -> [Milestone]
+    public static func mergeMilestones(stored: [Milestone] = [], rows: [MilestoneRow] = [], newId: () -> String) -> [Milestone]
 }
 ```
 
@@ -6077,7 +6081,7 @@ Every enum below has `String` raw values equal to the JS strings and
 
 | Enum | Cases (raw values) | Source |
 |---|---|---|
-| `KindID` | `yesno count amount rating time notes form project game auto` | `trackerForm.KINDS` + `AUTO_KIND` |
+| `KindID` | `yesno count amount rating time notes form project game auto health` (`health` is the app's own, 00 §3.14) | `trackerForm.KINDS` + `AUTO_KIND` |
 | `NoteStyle` | `note composer choice` | `NOTE_STYLES` |
 | `FormStep` | `kind details goal who` (+ `"all"` = `ONE_PAGE`, kept as a `String`) | `STEPS` |
 | `Polarity` | `good bad` | config.polarity |
@@ -6547,7 +6551,7 @@ current):
   `buildFields(d)` gives back `unit km`, `scale 1`, `presets[0].value 50`,
   the prompt.
 - `settingsPatch(d, d, run, locksFor(run, 3))` → `{}`; `draftChanged(d, d)` false.
-- `edited = { ...d, name: 'Morning run', prompt: '', config: { unit: 'mi', scale: 2 } }`:
+- `edited = { ...d, name: 'Morning run', prompt: '', config: { ...d.config, unit: 'mi', scale: 2 } }`:
   locked (3 entries) → `name 'Morning run'`, `unit 'mi'`, `prompt` present
   and `undefined` (removed), no `scale`; `draftChanged` true. Free (0
   entries) → `scale 2`, `presets[0].value 500`, no `goal`, no `visibility`.
@@ -8532,7 +8536,7 @@ what this spec recommends; none blocks starting the port.
     "logs itself" surface keys on `Connections.hasConnection`
     (`value.connection.collection` truthy): the glyph (`plug`), `OneTap`
     (nil), `refusalFor`, `mainAction`'s reason, the export's `auto`
-    column, `kindOf` → `auto`. If 20-healthkit stores the Health link as
+    column (not `kindOf`, which reads the draft's own `connection`, 2j2). If 20-healthkit stores the Health link as
     a `connection` with a pseudo-collection (`health.*`), all of that works
     unchanged but the web would try to `listRecords` it; if it is a
     separate field (`healthLink`), each of those functions needs one more
@@ -8838,4 +8842,14 @@ the Swift tests.
 - 2026-11-24, §2.11 (2i2): `laterWithLetGo` leaves out a key whose id or date is empty (`if (id && date)`); the section did not say.
 - 2026-11-24, §2.23 and §3.3 (2i2 fixer round 1, ExportData): a record in `exportDocument` is `{ substrate, uri, cid, rkey, space, value }`, as trackerService.js's loads, spaceService.js's and trackerStore.js's optimistic records hold it: `cid` on every record (`null` until a load gives one) and no `collection`. The port had written `collection` in every record and left a nil `cid` out, so no whole-account document matched the JS's bytes; the earlier 2i2 line above said the same wrongly and is corrected. The functions take `now: Date` with no default (00 C-31; §3.3's block had `= Date()`), and the three files have `@concurrent` `async` forms of the same names (00 §6.1 names export serialization), for Your data (13) and the export intent (21) to await.
 - 2026-11-24, §2.4 (2i2 fixer round 1, TrackerSettings): `rollupDetail` turns `*` and `/` into `×` and `÷` over the whole text once the names are in, a field's name's own included (`Speed (km/h)` reads `Speed (km÷h)`), as the section says; the port had turned only the expression's own. `goalMeasure` (and `goalPeriods` through it) reads a dataset goal's `key` and its fields' and rollups' keys as strings, as `GoalEngine` and `GoalText` do (00 C-52: no writer makes a keyless field): a goal whose key is none, `null` or a number binds nothing and measures no points, where the JS's `===` binds the first field or rollup whose key is the same.
-- 2026-11-24, §2.7.3, §3.1 and §6 Q19 (K2.10b, 00 C-8): the "logs itself" surfaces built so far read `Connections.logsItself` where the JS reads `hasConnection`, each with a trailing `healthDevice: HealthDeviceState?` that has no default and passes `healthDevice?.trackers[uri]`. `TrackerGlyph.name(for: TrackerRef?, kind:, healthDevice:)` wears the plug for a number tracker that logs itself, an Apple Health link that reads included (in the record, or kept only on this device); the `GlyphSubject` overload, for a draft or a challenge's setup, keeps its signature and reads the subject's own value (`Connections.logsItself(value:device: nil)`), since neither is in the device's state. `TrackerPage.askedIn(_:checkins:healthDevice:)` is `never` for such a tracker too, as the check-in queue never asks it (04 §3.11). A link that only saves changes neither. `TrackerGlyphTests.aTrackerAppleHealthFillsInWearsThePlug` and `TrackerPageTests.aTrackerAppleHealthFillsIn` hold them. `OneTap` and `AgentInstructions` were switched by 2i; `refusalFor`, `mainAction`'s reason, the export's `auto` column and `kindOf` are not built yet and take the same parameter when they are. `HealthPresets.candidates` keeps `hasConnection` (a connection and a Health link exclude each other, 20 §10).
+- 2026-11-24, §2.7.3, §3.1 and §6 Q19 (K2.10b, 00 C-8): the "logs itself" surfaces built so far read `Connections.logsItself` where the JS reads `hasConnection`, each with a trailing `healthDevice: HealthDeviceState?` that has no default and passes `healthDevice?.trackers[uri]`. `TrackerGlyph.name(for: TrackerRef?, kind:, healthDevice:)` wears the plug for a number tracker that logs itself, an Apple Health link that reads included (in the record, or kept only on this device); the `GlyphSubject` overload, for a draft or a challenge's setup, keeps its signature and reads the subject's own value (`Connections.logsItself(value:device: nil)`), since neither is in the device's state. `TrackerPage.askedIn(_:checkins:healthDevice:)` is `never` for such a tracker too, as the check-in queue never asks it (04 §3.11). A link that only saves changes neither. `TrackerGlyphTests.aTrackerAppleHealthFillsInWearsThePlug` and `TrackerPageTests.aTrackerAppleHealthFillsIn` hold them. `OneTap` and `AgentInstructions` were switched by 2i; `refusalFor`, `mainAction`'s reason and the export's `auto` column are not built yet and take the same parameter when they are (not `kindOf`: it reads the draft's own `connection`, 2j2). `HealthPresets.candidates` keeps `hasConnection` (a connection and a Health link exclude each other, 20 §10).
+- 2026-11-24, §3.1 and §3.3 (2j2, trackerForm): `TrackerForm` takes what it mints, reads and words, with no defaults (00 §3.8, C-31): `pickKind(_:_:newId:)` (a form's first column, a project's first step, a game's columns), `draftFromIdea(_:now:newId:)`, `draftFromTracker(_:cal:newId:)` (each column, total and quick pick; `cal` reads `targetDate`), `settingsPatch(_:_:_:_:cal:newId:)` and `draftChanged(_:_:cal:newId:)` (both builds at the epoch, as the JS's; `newId` names a quick pick with no id in each build), `previewTracker(_:_:fields:newId:)` and `mergeMilestones(stored:rows:newId:)` (a new step); `stepValue`, `previewModel`, `goalLine(for:shape:locale:)` and `autoPreviewTile` take `locale:`. `autoPreviewTile` takes the draft's `ConnectionDraft?`, `stepValue` a `TrackerVisibility?` (00 C-25), `removedParts` a `TrackerRef?`, `ideaWords` an `OnboardingPreset?`; `kind(byId:)` takes a `String?`, with `kind(_:)` over a `KindID?`. Added: `noteStyles`, `numberInputs`, `steps` (`StepDef`), `onePage`, `DraftShape` (every key; a hand-made one leaves the rest at its default), `PreviewModel.Card`/`Row`/`Tile` with `Kind` and `Chart` enums. `CheckinMembership` is not built: `checkinsWith` and `membershipToggles` answer id lists.
+- 2026-11-24, §2.3.9 (2j2, trackerForm): `shapeOf` and `ideaWords` read no clock and mint no id: the JS builds them at the real clock and mints a TID for a row with none, then reads neither. So a `DraftShape`'s connection has no `connectedAt`, and a quick pick or a step that had no id has `""` in the shape; `ideaWords` reads a `draftFromPreset` made at the epoch.
+- 2026-11-24, §1.3 and §2.3 (2j2, trackerForm, 00 C-8): no function of trackerForm.js calls `hasConnection` (a draft's own `connection` makes the `auto` kind), so nothing in `TrackerForm` takes the device's Health state.
+- 2026-11-24, §2.3.11 (2j2, trackerForm): `autoPreviewTile`'s `[\d,.\s]` is not an ASCII class: JS `\s` is Unicode whitespace without the `u` flag too, so U+00A0 and U+202F (a locale's group separators) are cut with the figure. The port uses `JSText.isWhitespace`.
+- 2026-11-24, §2.3.15 (2j2, trackerForm): `checkinWhen` reads a `random` check-in's window as `{ from, to }` only, as the JS reads it (`CheckinWindow(json:)` also takes `{ start, end }`, which the JS here does not); its count is the record's own, at least 1 but not held to 24 (`Math.trunc(Number(count) || 1)`: `30` reads "30 times"), not `CheckinSchedule.effectiveCount`. `checkinsWith` passes over a check-in with no id, where the JS lists `undefined`.
+- 2026-11-24, §3.3 and §4's enum table (2j2 fixer round 1, 00 §3.14): `KindID` is `Hashable, Codable` (it rides `FlowRoute.newTracker(step:kind:startIn:)`, which does not synthesize `Codable` without it) and gains `case health` after `auto` (00 §3.14's native-only routes, 25 §3.2: the *From Apple Health* card, `?kind=health`). The web has no such kind, so `TrackerForm` treats it as the JS treats an id it does not know: `kind(.health)` and `kind(byId: "health")` are nil (the card's words are `HealthWords.newTrackerCard`), `kindOf` never answers it, and `pickKind(d, .health, newId:)` is `d` (25 §3.2's seeding from `HealthMapping` belongs to N6.3b, marked `HOOK(N6.3b)`). `TrackerFormTests.theHealthKindIsWhatTheJSMakesOfAnIdItDoesNotKnow` and `aKindEncodesAsItsRawValue` hold them.
+- 2026-11-24, §6 Q19 and the K2.10b line above (2j2 fixer round 1, 00 C-8): `kindOf` is not a "logs itself" surface: it reads the draft's own `connection` (`pickKind(d, 'auto')` makes one that `hasConnection` reads as none), so it takes no Health state and is struck from both lists; the 2j2 line above (§1.3 and §2.3) already said so.
+- 2026-11-24, §5.3 Settings (2j2 fixer round 1): the `edited` draft spreads the config, `config: { ...d.config, unit: 'mi', scale: 2 }`, as check-tracker-form.mjs writes it; with the config replaced the JS removes `presets`, which contradicts the vector's own `presets[0].value 500`.
+- 2026-11-24, §5.3 Preview tile (2j2 fixer round 1): the cases that read `tileModel` and `rowReading` over `previewTracker` (`ring 5/8` over the Water entries, `rowReading` starting `'5 of 8 glasses'`, `goal: null` giving `bars`, a Strength with one row today giving `session` with one row; check-tracker-form's group "the preview tile and row (second review)") are ported with `BoardTiles` (unit 2k2) in `BoardTilesTests`, over `TrackerForm.previewTracker`; `TrackerFormTests` checks the tracker they read.
+- 2026-11-24, §2.3.16, §2.3.17 and §3.3 (2j2 fixer round 1): `Locks.fieldKeys` and `settingsBlocker`'s `storedKeys` are `ColumnKeys`, a JS `Set` of keys told apart by code unit, where §3.3 had `Set<String>` (which joins "é" and "e" + U+0301, so a row keyed one way with a blank label read as a stored column keyed the other way). A stored key that is not text is left out of `fieldKeys` (no row's key could match it). `draftFromTracker` reads the colour as `labelOf(v.color)` reads it: text as a colour, an object as a tracker (`.value.color`), anything else (`123456`, `["brick"]`) as none, where the port had read any value as text (`slate`); a stored `categories`, `vocabulary` or rating `labels` that is text spreads into its characters (`[...'abc']`), and one that is neither text nor a list reads as empty where the JS throws. Narrowed on purpose (TrackerForm.swift's header): a project step's stored link that is not text (`trackerUri: 5`) reads as none, so the step reads unlinked and not done and `buildFields` writes `done: false`, where the JS keeps the link (a row's link is a `String?`; no writer stores one).
