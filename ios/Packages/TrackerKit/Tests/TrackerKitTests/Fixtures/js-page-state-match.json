@@ -882,6 +882,33 @@
     },
     {
       "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"c","choice":"café"}]},{"index":1,"fields":[{"key":"c","choice":"café"}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"c","choice":"café"}]}]}},
+      "ops": [{"op":"edit","index":0,"round":{"fields":[{"key":"c","choice":"café"}]}},{"op":"add","round":{"fields":[{"key":"c","choice":"café"}]}}]
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"c","choice":"café"}]},{"index":1,"fields":[{"key":"c","choice":"café"}]}]}},
+      "index": 1,
+      "ok": true,
+      "toast": {"message":"Round 2 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"c","choice":"café"}]}]}},
+      "ops": [{"op":"add","round":{"fields":[{"key":"c","choice":"café"}]}}]
+    },
+    {
+      "g": 1,
+      "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"café","value":1}]},{"index":1,"fields":[{"key":"café","value":1}]}]}},
+      "index": 0,
+      "ok": true,
+      "toast": {"message":"Round 1 deleted","type":"info","ttl":6000,"action":"Undo"},
+      "now": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":0,"fields":[{"key":"café","value":1}]}]}},
+      "ops": [{"op":"edit","index":0,"round":{"fields":[{"key":"café","value":1}]}},{"op":"add","round":{"fields":[{"key":"café","value":1}]}}]
+    },
+    {
+      "g": 1,
       "before": {"rkey":"m1","value":{"trackerKind":"game","rounds":[{"index":2,"fields":[{"key":"pts","value":3}]},{"index":"0","fields":[{"key":"pts","value":1}]},{"fields":[{"key":"pts","value":9}]},{"index":1,"fields":[{"key":"pts","value":2}]}]}},
       "index": 2,
       "ok": true,
@@ -2311,6 +2338,243 @@
       "steps": [{"do":"advance","ms":2000},{"do":"start"},{"do":"undo","toast":3}],
       "after": [{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true,"rkey":"m2"}}],"busy":false,"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":false,"pushed":[],"dismissed":[],"calls":[]}],
       "toasts": []
+    }
+  ],
+  "parts": [
+    {
+      "steps": [{"part":"top","do":"add","hold":true},{"part":"foot","do":"end"},{"do":"release"}],
+      "after": [{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"part":"foot","do":"end","hold":true},{"part":"top","do":"add"},{"part":"foot","do":"add"},{"do":"release"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"part":"foot","do":"discard"},{"do":"reopen"},{"part":"sheet","do":"start"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"part":"foot","do":"discard"},{"do":"reopen"},{"part":"sheet","do":"drop"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"part":"foot","do":"discard"},{"part":"sheet","do":"drop"},{"part":"top","do":"start"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"part":"foot","do":"discard","hold":true},{"do":"reopen"},{"do":"release"},{"part":"foot","do":"start"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"part":"foot","do":"discard"},{"do":"reopen"},{"do":"advance","ms":6000},{"part":"sheet","do":"start"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"add","part":"top","hold":true},{"do":"drop","part":"top"},{"do":"reopen"},{"do":"reopen"},{"do":"undo","toast":3},{"do":"reopen"},{"do":"advance","ms":7000},{"do":"advance","ms":7000},{"do":"reopen"},{"do":"reopen"}],
+      "after": [{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"undo","toast":1},{"do":"release"},{"do":"end","part":"foot"},{"do":"start","part":"sheet"},{"do":"reopen"},{"do":"end","part":"top"},{"do":"drop","part":"foot"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":3,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":5,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1,2],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1,2],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500},{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"release"},{"do":"reopen"},{"do":"discard","part":"sheet"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"end","part":"top"},{"do":"drop","part":"top"},{"do":"start","part":"top","hold":true},{"do":"release"},{"do":"add","part":"foot","hold":true},{"do":"discard","part":"foot","hold":true},{"do":"undo","toast":3},{"do":"advance","ms":6000}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":2,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":5,"answer":{"ok":false}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"reopen"},{"do":"advance","ms":1000}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"reopen"},{"do":"reopen"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"add","part":"sheet"},{"do":"discard","part":"sheet"},{"do":"reopen"},{"do":"undo","toast":1},{"do":"end","part":"sheet"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["restoreEntry"]},{"answers":[{"step":4,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1,2],"dismissed":[],"calls":["endGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"},{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"add","part":"foot"},{"do":"release"},{"do":"advance","ms":6000},{"do":"reopen"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"reopen"},{"do":"undo","toast":1},{"do":"reopen"},{"do":"drop","part":"top"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"start","part":"top","hold":true},{"do":"reopen"},{"do":"undo","toast":3},{"do":"reopen"},{"do":"discard","part":"foot","hold":true},{"do":"end","part":"sheet"},{"do":"discard","part":"foot"},{"do":"end","part":"sheet"},{"do":"add","part":"top"}],
+      "after": [{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":5,"answer":{"ok":false}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":6,"answer":{"ok":false}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":7,"answer":{"ok":false}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":8,"answer":{"ok":false}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"undo","toast":2},{"do":"start","part":"top"},{"do":"reopen"},{"do":"undo","toast":3},{"do":"end","part":"sheet"},{"do":"start","part":"sheet","hold":true},{"do":"add","part":"top"},{"do":"reopen"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":4,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[1],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":6,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"end","part":"top","hold":true},{"do":"end","part":"foot"},{"do":"start","part":"sheet","hold":true}],
+      "after": [{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":{"top":true,"foot":false,"sheet":true},"pushed":[1],"dismissed":[],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500},{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"release"},{"do":"reopen"},{"do":"reopen"},{"do":"add","part":"top"},{"do":"end","part":"top"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":4,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"end","part":"sheet","hold":true},{"do":"release"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"undo","toast":3},{"do":"advance","ms":1000},{"do":"release"},{"do":"drop","part":"foot"},{"do":"release"},{"do":"discard","part":"foot"},{"do":"reopen"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":5,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"add","part":"foot"},{"do":"release"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"start","part":"sheet","hold":true},{"do":"undo","toast":1},{"do":"drop","part":"sheet"},{"do":"undo","toast":3},{"do":"release"},{"do":"undo","toast":2}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":0,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"discard","part":"sheet"},{"do":"release"},{"do":"release"},{"do":"drop","part":"top"},{"do":"drop","part":"sheet"},{"do":"end","part":"top"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":5,"answer":{"ok":false}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":["endGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"end","part":"sheet"},{"do":"undo","toast":3},{"do":"reopen"},{"do":"start","part":"sheet","hold":true},{"do":"release"},{"do":"undo","toast":2},{"do":"undo","toast":2},{"do":"advance","ms":5999},{"do":"add","part":"foot"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[1],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":3,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":8,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["addGameRound"]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"undo","toast":1},{"do":"undo","toast":2},{"do":"end","part":"foot"},{"do":"add","part":"top","hold":true}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["addGameRound"]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"undo","toast":2},{"do":"drop","part":"sheet"},{"do":"release"},{"do":"end","part":"foot"},{"do":"start","part":"top"},{"do":"drop","part":"top"},{"do":"undo","toast":2}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":4,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"drop","part":"sheet"},{"do":"undo","toast":3},{"do":"reopen"},{"do":"undo","toast":3},{"do":"release"},{"do":"add","part":"top"},{"do":"advance","ms":6000},{"do":"drop","part":"top"},{"do":"release"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":5,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"drop","part":"sheet"},{"do":"end","part":"top"},{"do":"discard","part":"sheet"},{"do":"advance","ms":5999},{"do":"start","part":"sheet","hold":true},{"do":"reopen"},{"do":"end","part":"foot"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1,2],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1,2],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[1,2],"dismissed":[2],"calls":["startGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1,2],"dismissed":[2],"calls":[]},{"answers":[{"step":6,"answer":{"ok":false}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1,2],"dismissed":[2],"calls":["endGameSession"]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500},{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"end","part":"top","hold":true},{"do":"release"},{"do":"add","part":"foot"},{"do":"add","part":"sheet"},{"do":"advance","ms":1000},{"do":"release"}],
+      "after": [{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":3,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"discard","part":"foot"},{"do":"release"},{"do":"add","part":"top","hold":true},{"do":"release"},{"do":"drop","part":"sheet"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"release"},{"do":"drop","part":"foot"},{"do":"reopen"},{"do":"drop","part":"foot"},{"do":"undo","toast":1},{"do":"add","part":"sheet","hold":true},{"do":"discard","part":"foot"},{"do":"release"},{"do":"release"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":6,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":true},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":5,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"reopen"},{"do":"undo","toast":3},{"do":"drop","part":"sheet"},{"do":"undo","toast":3},{"do":"undo","toast":3},{"do":"advance","ms":7000},{"do":"add","part":"top"},{"do":"reopen"},{"do":"discard","part":"sheet"},{"do":"undo","toast":3}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":6,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":8,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"reopen"},{"do":"end","part":"sheet"},{"do":"add","part":"sheet"},{"do":"release"},{"do":"end","part":"foot"},{"do":"advance","ms":6000},{"do":"release"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":4,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1,2],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1,2],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1,2],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500},{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"undo","toast":1},{"do":"reopen"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"end","part":"sheet"},{"do":"add","part":"sheet"},{"do":"release"},{"do":"drop","part":"top"},{"do":"add","part":"sheet"},{"do":"advance","ms":7000},{"do":"drop","part":"sheet"},{"do":"add","part":"sheet"},{"do":"start","part":"top"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":1,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":4,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[{"step":7,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":8,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"reopen"},{"do":"release"},{"do":"discard","part":"sheet"},{"do":"reopen"},{"do":"drop","part":"top"},{"do":"add","part":"sheet"},{"do":"undo","toast":2},{"do":"start","part":"foot","hold":true}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[{"step":5,"answer":{"ok":false}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":["addGameRound"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":[]},{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[1],"dismissed":[1],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"start","part":"top"},{"do":"drop","part":"foot"},{"do":"add","part":"top"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"drop","part":"top"},{"do":"advance","ms":1000}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"end","part":"foot"},{"do":"advance","ms":5999}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"start","part":"top"},{"do":"discard","part":"top","hold":true},{"do":"reopen"},{"do":"start","part":"sheet"}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":3,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"discard","part":"foot","hold":true},{"do":"advance","ms":2000},{"do":"end","part":"foot"},{"do":"release"},{"do":"drop","part":"sheet"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":0,"answer":{"ok":true}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[1],"dismissed":[1],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"advance","ms":6000},{"do":"start","part":"top","hold":true},{"do":"start","part":"foot"},{"do":"add","part":"foot"},{"do":"start","part":"sheet"},{"do":"release"},{"do":"discard","part":"top","hold":true},{"do":"reopen"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":2,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":3,"answer":{"ok":true}}],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[{"step":4,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[{"step":1,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":true,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
+    },
+    {
+      "steps": [{"do":"start","part":"foot"},{"do":"undo","toast":2},{"do":"undo","toast":3},{"do":"end","part":"foot","hold":true},{"do":"start","part":"sheet"},{"do":"add","part":"top","hold":true},{"do":"advance","ms":5999},{"do":"undo","toast":2},{"do":"undo","toast":3}],
+      "after": [{"answers":[{"step":0,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["endGameSession"]},{"answers":[{"step":4,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]},{"answers":[],"busy":{"top":true,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["addGameRound"]},{"answers":[],"busy":{"top":true,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":true,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":true,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": [{"message":"Match over","type":"success","ttl":3500}]
+    },
+    {
+      "steps": [{"do":"drop","part":"top"},{"do":"release"},{"do":"reopen"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]}],
+      "toasts": []
+    },
+    {
+      "steps": [{"do":"release"},{"do":"discard","part":"foot","hold":true},{"do":"end","part":"sheet"},{"do":"advance","ms":5999},{"do":"start","part":"top"}],
+      "after": [{"answers":[],"busy":{"top":false,"foot":false,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["deleteGameSession"]},{"answers":[{"step":2,"answer":{"ok":false}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["endGameSession"]},{"answers":[],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":[]},{"answers":[{"step":4,"answer":{"ok":true,"rkey":"m2"}}],"busy":{"top":false,"foot":true,"sheet":false},"pushed":[],"dismissed":[],"calls":["startGameSession"]}],
+      "toasts": [{"message":"Match discarded","type":"info","ttl":6000,"action":"Undo"}]
     }
   ]
 }

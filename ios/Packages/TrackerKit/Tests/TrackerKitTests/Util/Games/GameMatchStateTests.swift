@@ -2,12 +2,13 @@ import Foundation
 import Testing
 import TrackerKit
 
-/// 12 §8.4, §13: `GameMatchState`, the state and words of
-/// `hooks/useGameMatch.js` and `game/GameFoot.jsx`: one write at a time, the
-/// one held discard Undo per tracker, the toasts' words and the foot's,
-/// against the spec's words and what the web's own hook and foot did
-/// (`js-page-state-match.json`), the sequences replayed through the order
-/// of calls `GameMatchState.swift`'s header gives the view model.
+/// 12 §8.4, §13: `GameMatchState` and `GameDiscardHolds`, the state and
+/// words of `hooks/useGameMatch.js` and `game/GameFoot.jsx`: one write at a
+/// time in each part of the page, the one held discard Undo per tracker for
+/// the whole app, the toasts' words and the foot's, against the spec's words
+/// and what the web's own hook and foot did (`js-page-state-match.json`),
+/// the sequences replayed through the order of calls `GameMatchState.swift`'s
+/// header gives the view model.
 @Suite struct GameMatchStateTests {
     private typealias X = JSPageStateFixture
     private typealias F = JSAnalyticsFixture
@@ -45,32 +46,64 @@ import TrackerKit
         #expect(!state.busy && state.startWrite())
     }
 
+    /// The web's three parts (the top, the foot, MatchSheet) each call the
+    /// hook, so each has a `busy` of its own: a round held open at the top
+    /// does not refuse the foot's End (the `parts` rows hold the JS's run).
+    @Test func eachPartWritesOnItsOwn() {
+        var top = GameMatchState()
+        var foot = GameMatchState()
+        let roundStarts = top.startWrite()
+        let endStarts = foot.startWrite()
+        let secondEndStarts = foot.startWrite()
+        #expect(roundStarts && endStarts && !secondEndStarts)
+        #expect(top.busy && foot.busy)
+        foot.finishWrite()
+        #expect(top.busy && !foot.busy)
+    }
+
     // MARK: - The one held discard Undo per tracker
 
     @Test func oneDiscardUndoIsHeldPerTracker() {
-        var state = GameMatchState()
-        #expect(state.forgetDiscard(Self.uri) == nil)
-        state.holdDiscard(Self.uri, toast: 4)
-        state.holdDiscard("at://other", toast: 5)
-        #expect(state.forgetDiscard(Self.uri) == 4)
-        #expect(state.forgetDiscard(Self.uri) == nil)
-        #expect(state.forgetDiscard("at://other") == 5)
-        #expect(state.forgetDiscard(nil) == nil && state.forgetDiscard("") == nil)
+        var holds = GameDiscardHolds()
+        #expect(holds.forgetDiscard(Self.uri) == nil)
+        holds.holdDiscard(Self.uri, toast: 4)
+        holds.holdDiscard("at://other", toast: 5)
+        #expect(holds.forgetDiscard(Self.uri) == 4)
+        #expect(holds.forgetDiscard(Self.uri) == nil)
+        #expect(holds.forgetDiscard("at://other") == 5)
+        #expect(holds.forgetDiscard(nil) == nil && holds.forgetDiscard("") == nil)
     }
 
     @Test func undoAndTheTimerLetItGo() {
-        var state = GameMatchState()
-        state.holdDiscard(Self.uri, toast: 1)
-        state.discardUndone(Self.uri)
-        #expect(state.discardToasts.isEmpty)
+        var holds = GameDiscardHolds()
+        holds.holdDiscard(Self.uri, toast: 1)
+        holds.discardUndone(Self.uri)
+        #expect(holds.discardToasts.isEmpty)
         // A newer toast outlives the older one's timer.
-        state.holdDiscard(Self.uri, toast: 2)
-        state.holdDiscard(Self.uri, toast: 3)
-        state.discardExpired(Self.uri, toast: 2)
-        #expect(state.discardToasts == [Self.uri: 3])
-        state.discardExpired(Self.uri, toast: 3)
-        #expect(state.discardToasts.isEmpty)
-        #expect(GameMatchState.discardHold == .milliseconds(6000))
+        holds.holdDiscard(Self.uri, toast: 2)
+        holds.holdDiscard(Self.uri, toast: 3)
+        holds.discardExpired(Self.uri, toast: 2)
+        #expect(holds.discardToasts == [Self.uri: 3])
+        holds.discardExpired(Self.uri, toast: 3)
+        #expect(holds.discardToasts.isEmpty)
+        #expect(GameDiscardHolds.discardHold == .milliseconds(6000))
+    }
+
+    /// The hold is the hook module's, not a page's: a page opened again
+    /// (new parts, new `GameMatchState`s) still takes the Undo down when a
+    /// match starts there.
+    @Test func theHoldOutlivesThePage() {
+        var holds = GameDiscardHolds()
+        var foot = GameMatchState()
+        let discardStarts = foot.startWrite()
+        holds.holdDiscard(Self.uri, toast: 7)
+        foot.finishWrite()
+        // The page closes and opens again: its parts are new values.
+        var sheet = GameMatchState()
+        let startStarts = sheet.startWrite()
+        let dismissed = holds.forgetDiscard(Self.uri)
+        sheet.finishWrite()
+        #expect(discardStarts && startStarts && dismissed == 7)
     }
 
     // MARK: - The matches
@@ -174,7 +207,9 @@ import TrackerKit
             if let removed, toast != nil {
                 ops = .array(try X.entry(row["now"]).map { GameMatchState.restoreOps($0, removed: removed, index: index).map(Self.json) } ?? [])
             }
-            rows.check(ops, row["ops"] ?? .null, "ops \(row)")
+            // Byte for byte: a round written back in the other spelling (é,
+            // or e and U+0301) is another write to the JS.
+            rows.checkText(OrderedJSON(ops).stringify(), OrderedJSON(row["ops"] ?? .null).stringify(), "ops \(row)")
         }
         rows.report("useGameMatch.deleteRound")
         X.note("useGameMatch.deleteRound", rows)
@@ -210,7 +245,7 @@ import TrackerKit
                 let want = after[i]
                 let at = "sequence \(n) step \(i) \(step)"
                 rows.check(JSONValue.array(page.answers), want["answers"] ?? .null, at)
-                rows.check(page.state.busy, try F.bool(want["busy"]), at)
+                rows.check(page.busy("top"), try F.bool(want["busy"]), at)
                 rows.check(page.pushed, try F.list(want["pushed"]).map { try F.int($0) }, at)
                 rows.check(page.dismissed, try F.list(want["dismissed"]).map { try F.int($0) }, at)
                 rows.check(page.calls, try F.list(want["calls"]).map { try F.string($0) }, at)
@@ -224,6 +259,40 @@ import TrackerKit
         X.note("useGameMatch sequences", rows)
     }
 
+    /// The page's three parts, each with its own `GameMatchState`, and one
+    /// `GameDiscardHolds` for them all, through pages closed and opened again.
+    @Test func partsAsTheWeb() throws {
+        let fixture = try X.load("js-page-state-match")
+        let games = try F.list(fixture["games"]).map { try X.tracker($0) }
+        var rows = Mismatches()
+        var reopened = 0
+        for (n, seq) in try F.rows(fixture["parts"]).enumerated() {
+            var page = Page(tracker: games[1])
+            let after = try F.rows(seq["after"])
+            for (i, step) in try F.rows(seq["steps"]).enumerated() {
+                if step["do"] == "reopen" { reopened += 1 }
+                try page.run(step, at: i)
+                let want = after[i]
+                let at = "parts \(n) step \(i) \(step)"
+                rows.check(JSONValue.array(page.answers), want["answers"] ?? .null, at)
+                let busy = try F.object(want["busy"])
+                for part in Page.parts {
+                    rows.check(page.busy(part), try F.bool(busy[part]), "\(at) busy \(part)")
+                }
+                rows.check(page.pushed, try F.list(want["pushed"]).map { try F.int($0) }, at)
+                rows.check(page.dismissed, try F.list(want["dismissed"]).map { try F.int($0) }, at)
+                rows.check(page.calls, try F.list(want["calls"]).map { try F.string($0) }, at)
+                page.answers = []
+                page.calls = []
+            }
+            while !page.held.isEmpty { page.release() }
+            rows.check(page.toasts.map(X.line), try F.list(seq["toasts"]).map { X.line(try X.toast($0)) }, "parts \(n) toasts")
+        }
+        rows.report("useGameMatch in three parts")
+        X.note("useGameMatch in three parts", rows)
+        #expect(reopened > 10, "the parts rows have lost their reopened pages (\(reopened))")
+    }
+
     private static func json(_ op: RoundRestoreOp) -> JSONValue {
         switch op {
         case let .edit(index, round): ["op": "edit", "index": .int(index), "round": round.json]
@@ -231,15 +300,25 @@ import TrackerKit
         }
     }
 
-    // MARK: - A page, as GameMatchState.swift's header has the view model drive it
+    // MARK: - A page, as GameMatchState.swift's header has the view models drive it
 
-    /// One game tracker's page: its matches as a store stand-in holds them
-    /// (as the exporter's: a write to a match that is gone is refused), the
+    /// One game tracker's page: its parts, each a view model with its own
+    /// `GameMatchState` (a step with no `part` is the top's), the app's one
+    /// `GameDiscardHolds`, its matches as a store stand-in holds them (as
+    /// the exporter's: a write to a match that is gone is refused), the
     /// toasts pushed and dismissed, a clock for the discard timer, and the
-    /// writes held open until released.
+    /// writes held open until released. `reopen` closes the page and opens
+    /// it again: new parts, while a write still held finishes on the part
+    /// that made it.
     private struct Page {
+        static let parts = ["top", "foot", "sheet"]
+
         let tracker: TrackerRef
-        var state = GameMatchState()
+        /// Every part's value, the closed pages' too.
+        var states: [GameMatchState] = []
+        /// The open page's parts, by name, as places in `states`.
+        var open: [String: Int] = [:]
+        var holds = GameDiscardHolds()
         let live = GameMatchStateTests.match("m1", ["trackerKind": "game", "date": "2026-10-18", "createdAt": "2026-10-18T19:00:00.000Z", "rounds": []])
         var entries: [EntryRef]
         var nextToast = 1
@@ -251,7 +330,7 @@ import TrackerKit
         var now = 0
         var timers: [(at: Int, order: Int, toast: Int)] = []
         var timerCount = 0
-        var held: [Write] = []
+        var held: [(part: Int, write: Write)] = []
         var answers: [JSONValue] = []
         var calls: [String] = []
 
@@ -265,46 +344,62 @@ import TrackerKit
         init(tracker: TrackerRef) {
             self.tracker = tracker
             entries = [live]
+            reopen()
+        }
+
+        func busy(_ part: String) -> Bool {
+            open[part].map { states[$0].busy } ?? false
+        }
+
+        /// The page opened (again): a new value for each part.
+        private mutating func reopen() {
+            for part in Self.parts {
+                open[part] = states.count
+                states.append(GameMatchState())
+            }
         }
 
         mutating func run(_ step: JSONObject, at place: Int) throws {
             let hold = step["hold"] == .bool(true)
+            let part = open[step["part"]?.stringValue ?? "top"] ?? 0
             switch try JSAnalyticsFixture.string(step["do"]) {
             case "start":
-                guard state.startWrite() else { return refuse(place) }
-                if let id = state.forgetDiscard(tracker.uri) { dismissed.append(id) }
+                guard states[part].startWrite() else { return refuse(place) }
+                if let id = holds.forgetDiscard(tracker.uri) { dismissed.append(id) }
                 calls.append("startGameSession")
-                write(.start(step: place), hold: hold)
+                write(.start(step: place), part: part, hold: hold)
             case "add":
-                guard state.startWrite() else { return refuse(place) }
+                guard states[part].startWrite() else { return refuse(place) }
                 calls.append("addGameRound")
-                write(.add(step: place, ok: there), hold: hold)
+                write(.add(step: place, ok: there), part: part, hold: hold)
             case "end":
-                guard state.startWrite() else { return refuse(place) }
+                guard states[part].startWrite() else { return refuse(place) }
                 calls.append("endGameSession")
-                write(.end(step: place, ok: there), hold: hold)
+                write(.end(step: place, ok: there), part: part, hold: hold)
             case "discard":
-                guard state.startWrite() else { return refuse(place) }
+                guard states[part].startWrite() else { return refuse(place) }
                 let session = step["gone"] == .bool(true) ? GameMatchStateTests.match("gone", [:]) : live
                 guard let kept = GameMatchState.current(entries, session) else {
-                    state.finishWrite()
+                    states[part].finishWrite()
                     return answers.append(["step": .int(place), "answer": ["ok": false]])
                 }
                 calls.append("deleteGameSession")
                 entries.removeAll { $0.rkey == kept.rkey }
-                write(.discard(step: place, kept: kept), hold: hold)
+                write(.discard(step: place, kept: kept), part: part, hold: hold)
             case "drop":
-                if let id = state.forgetDiscard(tracker.uri) { dismissed.append(id) }
+                if let id = holds.forgetDiscard(tracker.uri) { dismissed.append(id) }
             case "undo":
                 let id = try JSAnalyticsFixture.int(step["toast"])
                 guard let kept = discarded[id], pushed.contains(id), !dismissed.contains(id) else { return }
-                state.discardUndone(tracker.uri)
+                holds.discardUndone(tracker.uri)
                 calls.append("restoreEntry")
                 entries = [kept]
             case "release":
                 release()
             case "advance":
                 advance(try JSAnalyticsFixture.int(step["ms"]))
+            case "reopen":
+                reopen()
             default:
                 Issue.record("a step \(step)")
             }
@@ -318,17 +413,18 @@ import TrackerKit
             answers.append(["step": .int(place), "answer": ["ok": false]])
         }
 
-        private mutating func write(_ w: Write, hold: Bool) {
-            if hold { held.append(w) } else { finish(w) }
+        private mutating func write(_ w: Write, part: Int, hold: Bool) {
+            if hold { held.append((part, w)) } else { finish(w, part: part) }
         }
 
         mutating func release() {
             guard !held.isEmpty else { return }
-            finish(held.removeFirst())
+            let next = held.removeFirst()
+            finish(next.write, part: next.part)
         }
 
         /// The write has answered: what the hook does after its `await`.
-        private mutating func finish(_ w: Write) {
+        private mutating func finish(_ w: Write, part: Int) {
             switch w {
             case let .start(step):
                 answers.append(["step": .int(step), "answer": ["ok": true, "rkey": "m2"]])
@@ -338,15 +434,15 @@ import TrackerKit
                 if ok { push(GameMatchState.endWords(tracker, GameMatchState.current(entries, live), locale: JSPageStateFixture.enUS)) }
                 answers.append(["step": .int(step), "answer": ["ok": .bool(ok)]])
             case let .discard(step, kept):
-                if let id = state.forgetDiscard(tracker.uri) { dismissed.append(id) }
+                if let id = holds.forgetDiscard(tracker.uri) { dismissed.append(id) }
                 let id = push(GameMatchState.discardedWords)
                 discarded[id] = kept
-                state.holdDiscard(tracker.uri, toast: id)
+                holds.holdDiscard(tracker.uri, toast: id)
                 timerCount += 1
                 timers.append((now + 6000, timerCount, id))
                 answers.append(["step": .int(step), "answer": ["ok": true]])
             }
-            state.finishWrite()
+            states[part].finishWrite()
         }
 
         @discardableResult
@@ -363,7 +459,7 @@ import TrackerKit
             while let due = timers.filter({ $0.at <= until }).min(by: { ($0.at, $0.order) < ($1.at, $1.order) }) {
                 timers.removeAll { $0.order == due.order }
                 now = due.at
-                state.discardExpired(tracker.uri, toast: due.toast)
+                holds.discardExpired(tracker.uri, toast: due.toast)
             }
             now = until
         }

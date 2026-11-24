@@ -1,16 +1,21 @@
 // The clock's toast words (12 §1.4, §13): what `hooks/useTrackerClock.js`'s
 // `stopClockWithToast` and `startClockWithToast` say once the store's clock
-// has stopped or started, and what `hooks/useArmedClock.js`'s `stop` says.
-// The app's `ClockActions` makes the store calls and pushes these.
+// has stopped or started, and what `hooks/useArmedClock.js`'s `stop` says;
+// and the hook's one choice, `lastCategoryFor`, the category a start takes
+// when none is given. The app's `ClockActions` makes the store calls and
+// pushes the words.
 //
-// Only the words are here (00 §4.1, 12's cross-spec note): how long the clock
-// ran is `Clocks.elapsedSeconds` (04's `ClockMemory.swift`), and the figure
-// is `DurationText.formatDurationPadded`, so each function takes the whole
-// seconds the clock ran, as the JS takes `elapsedSeconds(startedAt)`.
+// Only the words and that choice are here (00 §4.1, 12's cross-spec note):
+// how long the clock ran is `Clocks.elapsedSeconds` (04's
+// `ClockMemory.swift`), and the figure is `DurationText.formatDurationPadded`,
+// so each function takes the whole seconds the clock ran, as the JS takes
+// `elapsedSeconds(startedAt)`.
 //
 // A name is a tracker's `name` as the record holds it, nil when the tracker
 // is not in the store (or names none). It is printed as it is, not trimmed:
 // the JS's `name || fallback` takes any text but `""`.
+//
+// `ToastWords` is declared here for every 12 §13 value that toasts (00 §4.1).
 
 /// A toast as words: what `ToastCenter.push` is handed (00 §3.12), less the
 /// closure of its button, which the caller makes.
@@ -52,6 +57,36 @@ public enum ClockWords {
     /// control start (C-27); no screen uses it.
     public static func armedStopped(seconds: Int) -> ToastWords {
         ToastWords("Logged \(figure(seconds))", .info, ttl: .milliseconds(2500))
+    }
+
+    /// `lastCategoryFor(tracker)`: the category a start with none given
+    /// takes (`ClockActions.start`, and `TimeTracking.startCategory`'s
+    /// `last` in the time tracker's foot): the latest session's that the
+    /// tracker still lists, else nil. `entries` are the store's entries for
+    /// the tracker in the store's order (`entriesFor(uri)`), walked from the
+    /// end, not sorted by time.
+    ///
+    /// As the JS: a `categories` that is empty, falsy or no list and no
+    /// string is none; a category is found by code unit (`includes`), so
+    /// `é` and `e` + U+0301 are two; a `categories` that is a string is
+    /// searched as text (`"Fiction"` holds `Fic`). A choice that is no
+    /// string, or `""`, is passed over; the JS would answer a number that
+    /// a list holds, which no record this app writes has.
+    public static func lastCategoryFor(_ t: TrackerRef?, entries: [EntryRef]) -> String? {
+        guard let t else { return nil }
+        let listed: (String) -> Bool
+        switch t.value["categories"] {
+        case .array(let cats) where !cats.isEmpty:
+            listed = { c in cats.contains { $0.stringValue.map { JSText.utf8Equal($0, c) } ?? false } }
+        case .string(let text) where !text.isEmpty:
+            listed = { c in JSText.includes(text, c) }
+        default:
+            return nil
+        }
+        for entry in entries.reversed() {
+            if let c = entry.value["choice"]?.stringValue, !c.isEmpty, listed(c) { return c }
+        }
+        return nil
     }
 
     /// `formatDurationPadded(secs)`.

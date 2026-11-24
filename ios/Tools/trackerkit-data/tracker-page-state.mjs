@@ -7,7 +7,9 @@
 //                               toasted (`end`), a deleted round's toast and its Undo's writes
 //                               (`rounds`), the foot's words over a tracker's matches (`foot`), and
 //                               sequences of writes and discards with their answers, the toasts pushed
-//                               and dismissed, and time moved by hand (`sequences`)
+//                               and dismissed, and time moved by hand (`sequences`); and the same on a
+//                               page of three parts that each call the hook, closed and opened again
+//                               (`parts`)
 //   js-page-state-cricket.json  hooks/useCricketTurn.js inside game/Scorecard.jsx#CricketBoard: turns
 //                               pressed, cleared, scored (answered `{ ok: false }` or not), thrown by
 //                               either side, while writes run and as the match changes, with every word
@@ -18,7 +20,8 @@
 //                               back, its photos fewer, with what the sheet shows after each step
 //   js-page-state-clock.json    hooks/useTrackerClock.js's stopClockWithToast and startClockWithToast,
 //                               and hooks/useArmedClock.js's stop: what each toasts, over clocks of every
-//                               length and trackers of every name
+//                               length and trackers of every name; and its lastCategoryFor over a
+//                               tracker's categories and its sessions' (`lastCategory`)
 //
 // The hooks and parts are bundled (esbuild) as they are, with a small React
 // that re-renders on every state change and runs effects in order (as
@@ -234,7 +237,7 @@ const STUBS = {
 const ENTRY = `
 export { useGameMatch } from './src/hooks/useGameMatch.js'
 export { useCricketTurn } from './src/hooks/useCricketTurn.js'
-export { startClockWithToast, stopClockWithToast } from './src/hooks/useTrackerClock.js'
+export { lastCategoryFor, startClockWithToast, stopClockWithToast } from './src/hooks/useTrackerClock.js'
 export { useArmedClock } from './src/hooks/useArmedClock.js'
 export { CricketBoard } from './src/screens/tracker/game/Scorecard.jsx'
 export { default as GameFoot } from './src/screens/tracker/game/GameFoot.jsx'
@@ -508,6 +511,12 @@ async function roundRows(H, r, times) {
     { g: 1, rounds: [{ index: 0, fields: [{ key: 'pts', value: 1 }] }], index: 0, ok: false, at: 'after' },
     { g: 1, rounds: [{ index: 0, fields: [{ key: 'pts', value: 1 }] }], index: 3, ok: true, at: 'after' },
     { g: 1, rounds: [{ index: 0, fields: [{ key: 'pts', value: 1 }] }], index: -1, ok: true, at: 'after' },
+    // A neighbour that spells a cell the other way (é, or e and U+0301), in
+    // a choice and in a key: the JS compares the rounds' texts, so Undo
+    // writes it again in its own spelling.
+    { g: 1, rounds: [{ index: 0, fields: [{ key: 'c', choice: 'café' }] }, { index: 1, fields: [{ key: 'c', choice: 'café' }] }], index: 0, ok: true, at: 'after' },
+    { g: 1, rounds: [{ index: 0, fields: [{ key: 'c', choice: 'café' }] }, { index: 1, fields: [{ key: 'c', choice: 'café' }] }], index: 1, ok: true, at: 'after' },
+    { g: 1, rounds: [{ index: 0, fields: [{ key: 'café', value: 1 }] }, { index: 1, fields: [{ key: 'café', value: 1 }] }], index: 0, ok: true, at: 'after' },
     // Rounds stored out of order, by text, with none; one that is no object.
     { g: 1, rounds: [{ index: 2, fields: [{ key: 'pts', value: 3 }] }, { index: '0', fields: [{ key: 'pts', value: 1 }] }, { fields: [{ key: 'pts', value: 9 }] }, { index: 1, fields: [{ key: 'pts', value: 2 }] }], index: 2, ok: true, at: 'after' },
     { g: 1, rounds: [5, { index: 1, fields: [{ key: 'pts', value: 2 }] }], index: 0, ok: true, at: 'after' },
@@ -683,6 +692,113 @@ async function sequenceRows(H, r, times, fail) {
         await settle()
         h.result.dropDiscardUndo()
         h.unmount()
+        return { steps: seq, after: rows, toasts: w.toasts.map(toast) }
+      }),
+    )
+  }
+  return out
+}
+
+// The same steps on a page whose three parts each call useGameMatch, as
+// GameParts (the top: the scorecard, the rounds, the Cricket board),
+// GameFoot and MatchSheet do: a step's `part` names the one that acts
+// (`top`, `foot`, `sheet`). A fourth step, `reopen`, closes the page (all
+// three unmount; a write still held runs on) and opens it again. Each hook
+// keeps its own `busy`; the discard toasts are the module's, one map for the
+// app. After a step, `busy` is each open part's.
+async function partRows(H, r, times, fail) {
+  const PARTS = ['top', 'foot', 'sheet']
+  const awkward = [
+    // A round held open at the top: the foot's End is a write of its own, answered and toasted.
+    [{ part: 'top', do: 'add', hold: true }, { part: 'foot', do: 'end' }, { do: 'release' }],
+    // The foot's End held open: the top still adds; the foot's own next write is refused.
+    [{ part: 'foot', do: 'end', hold: true }, { part: 'top', do: 'add' }, { part: 'foot', do: 'add' }, { do: 'release' }],
+    // A discard, the page opened again, a start there: it takes the old Undo down.
+    [{ part: 'foot', do: 'discard' }, { do: 'reopen' }, { part: 'sheet', do: 'start' }],
+    [{ part: 'foot', do: 'discard' }, { do: 'reopen' }, { part: 'sheet', do: 'drop' }],
+    // The sheet's drop takes down the foot's discard Undo; the top's start then has none to take.
+    [{ part: 'foot', do: 'discard' }, { part: 'sheet', do: 'drop' }, { part: 'top', do: 'start' }],
+    // A discard held open while the page closes: it toasts and holds once released, and the new page's start takes that down.
+    [{ part: 'foot', do: 'discard', hold: true }, { do: 'reopen' }, { do: 'release' }, { part: 'foot', do: 'start' }],
+    // Discard, reopen, the hold runs out, start: nothing to take down.
+    [{ part: 'foot', do: 'discard' }, { do: 'reopen' }, { do: 'advance', ms: 6000 }, { part: 'sheet', do: 'start' }],
+  ]
+  const steps = ['start', 'add', 'end', 'discard', 'drop', 'undo', 'release', 'advance', 'reopen']
+  const seqs = awkward.map((s) => s)
+  for (let i = 0; i < 40 * times; i++) {
+    seqs.push(Array.from({ length: r.int(2, 10) }, () => {
+      const d = r.pick(steps)
+      const step = { do: d }
+      if (['start', 'add', 'end', 'discard', 'drop'].includes(d)) step.part = r.pick(PARTS)
+      if (['start', 'add', 'end', 'discard'].includes(d) && r.chance(0.35)) step.hold = true
+      if (d === 'discard' && r.chance(0.1)) step.gone = true
+      if (d === 'undo') step.toast = r.int(1, 3)
+      if (d === 'advance') step.ms = r.pick([1000, 2000, 5999, 6000, 7000])
+      return step
+    }))
+  }
+  const out = []
+  for (const seq of seqs) {
+    out.push(
+      await byHand(async (clock) => {
+        const w = world()
+        const tracker = trackerOf(GAMES[1])
+        const live = { rkey: 'm1', value: { trackerKind: 'game', date: '2026-10-18', createdAt: '2026-10-18T19:00:00.000Z', rounds: [] } }
+        w.state.entriesByTracker[tracker.uri] = [live]
+        w.answers.deleteGameSession = () => {
+          w.state.entriesByTracker[tracker.uri] = []
+        }
+        w.answers.restoreEntry = (_, e) => {
+          w.state.entriesByTracker[tracker.uri] = [e]
+        }
+        const there = (s) => (w.state.entriesByTracker[tracker.uri] || []).some((e) => e.rkey === s?.rkey)
+        w.answers.startGameSession = () => ({ ok: true, rkey: 'm2' })
+        w.answers.addGameRound = (_, s) => ({ ok: there(s) })
+        w.answers.endGameSession = (_, s) => ({ ok: there(s) })
+        const open = () =>
+          Object.fromEntries(
+            PARTS.map((p) => {
+              const h = H.renderHook(() => H.useGameMatch(tracker))
+              h.render()
+              return [p, h]
+            }),
+          )
+        let page = open()
+        const answers = []
+        const rows = []
+        for (const [place, step] of seq.entries()) {
+          w.hold = !!step.hold
+          const m = step.part ? page[step.part].result : null
+          const call = (p) => p.then((a) => answers.push({ step: place, answer: a ?? null }))
+          if (step.do === 'start') call(m.start(''))
+          else if (step.do === 'add') call(m.addRound(live, { fields: [] }))
+          else if (step.do === 'end') call(m.end(live, undefined))
+          else if (step.do === 'discard') call(m.discard(step.gone ? { rkey: 'gone', value: {} } : live))
+          else if (step.do === 'drop') m.dropDiscardUndo()
+          else if (step.do === 'undo') {
+            const t = w.toasts.find((x) => x.id === step.toast && !w.dismissed.includes(x.id))
+            if (t?.action) await t.action.onAction()
+          } else if (step.do === 'release') w.held.shift()?.()
+          else if (step.do === 'advance') clock.advance(step.ms)
+          else if (step.do === 'reopen') {
+            for (const h of Object.values(page)) h.unmount()
+            page = open()
+          } else fail(`a step ${step.do}`)
+          w.hold = false
+          await settle()
+          rows.push({
+            answers: answers.splice(0),
+            busy: Object.fromEntries(PARTS.map((p) => [p, page[p].result.busy])),
+            pushed: w.toasts.map((t) => t.id),
+            dismissed: [...w.dismissed],
+            calls: w.calls.map((c) => c[0]),
+          })
+          w.calls = []
+        }
+        while (w.held.length) w.held.shift()()
+        await settle()
+        page.top.result.dropDiscardUndo()
+        for (const h of Object.values(page)) h.unmount()
         return { steps: seq, after: rows, toasts: w.toasts.map(toast) }
       }),
     )
@@ -1005,6 +1121,70 @@ async function clockRows(H, r, times) {
   return { now: new Date(NOW).toISOString(), stop, start, armed }
 }
 
+// hooks/useTrackerClock.js#lastCategoryFor(tracker), the category a start
+// with none given takes, over the store's entries for the tracker in the
+// store's order: `categories` as the record holds it (left out, a list, a
+// name in it twice or spelled the other way, a string, a falsy or other
+// value) and each entry's `choice` (left out, null, "", a category, one no
+// longer listed; a number or true beside a list). Never a number beside a
+// string, whose text the JS would search for the number's: the answer is
+// always a string or null (the exporter stops otherwise).
+async function lastCategoryRows(H, r, times, fail) {
+  const NFC = 'caf\u00e9'
+  const NFD = 'cafe\u0301'
+  const awkward = [
+    { categories: undefined, choices: ['Fiction'] },
+    { categories: [], choices: ['Fiction'] },
+    { categories: ['Fiction', 'Papers'], choices: [] },
+    // The last session's category wins.
+    { categories: ['Fiction', 'Papers'], choices: ['Fiction', 'Papers'] },
+    // One no longer listed is passed over for an earlier one; nothing listed is none.
+    { categories: ['Fiction', 'Papers'], choices: ['Papers', 'Poetry'] },
+    { categories: ['Fiction'], choices: ['Poetry', null, '', undefined] },
+    // The store's order, not the sessions' times.
+    { categories: ['Fiction', 'Papers'], choices: ['Papers', 'Fiction'], startedAt: ['2026-10-18T10:00:00.000Z', '2026-10-17T10:00:00.000Z'] },
+    // Spelled the other way: another category to the JS.
+    { categories: [NFC], choices: [NFD] },
+    { categories: [NFC, NFD], choices: [NFD] },
+    // What is no category is passed over.
+    { categories: ['Fiction', 'Papers'], choices: ['Papers', 5, true] },
+    // A string where the list goes: the JS searches its text.
+    { categories: 'Fiction, Papers', choices: ['Fic'] },
+    { categories: 'Fiction', choices: ['Papers'] },
+    { categories: '', choices: ['Fiction'] },
+    { categories: 5, choices: ['Fiction'] },
+    { categories: true, choices: ['Fiction'] },
+    { categories: { 0: 'Fiction' }, choices: ['Fiction'] },
+    { categories: null, choices: ['Fiction'] },
+  ]
+  const NAMES = ['Fiction', 'Papers', 'Poetry', 'Run', NFC, NFD, '']
+  const cases = [...awkward]
+  for (let i = 0; i < 60 * times; i++) {
+    const text = r.chance(0.1)
+    const categories = text ? r.pick(['Fiction, Papers', 'Run', NFC, 'Poetry and Papers']) : r.chance(0.08) ? r.pick([undefined, null, 0, {}]) : Array.from({ length: r.int(0, 3) }, () => r.pick(NAMES))
+    const pool = text ? [...NAMES, null, undefined, 'Fic', 'ers'] : [...NAMES, ...NAMES, null, undefined, 5, true]
+    cases.push({ categories, choices: Array.from({ length: r.int(0, 5) }, () => r.pick(pool)) })
+  }
+  const rows = []
+  for (const c of cases) {
+    const w = world()
+    const value = { name: 'Reading' }
+    if (c.categories !== undefined) value.categories = c.categories
+    const tracker = { uri: `at://${DID}/${NS}.time/t1`, rkey: 't1', substrate: 'time', value }
+    const entries = c.choices.map((choice, i) => {
+      const v = { trackerKind: 'time', tracker: tracker.uri, value: 60 }
+      if (choice !== undefined) v.choice = choice
+      if (c.startedAt) v.startedAt = c.startedAt[i]
+      return { rkey: `e${i}`, value: v }
+    })
+    w.state.entriesByTracker[tracker.uri] = entries
+    const answer = H.lastCategoryFor(tracker)
+    if (answer !== null && typeof answer !== 'string') fail(`lastCategoryFor answered ${JSON.stringify(answer)}`)
+    rows.push({ categories: c.categories, entries, answer })
+  }
+  return rows
+}
+
 /* ---- the outputs ------------------------------------------------------------------------ */
 
 async function make(name, { fail, times, seed }) {
@@ -1017,11 +1197,12 @@ async function make(name, { fail, times, seed }) {
       rounds: await roundRows(H, r, times),
       foot: await footRows(H, r, times),
       sequences: await sequenceRows(H, r, times, fail),
+      parts: await partRows(H, r, times, fail),
     }
   }
   if (name === 'js-page-state-cricket') return { game: GAMES[0], boards: await boardRows(H, r, times), turns: await turnRows(H, r, times) }
   if (name === 'js-page-state-photo') return { sequences: await photoRows(H, r, times) }
-  if (name === 'js-page-state-clock') return clockRows(H, r, times)
+  if (name === 'js-page-state-clock') return { ...(await clockRows(H, r, times)), lastCategory: await lastCategoryRows(H, r, times, fail) }
   return fail(`no output ${name}`)
 }
 

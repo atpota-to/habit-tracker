@@ -281,7 +281,8 @@ A deep link to `/trackers/board?board=<rkey>` sets `view = .board`,
     {name} is running now.` (success, 3.5 s); `{name}` falls back to `This
     tracker`.
   - with no `category`, a start uses `lastCategoryFor(tracker)` (the last
-    session's category if the tracker still has it).
+    session's category if the tracker still has it;
+    `ClockWords.lastCategoryFor(_:entries:)` over the store's entries for it).
   - `useArmedClock` (the legacy Record transport: running → last used on
     this device → the only time tracker) is **not used by any screen in
     this slice** today; its pure choice is 04's `Clocks.armedClockTracker`
@@ -1877,7 +1878,14 @@ correction: keeps the end and the day, never shares).
 
 `GameMatchModel` (port of `useGameMatch`): serialises writes (`busy`; a
 second write while one runs returns `{ok: false}`); holds one discard Undo
-per tracker (dropped when a match starts or the start sheet opens).
+per tracker (dropped when a match starts or the start sheet opens). The
+web calls the hook three times, in the top (`GameParts`: the scorecard, the
+rounds, the Cricket board), the foot and `MatchSheet`, so there is one view
+model per part, not per screen, each with its own `busy` (a
+`GameMatchState`): a round saving at the top does not refuse an End in the
+foot. The discard Undo is the hook module's one map, so the app keeps one
+`GameDiscardHolds` for as long as it runs (a `@MainActor static var` of
+`GameMatchViewModel`), and a page opened again still drops it.
 
 ### 8.5 Dataset (`TrackerBody.jsx#DatasetParts`; `utils/dataset.js`)
 
@@ -3197,8 +3205,9 @@ reducers; the app-target view models only bind them to the store):
   450 ms debounce and stale-answer dropping; the reads injected).
 - `ProjectStepsEditor` (the draft step edits with Undo positions) and
   `CategoryListEditor` (rows with stable ids, issues, Undo).
-- `GameMatchState` (busy serialisation, the one held discard Undo per
-  tracker, the end toast words) and `CricketTurn`.
+- `GameMatchState` (one part's busy serialisation, §8.4; the end toast
+  words), `GameDiscardHolds` (the one held discard Undo per tracker, one
+  for the app) and `CricketTurn`.
 - `PhotoViewerState` (index, step, the announcement words).
 
 ### 13.1 Screen-file constants and helpers (exported by the scoped JSX, not by `utils/`)
@@ -3413,7 +3422,9 @@ leak refusals) and `src/ui/tokens.css`.
   (`ClockMemory`, `Clocks`), not this file's `Time/Clock.swift` +
   `LastClockStore`.
 - `ClockWords`: 11 uses it for the duration/elapsed formatters; §13 here
-  uses `ClockWords.stopped/startedOver` for the clock toast words.
+  uses `ClockWords.stopped/startedOver/armedStopped` for the clock toast
+  words (as `ToastWords`, which every §13 value that toasts returns) and
+  `ClockWords.lastCategoryFor`.
 - Toast API: this file writes `ToastCenter.push(message, tone:, ttl:
   seconds, action:)`; 11 writes `push(message, type:, ttl:…)`; 02 writes
   `push(_:_: ToastKind, ttl: Duration?…)`; 10 makes `ToastCenter` app-side
@@ -3655,3 +3666,5 @@ those specs finished, and are used as such.
 - 2026-11-23, §10.5.3 (unit 2b fixer round 1): "while it doesn't parse (`RollupParser.isValid`)" named a type TrackerKit does not have. The rollup parser is `Rollup.parse(_:fieldKeys:)` in `Util/Analytics/Rollup.swift` (04 §3.4), which throws a `RollupParseError` for an expression that does not parse.
 - 2026-11-24, §1.4 and §13's Time row (unit 2t): `useArmedClock` was to be ported as a TrackerKit `ArmedClock`; 00 C-27 and §4.1 put its choice in 04's `ClockMemory.swift` (`Clocks.armedClockTracker`, `ClockMemory`), so §1.4 now says so, and its stop line is `ClockWords.armedStopped(seconds:)` beside `stopped` and `startedOver` (the row lists it).
 - 2026-11-24, §8.2 (unit 2t): `PhotoViewer.jsx#Picture` labels the stand-in it shows while a photo loads, or after it failed, with the alt text or `A photo`, which the section left out.
+- 2026-11-24, §8.4 and §13 (unit 2t fixer round 1): the web's `useGameMatch` keeps `busy` per hook call (the page's top, its foot and `MatchSheet` each call it) and the discard toasts in one map for the module, and `GameMatchState` held both in one value, so one value per screen lost the app-wide hold (a page opened again could not take the old Undo down) and one shared value made the top's and the foot's writes refuse each other. `GameMatchState` now holds one part's `busy` (one view model per part) and `GameDiscardHolds` (in the same file) the map, kept once by the app; the `parts` rows of `js-page-state-match.json` replay the web's three hook calls through pages closed and opened again.
+- 2026-11-24, §1.4 and §13's Time row (unit 2t fixer round 1): `lastCategoryFor`, which the row lists, had no owner in 00 §4.1; it is `ClockWords.lastCategoryFor(_:entries:)` in `Util/Time/ClockWords.swift`, the port of `hooks/useTrackerClock.js`'s pure half, over the store's entries for the tracker in store order. The cross-spec note names `armedStopped`, `ToastWords` and it.

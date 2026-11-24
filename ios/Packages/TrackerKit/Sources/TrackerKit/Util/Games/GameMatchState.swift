@@ -2,15 +2,27 @@ import Foundation
 
 // hooks/useGameMatch.js minus the writes (12 §8.4, §13): what a game
 // tracker's page keeps between its store calls, and the words those calls
-// toast. The app's `GameMatchViewModel` makes the calls, in the order the
-// hook makes them:
+// toast. Two values, as the hook has two scopes:
+//
+// - `GameMatchState` is one hook's `busy`. Each part of the page that calls
+//   `useGameMatch` on the web has its own: the top (the scorecard, the
+//   rounds, the Cricket board), the foot and `MatchSheet`. So each of their
+//   view models holds its own value, and a round saving at the top does not
+//   hold up an End pressed in the foot.
+// - `GameDiscardHolds` is the hook module's `discardToasts`, one map for the
+//   whole app, by tracker. The app keeps one value of it for as long as it
+//   runs (`GameMatchViewModel`'s, on the main actor), so a page opened
+//   again still takes down the Undo a page before it left up.
+//
+// A view model makes the calls in the order the hook makes them (`state` its
+// own `GameMatchState`, `holds` the app's `GameDiscardHolds`):
 //
 //   every write    `guard state.startWrite() else { return { ok: false } }`,
 //                  then the call, then `state.finishWrite()` however it
 //                  ended (`run`). The hook answers the call's own answer, or
 //                  `{ ok: true }` for none.
 //   start          inside the write, before `startGameSession`: dismiss the
-//                  toast `forgetDiscard(uri)` answers.
+//                  toast `holds.forgetDiscard(uri)` answers.
 //   deleteRound    `removedRound(current, index:)` before the call; when it
 //                  answers `ok` and a round was removed, toast
 //                  `roundDeletedWords(index:)`, whose Undo (outside any
@@ -23,35 +35,30 @@ import Foundation
 //                  is after the end.
 //   discard        the match as it is now (`current`), or `{ ok: false }`
 //                  when it is gone; `deleteGameSession`; dismiss the toast
-//                  `forgetDiscard(uri)` answers; push `discardedWords`,
-//                  whose Undo calls `discardUndone(uri)` and then
-//                  `restoreEntry(t, kept)`; `holdDiscard(uri, toast:)` with
-//                  the pushed toast's id; and `discardHold` later,
-//                  `discardExpired(uri, toast:)`. Answers `{ ok: true }`.
+//                  `holds.forgetDiscard(uri)` answers; push
+//                  `discardedWords`, whose Undo calls
+//                  `holds.discardUndone(uri)` and then `restoreEntry(t,
+//                  kept)`; `holds.holdDiscard(uri, toast:)` with the pushed
+//                  toast's id; and `GameDiscardHolds.discardHold` later,
+//                  `holds.discardExpired(uri, toast:)`. Answers `{ ok: true }`.
 //   dropDiscardUndo  (the start sheet opening; not a write) dismiss the
-//                  toast `forgetDiscard(uri)` answers.
+//                  toast `holds.forgetDiscard(uri)` answers.
 //
-// One value serves every game page: the web keeps `busy` per component (the
-// page's top and its foot each have one) and the discard toasts in one map
-// for the whole app, by tracker. Here both are in the value the app holds,
-// so a write from the top and one from the foot also wait for each other.
-// A tracker's URI is ASCII, so the map is a dictionary.
+// A write that runs on after its page has closed (the web's hook goes on
+// past an unmount) finishes on its own view model's `state` and still
+// toasts and holds through the app's `holds`.
 //
 // The discard Undo is held for `discardHold`, 6 s, as the JS's timer holds
 // it, though the toast itself stays 8 s (a toast with a button stays at
 // least `ToastCenter.actionTTL`): a match started in the last 2 s does not
 // take the old toast down. That is the web's behaviour, kept.
 
+/// One part's writes, one at a time: the `busy` of one `useGameMatch` call
+/// (the page's top, its foot, `MatchSheet`), with the matches and the words
+/// every part reads.
 public struct GameMatchState: Sendable, Hashable {
-    /// How long a discard's Undo is held for a start to take down: the
-    /// JS's `setTimeout(…, 6000)`.
-    public static let discardHold: Duration = .milliseconds(6000)
-
     /// A write is running (`busy`).
     public private(set) var busy = false
-    /// The open `Match discarded` toast's id, by tracker URI (the JS's
-    /// `discardToasts`).
-    public private(set) var discardToasts: [String: Int] = [:]
 
     public init() {}
 
@@ -68,33 +75,6 @@ public struct GameMatchState: Sendable, Hashable {
     /// The write has ended, however it ended.
     public mutating func finishWrite() {
         busy = false
-    }
-
-    // MARK: - The one held discard Undo per tracker
-
-    /// `forgetDiscard(uri)`: lets go of the tracker's held discard toast and
-    /// answers its id, for the caller to dismiss; nil when none is held (or
-    /// there is no URI).
-    public mutating func forgetDiscard(_ uri: String?) -> Int? {
-        guard let uri, !uri.isEmpty, let id = discardToasts[uri], id != 0 else { return nil }
-        discardToasts[uri] = nil
-        return id
-    }
-
-    /// The `Match discarded` toast just pushed for the tracker (its id).
-    public mutating func holdDiscard(_ uri: String, toast id: Int) {
-        discardToasts[uri] = id
-    }
-
-    /// Its Undo was pressed: the toast goes by itself, and the hold with it.
-    public mutating func discardUndone(_ uri: String) {
-        discardToasts[uri] = nil
-    }
-
-    /// `discardHold` has passed since the toast `id` was pushed: let it go,
-    /// unless a newer one is held.
-    public mutating func discardExpired(_ uri: String, toast id: Int) {
-        if discardToasts[uri] == id { discardToasts[uri] = nil }
     }
 
     // MARK: - The matches
@@ -200,5 +180,45 @@ public struct GameMatchState: Sendable, Hashable {
     /// game` unnamed).
     public static func logPastLabel(_ t: TrackerRef) -> String {
         "Log a past one: a match of \(jsTruthyText(t.value["name"]) ?? "the game")"
+    }
+}
+
+/// The one held `Match discarded` Undo per tracker: `useGameMatch.js`'s
+/// module-level `discardToasts`, shared by every part and every page, so
+/// the app keeps one value of it (the header says where). A tracker's URI
+/// is ASCII, so the map is a dictionary.
+public struct GameDiscardHolds: Sendable, Hashable {
+    /// How long a discard's Undo is held for a start to take down: the
+    /// JS's `setTimeout(…, 6000)`.
+    public static let discardHold: Duration = .milliseconds(6000)
+
+    /// The open `Match discarded` toast's id, by tracker URI.
+    public private(set) var discardToasts: [String: Int] = [:]
+
+    public init() {}
+
+    /// `forgetDiscard(uri)`: lets go of the tracker's held discard toast and
+    /// answers its id, for the caller to dismiss; nil when none is held (or
+    /// there is no URI).
+    public mutating func forgetDiscard(_ uri: String?) -> Int? {
+        guard let uri, !uri.isEmpty, let id = discardToasts[uri], id != 0 else { return nil }
+        discardToasts[uri] = nil
+        return id
+    }
+
+    /// The `Match discarded` toast just pushed for the tracker (its id).
+    public mutating func holdDiscard(_ uri: String, toast id: Int) {
+        discardToasts[uri] = id
+    }
+
+    /// Its Undo was pressed: the toast goes by itself, and the hold with it.
+    public mutating func discardUndone(_ uri: String) {
+        discardToasts[uri] = nil
+    }
+
+    /// `discardHold` has passed since the toast `id` was pushed: let it go,
+    /// unless a newer one is held.
+    public mutating func discardExpired(_ uri: String, toast id: Int) {
+        if discardToasts[uri] == id { discardToasts[uri] = nil }
     }
 }
