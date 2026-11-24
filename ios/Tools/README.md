@@ -99,6 +99,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/identity.mjs` | `js-identity.json`: `utils/appViewService.js`, `plcDirectoryService.js` and `didResolver.js` over a fake localStorage and fetch: the hosts read and written, the addresses they build, `extractPdsEndpoint` of whole and broken DID documents, getProfiles' query, and each resolver call's requests, answer or error (with `trackerPage.js#remoteReadFailure` of it), the handle cache across calls (03 §5.1, §5.13) |
 | `trackerkit-data/postgrest.mjs` | `js-postgrest.json`: the installed `@supabase/supabase-js` and `postgrest-js`, made as `services/supabase.js` makes the client and handed a fake fetch: the address and headers of every query `src/services/` makes and of drawn ones, and each read's requests, waits between retries and answer (03 §2.6, §5.4) |
 | `trackerkit-data/services-repo.mjs` | `js-services-repo.json`: `services/trackerService.js` over an agent that answers from a script, with the clock pinned: each loader's calls and answer over odd pages, loadAllTrackers with failing substrates and onError, the six singletons over each kind of answer and failure, the writers' calls and answers, and runs of mutateProject and toggleMilestone started at once (03 §2.8.1, §5.5) |
+| `trackerkit-data/services-post.mjs` | `js-services-post-connection.json`, `js-services-post.json`: `services/connectionService.js` and `services/postService.js` over an agent that answers from a script and a `fetch` that answers from the row, with the clock pinned: listForeignRecords over odd pages and its page cap, listRepoCollections, previewConnection's count and days, fetchSampleFields with its key order kept; and sendComposedPost and createBskyPost, each post's OG image fetch, upload and put (03 §2.8.3, §2.8.4, §5.7, §5.8) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -400,6 +401,20 @@ on from every TID the process drew before. It exports
 commit (`TrackerServiceTests` reads one from the folder
 `TRACKERKIT_SERVICES_REPO_FIXTURES` names). Run the tool after a change to
 `trackerService.js`, `tid.js` or `spaceUri.js`.
+
+`services-post.mjs` does the same for `connectionService.js` and
+`postService.js`, with the same rule for unused answers, except where a
+call's coming or not is what a row tests (where a listing stops, whether a
+post reaches its upload and its put): what no call took is taken out of the
+row's script. A post's card image is fetched from a `fetch` the row
+answers, and its five-second race runs with a `setTimeout` that fires at
+once for a `slow` image (whose fetch never answers) and never for any
+other, so no row waits five seconds. It exports
+`build({ load, atClock, fail, times, seed })` (`ConnectionServiceTests` and
+`PostServiceTests` read the two files from the folder
+`TRACKERKIT_SERVICES_POST_FIXTURES` names). Run the tool after a change to
+`connectionService.js`, `postService.js`, `connection.js`, `richtext.js`
+or `tid.js`.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles
