@@ -1709,6 +1709,10 @@ Things the research could not confirm without Xcode. Each spec's
     full run stalled for two minutes; it now waits on the requests
     arriving instead, and the shared test waits were lengthened to ten
     minutes for the same reason (a passing wait still returns at once).
+  - With usage running low, three units were stopped mid-run and none of
+    their work was pushed: 2k2 (built and reviewed; its fixer had begun),
+    3g (its first builder was finishing) and 2m (just begun). Each starts
+    again from its plan entry; nothing of theirs is in the tree.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
