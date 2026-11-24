@@ -5843,7 +5843,7 @@ public enum GlyphName: String, Sendable, CaseIterable {   // TRACKER_GLYPHS, in 
 }
 public enum TrackerGlyph {
     public static let fallback: GlyphName = .amount
-    public static func name(for t: TrackerRef?, kind: String? = nil) -> GlyphName     // glyphNameFor, of a stored tracker
+    public static func name(for t: TrackerRef?, kind: String? = nil, healthDevice: HealthDeviceState?) -> GlyphName  // glyphNameFor, of a stored tracker (00 C-8)
     public static func name(for t: GlyphSubject?, kind: String? = nil) -> GlyphName   // glyphNameFor, of a draft or a challenge's setup
     public static func emojiParts(_ icon: String?) -> [String]
     public static func glyph(forEmoji icon: String?) -> GlyphName?
@@ -8526,7 +8526,9 @@ what this spec recommends; none blocks starting the port.
     `SystemLanguageModel.Guardrails` and 22 writes `Guardrails.default`
     unqualified; this spec names the entry-bounds helper `EntryGuardrails`
     to avoid an ambiguous type in the app target. Confirm.
-19. **How HealthKit-backed trackers present themselves here.** Every
+19. **How HealthKit-backed trackers present themselves here.** (Settled by
+    00 C-8: every surface below reads `Connections.logsItself(_:device:)`;
+    Build corrections, K2.10b.) Every
     "logs itself" surface keys on `Connections.hasConnection`
     (`value.connection.collection` truthy): the glyph (`plug`), `OneTap`
     (nil), `refusalFor`, `mainAction`'s reason, the export's `auto`
@@ -8836,3 +8838,4 @@ the Swift tests.
 - 2026-11-24, §2.11 (2i2): `laterWithLetGo` leaves out a key whose id or date is empty (`if (id && date)`); the section did not say.
 - 2026-11-24, §2.23 and §3.3 (2i2 fixer round 1, ExportData): a record in `exportDocument` is `{ substrate, uri, cid, rkey, space, value }`, as trackerService.js's loads, spaceService.js's and trackerStore.js's optimistic records hold it: `cid` on every record (`null` until a load gives one) and no `collection`. The port had written `collection` in every record and left a nil `cid` out, so no whole-account document matched the JS's bytes; the earlier 2i2 line above said the same wrongly and is corrected. The functions take `now: Date` with no default (00 C-31; §3.3's block had `= Date()`), and the three files have `@concurrent` `async` forms of the same names (00 §6.1 names export serialization), for Your data (13) and the export intent (21) to await.
 - 2026-11-24, §2.4 (2i2 fixer round 1, TrackerSettings): `rollupDetail` turns `*` and `/` into `×` and `÷` over the whole text once the names are in, a field's name's own included (`Speed (km/h)` reads `Speed (km÷h)`), as the section says; the port had turned only the expression's own. `goalMeasure` (and `goalPeriods` through it) reads a dataset goal's `key` and its fields' and rollups' keys as strings, as `GoalEngine` and `GoalText` do (00 C-52: no writer makes a keyless field): a goal whose key is none, `null` or a number binds nothing and measures no points, where the JS's `===` binds the first field or rollup whose key is the same.
+- 2026-11-24, §2.7.3, §3.1 and §6 Q19 (K2.10b, 00 C-8): the "logs itself" surfaces built so far read `Connections.logsItself` where the JS reads `hasConnection`, each with a trailing `healthDevice: HealthDeviceState?` that has no default and passes `healthDevice?.trackers[uri]`. `TrackerGlyph.name(for: TrackerRef?, kind:, healthDevice:)` wears the plug for a number tracker that logs itself, an Apple Health link that reads included (in the record, or kept only on this device); the `GlyphSubject` overload, for a draft or a challenge's setup, keeps its signature and reads the subject's own value (`Connections.logsItself(value:device: nil)`), since neither is in the device's state. `TrackerPage.askedIn(_:checkins:healthDevice:)` is `never` for such a tracker too, as the check-in queue never asks it (04 §3.11). A link that only saves changes neither. `TrackerGlyphTests.aTrackerAppleHealthFillsInWearsThePlug` and `TrackerPageTests.aTrackerAppleHealthFillsIn` hold them. `OneTap` and `AgentInstructions` were switched by 2i; `refusalFor`, `mainAction`'s reason, the export's `auto` column and `kindOf` are not built yet and take the same parameter when they are. `HealthPresets.candidates` keeps `hasConnection` (a connection and a Health link exclude each other, 20 §10).

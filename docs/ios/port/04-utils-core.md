@@ -4778,7 +4778,7 @@ public struct QueueItem: Sendable, Hashable { public var uri: String; public var
 public struct QueueProgress: Sendable, Hashable { public var toGo, done, total, answered, skipped, logged, later, position, seconds: Int }
 public extension CheckinModel {
     static func asksAgainAfterLogging(_ t: TrackerRef) -> Bool
-    func queueFor(_ c: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [String: TrackerRef], entriesByTracker: [String: [EntryRef]], later: [String], day: String?) -> [QueueItem]
+    func queueFor(_ c: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [String: TrackerRef], entriesByTracker: [String: [EntryRef]], later: [String], day: String?, healthDevice: HealthDeviceState?) -> [QueueItem]
     func progressFor(/* same */) -> QueueProgress
 }
 
@@ -4795,13 +4795,14 @@ the dictionary and offers `queueFor(..., trackers: [TrackerRef], ...)` that
 builds it (only trackers with a string URI, last one wins on a duplicate URI,
 as `new Map(list.map(...))` does).
 
-A tracker that logs itself is never asked (00 C-8; 25 §11.1, I-16). Until
-K2.10b the queue reads that as `Connections.hasConnection`, the web's rule.
-`Connections.logsItself(_:device:)` (K2.10a) also needs this device's Health
-entry, since a sensitive link is in no record, so K2.10b gives `queueFor` and
-`progressFor` (each overload) a parameter carrying this device's Health
-entries by tracker URI, and the callers built before it (05's `HomeModel`,
-`CheckinFlow.sequenceFor` and `FlowContext`) pass them on.
+A tracker that logs itself is never asked (00 C-8; 25 §11.1, I-16): the
+queue reads the web's `hasConnection` as `Connections.logsItself(_:device:)`,
+which also needs this device's Health entry, since a sensitive link is in no
+record. So `queueFor` and `progressFor` (each overload) take a trailing
+`healthDevice: HealthDeviceState?` with no default (K2.10b), and pass
+`healthDevice?.trackers[tracker.uri]`; the callers (05's `HomeModel`,
+`CheckinFlow.sequenceFor` and `FlowContext`, `BoardGroups.checkinGroups`)
+pass theirs on.
 
 ```swift
 // Util/Checkin/CheckinFlow.swift
@@ -6355,3 +6356,4 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-24, §2.18.2 (unit 2g builder 3): a stored `doneAt`, `dueDate`, `startDate` or `targetDate` that is no string is read as `new Date(x)` reads it (a number or a boolean as milliseconds, a list through its text, an object as no date), through `ISOTime.string` into the string readers, so `Done`, `Due`, the finish-by words and the pace agree with Node for numbers up to the year 9999. `untitled` reads a `trackerUri` that is no string (kept in `rest`) as truthy, as the JS does.
 - 2026-11-24, §2.19.3 (unit 2t fixer round 1): `restoreRoundOps` compared two rounds with `JSONValue`'s `==`, which calls `é` and `e` + U+0301 the same, so a neighbour spelled the other way was not written back and kept the deleted round's spelling. It compares their `OrderedJSON` texts by their bytes now (`JSON.stringify(a) === JSON.stringify(b)` with the keys sorted); `GameScorecardTests` and `js-page-state-match.json`'s `rounds` hold the cases, with node's answers.
 - 2026-11-24, §3.6 Readings block (unit 2g fixer round 2): added `static func fmtReal(_:scale:locale:)`, the instance `fmtReal` in a locale alone, because `ChartFormat.text(_:locale:)` (05 §3.3) has no calendar to make a `Readings` from and the voice reads none; the `ChartModels.fmtReal` helper unit 2i left under a `MOVE(2g)` note is removed and `ChartFormat` reads this.
+- 2026-11-24, §3.11 (`queueFor`, `progressFor`, K2.10b): the switch is made. Both functions, each overload, take a trailing `healthDevice: HealthDeviceState?` with no default, and the queue leaves out a tracker that `Connections.logsItself(tracker, device: healthDevice?.trackers[tracker.uri])` says logs itself, where it read `hasConnection`. So a tracker whose Apple Health link reads (in the record, or kept only on this device for a sensitive type) is never asked, and one whose link only saves is. `CheckinModelTests.aTrackerAppleHealthFillsInIsNeverAsked` holds it.
