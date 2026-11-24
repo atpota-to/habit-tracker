@@ -789,9 +789,13 @@ wait for.
   identity and AppView suites passed, the `js-identity` and `js-postgrest`
   fixtures are current, and the three known issues are 3a's test doubles'
   own self-tests.
-- [ ] **3d** (K3.2) the services the store writes through: `TrackerService`
+- [x] **3d** (K3.2) the services the store writes through: `TrackerService`
   with `ProjectWriteChain`, `ConnectionService`, `PostService`. After 3a,
   3c, 3h (the clock and ids) and 2e.
+  Done 2026-11-24 on Linux: 2119 tests pass with no build warnings; the
+  `TrackerServiceTests`, `ConnectionServiceTests` and `PostServiceTests`
+  suites passed (76 tests), and the three known issues are 3a's test
+  doubles' own self-tests.
 - [ ] **3e** (K3.2) `SpaceService`, 05's `ImageService` and `ProfileProbe`,
   and `LiveStoreServices`. After 3d, 3i and 3k (`StoreServices`).
 - [ ] **3f** (K3.2) the social reads that need only the network layer:
