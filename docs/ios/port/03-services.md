@@ -2772,8 +2772,17 @@ public struct SupporterService: Sendable {
   public func portalURL(token: String?) async throws -> URL                                 // Bearer POST, 303 Location
 }
 
-// LiveStoreServices.swift — the 02-store `StoreServices` protocol over the services above
-public struct LiveStoreServices: StoreServices { /* TrackerService, ConnectionService, SpaceService, PostService, IdentityResolver */ }
+// LiveStoreServices.swift — the 02-store `StoreServices` protocol over the services above (as built by unit 3e)
+public struct LiveStoreServices: StoreServices {
+  public let trackers: TrackerService; public let connections: ConnectionService; public let spaces: SpaceService
+  public let posts: PostService; public let identity: IdentityResolver
+  public init(trackers: TrackerService, connections: ConnectionService, spaces: SpaceService, posts: PostService, identity: IdentityResolver)
+  public init(agent: any RepoAgent, client: BFFClient, identity: IdentityResolver, spaceCache: SpaceSupportCache,
+              transport: any HTTPTransport, ids: any IDSource, clock: any StoreClock)   // every service over one agent (the app's: client.agent)
+  // loadTrackers: TrackerService.loadTrackers sorted byNewest (stable); loadOwnCollection: the collection's JS loader
+  // (loadFolders ... loadDashboardWidgets byNewest, loadCheckinRecords byOccurrence), any other collection byNewest (C-6);
+  // getRecord: the value, nil on isRecordNotFound; the raw writes and space writes through trackers.agent / spaces.
+}
 ```
 
 ### 3.9 Reminders
@@ -3535,3 +3544,4 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-24, §2.8.2, §5.6 (unit 3e): `loadSpaceBundle`'s `failed` is in the order the reads are listed (the six substrates in `Substrate.order`, then entry, folder, challenge, challengeParticipant), not the order they failed. The JS pushes each NSID as its read rejects, which the network decides: over services-space.mjs's larger run (211 bundles, 30 helpings) 21 named the same collections in another order, where a later page of one read failed after another read's first. The store reads only membership (02 §2.10), and 00 §3.7 already says "in the order read"; §5.6's vector holds either way.
 - 2026-11-24, §2.8.2, §3.8 (unit 3e): `loadSpaceLabel`'s winner is the JS's (the first folder, else challenge, whose `value.name` is truthy), and a winning name that is not text (`5`, `[]`, `{}`, which this app never writes) is `nil`, as `SpaceStore` reads a cached label that is no text. `loadSpaceChallengeField` takes `substrate: String?` (a challenge record may have none) and looks it up as `TRACKER_COLLECTIONS[substrate]` does, by the registry's keys (`dashboardWidget`, `entry` included; not by NSID suffix). `loadSpaceTrackers` asks `onError` once per failed substrate in `Substrate.order` after every read is back (the JS asks as each fails; the answer is placed by substrate either way).
 - 2026-11-24, §3.8 (unit 3e): the SpaceService block as built. `SpaceSupportCache` gets `key` and `noTTL` and a second `init(kv:clock:)` (its `now` is the clock's, C-31); `SpaceProbe` and `SpaceProbeReason` are `Hashable` with a public init, and a probe error that is no `XRPCError` is kept as one (an `HTTPStatusError`'s status and words, else `BFFClient`'s fixed no-answer words), since `probe.error?.status`/`.message` is all `refreshSpaces` reads; `updateSpace`'s policies default to nil; `SpaceRecord` and `SpaceChallengeField` are `Hashable`. A row read across members with no did, collection, rkey or uri is left out (`BFFModels`), where the JS keeps it, so `loadSpaceChallengeField` never files a row with no `collection` under an unknown substrate's `undefined`.
+- 2026-11-24, §3.8 (unit 3e builder 2): the `LiveStoreServices` block as built: its five services are public members, with a memberwise init and one that builds them all over one agent (`TrackerService`, `ConnectionService`, `SpaceService` with the app's one `SpaceSupportCache`, `PostService`); it does the adapting 00 §3.7 asks for and the services do not (C-6): `loadTrackers` sorts `TrackerService.loadTrackers` `byNewest`, `loadOwnCollection` reads each collection through its JS loader, and `getRecord` answers nil for a record the PDS says is not there.

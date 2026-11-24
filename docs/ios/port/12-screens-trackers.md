@@ -1474,8 +1474,8 @@ week."); the bar is hidden.
 
 A list labelled `Photo` / `{n} photos` of 88 pt squares (radius 12 =
 `--r-segment`, `sunken`, 8 apart, wrapping). Each loads its URL with
-`ImageService.resolveImageUrl(did:, image:)` (NET, cached per DID; TrackerKit
-`BlobURL`), `AsyncImage` with `.scaledToFill()`; while loading, offline or
+`ImageService.resolveImageUrl(did:, image:)` (NET, cached per DID; a failed
+lookup is asked again after 5 minutes, C-53), `AsyncImage` with `.scaledToFill()`; while loading, offline or
 failed, the alt text stands in (12/16 regular `dim`, centred, 4 pt inset,
 or `A photo`).
 The image's accessibility label is its alt text (empty alt → hidden).
@@ -3672,3 +3672,4 @@ those specs finished, and are used as such.
 - 2026-11-24, §1.4 and §13's Time row (unit 2t fixer round 1): `lastCategoryFor`, which the row lists, had no owner in 00 §4.1; it is `ClockWords.lastCategoryFor(_:entries:)` in `Util/Time/ClockWords.swift`, the port of `hooks/useTrackerClock.js`'s pure half, over the store's entries for the tracker in store order. The cross-spec note names `armedStopped`, `ToastWords` and it.
 - 2026-11-24, §2.4 (unit 2k): the group type is 05's `BoardGroup` (05 §3.1), not `TrackerGroup`, and `checkinGroups` takes `cal:`, this device's check-in settings as `devices:` (04's `CheckinDeviceLookup`) and a trailing `healthDevice:` (00 C-8: a tracker Apple Health fills in is not counted as still to ask).
 - 2026-11-24, §5.6 (unit 2k fixer round 1): an edit that clears a chart's name removes `title` from the record, where the section said it writes `title: ""`: the JS's `draftFields` gives `title: undefined` and `trackerStore.updateWidget`'s `{ ...cur.value, ...fields }` drops the key. `Dashboard.draftFields` returns a `RecordPatch` with `title` `.remove` for 02's `updateWidget(_:_:)`, and the sheet hands `createWidget(dashboardUri:fields:)` its `values`.
+- 2026-11-24, §7.7 (unit 3e builder 2): TrackerKit has no `BlobURL`; the address comes from `ImageService.resolveImageUrl(did:image:)` alone, which keeps a failed PDS lookup for 5 minutes (00 C-53).
