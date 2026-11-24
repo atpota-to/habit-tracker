@@ -134,8 +134,11 @@ import TrackerKit
     @Test func oneBatchIsOneWriteAndTheLaterOfAKeyWins() throws {
         let storage = MemoryOutboxLog()
         let outbox = try Self.outbox(storage)
-        try outbox.add([Self.put("a", id: "1", ts: 1), Self.put("b", id: "2", ts: 1), Self.put("a", id: "3", ts: 2)])
-        #expect(storage.appends == 1 && storage.lines.count == 3)
+        let batch = [Self.put("a", id: "1", ts: 1), Self.put("b", id: "2", ts: 1), Self.put("a", id: "3", ts: 2)]
+        try outbox.add(batch)
+        // One line, `{"batch": [...]}` of the three puts in order.
+        let line = try TrackerJSON.encode(["batch": .array(batch.map { ["put": .object($0.json)] })])
+        #expect(storage.appends == 1 && storage.lines == [String(decoding: line, as: UTF8.self)])
         #expect(outbox.ops(for: Self.me).map(\.id) == ["2", "3"])
         try outbox.add([OutboxOp]())
         #expect(storage.appends == 1)

@@ -256,6 +256,80 @@ extension SnapshotTests {
             #expect(cache.filesWritten == 1 && Self.onDisk(files) == Self.snapshot(2))
         }
 
+        /// 00 §3.9: two DIDs that are one Swift `String` but differ by code
+        /// unit (an "é" and an "e" with a combining accent) have two files,
+        /// so they are two accounts, waiting and on disk; one never reads
+        /// or writes over the other's snapshot.
+        @Test func twoSpellingsOfOneTextAreTwoAccounts() {
+            let files = Self.folder()
+            defer { Self.remove(files) }
+            let a = "did:web:caf\u{E9}.example"
+            let b = "did:web:cafe\u{301}.example"
+            #expect(a == b && files.snapshot(did: a) != files.snapshot(did: b))
+            let cache = SnapshotCache(files: files, log: .silent, interval: .seconds(60))
+            cache.write(Self.snapshot(1), did: a)
+            #expect(cache.read(did: b) == nil)
+            cache.write(Self.snapshot(2), did: b)
+            #expect(cache.read(did: a) == Self.snapshot(1) && cache.read(did: b) == Self.snapshot(2))
+            cache.flushNow()
+            #expect(cache.filesWritten == 2)
+            #expect(Self.onDisk(files, did: a) == Self.snapshot(1) && Self.onDisk(files, did: b) == Self.snapshot(2))
+            #expect((try? FileManager.default.contentsOfDirectory(atPath: files.snapshotsDirectory.path).count) == 2)
+            #expect(SnapshotCache(files: files).read(did: a) == Self.snapshot(1))
+            cache.forget(did: b)
+            #expect(cache.read(did: b) == nil && Self.onDisk(files, did: b) == nil)
+            #expect(cache.read(did: a) == Self.snapshot(1) && Self.onDisk(files, did: a) == Self.snapshot(1))
+            // A stamp given to one is not the other's: a's next write lands.
+            cache.write(Self.snapshot(3), did: a)
+            cache.flushNow()
+            #expect(Self.onDisk(files, did: a) == Self.snapshot(3) && cache.filesWritten == 3)
+        }
+
+        /// 00 C-18: `snapshots/` is kept out of backups. The first write of
+        /// a launch marks it whoever made it (here a launch before), later
+        /// writes do not ask again, and the next launch does.
+        @Test func aFolderMadeBeforeIsMarkedOnTheFirstWriteOfEachLaunch() throws {
+            let files = Self.folder()
+            defer { Self.remove(files) }
+            try FileManager.default.createDirectory(at: files.snapshotsDirectory, withIntermediateDirectories: true)
+            let marks = BackupMarks()
+            let cache = SnapshotCache(files: files, log: .silent, interval: .seconds(60), exclude: marks.exclude)
+            #expect(cache.read(did: Self.me) == nil && marks.tried.isEmpty)
+            cache.write(Self.snapshot(1), did: Self.me)
+            cache.flushNow()
+            #expect(marks.set == [files.snapshotsDirectory])
+            cache.write(Self.snapshot(2), did: Self.me)
+            cache.flushNow()
+            #expect(marks.tried == [files.snapshotsDirectory] && cache.filesWritten == 2)
+            let next = SnapshotCache(files: files, log: .silent, interval: .seconds(60), exclude: marks.exclude)
+            next.write(Self.snapshot(3), did: Self.me)
+            next.flushNow()
+            #expect(marks.set == [files.snapshotsDirectory, files.snapshotsDirectory])
+        }
+
+        /// A mark that fails does not cost the write, and nothing is logged;
+        /// the next launch marks the folder again.
+        @Test func aMarkThatFailsDoesNotFailTheWriteAndIsTriedAgainNextLaunch() {
+            let files = Self.folder()
+            defer { Self.remove(files) }
+            let marks = BackupMarks(failing: true)
+            let lines = Lines()
+            let cache = SnapshotCache(files: files, log: lines.sink, interval: .seconds(60), exclude: marks.exclude)
+            cache.write(Self.snapshot(1), did: Self.me)
+            cache.flushNow()
+            #expect(cache.filesWritten == 1 && Self.onDisk(files) == Self.snapshot(1))
+            #expect(lines.all.isEmpty)
+            cache.write(Self.snapshot(2), did: Self.me)
+            cache.flushNow()
+            #expect(marks.tried == [files.snapshotsDirectory] && marks.set.isEmpty)
+            marks.failing = false
+            let next = SnapshotCache(files: files, log: lines.sink, interval: .seconds(60), exclude: marks.exclude)
+            #expect(next.read(did: Self.me) == Self.snapshot(2))
+            next.write(Self.snapshot(3), did: Self.me)
+            next.flushNow()
+            #expect(marks.set == [files.snapshotsDirectory] && Self.onDisk(files) == Self.snapshot(3))
+        }
+
         /// The cache is used from the main actor, and its writer runs off it.
         @Test @MainActor func writesFromTheMainActorLandOffIt() async {
             let files = Self.folder()

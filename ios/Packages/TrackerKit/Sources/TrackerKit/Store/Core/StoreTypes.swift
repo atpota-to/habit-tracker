@@ -5,7 +5,7 @@
 // `PendingReferrer`, the result structs with `OkResult` and its
 // `StoreRefusal`, `ReferralReason`, `SpaceBundle` and `ProjectPercent`.
 // `MilestoneStatus` holds 04's `GoalStatus` and comes with the project
-// actions (unit 3m). The slice maps are in `StoreCollections.swift`.
+// actions (unit 3n, K3.5). The slice maps are in `StoreCollections.swift`.
 
 /// trackerStore.js `state.status`: where the store's first load stands.
 ///

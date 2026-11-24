@@ -12,7 +12,8 @@
 ///
 /// Each change is written to the log first and made in memory only once
 /// the log has it, so a change that throws leaves the outbox as it was, as
-/// an aborted IndexedDB transaction does.
+/// an aborted IndexedDB transaction does. A batch is one line of the log,
+/// so a relaunch finds it whole or not at all, as IndexedDB does.
 ///
 /// The queue is the device's, filtered by DID: an account's ops survive its
 /// sign-out and drain the next time it signs in.
@@ -35,10 +36,11 @@
         try commit([.put(op)])
     }
 
-    /// outbox.js#addOps: queues every op in one write to the log, the later
-    /// of two under one key winning. None is nothing.
+    /// outbox.js#addOps: queues every op in one write to the log, one line,
+    /// the later of two under one key winning: all of them or (when it
+    /// throws) none, a relaunch included. None is nothing.
     public func add(_ ops: [OutboxOp]) throws {
-        try commit(ops.map(OutboxLogLine.put))
+        try commit(ops.map(OutboxLogChange.put))
     }
 
     /// outbox.js#deleteOp: takes whatever is queued under `key` out.
@@ -83,32 +85,23 @@
         return a.utf8.elementsEqual(b.utf8)
     }
 
-    /// Writes `lines` to the log, then makes them in memory.
-    private func commit(_ lines: [OutboxLogLine]) throws {
-        guard !lines.isEmpty else { return }
+    /// Writes `changes` to the log, then makes them in memory.
+    private func commit(_ changes: [OutboxLogChange]) throws {
+        guard !changes.isEmpty else { return }
         let live = {
             var next = self.ops
-            Self.apply(lines, to: &next)
+            OutboxLogChange.apply(changes, to: &next)
             return Array(next.values)
         }
-        try log.write(lines, liveCount: count(after: lines), live: live, before: { Array(ops.values) })
-        Self.apply(lines, to: &ops)
+        try log.write(changes, liveCount: count(after: changes), live: live, before: { Array(ops.values) })
+        OutboxLogChange.apply(changes, to: &ops)
     }
 
-    private static func apply(_ lines: [OutboxLogLine], to ops: inout [OutboxKey: OutboxOp]) {
-        for line in lines {
-            switch line {
-            case .put(let op): ops[OutboxKey(op.key)] = op
-            case .delete(let key): ops[OutboxKey(key)] = nil
-            }
-        }
-    }
-
-    /// How many ops the queue holds with `lines` made, without making them.
-    private func count(after lines: [OutboxLogLine]) -> Int {
+    /// How many ops the queue holds with `changes` made, without making them.
+    private func count(after changes: [OutboxLogChange]) -> Int {
         var present: [OutboxKey: Bool] = [:]
-        for line in lines {
-            switch line {
+        for change in changes {
+            switch change {
             case .put(let op): present[OutboxKey(op.key)] = true
             case .delete(let key): present[OutboxKey(key)] = false
             }
