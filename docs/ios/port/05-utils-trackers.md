@@ -905,14 +905,15 @@ value prints `null` and is a real difference from absence.
 JS regexes here are non-Unicode (`u` flag absent) except in `emojiSearch.js`
 (`/[^\p{L}\p{N}]+/u`, `/[^\p{L}\p{N}\s'-]/u`). In non-Unicode JS, `\b`, `\w`,
 `\d`, `\s` mean ASCII word chars `[A-Za-z0-9_]`, ASCII digits, and the JS
-whitespace set; `i` folds ASCII only. Port with `NSRegularExpression` and
-explicit classes: write `[A-Za-z0-9_]` for `\w`, `[0-9]` for `\d`, and a
+whitespace set; `i` folds ASCII only. Match them by hand, never with
+`NSRegularExpression` (whose `(?i)`, `\s`, `\b` and `\w` are not the JS's), with these
+classes: write `[A-Za-z0-9_]` for `\w`, `[0-9]` for `\d`, and a
 custom word boundary `(?<![A-Za-z0-9_])` / `(?![A-Za-z0-9_])` for `\b` when
 the text can contain non-ASCII letters (tracker names can). ICU's own `\b`
 and `\w` are Unicode-aware and differ: in JS `é` is a non-word character, so
 `/\bwalk/.test('Caféwalk')` is `true`; ICU's `\bwalk` does not match there.
 Tests pin the ASCII behaviour. (The ten name patterns of 2.7.1 are not
-handed to ICU at all: `NamePattern` matches them by hand.) `String.prototype.replace` with a global regex
+handed to ICU at all: `NamePattern` matches them by hand; spec.js's are `CodeUnitPattern` nodes in `Spec.swift`, matched over UTF-16 code units.) `String.prototype.replace` with a global regex
 and a function replacer = enumerate matches left to right, non-overlapping.
 
 #### 2.0.4 Text units
@@ -2675,7 +2676,7 @@ for rawLine: line = trim; skip blank and '#…'
   else → error `Unknown line "${key}".`
 splitList(s) = String(s || '').split(/[,\n]/).map(trim).filter(Boolean)
 inputMethod = (single.input || '').trim().toLowerCase() || null
-  unknown (not in INPUT_METHOD_META) → error `Input: "${inputMethod}" is not an input this app knows.` (kept in value!)
+  unknown (not in INPUT_METHOD_META) → error `Input: "${inputMethod}" is not an input this app knows.` (kept in value!; `constructor` and `__proto__`, Object.prototype's lower-case keys, answer, so are no error)
 substrate = (single.substrate || '').trim().toLowerCase() || ''
   not in SUBSTRATE_ORDER → error `Substrate: "${substrate}" is not a kind of tracker.`; substrate = ''
   !substrate && inputMethod → INPUT_METHOD_META[inputMethod]?.substrate || ''
@@ -2774,8 +2775,8 @@ Note the first regex: `h` is NOT followed by `(?!\w)` when there are no
 minutes, so in `"reach 10 hours"` `\b(\d+)\s*h` matches `10 h`, the optional
 group fails on `ours`, and the text becomes `"reach 36000ours"`: not a number,
 so the goal parses as `{ type: 'reach', targetValue: 0 }` with the error
-`'Goal: reach needs a number.'` (verified). Reproduce exactly with
-`NSRegularExpression` (case-insensitive; `\b` and `\w` ASCII, 2.0.3). The
+`'Goal: reach needs a number.'` (verified). Reproduce exactly by hand
+(`CodeUnitPattern`; `i` folds ASCII only, `\b` and `\w` ASCII, 2.0.3). The
 three passes run in order over the whole goal text, each global.
 
 ```
@@ -3533,8 +3534,8 @@ isDataset && type !== distribution → [basis, key] = String(source || 'count').
 ```
 
 The JS returns keys with `undefined` values (`{ rangeDays: undefined }`);
-`dashboard.draftFields` deletes them before writing. Swift: return a
-`JSONObject` without those keys (the bench's `same()` compares
+`dashboard.draftFields` deletes them before writing. Swift: return 01's
+`WidgetConfig` lens over a `raw` without those keys (00 C-7; the bench's `same()` compares
 `JSON.stringify`, which drops undefined, so it agrees).
 
 - `sourceOf(config)`: basis field/rollup → `${basis}:${fieldKey || ''}`, else `'count'`.
@@ -3613,8 +3614,8 @@ body:
 → { missing: false, heading, kindWord, scope, isTime, fmt, headline, share, body }
 ```
 
-`fmt` and `format` are functions: Swift uses a `FigureFormat` enum
-(`.number` / `.duration`). Vectors in section 5.10.
+`fmt` and `format` are functions: Swift uses `ChartFormat` (section 3.3;
+`.number` / `.secondsAsDuration`). Vectors in section 5.10.
 
 ### 2.15 `dashboard.js`
 
@@ -3956,7 +3957,7 @@ oneTapFor(tracker, entries = [], running = null):
 ```
 
 `+${stepReal}` prints the raw number (`+2.5`, not `formatNum`), unlike
-`mainAction`'s `+${formatNum(stepReal)}`. Swift: add `now: Date = Date()`.
+`mainAction`'s `+${formatNum(stepReal)}`. Swift: takes `now:` and `cal:` (no defaults, 00 C-31) and `healthDevice:` (00 C-8: `hasConnection` here is `logsItself`).
 The toggle's name no longer changes with its state (since 80b1978): the
 row's button is a toggle button whose state is its pressed trait, so
 SwiftUI gives it `.accessibilityLabel("\(name) done today")` and
@@ -5286,7 +5287,8 @@ sheet (`AgentInstructions.build(...)`).
 - `LOGGABLE_SUBSTRATES = ['number', 'time', 'list', 'dataset']` (no `game`,
   no `project`).
 - `loggable(t)` (private) = `LOGGABLE_SUBSTRATES.includes(substrateOf(t)) &&
-  !t.value?.archivedAt && !t.value?.connection`; `inSpace(t)` (private) =
+  !t.value?.archivedAt && !t.value?.connection` (Swift: and not
+  `Connections.logsItself`, 00 C-8); `inSpace(t)` (private) =
   `!!t.space || isSpaceUri(t.uri)` (01's `SpaceURI`).
 - `loggableTrackers(trackers = [])` = `(trackers || []).filter(t =>
   loggable(t) && !inSpace(t))`. Never a tracker in a space (new since
@@ -5514,7 +5516,7 @@ outputs.
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` (new) | `OwnRecords.ownRecordsState(_:online:)`, `OwnRecordsState` (2.36) |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`) |
 | `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`; `colorIdOf` is `TrackerLabels.colorIdOf`, 00 §5), `GlyphName`, `GlyphSubject`; `NamePattern` (internal), the matcher of the ten name patterns |
-| `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:)` (11's name) → `OneTapAction?`, `OneTapKind` |
+| `Util/Trackers/OneTap.swift` | `oneTap.js` (+ 12's `TrackerListRow.sheetWord`) | `OneTap.action(for:entries:running:now:cal:healthDevice:)` → `OneTapAction?`, `OneTapKind`; `sheetWord`, `sheetAccessibilityLabel` |
 | `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
 | `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol) |
 | `Util/Trackers/EntryGuardrails.swift` | `guardrails.js` | `EntryGuardrails` (`check`, `has`), `GuardrailResult`. NOT named `Guardrails`: the app target imports FoundationModels, whose `SystemLanguageModel.Guardrails` 22 uses unqualified |
@@ -5524,13 +5526,13 @@ outputs.
 | `Util/Forms/TrackerDraft.swift` | `trackerDraft.js` | `TrackerDraft` (struct), `DraftConfig`, `PresetRow`, `RatingDraft`, `MilestoneRow`, `DraftOption`, `DraftOptionGroup`, `Drafts` (every function), `DraftLimits` (the constants) |
 | `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `VisibilityChoice`, `Locks`, `CheckinMembership` |
 | `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export), `GoalMeasure`, `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
-| `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize`, `items`, `parse`, `verdict`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecVerdict` |
+| `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize(_:substrateHint:cal:locale:)`, `serialize(value:substrate:cal:locale:)`, `items`, `parse(_:cal:)`, `verdict(_:errors:)`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecConfig`, `SpecVerdict`; `CodeUnitPattern` (internal) |
 | `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
 | `Util/Home/HomeLetGo.swift` | `homeLetGo.js` | `HomeLetGo` (`letGoKey`, `withLetGo`, `laterWithLetGo`, `letGoContext`) |
-| `Util/Boards/Charts.swift` | `charts.js` | `Charts` (every export), `ChartType`, `ChartPeriod`, `ChartAggregation`, `ChartStat`, `CellRole`, `ProjectedSeries`, `StatFigure`, `WidgetModel`, `WidgetBody` (enum with payloads), `ChartFormat` |
+| `Util/Boards/ChartModels.swift` (00 §5) | `charts.js` | `ChartModels` (every export), `ChartType`, `ChartPeriod`, `ChartAggregation`, `ChartStat` (typealiases of 01's `WidgetType`, `WidgetPeriod`, `WidgetAggregation`, `WidgetStat`), `CellRole`, `ProjectedSeries`, `StatFigure`, `WidgetShare`, `WidgetModel`, `WidgetBody` (enum with payloads), `WidgetSplit`, `ChartFormat`, `ChartChoice`, `WidgetOptions` |
 | `Util/Boards/Dashboard.swift` | `dashboard.js` | `Dashboard` (every export), `BoardOption`, `ChartDraft`, `GoalRate`, `HeatmapColumns`, `WidgetTile` |
 | `Util/Connections/Connection.swift` | `connection.js` | `Connections` (every export), `KnownSource`, `FilterOp` (01 may already own it as `ConnectionFilterOp`: reuse), `SamplePath`, `SyntheticEntry`, `PreviewSummary` |
-| `Util/Connections/ConnectionForm.swift` | `connectionForm.js` | `ConnectionForm` (every export), `SourceChoice`, `MetricOption`, `FieldChoice`, `ConnectionDraft`, `ConditionRow`, `PreviewFacts`, `PreviewWords`, `ConnectOffer`, `SummaryRow` |
+| `Util/Connections/ConnectionForm.swift` | `connectionForm.js` (+ `ConnectionFields.jsx`'s `autoUnitHint`, `CONNECTION_HONESTY`) | `ConnectionForm` (every export), `ConnectionSource`, `SourceChoice`, `MetricOption`, `FieldChoice`, `ConnectionDraft`, `ConditionRow`, `ConditionPatch`, `ConnectionDraftChange`, `PreviewFacts`, `PreviewWords`, `ConnectOffer`, `SummaryRow` |
 | `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`trackerCsv`, `trackerJson`, `exportDocument`, `filename(for:)`), `ExportFile` (`name`, `mime`, `data`) |
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
 | `Util/Emoji/EmojiCatalog.swift` | `constants/emojis.js` | `EmojiCatalog` (`categories`, `all`, `suggested`, `isEmojiGlyph`), `EmojiCategory`, `EmojiEntry`; data in `Resources/emojis.json` |
@@ -5542,7 +5544,7 @@ outputs.
 | `Util/Landing/Landing.swift` | `landingModel.js`, `landingSample.js` | `LandingSample` (`weekDid`, `time`, `moment(_:)`, `buildWeek(_:)`), `LandingModel` (`tiles`, `challenge`, `model(now:)`), `LandingWeek`, `LandingScreen` |
 | `Util/You/YouSettings.swift` | `youSettings.js` | `YouSettings` (all 55 exports; 13's name), `PauseChoice`, `PauseEnd`, `LevelCard`, `BadgeLook`, `BadgeGallery`, `XPRow`, `YouName`, `BlockedAccountWords` (`BackParent` is NOT in `youSettings.js`: it ports `hooks/useYouBack.js#backParent`, outside this scope, owned by 13; check-you tests both) |
 | `Util/You/YouNotifications.swift` | `youNotifications.js` | `YouNotifications` (`title`, `quote`, `meta`, `actorInitials`) |
-| `Util/Agent/AgentInstructions.swift` | `agentInstructions.js` | `AgentInstructions` (`loggableTrackers`, `spaceTrackersLeftOut`, `build(_:)`, `skillFile(_:)`; 13 calls `AgentInstructions.build`), `AgentContext` |
+| `Util/Agent/AgentInstructions.swift` | `agentInstructions.js` | `AgentInstructions` (`loggableTrackers(_:healthDevice:)`, `spaceTrackersLeftOut(_:healthDevice:)`, `build(_:healthDevice:)`, `skillFile(_:healthDevice:)`; 13 calls `AgentInstructions.build`), `AgentContext` |
 | `Services/ImageService.swift` | `images.js` network half | `ImageService` (`uploadEntryImages`, `uploadBlobImage`, `resolveImageUrl(did:image:)`; 12's name; 13 writes `Images.uploadBlobImage`, the same function), `EntryImageDraft`, `PreparedImage` (protocol the app's `ImagePrep` output satisfies), `maxEntryImages = 4` |
 | `Util/Platform/HapticIntent.swift` | `haptics.js` names only | `HapticIntent`, `HapticsGate` |
 | `ios/Tracker/Platform/ImagePrep.swift` | `images.js#prepareImage` | `ImagePrep.prepare(_:) async throws -> PreparedJPEG` (ImageIO; 23 sketches it) |
@@ -5878,10 +5880,10 @@ public enum BoardTiles {
 ```
 
 `TileChart.format` (a JS closure `m => fmtDur(m * 60)` etc.) becomes a
-`ChartFormat` enum (`.plain(scale:)`, `.minutesAsDuration`,
-`.secondsAsDuration`, `.unit(String, scale:)`) with a `func text(_:)`, so
+`ChartFormat` enum (`.number`, `.plain(scale:)`, `.minutesAsDuration`,
+`.secondsAsDuration`, `.unit(String, scale:)`) with a `func text(_:locale:)`, so
 the model stays `Sendable` and `Hashable`. Same for `WidgetModel.fmt` /
-`body.format` in `Charts` (bench: `m3.body.format(3960) === '1h 06m'`).
+`body.format` in `ChartModels` (bench: `m3.body.format(3960) === '1h 06m'`).
 
 ```swift
 // Util/Trackers/EntryActions.swift
@@ -5958,10 +5960,10 @@ the view models compare with `==` instead of `===`.
 ```swift
 // Util/Connections/ConnectionForm.swift (what the editor holds)
 public struct ConditionRow: Sendable, Hashable, Identifiable {
-    public var id: String; public var path: String; public var op: FilterOp; public var equals: String?
+    public var id: String; public var path: String; public var op: String; public var equals: String?   // op as written; filterOp the known one
 }
-public struct ConnectionDraft: Sendable, Hashable {        // editableConnection output
-    public var collection: String?; public var metric: ConnectionMetric   // count | distinct | sum (01)
+public struct ConnectionDraft: Sendable, Hashable {        // editableConnection output, or init(_ config:) a stored one as it is
+    public var collection: String?; public var metric: String?   // as written; metricChoice: ConnectionMetric
     public var field: String?; public var dateField: String?
     public var filters: [ConditionRow]
     public var connectedAt: String?; public var backfilledAt: String?
@@ -5969,8 +5971,8 @@ public struct ConnectionDraft: Sendable, Hashable {        // editableConnection
 public enum ConnectionForm {
     public static func readyConnection(_ d: ConnectionDraft?) -> ConnectionConfig?     // the clean record or nil
     public static func connectionBlocker(_ d: ConnectionDraft?) -> String
-    public static func previewFacts(_ res: ConnectionPreviewResult?, scale: Int = 0, connectedAt: String? = nil, now: Date = Date()) -> PreviewFacts?
-    public static func previewWords(_ f: PreviewFacts, connection: ConnectionDraft?, unit: String = "", connectedAt: String? = nil, backfilledAt: String? = nil, changed: Bool = false, counted: Bool = false) -> PreviewWords
+    public static func previewFacts(_ res: ConnectionPreview?, scale: Int = 0, connectedAt: String? = nil, now: Date, cal: JSCalendar) -> PreviewFacts?
+    public static func previewWords(_ f: PreviewFacts?, connection: ConnectionDraft?, unit: String = "", connectedAt: String? = nil, backfilledAt: String? = nil, changed: Bool = false, counted: Bool = false, cal: JSCalendar, locale: Locale) -> PreviewWords
     // ... one static func per export of section 1.22
 }
 ```
@@ -6088,7 +6090,7 @@ Every enum below has `String` raw values equal to the JS strings and
 | `DeleteAction` | `clearDay deleteTimeEntry deleteListEntry deleteRow deleteGameSession` | `deleteActionFor` |
 | `QuickLogMode` | `off full square` | `QL_MODES` |
 | `TapOptionValue` | `done missed clock next write open` (+ preset ids as plain strings) | `tapOptions` |
-| `ChartType` | `heatmap line area bar stat distribution` (words `Calendar Days Days Periods Figure Split`) | `charts.TYPE_WORD` keys |
+| `ChartType` | `heatmap line area bar stat distribution` (words `Calendar Days Days Periods Figure Split`; this and the next two are typealiases of 01's `WidgetType`, `WidgetPeriod`, `WidgetStat`) | `charts.TYPE_WORD` keys |
 | `ChartPeriod` | `day week month year` (words `Daily Weekly Monthly Yearly`) | `PERIOD_WORD` |
 | `ChartStat` | `total average current streak best days rate` (words `Total Average Current Streak`, `Best day`, `Days logged`, `Success rate`) | `charts.STAT_WORD` |
 | `CellRole` | `solid mark mid soft` | `CELL_ROLES` |
@@ -8790,3 +8792,20 @@ the Swift tests.
 - 2026-11-23, §3.1 (2e fixer round 1): `FirstRunProfile.isRecordNotFound(_ error: any Error)` is added over the four-key form, now that 2w has declared 03's `XRPCError` and `HTTPStatusError`: the probe hands it what it caught. `ConnectionPreview` is declared in `Services/ConnectionService.swift` (00 §3.7), with `SampleFields`, and no longer in `Connections.swift`. `JSText.includes` moved to `Util/Core/JSText.swift`, public (00 §3.10). `EmojiCatalog` and `OnboardingPresets` still answer an empty catalogue when the bundle has no file they can read, and a debug build now stops there (`assertionFailure`), so an app or widget target built without the resource says so on its first run.
 - 2026-11-23, §6 Q19 and `Connections` (K2.10a fixer round 1): `Connections.logsItself(_:device:)` is in `Util/Connections/Connections.swift`, as 00 C-8 (amended by 25 §11.1) defines it: `hasConnection`, or the Apple Health link in effect (`HealthGate.effectiveLink`: this device's entry's link, else the record's `health`) reads. `hasConnection` keeps its JS meaning. The "logs itself" surfaces of Q19 still key on `hasConnection` until K2.10b switches them.
 - 2026-11-23, §2.5.8 `remoteReadFailure` (unit 3c): `JSONSyntaxError` is read as `.failed` beside `DecodingError`. `IdentityResolver` parses every public answer with `TrackerJSON.decode`, which throws `JSONSyntaxError`, never a `DecodingError`, so a page that is not JSON (the JS SyntaxError, `'failed'`) would have read as `.missing`. `IdentityTests` reads each of `js-identity.json`'s thrown errors by this rule and gets the web's `remoteReadFailure` answer for every one.
+- 2026-11-23, §2.17 and §3.1 (2i): `OneTap.action(for:entries:running:now:cal:healthDevice:)`. `running` is 02's `RunningClock` (the store's `state.runningTimer`, which names the tracker `trackerUri`), not 01's `TimerValue` record. `now` and `cal` have no defaults (00 C-31). The trailing `healthDevice: HealthDeviceState?` has no default (00 C-8): the JS's `hasConnection` in the number branch means "fills itself in", so it is `Connections.logsItself(tracker, device: healthDevice?.trackers[uri])`. The other branches keep the JS's, so a time tracker Apple Health reads still offers Start; K2.10b decides that with 25 §9.5 step 8's `both` input. The file also holds 12 §13's `TrackerListRow.sheetWord` as `sheetWord` and `sheetAccessibilityLabel`.
+- 2026-11-23, §2.34 and §3.1 (2i): `loggableTrackers`, `spaceTrackersLeftOut`, `build` and `skillFile` take a trailing `healthDevice: HealthDeviceState?` (00 C-8): a tracker whose Apple Health link reads is left out of the agent's table as a connected one is, since an agent's hand entry would be one more hand-logged day over the figures Health fills in. The JS's `!t.value?.connection` stays too (a connection object without a collection is left out, where `hasConnection` is false). §5.16's documents are byte-identical.
+- 2026-11-23, §2.34 (2i): `10 ** scale` of a fractional stored `scale` is the platform's `pow`, which can differ from V8's in the last place (`10 ** 2.5`: V8 316.2277660168379, glibc 316.22776601683796). No writer stores one; a whole scale is V8's own power on every platform (`AgentInstructions.v8Pow10`, 2026-11-24 below), and the fixtures draw whole scales only.
+- 2026-11-23, §2.0.3 and §2.8.4 (2i): spec.js's regular expressions are not handed to `NSRegularExpression`, which 2e measured differing from the JS in `(?i)`, `\s`, `\b` and `\w`: each is written out as `CodeUnitPattern` nodes in `Spec.swift` and matched by hand over UTF-16 code units, backtracking in V8's order, and held to V8 by `js-readers-spec-parse.json`.
+- 2026-11-23, §2.8.3 (2i): `INPUT_METHOD_META[inputMethod]` reads a plain object, so `constructor` and `__proto__` (the two keys of Object.prototype that are lower case already) answer and are no input error; the port keeps that. One read differs on purpose: serializeSpec's `FILTER_OP_LABEL[f.op || 'eq']` reads own keys only, so a stored `op` naming an Object.prototype member (`toString`), which no writer stores, prints `is` where the JS prints the function's source.
+- 2026-11-23, §3.1 (2i, as built): `Spec.serialize` takes `cal:` and `locale:` for the goal line (`GoalText(cal:locale:).goalLine`), and its `value:` form has no `saved in` (a value does not say where it lives); `parse(_:cal:)` reads a typed deadline as local midnight in `cal`. `SpecValue` is typed (`Substrate?`, `TrackerVisibility?`, `Engagement?`, `TrackerLabel?`, `Goal?`, `ShareConfig?`, nil where the JS holds `''` or `null`, the unknown `inputMethod` kept as a `String`), with `json` for the JS's shape, and `config` is `SpecConfig`, a new lens over the raw object, so `draftFromSpec` (2j) reads lexicon-shaped figures through 01's lenses.
+- 2026-11-23, §3.1 and §3.3 (2i, connectionForm): `ConnectionDraft.metric` is `String?` and `ConditionRow.op` a `String`, the values as written, with `metricChoice` and `filterOp` the typed ones; the section had `ConnectionMetric` and `FilterOp`. A metric or an operator a newer client wrote is kept by every edit, as the JS keeps it, so a save writes it back (`cleanConnection` keeps it): typed, a draft would have turned it into `count` or `eq` on the next save. `ConnectionDraft(_:)` reads a stored connection as it is, with none of `editableConnection`'s defaults, since the JS hands stored connections to the same readers (`summaryRows` shows a `Day from` row for a stored teal.fm connection with no `dateField`; through `editableConnection` it would not). `ConditionRow.id` is `""` on a stored condition; `equals` is the text `String(x)` gives, nil for none.
+- 2026-11-23, §1.22 and §3.3 (2i, connectionForm): `withSource(name:unit:connection:collection:newId:)` and `withMetric(unit:connection:metric:newId:)` take the three parts of the tracker draft they read and answer `ConnectionDraftChange` (the connection, and the name and unit to set, nil where the draft keeps its own), because `TrackerDraft` is unit 2j's; 2j can wrap them. `editableConnection`, `chooseSource`, `chooseMetric` and the three condition edits take `newId:` (fact 20's `rowId`), with no default (00 §3.8, C-31: TrackerKit reads no random source of its own; the editor passes its `IDSource`'s), so a fixture can hold their answers; `updateCondition` takes a `ConditionPatch` (path, op, equals; nil leaves one as it is). `previewFacts(_:scale:connectedAt:now:cal:)` takes 03's `ConnectionPreview` (00 §5) and, like `previewWords`, `last7Label`, `recordsWords`, `keptDays`, `recountWords`, `summaryRows` and `connectedDay`, the `cal:` and `locale:` it reads; none has a default (00 C-31). `sourceOf` answers `ConnectionSource`; `fieldChoices`' `sub` and `dateChoices` share `FieldChoice`. The file also holds 12 §13's `autoUnitHint` and `CONNECTION_HONESTY` (`connectionHonesty`), the two exports of `ConnectionFields.jsx`.
+- 2026-11-23, §2.22 (2i, connectionForm): nothing in connectionForm.js calls `hasConnection`, so 00 C-8 adds no `healthDevice:` here. Its four regular expressions (`NUMERIC`, `DATE_LIKE`, `/(^|\.)\$type$/`, `/\s*check-?in$/i`) are matched by hand over UTF-16 code units (§2.0.3); the last folds ASCII letters only, as `i` without `u` does, so a Kelvin sign is no `k`. A `fieldChoices` preview cut inside a surrogate pair loses the half the JS keeps (`JSText.utf16Prefix`).
+- 2026-11-23, §3.1, §3.3 and §3.4 (2i, charts): the file is `Util/Boards/ChartModels.swift` and the namespace `ChartModels` (00 §5). `ChartType`, `ChartPeriod`, `ChartAggregation` and `ChartStat` are typealiases of 01's `WidgetType`, `WidgetPeriod`, `WidgetAggregation` and `WidgetStat` (the lens enums of the widget record, the same cases), with the words as `word`, so there is one type for each. `ChartFormat` has a fifth case, `.number` (`formatNum`), the widget's `fmt` for anything but time, and `text(_:locale:)` takes the locale `formatNum` needs; `.plain` and `.unit` read `readings.js#fmtReal`, which sits in `ChartModels.swift` under a `MOVE(2g)` note until `Readings` lands (unit 2g writes the first `Readings.swift`). §2.14.2's "`FigureFormat` enum" is `ChartFormat`. Added: `ChartChoice<ID>` (`{ id, label }`), `WidgetOptions` (WIDGET_OPTIONS), `WidgetShare` (the model's `share`: 06 owns `ShareFigure`) and `WidgetSplit` (a split's rows, `valueKey` and `format`).
+- 2026-11-23, §2.14 (2i, charts): `computeStat` takes `fmt` as a closure (`(Double) -> String`, `formatNum` when nil), because `Dashboard.widgetTile` hands it a one-decimal average format no `ChartFormat` case names. A stored `config` is read raw where the JS's fallback is not the absent key's: a `period` this app does not know is "Weekly bars" bucketed by the day and `WidgetBody.bars.period` is nil; an `aggregation` it does not know sums with no empty value; a `basis` it does not know counts rows without zero days. A `type` or `stat` it does not know reads as none (§3.4), so an unknown stat's `kindWord` is `Total` where the JS's is `STAT_WORD[stat]`, undefined. `rangeDays` is a whole JSON number, else all time (the lexicon's integer; the JS would compute with a string or a fraction). A dataset field's or a series' `scale` is `Scale.clamp`ed (§2.0.1's open question 2).
+- 2026-11-24, §2.34 (2i fixer round 1, agentInstructions): `valueGuidance` prints V8's `10 ** scale` for every whole scale, through `AgentInstructions.v8Pow10`, not the platform's `pow`. V8's whole powers are not the nearest double everywhere (`10 ** 26` is 9.999999999999999e+25, one ulp below; 36 of 0 to 308 are one ulp off it) and glibc's `pow` is off the nearest at 10^23 and 10^210, so the two documents differed at scales 23, 26, 29, 34, 36, 39 and beyond. `v8Pow10` is the nearest double (`Double("1e…")`, correctly rounded on every platform) moved one ulp at V8's 36, and Infinity past 308; `js-readers-agent.json`'s `pow10` holds it to V8 for 0 to 330. A fractional scale is still `pow`.
+- 2026-11-24, §2.8 and §2.0.3 (2i fixer round 1, spec): `CodeUnitPattern` compiles its nodes to a small program and searches it depth first with a mark on each (instruction, position) it has tried, kept across every start a search tries. With no back references a place that failed fails however it is reached, so only failing paths are pruned and the match and captures are V8's; a search is at most one step per instruction and position, so a line with a long run of spaces or digits (`column: a` + 30,000 spaces + `b`, `rating:` + 10,000 digits) is linear where plain backtracking, V8's included, is quadratic (it took seconds to minutes before). `(?!x)` is of one unit's class only, the one lookahead spec.js has, and a repeat that can take nothing is refused (none in spec.js). `serializeSpec`'s `/\s*\n\s*/g` collapse of the description is a scan (every leftmost-greedy match is a whole whitespace run that holds a line feed), held to the pattern by a test.
+- 2026-11-24, §2.8 (2i fixer round 1, spec): where the JS's cut leaves half a surrogate pair (a filter's words found in lowered text that a capital İ made longer, an items label cut as `slice(0, -1)`), the half is dropped (00 C-60, as `JSText.utf16Prefix` drops it), not made U+FFFD.
+- 2026-11-24, §2.17 and §3.1 (2i fixer round 1, oneTap): `OneTapAction.step` is an `Int`, as 02's `stepCounter(delta:)` takes it (00 §5), so a scaled step past `Int` (`entry.step` 1e21, or 1e13 at six decimals), which the JS keeps as a double no record can store, is `Int.max`; the words are the JS's.
+- 2026-11-24, §1.22 and §3.3 (2i fixer round 1, connectionForm): `newId:` has no default on `editableConnection`, `chooseSource`, `chooseMetric`, the three condition edits, `withSource` and `withMetric`, and `ConnectionForm.newRowId` (a UUID) is gone: only `SystemStoreClock`, `SystemIDSource` and `TIDGenerator.shared` read a random source (00 §3.8, C-31). 12's editor state passes its `IDSource`'s, as Quick Log's callers do.
+- 2026-11-24, §2.14.1 (2i fixer round 1, charts): `widgetConfig` returns 01's `WidgetConfig` lens (00 C-7: lens out where a 01 lens exists), over a `raw` without the keys the JS leaves `undefined`; the section said a `JSONObject`. `sourceOf` takes it back as it is.
