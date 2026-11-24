@@ -4,13 +4,14 @@
 //
 //   js-readers-late-settings.json  trackerSettings.js: the words (plural,
 //                           lockNote, the field and rollup lines, goalEquals,
-//                           goalPeriod, goalScaleOf) over generated inputs, and
-//                           every reader of a tracker (settingsSummary,
-//                           firstEntryDay, visibilityWords, goalMeasure,
-//                           goalPeriods, categoryRows, configLine) over
-//                           generated trackers, entries, goals and moments,
-//                           plus check-tracker-form's goal periods at a pinned
+//                           goalPeriod, goalScaleOf) over generated inputs,
+//                           and check-tracker-form's goal periods at a pinned
 //                           clock
+//   js-readers-late-trackers.json  trackerSettings.js: every reader of a
+//                           tracker (settingsSummary, firstEntryDay,
+//                           visibilityWords, goalMeasure, goalPeriods,
+//                           categoryRows, configLine) over generated
+//                           trackers, entries, goals and moments
 //   js-readers-late-export.json  exportData.js: trackerCsv over 05 §5.11's,
 //                           check-you's and check-timeprojgame's cases and
 //                           generated ones; the files exportTrackerCsv,
@@ -484,16 +485,20 @@ async function settingsParts(load, fail, atClock, more) {
 /* ---- exportData.js ------------------------------------------------------------------- */
 
 // downloadFile's DOM, stood in: each call's file name, MIME type and text.
+// Every exporter of a zone runs in one process, so `restore` puts the globals
+// back as they were (another exporter fakes its own document).
 function captureDownloads() {
   const files = []
   let pending = null
+  const was = { Blob: globalThis.Blob, document: globalThis.document, create: URL.createObjectURL, revoke: URL.revokeObjectURL }
+  const hadDocument = 'document' in globalThis
   globalThis.Blob = class {
     constructor(parts, opts) {
       pending = { mime: opts?.type, content: parts.join('') }
     }
   }
-  globalThis.URL.createObjectURL = () => 'blob:stand-in'
-  globalThis.URL.revokeObjectURL = () => {}
+  URL.createObjectURL = () => 'blob:stand-in'
+  URL.revokeObjectURL = () => {}
   globalThis.document = {
     body: { appendChild() {} },
     createElement() {
@@ -505,7 +510,14 @@ function captureDownloads() {
       }
     },
   }
-  return files
+  const restore = () => {
+    globalThis.Blob = was.Blob
+    URL.createObjectURL = was.create
+    URL.revokeObjectURL = was.revoke
+    if (hadDocument) globalThis.document = was.document
+    else delete globalThis.document
+  }
+  return { files, restore }
 }
 
 // A record in the Swift store's shape and key order (ExportData.record).
@@ -628,37 +640,41 @@ function exportFixture(load, fail, atClock, { times, seed } = ONCE) {
     }
 
     // The three downloads, as downloadFile is handed them.
-    const files = captureDownloads()
-    const names = ['Run', '', '   ', 'Café au lait', 'İstanbul', 'Kelvin', '😀', 'A'.repeat(70), `${'a'.repeat(59)}--b`, '--a--b--', 'x/y\\z', 'ﬁle', 'ΣΑΣ', null, 5]
     const downloads = []
-    for (const [k, name] of names.entries()) {
-      const value = sorted(obj([['name', name ?? ABSENT], ['unit', 'km'], ['scale', 1], ['$type', `${NS}.number`], ['goal', { type: 'reach', targetValue: 50 }]]))
-      const tracker = { substrate: 'number', uri: `at://${DID}/${NS}.number/n${k}`, rkey: `n${k}`, value }
-      const entries = [{ rkey: `d${k}`, value: sorted({ date: '2026-10-18', value: 51, $type: `${NS}.entry`, tracker: tracker.uri }) }]
-      const now = MOMENTS[k % MOMENTS.length]
-      await atClock(now, () => X.exportTrackerCsv(tracker, entries))
-      const csvFile = files.pop()
-      await atClock(now, () => X.exportTrackerJson(tracker, entries))
-      const jsonFile = files.pop()
-      downloads.push({ tracker, entries, now: new Date(now).toISOString(), csv: csvFile, json: jsonFile })
-    }
-
-    // Whole documents, each over a state in the Swift store's shape.
-    const states = [{ name: 'empty', state: {} }]
-    const clockUri = `at://${DID}/${NS}.time/reading`
-    states.push({ name: 'a clock, no category or note', state: { runningTimer: { trackerUri: clockUri, startedAt: '2026-10-18T19:00:00.000Z', category: null, note: null } } })
-    states.push({ name: 'a clock with a category', state: { runningTimer: { trackerUri: clockUri, startedAt: '2026-10-18T19:00:00.000Z', category: 'Novel', note: null } } })
-    for (let i = 0; i < 6 * times; i++) states.push({ name: `generated ${i}`, state: stateOf(r, i) })
     const documents = []
-    for (const [k, { name, state }] of states.entries()) {
-      const now = MOMENTS[k % MOMENTS.length]
-      const doc = X.exportDocument(state, new Date(now))
-      await atClock(now, () => X.exportAllJson(state))
-      const file = files.pop()
-      if (file.content !== JSON.stringify(doc, null, 2)) fail(`exportAllJson(${name}) is not exportDocument at its clock`)
-      documents.push({ name, state, now: new Date(now).toISOString(), file })
+    const { files, restore } = captureDownloads()
+    try {
+      const names = ['Run', '', '   ', 'Café au lait', 'İstanbul', 'Kelvin', '😀', 'A'.repeat(70), `${'a'.repeat(59)}--b`, '--a--b--', 'x/y\\z', 'ﬁle', 'ΣΑΣ', null, 5]
+      for (const [k, name] of names.entries()) {
+        const value = sorted(obj([['name', name ?? ABSENT], ['unit', 'km'], ['scale', 1], ['$type', `${NS}.number`], ['goal', { type: 'reach', targetValue: 50 }]]))
+        const tracker = { substrate: 'number', uri: `at://${DID}/${NS}.number/n${k}`, rkey: `n${k}`, value }
+        const entries = [{ rkey: `d${k}`, value: sorted({ date: '2026-10-18', value: 51, $type: `${NS}.entry`, tracker: tracker.uri }) }]
+        const now = MOMENTS[k % MOMENTS.length]
+        await atClock(now, () => X.exportTrackerCsv(tracker, entries))
+        const csvFile = files.pop()
+        await atClock(now, () => X.exportTrackerJson(tracker, entries))
+        const jsonFile = files.pop()
+        downloads.push({ tracker, entries, now: new Date(now).toISOString(), csv: csvFile, json: jsonFile })
+      }
+
+      // Whole documents, each over a state in the Swift store's shape.
+      const states = [{ name: 'empty', state: {} }]
+      const clockUri = `at://${DID}/${NS}.time/reading`
+      states.push({ name: 'a clock, no category or note', state: { runningTimer: { trackerUri: clockUri, startedAt: '2026-10-18T19:00:00.000Z', category: null, note: null } } })
+      states.push({ name: 'a clock with a category', state: { runningTimer: { trackerUri: clockUri, startedAt: '2026-10-18T19:00:00.000Z', category: 'Novel', note: null } } })
+      for (let i = 0; i < 6 * times; i++) states.push({ name: `generated ${i}`, state: stateOf(r, i) })
+      for (const [k, { name, state }] of states.entries()) {
+        const now = MOMENTS[k % MOMENTS.length]
+        const doc = X.exportDocument(state, new Date(now))
+        await atClock(now, () => X.exportAllJson(state))
+        const file = files.pop()
+        if (file.content !== JSON.stringify(doc, null, 2)) fail(`exportAllJson(${name}) is not exportDocument at its clock`)
+        documents.push({ name, state, now: new Date(now).toISOString(), file })
+      }
+      if (files.length) fail('a download was not read')
+    } finally {
+      restore()
     }
-    if (files.length) fail('a download was not read')
 
     return {
       about:
