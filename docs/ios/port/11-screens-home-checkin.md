@@ -3261,7 +3261,7 @@ storing the BFF session token in the Keychain; `isReady`,
   clears them.
 - Offline: no redirect; the offline line again (above).
 - `Sign in` (primary; busy `Taking you to your account`) →
-  `auth.login(cleanHandle(handle), redirectPath: returnTo)` (lowercased, no
+  `auth.login(handle: cleanHandle(handle))` (lowercased, no
   `@`); 03 keeps `returnTo` in the router across the web session (§2.15).
 - `New to the AT Protocol?` + `Create an account` (secondary), pushing
   `CreateAccountView` with `from: returnTo`.
@@ -3621,3 +3621,4 @@ only: `LevelWatcher.jsx`, `PreferencesSync.jsx`, `duration.js`.
 - 2026-11-23, §2.2 (2q): `Paths.trackerSettingsPath` has two spellings, `section: TrackerSettingsSection?` (what `AppRoute.trackerSettings` carries, 00 §3.14) and `sectionNamed: String?` (nav.js's own argument, any word): one label for both made `section: nil` ambiguous, and a non-optional typed overload could not take the route's payload.
 - 2026-11-23, §2.8, §16 (2q): the pure hold rule is `OverlayRules.holdsCompose(route:openCount:)`, not a static member of `OverlayQueue`: the queue is generic over its payload, so `OverlayQueue.holdsCompose(…)` as written does not compile ("generic parameter 'Payload' could not be inferred").
 - 2026-11-23, §2.12, §16 (2q): added `KeyboardRules.keyName(native:)` and `keyName(character:)`. `keyName(_:)` ports the web's reading of `KeyboardEvent.key`; SwiftUI and UIKit hand Escape, Return, Tab, Delete and the arrows over as one control or private-use character each (or a `UIKeyInput…` string), which that reading takes for character keys. The native code points are Apple's documented ones, not run here: check them in the first Mac session (A4.3).
+- 2026-11-24, §11.1 (unit 3b): Sign in calls `auth.login(handle: cleanHandle(handle))`, 03 §3.4's signature: `AuthSession.login` takes no `redirectPath`, since `returnTo` stays in the router across the web sheet (03 §2.5 step 4), as the line already said. It never throws; a failure is `auth.authError`, worded by `signInErrorWords`.

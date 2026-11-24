@@ -2285,7 +2285,8 @@ public final class AuthSession {     // hooks/useAuth.js
   public init(client: BFFClient, web: any WebAuthenticator, kv: any KeyValueStore, coordinator: any SignOutCoordinator)
   public func start() async                                 // ensureInit + watchClient (status stream → state; offline→online triggers spaces refresh via coordinator)
   public func login(handle: String) async                   // resolveAuthURL → web.authenticate → client.completeSignIn; cancel → authError = "access_denied"
-  public func logout(discardClock: Bool = false) async -> SignOutResult   // signOutEverywhere (store spec owns the coordinator steps)
+  public func logout(discardClock: Bool = false, now: Date) async -> SignOutResult   // signOutEverywhere (store spec owns the coordinator steps);
+                                                            // now: the store's clock (C-31); pushes no toast (below)
   public func revalidate() async
   public func connectivityRestored()                        // window 'online' → revalidate when offline
   public func didBecomeActive()                             // visibilitychange 'visible' → revalidate when offline
@@ -2295,12 +2296,15 @@ public protocol SignOutCoordinator: Sendable {
   @MainActor func resetAfterSignOut() async                 // resetTrackers(forgetSnapshot) + resetSpaces(forgetCache) + device.settleSignOut (reminders removed)
   @MainActor func spacesNeedRefresh()                       // refreshSpaces after leaving offline
 }
-public struct SignOutResult: Sendable, Equatable { public var ok: Bool; public var reason: String? }   // reason "clock"
+public struct SignOutResult: Sendable, Hashable { public var ok: Bool; public var reason: String?   // reason "clock"
+  public static let clockWarning: String; public static let clockWarningTTL: Duration }   // the refused sign-out's toast (info, 6000 ms)
 ```
 
 The 60 s discard-clock confirmation window and its toast text are the
 store/screens spec's (`useAuth.js#signOutEverywhere`); `AuthSession.logout`
-follows it exactly.
+follows it exactly, except that it pushes no toast: a refused sign-out returns
+`SignOutResult(ok: false, reason: "clock")` and the caller pushes
+`SignOutResult.clockWarning` (`info`, `clockWarningTTL`) on its `ToastCenter`.
 
 App target:
 
@@ -3504,3 +3508,5 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-24, §2.7, §2.8.16, §3.7 (unit 3c fixer round 1): `resolvePdsEndpoint` throws `URLError(.badServerResponse)` where the JS throws a TypeError reading the DID document (`didDoc?.service?.find is not a function` for a `service` that is there and is not a list: text, an object, a number, a boolean; `Cannot read properties of null (reading 'id')` for a `null` entry reached before the PDS's), so `remoteReadFailure` reads it as failed, as the web does. The 3c line above had such a document name no PDS, which threw "No PDS endpoint found" and read as missing. `extractPdsEndpoint` still answers nil for it. `js-identity.json` now lists and draws these documents (`identity.mjs`); a run of 3,646 scenarios (9,897 calls, 4,318 throwing, 449 of them on such a document; seed 1000, 40 times the draws) agrees call by call.
 - 2026-11-24, §3.7 (unit 3c fixer round 1): `fetchFromPlcDirectory` answers `JSONValue`, what the directory sent (`res.json()`), where it answered a `JSONObject` with `[:]` for anything else: the sub-paths it takes a `subPath` for, `/log` and `/log/audit`, answer lists, which came back empty. `fetchDidDocument` reads its answer as an object. `IdentityTests` compares a `plc` step's answer as it came; it had flattened the JS's to an object too, which hid this.
 - 2026-11-24, §2.6, §2.7 (unit 3c fixer round 1; a deliberate difference from the web, added): a body nested deeper than `TrackerJSON.maxDepth` (64, 00 §3.1, which `JSON.parse` does not have). `AppViewClient` read every such body as not JSON, so one row whose `record` (another person's record as the consumer stored it) nested 63 deep made a whole page unreadable (the feed, Discover) where supabase-js 2.108.2 reads every row (run over a fake fetch at depths 63 to 66). Now a list is read row by row (`AppViewClient.rowsWithinDepth`, its own stack): each row that would take the list past the limit is left out unread beyond its brackets and strings, and the rest are read; a 404 list is still `data: []`; `maybeSingle` counts the rows left out (two or more is PGRST116, as on the web; one reads as not JSON, where the web hands on the row); an object past the limit (a 2xx one, or an error's, whose `code` the web reads) reads as not JSON. On the public hosts (§2.7) such a body is a `JSONSyntaxError`, read as failed: a record or a page of the owner's own repo. `AppViewClientTests` holds the cases; a probe of 3,000 random pages (1,369 past the limit, 1,762 rows left out) kept exactly the rows within it.
+- 2026-11-24, §3.4 (unit 3b, a coordinator ruling): `AuthSession.logout(discardClock:now:)` is handed the time for the 60 s window (`now`, whole milliseconds as `Date.now()`; TrackerKit reads no clock, 00 C-31) and pushes no toast, since `ToastCenter` is the store's: a refused sign-out answers `SignOutResult(ok: false, reason: "clock")` and the caller pushes the toast, whose words and time `SignOutResult.clockWarning` and `clockWarningTTL` (6000 ms) carry. `SignOutResult` is `Hashable` (a superset of `Equatable`). `init(client:web:kv:coordinator:)` is unchanged.
+- 2026-11-24, §3.4 (unit 3b, what the block left open, where the web loads a page and the app does not): `login(handle:)` first waits for `start()` (a handler of useAuth runs after ensureInit), clears `authError` as each attempt starts (each comes back to a new page on the web), and never throws: a failure before the callback sets `authError` to the `XRPCError`'s message, `WebAuthError.failed`'s words, `access_denied` for `.cancelled`, or `error` for anything else or no words (SignIn.jsx's `err?.message || 'error'`). Its callback is shown as a launch is (`completeSignIn` and the client's `authError`, `offline`, `needsSignIn` and `signInReason`, read in the same turn of the actor) and calls no `spacesNeedRefresh`. `logout` settles the clock, then `client.signOut()`, `resetAfterSignOut()`, and last removes the hint and clears the state, `authError` included (the page the web reloads to has none); a status the client yields while a sign-out runs is read and not mirrored, so a sign-out offline is no return online. `revalidate()` answers nothing: what it finds comes through `statusUpdates`. `connectivityRestored()` and `didBecomeActive()` start a check, not awaited, only while signed in and offline.
