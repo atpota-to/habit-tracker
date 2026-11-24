@@ -940,6 +940,12 @@ public enum HealthWords {
         return Row(label: figuresLabel, value: "Copied in")
     }
 
+    /// A check-in's setup, why it does not ask a tracker that fills in
+    /// (04 `CheckinSetup.notAskedWhy`): the connected row's words with
+    /// Apple Health as its source, beside it in the same list, where New
+    /// tracker's step 4 says `checkinBlocked`.
+    public static let checkinSetupWhy = "Logs itself from Apple Health, so a check-in doesn’t ask it"
+
     /// *Posting to Bluesky* for a tracker whose figures stay here.
     public static func sharingDeviceOnly(_ c: Context) -> String {
         "Its figures come from Apple Health and stay on " + device(c.device) + ", so nothing posts to Bluesky."

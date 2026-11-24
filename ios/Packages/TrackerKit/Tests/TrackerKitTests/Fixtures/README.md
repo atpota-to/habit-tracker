@@ -1231,6 +1231,63 @@ for it, which draws `times` as many reads and posts from seeds moved on by
 `seed` and writes nothing; a script outside the repository writes its
 `connection` and `post` as the two files into a scratch folder.
 
+## The social reads over the network (`js-services-social.json`)
+
+Written by `ios/Tools/trackerkit-data/services-social.mjs` for
+`Services/BskyService.swift`, `FriendsService.swift` and
+`LevelingService.swift` (03 §2.8.5, §2.8.6, §2.8.10, §5.9, §5.12; unit
+3f): `services/bskyService.js`, `friendsService.js` and
+`levelingService.js` themselves, with `fetch` answering from each row's
+script and a real supabase-js client made as `services/supabase.js` makes
+one (its requests through the same `fetch`; `setTimeout` runs at once, so
+its retries wait for nothing). A row marked `dark` runs with
+`supabase === null`. 03 §5.9's and §5.12's own cases come first, then a
+list of awkward answers and draws from a seeded generator. Left out, and
+the exporter stops if one slips into a result: an actor or follow whose
+`did` is not non-empty text, a name, handle, avatar, bio or `created_at`
+that is truthy and not text, a level whose XP is not finite. The suites
+hold those readings by hand.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-services-social.json` | `appView` (the default public AppView), `supabaseURL`, `anonKey`. Every row has `answers` (what fetch answered each request in turn: `{ status, body }`, the body as text and absent for none, or `{ throws: true }`, a fetch that threw; only the answers the requests took), `requests` (each request's address, all GETs) and `result`; a row may have `override`, the AppView address held under `tracker-appview-url`. `search`: `searchActorsTypeahead(query, limit, { onError })`, `query` and `limit` absent for undefined, `errors` what `onError` heard (`{ kind }`: `http` with its `message`, `fetch`, `syntax`, `type`, or `postgrest` with `code` and `message`). `profiles`: `getProfiles(dids)`, `result` the `Map` as `[did, profile]` pairs in its order. `follows`: `loadBskyFollows(did, { max })`, `result` `{ follows, answered }`. `trackerNames`: `loadPublicTrackerNames(dids)`, `result` `{ byDid: [did, [{ name, createdAt }]] pairs, answered }`. `level`: `loadLevel(did, { onError })`, `result` a level or `null`, `errors`. `levels`: `loadLevels(dids)`, `result` `[did, level]` pairs. `leaderboard`: `loadLeaderboard({ limit, onError })`, `result`, `errors`. A level is `{ did, handle, xp, equippedBadge }` as `toLevel` made it (`did` absent where the JS left it undefined). A `Map` key that is not text is left out: no caller asks for one. | 03 §5.9: `BskyFriendsServiceTests`; 03 §5.12: `SocialServicesTests` (`SocialServicesTests+Leveling.swift`) |
+
+**A larger run.** The suites read the file from the folder
+`TRACKERKIT_SERVICES_SOCIAL_FIXTURES` names, when it is set.
+`services-social.mjs` exports `build({ fail, times, seed })` for it, which
+draws `times` as many rows from seeds moved on by `seed` and writes
+nothing; a script outside the repository writes its answer as
+`js-services-social.json` into a scratch folder.
+
+## The social calls over the network (`js-services-social-2.json`)
+
+Written by `ios/Tools/trackerkit-data/services-social-2.mjs` for
+`Services/DiscoveryService.swift`, `ReferralService.swift`,
+`ReportService.swift` and `SupporterService.swift` (03 §2.4.8, §2.4.10,
+§2.8.9, §2.8.12 to §2.8.14, §5.12; unit 3f, its second part):
+`services/discoveryService.js`, `referralService.js`, `reportService.js`
+and `supporterService.js` themselves, run as
+`js-services-social.json`'s services are (a scripted `fetch`, a real
+supabase-js client, `setTimeout` at once, `dark` for `supabase ===
+null`). Each module is built with the `VITE_BACKEND_URL` or `VITE_APP_URL`
+its row names. 03 §5.12's own cases come first, then a list of awkward
+answers and draws from a seeded generator. Left out, and the exporter
+stops if one slips in: a supporter set's member that is not text, and a
+report whose note is cut inside a surrogate pair (the port drops the
+half; `SocialServicesTests` holds that case by hand).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-services-social-2.json` | `supabaseURL`, `anonKey`. Every network row has `answers` (as in `js-services-social.json`) and `requests`: an AppView row's are addresses (all GETs), a backend row's `{ method, url, headers, body }`. `discover`: `loadDiscoverTrackers(args)` (`args.kind`, `search`, `sort`, `limit`, each absent for the default), `dark`, `result` `{ configured, items }` (the items as the JS handed them on, a truthy answer that is no list included) or `thrown` `{ code, message }`. `savers`: `loadTrackerSavers(uri, limit)`, `result` the rows or `thrown`. `referralCount`: `loadReferralCount(did)` and `readReferralCount(did)` over the same answers, `load` and `read` (`null` for null). `leaderboard`: `loadReferralLeaderboard({ limit })`, `result` `[{ did, handle, referrals }]` as the JS made them. `inviteLinks`: `buildInviteLink(...)`, `origin` the build's `VITE_APP_URL` (absent: none), `params` as `[name, value]` pairs, `result`. `captureRef`: `captureRefFromUrl()` with `location.href` `href` and `tracker-pending-ref` holding `stored`, `result` and `storedAfter` (absent: nothing kept). `reports`: `submitReport({ sessionToken: token }, subject, reason, details)`, `backend` (absent: none), `result` (absent for undefined) or `thrown` `{ message, status, code }`. `supportInfo`: `fetchSupportInfo({ sessionToken: token })`, `backend`, `result` `{ ok, supporter, stripeConfigured }` with `supporter` as the JS handed it on. `supporterSet`: `readSupporterSet(dids)`, `dark`, `result` the Set's members in order, or `null`. | 03 §5.12: `SocialServicesTests` |
+
+**A larger run.** The suite reads the file from the folder
+`TRACKERKIT_SERVICES_SOCIAL_FIXTURES` names, when it is set (the same
+folder as `js-services-social.json`'s). `services-social-2.mjs` exports
+`build({ fail, times, seed })` for it, which draws `times` as many rows
+from seeds moved on by `seed` and writes nothing; a script outside the
+repository writes its answer as `js-services-social-2.json` into a
+scratch folder.
+
 ## Spaces: the probe, the spaces, their records (`js-services-space.json`)
 
 Written by `ios/Tools/trackerkit-data/services-space.mjs` for
@@ -1564,6 +1621,68 @@ scratch folder when `TRACKERKIT_DRAFTS_FIXTURES` names one.
 | `js-drafts-presets.json` | `now`: 05 §2.33.4's moment, 18 October 2026 20:20 London. `draftFromPreset` and `presetFields` of each catalogue preset (`catalogue`, by id), each first-run idea's preset (`ideas`, the preset as it is) and 120 drawn presets (`drawn`) with every kind of value where a key is read (`scale` of `'Infinity'` and `[3]`, units of `0`, quick picks that are not a list, connections that are text, columns that are scalars, steps that are `null`). | `TrackerDraftTests` |
 | `js-drafts-parts.json` | The smaller exports: `clampText` and `graphemesOf` of texts in every script the limits meet, `cleanRating`, `cleanCategories`, `addCategory`, `serializePresets` (drawn rows) and `deserializePresets`, `serializeMilestones`, the kinds (`OPTION_GROUPS`, `NOTE_PRESET`, `presetFor` of every substrate and input method, `optionForPreset`), `applyPreset` and `pickPreset` (`same` where it answered the draft itself) and `withConnection` of drawn drafts, and the limits with `emptyPreset` and `EMPTY_DRAFT`. | `TrackerDraftTests` |
 
+## The clock, time tracking and a typed session (`js-time-*.json`)
+
+Written by `ios/Tools/trackerkit-data/time-setup-reminders.mjs` for 04
+§5.15 (unit 2h, its first builder): `Util/Time/ClockMemory.swift`
+(`ClockMemory`, `Clocks`), `TimeTracking.swift` and `TimeEntry.swift`,
+against the web's own `clock.js`, `timeTracking.js` and `timeEntry.js`.
+Each row is an input and what the JS made of it, and a Swift suite runs
+every row. The inputs are a list of awkward cases and draws from a seeded
+generator, so the files are stable; they change when one of those modules
+does. The exporter stops when a module exports a name it does not read, or
+when one of their constants changes. A number is itself when it is a whole
+number JSON holds exactly, else the 16 hex digits of its bits; a moment is
+whole milliseconds since 1970; an entry is `{ rkey, value }` and a tracker
+`{ substrate, uri, value }`. Left out, as the Swift is narrower there on
+purpose: a `choice`, `note`, `startedAt`, `endedAt` or `createdAt` that is no
+string where a session is read; a tracker's `categories` that is no list of
+strings; a session start that is no date, or a length past an `Int`, in
+`seedFor`; a day text only V8 reads (`+002026-09-19`); a memory text nested
+deeper than `TrackerJSON.maxDepth`. The suites read the files through
+`Util/Time/JSTimeFixture.swift`, which reads a larger run of the same
+exporter from a scratch folder when `TRACKERKIT_TIME_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-time-clock.json` | Europe/London. `elapsed`: `elapsedSeconds(s, now)` of starts of every form (none, empty, no date, a bare day, local times, offsets, fractions, a space for the `T`) at three moments. `armed`: `armedClockTracker(trackers, running, last)` and `timeTrackers(trackers)` over drawn lists (time trackers archived and not, other substrates, none, two that share a URI, the two spellings of é), each answer an index into `trackers`. `memory`: a stand-in localStorage holding `raw` (nothing, text that is no JSON, JSON that is no object, lists, duplicate keys, nested values, numbers JSON writes another way, `__proto__`, a byte order mark, array-index keys), then `steps` of `read` (`did`, the answer `r`) and `write` (`did`, `uri`, the text left in the store `raw`), with DIDs that are array indexes, names on `Object.prototype` and both spellings of é. | `TimeTrackingTests` |
+| `js-time-tracking.json` | Europe/London. `weeks`: drawn sessions (with values, dates, starts and ends of every form the port reads as the JS does) at eight moments around both clock changes, a running clock or none and the asking page's `trackerUri`: `weekEntries` (indexes), `weekByCategory` (`cats`) and `todaySessions` (`today`, `i` the row's entry's index). `clocks`: `clockModel`. `conflicts`: `conflictChoice`, with `drop`, `dropFor` of each stop's rkey and of one that is none. `live`: `liveConflicts`. Then the rows that read no zone: `stops`, `choices`, `starts`, `fits`, `issues` (every script, emoji and ZWJ families at the limits, the final sigma, both é), `renames`, `removes`, `restores` (`index` null where the JS was handed none), `moves`, `adds`. | `TimeTrackingTests` |
+| `js-time-tracking-santiago.json` | `weeks`, `clocks` and `conflicts` in America/Santiago, around 6 September 2026 (midnight skipped) and 5 April 2026 (an hour repeated). | `TimeTrackingTests` |
+| `js-time-entry.json` | Europe/London. `fmt`: `fmtMin` of whole and half minutes, NaN, the infinities, -0 and numbers past 2^53. `parse`: `parseMin` of typed text (the spec's, every separator, the JS whitespace and what is not, other digits, the regex's backtracking, drawn strings of digits and separators). `before`: `dayBefore`. `seeds`: `seedFor` of no session and of drawn sessions (a start as an ISO instant, a local time, a number of milliseconds, a bare day, `createdAt` or none; values as text, booleans and fractions; days and categories that are no string). `spans`: `spanMinutes` and `crossesMidnight`. `saves`: `canSaveSession` over every flag. `times`: `sessionTimes` over the days of `before` and drawn minutes past either end of a day. `options`: `categoryOptions`. `locks`: `timeLocked`. | `TimeEntryTests` |
+| `js-time-entry-santiago.json` | `before`, `seeds` and `times` in America/Santiago, around the same two days. | `TimeEntryTests` |
+
+## The check-in setup and reminders (`js-checkin-setup*.json`, `js-reminders*.json`)
+
+Written by `ios/Tools/trackerkit-data/time-setup-reminders.mjs` for 04 §5.6
+and §5.7 (unit 2h, its second builder): `Util/Checkin/CheckinSetup.swift`
+and `Reminders.swift`, against the web's own `checkinSetup.js`,
+`reminders.js` and `backend/lib/push-schedule.js`. Each row is an input and
+what the JS made of it, and a Swift suite runs every row. The inputs are a
+list of awkward cases and draws from a seeded generator (mulberry32), so the
+files are stable; they change when one of those modules does. The exporter
+stops when `checkinSetup.js` or `reminders.js` exports a name it does not
+read, or when one of the limits it checks changes. A moment is whole
+milliseconds since 1970; a tracker is `{ substrate, uri, space?, value }`; a
+draft is the JS's draft object, every field. Left out, as the Swift is
+narrower there on purpose: a device time or a draft number that is no string
+or no whole number, a window with both spellings, a timestamp V8 reads that
+`JSDate.parse` does not (`2026-02-30T00:00:00Z`), a tracker with a `health`
+key (the Swift reads it as Apple Health's link, 00 C-8), two canonically
+equal spellings of one URI in a table, and in the parity rows a device window
+ending at `24:00` (where the web app and its server already part; 04
+§2.5.1). The suites read the files through `Util/Checkin/JSSetupFixture.swift`,
+which reads a larger run of the same exporter from a scratch folder when
+`TRACKERKIT_SETUP_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-checkin-setup.json` | Europe/London. `howMany` of record values (numbers past the limits, text, booleans, lists), `joins`, `clocks` (`cleanClock`), `cleanTimes`, `days` (`cleanDays`, `daysPhrase`), `trackerCounts`, `windows` (`windowOf` of drawn devices), `schedules` (`scheduleWords` and `checkinName` of drawn check-ins and devices). `drafts`: `draftFrom` of a drawn check-in (or none) and device, then drawn edits as the form makes them, with the draft's `schedule`, device (`saves`), `key` (`draftKey`), `note` (`timesNote`), `errors` (`validateDraft` with drawn `opts`), `add` (`addTimeSlot`), `removes` (`removeTimeSlot` at -1, 0 and the last slot), `dirty` (`isDirty` against the first draft) and `prompts` (`promptChanges`). `walks`: add, take out and type, step by step (`op`, `i`, `t`), with the slots, flags, count and key after each. `suggestTime`, `suggestName`, `moves` (`moveIn` with and without hidden URIs), `moved` (`movedWords`), `saved` (`savedTrackerUris`), `crosses` (`windowCrossesMidnight`). | `CheckinSetupTests` |
+| `js-checkin-setup-trackers.json` | Europe/London. `pool`: every tracker (archived, connected to a known app, another app, an empty or numeric collection, in a space by field or by URI, an empty `space`, names with accents and case, colours as labels, hex and numbers, a twin URI). `cases`: a drawn `set` of the pool's indexes with `ask` (`canAsk`, `notAskedWhy` per tracker), `included` and `choices` (`trackerChoices`), `list` and `order` (`orderRows`, the tracker as its index in the set), `counts` (`trackerCounts`), `asked` (`askedTrackers`, indexes), `checkin`, `device`, `row` and `bare` (`checkinRow` with the table and without), `toggles` (`toggleIn`). | `CheckinSetupTests` |
+| `js-checkin-setup-pause.json` | Europe/London, around both clock changes and the year's end. `after` (`dayAfter`, an Invalid Date at 1e9 days), `ends` (`pauseEndFor` of real and impossible days), `states` (`pauseState` of ISO instants, local times, a bare day and what is no date), `words` (`untilWords` in en-GB and en-US, with `now` and without). | `CheckinSetupTests` |
+| `js-checkin-setup-pause-santiago.json` | The same in America/Santiago, whose clocks skip midnight on 6 September 2026. | `CheckinSetupTests` |
+| `js-reminders.json` | Europe/London. `schedules`: drawn check-ins and devices, zones (one that is no string, one `Intl` does not know) and account pauses: `reminderEligibility`, `reminderSchedule`, `reminderFingerprint`, and `sameMoments` with the row `against` names. `rows`: `reminderRow` of drawn inputs (keys left out where the JS had `undefined`), and of none. `privacy`, `reminds` (`deviceReminds`), `texts` (`reminderText` of names around the `check-in` suffix: case, NBSP and tab, the Kelvin sign, a non-breaking hyphen, drawn strings), `payloads` (`reminderPayload`'s `url` and `tag` of ids to encode), `paused` (`isPausedAt`). | `RemindersTests` |
+| `js-reminders-parity.json` | `bench`: check-reminders' five cases, `momentsForDay` of the schedule `reminderSchedule` sends (read back through `normalizeScheduleInput`), 21 days from Monday 12 October in London. `moments`: the same for set and drawn cases in nine zones (London, Santiago, Los Angeles, St John's, Lord Howe, Chatham, Kolkata, Kathmandu, UTC) on the days around each zone's 2026 clock changes. `instants` (`zonedInstant`), `next` (`nextMoment` of seven schedules from ten moments), `stale` (`isStale`). | `PushScheduleParityTests` |
+
 ## The tracker form: New tracker and a tracker's settings (`js-tracker-form-*.json`)
 
 Written by `ios/Tools/trackerkit-data/tracker-form.mjs` for unit 2j2:
@@ -1639,3 +1758,40 @@ it is asked for from other seeds; the test reads those from the folder
 | File | What it holds | Read by |
 |---|---|---|
 | `js-store-load-steps.json` | `did`, `start`, `tids` (the record keys each sequence hands out, in order). `sequences`: `steps` of `do`: `seed` (`records`: `collection`, `rkey`, `cid`, `value`, into the PDS), `paint` (a `snapshot` for the next sign-in), `init`, `reset`, `load` (started, not waited for), `fail` (the reads of `collection` fail with `error` `{ status, message }`, the next `times` of them or all), `clearFailures`, `hold` and `release` (the next read of `collection` held in flight, then let go, or failed with `error`), `offline`, `online`, `wait` (`ms`), `tick`, `put` (`enqueuePut`), `startClock` (`tracker`, `category`), `stopClock`, `cancelClock`, `settleLocalClock`, `restoreClock` (`running`), `setClockCategory` and `setClockNote` (`value`), `addTimeEntry` (`tracker`, `startedAt`, `endedAt`, `category`, `note`, `durationSeconds`), `editTimeEntry` (`tracker`, `rkey`, and the keys it changes; `null` clears), `deleteTimeEntry`, `resolveTimerConflict` (`tracker`, `drop`, `keep`); an `rkey` of `tid:n` is the n-th of `tids`. `result`: what the step's call answered (`{ ok, rkey }`, null, a boolean). `after`: what the store held (`status`, `retrying`, `error`, `loadedAt`, `settledAt`, `trackers`, `entries` by tracker with each `rkey` and `value`, `folders`, `preferences` and `progress` as `uri`, `cid`, `value`, `known`, `running`, `conflicts`, `queued` with a put's `record`, `toasts`, the step's `calls` and `loads`); on a later step of a sequence only the keys that changed. | 02 §5.16, §5.17, §5.18, §5.24, §5.26: `DrainLoadTests` (in `DrainLoadTests+LoadJS.swift`) |
+
+## The store's entry actions, step by step (`js-store-entries-steps.json`), and its project-step helpers (`js-store-entries-milestones.json`)
+
+Written by `ios/Tools/trackerkit-data/store-entries.mjs` for unit 3l of K3.4
+(02 §1.8, §2.9, §2.13, §2.25: `Store/TrackerStore+Number.swift`,
+`+List.swift`, `+Dataset.swift`, `+Game.swift`, `+Entries.swift` and
+`Store/Pure/GameScoring.swift`). `state/trackerStore.js` is bundled as for
+`js-store-core-drain.json`, with its haptics recorded, `generateRkey`
+handing out the file's `tids` in order, and `localStorage` the exporter's,
+empty at each sequence's start (no snapshot paints). The account is signed in with a fake
+agent whose reads answer the file's `trackers` (those not `loaded: false`)
+and `entries`, and whose writes are never made: the flush's timer never
+fires. `Date.now()` is pinned to `start` and moves only at a `wait`. Each
+sequence starts from `resetTrackers` and `initTrackers` over the same
+records. The sequences are 02 §5.16 #1 to #6 and #9 to #11, §2.25's entry
+quirks, 01 correction 10, the game helpers' cases, the trackers kept in a
+space, and records no writer makes (a toggle day whose value is `"1"`,
+`true` or `[1]`, a match whose rounds are not all objects), then
+twenty-four drawn from a seeded generator. Zone: London.
+
+Where Swift types an argument the JS takes as any value (00 C-7), the steps
+hold only what a caller can pass: `endGameSession`'s and `logGameSession`'s
+`result` is `win`, `loss`, `draw`, `null` or left out; a visibility word
+that is not `public` and a `setGameResult` word that is not a result are
+read on the Swift side as `.unlisted` and nil, which the JS does too. A
+`null` note for `editDay` or title for `editListEntry` is run in the JS as
+`''` (Swift's `.some(nil)`; no JS caller passes `null`: 02 §2.25 #22).
+
+The committed file is one helping. `store-entries.mjs#build` writes as many
+as it is asked for from other seeds; the test reads those from the folder
+`TRACKERKIT_STORE_ENTRIES_FIXTURES` names (`Store/JSStoreEntriesFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-entries-steps.json` | `did`, `start`, `trackers` (by name: `substrate`, `rkey`, `uri`, `collection`, `space`, `loaded`, `value`), `entries` (`uri`, `rkey`, `value`; a number entry at its day's own key), `tids`, `loadedConflicts` (the double stops a load finds). `sequences`: `steps` of `do`, the JS export called (`logNumber`, `applyPreset`, `clearDay`, `editDay`, `tapToggle`, `untapToggle`, `stepCounter`, `addListEntry`, `editListEntry`, `deleteListEntry`, `addRow`, `editRow`, `deleteRow`, `deleteTimeEntry`, `restoreEntry`, `setEntryVisibility`, the game writers, `cancelGameSession`) or `wait` (`ms`), with its arguments: `tracker` (a name; `passed` overrides keys of its value for that call), `value`, `delta`, `date`, `index`, `visibility`, `opts`, `fields` (the object argument), `round`, `preset`, `note`, `result`, `opponent`, `entry` (`{ rkey, value }` handed in; a step may spell one whole,
+for `restoreEntry` to put back as it is) and `session` (a match's key); a JSON `null` is the JS's `null`, a key left out `undefined`. After each step: `answer` (left out for `undefined`), `rows` (`order`: the tracker's keys, null for no list; `set`: the rows the step made or changed), `ops` (those queued or replaced: `key`, `type`, `space`, a put's `record` or `"row"` for the value in `set`), `queued`, `toasts` (`message`, `kind`), `haptics`, and `conflicts` when the step changed them. | 02 §5.16, §5.25: `EntryWriterTests` (in `EntryWriterTests+JS.swift`) |
+| `js-store-entries-milestones.json` | `cases`: `op` and its arguments, then `result`. trackerStore.js's private `stripLinkedDone` and `keepReachableLinks` (with its `canReference` and utils/spaceUri.js's `spaceOfUri`) and its `moveMilestone`, `moveMilestoneTo` and `reorderMilestones` (with utils/project.js's `stepsInOrder`, `currentTracker` finding nothing and `putProject` recording the steps it is handed), lifted out of the store's text as check-timeprojgame.mjs lifts the moves. `op` is `strip`, `reach` (`space`: null, `""`, a personal or a group space), `move` (`id`, `dir`), `moveTo` (`id`, `to`) or `reorder` (`ids`); `milestones` is the record's list, items that are no object (`null`, strings, numbers, lists) included. `result` is the steps answered or written, or `null` when a move wrote nothing, with `threw: true` where the JS threw (reading `id` of a `null`). The first 33 are 02 §5.8's and check-timeprojgame.mjs's lists and the awkward ones (shared ids, a `null` step, steps that are no object, ids that differ only in how an accent is typed, orders that are text, `true` or `null`); 220 are drawn. A larger run is read from `TRACKERKIT_STORE_ENTRIES_FIXTURES` when that folder holds one. | 02 §5.8: `MilestoneOpsTests` |

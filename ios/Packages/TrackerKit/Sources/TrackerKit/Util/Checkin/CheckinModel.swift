@@ -1356,13 +1356,7 @@ enum CheckinText {
     }
 
     static func uniqueStrings(_ list: [String]) -> [String] {
-        var seen = JSStringMap<Bool>()
-        var out: [String] = []
-        for text in list where !text.isEmpty && seen[text] == nil {
-            seen.set(text, true)
-            out.append(text)
-        }
-        return out
+        jsUniqueTexts(list.lazy.map(Optional.some))
     }
 
     /// JS `list.includes(text)`.

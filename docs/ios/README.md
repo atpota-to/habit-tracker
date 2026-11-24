@@ -492,7 +492,8 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   Done 2026-11-24 on Linux: built as units 2b, 2g, 2g2 and 2w, below.
 - [ ] **K2.3** The check-in model, flow, merge, setup, and the reminder
   planner (04; 03's local reminders).
-- [ ] **K2.4** Leveling, time and clock, datasets, projects, games, journal (04).
+- [x] **K2.4** Leveling, time and clock, datasets, projects, games, journal (04).
+  Done 2026-11-24 on Linux: built as units 2c, 2g, 2h and 2w, below.
 - [ ] **K2.5** Tracker drafts, forms, settings, the spec parser, presets,
   glyphs; `TrackerPage`'s `missingState` and `remoteReadFailure` and
   `OwnRecords` (05 §2.5.8, §2.36), which K2.8 needs.
@@ -582,9 +583,12 @@ units that do not wait for each other run side by side.
   Done 2026-11-24 on Linux: 2500 tests pass with no build warnings; all 29
   `ReadingsTests` functions pass, no target repeats a file name and the
   generated files are current.
-- [ ] **2h** (K2.3, K2.4) 04 steps 14 and 21: `ClockMemory`,
+- [x] **2h** (K2.3, K2.4) 04 steps 14 and 21: `ClockMemory`,
   `TimeTracking`, `TimeEntry`, `CheckinSetup`, `Reminders`.
   After 2f, 2g (`TrackerPage.sourceName`), 2j (`DraftLimits`) and 2w.
+  Done 2026-11-24 on Linux: 2566 tests pass with no build warnings; the
+  unit's five suites pass, `PushScheduleParityTests` among them, and no
+  target repeats a file name.
 - [x] **2h2** (K2.3) 04 step 20: `CheckinFlow`. After 2c, 2f and 2g.
   Done 2026-11-24 on Linux: 2306 tests pass with no build warnings; no target
   repeats a file name and the generated files are current.
@@ -757,10 +761,11 @@ K2.10 is two units:
   the outbox and its JSONL log, snapshots, the pure store logic including
   `LeakRule` (02 §4 steps 1–5).
   Done 2026-11-24 on Linux: built as units 3h, 3i and 3j, below.
-- [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
+- [x] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
   with the `noAccount` guard first in every mutation, refused writes and the
   one dropped-write toast, `retrying`, the early preferences publish, and
   `loadFacts`, `ownRecords` and `ownBlockRead` (00 §3.18, C-97 to C-100).
+  Done 2026-11-24 on Linux: built as units 3k and 3l, below.
 - [ ] **K3.5** Trackers, projects, folders, challenges, social, dashboards,
   singletons, check-ins (02 §4 steps 8–10).
 - [ ] **K3.6** Spaces, connections, auto-share, notifications (02 §4 steps
@@ -821,10 +826,13 @@ wait for.
   doubles' own self-tests.
 - [ ] **3e** (K3.2) `SpaceService`, 05's `ImageService` and `ProfileProbe`,
   and `LiveStoreServices`. After 3d, 3i and 3k (`StoreServices`).
-- [ ] **3f** (K3.2) the social reads that need only the network layer:
+- [x] **3f** (K3.2) the social reads that need only the network layer:
   `BskyService`, `FriendsService`, `LevelingService` with `UserLevelCache`,
   `DiscoveryService`, `ReferralService`, `ReportService`,
   `SupporterService`. After 3a and 3c.
+  Done 2026-11-24 on Linux: 2700 tests pass with no build warnings; the
+  `BskyFriendsServiceTests` and `SocialServicesTests` suites passed with no
+  known issue from this unit and the generated files are current.
 - [ ] **3g** (K3.2) `FeedService` (blocks fail closed), `NotificationService`,
   `ChallengeService`. After 3f, 2g (`FeedItem`) and 2l.
 - [x] **3h** (K3.3) the leaf stores that need nothing of Phase 2: the store
@@ -857,10 +865,13 @@ wait for.
   Done 2026-11-24 on Linux: 2475 tests pass with no build warnings;
   `DrainLoadTests` and `RunningClockStoreTests` pass, no target repeats a
   file name and every generated fixture is current.
-- [ ] **3l** (K3.4) the entry actions (number, counter, toggle, list,
+- [x] **3l** (K3.4) the entry actions (number, counter, toggle, list,
   dataset, game, restore, visibility) with `GameScoring`, the selectors
   (`loadFacts`, `ownRecords`, `ownBlockRead`) and `MilestoneOps`. After 3k,
   2c and 2g.
+  Done 2026-11-24 on Linux: 2763 tests pass with no build warnings;
+  `EntryWriterTests`, `MilestoneOpsTests` and `DrainLoadTests` pass, no
+  target repeats a file name and every generated fixture is current.
 - [ ] **3m** (K3.5) singletons, identity (profile, progress, referral,
   onboarding), check-in setup, and the tracker, folder and dashboard
   actions. After 3l, 2f and 2n2 (`SeedItem`, `FolderDef`).
@@ -1634,6 +1645,54 @@ Things the research could not confirm without Xcode. Each spec's
     same input-method reading is still loose in `Kept` and `OneTap`, on
     values the lexicon does not allow; noted for 2k2. With 2g2, K2.2 is
     done.
+  - **2h** (K2.3, K2.4). Time tracking and the clock's memory
+    (`ClockMemory`, `TimeTracking`, `TimeEntryForm`), then a check-in's
+    setup (`CheckinSetup`) and the reminders (`Reminders`), by two
+    builders, with eleven fixtures from the web's own modules and a
+    parity suite against the backend's push schedule. A tracker Apple
+    Health fills in is never asked in a check-in and says why in its own
+    words (`HealthWords.checkinSetupWhy`). The reviews found six minor
+    issues, all fixed: the setup's random-walk test drew its numbers as
+    exact integers where the web's generator loses digits as a double;
+    04 described the reminder plan in words 00 C-12 had replaced; two
+    narrowings and some file rows were not written down; and a third
+    copy of the web's `new Date(x)` now uses the shared one. Two
+    `SessionRow` types met on merge (2h2's and 2h's); 2h's is
+    `TimeSessionRow` now. One thing for the owner, in the web app: a
+    check-in window that ends at 24:00 is drawn up to midnight by
+    `checkin.js`, but `reminders.js` refuses that time and sends the
+    default window, so a web push can land at other moments than the
+    app shows. The coordinator checked the JS: `parseClock` reads
+    "24:00" as 1440 on purpose and `cleanClock` drops anything from 1440
+    on. No web control writes 24:00 and the window stays on the device,
+    so today only a stored value reaches it; it matters if the iOS
+    window picker offers midnight as an end (11's setup screen should
+    not, or the web should accept it). The port keeps both as the web
+    has them, pinned by a test. With 2h, K2.4 is done.
+  - 3f (the social reads) landed by its lane (a7397d1, 2,700 tests).
+    Bluesky profiles and search, Friends' follow lists, levels and the
+    level cache, Discover, referrals, reports and supporters, each
+    replayed request by request against the real JS modules run on a
+    scripted fetch. A failed level read is not cached (03 §3.8 said it
+    was; the JS and 13 §5.2 do not). A report whose body has a `code`
+    that is not text reads as a plain error, as the web's `===` does.
+    One deliberate difference: a report note cut at 1,000 UTF-16 units
+    inside an emoji drops the lone half, where the web sends it and the
+    save then fails, so the iPhone saves a report the web would not.
+  - 3l (the entry actions, selectors and milestone moves) landed by its
+    lane (babe347, 2,763 tests), which finishes K3.4. Every number,
+    counter, toggle, list, dataset and game writer refuses first when no
+    one is signed in, and the steps of 6,249 random action sequences match
+    the web's store. The review made the writers take the typed values
+    00 C-7 binds (a `GameResult`, a `GameRound`, `[FieldValue]`,
+    `TrackerVisibility`) and made a nil note or title clear the field
+    rather than write the word "null". Left for later, each marked where
+    it goes: auto-share (3o), the device's Apple Health state in the
+    refusals and the Health selectors (3p), and the project actions that
+    call the new milestone moves (3n). One kept web quirk: a toggle day
+    stored as "1" or `true` reads as done when tapped (and the tap clears
+    it) while the page's readers show it as not done; no writer makes
+    such a day.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
