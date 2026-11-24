@@ -1513,6 +1513,18 @@ Things the research could not confirm without Xcode. Each spec's
     blocker: the check-in queue now takes this device's Health state, so
     2k's board groups were changed to pass it, and 2h2's check-in flow
     must do the same when it lands.
+  - **2i2** (K2.5 to K2.7). The readers that read a project or an
+    occurrence: a tracker's settings summaries (`TrackerSettings`), the
+    CSV and JSON exports (`ExportData`, matched byte for byte with the
+    web's files) and Home's "let go" (`HomeLetGo`). The reviews found one
+    blocker and three major issues. A rollup's description left a `*` or
+    `/` inside a field's own label alone, where the web turns every one
+    into × and ÷ ("Speed (km/h)" reads "Speed (km÷h)" there); it now does
+    the same. The export wrote each record with a `collection` key and
+    without `cid: null`, which is not the shape the web store holds; it
+    now writes the web's shape. The export functions read the clock in
+    hidden defaults (C-31); they now take the time. One web vector, the
+    let-go route row of 05 §5.8, waits for 2h2's check-in flow.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
