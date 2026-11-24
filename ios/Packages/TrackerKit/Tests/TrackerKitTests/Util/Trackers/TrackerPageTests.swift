@@ -144,11 +144,11 @@ import Testing
 
     @Test func askedIn() throws {
         let T = try Preview()
-        #expect(TrackerPage.askedIn(try T("Run"), checkins: T.checkins).words == "Evening check-in")
-        #expect(TrackerPage.askedIn(try T("Run"), checkins: T.checkins).href == "evening")
-        #expect(TrackerPage.askedIn(try T("Reading"), checkins: T.checkins).words == "Not in a check-in")
-        #expect(TrackerPage.askedIn(try T("Reading"), checkins: T.checkins).never == false)
-        let mood = TrackerPage.askedIn(try T("Mood"), checkins: T.checkins)
+        #expect(TrackerPage.askedIn(try T("Run"), checkins: T.checkins, healthDevice: nil).words == "Evening check-in")
+        #expect(TrackerPage.askedIn(try T("Run"), checkins: T.checkins, healthDevice: nil).href == "evening")
+        #expect(TrackerPage.askedIn(try T("Reading"), checkins: T.checkins, healthDevice: nil).words == "Not in a check-in")
+        #expect(TrackerPage.askedIn(try T("Reading"), checkins: T.checkins, healthDevice: nil).never == false)
+        let mood = TrackerPage.askedIn(try T("Mood"), checkins: T.checkins, healthDevice: nil)
         // The paused one is left out of the words, not the list.
         #expect(mood.list.count == 2)
         #expect(mood.words == "Evening check-in")
@@ -158,27 +158,44 @@ import Testing
         let T = try Preview()
         let mood = try T("Mood").uri
         let run = try T("Run").uri
-        #expect(TrackerPage.askedIn(try T("Mood"), checkins: [Self.checkin(["id": "m", "name": "Mood", "trackers": [.string(mood)], "paused": true])]).words
+        #expect(TrackerPage.askedIn(try T("Mood"), checkins: [Self.checkin(["id": "m", "name": "Mood", "trackers": [.string(mood)], "paused": true])], healthDevice: nil).words
             == "Mood check-in, paused")
-        #expect(TrackerPage.askedIn(try T("Run"), checkins: [Self.checkin(["id": "x", "name": "Morning check-in", "trackers": [.string(run)]])]).words
+        #expect(TrackerPage.askedIn(try T("Run"), checkins: [Self.checkin(["id": "x", "name": "Morning check-in", "trackers": [.string(run)]])], healthDevice: nil).words
             == "Morning check-in")
         let two = TrackerPage.askedIn(try T("Run"), checkins: [
             Self.checkin(["id": "x", "name": "Morning", "trackers": [.string(run)]]),
             Self.checkin(["id": "y", "name": "Evening", "trackers": [.string(run)]]),
-        ])
+        ], healthDevice: nil)
         #expect(two.words == "Morning and Evening" && two.href == nil)
-        #expect(TrackerPage.askedIn(try T("Run")).words == "Not in a check-in")
+        #expect(TrackerPage.askedIn(try T("Run"), healthDevice: nil).words == "Not in a check-in")
     }
 
     @Test func aTrackerThatCanNeverBeAsked() throws {
         let C = try Preview("connected")
-        #expect(TrackerPage.askedIn(try C("Posts"), checkins: C.checkins).never)
-        #expect(TrackerPage.askedIn(try C("Posts"), checkins: C.checkins).words == "")
-        #expect(TrackerPage.askedIn(Self.record([:], uri: Self.spaceUri)).never)
+        #expect(TrackerPage.askedIn(try C("Posts"), checkins: C.checkins, healthDevice: nil).never)
+        #expect(TrackerPage.askedIn(try C("Posts"), checkins: C.checkins, healthDevice: nil).words == "")
+        #expect(TrackerPage.askedIn(Self.record([:], uri: Self.spaceUri), healthDevice: nil).never)
         // A connection on any substrate.
         let stray = RepoRecord(uri: "at://did:plc:t/to.atpota.tracker.list/s", rkey: "s", collection: TrackerCollection.list.nsid,
                                value: ["connection": ["collection": "app.bsky.feed.post"]])
-        #expect(TrackerPage.askedIn(stray).never)
+        #expect(TrackerPage.askedIn(stray, healthDevice: nil).never)
+    }
+
+    /// One Apple Health fills in is never asked either (00 C-8), its link
+    /// in the record or kept only on this device; one that only saves is.
+    @Test func aTrackerAppleHealthFillsIn() throws {
+        let T = try Preview()
+        let run = try T("Run")
+        let local = HealthDeviceState(trackers: [run.uri: HealthDeviceEntry(
+            syncHere: true, localLink: ["metric": "restingHeartRate", "direction": "read", "aggregation": "latest"])])
+        let asked = TrackerPage.askedIn(run, checkins: T.checkins, healthDevice: local)
+        #expect(asked.never && asked.words == "" && asked.href == nil)
+        #expect(!TrackerPage.askedIn(run, checkins: T.checkins, healthDevice: nil).never)
+        var linked = run
+        linked.value["health"] = ["metric": "walkingRunningDistance", "direction": "read", "aggregation": "sum"]
+        #expect(TrackerPage.askedIn(linked, checkins: T.checkins, healthDevice: nil).never)
+        linked.value["health"] = ["metric": "walkingRunningDistance", "direction": "write"]
+        #expect(TrackerPage.askedIn(linked, checkins: T.checkins, healthDevice: nil).words == "Evening check-in")
     }
 
     @Test func aBareCheckinName() {
@@ -406,7 +423,7 @@ import Testing
         for row in try F.rows(fixture["asked"]) {
             let t = subjects[try F.int(row["tracker"])]
             let checkins = try F.rows(row["checkins"]).map(CheckinDef.init(raw:))
-            let asked = TrackerPage.askedIn(t, checkins: checkins)
+            let asked = TrackerPage.askedIn(t, checkins: checkins, healthDevice: nil)
             let what = "askedIn(\(t.rkey), \(row["checkins"] ?? .null))"
             let list = try F.lists(row["list"]).map { [try F.string($0[0]), try F.string($0[1]), $0[2].boolValue == true ? "paused" : "-"] }
             rows.check(asked.list.map { [$0.id, $0.name, $0.paused ? "paused" : "-"] }, list, "\(what).list")

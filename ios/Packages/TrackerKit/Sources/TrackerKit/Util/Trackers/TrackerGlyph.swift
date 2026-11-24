@@ -3,8 +3,8 @@
 // and challenges.
 //
 // A tracker is never drawn with its emoji. The emoji and the name only pick
-// which line glyph it wears, and `TrackerGlyph.name(for:kind:)` reads, in
-// this order, stopping at the first that answers:
+// which line glyph it wears, and `TrackerGlyph.name(for:kind:healthDevice:)`
+// reads, in this order, stopping at the first that answers:
 //
 //   1. its emoji (`icon`): the first emoji's own code point, with variation
 //      selectors, skin tones, keycaps and tags ignored, and a joined
@@ -13,8 +13,8 @@
 //   2. a word in its name ("Evening jog" is a run), the glyphs tried in a
 //      fixed order, so "Lift weights" is a lift, not a weight;
 //   3. how it is logged: the plug for a number tracker that takes its days
-//      from another app, else its input method, else the check-in card's
-//      kind a caller passes;
+//      from another app or from Apple Health, else its input method, else
+//      the check-in card's kind a caller passes;
 //   4. its substrate;
 //   5. `amount`.
 //
@@ -139,25 +139,37 @@ public enum TrackerGlyph {
     /// `inputMethod` that is not text is read as the text `String(x)` makes
     /// of it, so a record another writer left odd answers here as it does
     /// on the web.
-    public static func name(for tracker: TrackerRef?, kind: String? = nil) -> GlyphName {
-        name(for: tracker.map(GlyphSubject.init), kind: kind)
+    ///
+    /// The plug is for a number tracker that logs itself: a connection, as
+    /// the JS's `hasConnection` reads it, or an Apple Health link that
+    /// reads (`Connections.logsItself`, 00 C-8). `healthDevice` is this
+    /// device's Apple Health state, nil where it has none: a sensitive
+    /// type's link is kept only there.
+    public static func name(for tracker: TrackerRef?, kind: String? = nil, healthDevice: HealthDeviceState?) -> GlyphName {
+        name(for: tracker.map(GlyphSubject.init), kind: kind, device: tracker.flatMap { healthDevice?.trackers[$0.uri] })
     }
 
     /// The same for a tracker that is not stored: a draft, or a challenge's
-    /// own setup (`draftAsTracker`, `challengeAsTracker`).
+    /// own setup (`draftAsTracker`, `challengeAsTracker`). Neither is in
+    /// this device's Apple Health state, so only a link in its own value
+    /// makes the plug.
     ///
     /// Disfavoured for one call: a bare `nil` fits this and the record
     /// overload equally, and would not compile. It reads as no tracker,
     /// which answers the same.
     @_disfavoredOverload
     public static func name(for subject: GlyphSubject?, kind: String? = nil) -> GlyphName {
+        name(for: subject, kind: kind, device: nil)
+    }
+
+    private static func name(for subject: GlyphSubject?, kind: String?, device: HealthDeviceEntry?) -> GlyphName {
         let value = subject?.value.raw ?? [:]
         if let glyph = glyph(forEmoji: text(value["icon"])) { return glyph }
         if let glyph = glyph(forName: text(value["name"])) { return glyph }
         let substrate = subject?.substrate
-        // Only a number tracker can be connected: a stray `connection` on
-        // another substrate is not a plug.
-        if let substrate, JSText.utf8Equal(substrate, "number"), Connections.hasConnection(value: value) { return .plug }
+        // Only a number tracker wears it: a stray `connection` on another
+        // substrate is not a plug.
+        if let substrate, JSText.utf8Equal(substrate, "number"), Connections.logsItself(value: value, device: device) { return .plug }
         return own(inputGlyph, text(value["inputMethod"])) ?? own(inputGlyph, kind) ?? own(substrateGlyph, substrate) ?? fallback
     }
 

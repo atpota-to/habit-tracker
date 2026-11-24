@@ -149,6 +149,36 @@ import Testing
         #expect(glyph(["name": "Swimwear", "inputMethod": "value"], "number") == .amount)
     }
 
+    /// The plug is for a number tracker that logs itself (00 C-8): an
+    /// Apple Health link that reads does too, in the record or kept only on
+    /// this device; a link that only saves does not.
+    @Test func aTrackerAppleHealthFillsInWearsThePlug() {
+        func record(_ value: JSONObject, _ substrate: Substrate = .number) -> TrackerRef {
+            let collection = substrate.collection.nsid
+            return TrackerRef(uri: buildAtUri(did: "did:plc:x", collection: collection, rkey: "1"), rkey: "1", collection: collection, value: value)
+        }
+        let pulse = record(["name": "Resting pulse", "inputMethod": "value", "unit": "bpm"])
+        let entry = HealthDeviceEntry(syncHere: true, localLink: ["metric": "restingHeartRate", "direction": "read", "aggregation": "latest"])
+        let local = HealthDeviceState(trackers: [pulse.uri: entry])
+        #expect(TrackerGlyph.name(for: pulse, healthDevice: local) == .plug)
+        #expect(TrackerGlyph.name(for: pulse, healthDevice: nil) == .amount)
+        // Another tracker's entry is not this one's.
+        #expect(TrackerGlyph.name(for: record(["name": "Resting pulse", "inputMethod": "value"]), healthDevice: HealthDeviceState(
+            trackers: ["at://did:plc:x/to.atpota.tracker.number/2": entry])) == .amount)
+        // In the record.
+        let steps = record(["name": "Daily total", "inputMethod": "counter", "health": ["metric": "steps", "direction": "read"]])
+        #expect(TrackerGlyph.name(for: steps, healthDevice: nil) == .plug)
+        // Saving alone: logged by hand.
+        let saved = record(["name": "Intake", "inputMethod": "value", "health": ["metric": "water", "direction": "write"]])
+        #expect(TrackerGlyph.name(for: saved, healthDevice: nil) == .amount)
+        // Only a number tracker wears it.
+        let sessions = record(["name": "Sit", "inputMethod": "clock", "health": ["metric": "mindfulSession", "direction": "read"]], .time)
+        #expect(TrackerGlyph.name(for: sessions, healthDevice: nil) == .time)
+        // A draft or a challenge's setup reads its own value.
+        #expect(Self.glyph(Self.tracker(["name": "Daily total", "inputMethod": "counter", "health": ["metric": "steps", "direction": "both"]]))
+            == .plug)
+    }
+
     @Test func howItIsLogged() {
         let glyph = { (value: JSONObject, substrate: String?, kind: String?) in Self.glyph(Self.tracker(value, substrate), kind: kind) }
         // One that logs itself wears the plug ...
@@ -178,7 +208,7 @@ import Testing
         #expect(TrackerGlyph.name(for: nil, kind: "choice") == .notes)
         #expect(TrackerGlyph.name(for: nil, kind: "game") == .trophy)
         #expect(TrackerGlyph.name(for: nil as GlyphSubject?, kind: "game") == .trophy)
-        #expect(TrackerGlyph.name(for: nil as TrackerRef?, kind: "game") == .trophy)
+        #expect(TrackerGlyph.name(for: nil as TrackerRef?, kind: "game", healthDevice: nil) == .trophy)
     }
 
     @Test func theSubstrateThenTheAmount() {
@@ -485,8 +515,8 @@ import Testing
             let substrate = try #require(Substrate(rawValue: row.substrate), "\(row.substrate)")
             let collection = substrate.collection.nsid
             let record = TrackerRef(uri: buildAtUri(did: "did:plc:x", collection: collection, rkey: "1"), rkey: "1", collection: collection, value: row.value)
-            rows.check(TrackerGlyph.name(for: record), want, "\(name), as a record")
-            rows.check(TrackerGlyph.name(for: record, kind: row.cardKind), want, "\(name), as a record with its card kind")
+            rows.check(TrackerGlyph.name(for: record, healthDevice: nil), want, "\(name), as a record")
+            rows.check(TrackerGlyph.name(for: record, kind: row.cardKind, healthDevice: nil), want, "\(name), as a record with its card kind")
             rows.check(TrackerLabels.colorIdOf(record).rawValue, row.color, "colorIdOf(\(name))")
         }
         for name in ["Run", "Reading", "Kitchen reno", "Darts", "Posts", "Sky", "Resting pulse", "Sleep"] { #expect(seen.contains(name), "\(name)") }
@@ -505,14 +535,14 @@ import Testing
             try RepoRecord(persisted: try #require($0.objectValue), defaultCollection: TrackerCollection.number.nsid, did: did)
         }
         let named = { (name: String) in try #require(trackers.first { $0.tracker.name == name }, "\(name)") }
-        #expect(TrackerGlyph.name(for: try named("Run")) == .run)                // its emoji
-        #expect(TrackerGlyph.name(for: try named("Reading")) == .book)
+        #expect(TrackerGlyph.name(for: try named("Run"), healthDevice: nil) == .run)                // its emoji
+        #expect(TrackerGlyph.name(for: try named("Reading"), healthDevice: nil) == .book)
         #expect(Self.glyph(Self.tracker(["name": "Coffee", "inputMethod": "counter"])) == .count)
         #expect(Self.glyph(Self.tracker(["name": "Evening jog"])) == .run)
         // Weight has no colour; Run is brick (check-glyphs).
         #expect(TrackerLabels.colorIdOf(try named("Weight")) == .grey)
         #expect(TrackerLabels.colorIdOf(try named("Run")) == .brick)
-        for tracker in trackers { #expect(Self.expected[tracker.tracker.name] == TrackerGlyph.name(for: tracker), "\(tracker.tracker.name)") }
+        for tracker in trackers { #expect(Self.expected[tracker.tracker.name] == TrackerGlyph.name(for: tracker, healthDevice: nil), "\(tracker.tracker.name)") }
     }
 
     // MARK: 05 §5.7: every preset and first-run idea

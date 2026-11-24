@@ -1899,6 +1899,11 @@ stored content only moves the baseline).
   `{ points: rollupSeries(entries, r, scales), ... unit: '' }` with
   `scales = { [f.key]: f.scale || 0 }`; else (dataset count) `{ points: dailyItemCounts(entries), unit: 'rows' }`;
   number → `{ points: entries, scale: v.scale || 0, unit: v.unit || '', fmt: n => formatStored(Math.round(n * 10 ** s), s) }`.
+  A stored `scale` that is not a whole number 0...6 (`'2'`, `7`; no writer
+  stores one) is used raw for `10 ** s` and clamped by `formatStored`, so
+  the JS writes 1 at `'2'` as `100`; Swift reads the clamped scale for both
+  (§2.0.1's open question 2), and `goalScaleOf` and `scale` are the clamped
+  scale where the JS hands on `'2'` as it is.
 - `goalPeriod(goal)`: none → `'week'`; streak/limit →
   `{ daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[freq || 'daily'] || 'day'`;
   `period === 'rolling'` → `'week'`; `period` → it; else
@@ -3271,7 +3276,8 @@ for key of letGo not seen: [id, date, nStr] = key.split('|'); n = Number(nStr); 
 ```
 
 - `laterWithLetGo(laterFor, letGo)`: `read` = `laterFor` when a function,
-  else `() => []`; no let-go → `read`; `days` = `'<id>|<date>'` of every key;
+  else `() => []`; no let-go → `read`; `days` = `'<id>|<date>'` of every key
+  whose id and date are both non-empty (`if (id && date)`);
   returns `(id, date) => days.has(`${id}|${date}`) ? [] : read(id, date)`.
 - `letGoContext({ records, laterFor, letGo, now })` =
   `{ records: withLetGo(...), laterFor: laterWithLetGo(...) }`.
@@ -4437,13 +4443,10 @@ header row also goes through `csvCell`. Vectors in section 5.11.
   clock is written as the store holds it, with all four keys, `category`
   and `note` as `null` when there is none: Swift `state.runningTimer?.json`
   (02 §3.2), never a map that leaves a nil's key out. Swift:
-  `ExportData.document(state:now:) -> JSONObject` then
-  `JSONSerialization`/`JSONEncoder` pretty-printed with 2-space indent
-  (`JSON.stringify(doc, null, 2)`; Foundation's `.prettyPrinted` uses 2
-  spaces on Darwin and Linux but writes `"key" : value` with a space before
-  the colon; for byte parity use a custom writer, or accept the difference
-  (it is a download, not a record). Prefer `.sortedKeys` off, keys in this
-  order (write the top level by hand).
+  `ExportData.exportDocument(_:now:) -> OrderedJSON` (00 §3.1b), the top
+  level in this order, written by `OrderedJSON.stringify(indent: 2)`, which
+  is `JSON.stringify(doc, null, 2)` byte for byte (Foundation's
+  `.prettyPrinted` writes `"key" : value` and keeps no order).
 - `exportTrackerJson(tracker, entries)`: `{ exportedAt: new Date().toISOString(), tracker: { uri, value }, entries: entries.map(e => ({ rkey, value })) }`
   → `<slug>.json` (MIME `application/json`, `JSON.stringify(doc, null, 2)`).
   `exportTrackerCsv(tracker, entries, ctx = null)` → `<slug>.csv` with MIME
@@ -5526,15 +5529,15 @@ outputs.
 | `Util/Trackers/PresetShape.swift` | `presetShape.js` | `PresetShape: String` enum + `PresetShapes.shape(of:)`, `shape(substrate:inputMethod:)` (the rule over the two strings it reads), `personaShape(_:lookup:)` |
 | `Util/Forms/TrackerDraft.swift` | `trackerDraft.js` | `TrackerDraft` (struct), `DraftConfig`, `PresetRow`, `RatingDraft`, `MilestoneRow`, `DraftOption`, `DraftOptionGroup`, `Drafts` (every function), `DraftLimits` (the constants) |
 | `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `VisibilityChoice`, `Locks`, `CheckinMembership` |
-| `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export), `GoalMeasure`, `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
+| `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export, and `stableKey(_:absent:)`), `GoalMeasure` (with `GoalMeasure.Format`), `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
 | `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize(_:substrateHint:cal:locale:)`, `serialize(value:substrate:cal:locale:)`, `items`, `parse(_:cal:)`, `verdict(_:errors:)`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecConfig`, `SpecVerdict`; `CodeUnitPattern` (internal) |
 | `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
 | `Util/Home/HomeLetGo.swift` | `homeLetGo.js` | `HomeLetGo` (`letGoKey`, `withLetGo`, `laterWithLetGo`, `letGoContext`) |
 | `Util/Boards/ChartModels.swift` (00 §5) | `charts.js` | `ChartModels` (every export), `ChartType`, `ChartPeriod`, `ChartAggregation`, `ChartStat` (typealiases of 01's `WidgetType`, `WidgetPeriod`, `WidgetAggregation`, `WidgetStat`), `CellRole`, `ProjectedSeries`, `StatFigure`, `WidgetShare`, `WidgetModel`, `WidgetBody` (enum with payloads), `WidgetSplit`, `ChartFormat`, `ChartChoice`, `WidgetOptions` |
-| `Util/Boards/Dashboard.swift` | `dashboard.js` | `Dashboard` (every export), `BoardOption`, `ChartDraft`, `GoalRate`, `HeatmapColumns`, `WidgetTile` |
+| `Util/Boards/Dashboard.swift` | `dashboard.js` | `Dashboard` (every export), `BoardOption`, `ChartDraft`, `GoalRate`, `HeatmapColumns`, `HeatmapCell`, `WidgetTile`, `WidgetTileChart`, `SplitSegment`, `DeleteBoardWords` |
 | `Util/Connections/Connection.swift` | `connection.js` | `Connections` (every export), `KnownSource`, `FilterOp` (01 may already own it as `ConnectionFilterOp`: reuse), `SamplePath`, `SyntheticEntry`, `PreviewSummary` |
 | `Util/Connections/ConnectionForm.swift` | `connectionForm.js` (+ `ConnectionFields.jsx`'s `autoUnitHint`, `CONNECTION_HONESTY`) | `ConnectionForm` (every export), `ConnectionSource`, `SourceChoice`, `MetricOption`, `FieldChoice`, `ConnectionDraft`, `ConditionRow`, `ConditionPatch`, `ConnectionDraftChange`, `PreviewFacts`, `PreviewWords`, `ConnectOffer`, `SummaryRow` |
-| `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`trackerCsv`, `trackerJson`, `exportDocument`, `filename(for:)`), `ExportFile` (`name`, `mime`, `data`) |
+| `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`trackerCsv`, `trackerCsvFile`, `trackerJsonFile`, `exportDocument`, `exportAllFile`; 00 §5), `ExportFile` (`name`, `mime`, `data`) |
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
 | `Util/Emoji/EmojiCatalog.swift` | `constants/emojis.js` | `EmojiCatalog` (`categories`, `all`, `suggested`, `isEmojiGlyph`), `EmojiCategory`, `EmojiEntry`; data in `Resources/emojis.json` |
 | `Util/FirstRun/FirstRun.swift` | `firstRun.js` | `FirstRun` (every export), `CheckinPlan`, `PlannedCheckin`, `SeedItem`, `CheckinWrite`, `FirstCheckin`, `StartTimes` |
@@ -5840,7 +5843,7 @@ public enum GlyphName: String, Sendable, CaseIterable {   // TRACKER_GLYPHS, in 
 }
 public enum TrackerGlyph {
     public static let fallback: GlyphName = .amount
-    public static func name(for t: TrackerRef?, kind: String? = nil) -> GlyphName     // glyphNameFor, of a stored tracker
+    public static func name(for t: TrackerRef?, kind: String? = nil, healthDevice: HealthDeviceState?) -> GlyphName  // glyphNameFor, of a stored tracker (00 C-8)
     public static func name(for t: GlyphSubject?, kind: String? = nil) -> GlyphName   // glyphNameFor, of a draft or a challenge's setup
     public static func emojiParts(_ icon: String?) -> [String]
     public static func glyph(forEmoji icon: String?) -> GlyphName?
@@ -5986,11 +5989,12 @@ which must keep their source key order (open question 8).
 // Util/Export/ExportData.swift
 public struct ExportFile: Sendable { public var name: String; public var mime: String; public var data: Data }
 public enum ExportData {
-    public static func trackerCsv(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil) -> String
-    public static func trackerCsvFile(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil) -> ExportFile   // "<slug>.csv", text/csv;charset=utf-8
-    public static func trackerJsonFile(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date()) -> ExportFile          // "<slug>.json"
-    public static func exportDocument(_ state: StoreSnapshot, now: Date = Date()) -> JSONObject                          // key order of section 2.23
-    public static func exportAllFile(_ state: StoreSnapshot, now: Date = Date()) -> ExportFile                           // "tracker-data.json"
+    public static func trackerCsv(_ t: TrackerRef, _ entries: [EntryRef], ctx: ProjectContext? = nil, cal: JSCalendar, now: Date) -> String
+    public static func trackerCsvFile(_ t: TrackerRef, _ entries: [EntryRef], ctx: ProjectContext? = nil, cal: JSCalendar, now: Date) -> ExportFile   // "<slug>.csv", text/csv;charset=utf-8
+    public static func trackerJsonFile(_ t: TrackerRef, _ entries: [EntryRef], now: Date) -> ExportFile          // "<slug>.json"
+    public static func exportDocument(_ state: StoreSnapshot, now: Date) -> OrderedJSON                         // key order of section 2.23 (00 §3.1b)
+    public static func exportAllFile(_ state: StoreSnapshot, now: Date) -> ExportFile                           // "tracker-data.json"
+    // The three files again as `@concurrent ... async`, off the caller's actor (00 §6.1: export serialization).
 }
 ```
 
@@ -8522,7 +8526,9 @@ what this spec recommends; none blocks starting the port.
     `SystemLanguageModel.Guardrails` and 22 writes `Guardrails.default`
     unqualified; this spec names the entry-bounds helper `EntryGuardrails`
     to avoid an ambiguous type in the app target. Confirm.
-19. **How HealthKit-backed trackers present themselves here.** Every
+19. **How HealthKit-backed trackers present themselves here.** (Settled by
+    00 C-8: every surface below reads `Connections.logsItself(_:device:)`;
+    Build corrections, K2.10b.) Every
     "logs itself" surface keys on `Connections.hasConnection`
     (`value.connection.collection` truthy): the glyph (`plug`), `OneTap`
     (nil), `refusalFor`, `mainAction`'s reason, the export's `auto`
@@ -8814,9 +8820,22 @@ the Swift tests.
 - 2026-11-24, §2.17 and §3.1 (2i fixer round 1, oneTap): `OneTapAction.step` is an `Int`, as 02's `stepCounter(delta:)` takes it (00 §5), so a scaled step past `Int` (`entry.step` 1e21, or 1e13 at six decimals), which the JS keeps as a double no record can store, is `Int.max`; the words are the JS's.
 - 2026-11-24, §1.22 and §3.3 (2i fixer round 1, connectionForm): `newId:` has no default on `editableConnection`, `chooseSource`, `chooseMetric`, the three condition edits, `withSource` and `withMetric`, and `ConnectionForm.newRowId` (a UUID) is gone: only `SystemStoreClock`, `SystemIDSource` and `TIDGenerator.shared` read a random source (00 §3.8, C-31). 12's editor state passes its `IDSource`'s, as Quick Log's callers do.
 - 2026-11-24, §2.14.1 (2i fixer round 1, charts): `widgetConfig` returns 01's `WidgetConfig` lens (00 C-7: lens out where a 01 lens exists), over a `raw` without the keys the JS leaves `undefined`; the section said a `JSONObject`. `sourceOf` takes it back as it is.
+- 2026-11-24, §2.12 and §3.1 (2k, boardGroups): `checkinGroups(trackers:checkins:records:entriesByTracker:now:cal:devices:later:healthDevice:)` takes the singleton's value (`CheckinsValue?`, or the bare `[CheckinDef]` in an overload), this device's settings as 04's `CheckinDeviceLookup`, `now` and `cal` with no default (00 C-31), and a trailing `healthDevice: HealthDeviceState?` with no default (00 C-8): a tracker that fills itself in (`Connections.logsItself`, this device's Health entry included) is not counted in `toGo`, as the queue leaves it out, and is still listed in its group. A check-in id that is no string is no check-in (the JS reads a number as its text), and a `finishedAt` that is no date gives `doneAt` `""` where the JS's is null (the meta reads the same).
+- 2026-11-24, §2.15 and §3.1 (2k, dashboard): every function that reads a day takes `now:` and `cal:` with no default, and `widgetTile` `locale:` (00 C-31); `draftFields(_:tracker:now:cal:)` takes them too, because the JS asks `hasGoalLine(tracker)` there with the real clock, and returns the widget record's fields as a `RecordPatch` (the fixer round 1 line below). The option lists are 2i's `ChartChoice`s (`RANGES` as `ranges`, `PERIODS`, `AGGREGATIONS`, `STATS`, `chartKinds`, `statOptions`); the Board Select's and `sourceOptions`' choices are `BoardOption`; `deleteBoardWords` returns `DeleteBoardWords`; a tile's chart is `WidgetTileChart`, a calendar's day `HeatmapCell` and a split's part `SplitSegment` (a board tile's split, 2k2's, has the same `{ label, value, display }`).
+- 2026-11-24, §2.15.5 (2k, dashboard): `ChartDraft` holds 01's enums, so a stored `type`, `period`, `aggregation` or `stat` this app does not know reads as the default draft's (§3.4), where the JS keeps the string and `draftFields` writes it back; `rangeDays` is read as `ChartModels.wholeDays` reads it (a whole JSON number, else 0), where the JS's `Number(c.rangeDays) || 0` reads `"30"` as 30. `leadStat` answers `.total` for a stored stat this app does not know, which is what the JS's `computeStat` and `NOTE` make of the string, so the tile is the same.
+- 2026-11-24, §2.15.4 and §2.15.6 (2k, dashboard): `goalRate` leaves out an entry whose `date` is no `YYYY-MM-DD` day key (`JSCalendar.parseLocal(day:)`; the JS splits any string on `-`), and a bar chart with nothing logged whose `period` this app does not know has the meta `""`, where the JS's `EACH[...]` is undefined.
 - 2026-11-24, §3.3 (2j, trackerDraft): `Drafts` takes what it reads and makes, with no defaults (00 §3.8, C-31): `buildFields(_:now:cal:newId:)` (`cal` reads `targetDate` as local midnight; `newId` names a quick pick or a step with no id, the JS's `generateRkey()`), `presetFields(_:now:cal:newId:)`, `draftFromPreset(_:now:newId:)`, `draftFromSpec(_:newId:)` (an optional `SpecParse`), `deserializePresets(_:scale:newId:)`, `serializePresets(_:scale:newId:)`, `serializeMilestones(_:newId:)` and `emptyPreset(id:)`; `specReadBack(_:cal:locale:)` (the goal line's and the quick picks' words), `summaryLine(_:substrateLabel:locale:)`, `previewReading(_:locale:)` and `previewPace(_:scale:unit:substrate:locale:)`, whose `substrate` is `Substrate?` (nil for the JS's `''`). A row's id is `""` until one is made.
 - 2026-11-24, §3.3 (2j, trackerDraft): `TrackerDraft.connection` is 2i's `ConnectionDraft?`, which every `ConnectionForm` function takes (`buildFields` hands `cleanConnection` its `config`), and `visibility` is `TrackerVisibility?` (00 C-25); the presets are 01's `PresetTile` (00 §5), with `notePreset` (NOTE_PRESET) added and `option(forPreset:)` taking a `String?`. `graphemes` and `clampText` are not in `Drafts`: they are `JSText.graphemes(_:) -> [Substring]` and `JSText.clampText(_:graphemes:bytes:)` (00 §5, the K1.1 log), which `Drafts` calls.
 - 2026-11-24, §2.2.9 (2j, trackerDraft): `applyPreset` reads the preset's `defaults` into `DraftConfig`, so a game's stored-shape `roundFields` come as editor rows with no id yet (`""`), as the JS's have none until `TrackerForm`'s `seedConfig` gives them one; `draftFromSpec` gives the defaults' rows ids as `toDraftRoundFields` does. Added in their own files (§3.1's rows): `TrackerGlyph.draftAsTracker(_ d: TrackerDraft?)` in `TrackerGlyph.swift` (§2.7.4's form over a whole draft, which 2e could not write) and `ConnectionForm.withSource(_:_:newId:)` and `withMetric(_:_:newId:)` over a whole draft in `ConnectionForm.swift` (connectionForm.js's own signatures, over 2i's three-part ones).
 - 2026-11-24, §2.2.12 (2j, trackerDraft): a preset's `scale` is `Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))`, so `'Infinity'` is 6, where 01's `Scale.clamp` (scale.js#clampScale) reads an infinity as 0; `draftFromPreset` reads it through `OnboardingPresets.clampScale` (internal), the clamp `OnboardingPresets.buildPresetFields` uses.
 - 2026-11-24, §2.3.21 (2j fixer round 1, trackerDraft): `MilestoneRow.trackerUri` stays `String?` (§3.3), not `String??` or a `linkTouched` flag, and `mergeMilestones` (unit 2j2) reads nil as "the key is there with no link": the JS's `'trackerUri' in r` only matters for a row with a stored id and no `trackerUri` key, and no path makes one. `draftFromTracker` always writes the key; projectSteps.js's `addStep` leaves it out only on a new row, whose id is fresh; `linkStep` writes the uri or `null`; `renameStep`, `moveStep` and `restoreStep` keep the row's keys.
 - 2026-11-24, §2.2.6 (2j fixer round 1, trackerDraft): a project's `targetDate` that is not a real `YYYY-MM-DD` day (an impossible day such as `2026-04-31` or `2026-02-29`, a `YYYY` or `YYYY-MM`, a six-digit year such as `+002026-12-01`) is left out, where V8 rolls it over or reads it after `T00:00:00` is appended (`2026-04-31` is 1 May's local midnight); `JSDate.parse` (01 §3.6) reads only a real day. No writer makes such a string (the date picker; `isoToDate` in `draftFromTracker`).
+- 2026-11-24, §2.15.5 (2k fixer round 1, dashboard): `draftFields` returns a `RecordPatch`, not a `JSONObject`: a blank title is `.remove`, the JS's `title: undefined`, which `trackerStore.updateWidget`'s spread turns into a record with no title (02's `updateWidget(_:_:)` takes the patch; a dictionary could only leave the key alone, so a cleared name stayed), and `createWidget(dashboardUri:fields:)` takes its `values`. `js-boards-rates.json`'s drafts carry `saved`, the stored chart with each spread over it.
+- 2026-11-24, §3.1 and §3.3 (2i2, as built): `TrackerSettings` is a struct, `TrackerSettings(project:locale:)` or `(cal:locale:log:)`, because it reads a calendar and a locale (00 C-31); what reads neither is `static` (`visibilityWords`, `goalScaleOf`, `goalMeasure`, `goalPeriod`, `fieldTypeWord`, `fieldDetail`, `rollupDetail` over raw `JSONObject` defs, `goalEquals` over `Goal?`), and `plural`, `firstEntryDay`, `settingsSummary`, `lockNote`, `goalPeriods(_:entries:goal:n:now:)`, `categoryRows(_:entries:now:)` and `configLine(_:entries:substrate:method:ctx:now:)` are instance methods with no `now` default. A goal measure's `fmt` is `GoalMeasure.Format` (`duration`, `number`, `stored(scale:)`), a value with `text(_:locale:)`; `GoalPeriodSummary.period` is the JS's text (a period this app does not know is bucketed by the day over all time, as the JS buckets it). §2.0.2's one `stableKey` is `TrackerSettings.stableKey(_:absent:)`, public, for trackerForm.js's `sameValue` too (`absent: "undefined"`); `goalEquals` compares the two texts by code unit.
+- 2026-11-24, §3.3 (2i2, ExportData): §3.3's `ExportContext`, which no spec declares, is 04's `ProjectContext` (the JS `ctx` is `{ trackers, entriesByTracker, now }`). `trackerCsv` and `trackerCsvFile` take `cal:` (the `time` column's local clock, and the linked steps' goal engine; 00 C-31) and `now: Date` (no default, 00 C-31), the moment a linked step is judged at when `ctx.now` is nil (the JS's engine clock). `exportDocument` returns `OrderedJSON`, not `JSONObject`, which cannot keep §2.23's key order (00 §3.1b names this place); `exportAllFile` writes it with `stringify(indent: 2)`. A record in it is the JS store's envelope in its order, `{ substrate, uri, cid, rkey, space, value }` (`cid` `null` for none, no `collection`), and a value's keys and `entriesByTracker`'s URIs are in `OrderedJSON`'s order (a `JSONObject` keeps no order). `trackerJson` is internal: the app takes `trackerJsonFile` (00 §5). `ExportFile` is also `Hashable`; `csvMime`, `jsonMime` and `allFileName` name the two MIME types and the account's file.
+- 2026-11-24, §2.23 (2i2, ExportData): a `createdAt` on a day its month lacks (`2026-02-30T19:15:00.000Z`) writes `Invalid ` in the `time` column, where V8 rolls it into March: `JSDate.parse` reads no such day (01 §3.6's recorded choice). No writer stores one. `localTime` reads a number (or `true`) as milliseconds and a list as its text, as `new Date(x)` does.
+- 2026-11-24, §3.1 (2i2, HomeLetGo): `HomeLetGo` is a struct over a `CheckinModel` (`HomeLetGo(model:)` or `(cal:)`), because an occurrence's day is a day in a zone (checkin.js#isDay); `letGoKey` and `laterWithLetGo` are `static`. The let-go keys are `[String]`, `CheckinDeviceStore.letGo` in its order, each told apart by code unit and counted once, since the stand-ins follow the JS `Set`'s order; `laterFor` is `(@Sendable (String, String) -> [String])?` (04's `FlowContext.laterFor`), and `letGoContext` answers `(records:, laterFor:)`. A `now` of nil is the JS's invalid moment (the epoch stamps the stand-ins).
+- 2026-11-24, §2.11 (2i2): `laterWithLetGo` leaves out a key whose id or date is empty (`if (id && date)`); the section did not say.
+- 2026-11-24, §2.23 and §3.3 (2i2 fixer round 1, ExportData): a record in `exportDocument` is `{ substrate, uri, cid, rkey, space, value }`, as trackerService.js's loads, spaceService.js's and trackerStore.js's optimistic records hold it: `cid` on every record (`null` until a load gives one) and no `collection`. The port had written `collection` in every record and left a nil `cid` out, so no whole-account document matched the JS's bytes; the earlier 2i2 line above said the same wrongly and is corrected. The functions take `now: Date` with no default (00 C-31; §3.3's block had `= Date()`), and the three files have `@concurrent` `async` forms of the same names (00 §6.1 names export serialization), for Your data (13) and the export intent (21) to await.
+- 2026-11-24, §2.4 (2i2 fixer round 1, TrackerSettings): `rollupDetail` turns `*` and `/` into `×` and `÷` over the whole text once the names are in, a field's name's own included (`Speed (km/h)` reads `Speed (km÷h)`), as the section says; the port had turned only the expression's own. `goalMeasure` (and `goalPeriods` through it) reads a dataset goal's `key` and its fields' and rollups' keys as strings, as `GoalEngine` and `GoalText` do (00 C-52: no writer makes a keyless field): a goal whose key is none, `null` or a number binds nothing and measures no points, where the JS's `===` binds the first field or rollup whose key is the same.
+- 2026-11-24, §2.7.3, §3.1 and §6 Q19 (K2.10b, 00 C-8): the "logs itself" surfaces built so far read `Connections.logsItself` where the JS reads `hasConnection`, each with a trailing `healthDevice: HealthDeviceState?` that has no default and passes `healthDevice?.trackers[uri]`. `TrackerGlyph.name(for: TrackerRef?, kind:, healthDevice:)` wears the plug for a number tracker that logs itself, an Apple Health link that reads included (in the record, or kept only on this device); the `GlyphSubject` overload, for a draft or a challenge's setup, keeps its signature and reads the subject's own value (`Connections.logsItself(value:device: nil)`), since neither is in the device's state. `TrackerPage.askedIn(_:checkins:healthDevice:)` is `never` for such a tracker too, as the check-in queue never asks it (04 §3.11). A link that only saves changes neither. `TrackerGlyphTests.aTrackerAppleHealthFillsInWearsThePlug` and `TrackerPageTests.aTrackerAppleHealthFillsIn` hold them. `OneTap` and `AgentInstructions` were switched by 2i; `refusalFor`, `mainAction`'s reason, the export's `auto` column and `kindOf` are not built yet and take the same parameter when they are. `HealthPresets.candidates` keeps `hasConnection` (a connection and a Health link exclude each other, 20 §10).
