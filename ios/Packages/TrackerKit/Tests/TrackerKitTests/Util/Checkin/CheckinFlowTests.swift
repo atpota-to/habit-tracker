@@ -153,7 +153,7 @@ import Testing
         #expect(CheckinFlow.weeklySumGoal(run) == 20)
         #expect(CheckinFlow.dailyTarget(run) == nil)
         #expect(CheckinFlow.dailyTarget(water) == 8)
-        #expect(abs(flow.weekSum(run, a.entries(run), date: Self.today) - 14.1) < 1e-9)
+        #expect(flow.weekSum(run, a.entries(run), date: Self.today) == 14.1)
         #expect(flow.weekSum(run, a.entries(run), date: Self.today, excludeDate: "2026-10-17") == 8)
     }
 
