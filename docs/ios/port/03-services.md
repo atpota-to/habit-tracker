@@ -2615,17 +2615,22 @@ public struct ActorSummary: Sendable, Equatable, Codable { public var did: Strin
 public struct BskyProfile: Sendable, Equatable, Codable { public var did: String; public var handle: String; public var displayName: String; public var avatar: String; public var description: String }
 public struct BskyService: Sendable {
   public init(appView: PublicAppView)
-  public func searchActorsTypeahead(_ query: String?, limit: Int = 8, onError: ReadErrorHandler? = nil) async -> [ActorSummary]   // onError: HTTPStatusError(status, "HTTP <status>") or the transport error
+  public func searchActorsTypeahead(_ query: String?, limit: Int = 8, onError: ReadErrorHandler? = nil) async -> [ActorSummary]   // onError: HTTPStatusError(status, "HTTP <status>"), the transport error, JSONSyntaxError, or URLError(.badServerResponse) for the JS's TypeError; an actor with no text `did` is left out
   public func getProfiles(_ dids: [String?]) async -> OrderedProfiles     // ordered map did → BskyProfile (response order)
 }
-public struct OrderedProfiles: Sendable, Equatable { public var order: [String]; public var byDid: [String: BskyProfile]; public subscript(did: String) -> BskyProfile? { get } }
+public struct OrderedProfiles: Sendable, Equatable {   // keyed by the DID's code units, as the JS Map is: no `[String: …]` dictionary
+  public private(set) var order: [String]; public init(); public subscript(did: String) -> BskyProfile? { get }
+  public var profiles: [BskyProfile] { get }; public var count: Int { get }; public var isEmpty: Bool { get }
+  public mutating func set(_ profile: BskyProfile, for did: String)   // Map#set: a repeat keeps its place, takes the later profile
+}
 
 // FriendsService.swift
+public struct PublicTrackerName: Sendable, Hashable, Codable { public var name: String; public var createdAt: String? }   // String(name), created_at || null
 public struct FriendsService: Sendable {
   public static let inChunk = 50
   public init(appView: PublicAppView, db: AppViewClient?)
   public func loadBskyFollows(did: String?, max: Int = 200) async -> (follows: [ActorSummary], answered: Bool)
-  public func loadPublicTrackerNames(_ dids: [String]) async -> (byDid: [String: [(name: String, createdAt: String?)]], answered: Bool)
+  public func loadPublicTrackerNames(_ dids: [String]) async -> (byDid: [String: [PublicTrackerName]], answered: Bool)
 }
 
 // FeedService.swift
@@ -2659,14 +2664,17 @@ public struct FeedService: Sendable {
 // localOutgoing only once ownRecordsState(store, online) == .known (05). A @MainActor read of the store,
 // so it lives with the store (owner 02), not in this file:
 //   func ownBlockRead() -> (blockedDids: [String], localOutgoing: Bool)
-public actor UserLevelCache {          // hooks/useUserLevel.js module cache
+public actor UserLevelCache {          // hooks/useUserLevel.js module cache, keyed by the DID's code units
+  public init()
   public func prime(_ levels: [String: UserLevel])
-  public func cached(_ did: String) -> UserLevel?? // .none = unknown, .some(nil) = known none
-  public func level(for did: String, loader: LevelingService) async -> UserLevel?
+  public func cached(_ did: String) -> UserLevel?? // .none = unknown, .some(nil) = known none; "" is always unknown
+  public func level(for did: String, loader: LevelingService, onError: ReadErrorHandler? = nil) async -> UserLevel?
   // JS parity (hooks/useUserLevel.js): prime() sets only the DIDs present in the map (a DID with
-  // no level row stays unknown); level(for:) caches whatever loadLevel answered, INCLUDING nil
-  // from a failed or dark read, for the process lifetime (no expiry, no retry). Not loaded at all
-  // when the AppView is dark (returns nil without caching).
+  // no level row stays unknown); level(for:) keeps what loadLevel answered (a level, or nil for no
+  // row) for the process lifetime, no expiry. A read that FAILED is not kept: it answers nil, calls
+  // onError once, and the next call reads again (the hook's retry(), next mount, back online).
+  // Not loaded at all for "" or when the AppView is dark (nil, nothing kept). It reads through
+  // LevelingService's internal levelRead(_:), which returns the error beside the level.
 }
 
 // ChallengeService.swift
@@ -2702,10 +2710,12 @@ public struct UserLevel: Sendable, Equatable, Codable { public var did: String; 
 public struct LevelingService: Sendable {
   public static let columns = "did,handle,xp,equipped_badge"
   public init(db: AppViewClient?)
+  public var isConfigured: Bool { db != nil }
   public func loadLevel(_ did: String?, onError: ReadErrorHandler? = nil) async -> UserLevel?
+  func levelRead(_ did: String?) async -> (level: UserLevel?, error: (any Error)?)     // loadLevel's read, the error returned (UserLevelCache)
   public func loadLevels(_ dids: [String?]) async -> [String: UserLevel]
   public func loadLeaderboard(limit: Int = 50, onError: ReadErrorHandler? = nil) async -> [UserLevel]
-  static func toLevel(_ row: JSONObject?) -> UserLevel?
+  static func toLevel(_ row: JSONObject?) -> UserLevel?     // xp: Number(xp) || 0 cut toward zero (jsInt(saturating:)); the leaderboard's xp > 0 judges the uncut figure
 }
 
 // NotificationService.swift
@@ -3526,3 +3536,6 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-24, §2.8.1 (unit 3d fixer round 1): `toggleMilestone` also throws `URLError(.badServerResponse)` and writes nothing for stored steps with a `null` among them, wherever it is and whichever id is asked for: the JS's map reads `m.id` of every step (node: "Cannot read properties of null (reading 'id')"), inside `mutateProject` and before the put. 01's `RecordBuilders.toggledMilestones` still passes a null through (the pure mapper, 01's choice); the service refuses before it is called. `mutateProject` itself keeps a null step (`stripLinkedDone`'s `m && m.trackerUri`). `js-services-repo.json` gains the three rows (a null first, a null last with no match and the chain going on, a mutator over a null step), which services-repo.mjs had left out.
 - 2026-11-24, §2.8.1, §3.8 (unit 3d fixer round 1): a deliberate difference in `loadEntriesByTracker`. Two `tracker` texts that are canonically equivalent but differ in code units (`Å` as U+00C5, as `A` + U+030A, as U+212B) are separate keys of the JS's object and one key here, the first one listed, holding both trackers' entries sorted together: the answer is a `String`-keyed dictionary (00 §3.1, 01 §3.12), which §3.8 and `StoreTypes`' `entriesByTracker` fix. No valid tracker URI meets it (a DID, an NSID and a record key are ASCII). `loadEntries` still filters by code unit (`JSText.utf8Equal`). `TrackerServiceTests.canonicallyEquivalentTrackersShareOneKey` pins it, built in memory (a JSON fixture cannot hold the keys apart).
 - 2026-11-24, §3.8 `ConnectionService` (unit 3d fixer round 1): `previewConnection` runs `deriveEntries` in `@concurrent static func derive(_:_:scale:cal:)`, off the caller's actor, as `sampleFields(of:)` walks a page (00 §6.1): a preview reads up to 40 pages (about 4,000 records, 12 ms to derive in a release build) and the editor asks from the main actor. `clock.cal` is still read once the read is done.
+- 2026-11-24, §3.8 `UserLevelCache` (unit 3f): a read that failed is not kept. hooks/useUserLevel.js sets the cache only `if (!failed)`, and 13 §5.2 already says so ("`failed` is never cached"); the old comment said a failed read was cached as known-none. `level(for:loader:)` gains `onError:` (the profile's Try again needs to know the read failed), reading through `LevelingService`'s internal `levelRead(_:)`, which returns the error beside the level (the rule §3.8 gives `blockEdgesRead`); `LevelingService` gains `isConfigured`; the cache has `init()`; an empty DID is never known (`!!did && cache.has(did)`). Keys are the DID's code units.
+- 2026-11-24, §3.8 `OrderedProfiles`, `FriendsService` (unit 3f): `OrderedProfiles` keeps its profiles by the DID's code units, as the JS `Map` does, so it has no public `byDid` dictionary (a Swift `String` key merges `é` composed and decomposed); it reads through `subscript(did:)`, `profiles`, `count` and `set(_:for:)`. `loadPublicTrackerNames` answers `[String: [PublicTrackerName]]`, a struct for the `(name:createdAt:)` tuple, which could not be compared or kept. Its `byDid`, and `loadLevels`' answer, stay `String`-keyed (06's `FriendsBluesky` and `UserLevelCache.prime` take them so; DIDs are ASCII).
+- 2026-11-24, §2.8.5, §2.8.6, §2.8.10 (unit 3f): where the JS meets an answer it was not built for, the port reads it as the JS's own `catch` does. A TypeError reading an answer (a search's `actors` truthy and no list, or a `null` in it; a leaderboard's rows truthy and no list) is `URLError(.badServerResponse)` to `onError`; a body that is not JSON is `JSONSyntaxError`. A `null` among `getProfiles`' profiles or `loadLevels`' rows ends that read with what came before it kept (the JS's `Map` holds them when the TypeError comes); a `follows` or `profiles` that is text is walked by character with nobody in it; one that is an object, a number or `true` is not iterable (the follow list stops with what came, answered). The follow cursor is sent as `String(cursor)`. What a Swift value cannot hold reads otherwise: an actor or a follow whose `did` is missing, `""` or not text is left out (the search's JS lists it), a profile, tracker row or level row whose `did` is not text is left out of a keyed answer, and a `handle`, `displayName`, `avatar`, `description`, `created_at` or level `handle` that is truthy and not text reads as none. `js-services-social.json` (`services-social.mjs`) runs bskyService.js, friendsService.js and levelingService.js against a scripted `fetch` and a real supabase-js client; a run of 9,136 reads (seed 7, 30 times the draws: 1,523 searches, 1,086 profile lists, 1,513 follow lists, 1,086 tracker-name reads, 1,512 level reads, 1,207 levels reads, 1,209 leaderboards) agrees request by request.

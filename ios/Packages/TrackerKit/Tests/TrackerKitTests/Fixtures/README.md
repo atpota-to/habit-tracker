@@ -1181,6 +1181,34 @@ for it, which draws `times` as many reads and posts from seeds moved on by
 `seed` and writes nothing; a script outside the repository writes its
 `connection` and `post` as the two files into a scratch folder.
 
+## The social reads over the network (`js-services-social.json`)
+
+Written by `ios/Tools/trackerkit-data/services-social.mjs` for
+`Services/BskyService.swift`, `FriendsService.swift` and
+`LevelingService.swift` (03 §2.8.5, §2.8.6, §2.8.10, §5.9, §5.12; unit
+3f): `services/bskyService.js`, `friendsService.js` and
+`levelingService.js` themselves, with `fetch` answering from each row's
+script and a real supabase-js client made as `services/supabase.js` makes
+one (its requests through the same `fetch`; `setTimeout` runs at once, so
+its retries wait for nothing). A row marked `dark` runs with
+`supabase === null`. 03 §5.9's and §5.12's own cases come first, then a
+list of awkward answers and draws from a seeded generator. Left out, and
+the exporter stops if one slips into a result: an actor or follow whose
+`did` is not non-empty text, a name, handle, avatar, bio or `created_at`
+that is truthy and not text, a level whose XP is not finite. The suites
+hold those readings by hand.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-services-social.json` | `appView` (the default public AppView), `supabaseURL`, `anonKey`. Every row has `answers` (what fetch answered each request in turn: `{ status, body }`, the body as text and absent for none, or `{ throws: true }`, a fetch that threw; only the answers the requests took), `requests` (each request's address, all GETs) and `result`; a row may have `override`, the AppView address held under `tracker-appview-url`. `search`: `searchActorsTypeahead(query, limit, { onError })`, `query` and `limit` absent for undefined, `errors` what `onError` heard (`{ kind }`: `http` with its `message`, `fetch`, `syntax`, `type`, or `postgrest` with `code` and `message`). `profiles`: `getProfiles(dids)`, `result` the `Map` as `[did, profile]` pairs in its order. `follows`: `loadBskyFollows(did, { max })`, `result` `{ follows, answered }`. `trackerNames`: `loadPublicTrackerNames(dids)`, `result` `{ byDid: [did, [{ name, createdAt }]] pairs, answered }`. `level`: `loadLevel(did, { onError })`, `result` a level or `null`, `errors`. `levels`: `loadLevels(dids)`, `result` `[did, level]` pairs. `leaderboard`: `loadLeaderboard({ limit, onError })`, `result`, `errors`. A level is `{ did, handle, xp, equippedBadge }` as `toLevel` made it (`did` absent where the JS left it undefined). A `Map` key that is not text is left out: no caller asks for one. | 03 §5.9: `BskyFriendsServiceTests`; 03 §5.12: `SocialServicesTests` (`SocialServicesTests+Leveling.swift`) |
+
+**A larger run.** The suites read the file from the folder
+`TRACKERKIT_SERVICES_SOCIAL_FIXTURES` names, when it is set.
+`services-social.mjs` exports `build({ fail, times, seed })` for it, which
+draws `times` as many rows from seeds moved on by `seed` and writes
+nothing; a script outside the repository writes its answer as
+`js-services-social.json` into a scratch folder.
+
 ## The small stores, step by step (`js-store-leaf-*.json`)
 
 Written by `ios/Tools/trackerkit-data/store-leaf.mjs` for the leaf stores of
