@@ -864,10 +864,13 @@ wait for.
   Done 2026-11-24 on Linux: 2475 tests pass with no build warnings;
   `DrainLoadTests` and `RunningClockStoreTests` pass, no target repeats a
   file name and every generated fixture is current.
-- [ ] **3l** (K3.4) the entry actions (number, counter, toggle, list,
+- [x] **3l** (K3.4) the entry actions (number, counter, toggle, list,
   dataset, game, restore, visibility) with `GameScoring`, the selectors
   (`loadFacts`, `ownRecords`, `ownBlockRead`) and `MilestoneOps`. After 3k,
   2c and 2g.
+  Done 2026-11-24 on Linux: 2763 tests pass with no build warnings;
+  `EntryWriterTests`, `MilestoneOpsTests` and `DrainLoadTests` pass, no
+  target repeats a file name and every generated fixture is current.
 - [ ] **3m** (K3.5) singletons, identity (profile, progress, referral,
   onboarding), check-in setup, and the tracker, folder and dashboard
   actions. After 3l, 2f and 2n2 (`SeedItem`, `FolderDef`).
