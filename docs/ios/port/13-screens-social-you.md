@@ -869,8 +869,8 @@ cards apart).
     (eye-slash) else `Make {who} public` (globe), where `who` is `it` on a
     single-entry card, else the entry's short name (`entryNames`: "Run",
     "Run 8.4 km" when two share a name, "Strength: Squat", "Garden log
-    (2)"). It calls `setEntryVisibility(tracker, entry, "unlisted" |
-    "public")` (OFF) and on success (`ok`) toasts (info, 4 s) `{long name}
+    (2)"). It calls `setEntryVisibility(tracker, entry: entry, visibility:
+    .unlisted | .public)` (OFF) and on success (`ok`) toasts (info, 4 s) `{long name}
     is public: on your profile and in friends’ feeds.` or `{long name} is
     off your profile. It can still be looked up.` An entry's visibility is
     its own `visibility`, else the tracker's; anything but `public` reads as
@@ -1351,8 +1351,8 @@ draft key and cleared once sent or closed). `login` never throws: an
 says nothing) is toasted as `AuthWords.signInErrorWords(authError)` (the
 web toasts a throw's message or `Couldn’t start signing in.`).
 
-**Send**: `ReportService.submit(oauthClient, Moderation.reportSubject(target),
-reason, details.trimmed)` (BFF, NET): POST `{BACKEND_URL}/moderation/report`
+**Send**: `ReportService.submitReport(token: oauthClient.sessionToken,
+subject: Moderation.reportSubject(target), reason:, details: details.trimmed)` (BFF, NET): POST `{BACKEND_URL}/moderation/report`
 with `Authorization: Bearer {oauthClient.sessionToken}` and a JSON body
 `{ subjectType, reason, subjectUri, subjectDid, subjectCollection, details }`
 (the three subject fields and `details` `null` when absent; `details`
@@ -4544,3 +4544,5 @@ check-in summary, file 11).
 
 - 2026-11-22, §8.5 step 3: `SpaceURI.sameRepo(tracker.uri, challenge.uri)` → `SpaceURI.sameRepo(tracker.spaceURI, challenge.spaceURI)`. The step copied `NewChallenge.jsx:444`, the one web call that hands `sameRepo` two URIs. The JS reads `.space` off its arguments, a string has none, so that call is true whatever the URIs are (run in Node), and the tracker binds whenever `bindsAsIs` passes. `SpaceURI.sameRepo` takes the two `space` values (01 §4.10), so the call as written compared two URIs, was false for every pair, and Start something together would always have gone to `joinChallengeByClone`. With the records' spaces it is true wherever `bindsAsIs` passed (a public tracker in a public challenge, or a tracker in the group the challenge is made in), which is the web's answer; the store's `joinChallenge` keeps the real guard (02 §2.16). Found in K1.3's review; `SpaceURITests` holds the case.
 - 2026-11-24, §3 (the report sheet's Sign in), §12.10 (unit 3b fixer round 1): the calls follow 03 §3.4 as built. `AuthSession.login(handle:)` never throws, so "a throw starting sign-in toasts" had nothing to catch: a failure before the callback is only in `authError`, which the sheet toasts through `signInErrorWords` unless it is a closed sheet's `access_denied`. `AuthSession.logout(discardClock:now:)` needs `now:` (00 C-31) and pushes no toast: a refusal answers `reason: "clock"` and Sign out pushes `SignOutResult.clockWarning` itself (the web's `signOutEverywhere` pushes it).
+- 2026-11-24, §2.6 (the own card's More menu; unit 3l fixer round 1): `setEntryVisibility` takes `TrackerVisibility` (`.unlisted` / `.public`), not the words: 02 §3.4 applies 00 C-7 to the entry writers.
+- 2026-11-24, §12 the report sheet's Send (unit 3f): the call is 03 §3.8's `ReportService.submitReport(token:subject:reason:details:)`, as built; the sheet had `ReportService.submit(oauthClient, …)`, a name no file declares.

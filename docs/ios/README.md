@@ -761,10 +761,11 @@ K2.10 is two units:
   the outbox and its JSONL log, snapshots, the pure store logic including
   `LeakRule` (02 §4 steps 1–5).
   Done 2026-11-24 on Linux: built as units 3h, 3i and 3j, below.
-- [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
+- [x] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
   with the `noAccount` guard first in every mutation, refused writes and the
   one dropped-write toast, `retrying`, the early preferences publish, and
   `loadFacts`, `ownRecords` and `ownBlockRead` (00 §3.18, C-97 to C-100).
+  Done 2026-11-24 on Linux: built as units 3k and 3l, below.
 - [ ] **K3.5** Trackers, projects, folders, challenges, social, dashboards,
   singletons, check-ins (02 §4 steps 8–10).
 - [ ] **K3.6** Spaces, connections, auto-share, notifications (02 §4 steps
@@ -825,10 +826,13 @@ wait for.
   doubles' own self-tests.
 - [ ] **3e** (K3.2) `SpaceService`, 05's `ImageService` and `ProfileProbe`,
   and `LiveStoreServices`. After 3d, 3i and 3k (`StoreServices`).
-- [ ] **3f** (K3.2) the social reads that need only the network layer:
+- [x] **3f** (K3.2) the social reads that need only the network layer:
   `BskyService`, `FriendsService`, `LevelingService` with `UserLevelCache`,
   `DiscoveryService`, `ReferralService`, `ReportService`,
   `SupporterService`. After 3a and 3c.
+  Done 2026-11-24 on Linux: 2700 tests pass with no build warnings; the
+  `BskyFriendsServiceTests` and `SocialServicesTests` suites passed with no
+  known issue from this unit and the generated files are current.
 - [ ] **3g** (K3.2) `FeedService` (blocks fail closed), `NotificationService`,
   `ChallengeService`. After 3f, 2g (`FeedItem`) and 2l.
 - [x] **3h** (K3.3) the leaf stores that need nothing of Phase 2: the store
@@ -861,10 +865,13 @@ wait for.
   Done 2026-11-24 on Linux: 2475 tests pass with no build warnings;
   `DrainLoadTests` and `RunningClockStoreTests` pass, no target repeats a
   file name and every generated fixture is current.
-- [ ] **3l** (K3.4) the entry actions (number, counter, toggle, list,
+- [x] **3l** (K3.4) the entry actions (number, counter, toggle, list,
   dataset, game, restore, visibility) with `GameScoring`, the selectors
   (`loadFacts`, `ownRecords`, `ownBlockRead`) and `MilestoneOps`. After 3k,
   2c and 2g.
+  Done 2026-11-24 on Linux: 2763 tests pass with no build warnings;
+  `EntryWriterTests`, `MilestoneOpsTests` and `DrainLoadTests` pass, no
+  target repeats a file name and every generated fixture is current.
 - [ ] **3m** (K3.5) singletons, identity (profile, progress, referral,
   onboarding), check-in setup, and the tracker, folder and dashboard
   actions. After 3l, 2f and 2n2 (`SeedItem`, `FolderDef`).
@@ -1662,6 +1669,30 @@ Things the research could not confirm without Xcode. Each spec's
     window picker offers midnight as an end (11's setup screen should
     not, or the web should accept it). The port keeps both as the web
     has them, pinned by a test. With 2h, K2.4 is done.
+  - 3f (the social reads) landed by its lane (a7397d1, 2,700 tests).
+    Bluesky profiles and search, Friends' follow lists, levels and the
+    level cache, Discover, referrals, reports and supporters, each
+    replayed request by request against the real JS modules run on a
+    scripted fetch. A failed level read is not cached (03 §3.8 said it
+    was; the JS and 13 §5.2 do not). A report whose body has a `code`
+    that is not text reads as a plain error, as the web's `===` does.
+    One deliberate difference: a report note cut at 1,000 UTF-16 units
+    inside an emoji drops the lone half, where the web sends it and the
+    save then fails, so the iPhone saves a report the web would not.
+  - 3l (the entry actions, selectors and milestone moves) landed by its
+    lane (babe347, 2,763 tests), which finishes K3.4. Every number,
+    counter, toggle, list, dataset and game writer refuses first when no
+    one is signed in, and the steps of 6,249 random action sequences match
+    the web's store. The review made the writers take the typed values
+    00 C-7 binds (a `GameResult`, a `GameRound`, `[FieldValue]`,
+    `TrackerVisibility`) and made a nil note or title clear the field
+    rather than write the word "null". Left for later, each marked where
+    it goes: auto-share (3o), the device's Apple Health state in the
+    refusals and the Health selectors (3p), and the project actions that
+    call the new milestone moves (3n). One kept web quirk: a toggle day
+    stored as "1" or `true` reads as done when tapped (and the tap clears
+    it) while the page's readers show it as not done; no writer makes
+    such a day.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
