@@ -1606,7 +1606,7 @@ board must never rely on it.
   `{ type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' }`.
   `reach`: `t = Number(target)`; not finite or `<= 0` → `{ ...g, targetValue: 0 }`;
   else `targetValue = time ? jsRound(t * 3600) : counts ? trunc(t) : toStored(t, m.scale || 0)`.
-  Key order matters for JSON equality tests: `type, basis?, aggregation?, direction?, cadence?, targetValue?`.
+  Key order matters for JSON equality tests in the JS: `type, basis?, aggregation?, direction?, cadence?, targetValue?` (a Swift `JSONObject` has none, 3.7).
 - `scratchTemplate(m)`: number → `{ inputMethod }` + `unit` when truthy + `scale`
   when truthy; else `{ inputMethod }`.
 - `defaultDates(now)` = `{ start: dayKey(now), end: dayKey(make(y, m, d + 29)) }` (local).
@@ -3143,7 +3143,8 @@ public enum FieldChange<T: Sendable & Hashable>: Sendable, Hashable { case set(T
 public struct ChallengeEditFields: Sendable, Hashable {
     public var name: String
     public var description: FieldChange<String>?       // nil = unchanged; .remove = JS `description: undefined`
-    public var startDate: String?; public var endDate: String?; public var goal: Goal?
+    public var startDate: FieldChange<String>?; public var endDate: FieldChange<String>?   // .remove: a day dayIso cannot write
+    public var goal: Goal?
 }
 public enum EditField: String, Sendable { case name, start, end, target }
 public struct EditProblem: Sendable, Hashable { public var field: EditField; public var message: String }
@@ -3152,12 +3153,12 @@ public struct LeaveModel: Sendable, Hashable { public var copy: Bool; public var
 public enum ChallengeEdit {
     public static func othersJoined(_ count: Double?, ownerIn: Bool = false) -> Int?
     public static func targetField(_ v: ChallengeValue) -> TargetField?
-    public static func targetToStored(_ v: ChallengeValue, _ real: Double?) -> Int?
-    public static func editModel(_ c: ChallengeRef, now: Date = Date(), others: Int? = nil, cal: JSCalendar = .current) -> EditModel
+    public static func targetToStored(_ v: ChallengeValue, _ real: Double?) -> Double?     // the JS's number, always whole
+    public static func editModel(_ c: ChallengeRef, now: Date, others: Int? = nil, cal: JSCalendar) -> EditModel
     public static func editFields(_ c: ChallengeRef, draft: ChallengeEditDraft, model: EditModel) -> (fields: ChallengeEditFields?, problem: EditProblem?)
     public static func leaveModel(challenge: ChallengeRef?, participation: ParticipantRef?, tracker: TrackerRef?, entries: Int,
                                   participations: [ParticipantRef] = [], nameOf: ((String) -> String?)? = nil,
-                                  locale: Locale = .current) -> LeaveModel
+                                  locale: Locale) -> LeaveModel
 }
 
 // Util/Social/Challenges/ChallengeReadings.swift
@@ -3200,43 +3201,45 @@ public enum Groups {
     // window
     public static func dayOf(_ iso: String?) -> String
     public static func dayIso(_ key: String?) -> String?
-    public static func phaseOf(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> Phase
-    public static func windowDays(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> WindowDays
-    public static func whenWords(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> String
-    public static func longDay(_ key: String, words: DateWords, cal: JSCalendar) -> String
-    public static func dayMonth(_ key: String, words: DateWords, cal: JSCalendar) -> String
-    public static func monthOf(_ key: String, words: DateWords, cal: JSCalendar) -> String
-    public static func wholeMonth(_ v: ChallengeValue?, cal: JSCalendar = .current) -> Bool
+    public static func phaseOf(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> Phase
+    public static func windowDays(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> WindowDays
+    public static func whenWords(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> String
+    public static func longDay(_ key: String, words: DateWords) -> String          // words.cal is the zone
+    public static func dayMonth(_ key: String, words: DateWords) -> String
+    public static func monthOf(_ key: String, words: DateWords) -> String
+    public static func wholeMonth(_ v: ChallengeValue?, cal: JSCalendar) -> Bool
     // rule
-    public static func fmtFor(_ v: ChallengeValue?, kind: String? = nil, locale: Locale = .current) -> (Double?) -> String
+    public static func fmtFor(_ v: ChallengeValue?, kind: String? = nil, locale: Locale) -> (Double?) -> String
     public static func hasTarget(_ v: ChallengeValue?) -> Bool
-    public static func whatWords(_ v: ChallengeValue?, locale: Locale = .current) -> String
-    public static func ruleLine(_ v: ChallengeValue?, words: DateWords, cal: JSCalendar) -> String
-    public static func ruleSentence(_ v: ChallengeValue?, now: Date, words: DateWords, cal: JSCalendar) -> String
-    public static func rowLine(_ v: ChallengeValue?, now: Date, words: DateWords, cal: JSCalendar) -> RowLine   // was rowSubtitle (→ .words)
+    public static func whatWords(_ v: ChallengeValue?, locale: Locale) -> String
+    public static func ruleLine(_ v: ChallengeValue?, words: DateWords) -> String
+    public static func ruleSentence(_ v: ChallengeValue?, now: Date, words: DateWords) -> String
+    public static func rowLine(_ v: ChallengeValue?, now: Date, words: DateWords) -> RowLine   // was rowSubtitle (→ .words)
     // colour
-    public static func hashLabel(_ key: String?) -> LabelID
-    public static func challengeColor(_ c: ChallengeRef?, tracker: TrackerRef? = nil) -> String          // label id or "grey"
+    public static func hashLabel(_ key: String?) -> TrackerLabel
+    public static func challengeColor(_ c: ChallengeRef?, tracker: TrackerRef? = nil) -> TrackerLabel    // a label, or .grey
     public static func colorTrackerFor(_ c: ChallengeRef?, tracker: TrackerRef?, trackers: [TrackerRef],
                                        spaceOf: ((String?, String?) -> String?)? = nil) -> TrackerRef?
-    public static func challengeGlyph(_ v: ChallengeValue?, trackerGlyph: String? = nil) -> String
+    public static func challengeGlyph(_ v: ChallengeValue?, trackerGlyph: GlyphName? = nil) -> GlyphName
     // ranks
     public static func rankOrder(_ v: ChallengeValue?) -> RankOrder
     public static func rankRows(_ rows: [RankedRow], _ v: ChallengeValue?) -> [RankedRow]
-    /// A days board passes a days formatter ("3 days") and unit "" (2.8); nil fmt is fmtFor(v).
-    public static func gapWords(_ ranked: [RankedRow], _ v: ChallengeValue?, fmt: ((Double?) -> String)? = nil, unit: String? = nil) -> String
+    /// A days board passes a days formatter ("3 days") and unit "" (2.8).
+    public static func gapWords(_ ranked: [RankedRow], _ v: ChallengeValue?, fmt: (Double?) -> String, unit: String) -> String
+    /// The JS's defaults: fmtFor(v) (no kind) and the template's unit.
+    public static func gapWords(_ ranked: [RankedRow], _ v: ChallengeValue?, locale: Locale) -> String
     // standing
     public static func daysLogged(_ entries: [EntryRef], _ v: ChallengeValue?, now: Date, misses: Bool = false,
-                                  cal: JSCalendar = .current) -> (done: Int, of: Int)
+                                  cal: JSCalendar) -> (done: Int, of: Int)
     public static func standingFor(v: ChallengeValue?, status: GoalStatus? = nil, board: [RankedRow]? = nil,
-                                   entries: [EntryRef]? = nil, now: Date, cal: JSCalendar = .current, locale: Locale = .current) -> Standing?
+                                   entries: [EntryRef]? = nil, now: Date, cal: JSCalendar, locale: Locale) -> Standing?
     public static func boardMeasure(_ v: ChallengeValue?) -> BoardMeasure?
     public static func boardSelfValue(_ v: ChallengeValue?, status: GoalStatus? = nil, entries: [EntryRef]? = nil, now: Date,
-                                      cal: JSCalendar = .current) -> Double?
-    public static func boardValue(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale = .current) -> String
+                                      cal: JSCalendar) -> Double?
+    public static func boardValue(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale) -> String
     public static func eyebrowFor(space: Bool = false, visibility: String?, count: Int? = nil) -> String
     public static func boardNote(_ v: ChallengeValue?, days: Bool = false) -> String
-    public static func togetherWords(_ rows: [RankedRow], _ v: ChallengeValue?, locale: Locale = .current) -> String
+    public static func togetherWords(_ rows: [RankedRow], _ v: ChallengeValue?, locale: Locale) -> String
     // groups
     public static func tidTime(_ key: String?) -> Double?
     public static func groupChoices(_ groups: [(uri: String, name: String?, skey: String?)], words: DateWords) -> [GroupChoice]
@@ -3249,7 +3252,7 @@ public struct RankedRow: Sendable, Hashable {
     public var current: Double?; public var progress: Double?; public var you: Bool
     public var statusCurrent: Double?        // togetherWords reads r.status?.current ?? r.current
     public var trackerUri: String?           // hrefFor reads it (check-spaces)
-    public var rank: Int = 0
+    public var rank: Int = 0                 // == and hash call a NaN figure equal to itself
 }
 ```
 
@@ -3263,19 +3266,19 @@ public struct JoinModel: Sendable, Hashable {
 }
 public struct ActionMain: Sendable, Hashable { public var kind: String?; public var label: String? }
 public extension Groups {
-    static func joinable(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> Bool
+    static func joinable(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> Bool
     static func notInvited(_ c: ChallengeRef?, viewerDid: String?) -> Bool
     static func actionWords(_ main: ActionMain?, name: String?) -> String
-    static func qualifyWords(_ c: ChallengeRef?, tracker: TrackerRef?, words: DateWords, cal: JSCalendar) -> String
+    static func qualifyWords(_ c: ChallengeRef?, tracker: TrackerRef?, words: DateWords) -> String
     static func copyWords(alsoAsks: String = "") -> String
-    static func joinSentence(_ c: ChallengeRef?, words: DateWords, cal: JSCalendar) -> String
+    static func joinSentence(_ c: ChallengeRef?, words: DateWords) -> String
     static func joinModel(_ c: ChallengeRef, trackers: [TrackerRef], spaceOf: ((String?, String?) -> String?)? = nil,
-                          checkins: [CheckinDef] = [], words: DateWords, cal: JSCalendar) -> JoinModel
+                          checkins: [CheckinDef] = [], words: DateWords) -> JoinModel
     static func checkinWords(_ checkin: JoinCheckin?) -> String
 }
 
 // Util/Social/Groups/GroupsDraft.swift
-public struct ScratchKind: Sendable, Hashable { public var id, title, sub, icon: String; public var substrate: Substrate; public var inputMethod: InputMethod }
+public struct ScratchKind: Sendable, Hashable { public var id, title, sub: String; public var icon: GlyphName; public var substrate: Substrate; public var inputMethod: InputMethod }
 public enum DraftSource: String, Sendable, Codable { case tracker, scratch }
 public enum DraftWhere: String, Sendable, Codable { case `public`, group }
 public struct ChallengeDraft: Sendable, Hashable, Codable {     // emptyDraft
@@ -3302,18 +3305,18 @@ public extension Groups {
     static func metricOf(_ d: ChallengeDraft?, trackers: [TrackerRef]) -> DraftMetric?
     static func winOptions(_ m: DraftMetric?) -> [WinOption]
     static func targetKind(_ m: DraftMetric?) -> TargetKind
-    static func goalForWin(_ win: String?, _ m: DraftMetric?, target: String? = nil) -> JSONObject?   // key order kept
+    static func goalForWin(_ win: String?, _ m: DraftMetric?, target: String? = nil) -> JSONObject?   // no key order (JSONObject)
     static func scratchTemplate(_ m: DraftMetric?) -> JSONObject
-    static func defaultDates(now: Date, cal: JSCalendar = .current) -> (start: String, end: String)
-    static func emptyDraft(now: Date, cal: JSCalendar = .current) -> ChallengeDraft
+    static func defaultDates(now: Date, cal: JSCalendar) -> (start: String, end: String)
+    static func emptyDraft(now: Date, cal: JSCalendar) -> ChallengeDraft
     static func draftProblem(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], now: Date, step: DraftStep? = nil,
-                             cal: JSCalendar = .current) -> DraftProblem?                   // step nil = 'all'
-    static func draftBlocker(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], now: Date, step: DraftStep? = nil) -> String
+                             cal: JSCalendar) -> DraftProblem?                              // step nil = 'all'
+    static func draftBlocker(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], now: Date, step: DraftStep? = nil, cal: JSCalendar) -> String
     static func bindsAsIs(_ t: TrackerRef?, _ d: ChallengeDraft?, spaceOf: (TrackerRef) -> String?) -> Bool
     static func takePartWords(_ t: TrackerRef?, _ d: ChallengeDraft?, spaceOf: (TrackerRef) -> String?) -> TakePart
     static func setupLeaves(_ t: TrackerRef?, _ d: ChallengeDraft?, spaceOf: (TrackerRef) -> String?) -> Bool
     static func challengeFields(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], myDid: String? = nil) -> ChallengeFields?
-    static func draftRule(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], words: DateWords, cal: JSCalendar) -> String
+    static func draftRule(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], words: DateWords) -> String
 }
 
 // Util/Social/Groups/GroupsNotes.swift
@@ -3340,9 +3343,10 @@ the tests rely on it). Logged as a cross-spec conflict.
 (`scale: '1'` in check-groups) and `clamp6` coerces it with `Number`, so the
 screen converts the text with `jsNumber` (NaN → 0) before storing it;
 `emptyDraft` holds `0`, as the JS. `target` stays a `String` (the JS keeps
-`''` and tests `Number(target) > 0`). `goalForWin` returns an ordered `JSONObject` (01-model
-`JSONObject` preserves insertion order) so a JSON-equality test against the JS
-output holds.
+`''` and tests `Number(target) > 0`). `goalForWin` returns a `JSONObject`,
+which has no key order (01 §4.2; the PDS orders a record's keys), so a test
+compares it with the JS's answer as an object; a figure an `Int` does not
+hold is the `.double` the JS holds.
 
 ### 3.8 Spaces
 
@@ -4413,7 +4417,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `{reach value sum increase 1000}`, template `{value, km, 1}`, dates' day parts `2026-11-01`/`2026-11-30`, allowlist `[did:plc:mira]`;
   with `myDid PREVIEW_DID` → `[PREVIEW_DID, did:plc:mira]`; `ruleLine(fields)` and `draftRule` → `Reach 100 km between 1 and 30 November`;
   group → no allowlist; group with step who → `Name the new group, or pick one.`; start 09-01 end 10-01 → `The end has already passed.`
-  `defaultDates(2026-02-15)` → `(2026-02-15, 2026-03-16)`; `emptyDraft` JSON key order as 2.8.
+  `defaultDates(2026-02-15)` → `(2026-02-15, 2026-03-16)`; `emptyDraft` has the keys of 2.8 (a struct's fields; no key order).
 - `draftProblem(… step: rules)` → `{rules, win, Pick how it’s won.}`; win reach → field target; win most → field name;
   name x end 2026-01-01 → field end; complete → nil; where group (all steps) → field group; win nil + group → step rules.
 - From scratch amount km scale 1 (JS `"1"`) most, Autumn kilometres 10-01…10-31 → template `{value, km, 1}`, goal `{reach value sum increase}`,
@@ -4448,7 +4452,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   unchanged; moving to `11-02`…`12-02` → `startDate dayIso(11-02)`, `endDate dayIso(12-02)`.
 - Problems: blank name → name; end 10-30 → end; start 10-01 → start; target `"0"` → target; with `others 3` end 11-20 → message
   `LOCK.laterOnly`; with `others nil`, draft `{name x, about "", start 11-01, end 11-20, target ""}` → `{end, LOCK.laterUnknown}`
-  (the same words as the lock); with `others 0` that draft → no problem, `fields {name x, endDate dayIso(11-20)}`;
+  (the same words as the lock); with `others 0` that draft → no problem, `fields {name x, description .remove, endDate dayIso(11-20)}` (november carries autumn's description; the JS's `description: undefined` drops out of its JSON);
   locked target 500 and start 11-05 → no problem, no goal, no startDate.
 - `targetField(time 36000).value` → 10; `targetToStored(time, 12.5)` → 45000; list count 30 → `(count, entries)`;
   `targetToStored(list, 31.7)` → 31.
@@ -5186,3 +5190,10 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - 2026-11-24, §3.1 and §3.7 (unit 2l builder 1): the notes' input is `ChallengeNoteInput`, as 00 §5 renames 06's `NoteInput` (10's `NoteInput` is the view); `mergeNotes` takes it.
 - 2026-11-24, §2.25 (unit 2l builder 1): says how `Number(status.current)` reads a Swift status: no status is NaN, a nil `current` or `target` is JS `null` (0), as every status the goal engine and `challengeProgressFor` answer holds them; a caller holding `undefined` or a string passes `.nan`. The JS readings of `{ current: null }` and of `{}` differ (`"0"` and nothing), and the section did not say which a nil was.
 - 2026-11-24, §2.23 (unit 2l builder 1): where the port is narrower than the JS, on purpose: `metric` reads a `unit` as its text, a `rating` only when it is an object and `fields` and `rollups` only when they are lists (§3.6's types), and its numeric keys are the string keys of the numeric columns (as `Drafts` hands the dataset serializer its own); `goalAggregation` answers nil for an aggregation this app does not know, while `compatibleTrackers` compares the raw value as the JS does (`median` against `sum`); a `milestones`, `fields` or `rollups` that is no list is an empty one, and a step that is no object is not done, where the JS throws. `carriesBound` hands the rollup parser a non-string template key as `""`, which matches no name, as `includes` of `undefined` matches none. `lifecycle` reads a bound through `JSDate.parse` (01 §3.6), which refuses a day its month lacks (`2026-02-30`) where V8 rolls it on; `challengeWindow`'s local noon goes through `JSCalendar.parseLocal`, which rolls it as V8 does. `js-challenges-*.json` compare every row with these applied to the JS's answer.
+- 2026-11-24, §3.6 and §3.7 (unit 2l builder 2): no `now`, `cal` or `locale` has a default (00 C-31): `phaseOf`, `windowDays`, `whenWords`, `wholeMonth`, `fmtFor`, `whatWords`, `daysLogged`, `standingFor`, `boardSelfValue`, `boardValue`, `togetherWords`, `joinable`, `defaultDates`, `emptyDraft`, `draftProblem`, `ChallengeEdit.editModel` and `leaveModel`; `draftBlocker` gains `cal:`. The functions that word a date take `words: DateWords` alone and read its zone from `words.cal` (`longDay`, `dayMonth`, `monthOf`, `ruleLine`, `ruleSentence`, `rowLine`, `qualifyWords`, `joinSentence`, `joinModel`, `draftRule`): the sketch passed `words` and a `cal` too, two zones that could disagree (2d's correction of §2.12 found the same).
+- 2026-11-24, §3.7 (unit 2l builder 2): `hashLabel` answers `TrackerLabel` (00 §5 renames 04's `LabelID`), and so does `challengeColor`, whose every answer is one of the seven (`colorIdOf`'s type, 00 C-23), not a `String`. `challengeGlyph` takes and answers 05's `GlyphName`, and `ScratchKind.icon` is one. `gapWords` is two functions: `(_:_:fmt:unit:)` with both required, as 05's `rankLine` and the challenge page call it, and `(_:_:locale:)` with the JS's defaults (`fmtFor(v)` needs a locale, which C-31 gives no default). `RankedRow`'s `==` and `hash(into:)` call a NaN figure equal to itself.
+- 2026-11-24, §3.6 and §2.24 (unit 2l builder 2): `ChallengeEditFields.startDate` and `endDate` are `FieldChange<String>?`, as `description` is. A draft day of the right shape that names no day (`2026-02-30`) passes `DAY_RE`, `dayIso` gives `undefined`, and the store's `{ ...value, ...fields }` writes that as no key, so the date comes off the record; `String?` could only say "unchanged". `targetToStored` answers `Double?`, the JS's number (always whole): an `Int?` refused a target past 9.2e18 with "Give it a target above 0." where the JS writes it (found by a 20-times run of `js-groups-edit.json`); `editFields` stores it as an `.int` where an `Int` holds it, else the `.double`, as 04's `GoalForm` does.
+- 2026-11-24, §3.7 and §2.8 (unit 2l builder 2): `goalForWin` and `scratchTemplate` answer a `JSONObject`, which has no key order (01 §4.2), so "key order kept" could not hold; the fixtures compare them as objects. `ChallengeDraft` is a struct, so `emptyDraft`'s key order is not a property either; §5.13's row says it has the keys of 2.8.
+- 2026-11-24, §5.14 (unit 2l builder 2): the computed row "with `others 0` that draft → `fields {name x, endDate dayIso(11-20)}`" also takes the description off (`description: .remove`): november carries autumn's description and the draft's about is empty, and the JS's `description: undefined` dropped out of the JSON the row was read from.
+- 2026-11-24, §2.8 (unit 2l builder 2): where the port is narrower than the JS, on purpose. A date part of the right shape that names no day (month 00 or 13, day 00 or 32) counts no days: each day count the JS works out as NaN from it is nil, so `whenWords` reads "Starts soon" or `""` where the JS reads "Starts in NaN days" or "NaN days left", and `daysLogged`'s `of` falls back to `done` (the phase still compares the strings). An entry's `date` that is not a string is no date (04's rule). A cadence of `null` reads as none (the JS throws), and a `frequency` or a draft `kind` that names a member of `Object.prototype` is none. A check-in's `trackers` that is neither a list nor a string holds no tracker (the JS throws). A tracker's `icon` that is not a string is not carried onto `challengeFields`, its `inputMethod` and `rating` are read when a string and an object, and its substrate is its collection's. `leaveModel` counts a participation only when its `tracker` and `challenge` are strings. The fixtures leave these inputs out.
+- 2026-11-24, §2.8 (unit 2l builder 2): `dayIso`'s Swift recipe is the shape test and a calendar test (month 1 to 12, a day the month has, February 29 in a leap year of the proleptic Gregorian calendar, year 0000 among them), which answers what `toISOString().slice(0, 10) === key` answers, then `"<key>T12:00:00.000Z"`. `tidTime` decodes the first eleven characters into a `UInt64` (they are `n >> 10n`), so no `UInt128` is needed; `Double(_:)` rounds as `Number(bigint)` does.

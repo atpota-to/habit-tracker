@@ -617,6 +617,46 @@ a larger run of the same exporter from a scratch folder when
 | `js-challenges-new-york.json` | America/New_York: `fmtDate` and `windowText` (a date alone is the evening before), `challengeWindow`, and `challengeLifecycle` over the London file's windows. | `ChallengeReadingsTests`, `ChallengeTests` |
 | `js-challenges-notes.json` | `groupsNotes.js`: `NOTE_MAX`; `mergeNotes` (check-groups' rows, then 90 drawn: public and space URIs, ones with no rkey, blank text of every kind of space, stamps that are no time, two keys only code units tell apart); `noteAuthor`; `notesPrivacy`. | `GroupsTests` |
 
+## Groups, joining, starting one and the owner's edit (`js-groups-*.json`)
+
+Written by `ios/Tools/trackerkit-data/groups.mjs` for the second part of
+unit 2l: `Util/Social/Groups/Groups.swift`, `GroupsJoin.swift`,
+`GroupsDraft.swift` and `Util/Social/Challenges/ChallengeEdit.swift` (06
+§5.13, §5.14). Each row is an input and what the web's own `groups.js` or
+`challengeEdit.js` made of it, and a Swift suite runs every row. The inputs
+are the specs' vectors, check-groups' rows, a list of awkward cases and draws
+from a seeded generator, so the files are stable. They change when one of
+those two modules does, or `challenge.js` (joining reads
+`compatibleTrackers`, a draft `templateFromTracker`), `format.js`,
+`duration.js`, `dates.js`, `scale.js` or `labels.js`; the date words are the
+engine's (`toLocaleDateString`), so the rules, join, draft and start files can
+also move with the Node version. The exporter stops when either module
+exports a name it does not read.
+
+A key the JS was not given is a key left out; a number the readers take as a
+figure is itself when it is whole, else the 16 hex digits of its bits (so NaN
+and -0 survive), and a record value is written as JSON writes it. A moment is
+whole milliseconds, built from a local wall time in the file's zone. An
+edit's field set to `undefined` is `{ remove: true }`. The port's narrowings
+(06 §2.8's build corrections) are left out of the draws. Each file's `about`
+says what its rows hold. The suites read them through
+`Util/Social/Groups/JSGroupsFixture.swift`, which reads a larger run of the
+same exporter from a scratch folder when `TRACKERKIT_GROUPS_FIXTURES` names
+one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-groups-words.json` | The small words: `ordinal` and `joinedCount` of numbers and strings, `peopleWords`, `memberWords`, `dayOf` and `dayIso` of strings, `tidTime`, the hash label through `challengeColor` (by URI and by name), `eyebrowFor`, `groupLine`, `copyWords`, `checkinWords`, `actionWords`; `NAME_MAX`. | `GroupsTests` |
+| `js-groups-window.json` | Europe/London: `phaseOf`, `windowDays`, `whenWords`, `wholeMonth` and `joinable` over drawn windows (day keys, noon UTC, offsets, rolled days, what is no date) and 18 moments; `daysLogged` without and with misses over drawn entries. | `GroupsTests` |
+| `js-groups-window-auckland.json` | The same in Pacific/Auckland, where a date part and the local day part ways. | `GroupsTests` |
+| `js-groups-rules.json` | en_US: per drawn challenge `whatWords`, `ruleLine`, `ruleSentence`, `rowLine`, `boardNote`, `hasTarget`, `rankOrder`, `boardMeasure`, `joinSentence`, `qualifyWords`, `challengeColor`, `challengeGlyph`, `notInvited` for five viewers; `fmtFor` of fifteen figures under five kinds. | `GroupsTests` |
+| `js-groups-rules-gb.json` | The same with `LC_ALL=en_GB.UTF-8`. | `GroupsTests` |
+| `js-groups-boards.json` | D13's board and 150 drawn: `rankRows`, `gapWords` (defaults, a figure formatter, a days one), `standingFor` of the board and of a status with entries, `boardValue`, `boardSelfValue`, `togetherWords`. | `GroupsTests` |
+| `js-groups-join.json` | en_GB: `joinModel`, `colorTrackerFor` and `challengeColor` of 90 drawn challenges (public, a group's, a personal space's) over trackers and check-ins drawn from a pool. | `GroupsTests` |
+| `js-groups-draft.json` | en_GB: per drawn draft `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `draftProblem` at each step, `draftBlocker`, `challengeFields` and `draftRule`. | `GroupsTests` |
+| `js-groups-start.json` | en_GB: `SCRATCH_KINDS`, `sourceTrackers`, `goalForWin` of hand-made metrics, wins and targets, `bindsAsIs`, `takePartWords` and `setupLeaves` of each pool tracker under six drafts, `defaultDates` and `emptyDraft`, `groupChoices` (check-groups' rows and drawn names and keys). | `GroupsTests` |
+| `js-groups-edit.json` | `challengeEdit.js`: `LOCK`, `othersJoined`, `targetField` and `targetToStored` of 120 drawn challenges, `editModel` and `editFields` of each at two moments and drawn drafts, `leaveModel` of drawn copies and participations. | `ChallengeEditTests` |
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,
