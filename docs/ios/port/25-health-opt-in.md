@@ -1332,7 +1332,14 @@ In `Store/TrackerStore+Health.swift` (02 file, 20 engine, this gate):
    `HealthSource.save` (20 §7.2 invariant 5 for number, invariant 4 for
    events) and the day is re-derived. Everywhere else (the web, another
    device, saving not allowed) it is refused with the `logsItself` words.
-   That is what the both-note of §4.2 tells the person.
+   That is what the both-note of §4.2 tells the person. The exemption is
+   one predicate, `HealthGate.acceptsHandInput(link:source:entry:tracker:status:)`
+   (true only for a `both` link where `save(…, isAuto: false, …)` says
+   `.save`), built in unit 3p, which holds the save status. Every input
+   surface takes its answer: `OneTap.action(for:)`, `Readings.quickInputFor`
+   and `pickerBounds`, and the store's refusals. Until 3p a `both` link
+   takes no hand input anywhere. The check-in exclusion and the
+   `· automatic` words stay on `logsItself`: this step is about input only.
 9. **Signed out, and writes the server refuses.** With no account (02
    §1.19, `noAccount`: the web's `trackerStore.js` guard), every store
    action this flow reaches (`updateTracker`, `seedOnboarding`,
@@ -2348,3 +2355,4 @@ recomputed; the Swift was not compiled (no iOS SDK here).
 - 2026-11-24, §3.5 and §9.4 `HealthJoinConsent` (K2.10b fixer round 1): the box names the first day the consent copies (`pastFrom ?? from`: the challenge's first day, earlier or later than today, else today); it named today for a challenge under way while the consent made the days from its first day public too. `card` takes `flags: HealthFlags` (the §9.4 sketch line is changed): with copying switched off a tracker Apple Health fills in gets a disabled card with `joinSensitive`'s sentence (a row added to §3.5's table), where it offered a consent the gate then always holds (`copyingOff`). And a tracker whose record copies from another device while this device's copying is held (`copiedElsewhere`) is unchanged, as one copying here is, reversing builder 2's line above: its figures are already in the account, and a consent given here would have had §3.5's patch write a later `publishFrom`, holding the other device's copying as `staleConsent`. So the box is offered only where the record does not copy yet, and the patch never moves another device's day.
 - 2026-11-24, §5.2 (K2.10b fixer round 1): `HealthWords.unitCannotMap(_:trackerUnit:)` holds *Not linked, unit cannot map*'s note, with the units New tracker offers for the preset joined by `or` (`mL or fl oz`); nil for a preset with no unit or a tracker with none. Nothing shows it until the owner rules (§12).
 - 2026-11-24, §7 Check-ins row (unit 2h fixer round 1): a check-in setup row's reason for a tracker Apple Health fills in is `HealthWords.checkinSetupWhy`, `Logs itself from Apple Health, so a check-in doesn’t ask it`, which 04 `CheckinSetup.notAskedWhy` reads. The row had no words here, and 2h had composed the sentence in CheckinSetup around `HealthWords.name`. Kept apart from `checkinBlocked` (New tracker step 4's full sentence) because the setup list words every reason as a fragment in one pattern: the connected tracker beside it reads `Logs itself from your Bluesky posts, so a check-in doesn’t ask it`.
+- 2026-11-24, §9.5 step 8 (coordinator, from 2g2's review): where the exemption is decided. `HealthGate.save` needs the save status, which only 3p's `HealthSource` holds, so no pure reader can decide it alone and a reader that tried would disagree with `OneTap`. One predicate, `HealthGate.acceptsHandInput`, is built in 3p and handed to every input surface; until then a `both` link takes no hand input, which is right while there is nowhere to save it.

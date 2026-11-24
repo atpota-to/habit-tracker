@@ -2701,7 +2701,9 @@ port applies 00 I-28's default and strips a `toFixed` figure only).
 - `scopeWord(period, date, now)`: same period start as now →
   `PERIOD_THIS[period] || 'today'`; else `that ${PERIOD_LABEL[period] || 'day'}`.
 - `ratingWord(tracker, value)` (private here, differs from checkinFlow's):
-  `labels[Math.round(value) - min] || ''` (min default 1).
+  `labels[Math.round(value) - min] || ''` (min default 1). A label is there
+  by truthiness, so one that is truthy and spells nothing (`[]`) still writes
+  `${word} · ` (` · 1`); Swift answers nil for the JS's `''`.
 - `firstWords(text, max = 18)`: collapse whitespace; longer → `slice(0, max - 1) + '…'`
   (no `trimEnd`, unlike checkinFlow's).
 - `between(entries, from, to)`: dated entries with `from <= date <= to`.
@@ -2777,7 +2779,14 @@ last entry of today); `withUnit(s, unit) = `${s}${unit ? ` ${unit}` : ''}``.
   (`days` here is the count of window columns up to today; `best` and `mean`
   are null with no values in the window; `kept`/`short` null without a goal type).
 - `quickInputFor(tracker)`: null for none, archived, non-number, connected;
-  `inputMethod || 'value'`, with `timer` read as `value`.
+  `inputMethod || 'value'`, with `timer` read as `value`. Swift: "connected"
+  is `Connections.logsItself` with the device's Health entry (00 C-8), so
+  `quickInputFor` and `pickerBounds` take a trailing `healthDevice:`; an input
+  that is none of the four (`clock`, a word this app does not know, or a
+  value that is no string, `["toggle"]`) is `.value`, where the JS hands the
+  value on. Every reader compares `inputMethod || 'value'` with `===`, so an
+  `inputMethod` that is truthy and no string is no input method (an amount),
+  whatever its `String()` spells.
 - `pickerBounds(tracker, entries, { ceiling = 0, now })`:
   ```
   input = quickInputFor; none → null
@@ -2799,9 +2808,15 @@ last entry of today); `withUnit(s, unit) = `${s}${unit ? ` ${unit}` : ''}``.
   finite → `toStored(n, scale)` else null (`'5.25 km'` at 2 → 525). Swift:
   strip the same characters, then a `parseFloat`-like prefix parse (longest
   valid prefix: `'1.2.3'` → 1.2, `'12e'` → 12, `'1e3'` → 1000, `'-'` → NaN; so `typedStored('1.2.3', 0)` = 1).
+  A stored figure past `Int` (`'1e300'`) is nil in Swift, where the JS writes the double.
 - `nextCeiling(value, max)`: `value > max ? Math.round(value * 1.25) : 0`.
 - `numberWrite(tracker, entries, value, now)`: reach + `sum` →
   `{ value: value - (today || 0), op: 'add' }`; else `{ value, op: 'set' }`.
+  Swift: `value` stays the JS's double; the caller hands
+  `NumberWrite.storedValue` (`Int64(exactly:)`) to 02's
+  `logNumber(_:value: Int64, op:)` and writes nothing when it is nil (a
+  fraction, or a figure past `Int64` from a day the PDS let hold 1e308),
+  where the JS sends the double and the PDS refuses it.
 - `itemReading(item)`: list/dataset → `choice || title || note || 'A row'/'A note'`;
   time → duration (`· choice`); project → `title || 'A step'`; toggle → `value >= 1 ? 'Done' : 'Not done'`;
   else `formatReading(fromStored(value, scale), unit, '')`.
@@ -3866,7 +3881,7 @@ swift-foundation on Linux).
 | `Util/Goals/GoalEngine.swift` | `goals.js` | `GoalStatus`, `GoalEngine` |
 | `Util/Goals/GoalForm.swift` | `goalForm.js` | `GoalFormModel`, `GoalFormDraft`, `GoalContext`, `GoalBinding`, `GoalBindingOption`, `GoalKindWords` |
 | `Util/Goals/GoalText.swift` | `goalText.js` (+ `goalScaleOf`, `goalMeasure.unit`) | `GoalText` |
-| `Util/Readings.swift` | `readings.js` | `Readings`, `SoloFigure`, `RunningTotal`, `WeekNumberFigures`, `PickerBounds`, `NumberWrite`, `QuickInput` |
+| `Util/Readings.swift` | `readings.js` | `Readings`, `ProjectContext`, `SoloFigure`, `RunningTotal`, `WeekNumberFigures`, `PickerBounds`, `NumberWrite`, `NotYetTodayRow`, `QuickInput` |
 | `Util/Leveling/Leveling.swift` | `leveling.js` | `XPWeights`, `LevelCurve`, `LevelProgress`, `LevelTitle`, `Badge`, `LevelStat`, `LevelStats`, `XPSource`, `LevelingInput`, `Leveling`, `LevelingSummary` |
 | `Util/Leveling/LevelText.swift` | `levelText.js` | `LevelWords` |
 | `Model/Schemes.swift` | `constants/schemes.js` | `ColorSchemeDef`, `ColorSchemes` (ids = 01-model `PaletteScheme`) |
@@ -4272,27 +4287,31 @@ public enum QuickInput: String, Sendable { case toggle, counter, value, rating }
 public struct SoloFigure: Sendable, Hashable { public var fig: String; public var sub: String }
 public struct RunningTotal: Sendable, Hashable { public var text: String; public var cadence: String }
 public struct WeekNumberFigures: Sendable, Hashable { public var kept: Int?; public var short: Int?; public var days: Int; public var total: String; public var best: String?; public var mean: String?; public var unit: String }
-public struct PickerBounds: Sendable, Hashable { public var input: QuickInput; public var value: Double; public var logged: Bool; public var min: Double; public var max: Double; public var step: Double; public var target: Double?; public var scale: Int }
-public struct NumberWrite: Sendable, Hashable { public var value: Double; public var op: CounterOp }   // 02-store CounterOp (set/add)
+public struct PickerBounds: Sendable, Hashable { public var input: QuickInput; public var value: Double; public var logged: Bool; public var min: Double; public var max: Double; public var step: Double; public var target: Double?; public var scale: Int }   // the JS's doubles: past Int for a record holding such a figure
+public struct NumberWrite: Sendable, Hashable { public var value: Double; public var op: CounterOp   // 02-store CounterOp (set/add)
+                                              public var storedValue: Int64? { Int64(exactly: value) } }   // what logNumber takes; nil (a fraction, past Int64) writes nothing
+public struct NotYetTodayRow: Sendable, Hashable, Identifiable { public var uri: String; public var name: String; public var label: String?; public var id: String { uri } }
 public struct ProjectContext: Sendable, Hashable { public var trackers: [TrackerRef]; public var entriesByTracker: [String: [EntryRef]]; public var now: Date?
                                               public init(trackers: [TrackerRef] = [], entriesByTracker: [String: [EntryRef]] = [:], now: Date? = nil) }
-public struct FeedItem: Sendable { /* utils/feed.js#buildFeed row: type, substrate, value, scale, unit, title, note, choice, inputMethod, entry */ }
+// FeedItem is 06's (Util/Social/Feed/FeedItem.swift, 00 §5): this file reads its type, substrate, value, scale, unit, title, note, choice, inputMethod, entry
 public struct Readings: Sendable {
     public let cal: JSCalendar; public let locale: Locale; public let words: DateWords
-    public init(cal: JSCalendar, locale: Locale, words: DateWords? = nil)   // words: DateWords(locale:cal:) when nil
+    public let project: ProjectModel; public let kept: Kept; public let dates: Dates; public let metrics: Metrics
+    public init(cal: JSCalendar, locale: Locale, words: DateWords? = nil, log: LogSink = .silent)   // words: DateWords(locale:cal:) when nil
+    public init(project: ProjectModel, locale: Locale, words: DateWords? = nil)   // the app's one ProjectModel, its warn-once state shared
     public func fmtReal(_ n: Double?, scale: Int = 0) -> String
     public static func fmtReal(_ n: Double?, scale: Int = 0, locale: Locale) -> String   // the same voice without a calendar (ChartFormat)
     public func fmtShort(_ n: Double?, scale: Int = 0) -> String
     public func trackerReading(_ t: TrackerRef, entries: [EntryRef], now: Date, ctx: ProjectContext?) -> String
     public func runningTotal(_ t: TrackerRef, entries: [EntryRef], date: String, now: Date, ctx: ProjectContext?) -> RunningTotal
     public func entryText(_ t: TrackerRef, item: FeedItem) -> String
-    public func notYetToday(_ trackers: [TrackerRef], _ byTracker: [String: [EntryRef]], now: Date) -> [(uri: String, name: String, label: String?)]
+    public func notYetToday(_ trackers: [TrackerRef], _ byTracker: [String: [EntryRef]], now: Date) -> [NotYetTodayRow]
     public func soloFigure(_ t: TrackerRef, entries: [EntryRef], now: Date, liveSeconds: Double = 0, ctx: ProjectContext?) -> SoloFigure?
     public func figureFor(_ t: TrackerRef, entry: EntryRef?) -> String
     public func weekNumberFigures(_ t: TrackerRef, entries: [EntryRef], window: WeekWindow, now: Date) -> WeekNumberFigures
-    public static func quickInputFor(_ t: TrackerRef?) -> QuickInput?
-    public func pickerBounds(_ t: TrackerRef, entries: [EntryRef], ceiling: Double = 0, now: Date) -> PickerBounds?
-    public static func typedStored(_ text: String?, scale: Int) -> Int?
+    public static func quickInputFor(_ t: TrackerRef?, healthDevice: HealthDeviceState?) -> QuickInput?   // C-8: no default
+    public func pickerBounds(_ t: TrackerRef, entries: [EntryRef], ceiling: Double = 0, now: Date, healthDevice: HealthDeviceState?) -> PickerBounds?
+    public static func typedStored(_ text: String?, scale: Int = 0) -> Int?
     public static func nextCeiling(_ value: Double, max: Double) -> Double
     public func numberWrite(_ t: TrackerRef, entries: [EntryRef], value: Double, now: Date) -> NumberWrite
     public func itemReading(_ item: FeedItem?) -> String
@@ -6432,3 +6451,12 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-24, §3.1 (unit 2h fixer round 1): the `Util/Time/TimeTracking.swift` row adds `ConflictOption`, and the `Util/Checkin/CheckinSetup.swift` row adds `DeviceFromDraft`, `SetupWeekday`, `SetupKind` and `ChoiceBlock`, public types each file declares and §3.8 and §3.11 list.
 - 2026-11-24, §2.4.5 (unit 2h fixer round 1): `notAskedWhy`'s Apple Health reason is `HealthWords.checkinSetupWhy` (25 §7), the same words, now a named constant in HealthWords rather than composed here around `HealthWords.name`. Not `checkinBlocked`, New tracker step 4's full sentence: the setup list words every reason as a fragment in one pattern, and the connected tracker beside it reads `Logs itself from …, so a check-in doesn’t ask it`.
 - 2026-11-24, §2.16.3 (unit 2h fixer round 1): a third narrowing written down: `sessionTimes` and `dayBefore` read only an exact `YYYY-MM-DD` day key, where V8 also reads `2026-09`, `2026` and `+002026-09-19` (Node, Europe/London: 2026-09-01T06:30Z, 2026-01-01T07:30Z, 2026-09-19T06:30Z for 07:30); here those are nil and `NaN-NaN-NaN`. `parseLocal` is Phase 1 and shared, so it is not widened; 11 §8.2 makes a nil `sessionTimes` a session that cannot save unless untouched. `TimeEntryForm.seed` reads a stored start through `JSDate.newDate` (2l's shared helper) and its private copy is gone.
+- 2026-11-24, §3.6 Readings block and §2.11.5 (C-8, unit 2g2): `quickInputFor` and `pickerBounds` take a trailing `healthDevice: HealthDeviceState?` with no default and read "this tracker logs itself" as `Connections.logsItself(t, device: healthDevice?.trackers[t.uri])`, where the JS asks `hasConnection`: a sensitive Apple Health link lives only on the device, so a tracker it fills in would otherwise be offered a one-tap input and a picker. `hasConnection` keeps its JS meaning elsewhere (`figureFor`'s `unitFor`, `trackerReading`'s ` · auto`). `ReadingsTests.aTrackerAppleHealthFillsInTakesNoQuickInput` holds the case where only the device holds the link.
+- 2026-11-24, §3.6 Readings block (unit 2g2): `Readings` holds `project` (the app's one `ProjectModel`, so the missing-context warning stays once per caller), `kept`, `dates` and `metrics`, made in its zone, and gets `init(project:locale:words:)` beside `init(cal:locale:words:log:)` (`log` defaults to `.silent`, as `ProjectModel`'s does); every value type gets a public memberwise init; `notYetToday` answers `[NotYetTodayRow]`, a named `Identifiable` struct where the listing had a tuple, which a list cannot draw by id (§3.1's row names it, and `ProjectContext`, which the file has held since unit 2g); `typedStored` keeps the JS default `scale = 0`. The placeholder `FeedItem` line is now a comment naming 06's type (00 §5), which unit 2g already said and did not change in the listing.
+- 2026-11-24, §2.11.5 (unit 2g2): said where the port answers in its own types: a quick input that is none of the four reads `.value` (the JS hands `clock` or an unknown word on, and `pickerBounds` spans it as an amount), and `typedStored` of a figure past `Int` is nil (`'1e300'`; the JS writes the double). Both measured with Node in `js-readings-*.json`, which `ReadingsTests` reads with those two rules.
+- 2026-11-24, §2.11 (unit 2g2): where `Readings` is narrower than `readings.js` (Readings.swift's header; none is written by this app): a number entry's `value` that is text reads as no value where the JS reads the day through `valuesByDate` (today's figure, a picker's span, `numberWrite`; 04 §6 question 6), an entry's `date` that is not a string is on no day, a table word naming a member of `Object.prototype` is in no table, and where the JS throws (a dataset row's `fields` truthy and no list or holding `null`, a project's `milestones` a non-empty string or an object) the reading is the one for nothing there.
+- 2026-11-24, §2.11.5 (unit 2g2 fixer round 1): every reader compares `inputMethod || 'value'` with `===`, as the JS does, so an `inputMethod` that is truthy and no string (`["toggle"]`, `5`) is no input method and the tracker reads as an amount; the port had read its `String()` (`toggle`), so `trackerReading` said `1 of 1 done today` where the JS says `3 of 8`, and `quickInputFor` offered a toggle. Such an input is `.value` there, like `clock`. `ReadingsTests.anInputMethodThatIsNoStringIsNoInputMethod` and the drawn and items fixtures hold it (Node).
+- 2026-11-24, §2.11.2 (unit 2g2 fixer round 1): `ratingWord` is the JS's `labels[i] || ''` by truthiness: a label that is truthy and spells nothing (`[]`, `[null]`, `[""]`) is there, so a rating of 1 reads ` · 1` in `trackerReading`, `entryText` and `figureFor` as in the JS (`{}` reads `[object Object] · 1`); the port had read an empty text as no label. `ReadingsTests.aRatingsLabelByItsTruthiness` and `js-readings-items.json` hold it.
+- 2026-11-24, §2.11 (unit 2g2 fixer round 1): the narrower reads of the line above, said as wide as the code is: a number entry's `value` that is no number (text, a boolean, a list, an object) reads as no value where the JS reads the day through `valuesByDate`; a `scale` that is not a whole number from 0 to 6 (text, a boolean, a fraction, one out of range) is read as C-52's `effectiveScale`, where the JS hands `scale || 0` on (`scale: 0.5` prints `1234` where the port prints `1,234`; `scale: true` prints `8.0` where the port prints `8`); and a tracker's `unit` is read as its text, as `TrackerPage.unitOf`, `Connections.unitFor` and `FeedItem` read it, so a unit that is truthy and spells nothing (`[]`) is none, where the JS writes a space for it (`5.2  today`, `5.2 `) and hands it on as a head's `sub`.
+- 2026-11-24, §3.6 and §2.11.5 (unit 2g2 fixer round 1): `NumberWrite` gains `storedValue: Int64?` (`Int64(exactly: value)`), the value 02's `logNumber(_:value: Int64, op:)` takes; nil (a fraction, or a figure past `Int64`: a PDS does not check this lexicon, so a day can hold 1e308 and a sum's difference is `-1e308`) writes nothing, where `Int64(value)` would trap and the JS sends the double for the PDS to refuse. `PickerBounds` keeps the JS's doubles, which can be past `Int` for such a record (`max` 1.5e308), and says so. `ReadingsTests.aWritePastWhatAnInt64HoldsIsNoStoredValue` holds both (Node).
+- 2026-11-24, §2.11.5 `quickInputFor` and `pickerBounds` (coordinator, from 2g2's review): they read `Connections.logsItself` (C-8), so a `both` Apple Health link gets no quick input or picker. 25 §9.5 step 8's exemption for the syncing device, where saving is allowed, arrives with unit 3p as `HealthGate.acceptsHandInput`, passed to these two and to `OneTap.action(for:)` together; see 25 §9.5.
