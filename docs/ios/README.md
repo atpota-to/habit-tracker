@@ -824,8 +824,11 @@ wait for.
   `TrackerServiceTests`, `ConnectionServiceTests` and `PostServiceTests`
   suites passed (76 tests), and the three known issues are 3a's test
   doubles' own self-tests.
-- [ ] **3e** (K3.2) `SpaceService`, 05's `ImageService` and `ProfileProbe`,
+- [x] **3e** (K3.2) `SpaceService`, 05's `ImageService` and `ProfileProbe`,
   and `LiveStoreServices`. After 3d, 3i and 3k (`StoreServices`).
+  Done 2026-11-24 on Linux: 2826 tests pass with no build warnings; the
+  unit's 63 cases (`SpaceServiceTests` with its differential,
+  `ImageServiceTests`, `TrackerServiceTests`' live cases) pass run alone.
 - [x] **3f** (K3.2) the social reads that need only the network layer:
   `BskyService`, `FriendsService`, `LevelingService` with `UserLevelCache`,
   `DiscoveryService`, `ReferralService`, `ReportService`,
