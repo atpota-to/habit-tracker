@@ -194,14 +194,14 @@ import TrackerKit
         }
         // One day Health no longer vouches for keeps its three.
         let vouched = Set(days.filter { $0 != "2024-02-29" })
-        let started = ContinuousClock.now
+        let started = CPUTime.now()
         let ops = AutoEntryDiff.diff(derived: [], existing: existing, mode: .health(deletableDays: vouched),
                                      compareKeys: ["value", "startedAt", "endedAt", "choice"], dayKeyed: false)
-        let took = ContinuousClock.now - started
+        let took = CPUTime.now() - started
         #expect(ops.count == 3282)
         #expect(!ops.contains { if case .delete(_, "2024-02-29"?) = $0 { true } else { false } })
         #expect(ops.first == .delete(rkey: "hk0-0", date: "2023-01-01"))
-        #expect(took < .seconds(1), "took \(took)")
+        #expect(took < .seconds(1), "took \(took) of CPU time")
     }
 
     // MARK: js-store-pure-connection.json

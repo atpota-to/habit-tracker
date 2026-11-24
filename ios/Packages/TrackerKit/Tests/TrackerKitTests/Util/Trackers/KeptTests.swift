@@ -332,7 +332,7 @@ import Testing
         var week = ""
         var rows: [LedgerRow] = []
         var days: [LedgerDay] = []
-        let took = ContinuousClock().measure {
+        let took = CPUTime.measure {
             week = Self.kept.weekSummary(t, entries: entries, window: window, now: now)
             rows = Self.kept.ledgerRows([t], entriesByTracker: [t.uri: entries], window: window, now: now)
             days = Self.kept.ledgerDays([t], entriesByTracker: [t.uri: entries], window: window, now: now)
@@ -340,7 +340,7 @@ import Testing
         #expect(week == "3000-day streak" && rows.first?.week == "3000-day streak")
         #expect(days.map(\.text) == ["1 of 1", "1 of 1", "1 of 1", "1 of 1", "1 of 1", "1 of 1", "1 so far"])
         #expect(rows.first?.cells.map(\.mark) == Array(repeating: .done, count: 7))
-        #expect(took < .seconds(2), "\(took)")
+        #expect(took < .seconds(2), "\(took) of CPU time")
     }
 
     // MARK: - The web's answers: js-kept-page-kept-<zone>.json

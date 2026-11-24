@@ -843,10 +843,13 @@ wait for.
   declared ahead of 2o). After 3h, 3i and 2f. Done 2026-11-24 on Linux: 2047
   tests pass with no build warnings; no target repeats a file name and every
   generated fixture, this unit's `js-store-pure-*` among them, is current.
-- [ ] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
+- [x] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
   persist, enqueue, flush and the drain with refused writes and the one
   dropped-write toast, load with `retrying`, the early preferences publish,
   the clock, and the `StoreServices` protocol. After 3j, 2b and 2e.
+  Done 2026-11-24 on Linux: 2475 tests pass with no build warnings;
+  `DrainLoadTests` and `RunningClockStoreTests` pass, no target repeats a
+  file name and every generated fixture is current.
 - [ ] **3l** (K3.4) the entry actions (number, counter, toggle, list,
   dataset, game, restore, visibility) with `GameScoring`, the selectors
   (`loadFacts`, `ownRecords`, `ownBlockRead`) and `MilestoneOps`. After 3k,
@@ -1565,6 +1568,28 @@ Things the research could not confirm without Xcode. Each spec's
     the owner when New challenge is built: the web offers a tracker that
     is linked to another app as a challenge's source, so a tracker this
     device fills from Apple Health would be offered too.
+  - **3k** (K3.4). The `TrackerStore` core, built by two builders: its
+    state and `init`, the outbox drain with its refused writes and the
+    one dropped-write toast, the load (the seventeen reads, the
+    fallbacks when one fails, the early preferences, the journal's
+    overlay), connectivity and the foreground resync, the running clock
+    and time sessions, and a DEBUG preview of the services. Calls into
+    later units (the occurrence merge, auto-share, connected trackers,
+    the pending referrer, Apple Health) are marked where they go and
+    left for those units. A fixture of 47 sequences runs the web's own
+    store beside the Swift step by step. The reviews found one major
+    and six minor issues (two reported twice). Stopping or starting a
+    clock with a time before the running clock's start threw that clock
+    away; it now keeps running. A cold start ignored a queued clock
+    start or stop. A resync's timestamp was set late, so a foreground
+    check in the same moment started a second load. A resync whose
+    drain could not clear a refused write still loaded, where the web
+    stops; it now stops too, so with failing storage and no snapshot the
+    boot screen waits for the next resync (the web's behaviour, kept on
+    purpose). One deliberate difference from the web is recorded in 02:
+    a write that lands after a sign-out changes nothing else. The second
+    round fixed a test, not the store: 2k's speed check timed the wall
+    clock and failed when the machine was busy; it reads CPU time now.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
