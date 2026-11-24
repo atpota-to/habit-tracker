@@ -132,11 +132,35 @@ import TrackerKit
         #expect(!keys(pub).contains("r3") && !keys(pub).contains("m1") && !keys(pub).contains("x1"))
         #expect(keys(pub) == keys(all).filter { !["r3", "m1", "x1"].contains($0) })
         #expect(pub.allSatisfy { $0.mine && $0.actorDid == Self.did && $0.actorHandle == "alex.test" })
+        #expect(all.allSatisfy { $0.mine && $0.actorDid == Self.did && $0.actorHandle == "alex.test" })
         #expect(pub.first { $0.rkey == "r2" }?.total == "4 for Run on 2026-10-18")
         let run = try a.tracker("run")
         #expect(FeedItem.mine(trackers: [run], entriesByTracker: a.entries, now: Self.now).allSatisfy { $0.total == "" })
+        // Only r1, s2, t2, l1 and the step, in Node's order.
         let bounded = FeedItem.mine(trackers: a.trackers, entriesByTracker: a.entries, from: "2026-10-17", to: "2026-10-17", now: Self.now)
-        #expect(!bounded.isEmpty && keys(bounded).allSatisfy { ["r1", "s2", "t2", "l1"].contains($0) || $0.contains("-ms-") })
+        #expect(keys(bounded) == ["t2", "l1", "at://\(Self.did)/\(Self.ns).project/shed-ms-m1", "s2", "r1"])
+    }
+
+    /// One public tracker with 8,000 entries (some years of a journal).
+    /// Node: 8,000 items, newest first, each with its own entry. Each
+    /// tracker's entries are indexed by rkey once: a scan for every item
+    /// grows with the square of the entries (112 ms at 2,000 on a release
+    /// build, 1.6 s at 3,000 in a debug test run), which the time bound
+    /// catches; indexed, a debug run takes about half a second.
+    @Test func aLongHistoryIsReadInOnePass() {
+        let t = RepoRecord(uri: "at://\(Self.did)/\(Self.ns).number/long", rkey: "long", collection: "\(Self.ns).number",
+                           value: ["name": "Long", "visibility": "public", "inputMethod": "toggle"])
+        let entries = (0..<8000).map { i in
+            RepoRecord(uri: "at://\(Self.did)/\(Self.ns).entry/e\(i)", rkey: "e\(i)", collection: TrackerCollection.entry.nsid,
+                       value: ["date": .string(Self.cal.dayKey(Self.cal.addingDays(-i, to: Self.now))), "value": 1])
+        }
+        var items: [FeedItem] = []
+        let took = ContinuousClock().measure {
+            items = FeedItem.mine(trackers: [t], entriesByTracker: [t.uri: entries], now: Self.now)
+        }
+        #expect(items.count == 8000 && items.first?.id == "\(t.uri)-e0" && items.last?.id == "\(t.uri)-e7999")
+        #expect(items.allSatisfy { $0.entry?.rkey == $0.rkey && $0.uri == $0.entry?.uri })
+        #expect(took < .seconds(3), "\(took)")
     }
 
     @Test func theRunningClockIsOneLiveItem() throws {
@@ -148,6 +172,20 @@ import TrackerKit
         #expect(FeedItem.running(nil, trackers: a.trackers, now: Self.now, cal: Self.cal) == nil)
         #expect(FeedItem.running(RunningClock(trackerUri: "at://x/y/z", startedAt: Self.at(18, 19, 0)), trackers: a.trackers,
                                  now: Self.now, cal: Self.cal) == nil)
+    }
+
+    /// A clock another device started a moment ahead of this one's: the
+    /// seconds are +0, as `Math.max(0, -0)` gives them (Node: `Object.is(value,
+    /// 0)` for a start 0.3 s after now), never -0.
+    @Test func aStartJustAheadOfNowIsPlusZeroSeconds() throws {
+        let a = try Self.social()
+        let read = try a.tracker("read")
+        let ahead = ISOTime.string(Self.now.addingTimeInterval(0.3))
+        let live = try #require(FeedItem.running(RunningClock(trackerUri: read.uri, startedAt: ahead), trackers: a.trackers, now: Self.now,
+                                                 cal: Self.cal))
+        let secs = try #require(live.value)
+        #expect(secs == 0 && secs.sign == .plus)
+        #expect(live.total == "0m today")
     }
 
     // MARK: - 06 §5.7: records into items, and back
@@ -189,6 +227,42 @@ import TrackerKit
         let row = try #require(FeedItem.tracker(fromRow: DiscoveryRow(uri: "at://a/b/c", kind: "time", record: ["name": "R"])))
         #expect(row.uri == "at://a/b/c" && row.substrate == .time && row.value == ["name": "R"])
         #expect(FeedItem.tracker(fromRow: DiscoveryRow()) == nil && FeedItem.tracker(fromRow: nil) == nil)
+    }
+
+    /// An AppView row of an entry indexed with no value holds `value: null`,
+    /// and entriesFromItems copies the `null`, which reads as 0 where a
+    /// missing value reads as none. Node: `{ value: null, createdAt: null,
+    /// … }` and `keptOnDate` true on a range of 0 to 5 for the row with
+    /// `null`, `{ … }` with neither key and false for the row without. The
+    /// JS's `createdAt: null` is left out here (06 §6).
+    @Test func aNullValueIsCopiedBackAsNull() throws {
+        let run = "at://\(Self.mira)/\(Self.ns).number/run"
+        let n1 = try #require(FeedItem(row: ["id": .string("at://\(Self.mira)/\(Self.ns).entry/n1"), "uri": .string("at://\(Self.mira)/\(Self.ns).entry/n1"),
+                                             "trackerUri": .string(run), "date": "2026-10-18", "value": .null, "createdAt": .null]))
+        let n2 = try #require(FeedItem(row: ["id": .string("at://\(Self.mira)/\(Self.ns).entry/n2"), "trackerUri": .string(run), "date": "2026-10-17"]))
+        let back = try #require(FeedItem.entries(from: [n1, n2])[run])
+        #expect(back.map(\.rkey) == ["n1", "n2"])
+        #expect(back[0].value == ["date": "2026-10-18", "value": .null, "note": "", "title": "", "choice": ""])
+        #expect(back[1].value == ["date": "2026-10-17", "note": "", "title": "", "choice": ""])
+        let t = RepoRecord(uri: run, rkey: "run", collection: "\(Self.ns).number",
+                           value: ["name": "Run", "inputMethod": "value", "goal": ["type": "range", "min": 0, "max": 5]])
+        let kept = Kept(cal: Self.cal, locale: Self.en)
+        #expect(kept.keptOnDate(t, entries: back, date: "2026-10-18", now: Self.now) == true)
+        #expect(kept.keptOnDate(t, entries: back, date: "2026-10-17", now: Self.now) == false)
+
+        // A record's `null` value comes through buildFeed, mine and fromRecords the same way.
+        let tracker = RepoRecord(uri: "at://\(Self.did)/\(Self.ns).number/run", rkey: "run", collection: "\(Self.ns).number",
+                                 value: ["name": "Run", "visibility": "public"])
+        let entry = RepoRecord(uri: "at://\(Self.did)/\(Self.ns).entry/e1", rkey: "e1", collection: TrackerCollection.entry.nsid,
+                               value: ["date": "2026-10-18", "value": .null, "createdAt": .string(Self.at(18, 8, 0))])
+        let fed = try #require(FeedItem.forEntry(tracker, entry))
+        #expect(fed.value == nil && fed.valueIsNull)
+        let own = FeedItem.mine(trackers: [tracker], entriesByTracker: [tracker.uri: [entry]], now: Self.now)
+        #expect(own.count == 1 && own.first?.valueIsNull == true && own.first?.row["value"] == .null)
+        let cold = try #require(FeedItem.fromRecords(entryURI: entry.uri, entry: EntryValue(raw: entry.value), tracker: nil, profile: nil))
+        #expect(cold.value == nil && cold.valueIsNull && cold.row["value"] == .null)
+        let bare = try #require(FeedItem.fromRecords(entryURI: entry.uri, entry: EntryValue(raw: ["date": "2026-10-18"]), tracker: nil, profile: nil))
+        #expect(!bare.valueIsNull && bare.row["value"] == nil)
     }
 
     /// A URI is cut at its `/` bytes, as `split('/')` cuts it: a mark typed
@@ -240,7 +314,8 @@ import TrackerKit
     // MARK: - The row as JSON (06 §3.3)
 
     /// A row that leaves out every defaulted key reads each as its default,
-    /// and `null` reads the same; numbers come through `JSONValue`.
+    /// and `null` reads the same, except that a `null` value is remembered
+    /// (`valueIsNull`); numbers come through `JSONValue`.
     @Test func aRowDecodesLeniently() throws {
         let item = try TrackerJSON.decoder.decode(FeedItem.self, from: Data(#"{"id":"a"}"#.utf8))
         #expect(item == FeedItem(id: "a"))
@@ -249,7 +324,10 @@ import TrackerKit
             {"id":"b","type":null,"title":null,"note":null,"choice":null,"images":null,"mine":null,"live":null,"actorAvatar":null,
              "name":null,"icon":null,"unit":null,"scale":null,"value":null,"result":null,"likeCount":null}
             """#.utf8))
-        #expect(nulls == FeedItem(id: "b"))
+        var nullValue = FeedItem(id: "b")
+        nullValue.valueIsNull = true
+        #expect(nulls == nullValue && nulls.value == nil && nulls.valueIsNull && nulls != FeedItem(id: "b"))
+        #expect(nulls.row["value"] == .null && FeedItem(id: "b").row["value"] == nil)
         let numbers = try TrackerJSON.decoder.decode(FeedItem.self, from: Data(#"{"id":"c","scale":1.0,"value":2.5,"likeCount":3.0,"actorXp":12}"#.utf8))
         #expect(numbers.scale == 1 && numbers.value == 2.5 && numbers.likeCount == 3 && numbers.actorXp == 12)
         let text = try TrackerJSON.decoder.decode(FeedItem.self, from: Data(#"{"id":"d","scale":"2","value":"5","type":"milestone"}"#.utf8))
@@ -302,6 +380,18 @@ import TrackerKit
 
     private static func text(_ v: JSONValue) -> String {
         (try? TrackerJSON.encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? "?"
+    }
+
+    /// entriesFromItems' entries with a `createdAt: null` left out, as the
+    /// port leaves it out (06 §6 item 12). A `null` value stays.
+    private static func withoutNullStamps(_ list: JSONValue) -> JSONValue {
+        guard let entries = list.arrayValue else { return list }
+        return .array(entries.map { e in
+            guard var entry = e.objectValue, var value = entry["value"]?.objectValue, value["createdAt"] == .null else { return e }
+            value["createdAt"] = nil
+            entry["value"] = .object(value)
+            return .object(entry)
+        })
     }
 
     /// Compares an item with the JS's spelled one, key by key.
@@ -427,7 +517,7 @@ import TrackerKit
             rows.check(got.keys.sorted(), want.keys.sorted(), "entriesFromItems \(n): keys")
             for (uri, list) in want {
                 let mine = (got[uri] ?? []).map { JSONValue.object(["rkey": .string($0.rkey), "value": .object($0.value.mapValues(Self.spelled))]) }
-                rows.checkText(Self.text(.array(mine)), Self.text(list), "entriesFromItems \(n): \(uri)")
+                rows.checkText(Self.text(.array(mine)), Self.text(Self.withoutNullStamps(list)), "entriesFromItems \(n): \(uri)")
             }
         }
         for (n, c) in try F.rows(fixture["trackerFromRow"]).enumerated() {

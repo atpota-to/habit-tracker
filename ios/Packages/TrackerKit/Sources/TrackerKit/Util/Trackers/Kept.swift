@@ -240,10 +240,17 @@ public struct Kept: Sendable {
     /// the goal engine no moment there, so its own clock decides).
     public func keptOnDate(_ t: TrackerRef, entries: [EntryRef], date key: String, now: Date, ctx: ProjectContext? = nil) -> Bool? {
         guard t.hasActiveGoal else { return nil }
+        return keptOnDay(t, TrackerPage.onDay(entries, key), pace: Self.paceFor(t), now: now, ctx: ctx)
+    }
+
+    /// `keptOnDate` once `onDay` has run: `day` is the day's entries in
+    /// their order, `pace` the tracker's `paceFor`. The readers that judge
+    /// many days of one tracker go through `judge`, which groups the
+    /// entries by day once (`EntryDays`).
+    private func keptOnDay(_ t: TrackerRef, _ day: [EntryRef], pace: Double?, now: Date, ctx: ProjectContext?) -> Bool? {
+        guard t.hasActiveGoal else { return nil }
         let g = t.value["goal"]?.objectValue ?? [:]
         let type = g["type"]?.stringValue
-        let pace = Self.paceFor(t)
-        let day = TrackerPage.onDay(entries, key)
 
         switch t.substrate {
         case .project?:
@@ -291,6 +298,17 @@ public struct Kept: Sendable {
         return count
     }
 
+    /// `keptOnDate` of one tracker for many days, its entries grouped by
+    /// day and its pace read once (a scan of every entry for each day
+    /// judged would cost the days times the entries). The same answer as
+    /// `keptOnDate(t, entries:, date:, now:, ctx:)` for each key.
+    private func judge(_ t: TrackerRef, entries: [EntryRef], now: Date, ctx: ProjectContext?) -> (String) -> Bool? {
+        guard t.hasActiveGoal else { return { _ in nil } }
+        let days = EntryDays(entries)
+        let pace = Self.paceFor(t)
+        return { key in self.keptOnDay(t, days[key], pace: pace, now: now, ctx: ctx) }
+    }
+
     /// `keptOn` of the local day `date` falls on.
     public func keptOn(_ trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], date: Date, now: Date) -> KeptCount {
         keptOn(trackers, entriesByTracker: entriesByTracker, date: dates.dayKey(date), now: now)
@@ -335,7 +353,8 @@ public struct Kept: Sendable {
         let frequency = g?["cadence"]?.objectValue?["frequency"]
         let freq: String? = jsTruthy(frequency) ? frequency?.stringValue : "daily"
         func keptDays() -> Int {
-            keys.filter { keptOnDate(t, entries: entries, date: $0, now: now, ctx: ctx) == true }.count
+            let kept = judge(t, entries: entries, now: now, ctx: ctx)
+            return keys.filter { kept($0) == true }.count
         }
 
         if substrate == .project {
@@ -343,7 +362,7 @@ public struct Kept: Sendable {
             return steps.total != 0 ? "\(steps.done) of \(steps.total) steps" : ""
         }
         if type == "streak", freq == "daily" {
-            let n = dailyRun(t, entries: entries, now: now, ctx: ctx)
+            let n = dailyRun(entries, kept: judge(t, entries: entries, now: now, ctx: ctx), now: now)
             if n > 0 { return "\(n)-day streak" }
         }
         if substrate == .list { return within.isEmpty ? "No notes" : TrackerPage.plural(within.count, "note", "notes") }
@@ -406,16 +425,19 @@ public struct Kept: Sendable {
     /// yesterday while today is still open, as the goal engine counts a
     /// daily streak but from `now`. It counts back no further than the
     /// earliest entry's day (a `date` that is a string; the JS compares
-    /// another truthy value too, which no record holds).
-    private func dailyRun(_ t: TrackerRef, entries: [EntryRef], now: Date, ctx: ProjectContext?) -> Int {
+    /// another truthy value too, which no record holds). `kept` is the
+    /// tracker's `judge`.
+    private func dailyRun(_ entries: [EntryRef], kept: (String) -> Bool?, now: Date) -> Int {
         var d = now
-        if keptOnDate(t, entries: entries, date: dates.dayKey(d), now: now, ctx: ctx) != true { d = cal.addingDays(-1, to: d) }
+        if kept(dates.dayKey(d)) != true { d = cal.addingDays(-1, to: d) }
         var first = dates.dayKey(d)
         for e in entries {
             if let date = e.value["date"]?.stringValue, !date.isEmpty, jsTextAfter(first, date) { first = date }
         }
         var n = 0
-        while jsTextAtLeast(dates.dayKey(d), first), keptOnDate(t, entries: entries, date: dates.dayKey(d), now: now, ctx: ctx) == true {
+        while true {
+            let key = dates.dayKey(d)
+            guard jsTextAtLeast(key, first), kept(key) == true else { break }
             n += 1
             let before = cal.addingDays(-1, to: d)
             // At the first moment a JS date holds there is no day before.
@@ -449,10 +471,15 @@ public struct Kept: Sendable {
     /// day to come.
     public func ledgerDays(_ trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], window: WeekWindow?, now: Date) -> [LedgerDay] {
         let todayKey = dates.dayKey(now)
+        // keptOn for each day, with each tracker's entries grouped once.
+        let ctx = ProjectContext(trackers: trackers, entriesByTracker: entriesByTracker)
+        let judges = trackers.filter { !$0.tracker.isArchived && $0.hasActiveGoal }
+            .map { judge($0, entries: entriesByTracker[$0.uri] ?? [], now: now, ctx: ctx) }
         return windowKeys(window).map { key in
             let today = JSText.utf8Equal(key, todayKey)
             let future = jsTextAfter(key, todayKey)
-            let count = future ? KeptCount(kept: 0, total: 0) : keptOn(trackers, entriesByTracker: entriesByTracker, date: key, now: now)
+            let count = future ? KeptCount(kept: 0, total: 0)
+                : KeptCount(kept: judges.filter { $0(key) == true }.count, total: judges.count)
             let text = count.total != 0 ? (today ? "\(count.kept) so far" : "\(count.kept) of \(count.total)") : ""
             return LedgerDay(key: key, label: dates.dayName(key), today: today, future: future, kept: count.kept, total: count.total, text: text)
         }
@@ -473,10 +500,11 @@ public struct Kept: Sendable {
         return trackers.map { t in
             let name = jsTruthyText(t.value["name"]) ?? "Untitled"
             let entries = entriesByTracker[t.uri] ?? []
+            let byDay = EntryDays(entries)
             let cells = days.map { key -> LedgerCell in
                 let future = jsTextAfter(key, todayKey)
                 let today = JSText.utf8Equal(key, todayKey)
-                let c = future ? nil : cellFor(t, TrackerPage.onDay(entries, key))
+                let c = future ? nil : cellFor(t, byDay[key])
                 let mark = c?.mark ?? (future ? .future : today ? .pending : .nothing)
                 let text = c?.text ?? ""
                 let sr = c.map { $0.mark == .figure ? (today ? ", so far" : "") : $0.text }
@@ -556,5 +584,25 @@ public struct Kept: Sendable {
     /// dropped from a `toFixed` figure only (00 I-28).
     func fmtShort(_ n: Double, scale: Int) -> String {
         GoalText.fmtShort(n, digits: Readings.fixedDigits(scale), locale: locale)
+    }
+}
+
+/// A tracker's entries by day: `TrackerPage.onDay(entries, key)` for every
+/// key at once, each day's entries in their order. A day is the `date` text
+/// told apart by code unit (`===`), as `onDay` compares it; an entry whose
+/// `date` is no string is on no day.
+struct EntryDays {
+    private var byDate = JSStringMap<[EntryRef]>()
+
+    init(_ entries: [EntryRef]) {
+        for e in entries {
+            guard let date = e.value["date"]?.stringValue else { continue }
+            byDate.update(date, default: []) { $0.append(e) }
+        }
+    }
+
+    /// The entries dated `key`, `[]` for none.
+    subscript(_ key: String) -> [EntryRef] {
+        byDate[key] ?? []
     }
 }

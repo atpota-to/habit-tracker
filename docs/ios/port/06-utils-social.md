@@ -822,7 +822,8 @@ Gotchas:
 
 **`runningItem(runningTimer, trackers = [], now = new Date(), did = null)`**:
 null unless `runningTimer.trackerUri` names a known tracker and `startedAt`
-parses. `secs = max(0, jsRound((now - start) / 1000))`. Keys:
+parses. `secs = jsMathMax(0, jsRound((now - start) / 1000))` (00 §6.4 #44: Swift's
+`max(0, -0)` is -0, and a start up to half a second ahead of `now` rounds to -0). Keys:
 
 ```
 id: `${t.uri}:live`, uri: t.uri, trackerUri: t.uri, actorDid: did, substrate: 'time',
@@ -838,7 +839,10 @@ total: `${formatDurationPadded(secs)} today`
 
 **`entriesFromItems(items)`**: skip items without `trackerUri`; group by it
 (first-seen order); entry `{ rkey: last '/' segment of String(it.uri || it.id || ''), value: { date, value, createdAt, note: note || '', title: title || '', choice: choice || '', fields: fields || undefined } }`
-(`fields` key omitted when falsy).
+(`fields` key omitted when falsy). An AppView row of an entry indexed with no
+value holds `value: null`, which the entry keeps (`Number(null)` is 0, a missing
+key's NaN): `FeedItem.valueIsNull` remembers it and `entries(from:)` writes
+`null`. A `createdAt: null` is left out (§6 item 12).
 
 **`trackerFromRow(row)`**: null without `row.uri`;
 `{ uri, substrate: row.kind, value: row.record || {} }`. Swift `TrackerRef`
@@ -2831,6 +2835,7 @@ public struct FeedItem: Sendable, Hashable, Codable, Identifiable {
     public var endedAt: String?
     public var indexedAt: String?
     public var value: Double?                // nil = absent (a dataset row)
+    public var valueIsNull: Bool = false     // the row held `value: null` (value is nil); written back as null
     public var title: String = ""
     public var note: String = ""
     public var choice: String = ""
@@ -4843,6 +4848,13 @@ recomputed with the placeholder).
     the port matches the web (`ShareBoard.tagline`, 2.18) and changes when the
     web does.** If the owner wants one sentence, the change is one line in
     `shareBoard.js` and one in `ShareBoard.swift`.
+12. **A feed row's `createdAt: null`.** `entriesFromItems` copies an item's
+    `createdAt` as it is, so a row that held `null` (`feedItemFromRecords`
+    writes `ev.createdAt || null`) gives an entry with `createdAt: null`;
+    `FeedItem.createdAt` is a `String?` and `entries(from:)` leaves the key
+    out. Every reader of an entry's `createdAt` goes through `||`, `??` or
+    truthiness, so the two read alike. Accept. (A `null` value is kept,
+    `valueIsNull`, because `Number(null)` is 0 where a missing value's is NaN.)
 
 ---
 
@@ -5161,3 +5173,5 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - 2026-11-24, §3.3 (unit 2g builder 3): the row's JSON form is the row object itself: `init?(row:)` (nil without a string `id`; every other key missing, `null` or of the wrong kind reads as its default) and `row`, which `init(from:)` and `encode(to:)` go through, so a `JSONDecoder` set to rewrite keys leaves them alone; `tracker` and `entry` are records in the snapshot's form. `value` and `target` are `Number(x)` of the raw value (`FeedItem.number`), counts and levels any finite number cut toward zero, and `scale` a whole number as it is, else `Scale.clamp` (`FeedItem.scaleOf`): every JS reader of a whole `scale` agrees with it, and for a fraction or a numeric string, which the lexicon does not allow, `friendsFeed.amountText` (which rounds) and `readings.fmtReal` (which reads the string) would differ from `fromStored`. `==` and `hash(into:)` are written out so that a NaN `value` (from a value that is text) is equal to itself.
 - 2026-11-24, §2.1 and §2.0.4 (unit 2g builder 3): `buildFeed` sorts `createdAt` and the days with `jsLocaleCompare` (ICU's order, exact for ASCII), not plain `<`. ICU puts `:` before a digit, where code units put it after (Node: `'2026-10-18T1:00'.localeCompare('2026-10-18T10:00')` is -1), so a stamp written without padding sorts as the web sorts it; this answers the residual concern about `buildFeed`. An entry whose `date` is no string is left out (the JS's day sort throws on one, unless it is the only day), and so is a step whose `doneAt` is no string (`slice` throws).
 - 2026-11-24, §2.2 (unit 2g builder 3): `words` is worked in UTF-16 units, as `snippet` is (2d's correction of §2.11): where `slice(0, max - 1)` falls inside a surrogate pair the JS keeps the pair's first half and that half stops `trimEnd`, so the port leaves the half out and trims nothing (the recipe `jsTrimEnd(utf16Prefix(t, max - 1))` dropped the half, then trimmed the spaces before it). `entriesFromItems`' entries carry `uri`, the same text their `rkey` is cut from, since a `RepoRecord` holds one; `trackerFromRow`'s record has the URI's `rkey` and `space`.
+- 2026-11-24, §2.2, §3.3 and §6 item 12 (unit 2g fixer round 1): `FeedItem` gains `valueIsNull` (the row held `value: null`; `value` is nil), set wherever a constructor copies a stored value (`init(row:)`, `buildFeed`, `forEntry`, `fromRecords`, `mine`) and written back as `null` by `row` and `entries(from:)`. `entriesFromItems` copies `it.value`, so an AppView row of an entry indexed with no value gave an entry with `value: null`, which `TrackerPage.realOf` reads as 0 (a range of 0 to 5 is kept, Node: `keptOnDate` true), where the port's missing value read as none (false). A `createdAt: null` is still left out (§6 item 12). 03's `FeedService.enrichEntries` sets the pair through `setValue(json:)` (internal) or `init(row:)`.
+- 2026-11-24, §2.2 (unit 2g fixer round 1): `runningItem`'s seconds are `jsMathMax(0, jsRound(...))`, not `max(0, ...)`: with a start up to half a second ahead of `now` (another device's clock running ahead) `jsRound` gives -0, which Swift's `max(0, -0)` returns and `Math.max` turns to +0.

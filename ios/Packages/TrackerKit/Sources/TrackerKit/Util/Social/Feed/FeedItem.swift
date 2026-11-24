@@ -77,6 +77,13 @@ public struct FeedItem: Sendable, Hashable, Codable, Identifiable {
     public var indexedAt: String?
     /// The stored value (`number`); nil = absent (a dataset row).
     public var value: Double?
+    /// The row held `value: null` (an AppView row of an entry indexed with
+    /// no value). `value` is nil then, as for a missing key, but a JS reader
+    /// tells the two apart: `Number(null)` is 0 where a missing key's is
+    /// NaN (TrackerPage's `realOf`, a range goal's day). `row` and
+    /// `entries(from:)` write it back as `null`. `setValue(json:)` sets the
+    /// two together.
+    public var valueIsNull: Bool = false
     public var title: String = ""
     public var note: String = ""
     public var choice: String = ""
@@ -170,6 +177,13 @@ public extension FeedItem {
     internal static func raw(_ v: JSONValue?) -> String? {
         v?.stringValue
     }
+
+    /// `value: x` of a stored value as the JS copies it: `value` as
+    /// `number(x)` reads it, and `valueIsNull` when `x` is `null`.
+    internal mutating func setValue(json v: JSONValue?) {
+        value = Self.number(v)
+        valueIsNull = v?.isNull ?? false
+    }
 }
 
 // MARK: - The row as JSON
@@ -211,7 +225,7 @@ public extension FeedItem {
         startedAt = string("startedAt")
         endedAt = string("endedAt")
         indexedAt = string("indexedAt")
-        value = Self.number(row["value"])
+        setValue(json: row["value"])
         title = string("title") ?? ""
         note = string("note") ?? ""
         choice = string("choice") ?? ""
@@ -276,7 +290,7 @@ public extension FeedItem {
         put("startedAt", startedAt)
         put("endedAt", endedAt)
         put("indexedAt", indexedAt)
-        put("value", value)
+        if let value { out["value"] = Self.json(value) } else if valueIsNull { out["value"] = .null }
         put("title", title)
         put("note", note)
         put("choice", choice)
@@ -430,7 +444,7 @@ public extension FeedItem {
         it.name = text(t.value["name"], or: "Untitled")
         it.date = date
         it.createdAt = textOrNil(ev["createdAt"]) ?? "\(jsString(ev["date"]))T12:00:00"
-        it.value = number(ev["value"])
+        it.setValue(json: ev["value"])
         it.title = text(ev["title"], or: "")
         it.note = text(ev["note"], or: "")
         it.choice = text(ev["choice"], or: "")
@@ -469,7 +483,7 @@ public extension FeedItem {
         it.rating = tv["rating"]?.objectValue.map(RatingDef.init(raw:))
         it.fieldSchema = objects(tv["fields"])
         it.date = raw(ev["date"])
-        it.value = number(ev["value"])
+        it.setValue(json: ev["value"])
         it.title = text(ev["title"], or: "")
         it.note = text(ev["note"], or: "")
         it.choice = text(ev["choice"], or: "")
@@ -497,8 +511,9 @@ public extension FeedItem {
     ///
     /// `from` and `to` bound the days (key text, inclusive). `totalOf`
     /// gives the running-total words for an item's day (`""` without it).
-    /// An item's entry is the first of its tracker's entries with its rkey,
-    /// as the JS's `find` gives it.
+    /// An item's entry is the first of its tracker's entries with its rkey
+    /// (the same code units), as the JS's `find` gives it; each tracker's
+    /// entries are indexed by rkey once, not scanned for every item.
     static func mine(trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], did: String? = nil,
                      handle: String? = nil, from: String? = nil, to: String? = nil, now: Date,
                      includeUnlisted: Bool = false,
@@ -507,6 +522,15 @@ public extension FeedItem {
         let shown = includeUnlisted ? trackers : trackers.filter { isPublic($0.value) && $0.spaceURI == nil }
         var byUri: [String: TrackerRef] = [:]
         for t in shown { byUri[t.uri] = t }
+        // The first entry of each rkey, by tracker URI, made when first asked.
+        var byRkey: [String: JSStringMap<EntryRef>] = [:]
+        func firstEntry(_ uri: String, _ rkey: String, in list: [EntryRef]) -> EntryRef? {
+            if let index = byRkey[uri] { return index[rkey] }
+            var index = JSStringMap<EntryRef>()
+            for e in list where index[e.rkey] == nil { index.set(e.rkey, e) }
+            byRkey[uri] = index
+            return index[rkey]
+        }
         var out: [FeedItem] = []
         for day in buildFeed(trackers: shown, entriesByTracker: entriesByTracker) {
             if let from, !from.isEmpty, jsTextAfter(from, day.date) { continue }
@@ -514,7 +538,7 @@ public extension FeedItem {
             for it in day.items {
                 guard let uri = it.uri, let t = byUri[uri] else { continue }
                 let list = entriesByTracker[uri] ?? []
-                let entry = it.rkey.flatMap { rkey in rkey.isEmpty ? nil : list.first { JSText.utf8Equal($0.rkey, rkey) } }
+                let entry = it.rkey.flatMap { rkey in rkey.isEmpty ? nil : firstEntry(uri, rkey, in: list) }
                 let ev = entry?.value ?? [:]
                 // `ev.visibility ? ev : t.value`: the entry's own, when truthy.
                 if !includeUnlisted, entry != nil, !isPublic(jsTruthy(ev["visibility"]) ? ev : t.value) { continue }
@@ -537,6 +561,7 @@ public extension FeedItem {
                 item.startedAt = textOrNil(ev["startedAt"])
                 item.endedAt = textOrNil(ev["endedAt"])
                 item.value = it.value
+                item.valueIsNull = it.valueIsNull
                 item.title = it.title
                 item.note = it.note
                 item.choice = it.choice
@@ -561,7 +586,8 @@ public extension FeedItem {
     /// clock on a tracker in `trackers`, or with a start that is no date.
     ///
     /// Its seconds are `Math.round` of the time since the start (never
-    /// below 0), its day is the start's local day in `cal`, and
+    /// below 0, and +0 for a start up to half a second ahead of `now`, as
+    /// `Math.max` gives it), its day is the start's local day in `cal`, and
     /// `createdAt` and `endedAt` are `now` as `toISOString()` writes it.
     /// The JS's item has no `type`; this one's is `.entry`.
     static func running(_ clock: RunningClock?, trackers: [TrackerRef], now: Date, did: String? = nil,
@@ -569,7 +595,7 @@ public extension FeedItem {
         guard let clock, !clock.trackerUri.isEmpty,
               let t = trackers.first(where: { JSText.utf8Equal($0.uri, clock.trackerUri) }),
               let start = JSDate.parse(clock.startedAt, cal: cal) else { return nil }
-        let secs = max(0, jsRound((JSTime.ms(now) - JSTime.ms(start)) / 1000))
+        let secs = jsMathMax(0, jsRound((JSTime.ms(now) - JSTime.ms(start)) / 1000))
         let stamp = ISOTime.string(now)
         var it = FeedItem(id: "\(t.uri):live")
         it.uri = t.uri
@@ -599,7 +625,11 @@ public extension FeedItem {
     /// its `id`), and its `uri` that same text, as the JS's entry has none
     /// and a `RepoRecord` holds one. Its value holds `date`, `value` and
     /// `createdAt` when the item has them, `note`, `title` and `choice`
-    /// always, and `fields` when the item has them.
+    /// always, and `fields` when the item has them. A `value` the item held
+    /// as `null` (`valueIsNull`) is written `null`, as the JS copies it. A
+    /// `createdAt` the row held as `null` is left out, where the JS writes
+    /// `null`: every reader of an entry's `createdAt` reads the two alike
+    /// (06 §6).
     static func entries(from items: [FeedItem]) -> [String: [EntryRef]] {
         var out: [String: [EntryRef]] = [:]
         for it in items {
@@ -608,7 +638,7 @@ public extension FeedItem {
             let rkey = slashPieces(source).last ?? ""
             var value: JSONObject = ["note": .string(it.note), "title": .string(it.title), "choice": .string(it.choice)]
             if let date = it.date { value["date"] = .string(date) }
-            if let v = it.value { value["value"] = json(v) }
+            if let v = it.value { value["value"] = json(v) } else if it.valueIsNull { value["value"] = .null }
             if let createdAt = it.createdAt { value["createdAt"] = .string(createdAt) }
             if let fields = it.fields { value["fields"] = .array(fields.map(\.json)) }
             out[trackerUri, default: []].append(

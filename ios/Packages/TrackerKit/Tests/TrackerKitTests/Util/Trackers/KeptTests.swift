@@ -313,6 +313,36 @@ import Testing
         #expect(Self.kept.weekSummary(fine, entries: two, window: w.window, now: w.now) == "Average 1.2")
     }
 
+    // MARK: - A long history
+
+    /// A daily habit logged every day for 3,000 days. Node: `3000-day
+    /// streak` for the week and the row, and `1 of 1` on each day gone by,
+    /// `1 so far` today. The days are judged over the entries grouped by day
+    /// once: a scan of every entry for each day judged grows with the square
+    /// of the history (393 ms for the row at 2,000 days on a release build),
+    /// which the time bound catches with a wide margin.
+    @Test func aLongHistoryIsJudgedInOnePass() {
+        let now = Self.cal.make(2026, 9, 18, 20, 12)
+        let t = X.tracker("number", "long", ["name": "Long", "inputMethod": "toggle",
+                                            "goal": ["type": "streak", "cadence": ["frequency": "daily", "timesPerPeriod": 1]]])
+        let entries = (0..<3000).map { i in
+            X.entry(t, rkey: "e\(i)", ["date": .string(Self.cal.dayKey(Self.cal.addingDays(-i, to: now))), "value": 1])
+        }
+        let window = Dates(cal: Self.cal, locale: X.enUS).weekWindow(anchor: now, now: now)
+        var week = ""
+        var rows: [LedgerRow] = []
+        var days: [LedgerDay] = []
+        let took = ContinuousClock().measure {
+            week = Self.kept.weekSummary(t, entries: entries, window: window, now: now)
+            rows = Self.kept.ledgerRows([t], entriesByTracker: [t.uri: entries], window: window, now: now)
+            days = Self.kept.ledgerDays([t], entriesByTracker: [t.uri: entries], window: window, now: now)
+        }
+        #expect(week == "3000-day streak" && rows.first?.week == "3000-day streak")
+        #expect(days.map(\.text) == ["1 of 1", "1 of 1", "1 of 1", "1 of 1", "1 of 1", "1 of 1", "1 so far"])
+        #expect(rows.first?.cells.map(\.mark) == Array(repeating: .done, count: 7))
+        #expect(took < .seconds(2), "\(took)")
+    }
+
     // MARK: - The web's answers: js-kept-page-kept-<zone>.json
 
     @Test(arguments: ["london", "santiago"])

@@ -560,6 +560,14 @@ function recordsFixture(m, fail, { times = 1 } = {}) {
       { id: `at://${MIRA}/${NS}.entry/3kdef`, uri: `at://${MIRA}/${NS}.entry/3kdef`, date: '2026-10-17', value: 50, createdAt: at(17, 8, 0) },
       { id: 'x', uri: 'at://x/y/z' },
     ],
+    // An AppView row of an entry indexed with no value holds `value: null`
+    // (and `createdAt: null` with no stamp either), copied as null; a row
+    // without the keys has none.
+    [
+      { id: `at://${MIRA}/${NS}.entry/n1`, uri: `at://${MIRA}/${NS}.entry/n1`, trackerUri: `at://${MIRA}/${NS}.number/run`, date: '2026-10-18', value: null, createdAt: null },
+      { id: `at://${MIRA}/${NS}.entry/n2`, trackerUri: `at://${MIRA}/${NS}.number/run`, date: '2026-10-17' },
+      { id: `at://${MIRA}/${NS}.entry/n3`, uri: `at://${MIRA}/${NS}.entry/n3`, trackerUri: `at://${MIRA}/${NS}.dataset/lifts`, date: '2026-10-17', value: null, createdAt: at(17, 8, 0), fields: [{ key: 'reps', value: 5 }] },
+    ],
   ]
   for (let i = 0; i < 40 * times; i++) {
     lists.push(
@@ -629,7 +637,7 @@ function recordsFixture(m, fail, { times = 1 } = {}) {
 
   return {
     about:
-      'feedItem.js#feedItemFromRecords (06 §5.7\'s three first): each { entry, tracker, profile, did, rkey (absent: not passed), out }. entriesFromItems: each { items (as they are), out (spelled) }. trackerFromRow: each { row, out }, and where the row\'s kind is no substrate, deviates and port (the substrate the port reads from the record\'s $type, else the URI, null for none). runningItem over `runningTrackers`: each { clock, now (ms), did, out }. Items spelled (`spellItem`), in London.',
+      'feedItem.js#feedItemFromRecords (06 §5.7\'s three first): each { entry, tracker, profile, did, rkey (absent: not passed), out }. entriesFromItems: each { items (as they are), out (spelled) } (06 §5.7\'s list, the null value and stamp rows, then drawn). trackerFromRow: each { row, out }, and where the row\'s kind is no substrate, deviates and port (the substrate the port reads from the record\'s $type, else the URI, null for none). runningItem over `runningTrackers`: each { clock, now (ms), did, out }. Items spelled (`spellItem`), in London.',
     fromRecords: recordRows,
     entriesFromItems: entryLists,
     trackerFromRow: trackerRows,
