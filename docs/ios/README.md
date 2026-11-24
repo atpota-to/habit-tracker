@@ -1722,6 +1722,18 @@ Things the research could not confirm without Xcode. Each spec's
     figure, each matched against the web's modules over 28,354 rows in a
     larger scratch run. The review made the log figure read one time zone
     throughout, where it had taken three calendars that could disagree.
+  - 2n2 (Home, then first run) landed by its lane (1733ebb, 2,932
+    tests): `HomeModel` (the check-ins ranked and described, catch-up
+    cards, today's trackers, the week ledger, friends today, the
+    challenge line) and `FirstRun` (the check-in plan, the seeded
+    trackers and the writes). Every check-home vector passes over the
+    preview account, and 1,800 drawn home states and 2,000 drawn plans
+    match the web. A tracker that only this device links to Apple Health
+    leaves the check-in queue and reads "automatic", as C-8 says. One
+    addition no spec placed: first run keeps Apple Health picks out of
+    every check-in and says so after the "stays on Trackers" line (25
+    §3.1); 11 §9.3 may want to say that the setup step passes the Health
+    step's picks.
   - With usage running low, three units were stopped mid-run and none of
     their work was pushed: 2k2 (built and reviewed; its fixer had begun),
     3g (its first builder was finishing) and 2m (just begun). Each starts
