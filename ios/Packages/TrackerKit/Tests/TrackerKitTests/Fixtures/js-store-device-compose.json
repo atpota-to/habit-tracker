@@ -1,0 +1,643 @@
+{
+  "about": "state/uiStore.js. A step: `open` (openBskyCompose({ n }), or with no payload when `n` is left out) or `handler` (setBskyComposeHandler of `record`, `echo` or `none`, as the header of store-device.mjs says); then `got`, every payload a handler has had so far (its `n`, null for none), and `pending`, pendingBskyCompose().",
+  "maxQueued": 5,
+  "sequences": [
+    {
+      "name": "02 §5.12, check-shell \"uiStore · the composer registry\"",
+      "steps": [
+        {"do":"handler","kind":"none","got":[],"pending":0},
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"open","n":3,"got":[],"pending":4},
+        {"do":"open","n":4,"got":[],"pending":5},
+        {"do":"open","n":5,"got":[],"pending":5},
+        {"do":"open","n":6,"got":[],"pending":5},
+        {"do":"handler","kind":"record","got":[2,3,4,5,6],"pending":0},
+        {"do":"open","n":9,"got":[2,3,4,5,6,9],"pending":0},
+        {"do":"handler","kind":"none","got":[2,3,4,5,6,9],"pending":0},
+        {"do":"open","got":[2,3,4,5,6,9],"pending":1}
+      ]
+    },
+    {
+      "name": "a handler that opens from inside itself, while the queue is handed over",
+      "steps": [
+        {"do":"open","n":1,"got":[],"pending":1},
+        {"do":"open","n":2,"got":[],"pending":2},
+        {"do":"open","n":5,"got":[],"pending":3},
+        {"do":"handler","kind":"echo","got":[1,101,2,5,105],"pending":0},
+        {"do":"open","n":9,"got":[1,101,2,5,105,9,109],"pending":0},
+        {"do":"open","n":4,"got":[1,101,2,5,105,9,109,4],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.0",
+      "steps": [
+        {"do":"handler","kind":"none","got":[],"pending":0},
+        {"do":"open","got":[],"pending":1},
+        {"do":"open","n":0,"got":[],"pending":2},
+        {"do":"open","n":1,"got":[],"pending":3},
+        {"do":"handler","kind":"none","got":[],"pending":3}
+      ]
+    },
+    {
+      "name": "drawn 0.1",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","got":[],"pending":2},
+        {"do":"open","n":1,"got":[],"pending":3},
+        {"do":"open","n":2,"got":[],"pending":4},
+        {"do":"handler","kind":"echo","got":[0,null,1,101,2],"pending":0},
+        {"do":"open","n":3,"got":[0,null,1,101,2,3],"pending":0},
+        {"do":"handler","kind":"echo","got":[0,null,1,101,2,3],"pending":0},
+        {"do":"open","n":4,"got":[0,null,1,101,2,3,4],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.2",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"handler","kind":"record","got":[0,1],"pending":0},
+        {"do":"handler","kind":"record","got":[0,1],"pending":0},
+        {"do":"handler","kind":"echo","got":[0,1],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.3",
+      "steps": [
+        {"do":"handler","kind":"record","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1],"pending":0},
+        {"do":"open","n":2,"got":[0,1,2],"pending":0},
+        {"do":"handler","kind":"echo","got":[0,1,2],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.4",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"handler","kind":"none","got":[],"pending":2},
+        {"do":"handler","kind":"none","got":[],"pending":2},
+        {"do":"handler","kind":"echo","got":[0,1,101],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.5",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"handler","kind":"record","got":[0,1,2],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.6",
+      "steps": [
+        {"do":"handler","kind":"record","got":[],"pending":0},
+        {"do":"handler","kind":"none","got":[],"pending":0},
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.7",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"handler","kind":"echo","got":[0],"pending":0},
+        {"do":"handler","kind":"record","got":[0],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.8",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"handler","kind":"echo","got":[0,1,101],"pending":0},
+        {"do":"open","n":2,"got":[0,1,101,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,101,2,3],"pending":0},
+        {"do":"open","n":4,"got":[0,1,101,2,3,4],"pending":0},
+        {"do":"open","got":[0,1,101,2,3,4,null],"pending":0},
+        {"do":"open","n":5,"got":[0,1,101,2,3,4,null,5,105],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.9",
+      "steps": [
+        {"do":"handler","kind":"record","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0},
+        {"do":"handler","kind":"echo","got":[0],"pending":0},
+        {"do":"handler","kind":"none","got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0],"pending":1},
+        {"do":"open","n":2,"got":[0],"pending":2},
+        {"do":"open","n":3,"got":[0],"pending":3}
+      ]
+    },
+    {
+      "name": "drawn 0.10",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"handler","kind":"echo","got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1,101],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.11",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","got":[],"pending":2},
+        {"do":"open","n":1,"got":[],"pending":3},
+        {"do":"open","n":2,"got":[],"pending":4},
+        {"do":"open","n":3,"got":[],"pending":5}
+      ]
+    },
+    {
+      "name": "drawn 0.12",
+      "steps": [
+        {"do":"open","got":[],"pending":1},
+        {"do":"open","n":0,"got":[],"pending":2},
+        {"do":"open","n":1,"got":[],"pending":3},
+        {"do":"open","n":2,"got":[],"pending":4},
+        {"do":"open","n":3,"got":[],"pending":5},
+        {"do":"open","n":4,"got":[],"pending":5},
+        {"do":"handler","kind":"record","got":[0,1,2,3,4],"pending":0},
+        {"do":"handler","kind":"echo","got":[0,1,2,3,4],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.13",
+      "steps": [
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.14",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2}
+      ]
+    },
+    {
+      "name": "drawn 0.15",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"handler","kind":"none","got":[],"pending":3},
+        {"do":"open","n":3,"got":[],"pending":4}
+      ]
+    },
+    {
+      "name": "drawn 0.16",
+      "steps": [
+        {"do":"handler","kind":"none","got":[],"pending":0},
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"handler","kind":"record","got":[],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.17",
+      "steps": [
+        {"do":"handler","kind":"none","got":[],"pending":0},
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"handler","kind":"record","got":[0,1,2],"pending":0},
+        {"do":"handler","kind":"echo","got":[0,1,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,2,3],"pending":0},
+        {"do":"open","n":4,"got":[0,1,2,3,4],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.18",
+      "steps": [
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.19",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"handler","kind":"record","got":[0],"pending":0},
+        {"do":"handler","kind":"record","got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.20",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"handler","kind":"record","got":[0,1,2],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.21",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"handler","kind":"record","got":[0,1,2],"pending":0},
+        {"do":"handler","kind":"record","got":[0,1,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,2,3],"pending":0},
+        {"do":"open","n":4,"got":[0,1,2,3,4],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.22",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"handler","kind":"record","got":[0,1],"pending":0},
+        {"do":"open","n":2,"got":[0,1,2],"pending":0},
+        {"do":"handler","kind":"none","got":[0,1,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,2],"pending":1}
+      ]
+    },
+    {
+      "name": "drawn 0.23",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"handler","kind":"none","got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3}
+      ]
+    },
+    {
+      "name": "drawn 0.24",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"open","n":3,"got":[],"pending":4},
+        {"do":"open","n":4,"got":[],"pending":5},
+        {"do":"open","n":5,"got":[],"pending":5}
+      ]
+    },
+    {
+      "name": "drawn 0.25",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"handler","kind":"record","got":[0,1],"pending":0},
+        {"do":"open","n":2,"got":[0,1,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,2,3],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.26",
+      "steps": [
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0},
+        {"do":"handler","kind":"echo","got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1,101],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.27",
+      "steps": [
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1,101],"pending":0},
+        {"do":"open","n":2,"got":[0,1,101,2],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.28",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"handler","kind":"echo","got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1,101],"pending":0},
+        {"do":"open","n":2,"got":[0,1,101,2],"pending":0},
+        {"do":"handler","kind":"record","got":[0,1,101,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,101,2,3],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.29",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"handler","kind":"echo","got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1,101],"pending":0},
+        {"do":"handler","kind":"record","got":[0,1,101],"pending":0},
+        {"do":"handler","kind":"record","got":[0,1,101],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.30",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","got":[],"pending":2},
+        {"do":"open","n":1,"got":[],"pending":3},
+        {"do":"open","n":2,"got":[],"pending":4},
+        {"do":"open","n":3,"got":[],"pending":5},
+        {"do":"open","got":[],"pending":5},
+        {"do":"open","n":4,"got":[],"pending":5}
+      ]
+    },
+    {
+      "name": "drawn 0.31",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"open","n":3,"got":[],"pending":4},
+        {"do":"open","got":[],"pending":5},
+        {"do":"open","n":4,"got":[],"pending":5},
+        {"do":"open","n":5,"got":[],"pending":5},
+        {"do":"open","n":6,"got":[],"pending":5},
+        {"do":"open","n":7,"got":[],"pending":5}
+      ]
+    },
+    {
+      "name": "drawn 0.32",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"handler","kind":"echo","got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1,101],"pending":0},
+        {"do":"open","got":[0,1,101,null],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.33",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"handler","kind":"record","got":[0,1,2],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.34",
+      "steps": [
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0},
+        {"do":"handler","kind":"record","got":[0],"pending":0},
+        {"do":"handler","kind":"record","got":[0],"pending":0},
+        {"do":"handler","kind":"record","got":[0],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.35",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","got":[],"pending":2},
+        {"do":"open","n":1,"got":[],"pending":3}
+      ]
+    },
+    {
+      "name": "drawn 0.36",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","got":[],"pending":3},
+        {"do":"open","n":2,"got":[],"pending":4},
+        {"do":"open","n":3,"got":[],"pending":5},
+        {"do":"open","n":4,"got":[],"pending":5},
+        {"do":"handler","kind":"none","got":[],"pending":5},
+        {"do":"open","n":5,"got":[],"pending":5},
+        {"do":"open","n":6,"got":[],"pending":5},
+        {"do":"open","n":7,"got":[],"pending":5}
+      ]
+    },
+    {
+      "name": "drawn 0.37",
+      "steps": [
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1,101],"pending":0},
+        {"do":"open","n":2,"got":[0,1,101,2],"pending":0},
+        {"do":"handler","kind":"record","got":[0,1,101,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,101,2,3],"pending":0},
+        {"do":"open","n":4,"got":[0,1,101,2,3,4],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.38",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","got":[],"pending":3},
+        {"do":"handler","kind":"record","got":[0,1,null],"pending":0},
+        {"do":"handler","kind":"record","got":[0,1,null],"pending":0},
+        {"do":"open","got":[0,1,null,null],"pending":0},
+        {"do":"open","n":2,"got":[0,1,null,null,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,null,null,2,3],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.39",
+      "steps": [
+        {"do":"handler","kind":"record","got":[],"pending":0},
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.40",
+      "steps": [
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0},
+        {"do":"handler","kind":"record","got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.41",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"open","n":3,"got":[],"pending":4},
+        {"do":"handler","kind":"record","got":[0,1,2,3],"pending":0},
+        {"do":"handler","kind":"record","got":[0,1,2,3],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.42",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"handler","kind":"record","got":[0,1],"pending":0},
+        {"do":"open","n":2,"got":[0,1,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,2,3],"pending":0},
+        {"do":"open","n":4,"got":[0,1,2,3,4],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.43",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3}
+      ]
+    },
+    {
+      "name": "drawn 0.44",
+      "steps": [
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","got":[null],"pending":0},
+        {"do":"handler","kind":"none","got":[null],"pending":0},
+        {"do":"handler","kind":"record","got":[null],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.45",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2}
+      ]
+    },
+    {
+      "name": "drawn 0.46",
+      "steps": [
+        {"do":"handler","kind":"record","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1],"pending":0},
+        {"do":"open","n":2,"got":[0,1,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,2,3],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.47",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"handler","kind":"none","got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3}
+      ]
+    },
+    {
+      "name": "drawn 0.48",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"handler","kind":"record","got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1],"pending":0},
+        {"do":"open","n":2,"got":[0,1,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,2,3],"pending":0},
+        {"do":"open","n":4,"got":[0,1,2,3,4],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.49",
+      "steps": [
+        {"do":"handler","kind":"record","got":[],"pending":0},
+        {"do":"handler","kind":"record","got":[],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.50",
+      "steps": [
+        {"do":"handler","kind":"record","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1],"pending":0},
+        {"do":"handler","kind":"none","got":[0,1],"pending":0},
+        {"do":"open","n":2,"got":[0,1],"pending":1},
+        {"do":"handler","kind":"record","got":[0,1,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,2,3],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.51",
+      "steps": [
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","n":0,"got":[0],"pending":0},
+        {"do":"open","n":1,"got":[0,1,101],"pending":0},
+        {"do":"open","n":2,"got":[0,1,101,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,101,2,3],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.52",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"open","n":3,"got":[],"pending":4},
+        {"do":"open","n":4,"got":[],"pending":5}
+      ]
+    },
+    {
+      "name": "drawn 0.53",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"handler","kind":"record","got":[0,1,2],"pending":0},
+        {"do":"handler","kind":"record","got":[0,1,2],"pending":0},
+        {"do":"open","n":3,"got":[0,1,2,3],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.54",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"open","n":3,"got":[],"pending":4},
+        {"do":"handler","kind":"record","got":[0,1,2,3],"pending":0},
+        {"do":"open","n":4,"got":[0,1,2,3,4],"pending":0},
+        {"do":"handler","kind":"echo","got":[0,1,2,3,4],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.55",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"handler","kind":"none","got":[],"pending":2}
+      ]
+    },
+    {
+      "name": "drawn 0.56",
+      "steps": [
+        {"do":"handler","kind":"record","got":[],"pending":0},
+        {"do":"handler","kind":"record","got":[],"pending":0},
+        {"do":"handler","kind":"none","got":[],"pending":0},
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"handler","kind":"record","got":[0],"pending":0},
+        {"do":"handler","kind":"none","got":[0],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.57",
+      "steps": [
+        {"do":"handler","kind":"echo","got":[],"pending":0},
+        {"do":"open","got":[null],"pending":0},
+        {"do":"open","n":0,"got":[null,0],"pending":0},
+        {"do":"open","got":[null,0,null],"pending":0},
+        {"do":"open","got":[null,0,null,null],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.58",
+      "steps": [
+        {"do":"open","got":[],"pending":1},
+        {"do":"open","n":0,"got":[],"pending":2},
+        {"do":"handler","kind":"none","got":[],"pending":2},
+        {"do":"handler","kind":"none","got":[],"pending":2},
+        {"do":"open","n":1,"got":[],"pending":3},
+        {"do":"open","n":2,"got":[],"pending":4},
+        {"do":"handler","kind":"record","got":[null,0,1,2],"pending":0},
+        {"do":"handler","kind":"none","got":[null,0,1,2],"pending":0}
+      ]
+    },
+    {
+      "name": "drawn 0.59",
+      "steps": [
+        {"do":"open","n":0,"got":[],"pending":1},
+        {"do":"open","n":1,"got":[],"pending":2},
+        {"do":"open","n":2,"got":[],"pending":3},
+        {"do":"handler","kind":"none","got":[],"pending":3},
+        {"do":"open","n":3,"got":[],"pending":4},
+        {"do":"open","n":4,"got":[],"pending":5}
+      ]
+    }
+  ]
+}
