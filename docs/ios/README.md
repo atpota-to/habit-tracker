@@ -580,9 +580,12 @@ units that do not wait for each other run side by side.
 - [ ] **2h2** (K2.3) 04 step 20: `CheckinFlow`. After 2c, 2f and 2g.
 - [ ] **2x** (K2.3) 03's `LocalReminderPlanner` (00 §4.1 puts it in
   `Util/Checkin/`). After 2h.
-- [ ] **2i** (K2.5 to K2.7) 05 step 3, the readers that need only the
+- [x] **2i** (K2.5 to K2.7) 05 step 3, the readers that need only the
   leaves: `AgentInstructions`, `ConnectionForm`, `Spec`, `OneTap`,
   `ChartModels`. After 2b, 2e and 2w.
+  Done 2026-11-24 on Linux: 1743 tests pass with no build warnings; the
+  unit's five suites pass, no target repeats a file name and the generated
+  files are current, the eight `js-readers-*` fixtures among them.
 - [ ] **2i2** (K2.5 to K2.7) the readers that read a project or an
   occurrence: `TrackerSettings`, `ExportData`, `HomeLetGo`. After 2c, 2f
   and 2g.
