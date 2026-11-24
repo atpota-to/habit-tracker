@@ -413,6 +413,52 @@ made. `projects.mjs` exports `names`, `zoneOf`, `localeOf` and `build(name,
 and `LC_ALL` are the file's) the suites make about 57,000 comparisons.
 Nothing of it is committed.
 
+## A tracker's page head, kept days and your own records (`js-kept-page-*.json`)
+
+Written by `ios/Tools/trackerkit-data/kept-page.mjs` for
+`Util/Trackers/Kept.swift`, `OwnRecords.swift` and the head of
+`TrackerPage.swift` (05 §2.5.1, §2.5.8, §2.16, §2.36, §5.5, §5.17, §5.18):
+each row is an input and what the web's own `kept.js`, `ownRecords.js` or
+`trackerPage.js` (its lines 1 to 289) made of it, and a Swift suite runs
+every row. The inputs are the benches' trackers (check-trackers',
+check-spaces'), lists of awkward values and draws from a seeded generator,
+so the files are stable; they change only when one of those modules,
+`project.js`, `goals.js`, `goalText.js`, `metrics.js`, `connection.js`,
+`format.js`, `duration.js`, `scale.js`, `dates.js`, `spaceUri.js` or
+`constants/kinds.js` does. The exporter stops when one of the three modules
+exports a name it does not read. The private `lastDayWord` is cut out of
+`trackerPage.js`'s source and run with its own imports. A project's linked
+steps are judged by the goal engine, which `kept.js` hands no moment, so
+every `kept.js` call runs with the clock pinned to its case's `now`, which
+the Swift takes as `now`.
+
+A number is spelled as in the `js-analytics-*` files; an instant is whole
+milliseconds since 1970. Each file's `about` says what its rows hold. Left
+out, as the Swift is narrower there on purpose: a `scale` that is not a
+whole number from 0 to 6 (00 C-52), a word looked up in a table that names
+a member of `Object.prototype`, a `foreignCopy` step that is a non-empty
+string or list, a check-in that is not an object, an error status that is
+not a whole number, an error of a fetch, a timeout, an abort or a page that
+is not JSON whose words also carry an `HTTP nnn`, a number entry that is no
+number on a tracker a project links to (04 §6 question 6), and a day key
+V8 reads only by its fallback parser (`2026-10-1`; 01 §3.6).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-kept-page-head.json` | `sourceName` of 16 collections; `inSpace` and `visibilityOf` of 35 trackers (every visibility, a space by its address, its field, both or an empty field); `goalRowWords`, `latestPerDay`, `goalScopeOf`, `scopeWords` and `listWords` of 275 trackers (05 §5.5's fifteen first, Run, Water, Mood, the kitchen, the Scale four ways, the crew three ways; then drawn ones of every substrate, goal, cadence, period, scope, direction and aggregation, goals that are no object among them) and of 65 goals alone; `askedIn` of seven trackers (connected on two substrates, in a space by address and by field) against 156 lists of drawn check-ins (names with every spelling of `check-in`, ids and `paused` of every kind, `trackers` that is no list); `foreignCopy` of 46 records; `listWords` of ten input methods; `lastDayWord` of 144 keys around six moments near both changes of clocks. London, en-US. | `TrackerPageTests` |
+| `js-kept-page-states.json` | `missingState` and `ownRecordsState` of 320 store states (every status, stamp and `online`, absent included) and of no store; `remoteReadFailure` of 795 errors: an `Error` with each of 17 statuses (none, 0, negative ones among them) and 43 messages (the resolver's own, `HTTP nnn` in every position and spelling), and a `TypeError`, a `SyntaxError` and errors named `AbortError` and `TimeoutError` with words that carry no status; and the plain values 05 §5.5 names. | `TrackerPageTests`, `OwnRecordsTests` |
+| `js-kept-page-kept-london.json` | 14 drawn accounts (five to nine trackers of every substrate with drawn goals, some archived, projects with steps ticked and linked, one to a tracker gone) at seven moments in London (DD1's Sunday evening, the nights the clocks change, the F-models moment, a New Year), each over a week window, the week before or after, or a span that starts at no midnight, with a context that leaves some trackers out: `paceFor`, `keptOnDate` of eleven days with the context and without, `weekSummary` with and without, `keptOn`, `ledgerDays` and `ledgerRows`, and the zone's changes of offset. | `KeptTests` |
+| `js-kept-page-kept-santiago.json` | The same, seven accounts at five moments in America/Santiago, whose clocks skip and repeat midnight. | `KeptTests` |
+| `js-kept-page-singles.json` | `paceFor`, `keptOnDate` of eight days and `weekSummary` of the week of 200 single trackers in London at DD1's moment, on entries of every kind (values that are text, empty or `null`, dates that are no day). | `KeptTests` |
+
+**A larger run.** The suites read a fixture from the folder the environment
+variable `TRACKERKIT_KEPT_PAGE_FIXTURES` names, when it is set and holds the
+file (`JSKeptPageFixture.load`), and then print how many comparisons each
+made. `kept-page.mjs` exports `names`, `zoneOf` and `build(name, { load,
+fail, times })`; with `times: 20` (each file in a process whose `TZ` is the
+file's) the suites make about 143,000 comparisons. Nothing of it is
+committed.
+
 ## The web's ids, scaled integers and space URIs (`js-ids-*.json`)
 
 Written by `ios/Tools/trackerkit-data/ids.mjs` for `Util/SHA256`, `Base32`,

@@ -2327,8 +2327,8 @@ non-zero, else the same regex over the error's message (`message` of those
 two, `String(describing:)` of any other); a status → `isTransientStatus`
 (00 §3.5, the same `>= 500 || 408 || 429`) ? `.failed` : `.missing`; with
 no status, `URLError` (the JS `TypeError` of a failed fetch, `AbortError`,
-`TimeoutError`), `CancellationError` and `DecodingError` (the JS
-`SyntaxError` of a page that isn't JSON) → `.failed`; anything else →
+`TimeoutError`), `CancellationError`, `DecodingError` and `JSONSyntaxError` (the JS
+`SyntaxError` of a page that isn't JSON; `TrackerJSON.decode` throws the last) → `.failed`; anything else →
 `.missing`. 03's `IdentityResolver` keeps the status (in
 `HTTPStatusError.status`, or `HTTP NNN` in the message) for these errors.
 Callers on the web: `hooks/useRemoteRecord.js`, `useResolvedDid.js`,
@@ -2341,7 +2341,7 @@ public struct LoadFacts: Sendable, Hashable {          // the store's own fields
     public var status: LoadStatus?                     // nil = JS status absent (reads as 'wait')
     public var loadedAt: Date?
     public var settledAt: Date?
-    public init(status: LoadStatus?, loadedAt: Date?, settledAt: Date?)
+    public init(status: LoadStatus? = nil, loadedAt: Date? = nil, settledAt: Date? = nil)
 }
 public enum MissingState: String, Sendable, CaseIterable { case wait, gone, offline, failed }
 public enum RemoteReadFailure: String, Sendable, CaseIterable { case missing, failed }
@@ -3865,7 +3865,8 @@ Ledger words (verbatim): `STILL_TO_COME = 'Still to come tonight'`,
 not finite → `''`; `scale > 0` → `n.toFixed(min(scale, 3))`; else
 `formatNum(n)`. `fmtShort(n, scale)` = `fmtFigure` with trailing zeros after
 a `.` stripped (`/\.?0+$/`; locale gotcha: a `.` group separator would be
-stripped too, open question 6).
+stripped too, open question 6; the port follows 00 I-28 and strips a `toFixed`
+figure only).
 
 - `cellFor(tracker, list)` (private): empty → null; time →
   `{ mark: 'figure', figure: d, text: d }` with `d = fmtDur(Σ)`; list →
@@ -5509,7 +5510,7 @@ outputs.
 |---|---|---|
 | `Util/Trackers/BoardGroups.swift` | `boardGroups.js`, `trackers.js` | `BoardGroups` (`checkinGroups`, `folderGroups`, `folderPickList`, `folderMembersToSave`, `moveMember(_:uri:dir:)`, `filterGroups`, `countTrackers`), `TrackerList` (`isSpaceDescriptor`, `trackerFolders`, `groupTracks`, `archivedTracks`, `matchesQuery`, `folderWords`), `BoardGroup`, `BoardGroupKind`, `BoardGroupState`, `TrackGroup`, `FolderWord` |
 | `Util/Trackers/BoardTiles.swift` | `boardTiles.js` | `BoardTiles` (`boardWeek`, `tileModel`, `rowReading`), `TileModel`, `TileKind`, `TileChart`, `TileAction`, `TileCompact` |
-| `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (+ `at`), `PageFoot`, `FootAction`, `FootActionKind`, `LoadFacts`, `MissingState`, `RemoteReadFailure` (the last three new, 2.5.8) |
+| `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `PageGoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (+ `at`), `PageFoot`, `FootAction`, `FootActionKind`, `LoadFacts`, `MissingState`, `RemoteReadFailure` (the last three new, 2.5.8) |
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` (new) | `OwnRecords.ownRecordsState(_:online:)`, `OwnRecordsState` (2.36) |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`) |
 | `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`; `colorIdOf` is `TrackerLabels.colorIdOf`, 00 §5), `GlyphName`, `GlyphSubject`; `NamePattern` (internal), the matcher of the ten name patterns |
@@ -6080,7 +6081,7 @@ Every enum below has `String` raw values equal to the JS strings and
 | `DayChoice` | `today yesterday pick` | `dayChoiceFor` |
 | `AmountMode` | `add set` | `amountPlan.mode` |
 | `VisibilityKind` | `public off-profile space` (case `offProfile = "off-profile"`) | `visibilityOf` |
-| `GoalScope` | `day week month` (nil = none) | `goalScopeOf` |
+| `PageGoalScope` | `day week month` (nil = none) | `goalScopeOf` |
 | `FootActionKind` | `unarchive start stop sheet repeat milestone toggle step preset` (`main` takes `unarchive start stop sheet milestone`; `quick` takes `sheet repeat toggle step preset`) | `trackerPage.mainAction` |
 | `OneTapKind` | `toggle step sheet start stop open` | `oneTap.js` |
 | `EditTargetKind` | `history timeEntry scorecard logComposer formComposer entry tracker` | `entryActions.js` |
@@ -8788,3 +8789,7 @@ the Swift tests.
 - 2026-11-23, §0 fact 7, §2.0.3 and §2.7.1 (2e fixer round 1, trackerGlyph): the ten name patterns are matched by `NamePattern`, a matcher written out in `TrackerGlyph.swift` that reads each pattern's JS source, and not by `NSRegularExpression`. Fact 7's "its behaviour is the same on Darwin and Linux" could not be checked from Linux, the unit had already found ICU differing from the JS three ways (`(?i)`, `\s`, `\b`), and a pattern Apple's ICU refused would have been dropped without a word (`try?`). The matcher has no ICU and no Foundation in it, so the Linux tests vouch for every platform. It was held to the ICU matching it replaces over 400,000 generated names (none differed), to V8 over the names of `js-catalogues-glyphs.json` and, for its syntax, over 66 small patterns against 125 texts (`patterns`, added). It refuses a source it does not read, counts a repeat in a loop and bounds a lookbehind, so a 200,000-character name is matched on a 512 KB stack.
 - 2026-11-23, §3.1 (2e fixer round 1): `FirstRunProfile.isRecordNotFound(_ error: any Error)` is added over the four-key form, now that 2w has declared 03's `XRPCError` and `HTTPStatusError`: the probe hands it what it caught. `ConnectionPreview` is declared in `Services/ConnectionService.swift` (00 §3.7), with `SampleFields`, and no longer in `Connections.swift`. `JSText.includes` moved to `Util/Core/JSText.swift`, public (00 §3.10). `EmojiCatalog` and `OnboardingPresets` still answer an empty catalogue when the bundle has no file they can read, and a debug build now stops there (`assertionFailure`), so an app or widget target built without the resource says so on its first run.
 - 2026-11-23, §6 Q19 and `Connections` (K2.10a fixer round 1): `Connections.logsItself(_:device:)` is in `Util/Connections/Connections.swift`, as 00 C-8 (amended by 25 §11.1) defines it: `hasConnection`, or the Apple Health link in effect (`HealthGate.effectiveLink`: this device's entry's link, else the record's `health`) reads. `hasConnection` keeps its JS meaning. The "logs itself" surfaces of Q19 still key on `hasConnection` until K2.10b switches them.
+- 2026-11-24, §3.1 and §3.4 (unit 2g builder 2): the scope enum of `goalScopeOf` is `PageGoalScope`, as 00 §5 renames it (01 owns `GoalScope`, `current`/`overall`); both tables said `GoalScope`.
+- 2026-11-24, §2.5.8 (unit 2g builder 2): `remoteReadFailure` also reads a `JSONSyntaxError` as `.failed`: it is what `TrackerJSON.decode`, which every public read parses its answer with, throws for a page that is not JSON (the JS `SyntaxError`); the section named only `DecodingError`. `LoadFacts.init` takes each field with a nil default.
+- 2026-11-24, §2.16 (unit 2g builder 2): `fmtShort` follows 00 I-28's default, as 04 §2.11.1 does: the zeros are stripped from a `toFixed` figure only, through `GoalText.fmtShort`. In en-US the JS and the port agree on every input.
+- 2026-11-24, §3.1 (unit 2g builder 2, as built): `TrackerPage` and `Kept` are structs, not caseless enums, because they read a calendar and a locale and TrackerKit has no `.current` default (00 C-31). `TrackerPage(cal:locale:)` holds a `GoalText` and a `Dates`; what reads neither is `static` (`missingState(_:online:)`, `remoteReadFailure(_:)`, `sourceName(_:)`, `inSpace(_:)`, `visibilityOf(_:)`, `askedIn(_:checkins:)` over 01's `CheckinDef`, `foreignCopy(_:)` over a `JSONObject?`, `listWords(_:)`, `latestPerDay(_:)` and `goalScopeOf(_:)` over 01's `Goal?`, `scopeWords(_:)`); `goalRowWords(_:)` is an instance method and the private `lastDayWord(_:now:)` an internal one. `Kept(project:locale:)` (or `Kept(cal:locale:log:)`) reads a project's steps through the `ProjectModel` it is handed, so the app's one model keeps the warn-once set; `paceFor(_:)` is `static`; `keptOnDate(_:entries:date:now:ctx:)` and `keptOn(_:entriesByTracker:date:now:)` take a day key or a `Date`; `weekSummary(_:entries:window:now:ctx:)`, `ledgerDays(_:entriesByTracker:window:now:)` and `ledgerRows(_:entriesByTracker:window:now:ctx:)` take a `WeekWindow?` (nil is the JS's missing window). `now` has no default (00 C-31); a linked step's goal is judged at it, where the JS hands the goal engine no moment.

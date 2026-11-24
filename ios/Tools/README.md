@@ -88,6 +88,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/leveling-dataset.mjs` | `js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`: what the web's `leveling.js`, `levelText.js`, `dataset.js` and `journal.js` answer: the XP table, the level curve, the badges and `deriveLeveling` over drawn accounts and two whole ones; a dataset's schema as it is edited and stored, its rows as they are typed, printed and summed, and a week's volume in two time zones; a journal's order, days, names, photos and composer, the days in three time zones and two locales; the level words also in `de_DE`, and what a dataset prints in `en_GB` |
 | `trackerkit-data/games.mjs` | `js-games-*.json`: what the web's `cricket.js`, `game.js`, `gameScorecard.js` and `constants/gamePresets.js` answer: Cricket matches played turn by turn through legal and illegal throws; game trackers of every format, entry mode, result mode and scoring rule with matches played round by round, the record and head to head; the round form typed in and read back; `restoreRoundOps`; the game templates and `toDraftRoundFields`; and what of it prints a number again in `de_DE` |
 | `trackerkit-data/projects.mjs` | `js-projects-*.json`: what the web's `project.js`, `completions.js` and the two number voices of `readings.js` (`fmtReal`, `fmtShort`) answer: drawn projects' steps resolved against a pool of linked trackers (some left out, some not loaded), their order, progress, notes, warnings and span; raw step lists ordered; accounts whose entries change step by step, with each snapshot and the completions between; and the number voices in `en_US` and again in `de_DE` |
+| `trackerkit-data/kept-page.mjs` | `js-kept-page-*.json`: what the web's `kept.js`, `ownRecords.js` and the head of `trackerPage.js` (its lines 1 to 289) answer: the visibility words, the Goal row with the period a figure counts over, the check-ins that ask for a tracker, a foreign copy, a list's words and the head's day words of drawn trackers; `missingState` and `ownRecordsState` of every store state and `remoteReadFailure` of errors of every kind; and the benchmark, the kept days, the week's words and the ledger of drawn accounts in London and America/Santiago and of single trackers |
 | `trackerkit-data/shell.mjs` | `js-shell-paths.json`, `js-shell-transitions.json`, `js-shell-gate.json`, `js-shell-words.json`, `js-shell-auth.json`: `app/nav.js`'s pure half with the gate's and the boot screen's reading of an address and the redirects of `app/routes.jsx`; `pageTransition.js`; `gate.js`; `syncWords.js`, `overlays.js`, `keyboard.js` and `theme.js`; `screens/auth/authWords.js` and `config/pdsHosts.js` |
 | `trackerkit-data/value-types.mjs` | `js-value-types.json`: `services/referralService.js`'s ladder (its constants, `REFERRAL_TIERS`, and `referralTier`, `nextReferralReward` and `referralPerks` of each count), an actor as `bskyService.js#searchActorsTypeahead` and `friendsService.js#loadBskyFollows` map one, a challenge row as `challengeService.js#loadOpenChallenges` lists it, the running clock as `state/trackerStore.js` leaves it in its snapshot after each way of making or changing one, and which of 44 keys a `Map` and `startsWith` call the same and a prefix |
 | `trackerkit-data/callback.mjs` | `js-callback-query.json`: `oauth-client-backend.js#readCallbackQuery` over searches and whole addresses, with `CALLBACK_PARAMS` (the sign-in trip's parameters, 03 §5.16) |
@@ -277,6 +278,21 @@ each runs with the clock pinned to its case's (a local `pinned`, as
 `names`, `zoneOf`, `localeOf` and `build(name, { load, fail, times })` for a
 comparison too large to commit (`Fixtures/README.md`); the de-DE file is
 built with `LC_ALL=de_DE.UTF-8`.
+
+`kept-page.mjs` stops when `kept.js`, `ownRecords.js` or `trackerPage.js`
+exports a name it does not read (it reads the head of `trackerPage.js`, and
+names the rest, `heroModel` to `mainAction`, as unit 2k2's). `lastDayWord`
+is private: its source is cut out of `trackerPage.js` and run with the
+module's own imports, and the run stops when it is no longer there as
+written or calls something else. A project's linked steps are judged by the
+goal engine, which `kept.js` hands no moment, so every `kept.js` call runs
+with the clock pinned to its case's `now` (a local `pinned`), and
+`project.js`'s warnings are held back (`KeptTests` checks them by hand). It
+only asks what the Swift ports are meant to answer as the JS does; the list
+of what it leaves out is at the top of the module. It exports `names`,
+`zoneOf` and `build(name, { load, fail, times })` for a comparison too large
+to commit (`Fixtures/README.md`); run each file's build with `TZ` set to its
+zone.
 
 `shell.mjs` reads three things Node cannot import, from their text.
 `BootScreen.jsx#shapeOf` (private, in a JSX file) is evaluated unchanged
