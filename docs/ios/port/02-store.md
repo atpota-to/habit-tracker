@@ -2306,6 +2306,7 @@ public protocol IDSource: Sendable {
 }
 @MainActor public protocol ConnectivityProvider: AnyObject { var isOnline: Bool { get } }   // true until known otherwise
 
+// As built: 00 §3.7's StoreServices (C-6), which replaces this first draft.
 /// Everything the store calls on the network. Implemented in Services/ over Net/ (BFF XRPC).
 /// Errors: XRPCError { status: Int?, code: String?, message: String } — status nil for transport failures.
 public protocol StoreServices: Sendable {
@@ -2357,7 +2358,7 @@ disappears; that only removes interleaving points.
 ```swift
 @MainActor @Observable
 public final class TrackerStore {
-  // ---- observed state (§1.2) ----
+  // ---- observed state (§1.2); as built each is `public internal(set)`: the action files are extensions in other files ----
   public private(set) var status: LoadStatus = .idle
   public private(set) var trackers: [RepoRecord] = []
   public private(set) var entriesByTracker: [String: [RepoRecord]] = [:]
@@ -2389,7 +2390,7 @@ public final class TrackerStore {
   public init(services: any StoreServices, outbox: Outbox, snapshots: SnapshotCache, kv: any KeyValueStore,
               sync: SyncStatus, toasts: ToastCenter, spaces: SpaceStore, device: CheckinDeviceStore,
               shares: ShareLedger, compose: ComposeRequests, clock: any StoreClock, ids: any IDSource,
-              connectivity: any ConnectivityProvider, haptic: @escaping @MainActor (HapticKind) -> Void)
+              connectivity: any ConnectivityProvider, log: LogSink = .silent, haptic: @escaping @MainActor (HapticIntent) -> Void)
 
   // ---- lifecycle ----
   public func initialize(did: String, handle: String?)            // initTrackers (the agent lives in `services`)
@@ -2620,7 +2621,7 @@ Refusal reasons: many JS refusals only toast. For Siri/App Intents, return the
 reason as data too (`OkResult` gains `refusal: StoreRefusal?`, an enum whose
 raw value is the toast text), so an intent can speak the same words.
 
-The no-account guard: `private var noAccount: Bool { did == nil }`. Each
+The no-account guard: `var noAccount: Bool { did == nil }` (internal: the action files are other files). Each
 mutation of §1.19's table opens with it and returns its failure value before
 anything else: `OkResult(ok: false)` (refusal `nil`: the JS says nothing),
 `nil`, `[]` for `seedOnboarding`, or a plain `return`. The async ones return
@@ -2745,8 +2746,8 @@ version never overwrites a newer file), debounced to at most one write per
 250 ms, plus `persistNow()` (`write`, then `flushNow()`, synchronous) from
 `scenePhase == .background`. The outbox, not the snapshot, is the durability
 boundary; a lost snapshot write only costs a stale cold paint, which the next
-load fixes. Optional improvement (open question 3): on `initialize`, lay the
-queued outbox ops over the painted snapshot with the same overlay function, so
+load fixes. As built (00 C-43, open question 3): on `initialize`, the
+queued outbox ops are laid over the painted snapshot with the same overlay function, so
 an offline cold start can never show a pre-edit snapshot.
 
 `reset(forgetSnapshot: true)` deletes the DID's snapshot file
@@ -2764,8 +2765,8 @@ an offline cold start can never show a pre-edit snapshot.
 - JS fire-and-forget (`x().catch(() => {})`) → `Task { await x() }` with errors
   swallowed. JS `setTimeout(fn, ms)` → `Task { try? await Task.sleep(for:
   .milliseconds(ms)); fn() }` (keep the handle to cancel on reset). A timer
-  whose time a person can see (a toast's life, the sync words' wait) goes
-  through `StoreTimers` instead (`StoreEnvironment.swift`, Build
+  whose time a person can see (a toast's life, the sync words' wait), and the
+  flush's debounce, go through `StoreTimers` instead (`StoreEnvironment.swift`, Build
   corrections): a sleeping task is late by however long Swift's shared
   threads are busy.
 - Re-entrant `flush()`: `private var drainTask: Task<Void, Never>?`; a caller
@@ -3885,3 +3886,7 @@ tell an early row from the first load's.
 - 2026-11-24, §2.11 `AutoEntryDiff` (unit 3j fixer round 1): `.health(deletableDays:)` is read as a set of the days' UTF-8 once per diff, so a vanished entry's day is found at once; the diff had looked through every day for each entry (O(entries × days): 3,285 entries over three years took 113 ms in a release build, against 14 ms for the same deletes in `.history`; now 14 ms). The answer is the same.
 - 2026-11-24, §2.6 `LocalOverlay` (unit 3j fixer round 1): an entry write no longer filters and sorts its whole list. Each list a write touches is indexed once by `(rkey, space)` (by code unit), a put replaces its key's records and goes after the rest, a delete takes its key out of every list that holds it, and each list a put touched is sorted once at the end. Because the JS's sort is stable and `byEntryTime` a strict weak order, that is the JS's list: the stable sort of what is left, in the order it came in. The record a put replaces is still the first of its key in the list's order at that write (a list can hold one rkey twice): the earlier in the list while no put has sorted it, the first by `byEntryTime` (a tie to the earlier) once one has. A thousand queued puts over a thousand entries took 763 ms in a release build (4.3 s in a debug one), and two thousand over two thousand 3.3 s; now 9 ms and 13 ms. `js-store-pure-overlay-entries.json` (36 drawn cases of entry writes alone, with lists that hold one rkey twice) joins the comparison; 1,244 and 720 drawn cases (20 times each committed set) gave no difference.
 - 2026-11-24, §5.20 (unit 3j fixer round 1): the section says where its rows are tested: the first three in `AutoEntryDiffTests`, the last two (a tracker deleted mid-read, a tracker that is not a number tracker) in `TrackerStore+Connections`' tests, unit 3o's, so they are not lost between the units.
+- 2026-11-24, §3.4 (unit 3k): as built, the observed state is `public internal(set)` and `noAccount` internal, since the action files are extensions in other files; `init` takes `log: LogSink = .silent` before `haptic`, whose argument is 00 §3.13's `HapticIntent`, and an internal `init(…, timers:)` takes the timers of the flush's debounce (a test's `ManualStoreTimers`). The state every file of the store needs is declared in `TrackerStore.swift`, as an extension cannot hold a stored property: unit 3k declares the core's and the load's (`journal`, `loadSeq`, `appliedLoadSeq`, `retries`, `timerEpoch`, `lastSpaceKey`, `spaceTrackerReads`, `spaceFailStreak`, `lastResyncAt`), and a later unit adds its own there with its line in `reset`, where a `HOOK(<unit>)` comment marks each (`stopping`, `_counterState`, `_syncing`, `_occSeen`, `_confirming`).
+- 2026-11-24, §2.4 (unit 3k): one difference from the JS, on §3.7's rule: after a write lands the drain takes the op out of the outbox and then, when the session changed while the write was out (a sign-out), returns; the JS goes on to its journal, its refusals and `setSync({ pending })`, which after a sign-out puts the old account's count on the sync words. A permanent failure whose op the outbox then cannot take out returns with nothing more done, as the JS's drain rejects there.
+- 2026-11-24, §3.3, §3.6, §3.7 (unit 3k): `StoreServices` is 00 §3.7's (C-6), declared in `Store/Core/StoreEnvironment.swift`; §3.3's block was the first draft and now says so. The store will read the six substrates through `loadTrackers(did:substrate:)` and put them together as `loadAllTrackers` does, so no requirement takes 03's synchronous `onError`. `initialize` lays the queued ops over the painted snapshot (00 C-43 decided open question 3), with `timerConflicts` worked out from the entries so laid. The flush's 200 ms debounce runs on `StoreTimers`, as the toasts' and the sync words' timers do, and the work the JS starts without waiting (`x().catch(() => {})`: the resync of `initialize` and of a reconnect) is a task the store keeps until it ends, which the tests wait for (`backgroundWork()`, internal).
+- 2026-11-24, §5.18, §5.21, §5.23, §5.25 (unit 3k, the core): ported in `DrainLoadTests`: §5.18 rows 1 to 7, §5.21's `initialize` half (with C-43's overlay), §5.23's twelve steps and check-shell's two other cases through the internal `enqueuePut` (unit 3m runs the table again through `createTracker`, `createFolder`, `updateTracker` and `deleteTracker`), and §5.25's core part (no account: nothing queued, written, toasted or stored). Where §5.18 rows 1, 2 and 5 and §5.23 rows 1 and 9 say a load runs, that part is checked with the load (`TrackerStore+Load.swift`, the unit's second half). Beside them, `js-store-core-drain.json` runs trackerStore.js's queue and drain over 47 sequences (427 steps) and the Swift agrees at every step.

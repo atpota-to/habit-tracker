@@ -1309,3 +1309,29 @@ scratch folder when `TRACKERKIT_DRAFTS_FIXTURES` names one.
 | `js-drafts-spec.json` | `now`: T0. `rows`: spec texts (the bench's, then `serializeSpec` of 150 drawn drafts' fields with lines cut and added: no visibility line, `bounds: step …`, `decimals`, `input: constructor`, repeated and overlong categories, a substrate that is none) with `draftFromSpec(parseSpec(text))` (null without a substrate), `buildFields` of it and `specReadBack`. | `TrackerDraftTests` |
 | `js-drafts-presets.json` | `now`: 05 §2.33.4's moment, 18 October 2026 20:20 London. `draftFromPreset` and `presetFields` of each catalogue preset (`catalogue`, by id), each first-run idea's preset (`ideas`, the preset as it is) and 120 drawn presets (`drawn`) with every kind of value where a key is read (`scale` of `'Infinity'` and `[3]`, units of `0`, quick picks that are not a list, connections that are text, columns that are scalars, steps that are `null`). | `TrackerDraftTests` |
 | `js-drafts-parts.json` | The smaller exports: `clampText` and `graphemesOf` of texts in every script the limits meet, `cleanRating`, `cleanCategories`, `addCategory`, `serializePresets` (drawn rows) and `deserializePresets`, `serializeMilestones`, the kinds (`OPTION_GROUPS`, `NOTE_PRESET`, `presetFor` of every substrate and input method, `optionForPreset`), `applyPreset` and `pickPreset` (`same` where it answered the draft itself) and `withConnection` of drawn drafts, and the limits with `emptyPreset` and `EMPTY_DRAFT`. | `TrackerDraftTests` |
+
+## The store's queue and drain, step by step (`js-store-core-drain.json`)
+
+Written by `ios/Tools/trackerkit-data/store-core.mjs` for unit 3k of K3.4
+(02 §1.3, §1.18, §2.4, §2.21: `Store/TrackerStore+Drain.swift` and
+`TrackerStore+Lifecycle.swift`). `state/trackerStore.js` is bundled
+(esbuild, as `scripts/check-shell.mjs` bundles it) with its outbox in memory
+(ordered as IndexedDB orders it: `ts`, then the key by UTF-16 code unit), its
+toasts recorded (up until a `close` step), and `enqueuePut`,
+`enqueueDelete`, `enqueueDeletes`, `forgetRefused`, the flush timer,
+`setSync` and `getSync` exported. Each sequence starts from `resetTrackers`,
+online, and `initTrackers` for `did:plc:me` with a fake agent whose reads
+answer empty and whose writes take the step's `answers` in order (past the
+end, a write lands). `setTimeout` is the exporter's own while the sequences
+run: only the flush's debounce fires, and only at a `tick`; `Date.now()` is
+pinned to `start` and moves only at a `wait`. The sequences are 02 §5.18 and
+§5.23's rows and check-shell's "refused writes" cases, then forty drawn from
+a seeded generator. Zone-free.
+
+The committed file is one helping. `store-core.mjs#build` writes as many as
+it is asked for from other seeds; the test reads those from the folder
+`TRACKERKIT_STORE_CORE_FIXTURES` names (`Store/JSStoreCoreFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-store-core-drain.json` | `did`, `start` (the pinned moment), `flushDebounceMs`. `sequences`: `steps` of `do`: `put` (`enqueuePut(collection, rkey, record, space)`: trackers public or in a space, entries whose space follows their tracker, folders, some naming a space, the clock's singleton), `delete`, `deletes` (`enqueueDeletes`, none to three keys), `flush` and `tick` (the debounce runs out) with `answers` (`"ok"` or `{ status, code }`, `{}` for no answer), `claim` (`claimRefused(uri)`, the URI null in some), `wasRefused`, `forget` (`forgetRefused(uri)`, what `deleteTracker` calls), `close` (every toast taken down), `offline`, `online` (`navigator.onLine`), `wait` (`ms`), `reset`, `init`. After each step: `calls` (the writes, `kind`, `collection`, `rkey`, `space`, a put's `record`), `toasts` (`message`, `kind`), `refused`, `queued` (`key`, `type`, in the drain's order), `sync` (`online`, `pending`, `syncing`), `timer` (a flush is set to come), `loads` (the loads the step started) and `result` (a claim's or `wasRefused`'s answer). | 02 §5.18, §5.23: `DrainLoadTests` (in `DrainLoadTests+JS.swift`; `loads` once the store loads, TrackerStore+Load.swift) |
