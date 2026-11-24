@@ -1703,3 +1703,28 @@ same exporter (`sharing.mjs#build`) from a scratch folder when
 | `js-sharing-text.json` | `shareText.js`: `APP_NAME`, `APP_TAGLINE`, the paths and `SUMMARY_ANSWER_MAX`; `logPostText`, `logCardEmbed` and `accountabilityPost` (06 §5.17's tables, then drawn names, kinds, events, figures, notes, share configs, handles, refs and targets); the legacy `challengeInviteText` and `challengeCardEmbed`; `referralInviteText`, `inviteCardEmbed`, `widgetPostText`, `widgetCardEmbed`; `recordSharePath`, `challengeSharePath`, `profileSharePath`, `inSpace` and `shareableTracker` over awkward URIs, sessions and trackers; `cleanMentions`; `challengeInvitePayload` (records, bare values, spaces), `reportSharePayload`, `widgetSharePayload`, `shareableAnswer`, `fitPostLines`, `checkinSummaryPayload` (check-sharing's summaries, then drawn ones) and `referralInvitePayload`. | `ShareTextTests` |
 | `js-sharing-compose.json` | `shareCompose.js`: `bskyPostUrl` of each URI with each handle; `isComposable`, `namesSpace`, `postableMentions` (the indexes kept), `draftBudget`, `budgetWords`, `overWords`, `shortDid`, `mentionName`, `mentionWords`, `composeBlocker` (each payload and message, each state, then drawn), `blockerAnnouncement`, `offProfileName` (each tracker under six on-screen visibilities), `composerPrivacy`, `firstRunLine`, `notNowWords`, `autoShareWords`, `copiedWords` and `draftChanged`. | `ShareComposeTests` |
 | `js-sharing-triggers.json` | `shareTriggers.js`: `TRIGGERS` and `STREAK_MILESTONES_NOTE`; `triggersFor` of each substrate (an unknown one among them) under each goal; `triggerFor` under each stored trigger, then drawn; `clampEvery` of numbers (NaN, the infinities, -0, fractions, past 2^53), strings, booleans, null and none; `shareUnitWords`; `everyText`. | `ShareTriggersTests` |
+
+`js-sharing-log.json` and `js-sharing-log-de.json` are written by
+`ios/Tools/trackerkit-data/sharing-log.mjs`, for the second part of unit 2o
+(`Util/Social/Share/ShareLog.swift`): what `shareLog.js` answers. Unlike the
+three above, these read the zone and the locale (a time tracker's today,
+every goal window and streak, and `formatNum`), so they run in
+Europe/London, the first in en_GB (check-sharing's locale) and the second
+in de_DE. A `logShareFigure` row names its tracker as a key into the
+file's `trackers`, as `{ "preview": uri }` (a tracker of
+`preview-london-2026-10-18T2020.json`'s `dashboards` variant, the account
+check-sharing reads) or as null, and its entries as a key into
+`entrySets` (each entry only its value, `{ date, value }`),
+`{ "preview": uri }` or nothing (`[]`); `now` is an instant. The rows are
+the preview account's trackers at six moments (with no entries, and with
+each of seven stored values), every reach aggregation in every window and
+every streak cadence over six weeks of entries, and drawn number, time and
+other trackers. A number entry's value is never a string (04 §6 question 6).
+They change when `shareLog.js` does, or `goals.js`, `metrics.js`,
+`analytics.js`, `duration.js`, `format.js#formatNum`, `scale.js` or the
+preview fixture.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-sharing-log.json` | `shareLog.js`, en_GB: `goalPeriodWords` of every scope and period, a rolling window's days of every kind a record can hold, and goals that are no object; `logShareFigure` as above. | `ShareLogTests` |
+| `js-sharing-log-de.json` | `logShareFigure` again in de_DE, fewer rows (the preview account at two moments with three stored values, the listed reach and streak trackers at one moment, 30 drawn trackers), so the numbers are written in the locale handed in. | `ShareLogTests` |
