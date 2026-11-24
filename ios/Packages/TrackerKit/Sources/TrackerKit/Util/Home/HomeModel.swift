@@ -364,10 +364,12 @@ public struct TodaySplit: Sendable, Hashable {
     /// Both, in check-in order then store order.
     public var all: [TrackerRef]
 
-    public init(todo: [TrackerRef] = [], done: [TrackerRef] = [], all: [TrackerRef] = []) {
+    /// `all` left out is `todo` then `done` (steadySplit's `today.all ||
+    /// [...todo, ...done]`); an `all` given, even empty, is kept as given.
+    public init(todo: [TrackerRef] = [], done: [TrackerRef] = [], all: [TrackerRef]? = nil) {
         self.todo = todo
         self.done = done
-        self.all = all
+        self.all = all ?? todo + done
     }
 }
 
@@ -625,8 +627,11 @@ public struct HomeModel: Sendable {
         return n.dropLast().joined(separator: ", ") + " and " + last
     }
 
-    /// clockOf: minutes as `HH:MM`, wrapped into the day.
+    /// clockOf: minutes as `HH:MM`, wrapped into the day. A minute that is
+    /// no number (a slot of an infinite count, `0 * Infinity`) is the JS's
+    /// `NaN:NaN`: `Infinity % 1440` is NaN there too.
     private static func clockOf(_ minutes: Double) -> String {
+        guard minutes.isFinite else { return "NaN:NaN" }
         let r = jsRound(minutes).truncatingRemainder(dividingBy: 1440)
         let m = Int((r + 1440).truncatingRemainder(dividingBy: 1440))
         return JSTime.padded(m / 60, 2) + ":" + JSTime.padded(m % 60, 2)
@@ -1174,7 +1179,8 @@ public struct HomeModel: Sendable {
     /// steadySplit: the two lists as drawn during one visit to Home: a row
     /// the person pressed stays in the list it was in (`pins`, by URI), so
     /// logging moves nothing under the finger; the next visit sorts afresh.
-    /// The order is `today.all`'s.
+    /// The order is `today.all`'s, which a split made of `todo` and `done`
+    /// alone holds as `[...todo, ...done]` (`TodaySplit.init`).
     public static func steadySplit(_ today: TodaySplit?, pins: [String: TodaySplit.Side]?) -> (todo: [TrackerRef], done: [TrackerRef]) {
         var done = JSStringMap<Bool>()
         for t in today?.done ?? [] { done.set(t.uri, true) }

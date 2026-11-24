@@ -77,6 +77,15 @@ import Testing
         #expect(HomeModel.randomStretch(day, 3, 3) == .init(from: "16:40", to: "20:00"))
         #expect(HomeModel.randomStretch(nil, 2, 2) == .init(from: "15:00", to: "20:00"))
         #expect(HomeModel.randomStretch(CheckinWindow(from: "22:00", to: "02:00"), 2, 2) == .init(from: "00:00", to: "02:00"))
+        // What homeModel.js answers past the numbers a schedule holds: a
+        // slot whose minute is no number reads `NaN:NaN` (0 * Infinity).
+        let edges: [(Double?, Double?, String, String)] = [
+            (.infinity, .infinity, "NaN:NaN", "NaN:NaN"), (.infinity, 3, "10:00", "10:00"), (.nan, .nan, "10:00", "20:00"),
+            (3, .infinity, "16:40", "20:00"), (-.infinity, 3, "10:00", "20:00"), (1e308, 1e308, "20:00", "20:00"),
+        ]
+        for (count, k, from, to) in edges {
+            #expect(HomeModel.randomStretch(nil, count, k) == .init(from: from, to: to), "\(String(describing: count)), \(String(describing: k))")
+        }
     }
 
     @Test func visibilityAndSpaceSentences() {
@@ -147,6 +156,9 @@ import Testing
         #expect(line(weight, [(81, true), (78.5, false)], "kg") == "2.5 kg to 1st.")
         let time = v(["substrate": "time", "goal": ["type": "reach", "aggregation": "sum", "targetValue": 36000]])
         #expect(line(time, [(5400, false), (3000, true)], "h") == "40m to 1st.")
+        // check-preview-social: the Autumn kilometres public board (D13), as it comes.
+        let autumn = v(JSGroupsFixture.autumnValue)
+        #expect(line(autumn, [(22.4, false), (47.6, true), (58.3, false), (9.8, false), (52, false), (31, false)], "km") == "4.4 km to 2nd.")
     }
 
     // MARK: - 05 §5.8: friends, the rail
@@ -594,6 +606,18 @@ import Testing
         #expect(Self.names(HomeModel.steadySplit(after, pins: [stretch.uri: .todo]).todo) == Self.names(base.todo))
         #expect(!Self.names(HomeModel.steadySplit(after, pins: [:]).todo).contains("Stretch"))
         #expect(HomeModel.steadySplit(nil, pins: nil).todo.isEmpty && HomeModel.steadySplit(nil, pins: nil).done.isEmpty)
+        // A split made of its two lists alone walks `[...todo, ...done]`
+        // (`today.all || ...`); one whose `all` is empty walks nothing, as
+        // the JS's `[]` is truthy.
+        let a = st.trackers[0], b = st.trackers[1], c = st.trackers[2]
+        let two = HomeModel.steadySplit(TodaySplit(todo: [a], done: [b]), pins: [:])
+        #expect(two.todo.map(\.uri) == [a.uri] && two.done.map(\.uri) == [b.uri])
+        let pinned = HomeModel.steadySplit(TodaySplit(todo: [a, c], done: [b]), pins: [a.uri: .done, b.uri: .todo])
+        #expect(pinned.todo.map(\.uri) == [c.uri, b.uri] && pinned.done.map(\.uri) == [a.uri])
+        let onlyDone = HomeModel.steadySplit(TodaySplit(done: [b]), pins: nil)
+        #expect(onlyDone.todo.isEmpty && onlyDone.done.map(\.uri) == [b.uri])
+        let none = HomeModel.steadySplit(TodaySplit(todo: [a], done: [b], all: []), pins: [:])
+        #expect(none.todo.isEmpty && none.done.isEmpty)
     }
 
     @Test func theLedgerCaptionSaysWhenSpaceTrackersAreLeftOut() throws {
@@ -628,6 +652,36 @@ import Testing
         let m = st.checkins()
         #expect(!m.catchUps.contains { $0.id == "evening" }, "no \"later\" card for it")
         #expect(m.hero?.name == "Morning check-in")
+    }
+
+    /// check-home "let go: the check-in route starts tonight": what
+    /// `useCheckinFlow`'s `ctxFor` hands `resolveOccurrence`, ranked over
+    /// `letGoContext` (05 §5.8, let go (route)).
+    @Test func letGoTheCheckinRouteStartsTonight() throws {
+        // Sunday's evening stopped at 2 of 6; Monday 09:00.
+        let st = try Self.state("2026-10-18T2040", "evening:2", Self.at(2026, 10, 19, 9))
+        let evening = try #require(st.config?.checkins?.first { $0.id == "evening" })
+        let cu = try #require(st.checkins().catchUps.first { $0.id == "evening" })
+        #expect(cu.reason == .unfinished, "last night is a catch-up")
+        #expect(cu.key == "evening|2026-10-18|1")
+        let flow = CheckinFlow(cal: X.cal, locale: X.locale)
+        func route(_ letGo: [String]) -> FlowAction {
+            let ranked = HomeLetGo(cal: X.cal).letGoContext(records: st.records, laterFor: st.laterFor, letGo: letGo, now: st.now)
+            let ctx = FlowContext(device: st.settings["evening"], records: ranked.records, trackers: st.trackers,
+                                  entriesByTracker: st.entriesByTracker, laterFor: ranked.laterFor, pausedUntil: st.config?.pausedUntil,
+                                  pauses: st.config?.pauses)
+            return flow.resolveOccurrence(evening, now: st.now, ctx: ctx, healthDevice: nil)
+        }
+        let before = route([])
+        guard case .resume(_, let date, _) = before, date == "2026-10-18" else {
+            Issue.record("before Let it go the route resumes last night: got \(before)")
+            return
+        }
+        #expect(route([cu.key]) == .start(date: "2026-10-19", n: 1), "after Let it go it starts tonight's, early")
+        var after = st
+        after.letGo = [cu.key]
+        #expect(!after.checkins().catchUps.contains { $0.id == "evening" }, "Home agrees: no catch-up")
+        #expect(after.checkins().hero?.name == "Morning check-in")
     }
 
     @Test func homeAgreesWithTheSidebarAfterLetItGo() throws {

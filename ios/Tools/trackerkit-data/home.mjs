@@ -694,6 +694,10 @@ async function firstRunFixture(load, fail, { times = 1, seed = 0 } = {}) {
   const I = await load('src/utils/firstRunIdeas.js')
   const r = random(9031 + seed)
   const customs = ['Pottery class', 'Évening walk', 'water', '  Stretch  ']
+  // Two typed ideas whose ids differ only in their normal form (É composed
+  // and decomposed): the directed rows after the draws. Not in the draws'
+  // pool, so the drawn rows stay as they were.
+  const twins = ['\u00c9vening walk', 'E\u0301vening walk']
   const extra = customs.map((t) => I.customIdea(t))
   const index = I.ideaIndex(extra)
   const all = [...index.values()]
@@ -719,17 +723,10 @@ async function firstRunFixture(load, fail, { times = 1, seed = 0 } = {}) {
     return { value: { checkins: clone(list) } }
   }
   const out = { plans: [], starts: [], deviceTimes: [], already: [], visibility: [], seeds: [] }
-  for (let i = 0; i < 80 * times; i++) {
-    const ideas = drawIdeas(r.int(0, 7))
-    const t = timesOf()
-    const health = r.chance(0.15) ? r.some(ideas.map((x) => x.id), r.int(1, 2)) : []
+  const hours = ['07:00', '11:59', '12:00', '20:20'].map((hm) => at('2026-10-18', hm))
+  const planRow = (ideas, t, health, uris, config, counts) => {
     // The JS has no Apple Health step: its plan is the plan without those picks.
     const plan = F.planCheckins(ideas.filter((x) => !health.includes(x.id)), t)
-    const uris = {}
-    for (const idea of ideas) if (r.chance(0.8)) uris[idea.id] = r.pick([`at://me/n/${idea.key || idea.id}`, 'at://me/n/water', '', 'https://nope', 'at://me/n/run'])
-    const config = drawConfig()
-    const counts = r.chance(0.3) ? { [r.pick(['evening', 'morning'])]: r.int(0, 9) } : {}
-    const hours = ['07:00', '11:59', '12:00', '20:20'].map((hm) => at('2026-10-18', hm))
     const planned = F.plannedCounts(plan, uris, config)
     out.plans.push([
       ideas.map((x) => x.id), [t.evening.on, t.evening.time, t.morning.on, t.morning.time], health,
@@ -739,11 +736,30 @@ async function firstRunFixture(load, fail, { times = 1, seed = 0 } = {}) {
         const f = F.firstCheckin(plan, h, { counts })
         return f ? [f.id, f.count, f.sub] : null
       }),
-      counts, uris, config,
+      counts, Object.entries(uris), config,
       F.checkinWrites(plan, uris, config).map((w) => [w.op, w.planId, w.id, nil(w.name), w.time, w.trackers, nil(w.added)]),
       planned,
     ])
   }
+  for (let i = 0; i < 80 * times; i++) {
+    const ideas = drawIdeas(r.int(0, 7))
+    const t = timesOf()
+    const health = r.chance(0.15) ? r.some(ideas.map((x) => x.id), r.int(1, 2)) : []
+    const uris = {}
+    for (const idea of ideas) if (r.chance(0.8)) uris[idea.id] = r.pick([`at://me/n/${idea.key || idea.id}`, 'at://me/n/water', '', 'https://nope', 'at://me/n/run'])
+    const config = drawConfig()
+    const counts = r.chance(0.3) ? { [r.pick(['evening', 'morning'])]: r.int(0, 9) } : {}
+    planRow(ideas, t, health, uris, config, counts)
+  }
+  const [nfc, nfd] = twins.map((t) => I.customIdea(t))
+  const water = chips.find((x) => x.key === 'water')
+  const both = { evening: { on: true, time: '20:30' }, morning: { on: true, time: '07:00' } }
+  const eveningOnly = { evening: { on: true, time: '20:30' }, morning: { on: false, time: '07:00' } }
+  const twinUris = { [nfc.id]: 'at://me/n/walk-a', [nfd.id]: 'at://me/n/walk-b' }
+  planRow([nfc, nfd], eveningOnly, [], twinUris, null, {})
+  planRow([nfc, water, nfd], both, [], { [nfd.id]: 'at://me/n/walk-b', [water.id]: 'at://me/n/water' }, null, {})
+  planRow([nfd, nfc], eveningOnly, [], {}, { value: { checkins: [{ id: 'evening', name: 'Evening', trackers: ['at://me/n/walk-a'] }] } }, {})
+  planRow([nfc, nfd], eveningOnly, [nfd.id], twinUris, null, {})
   const dev = (map) => (id) => (id in map ? map[id] : undefined)
   for (let i = 0; i < 40; i++) {
     const config = drawConfig()
@@ -793,15 +809,23 @@ async function firstRunFixture(load, fail, { times = 1, seed = 0 } = {}) {
     for (const idea of ideas) if (r.chance(0.4)) vis[idea.id] = r.pick(['public', 'unlisted', 'space', ''])
     const skip = r.some(ideas.map((x) => x.id), r.int(0, 2))
     const items = F.seedItemsFor(ideas, vis, { now: nowS, skip: new Set(skip) })
-    out.seeds.push([ideas.map((x) => x.id), vis, skip, items.map((x) => [x.id, x.substrate, strip(x.fields)])])
+    out.seeds.push([ideas.map((x) => x.id), Object.entries(vis), skip, items.map((x) => [x.id, x.substrate, strip(x.fields)])])
+  }
+  for (const [ideas, vis, skip] of [
+    [[nfc, nfd], { [nfc.id]: 'public', [nfd.id]: 'unlisted' }, []],
+    [[nfd, nfc, nfd], { [nfd.id]: 'public' }, []],
+    [[nfc, nfd], { [nfc.id]: 'unlisted', [nfd.id]: 'public' }, [nfd.id]],
+  ]) {
+    const items = F.seedItemsFor(ideas, vis, { now: nowS, skip: new Set(skip) })
+    out.seeds.push([ideas.map((x) => x.id), Object.entries(vis), skip, items.map((x) => [x.id, x.substrate, strip(x.fields)])])
   }
   out.seedNow = nowS.getTime()
   out.words = [0, 1, 2, 3, 4, 10, 11, 12, -1].map((n) => [n, F.numberWord(n), F.pickedWords(n)])
   return {
     about:
-      'firstRun.js in London. customs: the typed words whose customIdea joins the ideas (ideaIndex). plans: [idea ids, [evening on, time, morning on, time], healthFilled (the iOS addition: the JS plans the picks without them, and its joinSentence has no Apple Health line), checkins [[id, name, time, idea ids]], left, askable, joinSentence, firstCheckin at 07:00, 11:59, 12:00, 20:20 on 2026-10-18 with counts [id, count, sub], counts, uris, config, checkinWrites [[op, planId, id, name, time, trackers, added]], plannedCounts]. starts: [config, device times by id, startTimes, existingCheckin evening and morning as an index in the config, night]. deviceTimes: [[op, time], existing, current, deviceTimesWrite]. already: [idea id, indices of trackers, alreadyTracking\'s URI]. visibility: [idea id, startVisibility with no default, public, unlisted]. seeds: [idea ids, visibility, skip, seedItemsFor [[id, substrate, fields without step and quick pick ids]]] at seedNow. words: [n, numberWord, pickedWords].',
+      'firstRun.js in London. customs: the typed words whose customIdea joins the ideas (ideaIndex), the last two spelling one word in two normal forms (composed and decomposed), which only the directed plans and seeds at the end of each list pick. plans: [idea ids, [evening on, time, morning on, time], healthFilled (the iOS addition: the JS plans the picks without them, and its joinSentence has no Apple Health line), checkins [[id, name, time, idea ids]], left, askable, joinSentence, firstCheckin at 07:00, 11:59, 12:00, 20:20 on 2026-10-18 with counts [id, count, sub], counts, uris as [idea id, uri] pairs in the object\'s order, config, checkinWrites [[op, planId, id, name, time, trackers, added]], plannedCounts]. starts: [config, device times by id, startTimes, existingCheckin evening and morning as an index in the config, night]. deviceTimes: [[op, time], existing, current, deviceTimesWrite]. already: [idea id, indices of trackers, alreadyTracking\'s URI]. visibility: [idea id, startVisibility with no default, public, unlisted]. seeds: [idea ids, visibility as [idea id, choice] pairs, skip, seedItemsFor [[id, substrate, fields without step and quick pick ids]]] at seedNow. words: [n, numberWord, pickedWords].',
     zone: 'Europe/London',
-    customs,
+    customs: [...customs, ...twins],
     ...out,
   }
 }

@@ -68,10 +68,10 @@ import Testing
         #expect(FirstRun.firstCheckin(FirstRun.planCheckins(four, times: Self.times(false, false)), now: Self.at(20), cal: Self.cal) == nil)
         let cfg = Self.config([["id": "evening", "name": "Evening", "trackers": ["at://me/a", "at://me/b", "at://me/c"]]])
         let replay = FirstRun.planCheckins([try Self.idea("running")], times: Self.times(true, false))
-        #expect(FirstRun.plannedCounts(replay, uris: [:], config: cfg) == ["evening": 4])
-        let counts = FirstRun.plannedCounts(replay, uris: [:], config: cfg)
+        #expect(FirstRun.plannedCounts(replay, uris: [], config: cfg) == ["evening": 4])
+        let counts = FirstRun.plannedCounts(replay, uris: [], config: cfg)
         #expect(FirstRun.firstCheckin(replay, now: Self.at(20, 20), cal: Self.cal, counts: counts)?.sub == "4 questions, about a minute")
-        #expect(FirstRun.plannedCounts(replay, uris: ["idea:running": "at://me/b"], config: cfg)["evening"] == 3)
+        #expect(FirstRun.plannedCounts(replay, uris: [("idea:running", "at://me/b")], config: cfg)["evening"] == 3)
         #expect(FirstRun.pickedWords(4) == "4 picked")
         #expect(FirstRun.pickedWords(0) == "Nothing picked yet")
     }
@@ -86,7 +86,7 @@ import Testing
     @Test func seedItemsThroughTheNewTrackerProducer() throws {
         let now = Self.at(20, 20)
         let ideas = try Self.four() + [try Self.idea("bluesky"), try Self.idea("weight"), try Self.idea("running")]
-        let items = FirstRun.seedItemsFor(ideas, visibility: ["idea:running": .public, "idea:mood": .unlisted], skip: ["idea:reading"], now: now,
+        let items = FirstRun.seedItemsFor(ideas, visibility: [("idea:running", .public), ("idea:mood", .unlisted)], skip: ["idea:reading"], now: now,
                                           cal: Self.cal, newId: { "new" })
         #expect(items.map(\.id) == ["idea:running", "idea:water", "idea:mood", "idea:bluesky", "idea:weight"])
         func fields(_ id: String) throws -> JSONObject { try #require(items.first { $0.id == id }).fields }
@@ -105,8 +105,8 @@ import Testing
 
     @Test func checkinWritesNeverMakeASecondEvening() throws {
         let p = FirstRun.planCheckins(try Self.four() + [try Self.idea("sleep")], times: Self.times(true, true))
-        let uris = ["idea:running": "at://me/n/run", "idea:water": "at://me/n/water", "idea:mood": "at://me/n/mood", "idea:reading": "at://me/t/read",
-                    "idea:sleep": "at://me/n/sleep"]
+        let uris: [(id: String, uri: String)] = [("idea:running", "at://me/n/run"), ("idea:water", "at://me/n/water"), ("idea:mood", "at://me/n/mood"),
+                                                 ("idea:reading", "at://me/t/read"), ("idea:sleep", "at://me/n/sleep")]
         #expect(FirstRun.checkinWrites(p, uris: uris, config: nil).map { [$0.op.rawValue, $0.id, "\($0.trackers.count)", $0.time] }
             == [["create", "evening", "4", "20:30"], ["create", "morning", "1", "07:00"]])
         let cfg = Self.config([["id": "evening", "name": "Evening", "trackers": ["at://me/n/water", "at://me/n/old"]]])
@@ -115,7 +115,37 @@ import Testing
             trackers: ["at://me/n/water", "at://me/n/old", "at://me/n/run", "at://me/n/mood", "at://me/t/read"], added: 3))
         let named = FirstRun.checkinWrites(p, uris: uris, config: Self.config([["id": "abc123", "name": " morning ", "trackers": []]]))
         #expect(named.count == 2 && named[1].op == .update && named[1].id == "abc123")
-        #expect(FirstRun.checkinWrites(p, uris: [:], config: nil).isEmpty)
+        #expect(FirstRun.checkinWrites(p, uris: [], config: nil).isEmpty)
+        // A later pair for the same id wins, as `map.set` does.
+        #expect(FirstRun.checkinWrites(p, uris: uris + [("idea:sleep", "at://me/n/sleep-2")], config: nil).last?.trackers == ["at://me/n/sleep-2"])
+    }
+
+    /// Two typed ideas whose ids differ only in their normal form (`É`
+    /// composed and decomposed) are two ideas to firstRun.js, which keys its
+    /// `Map`s and objects by code unit: both are seeded, both are asked and
+    /// both are counted. firstRun.js's answers (Node 22, Europe/London).
+    @Test func ideasThatDifferOnlyInNormalFormAreTwo() throws {
+        let a = try #require(FirstRunIdeas.customIdea("\u{C9}vening walk"))
+        let b = try #require(FirstRunIdeas.customIdea("E\u{301}vening walk"))
+        #expect(!JSText.utf8Equal(a.id, b.id))
+        let plan = FirstRun.planCheckins([a, b], times: Self.times(true, false))
+        #expect(plan.checkins.map { $0.ideas.count } == [2])
+        let uris = [(id: a.id, uri: "at://me/n/walk-a"), (id: b.id, uri: "at://me/n/walk-b")]
+        #expect(FirstRun.checkinWrites(plan, uris: uris, config: nil) == [
+            CheckinWrite(op: .create, planId: "evening", id: "evening", name: "Evening", time: "20:30", trackers: ["at://me/n/walk-a", "at://me/n/walk-b"]),
+        ])
+        #expect(FirstRun.plannedCounts(plan, uris: [], config: nil) == ["evening": 2])
+        #expect(FirstRun.plannedCounts(plan, uris: uris, config: nil) == ["evening": 2])
+        let counts = FirstRun.plannedCounts(plan, uris: [], config: nil)
+        #expect(FirstRun.firstCheckin(plan, now: Self.at(20, 20), cal: Self.cal, counts: counts)
+            == FirstCheckin(id: "evening", count: 2, sub: "2 questions, under a minute"))
+        let now = Self.at(20, 20)
+        let items = FirstRun.seedItemsFor([a, b], visibility: [(a.id, .public), (b.id, .unlisted)], now: now, cal: Self.cal, newId: { "new" })
+        #expect(items.map { [$0.id, $0.fields["visibility"]?.stringValue ?? "-", $0.fields["name"]?.stringValue ?? "-"] }
+            == [[a.id, "public", a.label], [b.id, "unlisted", b.label]])
+        #expect(items.map(\.id).map { Array($0.utf8) } == [Array(a.id.utf8), Array(b.id.utf8)])
+        let skipped = FirstRun.seedItemsFor([a, b], visibility: [(a.id, .public)], skip: [b.id], now: now, cal: Self.cal, newId: { "new" })
+        #expect(skipped.count == 1 && JSText.utf8Equal(skipped[0].id, a.id) && skipped[0].fields["visibility"] == "public")
     }
 
     @Test func aReplayKnowsWhatItAlreadyTracks() throws {
@@ -221,13 +251,22 @@ import Testing
             }
         }
         func ids(_ list: [FirstRunIdea]) -> JSONValue { X.strings(list.map(\.id)) }
-        func uriTable(_ json: JSONValue) -> [String: String] {
-            (json.objectValue ?? [:]).compactMapValues(\.stringValue)
+        /// `[idea id, value]` pairs, as the exporter writes `Object.entries`.
+        func pairs(_ json: JSONValue) -> [(id: String, value: String)] {
+            (json.arrayValue ?? []).compactMap { pair in
+                guard let p = pair.arrayValue, p.count == 2, let id = p[0].stringValue, let value = p[1].stringValue else { return nil }
+                return (id, value)
+            }
         }
         func config(_ json: JSONValue) -> CheckinsValue? {
             json.objectValue?["value"]?.objectValue.map(CheckinsValue.init(raw:))
         }
         var m = Mismatches()
+        /// The two as JSON text, so a string is compared by code unit (two
+        /// ids in different normal forms are two), not as Swift's `==` would.
+        func same(_ got: JSONValue, _ want: JSONValue, _ row: String) throws {
+            m.checkText(String(decoding: try TrackerJSON.encode(got), as: UTF8.self), String(decoding: try TrackerJSON.encode(want), as: UTF8.self), row)
+        }
         for (i, row) in (root["plans"]?.arrayValue ?? []).enumerated() {
             let r = try #require(row.arrayValue)
             let picked = try ideas(r[0])
@@ -237,11 +276,11 @@ import Testing
             let health = (r[2].arrayValue ?? []).compactMap(\.stringValue)
             let plan = FirstRun.planCheckins(picked, times: times, healthFilled: health)
             let what = "plan #\(i)"
-            m.check(JSONValue.array(plan.checkins.map { .array([.string($0.id), .string($0.name), .string($0.time), ids($0.ideas)]) }), r[3],
+            try same(JSONValue.array(plan.checkins.map { .array([.string($0.id), .string($0.name), .string($0.time), ids($0.ideas)]) }), r[3],
                     "\(what) checkins")
-            m.check(ids(plan.left), r[4], "\(what) left")
-            m.check(ids(plan.askable), r[5], "\(what) askable")
-            m.check(ids(plan.health), ids(picked.filter { health.contains($0.id) }), "\(what) health")
+            try same(ids(plan.left), r[4], "\(what) left")
+            try same(ids(plan.askable), r[5], "\(what) askable")
+            try same(ids(plan.health), ids(picked.filter { idea in health.contains { JSText.utf8Equal($0, idea.id) } }), "\(what) health")
             // The JS's sentence has no Apple Health line: it goes after what stays on Trackers.
             var want = r[6].stringValue ?? ""
             if !plan.health.isEmpty, !plan.checkins.isEmpty {
@@ -256,14 +295,14 @@ import Testing
             let firsts: [JSONValue] = hours.map { h in
                 FirstRun.firstCheckin(plan, now: h, cal: Self.cal, counts: counts).map { .array([.string($0.id), .int($0.count), .string($0.sub)]) } ?? .null
             }
-            m.check(JSONValue.array(firsts), r[7], "\(what) firstCheckin")
-            let uris = uriTable(r[9])
+            try same(JSONValue.array(firsts), r[7], "\(what) firstCheckin")
+            let uris = pairs(r[9]).map { (id: $0.id, uri: $0.value) }
             let cfg = config(r[10])
             let writes = FirstRun.checkinWrites(plan, uris: uris, config: cfg).map { w -> JSONValue in
                 .array([.string(w.op.rawValue), .string(w.planId), .string(w.id), X.text(w.name), .string(w.time), X.strings(w.trackers), X.int(w.added)])
             }
-            m.check(JSONValue.array(writes), r[11], "\(what) checkinWrites")
-            m.check(JSONValue.object(FirstRun.plannedCounts(plan, uris: uris, config: cfg).mapValues(JSONValue.int)), r[12], "\(what) plannedCounts")
+            try same(JSONValue.array(writes), r[11], "\(what) checkinWrites")
+            try same(JSONValue.object(FirstRun.plannedCounts(plan, uris: uris, config: cfg).mapValues(JSONValue.int)), r[12], "\(what) plannedCounts")
         }
         for (i, row) in (root["starts"]?.arrayValue ?? []).enumerated() {
             let r = try #require(row.arrayValue)
@@ -294,7 +333,7 @@ import Testing
             let id = try #require(r[0].stringValue)
             let idea = try #require(index[id])
             let list = (r[1].arrayValue ?? []).compactMap(\.intValue).map { trackers[$0] }
-            m.check(X.text(FirstRun.alreadyTracking(idea, list)?.uri), r[2], "alreadyTracking \(idea.id)")
+            try same(X.text(FirstRun.alreadyTracking(idea, list)?.uri), r[2], "alreadyTracking \(idea.id)")
         }
         for row in root["visibility"]?.arrayValue ?? [] {
             let r = try #require(row.arrayValue)
@@ -308,12 +347,13 @@ import Testing
         for (i, row) in (root["seeds"]?.arrayValue ?? []).enumerated() {
             let r = try #require(row.arrayValue)
             let picked = try ideas(r[0])
-            let vis = (r[1].objectValue ?? [:]).compactMapValues { $0.stringValue.flatMap(TrackerVisibility.init(rawValue:)) }
+            // A choice that is neither public nor unlisted leaves the account's default, as the JS's test does.
+            let vis = pairs(r[1]).compactMap { p in TrackerVisibility(rawValue: p.value).map { (id: p.id, visibility: $0) } }
             let skip = (r[2].arrayValue ?? []).compactMap(\.stringValue)
             let items = FirstRun.seedItemsFor(picked, visibility: vis, skip: skip, now: seedNow, cal: Self.cal, newId: { "new" }).map { item -> JSONValue in
                 .array([.string(item.id), .string(item.substrate.rawValue), .object(JSCataloguesFixture.withoutRowIds(item.fields))])
             }
-            m.check(JSONValue.array(items), r[3], "seedItemsFor #\(i)")
+            try same(JSONValue.array(items), r[3], "seedItemsFor #\(i)")
         }
         for row in root["words"]?.arrayValue ?? [] {
             let r = try #require(row.arrayValue)

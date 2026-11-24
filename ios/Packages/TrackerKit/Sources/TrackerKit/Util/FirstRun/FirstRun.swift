@@ -23,7 +23,11 @@ import Foundation
 // takes their ids as `healthFilled`; with none it is the JS's.
 //
 // A check-in's id and name, and an idea's id, are told apart by code unit,
-// as the JS's `===`, `Set` and `Map` tell them apart.
+// as the JS's `===`, `Set` and `Map` tell them apart. So what the JS takes as
+// a `Map` or an object keyed by idea id (`uris`, `visibility`) is a list of
+// pairs here: a Swift dictionary would hold two ids that differ only in
+// their Unicode normal form (two typed ideas, `Évening walk` composed and
+// decomposed) as one key, while first run shows, seeds and asks both.
 
 /// One of D0b's two check-ins (CHECKIN_TIMES).
 public struct CheckinTimeDef: Sendable, Hashable {
@@ -315,12 +319,15 @@ public enum FirstRun {
     /// once. The fields come from the producer New tracker uses
     /// (`Drafts.draftFromPreset`, then `Drafts.buildFields`), named for the
     /// idea, with the check-in question as `prompt` and the visibility
-    /// chosen on D0b (`visibility`, by idea id; none leaves it to
-    /// createTracker, the account's default). `skip` (idea ids) leaves out
-    /// what a replay already has. `now` dates goal deadlines and
-    /// connections; `newId` names each quick pick and step.
-    public static func seedItemsFor(_ ideas: [FirstRunIdea], visibility: [String: TrackerVisibility] = [:], skip: [String] = [],
-                                    now: Date, cal: JSCalendar, newId: () -> String) -> [SeedItem] {
+    /// chosen on D0b (`visibility`, idea id and choice; a later pair for
+    /// the same id wins; none leaves it to createTracker, the account's
+    /// default). `skip` (idea ids) leaves out what a replay already has.
+    /// `now` dates goal deadlines and connections; `newId` names each quick
+    /// pick and step.
+    public static func seedItemsFor(_ ideas: [FirstRunIdea], visibility: [(id: String, visibility: TrackerVisibility)] = [],
+                                    skip: [String] = [], now: Date, cal: JSCalendar, newId: () -> String) -> [SeedItem] {
+        var visOf = JSStringMap<TrackerVisibility>()
+        for pair in visibility { visOf.set(pair.id, pair.visibility) }
         var out: [SeedItem] = []
         for idea in ideas {
             if skip.contains(where: { JSText.utf8Equal($0, idea.id) }) || out.contains(where: { JSText.utf8Equal($0.id, idea.id) }) {
@@ -329,7 +336,7 @@ public enum FirstRun {
             guard var draft = Drafts.draftFromPreset(idea.preset, now: now, newId: newId) else { continue }
             draft.name = idea.label
             if let prompt = idea.prompt, !prompt.isEmpty { draft.prompt = prompt }
-            if let v = lookup(visibility, idea.id) { draft.visibility = v }
+            if let v = visOf[idea.id] { draft.visibility = v }
             out.append(SeedItem(id: idea.id, substrate: draft.substrate ?? idea.preset.substrate,
                                 fields: Drafts.buildFields(draft, now: now, cal: cal, newId: newId)))
         }
@@ -399,21 +406,27 @@ public enum FirstRun {
         return [write.time] + current.dropFirst()
     }
 
-    /// checkinWrites: what to write for each planned check-in. `uris` maps
-    /// an idea id to its tracker's URI (the new one, or what a replay
-    /// already had). A check-in the account already has (the same id, or
-    /// the same name) is extended with the trackers it doesn't ask yet, so a
-    /// replay never makes a second Evening; one with nothing new is still
-    /// written (`added: 0`, 05 open question 12). A planned check-in none of
-    /// whose ideas has a tracker is left out.
-    public static func checkinWrites(_ plan: CheckinPlan?, uris: [String: String], config: CheckinsValue?) -> [CheckinWrite] {
+    /// checkinWrites: what to write for each planned check-in. `uris` pairs
+    /// an idea id with its tracker's URI (the new one, or what a replay
+    /// already had; a later pair for the same id wins). A check-in the
+    /// account already has (the same id, or the same name) is extended with
+    /// the trackers it doesn't ask yet, so a replay never makes a second
+    /// Evening; one with nothing new is still written (`added: 0`, 05 open
+    /// question 12). A planned check-in none of whose ideas has a tracker is
+    /// left out.
+    public static func checkinWrites(_ plan: CheckinPlan?, uris: [(id: String, uri: String)], config: CheckinsValue?) -> [CheckinWrite] {
+        checkinWrites(plan, uriOf: table(uris), config: config)
+    }
+
+    /// `checkinWrites` over `uriOf`, the JS's `uris` as a `Map`.
+    private static func checkinWrites(_ plan: CheckinPlan?, uriOf: JSStringMap<String>, config: CheckinsValue?) -> [CheckinWrite] {
         let existing = checkinList(config)
         var out: [CheckinWrite] = []
         for c in plan?.checkins ?? [] {
             // [...new Set(ideas' URIs that start at://)]
             var trackers: [String] = []
             for idea in c.ideas {
-                guard let u = lookup(uris, idea.id), u.utf8.starts(with: "at://".utf8),
+                guard let u = uriOf[idea.id], u.utf8.starts(with: "at://".utf8),
                       !trackers.contains(where: { JSText.utf8Equal($0, u) })
                 else { continue }
                 trackers.append(u)
@@ -451,16 +464,17 @@ public enum FirstRun {
     /// plannedCounts: `checkinWrites`' sizes before anything exists
     /// (`["evening": 7]`): each idea stands in for its tracker, its URI or
     /// `at://planned/<idea id>`.
-    public static func plannedCounts(_ plan: CheckinPlan?, uris: [String: String], config: CheckinsValue?) -> [String: Int] {
-        var stand: [String: String] = [:]
+    public static func plannedCounts(_ plan: CheckinPlan?, uris: [(id: String, uri: String)], config: CheckinsValue?) -> [String: Int] {
+        let uriOf = table(uris)
+        var stand = JSStringMap<String>()
         for c in plan?.checkins ?? [] {
             for i in c.ideas {
-                let uri = lookup(uris, i.id).flatMap { $0.isEmpty ? nil : $0 } ?? "at://planned/\(URIComponent.encode(i.id))"
-                stand[i.id] = uri
+                let uri = uriOf[i.id].flatMap { $0.isEmpty ? nil : $0 } ?? "at://planned/\(URIComponent.encode(i.id))"
+                stand.set(i.id, uri)
             }
         }
         var out: [String: Int] = [:]
-        for w in checkinWrites(plan, uris: stand, config: config) { out[w.planId] = w.trackers.count }
+        for w in checkinWrites(plan, uriOf: stand, config: config) { out[w.planId] = w.trackers.count }
         return out
     }
 
@@ -490,6 +504,14 @@ public enum FirstRun {
     private static func lowerFirst(_ s: String) -> String {
         guard let first = s.unicodeScalars.first, first.isASCII else { return s }
         return String(first).lowercased() + String(s.unicodeScalars.dropFirst())
+    }
+
+    /// Idea ids and URIs as the JS's `Map`: set in order, so a later pair
+    /// for the same id (by code unit) wins.
+    private static func table(_ pairs: [(id: String, uri: String)]) -> JSStringMap<String> {
+        var out = JSStringMap<String>()
+        for pair in pairs { out.set(pair.id, pair.uri) }
+        return out
     }
 
     /// A JS `Map`'s or object's `get(key)`: the value under exactly that key
