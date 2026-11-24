@@ -815,11 +815,13 @@ wait for.
   Done 2026-11-24 on Linux: 1603 tests pass with no build warnings; the
   outbox, log, load-journal, retryable, snapshot and store-type suites
   pass with no known issue and the generated files are current.
-- [ ] **3j** (K3.3) the pure load and leak logic (`LeakRule`,
+- [x] **3j** (K3.3) the pure load and leak logic (`LeakRule`,
   `LocalOverlay`, `ClockResolution`, `SpaceMerge`, `AutoEntryDiff`) and the
   device stores that read Phase 2 types: `CheckinDeviceStore`,
   `CheckinSetupNormalize`, `ComposeRequests` (with 06's `SharePayload`
-  declared ahead of 2o). After 3h, 3i and 2f.
+  declared ahead of 2o). After 3h, 3i and 2f. Done 2026-11-24 on Linux: 2047
+  tests pass with no build warnings; no target repeats a file name and every
+  generated fixture, this unit's `js-store-pure-*` among them, is current.
 - [ ] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
   persist, enqueue, flush and the drain with refused writes and the one
   dropped-write toast, load with `retrying`, the early preferences publish,
