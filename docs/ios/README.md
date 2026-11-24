@@ -1655,8 +1655,13 @@ Things the research could not confirm without Xcode. Each spec's
     check-in window that ends at 24:00 is drawn up to midnight by
     `checkin.js`, but `reminders.js` refuses that time and sends the
     default window, so a web push can land at other moments than the
-    app shows. The port keeps both as the web has them, pinned by a
-    test. With 2h, K2.4 is done.
+    app shows. The coordinator checked the JS: `parseClock` reads
+    "24:00" as 1440 on purpose and `cleanClock` drops anything from 1440
+    on. No web control writes 24:00 and the window stays on the device,
+    so today only a stored value reaches it; it matters if the iOS
+    window picker offers midnight as an end (11's setup screen should
+    not, or the web should accept it). The port keeps both as the web
+    has them, pinned by a test. With 2h, K2.4 is done.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
