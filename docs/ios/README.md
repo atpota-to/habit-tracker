@@ -589,8 +589,11 @@ units that do not wait for each other run side by side.
 - [ ] **2i2** (K2.5 to K2.7) the readers that read a project or an
   occurrence: `TrackerSettings`, `ExportData`, `HomeLetGo`. After 2c, 2f
   and 2g.
-- [ ] **2j** (K2.5) 05 step 4, the draft: `TrackerDraft` with `Drafts` and
+- [x] **2j** (K2.5) 05 step 4, the draft: `TrackerDraft` with `Drafts` and
   `DraftLimits`. After 2c and 2i.
+  Done 2026-11-24 on Linux: 1870 tests pass with no build warnings; the 38
+  `TrackerDraftTests` pass, no target repeats a file name and the generated
+  files are current.
 - [ ] **2j2** (K2.5) the form: `TrackerForm`. After 2g, 2h2, 2i2 and 2j.
 - [ ] **2k** (K2.6) 05 step 5, the boards: `BoardGroups`, `Dashboard`.
   After 2f and 2i.
