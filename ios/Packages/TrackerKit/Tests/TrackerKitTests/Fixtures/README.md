@@ -257,6 +257,47 @@ suites read a fixture from the folder the environment variable
 words with `LC_ALL=en_GB.UTF-8`) and writes the JSON to such a folder gives
 the same tests tens of thousands of rows. Nothing of it is committed.
 
+## The check-in model and the occurrence merge (`js-checkin-*.json`)
+
+Written by `ios/Tools/trackerkit-data/checkin.mjs` for 04 §5.2, §5.3 and
+§5.5: `Util/Checkin/CheckinModel.swift`, `CheckinQueue.swift`,
+`CheckinStreak.swift` and `CheckinFlowMerge.swift`, against the web's own
+`checkin.js` and `checkinFlowMerge.js`. Each row is an input and what the
+JS made of it, and a Swift suite runs every row. The inputs are the specs'
+vectors, a list of awkward cases and draws from a seeded generator, so the
+files are stable; they change when one of those two modules does. The
+exporter stops when a module exports a name it does not read.
+
+A moment is whole milliseconds since 1970, built from a day and a clock in
+the file's zone. In a slot, a key whose value is null, undefined or false is
+left out, and `checkin`, `kind` and `rkey` are not written: the exporter
+checks that each is the case's id, the normalized kind and
+`occurrenceRkey(id, date, n)`, and the suites check the same of the port.
+A record a slot, a start or a queue item holds is its index in the list the
+case was handed (a pool, or the pools of a rank case joined in order), since
+the JS hands back the very object. Every timestamp is one `JSDate.parse`
+reads or one V8 calls NaN: the exporter stops on a string only V8's older
+parser reads (01 §3.6). The suites read the files through
+`Util/Checkin/JSCheckinFixture.swift`, which reads a larger run of the same
+exporter from a scratch folder when `TRACKERKIT_CHECKIN_FIXTURES` names one.
+
+The files are made in Europe/London and America/Santiago, whose rules are
+the same in Node's time zone database (2026e) and this Linux toolchain's
+(`TimeZone.timeZoneDataVersion` 2025b). These files hold no `offsets` check,
+so a run in a zone whose rules changed between the two differs from the
+change on, with every rule right: Africa/Casablanca is +00 on 20 October
+2026 in 2026e and +01 in 2025b, and every row there after mid-September
+2026 is an hour apart. Choose zones whose rules have not changed since 2025b.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-checkin-model.json` | `checkin.js`'s helpers, in Europe/London. `constants`: every exported constant. `days`: for each day text (real days, the clock-change Sundays, leap days, impossible days, the years 99, 100, 999, 1000 and 9999, other digits, other shapes) `isDay`, `parseDay`, `isoWeekday`, `weekStart`, `weekDays`, and `addDays(d, n)` and `atClock(d, c)` for each of `dayArgs`. `dates`: `dayKey`, `hhmm`, `parseDay`, `addDays(d, 1)` and `addDays(d, -7)` of instants. `clocks`: `parseClock` of text, every kind of space and digit among it. `schedules`: `normalizeSchedule` of whatever a record can hold, and `runsOn` for each day of one week. `seeds`, `lcgs`, `draws`: `seedFor`, the first six of `lcg(seed)`, `randomMinutes(id, date, count, window)` with counts and windows of every kind. `rkeys`, `parses`: `occurrenceRkey` and `parseOccurrenceRkey`. `reads`: `readOccurrence` of records of every shape (placed by the value, the rkey or the URI; bare values; lists with junk), its `record` left out (it is the input). `device`: `withoutDeviceFields`. `paused`: `isPaused(c, now, pausedUntil)`. `slots`: `occurrencesFor`. `nexts`: `nextOccurrenceN` over pools with records of other ids that look like this one's. | `CheckinModelTests` |
+| `js-checkin-states.json` | Europe/London. `pools`: one check-in id's records around a day, with records of other ids, of no id and of no value among them. `cases`: a drawn check-in (every kind, count, period and weekday list, paused or not, its own pauses), a device (times, windows past midnight and malformed), a pool, a day, a moment (its slots' times and a minute either side, the catch-up's noon, midnights, a started record's grace) and `opts` (`pausedUntil`, `pauses`, `later`), with `occurrenceStates`, `slotProgress`, `nextOccurrenceN`, `catchUpFor`, `nextOccurrence` and `startTarget`; the last quarter are `times` check-ins asked the morning after. `ranks`: `rankCheckins` of lists of check-ins (or the singleton, with its `pausedUntil` and `pauses`) with a device table, each answer's `i` its place in `list`. | `CheckinModelTests` |
+| `js-checkin-streaks.json` | Europe/London. `pools` of denser runs, three cases a pool: `streak(c, records, new Date(now), opts)` (`atNow`) and `streak(c, records, day, opts)` with `opts.now` (`onDay`), `opts` holding a device, a `pausedUntil` and `pauses` or not. | `CheckinStreakTests` |
+| `js-checkin-santiago.json` | `states` and `streaks` as above, fewer, built with `TZ=America/Santiago` around 4 to 6 April and 5 to 7 September 2026, where the clocks change at midnight (it is skipped in September and repeated in April). | `CheckinModelTests`, `CheckinStreakTests` |
+| `js-checkin-queue.json` | `queueFor` and `progressFor` over one list of `trackers` (archived, connected, in a space, a counter, two that share a URI, the two spellings of é) and one table of `entries` (the decomposed é has none, so the port is asked for a key it holds only in the other spelling), with check-in tracker lists holding junk, occurrences of every shape, Later lists and days; `entries` is `none` or `empty` where the case was handed no table or `{}`. `asks`: `asksAgainAfterLogging` of each tracker. | `CheckinModelTests` |
+| `js-checkin-merge.json` | `checkinFlowMerge.js`. `merges`: `mergeOccurrenceValues(local, server, base)` of two devices' copies and the copy last seen, with lists that overlap, junk in them, timestamps of every form (and falsy values, `true`, `{}` and `[]`, none of which is a time), finish times added, changed and removed, and keys merged nothing: `r` is the merged value. `sames`: `sameOccurrence(a, b)`. | `CheckinFlowMergeTests` |
+
 ## Leveling, datasets and journals (`js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`)
 
 Written by `ios/Tools/trackerkit-data/leveling-dataset.mjs` for
