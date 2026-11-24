@@ -581,7 +581,9 @@ units that do not wait for each other run side by side.
 - [ ] **2h** (K2.3, K2.4) 04 steps 14 and 21: `ClockMemory`,
   `TimeTracking`, `TimeEntry`, `CheckinSetup`, `Reminders`.
   After 2f, 2g (`TrackerPage.sourceName`), 2j (`DraftLimits`) and 2w.
-- [ ] **2h2** (K2.3) 04 step 20: `CheckinFlow`. After 2c, 2f and 2g.
+- [x] **2h2** (K2.3) 04 step 20: `CheckinFlow`. After 2c, 2f and 2g.
+  Done 2026-11-24 on Linux: 2306 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
 - [ ] **2x** (K2.3) 03's `LocalReminderPlanner` (00 §4.1 puts it in
   `Util/Checkin/`). After 2h.
 - [x] **2i** (K2.5 to K2.7) 05 step 3, the readers that need only the
