@@ -252,6 +252,61 @@ import Testing
         #expect(four == want)
     }
 
+    /// A record is written as the JS store holds it: `cid` on every record
+    /// (`null` until a load gives one, as an optimistic record has it), no
+    /// `collection`, `space` only in a space. The JS's own text
+    /// (`JSON.stringify(exportDocument(state, now).trackers[k])`,
+    /// TZ=Europe/London).
+    @Test func aRecordIsTheJSStoresEnvelope() {
+        let space = "at://did:plc:test/space/to.atpota.tracker.personal/self"
+        let state = StoreSnapshot(
+            trackers: [
+                RepoRecord(uri: "at://did:plc:test/to.atpota.tracker.number/run", rkey: "run", cid: "bafyrun",
+                           collection: TrackerCollection.number.nsid, value: ["name": "Run"]),
+                RepoRecord(uri: "\(space)/did:plc:test/to.atpota.tracker.list/j", rkey: "j", collection: TrackerCollection.list.nsid,
+                           space: space, value: ["name": "J"]),
+            ],
+            follows: [RepoRecord(uri: "at://did:plc:test/to.atpota.tracker.follow/f1", rkey: "f1", collection: TrackerCollection.follow.nsid,
+                                 value: ["subject": "did:plc:s1"])])
+        let doc = ExportData.exportDocument(state, now: Self.cal.make(2026, 9, 18, 20, 20))
+        guard case .array(let trackers)? = Self.member(doc, "trackers"), case .array(let follows)? = Self.member(doc, "follows") else {
+            Issue.record("no trackers or follows"); return
+        }
+        #expect((trackers + follows).map { $0.stringify() } == [
+            #"{"substrate":"number","uri":"at://did:plc:test/to.atpota.tracker.number/run","cid":"bafyrun","rkey":"run","value":{"name":"Run"}}"#,
+            #"{"substrate":"list","uri":"at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.list/j","cid":null,"rkey":"j","space":"at://did:plc:test/space/to.atpota.tracker.personal/self","value":{"name":"J"}}"#,
+            #"{"uri":"at://did:plc:test/to.atpota.tracker.follow/f1","cid":null,"rkey":"f1","value":{"subject":"did:plc:s1"}}"#,
+        ])
+    }
+
+    /// The files' `async` forms run off the caller's actor (00 §6.1) and
+    /// answer what the plain ones do.
+    @Test func theAsyncFilesAreThePlainOnes() async {
+        let now = Self.cal.make(2026, 9, 18, 20, 20)
+        let t = Self.tracker(.number, ["name": "Run", "unit": "km", "scale": 1])
+        let e = Self.entries([["date": "2026-10-18", "value": 51]])
+        let state = StoreSnapshot(trackers: [t], entriesByTracker: [t.uri: e])
+        let csv: ExportFile = await ExportData.trackerCsvFile(t, e, cal: Self.cal, now: now)
+        let json: ExportFile = await ExportData.trackerJsonFile(t, e, now: now)
+        let all: ExportFile = await ExportData.exportAllFile(state, now: now)
+        #expect(csv == Self.plainCsvFile(t, e, now: now))
+        #expect(json == Self.plainJsonFile(t, e, now: now))
+        #expect(all == Self.plainAllFile(state, now: now))
+    }
+
+    // The plain forms, from a synchronous context (where the plain overload is the one picked).
+    private static func plainCsvFile(_ t: TrackerRef, _ e: [EntryRef], now: Date) -> ExportFile {
+        ExportData.trackerCsvFile(t, e, cal: cal, now: now)
+    }
+
+    private static func plainJsonFile(_ t: TrackerRef, _ e: [EntryRef], now: Date) -> ExportFile {
+        ExportData.trackerJsonFile(t, e, now: now)
+    }
+
+    private static func plainAllFile(_ state: StoreSnapshot, now: Date) -> ExportFile {
+        ExportData.exportAllFile(state, now: now)
+    }
+
     private static func member(_ doc: OrderedJSON, _ key: String) -> OrderedJSON? {
         guard case .object(let members) = doc else { return nil }
         return members.first { $0.key == key }?.value

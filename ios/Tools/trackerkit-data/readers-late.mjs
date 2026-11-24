@@ -33,9 +33,9 @@
 // How values are spelled: a number is itself when it is whole, else the 16
 // hex digits of its bits (`num`); a key the JS left `undefined` is left out;
 // a moment is an ISO instant. A record a document holds is drawn in the shape
-// and key order the Swift store writes (`{ substrate, uri, cid, rkey,
-// collection, space, value }`, a value's keys in OrderedJSON's order), so the
-// JS's text and the port's can be compared byte for byte.
+// and key order the JS store holds (`{ substrate, uri, cid, rkey, space,
+// value }`, `cid` null for none), a value's keys in OrderedJSON's order, so
+// the JS's text and the port's can be compared byte for byte.
 //
 // The Swift suites that read these are TrackerSettingsTests, ExportDataTests
 // and HomeLetGoTests (JSReadersLateFixture.swift).
@@ -177,7 +177,7 @@ function fieldOf(r, k) {
   const type = maybe(r, [...FIELD_TYPES, 'number', 'hologram'], 0.1)
   return obj([
     ['key', maybe(r, [`f${k}`, `f${k}`, 'reps', 'weight', 'w', '', 'x y'], 0.08)],
-    ['label', maybe(r, ['Reps', 'Weight', '', 'Sets', 'Distance (km)', 'Café'], 0.35)],
+    ['label', maybe(r, ['Reps', 'Weight', '', 'Sets', 'Distance (km)', 'Café', 'Speed (km/h)', 'Sets*Reps'], 0.35)],
     ['type', type],
     ['unit', maybe(r, ['kg', 'km', '', 'reps'], 0.5)],
     ['scale', maybe(r, [0, 1, 2, 3, 6, 7, '2', -1, true], 0.4)],
@@ -228,6 +228,19 @@ function trackerOf(r, i, now) {
   ])
   const space = r.chance(0.08) ? `at://${DID}/space/${NS}.personal/self` : ABSENT
   return obj([['substrate', substrate], ['uri', `at://${DID}/${NS}.${substrate}/${rkey}`], ['rkey', rkey], ['space', space], ['value', value]])
+}
+
+// The port reads a dataset goal's `key` and its fields' and rollups' keys as
+// strings (00 C-52, as GoalEngine reads them): a goal whose key is none or
+// `null` binds nothing there, where the JS's `===` binds the first field or
+// rollup whose key is the same none. No writer makes a keyless field, so
+// that pair is not drawn: such a goal's key becomes one nothing has (the
+// Swift suite pins the port's reading by hand). No draw is used, so the
+// rest of the run is unchanged.
+function bindsByNone(tracker, goal) {
+  if (!goal || typeof goal !== 'object' || typeof goal.key === 'string') return false
+  const list = goal.basis === 'field' ? tracker.value.fields : goal.basis === 'rollup' ? tracker.value.rollups : null
+  return Array.isArray(list) && list.some((x) => x != null && x.key === goal.key)
 }
 
 function entryDate(r, now) {
@@ -321,6 +334,10 @@ function settingsFixture(load, fail, atClock, { times, seed } = ONCE) {
       [{ expr: '' }, []], [null, []], [{ expr: '  a_b - B  ' }, [{ key: 'a_b', label: 'Ab' }, { key: 'B', label: 'Bee' }, { key: 'b', label: 'lower' }]],
       [{ expr: 'kg*2' }, [{ key: 'kg', label: 'Weight, kg' }, { key: 'kg', label: 'Later' }]], [{ expr: 'é*x' }, [{ key: 'x', label: 'Ex' }]],
       [{ expr: 'w/2' }, [{ key: 'w', label: 0 }]], [{ expr: '100 * 3' }, [{ key: '100', label: 'Hundred' }]],
+      // A name's own `*` and `/` are turned into signs too (the whole text is).
+      [{ expr: 'speed * time' }, [{ key: 'speed', label: 'Speed (km/h)' }, { key: 'time', label: 'Time' }]],
+      [{ expr: 'a / b' }, [{ key: 'a', label: 'Sets*Reps' }, { key: 'b', label: 'Pace (min/km)' }]],
+      [{ expr: ' a ' }, [{ key: 'a', label: ' /x/ ' }]],
     ]
     for (let i = 0; i < 40 * times; i++) {
       const fs = Array.from({ length: r.int(0, 4) }, (_, k) => fieldOf(r, k))
@@ -368,6 +385,7 @@ function settingsFixture(load, fail, atClock, { times, seed } = ONCE) {
       const tracker = trackerOf(r, i, now)
       const entries = entriesOf(r, tracker, now)
       const goal = r.chance(0.8) ? tracker.value.goal ?? null : goalOf(r)
+      if (bindsByNone(tracker, goal)) goal.key = 'gone'
       const n = r.pick([4, 4, 4, 1, 2, 6])
       const substrate = r.chance(0.1) ? r.pick(SUBSTRATES) : substrateOf(tracker)
       const method = r.chance(0.2) ? r.pick([null, 'choice', 'clock', 'value', 'scorecard']) : tracker.value.inputMethod ?? null
@@ -520,14 +538,16 @@ function captureDownloads() {
   return { files, restore }
 }
 
-// A record in the Swift store's shape and key order (ExportData.record).
-function storeRecord(collection, uri, rkey, value, { substrate, cid, space } = {}) {
+// A record in the JS store's shape and key order (trackerService.js's loads,
+// spaceService.js's, the store's optimistic records): `cid` always, `null`
+// until a load gives one, and no `collection` (the snapshot reader takes it
+// from the slice, the substrate or the URI).
+function storeRecord(uri, rkey, value, { substrate, cid, space } = {}) {
   return obj([
     ['substrate', substrate ?? ABSENT],
     ['uri', uri],
-    ['cid', cid ?? ABSENT],
+    ['cid', cid ?? null],
     ['rkey', rkey],
-    ['collection', collection],
     ['space', space ?? ABSENT],
     ['value', sorted(value)],
   ])
@@ -657,11 +677,13 @@ function exportFixture(load, fail, atClock, { times, seed } = ONCE) {
         downloads.push({ tracker, entries, now: new Date(now).toISOString(), csv: csvFile, json: jsonFile })
       }
 
-      // Whole documents, each over a state in the Swift store's shape.
+      // Whole documents, each over a state in the JS store's shape.
       const states = [{ name: 'empty', state: {} }]
       const clockUri = `at://${DID}/${NS}.time/reading`
       states.push({ name: 'a clock, no category or note', state: { runningTimer: { trackerUri: clockUri, startedAt: '2026-10-18T19:00:00.000Z', category: null, note: null } } })
       states.push({ name: 'a clock with a category', state: { runningTimer: { trackerUri: clockUri, startedAt: '2026-10-18T19:00:00.000Z', category: 'Novel', note: null } } })
+      // An optimistic follow, with `cid: null`, as trackerStore.js#followUser holds one.
+      states.push({ name: 'an optimistic follow', state: { follows: [storeRecord(`at://${DID}/${NS}.follow/f1`, 'f1', { $type: `${NS}.follow`, subject: 'did:plc:s1', createdAt: '2026-10-18T19:00:00.000Z' })] } })
       for (let i = 0; i < 6 * times; i++) states.push({ name: `generated ${i}`, state: stateOf(r, i) })
       for (const [k, { name, state }] of states.entries()) {
         const now = MOMENTS[k % MOMENTS.length]
@@ -678,7 +700,7 @@ function exportFixture(load, fail, atClock, { times, seed } = ONCE) {
 
     return {
       about:
-        'exportData.js in Europe/London. csv: { name, tracker ({ substrate, uri, rkey, value }), entries ({ rkey, value }), ctx? ({ trackers, entriesByTracker, now? }), now (the clock, pinned: a linked step is judged at it when ctx has no now), csv: trackerCsv(tracker, entries, ctx) }. downloads: a number tracker and its entry (their values\' keys in OrderedJSON\'s order), now, and the files exportTrackerCsv and exportTrackerJson handed downloadFile ({ name, mime, content }) with the clock at now. documents: { name, state (records in the Swift store\'s shape and key order), now, file: what exportAllJson handed downloadFile with the clock at now (exportDocument(state, now), 2-space indent) }.',
+        'exportData.js in Europe/London. csv: { name, tracker ({ substrate, uri, rkey, value }), entries ({ rkey, value }), ctx? ({ trackers, entriesByTracker, now? }), now (the clock, pinned: a linked step is judged at it when ctx has no now), csv: trackerCsv(tracker, entries, ctx) }. downloads: a number tracker and its entry (their values\' keys in OrderedJSON\'s order), now, and the files exportTrackerCsv and exportTrackerJson handed downloadFile ({ name, mime, content }) with the clock at now. documents: { name, state (records in the JS store\'s shape and key order: { substrate?, uri, cid (null for none), rkey, space?, value }), now, file: what exportAllJson handed downloadFile with the clock at now (exportDocument(state, now), 2-space indent) }.',
       zone: 'Europe/London',
       csv,
       downloads,
@@ -687,14 +709,14 @@ function exportFixture(load, fail, atClock, { times, seed } = ONCE) {
   })()
 }
 
-// A whole account in the Swift store's shape: every slice, some of them empty
+// A whole account in the JS store's shape: every slice, some of them empty
 // or absent, records in and out of a space.
 function stateOf(r, i) {
   const space = `at://${DID}/space/${NS}.personal/self`
   const rec = (coll, rkey, value, opts = {}) => {
     const inSpace = opts.space
     const uri = inSpace ? `${space}/${DID}/${NS}.${coll}/${rkey}` : `at://${DID}/${NS}.${coll}/${rkey}`
-    return storeRecord(`${NS}.${coll}`, uri, rkey, value, { cid: r.chance(0.7) ? `bafy${i}${rkey}` : undefined, space: inSpace ? space : undefined, substrate: opts.substrate })
+    return storeRecord(uri, rkey, value, { cid: r.chance(0.7) ? `bafy${i}${rkey}` : undefined, space: inSpace ? space : undefined, substrate: opts.substrate })
   }
   const trackers = []
   const entriesByTracker = {}

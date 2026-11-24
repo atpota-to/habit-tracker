@@ -20,12 +20,17 @@ import Foundation
 //
 // Key order (05 §2.23, 00 §3.1b): the documents are `OrderedJSON`, written
 // as `JSON.stringify(doc, null, 2)` writes them. Their own keys are in the
-// JS's order; a record is `{ substrate, uri, cid, rkey, collection, space,
-// value }` (the JS store's envelope, with the collection this app stores
-// for every record), and the keys inside a record's value, which the PDS
-// returns in an order no Swift `JSONObject` keeps, are written in
-// `OrderedJSON`'s order (sorted by code unit), as are the tracker URIs of
-// `entriesByTracker`.
+// JS's order; a record is `{ substrate, uri, cid, rkey, space, value }`, the
+// envelope the JS store holds (`cid` always, `null` until a load gives one;
+// no `collection`, which the JS store does not hold and the URI names), and
+// the keys inside a record's value, which the PDS returns in an order no
+// Swift `JSONObject` keeps, are written in `OrderedJSON`'s order (sorted by
+// code unit), as are the tracker URIs of `entriesByTracker`.
+//
+// No function here reads the clock (00 C-31): `now` is the caller's. The
+// files have `async` forms that run off the caller's actor (`@concurrent`,
+// 00 §6.1: export serialization), for the main actor to await: a whole
+// account of 200 trackers and 50,000 entries took 2.5 s in a debug build.
 
 /// A file to hand to the share sheet or the file exporter.
 public struct ExportFile: Sendable, Hashable {
@@ -66,7 +71,7 @@ public enum ExportData {
     /// A cell with `"`, `,` or a line feed is quoted, its `"` doubled.
     /// Lines are joined by `\n`, with none at the end.
     public static func trackerCsv(_ t: TrackerRef, _ entries: [EntryRef], ctx: ProjectContext? = nil, cal: JSCalendar,
-                                  now: Date = Date()) -> String {
+                                  now: Date) -> String {
         let v = t.value
         var head: [JSONValue?]
         var rows: [[JSONValue?]]
@@ -167,7 +172,18 @@ public enum ExportData {
 
     /// `exportTrackerCsv`'s file: `<slug>.csv`, `text/csv;charset=utf-8`.
     public static func trackerCsvFile(_ t: TrackerRef, _ entries: [EntryRef], ctx: ProjectContext? = nil, cal: JSCalendar,
-                                      now: Date = Date()) -> ExportFile {
+                                      now: Date) -> ExportFile {
+        csvFile(t, entries, ctx: ctx, cal: cal, now: now)
+    }
+
+    /// `trackerCsvFile`, off the caller's actor (00 §6.1).
+    @concurrent
+    public static func trackerCsvFile(_ t: TrackerRef, _ entries: [EntryRef], ctx: ProjectContext? = nil, cal: JSCalendar,
+                                      now: Date) async -> ExportFile {
+        csvFile(t, entries, ctx: ctx, cal: cal, now: now)
+    }
+
+    private static func csvFile(_ t: TrackerRef, _ entries: [EntryRef], ctx: ProjectContext?, cal: JSCalendar, now: Date) -> ExportFile {
         ExportFile(name: "\(slug(t.value["name"])).csv", mime: csvMime,
                    data: Data(trackerCsv(t, entries, ctx: ctx, cal: cal, now: now).utf8))
     }
@@ -176,7 +192,7 @@ public enum ExportData {
     /// entries) as they live in the PDS, `{ exportedAt, tracker: { uri,
     /// value }, entries: [{ rkey, value }] }`. The app takes the file
     /// (`trackerJsonFile`, 00 §5).
-    static func trackerJson(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date()) -> OrderedJSON {
+    static func trackerJson(_ t: TrackerRef, _ entries: [EntryRef], now: Date) -> OrderedJSON {
         .object([
             .init("exportedAt", .string(ISOTime.string(now))),
             .init("tracker", .object([.init("uri", .string(t.uri)), .init("value", OrderedJSON(.object(t.value)))])),
@@ -188,7 +204,17 @@ public enum ExportData {
 
     /// `exportTrackerJson`'s file: `<slug>.json`, `application/json`, with a
     /// 2-space indent.
-    public static func trackerJsonFile(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date()) -> ExportFile {
+    public static func trackerJsonFile(_ t: TrackerRef, _ entries: [EntryRef], now: Date) -> ExportFile {
+        jsonFile(t, entries, now: now)
+    }
+
+    /// `trackerJsonFile`, off the caller's actor (00 §6.1).
+    @concurrent
+    public static func trackerJsonFile(_ t: TrackerRef, _ entries: [EntryRef], now: Date) async -> ExportFile {
+        jsonFile(t, entries, now: now)
+    }
+
+    private static func jsonFile(_ t: TrackerRef, _ entries: [EntryRef], now: Date) -> ExportFile {
         ExportFile(name: "\(slug(t.value["name"])).json", mime: jsonMime,
                    data: Data(trackerJson(t, entries, now: now).stringify(indent: 2).utf8))
     }
@@ -202,7 +228,7 @@ public enum ExportData {
     /// its keys), the check-in setup and every occurrence record. This
     /// device's check-in times, windows and Later are not account data and
     /// are not in it (D-1), and neither is the snapshot's `known`.
-    public static func exportDocument(_ state: StoreSnapshot, now: Date = Date()) -> OrderedJSON {
+    public static func exportDocument(_ state: StoreSnapshot, now: Date) -> OrderedJSON {
         func list(_ rows: [RepoRecord]?) -> OrderedJSON {
             .array((rows ?? []).map(record))
         }
@@ -236,23 +262,35 @@ public enum ExportData {
 
     /// `exportAllJson`'s file: `tracker-data.json`, `application/json`, the
     /// document with a 2-space indent.
-    public static func exportAllFile(_ state: StoreSnapshot, now: Date = Date()) -> ExportFile {
+    public static func exportAllFile(_ state: StoreSnapshot, now: Date) -> ExportFile {
+        allFile(state, now: now)
+    }
+
+    /// `exportAllFile`, off the caller's actor (00 §6.1): Your data and the
+    /// export intent await this one.
+    @concurrent
+    public static func exportAllFile(_ state: StoreSnapshot, now: Date) async -> ExportFile {
+        allFile(state, now: now)
+    }
+
+    private static func allFile(_ state: StoreSnapshot, now: Date) -> ExportFile {
         ExportFile(name: allFileName, mime: jsonMime, data: Data(exportDocument(state, now: now).stringify(indent: 2).utf8))
     }
 
     // MARK: - Pieces
 
-    /// A record as the store holds it (`RepoRecord.persisted`), its keys in
-    /// the JS store's order: `substrate` (a tracker's), `uri`, `cid` (when
-    /// it has one), `rkey`, `collection`, `space` (when it is in one),
-    /// `value`.
+    /// A record as the JS store holds it (trackerService.js's loads,
+    /// spaceService.js's, the store's optimistic records), its keys in that
+    /// order: `substrate` (a tracker's), `uri`, `cid` (`null` until a load
+    /// gives one: the JS store writes the key on every record), `rkey`,
+    /// `space` (when it is in one), `value`. The collection `RepoRecord`
+    /// keeps is not written: the JS store holds none (the URI names it).
     static func record(_ r: RepoRecord) -> OrderedJSON {
         var members: [OrderedJSON.Member] = []
         if let substrate = r.substrate { members.append(.init("substrate", .string(substrate.rawValue))) }
         members.append(.init("uri", .string(r.uri)))
-        if let cid = r.cid { members.append(.init("cid", .string(cid))) }
+        members.append(.init("cid", r.cid.map { .string($0) } ?? .null))
         members.append(.init("rkey", .string(r.rkey)))
-        members.append(.init("collection", .string(r.collection)))
         if let space = r.space { members.append(.init("space", .string(space))) }
         members.append(.init("value", OrderedJSON(.object(r.value))))
         return .object(members)

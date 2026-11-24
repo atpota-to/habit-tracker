@@ -109,6 +109,26 @@ import Testing
         #expect(TrackerSettings.rollupDetail(nil) == "")
     }
 
+    /// The JS turns `*` and `/` into signs over the whole text once the
+    /// names are in, so a field's name's own are turned too (the JS's
+    /// answers, TZ=Europe/London).
+    @Test func rollupDetailTurnsTheSignsInANameToo() {
+        #expect(TrackerSettings.rollupDetail(["expr": "speed * time"],
+                                             fields: [["key": "speed", "label": "Speed (km/h)"], ["key": "time", "label": "Time"]])
+            == "Speed (km\u{F7}h) \u{D7} Time")
+        #expect(TrackerSettings.rollupDetail(["expr": "a / b"], fields: [["key": "a", "label": "Sets*Reps"], ["key": "b", "label": "B"]])
+            == "Sets\u{D7}Reps \u{F7} B")
+        #expect(TrackerSettings.rollupDetail(["expr": "dist / time"],
+                                             fields: [["key": "dist", "label": "Distance (km/h)"], ["key": "time", "label": "Sets*Reps"]])
+            == "Distance (km\u{F7}h) \u{F7} Sets\u{D7}Reps")
+        #expect(TrackerSettings.rollupDetail(["expr": "a * b"], fields: [["key": "a", "label": "kg/rep"]]) == "kg\u{F7}rep \u{D7} b")
+        #expect(TrackerSettings.rollupDetail(["expr": "a * b"],
+                                             fields: [["key": "a", "label": "Sets*Reps"], ["key": "b", "label": "Pace (min/km)"]])
+            == "Sets\u{D7}Reps \u{D7} Pace (min\u{F7}km)")
+        // The trim runs last, over a name's own spaces too.
+        #expect(TrackerSettings.rollupDetail(["expr": " a "], fields: [["key": "a", "label": " /x/ "]]) == "\u{F7}x\u{F7}")
+    }
+
     @Test func anUnlistedTrackerIsOffYourProfile() throws {
         let b = try Bench()
         var garden = try b("garden")
@@ -223,6 +243,36 @@ import Testing
             let t = Self.tracker(substrate, ["unit": "km"])
             #expect(TrackerSettings.goalMeasure(t).unit == unit)
             #expect(GoalText.goalUnit(t, nil) == unit)
+        }
+    }
+
+    /// A dataset goal whose `key` is none, `null` or a number binds no field
+    /// or rollup here, as `GoalEngine` reads it (00 C-52; no writer makes a
+    /// keyless field). The JS's `===` binds the first one whose key is the
+    /// same: it answers `[2026-10-18 = 2.5]` in `kg` for the first case,
+    /// `[2026-10-18 = 2.5]` in `kg` for `null`, `[2026-10-18 = 6]` for the
+    /// rollup and `[2026-10-18 = 4]` in `kg` for the number key
+    /// (TZ=Europe/London). Pinned, so a change to either reading is seen.
+    @Test func aGoalWithAKeyThatIsNoTextBindsNothing() {
+        func entry(_ cells: [JSONValue]) -> EntryRef {
+            RepoRecord(uri: "at://e/a", rkey: "a", collection: TrackerCollection.entry.nsid,
+                       value: ["date": "2026-10-18", "fields": .array(cells)])
+        }
+        let cases: [(fields: JSONValue, rollups: JSONValue?, cell: JSONValue, goal: JSONObject)] = [
+            ([["type": "number", "unit": "kg", "scale": 1]], nil, ["value": 25], ["basis": "field"]),
+            ([["key": .null, "type": "number", "unit": "kg", "scale": 1]], nil, ["key": .null, "value": 25], ["basis": "field", "key": .null]),
+            ([["key": "f0"]], [["expr": "f0 * 2"]], ["key": "f0", "value": 3], ["basis": "rollup"]),
+            ([["key": 3, "unit": "kg"]], nil, ["key": 3, "value": 4], ["basis": "field", "key": 3]),
+        ]
+        for c in cases {
+            var value: JSONObject = ["fields": c.fields]
+            if let rollups = c.rollups { value["rollups"] = rollups }
+            let t = Self.tracker(.dataset, value)
+            let measure = TrackerSettings.goalMeasure(t, entries: [entry([c.cell])], goal: Self.goal(c.goal))
+            #expect(measure.points.isEmpty, "\(c.goal)")
+            #expect(measure.unit == "", "\(c.goal)")
+            // GoalText's copy of the unit reads it the same way.
+            #expect(GoalText.goalUnit(t, Self.goal(c.goal)) == "", "\(c.goal)")
         }
     }
 

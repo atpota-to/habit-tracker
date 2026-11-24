@@ -12,9 +12,13 @@ import Foundation
 // held to the same vectors (`TrackerSettingsTests`).
 //
 // Records are read raw, as the JS reads them. Where this is narrower than
-// the JS, on purpose (no record this app writes has any of it):
-// - a dataset goal's `key` and a field's are strings (as `GoalEngine` and
-//   `GoalText` read them), so a number key binds to no field;
+// the JS, on purpose (no record this app writes has any of it; 00 C-52):
+// - a dataset goal's `key` and the keys of the tracker's fields and rollups
+//   are strings (as `GoalEngine` and `GoalText` read them), so the settings'
+//   periods read what the goal's status reads: a key that is a number, a
+//   `null` or none binds to no field or rollup and measures nothing, where
+//   the JS compares with `===` (a goal with no `key` binds the first field
+//   or rollup with none, and reads the cells with none);
 // - a list (`categories`, `fields`, `milestones`, `vocabulary`) that is not
 //   a list is none, where the JS reads a string's length or throws;
 // - an entry's `date` that is not text is no day (`firstEntryDay`,
@@ -496,7 +500,9 @@ public struct TrackerSettings: Sendable {
     /// `rollupDetail`: a rollup's expression with the fields' names and
     /// reading signs, "Reps × Weight". Every run of ASCII letters, digits
     /// and `_` is looked up as a key (so a literal `100` is kept as it is),
-    /// `*` is `×` and `/` is `÷`.
+    /// then every `*` is `×` and every `/` is `÷`, a field's name's own
+    /// included ("Speed (km÷h) × Time"), as the JS turns them over the
+    /// whole text once the names are in.
     public static func rollupDetail(_ r: JSONObject?, fields: [JSONObject] = []) -> String {
         let expr = jsTruthyText(r?["expr"]) ?? ""
         // new Map(fields.map((f) => [f.key, f.label || f.key])): a later key wins.
@@ -506,31 +512,37 @@ public struct TrackerSettings: Sendable {
             guard let key = f["key"]?.stringValue else { continue }
             names.set(key, jsTruthy(f["label"]) ? f["label"] ?? .null : .string(key))
         }
-        var out = ""
-        var word = ""
+        var out = String.UnicodeScalarView()
+        var word = String.UnicodeScalarView()
+        // .replace(/\*/g, '×').replace(/\//g, '÷'): over the names too.
+        func signed<S: Sequence<Unicode.Scalar>>(_ scalars: S) {
+            for scalar in scalars {
+                switch scalar {
+                case "*": out.append("\u{D7}")
+                case "/": out.append("\u{F7}")
+                default: out.append(scalar)
+                }
+            }
+        }
         func flush() {
             guard !word.isEmpty else { return }
             // (k) => names.get(k) || k
-            let name = names[word]
-            out += jsTruthy(name) ? jsString(name) : word
-            word = ""
+            let name = names[String(word)]
+            if jsTruthy(name) { signed(jsString(name).unicodeScalars) } else { signed(word) }
+            word = String.UnicodeScalarView()
         }
         for scalar in expr.unicodeScalars {
             let v = scalar.value
             let isWord = (v >= 0x61 && v <= 0x7A) || (v >= 0x41 && v <= 0x5A) || (v >= 0x30 && v <= 0x39) || v == 0x5F
             if isWord {
-                word.unicodeScalars.append(scalar)
+                word.append(scalar)
                 continue
             }
             flush()
-            switch scalar {
-            case "*": out += "\u{D7}"
-            case "/": out += "\u{F7}"
-            default: out.unicodeScalars.append(scalar)
-            }
+            signed(CollectionOfOne(scalar))
         }
         flush()
-        return JSText.trim(out)
+        return JSText.trim(String(out))
     }
 
     /// `categoryRows`: one row for each of a time tracker's categories, in
