@@ -30,9 +30,10 @@ import Foundation
 // - a round's `index` that is not a whole number (text, `true`) is its
 //   place in play order in `RoundRow.index`, where the JS hands the value on
 //   as it is; the order of the rounds is `Cricket`'s.
-// - two rounds are the same in `restoreRoundOps` when their cells are equal
-//   as JSON values; the JS compares their texts, so cells with the same
-//   keys in another order differ there and are written again, unchanged.
+// - two rounds are the same in `restoreRoundOps` when their JSON texts are,
+//   byte for byte, as the JS compares them, but with each object's keys in
+//   one order: the JS keeps the record's order, so cells with the same keys
+//   in another order differ there and are written again, unchanged.
 // And where the JS throws (`rounds`, `fields` or `oppFields` that are not
 // lists), they are read as empty.
 
@@ -621,7 +622,7 @@ public struct Scorecard: Sendable {
         for (k, round) in target.enumerated() {
             let body = roundBody(round)
             if k < now.count {
-                if roundBody(now[k]) != body { ops.append(.edit(index: k, round: body)) }
+                if !sameRound(roundBody(now[k]), body) { ops.append(.edit(index: k, round: body)) }
             } else {
                 ops.append(.add(round: body))
             }
@@ -642,6 +643,16 @@ public struct Scorecard: Sendable {
         let opp = kept("oppFields")
         if !opp.isEmpty { body["oppFields"] = .array(opp) }
         return GameRound(raw: body)
+    }
+
+    /// `sameRound`: `JSON.stringify(a) === JSON.stringify(b)` of two round
+    /// bodies, so strings and keys are compared by their bytes, numbers as
+    /// JS writes them. `JSONValue`'s `==` calls `é` and `e` + U+0301 the
+    /// same, which left a neighbour in the deleted round's spelling. The
+    /// texts order each object's keys (`OrderedJSON(_:)`), where the JS's
+    /// keep the order the record has.
+    private static func sameRound(_ a: GameRound, _ b: GameRound) -> Bool {
+        JSText.utf8Equal(OrderedJSON(a.json).stringify(), OrderedJSON(b.json).stringify())
     }
 
     // MARK: - Reading

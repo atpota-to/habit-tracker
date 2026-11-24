@@ -1,0 +1,274 @@
+{
+  "sequences": [
+    {
+      "alts": ["A dog","","Cake"],
+      "states": ["loaded","loading","failed"],
+      "steps": [{"do":"open","index":0},{"do":"next"},{"do":"next"},{"do":"next"},{"do":"prev"},{"do":"key","key":"ArrowLeft"},{"do":"key","key":"ArrowLeft"},{"do":"close"}],
+      "after": [{"open":true,"index":0,"title":"Photo 1 of 3","foot":{"first":true,"last":false},"picture":{"loaded":true,"label":"A dog"},"caption":"A dog","said":""},{"open":true,"index":1,"title":"Photo 2 of 3","foot":{"first":false,"last":false},"picture":{"loaded":false,"label":"A photo","words":"Loading the photo…"},"caption":"No description","said":"Photo 2 of 3: no description"},{"open":true,"index":2,"title":"Photo 3 of 3","foot":{"first":false,"last":true},"picture":{"loaded":false,"label":"Cake","words":"This photo can’t be shown right now."},"caption":"Cake","said":"Photo 3 of 3: Cake"},{"open":true,"index":2,"title":"Photo 3 of 3","foot":{"first":false,"last":true},"picture":{"loaded":false,"label":"Cake","words":"This photo can’t be shown right now."},"caption":"Cake","said":"Photo 3 of 3: Cake"},{"open":true,"index":1,"title":"Photo 2 of 3","foot":{"first":false,"last":false},"picture":{"loaded":false,"label":"A photo","words":"Loading the photo…"},"caption":"No description","said":"Photo 2 of 3: no description"},{"open":true,"index":0,"title":"Photo 1 of 3","foot":{"first":true,"last":false},"picture":{"loaded":true,"label":"A dog"},"caption":"A dog","said":"Photo 1 of 3: A dog"},{"open":true,"index":0,"title":"Photo 1 of 3","foot":{"first":true,"last":false},"picture":{"loaded":true,"label":"A dog"},"caption":"A dog","said":"Photo 1 of 3: A dog"},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["Only one"],
+      "states": ["loaded"],
+      "steps": [{"do":"open","index":0},{"do":"key","key":"ArrowRight"},{"do":"next"}],
+      "after": [{"open":true,"index":0,"title":"Photo","foot":"Close","picture":{"loaded":true,"label":"Only one"},"caption":"Only one","said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":{"loaded":true,"label":"Only one"},"caption":"Only one","said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["a","b","c","d"],
+      "states": ["loaded","loaded","loaded","loaded"],
+      "steps": [{"do":"open","index":3},{"do":"fewer","count":2},{"do":"prev"},{"do":"open","index":3},{"do":"key","key":"ArrowRight"},{"do":"gone"},{"do":"back"}],
+      "after": [{"open":true,"index":3,"title":"Photo 4 of 4","foot":{"first":false,"last":true},"picture":{"loaded":true,"label":"d"},"caption":"d","said":""},{"open":true,"index":3,"title":"Photo 4 of 2","foot":{"first":false,"last":true},"picture":{"loaded":true,"label":"b"},"caption":"b","said":""},{"open":true,"index":1,"title":"Photo 2 of 2","foot":{"first":false,"last":true},"picture":{"loaded":true,"label":"b"},"caption":"b","said":"Photo 2 of 2: b"},{"open":true,"index":3,"title":"Photo 4 of 2","foot":{"first":false,"last":true},"picture":{"loaded":true,"label":"b"},"caption":"b","said":"Photo 2 of 2: b"},{"open":true,"index":1,"title":"Photo 2 of 2","foot":{"first":false,"last":true},"picture":{"loaded":true,"label":"b"},"caption":"b","said":"Photo 2 of 2: b"},{"open":false,"index":1,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":1,"title":"Photo 2 of 2","foot":{"first":false,"last":true},"picture":{"loaded":true,"label":"b"},"caption":"b","said":""}]
+    },
+    {
+      "alts": ["a",null],
+      "states": ["failed","loading"],
+      "steps": [{"do":"open","index":1},{"do":"prev"},{"do":"gone"},{"do":"key","key":"ArrowRight"},{"do":"back"},{"do":"key","key":"ArrowRight"}],
+      "after": [{"open":true,"index":1,"title":"Photo 2 of 2","foot":{"first":false,"last":true},"picture":{"loaded":false,"label":"A photo","words":"Loading the photo…"},"caption":"No description","said":""},{"open":true,"index":0,"title":"Photo 1 of 2","foot":{"first":true,"last":false},"picture":{"loaded":false,"label":"a","words":"This photo can’t be shown right now."},"caption":"a","said":"Photo 1 of 2: a"},{"open":false,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo 1 of 2","foot":{"first":true,"last":false},"picture":{"loaded":false,"label":"a","words":"This photo can’t be shown right now."},"caption":"a","said":""},{"open":true,"index":1,"title":"Photo 2 of 2","foot":{"first":false,"last":true},"picture":{"loaded":false,"label":"A photo","words":"Loading the photo…"},"caption":"No description","said":"Photo 2 of 2: no description"}]
+    },
+    {
+      "alts": [],
+      "states": [],
+      "steps": [{"do":"open","index":0},{"do":"next"}],
+      "after": [{"open":true,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": [],
+      "states": [],
+      "steps": [{"do":"prev"},{"do":"fewer","count":0},{"do":"fewer","count":0},{"do":"prev"},{"do":"back"},{"do":"next"},{"do":"close"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": [],
+      "states": [],
+      "steps": [{"do":"next"},{"do":"next"},{"do":"back"},{"do":"prev"},{"do":"fewer","count":0},{"do":"open","index":0},{"do":"next"},{"do":"key","key":"Enter"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["  spaced  ",null,"A dog on the beach"],
+      "states": ["loading","loading","loading"],
+      "steps": [{"do":"prev"},{"do":"prev"},{"do":"back"},{"do":"prev"},{"do":"open","index":1},{"do":"next"},{"do":"prev"},{"do":"prev"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":1,"title":"Photo 2 of 3","foot":{"first":false,"last":false},"picture":{"loaded":false,"label":"A photo","words":"Loading the photo…"},"caption":"No description","said":""},{"open":true,"index":2,"title":"Photo 3 of 3","foot":{"first":false,"last":true},"picture":{"loaded":false,"label":"A dog on the beach","words":"Loading the photo…"},"caption":"A dog on the beach","said":"Photo 3 of 3: A dog on the beach"},{"open":true,"index":1,"title":"Photo 2 of 3","foot":{"first":false,"last":false},"picture":{"loaded":false,"label":"A photo","words":"Loading the photo…"},"caption":"No description","said":"Photo 2 of 3: no description"},{"open":true,"index":0,"title":"Photo 1 of 3","foot":{"first":true,"last":false},"picture":{"loaded":false,"label":"spaced","words":"Loading the photo…"},"caption":"spaced","said":"Photo 1 of 3: spaced"}]
+    },
+    {
+      "alts": [null,"","Zoë’s “cake”"],
+      "states": ["loaded","loading","loading"],
+      "steps": [{"do":"prev"},{"do":"next"},{"do":"prev"},{"do":"fewer","count":1},{"do":"fewer","count":0},{"do":"gone"},{"do":"fewer","count":0}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["  spaced  "],
+      "states": ["loading"],
+      "steps": [{"do":"prev"},{"do":"prev"},{"do":"fewer","count":1},{"do":"close"},{"do":"key","key":"ArrowRight"},{"do":"open","index":0},{"do":"back"},{"do":"next"},{"do":"next"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":{"loaded":false,"label":"spaced","words":"Loading the photo…"},"caption":"spaced","said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":{"loaded":false,"label":"spaced","words":"Loading the photo…"},"caption":"spaced","said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["  spaced  ",null,"海"],
+      "states": ["loading","failed","loading"],
+      "steps": [{"do":"close"},{"do":"key","key":"Enter"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": [""],
+      "states": ["loading"],
+      "steps": [{"do":"close"},{"do":"prev"},{"do":"back"},{"do":"key","key":"ArrowLeft"},{"do":"close"},{"do":"back"},{"do":"close"},{"do":"fewer","count":0},{"do":"next"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["A dog on the beach","海",null],
+      "states": ["failed","loading","failed"],
+      "steps": [{"do":"next"},{"do":"close"},{"do":"back"},{"do":"prev"},{"do":"prev"},{"do":"open","index":2},{"do":"prev"},{"do":"prev"},{"do":"next"},{"do":"prev"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":2,"title":"Photo 3 of 3","foot":{"first":false,"last":true},"picture":{"loaded":false,"label":"A photo","words":"This photo can’t be shown right now."},"caption":"No description","said":""},{"open":true,"index":1,"title":"Photo 2 of 3","foot":{"first":false,"last":false},"picture":{"loaded":false,"label":"海","words":"Loading the photo…"},"caption":"海","said":"Photo 2 of 3: 海"},{"open":true,"index":0,"title":"Photo 1 of 3","foot":{"first":true,"last":false},"picture":{"loaded":false,"label":"A dog on the beach","words":"This photo can’t be shown right now."},"caption":"A dog on the beach","said":"Photo 1 of 3: A dog on the beach"},{"open":true,"index":1,"title":"Photo 2 of 3","foot":{"first":false,"last":false},"picture":{"loaded":false,"label":"海","words":"Loading the photo…"},"caption":"海","said":"Photo 2 of 3: 海"},{"open":true,"index":0,"title":"Photo 1 of 3","foot":{"first":true,"last":false},"picture":{"loaded":false,"label":"A dog on the beach","words":"This photo can’t be shown right now."},"caption":"A dog on the beach","said":"Photo 1 of 3: A dog on the beach"}]
+    },
+    {
+      "alts": ["海",null],
+      "states": ["loading","loaded"],
+      "steps": [{"do":"gone"},{"do":"next"},{"do":"close"},{"do":"gone"},{"do":"prev"},{"do":"prev"},{"do":"back"},{"do":"key","key":"ArrowLeft"},{"do":"close"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": [null,"  spaced  ","A dog on the beach"],
+      "states": ["loading","failed","loaded"],
+      "steps": [{"do":"back"},{"do":"open","index":3},{"do":"next"},{"do":"back"},{"do":"next"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":3,"title":"Photo 4 of 3","foot":{"first":false,"last":true},"picture":{"loaded":true,"label":"A dog on the beach"},"caption":"A dog on the beach","said":""},{"open":true,"index":3,"title":"Photo 4 of 3","foot":{"first":false,"last":true},"picture":{"loaded":true,"label":"A dog on the beach"},"caption":"A dog on the beach","said":""},{"open":true,"index":3,"title":"Photo 4 of 3","foot":{"first":false,"last":true},"picture":{"loaded":true,"label":"A dog on the beach"},"caption":"A dog on the beach","said":""},{"open":true,"index":3,"title":"Photo 4 of 3","foot":{"first":false,"last":true},"picture":{"loaded":true,"label":"A dog on the beach"},"caption":"A dog on the beach","said":""}]
+    },
+    {
+      "alts": ["海"],
+      "states": ["loaded"],
+      "steps": [{"do":"prev"},{"do":"fewer","count":1},{"do":"prev"},{"do":"gone"},{"do":"back"},{"do":"back"},{"do":"back"},{"do":"back"},{"do":"back"},{"do":"close"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["","海"],
+      "states": ["failed","loading"],
+      "steps": [{"do":"fewer","count":0},{"do":"gone"},{"do":"next"},{"do":"key","key":"Enter"},{"do":"gone"},{"do":"prev"},{"do":"next"},{"do":"fewer","count":1},{"do":"back"},{"do":"prev"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": [null],
+      "states": ["failed"],
+      "steps": [{"do":"back"},{"do":"prev"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": [],
+      "states": [],
+      "steps": [{"do":"fewer","count":0},{"do":"open","index":0},{"do":"back"},{"do":"prev"},{"do":"open","index":0},{"do":"back"},{"do":"fewer","count":0},{"do":"fewer","count":0}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["A dog on the beach","A dog on the beach"],
+      "states": ["failed","loading"],
+      "steps": [{"do":"close"},{"do":"prev"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["海",null],
+      "states": ["loading","loading"],
+      "steps": [{"do":"close"},{"do":"key","key":"ArrowLeft"},{"do":"prev"},{"do":"key","key":"ArrowRight"},{"do":"key","key":"Enter"},{"do":"next"},{"do":"back"},{"do":"back"},{"do":"open","index":0},{"do":"next"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo 1 of 2","foot":{"first":true,"last":false},"picture":{"loaded":false,"label":"海","words":"Loading the photo…"},"caption":"海","said":""},{"open":true,"index":1,"title":"Photo 2 of 2","foot":{"first":false,"last":true},"picture":{"loaded":false,"label":"A photo","words":"Loading the photo…"},"caption":"No description","said":"Photo 2 of 2: no description"}]
+    },
+    {
+      "alts": ["Zoë’s “cake”"],
+      "states": ["loading"],
+      "steps": [{"do":"close"},{"do":"close"},{"do":"close"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["A dog on the beach","Zoë’s “cake”"],
+      "states": ["loaded","failed"],
+      "steps": [{"do":"next"},{"do":"prev"},{"do":"close"},{"do":"next"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["A dog on the beach","海","  spaced  "],
+      "states": ["loading","loaded","loading"],
+      "steps": [{"do":"gone"},{"do":"gone"},{"do":"close"},{"do":"prev"},{"do":"gone"},{"do":"prev"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["  spaced  ","Zoë’s “cake”","  spaced  "],
+      "states": ["failed","loading","loaded"],
+      "steps": [{"do":"prev"},{"do":"prev"},{"do":"close"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["Zoë’s “cake”"],
+      "states": ["loaded"],
+      "steps": [{"do":"prev"},{"do":"prev"},{"do":"gone"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["Zoë’s “cake”","  spaced  ",null],
+      "states": ["loaded","loaded","loading"],
+      "steps": [{"do":"back"},{"do":"next"},{"do":"gone"},{"do":"open","index":3},{"do":"next"},{"do":"prev"},{"do":"key","key":"ArrowRight"},{"do":"prev"},{"do":"close"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":3,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":3,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":3,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":3,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":3,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": [],
+      "states": [],
+      "steps": [{"do":"next"},{"do":"open","index":0}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["","Zoë’s “cake”","海","海"],
+      "states": ["loading","loading","loading","loading"],
+      "steps": [{"do":"gone"},{"do":"back"},{"do":"next"},{"do":"fewer","count":2},{"do":"key","key":"ArrowRight"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["  spaced  ","A dog on the beach","  spaced  "],
+      "states": ["loading","failed","loading"],
+      "steps": [{"do":"close"},{"do":"prev"},{"do":"fewer","count":2},{"do":"gone"},{"do":"gone"},{"do":"key","key":"ArrowRight"},{"do":"open","index":2},{"do":"open","index":2}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":2,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":2,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["A dog on the beach",""],
+      "states": ["loaded","loaded"],
+      "steps": [{"do":"close"},{"do":"fewer","count":0},{"do":"next"},{"do":"key","key":"ArrowRight"},{"do":"next"},{"do":"back"},{"do":"prev"},{"do":"open","index":1},{"do":"fewer","count":2},{"do":"back"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":1,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":1,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":1,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["A dog on the beach","A dog on the beach","  spaced  "],
+      "states": ["loaded","loading","loaded"],
+      "steps": [{"do":"fewer","count":2},{"do":"prev"},{"do":"prev"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["海","A dog on the beach"],
+      "states": ["loaded","loading"],
+      "steps": [{"do":"key","key":"ArrowRight"},{"do":"next"},{"do":"gone"},{"do":"close"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": [],
+      "states": [],
+      "steps": [{"do":"next"},{"do":"key","key":"ArrowRight"},{"do":"prev"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["Zoë’s “cake”","A dog on the beach"],
+      "states": ["loading","loading"],
+      "steps": [{"do":"gone"},{"do":"prev"},{"do":"open","index":2},{"do":"fewer","count":2}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":2,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":2,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["A dog on the beach",""],
+      "states": ["loaded","failed"],
+      "steps": [{"do":"prev"},{"do":"close"},{"do":"close"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["Zoë’s “cake”","Zoë’s “cake”",""],
+      "states": ["failed","loading","loading"],
+      "steps": [{"do":"open","index":1},{"do":"key","key":"Enter"}],
+      "after": [{"open":true,"index":1,"title":"Photo 2 of 3","foot":{"first":false,"last":false},"picture":{"loaded":false,"label":"Zoë’s “cake”","words":"Loading the photo…"},"caption":"Zoë’s “cake”","said":""},{"open":true,"index":1,"title":"Photo 2 of 3","foot":{"first":false,"last":false},"picture":{"loaded":false,"label":"Zoë’s “cake”","words":"Loading the photo…"},"caption":"Zoë’s “cake”","said":""}]
+    },
+    {
+      "alts": [],
+      "states": [],
+      "steps": [{"do":"fewer","count":0},{"do":"back"},{"do":"next"},{"do":"prev"},{"do":"back"},{"do":"prev"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["A dog on the beach",null,"A dog on the beach"],
+      "states": ["loading","failed","loading"],
+      "steps": [{"do":"fewer","count":0},{"do":"prev"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": [""],
+      "states": ["loaded"],
+      "steps": [{"do":"key","key":"ArrowLeft"},{"do":"back"},{"do":"key","key":"ArrowRight"},{"do":"close"},{"do":"next"},{"do":"open","index":1},{"do":"next"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":1,"title":"Photo","foot":"Close","picture":{"loaded":true,"label":"A photo with no description"},"caption":"No description","said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["海"],
+      "states": ["loading"],
+      "steps": [{"do":"prev"},{"do":"open","index":0},{"do":"prev"},{"do":"back"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":true,"index":0,"title":"Photo","foot":"Close","picture":{"loaded":false,"label":"海","words":"Loading the photo…"},"caption":"海","said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["海",null],
+      "states": ["loading","loading"],
+      "steps": [{"do":"key","key":"ArrowRight"},{"do":"next"},{"do":"gone"},{"do":"key","key":"Enter"},{"do":"next"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["","海","A dog on the beach",null],
+      "states": ["loading","failed","loading","loading"],
+      "steps": [{"do":"back"},{"do":"next"},{"do":"next"},{"do":"gone"},{"do":"prev"},{"do":"next"},{"do":"fewer","count":2},{"do":"back"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["Zoë’s “cake”","  spaced  ","","Zoë’s “cake”"],
+      "states": ["failed","loaded","failed","loaded"],
+      "steps": [{"do":"close"},{"do":"next"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    },
+    {
+      "alts": ["A dog on the beach",null,"海"],
+      "states": ["loading","failed","loading"],
+      "steps": [{"do":"fewer","count":0},{"do":"key","key":"ArrowLeft"},{"do":"back"},{"do":"next"}],
+      "after": [{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""},{"open":false,"index":null,"title":"Photo","foot":"Close","picture":null,"caption":null,"said":""}]
+    }
+  ]
+}

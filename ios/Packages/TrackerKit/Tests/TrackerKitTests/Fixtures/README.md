@@ -875,6 +875,40 @@ as it is asked for from other seeds; a test reads those from the folder
 | `js-store-leaf-share.json` | `state/shareStore.js`. `dids`, `uris`: the accounts and trackers a step names by their place (the last of each is `""`, for none). `sequences`: `stored`, localStorage before the steps (key to text: nothing, a text that is not JSON, texts the store wrote, with counts at and below zero, flags that are not `true`, and keys it does not know); `steps` of `do`: `bump` (`bumpAndShouldShare(did, uri, every)`, `every` as the 16 hex digits of the double's bits or left out; the answer is `count` and `fire`), `has` (`hasSharedBefore`; the answer is `is`), `mark` (`markSharedBefore`), `fired` (`hasFiredMilestone(did, uri, event)`; `is`), `latch` (`markMilestone`); `left`, localStorage after them. Left out: a stored text the JS throws on, and a count that is not a whole number (`ShareLedger.swift`'s header; `SharingStoreTests` holds the Swift's reading of those). | 02 §5.15: `SharingStoreTests` |
 | `js-store-leaf-spaces.json` | `state/spaceStore.js`, bundled with its private `writeCache` exported as well. `idle`: the state after `resetSpaces`. `rows`: for an account `did` and its cached text `stored` (left out for none: no text, texts that are not JSON, every kind of JSON value, caches the store writes, and ones with keys missing or falsy), `painted`: the state `initSpaces` leaves before its first `await` (the cache painted, the network not yet read); `uris`: `allSpaceUris()` then; `rewritten`: the text `writeCache` writes from that state; `forget`: whether the `resetSpaces` that followed was asked to forget the cache. The exporter stops unless the listener was called once for the paint, not at all for a second `initSpaces` of the same account, and once for the reset, the reset left `idle`, and the cache was kept or removed as asked. `rebinds`: two accounts (`first`, `second`) bound one after the other with no reset between, and the same four answers: what the second cache does not paint is still the first's. Left out: a cache whose `personal`, `groups` or `labelsBySpace` holds what a Swift value cannot (`SpaceStore.swift`; `SpaceStoreTests` holds the Swift's reading of those). | 02 §1.17, §2.23: `SpaceStoreTests` |
 
+## A tracker page's state, step by step (`js-page-state-*.json`)
+
+Written by `ios/Tools/trackerkit-data/tracker-page-state.mjs` for unit 2t of
+K2.9 (12 §1.4, §8.2, §8.4, §13): `Util/Games/GameMatchState.swift`,
+`CricketTurn.swift`, `Util/Trackers/PhotoViewerState.swift` and
+`Util/Time/ClockWords.swift`. The web's hooks and screen parts are bundled as
+they are (`hooks/useGameMatch.js`, `useCricketTurn.js`, `useTrackerClock.js`,
+`useArmedClock.js`, `game/GameFoot.jsx`, `game/Scorecard.jsx#CricketBoard`,
+`journal/PhotoViewer.jsx`), with a small React that re-renders on each state
+change and runs effects in order, and stand-ins for the store (a state the
+exporter sets; writes that record their arguments and answer as a step says,
+held open until released when it says so), the toasts (ids from 1), the
+account, a photo's URL, `src/ui` (components that render nothing; the
+exporter reads the props they were handed) and the CSS; everything under
+`src/utils` is the real module. Time is moved by hand and `Date.now` is
+pinned. Each file starts with awkward sequences (the spec's words, the
+web's own check where there is one), then draws from a seeded generator, so
+the files are stable. Left out on purpose: a Cricket key that names a member
+of `Object.prototype`, and a tracker name, opponent or result that is no
+string. An entry is `{ rkey, value }`, a game tracker `{ k, v }`, a toast
+`{ message, type, ttl, action }` (`action` is its button's label). Zone-free,
+in en-US.
+
+`tracker-page-state.mjs#build` writes as many rows as it is asked for from
+other seeds; a test reads those from the folder
+`TRACKERKIT_PAGE_STATE_FIXTURES` names (`Util/JSPageStateFixture.swift`).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-page-state-match.json` | `games`: nine game trackers (cricket, points against someone, solo, a count of rounds, manual results, low wins, unnamed). `end`: a match ended through `useGameMatch.end` (`g` the tracker, `done` the match as the store holds it once ended or null, `ok` the store's answer) and the toast it pushed or null. `rounds`: `deleteRound(before, index)` (`ok` the store's answer), the toast or null, and when there is one, `now`, the match when Undo is pressed (null: gone), and `ops`, the writes the Undo made in order. `foot`: a tracker's matches (`entries`) through `GameFoot`: `live`, the primary button's words, `Log a past one`'s label, the polite status and `EndSheet`'s description. `sequences`: `steps` of `do`: `start`, `add`, `end`, `discard` (`gone`: a match not in the store), `drop`, `undo` (the `toast`th toast's button, while it is up), `release` (the oldest held write), `advance` (`ms`), with `hold`; `after` each: the steps whose call answered and what, `busy`, the toast ids pushed and dismissed so far, the store calls made; and `toasts`, every toast pushed. `parts`: the same on a page whose three parts (`top`, `foot`, `sheet`) each call the hook: a step's `part` names the one that acts, and `reopen` closes the page and opens it again (a write still held runs on); `busy` is each open part's. | `GameMatchStateTests` |
+| `js-page-state-cricket.json` | `boards`: `CricketBoard` over a match (`opponent`, `rounds`), with `steps` of `do`: `bump` (a target's button), `throw` (`side`), `score` (the Score button; the store answers `answer`, and the match gains the round unless that is `{ ok: false }`), `clear`, `busy` (`on`), `match` (another, or the same, `rkey` with `rounds`); `after` each: the round written or null, the thrower, the throw choices' words, each target's label, the status line, whether Score is inert and whether Clear shows. `turns`: the hook alone over keys the board never offers (array indices, `007`, `4294967295`, `""`, two spellings of é): `pending` as `Object.entries` lists it, the count, the thrower and what a commit wrote. | `CricketTurnTests` |
+| `js-page-state-photo.json` | `PhotoViewer` inside `Journal.jsx`'s `viewer`: an entry's photos (`alts`, `states`: loaded, loading or failed) and `steps` of `do`: `open` (`index`), `close`, `prev`, `next` (the foot's buttons, Close with one photo), `key` (`ArrowLeft`, `ArrowRight`, `Enter`), `gone`, `back` (the entry leaves the page and returns), `fewer` (`count`); `after` each: whether the sheet is open, the viewer's index, the title, the foot (`first`/`last` inert, or `Close`), the picture's label (and the stand-in's words), the caption and the polite line. | `PhotoViewerStateTests` |
+| `js-page-state-clock.json` | `now`, and rows of `stopClockWithToast` (`startedAt`, `seconds` the clock ran, `name` of its tracker when `known`), `startClockWithToast` (`running`: `other`, `same` or `none`; `other`'s name, this tracker's `name`) and `useArmedClock`'s `stop`, each with the store's `ok` and the toast or null. `lastCategory`: `lastCategoryFor` over a time tracker's `categories` (left out, lists, strings, other values) and the store's entries for it (`{ rkey, value }`, a `choice` or none), and the `answer` (a string or null). | `ClockWordsTests` |
+
 ## The outbox and the journal, step by step (`js-store-outbox*.json`)
 
 Written by `ios/Tools/trackerkit-data/store-outbox.mjs` for unit 3i of K3.3
