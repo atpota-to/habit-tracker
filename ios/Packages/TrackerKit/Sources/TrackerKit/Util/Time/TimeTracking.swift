@@ -35,7 +35,7 @@ public struct CategoryWeek: Sendable, Hashable {
 }
 
 /// One of today's sessions as a row (`todaySessions`).
-public struct SessionRow: Sendable, Hashable {
+public struct TimeSessionRow: Sendable, Hashable {
     /// The rkey, else `<startedAt>-<index>` (`null-0` with no start).
     public var id: String
     public var rkey: String
@@ -233,13 +233,13 @@ public struct TimeTracking: Sendable {
 
     /// `todaySessions(entries, now)`: `now`'s day's sessions as rows, in the
     /// order they started.
-    public func todaySessions(_ e: [EntryRef], now: Date) -> [SessionRow] {
+    public func todaySessions(_ e: [EntryRef], now: Date) -> [TimeSessionRow] {
         analytics.sessionsForDay(e, dates.dayKey(now)).enumerated().map { i, x in
             let from = dates.hhmm(x.startedAt)
             let to = dates.hhmm(x.endedAt)
             let title = !from.isEmpty && !to.isEmpty ? "\(from) to \(to)" : (from.isEmpty ? "A session" : from)
             let parts = [x.category, x.note].compactMap { $0 }.filter { !$0.isEmpty }
-            return SessionRow(
+            return TimeSessionRow(
                 id: x.rkey.isEmpty ? "\(x.startedAt ?? "null")-\(i)" : x.rkey,
                 rkey: x.rkey, entry: x.entry, seconds: x.seconds, title: title,
                 subtitle: parts.isEmpty ? nil : parts.joined(separator: " · "),

@@ -350,7 +350,7 @@ import TrackerKit
     }
 
     /// Today's rows as one line each, `i` the row's entry's place.
-    private static func lines(_ rows: [SessionRow], _ entries: [EntryRef]) -> [String] {
+    private static func lines(_ rows: [TimeSessionRow], _ entries: [EntryRef]) -> [String] {
         rows.map { r in
             [String(entries.firstIndex(of: r.entry) ?? -1), r.id, r.rkey, F.text(r.seconds), r.title, r.subtitle ?? "-", r.value, r.label]
                 .joined(separator: "|")

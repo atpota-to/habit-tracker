@@ -3855,7 +3855,7 @@ swift-foundation on Linux).
 | `Model/Schemes.swift` | `constants/schemes.js` | `ColorSchemeDef`, `ColorSchemes` (ids = 01-model `PaletteScheme`) |
 | `Util/Pace.swift` | `pace.js` | `Pace`, `TargetPace`, `ProjectPaceResult` |
 | `Util/Time/ClockMemory.swift` | `clock.js` | `ClockMemory` (over 02-store `KeyValueStore`), `Clocks` |
-| `Util/Time/TimeTracking.swift` | `timeTracking.js` | `TimeTracking`, `CategoryWeek`, `SessionRow`, `ClockModel`, `CategoryChoice`, `ConflictChoice`, `RemovedCategory` |
+| `Util/Time/TimeTracking.swift` | `timeTracking.js` | `TimeTracking`, `CategoryWeek`, `TimeSessionRow`, `ClockModel`, `CategoryChoice`, `ConflictChoice`, `RemovedCategory` |
 | `Util/Time/TimeEntry.swift` | `timeEntry.js` | `TimeEntryForm`, `TimeEntrySeed`, `TypedSessionTimes` |
 | `Util/Dataset.swift` | `dataset.js` | `DatasetSchema`, `FieldDraftRow`, `FieldDraftRating`, `RollupDraftRow`, `FieldTypeInfo`, `FieldRatingOption`, `ParsedRollup`, `RowDraft`, `RowDraftValue`, `MissingField`, `HeadlineMeasure`, `WeeklyVolume`, `DatasetSession`, `TableLayout` |
 | `Util/Project/Project.swift` | `project.js` | `ResolvedMilestone`, `ProjectModel`, `ProjectProgress`, `ProjectSpan` |
@@ -4385,7 +4385,7 @@ public enum Clocks {
 
 // Util/Time/TimeTracking.swift
 public struct CategoryWeek: Sendable, Hashable { public var label: String; public var seconds: Double; public var display: String }
-public struct SessionRow: Sendable, Hashable { public var id: String; public var rkey: String; public var entry: EntryRef; public var seconds: Double; public var title: String; public var subtitle: String?; public var value: String; public var label: String }
+public struct TimeSessionRow: Sendable, Hashable { public var id: String; public var rkey: String; public var entry: EntryRef; public var seconds: Double; public var title: String; public var subtitle: String?; public var value: String; public var label: String }
 public struct ClockModel: Sendable, Hashable { public var uri: String; public var name: String; public var category: String?; public var categories: [String]; public var seconds: Int; public var since: String; public var mine: Bool; public var known: Bool }
 public struct CategoryChoice: Sendable, Hashable { public var value: String; public var label: String }
 public struct ConflictOption: Sendable, Hashable { public var value: String; public var title: String; public var description: String }   // value = the session rkey
@@ -4397,7 +4397,7 @@ public struct TimeTracking: Sendable {
     public static let noCategory = "No category"; public static let maxCategories = 64; public static let categoryMaxChars = 40
     public func weekEntries(_ e: [EntryRef], now: Date) -> [EntryRef]
     public func weekByCategory(_ e: [EntryRef], now: Date, running: RunningClock? = nil, trackerUri: String? = nil) -> [CategoryWeek]
-    public func todaySessions(_ e: [EntryRef], now: Date) -> [SessionRow]
+    public func todaySessions(_ e: [EntryRef], now: Date) -> [TimeSessionRow]
     public func clockModel(_ running: RunningClock?, trackers: [TrackerRef], trackerUri: String? = nil, now: Date) -> ClockModel?
     public static func stopWords(_ seconds: Double, name: String?) -> String
     public static func categoryChoices(_ categories: [String], current: String?) -> [CategoryChoice]
@@ -6397,3 +6397,4 @@ still rest on the benches, as the residual concerns above say.
 - 2026-11-24, §2.16.1 (unit 2h builder 1): "unreadable or non-object → `{}`" left out that a list is an object to JS: `["a","b"]` reads as `{"0":"a","1":"b"}` and a write spreads it so; and that `JSON.parse` refuses a byte order mark, which `TrackerJSON`'s reader skips. `ClockMemory` does both, with `js-time-clock.json`'s rows from Node.
 - 2026-11-24, §2.16.2 and §2.16.3 (unit 2h builder 1): recorded the narrowings of the port where the JS holds what the Swift types cannot: `clockModel`'s `categories` keeps a list's strings and `name` is the text of any truthy value; `seedFor` seeds a stored start that is no date as `now` (the JS seeds NaN minutes) and holds a length past an `Int` of minutes to `Int`'s range.
 - 2026-11-24, §3.11 (unit 2h2 landing, after K2.10b): the two units rewrote the paragraph above the `CheckinFlow` block two ways, and neither text described the merged code. It now says both: `queueFor` and `progressFor` take `healthDevice` (K2.10b), `sequenceFor` and `resolveOccurrence` take their own trailing `healthDevice` (2h2), and `FlowContext` carries no Health state. `CheckinFlow` now hands `healthDevice` to `queueFor` and no longer filters the queue's answer through `logsItself` (2h2's interim step, written in its bullet above), since the queue does it.
+- 2026-11-24, §3.1 and §3.8 TimeTracking block (unit 2h builder 2): `todaySessions` answers `[TimeSessionRow]`, was `[SessionRow]`. Unit 2h2 landed a public `SessionRow` in `CheckinFlow.swift` (the rows of `sessionRows`, §3.11), and two public types of one name in one module do not compile; the time page's row is the one renamed, since 2h2's is on the work branch.
