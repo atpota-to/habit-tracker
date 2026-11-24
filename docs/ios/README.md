@@ -512,7 +512,7 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   and the rest, at 00 §4.1's paths with 00 §4.6's
   suites. The store-backed models (`LevelingModel`, `Store/Social/*`) come
   after K3.5.
-- [ ] **K2.10** The Health opt-in core (25 §2, §9.4, §9.6; 20 §4, §9, §11):
+- [x] **K2.10** The Health opt-in core (25 §2, §9.4, §9.6; 20 §4, §9, §11):
   `HealthPolicy`, `HealthConsent`, `HealthGate`, `HealthAccess`,
   `HealthLinkFlow`, `HealthJoinConsent`, `HealthReview`, `HealthWords`, with
   25 §9.6's vectors (P1–P20, S1–S8, R1–R5, T1–T9, F1–F12, W1–W13, D1–D6,
@@ -521,6 +521,7 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   `HealthMapping` (20 §9's table as data), `HealthSyncID`, `Intervals`,
   `MoodMapping`, `HealthDayValue`, and `Model/Defs/HealthLink.swift`. Built
   as K2.10a and K2.10b, below; it does not wait for K2.9.
+  Done 2026-11-24 on Linux: built as units K2.10a and K2.10b, below.
 
 **The order K2.1 to K2.8 are built in.** The items above group the work by
 subject; the specs' own port orders (04 §4, 05 §4.2, 06 §4) cut across
@@ -1491,6 +1492,24 @@ Things the research could not confirm without Xcode. Each spec's
     goal engine reads every entry on each call. A tracker Apple Health
     fills in is listed in its check-in's group but not counted as still
     to ask (C-8).
+  - **K2.10b** (K2.10). The Apple Health words and flows: `HealthWords`,
+    `HealthLinkFlow`, `HealthJoinConsent` and `HealthReview`, which
+    completes K2.10. The three reviews found one blocker and nine major
+    issues, several of them the same issue seen twice. At a copy step
+    that takes over from another device, Keep on this iPhone turned
+    copying off for every device and could delete that device's copied
+    entries; it now keeps the record's choice and leaves copying held
+    here. A change that stopped saving and copying at once showed only
+    the stop-saving step; it now has its own step, whose words are the
+    builder's (25 §4.3 asks for the parts that apply but gives no
+    combined title), so they want the owner's eye. The Join box named
+    today for a challenge already under way, though the consent copies
+    from its first day; with copying switched off it still offered the
+    consent; and joining from a device where copying is held would have
+    moved the other device's start. Each is fixed with a test. The
+    blocker: the check-in queue now takes this device's Health state, so
+    2k's board groups were changed to pass it, and 2h2's check-in flow
+    must do the same when it lands.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its
