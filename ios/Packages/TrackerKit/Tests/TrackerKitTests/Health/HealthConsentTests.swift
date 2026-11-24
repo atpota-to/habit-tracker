@@ -1524,8 +1524,9 @@ extension HealthGateTests {
 /// version.
 ///
 /// Environment (25 §9.6): `JSCalendar(timeZone: Europe/London)`, `en_US`.
-/// A day in words is compared loosely (W6: ICU versions differ in
-/// punctuation).
+/// A short day in words (`.dayMonthShort`) is compared loosely (W6: ICU
+/// versions differ in punctuation). A long one (`.dayMonthLong`, `en_US`
+/// `MMMM d`, W11) has no punctuation to differ in, so it is compared exactly.
 @Suite struct HealthWordsTests {
     static let dates = DateWords(locale: JSCoreFixture.enUS, cal: JSCoreFixture.london)
     static let phone = HealthWords.Context(device: .iPhone, dates: dates, spaces: true)
@@ -1615,7 +1616,7 @@ extension HealthGateTests {
             == " Its figures from Apple Health stay on this iPhone, so they count only once you copy them in.")
         let box = HealthWords.joinCheckbox(steps, tracker: "Steps", from: "2026-11-01", isGroup: false, Self.phone)
         #expect(box.title == "Copy my steps into Steps")
-        #expect(loose(box.description) == loose("Each day’s steps from November 1 becomes public data, like an unlisted link."))
+        #expect(box.description == "Each day’s steps from November 1 becomes public data, like an unlisted link.")
         #expect(HealthWords.joinBlocker(steps, tracker: "Steps") == "Tick “Copy my steps” to count Steps, or pick a new tracker.")
     }
 
@@ -1998,7 +1999,7 @@ extension HealthGateTests {
     @Test func joinSheetsWords() throws {
         let steps = try p("steps")
         let group = HealthWords.joinCheckbox(steps, tracker: "Steps", from: "2026-11-01", isGroup: true, Self.phone)
-        #expect(loose(group.description) == loose("Each day’s steps from November 1 goes into the group’s space."))
+        #expect(group.description == "Each day’s steps from November 1 goes into the group’s space.")
         #expect(HealthWords.joinElsewhere == "It fills in from Apple Health on another device. Join from there, or pick a new tracker.")
         #expect(HealthWords.joinNeedsAccess(tracker: "Steps", Self.phone)
             == "Apple Health needs to ask this iPhone again. Do that in Steps’s settings, or pick a new tracker.")
@@ -2006,7 +2007,7 @@ extension HealthGateTests {
         // An event preset reads `Each workout` where the others read `Each day’s steps`.
         let workouts = HealthWords.joinCheckbox(try p("workouts"), tracker: "Gym", from: "2026-11-01", isGroup: false, Self.phone)
         #expect(workouts.title == "Copy my workouts into Gym")
-        #expect(loose(workouts.description) == loose("Each workout from November 1 becomes public data, like an unlisted link."))
+        #expect(workouts.description == "Each workout from November 1 becomes public data, like an unlisted link.")
     }
 
     // MARK: §3.6 and §3.7
@@ -3106,8 +3107,7 @@ extension HealthGateTests {
         let card = card(state, preset: try steps())
         #expect(card.descriptionSuffix == " Its figures from Apple Health stay on this iPhone, so they count only once you copy them in.")
         #expect(card.checkbox?.label == "Copy my steps into Steps")
-        #expect(JSCoreFixture.loose(card.checkbox?.description ?? "")
-            == JSCoreFixture.loose("Each day’s steps from November 1 becomes public data, like an unlisted link."))
+        #expect(card.checkbox?.description == "Each day’s steps from November 1 becomes public data, like an unlisted link.")
         #expect(card.blocker == "Tick “Copy my steps” to count Steps, or pick a new tracker.")
         #expect(card.disabledReason == nil)
     }
@@ -3115,13 +3115,12 @@ extension HealthGateTests {
     @Test func aGroupsChallengeAndOneUnderWay() throws {
         let state = Self.deviceOnly.state()
         let group = card(state, preset: try steps(), group: true)
-        #expect(JSCoreFixture.loose(group.checkbox?.description ?? "")
-            == JSCoreFixture.loose("Each day’s steps from November 1 goes into the group’s space."))
+        #expect(group.checkbox?.description == "Each day’s steps from November 1 goes into the group’s space.")
         // Begun already: from its first day, which the consent copies as
         // history (`pastFrom`), so the box names the first day it makes
         // public. With no first day, or one that is no day: from today.
-        #expect(JSCoreFixture.loose(card(state, preset: try steps(), start: "2026-10-01").checkbox?.description ?? "")
-            == JSCoreFixture.loose("Each day’s steps from October 1 becomes public data, like an unlisted link."))
+        #expect(card(state, preset: try steps(), start: "2026-10-01").checkbox?.description
+            == "Each day’s steps from October 1 becomes public data, like an unlisted link.")
         for start in [nil, "soon"] {
             #expect(card(state, preset: try steps(), start: start).checkbox?.description.contains("October 20") == true, "\(start ?? "nil")")
         }
