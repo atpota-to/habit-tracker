@@ -82,9 +82,17 @@ final class FakeRepoAgent: RepoAgent {
 
     private struct Failure {
         var nsid: String
+        /// nil: a call of any collection.
+        var collection: String?
         var error: any Error
         /// nil: every call, until `heal`.
         var left: Int?
+
+        func matches(_ call: Call) -> Bool {
+            guard call.nsid == nsid else { return false }
+            guard let collection else { return true }
+            return (call.params["collection"] ?? call.input?["collection"]?.stringValue) == collection
+        }
     }
 
     private struct State {
@@ -167,13 +175,16 @@ final class FakeRepoAgent: RepoAgent {
     // MARK: The script
 
     /// The next `times` calls of `nsid` throw `error` and change nothing.
-    func failNext(_ nsid: String, with error: any Error, times: Int = 1) {
-        state.withLock { $0.failures.append(Failure(nsid: nsid, error: error, left: times)) }
+    /// With `collection`, only the calls that name that collection: one
+    /// substrate's read among six made at once.
+    func failNext(_ nsid: String, collection: String? = nil, with error: any Error, times: Int = 1) {
+        state.withLock { $0.failures.append(Failure(nsid: nsid, collection: collection, error: error, left: times)) }
     }
 
-    /// Every call of `nsid` throws `error`, until `heal`.
-    func fail(_ nsid: String, with error: any Error) {
-        state.withLock { $0.failures.append(Failure(nsid: nsid, error: error, left: nil)) }
+    /// Every call of `nsid` (of `collection`, when it names one) throws
+    /// `error`, until `heal`.
+    func fail(_ nsid: String, collection: String? = nil, with error: any Error) {
+        state.withLock { $0.failures.append(Failure(nsid: nsid, collection: collection, error: error, left: nil)) }
     }
 
     /// Takes back every failure scripted for `nsid` (nil: for every method).
@@ -247,7 +258,7 @@ final class FakeRepoAgent: RepoAgent {
         }
         await gate?.wait()
         return try state.withLock { held in
-            if let place = held.failures.firstIndex(where: { $0.nsid == call.nsid }) {
+            if let place = held.failures.firstIndex(where: { $0.matches(call) }) {
                 let error = held.failures[place].error
                 if let left = held.failures[place].left {
                     if left <= 1 { held.failures.remove(at: place) } else { held.failures[place].left = left - 1 }

@@ -90,6 +90,7 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/goals.mjs` | `js-goals-*.json`: what the web's `goals.js`, `goalText.js`, `goalForm.js` and `pace.js` answer: `deriveGoalStatus` over a table of trackers and lists of entries (every goal type, aggregation, cadence and substrate, each read at a pinned moment) and `pace.js`, both in three time zones; the goal words in `en_US`, and those that word a date or group a number in `en_GB`; the goal form whole; and all four over two whole accounts |
 | `trackerkit-data/checkin.mjs` | `js-checkin-*.json`: what the web's `checkin.js` and `checkinFlowMerge.js` answer: the model's helpers, the slots, states, catch-up, hero and start of drawn check-ins, devices, records and moments, the streak, the queue and the occurrence merge; the states and streaks again in America/Santiago, where midnight is skipped and repeated |
 | `trackerkit-data/readers.mjs` | `js-readers-*.json`: what the web's `spec.js`, `oneTap.js`, `agentInstructions.js`, `connectionForm.js` and `charts.js` answer (the readers of 05 §4.2 step 3, unit 2i): spec text written from records and read back from texts drawn with every key, case and kind of whitespace, one-tap actions at pinned moments, and the agent document's lengths, SHA-256, lists and table rows; the connection form's every export over drawn collections, samples, connections, drafts and previews; and the chart models over drawn trackers, entries, widgets and moments |
+| `trackerkit-data/boards.mjs` | `js-boards-*.json`: what the web's `boardGroups.js` and `dashboard.js` answer (the boards of 05 §4.2 step 5, unit 2k): the Trackers list's groups by check-in over drawn check-ins, occurrences, device settings, entries and moments, and by folder over drawn folders, with search, the count and the folder sheet; the Board Select, a board's charts, Arrange's moves, which trackers can be charted, the chart sheet's choices and drafts, how often a goal was met, the goal lines, the calendar's columns, and a chart as a tile over drawn widgets, trackers, entries and moments and the preview account's boards |
 | `trackerkit-data/leveling-dataset.mjs` | `js-leveling-*.json`, `js-dataset-*.json`, `js-journal-*.json`: what the web's `leveling.js`, `levelText.js`, `dataset.js` and `journal.js` answer: the XP table, the level curve, the badges and `deriveLeveling` over drawn accounts and two whole ones; a dataset's schema as it is edited and stored, its rows as they are typed, printed and summed, and a week's volume in two time zones; a journal's order, days, names, photos and composer, the days in three time zones and two locales; the level words also in `de_DE`, and what a dataset prints in `en_GB` |
 | `trackerkit-data/games.mjs` | `js-games-*.json`: what the web's `cricket.js`, `game.js`, `gameScorecard.js` and `constants/gamePresets.js` answer: Cricket matches played turn by turn through legal and illegal throws; game trackers of every format, entry mode, result mode and scoring rule with matches played round by round, the record and head to head; the round form typed in and read back; `restoreRoundOps`; the game templates and `toDraftRoundFields`; and what of it prints a number again in `de_DE` |
 | `trackerkit-data/projects.mjs` | `js-projects-*.json`: what the web's `project.js`, `completions.js` and the two number voices of `readings.js` (`fmtReal`, `fmtShort`) answer: drawn projects' steps resolved against a pool of linked trackers (some left out, some not loaded), their order, progress, notes, warnings and span; raw step lists ordered; accounts whose entries change step by step, with each snapshot and the completions between; and the number voices in `en_US` and again in `de_DE` |
@@ -102,6 +103,8 @@ of them, for a Swift test to assert against. Add a line for it to
 | `trackerkit-data/bff.mjs` | `js-bff-client.json`: `oauth-client-backend.js#BackendOAuthClient` run step by step over a fake window, storage, navigator and fetch: each call's requests, answer, state, saved keys and reported statuses (03 §5.1, §5.2), and the login address as `signIn()` writes one |
 | `trackerkit-data/identity.mjs` | `js-identity.json`: `utils/appViewService.js`, `plcDirectoryService.js` and `didResolver.js` over a fake localStorage and fetch: the hosts read and written, the addresses they build, `extractPdsEndpoint` of whole and broken DID documents, getProfiles' query, and each resolver call's requests, answer or error (with `trackerPage.js#remoteReadFailure` of it), the handle cache across calls (03 §5.1, §5.13) |
 | `trackerkit-data/postgrest.mjs` | `js-postgrest.json`: the installed `@supabase/supabase-js` and `postgrest-js`, made as `services/supabase.js` makes the client and handed a fake fetch: the address and headers of every query `src/services/` makes and of drawn ones, and each read's requests, waits between retries and answer (03 §2.6, §5.4) |
+| `trackerkit-data/services-repo.mjs` | `js-services-repo.json`: `services/trackerService.js` over an agent that answers from a script, with the clock pinned: each loader's calls and answer over odd pages, loadAllTrackers with failing substrates and onError, the six singletons over each kind of answer and failure, the writers' calls and answers, and runs of mutateProject and toggleMilestone started at once (03 §2.8.1, §5.5) |
+| `trackerkit-data/services-post.mjs` | `js-services-post-connection.json`, `js-services-post.json`: `services/connectionService.js` and `services/postService.js` over an agent that answers from a script and a `fetch` that answers from the row, with the clock pinned: listForeignRecords over odd pages and its page cap, listRepoCollections, previewConnection's count and days, fetchSampleFields with its key order kept; and sendComposedPost and createBskyPost, each post's OG image fetch, upload and put (03 §2.8.3, §2.8.4, §5.7, §5.8) |
 
 `core.mjs` reads `src/` less than the others do: most of its answers come from
 the engine (`Math.round`, `toFixed`, `Date`, `localeCompare`,
@@ -234,6 +237,16 @@ unit of `goalMeasure` are read beside the goal words, since `GoalText` ports
 them (04 §2.10.5). It exports its `builders`, each taking a `scale`, for a
 comparison too large to commit (`Fixtures/README.md`); the en-GB words are
 built with `LC_ALL=en_GB.UTF-8`.
+
+`boards.mjs` stops when `boardGroups.js` or `dashboard.js` exports a name it
+does not read, and on a case the JS throws on. It never reads the clock:
+every moment is passed in, and `draftFields`, whose JS asks `hasGoalLine` at
+`new Date()`, runs with the clock pinned. It draws no `health` link (the web
+knows none, and the port reads one on purpose, 00 C-8) and no entry whose
+`date` is not a day key. It exports `build(name, { load, fail, atClock,
+times, seed })` for a comparison too large to commit
+(`JSBoardsFixture.swift` says how the suites read one); run it with
+`TZ=Europe/London`.
 
 `checkin.mjs` stops when `checkin.js` or `checkinFlowMerge.js` exports a
 name it does not read, and on a timestamp only V8's older parser reads
@@ -437,6 +450,32 @@ exports `build(name, { fail, times, seed })` for a comparison too large to
 commit (both suites read one from the folder
 `TRACKERKIT_POSTGREST_FIXTURES` names). It needs the root's `npm install`
 and nothing else; run the tool after a change to either package.
+
+`services-repo.mjs` imports `trackerService.js` as it is and hands each
+call an agent of the shape `oauth-client-backend.js#_buildAgent` gives
+one, answering from a script by method and collection, so the six reads
+`loadAllTrackers` makes at once take the same answers whichever way they
+interleave. The module stops if an answer is left unused or a call has
+none. A TID a writer draws is written as a name of its own: the clock goes
+on from every TID the process drew before. It exports
+`build({ load, atClock, fail, times, seed })` for a comparison too large to
+commit (`TrackerServiceTests` reads one from the folder
+`TRACKERKIT_SERVICES_REPO_FIXTURES` names). Run the tool after a change to
+`trackerService.js`, `tid.js` or `spaceUri.js`.
+
+`services-post.mjs` does the same for `connectionService.js` and
+`postService.js`, with the same rule for unused answers, except where a
+call's coming or not is what a row tests (where a listing stops, whether a
+post reaches its upload and its put): what no call took is taken out of the
+row's script. A post's card image is fetched from a `fetch` the row
+answers, and its five-second race runs with a `setTimeout` that fires at
+once for a `slow` image (whose fetch never answers) and never for any
+other, so no row waits five seconds. It exports
+`build({ load, atClock, fail, times, seed })` (`ConnectionServiceTests` and
+`PostServiceTests` read the two files from the folder
+`TRACKERKIT_SERVICES_POST_FIXTURES` names). Run the tool after a change to
+`connectionService.js`, `postService.js`, `connection.js`, `richtext.js`
+or `tid.js`.
 
 `design-pure.mjs` reads a primitive where its answer comes out. A primitive
 keeps its maths and its words inside the component, so the module bundles

@@ -1008,6 +1008,67 @@ as many queries and reads from seeds moved on by `seed` and writes nothing;
 a script outside the repository writes its answer as `js-postgrest.json`
 into a scratch folder.
 
+## The repo-side services: loads, singletons, writes, the project chain (`js-services-repo.json`)
+
+Written by `ios/Tools/trackerkit-data/services-repo.mjs` for
+`Services/TrackerService.swift` and `ProjectWriteChain.swift` (03 §2.8.1,
+§5.5, unit 3d): `services/trackerService.js` itself over an agent that
+answers from a script and keeps every call it is made, with the clock
+pinned. The record shapes its writers build are `js-model-builders.json`'s;
+this is what is around them: the calls, the paging, odd answers, which
+failures read as "no record", and the order the project chain runs its
+writes in. Lists first (03 §5.5's two pages, 01 §6.15's cases), then draws
+from a seeded generator. A TID a writer drew is written as a name of its
+own (`tid001`), which the test hands out in its place: a TID is the clock
+and a random clock id. Left out, and the exporter stops if one slips in:
+what the port reads as `AtprotoOutputs.swift` says where the JS throws or
+hands on a value no host sends (a listed row with no `uri`, a cursor that
+is not text, a getRecord value that is text or a list, a tracker URI that
+names a key every JS object has).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-services-repo.json` | `did`, `now`. A `script` maps `"<nsid> <collection>"` to the answers that pair gives in turn (`{ data }`, no `data` where the proxy sent none, or `{ error: { status, code, message } }`); a call is `{ nsid, params }`, the object the service handed the agent; a record is `{ uri, rkey, cid, substrate, space, value }` as the port holds it (`cid` only when it is text and not empty, `value` `{}` where there is none or one that is no object); `throws` is the error's `status`, `code` and `message`, or `{ type: true }` where the JS throws a TypeError reading the answer. `lists`: `loader` (`substrate`, `trackerUri` where it takes one), `script`, `calls`, and `result` (a list, or loadEntriesByTracker's lists by tracker) or `throws`. `all`: loadAllTrackers, `script`, `held` (null: no onError; else its answer by substrate), `calls`, `errored` (each onError call), `result`. `singletons`: `loader`, `script`, `calls`, `result` (null, `{ rkey, uri, cid, value }` with no `uri` where the JS has none, or loadBskyProfileRecord's value) or `throws`. `writes`: `call`, `args` (`fields` and `removed` for an update), `script`, `tids`, `calls`, `result` or `throws`. `projects`: `runs` (`rkey`, `space`, and `mutator` (a name: `none`, `returnNull`, `rename`, `tickAll`, `replace`, `oddSteps`, `dropSteps`, `stamp`) or `toggle`, a milestone id), started in one tick, `script`, `calls` in order, `results` (one per run). | `TrackerServiceTests` (`TrackerServiceTests+Differential.swift`) |
+
+**A larger run.** The suite reads the file from the folder
+`TRACKERKIT_SERVICES_REPO_FIXTURES` names, when it is set.
+`services-repo.mjs` exports `build({ load, atClock, fail, times, seed })`
+for it, which draws `times` as many loads, six-substrate reads and project
+chains from seeds moved on by `seed` and writes nothing; a script outside
+the repository writes its answer as `js-services-repo.json` into a scratch
+folder.
+
+## Foreign records and Bluesky posts (`js-services-post-*.json`)
+
+Written by `ios/Tools/trackerkit-data/services-post.mjs` for
+`Services/ConnectionService.swift` and `PostService.swift` (03 §2.8.3,
+§2.8.4, §5.7, §5.8, unit 3d): `services/connectionService.js` and
+`services/postService.js` themselves, over an agent that answers from a
+script and keeps every call it is made, and, for a post's card image, a
+`fetch` that answers from the row, with the clock pinned. Lists first
+(03 §5.7's page cap and sort, 03 §5.8's posts and scripts/check-sharing.mjs's
+challenge invite), then draws from a seeded generator. Each file keeps the
+key order the JS had: the sample's keys are part of the answer, and the
+suites read the files with `OrderedJSON.parse`. Left out, and the exporter
+stops if one slips in: a cursor or a collection that is not text, an image
+type with spaces at either end, a sample preview cut inside a surrogate
+pair (05 §2.0.1), and two keys of one object that are one Swift string
+(`é` composed and decomposed, which `JSONDecoder` refuses and
+`JSONValueTests` reads every committed file with; `ConnectionServiceTests`
+builds that case in memory).
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-services-post-connection.json` | `did`. A `script` maps `"<nsid> <collection>"` to the answers that pair gives in turn (`{ data }` or `{ error: { status, code, message } }`); a call is `{ nsid, params }`; `throws` is the error's `status`, `code` and `message`, or `{ type: true }` where the JS throws a TypeError reading a page. `lists`: listForeignRecords, `collection` and `maxPages` (absent: undefined, the default), `script`, `calls`, `result` (`{ records, capped }`, a record the JS read as undefined written `null`) or `throws`. `collections`: listRepoCollections, `script`, `calls`, `result` (a list or `null`). `previews`: previewConnection, `connection` (absent: undefined), `scale`, `script`, `calls`, `result` (`{ records, entries: [{ date, value }], capped }`) or `throws`. `samples`: fetchSampleFields, `collection`, `script`, `calls`, `result` (`{ sample, fields: [{ path, preview, array? }], count? }`). | `ConnectionServiceTests` |
+| `js-services-post.json` | `did`, `now`. `posts`: sendComposedPost, `did` (absent: the file's), `args` (`message`, `mentions`, `embed`, `ogImageUrl`, `langs`), `image` (what fetching the OG image answers: `{ status, type, size }`, `{ throws: true }`, or `{ slow: true }`, no answer within the five seconds; absent: nothing was fetched), `script` (only the answers the calls took), `tids` (the TIDs drawn, by name), `fetched`, `calls` (an upload is `{ nsid: "uploadBlob", size, encoding }`), `result` (`{ uri, cid, rkey }`) or `throws`. `creates`: createBskyPost, `did`, `args` (`text`, `facets`, `embed`, `langs`), `script`, `tids`, `calls`, `result` or `throws`. | `PostServiceTests` |
+
+**A larger run.** The suites read both files from the folder
+`TRACKERKIT_SERVICES_POST_FIXTURES` names, when it is set.
+`services-post.mjs` exports `build({ load, atClock, fail, times, seed })`
+for it, which draws `times` as many reads and posts from seeds moved on by
+`seed` and writes nothing; a script outside the repository writes its
+`connection` and `post` as the two files into a scratch folder.
+
 ## The small stores, step by step (`js-store-leaf-*.json`)
 
 Written by `ios/Tools/trackerkit-data/store-leaf.mjs` for the leaf stores of
@@ -1159,6 +1220,35 @@ from a scratch folder when `TRACKERKIT_READERS_FIXTURES` names one.
 | `js-readers-connectionform-preview.json` | `connectionForm.js` in Europe/London, en-US. `facts`: `previewFacts(res, { scale, connectedAt, now })` over `deriveEntries` of drawn records at the six moments. `words`: `previewWords(facts, { connection, unit, connectedAt, backfilledAt, changed, counted })` and `last7Label` with and without a connection, over drawn facts. `none`: the three with nothing. Then `connectOffer`, `keptDays`, `shapeScale`, `sourceLocked` and `checkinStopWords` (names ending in `check-in`, `checkin`, any case, after JS whitespace of every kind). | `ConnectionFormTests` |
 | `js-readers-charts.json` | `charts.js` in Europe/London, en-US: the constants (the word maps as `Object.entries`, in order), `splitWord`, `TYPE_WORDS`, `rangeWord`, `emptyDayValue`, `cellTint`, `capBars`, `widgetConfig`, `sourceOf`, `goalLineOf` of handmade statuses, `chartableTrackers` of the widget pool's trackers and `datasetSources` of its datasets; `projections`, `stats` and `goals`: `projectSeries`, `computeStat` (every stat, a duration format for time, with and without a streak series) and `goalLineOf(deriveGoalStatus(...))` over the first 80 widgets' trackers and configs (by `i` in `js-readers-chart-widgets.json`); `formats`: `readings.js#fmtReal`, `formatNum` and `formatDurationPadded` of seconds and of minutes, for `ChartFormat`. | `ChartModelsTests` |
 | `js-readers-chart-widgets.json` | `charts.js#widgetModel(widget, tracker, entries, now)` in Europe/London, en-US. `pool`: 60 drawn trackers of every substrate (the first is none: a deleted tracker) with entries about one of the six moments. `widgets`: 300 drawn widgets, each naming a tracker of the pool by its place (`t`), with every type, range, period, reduction, stat, goal line, dataset basis and field key, an unknown one of each included, at one of the moments. The model's `fmt` and a split's `format` are written `number` or `duration`, a headline's value as text, and the body short: a calendar's first and last keys, the weekday of the first, the index of today, how many cells are future and its `[index, value]` cells with a value; bars' and days' first key, values and the indexes of empty ones. | `ChartModelsTests` |
+
+## The boards of 05: the Trackers list's groups and the custom boards (`js-boards-*.json`)
+
+Written by `ios/Tools/trackerkit-data/boards.mjs` for 05 §4.2 step 5's
+first half, which unit 2k builds: `BoardGroups` (in
+`Util/Trackers/BoardGroups.swift`) and `Util/Boards/Dashboard.swift`. Each
+row is an input and what the web's own `boardGroups.js` or `dashboard.js`
+made of it, and a Swift suite runs every row. The inputs are draws from a
+seeded generator, so the files are stable; 05 §5.9's and §5.10's vectors
+are ported by hand in the suites (over `preview-utc-2026-10-18T2020.json`
+and, for the bench that reads the real clock, a pinned Sunday). A record in
+a row is as the JS holds one, `{ substrate, uri, rkey?, space?, value }`
+(an empty `uri` is the JS's "no uri"), a tracker in an answer is its place
+in the file's pool, a moment is an ISO instant, a key the JS left
+`undefined` is left out, and -0 is written 0. Nothing drawn is something no
+writer makes: a check-in's records are its own occurrences, an entry's
+`date` is a day key, and no tracker carries a `health` link (the web knows
+none; the port's reading of one, 00 C-8, is checked by hand). The suites
+read them through `Util/Boards/JSBoardsFixture.swift`, which reads a larger
+run of the same exporter from a scratch folder when
+`TRACKERKIT_BOARDS_FIXTURES` names one.
+
+| File | What it holds | Read by |
+|---|---|---|
+| `js-boards-groups.json` | `boardGroups.js` in Europe/London. `pool`: sixteen trackers of every substrate (a connected one, an archived one, one in a space, a URI that is not ASCII, one with no URI, two sharing a URI). `checkins`: 90 drawn cases of `checkinGroups`: the trackers (`ts`, places in the pool), the check-ins as the singleton's value, the bare array or null (`shape`), with every schedule kind (an unknown one too), counts in every spelling, ids that are no id, URIs listed twice or gone, paused ones and an account-wide pause; their own occurrences on the days about `now` (answered, skipped, finished or not); this device's times and windows (`device`), Later (`later`) and entries logged today or yesterday (`entries`), at seven moments (a Sunday evening, a Monday just after midnight, both of 2026's clock changes, a morning, a month's last minute); each group with its trackers as places. `picks`: `folderPickList`. `saves`: `folderMembersToSave(...args)` over short strings (blanks, repeats, two spellings of é). `moves`: `moveMember(list, uri, dir)` with steps of 0, 1 and 2. `counted`: `countTrackers` of none, of two groups sharing a tracker, and of one tracker with no URI twice. | `BoardGroupsTests` |
+| `js-boards-folders.json` | `folderGroups(pool at ts, folders)` (`board`) and with `{ withEmpty: true }` (`list`) over 70 drawn folder lists of the same pool (descriptors with a `space`, space-form URIs, a folder with no URI, no name, no members, members that are challenges, gone or listed twice), `countTrackers` of each, and `filterGroups` of each for five queries as `[key, places]`. | `BoardGroupsTests` |
+| `js-boards-dashboards.json` | `dashboard.js` in Europe/London, en-US. `constants`: the limits, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS` and `chartKinds(current)`; `emptyName`: `boardName(null)`. `boards`: 40 drawn board lists (titles blank, padded, in other cases, the default board's, two spellings of é; created at the same moment or not at all; archived), each with `liveBoards` (places), `boardOptions`, `boardName`, `boardForKey` of every key and `boardNameError` of every name of `names` (200 and 201 characters and code points) for each self. `charts`: `boardCharts` over drawn widgets of this board, another and none, a list naming gone and repeated charts. `words`: `deleteBoardWords`. `moves`: `moveChart` and `placeChart`. `spans`: `phoneSpans`. `geometry`: `lineGoalTop`, `barGoalTop` over grids, and `heatmapColumns` of drawn cells. | `DashboardTests` |
+| `js-boards-rates.json` | `dashboard.js` in Europe/London, en-US, over 70 drawn trackers of every substrate with every kind of goal (streaks of each cadence, reaches latest, summed, averaged, narrowed to a period or not, limits, ranges, a type that is none, `{}`), in a space or not, archived or not. `sheet`: `chartPickList` and `archivedChartable`; their answers for no tracker; and for each tracker `chartRefusal` on four boards, `ratePeriod`, `statOptions`, `defaultDraft`, `sourceOptions` and `leadStat` for eight types and eight configs (a row a type, the stats space-separated). `rates`: `goalRate`, `rateFigure` and `hasGoalLine` over drawn entries at the moments. `drafts`: `draftFromWidget` of a drawn widget (unknown types, periods, reductions and stats among them), an edit of it, `draftFields` of both with the clock pinned at `now`, and `saved`: the drawn widget's record with each spread over it as `trackerStore.updateWidget` spreads it (a blank title takes the stored one off). | `DashboardTests` |
+| `js-boards-tiles.json` | `dashboard.js#widgetTile(widget, tracker, entries, now)` in Europe/London, en-US, with the clock pinned at `now`. `pool`: 60 drawn trackers (the first is none: a deleted tracker). `tiles`: 200 drawn widgets of every type, range, period, reduction, stat, goal line, dataset basis and field key (an unknown one of each included), each naming a tracker of the pool by its place (`t`), with drawn entries about `now`. A calendar's chart is written short: its column sizes, first and last keys, every cell's step, today's place, how many days are to come and the `[place, value]` of its days with a value. `preview`: `widgetTile` of every widget of `preview-london-2026-10-18T2020.json`'s `dashboards` variant (check-sharing's), at its moment, by the widget's URI. | `DashboardTests` |
 
 ## The store's pure load and leak logic (`js-store-pure-*.json`)
 

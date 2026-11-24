@@ -443,10 +443,11 @@ Note the Stripe and App Store routes are NOT rewritten: the client calls `${BACK
    before `'+'`, `'_'` before `'.'`, `"a"` before `"A"`, `"subjectid"` before
    `"subjectURI"`), so a foreign timestamp `…00.000Z` vs `…00+00:00` may
    diverge (tolerated), and any sort of USER/foreign strings (the
-   `fetchSampleFields` dot-paths, §2.8.3) must use
-   `a.compare(b, locale: Locale(identifier: "en")) == .orderedAscending`, which
-   matched node's `localeCompare` on all seven probe pairs tried (case,
-   `_` vs `.`, `$`, digits; swiftc 6.4.1 on Linux).
+   `fetchSampleFields` dot-paths, §2.8.3) must use `jsLocaleCompare(a, b) < 0`
+   (00 §3.10), whose order Foundation's
+   `a.compare(b, locale: Locale(identifier: "en")) == .orderedAscending` also
+   matched on all seven probe pairs tried (case, `_` vs `.`, `$`, digits;
+   swiftc 6.4.1 on Linux).
 
 ### 2.2 The BFF session lifecycle (state machine)
 
@@ -1475,8 +1476,8 @@ occurrence. They differ by one letter: always use the keys.)
   one truthy; Map insertion order is irrelevant because of the sort); sorted
   by `path` with `localeCompare`, which is NOT ordinal even for ASCII
   dot-paths (case-insensitive primary level: `subjectid` < `subjectURI`;
-  `track_id` < `track.id`): sort with `a.path.compare(b.path, locale: Locale(identifier: "en")) == .orderedAscending`
-  (§2.1.9); `{ sample: records[0] || null, fields, count: records.length }`.
+  `track_id` < `track.id`): sort with `jsLocaleCompare(a.path, b.path) < 0`
+  (00 §3.10; §2.1.9); `{ sample: records[0] || null, fields, count: records.length }`.
 
 #### 2.8.4 `postService`
 
@@ -2478,54 +2479,49 @@ public actor IdentityResolver {                  // didResolver.js
 All are `Sendable` structs (no mutable state) except where an actor is named.
 
 ```swift
-// TrackerCollections.swift
-public enum TrackerNS { public static let ns = "to.atpota.tracker" }
-public enum TrackerCollections {
-  public static let number = "to.atpota.tracker.number"   // …every key of §2.8.1, one static let each
-  public static func collection(for s: Substrate) -> String
-  public static let substrates: [Substrate] = [.number, .time, .list, .dataset, .game, .project]
-}
-public func buildAtUri(did: String, collection: String, rkey: String) -> String
-public func todayLocalDate(_ date: Date = Date(), calendar: Calendar = .current) -> String
+// TrackerCollections.swift: removed (00 §4.1). trackerNS, TrackerCollection.<case>.nsid, substrate.collection.nsid
+// and Substrate.order are Model/Collections.swift's; buildAtUri is Util/AtURI.swift's; todayLocalDate(d) is cal.dayKey(d).
 
-// TrackerService.swift
+// TrackerService.swift (as built by unit 3d, 00 §5's renames applied)
 public struct TrackerService: Sendable {
-  public init(agent: any RepoAgent, ids: any IDSource, clock: any StoreClock)
-  public func createTracker(did: String, substrate: Substrate, fields: JSONObject) async throws -> RepoRecord
-  public func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord]
-  public func loadAllTrackers(did: String, onError: (@Sendable (Substrate, Error) -> [RepoRecord])? = nil) async -> [RepoRecord]
-  public func loadFolders(did: String) async throws -> [RepoRecord]
-  public func loadOwnCollection(did: String, collection: String) async throws -> [RepoRecord]   // unsorted
-  public func loadChallenges(did: String) async throws -> [RepoRecord]       // + participations, follows, likes, blocks,
-  public func loadParticipations(did: String) async throws -> [RepoRecord]   //   dashboards, widgets: byNewest
+  public init(agent: any RepoAgent, ids: any IDSource, clock: any StoreClock)       // project writes wait in ProjectWriteChain.shared
+  init(agent: any RepoAgent, ids: any IDSource, clock: any StoreClock, projectWrites: ProjectWriteChain)   // a test's own chain
+  public static let bskyProfileCollection = "app.bsky.actor.profile"
+  public func createTracker(did: String, substrate: Substrate, fields: JSONObject = [:]) async throws -> RepoRecord
+  public func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord]                      // loadTrackersOfKind: unsorted
+  public func loadAllTrackers(did: String, onError: (@Sendable (Substrate, any Error) -> [RepoRecord])? = nil) async -> [RepoRecord]
+  public func updateTracker(did: String, substrate: Substrate, rkey: String, patch: RecordPatch = RecordPatch()) async throws -> RepoRecord
+  public func deleteTracker(did: String, substrate: Substrate, rkey: String) async throws
+  public func loadOwnCollection(did: String, collection: TrackerCollection) async throws -> [RepoRecord]        // unsorted (C-6)
+  public func loadFolders(did: String) async throws -> [RepoRecord]          // + challenges, participations, follows, likes,
+  public func loadChallenges(did: String) async throws -> [RepoRecord]       //   blocks, dashboards, widgets: byNewest
+  public func loadParticipations(did: String) async throws -> [RepoRecord]
   public func loadFollows(did: String) async throws -> [RepoRecord]
   public func loadLikes(did: String) async throws -> [RepoRecord]
   public func loadBlocks(did: String) async throws -> [RepoRecord]
   public func loadDashboards(did: String) async throws -> [RepoRecord]
   public func loadDashboardWidgets(did: String) async throws -> [RepoRecord]
-  public func loadSingleton(did: String, collection: String) async throws -> RepoRecord?       // nil = absent
-  public func loadCheckinRecords(did: String) async throws -> [RepoRecord]                     // byOccurrence
-  public func loadBskyProfileRecord(did: String) async -> JSONObject?
-  public func updateTracker(did: String, substrate: Substrate, rkey: String, fields: JSONObject) async throws -> RepoRecord
-  public func deleteTracker(did: String, substrate: Substrate, rkey: String) async throws
-  public func logNumber(did: String, trackerUri: String, date: String, value: Int64, note: String?, visibility: String = "unlisted") async throws -> RepoRecord
+  public func loadCheckinRecords(did: String) async throws -> [RepoRecord]                                      // byOccurrence
+  public func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?            // nil = absent
+  public func loadPreferences(did: String) async throws -> RepoRecord?       // + loadCheckins, loadRunningTimer, loadProgress,
+  public func loadBskyProfileRecord(did: String) async -> JSONObject?        //   loadReferral, loadProfile: loadSingleton of each
+  public func logNumber(did: String, trackerUri: String, date: String, value: Int, note: String? = nil,
+                        visibility: TrackerVisibility = .unlisted) async throws -> RepoRecord
   public func appendEntry(did: String, trackerUri: String, substrate: Substrate, date: String, note: String? = nil, title: String? = nil,
-                          choice: String? = nil, fields: [JSONValue]? = nil, images: [JSONValue]? = nil, visibility: String = "unlisted") async throws -> RepoRecord
-  public func loadEntries(did: String, trackerUri: String) async throws -> [RepoRecord]
-  public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]]
+                          choice: String? = nil, fields: [FieldValue]? = nil, images: [EntryImage]? = nil,
+                          visibility: TrackerVisibility = .unlisted) async throws -> RepoRecord
+  public func loadEntries(did: String, trackerUri: String) async throws -> [RepoRecord]                         // byEntryTime
+  public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]]                          // keyed String(tracker); canonically equivalent texts are one key (Build corrections)
   public func deleteEntry(did: String, rkey: String) async throws
   public func deleteEntryForDate(did: String, trackerUri: String, date: String) async throws
-  public func mutateProject(did: String, rkey: String, space: String? = nil, _ mutator: @escaping @Sendable (JSONObject) -> JSONObject?) async throws -> RepoRecord   // @escaping: it is captured by ProjectWriteChain.run
+  public func mutateProject(did: String, rkey: String, space: String? = nil,
+                            _ mutator: @escaping @Sendable (inout TrackerValue) -> Void) async throws -> RepoRecord   // C-29
   public func toggleMilestone(did: String, rkey: String, milestoneId: String, space: String? = nil) async throws -> RepoRecord
 }
-public enum TrackerSort {                                  // exported comparators (stable-sort helpers)
-  public static func byNewest(_ a: RepoRecord, _ b: RepoRecord) -> Bool
-  public static func byEntryTime(_ a: RepoRecord, _ b: RepoRecord) -> Bool
-  public static func byOccurrence(_ a: RepoRecord, _ b: RepoRecord) -> Bool
-  public static func stableSorted(_ xs: [RepoRecord], by less: (RepoRecord, RepoRecord) -> Bool) -> [RepoRecord]
-}
-public func stripLinkedDone(_ milestones: [JSONValue]) -> [JSONValue]
-public func projectPercent(_ project: JSONObject?, resolveDone: ((JSONObject) -> Bool?)? = nil) -> Double
+// The comparators are Model/RecordOrder.swift's free byNewest, byEntryTime, byOccurrence and Array.stableSorted(by:);
+// stripLinkedDone, toggledMilestones and projectPercent are RecordBuilders' (01 §4.15).
+
+// ProjectWriteChain.swift
 // ONE module-global chain (JS `_projectWriteChain`). An actor alone does NOT serialize:
 // it is re-entrant at every `await`, so a plain `func run(op) { try await op() }`
 // interleaves two runs (verified with swiftc 6.4.1: a-read, b-read, b-write, a-write).
@@ -2533,6 +2529,8 @@ public func projectPercent(_ project: JSONObject?, resolveDone: ((JSONObject) ->
 actor ProjectWriteChain {
   static let shared = ProjectWriteChain()
   private var tail: Task<Void, Never>? = nil
+  private let joined: (@Sendable () -> Void)?   // told when a run has joined, before it waits: how a test queues runs without a clock
+  init(joined: (@Sendable () -> Void)? = nil)
   func run<T: Sendable>(_ op: @escaping @Sendable () async throws -> T) async throws -> T {
     let previous = tail
     let task = Task { () async throws -> T in
@@ -2540,6 +2538,7 @@ actor ProjectWriteChain {
       return try await op()
     }
     tail = Task { _ = try? await task.value }
+    joined?()
     return try await task.value
   }
 }
@@ -2589,25 +2588,26 @@ public struct SpaceChallengeField: Sendable, Equatable { public var participants
 let unsupportedSpaceCodes: Set<String> = ["MethodNotImplemented", "InvalidRequest", "XRPCNotSupported", "NotImplemented"]
 func looksUnsupported(_ e: Error) -> Bool
 
-// ConnectionService.swift
+// ConnectionService.swift (as built by unit 3d; ConnectionPreview and SampleFields are 00 §3.7's, declared first in this file)
 public struct ConnectionService: Sendable {
   public static let page = 100, defaultMaxPages = 40
-  public init(agent: any RepoAgent)
-  public func listForeignRecords(did: String, collection: String?, maxPages: Int = 40) async throws -> (records: [JSONValue], capped: Bool)
+  public init(agent: any RepoAgent, clock: any StoreClock)       // clock.cal: the local day deriveEntries puts a record on
+  public func listForeignRecords(did: String, collection: String?, maxPages: Int = defaultMaxPages) async throws -> (records: [JSONValue], capped: Bool)
   public func listRepoCollections(did: String) async -> [String]?
-  public func previewConnection(did: String, connection: JSONObject, scale: Int = 0) async throws -> ConnectionPreview   // 02-store's type: records count, entries, capped
-  public func fetchSampleFields(did: String, collection: String?) async -> SampleFields
+  public func previewConnection(did: String, connection: ConnectionConfig?, scale: Int = 0) async throws -> ConnectionPreview   // deriveEntries @concurrent, off the caller's actor
+  public func fetchSampleFields(did: String, collection: String?) async -> SampleFields   // queryOrdered (C-33); paths sorted with jsLocaleCompare
 }
-public struct SampleFields: Sendable, Equatable { public var sample: JSONValue?; public var fields: [FieldPath]; public var count: Int? }   // FieldPath {path, preview} from utils/connection
+// public struct SampleFields: Sendable, Hashable { sample: OrderedJSON?; fields: [SamplePath]; count: Int? }   (00 §3.7; SamplePath is 05's)
 
-// PostService.swift
-public struct Mention: Sendable, Equatable, Codable { public var did: String; public var handle: String }
-public struct PostResult: Sendable, Equatable { public var uri: String; public var cid: String?; public var rkey: String }
+// PostService.swift (as built by unit 3d; Mention, ComposedPost and PostResult are 00 §3.7's, declared first in this file)
+public enum PostServiceError: Error, Sendable, Hashable, CustomStringConvertible { case notSignedIn, emptyPost }   // 'not signed in', 'empty post'
 public struct PostService: Sendable {
   public static let collection = "app.bsky.feed.post", maxThumbBytes = 976 * 1024, thumbWait: Duration = .seconds(5)
   public init(agent: any RepoAgent, transport: any HTTPTransport, ids: any IDSource, clock: any StoreClock)
-  public func createBskyPost(did: String, text: String, facets: [JSONValue]? = nil, embed: JSONObject? = nil, langs: [String]? = nil) async throws -> PostResult
-  public func sendComposedPost(did: String, message: String, mentions: [Mention] = [], embed: JSONObject? = nil, ogImageUrl: URL? = nil, langs: [String]? = nil) async throws -> PostResult
+  init(agent: any RepoAgent, transport: any HTTPTransport, ids: any IDSource, clock: any StoreClock,
+       timers: @escaping @MainActor @Sendable () -> any StoreTimers)   // the thumb's wait on a test's timers (00 §6.4 pitfall 47)
+  public func createBskyPost(did: String, text: String, facets: [Facet]? = nil, embed: JSONObject? = nil, langs: [String]? = nil) async throws -> PostResult
+  public func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult   // StoreServices' shape (00 §3.7, C-6)
 }
 
 // BskyService.swift
@@ -3009,7 +3009,7 @@ Responses (`AppViewClientTests`):
 - `listRepoCollections`: throw → `nil`; `{ collections: [] }` → `[]`; missing key → `[]`.
 - `previewConnection` with no `collection` → `{ records: 0, entries: [], capped: false }`, no request.
 - `fetchSampleFields` throw → `{ sample: nil, fields: [], count: nil }`.
-- `fetchSampleFields` order (node `localeCompare`, reproduced by Swift `compare(_:locale: Locale(identifier: "en"))` on Linux):
+- `fetchSampleFields` order (node `localeCompare`, reproduced by `jsLocaleCompare`, 00 §3.10; Foundation's `compare(_:locale: Locale(identifier: "en"))` gives the same on Linux):
   paths `["subjectURI","subjectid","track.id","track_id","$type","Zebra","apple"]` →
   `["$type","apple","subjectid","subjectURI","track_id","track.id","Zebra"]` (ordinal `<` would give
   `["$type","Zebra","apple","subjectURI","subjectid","track.id","track_id"]`: wrong).
@@ -3516,3 +3516,13 @@ environment): the new Swift declarations are unchecked by a compiler.
 - 2026-11-24, §3.4 (unit 3b, a coordinator ruling): `AuthSession.logout(discardClock:now:)` is handed the time for the 60 s window (`now`, whole milliseconds as `Date.now()`; TrackerKit reads no clock, 00 C-31) and pushes no toast, since `ToastCenter` is the store's: a refused sign-out answers `SignOutResult(ok: false, reason: "clock")` and the caller pushes the toast, whose words and time `SignOutResult.clockWarning` and `clockWarningTTL` (6000 ms) carry. `SignOutResult` is `Hashable` (a superset of `Equatable`). `init(client:web:kv:coordinator:)` is unchanged.
 - 2026-11-24, §3.4 (unit 3b, what the block left open, where the web loads a page and the app does not): `login(handle:)` first waits for `start()` (a handler of useAuth runs after ensureInit), clears `authError` as each attempt starts (each comes back to a new page on the web), and never throws: a failure before the callback sets `authError` to the `XRPCError`'s message, `WebAuthError.failed`'s words, `access_denied` for `.cancelled`, or `error` for anything else or no words (SignIn.jsx's `err?.message || 'error'`). Its callback is shown as a launch is (`completeSignIn` and the client's `authError`, `offline`, `needsSignIn` and `signInReason`, read in the same turn of the actor) and calls no `spacesNeedRefresh` (the fixer line below adds `signedInAgain`). `logout` settles the clock, then `client.signOut()`, then removes the hint and clears the state, `authError` included (the page the web reloads to has none), then `resetAfterSignOut()` (the fixer line below); a status the client yields while a sign-out runs is read and not mirrored, so a sign-out offline is no return online. `revalidate()` answers nothing: what it finds comes through `statusUpdates`. `connectivityRestored()` and `didBecomeActive()` start a check, not awaited, only while signed in and offline.
 - 2026-11-24, §3.4 `SignOutCoordinator`, `login`, `logout` (unit 3b fixer round 1): the web's sign-in comes back to a new page, which boots the account afresh; the app's boot runs once per account. Added `signedInAgain()`, which `login(handle:)` calls when its callback leaves the same account signed in as before it (compared by code units): the new page's initTrackers resyncs (the writes an ended session held drain) and its initSpaces probes again through the new grant, where the probe on the dead grant (a 401, no evidence) had left spaces not yet known to work `unsupported`; `StoreSignOut` runs `store.refresh()` and `spaces.refresh()` (02 §3.9). Another account, or one signed in from signed out, is the boot's. Each attempt that leaves for the backend also forgets a sign-out refused for the clock (`_clockWarnedAt` is the page's; a build with no backend throws before it leaves and keeps it): a refused sign-out, a sign-in, then one within 60 s was taken as the confirmation and lost the clock with no second warning (44 of 4,137 scenarios on seed 1000, 41 on seed 2000 in a review's comparison against useAuth.js; none after). `logout` removes the hint and clears the state right after `client.signOut()`, then calls `resetAfterSignOut()`, whose store and spaces resets run before its first suspension: the web resets, clears and only then awaits `settleDeviceSignOut()`, where the port cleared after the whole awaited clean-up, so the gate drew the boot screen over reset stores and a kill then kept `tracker-had-session`. `AuthSessionTests` holds the cases.
+- 2026-11-24, §3.8 `TrackerService`, `ProjectWriteChain` (unit 3d): the block shows what was built, with 00 §5's renames applied (`TrackerCollection` where it took a `String` collection, `patch: RecordPatch` for an update, `Int`, `TrackerVisibility`, `[FieldValue]` and `[EntryImage]`, the `(inout TrackerValue) -> Void` mutator of C-29); 03's `TrackerCollections`, `todayLocalDate`, `TrackerSort` and free `stripLinkedDone` / `projectPercent` are gone from it (00 §4.1, §5: `Model/Collections.swift`, `cal.dayKey`, `Model/RecordOrder.swift`, `RecordBuilders`). Added: the six named singleton loaders, which trackerService.js exports (`loadPreferences` … `loadProfile`); `bskyProfileCollection`; `createTracker`'s `fields = [:]` (the JS default); an internal init that takes the chain; and the chain's `joined` signal, told when a run has joined and before it waits, by which `TrackerServiceTests` queue a run behind a held one without a clock.
+- 2026-11-24, §2.8.1 (unit 3d): what the port does where the JS meets an answer it was not built for. `updateTracker` and `mutateProject` throw `URLError(.badServerResponse)` and write nothing for a getRecord answer with no `data` at all (the JS throws a TypeError reading `existing.data.value`; read as `{}`, the put would carry none of the stored record's keys), and `toggleMilestone` throws the same, writing nothing, for a stored `milestones` that is not a list and not falsy (`.map is not a function`). A singleton's `uri` is the built address where the answer had none (the JS leaves it undefined; `RepoRecord.uri` is always set, 00 §3.3). `loadEntriesByTracker` files an entry whose `tracker` is not text under `String(tracker)`, as a JS object key is. A space project's `uri` is the plain join where `buildSpaceRecordUri` answers null (a part empty). `mutateProject`'s space branch is built over `RepoAgent`'s `com.atproto.space.getRecord` and `putRecord`, as the JS calls `agent.com.atproto.space` (no spaceService.js). `js-services-repo.json` (`services-repo.mjs`) runs trackerService.js over a scripted agent; a run of 2,042 list loads, 722 six-substrate reads, 139 singleton reads, 39 writes and 1,606 project chains (3,226 runs, 16,426 calls; seed 1000, 40 times the draws) agrees call by call.
+- 2026-11-24, §3.5 `FakeRepoAgent` (unit 3d): `failNext` and `fail` take an optional `collection`, so one substrate's read among the six `loadAllTrackers` makes at once can be failed (§5.5's row); without it they match every call of the method, as before.
+- 2026-11-24, §3.8 `ConnectionService`, `PostService` (unit 3d): the two blocks show what was built, with 00 §3.7 and §5 applied. `ConnectionService(agent:clock:)` takes the clock, since `previewConnection`'s `deriveEntries` puts each record on a local day (`clock.cal`, read when the read is done); `previewConnection` takes `ConnectionConfig?` (C-7); `SampleFields` is 00 §3.7's (`OrderedJSON?`, 05's `[SamplePath]`, `Hashable`). `PostService.sendComposedPost(did:post:)` takes 00 §3.7's `ComposedPost`, the shape `StoreServices` names (C-6), not six parameters; `createBskyPost` takes 06's `[Facet]?` (written with `Facet.json`) for `[JSONValue]?`. Added: `PostServiceError` (`notSignedIn`, `emptyPost`, whose descriptions are the JS's `'not signed in'` and `'empty post'`), and an internal init that takes the card image's timers.
+- 2026-11-24, §2.1.9, §2.8.3, §5.7 (unit 3d): `fetchSampleFields` sorts with `jsLocaleCompare` (00 §3.10, `Util/Core/JSCollation.swift`, which keeps its own weight tables and so one order on every platform), not Foundation's `compare(_:locale:)`. Foundation's gives the same order on Linux for §5.7's seven paths and twelve more probed (`""`, `10`, `2`, `a.b`, `e`, `E`, `é` composed and decomposed, `e_`, `e-`, `text`, `Text`), so the old wording was not wrong, only not the one canonical helper.
+- 2026-11-24, §2.8.3 (unit 3d): what the port does where the JS meets a page it was not built for. `listForeignRecords` reads a page raw (`agent.query`, not `ListRecordsOutput`, which leaves out a row with no `uri` and makes every value an object): a value is any JSON, and a row with no `value`, or one that is no object, is a record whose value is `null` (the JS pushes `undefined`; both are counted and `deriveEntries` reads them alike); a `records` that is a string is one such record per code point (`for…of`); a `null` row, or a `records` that is a number, `true` or an object, throws `URLError(.badServerResponse)` (the JS's TypeError), as `TrackerService` does. The cursor is carried while truthy, as its text. `fetchSampleFields` answers `SampleFields()` for those pages (the TypeError is inside its `try`), keeps a path by code unit (a `Map`'s keys: `é` and `e` + U+0301 are two paths) and sorts stably. `previewConnection` reads `connection.collection` as the JS does, any truthy value as its text. `listRepoCollections` goes through `RepoAgent.describeRepo`, so a name that is not text is left out. `js-services-post-connection.json` and `js-services-post.json` (`services-post.mjs`) run connectionService.js and postService.js over a scripted agent and a scripted `fetch`; a run of 2,008 listings, 1,204 previews, 979 samples and 2,417 posts (38 whose image was slower than the wait, 285 with a thumb uploaded) and 17 direct posts, 9,613 calls in all (seed 1000, 40 times the draws), agrees call by call.
+- 2026-11-24, §2.8.4 (unit 3d): `!agent` has no counterpart (the agent is not optional), so an empty `did` alone is `'not signed in'`; `sendComposedPost` fetches and uploads the card image before `createBskyPost` refuses, as the JS does. The five seconds are a `StoreTimers` timer made on the main actor (00 §6.4 pitfall 47), not a sleeping task, and the upload that loses the race is not stopped (the JS's is not; it lands with nothing waiting for it). The image is fetched with a plain GET and no headers; its type is read by code unit (`/^image\//`: `IMAGE/PNG` is refused) and an empty one is `image/png` (`|| 'image/png'`). `{ ...embed, external: { ...embed.external, thumb } }` is ported as JS spreads: an `external` that is a list or a string gives its items or its UTF-16 units under their indexes (a unit that is half a pair becomes U+FFFD, which a Swift string must), a number or a boolean gives nothing.
+- 2026-11-24, §2.8.1 (unit 3d fixer round 1): `toggleMilestone` also throws `URLError(.badServerResponse)` and writes nothing for stored steps with a `null` among them, wherever it is and whichever id is asked for: the JS's map reads `m.id` of every step (node: "Cannot read properties of null (reading 'id')"), inside `mutateProject` and before the put. 01's `RecordBuilders.toggledMilestones` still passes a null through (the pure mapper, 01's choice); the service refuses before it is called. `mutateProject` itself keeps a null step (`stripLinkedDone`'s `m && m.trackerUri`). `js-services-repo.json` gains the three rows (a null first, a null last with no match and the chain going on, a mutator over a null step), which services-repo.mjs had left out.
+- 2026-11-24, §2.8.1, §3.8 (unit 3d fixer round 1): a deliberate difference in `loadEntriesByTracker`. Two `tracker` texts that are canonically equivalent but differ in code units (`Å` as U+00C5, as `A` + U+030A, as U+212B) are separate keys of the JS's object and one key here, the first one listed, holding both trackers' entries sorted together: the answer is a `String`-keyed dictionary (00 §3.1, 01 §3.12), which §3.8 and `StoreTypes`' `entriesByTracker` fix. No valid tracker URI meets it (a DID, an NSID and a record key are ASCII). `loadEntries` still filters by code unit (`JSText.utf8Equal`). `TrackerServiceTests.canonicallyEquivalentTrackersShareOneKey` pins it, built in memory (a JSON fixture cannot hold the keys apart).
+- 2026-11-24, §3.8 `ConnectionService` (unit 3d fixer round 1): `previewConnection` runs `deriveEntries` in `@concurrent static func derive(_:_:scale:cal:)`, off the caller's actor, as `sampleFields(of:)` walks a page (00 §6.1): a preview reads up to 40 pages (about 4,000 records, 12 ms to derive in a release build) and the editor asks from the main actor. `clock.cal` is still read once the read is done.
