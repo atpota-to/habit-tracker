@@ -110,7 +110,7 @@ import TrackerKit
         #expect(ChallengeReadings.windowText(both, words: gb) == "1 Oct – 31 Oct")
 
         #expect(ChallengeReadings.fmtDate("2026-10-01", words: Self.words) == "Oct 1")
-        #expect(X.loose(ChallengeReadings.fmtDate("2026-10-01T12:00:00.000Z", withYear: true, words: Self.words)) == "Oct 1 2026")
+        #expect(ChallengeReadings.fmtDate("2026-10-01T12:00:00.000Z", withYear: true, words: Self.words) == "Oct 1, 2026")
         #expect(ChallengeReadings.fmtDate("", words: Self.words) == "")
         #expect(ChallengeReadings.fmtDate(nil, words: Self.words) == "")
         #expect(ChallengeReadings.fmtDate("nope", words: Self.words) == "Invalid Date")
@@ -202,16 +202,17 @@ import TrackerKit
         }
     }
 
-    /// The dates compared loosely: ICU versions differ in commas and spaces (04 §2.0.3).
+    /// The dates compared exactly but for what ICU versions write differently
+    /// in a date (`JSChallengesFixture.dateWords`: the kind of space, `Sept`).
     private static func checkDates(_ fixture: JSONObject, words: DateWords, _ rows: inout Mismatches) throws {
         for row in try F.rows(fixture["dates"]) {
             let got = ChallengeReadings.fmtDate(X.text(row["iso"]), withYear: row["withYear"]?.boolValue ?? false, words: words)
-            rows.checkText(X.loose(got), X.loose(try F.string(row["r"])), "fmtDate \(row)")
+            rows.checkText(X.dateWords(got), X.dateWords(try F.string(row["r"])), "fmtDate \(row)")
         }
         for row in try F.rows(fixture["texts"]) {
             let v = row["v"]?.objectValue.map(ChallengeValue.init(raw:))
             let got = ChallengeReadings.windowText(v, withYear: row["withYear"]?.boolValue ?? false, words: words)
-            rows.checkText(X.loose(got), X.loose(try F.string(row["r"])), "windowText \(row)")
+            rows.checkText(X.dateWords(got), X.dateWords(try F.string(row["r"])), "windowText \(row)")
         }
     }
 }

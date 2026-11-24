@@ -425,7 +425,7 @@ public enum Groups {
     public static func rankRows(_ rows: [RankedRow], _ v: ChallengeValue?) -> [RankedRow] {
         let order = rankOrder(v)
         let keyed = rows.enumerated().map { (i: $0.offset, row: $0.element, key: num(order == .progress ? $0.element.progress : $0.element.current)) }
-        let sorted = keyed.sorted { a, b in
+        let sorted = keyed.stableSorted { a, b in
             switch (a.key, b.key) {
             case (nil, nil): return a.i < b.i
             case (nil, _?): return false

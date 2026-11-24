@@ -270,9 +270,9 @@ extension GroupsTests {
             == [Groups.GroupChoice(value: grp(Self.tid(t), nil).uri, label: "Morning run crew")])
         #expect(Groups.groupChoices([grp(Self.tid(t), "")], words: words).first?.label == "A private group", "no name yet")
         let two = Groups.groupChoices([grp(Self.tid(t), ""), grp(Self.tid(t + 9 * 86_400_000), "")], words: words)
-        #expect(two.map { G.loose($0.label) } == ["A private group made 3 October", "A private group made 12 October"])
+        #expect(two.map(\.label) == ["A private group, made 3 October", "A private group, made 12 October"])
         let same = Groups.groupChoices([grp(Self.tid(t), "Crew"), grp(Self.tid(t + 60000), "Crew"), grp("notatid", "Crew")], words: words)
-        #expect(same.map { G.loose($0.label) } == ["Crew made 3 October (1)", "Crew made 3 October (2)", "Crew"])
+        #expect(same.map(\.label) == ["Crew, made 3 October (1)", "Crew, made 3 October (2)", "Crew"])
         // Computed.
         #expect(Groups.tidTime("3l3qo2vutsw2b") == 1_725_911_162_251)
         #expect(Groups.tidTime("3L3QO2VUTSW2B") == nil)

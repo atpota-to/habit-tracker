@@ -139,7 +139,7 @@ public enum Challenge {
 
         func bound(_ x: JSONValue?) -> Double? {
             guard jsTruthy(x) else { return nil }
-            return jsNewDate(x, cal: cal).map(JSTime.ms)
+            return JSDate.newDate(x, cal: cal).map(JSTime.ms)
         }
     }
 
@@ -469,21 +469,5 @@ public enum Challenge {
             return false
         }
         return true
-    }
-
-    /// JS `new Date(x)` of a record's value: a string as `JSDate.parse` reads
-    /// it (in `cal`'s zone where it has no offset), a list through its text,
-    /// a number or a boolean as milliseconds (TimeClip), anything else an
-    /// Invalid Date (nil).
-    static func jsNewDate(_ x: JSONValue?, cal: JSCalendar) -> Date? {
-        switch x {
-        case .string(let text)?: return JSDate.parse(text, cal: cal)
-        case .array?: return JSDate.parse(jsString(x), cal: cal)
-        case .int?, .double?, .bool?, .null?:
-            let ms = jsNumber(x)
-            guard ms.isFinite, abs(ms) <= JSTime.maxMs else { return nil }
-            return JSTime.date(ms: ms.rounded(.towardZero) + 0)
-        case .object?, nil: return nil
-        }
     }
 }

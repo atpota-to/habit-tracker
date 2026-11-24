@@ -15,6 +15,28 @@ import TrackerKit
 
     // MARK: - check-groups' notes
 
+    /// The notes this device keeps until a read returns them are stored as
+    /// the web stores them (`tracker-challenge-notes-<did>`: per challenge, a
+    /// list of `{ uri, did, text, createdAt }`), so the cache codes the input
+    /// type itself (review of 2l, round 1).
+    @Test func keptNotesCodeAsTheWebKeepsThem() throws {
+        let stored = Data(#"""
+        {"at://did:plc:maker/to.atpota.tracker.challenge/3c":[{"uri":"at://did:plc:me/to.atpota.tracker.comment/3d","did":"did:plc:me","text":"Just now","createdAt":"2026-10-18T20:20:00Z"},{"text":"Sent offline"}]}
+        """#.utf8)
+        let kept = try JSONDecoder().decode([String: [ChallengeNoteInput]].self, from: stored)
+        let list = try #require(kept["at://did:plc:maker/to.atpota.tracker.challenge/3c"])
+        #expect(list == [
+            ChallengeNoteInput(uri: "at://did:plc:me/to.atpota.tracker.comment/3d", did: Self.me, text: "Just now", createdAt: "2026-10-18T20:20:00Z"),
+            ChallengeNoteInput(text: "Sent offline"),
+        ])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let written = try #require(String(data: try encoder.encode(list[0]), encoding: .utf8))
+        #expect(written == #"{"createdAt":"2026-10-18T20:20:00Z","did":"did:plc:me","text":"Just now","uri":"at:\/\/did:plc:me\/to.atpota.tracker.comment\/3d"}"#)
+        #expect(try JSONDecoder().decode([ChallengeNoteInput].self, from: try encoder.encode(list)) == list)
+        #expect(GroupsNotes.mergeNotes(read: [], kept: list, myDid: Self.me).map(\.text) == ["Sent offline", "Just now"])
+    }
+
     @Test func notesEachOnceOldestFirstYoursMarked() {
         let read = [
             ChallengeNoteInput(uri: "at://did:plc:mira/to.atpota.tracker.comment/3b", did: "did:plc:mira", text: "Out in the rain",

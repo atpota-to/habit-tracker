@@ -12,7 +12,10 @@
 
 /// A note as one of the readers hands it on: any field may be missing
 /// (00 §5 renames 06's `NoteInput`, which is 10's view, to this).
-public struct ChallengeNoteInput: Sendable, Hashable {
+/// `Codable` as the web keeps your posted notes on the device
+/// (hooks/useChallengeNotes.js#writeKept: `{ uri, did, text, createdAt }`,
+/// 13's `SocialCaches.challengeNotesKept`); a field left out is nil.
+public struct ChallengeNoteInput: Sendable, Hashable, Codable {
     public var uri: String?
     public var did: String?
     public var text: String?

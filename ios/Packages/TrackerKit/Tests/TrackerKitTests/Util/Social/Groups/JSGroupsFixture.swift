@@ -124,9 +124,11 @@ enum JSGroupsFixture {
         JSDraftsFixture.written(value)
     }
 
-    /// Date words without what ICU versions disagree about.
-    static func loose(_ words: String) -> String {
-        JSChallengesFixture.loose(words)
+    /// Words that hold a date, made the same on both sides only where ICU
+    /// versions write a date differently (`JSChallengesFixture.dateWords`);
+    /// the rest, the code's own punctuation with it, compares exactly.
+    static func dateWords(_ words: String) -> String {
+        JSChallengesFixture.dateWords(words)
     }
 
     // MARK: - 06 §5.0's artboard values

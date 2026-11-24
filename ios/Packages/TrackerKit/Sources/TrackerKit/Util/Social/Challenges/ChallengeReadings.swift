@@ -200,7 +200,7 @@ public enum ChallengeReadings {
     /// `new Date(x)` in the words' zone and locale.
     static func fmtDate(value: JSONValue?, withYear: Bool, words: DateWords) -> String {
         guard jsTruthy(value) else { return "" }
-        guard let date = Challenge.jsNewDate(value, cal: words.cal) else { return "Invalid Date" }
+        guard let date = JSDate.newDate(value, cal: words.cal) else { return "Invalid Date" }
         return words.string(date, withYear ? .monthDayYearShort : .monthDayShort)
     }
 

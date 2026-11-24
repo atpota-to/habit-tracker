@@ -605,7 +605,10 @@ when it is whole, else the 16 hex digits of its bits; an id `generateRkey()`
 made is `*new*`. Each file's `about` says what its rows hold. The suites read
 them through `Util/Social/Challenges/JSChallengesFixture.swift`, which reads
 a larger run of the same exporter from a scratch folder when
-`TRACKERKIT_CHALLENGES_FIXTURES` names one.
+`TRACKERKIT_CHALLENGES_FIXTURES` names one. Words that hold a date are
+compared exactly, but for the three things ICU versions write differently in
+one (`JSChallengesFixture.dateWords`): the kind of space, `Sept` for `Sep`,
+and en-GB's comma after a weekday before its day.
 
 | File | What it holds | Read by |
 |---|---|---|
@@ -642,7 +645,8 @@ edit's field set to `undefined` is `{ remove: true }`. The port's narrowings
 says what its rows hold. The suites read them through
 `Util/Social/Groups/JSGroupsFixture.swift`, which reads a larger run of the
 same exporter from a scratch folder when `TRACKERKIT_GROUPS_FIXTURES` names
-one.
+one. Words that hold a date are compared as the challenges files' are
+(`dateWords`), so the code's own commas and full stops are compared exactly.
 
 | File | What it holds | Read by |
 |---|---|---|

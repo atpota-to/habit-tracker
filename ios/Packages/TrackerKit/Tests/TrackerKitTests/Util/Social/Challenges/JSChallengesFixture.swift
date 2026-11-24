@@ -99,12 +99,29 @@ enum JSChallengesFixture {
         try #require(ChallengeLifecycle(rawValue: try F.string(value)))
     }
 
-    /// Date words without what ICU versions disagree about: commas, full
-    /// stops, the kind of space (04 §2.0.3), and September's short form,
-    /// which later CLDR versions write `Sept` in en-GB (Node 22) and this
-    /// platform's may write `Sep` (as `DatasetTests` reads it).
-    static func loose(_ words: String) -> String {
-        JSCoreFixture.loose(words).split(separator: " ").map { $0 == "Sept" ? "Sep" : String($0) }.joined(separator: " ")
+    /// Words that hold a date, made the same on both sides in only the three
+    /// things ICU versions write differently here, so every other character
+    /// (the code's own commas and full stops among them) is compared exactly:
+    /// the kind of space (04 §2.0.3: U+00A0, U+202F and U+2009 read as a
+    /// space); September's short form, which later CLDR versions write `Sept`
+    /// in en-GB (Node 22) where this platform's may write `Sep`; and the
+    /// comma en-GB may put after a weekday before its day (`Monday, 4
+    /// January`, 04 §2.0.3; the JS benches' `/^Wednesday,? 31 December/`).
+    /// en-US's `Saturday, October 31` keeps its comma: a month follows it.
+    static func dateWords(_ words: String) -> String {
+        var spaced = String.UnicodeScalarView()
+        for scalar in words.unicodeScalars {
+            switch scalar.value {
+            case 0xA0, 0x202F, 0x2009: spaced.append(" ")
+            default: spaced.append(scalar)
+            }
+        }
+        let tokens = String(spaced).split(separator: " ", omittingEmptySubsequences: false)
+        var out = tokens.map { $0 == "Sept" ? "Sep" : String($0) }.joined(separator: " ")
+        for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] {
+            out = out.replacingOccurrences(of: "\\b\(day), (?=[0-9])", with: "\(day) ", options: .regularExpression)
+        }
+        return out
     }
 
     /// A JSON value as the text it is written as, keys sorted, so two values

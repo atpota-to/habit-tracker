@@ -14,9 +14,32 @@ extension GroupsTests {
     private static var reading: ChallengeValue { G.reading.challenge }
     private static var november: ChallengeValue { G.november.challenge }
 
-    /// Date words compared without what ICU versions disagree about.
+    /// Words that hold a date, compared exactly but for what ICU versions
+    /// write differently in a date (`JSChallengesFixture.dateWords`).
     private static func same(_ got: String, _ want: String) -> Bool {
-        G.loose(got) == G.loose(want)
+        G.dateWords(got) == G.dateWords(want)
+    }
+
+    /// The compare these words go through forgives only what ICU versions
+    /// write differently in a date, so the code's own punctuation is held:
+    /// each of these drops or moves a comma or a full stop the code writes,
+    /// and each is told apart from the JS words (review of 2l, round 1).
+    @Test func theDateWordsCompareKeepsTheCodesOwnPunctuation() {
+        let mutants: [(String, String)] = [
+            ("Crew made 3 October (1)", "Crew, made 3 October (1)"),
+            ("Most km in October Ends Saturday 31 October", "Most km in October. Ends Saturday 31 October."),
+            ("Reach 400 km from 20 September, Ends Tuesday 20 October,", "Reach 400 km from 20 September. Ends Tuesday 20 October."),
+            ("What you log in Run from 1 October counts so you log once It’s in this group and is set up the same way so it qualifies",
+             "What you log in Run from 1 October counts, so you log once. It’s in this group and is set up the same way, so it qualifies."),
+            ("Most km in October. Ends Saturday October 31.", "Most km in October. Ends Saturday, October 31."),
+        ]
+        for (mutant, js) in mutants {
+            #expect(!Self.same(mutant, js), "\(mutant)")
+        }
+        // What it forgives: the kind of space, Sept, and en-GB's comma after a weekday before its day.
+        #expect(Self.same("Ends Saturday, 31 October.", "Ends Saturday 31 October."))
+        #expect(Self.same("1\u{A0}Sept – 30\u{202F}Sept", "1 Sep – 30 Sep"))
+        #expect(!Self.same("September", "Sepember"))
     }
 
     // MARK: - The artboard values

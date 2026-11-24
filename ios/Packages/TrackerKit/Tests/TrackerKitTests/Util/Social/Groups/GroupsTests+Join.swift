@@ -11,8 +11,10 @@ extension GroupsTests {
     private static var now: Date { G.nowFriends }
     private static var words: DateWords { G.gb }
 
+    /// Words that hold a date, compared exactly but for what ICU versions
+    /// write differently in a date (`JSChallengesFixture.dateWords`).
     private static func same(_ got: String, _ want: String) -> Bool {
-        G.loose(got) == G.loose(want)
+        G.dateWords(got) == G.dateWords(want)
     }
 
     private static func challenge(_ uri: String, _ value: JSONObject) -> ChallengeRef {

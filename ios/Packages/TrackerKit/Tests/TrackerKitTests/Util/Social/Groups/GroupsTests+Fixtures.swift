@@ -125,8 +125,9 @@ extension GroupsTests {
         let locale = name.hasSuffix("-gb") ? G.enGB : G.enUS
         let words = DateWords(locale: locale, cal: G.london)
         var rows = Mismatches()
-        func loose(_ got: String, _ want: JSONValue?, _ label: @autoclosure () -> String) {
-            rows.checkText(G.loose(got), want?.stringValue.map(G.loose), label())
+        /// Words that hold a date: exact but for what ICU versions write differently in one.
+        func dated(_ got: String, _ want: JSONValue?, _ label: @autoclosure () -> String) {
+            rows.checkText(G.dateWords(got), want?.stringValue.map(G.dateWords), label())
         }
         for row in try F.rows(fixture["rows"]) {
             let none = row["none"] != nil
@@ -136,24 +137,24 @@ extension GroupsTests {
             let now = try row["now"].map { try G.instant($0) } ?? G.nowFriends
             let label = none ? "null" : "\(uri) \(row["v"] ?? .null)"
             rows.checkText(Groups.whatWords(v, locale: locale), row["what"]?.stringValue, "whatWords \(label)")
-            loose(Groups.ruleLine(v, words: words), row["rule"], "ruleLine \(label)")
-            loose(Groups.ruleSentence(v, now: now, words: words), row["sentence"], "ruleSentence \(label)")
+            dated(Groups.ruleLine(v, words: words), row["rule"], "ruleLine \(label)")
+            dated(Groups.ruleSentence(v, now: now, words: words), row["sentence"], "ruleSentence \(label)")
             let line = Groups.rowLine(v, now: now, words: words)
             let want = row["row"]?.objectValue
-            loose(line.rule, want?["rule"], "rowLine.rule \(label)")
+            dated(line.rule, want?["rule"], "rowLine.rule \(label)")
             rows.checkText(line.when, want?["when"]?.stringValue, "rowLine.when \(label)")
-            loose(line.words, want?["words"], "rowLine.words \(label)")
+            dated(line.words, want?["words"], "rowLine.words \(label)")
             let notes = try F.list(row["note"])
             rows.checkText(Groups.boardNote(v), notes[0].stringValue, "boardNote \(label)")
             rows.checkText(Groups.boardNote(v, days: true), notes[1].stringValue, "boardNote days \(label)")
             if let target = row["target"] { rows.check(Groups.hasTarget(v), target.boolValue, "hasTarget \(label)") }
             rows.check(Groups.rankOrder(v).rawValue, row["order"]?.stringValue, "rankOrder \(label)")
             rows.check(Groups.boardMeasure(v)?.rawValue, row["measure"]?.stringValue, "boardMeasure \(label)")
-            loose(Groups.joinSentence(c, words: words), row["join"], "joinSentence \(label)")
+            dated(Groups.joinSentence(c, words: words), row["join"], "joinSentence \(label)")
             let tracker = row["tracker"]?.objectValue.map { o in
                 RepoRecord(uri: o["uri"]?.stringValue ?? "", rkey: "t", collection: TrackerCollection.number.nsid, value: o["value"]?.objectValue ?? [:])
             }
-            loose(Groups.qualifyWords(c, tracker: tracker, words: words), row["qualify"], "qualifyWords \(label)")
+            dated(Groups.qualifyWords(c, tracker: tracker, words: words), row["qualify"], "qualifyWords \(label)")
             if let color = row["color"] { rows.check(Groups.challengeColor(c, tracker: tracker).rawValue, color.stringValue, "challengeColor \(label)") }
             let glyph = row["glyph"]?.stringValue.flatMap(GlyphName.init(rawValue:))
             rows.check(Groups.challengeGlyph(v, trackerGlyph: glyph).rawValue, row["glyphs"]?.stringValue, "challengeGlyph \(label)")
@@ -227,8 +228,8 @@ extension GroupsTests {
             let checkins = (row["checkins"]?.arrayValue ?? []).map { CheckinDef(raw: $0.objectValue ?? [:]) }
             let m = Groups.joinModel(c, trackers: trackers, checkins: checkins, words: words)
             let want = try F.lists(row["options"])
-            rows.checkLines(m.options.map { "\($0.value) | \($0.title) | \(G.loose($0.description))" },
-                            try want.map { "\(try F.string($0[0])) | \(try F.string($0[1])) | \(G.loose(try F.string($0[2])))" }, "joinModel options \(i)")
+            rows.checkLines(m.options.map { "\($0.value) | \($0.title) | \(G.dateWords($0.description))" },
+                            try want.map { "\(try F.string($0[0])) | \(try F.string($0[1])) | \(G.dateWords(try F.string($0[2])))" }, "joinModel options \(i)")
             rows.checkText(m.defaultValue, row["defaultValue"]?.stringValue, "joinModel default \(i)")
             let copy = try F.list(row["copy"])
             rows.checkText(m.copyTitle, copy[0].stringValue, "copy title \(i)")
@@ -263,7 +264,7 @@ extension GroupsTests {
             let fields = Groups.challengeFields(d, trackers: pool, myDid: row["myDid"]?.stringValue)
             rows.check(G.written(fields.map { .object($0.asValue.raw) }), G.written(row["fields"].flatMap { $0.isNull ? nil : $0 }),
                        "challengeFields \(label)")
-            rows.checkText(G.loose(Groups.draftRule(d, trackers: pool, words: words)), row["rule"]?.stringValue.map(G.loose), "draftRule \(label)")
+            rows.checkText(G.dateWords(Groups.draftRule(d, trackers: pool, words: words)), row["rule"]?.stringValue.map(G.dateWords), "draftRule \(label)")
             if none { continue }
             let m = Groups.metricOf(d, trackers: pool)
             if let want = row["metric"]?.arrayValue {
@@ -352,8 +353,8 @@ extension GroupsTests {
                 let o = try F.object(g)
                 return (uri: try F.string(o["uri"]), name: o["name"]?.stringValue, skey: o["skey"]?.stringValue)
             }
-            let got = Groups.groupChoices(groups, words: words).map { "\($0.value) | \(G.loose($0.label))" }
-            let want = try F.lists(row["r"]).map { "\(try F.string($0[0])) | \(G.loose(try F.string($0[1])))" }
+            let got = Groups.groupChoices(groups, words: words).map { "\($0.value) | \(G.dateWords($0.label))" }
+            let want = try F.lists(row["r"]).map { "\(try F.string($0[0])) | \(G.dateWords(try F.string($0[1])))" }
             rows.checkLines(got, want, "groupChoices \(row["groups"] ?? .null)")
         }
         rows.report("js-groups-start")
