@@ -1698,6 +1698,23 @@ Things the research could not confirm without Xcode. Each spec's
     stored as "1" or `true` reads as done when tapped (and the tap clears
     it) while the page's readers show it as not done; no writer makes
     such a day.
+  - 3e (the remaining services) landed by its lane (8a385d5, 2,826
+    tests): `SpaceService` with its support cache, `ImageService` (photo
+    and avatar uploads, and the blob addresses), the Bluesky profile probe
+    for first run, and `LiveStoreServices`, which joins the services to
+    the store and sorts what they read as the web's loaders do. K3.2 now
+    waits only on 3g. The space reads replay the real `spaceService.js`
+    in 212 scripted cases; the one listed difference is that a
+    bundle's failed reads are named in read order where the web names
+    them in the order they failed, which only the network decides. The
+    review found a test that waited on the wall clock and failed when a
+    full run stalled for two minutes; it now waits on the requests
+    arriving instead, and the shared test waits were lengthened to ten
+    minutes for the same reason (a passing wait still returns at once).
+  - With usage running low, three units were stopped mid-run and none of
+    their work was pushed: 2k2 (built and reviewed; its fixer had begun),
+    3g (its first builder was finishing) and 2m (just begun). Each starts
+    again from its plan entry; nothing of theirs is in the tree.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its

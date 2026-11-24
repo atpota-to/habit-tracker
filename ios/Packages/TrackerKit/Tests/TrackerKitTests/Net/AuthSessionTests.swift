@@ -153,10 +153,11 @@ import Testing
 
     /// Waits until `done` holds, checking each millisecond, for what the
     /// main actor's loop or a check in flight brings. Records an issue if it
-    /// does not within `seconds` (long on purpose: in a whole run a task can
-    /// wait ten seconds and more for a free core).
+    /// does not within `seconds` (long on purpose: in a whole run on a
+    /// shared machine a task can wait two minutes and more for a free core;
+    /// unit 3e saw a 124-second stall). A passing wait returns at once.
     @discardableResult
-    static func eventually(_ what: String, within seconds: Double = 120, sourceLocation: SourceLocation = #_sourceLocation,
+    static func eventually(_ what: String, within seconds: Double = 600, sourceLocation: SourceLocation = #_sourceLocation,
                            _ done: () -> Bool) async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: .seconds(seconds))

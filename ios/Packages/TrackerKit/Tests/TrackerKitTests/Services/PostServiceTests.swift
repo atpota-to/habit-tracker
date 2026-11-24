@@ -395,14 +395,15 @@ import Testing
         await reach { timers.waiting == 1 && transport.requests.count == 1 }
     }
 
-    /// Whether `condition` holds within two minutes, looked at every
-    /// millisecond (as `MockTransport.waitForRequests` looks).
+    /// Whether `condition` holds within ten minutes, looked at every
+    /// millisecond (as `MockTransport.waitForRequests` looks, and as long:
+    /// a shared machine can stall a whole run for two minutes).
     @MainActor static func reach(_ condition: @MainActor () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async -> Bool {
         let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(120))
+        let deadline = clock.now.advanced(by: .seconds(600))
         while !condition() {
             if clock.now >= deadline {
-                Issue.record("not reached within 120 s", sourceLocation: sourceLocation)
+                Issue.record("not reached within 600 s", sourceLocation: sourceLocation)
                 return false
             }
             try? await Task.sleep(for: .milliseconds(1))

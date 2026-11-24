@@ -218,11 +218,12 @@ extension SmallStoresTests.RealTime {
         var at: [String: Duration] = [:]
     }
 
-    /// Waits, a few milliseconds at a time, until `done` or two minutes: in
-    /// a whole parallel run the main actor can be busy with other suites
-    /// for many seconds, and a passing wait returns as soon as `done` holds.
+    /// Waits, a few milliseconds at a time, until `done` or ten minutes: in
+    /// a whole parallel run on a shared machine the main actor can be busy
+    /// with other suites for two minutes and more (unit 3e saw a 124-second
+    /// stall), and a passing wait returns as soon as `done` holds.
     @MainActor private static func until(_ done: () -> Bool) async {
-        let give = ContinuousClock.now + .seconds(120)
+        let give = ContinuousClock.now + .seconds(600)
         while !done(), ContinuousClock.now < give {
             await sleep(5)
         }
