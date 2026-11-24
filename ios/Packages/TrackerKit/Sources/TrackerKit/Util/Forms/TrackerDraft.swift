@@ -20,9 +20,11 @@ import Foundation
 // editor, a pasted spec or the preset catalogue makes):
 // - a draft's `scale` is a whole number (fact 3: the JS's `clamp6` here does
 //   not cut `'1.5'` to 1; 05 open question 1);
-// - a draft holds the input methods, colours, game settings and visibility
-//   this app knows: an unknown `entryMode` or `resultMode`, or an input
-//   method of no substrate, cannot be held, so it is not written back;
+// - a draft holds the input methods, game settings and visibility this app
+//   knows: an unknown `entryMode` or `resultMode`, or an input method of no
+//   substrate, cannot be held, so it is not written back (a visibility other
+//   than public or unlisted is none, which the JS also writes as none; a
+//   colour is held and written as typed);
 // - where the JS would throw (a `unit`, `name` or step title that is a number,
 //   a list of columns that is not a list), a value that is not text reads as
 //   none;
@@ -296,21 +298,28 @@ public enum Drafts {
     ///
     /// A figure is read as `Number` reads text (`" 3 "` is 3, `"0x10"` 16).
     public static func serializePresets(_ rows: [PresetRow]?, scale: Int = 0, newId: () -> String) -> [JSONValue]? {
-        var out: [JSONValue] = []
-        for r in rows ?? [] {
-            guard !JSText.trim(r.value).isEmpty else { continue }
-            let figure = jsNumber(.string(r.value))
-            guard figure.isFinite else { continue }
-            // toStored(Number(r.value), scale)
-            var p: JSONObject = ["id": .string(r.id.isEmpty ? newId() : r.id),
-                                 "value": jsRound(figure * Scale.pow10[Scale.clamp(scale)]).json,
+        let out: [JSONValue] = keptPresets(rows, scale: scale).map { r, stored in
+            var p: JSONObject = ["id": .string(r.id.isEmpty ? newId() : r.id), "value": stored.json,
                                  "op": r.op == .add ? "add" : "set"]
             let label = JSText.trim(r.label)
             if !label.isEmpty { p["label"] = .string(label) }
             if let note = r.note.map(JSText.trim), !note.isEmpty { p["note"] = .string(note) }
-            out.append(.object(p))
+            return .object(p)
         }
         return out.isEmpty ? nil : out
+    }
+
+    /// The rows `serializePresets` keeps, in order, each with its figure
+    /// scaled as the JS holds it in memory: `-0.4` at scale 0 is -0, which
+    /// the record writes as 0 and `specReadBack` reads back as `-0`.
+    private static func keptPresets(_ rows: [PresetRow]?, scale: Int) -> [(row: PresetRow, stored: Double)] {
+        (rows ?? []).compactMap { r in
+            guard !JSText.trim(r.value).isEmpty else { return nil }
+            let figure = jsNumber(.string(r.value))
+            guard figure.isFinite else { return nil }
+            // toStored(Number(r.value), scale)
+            return (r, jsRound(figure * Scale.pow10[Scale.clamp(scale)]))
+        }
     }
 
     // MARK: Ratings, steps, categories
@@ -688,8 +697,11 @@ public enum Drafts {
         if !unit.isEmpty || scale != 0 {
             out.append(("unit", (unit.isEmpty ? "none" : unit) + (scale != 0 ? separator + "step " + jsNumberString(1 / Scale.pow10[scale]) : "")))
         }
-        if let presets = serializePresets(c.presets, scale: scale, newId: { "" }) {
-            let figures = presets.map { JSFormat.formatNum(fromStored(jsNumber($0.objectValue?["value"]), scale: scale), locale: locale) }
+        // formatNum(fromStored(p.value, scale)) of serializePresets' rows, read
+        // before they are JSON, so a pick that rounds to -0 reads "-0" as in the JS.
+        let presets = keptPresets(c.presets, scale: scale)
+        if !presets.isEmpty {
+            let figures = presets.map { JSFormat.formatNum(fromStored($0.stored, scale: scale), locale: locale) }
             out.append(("quick picks", figures.joined(separator: separator)))
         }
         if let categories = c.categories, !categories.isEmpty { out.append(("categories", categories.joined(separator: separator))) }
@@ -723,8 +735,8 @@ public enum Drafts {
         guard let p else { return nil }
         let raw = p.raw
         let substrate = p.substrate
-        // Math.trunc(Number(p.scale) || 0), held to 0...6; a rating has none.
-        let scale = substrate == .number && raw["inputMethod"] != .string("rating") ? wholeScale(raw["scale"]) : 0
+        // clamp6(Math.trunc(Number(p.scale) || 0)); a rating has none.
+        let scale = substrate == .number && raw["inputMethod"] != .string("rating") ? OnboardingPresets.clampScale(raw["scale"]) : 0
         var config = DraftConfig()
         var inputMethod = p.inputMethod
 
@@ -769,7 +781,7 @@ public enum Drafts {
             config.milestones = (raw["milestones"]?.arrayValue ?? []).map { MilestoneRow(id: newId(), title: $0.stringValue ?? "") }
         }
 
-        let goalScale = substrate == .number ? scale : substrate == .dataset ? wholeScale(raw["goal"]?.objectValue?["scale"]) : 0
+        let goalScale = substrate == .number ? scale : substrate == .dataset ? OnboardingPresets.clampScale(raw["goal"]?.objectValue?["scale"]) : 0
         var goal = substrate == .project ? nil : OnboardingPresets.presetGoal(raw["goal"], scale: goalScale, now: now)
         if goal?["type"] == .string("reach"), substrate == .list || substrate == .game { goal?["basis"] = "count" }
 
@@ -945,13 +957,6 @@ public enum Drafts {
         (value?.arrayValue ?? []).map { FieldDef(json: $0) ?? FieldDef() }
     }
 
-    /// `clamp6(Math.trunc(Number(n) || 0))`: a number written as text
-    /// counts, and an infinity is held to 0...6 like any other figure
-    /// (`'Infinity'` is 6), where `Scale.clamp` reads it as 0.
-    static func wholeScale(_ value: JSONValue?) -> Int {
-        Int(max(0, min(6, jsNumberOrZero(value).rounded(.towardZero))))
-    }
-
     /// A list's items as the JS's `String(c ?? '')` reads them, and as
     /// `join` writes them: a null is `""`, anything else its text.
     static func texts(_ list: [JSONValue]) -> [String] {
@@ -1053,43 +1058,5 @@ extension RatingDraft {
     init(json raw: JSONObject) {
         self.init(min: raw["min"].flatMap(Drafts.figure), max: raw["max"].flatMap(Drafts.figure),
                   labels: raw["labels"]?.arrayValue.map(Drafts.words))
-    }
-}
-
-// MARK: - The connection editor over a whole draft
-
-public extension ConnectionForm {
-    /// connectionForm.js#withSource over a whole draft: the source chosen,
-    /// and a known app's name and unit filled in unless they were typed.
-    /// `withSource(name:unit:connection:collection:newId:)` is the rule.
-    static func withSource(_ d: TrackerDraft, _ collection: String?, newId: () -> String) -> TrackerDraft {
-        let change = withSource(name: d.name, unit: d.config.unit, connection: d.connection, collection: collection, newId: newId)
-        return applying(change, to: d)
-    }
-
-    /// connectionForm.js#withMetric over a whole draft: a count's unit
-    /// follows the source while it was the one filled in for it.
-    static func withMetric(_ d: TrackerDraft, _ metric: String?, newId: () -> String) -> TrackerDraft {
-        applying(withMetric(unit: d.config.unit, connection: d.connection, metric: metric, newId: newId), to: d)
-    }
-
-    /// `{ ...d, connection, name?, config: { ...config, unit }? }`.
-    private static func applying(_ change: ConnectionDraftChange, to d: TrackerDraft) -> TrackerDraft {
-        var out = d
-        out.connection = change.connection
-        if let name = change.name { out.name = name }
-        if let unit = change.unit { out.config.unit = unit }
-        return out
-    }
-}
-
-// MARK: - The glyph of a draft
-
-public extension TrackerGlyph {
-    /// draftAsTracker: the tracker a draft would save as, as far as the
-    /// glyph rule reads it (05 §2.7.4). nil without a draft or a substrate.
-    static func draftAsTracker(_ d: TrackerDraft?) -> GlyphSubject? {
-        guard let d else { return nil }
-        return draftAsTracker(substrate: d.substrate, name: d.name, icon: d.icon, inputMethod: d.inputMethod, connection: d.connection?.config)
     }
 }

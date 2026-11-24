@@ -414,6 +414,22 @@ import Testing
         #expect(Drafts.specReadBack(unl, cal: Self.cal, locale: Self.locale).first { $0.key == "who sees it" }?.value == "Off your profile")
     }
 
+    /// specReadBack prints a quick pick from the figure the JS holds in
+    /// memory, so one that rounds to -0 reads `-0` (node, TZ=Europe/London),
+    /// while the record still stores 0.
+    @Test func aQuickPickThatRoundsToMinusZeroReadsMinusZero() {
+        var d = TrackerDraft(substrate: .number, inputMethod: .value, name: "Run")
+        d.config.presets = [PresetRow(id: "a", value: "-0.4", op: .set), PresetRow(id: "b", value: "-0", op: .add)]
+        let rb = Drafts.specReadBack(d, cal: Self.cal, locale: Self.locale)
+        #expect(rb.map { [$0.key, $0.value] } == [["name", "Run"], ["kind", "number \u{B7} value"], ["quick picks", "-0 \u{B7} -0"],
+                                                  ["colour", "None"], ["who sees it", "Your default"]])
+        #expect(Drafts.serializePresets(d.config.presets, scale: 0, newId: { "x" })?.map { $0.objectValue?["value"] } == [0, 0])
+
+        d.config.scale = 1
+        d.config.presets = [PresetRow(id: "a", value: "-0.04", op: .set), PresetRow(id: "b", value: "2.5", op: .add), PresetRow(id: "c", value: "")]
+        #expect(Drafts.specReadBack(d, cal: Self.cal, locale: Self.locale).first { $0.key == "quick picks" }?.value == "-0 \u{B7} 2.5")
+    }
+
     // MARK: 05 §5.2: read-backs
 
     @Test func paceAndPeriod() throws {

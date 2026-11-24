@@ -275,8 +275,11 @@ public enum OnboardingPresets {
     }
 
     /// `Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))`: unlike
-    /// `Scale.clamp`, this reads a number written as text (`"2"` is 2).
-    private static func clampScale(_ value: JSONValue?) -> Int {
+    /// `Scale.clamp`, this reads a number written as text (`"2"` is 2), and
+    /// an infinity is held to 0...6 (`"Infinity"` is 6). trackerDraft.js's
+    /// `clamp6(Math.trunc(Number(n) || 0))` is the same rule, so
+    /// `Drafts.draftFromPreset` reads a preset's scale through this too.
+    static func clampScale(_ value: JSONValue?) -> Int {
         let number = jsNumber(value)
         if number.isNaN { return 0 }
         return Int(max(0, min(6, number.rounded(.towardZero))))
