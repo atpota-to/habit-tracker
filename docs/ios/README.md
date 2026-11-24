@@ -566,13 +566,16 @@ units that do not wait for each other run side by side.
   Done 2026-11-24 on Linux: 1504 tests pass with no build warnings; the
   three check-in suites pass (the clock-change days in all six zones) and
   the generated files are current.
-- [ ] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
+- [x] **2g** (K2.2, K2.4, K2.5, K2.8) the knot, where three specs lean on
   each other function by function. Built in the one order that has no
   cycle: 04's `Project` and `Completions` (with `ProjectContext` and the two
   number voices in a first `Readings.swift`), 05's `Kept`, `OwnRecords` and
   the head of `TrackerPage` (`goalRowWords`, `sourceName`, `missingState`
   and the words beside them), 04's `ProjectSteps`, then 06's `FeedItem`.
   After 2b, 2c, 2e and 2w.
+  Done 2026-11-24 on Linux: 1973 tests pass with no build warnings; the
+  unit's eight suites pass, no target repeats a file name and the generated
+  files are current.
 - [ ] **2g2** (K2.2) 04 step 12: `Readings`. After 2g.
 - [ ] **2h** (K2.3, K2.4) 04 steps 14 and 21: `ClockMemory`,
   `TimeTracking`, `TimeEntry`, `CheckinSetup`, `Reminders`.
@@ -589,8 +592,11 @@ units that do not wait for each other run side by side.
 - [ ] **2i2** (K2.5 to K2.7) the readers that read a project or an
   occurrence: `TrackerSettings`, `ExportData`, `HomeLetGo`. After 2c, 2f
   and 2g.
-- [ ] **2j** (K2.5) 05 step 4, the draft: `TrackerDraft` with `Drafts` and
+- [x] **2j** (K2.5) 05 step 4, the draft: `TrackerDraft` with `Drafts` and
   `DraftLimits`. After 2c and 2i.
+  Done 2026-11-24 on Linux: 1870 tests pass with no build warnings; the 38
+  `TrackerDraftTests` pass, no target repeats a file name and the generated
+  files are current.
 - [ ] **2j2** (K2.5) the form: `TrackerForm`. After 2g, 2h2, 2i2 and 2j.
 - [ ] **2k** (K2.6) 05 step 5, the boards: `BoardGroups`, `Dashboard`.
   After 2f and 2i.
@@ -723,10 +729,11 @@ K2.10 is two units:
   Done 2026-11-24 on Linux: built as units 3a, 3b and 3c, below.
 - [ ] **K3.2** Services and `LiveStoreServices` (03 §3): every social read
   takes `onError:` and `localOutgoing:`, and block reads fail closed (C-99).
-- [ ] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
+- [x] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
   `actionTTL` and `hold`, `SyncStatus.waited`, `CelebrationCenter.retract`),
   the outbox and its JSONL log, snapshots, the pure store logic including
   `LeakRule` (02 §4 steps 1–5).
+  Done 2026-11-24 on Linux: built as units 3h, 3i and 3j, below.
 - [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
   with the `noAccount` guard first in every mutation, refused writes and the
   one dropped-write toast, `retrying`, the early preferences publish, and
@@ -809,11 +816,13 @@ wait for.
   Done 2026-11-24 on Linux: 1603 tests pass with no build warnings; the
   outbox, log, load-journal, retryable, snapshot and store-type suites
   pass with no known issue and the generated files are current.
-- [ ] **3j** (K3.3) the pure load and leak logic (`LeakRule`,
+- [x] **3j** (K3.3) the pure load and leak logic (`LeakRule`,
   `LocalOverlay`, `ClockResolution`, `SpaceMerge`, `AutoEntryDiff`) and the
   device stores that read Phase 2 types: `CheckinDeviceStore`,
   `CheckinSetupNormalize`, `ComposeRequests` (with 06's `SharePayload`
-  declared ahead of 2o). After 3h, 3i and 2f.
+  declared ahead of 2o). After 3h, 3i and 2f. Done 2026-11-24 on Linux: 2047
+  tests pass with no build warnings; no target repeats a file name and every
+  generated fixture, this unit's `js-store-pure-*` among them, is current.
 - [ ] **3k** (K3.4) the `TrackerStore` core: state, `init`, `reset`,
   persist, enqueue, flush and the drain with refused writes and the one
   dropped-write toast, load with `retrying`, the early preferences publish,
@@ -831,6 +840,9 @@ wait for.
 - [ ] **3o** (K3.6) `SpaceStore`'s network half and the store's space merge,
   `NotificationStore`, connected-tracker sync, and auto-share with its
   calls in every writer. After 3n, 3d, 3e, 3g, 2m and 2o.
+  Its connection tests hold 02 §5.20's last two rows (a tracker deleted
+  while its source is read, and a tracker that is not a number, each
+  `{ ok: false }` with no ops), which 3j could not test.
 - [ ] **3p** (K3.7) Apple Health's store half: `HealthSource`,
   `HealthDeviceStore`, `HealthOverlay`, the gated `TrackerStore+Health`
   path, the drain re-check, `Outbox.removeQueued(where:)`, `StoreSignOut`.
@@ -1408,6 +1420,43 @@ Things the research could not confirm without Xcode. Each spec's
     session before the device's clean-up rather than after it. Four
     places in specs 11 and 13 still described the old `login` and
     `logout` calls; they are corrected.
+  - **2j** (K2.5). The tracker draft: `TrackerDraft` with `Drafts` and
+    `DraftLimits`, the one place a new tracker's fields are made. The
+    reviews found seven minor issues and no major one. A quick pick that
+    rounds to -0 read back as "0" where the web prints "-0", because the
+    Swift went through JSON, which writes -0 as 0; it now formats the
+    value it kept. Two extensions sat in the wrong files and a scale
+    clamp was written twice. Spec 05 had asked for a three-state link on
+    a step row; a read of every JS path that makes a row found none that
+    needs it, so a plain optional stays and the spec says why. A finish-by
+    date that V8 rolls over (31 April) or reads in part is left out, and
+    05 now records that deviation.
+  - **2g** (K2.2, K2.4, K2.5, K2.8). The knot three specs lean on:
+    projects and their steps, completions, the head of a tracker's page,
+    own records, kept days and feed items, with the first two number
+    voices of `Readings`. The reviews found one major issue: the kept-day
+    readers filtered every entry again for each day they judged, so a
+    ledger over 2,000 daily entries took about 390 ms in a release build.
+    Entries are now grouped by day once (14 ms at the same size), and a
+    test over 3,000 days holds the time down. They also found that a feed
+    item dropped a `value: null` the web keeps; that matters because a
+    range of 0 to 5 counts a null value as kept and a missing one as not,
+    so the item now carries the difference. A second round found a helper
+    2i had left for this unit in the chart models; it now lives in
+    `Readings`.
+  - **3j** (K3.3). The store's pure load and leak logic (the leak rule,
+    the local overlay, the clock's resolution, the space merge, the
+    auto-entry diff) and the device stores that read Phase 2 types; with
+    3h and 3i it completes K3.3. The reviews found two major issues. The
+    share request had no `firstRun` flag, so the store could not open a
+    tracker's first auto-share as a preview, as the web's composer does;
+    it has one now. And the overlay re-sorted a tracker's whole entry list
+    for every queued write, so 2,000 queued writes over 2,000 entries took
+    3.3 s in a release build; each list is now indexed once and sorted
+    once (13 ms), and a fixture of drawn cases checks it still gives the
+    JS's order, ties included. A check-in id spelled two Unicode ways is
+    one id here where the web keeps two; the app only makes ASCII ids, so
+    that is written down as a deviation rather than changed.
   - Three times this day a usage limit stopped every lane mid-unit, the
     third time moving the session to another model. A stopped
     step runs again on resume; a fixer that was cut off mid-edit leaves its

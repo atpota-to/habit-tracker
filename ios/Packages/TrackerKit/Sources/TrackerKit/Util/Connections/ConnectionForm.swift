@@ -690,6 +690,29 @@ public enum ConnectionForm {
         return change
     }
 
+    /// withSource over a whole draft (`{ ...d, connection, name?, config: {
+    /// ...config, unit }? }`): the source chosen, and a known app's name and
+    /// unit filled in unless they were typed.
+    public static func withSource(_ d: TrackerDraft, _ collection: String?, newId: () -> String) -> TrackerDraft {
+        applying(withSource(name: d.name, unit: d.config.unit, connection: d.connection, collection: collection, newId: newId), to: d)
+    }
+
+    /// withMetric over a whole draft: a count's unit follows the source
+    /// while it was the one filled in for it.
+    public static func withMetric(_ d: TrackerDraft, _ metric: String?, newId: () -> String) -> TrackerDraft {
+        applying(withMetric(unit: d.config.unit, connection: d.connection, metric: metric, newId: newId), to: d)
+    }
+
+    /// A change applied to a draft: the connection, and the name and unit
+    /// where it sets them.
+    private static func applying(_ change: ConnectionDraftChange, to d: TrackerDraft) -> TrackerDraft {
+        var out = d
+        out.connection = change.connection
+        if let name = change.name { out.name = name }
+        if let unit = change.unit { out.config.unit = unit }
+        return out
+    }
+
     // MARK: The preview
 
     /// previewFacts: the preview's figures, nil without a preview. `res` is
