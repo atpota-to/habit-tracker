@@ -16,7 +16,13 @@
 //   `fetch`'s TypeError;
 // - a 2xx body that is not JSON: `JSONSyntaxError`, the JS SyntaxError;
 // - an answer the JS throws a TypeError reading (a resolveHandle answer of
-//   `null`, or one with no DID to go on with): `URLError(.badServerResponse)`.
+//   `null`, one with no DID to go on with, or a DID document whose
+//   `service` is no list or has a `null` before its PDS):
+//   `URLError(.badServerResponse)`.
+//
+// A 2xx body nested deeper than `TrackerJSON.maxDepth` is a
+// `JSONSyntaxError` too (00 §3.1), where `JSON.parse` reads it: the owner's
+// own record or document, which reads as failed (03 §2.7).
 //
 // The handle cache is this resolver's own, where the JS keeps one for the
 // module (00 §6.2): the app holds one resolver, so it lasts as the JS
@@ -128,30 +134,33 @@ public actor IdentityResolver {
     // MARK: DID documents
 
     /// plcDirectoryService.js#fetchFromPlcDirectory: GET `plcURL(did:subPath:)`,
-    /// the answer as a JSON object (`[:]` for JSON that is not one).
+    /// the answer as it came (`res.json()`): a DID document with no
+    /// sub-path, a list of operations for `/log` and `/log/audit`.
+    /// `fetchDidDocument` reads it as an object.
     ///
     /// - Throws: `HTTPStatusError(status:, message: "PLC directory lookup failed: HTTP <status>")`
     ///   for a status that is not 2xx (404 for a DID the directory does not
     ///   have, 410 for a tombstone); as the file's header says otherwise.
-    public func fetchFromPlcDirectory(_ did: String, subPath: String = "") async throws -> JSONObject {
+    public func fetchFromPlcDirectory(_ did: String, subPath: String = "") async throws -> JSONValue {
         let response = try await PublicFetch.send(hosts.plcURL(did: did, subPath: subPath), on: transport)
         guard response.ok else {
             throw HTTPStatusError(status: response.status, message: "PLC directory lookup failed: HTTP \(response.status)")
         }
-        return try await PublicFetch.object(response.body)
+        return try await PublicFetch.json(response.body)
     }
 
     /// fetchDidDocument: a `did:plc:` from the PLC directory, a `did:web:`
     /// from `https://<everything after "did:web:">/.well-known/did.json`
     /// (no `%3A` decoded, as the JS; atproto allows only a hostname there).
-    /// The prefixes are matched by code unit, as `startsWith` does.
+    /// The prefixes are matched by code unit, as `startsWith` does. The
+    /// document as a JSON object, `[:]` for JSON that is not one.
     ///
     /// - Throws: `HTTPStatusError(status: nil, message: "Unsupported DID method: <did>")`
     ///   for any other DID; `HTTPStatusError(status:, message: "did:web document fetch failed: HTTP <status>")`
     ///   for a did:web document's status that is not 2xx; the PLC's errors.
     public func fetchDidDocument(_ did: String) async throws -> JSONObject {
         if did.utf8.starts(with: "did:plc:".utf8) {
-            return try await fetchFromPlcDirectory(did)
+            return try await fetchFromPlcDirectory(did).objectValue ?? [:]
         }
         let web = "did:web:".utf8
         if did.utf8.starts(with: web) {
@@ -174,21 +183,39 @@ public actor IdentityResolver {
     /// the first that is has no endpoint that is non-empty text.
     ///
     /// Where the JS throws a TypeError reading the document (a `service`
-    /// that is not a list, or a `null` in it before the entry), this
-    /// answers nil: the document names no PDS it can read.
+    /// that is there and is not a list, or a `null` in it before the
+    /// entry), this answers nil; `resolvePdsEndpoint` throws there, as the
+    /// JS does.
     public nonisolated static func extractPdsEndpoint(_ doc: JSONObject?) -> String? {
-        guard let service = doc?["service"] else { return nil }
-        guard let entries = service.arrayValue else { return nil }   // `null` is no list either: `null?.find`
+        if case .endpoint(let endpoint) = lookUpPds(doc) { return endpoint }
+        return nil
+    }
+
+    /// How `didDoc?.service?.find((s) => s.id === '#atproto_pds' || s.type === 'AtprotoPersonalDataServer')?.serviceEndpoint || null`
+    /// ends: an endpoint, none, or the TypeError the JS throws on the way.
+    private enum PdsLookup {
+        case endpoint(String)
+        case noEndpoint
+        /// `service` is there and is no list (`"x".find`, `({}).find` and
+        /// `false.find` are no function), or `find` reached a `null`
+        /// entry (`null.id`) before an entry that is a PDS's.
+        case unreadable
+    }
+
+    private static func lookUpPds(_ doc: JSONObject?) -> PdsLookup {
+        // `?.` stops at null and undefined, and only there.
+        guard let service = doc?["service"], !service.isNull else { return .noEndpoint }
+        guard let entries = service.arrayValue else { return .unreadable }
         for entry in entries {
-            if entry.isNull { return nil }
+            if entry.isNull { return .unreadable }
             guard let fields = entry.objectValue else { continue }   // `5.id` and `"x".id` are undefined
             let byID = fields["id"]?.stringValue.map { JSText.utf8Equal($0, "#atproto_pds") } ?? false
             let byType = fields["type"]?.stringValue.map { JSText.utf8Equal($0, "AtprotoPersonalDataServer") } ?? false
             guard byID || byType else { continue }
-            guard let endpoint = fields["serviceEndpoint"]?.stringValue, !endpoint.isEmpty else { return nil }
-            return endpoint
+            guard let endpoint = fields["serviceEndpoint"]?.stringValue, !endpoint.isEmpty else { return .noEndpoint }
+            return .endpoint(endpoint)
         }
-        return nil
+        return .noEndpoint
     }
 
     /// resolvePdsEndpoint: anything that does not start with `did:` is a
@@ -197,7 +224,10 @@ public actor IdentityResolver {
     /// - Throws: `HTTPStatusError(status: nil, message: "No PDS endpoint found for <input> (<did>)")`
     ///   when the document names none; `URLError(.badServerResponse)` when
     ///   the handle resolved to no DID (the JS throws a TypeError on
-    ///   `undefined.startsWith`); and what the steps throw.
+    ///   `undefined.startsWith`) and when the JS throws one reading the
+    ///   document (see `extractPdsEndpoint`), so the second reads as a
+    ///   document that did not load, not as one that names no PDS; and
+    ///   what the steps throw.
     public func resolvePdsEndpoint(_ handleOrDid: String) async throws -> DidResolution {
         var did = handleOrDid
         if !handleOrDid.utf8.starts(with: "did:".utf8) {
@@ -205,10 +235,14 @@ public actor IdentityResolver {
             did = resolved
         }
         let didDoc = try await fetchDidDocument(did)
-        guard let pdsEndpoint = IdentityResolver.extractPdsEndpoint(didDoc) else {
+        switch IdentityResolver.lookUpPds(didDoc) {
+        case .endpoint(let pdsEndpoint):
+            return DidResolution(did: did, pdsEndpoint: pdsEndpoint, didDoc: didDoc)
+        case .noEndpoint:
             throw HTTPStatusError(status: nil, message: "No PDS endpoint found for \(handleOrDid) (\(did))")
+        case .unreadable:
+            throw URLError(.badServerResponse)
         }
-        return DidResolution(did: did, pdsEndpoint: pdsEndpoint, didDoc: didDoc)
     }
 
     // MARK: Records on the owner's PDS

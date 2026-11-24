@@ -79,7 +79,9 @@ enum PublicFetch {
     /// large (00 §6.1).
     ///
     /// - Throws: `JSONSyntaxError` when the body is not JSON (an empty one
-    ///   included), where the JS throws a SyntaxError.
+    ///   included), where the JS throws a SyntaxError, and when it nests
+    ///   deeper than `TrackerJSON.maxDepth` (00 §3.1), which `JSON.parse`
+    ///   reads (03 §2.7).
     @concurrent
     static func json(_ body: Data) async throws -> JSONValue {
         try TrackerJSON.decode(body)

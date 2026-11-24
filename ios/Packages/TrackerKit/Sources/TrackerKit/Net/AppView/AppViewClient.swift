@@ -21,6 +21,13 @@
 //   task is cancelled when its screen goes.)
 // - A wait past `setTimeout`'s limit (2^31 - 1 ms, from a Retry-After of
 //   25 days or more) is not waited: the web's timer runs at once there.
+// - A body nested deeper than `TrackerJSON.maxDepth` (00 §3.1), which
+//   `JSON.parse` reads, is read without what is past the limit: a list's
+//   rows one at a time, each row that would take the list past it left
+//   out (`rowsWithinDepth`), so one deeply nested record cannot empty a
+//   page every viewer reads. `maybeSingle` counts the rows left out (more
+//   than one is still PGRST116). Anything else past the limit (one row
+//   for `maybeSingle`, an object) reads as a body that is not JSON.
 
 import Foundation
 #if canImport(FoundationNetworking)
@@ -244,7 +251,9 @@ public struct AppViewClient: Sendable {
     /// `processResponse`.
     ///
     /// A 2xx: `data` is the body as JSON (nil for an empty body; a HEAD has
-    /// none), or `error` is `{ message: <body> }` when it is not JSON.
+    /// none), or `error` is `{ message: <body> }` when it is not JSON. A
+    /// list nested past `TrackerJSON.maxDepth` is read without the rows
+    /// that take it past (`parse`).
     /// `count` is the number after the first "/" of `Content-Range`, read
     /// as `parseInt` reads it, when the query counted. `maybeSingle` then
     /// turns a list into its one row, nil for none, and the PGRST116 error
@@ -273,7 +282,7 @@ public struct AppViewClient: Sendable {
                     answer.data = .array([])
                     answer.status = 200
                 } else {
-                    answer.error = errorValue(parsed, body: text)
+                    answer.error = errorValue(parsed.value, body: text)
                 }
             } else if response.status == 404, text.isEmpty {
                 answer.status = 204
@@ -282,9 +291,13 @@ public struct AppViewClient: Sendable {
             }
             return answer
         }
+        // Rows in the list as the text holds them, those past the depth
+        // limit included (`maybeSingle` counts them).
+        var rowsInText: Int?
         if q.method != .HEAD, !text.isEmpty {
             if let parsed = await parse(body) {
-                answer.data = parsed.isNull ? nil : parsed
+                answer.data = parsed.isNull ? nil : parsed.value
+                rowsInText = parsed.rowsInText
             } else {
                 answer.error = PostgRESTError(code: "", message: text)
             }
@@ -296,15 +309,21 @@ public struct AppViewClient: Sendable {
             }
         }
         if q.isMaybeSingle, let list = answer.data?.arrayValue {
-            if list.count > 1 {
+            let rows = rowsInText ?? list.count
+            if rows > 1 {
                 answer.error = PostgRESTError(code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned",
-                                              details: "Results contain \(list.count) rows, application/vnd.pgrst.object+json requires 1 row",
+                                              details: "Results contain \(rows) rows, application/vnd.pgrst.object+json requires 1 row",
                                               hint: nil)
                 answer.data = nil
                 answer.count = nil
                 answer.status = 406
             } else if let row = list.first {
                 answer.data = row.isNull ? nil : row
+            } else if rows == 1 {
+                // The one row is past the depth limit: not held, so the
+                // body reads as one that is not JSON.
+                answer.data = nil
+                answer.error = PostgRESTError(code: "", message: text)
             } else {
                 answer.data = nil
             }
@@ -322,9 +341,133 @@ public struct AppViewClient: Sendable {
 
     /// `JSON.parse(await res.text())`, nil where it throws. Parsed off the
     /// caller's actor: a page of feed rows can be large (00 §6.1).
+    ///
+    /// A list nested past `TrackerJSON.maxDepth` is read without the rows
+    /// that take it past (`rowsWithinDepth`); `rowsInText` then says how
+    /// many rows the text held. Anything else past the limit is nil, as a
+    /// body that is not JSON.
     @concurrent
-    static func parse(_ body: Data) async -> JSONValue? {
-        try? TrackerJSON.decode(body)
+    static func parse(_ body: Data) async -> ParsedBody? {
+        do {
+            return ParsedBody(value: try TrackerJSON.decode(body), rowsInText: nil)
+        } catch let error as JSONSyntaxError where error.problem == .tooDeep {
+            guard let list = rowsWithinDepth(body) else { return nil }
+            return ParsedBody(value: .array(list.rows), rowsInText: list.inText)
+        } catch {
+            return nil
+        }
+    }
+
+    /// A body read as JSON, and for a list read row by row
+    /// (`rowsWithinDepth`), how many rows its text held.
+    struct ParsedBody {
+        var value: JSONValue
+        var rowsInText: Int?
+
+        var isNull: Bool { value.isNull }
+        var arrayValue: [JSONValue]? { value.arrayValue }
+    }
+
+    /// A text that is a JSON list and that `TrackerJSON.decode` refused for
+    /// its depth, read one row at a time: each row whose lists and objects
+    /// would take the list past `TrackerJSON.maxDepth` is left out, and the
+    /// rest are read as `TrackerJSON.decode` reads a text (`rows`, in
+    /// order). `inText` counts every row, those left out included.
+    ///
+    /// The scan keeps its own stack of the lists and objects a row has
+    /// open, so the machine's stack does not grow with the text. A row
+    /// left out is not read past its brackets and strings (it must be one
+    /// list or object whose brackets match, with only white space around
+    /// it); PostgREST writes its pages from Postgres's own JSON, so its
+    /// tokens are JSON's.
+    ///
+    /// nil when the text is not a list, a row within the limit is not
+    /// JSON, or anything is left after the list: a body that is not JSON.
+    static func rowsWithinDepth(_ body: Data) -> (rows: [JSONValue], inText: Int)? {
+        let bytes = [UInt8](body)
+        let quote = UInt8(ascii: "\""), backslash = UInt8(ascii: "\\"), comma = UInt8(ascii: ",")
+        let openList = UInt8(ascii: "["), closeList = UInt8(ascii: "]")
+        let openObject = UInt8(ascii: "{"), closeObject = UInt8(ascii: "}")
+        // JSON's white space: space, tab, line feed, carriage return.
+        func isSpace(_ byte: UInt8) -> Bool { byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D }
+
+        var index = bytes.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
+        while index < bytes.count, isSpace(bytes[index]) { index += 1 }
+        guard index < bytes.count, bytes[index] == openList else { return nil }
+        index += 1
+
+        var rows: [JSONValue] = []
+        var inText = 0
+        // The closing byte each list or object open in the row waits for.
+        var open: [UInt8] = []
+        var deepest = 0
+        var inString = false
+        var rowStart = index
+        // Where the row's outermost list or object closed.
+        var closedAt: Int?
+
+        /// The row in `rowStart..<end`: read, or left out when it nests
+        /// too deep. false when it is not JSON.
+        func take(_ end: Int) -> Bool {
+            let slice = bytes[rowStart..<end]
+            // The list counts as one level.
+            if deepest + 1 > TrackerJSON.maxDepth {
+                guard let first = slice.firstIndex(where: { !isSpace($0) }),
+                      let last = slice.lastIndex(where: { !isSpace($0) }),
+                      bytes[first] == openList || bytes[first] == openObject,
+                      closedAt == last
+                else { return false }
+                inText += 1
+                return true
+            }
+            guard let row = try? TrackerJSON.decode(Data(slice)) else { return false }
+            rows.append(row)
+            inText += 1
+            return true
+        }
+
+        while index < bytes.count {
+            let byte = bytes[index]
+            if inString {
+                if byte == backslash {
+                    index += 2
+                    continue
+                }
+                if byte == quote { inString = false }
+                index += 1
+                continue
+            }
+            switch byte {
+            case quote:
+                inString = true
+            case openList, openObject:
+                // A second list or object in one row is not JSON.
+                if open.isEmpty, closedAt != nil { return nil }
+                open.append(byte == openList ? closeList : closeObject)
+                deepest = max(deepest, open.count)
+            case closeList, closeObject:
+                if open.isEmpty {
+                    // The list's own end: the last row, unless it had none.
+                    guard byte == closeList else { return nil }
+                    let empty = inText == 0 && bytes[rowStart..<index].allSatisfy(isSpace)
+                    guard empty || take(index) else { return nil }
+                    index += 1
+                    while index < bytes.count, isSpace(bytes[index]) { index += 1 }
+                    return index == bytes.count ? (rows, inText) : nil
+                }
+                guard open.removeLast() == byte else { return nil }
+                if open.isEmpty { closedAt = index }
+            case comma where open.isEmpty:
+                guard take(index) else { return nil }
+                rowStart = index + 1
+                deepest = 0
+                closedAt = nil
+            default:
+                break
+            }
+            index += 1
+        }
+        return nil   // the text ends inside the list
     }
 
     /// The `error` an error body that is JSON makes: nil where the web's

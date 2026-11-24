@@ -49,12 +49,13 @@
 // what the port reads as a typed value where the JS hands on whatever it
 // found (a PDS endpoint that is not text, a record's `uri` that is truthy
 // and not text, a `cid` that is truthy and not text, a `value` that is
-// truthy and not an object), a TypeError the JS throws reading a DID
-// document (a `service` that is not a list, a null in it: the port reads
-// such a document as naming no PDS; `extract` holds those cases), and a
-// request address the URL parser respells (the port's URL and the web's
-// are then spelled two ways). The Swift suite that reads this is
-// IdentityTests.
+// truthy and not an object), and a request address the URL parser
+// respells (the port's URL and the web's are then spelled two ways). A DID
+// document the JS throws a TypeError reading (a `service` that is there
+// and is not a list, a null in it before the PDS's entry) is in: the port
+// throws a URLError there too, from resolvePdsEndpoint (its
+// extractPdsEndpoint answers nil, which `extract` holds). The Swift suite
+// that reads this is IdentityTests.
 
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -248,10 +249,38 @@ const SCENARIOS = [
   },
   { name: 'a page with odd parts', steps: [list('https://pds.example/', 'did:plc:a b', 'a.b', 'c+d:e', 0, J(200, { records: [] }))] },
   { name: 'a page that fails', steps: [list(PDS, ALICE, CHECKIN, undefined, 100, J(400, { error: 'InvalidRequest', message: 'Could not find repo: did:plc:alice' })), list(PDS, ALICE, CHECKIN, undefined, 100, T(500, '')), list(PDS, ALICE, CHECKIN, undefined, 100, X), list(PDS, ALICE, CHECKIN, undefined, 100, T(200, HTML)), list(PDS, ALICE, CHECKIN, undefined, 100, T(200, 'null'))] },
+
+  // A document the JS throws a TypeError reading: a document that did not
+  // load ('failed'), never one that names no PDS ('missing').
+  {
+    name: 'documents the JS cannot read',
+    steps: [
+      pds(ALICE, J(200, docFor(ALICE, 'x'))),
+      pds(ALICE, J(200, docFor(ALICE, {}))),
+      pds(ALICE, J(200, docFor(ALICE, 5))),
+      pds(ALICE, J(200, docFor(ALICE, false))),
+      pds(ALICE, J(200, docFor(ALICE, 0))),
+      pds(ALICE, J(200, docFor(ALICE, ''))),
+      pds(ALICE, J(200, docFor(ALICE, true))),
+      pds(ALICE, J(200, docFor(ALICE, { 0: pdsService(), length: 1 }))),
+      pds(ALICE, J(200, docFor(ALICE, [null, pdsService()]))),
+      pds(ALICE, J(200, docFor(ALICE, [5, null, pdsService()]))),
+      pds(ALICE, J(200, docFor(ALICE, [{ id: '#atproto_labeler', type: 'AtprotoLabeler', serviceEndpoint: 'https://labeler.example' }, null]))),
+      pds(ALICE, J(200, docFor(ALICE, [null]))),
+      pds(WEB, J(200, docFor(WEB, 'x'))),
+      pds('alice.test', J(200, { did: ALICE }), J(200, docFor(ALICE, {}))),
+      record(ALICE, PROFILE, 'self', J(200, docFor(ALICE, [null, pdsService()]))),
+      record(WEB, PROFILE, 'self', J(200, docFor(WEB, 'x'))),
+      doc(ALICE, J(200, docFor(ALICE, 'x'))),
+    ],
+  },
+  // A null after the PDS's entry is never reached.
+  { name: 'a document with a null after its PDS', steps: [pds(ALICE, J(200, docFor(ALICE, [pdsService(), null]))), record(ALICE, PROFILE, 'self', J(200, docFor(ALICE, [pdsService(), null])), RECORD())] },
 ]
 
-// One entry of each kind of document the generator draws, all read without a
-// throw (a document the JS throws reading is `extract`'s).
+// One entry of each kind of document the generator draws. The last two the
+// JS throws a TypeError reading (in resolvePdsEndpoint, not in
+// fetchDidDocument).
 const DOC_SHAPES = [
   (did, endpoint) => docFor(did, [pdsService(endpoint)]),
   (did, endpoint) => docFor(did, [{ id: `${did}#atproto_pds`, type: 'AtprotoPersonalDataServer', serviceEndpoint: endpoint }]),
@@ -260,6 +289,8 @@ const DOC_SHAPES = [
   (did) => ({ id: did }),
   (did) => docFor(did, [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer' }]),
   (did) => docFor(did, null),
+  (did, endpoint) => docFor(did, { 0: pdsService(endpoint), length: 1 }),
+  (did, endpoint) => docFor(did, [null, pdsService(endpoint)]),
 ]
 
 const GEN_DIDS = [ALICE, BOB, WEB, 'did:web:pds.example', 'did:key:z', 'did:plc:é', '']
@@ -317,8 +348,17 @@ function drawStep(r) {
 /* ---- running a scenario ------------------------------------------------------- */
 
 // The TypeErrors the port throws a URLError for: fetch's own (no answer, an
-// address the parser refuses) and reading a DID the handle did not resolve to.
-const EXPECTED_TYPE_ERRORS = [/^fetch failed$/, /^Failed to parse URL from /, /^Cannot read properties of null \(reading 'did'\)$/, /^Cannot read properties of undefined \(reading 'startsWith'\)$/, /^did\.startsWith is not a function$/]
+// address the parser refuses), reading a DID the handle did not resolve to,
+// and reading a document's `service` that is no list or holds a null.
+const EXPECTED_TYPE_ERRORS = [
+  /^fetch failed$/,
+  /^Failed to parse URL from /,
+  /^Cannot read properties of null \(reading 'did'\)$/,
+  /^Cannot read properties of undefined \(reading 'startsWith'\)$/,
+  /^did\.startsWith is not a function$/,
+  /^didDoc\?\.service\?\.find is not a function$/,
+  /^Cannot read properties of null \(reading 'id'\)$/,
+]
 
 async function runScenario(n, scenario, draw, { remoteReadFailure }, fail) {
   const storage = storageFor(scenario.storage)

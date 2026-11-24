@@ -354,6 +354,117 @@ import FoundationNetworking
         #expect(answer.rows.count == 1 && transport.requests.count == 2)
     }
 
+    // MARK: A page nested past TrackerJSON.maxDepth
+
+    /// `n` objects inside one another around a 1: `{"x":{"x":...1}}`.
+    static func nest(_ n: Int) -> String {
+        String(repeating: "{\"x\":", count: n) + "1" + String(repeating: "}", count: n)
+    }
+
+    /// A page of two rows whose first row's record nests `n` objects, so
+    /// the page nests `n + 2` (the list and the row), as a discovery page
+    /// with one hostile record would (review round 1).
+    static func deepPage(_ n: Int) -> String {
+        "[{\"uri\":\"at://a\",\"record\":\(nest(n))},{\"uri\":\"at://b\",\"record\":{}}]"
+    }
+
+    static let shallowRow: JSONValue = ["uri": "at://b", "record": [:]]
+
+    /// supabase-js 2.108.2 reads both rows at every depth (run over a fake
+    /// fetch). Within `TrackerJSON.maxDepth` (64) so does the port; past
+    /// it the row that takes the page past is left out and the rest are
+    /// read, where the page read as one that is not JSON before.
+    @Test func aPageNestedPastTheLimitKeepsItsOtherRows() async throws {
+        for n in 61...64 {
+            let transport = MockTransport()
+            transport.enqueue(.text(200, Self.deepPage(n)))
+            let answer = try await #require(Self.client(transport)).execute(PostgRESTQuery("trackerapp_tracker_discovery").select("uri,record"))
+            #expect(answer.error == nil && answer.status == 200 && answer.count == nil, "depth \(n + 2)")
+            if n + 2 <= TrackerJSON.maxDepth {
+                #expect(answer.rows.count == 2 && answer.rows.last == Self.shallowRow.objectValue, "depth \(n + 2): the JS's two rows")
+            } else {
+                #expect(answer.data == [Self.shallowRow], "depth \(n + 2): the row within the limit")
+            }
+        }
+    }
+
+    /// A 404 whose body is a list is `data: []` however deep the list (the
+    /// JS's answer at every depth).
+    @Test func a404ListPastTheLimitIsStillNoRows() async throws {
+        let transport = MockTransport()
+        transport.enqueue(.text(404, Self.deepPage(64)))
+        let answer = try await #require(Self.client(transport)).execute(Self.levels)
+        #expect(answer.data == .array([]) && answer.error == nil && answer.status == 200)
+    }
+
+    /// `maybeSingle` counts a row left out: two rows are PGRST116, as on
+    /// the web. One row past the limit cannot be held, so it reads as a
+    /// body that is not JSON (the web hands on the row).
+    @Test func maybeSingleCountsARowPastTheLimit() async throws {
+        let single = Self.levels.maybeSingle()
+        let two = MockTransport()
+        two.enqueue(.text(200, Self.deepPage(64)))
+        let twoRows = try await #require(Self.client(two)).execute(single)
+        #expect(twoRows.error?.code == "PGRST116" && twoRows.status == 406 && twoRows.data == nil)
+        #expect(twoRows.error?.details == "Results contain 2 rows, application/vnd.pgrst.object+json requires 1 row")
+
+        let body = "[{\"uri\":\"at://a\",\"record\":\(Self.nest(64))}]"
+        let one = MockTransport()
+        one.enqueue(.text(200, body))
+        let oneRow = try await #require(Self.client(one)).execute(single)
+        #expect(oneRow.error == PostgRESTError(code: "", message: body) && oneRow.data == nil && oneRow.status == 200)
+
+        // Within the limit, one row is the row.
+        let fits = MockTransport()
+        fits.enqueue(.text(200, "[{\"uri\":\"at://a\",\"record\":\(Self.nest(62))}]"))
+        #expect(try await #require(Self.client(fits)).execute(single).data?.objectValue?["uri"] == "at://a")
+    }
+
+    /// What is not a list past the limit reads as a body that is not JSON:
+    /// a 2xx object, and an error object (the web reads its `code`; both
+    /// are an error to every service).
+    @Test func anObjectPastTheLimitIsNotRead() async throws {
+        let object = "{\"uri\":\"at://a\",\"record\":\(Self.nest(64))}"
+        let ok = MockTransport()
+        ok.enqueue(.text(200, object))
+        let page = try await #require(Self.client(ok)).execute(Self.levels)
+        #expect(page.error == PostgRESTError(code: "", message: object) && page.data == nil && page.status == 200)
+
+        let failure = "{\"code\":\"X\",\"message\":\"m\",\"details\":\(Self.nest(64))}"
+        let bad = MockTransport()
+        bad.enqueue(.text(400, failure))
+        let refused = try await #require(Self.client(bad)).execute(Self.levels)
+        #expect(refused.error == PostgRESTError(code: "", message: failure) && refused.status == 400)
+    }
+
+    /// The rows are found by their brackets outside strings, so a "]", a
+    /// "," or an escaped quote inside a string is the string's; each row
+    /// within the limit is read as a text is, and anything that is not
+    /// JSON makes the whole body not JSON, as `JSON.parse` says.
+    @Test func theRowsOfADeepListAreFoundByTheirBrackets() {
+        let deep = Self.nest(64)
+        func rows(_ text: String) -> [JSONValue]? {
+            AppViewClient.rowsWithinDepth(Data(text.utf8))?.rows
+        }
+        let tricky = "\u{FEFF} [ {\"a\":\"],[{\\\"x\\\\\"} ,\n\(deep)\t, \"s,]\" , [[1]] ]\r\n"
+        #expect(rows(tricky) == [["a": "],[{\"x\\"], "s,]", [[1]]])
+        #expect(AppViewClient.rowsWithinDepth(Data(tricky.utf8))?.inText == 4)
+        #expect(rows("[\(deep),\(deep)]") == [])
+        #expect(AppViewClient.rowsWithinDepth(Data("[\(deep),\(deep)]".utf8))?.inText == 2)
+        #expect(rows("[]") == [] && rows(" [ ] ") == [])
+        #expect(rows("[\(deep), 1x]") == nil)                 // a row within the limit that is not JSON
+        #expect(rows("[\(deep) x, 1]") == nil)                // something after the row past the limit
+        #expect(rows("[x \(deep), 1]") == nil)                // and before it
+        #expect(rows("[\(deep)\(deep), 1]") == nil)          // two objects in one row
+        #expect(rows("[[1][2], \(deep)]") == nil)
+        #expect(rows("[\(deep), 1,]") == nil)                 // a comma before the end
+        #expect(rows("[\(deep), 1] x") == nil)                // text after the list
+        #expect(rows("[\(deep), 1") == nil)                   // no end
+        #expect(rows("[\(deep.dropLast())], 1]") == nil)      // brackets that do not match
+        #expect(rows("[\"\(deep), 1]") == nil)                // a string that does not end
+        #expect(rows("{\"a\":\(deep)}") == nil)              // not a list
+    }
+
     @Test func rowsAreTheObjectsOfAList() {
         #expect(PostgRESTResponse(data: [Self.row, 1, .null, Self.otherRow], status: 200).rows.count == 2)
         #expect(PostgRESTResponse(data: Self.row, status: 200).rows.isEmpty)

@@ -402,8 +402,9 @@ import FoundationNetworking
         #expect(transport.unused == 0)
     }
 
-    /// Where the JS throws a TypeError reading the document, the port reads
-    /// it as naming no PDS.
+    /// Where the JS throws a TypeError reading the document,
+    /// `extractPdsEndpoint` answers nil (and `resolvePdsEndpoint` throws,
+    /// below).
     @Test func aDocumentTheJSCannotReadNamesNoPDS() {
         let entry: JSONValue = ["id": "#atproto_pds", "serviceEndpoint": "https://after"]
         #expect(IdentityResolver.extractPdsEndpoint(["service": [:]]) == nil)
@@ -417,6 +418,78 @@ import FoundationNetworking
         #expect(IdentityResolver.extractPdsEndpoint(["service": [["id": "#atproto_pds", "serviceEndpoint": ""], entry]]) == nil)
         // `===`: the code units as written.
         #expect(IdentityResolver.extractPdsEndpoint(["service": [["id": "#ATPROTO_PDS", "serviceEndpoint": "https://x"]]]) == nil)
+    }
+
+    /// The JS's TypeError reading a document (`didDoc?.service?.find is not
+    /// a function`, `Cannot read properties of null (reading 'id')`) is a
+    /// document that did not load, which `remoteReadFailure` reads as
+    /// failed, never as one that names no PDS (missing). Each of these
+    /// read as missing before (review round 1).
+    @Test func aDocumentTheJSCannotReadIsOneThatDidNotLoad() async throws {
+        let entry: JSONValue = ["id": "#atproto_pds", "serviceEndpoint": .string(Self.pds)]
+        let unreadable: [JSONValue] = ["x", [:], 5, false, 0, "", true, ["0": entry, "length": 1], [.null, entry], [5, .null, entry],
+                                       [["id": "#atproto_labeler", "serviceEndpoint": "https://l"], .null], [.null]]
+        for service in unreadable {
+            let transport = MockTransport()
+            let resolver = IdentityResolver(hosts: Self.hosts(), transport: transport)
+            transport.enqueue(.json(200, ["id": .string(Self.alice), "service": service]))
+            var thrown: (any Error)?
+            do { _ = try await resolver.resolvePdsEndpoint(Self.alice) } catch { thrown = error }
+            #expect(thrown as? URLError == URLError(.badServerResponse), "service \(service): \(String(describing: thrown))")
+            #expect(thrown.map(Self.remoteReading) == "failed", "service \(service)")
+            // The document itself reads as it came.
+            transport.enqueue(.json(200, ["id": .string(Self.alice), "service": service]))
+            #expect(try await resolver.fetchDidDocument(Self.alice)["service"] == service)
+            #expect(transport.unused == 0)
+        }
+
+        // Through a handle, a did:web document and a record read too; no
+        // request is made for the record.
+        let transport = MockTransport()
+        let resolver = IdentityResolver(hosts: Self.hosts(), transport: transport)
+        transport.enqueue(.json(200, ["did": .string(Self.alice)]))
+        transport.enqueue(.json(200, ["service": [:]]))
+        await #expect(throws: URLError(.badServerResponse)) { try await resolver.resolvePdsEndpoint("alice.test") }
+        transport.enqueue(.json(200, ["service": "x"]))
+        await #expect(throws: URLError(.badServerResponse)) { try await resolver.resolvePdsEndpoint("did:web:example.com") }
+        transport.enqueue(.json(200, ["service": [.null, entry]]))
+        await #expect(throws: URLError(.badServerResponse)) {
+            try await resolver.getRecordFromPds(Self.alice, collection: Self.profile, rkey: "self")
+        }
+        #expect(transport.requests.count == 4 && transport.unused == 0)
+
+        // A null after the PDS's entry is never reached, and `service: null`
+        // names no PDS ('missing'), as on the web.
+        transport.enqueue(.json(200, ["service": [entry, .null]]))
+        #expect(try await resolver.resolvePdsEndpoint(Self.alice).pdsEndpoint == Self.pds)
+        transport.enqueue(.json(200, ["service": .null]))
+        var none: (any Error)?
+        do { _ = try await resolver.resolvePdsEndpoint(Self.alice) } catch { none = error }
+        #expect(none as? HTTPStatusError == HTTPStatusError(status: nil, message: "No PDS endpoint found for did:plc:alice (did:plc:alice)"))
+        #expect(none.map(Self.remoteReading) == "missing")
+    }
+
+    /// The PLC directory's `/log` and `/log/audit` answer lists, which come
+    /// back as they came (they read as `[:]` before, review round 1); a DID
+    /// document read through it is still an object.
+    @Test func aPLCSubPathAnswersWhatTheDirectorySent() async throws {
+        let transport = MockTransport()
+        let resolver = IdentityResolver(hosts: Self.hosts(), transport: transport)
+        let log: JSONValue = [["type": "plc_operation", "sig": "x"]]
+        transport.enqueue(.json(200, log))
+        #expect(try await resolver.fetchFromPlcDirectory("did:plc:abc", subPath: "/log") == log)
+        transport.enqueue(.json(200, []))
+        #expect(try await resolver.fetchFromPlcDirectory("did:plc:abc", subPath: "log/audit") == [])
+        transport.enqueue(.text(200, "null"))
+        #expect(try await resolver.fetchFromPlcDirectory("did:plc:abc", subPath: "/log") == .null)
+        transport.enqueue(.json(200, Self.document()))
+        #expect(try await resolver.fetchFromPlcDirectory(Self.alice) == Self.document())
+        transport.enqueue(.json(200, log))
+        #expect(try await resolver.fetchDidDocument(Self.alice) == [:])
+        #expect(transport.requests.map(\.url.absoluteString) == [
+            "https://plc.directory/did%3Aplc%3Aabc/log", "https://plc.directory/did%3Aplc%3Aabc/log/audit",
+            "https://plc.directory/did%3Aplc%3Aabc/log", "https://plc.directory/did%3Aplc%3Aalice", "https://plc.directory/did%3Aplc%3Aalice",
+        ])
     }
 
     // MARK: Against the web's modules
@@ -626,7 +699,7 @@ import FoundationNetworking
         case "doc":
             return .object(try await resolver.fetchDidDocument(try #require(step.did)))
         case "plc":
-            return .object(try await resolver.fetchFromPlcDirectory(try #require(step.did), subPath: step.subPath ?? ""))
+            return try await resolver.fetchFromPlcDirectory(try #require(step.did), subPath: step.subPath ?? "")
         case "pds":
             let found = try await resolver.resolvePdsEndpoint(try #require(step.actor))
             return ["did": .string(found.did), "pdsEndpoint": .string(found.pdsEndpoint), "didDoc": .object(found.didDoc)]
@@ -647,13 +720,16 @@ import FoundationNetworking
 
     /// What the port answers where the JS answered `step.result`: text
     /// where the JS has text, an object where it has one (`[:]` for JSON
-    /// that is not), the rest as it is (the exporter keeps out what would
-    /// differ).
+    /// that is not), the PLC directory's answer as it came (JSON `null`,
+    /// which the fixture's decoding reads as no result, included), the
+    /// rest as it is (the exporter keeps out what would differ).
     static func expected(_ step: Fixture.Step) throws -> JSONValue? {
         switch step.do {
         case "handle", "did":
             return step.result?.stringValue.map(JSONValue.string)
-        case "doc", "plc", "list":
+        case "plc":
+            return step.result ?? .null
+        case "doc", "list":
             return .object(step.result?.objectValue ?? [:])
         case "pds":
             var found = try #require(step.result?.objectValue)

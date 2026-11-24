@@ -346,8 +346,9 @@ globals `localStorage` and `fetch` at each call), with a fresh instance of
 asked for, and keeps each address; like the real one it throws a TypeError
 for a text the URL parser refuses, before anything is sent. The module's
 header lists what it leaves out and stops at: the values the port reads as
-typed where the JS hands on what it found, a TypeError the JS throws
-reading a DID document, and an address the URL parser respells. It exports
+typed where the JS hands on what it found, and an address the URL parser
+respells (a TypeError the JS throws reading a DID document is in: the port
+throws a URLError there too). It exports
 `build(name, { load, fail, times, seed })` for a comparison too large to
 commit (`IdentityTests` reads one from the folder
 `TRACKERKIT_IDENTITY_FIXTURES` names). It needs nothing beyond Node; run

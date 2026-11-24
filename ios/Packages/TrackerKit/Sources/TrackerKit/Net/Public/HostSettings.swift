@@ -10,13 +10,13 @@
 // kept so a build can be pointed at another host. A call site never names
 // either host (CLAUDE.md "Identity"); it goes through these.
 //
-// One difference from 03 §3.7: `xrpcURL` and `plcURL` answer nil where
-// the text they build is no http or https address with a host (an
-// override that is not one, or one of only "/"s). The JS builds the same
-// text and its `fetch` then throws a TypeError (in a browser a text with
-// no host is read against the page's own address, which the app has
-// none of); the readers here throw `URLError(.badURL)` for a nil, which
-// reads the same way: a request that got no answer.
+// One difference from the JS (03 §3.7 records it): `xrpcURL` and
+// `plcURL` answer nil where the text they build is no http or https
+// address with a host (an override that is not one, or one of only "/"s).
+// The JS builds the same text and its `fetch` then throws a TypeError (in
+// a browser a text with no host is read against the page's own address,
+// which the app has none of); the readers here throw `URLError(.badURL)`
+// for a nil, which reads the same way: a request that got no answer.
 
 import Foundation
 
