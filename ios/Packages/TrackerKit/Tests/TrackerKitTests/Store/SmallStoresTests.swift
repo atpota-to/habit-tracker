@@ -677,6 +677,15 @@ import TrackerKit
             try? await Task.sleep(for: .milliseconds(ms))
         }
 
+        /// After check-shell's sleep, waits for what a timer does, up to ten
+        /// minutes: on a shared machine a whole run can hold the timer's
+        /// task for two minutes (unit 3e saw 124 s). A passing wait returns
+        /// as soon as `done` holds.
+        @MainActor static func settle(_ done: () -> Bool) async {
+            let give = ContinuousClock.now + .seconds(600)
+            while !done(), ContinuousClock.now < give { await sleep(5) }
+        }
+
         /// check-shell "toastStore · a toast waits while held, and an
         /// action buys time", its sleeps as they are.
         @MainActor @Test func aToastWaitsWhileHeldAndAnActionBuysTime() async {
@@ -687,6 +696,7 @@ import TrackerKit
             #expect(toasts.isShowing(a), "held (focus or the pointer inside), it outlives its ttl")
             toasts.hold(a, false)
             await Self.sleep(90)
+            await Self.settle { !toasts.isShowing(a) }
             #expect(!toasts.isShowing(a), "let go, it runs on with what it had left and goes")
 
             let b = toasts.push("Unblocked @sam.", .info, ttl: .milliseconds(40), action: ToastAction(label: "Undo") {})
@@ -720,6 +730,7 @@ import TrackerKit
             let changes = Changes()
             changes.watch { _ = toasts.toasts }
             await Self.sleep(90)
+            await Self.settle { toasts.toasts.map(\.id) == [c] }
             #expect(toasts.toasts.map(\.id) == [c])
             #expect(changes.count == 1)
         }
@@ -744,6 +755,7 @@ import TrackerKit
             let changes = Changes()
             changes.watch { _ = sync.waited }
             try? await Task.sleep(for: SyncStatus.waitInterval + .milliseconds(50))
+            await Self.settle { sync.waited }
             #expect(sync.waited, "still waiting after the wait (a flush, offline between): waited")
             #expect(changes.count == 1)
             #expect(!sync.online && sync.pending == 1 && sync.syncing)

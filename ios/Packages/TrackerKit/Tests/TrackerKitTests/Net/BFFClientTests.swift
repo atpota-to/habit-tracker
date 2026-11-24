@@ -1166,7 +1166,7 @@ extension BFFClientTests {
             // The new token's check is a request of its own.
             bench.transport.enqueue(.json(401, ["code": "OAUTH_SESSION_MISSING"]))
             let fresh = Task { [client = bench.client] in await client.revalidate() }
-            #expect(await bench.transport.waitForRequests(5, within: 10))
+            #expect(await bench.transport.waitForRequests(5))
             gate.open()
             let want = AuthStatus(needsSignIn: true, signInReason: .reauth, session: BFFSessionInfo(did: "did:plc:x"))
             #expect(await fresh.value == want)

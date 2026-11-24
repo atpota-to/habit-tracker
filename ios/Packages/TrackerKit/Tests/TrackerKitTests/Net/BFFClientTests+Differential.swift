@@ -338,7 +338,7 @@ extension BFFClientTests {
                 let asked = step.requests ?? []
                 if step.background == true {
                     // The check must have been started by the call itself.
-                    await transport.waitForRequests(asked.count, within: 60)
+                    await transport.waitForRequests(asked.count)
                     // If it has ended by the time it is joined, the join is a
                     // second check: that one gets no answer and changes nothing.
                     transport.setHandler { _ in throw URLError(.timedOut) }
