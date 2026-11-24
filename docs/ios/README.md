@@ -703,9 +703,11 @@ K2.10 is two units:
   not build: `device` has no default, because a sensitive link lives only
   on the device. `HealthFlags.shipping` reads K2.10b's words, so K2.10b
   declares it.
-- [ ] **K2.10b** the Health words and flows: `HealthWords`,
+- [x] **K2.10b** the Health words and flows: `HealthWords`,
   `HealthLinkFlow`, `HealthJoinConsent`, `HealthReview`. After K2.10a and
   2e (`HapticIntent`).
+  Done 2026-11-24 on Linux: 2236 tests pass with no build warnings; no target
+  repeats a file name and the generated files are current.
 
 - [x] **2p** (K2.9) 10 §13, the design system's pure half:
   `DesignMetrics`, `StepValue`, `ChartGeometry`, `A11yText`, and the label
